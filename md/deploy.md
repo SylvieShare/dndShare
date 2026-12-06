@@ -127,11 +127,12 @@ upstream старый процесс получает SIGTERM: SSE закрыв�
 /internal/deployment/activate?commit=SHA восстанавливает осиротевшие job_run и
 разрешает новые задачи. Повторная активация идемпотентна.
 
-Control endpoint принимает только loopback без proxy headers; nginx закрывает
-/internal/. Слотовые порты слушают loopback. Каждый production-пул ограничен
-DB_POOL_MAX_CONNS=10: два процесса занимают максимум 20 соединений из лимита 50.
-Обычный
-локальный default — четыре; переменная проверяется config.Load.
+Control endpoint принимает запросы с loopback без proxy headers. Nginx закрывает
+`/internal/`. Слотовые порты слушают loopback. На production каждый слот открывает
+до трёх клиентских соединений к общему PgBouncer на VM. Оба слота используют
+тот же лимит в три серверных соединения к базе `dndshare`. Лимит базы `tacshare`
+составляет два серверных соединения. Локальное значение `DB_POOL_MAX_CONNS` по
+умолчанию — четыре. `config.Load` проверяет значение при запуске.
 
 Новый экземпляр не должен менять схему или формат так, чтобы старый перестал
 работать. Удаление/переименование столбцов и несовместимые миграции требуют
@@ -192,8 +193,8 @@ frontend.sha256 обоих слотов защищены. Raw/.gz/.br рассм
   иначе оставляет HTTP. Production cookies всегда Secure: вход требует HTTPS.
 - `deploy/journald-storage.conf` — постоянные журналы до 128 МиБ, резерв 512 МиБ
   свободного места; устанавливается в `/etc/systemd/journald.conf.d/60-dndshare-storage.conf`.
-- `deploy/dndshare-run.sh` — VM wrapper: получает secrets, экспортирует env и
-  делает `exec ~/dndshare`.
+- `deploy/dndshare-run.sh` — загружает учётные данные из настроенного источника и
+  запускает бинарь выбранного слота.
 - `deploy/fetch-secrets.sh` и `deploy/fetch-secrets.py` — получают payload Yandex
   Lockbox в `~/dndshare.env` с mode 600. Python использует стандартную библиотеку
   и OpenSSL для подписи PS256, yc CLI и metadata не требуются.
@@ -232,9 +233,24 @@ HTTPS-vhost включает `http2 on`: браузер передаёт SSE с�
 ## Secrets and environment
 
 Секреты приложения не хранятся в репозитории и не передаются с dev-машины.
-При каждом старте `dndshare-run.sh` вызывает `fetch-secrets.sh`, затем загружает
-env. Внешняя VM получает IAM-токен по авторизованному JSON-ключу сервисного
-аккаунта и читает Lockbox по публичному HTTPS API.
+Production хранит пароль PostgreSQL, ключи S3 и MCP-токен в зашифрованном файле
+`/etc/dndshare/app.cred`. Drop-in `dndshare@.service.d/60-jino-credentials.conf`
+через `LoadCredentialEncrypted` передаёт `dndshare-env` обоим слотам. Общая
+обёртка `~/dndshare-deployment/tools/dndshare-run-systemd.sh` получает путь к
+релизу и загружает секреты из каталога `$CREDENTIALS_DIRECTORY` при запуске.
+Деплой проверяет обязательные поля и атомарно обновляет общую обёртку. Это также
+позволяет запускать предыдущие бинарные релизы с актуальной конфигурацией.
+
+Drop-in подключает `dndshare_app` к `dndshare` по Unix-сокету
+`/run/shared-pgbouncer/.s.PGSQL.6432`. Общий `shared-pgbouncer.service` использует
+transaction pooling и подключается к PostgreSQL в «Джино» с `verify-full`.
+Роли приложений отдельны. Для ротации пароля dndShare нужно согласованно
+обновить PostgreSQL, `/etc/shared-pgbouncer/users.cred` и `/etc/dndshare/app.cred`.
+PgBouncer читает файл `users` из `/run/shared-pgbouncer`. При старте systemd
+создаёт его из зашифрованного файла с правами `0600`. Чтобы применить изменения
+на работающем пулере, обновите этот файл атомарно, сохранив владельца `pgpool`,
+и выполните `systemctl reload shared-pgbouncer`. Для переноса на новую VM
+зашифруйте учётные данные заново на целевом хосте.
 
 Основные переменные:
 
@@ -251,25 +267,20 @@ env. Внешняя VM получает IAM-токен по авторизова
 credentials отсутствуют/оставлены dev-значениями, либо secure cookies явно
 отключены. Некорректные boolean env также считаются ошибкой конфигурации.
 
-В `dndshare.service` находятся только несекретные параметры и id Lockbox.
-`DB_PASSWORD`, storage credentials и MCP token приходят из Lockbox. Для ротации
-секрета обновить payload и перезапустить unit: wrapper всегда получает свежую
-версию. Адрес БД, DB user и требование Secure-cookie из unit имеют приоритет над
-старыми одноимёнными записями Lockbox.
-
-Сервисному аккаунту нужна роль `lockbox.payloadViewer` на секрете
-`e6qc2l631pr9823st3lg`. Его авторизованный ключ находится только на VM в
-`/etc/dndshare/lockbox-sa-key.json` (владелец `root:sylvieshare`, mode 640;
-каталог mode 750). Путь задаёт `LOCKBOX_SERVICE_ACCOUNT_KEY_FILE`. На каждый
-запуск создаётся JWT со сроком 5 минут, обменивается на IAM-токен, затем
-получается payload. Токены и значения не печатаются. HTTP-ошибка, пустой payload
-или отсутствие обязательных credentials останавливают запуск; прежний env-файл
-не перезаписывается. Значения экранируются для Bash и файл заменяется атомарно.
+Шаблон `dndshare.service` поддерживает прежнюю установку с Lockbox, пока на VM
+ещё не создан зашифрованный файл приложения. В этом режиме `dndshare-run.sh`
+получает payload через `fetch-secrets.sh`. Адрес БД, пользователь и требование
+Secure-cookie из unit имеют приоритет над значениями из любого источника секретов.
 
 S3 остаётся в Yandex Object Storage, endpoint `https://storage.yandexcloud.net`.
 Go SDK подписывает запросы статическими ключами `OBJECT_STORAGE_ACCESS_KEY` и
-`OBJECT_STORAGE_SECRET_KEY` из Lockbox. Привязка VM к YC не требуется; после
+`OBJECT_STORAGE_SECRET_KEY` из учётных данных приложения. Привязка VM к YC не требуется; после
 смены IP нужно учитывать возможные ограничения bucket policy.
+
+После переноса PostgreSQL финальный дамп и результаты сверки находятся в
+`/var/backups/dndshare-db-migration/` на VM. Исходная база сохранена. Если после
+переключения в новой базе уже появились записи, возврат к исходной базе требует
+переноса этих данных и отдельного окна обслуживания.
 
 ## Подготовка новой VM
 

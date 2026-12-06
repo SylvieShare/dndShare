@@ -97,6 +97,24 @@ class FetchSecretsTest(unittest.TestCase):
                                                     'PORT':'8081','HTTP_HOST':'127.0.0.1','DB_POOL_MAX_CONNS':'10','DEPLOYMENT_CANDIDATE':'true'})
             self.assertEqual(result.stdout.splitlines(), ["new-database", "new-user", "true",'8081','127.0.0.1','10','true'])
 
+    def test_systemd_runner_loads_credentials_for_a_separate_release(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            release = home / "release"
+            release.mkdir()
+            credentials = home / "credentials"
+            credentials.mkdir()
+            (credentials / "dndshare-env").write_text("DB_PASSWORD=test-secret\nDB_USER=secret-user\n")
+            binary = release / "dndshare"
+            binary.write_text('#!/bin/bash\nprintf "%s\\n" "$DB_PASSWORD" "$DB_USER"\n')
+            binary.chmod(0o700)
+            env = dict(os.environ, DNDSHARE_SECRET_SOURCE="systemd", CREDENTIALS_DIRECTORY=str(credentials),
+                       DB_URL="postgresql://localhost/dndshare", DB_USER="dndshare_app",
+                       SESSION_SECURE_COOKIE="true", PORT="8081")
+            result = subprocess.run(["bash", str(DEPLOY / "dndshare-run.sh"), str(release)],
+                                    check=True, capture_output=True, text=True, env=env)
+            self.assertEqual(result.stdout.splitlines(), ["test-secret", "dndshare_app"])
+
 
 if __name__ == "__main__":
     unittest.main()

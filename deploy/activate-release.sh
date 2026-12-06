@@ -171,7 +171,24 @@ install_release() {
       echo 'Previous inventory could not be converted; static retention will remain conservative.' >&2
   fi
   while IFS= read -r unit_line; do case "$unit_line" in Environment=*) export "${unit_line#Environment=}" ;; esac; done < dndshare.service
-  ./fetch-secrets.sh "$stage/validated.env"
+  credential="$system_root/dndshare/app.cred"
+  if sudo test -f "$credential"; then
+    sudo systemd-creds decrypt --name=dndshare-env "$credential" - | bash -ec '
+      source /dev/stdin
+      for key in DB_PASSWORD OBJECT_STORAGE_ACCESS_KEY OBJECT_STORAGE_SECRET_KEY MCP_AUTH_TOKEN; do
+        value="${!key:-}"
+        if [[ -z "$value" || "$value" == changeme || "$value" == dev-mcp-token-change-me ]]; then
+          printf "Missing production credential: %s\n" "$key" >&2
+          exit 1
+        fi
+      done
+    '
+    mkdir -p "$root/tools"
+    install -m 750 dndshare-run.sh "$root/tools/dndshare-run-systemd.sh.next"
+    mv -f -- "$root/tools/dndshare-run-systemd.sh.next" "$root/tools/dndshare-run-systemd.sh"
+  else
+    ./fetch-secrets.sh "$stage/validated.env"
+  fi
   mkdir -p "$root/releases" "$root/slots" "$release_root/dndshare-frontend-assets/static"
   chmod 750 "$root"
   cp -aln static/. "$release_root/dndshare-frontend-assets/static/"
