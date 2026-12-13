@@ -5,6 +5,8 @@ import {fileURLToPath} from 'node:url'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const problems = []
 const graph = {rules: [], data: ['rules'], shared: ['share-ui','data'], androidApp: ['shared']}
+const manifest = fs.readFileSync(path.join(root,'androidApp/src/main/AndroidManifest.xml'), 'utf8')
+if (manifest.includes('android.permission.REQUEST_INSTALL_PACKAGES')) problems.push('Preview cannot request package installation')
 let count = 0
 
 for (const [module, expected] of Object.entries(graph)) {

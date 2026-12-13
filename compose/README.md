@@ -35,12 +35,12 @@ Android использует SQLite с записью блоками и хран
 
 ~~~powershell
 .\gradlew.bat :checkArchitecture :rules:jvmTest :data:jvmTest :share-ui:testAndroidHostTest
-.\gradlew.bat :androidApp:assembleDebug :androidApp:testDebugUnitTest :androidApp:lintDebug
+.\gradlew.bat :androidApp:assemblePreview :androidApp:lintPreview
 .\gradlew.bat :shared:testAndroidHostTest :shared:wasmJsBrowserDistribution
 .\gradlew.bat :shared:compileKotlinIosArm64 :shared:compileKotlinIosSimulatorArm64
 ~~~
 
-APK находится в `androidApp/build/outputs/apk/debug/`. Каталог `shared/build/dist/wasmJs/productionExecutable/` отдавайте по HTTP с MIME `application/wasm`. На Mac откройте `ios/DndShare.xcodeproj`, выберите симулятор Apple Silicon или настройте подпись для iPhone. Скрипт Xcode собирает и подключает DndKit. Компиляция Kotlin на Windows проверяет исходники, для линковки, проверки Swift и запуска потребуется Xcode.
+APK для тестового телефона находится в `androidApp/build/outputs/apk/preview/`. Отладка в нём выключена. Используется тот же локальный ключ, что у прежних Preview. Для публикации в магазине требуется отдельная схема подписи. Каталог `shared/build/dist/wasmJs/productionExecutable/` отдавайте по HTTP с MIME `application/wasm`. На Mac откройте `ios/DndShare.xcodeproj`, выберите симулятор Apple Silicon или настройте подпись для iPhone. Скрипт Xcode собирает и подключает DndKit. Компиляция Kotlin на Windows проверяет исходники, для линковки, проверки Swift и запуска потребуется Xcode.
 
 ## Проверка с изолированным сервером
 
@@ -54,10 +54,8 @@ APK находится в `androidApp/build/outputs/apk/debug/`. Каталог 
 репетиция переключения и откат описаны в [инструкции выпуска](../md/deploy.md#выбор-веб-клиента).
 Сборка Preview и выпуск Android не переключают сайт.
 
-## Обновление Android
+## Установка Android
 
-Новая оболочка не принимает OTA-пакеты веб-интерфейса. В меню «О приложении» можно выбрать локальный APK. Код проверяет имя пакета, подпись и рост versionCode. Установку подтверждает пользователь через системный установщик Android. Если нужна настройка источника, после возврата нажмите кнопку установки ещё раз.
-
-По умолчанию сетевой канал выключен. Для сборки с каналом задайте Gradle-свойство `-PpreviewUpdateFeed=https://example.org/preview/android.json`, заменив пример на адрес канала. При открытии окна сведений приложение проверит версию. Файл описания содержит строки `applicationId`, `versionName`, `apk`, `sha256` и целое число `versionCode`. APK с указанным именем лежит в том же каталоге по HTTPS. Для скачанного файла дополнительно сверяются SHA-256 в нижнем регистре и версия из описания. Редиректы не допускаются. Сначала загружайте подписанный APK, затем меняйте описание. Сборка Preview не публикует файлы и не переключает действующий канал обновлений.
+Начиная с 0.2.1, Preview показывает номер версии в окне сведений. В приложении нет загрузки и установки APK, проверки обновлений и OTA. Сборку выбирают в AdminShare в разделе «Приложения» или получают через CodexLink. Android запрашивает подтверждение пользователя. Идентификатор приложения остаётся `ru.dndshare.preview`, отдельный от действующего клиента на Capacitor.
 
 Варианты для редактора карт описаны в [плане проверки 3D](../plans/compose-map-renderer.md).

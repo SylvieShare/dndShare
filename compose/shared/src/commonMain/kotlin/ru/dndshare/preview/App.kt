@@ -29,7 +29,7 @@ import ru.sylvieshare.ui.*
 internal val LocalWindow = staticCompositionLocalOf { ShareWindow.Phone }
 
 @Composable
-fun DndApp(client: Client, media: Media, navigation: Navigation, updates: (@Composable () -> Unit)? = null) {
+fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: String? = null) {
     val display = FontFamily(Font(Res.font.cormorant_garamond, weight = FontWeight.SemiBold))
     val typography = ShareTypography.copy(
         displayLarge = ShareTypography.displayLarge.copy(fontFamily = display, fontWeight = FontWeight.SemiBold),
@@ -131,7 +131,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, updates: (@Comp
                     text = {
                         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text("Предварительная версия общего клиента. Данные аккаунта синхронизируются с dndshare.ru.")
-                            updates?.invoke()
+                            versionName?.let { ShareHint("Версия $it") }
                         }
                     },
                     confirmButton = { ShareTextButton({ navigation.settings = false }) { Text("Закрыть") } },
