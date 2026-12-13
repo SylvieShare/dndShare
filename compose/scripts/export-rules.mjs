@@ -17,6 +17,30 @@ const books = {
   '2024': [{ slug: 'changes', title: 'Правила 2024', sections: sections('ViewDnd5e2024Rules.vue') }],
   'red': [{ slug: 'red', title: 'Памятка игрока', sections: sections('ViewCyberpunkRedRules.vue') }],
 }
+// Read the same educational examples as Vue. Export data only, leaving component references behind.
+function examples(file, constant) {
+  const page = readFileSync(join(input,'visuals',file+'Visual.vue'),'utf8')
+  const literal = page.match(new RegExp('const '+constant+' = (\\[[\\s\\S]*?\\n\\])'))?.[1]
+  if (!literal) throw new Error('Missing rule samples in '+file)
+  const data = literal.replace(/\b(icon|image): (?:path\('[\w-]+'\)|\w+)(?=,)/g, '$1: null')
+  return runInNewContext(data, Object.create(null), {timeout: 500})
+}
+const {COMBAT_ACTION_SUGGEST_TYPE_ID, officialCombatActions} =
+  await import(pathToFileURL(join(input,'lib/combatActions.js')))
+const actions = readFileSync(join(input,'lib/combatActions.js'),'utf8')
+  .match(/const ACTION_ORDER = (\[[\s\S]*?\n\])/)[1]
+const codes = runInNewContext(actions, Object.create(null), {timeout: 500})
+const visuals = {
+  'game-loop': examples('GameLoop','steps'),
+  'character-sheet': examples('CharacterSheet','tiles'),
+  'health-flow': examples('HealthFlow','states'),
+  conditions: examples('Conditions','conditions'),
+  spellcasting: examples('Spellcasting','checks'),
+  'combat-actions': {type:COMBAT_ACTION_SUGGEST_TYPE_ID, codes:officialCombatActions(codes.map(code=>({code}))).map(r=>r.code)},
+}
+for (const article of books['2014']) for (const section of article.sections) {
+  if (visuals[section.visual]) section.samples = visuals[section.visual]
+}
 mkdirSync(output, { recursive: true })
 for (const [key, articles] of Object.entries(books)) {
   if (!articles.length || articles.some(article => !article.sections.length)) throw new Error('Missing rules ' + key)

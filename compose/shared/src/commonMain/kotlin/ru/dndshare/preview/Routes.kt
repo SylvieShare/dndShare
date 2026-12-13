@@ -15,7 +15,9 @@ internal fun appPath(input: String): String? {
         input.startsWith("/") || input.startsWith("#/") -> input
         else -> return null
     }
-    val link = if (raw.startsWith("/#/") || raw.startsWith("#/")) raw.substringAfter('#') else raw.substringBefore('#')
+    val destination = if (raw.startsWith("/#/") || raw.startsWith("#/")) raw.substringAfter('#') else raw
+    val link = destination.substringBefore('#')
+    val anchor = destination.substringAfter('#', "").takeIf(id::matches)?.let { "#$it" }.orEmpty()
     val path = link.substringBefore('?').removeSuffix("/").ifEmpty { "/" }
     if (!path.startsWith('/') || path.contains("//")) return null
     val query = link.substringAfter('?', "").split('&')
@@ -40,16 +42,16 @@ internal fun appPath(input: String): String? {
     if (parts.size == 2 && parts.first() in identifiers) return path
     if (parts.size == 3 && parts.first() == "char" && parts.last() == "print") return path
     if (parts.size == 3 && path.startsWith("/maps/editor/")) return path
-    if (parts.size == 3 && path.startsWith("/handbook/rules/")) return "/rules/dnd5e/2014/" + parts.last()
+    if (parts.size == 3 && path.startsWith("/handbook/rules/")) return "/rules/dnd5e/2014/" + parts.last() + anchor
     if (parts.first() == "handbook" && parts.size in 3..4) {
         if (parts[1] !in setOf("item", "objects", "dictionary")) return null
         if (parts.size == 4 && parts[1] != "dictionary") return null
         return path.takeIf { parts.drop(2).all { (it.toLongOrNull() ?: 0) > 0 } }
     }
     if (parts.first() == "rules") return when (parts.size) {
-        2 -> "/rules/dnd5e/2014/" + parts.last()
+        2 -> "/rules/dnd5e/2014/" + parts.last() + anchor
         3 -> path
-        4 -> path.takeIf { it.startsWith("/rules/dnd5e/2014/") }
+        4 -> (path + anchor).takeIf { it.startsWith("/rules/dnd5e/2014/") }
         else -> null
     }
     return null

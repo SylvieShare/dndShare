@@ -36,6 +36,7 @@ class NavigationTest {
         assertEquals("/handbook/dictionary/1/16", appPath("/handbook/dictionary?type=1&item=16"))
         assertEquals("/rules/dnd5e/2014/basics", appPath("/handbook/rules/basics"))
         assertEquals("/rules/dnd5e/2014/basics", appPath("/rules/basics"))
+        assertEquals("/rules/dnd5e/2014/basics#loop", appPath("https://dndshare.ru/rules/basics#loop"))
         assertEquals("/join/abc", appPath("https://dndshare.ru/#/join/abc"))
         for (invalid in listOf("https://dndshare.ru.example.org/char/abc", "https://user@dndshare.ru/char/abc",
             "/char/../admin", "/sessions/%2F", "//evil", "/api/user/logout", "/handbook/item/0", "/char/abc/unknown")) {

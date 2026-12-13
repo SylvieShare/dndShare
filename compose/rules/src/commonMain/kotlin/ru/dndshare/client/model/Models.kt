@@ -59,6 +59,7 @@ data class Suggest(
     val svg: String? = null,
     val iconImageUrl: String? = null,
     val code: String? = null,
+    val userId: Long? = null,
 )
 
 @Serializable

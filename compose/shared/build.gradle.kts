@@ -21,6 +21,8 @@ val exportRules = tasks.register<Exec>("exportRules") {
     inputs.file(rootProject.file("../frontend/src/features/character-editor/settings/dnd/creation/startingShop.js"))
     inputs.files(fileTree(rootProject.file("../frontend/src/features/character-editor/settings/cyberpunk-red")) { include("*.js") })
     inputs.file(rootProject.file("../frontend/src/features/handbook/rules/lib/playerRuleArticles.js"))
+    inputs.file(ruleSource.resolve("lib/combatActions.js"))
+    inputs.files(fileTree(ruleSource.resolve("visuals")) { include("*.vue") })
     inputs.files(fileTree(ruleSource.resolve("pages")) { include("ViewDnd5e2024Rules.vue", "ViewCyberpunkRedRules.vue") })
     outputs.dir(compiledRules)
     commandLine("node", script, ruleSource, compiledRules.get().asFile)
@@ -33,6 +35,11 @@ val assets = tasks.register<Sync>("prepareDndArtwork") {
     from(web.resolve("static/mascots")) {
         include("lissara-knowing-coin.webp")
         rename { "lissara.webp" }
+        into("drawable")
+    }
+    from(ruleSource.resolve("assets")) {
+        include("game-loop-*.webp")
+        rename { it.replace('-', '_') }
         into("drawable")
     }
     from(original.resolve("res/drawable")) {

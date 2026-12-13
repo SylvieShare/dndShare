@@ -69,7 +69,7 @@ internal fun HandbookPage(context: GameContext, path: String) {
                     if (data.dictionaries.isEmpty()) ShareHint("Для этой системы нет словарей.")
                 }
             }
-            path.startsWith("/handbook/item/") && id != null -> ItemPage(repo, id, offline)
+            path.startsWith("/handbook/item/") && id != null -> ItemPage(repo, id, offline, index.value)
             path == "/search" || path.startsWith("/handbook/objects/") ->
                 Collection(context, repo, index.value, id, offline)
             else -> Loaded(index) { data -> Landing(data, download) }
@@ -174,7 +174,7 @@ private fun Dictionary(repo: Catalogue, id: Long, selected: Long?) {
             items(rows, key = { it.id }) {
                 ShareTile(Modifier.fillMaxWidth(), selected = it.id == selected) {
                     Text(it.value, fontWeight = FontWeight.Bold)
-                    if (!it.desc.isNullOrBlank()) ShareHint(plain(it.desc.orEmpty()))
+                    if (!it.desc.isNullOrBlank()) RichDescription(it.desc.orEmpty())
                 }
             }
         }

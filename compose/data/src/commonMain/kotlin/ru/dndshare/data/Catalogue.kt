@@ -97,9 +97,28 @@ class Catalogue internal constructor(private val http: Transport, private val lo
             }
         }
         walk(document)
+        return itemsByIds(ids)
+    }
+
+    suspend fun itemsByIds(ids: Set<Long>): Map<Long, CatalogueItem> {
+        require(ids.all { it > 0 })
         return ids.chunked(80).flatMap { batch ->
             http.json("/items/by-ids?ids=" + batch.joinToString(",")).items<CatalogueItem>()
-        }.associateBy { it.id }
+        }.filter { it.id in ids }.associateBy { it.id }
+    }
+
+    suspend fun suggestions(types: Set<Long>): Map<String, List<Suggest>> {
+        require(types.all { it > 0 })
+        val result = mutableMapOf<String, List<Suggest>>()
+        for (batch in types.chunked(60)) {
+            val reply = http.json("/suggest/batch?typeIds=" + batch.joinToString(","))
+            val values = WireJson.decodeFromJsonElement<Map<String, List<Suggest>>>(reply.getValue("items"))
+            for (type in batch) {
+                val list = values[type.toString()] ?: continue
+                result[type.toString()] = list.filter { it.typeId == type }
+            }
+        }
+        return result
     }
 
     suspend fun item(id: Long): CatalogueItem =
@@ -124,11 +143,7 @@ class Catalogue internal constructor(private val http: Transport, private val lo
 
     suspend fun metadata(context: GameContext): HandbookMetadata {
         val index = cachedIndex(context.sourceVersionId) ?: index(context)
-        val ids = index.dictionaries.joinToString(",") { it.id.toString() }
-        val entries = if (ids.isBlank()) emptyMap() else
-            WireJson.decodeFromJsonElement<Map<String, List<Suggest>>>(
-                http.json("/suggest/batch?typeIds=$ids").getValue("items")
-            )
+        val entries = suggestions(index.dictionaries.map { it.id }.toSet())
         return HandbookMetadata(index.types, index.dictionaries, entries, index.books)
     }
 

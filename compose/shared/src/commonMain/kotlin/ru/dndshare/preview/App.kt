@@ -182,10 +182,10 @@ private fun Header(state: AccountState, openMenu: (() -> Unit)?) {
         if (openMenu != null) ShareIconButton(openMenu) {
             Icon(painterResource(Res.drawable.lucide_menu), "Открыть меню")
         }
-        if (path == "/account") ShareTextButton(nav::back) {
+        if (path == "/account" || (path.startsWith("/rules/") && openMenu != null)) ShareTextButton(nav::back) {
             Icon(painterResource(Res.drawable.lucide_arrow_left), null, Modifier.size(16.dp))
             Text("Назад", style = MaterialTheme.typography.labelSmall)
-        } else if (nav.canGoBack && path !in setOf("/chars", "/handbook", "/sessions", "/maps", "/admin")) ShareIconButton(nav::back) { Icon(painterResource(Res.drawable.lucide_arrow_left), "Назад") }
+        } else if (nav.canGoBack && !path.startsWith("/rules/") && path !in setOf("/chars", "/handbook", "/sessions", "/maps", "/admin")) ShareIconButton(nav::back) { Icon(painterResource(Res.drawable.lucide_arrow_left), "Назад") }
         val title = when (path.split('/').getOrNull(1)) {
             "handbook" -> "Справочник"
             "chars" -> if (path == "/chars/new") "Создание героя" else "Персонажи"

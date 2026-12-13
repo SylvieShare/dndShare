@@ -11,6 +11,15 @@ export function fixtureApi(signedIn = false) {
     changedAt:'2026-01-01',data:{desc:'<p>Запись из локальной тестовой партии.</p>',hit_die:8,level:1},
     contentSources:[{id:1,name:'Книга игрока',code:'PHB'}],compatibility:[{sourceVersionId:1,status:'native'}]
   }))
+  types[1].fields = [
+    {key:'hit_die',type:'dice',name:'Кость хитов'},
+    {key:'group',type:'object',name:'Особенности',fields:[
+      {key:'grants',type:'item_array',name:'Способность'},
+      {key:'language',type:'suggest',suggest_id:1,name:'Язык'}
+    ]},
+    {key:'desc',type:'description',name:'Описание'}
+  ]
+  items[1].data={hit_die:'d8',group:{grants:[54],language:1},desc:'<p>Проверка <strong>выступления</strong>. <span data-rich-node="dice" data-rich-payload="%7B%22formula%22%3A%22d20%2B5%22%7D">Бросить d20 + 5</span></p>'}
   const values = {name:'Аделина',lvl:{level:4},race:{id:50,name:'Полуэльф'},classes:[{id:51,name:'Бард',level:4}],
     hp:{current:21,temp:2,max:{base:29,bonuses:[]}},notes:'Проверить карту библиотеки',resources:[],abilities_race:[{id:54}],
     spells:{slot_pools:{long_rest:[{level:1,total:4,used:1}]},tabs:[{key:'bard',name:'Бард',spells:[{id:53,key:'53'}]}]}}
@@ -50,7 +59,8 @@ export function fixtureApi(signedIn = false) {
     if(p==='/item-types') return reply({types})
     if(p==='/content-sources') return reply({sources:items[0].contentSources})
     if(p==='/suggest/types')return reply({items:[{id:1,name:'Языки'}]})
-    if(p==='/suggest/batch')return reply({items:{}})
+    if(p==='/suggest/batch')return reply({items:{1:[{id:1,typeId:1,value:'Общий'}]}})
+    if(p==='/suggest/24')return reply({items:[{id:24,typeId:24,value:'Помощь',code:'help',desc:'Описание действия.'}]})
     if(p==='/suggest/1')return reply({items:[{id:1,typeId:1,value:'Общий'}]})
     if(p.startsWith('/items')){
       const q=url.searchParams.get('q')?.toLowerCase()||''

@@ -54,6 +54,20 @@ async function check(){
       await page.goto(url+'#/'+route)
       await capture(name,1200)
     }
+    if (process.argv.includes('--reading')) {
+      for (const slug of ['basics','character-sheet','checks','combat-turn','attacks','health','spellcasting','conditions']) {
+        await page.goto(url + '#/rules/' + slug)
+        await capture('rule-' + slug)
+      }
+      await page.goto(url + '#/handbook?type=9&item=51')
+      await capture('entry-links', 1300)
+      assert.ok(api.requests.includes('GET /suggest/batch'))
+      const previous = api.requests.filter(s=>s==='GET /items/by-ids').length
+      await page.mouse.click(265,304)
+      await page.waitForTimeout(800)
+      assert.ok(api.requests.filter(s=>s==='GET /items/by-ids').length > previous)
+      assert.equal(new URL(page.url()).hash, '#/handbook/item/54')
+    }
     assert.ok(api.requests.includes('GET /sources'))
     assert.ok(api.requests.includes('GET /items/by-ids'))
     if(process.argv.includes('--signed-in')){
