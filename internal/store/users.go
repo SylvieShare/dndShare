@@ -138,10 +138,15 @@ func (s *Store) CreateSession(ctx context.Context, userID int64, session string)
 func (s *Store) CheckSession(ctx context.Context, userID int64, session string) (bool, error) {
 	var exists bool
 	err := s.pool.QueryRow(ctx,
-		`SELECT EXISTS(
-			SELECT 1 FROM dndshare.users_session
+		`WITH active_session AS (
+			SELECT id FROM dndshare.users_session
 			WHERE user_id = $1 AND "session" = $2 AND created_at >= $3
-		)`,
+		), tracked AS (
+			UPDATE dndshare.users_session AS s SET last_seen_at = now()
+			FROM active_session AS a WHERE s.id = a.id
+			  AND (s.last_seen_at IS NULL OR s.last_seen_at < now() - interval '30 seconds')
+		)
+		SELECT EXISTS(SELECT 1 FROM active_session)`,
 		userID, session, time.Now().Add(-SessionLifetime),
 	).Scan(&exists)
 	return exists, err

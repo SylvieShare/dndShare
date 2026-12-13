@@ -144,6 +144,9 @@ func TestAuthHTTPSessionExpiryAndUserBinding(t *testing.T) {
 	first, second := authClient(t), authClient(t)
 	f.request(first, "POST", "/api/user/registration", `{"login":"tester","password":"old-pass"}`, 200)
 	f.request(second, "POST", "/api/user/registration", `{"login":"another","password":"old-pass"}`, 200)
+	if _, err := f.pool.Exec(t.Context(), `UPDATE dndshare.users_session SET last_seen_at=now()-interval '3 minutes'`); err != nil {
+		t.Fatal(err)
+	}
 	request, _ := http.NewRequest("GET", f.url, nil)
 	for _, cookie := range second.Jar.Cookies(request.URL) {
 		if cookie.Name == cookieSessionID {
@@ -151,6 +154,21 @@ func TestAuthHTTPSessionExpiryAndUserBinding(t *testing.T) {
 		}
 	}
 	f.authenticated(first, false)
+	assertActiveAccounts := func(want int) {
+		t.Helper()
+		var count int
+		err := f.pool.QueryRow(t.Context(), `SELECT count(DISTINCT user_id) FROM dndshare.users_session
+			WHERE last_seen_at >= now()-interval '2 minutes'`).Scan(&count)
+		if err != nil || count != want {
+			t.Fatalf("active accounts = %d, want %d: %v", count, want, err)
+		}
+	}
+	assertActiveAccounts(0)
+	body, _ := f.request(second, "GET", "/api/user/checkAuth", "", 200)
+	if body["auth"] != true {
+		t.Fatalf("known session did not authenticate: %+v", body)
+	}
+	assertActiveAccounts(1)
 	if _, err := f.pool.Exec(t.Context(), `UPDATE dndshare.users_session SET created_at=now()-interval '31 days'`); err != nil {
 		t.Fatal(err)
 	}
