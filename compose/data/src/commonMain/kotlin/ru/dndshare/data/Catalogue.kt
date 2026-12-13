@@ -2,6 +2,7 @@ package ru.dndshare.data
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.*
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import ru.dndshare.client.model.*
@@ -34,12 +35,24 @@ private inline fun <reified T> JsonObject.items(field: String = "items"): List<T
 
 class Catalogue internal constructor(private val http: Transport, private val local: LocalStore) {
     private val lock = Mutex()
+    private val recent = MutableStateFlow<Pair<Snapshot, Library>?>(null)
     private fun GameContext.scope() = "sourceId=$sourceId&sourceVersionId=$sourceVersionId"
 
     suspend fun index(context: GameContext): Index = coroutineScope {
+        val cached = cachedIndex(context.sourceVersionId)
+        suspend fun <T> secondary(previous: List<T>?, load: suspend () -> List<T>): List<T> = try {
+            load()
+        } catch (failure: Problem) {
+            if (failure.status != 0 && failure.status !in 500..599) throw failure
+            previous.orEmpty()
+        }
         val group = async { http.json("/item-types?" + context.scope()).items<ItemType>("types") }
-        val dictionaries = async { http.json("/suggest/types?sourceId=" + context.sourceId).items<SuggestType>() }
-        val books = async { http.json("/content-sources?" + context.scope()).items<Book>("sources") }
+        val dictionaries = async { secondary(cached?.dictionaries) {
+            http.json("/suggest/types?sourceId=" + context.sourceId).items<SuggestType>()
+        } }
+        val books = async { secondary(cached?.books) {
+            http.json("/content-sources?" + context.scope()).items<Book>("sources")
+        } }
         val result = Index(group.await(), dictionaries.await(), books.await())
         local.cache("index:" + context.sourceVersionId, result)
         result
@@ -121,7 +134,9 @@ class Catalogue internal constructor(private val http: Transport, private val lo
 
     suspend fun offline(source: Long): Library? = lock.withLock {
         val index = local.record<Snapshot>("library:$source") ?: return@withLock null
-        load(index)
+        val last = recent.value
+        if (last != null && last.first == index) return@withLock last.second
+        load(index).also { recent.value = index to it }
     }
 
     private suspend fun load(snapshot: Snapshot): Library {
@@ -140,7 +155,7 @@ class Catalogue internal constructor(private val http: Transport, private val lo
         val previous = before?.let { WireJson.decodeFromString<Snapshot>(it) }
         val staging = "$head:progress"
         var checkpoint = local.read(staging)
-        var pending = checkpoint?.let { WireJson.decodeFromString<Progress>(it) }?.takeIf { it.base == previous?.cursor }
+        val pending = checkpoint?.let { WireJson.decodeFromString<Progress>(it) }?.takeIf { it.base == previous?.cursor }
         val pages = pending?.pages.orEmpty().toMutableList()
         var cursor = pending?.cursor ?: previous?.cursor
         var reset = false
@@ -181,7 +196,7 @@ class Catalogue internal constructor(private val http: Transport, private val lo
                 local.commit(head, before, WireJson.encodeToString(next))
                 local.replace(staging, checkpoint, null)
                 (previous?.blocks.orEmpty() + pages).forEach { local.clear(it) }
-                return@withLock Library(next.metadata, rows)
+                return@withLock Library(next.metadata, rows).also { recent.value = next to it }
             }
             val nextCursor = requireNotNull(page.nextCursor)
             require(nextCursor != cursor)

@@ -70,8 +70,14 @@ class Characters internal constructor(
     }
 
     suspend fun templates(): List<CharacterTemplate> {
-        val result = http.json("/templates")
-        return WireJson.decodeFromJsonElement(result.getValue("templates"))
+        val result = try {
+            http.json("/templates")
+        } catch (failure: Problem) {
+            if (failure.status == 0) local.record<List<CharacterTemplate>>("templates")?.let { return it }
+            throw failure
+        }
+        return WireJson.decodeFromJsonElement<List<CharacterTemplate>>(result.getValue("templates"))
+            .also { local.cache("templates", it) }
     }
 
     suspend fun draft(edition: Long): CreationDraft? = local.record("wizard:$edition")

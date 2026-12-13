@@ -1,5 +1,6 @@
 package ru.dndshare.preview
 
+import android.app.Application
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -20,17 +21,21 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ru.sylvieshare.ui.*
 
+class PreviewApplication : Application() {
+    internal val platform by lazy { AndroidServices(this) }
+    internal val client by lazy { Client(platform, AndroidStorage(this), platform) }
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
-        val platform = AndroidServices(applicationContext)
-        val client = Client(platform, AndroidStorage(applicationContext), platform)
+        val app = application as PreviewApplication
         setContent {
             val navigation = remember { Navigation(savedInstanceState?.getString("route").orEmpty()) }
             route = { navigation.current }
             BackHandler(navigation.canGoBack) { navigation.back() }
-            DndApp(client, platform, navigation) { UpdatePanel() }
+            DndApp(app.client, app.platform, navigation) { UpdatePanel() }
         }
     }
 

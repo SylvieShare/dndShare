@@ -12,6 +12,8 @@ import kotlinx.coroutines.*
 import ru.dndshare.data.explanation
 import ru.sylvieshare.ui.*
 
+internal val LocalOffline = staticCompositionLocalOf { false }
+
 internal class Request<T> {
     var value by mutableStateOf<T?>(null)
     var loading by mutableStateOf(true)
@@ -27,7 +29,8 @@ internal fun <T> rememberRequest(
     load: suspend () -> T,
 ): Request<T> {
     val result = remember(*keys) { Request<T>() }
-    LaunchedEffect(result, result.revision) {
+    val offline = LocalOffline.current
+    LaunchedEffect(result, result.revision, offline) {
         result.loading = true
         result.failure = null
         try {
@@ -73,13 +76,17 @@ internal fun Feedback(action: Action) {
 @Composable
 internal fun <T> Loaded(request: Request<T>, content: @Composable (T) -> Unit) {
     val data = request.value
-    request.failure?.let {
+    val offline = LocalOffline.current
+    request.failure?.takeUnless { offline && it == "Нет связи с сервером." }?.let {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(it, Modifier.weight(1f), color = Share.colors.muted)
             ShareTextButton(request::retry) { Text("Повторить") }
         }
     }
     if (data != null) content(data)
+    else if (offline && request.failure == "Нет связи с сервером.") {
+        ShareHint("Эти данные пока не сохранены на устройстве.", Modifier.padding(16.dp))
+    }
     else if (request.loading) Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         repeat(4) { ShareSkeleton(Modifier.height(64.dp)) }
     }

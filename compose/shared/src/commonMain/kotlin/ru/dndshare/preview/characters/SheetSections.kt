@@ -178,6 +178,12 @@ internal fun Inventory(editor: SheetEditor, derived: DndDerivedValues) {
                     editor.edit { inventoryActionPatches(editor.sheet, uid, "inventory-count",
                         buildJsonObject { put("delta", next - count) }, derived.items) }
                 } else ShareValueRow(name, count.toString())
+                val equipped = model["equipped"].arrayValue().any { it.objectValue().text("uid") == uid }
+                if (editor.owner && uid.isNotBlank() && (equipped || canEquipInventoryItem(item))) {
+                    ShareTextButton({ editor.edit {
+                        inventoryActionPatches(editor.sheet, uid, "inventory-equip", buildJsonObject {}, derived.items)
+                    } }, enabled = editor.enabled) { Text(if (equipped) "Снять" else "Экипировать") }
+                }
             }
         }
     }

@@ -39,8 +39,13 @@ class Account internal constructor(
         }
         val visitor = store.record<GameContext>("guest:edition")
         if (profile != null && profile.expires > now()) {
-            mutable.value = AccountState(profile.user, checking = true, offline = true, revision = current.revision + 1)
-        } else if (profile != null) clearProfile(profile.user.id)
+            if (current.user?.id != profile.user.id) {
+                mutable.value = AccountState(profile.user, checking = true, offline = true, revision = current.revision + 1)
+            }
+        } else if (profile != null || current.user != null) {
+            mutable.value = AccountState(checking = true, edition = visitor, revision = current.revision + 1)
+            if (profile != null) clearProfile(profile.user.id)
+        }
         try {
             val reply = http.get<AuthReply>("/user/checkAuth")
             if (reply.auth && reply.user != null) {
@@ -49,7 +54,9 @@ class Account internal constructor(
                 accept(user, profile?.takeIf { it.user.id == user.id && it.expires > now() }?.expires)
             } else {
                 if (profile != null) clearProfile(profile.user.id)
-                mutable.value = AccountState(checking = false, edition = visitor, revision = current.revision + 1)
+                val switched = current.user != null
+                mutable.value = AccountState(checking = false, edition = visitor,
+                    revision = if (switched) current.revision + 1 else current.revision)
             }
         } catch (error: Exception) {
             error.explanation()
@@ -60,7 +67,8 @@ class Account internal constructor(
     private suspend fun accept(user: User, expires: Long? = null) {
         val until = expires ?: (now() + 30L * 86400000L)
         store.cache("profile", Profile(user, until))
-        mutable.value = AccountState(user, checking = false, revision = current.revision + 1)
+        val same = current.user == user
+        mutable.value = AccountState(user, checking = false, revision = if (same) current.revision else current.revision + 1)
     }
 
     suspend fun authenticate(login: String, password: String, registration: Boolean) = gate.withLock {

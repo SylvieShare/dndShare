@@ -75,7 +75,12 @@ async function check(){
       await capture('login')
       assert.ok(!api.requests.includes('GET /sessions'))
     }
-    await page.evaluate(async () => { await navigator.serviceWorker.ready })
+    await page.evaluate(async () => {
+      await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise((_,reject)=>setTimeout(()=>reject(new Error('Service worker timeout')),15000))
+      ])
+    })
     await page.waitForFunction(()=>navigator.serviceWorker.controller!==null)
     await page.evaluate(async () => {
       const match = await caches.match(new URL('index.html',location.href))
@@ -90,9 +95,11 @@ async function check(){
     await page.waitForTimeout(500)
     missing.length = 0
     await page.context().setOffline(true)
+    const asset=page.waitForResponse(r=>r.url().endsWith('/files/rules-2014.json') && r.fromServiceWorker(),{timeout:15000})
     await page.reload()
     await page.waitForSelector('canvas',{timeout:15000})
-    await capture('offline-rules',5200)
+    await asset
+    await capture('offline-rules',2000)
     console.log('Offline requests failed',missing.slice(0,12))
     assert.deepEqual(missing,[])
     await page.context().setOffline(false)

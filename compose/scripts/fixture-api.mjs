@@ -16,6 +16,8 @@ export function fixtureApi(signedIn = false) {
     spells:{slot_pools:{long_rest:[{level:1,total:4,used:1}]},tabs:[{key:'bard',name:'Бард',spells:[{id:53,key:'53'}]}]}}
   for(const [i,name] of ['STR','DEX','CON','INT','WIS','CHA'].entries()) values[name]={value:{base:[9,16,14,12,10,18][i],bonuses:[]}}
   const hero = {id:27,uuid:'hero',templateId:1,templateName:'DND5',userId:7,version:4,data:{values},sourceId:1,sourceName:'DND5e',sourceVersionId:1,sourceVersion:'2014'}
+  const heroes=new Map([[hero.uuid,hero]])
+  const receipts=new Map()
   const chapter = {name:'Архив',number:'1',id:1,arcName:'Холодный берег'}
   const party = {session:{uuid:'table',name:'Маяк на скалах',status:'active',inviteCode:'TEST',displayCode:'DEMO',systemName:'DND5e',rulesVersion:'2014'},
     myRole:'gm',participants:[{charId:27,charUuid:'hero',role:'Игрок',canOpenSheet:true,data:hero.data}],currentChapter:chapter}
@@ -59,16 +61,38 @@ export function fixtureApi(signedIn = false) {
       user.gameContext={sourceId:source.id,sourceName:source.name,sourceVersionId:body.sourceVersionId,version:source.versions.find(v=>v.id===body.sourceVersionId).version}
       return reply({gameContext:user.gameContext})
     }
-    if(p==='/chars'&&req.method==='POST')return reply({uuid:'hero',charId:27})
-    if(p==='/chars')return reply({chars:[hero],sessionsByChar:{hero:[{name:party.session.name,uuid:'table'}]}})
-    if(p==='/char/hero')return reply(hero)
-    if(p==='/char/hero/data'){
-      if(body.baseVersion!==hero.version)return reply({},409)
-      for(const {op,path,value} of body.patches){
-        if(op!=='set'||path.some(k=>typeof k!=='string'))return reply({},400)
-        path.slice(0,-1).reduce((o,k)=>o[k],hero.data)[path.at(-1)]=value
+    if(p==='/chars'&&req.method==='POST'){
+      const source=sources.find(s=>s.versions.some(v=>v.id===body.sourceVersionId))
+      const templateName=['','DND5','VTM20','CYBERPUNK_RED'][body.templateId]
+      if(!source || !templateName || !body.data?.values)return reply({},400)
+      const charId=27+heroes.size, uuid='test-'+charId
+      heroes.set(uuid,{...body,uuid,id:charId,userId:user.id,version:1,templateName,sourceId:source.id,
+        sourceName:source.name,sourceVersion:source.versions.find(v=>v.id===body.sourceVersionId).version})
+      return reply({uuid,charId})
+    }
+    if(p==='/chars')return reply({chars:[...heroes.values()],sessionsByChar:{hero:[{name:party.session.name,uuid:'table'}]}})
+    const key=p.split('/')[2]
+    const entry=heroes.get(key)
+    if(entry && p==='/char/'+key)return reply(entry)
+    if(entry && p==='/char/'+key+'/data'){
+      const fingerprint=key+':'+body.mutationId
+      if(receipts.has(fingerprint)){
+        const prior=receipts.get(fingerprint)
+        return prior.raw===raw?reply(prior.receipt):reply({},400)
       }
-      return reply({fromVersion:hero.version,version:++hero.version,mutationId:body.mutationId,patches:body.patches})
+      if(!body.mutationId||!Array.isArray(body.patches))return reply({},400)
+      if(body.baseVersion!==entry.version)return reply({},409)
+      const changed=structuredClone(entry.data)
+      for(const {op,path,value} of body.patches){
+        if(op!=='set'||!path.length||path.some(k=>typeof k!=='string'||['__proto__','constructor','prototype'].includes(k)))return reply({},400)
+        const parent=path.slice(0,-1).reduce((o,k)=>o?.[k],changed)
+        if(!parent||typeof parent!=='object')return reply({},400)
+        parent[path.at(-1)]=value
+      }
+      entry.data=changed
+      const receipt={fromVersion:entry.version,version:++entry.version,mutationId:body.mutationId,patches:body.patches}
+      receipts.set(fingerprint,{receipt,raw})
+      return reply(receipt)
     }
     if(p==='/handbook/sync')return reply({protocol:1,full:true,hasMore:false,serverTime:'2026-01-01',cursor:'head',
       entries:items.map(item=>({item,id:item.id,changedAt:item.changedAt,revision:1,deleted:false})),metadata:{types},visibleIds:items.map(i=>i.id)})

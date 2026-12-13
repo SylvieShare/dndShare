@@ -28,7 +28,6 @@ import ru.sylvieshare.ui.*
 internal fun HandbookPage(context: GameContext, path: String) {
     val space = LocalSpace.current
     val repo = space.catalogue
-    val nav = LocalNav.current
     val index = rememberRequest(context, cache = { repo.cachedIndex(context.sourceVersionId) }) { repo.index(context) }
     val id = path.substringAfterLast('/').toLongOrNull()
     val action = rememberAction()

@@ -235,6 +235,41 @@ class ClientContractsTest {
         assertTrue(db.rows.isEmpty())
     }
 
+    @Test fun unavailableDictionaryDoesNotHideCollections() = runTest {
+        val db = Memory()
+        var online = true
+        val api = Catalogue(Transport { path, _, _ ->
+            when {
+                path.contains("item-types") -> Response(200, """{"types":[{"id":8,"name":"Расы"}]}""")
+                online -> Response(200, """{"sources":[],"items":[{"id":1,"name":"Примеры"}]}""")
+                else -> Response(0)
+            }
+        }, db)
+        val context = GameContext(1, "DND5e", 1, "2014")
+        assertEquals(1, api.index(context).dictionaries.size)
+        online = false
+        val cached = api.index(context)
+        assertEquals("Расы", cached.types.single().name)
+        assertEquals("Примеры", cached.dictionaries.single().name)
+    }
+
+    @Test fun repeatCheckKeepsTheWorkspaceUntilExpiry() = runTest {
+        val db = Memory()
+        var now = 0L
+        var online = true
+        val account = Account(Transport { _, _, _ -> if (online) alice else Response(0) }, db) { now }
+        account.restore()
+        val revision = account.state.value.revision
+        account.restore()
+        assertEquals(revision, account.state.value.revision)
+        online = false
+        now += 31L * 86400000
+        account.restore()
+        assertNull(account.state.value.user)
+        assertTrue(account.state.value.offline)
+        assertNotEquals(revision, account.state.value.revision)
+    }
+
     @Test fun selectorPatchOmitsRemovedValue() {
         val packet = SheetPacket(7, "mutation", listOf(SheetPatch("remove", sheetPath("values", "x"))))
         assertFalse(packet.payload()["patches"]!!.jsonArray.first().jsonObject.containsKey("value"))

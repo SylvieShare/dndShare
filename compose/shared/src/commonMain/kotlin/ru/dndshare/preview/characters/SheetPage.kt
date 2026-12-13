@@ -64,6 +64,9 @@ internal fun SheetPage(id: String) {
             }, clone = {
                 action.run { nav.go("/char/" + repo.clone(id)) }
             }, history = { selected = SheetTab.History.name })
+            if (saved.pending && saved.draft.blocked == null) {
+                ShareHint("Правки на устройстве · ${saved.draft.edits.size}", Modifier.padding(horizontal = 16.dp))
+            }
             if (!saved.pending || action.error != "Нет связи с сервером.") Feedback(action)
             if (saved.draft.blocked != null) {
                 ShareHint(saved.draft.blocked.orEmpty())

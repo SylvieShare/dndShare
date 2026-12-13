@@ -42,6 +42,14 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, updates: (@Comp
     val sources = rememberRequest(space, cache = space::cachedSources) { space.sources() }
     val edition = sources.value.orEmpty().preferred(state.edition)
     val path = navigation.current
+    LaunchedEffect(state.offline, state.checking) {
+        if (state.offline && !state.checking) {
+            while (true) {
+                delay(60000)
+                start.run { account.restore(); sources.retry() }
+            }
+        }
+    }
     LaunchedEffect(state.revision, path, state.checking) {
         if (privateRoute(path) && state.user == null && !state.checking) navigation.login()
     }
@@ -62,6 +70,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, updates: (@Comp
     ShareTheme(DndColors, DndSizes, typography) {
         CompositionLocalProvider(
             LocalSpace provides space, LocalMedia provides media, LocalNav provides navigation, LocalEdition provides edition,
+            LocalOffline provides state.offline,
         ) {
             ShareCanvas {
                 BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -78,7 +87,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, updates: (@Comp
                                         Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         ShareHint("Нет связи с сервером", Modifier.weight(1f))
-                                        ShareTextButton({ start.run { account.restore() } }, enabled = !start.busy) { Text("Повторить") }
+                                        ShareTextButton({ start.run { account.restore(); sources.retry() } }, enabled = !start.busy) { Text("Повторить") }
                                     }
                                     when {
                                         privateRoute(path) && state.user == null -> Page {

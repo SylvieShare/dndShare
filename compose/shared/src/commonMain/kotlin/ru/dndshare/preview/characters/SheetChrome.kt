@@ -88,13 +88,14 @@ internal fun SheetHeader(
                         Text(current.toString(), style = MaterialTheme.typography.displayLarge.copy(
                             fontSize = 26.sp, lineHeight = 29.sp, color = tint))
                         Text("/ $max", color = Share.colors.muted, fontSize = 12.sp)
-                        if (temp > 0) Text("+$temp", fontSize = 12.sp, color = Share.colors.info)
+                        if (temp > 0) Text("+$temp", fontSize = 12.sp, color = Share.colors.info, maxLines = 1, softWrap = false)
                     }
                 } else ShareHint(sheet.subtitle().ifBlank { sheet.sourceName })
             }
             if (wide && dnd) SheetMetrics(derived) { panel = it }
-            if (editor.saved.pending) ShareTextButton(editor::send, enabled = editor.enabled) {
-                Text("Сохранить · ${editor.saved.draft.edits.size}")
+            if (editor.saved.pending) ShareIconButton(editor::send, enabled = editor.enabled) {
+                Icon(painterResource(Res.drawable.lucide_refresh_cw),
+                    "Отправить изменения · ${editor.saved.draft.edits.size}", tint = Share.colors.highlight)
             }
             ShareIconButton({ panel = "Настройки листа" }) {
                 Icon(painterResource(Res.drawable.lucide_settings), "Настройки листа")
@@ -177,12 +178,11 @@ internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
         val score = derived.score(id)
         val modifier = abilityModifier(score)
         val stat = sheet.values[id].objectValue()
-        val bonus = modifier + stat["save_bonuses"].bonusTotal() +
-            if (stat["save_up"] == JsonPrimitive(true)) sheet.proficiency() else 0
+        val checks = remember(derived, id) { derived.checks(id) }
+        val bonus = checks.save.bonus
         fun roll(save: Boolean) {
-            result = rollSheet(SheetRollRequest(if (save) "Спасбросок · $title" else title,
-                kind = if (save) "saving_throw" else "ability_check", bonus = if (save) bonus else modifier,
-                ability = index + 1L), derived, mode)
+            val request = if (save) checks.save else checks.ability
+            result = rollSheet(request, derived, if (mode == "auto") request.manualMode else mode)
         }
         ShareTile(Modifier.fillMaxWidth(), onClick = { selected = id }, padding = PaddingValues(0.dp)) {
             Row(Modifier.fillMaxWidth().heightIn(min = 80.dp).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -206,12 +206,24 @@ internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
                         val base = stat["value"].objectValue()["base"].number(stat["value"].number(10))
                         Counter("База", base, 1..30) { editor.edit { listOf(sheet.manualStatPatch(id, it)) } }
                     }
+                    if (checks.skills.isNotEmpty()) ShareHeading("Навыки")
+                    for (skill in checks.skills) {
+                        val label = skill.title + when (skill.proficiencyRank) {
+                            2 -> " · ×2"
+                            1 -> " · ×1"
+                            else -> ""
+                        }
+                        ShareValueRow(label, signed(skill.bonus), filled = true, onClick = {
+                            selected = ""
+                            result = rollSheet(skill, derived, if (mode == "auto") skill.manualMode else mode)
+                        })
+                    }
                     for ((key, label) in listOf("auto" to "Автоматически", "normal" to "Обычно", "advantage" to "Преимущество", "disadvantage" to "Помеха")) {
                         ShareValueRow(label, if (mode == key) "Выбрано" else "", filled = mode == key, onClick = { mode = key })
                     }
                 }
             },
-            confirmButton = { ShareButton({ selected = ""; roll(false) }) { Text("Проверка " + signed(modifier)) } },
+            confirmButton = { ShareButton({ selected = ""; roll(false) }) { Text("Проверка " + signed(checks.ability.bonus)) } },
             dismissButton = { ShareTextButton({ selected = ""; roll(true) }) { Text("Спас " + signed(bonus)) } },
         )
     }
