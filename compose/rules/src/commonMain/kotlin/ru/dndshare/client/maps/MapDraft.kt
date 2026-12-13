@@ -40,6 +40,7 @@ fun JsonObject.tileViews(models: Map<String, TileModel>): List<TileView> =
             tile["x"].number(), tile["y"].number(), tile["rotation"].number(), tile["level"].number())
     }
 
+@Serializable
 data class MapDraft(
     val remote: JsonObject,
     val edits: List<SheetPatch> = emptyList(),

@@ -3,10 +3,25 @@
     <application android:name=".PreviewApplication" android:label="DnD Share Preview" android:allowBackup="false"
         android:icon="@drawable/brand_mark" android:theme="@style/PreviewTheme"
         android:usesCleartextTraffic="false" android:supportsRtl="true">
-        <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop" android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="dndshare.ru" />
+                <data android:pathPrefix="/char/" />
+                <data android:pathPrefix="/chars" />
+                <data android:pathPrefix="/sessions" />
+                <data android:pathPrefix="/join/" />
+                <data android:pathPrefix="/screen/" />
+                <data android:pathPrefix="/maps" />
+                <data android:pathPrefix="/map-screen/" />
+                <data android:pathPrefix="/handbook" />
+                <data android:pathPrefix="/rules" />
             </intent-filter>
         </activity>
     </application>

@@ -133,6 +133,10 @@ class Account internal constructor(
         if (pending.any { store.record<SavedSheet>(prefix + "sheet:$it")?.pending == true }) {
             throw Problem(409, "Есть неотправленные правки. Синхронизируйте листы перед выходом.")
         }
+        val maps = store.record<Set<String>>(prefix + "map-drafts").orEmpty()
+        if (maps.any { store.record<SavedMap>(prefix + "map:$it")?.dirty == true }) {
+            throw Problem(409, "На устройстве есть черновики карт. Сохраните их или отмените изменения перед выходом.")
+        }
         http.call("/user/logout", "POST")
         invalidate(user)
     }

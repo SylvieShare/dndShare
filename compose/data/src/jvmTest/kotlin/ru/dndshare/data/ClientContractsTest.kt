@@ -7,7 +7,7 @@ import kotlin.test.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 
-private class Memory : LocalStore {
+internal class Memory : LocalStore {
     val rows = mutableMapOf<String, String>()
     override suspend fun read(key: String) = rows[key]
     override suspend fun replace(key: String, expected: String?, value: String?): Boolean {
@@ -18,7 +18,7 @@ private class Memory : LocalStore {
     override suspend fun clear(prefix: String) { rows.keys.removeAll { it.startsWith(prefix) } }
 }
 
-private val alice = Response(200, """{"auth":true,"user":{"id":7,"login":"alice","roles":["ADMIN"]}}""")
+internal val alice = Response(200, """{"auth":true,"user":{"id":7,"login":"alice","roles":["ADMIN"]}}""")
 private val guest = Response(200, """{"auth":false}""")
 private val initial = CharacterSheet("DND5", 7, buildJsonObject {
     put("values", buildJsonObject { put("name", "Ада"); put("notes", "А") })
@@ -26,7 +26,7 @@ private val initial = CharacterSheet("DND5", 7, buildJsonObject {
 private val rename = listOf(SheetPatch(path = sheetPath("values", "name"), value = JsonPrimitive("Лина")))
 private val note = listOf(SheetPatch(path = sheetPath("values", "notes"), value = JsonPrimitive("Б")))
 
-private suspend fun login(transport: Transport, memory: Memory): Pair<Client, Workspace> {
+internal suspend fun login(transport: Transport, memory: Memory): Pair<Client, Workspace> {
     val client = Client(transport, memory)
     client.account.restore()
     return client to client.workspace(client.account.state.value)
@@ -171,8 +171,39 @@ class ClientContractsTest {
                 assertFalse(out.pending)
             } else {
                 assertNotNull(out.draft.blocked)
-                assertEquals("Ира", repo.discardConflict("test").displayed.name)
+                assertEquals("Ира", repo.discardConflict("test", out).displayed.name)
             }
+        }
+    }
+
+    @Test fun resolvingConflictKeepsIndependentFieldsAndRechecksBothVersions() = runTest {
+        for (keep in listOf(false, true)) {
+            var server = initial
+            val repo = login(Transport { path, method, _ -> when {
+                path.endsWith("checkAuth") -> alice
+                method == "PATCH" -> Response(409)
+                else -> Response(200, WireJson.encodeToString(server))
+            } }, Memory()).second.characters
+            val renamed = repo.edit("id", repo.open("id"), rename)
+            repo.edit("id", renamed, note)
+            server = initial.copy(data = applySheetPatches(initial.data, listOf(
+                SheetPatch(path = sheetPath("values", "name"), value = JsonPrimitive("Ира")))), version = 9)
+            val blocked = repo.flush("id")
+            val conflict = repo.review("id", blocked)
+            assertFalse(conflict.finished)
+            assertTrue(conflict.canKeep)
+            assertEquals(JsonPrimitive("Ира"), conflict.differences.single().server)
+            val result = conflict.choose(keep)
+            assertTrue(result.finished)
+            server = server.copy(version = 10)
+            assertEquals(409, assertFailsWith<Problem> { repo.resolve("id", result) }.status)
+            assertEquals(blocked, repo.cached("id"))
+            val final = repo.resolve("id", repo.review("id", blocked).choose(keep))
+            assertEquals(if (keep) "Лина" else "Ира", final.displayed.name)
+            assertEquals("Б", final.displayed.values.text("notes"))
+            assertTrue(final.pending)
+            assertNull(final.draft.blocked)
+            assertEquals(10, final.sheet.version)
         }
     }
 

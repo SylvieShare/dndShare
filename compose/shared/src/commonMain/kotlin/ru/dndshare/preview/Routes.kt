@@ -1,0 +1,56 @@
+package ru.dndshare.preview
+
+private val id = Regex("[a-zA-Z0-9_-]{1,128}")
+private val pages = setOf(
+    "/", "/chars", "/chars/new", "/sessions", "/maps", "/maps/editor", "/music", "/account", "/admin",
+    "/search", "/handbook", "/handbook/objects", "/handbook/dictionary", "/rules",
+)
+private val identifiers = setOf("char", "join", "sessions", "screen", "map-screen")
+
+/** Translate Vue links to the same canonical paths as in-app navigation. Never turn a URL into an API path. */
+internal fun appPath(input: String): String? {
+    if (input.length > 1024) return null
+    val raw = when {
+        input.startsWith("https://dndshare.ru/") -> input.removePrefix("https://dndshare.ru")
+        input.startsWith("/") || input.startsWith("#/") -> input
+        else -> return null
+    }
+    val link = if (raw.startsWith("/#/") || raw.startsWith("#/")) raw.substringAfter('#') else raw.substringBefore('#')
+    val path = link.substringBefore('?').removeSuffix("/").ifEmpty { "/" }
+    if (!path.startsWith('/') || path.contains("//")) return null
+    val query = link.substringAfter('?', "").split('&')
+    fun argument(name: String): String? = query.singleOrNull { it.startsWith("$name=") }
+        ?.substringAfter('=')?.takeIf(id::matches)
+    fun positive(name: String) = argument(name)?.toLongOrNull()?.takeIf { it > 0 }
+    val parts = path.drop(1).split('/')
+    if (path == "/maps/editor") return argument("id")?.let { "/maps/editor/$it" } ?: path
+    if (path == "/handbook/rules") return "/rules/dnd5e/2014"
+    if (path == "/handbook" || path == "/handbook/objects" || path == "/handbook/dictionary") {
+        val type = positive("type")
+        val item = positive("item")
+        if (path == "/handbook/dictionary") {
+            if (type == null) return path
+            return "/handbook/dictionary/$type" + (item?.let { "/$it" } ?: "")
+        }
+        if (item != null) return "/handbook/item/$item"
+        if (type != null) return "/handbook/objects/$type"
+    }
+    if (path in pages) return path
+    if (!parts.all { id.matches(it) }) return null
+    if (parts.size == 2 && parts.first() in identifiers) return path
+    if (parts.size == 3 && parts.first() == "char" && parts.last() == "print") return path
+    if (parts.size == 3 && path.startsWith("/maps/editor/")) return path
+    if (parts.size == 3 && path.startsWith("/handbook/rules/")) return "/rules/dnd5e/2014/" + parts.last()
+    if (parts.first() == "handbook" && parts.size in 3..4) {
+        if (parts[1] !in setOf("item", "objects", "dictionary")) return null
+        if (parts.size == 4 && parts[1] != "dictionary") return null
+        return path.takeIf { parts.drop(2).all { (it.toLongOrNull() ?: 0) > 0 } }
+    }
+    if (parts.first() == "rules") return when (parts.size) {
+        2 -> "/rules/dnd5e/2014/" + parts.last()
+        3 -> path
+        4 -> path.takeIf { it.startsWith("/rules/dnd5e/2014/") }
+        else -> null
+    }
+    return null
+}

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.*
@@ -27,14 +28,16 @@ import ru.dndshare.data.*
 import ru.sylvieshare.ui.*
 
 @Composable
-internal fun MapList() {
+internal fun MapList(startNew: Boolean = false) {
     val repo = LocalSpace.current.maps
     val nav = LocalNav.current
-    var scope by remember { mutableIntStateOf(0) }
-    var query by remember { mutableStateOf("") }
-    var creating by remember { mutableStateOf(false) }
+    var scope by rememberSaveable { mutableIntStateOf(0) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var creating by rememberSaveable { mutableStateOf(startNew) }
     if (creating) CreateMap(repo) { creating = false }
-    val request = rememberRequest(scope) { repo.list(MapGroup.entries[scope]) }
+    val group = MapGroup.entries[scope]
+    val request = rememberRequest(group, cache = { repo.cachedList(group) }) { repo.list(group) }
+    val drafts = rememberRequest(repo, request.revision) { repo.pendingIds() }
     val action = rememberAction()
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ScrollTabs(listOf("Мои карты", "Подписки", "Каталог"), scope) { scope = it }
@@ -50,6 +53,7 @@ internal fun MapList() {
                     ShareTile(Modifier.fillMaxWidth(), onClick = { nav.go("/maps/editor/" + row.id) }) {
                         if (row.previewUrl != null) Artwork(row.previewUrl, row.name, Modifier.fillMaxWidth().height(148.dp))
                         Display(row.name, 24f)
+                        if (row.id in drafts.value.orEmpty()) ShareHint("Черновик на устройстве")
                         ShareHint("${row.width.toInt()} × ${row.height.toInt()} · ${row.tileCount} плиток · ${row.objectCount} объектов")
                         if (row.author.isNotBlank()) Text(row.author)
                         if (!row.owned) ShareTextButton({
@@ -68,18 +72,19 @@ internal fun MapPage(id: String, public: Boolean = false) {
     val nav = LocalNav.current
     val action = rememberAction()
     val request = rememberRequest(id, public) {
-        if (public) repo.display(id)["map"].objectValue() else repo.get(id)
+        if (public) SavedMap(MapDraft(repo.display(id)["map"].objectValue())) else repo.open(id)
     }
     LaunchedEffect(public) {
         if (public) while (true) { delay(5000); if (!request.loading) request.retry() }
     }
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Loaded(request) { map ->
+        Loaded(request) { saved ->
+            val map = saved.draft.remote
             if (map.isEmpty()) { ShareHint("Мастер пока не показывает карту."); return@Loaded }
             val document = map["document"].objectValue()
             val name = map.text("name")
             if (!public && map["owned"] == JsonPrimitive(true) && map["publishedAt"] in listOf(null, JsonNull)) {
-                MapEditor(map, request, repo)
+                MapEditor(saved, request, repo)
                 return@Loaded
             }
             ShareHeading(name)

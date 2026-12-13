@@ -28,4 +28,31 @@ class NavigationTest {
         assertFalse(privateRoute("/chars/new"))
         assertFalse(privateRoute("/char/public"))
     }
+
+    @Test fun vueLinksBecomeSafeLocalPaths() {
+        assertEquals("/maps/editor/hall", appPath("https://dndshare.ru/maps/editor?id=hall"))
+        assertEquals("/handbook/item/48", appPath("/handbook?type=5&item=48"))
+        assertEquals("/handbook/objects/5", appPath("/handbook/objects?type=5"))
+        assertEquals("/handbook/dictionary/1/16", appPath("/handbook/dictionary?type=1&item=16"))
+        assertEquals("/rules/dnd5e/2014/basics", appPath("/handbook/rules/basics"))
+        assertEquals("/rules/dnd5e/2014/basics", appPath("/rules/basics"))
+        assertEquals("/join/abc", appPath("https://dndshare.ru/#/join/abc"))
+        for (invalid in listOf("https://dndshare.ru.example.org/char/abc", "https://user@dndshare.ru/char/abc",
+            "/char/../admin", "/sessions/%2F", "//evil", "/api/user/logout", "/handbook/item/0", "/char/abc/unknown")) {
+            assertNull(appPath(invalid), invalid)
+        }
+    }
+
+    @Test fun restoreKeepsParentsAndBoundsHistory() {
+        val nav = Navigation("/maps")
+        nav.go("/maps/editor?id=hall")
+        val restored = Navigation()
+        restored.restoreHistory(nav.history())
+        assertEquals("/maps/editor/hall", restored.current)
+        restored.back()
+        assertEquals("/maps", restored.current)
+        restored.restoreHistory((1..80).map { "/char/$it" })
+        assertEquals(64, restored.history().size)
+        assertEquals("/", restored.history().first())
+    }
 }

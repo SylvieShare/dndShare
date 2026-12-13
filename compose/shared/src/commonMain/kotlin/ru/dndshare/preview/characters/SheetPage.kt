@@ -74,10 +74,21 @@ internal fun SheetPage(id: String) {
                 if (confirm) ShareDialog(
                     onDismissRequest = { confirm = false },
                     text = { Text("Локальные правки этого листа будут удалены. Загрузить версию с сервера?") },
-                    confirmButton = { ShareButton({ confirm = false; action.run { request.value = repo.discardConflict(id) } }) { Text("Загрузить") } },
+                    confirmButton = { ShareButton({ confirm = false; action.run { request.value = repo.discardConflict(id, saved) } }) { Text("Загрузить") } },
                     dismissButton = { ShareTextButton({ confirm = false }) { Text("Отмена") } },
                 )
-                ShareTextButton({ confirm = true }) { Text("Принять версию сервера") }
+                var review by remember(saved) { mutableStateOf<SheetReview?>(null) }
+                Row {
+                    ShareTextButton({ action.run { review = repo.review(id, saved) } }, enabled = !action.busy) {
+                        Text("Сравнить правки")
+                    }
+                    ShareTextButton({ confirm = true }, enabled = !action.busy) { Text("Принять версию сервера") }
+                }
+                review?.let { current ->
+                    ReviewDialog(current, action, change = { review = it }, apply = {
+                        action.run { request.value = repo.resolve(id, current); review = null }
+                    })
+                }
             }
             if (sources.failure != null && !saved.pending) ShareTextButton(sources::retry) { Text("Обновить данные справочника для расчётов") }
             Row(Modifier.fillMaxSize()) {

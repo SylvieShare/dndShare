@@ -9,6 +9,13 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
     private val stack = mutableStateListOf("/")
     val current get() = stack.last()
     val canGoBack get() = stack.size > 1
+    fun history(): List<String> = stack.toList()
+
+    fun restoreHistory(routes: List<String>) {
+        stack.clear()
+        stack.add("/")
+        routes.takeLast(63).mapNotNull(::appPath).forEach(::restore)
+    }
     internal var owner: Long? = null
     var creating: ru.dndshare.client.character.creation.CreationDraft? = null
     var auth by mutableStateOf(false)
@@ -19,7 +26,7 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
     init { restore(initial) }
 
     fun restore(route: String) {
-        val safe = route.takeIf { it.matches(Regex("/[a-zA-Z0-9_/-]{0,200}")) } ?: "/"
+        val safe = appPath(route) ?: "/"
         if (safe == current) return
         val index = stack.lastIndexOf(safe)
         if (index >= 0) {
@@ -65,6 +72,6 @@ internal fun List<GameSource>.preferred(saved: GameContext?): GameContext? {
 internal fun GameContext.caption() = listOf(if (sourceName == "DND5e") "D&D 5e" else sourceName, version).filter(String::isNotBlank).joinToString(" · ")
 
 internal fun privateRoute(route: String) = route.substringBeforeLast('/', route).let {
-    route in setOf("/account", "/sessions", "/maps", "/chars", "/music", "/admin") ||
+    route in setOf("/account", "/sessions", "/maps", "/maps/editor", "/chars", "/music", "/admin") ||
         it in setOf("/sessions", "/maps/editor", "/join")
 }

@@ -47,7 +47,7 @@ class Workspace internal constructor(
     val catalogue = Catalogue(network, local)
     val characters = Characters(network, local, account)
     val sessions = Sessions(network, events)
-    val maps = Maps(network)
+    val maps = Maps(network, local)
     val journal = Journal(network)
     val services = Services(network)
     suspend fun cachedSources(): List<GameSource> = local.record<SourcesReply>("sources")?.sources.orEmpty()

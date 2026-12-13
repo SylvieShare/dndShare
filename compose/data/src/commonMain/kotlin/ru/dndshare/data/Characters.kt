@@ -32,31 +32,12 @@ class Characters internal constructor(
     private val http: Transport, private val local: LocalStore, private val account: Account,
 ) {
     private val lock = Mutex()
-    private suspend fun mark(id: String, pending: Boolean) {
-        repeat(5) {
-            val previous = local.read("pending")
-            val ids = previous?.let { WireJson.decodeFromString<Set<String>>(it) }.orEmpty()
-            val next = if (pending) ids + id else ids - id
-            if (next == ids || local.replace("pending", previous,
-                    next.takeIf { it.isNotEmpty() }?.let { WireJson.encodeToString(it) })) return
-        }
-        throw Problem(409, "Не удалось обновить очередь. Повторите попытку.")
-    }
+    private val queue = DocumentQueue(local, "pending")
 
-    /** Mark before storing the draft. A crash may leave an empty marker, never an untracked edit. */
-    suspend fun retryPending(except: String? = null) {
-        val ids = local.record<Set<String>>("pending").orEmpty()
-        for (id in ids) {
-            if (id == except) continue
-            try {
-                val current = cached(id)
-                if (current?.pending != true) mark(id, false)
-                else if (current.draft.blocked == null) flush(id)
-            } catch (failure: Exception) {
-                failure.explanation()
-                if (failure is Problem && failure.status == 0) break
-            }
-        }
+    suspend fun retryPending(except: String? = null) = queue.retry(except) { id ->
+        val current = cached(id)
+        if (current?.pending != true) queue.mark(id, false)
+        else if (current.draft.blocked == null) flush(id)
     }
 
     private fun path(id: String) = "/char/" + segment(id)
@@ -143,7 +124,7 @@ class Characters internal constructor(
         lock.withLock {
             require(previous.sheet.userId == account.state.value.user?.id && previous.draft.blocked == null)
             val next = previous.copy(draft = amend(previous.displayed.data, previous.draft))
-            mark(id, true)
+            queue.mark(id, true)
             write(id, previous, next)
             next
         }
@@ -151,12 +132,37 @@ class Characters internal constructor(
     private suspend fun write(id: String, before: SavedSheet, after: SavedSheet) =
         local.commit("sheet:$id", WireJson.encodeToString(before), WireJson.encodeToString(after))
 
-    suspend fun discardConflict(id: String): SavedSheet = lock.withLock {
+    private suspend fun owned(id: String): CharacterSheet {
+        val fresh = http.get<CharacterSheet>(path(id))
+        if (fresh.userId != account.state.value.user?.id) throw Problem(403, "Владелец листа изменился.")
+        return fresh
+    }
+
+    suspend fun review(id: String, displayed: SavedSheet): SheetReview = lock.withLock {
+        require(displayed.draft.blocked != null)
+        if (displayed != cached(id)) throw Problem(409, "Лист изменился в другом окне.")
+        SheetReview.start(displayed, owned(id))
+    }
+
+    suspend fun resolve(id: String, review: SheetReview): SavedSheet = lock.withLock {
+        require(review.finished)
+        if (review.previous != cached(id) || review.remote != owned(id)) {
+            throw Problem(409, "Пока вы сравнивали версии, лист изменился. Откройте сравнение заново.")
+        }
+        // Old undo records refer to pre-conflict values and cannot be replayed over the new base.
+        val next = SavedSheet(review.remote, SheetDraft(edits = review.kept))
+        write(id, review.previous, next)
+        queue.mark(id, next.pending)
+        next
+    }
+
+    suspend fun discardConflict(id: String, displayed: SavedSheet): SavedSheet = lock.withLock {
         val previous = requireNotNull(cached(id))
         require(previous.draft.blocked != null)
-        val fresh = SavedSheet(http.get<CharacterSheet>(path(id)))
+        if (displayed != previous) throw Problem(409, "Лист изменился в другом окне.")
+        val fresh = SavedSheet(owned(id))
         write(id, previous, fresh)
-        mark(id, false)
+        queue.mark(id, false)
         fresh
     }
 
@@ -174,22 +180,20 @@ class Characters internal constructor(
                 saved = marked
             }
             val next = try {
-                val body = http.call(path(id) + "/data", "PATCH", packet.payload())
-                val receipt = WireJson.decodeFromString<SheetChange>(body)
-                require(receipt.mutationId == packet.mutationId && receipt.fromVersion == packet.baseVersion)
+                val receipt = http.submit(path(id) + "/data", packet)
                 val updated = saved.sheet.copy(
                     data = applySheetPatches(saved.sheet.data, receipt.patches), version = receipt.version,
                 )
                 SavedSheet(updated, saved.draft.copy(edits = saved.draft.edits.drop(1), sending = null))
             } catch (error: Problem) {
                 if (error.status != 409 || retries++ >= 2) throw error
-                val remote = http.get<CharacterSheet>(path(id))
+                val remote = owned(id)
                 rebase(saved, remote)
             }
             write(id, saved, next)
             saved = next
         }
-        if (!saved.pending) mark(id, false)
+        if (!saved.pending) queue.mark(id, false)
         saved
     }
 

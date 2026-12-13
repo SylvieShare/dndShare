@@ -89,7 +89,7 @@ private object BrowserMedia : Media {
     override fun stop() = audio(null)
 }
 
-@JsFun("() => window.location.hash.slice(1)")
+@JsFun("() => location.hash.startsWith('#/') ? location.hash.slice(1) : location.pathname + location.search")
 private external fun route(): String
 
 @JsFun("(path) => { if(location.hash!=='#'+path) location.hash=path }")

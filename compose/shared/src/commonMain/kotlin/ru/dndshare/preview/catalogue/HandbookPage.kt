@@ -55,7 +55,20 @@ internal fun HandbookPage(context: GameContext, path: String) {
     Column(Modifier.fillMaxSize().padding(horizontal = Share.sizes.page), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Feedback(action)
         when {
-            path.startsWith("/handbook/dictionary/") && id != null -> Dictionary(repo, id)
+            path.startsWith("/handbook/dictionary/") && id != null -> {
+                val type = path.removePrefix("/handbook/dictionary/").substringBefore('/').toLong()
+                Dictionary(repo, type, id.takeIf { path.count { ch -> ch == '/' } == 4 })
+            }
+            path == "/handbook/dictionary" -> Loaded(index) { data ->
+                Page {
+                    val nav = LocalNav.current
+                    ShareHeading("Словари")
+                    data.dictionaries.forEach { dict ->
+                        ShareValueRow(dict.name, "›", filled = true, onClick = { nav.go("/handbook/dictionary/" + dict.id) })
+                    }
+                    if (data.dictionaries.isEmpty()) ShareHint("Для этой системы нет словарей.")
+                }
+            }
             path.startsWith("/handbook/item/") && id != null -> ItemPage(repo, id, offline)
             path == "/search" || path.startsWith("/handbook/objects/") ->
                 Collection(context, repo, index.value, id, offline)
@@ -149,14 +162,17 @@ private fun CollectionTile(type: ItemType, parent: String?, children: String, op
 }
 
 @Composable
-private fun Dictionary(repo: Catalogue, id: Long) {
+private fun Dictionary(repo: Catalogue, id: Long, selected: Long?) {
     var query by rememberSaveable { mutableStateOf("") }
     val request = rememberRequest(id, cache = { repo.cachedDictionary(id) }) { repo.dictionary(id) }
     SearchField(query) { query = it }
     Loaded(request) { suggestions ->
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-            items(suggestions.filter { it.value.contains(query, true) }, key = { it.id }) {
-                ShareTile(Modifier.fillMaxWidth()) {
+            val rows = suggestions.filter { it.value.contains(query, true) }
+                .sortedByDescending { it.id == selected }
+            if (rows.isEmpty()) item { ShareHint("Ничего не найдено") }
+            items(rows, key = { it.id }) {
+                ShareTile(Modifier.fillMaxWidth(), selected = it.id == selected) {
                     Text(it.value, fontWeight = FontWeight.Bold)
                     if (!it.desc.isNullOrBlank()) ShareHint(plain(it.desc.orEmpty()))
                 }

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import {createRequire} from 'node:module'
 import {fileURLToPath} from 'node:url'
 import {fixtureApi} from './fixture-api.mjs'
+import {offlineMap} from './offline-map.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const dist = path.join(root,'shared/build/dist/wasmJs/productionExecutable')
@@ -86,6 +87,8 @@ async function check(){
       const match = await caches.match(new URL('index.html',location.href))
       if (!match) throw new Error('Missing shell')
     })
+    if (process.argv.includes('--signed-in') && process.argv.includes('--offline-map'))
+      await offlineMap(page, url, api.requests)
     const privateCache = await page.evaluate(async () => {
       const urls = await Promise.all((await caches.keys()).map(async key => (await (await caches.open(key)).keys()).map(q => q.url)))
       return urls.flat().some(url=>url.includes('/api/'))

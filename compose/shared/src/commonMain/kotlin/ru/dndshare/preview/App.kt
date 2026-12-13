@@ -7,6 +7,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +43,13 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: St
     val sources = rememberRequest(space, cache = space::cachedSources) { space.sources() }
     val edition = sources.value.orEmpty().preferred(state.edition)
     val path = navigation.current
+    val history = navigation.history()
+    val pages = key(state.user?.id) { rememberSaveableStateHolder() }
+    val retained = remember(pages) { mutableSetOf<String>() }
+    SideEffect {
+        (retained - history.toSet()).forEach { pages.removeState(it); retained.remove(it) }
+        retained.add(path)
+    }
     LaunchedEffect(state.offline, state.checking) {
         if (state.offline && !state.checking) {
             while (true) {
@@ -56,7 +64,9 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: St
     LaunchedEffect(space, path, state.checking) {
         if (space.user == null || state.checking) return@LaunchedEffect
         val openedSheet = path.takeIf { it.startsWith("/char/") }?.substringAfter("/char/")?.substringBefore('/')
+        val openedMap = path.takeIf { it.startsWith("/maps/editor/") }?.substringAfterLast('/')
         while (true) {
+            try { space.maps.retryPending(openedMap) } catch (problem: Exception) { problem.explanation() }
             try { space.characters.retryPending(openedSheet) } catch (problem: Exception) { problem.explanation() }
             delay(30000)
         }
@@ -80,7 +90,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: St
                             sidebar = { expanded, overlay, toggle -> Sidebar(state, expanded, overlay, toggle) },
                             header = { openMenu -> if (!path.startsWith("/char/")) Header(state, openMenu) },
                         ) {
-                            key(space, path) {
+                            pages.SaveableStateProvider(path) {
                                 Column(Modifier.fillMaxSize()) {
                                     Feedback(start)
                                     if (state.offline) Row(
@@ -101,7 +111,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: St
                                         path == "/sessions" -> SessionList()
                                         path.startsWith("/sessions/") -> SessionPage(path.substringAfterLast('/'))
                                         path.startsWith("/join/") -> JoinPage(path.substringAfterLast('/'))
-                                        path == "/maps" -> MapList()
+                                        path == "/maps" || path == "/maps/editor" -> MapList(startNew = path == "/maps/editor")
                                         path.startsWith("/maps/editor/") -> MapPage(path.substringAfterLast('/'))
                                         path.startsWith("/map-screen/") -> MapPage(path.substringAfterLast('/'), public = true)
                                         path.startsWith("/screen/") -> PlayerDisplay(path.substringAfterLast('/'))
