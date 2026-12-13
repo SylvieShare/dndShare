@@ -36,3 +36,21 @@ function Build-ReleaseAndroid {
     Write-ReleaseJson $receiptPath $receipt
     return $receipt
 }
+
+# Only an explicitly released build may leave this machine. Prepare and rollback never upload APKs.
+function Publish-ReleaseAndroid {
+    param([string]$Directory, [string]$Commit)
+    $receipt=Read-ReleaseJson (Join-Path $Directory 'android/release.json')
+    $apk=Join-Path $Directory 'android/dndshare.apk'
+    if($receipt.commitSha -ne $Commit -or $receipt.android.file -cne 'dndshare.apk' -or
+       $receipt.android.sha256 -notmatch '^[a-f0-9]{64}$' -or
+       (Get-FileHash -LiteralPath $apk).Hash -ne $receipt.android.sha256){
+        throw 'Prepared Android receipt does not match the requested release'
+    }
+    $publisher=$env:ADMINSHARE_PUBLISHER
+    if(!$publisher){$publisher=Join-Path $env:LOCALAPPDATA 'SylvieShare/AdminShare/Publisher/deploy/publish.py'}
+    if(!(Test-Path -LiteralPath $publisher -PathType Leaf)){throw 'Install the private AdminShare publisher before releasing Android'}
+    $python=if($env:ADMINSHARE_PYTHON){$env:ADMINSHARE_PYTHON}else{'python'}
+    & $python -I $publisher dndshare $apk --sha256 $receipt.android.sha256
+    if($LASTEXITCODE -ne 0){throw "AdminShare delivery failed. Retry with -Mode PublishAndroid -Commit $Commit"}
+}

@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('Release','Prepare','Publish','Rollback')][string]$Mode='Release',
+    [ValidateSet('Release','Prepare','Publish','PublishAndroid','Rollback')][string]$Mode='Release',
     [string]$Commit,
     [string[]]$BrowserFile=@(),
     [string]$BrowserExecutable,
@@ -18,7 +18,7 @@ $env:GOTOOLCHAIN='auto'
 if(!(Test-Path -LiteralPath $GitBash -PathType Leaf)){throw 'Git Bash is required'}
 if($Mode -ne 'Rollback' -and !$Commit){throw 'Specify the commit to release'}
 if($Mode -eq 'Release' -and !$BrowserFile.Count){throw 'Choose production browser specs, or use Prepare and Publish'}
-if($Mode -eq 'Publish' -and $BrowserFile.Count){throw 'Run browser checks during preparation'}
+if($Mode -in @('Publish','PublishAndroid') -and $BrowserFile.Count){throw 'Run browser checks during preparation'}
 if($Mode -eq 'Rollback' -and $Android){throw 'Android is built during preparation, not rollback'}
 if($Mode -eq 'Rollback'){$Commit='HEAD'}
 $sha=(& git -C $root rev-parse --verify --end-of-options "$Commit^{commit}").Trim()
@@ -29,6 +29,11 @@ $directory=Join-Path $primary "build/releases/$sha"
 if($PreviewPort -eq 0){
     $portProbe=New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback,0)
     $portProbe.Start();$PreviewPort=$portProbe.LocalEndpoint.Port;$portProbe.Stop()
+}
+if($Mode -eq 'PublishAndroid'){
+    . (Join-Path $PSScriptRoot 'release\android.ps1')
+    Publish-ReleaseAndroid -Directory $directory -Commit $sha
+    return
 }
 $locks=Join-Path $gitDir 'ui-locks'
 New-Item -ItemType Directory -Force -Path $locks,$directory | Out-Null
@@ -71,3 +76,7 @@ $order={param($entries) Order-ReleaseRequests $entries $root}
 $outcome=Invoke-ReleaseQueue $queueDirectory (Join-Path $locks 'windows-release.lock') $request $operation -Order $order
 Write-ReleaseJson (Join-Path $directory ('publication-'+$outcome.id+'.json')) $outcome
 Write-Host "$($outcome.status): $($outcome.actualCommit)"
+
+if($Android -and $outcome.status -eq 'published' -and $outcome.actualCommit -eq $sha){
+    Publish-ReleaseAndroid -Directory $directory -Commit $sha
+}
