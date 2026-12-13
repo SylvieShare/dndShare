@@ -126,6 +126,23 @@ internal fun printSections(derived: DndDerivedValues): List<PrintSection> = buil
                 }
             }
         }
+    } else if (sheet.templateName == "VTM20") {
+        section("Личность") {
+            for ((key,title) in listOf("clan" to "Клан", "nature" to "Натура", "mask" to "Маска",
+                "persona" to "Амплуа", "sire" to "Сир", "clan_weakness" to "Слабость клана")) add(title to plain(values.text(key)))
+        }
+        for ((title, points) in vtmPointGroups) section(title) {
+            for ((key, label) in points) add(label to values[key].number().toString())
+        }
+        for ((key, label) in listOf("disciplines" to "Дисциплины", "backgrounds" to "Дополнения")) section(label) {
+            for (record in values[key].arrayValue().filterIsInstance<JsonObject>()) add(record.text("name") to record.text("value"))
+        }
+        section("Запас крови и опыт") {
+            val blood = values["blood_pool"].objectValue()
+            add("Кровь" to (blood["current"].number().toString() + " / " + blood["max"].number(20)))
+            add("Всего опыта" to values.text("xp_total"))
+            add("Потрачено" to values.text("xp_spent"))
+        }
     } else {
         section("Характеристики") {
             for ((key, value) in values["stats"].objectValue()) {

@@ -6,6 +6,7 @@ import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.character.creation.CreationDraft
 import ru.dndshare.client.model.*
+import ru.dndshare.client.red.RedDraft
 
 @Serializable
 data class SavedSheet(val sheet: CharacterSheet, val draft: SheetDraft = SheetDraft()) {
@@ -59,6 +60,13 @@ class Characters internal constructor(
         }
         return WireJson.decodeFromJsonElement<List<CharacterTemplate>>(result.getValue("templates"))
             .also { local.cache("templates", it) }
+    }
+
+    suspend fun redDraft(edition: Long): RedDraft? = local.record("red-wizard:$edition")
+    suspend fun saveRed(edition: Long, draft: RedDraft) = local.cache("red-wizard:$edition", draft)
+    suspend fun clearRed(edition: Long) {
+        val key = "red-wizard:$edition"
+        local.commit(key, local.read(key), null)
     }
 
     suspend fun draft(edition: Long): CreationDraft? = local.record("wizard:$edition")
@@ -124,6 +132,8 @@ class Characters internal constructor(
     private suspend fun change(id: String, previous: SavedSheet, amend: (JsonObject, SheetDraft) -> SheetDraft) =
         lock.withLock {
             require(previous.sheet.userId == account.state.value.user?.id && previous.draft.blocked == null)
+            if (previous.sheet.templateName == "CYBERPUNK_RED" && local.read("red-roll:" + segment(id)) != null)
+                throw Problem(409, "Сначала получите результат броска RED.")
             val next = previous.copy(draft = amend(previous.displayed.data, previous.draft))
             queue.mark(id, true)
             write(id, previous, next)

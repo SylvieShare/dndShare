@@ -11,11 +11,8 @@ import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.character.creation.*
 import ru.dndshare.client.model.*
-import ru.dndshare.data.*
-import ru.dndshare.resources.Res
 import ru.sylvieshare.ui.*
 import kotlin.random.Random
-import kotlin.uuid.Uuid
 
 @Composable
 internal fun Equipment(ctx: CreationContext, change: (CreationDraft) -> Unit) {
@@ -103,57 +100,6 @@ internal fun Attributes(context: CreationContext, change: (CreationDraft) -> Uni
         if (draft.version == "2024" && stat in allowed) Counter("Бонус · $name", draft.backgroundAsi[stat] ?: 0,
             0..(3 - (draft.backgroundAsi - stat).values.sum()).coerceIn(0, 2)) {
             change(draft.copy(backgroundAsi = draft.backgroundAsi + (stat to it)))
-        }
-    }
-}
-
-private fun instantiate(value: JsonElement): JsonElement = when (value) {
-    is JsonObject -> JsonObject(value.mapValues { (key, v) ->
-        if (key == "uid") JsonPrimitive(Uuid.random().toString()) else instantiate(v)
-    })
-    is JsonArray -> JsonArray(value.map(::instantiate))
-    else -> value
-}
-
-@Composable
-internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
-    val nav = LocalNav.current
-    val space = LocalSpace.current
-    val action = rememberAction()
-    val red = rememberRequest(Unit) { WireJson.parseToJsonElement(Res.readBytes("files/red.json").decodeToString()).jsonObject }
-    var name by remember { mutableStateOf("") }
-    var role by remember { mutableStateOf("solo") }
-    var roll by remember { mutableIntStateOf(1) }
-    Loaded(red) { source ->
-        val roles = source["templates"].arrayValue().map { it.jsonObject }
-        val entry = roles.first { it.text("key") == role }
-        val stats = entry["tables"].arrayValue()[roll - 1].jsonObject
-        Page {
-            ShareHeading("Cyberpunk RED · Уличная крыса")
-            ShareField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Псевдоним") })
-            ChooseRow("Роль", roles.map { it.text("key") to it.text("name") }, listOf(role)) { role = it }
-            ShareSecondaryButton({ roll = Random.nextInt(1, 11) }) { Text("Перебросить характеристики · $roll") }
-            source["stats"].arrayValue().forEach { row ->
-                ShareValueRow(row.jsonObject.text("name"), stats.text(row.jsonObject.text("key")))
-            }
-            ShareHint("Будет создан неполный лист. Снаряжение и дополнительные выборы роли нужно заполнить отдельно.")
-            Feedback(action)
-            ShareButton({
-                if (space.user == null) nav.login() else action.run {
-                    val doc = instantiate(entry.getValue("doc")).jsonObject
-                    val values = doc.getValue("values").jsonObject
-                    val next = values.toMutableMap()
-                    next["identity"] = JsonObject(values["identity"].objectValue() + ("handle" to JsonPrimitive(name.trim())))
-                    next["stats"] = stats
-                    next["creation"] = JsonObject(values["creation"].objectValue() + ("statRolls" to JsonArray(listOf(JsonPrimitive(roll)))))
-                    val hp = 10 + 5 * ((stats["BODY"].number() + stats["WILL"].number() + 1) / 2)
-                    for ((key, amount) in mapOf("luck" to stats["LUCK"].number(), "humanity" to stats["EMP"].number() * 10, "health" to hp)) {
-                        next[key] = JsonObject(values[key].objectValue() + ("current" to JsonPrimitive(amount)))
-                    }
-                    val uuid = space.characters.create(template.id, context.sourceVersionId, JsonObject(doc + ("values" to JsonObject(next))))
-                    nav.go("/char/$uuid")
-                }
-            }, enabled = name.isNotBlank(), busy = action.busy) { Text(if (space.user == null) "Войти" else "Создать неполный лист") }
         }
     }
 }

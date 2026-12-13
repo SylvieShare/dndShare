@@ -108,7 +108,18 @@ internal fun Persona(context: CreationContext, busy: Boolean, change: (CreationD
         }
         PortraitField(icon, true, !busy) { change(draft.copy(iconUploadId = it?.text("upload_id")?.toLongOrNull())) }
     }
-    if (draft.template != "DND5") { media(); return }
+    if (draft.template == "VTM20") {
+        media()
+        for ((key, title) in listOf("clan" to "Клан", "nature" to "Натура", "mask" to "Маска",
+            "persona" to "Амплуа", "sire" to "Сир")) {
+            ShareLabeledField(draft.persona[key].orEmpty(), { update(key, it) }, title, enabled = !busy)
+        }
+        for ((key, title) in listOf("clan_weakness" to "Слабость клана", "notes" to "Заметки")) {
+            ShareField(draft.persona[key].orEmpty(), { update(key, it) }, Modifier.fillMaxWidth(),
+                minLines = 3, label = { Text(title) }, enabled = !busy)
+        }
+        return
+    }
     val appearance: @Composable () -> Unit = {
         ChooseRow("Мировоззрение", dndAlignments.map { it to it }, listOfNotNull(draft.persona["alignment"])) {
             update("alignment", it)

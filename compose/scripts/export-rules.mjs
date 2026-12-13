@@ -59,13 +59,27 @@ const wealth = runInNewContext('(' + table[1] + ')', Object.create(null), { time
 writeFileSync(join(output,'creation.json'), JSON.stringify({equipment,wealth}))
 
 const red = name => import(pathToFileURL(join(settings, 'cyberpunk-red', name + '.js')))
-const {RED_STATS, RED_ROLES, RED_SKILLS} = await red('catalogue')
-const {redStatsFromRolls, redInitialSkills, assembleRedBaseDocument} = await red('creation')
+const {RED_STATS, RED_ROLES, RED_SKILLS, RED_SKILL_GROUPS} = await red('catalogue')
+const {redStatsFromRolls, redInitialSkills, assembleRedBaseDocument, RED_CORE_PROFILE} = await red('creation')
+const {RED_STARTING_KITS, RED_KIT_HUMANITY, redKitRows} = await red('startingKits')
+const {RED_LIFEPATH_FIELDS, RED_ROLE_LIFEPATH} = await red('lifepath')
+const {RED_BASIC_SKILLS} = await red('creationTables')
+const {RED_ROLE_DESCRIPTIONS} = await red('roleInfo')
 const templates = RED_ROLES.map(({key,name}) => {
   const draft = {name:'', method:'streetrat', role:key, statRolls:[1],
       stats:redStatsFromRolls(key,'streetrat',[1]), skills:redInitialSkills(key,'streetrat',{nativeLanguage:'Русский'})}
   const doc = assembleRedBaseDocument(draft, {incomplete:true})
   const tables = Array.from({length:10}, (_,i)=>redStatsFromRolls(key,'streetrat',[i+1]))
-  return {key,name,tables,doc:JSON.parse(JSON.stringify(doc,(field,value)=>field==='uid' ? '' : value))}
+  const rows = RED_STARTING_KITS[key]
+  const choices = Object.fromEntries(rows.filter(r=>r.choice).map(row=>[row.choice,0]))
+  const defaultKit = redKitRows(key, choices)
+  const fixed = rows.reduce((count,row)=>count+(row.choice?row.options[0].length:1),0)
+  const kit = [...defaultKit.slice(0,defaultKit.length-fixed), ...rows]
+  if (!kit.length || !RED_ROLE_DESCRIPTIONS[key]) throw Error('Missing RED role data for '+key)
+  return {key,name,tables,kit,humanity:RED_KIT_HUMANITY[key],life:RED_ROLE_LIFEPATH[key],
+    description:RED_ROLE_DESCRIPTIONS[key],doc:JSON.parse(JSON.stringify(doc,(field,value)=>field==='uid' ? '' : value))}
 })
-writeFileSync(join(output,'red.json'),JSON.stringify({stats:RED_STATS,skills:RED_SKILLS,templates}))
+writeFileSync(join(output,'red.json'),JSON.stringify({
+  stats:RED_STATS,skills:RED_SKILLS,templates,groups:RED_SKILL_GROUPS,
+  lifepath:RED_LIFEPATH_FIELDS,required:RED_BASIC_SKILLS,profile:RED_CORE_PROFILE,
+}))

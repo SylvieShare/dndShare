@@ -33,7 +33,17 @@ export function fixtureApi(signedIn = false) {
   values.actions=[{uid:'journal',title:'Сделать запись',description:'Отметить находку в дневнике.',action_type:'free'}]
   for(const [i,name] of ['STR','DEX','CON','INT','WIS','CHA'].entries()) values[name]={value:{base:[9,16,14,12,10,18][i],bonuses:[]}}
   const hero = {id:27,uuid:'hero',templateId:1,templateName:'DND5',userId:7,version:4,data:{values},sourceId:1,sourceName:'DND5e',sourceVersionId:1,sourceVersion:'2014'}
-  const heroes=new Map([[hero.uuid,hero]])
+  const vampire={id:28,uuid:'night',templateId:2,templateName:'VTM20',userId:7,version:1,sourceId:2,
+    sourceName:'Vampire: TM',sourceVersionId:3,sourceVersion:'V20',
+    data:{values:{char_name:'Агата',clan:'Тореадор',strength:2,mask:'Наблюдатель',blood_pool:{current:12,max:20},
+      disciplines:[{name:'Присутствие',value:3}],notes:'Записи хроники'}}}
+  const runner={id:29,uuid:'runner',templateId:3,templateName:'CYBERPUNK_RED',userId:7,version:4,
+    sourceId:3,sourceName:'Cyberpunk',sourceVersionId:4,sourceVersion:'RED',data:{values:{
+      identity:{handle:'Астра'},stats:{INT:6,REF:8,DEX:6,TECH:6,COOL:6,WILL:6,LUCK:6,MOVE:6,BODY:6,EMP:6},
+      skills:[{key:'perception',rank:4,uid:'eye'}],roles:[{key:'solo',rank:4}],health:{current:40},luck:{current:6},
+      humanity:{current:60},economy:{cashEb:500},lifepath:{general:{culture:'Север'},notes:'Заметки'}
+    }}}
+  const heroes=new Map([[hero.uuid,hero],[vampire.uuid,vampire],[runner.uuid,runner]])
   const receipts=new Map()
   const chapter = {name:'Архив',number:'1',id:1,arcName:'Холодный берег'}
   const party = {session:{uuid:'table',name:'Маяк на скалах',status:'active',inviteCode:'TEST',displayCode:'DEMO',systemName:'DND5e',rulesVersion:'2014'},
@@ -85,6 +95,9 @@ export function fixtureApi(signedIn = false) {
     }
     if(p==='/user/logout'){signedIn=false;return reply({},204)}
     if(p==='/sources') return reply({sources})
+    if(p==='/cyberpunk-red/catalogue')return reply({items:[
+      {id:87,typeId:20,name:'Куртка',data:{red_key:'clothing-jacket',red_kind:'clothing',facts:{price:50}}},
+    ]})
     if(p==='/templates') return reply({templates:[{id:1,name:'DND5'},{id:2,name:'VTM20'},{id:3,name:'CYBERPUNK_RED'}]})
     if(p==='/item-types') return reply({types})
     if(p==='/content-sources') return reply({sources:items[0].contentSources})
@@ -127,6 +140,14 @@ export function fixtureApi(signedIn = false) {
     const key=p.split('/')[2]
     const entry=heroes.get(key)
     if(entry && p==='/char/'+key)return reply(entry)
+    if(entry && key==='runner' && req.method==='POST' && p==='/char/runner/red-roll'){
+      if(receipts.has(body.actionId))return reply(receipts.get(body.actionId))
+      if(body.version!==entry.version || !body.actionId)return reply({},409)
+      entry.data.values.luck.current-=body.luck||0
+      const result={version:++entry.version,roll:{total:16,dice:[6],base:10,title:body.title,luckSpent:body.luck||0}}
+      receipts.set(body.actionId,result)
+      return reply(result)
+    }
     if(entry && p==='/char/'+key+'/data'){
       const fingerprint=key+':'+body.mutationId
       if(receipts.has(fingerprint)){

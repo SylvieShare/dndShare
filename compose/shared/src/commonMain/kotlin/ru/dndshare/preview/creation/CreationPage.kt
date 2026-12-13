@@ -54,8 +54,6 @@ private fun CreationWorkspace(edition: GameContext, versions: List<GameContext>,
         if (start.value == null) CreationBar(false)
         Loaded(start) { setup ->
             if (kind == "CYBERPUNK_RED") {
-                CreationBar(false)
-                ShareValueRow("Система", edition.caption(), onClick = { nav.picker = true })
                 RedCreator(setup.template, edition)
             } else Wizard(setup, edition, space, versions, select)
         }

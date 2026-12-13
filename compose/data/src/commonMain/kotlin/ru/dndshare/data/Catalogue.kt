@@ -58,6 +58,13 @@ class Catalogue internal constructor(private val http: Transport, private val lo
         result
     }
 
+    suspend fun cachedRed(): List<CatalogueItem>? = local.record("red:catalogue")
+    suspend fun red(): List<CatalogueItem> {
+        val result = http.json("/cyberpunk-red/catalogue").items<CatalogueItem>().filterNot { it.hidden }
+        local.cache("red:catalogue", result)
+        return result
+    }
+
     suspend fun cachedIndex(edition: Long): Index? = local.record("index:$edition")
 
     suspend fun dictionary(type: Long): List<Suggest> =

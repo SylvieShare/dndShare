@@ -37,7 +37,9 @@ internal fun CharactersPage() {
                         ShareTile(Modifier.fillMaxWidth(), onClick = { nav.go("/char/" + character.uuid) }) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 val values = character.data["values"].objectValue()
-                                val avatar = values["ava"].objectValue().text("url")
+                                val avatar = values["ava"].objectValue().text("url").ifBlank {
+                                    values["identity"].objectValue()["avatar"].objectValue().text("url")
+                                }
                                 Artwork(character.iconImageUrl ?: avatar, character.name, Modifier.size(74.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(character.name, style = MaterialTheme.typography.titleMedium)

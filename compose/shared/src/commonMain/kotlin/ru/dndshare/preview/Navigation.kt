@@ -19,6 +19,7 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
         routes.takeLast(63).mapNotNull(::appPath).forEach(::restore)
     }
     internal var owner: Long? = null
+    var creatingRed: ru.dndshare.client.red.RedDraft? = null
     var creating: ru.dndshare.client.character.creation.CreationDraft? = null
     internal var preview by mutableStateOf<SheetPreview?>(null)
     var auth by mutableStateOf(false)

@@ -28,7 +28,8 @@ data class CharacterSheet(
             }
 
     val portrait
-        get() = (values["ava"] as? JsonObject)?.text("url")?.takeIf { it.isNotBlank() }
+        get() = (if (templateName == "CYBERPUNK_RED") values["identity"].objectValue()["avatar"] else values["ava"])
+            .objectValue().text("url").takeIf { it.isNotBlank() }
 }
 
 @Serializable

@@ -16,6 +16,7 @@ fun assembleCharacter(
                 "values",
                 buildJsonObject {
                     put("char_name", draft.name.trim())
+                    vampireIdentity(draft.persona).forEach { (key, value) -> put(key, value) }
                     draft.portraitUpload?.let { put("ava", it) }
                 },
             )

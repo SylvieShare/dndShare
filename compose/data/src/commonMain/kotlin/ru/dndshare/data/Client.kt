@@ -55,6 +55,7 @@ class Workspace internal constructor(
     val photos = Photos(upload)
     val catalogue = Catalogue(network, local)
     val characters = Characters(network, local, account)
+    val redRolls = RedRolls(network, local, characters)
     val sessions = Sessions(network, events)
     val maps = Maps(network, local)
     val journal = Journal(network)

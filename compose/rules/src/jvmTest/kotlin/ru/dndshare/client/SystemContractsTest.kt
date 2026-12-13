@@ -1,0 +1,90 @@
+package ru.dndshare.client
+
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.test.*
+import kotlinx.serialization.json.*
+import ru.dndshare.client.character.*
+import ru.dndshare.client.model.*
+import ru.dndshare.client.red.*
+
+class SystemContractsTest {
+    @Test fun v20TracksEachHealthPositionAndPreservesRowProperties() {
+        var doc = Json.parseToJsonElement("""{"health":["bashing","lethal"],"disciplines":[{"name":"Влияние","custom":true}]}""").jsonObject
+        for (next in listOf("lethal","aggravated","","bashing")) {
+            val health = nextWound(doc, 0)
+            assertEquals(7, health.size)
+            assertEquals(next, health[0].jsonPrimitive.content)
+            assertEquals("lethal", health[1].jsonPrimitive.content)
+            doc = JsonObject(doc + ("health" to health))
+        }
+        val fields = editVampireRow(doc, "disciplines", 0, points = 3)
+        assertEquals(5, fields.size)
+        assertEquals("Влияние", fields.first().jsonObject.text("name"))
+        assertEquals(JsonPrimitive(true), fields.first().jsonObject["custom"])
+        assertEquals(3, changeBlood(JsonObject(emptyMap()), 3, 5)["current"].number())
+    }
+
+    @Test fun redChecksRollExactlyOneExtraDieAndRequireMoreThanTheDifficulty() {
+        val dice = ArrayDeque(listOf(10,10,1,1))
+        val success = redCheck(8,3,1,2,0,31) { dice.removeFirst() }
+        val equal = redCheck(8,3,1,2,0,12) { dice.removeFirst() }
+        assertEquals(true, success.success)
+        assertEquals(32, success.total)
+        assertEquals(false, equal.success)
+        assertEquals(12, equal.total)
+        assertTrue(dice.isEmpty())
+        assertFailsWith<IllegalArgumentException> { redCheck(8,3,2,1,0,10) { 4 } }
+    }
+
+    @Test fun generatedRulesAndAllStartingKitsUseTheActualCoreCatalogue() {
+        val root = Path.of("..").toAbsolutePath().normalize()
+        val out = root.resolve("rules/build/test-red")
+        Files.createDirectories(out)
+        val export = ProcessBuilder("node", "scripts/export-rules.mjs",
+            "../frontend/src/features/handbook/rules", out.toString()).directory(root.toFile()).inheritIO().start()
+        assertEquals(0, export.waitFor())
+        val core = RedCore(WireJson.parseToJsonElement(Files.readString(out.resolve("red.json"))).jsonObject)
+        val items = WireJson.parseToJsonElement(Files.readString(root.resolve("../internal/cyberpunkred/core.json")))
+            .jsonObject.getValue("items").jsonArray.mapIndexed { i, raw ->
+                val row = raw.jsonObject
+                CatalogueItem(i + 1L, 1, row.text("name"), data = buildJsonObject {
+                    put("red_key",row.text("key")); put("red_kind",row.text("kind"))
+                    put("facts",row["facts"] ?: JsonObject(emptyMap()))
+                })
+            }
+        assertEquals(10, core.roles.size)
+        for (role in core.roles) {
+            val key = role.text("key")
+            val draft = RedDraft(role = key, name = "Тест", method = "streetrat", rolls = listOf(4),
+                specializations = core.skills.associate { it.text("key") to "Практика" })
+            assertEquals(role["tables"].arrayValue()[3].jsonObject["BODY"].number(), core.attributes(draft)["BODY"])
+            val generated = core.assemble(draft, items, false)
+            Files.writeString(out.resolve("character-$key-streetrat.json"), generated.toString())
+            val built = generated.getValue("values").jsonObject
+            assertEquals(JsonPrimitive(true),built["creation"].objectValue()["complete"])
+            assertTrue(built["inventory"].objectValue()["entries"].arrayValue().isNotEmpty(), key)
+            assertEquals(500.0, built["economy"].objectValue().getValue("cashEb").jsonPrimitive.double)
+            val runner = draft.method("edgerunner").copy(rolls = (1..10).toList())
+            assertNull(core.validate(runner, 3))
+            val full = draft.method("complete")
+            assertEquals(62, core.attributes(full).values.sum())
+            assertNotNull(core.validate(full,4))
+            for (method in listOf(full, runner)) {
+                val ranks = core.ranks(method).toMutableMap()
+                var left = core.skillBudget - core.skillCost(ranks)
+                for ((name, initial) in ranks.entries.sortedBy { core.byKey[it.key]?.get("costMultiplier").number(1) }) {
+                    val multiplier = core.byKey[name]?.get("costMultiplier").number(1)
+                    val increase = minOf(left / multiplier, core.maxSkill - initial)
+                    ranks[name] = initial + increase
+                    left -= increase * multiplier
+                }
+                val ready = method.copy(skills = ranks)
+                assertEquals(0, left)
+                assertNull(core.validate(ready, 4))
+                val document = core.assemble(ready, items, false)
+                Files.writeString(out.resolve("character-$key-${method.method}.json"), document.toString())
+            }
+        }
+    }
+}

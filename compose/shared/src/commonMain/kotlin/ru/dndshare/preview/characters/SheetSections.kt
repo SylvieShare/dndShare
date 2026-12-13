@@ -54,45 +54,6 @@ internal fun RestControls(editor: SheetEditor, derived: DndDerivedValues) {
 }
 
 @Composable
-internal fun OtherSheet(editor: SheetEditor, red: Boolean) {
-    val values = editor.sheet.values
-    EditableText(editor, if (red) "Псевдоним" else "Имя", if (red) listOf("identity", "handle") else listOf("char_name"))
-    if (red) {
-        val redData = rememberRequest(Unit) {
-            WireJson.parseToJsonElement(ru.dndshare.resources.Res.readBytes("files/red.json").decodeToString()).jsonObject
-        }
-        val stats = redData.value?.get("stats").arrayValue().associate { it.jsonObject.text("key") to it.jsonObject.text("name") }
-        val skills = redData.value?.get("skills").arrayValue().associate { it.jsonObject.text("key") to it.jsonObject.text("name") }
-        val health = values["health"].objectValue()["current"].number()
-        if (editor.enabled) Counter("Здоровье", health, 0..999) { editor.set(listOf("health", "current"), JsonPrimitive(it)) }
-        else ShareValueRow("Здоровье", health.toString())
-        values["stats"].objectValue().forEach { (name, value) -> ShareValueRow(stats[name] ?: name, value.number().toString()) }
-        ShareHeading("Навыки")
-        values["skills"].arrayValue().forEach { raw ->
-            val row = raw.objectValue()
-            ShareValueRow(skills[row.text("key")] ?: row.text("key"), row.text("rank"))
-        }
-    } else {
-        for ((key, label) in listOf("clan" to "Клан", "mask" to "Маска", "persona" to "Амплуа",
-            "nature" to "Натура", "sire" to "Сир")) {
-            EditableText(editor, label, listOf(key))
-        }
-        for ((group, fields) in vtmPointGroups) {
-            ShareHeading(group)
-            for ((key, label) in fields) {
-                val limit = if (key == "humanity" || key.startsWith("willpower_")) 10 else 5
-                val points = values[key].number()
-                if (editor.enabled && values[key] !is JsonObject && values[key] !is JsonArray) {
-                    Counter(label, points, 0..limit) { editor.set(listOf(key), JsonPrimitive(it)) }
-                } else ShareValueRow(label, points.toString())
-            }
-        }
-        EditableText(editor, "Заметки", listOf("notes"), multiline = true)
-    }
-    Dice()
-}
-
-@Composable
 internal fun ResourceRows(editor: SheetEditor, derived: DndDerivedValues) {
     val resources = resourceControls(editor.sheet, derived.items)
     if (resources.isEmpty()) ShareHint("Нет активных ресурсов")

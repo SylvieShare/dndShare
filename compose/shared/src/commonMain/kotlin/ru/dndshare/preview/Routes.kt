@@ -25,6 +25,11 @@ internal fun appPath(input: String): String? {
         ?.substringAfter('=')?.takeIf(id::matches)
     fun positive(name: String) = argument(name)?.toLongOrNull()?.takeIf { it > 0 }
     val parts = path.drop(1).split('/')
+    if (path == "/chars/new") {
+        val system = argument("system")
+        if (system in setOf("dnd5e", "cyberpunk-red", "vtm-v20")) return "/chars/new/$system"
+    }
+    if (path in setOf("/chars/new/dnd5e", "/chars/new/cyberpunk-red", "/chars/new/vtm-v20")) return path
     if (path == "/maps/editor") return argument("id")?.let { "/maps/editor/$it" } ?: path
     if (path == "/handbook/rules") return "/rules/dnd5e/2014"
     if (path == "/handbook" || path == "/handbook/objects" || path == "/handbook/dictionary") {

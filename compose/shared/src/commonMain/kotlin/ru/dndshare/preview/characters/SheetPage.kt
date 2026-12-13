@@ -38,6 +38,7 @@ internal fun SheetPage(id: String, preview: SheetPreview? = null) {
             val referenceIds = remember(sheet.data) { space.catalogue.referenceIds(sheet.data) }
             val sources = rememberRequest(id, sheet.sourceId, saved.sheet.sourceVersionId, referenceIds) {
                 if (preview != null) return@rememberRequest preview.library
+                if (sheet.templateName != "DND5") return@rememberRequest Library(HandbookMetadata(), emptyMap())
                 val catalogue = space.catalogue
                 val cached = if (sheet.sourceId > 0) catalogue.offline(sheet.sourceId) else null
                 if (cached != null) cached else Library(HandbookMetadata(), catalogue.itemsByIds(referenceIds))
@@ -101,6 +102,14 @@ internal fun SheetPage(id: String, preview: SheetPreview? = null) {
                 }
             }
             if (sources.failure != null && !saved.pending) ShareTextButton(sources::retry) { Text("Обновить данные справочника для расчётов") }
+            if (red || sheet.templateName == "VTM20") {
+                if (tab == SheetTab.History) {
+                    ShareTextButton({ selected = SheetTab.Stats.name }) { Text("Вернуться к листу") }
+                    Page { ChangeList(id, repo) }
+                } else if (red) RedSheet(id, editor, preview != null) { request.value = it }
+                else VampireSheet(editor)
+                return@Loaded
+            }
             Row(Modifier.fillMaxSize()) {
                 if (wide) {
                     Column(Modifier.width(310.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -111,7 +120,7 @@ internal fun SheetPage(id: String, preview: SheetPreview? = null) {
                     key(tab) {
                         Page {
                             when (tab) {
-                                SheetTab.Stats -> if (dnd) StatCards(editor, derived) else OtherSheet(editor, red)
+                                SheetTab.Stats -> if (dnd) StatCards(editor, derived) else ShareHint("Шаблон недоступен.")
                                 SheetTab.Actions -> Actions(editor, derived)
                                 SheetTab.Features -> Abilities(editor, derived)
                                 SheetTab.Inventory -> Inventory(editor, derived)

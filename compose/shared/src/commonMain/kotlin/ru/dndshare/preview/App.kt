@@ -43,6 +43,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: St
     val sources = rememberRequest(space, cache = space::cachedSources) { space.sources() }
     val edition = sources.value.orEmpty().preferred(state.edition)
     val path = navigation.current
+    val creation = path == "/chars/new" || path.startsWith("/chars/new/")
     val history = navigation.history()
     val pages = key(state.user?.id) { rememberSaveableStateHolder() }
     val retained = remember(pages) { mutableSetOf<String>() }
@@ -75,6 +76,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: St
         val previous = navigation.owner
         if (previous != null && previous != state.user?.id) {
             navigation.creating = null
+            navigation.creatingRed = null
             navigation.preview = null
         }
         navigation.owner = state.user?.id
@@ -91,7 +93,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: St
                     CompositionLocalProvider(LocalWindow provides DndSizes.window(maxWidth)) {
                         ShareWorkspace(
                             sidebar = { expanded, overlay, toggle -> Sidebar(state, expanded, overlay, toggle) },
-                            header = { openMenu -> if (!path.startsWith("/char/") && path !in setOf("/chars/new","/chars/preview")) Header(state, openMenu) },
+                            header = { openMenu -> if (!path.startsWith("/char/") && !creation && path != "/chars/preview") Header(state, openMenu) },
                         ) {
                             key(space, path) {
                                 pages.SaveableStateProvider(path) {
@@ -133,11 +135,24 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: St
                                             path == "/music" -> MusicPage()
                                             path == "/admin" && state.admin -> AdminPage()
                                             path.startsWith("/rules") -> RulesPage(path)
-                                            path == "/chars/new" || path.startsWith("/handbook") || path == "/search" -> {
+                                            creation || path.startsWith("/handbook") || path == "/search" -> {
                                                 if (edition == null) Loaded(sources) {
                                                     if (it.isEmpty()) ShareHint("Нет доступных игровых систем.")
                                                 } else key(edition.sourceVersionId) {
-                                                    if (path == "/chars/new") CreationPage(edition, sources.value.orEmpty())
+                                                    if (creation) {
+                                                        val all = sources.value.orEmpty()
+                                                        val system = when (path.substringAfterLast('/')) {
+                                                            "cyberpunk-red" -> "Cyberpunk"
+                                                            "vtm-v20" -> "Vampire"
+                                                            "dnd5e" -> "DND5e"
+                                                            else -> null
+                                                        }
+                                                        val chosen = if (system == null) edition else all.filter {
+                                                            it.name.startsWith(system, ignoreCase = true)
+                                                        }.preferred(null)
+                                                        if (chosen != null) CreationPage(chosen, all)
+                                                        else ShareHint("Эта игровая система недоступна.")
+                                                    }
                                                     else HandbookPage(edition, path)
                                                 }
                                             }
