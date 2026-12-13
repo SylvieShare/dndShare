@@ -91,9 +91,13 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: St
                 BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
                     val width = maxWidth.value
                     CompositionLocalProvider(LocalWindow provides DndSizes.window(maxWidth)) {
-                        ShareWorkspace(
+                        if (path.startsWith("/screen/")) {
+                            key(space, path) { PlayerDisplay(path.substringAfterLast('/')) }
+                        } else if (path.startsWith("/map-screen/")) {
+                            key(space, path) { MapPage(path.substringAfterLast('/'), public = true) }
+                        } else ShareWorkspace(
                             sidebar = { expanded, overlay, toggle -> Sidebar(state, expanded, overlay, toggle) },
-                            header = { openMenu -> if (!path.startsWith("/char/") && !creation && path != "/chars/preview") Header(state, openMenu) },
+                            header = { openMenu -> if (!path.startsWith("/char/") && !path.startsWith("/sessions/") && !creation && path != "/chars/preview") Header(state, openMenu) },
                         ) {
                             key(space, path) {
                                 pages.SaveableStateProvider(path) {
@@ -130,8 +134,6 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: St
                                             path.startsWith("/join/") -> JoinPage(path.substringAfterLast('/'))
                                             path == "/maps" || path == "/maps/editor" -> MapList(startNew = path == "/maps/editor")
                                             path.startsWith("/maps/editor/") -> MapPage(path.substringAfterLast('/'))
-                                            path.startsWith("/map-screen/") -> MapPage(path.substringAfterLast('/'), public = true)
-                                            path.startsWith("/screen/") -> PlayerDisplay(path.substringAfterLast('/'))
                                             path == "/music" -> MusicPage()
                                             path == "/admin" && state.admin -> AdminPage()
                                             path.startsWith("/rules") -> RulesPage(path)

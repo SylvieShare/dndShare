@@ -1,0 +1,185 @@
+package ru.dndshare.preview.sessions
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import kotlinx.serialization.json.*
+import ru.dndshare.client.character.*
+import ru.dndshare.client.model.*
+import ru.dndshare.data.*
+import ru.sylvieshare.ui.*
+import ru.dndshare.preview.*
+
+internal val chapterLabels = linkedMapOf(
+    "none" to "Без статуса", "draft" to "Черновик", "planned" to "В планах", "ready" to "Готово",
+    "available" to "Доступно", "in_progress" to "В работе", "paused" to "Пауза",
+    "completed" to "Завершено", "failed" to "Провалено", "skipped" to "Пропущено", "cancelled" to "Отменено",
+)
+private val questLabels = linkedMapOf(
+    "planned" to "В планах", "active" to "Активно", "completed" to "Выполнено", "failed" to "Провалено",
+)
+private val kinds = linkedMapOf(
+    "settlement" to "Поселение", "region" to "Регион", "district" to "Район", "building" to "Здание",
+    "room" to "Комната", "wilderness" to "Дикая местность", "dungeon" to "Подземелье", "other" to "Другое",
+)
+internal fun StoryKind.title() = when (this) {
+    StoryKind.Arc -> "Арка"
+    StoryKind.Chapter -> "Глава"
+    StoryKind.Scene -> "Сцена"
+    StoryKind.Block -> "Блок"
+    StoryKind.Location -> "Локация"
+    StoryKind.Npc -> "Персонаж мира"
+    StoryKind.Quest -> "Задание"
+    StoryKind.Material -> "Материал"
+}
+
+internal data class Editing(val kind: StoryKind, val previous: JsonObject? = null, val parent: Long? = null, val order: Int = 0)
+private fun Editing.initial(): JsonObject {
+    val existing = previous
+    return buildJsonObject {
+        put("name", existing?.text("name").orEmpty())
+        when (kind) {
+            StoryKind.Location -> put("kind", "other")
+            StoryKind.Quest -> put("status", "planned")
+            StoryKind.Npc -> put("color", "#7c5cff")
+            StoryKind.Chapter -> {
+                put("arcId", requireNotNull(parent))
+                put("number", (order + 1).toString())
+                put("status", "draft")
+            }
+            StoryKind.Scene -> put("status", "draft")
+            StoryKind.Block -> put("type", "text")
+            StoryKind.Material -> { put("kind", "text"); put("noteStyle", "parchment") }
+            else -> Unit
+        }
+        if (existing == null) {
+            put("imageFocalX", .5)
+            put("imageFocalY", .5)
+            put("positionX", 60 + (order % 3) * 295)
+            put("positionY", 60 + (order / 3) * 196)
+        }
+        existing?.forEach { (key,value) -> put(key,value) }
+    }
+}
+
+@Composable
+internal fun RecordDialog(
+    story: Story, edit: Editing, close: () -> Unit, refresh: () -> Unit,
+) {
+    var values by remember(edit) { mutableStateOf(edit.initial()) }
+    var removing by remember { mutableStateOf(false) }
+    val action = rememberAction()
+    val key = if (edit.kind == StoryKind.Block) "title" else "name"
+    fun set(name: String, value: JsonElement) { values = JsonObject(values + (name to value)) }
+    @Composable fun field(name: String, title: String, limit: Int = 160, long: Boolean = false) {
+        ShareField(values.text(name), { set(name, JsonPrimitive(it.take(limit))) },
+            Modifier.fillMaxWidth(), enabled = !action.busy, singleLine = !long,
+            minLines = if (long) 3 else 1, label = { Text(title) })
+    }
+    @Composable fun select(name: String, label: String, options: Map<String,String>) {
+        ChooseRow(label, options.toList(), listOf(values.text(name))) { set(name, JsonPrimitive(it)) }
+    }
+    val kind = edit.kind
+    val current = edit.previous
+    ShareDialog(
+        onDismissRequest = { if (!action.busy) close() },
+        title = { ShareHeading(if (removing) "Удалить запись?" else kind.title()) },
+        text = {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (removing) {
+                    Text("После удаления «" + values.text(key) + "» восстановить запись из приложения не получится.")
+                } else {
+                    if (kind == StoryKind.Chapter) field("number", "Номер", 24)
+                    field(key, "Название")
+                    when (kind) {
+                        StoryKind.Chapter, StoryKind.Scene -> {
+                            select("status", "Статус", chapterLabels)
+                            if (kind == StoryKind.Chapter) field("description", "Описание", 2000, true)
+                            if (kind == StoryKind.Scene) {
+                                val world = rememberRequest(story) { story.world() }
+                                Loaded(world) { result ->
+                                    EntityPicker("Локация", result["locations"].arrayValue(), values["locationId"]) {
+                                        set("locationId", it)
+                                    }
+                                }
+                            }
+                            SessionImagePicker(story, false, values, ::set)
+                        }
+                        StoryKind.Arc -> field("description", "Описание", 1000, true)
+                        StoryKind.Location -> {
+                            select("kind", "Тип", kinds)
+                            field("description","Описание",5000,true)
+                            SessionImagePicker(story, false, values, ::set)
+                        }
+                        StoryKind.Npc -> {
+                            field("role","Роль")
+                            field("description","Описание",5000,true)
+                            field("color","Цвет #RRGGBB",7)
+                            SessionImagePicker(story, true, values, ::set)
+                        }
+                        StoryKind.Quest -> {
+                            select("status","Статус",questLabels)
+                            listOf("goal" to "Цель","condition" to "Условие","reward" to "Награда",
+                                "consequences" to "Последствия","notes" to "Заметки").forEach { (name,title) ->
+                                field(name,title,5000,true)
+                            }
+                        }
+                        StoryKind.Material -> {
+                            if (current == null || current.text("kind") in setOf("text","note")) {
+                                select("kind", "Тип", mapOf("text" to "Текст", "note" to "Записка"))
+                                if (values.text("kind") == "note") select("noteStyle","Стиль",mapOf(
+                                    "parchment" to "Пергамент","letter" to "Письмо","dossier" to "Досье","arcane" to "Тайна"))
+                                field("content","Содержание",20000,true)
+                            }
+                            field("caption","Подпись",500,true)
+                        }
+                        StoryKind.Block -> BlockFields(story, values, current == null, ::set)
+                    }
+                    if (kind in setOf(StoryKind.Location, StoryKind.Npc, StoryKind.Material, StoryKind.Quest)) {
+                        EntityRelations(story, kind, current, values, ::set)
+                    }
+                    if (current != null) ShareTextButton({ removing = true }, enabled = !action.busy) {
+                        Text("Удалить", color = Share.colors.danger)
+                    }
+                }
+                Feedback(action)
+            }
+        },
+        confirmButton = {
+            ShareButton({
+                action.run {
+                    if (removing) story.remove(kind, edit.parent, requireNotNull(current).recordId())
+                    else {
+                        if (kind == StoryKind.Chapter && current == null && values["imageId"].referenceId() == null)
+                            throw Problem(400,"Выберите обложку главы.")
+                        if (kind == StoryKind.Scene && current == null && values["locationId"].referenceId() == null &&
+                            values["imageId"].referenceId() == null) throw Problem(400, "Выберите обложку или локацию.")
+                        if (kind == StoryKind.Material && values.text("kind") in setOf("text", "note") && values.text("content").isBlank())
+                            throw Problem(400, "Заполните содержание материала.")
+                        if (kind == StoryKind.Block && values.text("type") == "text" && values["data"].objectValue().text("text").isBlank())
+                            throw Problem(400, "Заполните текст блока.")
+                        if (kind == StoryKind.Block && values.text("type") == "material" &&
+                            values["materialId"].referenceId() == null) throw Problem(400,"Выберите материал.")
+                        if (kind == StoryKind.Block && values.text("type") in setOf("npc","location","quest") &&
+                            values["data"].objectValue()["referenceId"].referenceId() == null)
+                            throw Problem(400,"Выберите запись мира.")
+                        story.save(kind, edit.parent, current, values)
+                    }
+                    close()
+                    refresh()
+                }
+            }, enabled = removing || values.text(key).isNotBlank() || kind == StoryKind.Block,
+                busy = action.busy, destructive = removing) {
+                Text(if (removing) "Удалить" else "Сохранить")
+            }
+        },
+        dismissButton = { ShareTextButton({ if (removing) removing = false else close() }, enabled = !action.busy) {
+            Text("Отмена")
+        } },
+    )
+}

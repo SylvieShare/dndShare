@@ -77,6 +77,13 @@ internal fun MapPage(id: String, public: Boolean = false) {
     LaunchedEffect(public) {
         if (public) while (true) { delay(5000); if (!request.loading) request.retry() }
     }
+    if (public && (request.failure != null || request.value?.draft?.remote?.isEmpty() != false)) {
+        Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+            if (request.failure != null) ShareTextButton(request::retry) { Text("Подключиться снова") }
+            else if (request.value == null) ShareSpinner(Modifier.size(24.dp))
+        }
+        return
+    }
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Loaded(request) { saved ->
             val map = saved.draft.remote

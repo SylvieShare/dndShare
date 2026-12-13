@@ -1,0 +1,173 @@
+package ru.dndshare.preview.sessions
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.serialization.json.*
+import ru.dndshare.client.character.*
+import ru.dndshare.client.model.*
+import ru.dndshare.client.session.EncounterBoard
+import ru.dndshare.data.*
+import ru.dndshare.preview.*
+import ru.sylvieshare.ui.*
+import kotlin.random.Random
+
+internal fun JsonObject.participantName(): String {
+    val fields = this["data"].objectValue()["values"].objectValue()
+    return fields.text("name").ifBlank { fields.text("char_name") }
+        .ifBlank { fields["identity"].objectValue().text("handle") }.ifBlank { text("name") }.ifBlank { "Персонаж" }
+}
+
+private fun JsonObject.initiativeBonus(red: Boolean, player: JsonObject?, item: CatalogueItem?): Int {
+    val values = player?.get("data").objectValue()["values"].objectValue()
+    if (red) {
+        if (player == null) return this["override"].objectValue()["redStats"].objectValue()["REF"].number()
+        val role = values["roles"].arrayValue().find { it.objectValue().text("key") == "solo" }
+        return values["stats"].objectValue()["REF"].number() + role.objectValue()["choices"].objectValue()["initiative"].number()
+    }
+    if (player != null) {
+        val sheet = CharacterSheet("DND5",0,player["data"].objectValue(),0)
+        return DndDerivedValues(sheet, emptyMap()).initiativeScore()
+    }
+    val dex = this["override"].objectValue()["dex"] ?: item?.data?.get("dex")
+    return abilityModifier(dex.number(10))
+}
+
+@Composable
+internal fun BattleDesk(view: SessionView, participants: List<JsonObject>) {
+    val space = LocalSpace.current
+    val repo = space.encounters
+    val session = view.session
+    val red = session.systemName == "Cyberpunk"
+    val request = rememberRequest(repo, session.uuid) { repo.load(view) }
+    val queued = rememberRequest(repo, session.uuid) { repo.pending(view) != null }
+    val action = rememberAction()
+    val roster = participants.associateBy { it["charId"].referenceId() }
+    var mode by rememberSaveable { mutableIntStateOf(0) }
+    var adding by remember { mutableStateOf(false) }
+    var stopping by remember { mutableStateOf(false) }
+    LaunchedEffect(repo, session.uuid) {
+        while (true) {
+            delay(6000)
+            if (!request.loading && !action.busy && queued.value == false) request.retry()
+        }
+    }
+    fun perform(task: suspend () -> EncounterSnapshot) {
+        action.run {
+            try {
+                request.value = task()
+            } catch (problem: Problem) {
+                if (problem.status in setOf(403,404)) request.value = null
+                if (problem.status != 0) request.retry()
+                throw problem
+            } finally { queued.retry() }
+        }
+    }
+    Feedback(action)
+    if (queued.value == true) {
+        ShareHint("Изменение боя ещё не подтверждено. Повтор не создаст вторую команду.")
+        ShareButton({ perform { repo.retry(view) } }, busy = action.busy) { Text("Проверить сохранение") }
+    }
+    Loaded(request) { saved ->
+        val board = remember(saved, participants) { saved.board.reconcile(participants) }
+        val ids = board.rows.mapNotNull { it["itemId"].referenceId() }.toSet()
+        val catalogue = rememberRequest(ids) { space.catalogue.itemsByIds(ids) }
+        val items = catalogue.value.orEmpty()
+        val canChange = queued.value == false && !queued.loading && !action.busy && !request.loading
+        fun apply(next: () -> EncounterBoard) {
+            if (canChange) perform { repo.apply(view, saved, next()) }
+        }
+        fun roll(row: JsonObject): Int = Random.nextInt(1, if (red) 11 else 21) +
+            row.initiativeBonus(red,roster[row["charId"].referenceId()],items[row["itemId"].referenceId()])
+        fun label(row: JsonObject) = roster[row["charId"].referenceId()]?.participantName()
+            ?: row["override"].objectValue().text("name").ifBlank { items[row["itemId"].referenceId()]?.name.orEmpty() }
+                .ifBlank { row.text("name") }.ifBlank { "Участник" }
+
+        val current = board.order.getOrNull(board.turn)
+        if (board.active) {
+            Kicker(if (board.round == 0) "Внезапность" else "Раунд " + board.round)
+            Display(current?.let(::label) ?: "Нет активных участников", 26f)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ShareSecondaryButton({ apply { board.advance(true) } }, enabled = canChange && current != null) { Text("Назад") }
+                ShareButton({ apply { board.advance(false) } }, enabled = canChange && current != null) { Text("Следующий ход") }
+                ShareTextButton({ stopping = true }, enabled = canChange) { Text("Завершить бой") }
+            }
+        } else {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ShareButton({ apply { board.toggle(::roll) } },
+                    enabled = canChange && board.rows.any { it.text("position") == "combat" }) { Text("Начать бой") }
+                val all = board.rows.filter { it.text("position") == "reserve" }
+                if (all.isNotEmpty()) ShareSecondaryButton({
+                    apply { board.move(all.map { it.text("uid") }.toSet(), "combat", ::roll) }
+                }, enabled = canChange) { Text("Всех на сцену") }
+            }
+        }
+        val reserves = board.rows.filter { it.text("position") == "reserve" }
+        val dead = board.rows.filter { it.text("position") == "dead" }
+        val groups = listOf(board.onStage,reserves,dead)
+        ScrollTabs(listOf("Сцена · " + board.onStage.size, "Запас · " + reserves.size, "Выбыли · " + dead.size),mode) { mode = it }
+        ShareTextButton({ adding = true }, enabled = canChange) { Text("Добавить NPC") }
+        if (groups[mode].isEmpty()) ShareHint(if (mode == 0) "Добавьте участников из запаса." else "Здесь пока никого нет.")
+        groups[mode].forEachIndexed { index, row ->
+            val uid = row.text("uid")
+            val npc = row.text("type") == "npc"
+            val player = roster[row["charId"].referenceId()]
+            val position = row.text("position")
+            var expanded by remember(uid) { mutableStateOf(false) }
+            ShareTile(Modifier.fillMaxWidth(), selected = uid == board.current, onClick = { expanded = !expanded }) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Display((index + 1).toString(), 22f)
+                    Text(label(row), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    if (npc) ShareHint("Хиты " + row.text("hpCurrent"))
+                    ShareHint("Иниц. " + row.text("initiative").ifBlank { "—" })
+                }
+                if (expanded) {
+                    if (npc) {
+                        val points = row["hpCurrent"].number()
+                        Counter("Хиты",points,0..1_000_000) { n -> apply { board.adjustHp(uid,n - points) } }
+                        ShareHint("Временные хиты · " + row["hpTemp"].number())
+                    } else if (player != null && player["canOpenSheet"] == JsonPrimitive(true)) {
+                        val nav = LocalNav.current
+                        ShareTextButton({ nav.go("/char/" + player.text("charUuid")) }) { Text("Открыть лист") }
+                    }
+                    if (position != "dead") {
+                        Counter("Инициатива",row["initiative"].number(),-1000..1000) { n ->
+                            apply { board.change(uid) { JsonObject(it + ("initiative" to JsonPrimitive(n))) } }
+                        }
+                        if (!board.active) {
+                            ShareSecondaryButton({ apply { board.change(uid) { JsonObject(it + ("initiative" to JsonPrimitive(roll(it)))) } } },
+                                enabled = canChange) { Text("Бросить инициативу") }
+                            val marked = row["surprised"] == JsonPrimitive(true)
+                            ShareValueRow("Внезапность", if (marked) "Да" else "Нет", onClick = {
+                                apply { board.change(uid) { JsonObject(it + ("surprised" to JsonPrimitive(!marked))) } }
+                            })
+                        }
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for ((target,name) in listOf("combat" to "На сцену", "reserve" to "В запас", "dead" to "Выбыл")) {
+                            if (target != position) ShareTextButton({ apply { board.move(setOf(uid), target, ::roll) } },
+                                enabled = canChange) { Text(name) }
+                        }
+                    }
+                }
+            }
+        }
+        if (adding) NewCombatant(session, close = { adding = false }) { record, name, hp, side, count ->
+            apply { board.add(record, name, hp, side, count) }
+            adding = false
+            mode = 1
+        }
+        if (stopping) ShareDialog(onDismissRequest = { stopping = false }, title = { ShareHeading("Завершить бой?") },
+            text = { Text("Раунд и инициатива сбросятся. Участники останутся на сцене.") },
+            confirmButton = { ShareButton({
+                stopping = false
+                if (board.active) apply { board.toggle(::roll) }
+            }, enabled = canChange) { Text("Завершить") } },
+            dismissButton = { ShareTextButton({ stopping = false }) { Text("Отмена") } })
+    }
+}

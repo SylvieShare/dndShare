@@ -137,6 +137,10 @@ class Account internal constructor(
         if (maps.any { store.record<SavedMap>(prefix + "map:$it")?.dirty == true }) {
             throw Problem(409, "На устройстве есть черновики карт. Сохраните их или отмените изменения перед выходом.")
         }
+        val scenes = store.record<Set<String>>(prefix + "combat-requests").orEmpty()
+        if (scenes.any { store.read(prefix + "encounter:$it") != null }) {
+            throw Problem(409, "Не подтверждено изменение боя. Проверьте сессию перед выходом.")
+        }
         val rolls = store.record<Set<String>>(prefix + "red-requests").orEmpty()
         if (rolls.any { store.read(prefix + "red-roll:$it") != null }) {
             throw Problem(409, "Откройте лист RED и получите результат неподтверждённого броска перед выходом.")

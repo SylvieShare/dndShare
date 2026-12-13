@@ -1,0 +1,157 @@
+package ru.dndshare.data
+
+import kotlinx.coroutines.sync.*
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.*
+import ru.dndshare.client.model.*
+import kotlin.uuid.Uuid
+
+@Serializable
+internal enum class ExchangeKind { Message, Item, Money, Stock, Offer }
+
+@Serializable
+@ConsistentCopyVisibility
+data class PendingExchange internal constructor(
+    internal val kind: ExchangeKind, internal val sender: String?, internal val entry: String?,
+    internal val body: JsonObject, val description: String,
+)
+
+class SessionExchange internal constructor(
+    private val http: Transport, private val local: LocalStore, private val sheets: Characters,
+) {
+    private val gate = Mutex()
+    private fun session(view: SessionView) = "/sessions/" + segment(view.session.uuid)
+    private fun sender(view: SessionView) = segment(requireNotNull(view.myCharUuid))
+    private fun key(view: SessionView) = "exchange:" + segment(view.session.uuid) + ":" +
+        if (view.master) "gm" else sender(view)
+    suspend fun pending(view: SessionView): PendingExchange? = local.record(key(view))
+
+    private suspend fun send(view: SessionView, saved: PendingExchange) {
+        val path = when (saved.kind) {
+            ExchangeKind.Stock, ExchangeKind.Offer -> {
+                require(view.master)
+                val inventory = session(view) + "/inventory"
+                if (saved.kind == ExchangeKind.Stock) inventory
+                else inventory + "/" + segment(requireNotNull(saved.entry)) + "/transfer"
+            }
+            else -> {
+                require(sender(view) == saved.sender && saved.body.text("sessionUuid") == view.session.uuid)
+                "/char/" + sender(view) + when (saved.kind) {
+                    ExchangeKind.Message -> "/interactions"
+                    ExchangeKind.Item -> "/item-transfers"
+                    ExchangeKind.Money -> "/money-transfers"
+                }
+            }
+        }
+        val raw = WireJson.encodeToString(saved)
+        try {
+            http.call(path, "POST", saved.body)
+        } catch (problem: Problem) {
+            if (problem.status in setOf(400,403,404,409,422)) local.commit(key(view),raw,null)
+            throw problem
+        }
+        local.commit(key(view),raw,null)
+    }
+
+    private suspend fun submit(
+        view: SessionView, kind: ExchangeKind, description: String, entry: String? = null,
+        build: JsonObjectBuilder.() -> Unit,
+    ) = gate.withLock {
+        val inventory = kind == ExchangeKind.Stock || kind == ExchangeKind.Offer
+        val actor = if (inventory) null else sender(view)
+        require(!inventory || view.master)
+        val command = PendingExchange(kind, actor, entry, buildJsonObject {
+            put("clientActionId", Uuid.random().toString())
+            if (!inventory) put("sessionUuid", segment(view.session.uuid))
+            build()
+        }, description)
+        if (pending(view) != null) throw Problem(409, "Сначала проверьте предыдущую отправку.")
+        local.commit(key(view),null,WireJson.encodeToString(command))
+        send(view, command)
+    }
+
+    suspend fun retry(view: SessionView, expected: PendingExchange) = gate.withLock {
+        if (pending(view) != expected) throw Problem(409, "Список отправок изменился.")
+        send(view,expected)
+    }
+
+    suspend fun chat(view: SessionView, peer: String, before: Long? = null) =
+        http.json("/char/" + sender(view) + "/interactions?sessionUuid=" + segment(view.session.uuid) +
+            "&peer=" + segment(peer) + (before?.let { "&before=$it" } ?: ""))
+
+    suspend fun read(view: SessionView, peer: String, through: Long) {
+        require(through > 0)
+        http.call("/char/" + sender(view) + "/interactions/read","POST",buildJsonObject {
+            put("sessionUuid",segment(view.session.uuid)); put("peerUuid",segment(peer)); put("throughId",through)
+        })
+    }
+
+    suspend fun message(view: SessionView, peer: String, message: String, challenge: Boolean = false) =
+        submit(view, ExchangeKind.Message, if (challenge) "Игровой вызов" else "Сообщение") {
+            require(peer != sender(view) && (challenge || message.trim().length in 1..2000))
+            put("recipientCharUuid",segment(peer))
+            put("type", if (challenge) "rps_challenge" else "chat_message")
+            put("message", if (challenge) "" else message.trim())
+        }
+
+    suspend fun decide(view: SessionView, event: Long, decision: String) {
+        require(event > 0 && decision in setOf("accept","decline","cancel","rock","paper","scissors"))
+        http.call("/char/" + sender(view) + "/interactions/$event/resolve","POST",
+            buildJsonObject { put("decision", decision) })
+    }
+
+    suspend fun transfers(view: SessionView) = http.json("/char/" + sender(view) + "/item-transfers")
+    suspend fun resolve(view: SessionView, id: Long, accept: Boolean) {
+        require(id > 0)
+        http.call("/char/" + sender(view) + "/item-transfers/$id/resolve","POST",
+            buildJsonObject { put("decision",if (accept) "accept" else "reject") })
+    }
+
+    private suspend fun verify(view: SessionView, version: Long) {
+        val hero = sender(view)
+        if (sheets.cached(hero)?.pending == true) throw Problem(409,"Сначала сохраните лист.")
+        if (sheets.open(hero).sheet.version != version) throw Problem(409,"Лист изменился. Обновите список предметов.")
+    }
+
+    suspend fun give(view: SessionView, to: String, version: Long, source: String, uid: String, label: String) {
+        require(source in setOf("weapon","items") && uid.length in 1..200 && to != sender(view))
+        verify(view,version)
+        submit(view,ExchangeKind.Item,"Передача · $label") {
+            put("recipientCharUuid",segment(to)); put("source",source); put("entryUid",uid)
+            put("purpose","transfer"); put("version",version)
+        }
+    }
+
+    suspend fun coins(view: SessionView, to: String, version: Long, currency: Long, count: Int) {
+        require(currency > 0 && count > 0 && to != "dm" && to != sender(view))
+        verify(view,version)
+        submit(view,ExchangeKind.Money,"Передача монет · $count") {
+            put("recipientCharUuid",segment(to)); put("currencyId",currency); put("amount",count); put("version",version)
+        }
+    }
+
+    suspend fun addStock(view: SessionView, name: String, count: Int, itemId: Long? = null) =
+        submit(view,ExchangeKind.Stock,"Добавление · $name") {
+            require(name.isNotBlank() && count in 1..999)
+            put("source","items"); put("name",name.trim().take(160))
+            put("entry", buildJsonObject {
+                put("count",count)
+                if (itemId != null) put("item_id",itemId)
+            })
+        }
+
+    suspend fun offer(view: SessionView, entry: String, recipient: String, label: String) =
+        submit(view,ExchangeKind.Offer,"Предложение · $label",entry) {
+            put("recipientCharUuid",segment(recipient))
+        }
+
+    suspend fun deleteStock(view: SessionView, entry: String) {
+        require(view.master)
+        http.call(session(view) + "/inventory/" + segment(entry),"DELETE")
+    }
+
+    suspend fun approve(view: SessionView, event: Long) {
+        require(view.master && event > 0)
+        http.call(session(view) + "/events/$event/approve", "POST")
+    }
+}

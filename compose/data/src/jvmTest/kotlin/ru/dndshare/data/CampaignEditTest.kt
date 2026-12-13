@@ -1,0 +1,135 @@
+package ru.dndshare.data
+
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.*
+import kotlin.test.*
+import ru.dndshare.client.character.*
+import ru.dndshare.client.model.*
+import ru.dndshare.client.session.*
+
+class CampaignEditTest {
+    private val master = SessionView(Campaign("table","Маяк","active"), "gm")
+    private val guest = master.copy(myRole = "player")
+    private val roster = listOf(buildJsonObject { put("charId", 18); put("charUuid","runner") })
+
+    @Test fun ownershipAndPrivateFields() = runTest {
+        val calls = mutableListOf<String>()
+        val api = Transport { path, method, raw ->
+            calls += "$method $path"
+            if (path.endsWith("presentation")) {
+                assertFalse(raw.orEmpty().contains("secret"))
+                Response(200, "{}")
+            } else Response(204)
+        }
+        val repo = Sessions(api,null)
+        assertFailsWith<IllegalArgumentException> { repo.story(guest) }
+        assertFailsWith<IllegalArgumentException> { repo.setting(guest, "players.openSheets",true) }
+        assertFailsWith<IllegalArgumentException> { repo.kick(guest, 18) }
+        assertFailsWith<IllegalArgumentException> { repo.leave(master) }
+        assertTrue(calls.isEmpty())
+        repo.present(master, buildJsonObject {
+            put("mode","idle"); put("visible",false); put("material",buildJsonObject { put("note","secret") })
+        })
+        repo.story(master).move(StoryKind.Block,mapOf(3L to (10f to 24f)))
+        repo.adjustTimer("table","1",-60)
+        assertEquals(listOf("PUT /api/sessions/table/presentation","PATCH /api/sessions/table/graph-nodes/positions",
+            "PATCH /api/sessions/table/timers/1/subtract"),calls)
+    }
+
+    @Test fun worldAndGraphChangesRetainUneditedValues() {
+        val previous = Json.parseToJsonElement("""{"name":"А","id":9,"role":"NPC","raceItemId":1,
+            "relations":[{"id":2,"note":"Подсказка","type":"location","name":"Порт"}],"scenarioUsages":[1]}""").jsonObject
+        val updated = storyPayload(StoryKind.Npc,previous,buildJsonObject { put("name","В") })
+        assertEquals(setOf("name","role","raceItemId","relations"), updated.keys)
+        assertEquals("В",updated.text("name"))
+        assertEquals("Подсказка",updated.getValue("relations").jsonArray.single().jsonObject.text("note"))
+        assertFalse("name" in updated.getValue("relations").jsonArray.single().jsonObject)
+        val block = Json.parseToJsonElement("""{"type":"list","data":{"rows":[{"text":"А"}]},"title":"Начало"}""").jsonObject
+        assertEquals(JsonPrimitive(false),storyPayload(StoryKind.Block,block,block)["dataChanged"])
+    }
+
+    @Test fun lostResponseReusesEncounterCommandAndReadsServerProjection() = runTest {
+        val db = Memory()
+        var version = 0L
+        var doc = Json.parseToJsonElement("""{"active":false,"turnIndex":0,"round":0,"combatants":[]}""").jsonObject
+        val packets = mutableListOf<String>()
+        val api = Transport { path, method, raw ->
+            when {
+                path.endsWith("checkAuth") -> alice
+                method == "PATCH" -> {
+                    val packet = WireJson.parseToJsonElement(requireNotNull(raw)).jsonObject
+                    packets.add(raw)
+                    assertNotNull(db.rows["account:7:encounter:table"])
+                    if (packets.size == 1) {
+                        doc = applySheetPatches(doc,WireJson.decodeFromJsonElement<List<SheetPatch>>(packet.getValue("patches")))
+                        version++
+                        Response(0)
+                    } else Response(200,buildJsonObject {
+                        put("fromVersion",0); put("version",1); put("mutationId",packet.text("mutationId"))
+                    }.toString())
+                }
+                else -> Response(200,WireJson.encodeToString(EncounterSnapshot(doc,version)))
+            }
+        }
+        val (client,space) = login(api,db)
+        val initial = space.encounters.load(master)
+        val board = initial.board.reconcile(roster).move(setOf("p-18"),"combat") { 9 }
+        assertFailsWith<Problem> { space.encounters.apply(master,initial,board) }
+        assertFailsWith<Problem> { client.account.logout() }
+        val restored = login(api,db).second.encounters
+        assertFailsWith<IllegalArgumentException> { restored.retry(guest) }
+        assertNotNull(restored.pending(master))
+        assertEquals(1,restored.retry(master).version)
+        assertEquals(packets.first(),packets.last())
+        assertNull(restored.pending(master))
+    }
+
+    @Test fun turnsDamageAndStoppingPreserveUnrelatedState() {
+        val seed = EncounterBoard(Json.parseToJsonElement(
+            """{"active":false,"turnIndex":0,"round":0,"combatants":[],"reserveTabs":[{"id":"test"}]}""").jsonObject)
+        val board = seed.reconcile(roster).add(null,"Страж",12,"enemy",1)
+        val npc = board.rows.last().text("uid")
+        val prepared = board.move(setOf(npc,"p-18"),"combat") { 0 }
+            .change(npc) { JsonObject(it + ("hpTemp" to JsonPrimitive(3))) }
+        val live = prepared.toggle { if (it.text("uid") == npc) 17 else 9 }
+        assertEquals(npc, live.current)
+        assertEquals("p-18",live.advance(false).current)
+        assertEquals(2,live.advance(false).advance(false).round)
+        val damaged = live.adjustHp(npc,-5)
+        assertEquals(10,damaged.rows.last()["hpCurrent"].number())
+        assertEquals(0,damaged.rows.last()["hpTemp"].number())
+        assertEquals("p-18",damaged.adjustHp(npc,-10).current)
+        val finished = damaged.toggle { error("must not reroll") }
+        assertEquals(0, finished.round)
+        assertFalse(finished.active)
+        assertEquals(seed.data["reserveTabs"],finished.data["reserveTabs"])
+    }
+
+    @Test fun failedMessageResumesOnlyForOriginalActorAndReusesActionId() = runTest {
+        val db = Memory()
+        val player = guest.copy(myCharUuid = "hero")
+        val delivered = mutableListOf<String>()
+        val network = Transport { path, _, raw ->
+            when {
+                path.endsWith("checkAuth") -> alice
+                path == "/api/char/hero/interactions" -> {
+                    delivered.add(requireNotNull(raw))
+                    if (delivered.size == 1) Response(0) else Response(201,"{}")
+                }
+                else -> error("unexpected endpoint")
+            }
+        }
+        val repo = login(network,db).second.exchange
+        assertFailsWith<Problem> { repo.message(player,"other","Привет") }
+        val again = login(network,db).second.exchange
+        val pending = requireNotNull(again.pending(player))
+        assertNull(again.pending(player.copy(myCharUuid = "other")))
+        assertNull(again.pending(master))
+        assertFailsWith<Problem> { again.message(player,"other","Второе сообщение") }
+        again.retry(player,pending)
+        assertEquals(2,delivered.size)
+        assertEquals(delivered.first(),delivered.last())
+        assertNull(again.pending(player))
+        assertFalse(db.rows.values.any { it.contains("Привет") })
+    }
+}

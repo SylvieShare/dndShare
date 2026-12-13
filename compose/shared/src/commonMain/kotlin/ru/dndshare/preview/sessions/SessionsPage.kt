@@ -77,6 +77,7 @@ internal fun JoinPage(code: String) {
     val space = LocalSpace.current
     val nav = LocalNav.current
     val action = rememberAction()
+    var replace by remember { mutableStateOf(false) }
     val invitation = rememberRequest(code) { space.sessions.byCode(code) to space.characters.list() }
     var selected by remember { mutableStateOf<Long?>(null) }
     Page {
@@ -92,10 +93,27 @@ internal fun JoinPage(code: String) {
             ShareButton({
                 action.run {
                     val id = info.text("uuid")
-                    space.sessions.join(id, requireNotNull(selected))
-                    nav.go("/sessions/$id")
+                    try {
+                        space.sessions.join(id, requireNotNull(selected))
+                        nav.go("/sessions/$id")
+                    } catch (problem: Problem) {
+                        if (problem.status == 409) replace = true else throw problem
+                    }
                 }
             }, enabled = selected != null, busy = action.busy) { Text("Присоединиться") }
+            if (replace) ShareDialog(
+                onDismissRequest = { replace = false }, title = { ShareHeading("Сменить приключение?") },
+                text = { Text("Если персонаж участвует в другом приключении, он покинет его и присоединится к выбранной сессии.") },
+                confirmButton = { ShareButton({
+                    action.run {
+                        val id = info.text("uuid")
+                        replace = false
+                        space.sessions.join(id, requireNotNull(selected), replace = true)
+                        nav.go("/sessions/$id")
+                    }
+                }, busy = action.busy) { Text("Перейти") } },
+                dismissButton = { ShareTextButton({ replace = false }) { Text("Отмена") } },
+            )
         }
     }
 }
@@ -109,21 +127,19 @@ internal fun SessionPage(id: String) {
     val live by stream.collectAsState(LiveSession())
     LaunchedEffect(live.reload) { if (live.reload > 0) request.retry() }
     val action = rememberAction()
-    var tab by rememberSaveable { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
         Loaded(request) { view ->
             val session = view.session
-            val participants = live.participants ?: view.participants
-            val tabs = listOf("Партия", "Хроника", "Кубики") +
-                if (view.master) listOf("Сюжет", "Мир", "Бой", "Материалы", "Инвентарь", "Таймеры") else emptyList()
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(session.name, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                ShareTextButton(request::retry) { Text("Обновить") }
-            }
-            ScrollTabs(tabs, tab) { tab = it }
-            key(tab) {
+            val participants = if (live.connected) live.participants ?: view.participants else view.participants
+            var tab by rememberSaveable(view.myRole) { mutableStateOf(if (view.master) "Сюжет" else "Партия") }
+            val label = tab.takeIf { view.master || it in setOf("Партия","Кубики","Хроника","Общение") } ?: "Партия"
+            TableHeader(view, label, { tab = it }, request::retry)
+            key(view.myRole, label) {
                 Page {
-                    when (val label = tabs.getOrNull(tab)) {
+                    when (label) {
+                        "Карты" -> SessionMaps(view)
+                        "Экран" -> DisplaySettings(view)
+                        "Настройки" -> SessionPreferences(view, request::retry)
                         "Партия" -> {
                             if (view.master) {
                                 ShareHint("Приглашение · " + session.inviteCode)
@@ -149,16 +165,9 @@ internal fun SessionPage(id: String) {
                                     ShareHint(plain(chapter.text("description")))
                                 }
                             }
-                            ShareHeading("Участники · " + participants.size)
-                            for (player in participants) {
-                                val values = player["data"].objectValue()["values"].objectValue()
-                                val name = values.text("name").ifBlank { values.text("char_name") }
-                                    .ifBlank { values["identity"].objectValue().text("handle") }.ifBlank { "Персонаж" }
-                                val canOpen = player["canOpenSheet"] == JsonPrimitive(true)
-                                ShareValueRow(name, player.text("role"), filled = true,
-                                    onClick = if (!canOpen) null else ({ nav.go("/char/" + player.text("charUuid")) }))
-                            }
+                            PartyMembers(view, participants, request::retry)
                         }
+                        "Бой" -> BattleDesk(view, participants)
                         "Хроника" -> if (live.connected) {
                             ShareHeading("Хроника")
                             if (live.events.isEmpty()) ShareHint("Событий пока нет.")
@@ -168,15 +177,16 @@ internal fun SessionPage(id: String) {
                                     ShareHint(event.text("action"))
                                     val data = event["data"].objectValue()
                                     if (data.label().isNotBlank()) Text(data.label())
+                                    if (event.text("type") == "chat_message") Text(data.text("message"))
                                 }
                             }
-                        } else SessionSection(id, label, repo, request::retry)
+                        } else SessionHistory(id, repo)
+                        "Сюжет" -> StoryPage(view, request::retry)
+                        "Мир" -> WorldPage(view, false)
+                        "Материалы" -> WorldPage(view, true)
                         "Кубики" -> Dice()
                         "Таймеры" -> Timers(id, repo)
-                        null -> ShareHint("Недоступно")
-                        else -> key(if (label == "Инвентарь") live.inventory else 0L) {
-                            SessionSection(id, label, repo, request::retry)
-                        }
+                        "Общение", "Инвентарь" -> ExchangePage(view, participants, live)
                     }
                 }
             }
@@ -185,63 +195,38 @@ internal fun SessionPage(id: String) {
 }
 
 @Composable
-private fun SessionSection(id: String, tab: String, repo: Sessions, refresh: () -> Unit) {
-    val data = rememberRequest(tab) {
-        when (tab) {
-            "Сюжет" -> repo.chapters(id)
-            "Мир" -> repo.world(id)
-            "Материалы" -> repo.materials(id)
-            "Инвентарь" -> repo.inventory(id)
-            "Бой" -> repo.encounter(id)
-            else -> repo.events(id)
-        }
-    }
-    val action = rememberAction()
+private fun SessionHistory(id: String, repo: Sessions) {
+    val data = rememberRequest(id) { repo.events(id) }
     Loaded(data) { doc ->
-        val sections = when (tab) {
-            "Сюжет" -> mapOf("chapters" to "Главы")
-            "Мир" -> mapOf("locations" to "Локации", "npcs" to "Персонажи мастера", "quests" to "Задания", "scenes" to "Сцены")
-            "Материалы" -> mapOf("materials" to tab)
-            "Инвентарь" -> mapOf("entries" to tab)
-            "Бой" -> emptyMap()
-            else -> mapOf("events" to tab)
-        }
-        if (tab == "Бой") Encounter(doc["data"].objectValue())
-        Feedback(action)
-        for ((key, title) in sections) {
-            val rows = doc[key].arrayValue()
-            ShareHeading("$title · ${rows.size}")
-            for (row in rows.map { it.objectValue() }) {
-                val name = row.label().ifBlank { row.text("actorName").ifBlank { row.text("authorName") } }
-                val desc = row.text("description").ifBlank { row.text("content") }.ifBlank { row.text("action") }
-                ShareTile(Modifier.fillMaxWidth()) {
-                    Text(name.ifBlank { row.text("type") })
-                    if (desc.isNotEmpty()) ShareHint(plain(desc))
-                    if (key == "chapters") ShareTextButton({
-                        action.run { repo.selectChapter(id, row.text("id").toLong()); refresh() }
-                    }, enabled = !action.busy) { Text("Сделать текущей") }
-                }
+        val rows = doc["events"].arrayValue().filterIsInstance<JsonObject>()
+        ShareHeading("Хроника · " + rows.size)
+        for (row in rows) {
+            ShareTile(Modifier.fillMaxWidth()) {
+                Text(row.text("actorName").ifBlank { row.text("authorName") })
+                ShareHint(row.text("action"))
+                val details = row["data"].objectValue()
+                if (details.text("message").isNotBlank()) Text(details.text("message"))
             }
         }
     }
 }
 
 @Composable
-internal fun PlayerDisplay(code: String) {
-    val repo = LocalSpace.current.sessions
-    val request = rememberRequest(code) { repo.display(code) }
-    LaunchedEffect(code) { while (true) { delay(5000); if (!request.loading) request.retry() } }
-    Page { Loaded(request) { Encounter(it) } }
-}
-
-@Composable
-private fun Encounter(data: JsonObject) {
+internal fun Encounter(data: JsonObject) {
     ShareHeading(data.text("sessionName").ifBlank { "Бой" })
     if (data["active"] != JsonPrimitive(true)) ShareHint("Бой пока не начался.")
     else ShareHint("Раунд " + data.text("round"))
     data["combatants"].arrayValue().forEachIndexed { index, raw ->
         val row = raw.objectValue()
         val active = data["currentUid"] == row["uid"] && row["uid"] != null || index == data["turnIndex"].number(-1)
-        ShareTile(Modifier.fillMaxWidth(), selected = active) { ShareValueRow(row.label(), row.text("initiative")) }
+        ShareTile(Modifier.fillMaxWidth(), selected = active) {
+            ShareValueRow(row.label(), if (active) "Сейчас ход" else row.text("initiative"))
+            val health = row["health"].objectValue()
+            if (health.isNotEmpty()) {
+                ShareHint(if ("current" in health && "maximum" in health) health.text("current") + " / " + health.text("maximum")
+                    else health.text("label"))
+            }
+            row["states"].arrayValue().forEach { ShareHint(it.objectValue().label()) }
+        }
     }
 }

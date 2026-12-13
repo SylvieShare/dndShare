@@ -57,6 +57,8 @@ class Workspace internal constructor(
     val characters = Characters(network, local, account)
     val redRolls = RedRolls(network, local, characters)
     val sessions = Sessions(network, events)
+    val encounters = Encounters(network, local)
+    val exchange = SessionExchange(network, local, characters)
     val maps = Maps(network, local)
     val journal = Journal(network)
     val library = AccountLibrary(network)

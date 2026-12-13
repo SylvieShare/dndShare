@@ -45,9 +45,20 @@ export function fixtureApi(signedIn = false) {
     }}}
   const heroes=new Map([[hero.uuid,hero],[vampire.uuid,vampire],[runner.uuid,runner]])
   const receipts=new Map()
-  const chapter = {name:'Архив',number:'1',id:1,arcName:'Холодный берег'}
+  const chapter = {arcId:5,status:'ready',positionX:20,positionY:10,imageId:0,name:'Архив',number:'1',id:1,arcName:'Холодный берег'}
   const party = {session:{uuid:'table',name:'Маяк на скалах',status:'active',inviteCode:'TEST',displayCode:'DEMO',systemName:'DND5e',rulesVersion:'2014'},
     myRole:'gm',participants:[{charId:27,charUuid:'hero',role:'Игрок',canOpenSheet:true,data:hero.data}],currentChapter:chapter}
+  const battle = {version:2,data:{active:false,round:0,turnIndex:0,combatants:[
+    {uid:'npc-1',type:'npc',position:'reserve',initiative:11,override:{name:'Страж',hp:12},hpCurrent:12,hpTemp:2,side:'enemy',tieBreak:1}
+  ]}}
+  const graph={arcs:[{id:5,name:'Холодный берег'}],chapters:[chapter,{id:2,arcId:5,status:'draft',
+    name:'Старый маяк',number:'2',positionX:290,positionY:10}],edges:[{id:2,arcId:5,fromChapterId:1,toChapterId:2}]}
+  const scenes={scenes:[{id:11,chapterId:1,name:'Встреча в гавани',positionX:0,positionY:10,status:'ready'}],edges:[]}
+  const blocks={items:[{id:71,sceneId:11,title:'Первый шаг',type:'text',data:{text:'Игроки выходят на причал.'},positionX:0,positionY:0}],edges:[]}
+  const world={locations:[{id:41,name:'Порт',kind:'settlement',relations:[]}],npcs:[],quests:[],scenes:scenes.scenes}
+  const materials=[{id:22,name:'Записка',kind:'note',content:'Жду у маяка',noteStyle:'letter',relations:[]}]
+  let presentation={mode:'material',visible:true,materialId:22,broadcastMusic:false,showHealth:false,
+    healthDisplay:'words',showGraveyard:false,displayScale:100,effect:'none',transition:'cut',revision:1}
   const map = {id:'library',name:'Затопленный зал',owned:true,subscribed:false,width:14,height:10,tileCount:70,objectCount:2,revision:1,
     document:{version:2,kind:'tiles',width:14,height:10,tiles:Array.from({length:70},(_,i)=>({id:String(i),x:i%10+2,y:1+Math.floor(i/10),modelId:'arch',level:0})),objects:[{x:3,y:6},{x:7,y:5}]}}
   let tutorials = [
@@ -179,6 +190,58 @@ export function fixtureApi(signedIn = false) {
       const timer=setInterval(()=>res.write(': heartbeat\n\n'),10000)
       res.on('close',()=>clearInterval(timer))
       return
+    }
+    if(p==='/sessions/table/encounter') {
+      if(req.method==='GET')return reply(battle)
+      if(req.method!=='PATCH' || !body.mutationId || !Array.isArray(body.patches))return reply({},400)
+      if(receipts.has(body.mutationId))return reply(receipts.get(body.mutationId))
+      if(body.baseVersion!==battle.version)return reply({},409)
+      const next=structuredClone(battle.data)
+      for(const patch of body.patches){
+        if(patch.op!=='set'||patch.path.length!==1||!['active','round','turnIndex','combatants'].includes(patch.path[0]))return reply({},400)
+        next[patch.path[0]]=patch.value
+      }
+      battle.data=next
+      const result={fromVersion:battle.version,version:++battle.version,mutationId:body.mutationId,patches:body.patches}
+      receipts.set(body.mutationId,result)
+      return reply(result)
+    }
+    if(p==='/public/sessions/DEMO/encounter')return reply({active:battle.data.active,round:battle.data.round,
+      combatants:battle.data.combatants.filter(c=>c.position==='combat').map(c=>({uid:c.uid,name:c.override?.name||'Аделина'}))})
+    if(p==='/sessions/table/settings' && req.method==='PATCH'){
+      const [group,field]=body.key.split('.')
+      party.session.settings??={}
+      party.session.settings[group]??={}
+      party.session.settings[group][field]=body.value
+      return reply({},204)
+    }
+    if(p==='/sessions/table/chapter-graph')return reply(graph)
+    if(p==='/sessions/table/chapters/1/scene-graph')return reply(scenes)
+    if(p==='/sessions/table/scenes/11/block-graph')return reply(blocks)
+    if(p==='/sessions/table/world')return reply(world)
+    if(p==='/session-images')return reply({images:[]})
+    if(p==='/sessions/table/materials'&&req.method==='GET')return reply({materials})
+    if(p==='/sessions/table/materials'&&req.method==='POST'){
+      const created={id:100+materials.length,...body}
+      materials.push(created)
+      return reply(created)
+    }
+    if(p==='/sessions/table/presentation'){
+      if(req.method==='PUT')presentation={...body,revision:presentation.revision+1}
+      return reply(presentation)
+    }
+    if(p==='/public/sessions/DEMO/presentation')return reply({...presentation,sessionName:party.session.name,
+      material:presentation.visible&&presentation.mode==='material'?materials.find(m=>m.id===presentation.materialId):null,timers:[]})
+    if(p==='/sessions/table/timers')return reply({timers:[],serverTime:Date.now()})
+    if(p==='/sessions/table/maps')return reply({maps:[],display:{visible:false,revision:1}})
+    if(p==='/sessions/table/graph-nodes/positions'&&req.method==='PATCH'){
+      const rows={chapters:graph.chapters,scenes:scenes.scenes,blocks:blocks.items}[body.level]
+      for(const point of body.positions){
+        const node=rows.find(r=>r.id===point.id)
+        if(!node)return reply({},404)
+        node.positionX=point.x;node.positionY=point.y
+      }
+      return reply({},204)
     }
     if(p==='/sessions/table/chapters')return reply({chapters:[chapter]})
     if(p==='/sessions/table/events')return reply({events:[]})

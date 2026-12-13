@@ -1,0 +1,110 @@
+package ru.dndshare.data
+
+import kotlinx.serialization.json.*
+import ru.dndshare.client.model.*
+import ru.dndshare.client.character.*
+
+enum class StoryKind(val endpoint: String, val level: String = "") {
+    Arc("arcs"), Chapter("chapters","chapters"), Scene("scenes","scenes"), Block("items","blocks"),
+    Location("locations"), Npc("npcs"), Quest("quests"), Material("materials"),
+}
+
+internal fun StoryKind.edgeFields() = when (this) {
+    StoryKind.Chapter -> listOf("chapter-edges", "arcId", "fromChapterId", "toChapterId")
+    StoryKind.Scene -> listOf("scene-edges", "chapterId", "fromSceneId", "toSceneId")
+    StoryKind.Block -> listOf("block-edges", "sceneId", "fromItemId", "toItemId")
+    else -> error("Invalid graph type")
+}
+
+private val storyFields = mapOf(
+    StoryKind.Arc to setOf("name", "description"),
+    StoryKind.Chapter to setOf("arcId", "name", "description", "number", "status", "imageId",
+        "imageFocalX", "imageFocalY", "positionX", "positionY"),
+    StoryKind.Scene to setOf("name", "status", "imageId", "locationId"),
+    StoryKind.Block to setOf("data", "title", "materialId", "width"),
+    StoryKind.Location to setOf("name", "kind", "description", "parentLocationId", "imageId", "relations"),
+    StoryKind.Npc to setOf("name", "description", "role", "color", "raceItemId", "bestiaryItemId",
+        "imageId", "imageFocalX", "imageFocalY", "relations"),
+    StoryKind.Quest to setOf("name", "status", "goal", "condition", "reward", "consequences", "notes", "relations"),
+    StoryKind.Material to setOf("name", "kind", "caption", "content", "noteStyle", "assetId", "relations"),
+)
+
+internal fun storyPayload(kind: StoryKind, previous: JsonObject?, fields: JsonObject): JsonObject {
+    val source = previous.orEmpty() + fields
+    val editing = previous != null
+    return buildJsonObject {
+        for (key in storyFields.getValue(kind)) source[key]?.let { put(key, it) }
+        if ("relations" in storyFields.getValue(kind)) {
+            val rows = source["relations"].arrayValue().filterIsInstance<JsonObject>()
+            put("relations", JsonArray(rows.map { row -> JsonObject(row.filterKeys { it in setOf("type","id","note") }) }))
+        }
+        if (kind == StoryKind.Block) {
+            if (editing) {
+                put("dataChanged", fields["data"] != previous.get("data"))
+                put("materialChanged", fields["materialId"] != previous.get("materialId"))
+            } else {
+                put("type", source["type"] ?: JsonPrimitive("text"))
+                put("width", source["width"] ?: JsonPrimitive(360))
+            }
+        }
+        if (!editing && kind in setOf(StoryKind.Block, StoryKind.Scene)) {
+            put("x", source["positionX"] ?: JsonPrimitive(0))
+            put("y", source["positionY"] ?: JsonPrimitive(0))
+        }
+    }
+}
+
+/** Only instantiate for an owner view. Private graph content is never put in the public player projection. */
+class Story internal constructor(private val http: Transport, view: SessionView) {
+    init { require(view.master) }
+    private val base = "/sessions/" + segment(view.session.uuid)
+    private fun valid(id: Long?) = requireNotNull(id).also { require(it > 0) }
+    suspend fun chapters() = http.json("$base/chapter-graph")
+    suspend fun scenes(chapter: Long) = http.json("$base/chapters/${valid(chapter)}/scene-graph")
+    suspend fun blocks(scene: Long) = http.json("$base/scenes/${valid(scene)}/block-graph")
+    suspend fun world() = http.json("$base/world")
+    suspend fun materials() = http.json("$base/materials")
+    suspend fun images(npc: Boolean) = http.json("/session-images?scope=" + if (npc) "npc" else "story")
+        .getValue("images").arrayValue().map { it.jsonObject }
+
+    private fun endpoint(kind: StoryKind, parent: Long?, id: Long?): String {
+        val path = when {
+            kind == StoryKind.Block -> "scenes/${valid(parent)}/items"
+            kind == StoryKind.Scene && id == null -> "chapters/${valid(parent)}/scenes"
+            else -> kind.endpoint
+        }
+        return "$base/$path" + if (id == null) "" else "/${valid(id)}"
+    }
+
+    suspend fun save(kind: StoryKind, parent: Long?, previous: JsonObject?, fields: JsonObject) {
+        val id = previous?.let { valid(it.text("id").toLongOrNull()) }
+        http.call(endpoint(kind, parent, id), if (id == null) "POST" else "PATCH", storyPayload(kind, previous, fields))
+    }
+    suspend fun remove(kind: StoryKind, parent: Long?, id: Long) {
+        http.call(endpoint(kind, parent, valid(id)), "DELETE")
+    }
+    suspend fun edge(kind: StoryKind, parent: Long, from: Long, to: Long, label: String, both: Boolean, id: Long? = null) {
+        require(from != to)
+        val (path, group, start, end) = kind.edgeFields()
+        val target = "$base/$path" + if (id == null) "" else "/${valid(id)}"
+        http.call(target, if (id == null) "POST" else "PATCH", buildJsonObject {
+            put(group, valid(parent)); put(start, valid(from)); put(end, valid(to))
+            put("label", label.trim().take(500)); put("bidirectional", both)
+        })
+    }
+    suspend fun unlink(kind: StoryKind, id: Long) {
+        http.call("$base/${kind.edgeFields().first()}/${valid(id)}", "DELETE")
+    }
+    suspend fun move(kind: StoryKind, positions: Map<Long, Pair<Float, Float>>) {
+        require(kind.level.isNotEmpty() && positions.size in 1..200)
+        http.call("$base/graph-nodes/positions", "PATCH", buildJsonObject {
+            put("level", kind.level)
+            put("positions", buildJsonArray {
+                for ((id, point) in positions) {
+                    require(point.first.isFinite() && point.second.isFinite())
+                    add(buildJsonObject { put("id", valid(id)); put("x",point.first); put("y",point.second) })
+                }
+            })
+        })
+    }
+}

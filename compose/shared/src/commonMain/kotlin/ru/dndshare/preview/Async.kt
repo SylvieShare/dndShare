@@ -40,6 +40,7 @@ internal fun <T> rememberRequest(
             }
             result.value = withContext(Dispatchers.Default) { load() }
         } catch (e: Exception) {
+            if (e is ru.dndshare.data.Problem && e.status in setOf(401, 403, 404)) result.value = null
             result.failure = e.explanation()
         } finally { result.loading = false }
     }
