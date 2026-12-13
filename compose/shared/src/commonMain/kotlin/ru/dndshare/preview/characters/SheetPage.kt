@@ -20,20 +20,23 @@ import ru.dndshare.data.*
 import ru.sylvieshare.ui.*
 
 @Composable
-internal fun SheetPage(id: String) {
+internal fun SheetPage(id: String, preview: SheetPreview? = null) {
     val space = LocalSpace.current
     val repo = space.characters
-    val request = rememberRequest(id, cache = { repo.cached(id) }) { repo.open(id) }
+    val request = rememberRequest(repo, id, preview, cache = { preview?.saved ?: repo.cached(id) }) {
+        preview?.saved ?: repo.open(id)
+    }
     val action = rememberAction()
     val nav = LocalNav.current
     Column(Modifier.fillMaxSize()) {
         Loaded(request) { saved ->
             val sheet = saved.displayed
-            val editable = sheet.userId == space.user?.id
-            val editor = remember(saved) {
+            val editable = preview == null && sheet.userId == space.user?.id
+            val editor = remember(repo, id, saved, editable) {
                 SheetEditor(saved, editable, action, repo, id, { request.value = it })
             }
             val sources = rememberRequest(id, sheet.sourceId, saved.sheet.sourceVersionId) {
+                if (preview != null) return@rememberRequest preview.library
                 val catalogue = space.catalogue
                 val cached = if (sheet.sourceId > 0) catalogue.offline(sheet.sourceId) else null
                 if (cached != null) cached else Library(HandbookMetadata(), catalogue.references(sheet.data))
@@ -55,11 +58,12 @@ internal fun SheetPage(id: String) {
             val red = sheet.templateName == "CYBERPUNK_RED"
             val window = LocalWindow.current
             val wide = dnd && window == ShareWindow.Desktop
-            val tabs = if (dnd) SheetTab.entries.filter { (!wide || it != SheetTab.Stats) &&
+            val availableTabs = if (dnd) SheetTab.entries.filter { (!wide || it != SheetTab.Stats) &&
                 (it != SheetTab.History || selected == it.name) }
                 else listOf(SheetTab.Stats, SheetTab.Diary, SheetTab.History)
+            val tabs = if (preview == null) availableTabs else availableTabs - setOf(SheetTab.Diary, SheetTab.History)
             val tab = tabs.find { it.name == selected } ?: tabs.first()
-            SheetHeader(editor, derived, wide, visibility = {
+            SheetHeader(editor, derived, wide, preview = preview != null, visibility = {
                 action.run { repo.visibility(id, !sheet.publicVisible); request.retry() }
             }, clone = {
                 action.run { nav.go("/char/" + repo.clone(id)) }

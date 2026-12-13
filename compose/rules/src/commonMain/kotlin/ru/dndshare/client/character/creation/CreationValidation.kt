@@ -30,6 +30,13 @@ fun creationErrors(context: CreationContext, step: Int): List<String> = buildLis
         add("Выберите подкласс.")
     if (step == 3 && context.item("background") == null) add("Выберите предысторию.")
     if (step == 4) {
+        if (draft.method != "point" && draft.assignments.values.distinct().size != draft.assignments.size)
+            add("Одно значение нельзя назначить дважды.")
+        if (draft.version == "2024") {
+            val allowed = context.backgroundAbilityOptions()
+            if (draft.backgroundAsi.any { (key, bonus) -> bonus !in 0..2 || (bonus > 0 && key !in allowed) })
+                add("Бонус можно назначить только характеристикам предыстории.")
+        }
         if (creationScores(draft).size != 6) add("Распределите все шесть характеристик.")
         if (draft.method == "point" && pointBuyRemaining(draft) < 0)
             add("Превышен бюджет 27 очков.")
@@ -97,4 +104,10 @@ fun creationErrors(context: CreationContext, step: Int): List<String> = buildLis
         )
             add("${row.title}: выберите ${row.count}.")
     }
+}
+
+fun CreationContext.backgroundAbilityOptions(): Set<String> {
+    val allowed = item("background")?.data?.get("ability_options").arrayValue()
+    return if (allowed.isEmpty()) creationStats.toSet()
+        else allowed.mapNotNull { creationStats.getOrNull(it.number() - 1) }.toSet()
 }

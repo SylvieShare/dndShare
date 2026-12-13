@@ -8,8 +8,9 @@ internal fun applyStartingPossessions(
     context: CreationContext,
     values: MutableMap<String, JsonElement>,
 ) {
-    val shop = context.draft.buyEquipment && context.draft.version == "2014"
-    val (classItems, classGold) = selectedEquipment(context)
+    val shop = context.draft.buyEquipment
+    val revised = context.draft.version == "2024"
+    val (classItems, classGold) = if (shop) emptyList<JsonObject>() to 0 else selectedEquipment(context)
     val (backgroundItems, backgroundCoins) = backgroundEquipment(context)
     val raw =
         if (shop)
@@ -28,9 +29,10 @@ internal fun applyStartingPossessions(
                         )
                 )
             }
-        else classItems + backgroundItems
+        else classItems
+    val combined = if (shop && !revised) raw else raw + backgroundItems
     val merged = linkedMapOf<Pair<JsonElement?, JsonObject>, JsonObject>()
-    for (entry in raw) {
+    for (entry in combined) {
         val key = entry["item_id"] to entry["params"].objectValue()
         val previous = merged[key]
         merged[key] =
@@ -116,9 +118,10 @@ internal fun applyStartingPossessions(
         left %= 100
         amounts["2"] = left / 10
         amounts["1"] = left % 10
-    } else {
+    }
+    if (!shop || revised) {
         for ((key, amount) in backgroundCoins) amounts[key] = (amounts[key] ?: 0) + amount
-        if (context.draft.version == "2024") amounts["3"] = (amounts["3"] ?: 0) + classGold
+        if (revised && !shop) amounts["3"] = (amounts["3"] ?: 0) + classGold
     }
     values["money"] = buildJsonObject {
         put("order", JsonArray((1..5).map(::JsonPrimitive)))

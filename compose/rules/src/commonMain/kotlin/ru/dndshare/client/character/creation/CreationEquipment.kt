@@ -174,7 +174,7 @@ fun selectedEquipment(context: CreationContext): Pair<List<JsonObject>, Int> {
 }
 
 fun equipmentErrors(context: CreationContext): List<String> = buildList {
-    if (context.draft.buyEquipment && context.draft.version == "2014") return@buildList
+    if (context.draft.buyEquipment) return@buildList
     val plan = equipmentPlan(context) ?: return@buildList
     fun check(group: String, picks: List<EquipmentPick>) {
         for (pick in picks) {

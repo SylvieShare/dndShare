@@ -6,6 +6,7 @@ import {createRequire} from 'node:module'
 import {fileURLToPath} from 'node:url'
 import {fixtureApi} from './fixture-api.mjs'
 import {offlineMap} from './offline-map.mjs'
+import {creationSmoke} from './creation-smoke.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const dist = path.join(root,'shared/build/dist/wasmJs/productionExecutable')
@@ -108,6 +109,8 @@ async function check(){
       const match = await caches.match(new URL('index.html',location.href))
       if (!match) throw new Error('Missing shell')
     })
+    if (process.argv.includes('--signed-in') && process.argv.includes('--creation'))
+      await creationSmoke(page, url, api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--offline-map'))
       await offlineMap(page, url, api.requests)
     const privateCache = await page.evaluate(async () => {

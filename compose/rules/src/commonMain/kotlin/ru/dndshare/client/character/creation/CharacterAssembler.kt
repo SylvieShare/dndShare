@@ -252,9 +252,10 @@ fun assembleCharacter(
         values["person_origin"] = JsonPrimitive(item.name)
         if (item.data.text("feature").isNotBlank() || item.data.text("feature_desc").isNotBlank())
             values["notes"] =
-                JsonPrimitive(
-                    "Умение предыстории — ${item.data.text("feature")}: ${item.data.text("feature_desc")}"
-                )
+                JsonPrimitive(listOf(
+                    "Умение предыстории — ${item.data.text("feature")}: ${item.data.text("feature_desc")}",
+                    draft.persona["notes"].orEmpty(),
+                ).filter(String::isNotBlank).joinToString("\n\n"))
     }
     val spells = creationSpellbook(context, JsonObject(values), stableIds, featSelections)
     if (

@@ -225,6 +225,9 @@ internal fun Actions(derived: DndDerivedValues) {
 
 @Composable
 internal fun Personality(editor: SheetEditor) {
+    if (editor.owner) PortraitField(editor.sheet.values["ava"] as? JsonObject, false, editor.enabled) { image ->
+        editor.set(listOf("ava"), image ?: JsonNull)
+    }
     for ((field, title) in listOf("name" to "Имя", "person_age" to "Возраст", "person_eyes" to "Глаза",
         "person_hair" to "Волосы", "person_skin" to "Кожа", "person_bonds" to "Привязанности",
         "person_flaws" to "Слабости", "notes" to "Заметки")) {

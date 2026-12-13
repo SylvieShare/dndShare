@@ -5,6 +5,7 @@ import ru.dndshare.client.model.*
 
 class Client(
     private val transport: Transport, private val storage: LocalStore, private val events: EventStream? = null,
+    private val photos: PhotoUpload? = null,
 ) {
     val account = Account(transport, storage)
     fun workspace(state: AccountState): Workspace {
@@ -34,7 +35,14 @@ class Client(
                 storage.clear(accountPrefix + prefix)
             }
         }
-        return Workspace(bound, local, account, state.user, events)
+        val upload = if (photos != null && state.user != null) PhotoUpload { png, icon ->
+            checkActive()
+            val response = photos.post(png, icon)
+            checkActive()
+            if (response.status == 401) account.rejected(revision)
+            response
+        } else null
+        return Workspace(bound, local, account, state.user, events, upload)
     }
 }
 
@@ -42,8 +50,9 @@ class Workspace internal constructor(
     private val network: Transport,
     private val local: LocalStore,
     private val account: Account,
-    val user: User?, events: EventStream?,
+    val user: User?, events: EventStream?, upload: PhotoUpload?,
 ) {
+    val photos = Photos(upload)
     val catalogue = Catalogue(network, local)
     val characters = Characters(network, local, account)
     val sessions = Sessions(network, events)

@@ -4,6 +4,8 @@ import androidx.compose.runtime.*
 import ru.dndshare.client.model.*
 import ru.dndshare.data.*
 
+internal data class SheetPreview(val saved: SavedSheet, val library: Library)
+
 /** Only application routes enter history. Network paths and arbitrary URLs never do. */
 class Navigation(initial: String = "/", private val publish: (String) -> Unit = {}) {
     private val stack = mutableStateListOf("/")
@@ -18,6 +20,7 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
     }
     internal var owner: Long? = null
     var creating: ru.dndshare.client.character.creation.CreationDraft? = null
+    internal var preview by mutableStateOf<SheetPreview?>(null)
     var auth by mutableStateOf(false)
     var register by mutableStateOf(false)
     var picker by mutableStateOf(false)
@@ -28,6 +31,7 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
     fun restore(route: String) {
         val safe = appPath(route) ?: "/"
         if (safe == current) return
+        if (current == "/chars/preview" && safe != "/chars/preview") preview = null
         val index = stack.lastIndexOf(safe)
         if (index >= 0) {
             while (stack.size > index + 1) stack.removeAt(stack.lastIndex)
@@ -43,6 +47,7 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
     }
 
     fun back() {
+        if (current == "/chars/preview") preview = null
         if (canGoBack) stack.removeAt(stack.lastIndex)
         publish(current)
     }

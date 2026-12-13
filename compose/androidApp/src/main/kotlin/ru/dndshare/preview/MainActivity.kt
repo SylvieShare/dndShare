@@ -12,11 +12,12 @@ import ru.dndshare.data.Client
 
 class PreviewApplication : Application() {
     internal val platform by lazy { AndroidServices(this) }
-    internal val client by lazy { Client(platform, AndroidStorage(this), platform) }
+    internal val client by lazy { Client(platform, AndroidStorage(this), platform, platform) }
 }
 
 class MainActivity : ComponentActivity() {
     private val navigation = Navigation()
+    private val photos = AndroidPhotos(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -30,7 +31,7 @@ class MainActivity : ComponentActivity() {
         val app = application as PreviewApplication
         setContent {
             BackHandler(navigation.canGoBack) { navigation.back() }
-            DndApp(app.client, app.platform, navigation, versionName = BuildConfig.VERSION_NAME)
+            DndApp(app.client, app.platform, navigation, versionName = BuildConfig.VERSION_NAME, photos = photos)
         }
     }
 

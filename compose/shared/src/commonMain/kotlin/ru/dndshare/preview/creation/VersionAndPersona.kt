@@ -1,0 +1,133 @@
+package ru.dndshare.preview.creation
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.serialization.json.*
+import org.jetbrains.compose.resources.painterResource
+import ru.dndshare.client.character.*
+import ru.dndshare.client.character.creation.*
+import ru.dndshare.client.model.*
+import ru.dndshare.preview.*
+import ru.dndshare.resources.*
+import ru.sylvieshare.ui.*
+
+@Composable
+internal fun VersionAndBooks(
+    context: CreationContext, versions: List<GameContext>, select: (GameContext) -> Unit, change: (CreationDraft) -> Unit,
+) {
+    val draft = context.draft
+    val nav = LocalNav.current
+    val books = context.metadata.books
+    var chooseBooks by remember { mutableStateOf(false) }
+    Text("Версия правил", style = MaterialTheme.typography.titleMedium)
+    ShareHint("По какой редакции создаём персонажа.")
+    val options = versions.filter { it.version in setOf("2014", "2024") }.sortedBy { it.version }
+    val version: @Composable (GameContext, Modifier) -> Unit = { edition, modifier ->
+        val active = edition.sourceVersionId == draft.editionId
+        val colors = Share.colors
+        ShareTile(modifier, onClick = { if (!active) select(edition) },
+            color = if (active) lerp(colors.surface, colors.accent, .17f) else colors.surface, gap = 4.dp,
+            padding = PaddingValues(start = 18.dp, top = 14.dp, end = 16.dp, bottom = 14.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(edition.version, Modifier.weight(1f), fontSize = 29.sp, lineHeight = 32.sp,
+                    color = Share.colors.accent, fontWeight = FontWeight.Bold)
+                if (active) Icon(painterResource(Res.drawable.lucide_circle_check), "Выбрано",
+                    Modifier.size(18.dp), tint = Share.colors.highlight)
+            }
+            Text(if (edition.version == "2014") "Player’s Handbook" else "Обновлённые правила",
+                fontWeight = FontWeight.Bold)
+            ShareHint(if (edition.version == "2014") "Классические правила 5-й редакции."
+                else "Предыстории с характеристиками, черты происхождения и обновлённые классы.")
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth < 610.dp) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            options.forEach { version(it, Modifier.fillMaxWidth()) }
+        } else Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            options.forEach { version(it, Modifier.weight(1f).fillMaxHeight()) }
+        }
+    }
+    Spacer(Modifier.height(2.dp))
+    Text("Источники персонажа", style = MaterialTheme.typography.titleMedium)
+    ShareHint("Ограничьте книги, из которых можно выбирать происхождение, классы, черты, заклинания и снаряжение.")
+    val selected = draft.contentSources["ids"].arrayValue().mapNotNull { it.referenceId() }.toSet()
+    val restricted = draft.contentSources.text("mode") == "selected"
+    val label = if (!restricted) "Все источники"
+        else books.filter { it.id in selected }.joinToString { it.code.ifBlank { it.name } }
+    ShareValueRow("Источник", label.ifBlank { "Выбрать книги" }, onClick = { chooseBooks = true })
+    ShareTextButton({ nav.picker = true }) { Text("Другая система") }
+    if (chooseBooks) {
+        var ids by remember { mutableStateOf(if (restricted) selected else emptySet()) }
+        ShareDialog(
+            onDismissRequest = { chooseBooks = false },
+            title = { ShareHeading("Источники персонажа") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ShareHint("Без отметок доступны все книги. Личные материалы останутся доступны.")
+                    books.forEach { book ->
+                        Row(Modifier.fillMaxWidth().clickable { ids = if (book.id in ids) ids - book.id else ids + book.id },
+                            verticalAlignment = Alignment.CenterVertically) {
+                            ShareCheckbox(book.id in ids, onCheckedChange = null)
+                            Text(book.name)
+                        }
+                    }
+                    if (books.isEmpty()) ShareHint("Для данной редакции пока нет книг.")
+                    ShareTextButton({ ids = emptySet() }) { Text("Все источники") }
+                }
+            },
+            confirmButton = { ShareButton({
+                val next = JsonObject(draft.contentSources + mapOf(
+                    "mode" to JsonPrimitive(if (ids.isEmpty()) "all" else "selected"),
+                    "ids" to JsonArray(ids.sorted().map(::JsonPrimitive))))
+                change(draft.copy(contentSources = next))
+                chooseBooks = false
+            }) { Text("Применить") } },
+            dismissButton = { ShareTextButton({ chooseBooks = false }) { Text("Отмена") } },
+        )
+    }
+}
+
+@Composable
+internal fun Persona(context: CreationContext, busy: Boolean, change: (CreationDraft) -> Unit) {
+    val draft = context.draft
+    fun update(key: String, text: String) = change(draft.copy(persona = draft.persona + (key to text)))
+    ShareHeading("Личность")
+    ShareLabeledField(draft.name, { change(draft.copy(name = it)) }, "Имя персонажа", enabled = !busy)
+    val media: @Composable () -> Unit = {
+        PortraitField(draft.portraitUpload, false, !busy) { change(draft.copy(portraitUpload = it)) }
+        val icon = draft.iconUploadId?.let { upload ->
+            buildJsonObject { put("upload_id", upload); put("url", "/api/storage/images/$upload") }
+        }
+        PortraitField(icon, true, !busy) { change(draft.copy(iconUploadId = it?.text("upload_id")?.toLongOrNull())) }
+    }
+    if (draft.template != "DND5") { media(); return }
+    val appearance: @Composable () -> Unit = {
+        ChooseRow("Мировоззрение", dndAlignments.map { it to it }, listOfNotNull(draft.persona["alignment"])) {
+            update("alignment", it)
+        }
+        for ((key, title) in listOf("age" to "Возраст", "height" to "Рост", "weight" to "Вес",
+            "eyes" to "Глаза", "hair" to "Волосы", "skin" to "Кожа")) {
+            ShareLabeledField(draft.persona[key].orEmpty(), { update(key, it) }, title, enabled = !busy)
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth >= 720.dp) Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(15.dp)) { media() }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) { appearance() }
+        } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { media(); appearance() }
+    }
+    for ((key, title) in listOf("appearance" to "Внешность", "traits" to "Черты характера", "ideals" to "Идеалы",
+        "bonds" to "Привязанности", "flaws" to "Слабости", "backstory" to "Предыстория персонажа",
+        "allies" to "Союзники и организации", "notes" to "Заметки")) {
+        ShareField(draft.persona[key].orEmpty(), { update(key, it) }, Modifier.fillMaxWidth(),
+            minLines = 3, label = { Text(title) }, enabled = !busy)
+    }
+}

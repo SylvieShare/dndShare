@@ -2,7 +2,7 @@ package ru.dndshare.preview
 
 private val id = Regex("[a-zA-Z0-9_-]{1,128}")
 private val pages = setOf(
-    "/", "/chars", "/chars/new", "/sessions", "/maps", "/maps/editor", "/music", "/account", "/admin",
+    "/", "/chars", "/chars/new", "/chars/preview", "/sessions", "/maps", "/maps/editor", "/music", "/account", "/admin",
     "/search", "/handbook", "/handbook/objects", "/handbook/dictionary", "/rules",
 )
 private val identifiers = setOf("char", "join", "sessions", "screen", "map-screen")

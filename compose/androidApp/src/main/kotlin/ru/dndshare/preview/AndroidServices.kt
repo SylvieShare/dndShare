@@ -66,7 +66,7 @@ private class Cookies(context: Context) {
     }
 }
 
-internal class AndroidServices(context: Context) : Transport, Media, EventStream {
+internal class AndroidServices(context: Context) : Transport, Media, EventStream, PhotoUpload {
     private val cookies = Cookies(context.applicationContext)
     private var player: MediaPlayer? = null
 
@@ -96,6 +96,27 @@ internal class AndroidServices(context: Context) : Transport, Media, EventStream
         } finally {
             connection.disconnect()
         }
+    }
+
+    override suspend fun post(png: ByteArray, icon: Boolean): Response = withContext(Dispatchers.IO) {
+        val boundary = "dndshare-" + java.util.UUID.randomUUID()
+        val prefix = buildString {
+            if (icon) append("--$boundary\r\nContent-Disposition: form-data; name=\"purpose\"\r\n\r\ncharacter_icon\r\n")
+            append("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"portrait.png\"\r\n")
+            append("Content-Type: image/png\r\n\r\n")
+        }.encodeToByteArray()
+        val suffix = "\r\n--$boundary--\r\n".encodeToByteArray()
+        val connection = connect(origin + "/api/storage/images")
+        try {
+            connection.requestMethod = "POST"
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+            connection.setFixedLengthStreamingMode(prefix.size + png.size + suffix.size)
+            connection.outputStream.use { it.write(prefix); it.write(png); it.write(suffix) }
+            val status = connection.responseCode
+            if (status in 200..299) cookies.accept(connection)
+            Response(status, if (status in 200..299) connection.inputStream.bufferedReader().use { it.readText() } else "")
+        } catch (_: java.io.IOException) { Response(0) } finally { connection.disconnect() }
     }
 
     override fun open(path: String) = callbackFlow {

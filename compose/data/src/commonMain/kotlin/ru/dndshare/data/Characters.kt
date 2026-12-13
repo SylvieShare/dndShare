@@ -70,10 +70,11 @@ class Characters internal constructor(
         local.replace(key, current, null)
     }
 
-    suspend fun create(template: Long, edition: Long, document: JsonObject): String {
+    suspend fun create(template: Long, edition: Long, document: JsonObject, iconUpload: Long? = null): String {
         val id = http.json("/chars", "POST", buildJsonObject {
             put("templateId", template)
             put("sourceVersionId", edition)
+            if (iconUpload != null) { require(iconUpload > 0); put("iconImageUploadId", iconUpload) }
             put("data", document)
         }).text("uuid")
         account.charactersChanged(true)

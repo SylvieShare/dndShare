@@ -36,11 +36,33 @@ export function fixtureApi(signedIn = false) {
     {flowId:'character',sourceKey:'edition:2',device:'mobile',revision:58,status:'completed'},
     {flowId:'session-dm',sourceKey:'source:1',device:'desktop',revision:58,status:'dismissed'}
   ]
+  const uploads = new Map()
   const requests = []
   async function handle(req,res) {
     const url=new URL(req.url,'http://127.0.0.1')
     const p=url.pathname.slice(4)
     requests.push(req.method+' '+p)
+    if(signedIn && p==='/storage/images' && req.method==='POST') {
+      const blocks=[]
+      for await(const b of req)blocks.push(b)
+      const binary=Buffer.concat(blocks)
+      const offset=binary.indexOf(Buffer.from([137,80,78,71,13,10,26,10]))
+      const end=binary.indexOf(Buffer.from([73,69,78,68,174,66,96,130]),offset)
+      if(offset<0 || end<offset+24)return reply({},400)
+      const image=binary.subarray(offset,end+8)
+      const icon=binary.subarray(0,offset).includes('character_icon')
+      const width=image.readUInt32BE(16),height=image.readUInt32BE(20)
+      if(icon && (width!==height||width>256))return reply({},400)
+      const id=101+uploads.size
+      uploads.set(id,image)
+      return reply({upload_id:id,url:'/api/storage/images/'+id,width,height})
+    }
+    if(signedIn && p.startsWith('/storage/images/') && req.method==='GET'){
+      const image=uploads.get(Number(p.split('/').pop()))
+      if(!image)return reply({},404)
+      res.writeHead(200,{'Content-Type':'image/png','Cache-Control':'no-store'})
+      return res.end(image)
+    }
     let raw=''
     for await(const b of req)raw+=b
     const body=raw?JSON.parse(raw):{}

@@ -44,7 +44,7 @@ internal fun SheetTabs(tabs: List<SheetTab>, current: SheetTab, select: (SheetTa
 
 @Composable
 internal fun SheetHeader(
-    editor: SheetEditor, derived: DndDerivedValues, wide: Boolean, visibility: () -> Unit,
+    editor: SheetEditor, derived: DndDerivedValues, wide: Boolean, preview: Boolean, visibility: () -> Unit,
     clone: () -> Unit, history: () -> Unit,
 ) {
     val nav = LocalNav.current
@@ -79,16 +79,17 @@ internal fun SheetHeader(
                     }
                 } else ShareHint(sheet.subtitle().ifBlank { sheet.sourceName })
             }
-            if (wide && dnd) SheetMetrics(derived) { panel = it }
+            if (wide && dnd) SheetMetrics(derived, editor.owner) { panel = it }
             if (editor.saved.pending) ShareIconButton(editor::send, enabled = editor.enabled) {
                 Icon(painterResource(Res.drawable.lucide_refresh_cw),
                     "Отправить изменения · ${editor.saved.draft.edits.size}", tint = Share.colors.highlight)
             }
-            ShareIconButton({ panel = "Настройки листа" }) {
+            if (preview) ShareTextButton(nav::back) { Text("К созданию") }
+            else ShareIconButton({ panel = "Настройки листа" }) {
                 Icon(painterResource(Res.drawable.lucide_settings), "Настройки листа")
             }
         }
-        if (!wide && dnd) SheetMetrics(derived) { panel = it }
+        if (!wide && dnd) SheetMetrics(derived, editor.owner) { panel = it }
         HorizontalDivider(color = Share.colors.border)
     }
     if (panel.isEmpty()) return
@@ -128,7 +129,7 @@ internal fun SheetHeader(
 }
 
 @Composable
-private fun SheetMetrics(derived: DndDerivedValues, open: (String) -> Unit) {
+private fun SheetMetrics(derived: DndDerivedValues, owner: Boolean, open: (String) -> Unit) {
     val sheet = derived.sheet
     val initiative = sheet.values["initiative"].objectValue()
     val bonus = initiative["base"].number() + initiative["bonuses"].bonusTotal() +
@@ -150,7 +151,7 @@ private fun SheetMetrics(derived: DndDerivedValues, open: (String) -> Unit) {
         metric(Res.drawable.lucide_zap, "Иниц.", signed(bonus))
         metric(Res.drawable.lucide_badge, "Маст.", signed(sheet.proficiency()))
         metric(Res.drawable.lucide_dices, "Кубики")
-        metric(Res.drawable.lucide_moon, "Отдых")
+        if (owner) metric(Res.drawable.lucide_moon, "Отдых")
     }
 }
 

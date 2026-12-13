@@ -118,8 +118,8 @@ fun main() {
         require(path.startsWith("/api/"))
         Json.decodeFromString<Response>(fetchApi(path, method, body).await<JsString>().toString())
     }
-    val client = Client(transport, BrowserStore, browserEvents)
+    val client = Client(transport, BrowserStore, browserEvents, BrowserPhotos)
     val navigation = Navigation(route(), ::navigate)
     onChange { navigation.restore(it) }
-    ComposeViewport(viewportContainerId = "dnd-root") { DndApp(client, BrowserMedia, navigation) }
+    ComposeViewport(viewportContainerId = "dnd-root") { DndApp(client, BrowserMedia, navigation, photos = BrowserPhotos) }
 }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
@@ -18,12 +19,21 @@ import ru.dndshare.data.*
 import ru.dndshare.resources.Res
 import ru.sylvieshare.ui.*
 
-private val stages = listOf("Система", "Происхождение", "Класс", "Предыстория", "Характеристики", "Завершение")
 private val types = setOf(8L, 16L, 9L, 17L, 3L, 4L, 5L, 7L, 11L, 1L, 2L, 10L, 12L, 13L, 14L, 18L, 19L)
 private data class Setup(val template: CharacterTemplate, val content: CreationContext)
 
 @Composable
-internal fun CreationPage(edition: GameContext) {
+internal fun CreationPage(startEdition: GameContext, sources: List<GameSource>) {
+    var picked by rememberSaveable(startEdition.sourceVersionId) { mutableLongStateOf(startEdition.sourceVersionId) }
+    val versions = sources.firstOrNull { it.id == startEdition.sourceId }?.let { source ->
+        source.versions.map { source.context(it) }
+    }.orEmpty().ifEmpty { listOf(startEdition) }
+    val edition = versions.firstOrNull { it.sourceVersionId == picked } ?: startEdition
+    key(edition.sourceVersionId) { CreationWorkspace(edition, versions) { picked = it.sourceVersionId } }
+}
+
+@Composable
+private fun CreationWorkspace(edition: GameContext, versions: List<GameContext>, select: (GameContext) -> Unit) {
     val space = LocalSpace.current
     val nav = LocalNav.current
     val kind = when {
@@ -40,22 +50,26 @@ internal fun CreationPage(edition: GameContext) {
         val rules = WireJson.parseToJsonElement(Res.readBytes("files/creation.json").decodeToString()).jsonObject
         Setup(template, CreationContext(draft, emptyList(), HandbookMetadata(), rules))
     }
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ShareValueRow("Система", edition.caption(), onClick = { nav.picker = true })
+    Column(Modifier.fillMaxSize()) {
+        if (start.value == null) CreationBar(false)
         Loaded(start) { setup ->
-            if (kind == "CYBERPUNK_RED") RedCreator(setup.template, edition)
-            else Wizard(setup, edition, space)
+            if (kind == "CYBERPUNK_RED") {
+                CreationBar(false)
+                ShareValueRow("Система", edition.caption(), onClick = { nav.picker = true })
+                RedCreator(setup.template, edition)
+            } else Wizard(setup, edition, space, versions, select)
         }
     }
 }
 
 @Composable
-private fun ColumnScope.Wizard(setup: Setup, edition: GameContext, space: Workspace) {
+private fun ColumnScope.Wizard(
+    setup: Setup, edition: GameContext, space: Workspace, versions: List<GameContext>, select: (GameContext) -> Unit,
+) {
     val nav = LocalNav.current
     val action = rememberAction()
     var draft by remember(setup) { mutableStateOf(setup.content.draft) }
     val small = draft.template == "VTM20"
-    val step = if (small) 5 else draft.step
     val resources = rememberRequest(setup) {
         if (small) setup.content else {
             val library = space.catalogue.offline(edition.sourceId)
@@ -69,95 +83,155 @@ private fun ColumnScope.Wizard(setup: Setup, edition: GameContext, space: Worksp
             }
         }
     }
-    val context = remember(resources.value, draft) { (resources.value ?: setup.content).copy(draft = draft) }
+    val ctx = remember(resources.value, draft) { (resources.value ?: setup.content).copy(draft = draft) }
+    val stages = wizardStages(ctx)
+    val position = stages.indexOfFirst { it.id == draft.step }.coerceAtLeast(0)
+    val step = stages[position].id
     val change: (CreationDraft) -> Unit = {
         draft = it
         nav.creating = it
         action.error = null
     }
+    var reset by remember { mutableStateOf(false) }
+    var incomplete by remember { mutableStateOf(false) }
+    val ready = resources.value != null
+    val unfinished = remember(ctx, ready) {
+        !small && ready && (draft.name.isBlank() || (1..4).any { creationErrors(ctx, it).isNotEmpty() } ||
+            equipmentErrors(ctx).isNotEmpty())
+    }
     LaunchedEffect(draft, action.busy) {
         if (action.busy) return@LaunchedEffect
-        delay(300)
+        delay(250)
         try { space.characters.saveDraft(draft) } catch (e: Exception) { action.error = e.explanation() }
     }
-    if (!small) ShareHint("Шаг ${step + 1} из ${stages.size}")
-    ShareHeading(stages[step])
-    Box(Modifier.weight(1f).fillMaxWidth()) {
-        key(step) {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (step == 0) {
-                    Display("Кем вы хотите играть?", 30f)
-                    ShareHint("Выберите игровую систему и редакцию. Черновики разных редакций хранятся отдельно.")
-                    ShareSecondaryButton({ nav.picker = true }) { Text(edition.caption()) }
-                }
-                if (step == 5 || step == 0) {
-                    ShareField(draft.name, { change(draft.copy(name = it)) }, Modifier.fillMaxWidth(),
-                        singleLine = true, label = { Text("Имя персонажа") })
-                }
-                Loaded(resources) {
-                    when (step) {
-                        1 -> Origin(context, change)
-                        2 -> {
-                            SelectItem("Класс", "charClass", context, context.catalogue.filter { it.typeId == 9L }, change)
-                            if (context.item("charClass")?.data?.get("subclass_level").number(3) == 1) {
-                                SelectItem("Подкласс", "subclass", context, context.children("subclass"), change)
-                            }
-                            ShopSwitch(context, change)
-                            if (!draft.buyEquipment) Equipment(context, change)
-                        }
-                        3 -> SelectItem("Предыстория", "background", context, context.catalogue.filter { it.typeId == 11L }, change)
-                        4 -> Attributes(draft, change)
-                        5 -> if (!small) {
-                            ShareHint(listOfNotNull(context.item("race")?.name, context.item("charClass")?.name,
-                                context.item("background")?.name).joinToString(" · "))
-                            ShareField(draft.persona["notes"].orEmpty(),
-                                { change(draft.copy(persona = draft.persona + ("notes" to it))) },
-                                Modifier.fillMaxWidth(), minLines = 3, label = { Text("Заметки") })
-                        }
-                    }
-                    if (step in 1..4) {
-                        val choices = remember(context, step) { creationChoices(context, step) }
-                        choices.forEach { choice ->
-                            val options = choice.options.filter { it.first !in choice.invalidOptions }
-                            ChooseRow(choice.title + " · ${choice.count}", options, context.picked(choice.key)) { id ->
-                                change(pickCreationChoice(context, choice.key, id, choice.count))
-                            }
-                        }
-                    }
+    fun errors(id: Int) = when (id) {
+        6 -> if (cartCopper(ctx) > draft.wealth?.get("gold").number() * 100) listOf("Недостаточно золота.") else emptyList()
+        2 -> creationErrors(ctx, id) + equipmentErrors(ctx)
+        else -> creationErrors(ctx, id)
+    }
+    fun move(target: Int) {
+        if (target !in stages.indices || action.busy) return
+        if (target > position) {
+            for (p in position until target) {
+                val failures = errors(stages[p].id)
+                if (failures.isNotEmpty()) {
+                    change(draft.copy(step = stages[p].id))
+                    action.error = failures.first()
+                    return
                 }
             }
         }
+        change(draft.copy(step = stages[target].id))
     }
-    Feedback(action)
-    Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        ShareSecondaryButton({ if (step == 0 || small) nav.back() else change(draft.copy(step = step - 1)) },
-            enabled = !action.busy) { Text("Назад") }
-        ShareButton({
-            action.run {
-                val errors = creationErrors(context, step) + if (step == 2) equipmentErrors(context) else emptyList()
-                if (errors.isNotEmpty()) throw Problem(400, errors.first())
-                if (step < 5) change(draft.copy(step = step + 1))
-                else if (space.user == null) {
-                    nav.creating = draft
-                    space.characters.saveDraft(draft)
-                    nav.login()
-                } else {
-                    if (!small) {
-                        for (i in 0..4) {
-                            val invalid = creationErrors(context, i) + if (i == 2) equipmentErrors(context) else emptyList()
-                            if (invalid.isNotEmpty()) { change(draft.copy(step = i)); throw Problem(400, invalid.first()) }
+    fun finish(partial: Boolean, preview: Boolean = false) {
+        if (!ready || action.busy) return
+        if (!partial) for (stage in stages) {
+            val failures = errors(stage.id)
+            if (failures.isNotEmpty()) {
+                change(draft.copy(step = stage.id))
+                action.error = failures.first()
+                return
+            }
+        }
+        action.run {
+            nav.creating = draft
+            space.characters.saveDraft(draft)
+            if (space.user == null && !preview) {
+                nav.login()
+                return@run
+            }
+            val named = if (partial && draft.name.isBlank()) ctx.copy(draft = draft.copy(name = "Без имени")) else ctx
+            val doc = withContext(Dispatchers.Default) { assembleCharacter(named) }
+            if (preview) {
+                val sheet = CharacterSheet(draft.template, 0, doc, 0, sourceId = edition.sourceId,
+                    sourceName = edition.sourceName, sourceVersionId = edition.sourceVersionId,
+                    sourceVersion = edition.version, iconImageUrl = draft.iconUploadId?.let { "/api/storage/images/$it" })
+                nav.preview = SheetPreview(SavedSheet(sheet), Library(ctx.metadata, ctx.items))
+                nav.go("/chars/preview")
+            } else {
+                val id = space.characters.create(setup.template.id, edition.sourceVersionId, doc, draft.iconUploadId)
+                nav.creating = null
+                try { space.characters.clearDraft(edition.sourceVersionId) } catch (e: Exception) { e.explanation() }
+                nav.go("/char/$id")
+            }
+        }
+    }
+    CreationBar(action.busy, partial = if (unfinished) ({ incomplete = true }) else null, reset = { reset = true })
+    if (reset || incomplete) {
+        val clearing = reset
+        fun close() { reset = false; incomplete = false }
+        ShareDialog(
+            onDismissRequest = ::close,
+            title = { ShareHeading(if (clearing) "Сбросить создание?" else "Создать неполноценного персонажа?") },
+            text = { Text(if (clearing) "Выборы и введённые данные этой редакции будут удалены."
+                else "Не все обязательные поля заполнены. Недостающие данные придётся внести в лист вручную.") },
+            confirmButton = { ShareButton({
+                close()
+                if (clearing) {
+                    val clean = CreationDraft(template = draft.template, version = draft.version, editionId = draft.editionId)
+                    action.run { space.characters.clearDraft(draft.editionId); change(clean) }
+                } else finish(true)
+            }, destructive = clearing) { Text(if (clearing) "Сбросить" else "Создать") } },
+            dismissButton = { ShareTextButton(::close) { Text("Отмена") } },
+        )
+    }
+    val canAdvance = ready && (step == 0 || step == 6 || (step != 5 && errors(step).isEmpty()))
+    WizardFrame(stages, position, if (canAdvance) position + 1 else position, action.busy, ::move,
+        footer = {
+            ShareSecondaryButton({ if (position == 0) nav.back() else move(position - 1) },
+                enabled = !action.busy) { Text(if (position == 0) "Отмена" else "Назад") }
+            Spacer(Modifier.weight(1f))
+            if (step == 5 && !small) {
+                ShareTextButton({ finish(true, preview = true) }, enabled = ready && !action.busy) { Text("Предпросмотр") }
+            }
+            ShareButton({
+                if (step == 5) finish(false) else move(position + 1)
+            }, enabled = ready, busy = action.busy) {
+                Text(if (step != 5) "Далее" else if (space.user == null) "Войти" else "Создать")
+            }
+        }) {
+        Feedback(action)
+        Loaded(resources) {
+            when (step) {
+                0 -> VersionAndBooks(ctx, versions, { target ->
+                    action.run {
+                        space.characters.saveDraft(draft)
+                        select(target)
+                    }
+                }, change)
+                1 -> Origin(ctx, change)
+                2 -> {
+                    SelectItem("Класс", "charClass", ctx, ctx.catalogue.filter { it.typeId == 9L }, change)
+                    if (ctx.item("charClass")?.data?.get("subclass_level").number(3) == 1) {
+                        SelectItem("Подкласс", "subclass", ctx, ctx.children("subclass"), change)
+                    }
+                    ShopSwitch(ctx, change)
+                    if (!draft.buyEquipment) Equipment(ctx, change)
+                }
+                3 -> {
+                    SelectItem("Предыстория", "background", ctx, ctx.catalogue.filter { it.typeId == 11L }, change)
+                    val bg = ctx.item("background")
+                    if (bg != null && draft.version == "2024") {
+                        val gold = bg.data["starting_gold"].number(50)
+                        val selected = ctx.picked("backgroundGold").firstOrNull() == "yes"
+                        ScrollTabs(listOf("Комплект", "$gold зм"), if (selected) 1 else 0) { choice ->
+                            change(draft.copy(choices = draft.choices + ("backgroundGold" to listOf(if (choice == 1) "yes" else "no"))))
                         }
                     }
-                    val document = withContext(Dispatchers.Default) { assembleCharacter(context) }
-                    val id = space.characters.create(setup.template.id, edition.sourceVersionId, document)
-                    nav.creating = null
-                    try { space.characters.clearDraft(edition.sourceVersionId) } catch (e: Exception) { e.explanation() }
-                    nav.go("/char/$id")
+                }
+                4 -> Attributes(ctx, change)
+                5 -> Persona(ctx, action.busy, change)
+                6 -> Shop(ctx, change)
+            }
+            if (step in 1..4) {
+                val choices = remember(ctx, step) { creationChoices(ctx, step) }
+                choices.forEach { choice ->
+                    val options = choice.options.filter { it.first !in choice.invalidOptions }
+                    ChooseRow(choice.title + " · ${choice.count}", options, ctx.picked(choice.key)) { id ->
+                        change(pickCreationChoice(ctx, choice.key, id, choice.count))
+                    }
                 }
             }
-        }, Modifier.weight(1f), enabled = step == 0 || resources.value != null, busy = action.busy) {
-            Text(if (step < 5) "Далее" else if (space.user == null) "Войти и продолжить" else "Создать персонажа")
         }
     }
 }
@@ -179,7 +253,7 @@ private fun SelectItem(label: String, key: String, context: CreationContext, row
         change(chooseCreationItem(context, key, it.toLong()))
     }
     if (selected != null) {
-        val text = plain(selected.data.text("desc"))
-        if (text.isNotBlank()) ShareHint(text)
+        val text = selected.data.text("desc")
+        if (text.isNotBlank()) RichDescription(text)
     }
 }

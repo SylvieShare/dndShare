@@ -56,16 +56,36 @@ internal fun Equipment(ctx: CreationContext, change: (CreationDraft) -> Unit) {
 }
 
 @Composable
-internal fun Attributes(draft: CreationDraft, change: (CreationDraft) -> Unit) {
+internal fun Attributes(context: CreationContext, change: (CreationDraft) -> Unit) {
+    val draft = context.draft
+    var reroll by remember { mutableStateOf(false) }
+    fun roll() = change(draft.copy(rolls = List(6) { List(4) { Random.nextInt(1, 7) } }, assignments = emptyMap()))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("array" to "Набор", "point" to "Покупка", "roll" to "Кубики").forEach { (key, title) ->
             ShareChip(draft.method == key, { change(draft.copy(method = key, assignments = emptyMap())) }) { Text(title) }
         }
     }
-    if (draft.method == "roll") ShareSecondaryButton({
-        change(draft.copy(rolls = List(6) { List(4) { Random.nextInt(1, 7) } }, assignments = emptyMap()))
-    }) { Text("Бросить 4к6 для каждой") }
+    if (draft.method == "roll") {
+        ShareSecondaryButton({ if (draft.rolls.isEmpty()) roll() else reroll = true }) {
+            Text(if (draft.rolls.isEmpty()) "Бросить 4к6 для каждой" else "Перебросить")
+        }
+        if (reroll) ShareDialog(
+            onDismissRequest = { reroll = false }, title = { Text("Перебросить характеристики?") },
+            text = { Text("Текущие результаты и назначения будут сброшены.") },
+            confirmButton = { ShareButton({ reroll = false; roll() }) { Text("Перебросить") } },
+            dismissButton = { ShareTextButton({ reroll = false }) { Text("Отмена") } },
+        )
+        for (dice in draft.rolls) ShareValueRow(dice.joinToString(" · "), dice.sortedDescending().take(3).sum().toString())
+    }
+    if (draft.method == "array") ShareSecondaryButton({
+        val primary = context.item("charClass")?.data?.get("primary_abilities").arrayValue()
+            .mapNotNull { creationStats.getOrNull(it.number() - 1) }
+        val ordered = (primary + listOf("CON", "DEX", "WIS", "STR", "INT", "CHA")).distinct()
+        change(draft.copy(assignments = ordered.withIndex().associate { it.value to it.index }))
+    }) { Text("Быстрая сборка") }
     if (draft.method == "point") ShareHint("Осталось очков · " + pointBuyRemaining(draft))
+    val allowed = context.backgroundAbilityOptions()
+    if (draft.version == "2024") ShareHint("Бонусы предыстории · +2 и +1 или три раза по +1")
     val pool = if (draft.method == "array") listOf(15, 14, 13, 12, 10, 8)
         else draft.rolls.map { it.sortedDescending().take(3).sum() }
     creationStats.forEachIndexed { index, stat ->
@@ -80,7 +100,8 @@ internal fun Attributes(draft: CreationDraft, change: (CreationDraft) -> Unit) {
                 change(draft.copy(assignments = draft.assignments + (stat to indexText.toInt())))
             }
         }
-        if (draft.version == "2024") Counter("Бонус предыстории", draft.backgroundAsi[stat] ?: 0, 0..2) {
+        if (draft.version == "2024" && stat in allowed) Counter("Бонус · $name", draft.backgroundAsi[stat] ?: 0,
+            0..(3 - (draft.backgroundAsi - stat).values.sum()).coerceIn(0, 2)) {
             change(draft.copy(backgroundAsi = draft.backgroundAsi + (stat to it)))
         }
     }

@@ -30,7 +30,7 @@ import ru.sylvieshare.ui.*
 internal val LocalWindow = staticCompositionLocalOf { ShareWindow.Phone }
 
 @Composable
-fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: String? = null) {
+fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: String? = null, photos: PhotoPicker? = null) {
     val display = FontFamily(Font(Res.font.cormorant_garamond, weight = FontWeight.SemiBold))
     val typography = ShareTypography.copy(
         displayLarge = ShareTypography.displayLarge.copy(fontFamily = display, fontWeight = FontWeight.SemiBold),
@@ -73,13 +73,16 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: St
     }
     LaunchedEffect(state.user?.id) {
         val previous = navigation.owner
-        if (previous != null && previous != state.user?.id) navigation.creating = null
+        if (previous != null && previous != state.user?.id) {
+            navigation.creating = null
+            navigation.preview = null
+        }
         navigation.owner = state.user?.id
     }
     DisposableEffect(space) { onDispose { media.stop() } }
     ShareTheme(DndColors, DndSizes, typography) {
         CompositionLocalProvider(
-            LocalSpace provides space, LocalMedia provides media, LocalNav provides navigation, LocalEdition provides edition,
+            LocalSpace provides space, LocalMedia provides media, LocalPhotos provides photos, LocalNav provides navigation, LocalEdition provides edition,
             LocalOffline provides state.offline,
         ) {
             ShareCanvas {
@@ -88,45 +91,56 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: St
                     CompositionLocalProvider(LocalWindow provides DndSizes.window(maxWidth)) {
                         ShareWorkspace(
                             sidebar = { expanded, overlay, toggle -> Sidebar(state, expanded, overlay, toggle) },
-                            header = { openMenu -> if (!path.startsWith("/char/")) Header(state, openMenu) },
+                            header = { openMenu -> if (!path.startsWith("/char/") && path !in setOf("/chars/new","/chars/preview")) Header(state, openMenu) },
                         ) {
-                            pages.SaveableStateProvider(path) {
-                                Column(Modifier.fillMaxSize()) {
-                                    Feedback(start)
-                                    if (state.offline) Row(
-                                        Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        ShareHint("Нет связи с сервером", Modifier.weight(1f))
-                                        ShareTextButton({ start.run { account.restore(); sources.retry() } }, enabled = !start.busy) { Text("Повторить") }
-                                    }
-                                    when {
-                                        privateRoute(path) && state.user == null -> Page {
-                                            if (state.checking) ShareSkeleton(Modifier.height(96.dp))
-                                            else ShareButton({ navigation.login() }) { Text("Войти в аккаунт") }
+                            key(space, path) {
+                                pages.SaveableStateProvider(path) {
+                                    Column(Modifier.fillMaxSize()) {
+                                        Feedback(start)
+                                        if (state.offline) Row(
+                                            Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            ShareHint("Нет связи с сервером", Modifier.weight(1f))
+                                            ShareTextButton({ start.run { account.restore(); sources.retry() } }, enabled = !start.busy) { Text("Повторить") }
                                         }
-                                        path == "/" -> StartPage(width)
-                                        path == "/account" -> AccountPage(account, state, sources.value.orEmpty())
-                                        path == "/chars" -> CharactersPage()
-                                        path.startsWith("/char/") -> SheetPage(path.removePrefix("/char/").substringBefore('/'))
-                                        path == "/sessions" -> SessionList()
-                                        path.startsWith("/sessions/") -> SessionPage(path.substringAfterLast('/'))
-                                        path.startsWith("/join/") -> JoinPage(path.substringAfterLast('/'))
-                                        path == "/maps" || path == "/maps/editor" -> MapList(startNew = path == "/maps/editor")
-                                        path.startsWith("/maps/editor/") -> MapPage(path.substringAfterLast('/'))
-                                        path.startsWith("/map-screen/") -> MapPage(path.substringAfterLast('/'), public = true)
-                                        path.startsWith("/screen/") -> PlayerDisplay(path.substringAfterLast('/'))
-                                        path == "/music" -> MusicPage()
-                                        path == "/admin" && state.admin -> AdminPage()
-                                        path.startsWith("/rules") -> RulesPage(path)
-                                        path == "/chars/new" || path.startsWith("/handbook") || path == "/search" -> {
-                                            if (edition == null) Loaded(sources) {
-                                                if (it.isEmpty()) ShareHint("Нет доступных игровых систем.")
-                                            } else key(edition.sourceVersionId) {
-                                                if (path == "/chars/new") CreationPage(edition)
-                                                else HandbookPage(edition, path)
+                                        when {
+                                            state.checking && state.user == null && path.startsWith("/char/") ->
+                                                Page { repeat(3) { ShareSkeleton(Modifier.height(84.dp)) } }
+                                            privateRoute(path) && state.user == null -> Page {
+                                                if (state.checking) ShareSkeleton(Modifier.height(96.dp))
+                                                else ShareButton({ navigation.login() }) { Text("Войти в аккаунт") }
                                             }
+                                            path == "/" -> StartPage(width)
+                                            path == "/account" -> AccountPage(account, state, sources.value.orEmpty())
+                                            path == "/chars" -> CharactersPage()
+                                            path == "/chars/preview" -> {
+                                                val preview = navigation.preview
+                                                if (preview == null) Page {
+                                                    ShareHint("Откройте предпросмотр из черновика.")
+                                                    ShareButton({ navigation.go("/chars/new") }) { Text("К созданию персонажа") }
+                                                } else SheetPage("preview", preview)
+                                            }
+                                            path.startsWith("/char/") -> SheetPage(path.removePrefix("/char/").substringBefore('/'))
+                                            path == "/sessions" -> SessionList()
+                                            path.startsWith("/sessions/") -> SessionPage(path.substringAfterLast('/'))
+                                            path.startsWith("/join/") -> JoinPage(path.substringAfterLast('/'))
+                                            path == "/maps" || path == "/maps/editor" -> MapList(startNew = path == "/maps/editor")
+                                            path.startsWith("/maps/editor/") -> MapPage(path.substringAfterLast('/'))
+                                            path.startsWith("/map-screen/") -> MapPage(path.substringAfterLast('/'), public = true)
+                                            path.startsWith("/screen/") -> PlayerDisplay(path.substringAfterLast('/'))
+                                            path == "/music" -> MusicPage()
+                                            path == "/admin" && state.admin -> AdminPage()
+                                            path.startsWith("/rules") -> RulesPage(path)
+                                            path == "/chars/new" || path.startsWith("/handbook") || path == "/search" -> {
+                                                if (edition == null) Loaded(sources) {
+                                                    if (it.isEmpty()) ShareHint("Нет доступных игровых систем.")
+                                                } else key(edition.sourceVersionId) {
+                                                    if (path == "/chars/new") CreationPage(edition, sources.value.orEmpty())
+                                                    else HandbookPage(edition, path)
+                                                }
+                                            }
+                                            else -> Page { ShareHint("Страница недоступна.") }
                                         }
-                                        else -> Page { ShareHint("Страница недоступна.") }
                                     }
                                 }
                             }

@@ -26,7 +26,7 @@ fun startingGoods(item: CatalogueItem): Boolean = item.userId == null && !item.h
     item.data["available_in_starting_shop"] == JsonPrimitive(true) && (itemCopper(item) ?: -1) >= 0
 
 fun CreationContext.buy(item: CatalogueItem, bundles: Int): CreationDraft {
-    require(draft.version == "2014" && draft.buyEquipment && bundles in 0..999)
+    require(draft.version in setOf("2014", "2024") && draft.buyEquipment && bundles in 0..999)
     require(startingGoods(item) && item in catalogue)
     val size = item.data["purchase_quantity"].number(1).coerceIn(1, 100000)
     val entries = draft.cart.filterNot { it["item_id"].referenceId() == item.id }.toMutableList()

@@ -1,5 +1,8 @@
 import SwiftUI
 import AVFoundation
+import PhotosUI
+import ImageIO
+import UniformTypeIdentifiers
 import DndKit
 
 private final class Stream: NSObject, IosStream {
@@ -7,7 +10,10 @@ private final class Stream: NSObject, IosStream {
     func stop() { task?.cancel() }
 }
 
-private final class AppHost: NSObject, IosHost {
+private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate {
+    weak var root: UIViewController?
+    private var photoReply: IosReply?
+    private var photoLimit = 0
     private let origin = "https://dndshare.ru"
     private let database = DispatchQueue(label: "ru.dndshare.preview.storage")
     private var music: AVPlayer?
@@ -93,6 +99,78 @@ private final class AppHost: NSObject, IosHost {
         }
     }
 
+    func pickPhoto(limit: Int32, result: IosReply) {
+        DispatchQueue.main.async {
+            guard self.photoReply == nil, var presenter = self.root else {
+                result.finish(status: 0, body: "")
+                return
+            }
+            while let next = presenter.presentedViewController { presenter = next }
+            var configuration = PHPickerConfiguration()
+            configuration.filter = .images
+            configuration.selectionLimit = 1
+            let picker = PHPickerViewController(configuration: configuration)
+            self.photoReply = result
+            self.photoLimit = Int(limit)
+            picker.delegate = self
+            presenter.present(picker, animated: true)
+        }
+    }
+
+    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        picker.dismiss(animated: true)
+        guard let reply = photoReply else { return }
+        let limit = photoLimit
+        photoReply = nil
+        guard let provider = results.first?.itemProvider else {
+            reply.finish(status: 204, body: "")
+            return
+        }
+        provider.loadFileRepresentation(forTypeIdentifier: UTType.image.identifier) { url, _ in
+            guard let url, let info = try? url.resourceValues(forKeys: [.fileSizeKey]), let bytes = info.fileSize else {
+                reply.finish(status: 0, body: "")
+                return
+            }
+            guard bytes <= limit else { reply.finish(status: 413, body: ""); return }
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 2048
+            ]
+            guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+                  let image = CGImageSourceCreateThumbnailAtIndex(src, 0, options as CFDictionary),
+                  let data = UIImage(cgImage: image).pngData() else {
+                reply.finish(status: 0, body: "")
+                return
+            }
+            reply.finish(status: 200, body: data.base64EncodedString())
+        }
+    }
+
+    func postPhoto(encoded: String, icon: Bool, result: IosReply) {
+        guard let data = Data(base64Encoded: encoded), let url = URL(string: origin + "/api/storage/images") else {
+            result.finish(status: 0, body: "")
+            return
+        }
+        let boundary = "dndshare-" + UUID().uuidString
+        var body = Data()
+        if icon {
+            body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"purpose\"\r\n\r\ncharacter_icon\r\n".utf8))
+        }
+        body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"portrait.png\"\r\nContent-Type: image/png\r\n\r\n".utf8))
+        body.append(data)
+        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
+        request.httpMethod = "POST"
+        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        let session = URLSession(configuration: .default, delegate: PhotoDelegate(), delegateQueue: nil)
+        session.uploadTask(with: request, from: body) { responseBody, response, _ in
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            result.finish(status: Int32(status), body: String(decoding: responseBody ?? Data(), as: UTF8.self))
+        }.resume()
+        session.finishTasksAndInvalidate()
+    }
+
     func play(url: String?) {
         music?.pause()
         music = nil
@@ -103,9 +181,19 @@ private final class AppHost: NSObject, IosHost {
     }
 }
 
+private final class PhotoDelegate: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
 private struct DndView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController {
-        IosEntryKt.dndViewController(host: AppHost())
+        let host = AppHost()
+        let controller = IosEntryKt.dndViewController(host: host)
+        host.root = controller
+        return controller
     }
     func updateUIViewController(_ controller: UIViewController, context: Context) {}
 }

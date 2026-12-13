@@ -1,6 +1,10 @@
 package ru.dndshare.preview
 
 import androidx.compose.ui.window.ComposeUIViewController
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asSkiaBitmap
+import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.Image
 import kotlin.coroutines.resume
 import kotlin.io.encoding.Base64
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -16,6 +20,8 @@ interface IosHost {
     fun request(path: String, method: String, body: String?, result: IosReply)
     fun storage(operation: String, key: String, expected: String?, value: String?, result: IosReply)
     fun play(url: String?)
+    fun pickPhoto(limit: Int, result: IosReply)
+    fun postPhoto(encoded: String, icon: Boolean, result: IosReply)
 }
 
 private suspend fun awaitResult(start: (IosReply) -> Unit): Response = suspendCancellableCoroutine { continuation ->
@@ -33,6 +39,30 @@ private class AppleStorage(val host: IosHost) : LocalStore {
     override suspend fun replace(key: String, expected: String?, value: String?) =
         access("set", key, expected, value).status == 200
     override suspend fun clear(prefix: String) { access("clear", prefix) }
+}
+
+private class ApplePhotos(val host: IosHost) : PhotoPicker, PhotoUpload {
+    override suspend fun pick(limit: Int): ByteArray? {
+        val result = awaitResult { host.pickPhoto(limit, it) }
+        return when (result.status) {
+            204 -> null
+            413 -> throw Problem(413, "Файл слишком большой.")
+            200 -> Base64.decode(result.body)
+            else -> throw Problem(400, "Не удалось открыть изображение.")
+        }
+    }
+
+    override fun encode(image: ImageBitmap): ByteArray {
+        val bitmap = Image.makeFromBitmap(image.asSkiaBitmap())
+        try {
+            val encoded = requireNotNull(bitmap.encodeToData(EncodedImageFormat.PNG))
+            try { return encoded.bytes } finally { encoded.close() }
+        } finally { bitmap.close() }
+    }
+
+    override suspend fun post(png: ByteArray, icon: Boolean) = awaitResult {
+        host.postPhoto(Base64.encode(png), icon, it)
+    }
 }
 
 fun dndViewController(host: IosHost): UIViewController {
@@ -58,7 +88,8 @@ fun dndViewController(host: IosHost): UIViewController {
             awaitClose { stream.stop() }
         }
     }
-    val client = Client(transport, AppleStorage(host), events)
+    val photos = ApplePhotos(host)
+    val client = Client(transport, AppleStorage(host), events, photos)
     val navigation = Navigation()
-    return ComposeUIViewController { DndApp(client, media, navigation) }
+    return ComposeUIViewController { DndApp(client, media, navigation, photos = photos) }
 }

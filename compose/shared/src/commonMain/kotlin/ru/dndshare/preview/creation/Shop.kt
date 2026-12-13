@@ -17,7 +17,7 @@ import ru.sylvieshare.ui.*
 @Composable
 internal fun ShopSwitch(context: CreationContext, change: (CreationDraft) -> Unit) {
     val draft = context.draft
-    if (draft.version != "2014" || context.item("charClass") == null) return
+    if (context.item("charClass") == null) return
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("Купить снаряжение за золото", Modifier.weight(1f))
         ShareSwitch(draft.buyEquipment, { enabled ->
@@ -25,6 +25,11 @@ internal fun ShopSwitch(context: CreationContext, change: (CreationDraft) -> Uni
                 wealth = if (enabled) context.startingFunds() else null))
         })
     }
+}
+
+@Composable
+internal fun Shop(context: CreationContext, change: (CreationDraft) -> Unit) {
+    val draft = context.draft
     if (!draft.buyEquipment) return
     val budget = draft.wealth?.get("gold").number() * 100
     val spent = cartCopper(context)
@@ -32,8 +37,15 @@ internal fun ShopSwitch(context: CreationContext, change: (CreationDraft) -> Uni
     var show by remember { mutableStateOf(false) }
     ShareHeading("Стартовый магазин")
     ShareHint("Остаток · " + coins(budget - spent) + " из " + coins(budget))
-    if (draft.cart.isEmpty()) ShareTextButton({ change(draft.copy(wealth = context.startingFunds(true))) }) {
-        Text("Бросить кубики для стартового золота")
+    if (draft.cart.isEmpty()) {
+        val rolled = draft.wealth?.get("rolls").arrayValue()
+        if (rolled.isNotEmpty()) {
+            ShareHint("Выпало · " + rolled.joinToString(" + ") + " · множитель " + draft.wealth?.get("multiplier").number(1))
+            ShareTextButton({ change(draft.copy(wealth = context.startingFunds())) }) { Text("Вернуть фиксированную сумму") }
+        }
+        ShareTextButton({ change(draft.copy(wealth = context.startingFunds(true))) }) {
+            Text("Бросить кубики для стартового золота")
+        }
     }
     for (row in draft.cart) {
         val item = context.items[row["item_id"].referenceId()] ?: continue
