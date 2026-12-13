@@ -6,7 +6,17 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
+import androidx.compose.material3.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.*
@@ -14,6 +24,8 @@ import androidx.compose.ui.unit.dp
 import ru.dndshare.client.model.*
 import ru.dndshare.data.*
 import ru.sylvieshare.ui.*
+import org.jetbrains.compose.resources.painterResource
+import ru.dndshare.resources.*
 
 @Composable
 internal fun Password(value: String, label: String, change: (String) -> Unit) {
@@ -94,40 +106,67 @@ internal fun EditionDialog(account: Account, sources: Request<List<GameSource>>)
 }
 
 @Composable
-internal fun AccountPage(account: Account, state: AccountState) {
+internal fun AccountPage(account: Account, state: AccountState, sources: List<GameSource>) {
     val nav = LocalNav.current
     val space = LocalSpace.current
-    val storage = rememberRequest(space) { space.services.storage() }
     val action = rememberAction()
-    var old by remember { mutableStateOf("") }
-    var new by remember { mutableStateOf("") }
-    var repeat by remember { mutableStateOf("") }
-    var notice by remember { mutableStateOf("") }
     var logout by remember { mutableStateOf(false) }
-    Page {
-        ShareHeading(state.user?.login.orEmpty())
-        ShareValueRow("Система", LocalEdition.current?.caption().orEmpty(), filled = true, onClick = { nav.picker = true })
-        Loaded(storage) { data ->
-            ShareTile(Modifier.fillMaxWidth()) {
-                Text("Хранилище")
-                ShareHint(data.text("fileCount") + " файлов · " + ((data.text("usedBytes").toLongOrNull() ?: 0) / 1024) + " КБ")
+    var menu by remember { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableIntStateOf(1) }
+    val name = state.user?.login.orEmpty().ifBlank { "Игрок" }
+
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        val compact = maxWidth <= 760.dp
+        val inset = if (maxWidth <= 460.dp) 10.dp else if (compact) 14.dp else 24.dp
+        Column(
+            Modifier.widthIn(max = 980.dp).fillMaxHeight().verticalScroll(rememberScrollState()).imePadding()
+                .padding(start = inset, end = inset, top = if (compact) 22.dp else 34.dp, bottom = 42.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 13.dp else 18.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                val shape = RoundedCornerShape(if (compact) 15.dp else 18.dp)
+                val accent = Share.colors.accent
+                Box(Modifier.size(if (compact) 52.dp else 62.dp).background(Share.colors.surface, shape)
+                    .background(Brush.radialGradient(listOf(accent.copy(alpha = .38f), Color.Transparent), center = Offset.Zero), shape)
+                    .border(1.dp, accent.copy(alpha = .48f), shape), contentAlignment = Alignment.Center) {
+                    Display(name.take(1).uppercase(), if (compact) 25f else 30f)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Kicker("Аккаунт игрока")
+                    Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.displayLarge,
+                        fontSize = if (compact) 27.sp else 38.sp, lineHeight = if (compact) 30.sp else 40.sp)
+                    if (!compact) ShareHint("Безопасность, обучение и загруженные материалы.")
+                }
+                Box {
+                    ShareIconButton({ menu = true }) {
+                        Icon(painterResource(Res.drawable.lucide_ellipsis), "Действия аккаунта")
+                    }
+                    val context = LocalEdition.current?.caption() ?: "Выбрать систему"
+                    ShareMenu(menu, { menu = false }) {
+                        ShareMenuItem({ Text(context) }, { menu = false; nav.picker = true })
+                        ShareMenuItem({ Text("Выйти из аккаунта") }, { menu = false; logout = true })
+                    }
+                }
+            }
+            Feedback(action)
+            ShareTile(Modifier.fillMaxWidth().padding(top = 6.dp), padding = PaddingValues(if (compact) 8.dp else 12.dp)) {
+                val icons = listOf(Res.drawable.lucide_book_open, Res.drawable.lucide_lock_keyhole, Res.drawable.lucide_save)
+                ShareIconTabs(listOf("Обучение", "Пароль", "Использование пространства"),
+                    tab, { tab = it }, selectedLabelOnly = compact, distribute = compact) { index ->
+                    Icon(painterResource(icons[index]), null, Modifier.size(21.dp))
+                }
+                Column(Modifier.fillMaxWidth().heightIn(min = if (compact) 360.dp else 430.dp)
+                    .padding(horizontal = if (compact) 6.dp else 30.dp, vertical = if (compact) 22.dp else 40.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    when (tab) {
+                        0 -> Guides(space.library, sources)
+                        1 -> ChangePassword(account)
+                        else -> StoragePanel(space.library, compact)
+                    }
+                }
             }
         }
-        ShareTile(Modifier.fillMaxWidth()) {
-            Text("Сменить пароль")
-            Password(old, "Текущий пароль") { old = it }
-            Password(new, "Новый пароль") { new = it }
-            Password(repeat, "Повторите новый пароль") { repeat = it }
-            ShareButton({
-                action.run {
-                    account.changePassword(old, new)
-                    old = ""; new = ""; repeat = ""; notice = "Пароль изменён."
-                }
-            }, enabled = old.isNotBlank() && new.length >= 4 && new == repeat, busy = action.busy) { Text("Сохранить") }
-        }
-        if (notice.isNotEmpty()) Text(notice)
-        Feedback(action)
-        ShareSecondaryButton({ logout = true }) { Text("Выйти из аккаунта") }
     }
     if (logout) ShareDialog(
         onDismissRequest = { logout = false }, title = { ShareHeading("Выйти из аккаунта?") },
@@ -138,3 +177,50 @@ internal fun AccountPage(account: Account, state: AccountState) {
         dismissButton = { ShareTextButton({ logout = false }) { Text("Отмена") } },
     )
 }
+
+@Composable
+private fun ChangePassword(account: Account) {
+    val action = rememberAction()
+    var old by remember { mutableStateOf("") }
+    var new by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
+    var success by remember { mutableStateOf(false) }
+    fun clear() { success = false; action.error = null }
+    Column(Modifier.widthIn(max = 540.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+            val shape = RoundedCornerShape(12.dp)
+            Icon(painterResource(Res.drawable.lucide_shield_check), null, Modifier.size(42.dp)
+                .background(Share.colors.selection, shape).border(1.dp, Share.colors.outline, shape).padding(10.dp),
+                tint = Share.colors.highlight)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                ShareHeading("Изменить пароль")
+                ShareHint("После сохранения используйте новый пароль при следующем входе.")
+            }
+        }
+        AccountPassword(old, "Текущий пароль", !action.busy) { clear(); old = it }
+        AccountPassword(new, "Новый пароль", !action.busy, "минимум 4 символа") { clear(); new = it.take(256) }
+        AccountPassword(confirmation, "Повторите новый пароль", !action.busy) { clear(); confirmation = it.take(256) }
+        Feedback(action)
+        if (success) ShareHint("Пароль изменён")
+        ShareButton({
+            when {
+                new.count { !it.isLowSurrogate() } < 4 -> action.error = "Новый пароль должен содержать минимум 4 символа"
+                new != confirmation -> action.error = "Новые пароли не совпадают"
+                else -> action.run {
+                    account.changePassword(old, new)
+                    old = ""; new = ""; confirmation = ""; success = true
+                }
+            }
+        }, enabled = old.isNotEmpty() && new.isNotEmpty() && confirmation.isNotEmpty(), busy = action.busy) {
+            Icon(painterResource(Res.drawable.lucide_lock_keyhole), null, Modifier.size(16.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Изменить пароль")
+        }
+    }
+}
+
+@Composable
+private fun AccountPassword(value: String, label: String, enabled: Boolean, hint: String? = null, change: (String) -> Unit) =
+    ShareLabeledField(value, change, label, Modifier.fillMaxWidth(), hint = hint, enabled = enabled,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        visualTransformation = PasswordVisualTransformation())

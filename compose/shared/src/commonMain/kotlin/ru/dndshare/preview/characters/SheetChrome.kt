@@ -36,22 +36,9 @@ internal enum class SheetTab(val title: String, val icon: DrawableResource) {
 
 @Composable
 internal fun SheetTabs(tabs: List<SheetTab>, current: SheetTab, select: (SheetTab) -> Unit) {
-    Row(Modifier.fillMaxWidth().background(Share.colors.header).horizontalScroll(rememberScrollState()).padding(6.dp)) {
-        for (tab in tabs) {
-            val active = tab == current
-            Column(
-                Modifier.widthIn(min = if (active) 84.dp else 48.dp).heightIn(min = 48.dp)
-                    .clip(MaterialTheme.shapes.small)
-                    .then(if (active) Modifier.background(Share.colors.selection) else Modifier)
-                    .clickable { select(tab) }.padding(horizontal = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-            ) {
-                Icon(painterResource(tab.icon), tab.title, Modifier.size(21.dp),
-                    tint = if (active) Share.colors.highlight else Share.colors.muted)
-                if (active) Text(tab.title, color = Share.colors.highlight, fontSize = 11.sp, lineHeight = 14.sp,
-                    fontWeight = FontWeight.SemiBold)
-            }
-        }
+    ShareIconTabs(tabs.map { it.title }, tabs.indexOf(current), { select(tabs[it]) },
+        Modifier.background(Share.colors.header).padding(6.dp)) { index ->
+        Icon(painterResource(tabs[index].icon), null, Modifier.size(21.dp))
     }
 }
 

@@ -23,6 +23,10 @@ export function fixtureApi(signedIn = false) {
     myRole:'gm',participants:[{charId:27,charUuid:'hero',role:'Игрок',canOpenSheet:true,data:hero.data}],currentChapter:chapter}
   const map = {id:'library',name:'Затопленный зал',owned:true,subscribed:false,width:14,height:10,tileCount:70,objectCount:2,revision:1,
     document:{version:2,kind:'tiles',width:14,height:10,tiles:Array.from({length:70},(_,i)=>({id:String(i),x:i%10+2,y:1+Math.floor(i/10),modelId:'arch',level:0})),objects:[{x:3,y:6},{x:7,y:5}]}}
+  let tutorials = [
+    {flowId:'character',sourceKey:'edition:2',device:'mobile',revision:58,status:'completed'},
+    {flowId:'session-dm',sourceKey:'source:1',device:'desktop',revision:58,status:'dismissed'}
+  ]
   const requests = []
   async function handle(req,res) {
     const url=new URL(req.url,'http://127.0.0.1')
@@ -55,7 +59,16 @@ export function fixtureApi(signedIn = false) {
       return reply({items:items.filter(i=>(!ids||ids.includes(i.id))&&(!type||i.typeId===type)&&(i.name+' '+i.nameEn).toLowerCase().includes(q))})
     }
     if(!signedIn)return reply({},401)
-    if(p==='/account/storage')return reply({fileCount:4,usedBytes:44000})
+    if(p==='/account/tutorials' && req.method==='GET')return reply({tutorials})
+    if(p==='/account/tutorials/reset' && req.method==='POST'){
+      tutorials=tutorials.filter(t=>!(t.flowId===body.flowId&&t.device===body.device&&t.sourceKey===body.sourceKey))
+      return reply({},204)
+    }
+    if(p==='/account/storage')return reply({fileCount:3,usedBytes:44000,unknownFileCount:1,
+      breakdown:[{kind:'image',label:'Изображения',count:2,bytes:12000},{kind:'music',label:'Музыка',count:1,bytes:32000}],
+      files:[{id:1,source:'images',kind:'image',name:'Башня на холме',fileSize:12000},
+             {id:2,source:'images',kind:'image',name:'Мастерская'},
+             {id:1,source:'tracks',kind:'music',name:'Ночной берег',fileSize:32000}]})
     if(p==='/account/game-context'){
       const source=sources.find(s=>s.versions.some(v=>v.id===body.sourceVersionId))
       user.gameContext={sourceId:source.id,sourceName:source.name,sourceVersionId:body.sourceVersionId,version:source.versions.find(v=>v.id===body.sourceVersionId).version}

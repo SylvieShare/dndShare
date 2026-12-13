@@ -105,7 +105,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: St
                                             else ShareButton({ navigation.login() }) { Text("Войти в аккаунт") }
                                         }
                                         path == "/" -> StartPage(width)
-                                        path == "/account" -> AccountPage(account, state)
+                                        path == "/account" -> AccountPage(account, state, sources.value.orEmpty())
                                         path == "/chars" -> CharactersPage()
                                         path.startsWith("/char/") -> SheetPage(path.removePrefix("/char/").substringBefore('/'))
                                         path == "/sessions" -> SessionList()
@@ -182,7 +182,10 @@ private fun Header(state: AccountState, openMenu: (() -> Unit)?) {
         if (openMenu != null) ShareIconButton(openMenu) {
             Icon(painterResource(Res.drawable.lucide_menu), "Открыть меню")
         }
-        if (nav.canGoBack && path !in setOf("/chars", "/handbook", "/sessions", "/maps", "/admin")) ShareIconButton(nav::back) { Icon(painterResource(Res.drawable.lucide_arrow_left), "Назад") }
+        if (path == "/account") ShareTextButton(nav::back) {
+            Icon(painterResource(Res.drawable.lucide_arrow_left), null, Modifier.size(16.dp))
+            Text("Назад", style = MaterialTheme.typography.labelSmall)
+        } else if (nav.canGoBack && path !in setOf("/chars", "/handbook", "/sessions", "/maps", "/admin")) ShareIconButton(nav::back) { Icon(painterResource(Res.drawable.lucide_arrow_left), "Назад") }
         val title = when (path.split('/').getOrNull(1)) {
             "handbook" -> "Справочник"
             "chars" -> if (path == "/chars/new") "Создание героя" else "Персонажи"

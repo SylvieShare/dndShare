@@ -62,6 +62,13 @@ async function check(){
         await page.goto(url+'#/'+route)
         await capture(name)
       }
+      await page.mouse.click(75, 193)
+      await capture('account-guides')
+      await page.mouse.click(333, 193)
+      await capture('account-storage')
+      assert.ok(api.requests.includes('GET /account/tutorials'))
+      assert.ok(api.requests.includes('GET /account/storage'))
+      assert.ok(!api.requests.includes('POST /account/tutorials/reset'))
       for(const size of [{width:834,height:1100},{width:1440,height:980}]) {
         await page.setViewportSize(size)
         await page.goto(url+'#/handbook')
@@ -69,7 +76,7 @@ async function check(){
         await page.goto(url+'#/char/hero')
         await capture('sheet-'+size.width)
       }
-      for (const p of ['/chars','/char/hero','/sessions/table','/sessions/table/live','/maps/library','/maps/models','/admin-panel/stats','/account/storage'])
+      for (const p of ['/chars','/char/hero','/sessions/table','/sessions/table/live','/maps/library','/maps/models','/admin-panel/stats'])
         assert.ok(api.requests.includes('GET '+p),p)
     } else {
       await page.goto(url+'#/sessions')

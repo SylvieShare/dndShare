@@ -77,7 +77,6 @@ data class MapSummary(
 enum class MapGroup(val key: String) { Mine("own"), Following("subscriptions"), Catalogue("catalogue") }
 
 class Services internal constructor(private val http: Transport) {
-    suspend fun storage() = http.json("/account/storage")
     suspend fun tracks() = http.json("/music/tracks")
     suspend fun track(id: String): String {
         val url = http.json("/music/tracks/" + segment(id) + "/url").text("url")
