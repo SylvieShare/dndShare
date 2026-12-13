@@ -67,6 +67,12 @@ export function fixtureApi(signedIn = false) {
       lights:[],areas:[],zones:[],sun:{enabled:true,angle:225,elevation:45}}}
   const sessionMap = {...structuredClone(map),id:'copy',state:{fog:true,defaultVisibility:'hidden',
     zones:{},objects:{},tokens:[{id:'one',kind:'marker',name:'Аделина',x:3.5,y:2.5,size:1,color:'#b9a8ff',hidden:false}]}}
+  const reports=[{id:101,userLogin:'Ирина',description:'Нет названия на карте',title:'Пропала подпись',
+    pageUrl:'/maps',element:{client:'android',platform:'mobile',selector:'map'},status:'OPEN',approved:false,
+    createdAt:'2026-12-10T09:00:00Z',waitingForAnswer:true,messages:[{id:1,sender:'AI',message:'На какой карте?'}],
+    timing:{totalMs:90000,beforeWorkMs:32000,phases:[{phase:'analysis',durationMs:60000},{phase:'test',durationMs:30000}]}}]
+  const adminUsers=[{id:8,login:'Друид',roles:[],createdAt:'2026-12-10T09:00:00Z'}]
+  const runs=[{id:10,code:'recount',name:'Пересчитать',status:'RUNNING',current:32,total:50,startedAt:'2026-12-10T09:00:00Z'}]
   const worlds=[]
   const tunes = [
     {id:11,name:'Дорога к маяку',isSystem:true,albumIds:[3],durationSec:45,tags:[]},
@@ -146,7 +152,28 @@ export function fixtureApi(signedIn = false) {
       const ids=url.searchParams.get('ids')?.split(',').map(Number)
       return reply({items:items.filter(i=>(!ids||ids.includes(i.id))&&(!type||i.typeId===type)&&(i.name+' '+i.nameEn).toLowerCase().includes(q))})
     }
+    if(p==='/error-reports'&&req.method==='POST'){
+      if(!body.element?.selector||!body.description||!body.pageUrl)return reply({},400)
+      const row={...body,id:102,status:'OPEN',approved:false}
+      reports.unshift(row)
+      return reply({id:102},201)
+    }
     if(!signedIn)return reply({},401)
+    if(p==='/admin-panel/users')return reply({users:adminUsers})
+    if(p==='/admin-panel/users/8/roles'&&req.method==='POST'){
+      adminUsers[0].roles.push(body.role)
+      return reply({},200)
+    }
+    if(p==='/admin-panel/logs')return reply({logs:[{id:1,type:'Error',path:'/maps',desc:'Тестовая ошибка'}]})
+    if(p==='/admin-panel/jobs')return reply({runs})
+    if(p==='/admin-panel/jobs/available')return reply({jobs:[{code:'recount',name:'Пересчитать',description:'Обновить счётчики'}]})
+    if(p==='/admin-panel/error-reports'||p==='/error-report-review/reports')return reply({reports})
+    if(p==='/admin-panel/error-reports/101/messages'&&req.method==='POST'){
+      const row=reports.find(r=>r.id===101)
+      row.waitingForAnswer=false
+      row.messages.push({id:2,sender:'ADMIN',message:body.message})
+      return reply(row.messages.at(-1),201)
+    }
     if(p==='/account/tutorials' && req.method==='GET')return reply({tutorials})
     if(p==='/account/tutorials/reset' && req.method==='POST'){
       tutorials=tutorials.filter(t=>!(t.flowId===body.flowId&&t.device===body.device&&t.sourceKey===body.sourceKey))

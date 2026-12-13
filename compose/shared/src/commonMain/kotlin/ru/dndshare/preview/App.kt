@@ -31,7 +31,7 @@ import ru.sylvieshare.ui.*
 internal val LocalWindow = staticCompositionLocalOf { ShareWindow.Phone }
 
 @Composable
-fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: String? = null, photos: PhotoPicker? = null, printer: SheetPrinter? = null, tracks: TrackPicker? = null) {
+fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: String? = null, photos: PhotoPicker? = null, printer: SheetPrinter? = null, tracks: TrackPicker? = null, platform: String = "android") {
     val display = FontFamily(Font(Res.font.cormorant_garamond, weight = FontWeight.SemiBold))
     val typography = ShareTypography.copy(
         displayLarge = ShareTypography.displayLarge.copy(fontFamily = display, fontWeight = FontWeight.SemiBold),
@@ -87,101 +87,103 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: St
             LocalSpace provides space, LocalMedia provides media, LocalTracks provides tracks, LocalPhotos provides photos, LocalNav provides navigation, LocalEdition provides edition,
             LocalOffline provides state.offline, LocalPrinter provides printer,
         ) {
-            ShareCanvas {
-                BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
-                    val width = maxWidth.value
-                    CompositionLocalProvider(LocalWindow provides DndSizes.window(maxWidth)) {
-                        if (path.startsWith("/screen/")) {
-                            key(space, path) { PlayerDisplay(path.substringAfterLast('/')) { code -> BroadcastPlayer(code) } }
-                        } else if (path.startsWith("/map-screen/")) {
-                            key(space, path) { MapPage(path.substringAfterLast('/'), public = true) }
-                        } else ShareWorkspace(
-                            sidebar = { expanded, overlay, toggle -> Sidebar(state, expanded, overlay, toggle) },
-                            header = { openMenu -> if (!path.startsWith("/char/") && !path.startsWith("/sessions/") && !creation && path != "/chars/preview") Header(state, openMenu) },
-                        ) {
-                            key(space, path) {
-                                pages.SaveableStateProvider(path) {
-                                    Column(Modifier.fillMaxSize()) {
-                                        Feedback(start)
-                                        if (state.offline) Row(
-                                            Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            ShareHint("Нет связи с сервером", Modifier.weight(1f))
-                                            ShareTextButton({ start.run { account.restore(); sources.retry() } }, enabled = !start.busy) { Text("Повторить") }
-                                        }
-                                        when {
-                                            state.checking && state.user == null && path.startsWith("/char/") ->
-                                                Page { repeat(3) { ShareSkeleton(Modifier.height(84.dp)) } }
-                                            privateRoute(path) && state.user == null -> Page {
-                                                if (state.checking) ShareSkeleton(Modifier.height(96.dp))
-                                                else ShareButton({ navigation.login() }) { Text("Войти в аккаунт") }
+            ReportSurface(platform) {
+                ShareCanvas {
+                    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+                        val width = maxWidth.value
+                        CompositionLocalProvider(LocalWindow provides DndSizes.window(maxWidth)) {
+                            if (path.startsWith("/screen/")) {
+                                key(space, path) { PlayerDisplay(path.substringAfterLast('/')) { code -> BroadcastPlayer(code) } }
+                            } else if (path.startsWith("/map-screen/")) {
+                                key(space, path) { MapPage(path.substringAfterLast('/'), public = true) }
+                            } else ShareWorkspace(
+                                sidebar = { expanded, overlay, toggle -> Sidebar(state, expanded, overlay, toggle) },
+                                header = { openMenu -> if (!path.startsWith("/char/") && !path.startsWith("/sessions/") && !creation && path != "/chars/preview") Header(state, openMenu) },
+                            ) {
+                                key(space, path) {
+                                    pages.SaveableStateProvider(path) {
+                                        Column(Modifier.fillMaxSize()) {
+                                            Feedback(start)
+                                            if (state.offline) Row(
+                                                Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                ShareHint("Нет связи с сервером", Modifier.weight(1f))
+                                                ShareTextButton({ start.run { account.restore(); sources.retry() } }, enabled = !start.busy) { Text("Повторить") }
                                             }
-                                            path == "/" -> StartPage(width)
-                                            path == "/account" -> AccountPage(account, state, sources.value.orEmpty())
-                                            path == "/chars" -> CharactersPage()
-                                            path == "/chars/preview" -> {
-                                                val preview = navigation.preview
-                                                if (preview == null) Page {
-                                                    ShareHint("Откройте предпросмотр из черновика.")
-                                                    ShareButton({ navigation.go("/chars/new") }) { Text("К созданию персонажа") }
-                                                } else SheetPage("preview", preview)
-                                            }
-                                            path.startsWith("/char/") && path.endsWith("/print") ->
-                                                PrintSheet(path.removePrefix("/char/").substringBefore('/'))
-                                            path.startsWith("/char/") -> SheetPage(path.removePrefix("/char/").substringBefore('/'))
-                                            path == "/sessions" -> SessionList()
-                                            path.startsWith("/sessions/") -> SessionPage(path.substringAfterLast('/'),
-                                                music = { view, active -> MusicPage(view,active) }) { view, book ->
-                                                MapWorkspace(view, book)
-                                            }
-                                            path.startsWith("/join/") -> JoinPage(path.substringAfterLast('/'))
-                                            path == "/maps" || path == "/maps/editor" -> MapList(startNew = path == "/maps/editor")
-                                            path.startsWith("/maps/editor/") -> MapPage(path.substringAfterLast('/'))
-                                            path == "/music" -> MusicPage()
-                                            path == "/admin" && state.admin -> AdminPage()
-                                            path.startsWith("/rules") -> RulesPage(path)
-                                            creation || path.startsWith("/handbook") || path == "/search" -> {
-                                                if (edition == null) Loaded(sources) {
-                                                    if (it.isEmpty()) ShareHint("Нет доступных игровых систем.")
-                                                } else key(edition.sourceVersionId) {
-                                                    if (creation) {
-                                                        val all = sources.value.orEmpty()
-                                                        val system = when (path.substringAfterLast('/')) {
-                                                            "cyberpunk-red" -> "Cyberpunk"
-                                                            "vtm-v20" -> "Vampire"
-                                                            "dnd5e" -> "DND5e"
-                                                            else -> null
-                                                        }
-                                                        val chosen = if (system == null) edition else all.filter {
-                                                            it.name.startsWith(system, ignoreCase = true)
-                                                        }.preferred(null)
-                                                        if (chosen != null) CreationPage(chosen, all)
-                                                        else ShareHint("Эта игровая система недоступна.")
-                                                    }
-                                                    else HandbookPage(edition, path)
+                                            when {
+                                                state.checking && state.user == null && path.startsWith("/char/") ->
+                                                    Page { repeat(3) { ShareSkeleton(Modifier.height(84.dp)) } }
+                                                privateRoute(path) && state.user == null -> Page {
+                                                    if (state.checking) ShareSkeleton(Modifier.height(96.dp))
+                                                    else ShareButton({ navigation.login() }) { Text("Войти в аккаунт") }
                                                 }
+                                                path == "/" -> StartPage(width)
+                                                path == "/account" -> AccountPage(account, state, sources.value.orEmpty())
+                                                path == "/chars" -> CharactersPage()
+                                                path == "/chars/preview" -> {
+                                                    val preview = navigation.preview
+                                                    if (preview == null) Page {
+                                                        ShareHint("Откройте предпросмотр из черновика.")
+                                                        ShareButton({ navigation.go("/chars/new") }) { Text("К созданию персонажа") }
+                                                    } else SheetPage("preview", preview)
+                                                }
+                                                path.startsWith("/char/") && path.endsWith("/print") ->
+                                                    PrintSheet(path.removePrefix("/char/").substringBefore('/'))
+                                                path.startsWith("/char/") -> SheetPage(path.removePrefix("/char/").substringBefore('/'))
+                                                path == "/sessions" -> SessionList()
+                                                path.startsWith("/sessions/") -> SessionPage(path.substringAfterLast('/'),
+                                                    music = { view, active -> MusicPage(view,active) }) { view, book ->
+                                                    MapWorkspace(view, book)
+                                                }
+                                                path.startsWith("/join/") -> JoinPage(path.substringAfterLast('/'))
+                                                path == "/maps" || path == "/maps/editor" -> MapList(startNew = path == "/maps/editor")
+                                                path.startsWith("/maps/editor/") -> MapPage(path.substringAfterLast('/'))
+                                                path == "/music" -> MusicPage()
+                                                path.substringBefore('?') == "/admin" && space.administration.reviewer -> AdminPage()
+                                                path.startsWith("/rules") -> RulesPage(path)
+                                                creation || path.startsWith("/handbook") || path == "/search" -> {
+                                                    if (edition == null) Loaded(sources) {
+                                                        if (it.isEmpty()) ShareHint("Нет доступных игровых систем.")
+                                                    } else key(edition.sourceVersionId) {
+                                                        if (creation) {
+                                                            val all = sources.value.orEmpty()
+                                                            val system = when (path.substringAfterLast('/')) {
+                                                                "cyberpunk-red" -> "Cyberpunk"
+                                                                "vtm-v20" -> "Vampire"
+                                                                "dnd5e" -> "DND5e"
+                                                                else -> null
+                                                            }
+                                                            val chosen = if (system == null) edition else all.filter {
+                                                                it.name.startsWith(system, ignoreCase = true)
+                                                            }.preferred(null)
+                                                            if (chosen != null) CreationPage(chosen, all)
+                                                            else ShareHint("Эта игровая система недоступна.")
+                                                        }
+                                                        else HandbookPage(edition, path)
+                                                    }
+                                                }
+                                                else -> Page { ShareHint("Страница недоступна.") }
                                             }
-                                            else -> Page { ShareHint("Страница недоступна.") }
                                         }
                                     }
                                 }
                             }
                         }
                     }
+                    if (navigation.auth) AuthDialog(account, navigation)
+                    if (navigation.picker) EditionDialog(account, sources)
+                    if (navigation.settings) ShareDialog(
+                        onDismissRequest = { navigation.settings = false },
+                        title = { ShareHeading("DnD Share · Preview") },
+                        text = {
+                            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text("Предварительная версия общего клиента. Данные аккаунта синхронизируются с dndshare.ru.")
+                                versionName?.let { ShareHint("Версия $it") }
+                            }
+                        },
+                        confirmButton = { ShareTextButton({ navigation.settings = false }) { Text("Закрыть") } },
+                    )
                 }
-                if (navigation.auth) AuthDialog(account, navigation)
-                if (navigation.picker) EditionDialog(account, sources)
-                if (navigation.settings) ShareDialog(
-                    onDismissRequest = { navigation.settings = false },
-                    title = { ShareHeading("DnD Share · Preview") },
-                    text = {
-                        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("Предварительная версия общего клиента. Данные аккаунта синхронизируются с dndshare.ru.")
-                            versionName?.let { ShareHint("Версия $it") }
-                        }
-                    },
-                    confirmButton = { ShareTextButton({ navigation.settings = false }) { Text("Закрыть") } },
-                )
             }
         }
     }
@@ -222,7 +224,7 @@ private fun Header(state: AccountState, openMenu: (() -> Unit)?) {
             Icon(painterResource(Res.drawable.lucide_arrow_left), null, Modifier.size(16.dp))
             Text("Назад", style = MaterialTheme.typography.labelSmall)
         } else if (nav.canGoBack && !path.startsWith("/rules/") && path !in setOf("/chars", "/handbook", "/sessions", "/maps", "/admin")) ShareIconButton(nav::back) { Icon(painterResource(Res.drawable.lucide_arrow_left), "Назад") }
-        val title = when (path.split('/').getOrNull(1)) {
+        val title = when (path.substringBefore('?').split('/').getOrNull(1)) {
             "handbook" -> "Справочник"
             "chars" -> if (path == "/chars/new") "Создание героя" else "Персонажи"
             "char" -> "Лист персонажа"
@@ -230,7 +232,7 @@ private fun Header(state: AccountState, openMenu: (() -> Unit)?) {
             "maps", "map-screen" -> "Карты"
             "rules" -> "Правила игрока"
             "account" -> "Аккаунт"
-            "admin" -> "Админка"
+            "admin" -> if (state.admin) "Админка" else "Заявки"
             "music" -> "Музыка"
             "search" -> "Поиск"
             else -> "DnD Share"
@@ -304,13 +306,19 @@ private fun Sidebar(state: AccountState, expanded: Boolean, overlay: Boolean, to
             entry("Сессии", Res.drawable.lucide_scroll_text, "/sessions")
             entry("Карты", Res.drawable.lucide_map, "/maps")
             entry("Музыка", Res.drawable.lucide_list, "/music")
-            if (state.admin) {
+            if (state.admin || "ERROR_REPORT_REVIEWER" in user.roles) {
                 if (expanded) SidebarLabel("Служебное")
-                entry("Админка", Res.drawable.lucide_shield_check, "/admin")
+                if (state.admin) entry("Админка", Res.drawable.lucide_shield_check, "/admin")
+                if (expanded || !state.admin) {
+                    val count = reviewCount()
+                    entry("Заявки" + (count?.let { " · $it" } ?: ""), Res.drawable.lucide_list_filter,
+                        "/admin?tab=error-reports")
+                }
             }
         }
         Spacer(Modifier.weight(1f))
         HorizontalDivider(color = Share.colors.border)
+        entry("Сообщить об ошибке", Res.drawable.lucide_info, "") { nav.report = true }
         if (user != null) entry(user.login, Res.drawable.lucide_user_round, "/account")
         else {
             entry("Войти", Res.drawable.lucide_user_round, "") { nav.login() }

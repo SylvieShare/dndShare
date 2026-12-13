@@ -25,6 +25,10 @@ internal fun appPath(input: String): String? {
         ?.substringAfter('=')?.takeIf(id::matches)
     fun positive(name: String) = argument(name)?.toLongOrNull()?.takeIf { it > 0 }
     val parts = path.drop(1).split('/')
+    if (path == "/admin") {
+        val tab = argument("tab")
+        return if (tab in setOf("users","error-reports","logs","jobs","stats")) "/admin?tab=$tab" else path
+    }
     if (path == "/chars/new") {
         val system = argument("system")
         if (system in setOf("dnd5e", "cyberpunk-red", "vtm-v20")) return "/chars/new/$system"

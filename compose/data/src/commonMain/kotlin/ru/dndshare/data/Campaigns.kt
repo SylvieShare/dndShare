@@ -143,10 +143,3 @@ data class MapSummary(
 )
 
 enum class MapGroup(val key: String) { Mine("own"), Following("subscriptions"), Catalogue("catalogue") }
-
-class Services internal constructor(private val http: Transport) {
-    suspend fun stats() = http.json("/admin-panel/stats")
-    suspend fun users() = http.json("/admin-panel/users")
-    suspend fun reports() = http.json("/admin-panel/error-reports")
-    suspend fun logs() = http.json("/admin-panel/logs")
-}

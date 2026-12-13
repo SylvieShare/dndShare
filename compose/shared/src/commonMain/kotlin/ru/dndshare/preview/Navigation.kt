@@ -25,6 +25,7 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
     var auth by mutableStateOf(false)
     var register by mutableStateOf(false)
     var picker by mutableStateOf(false)
+    var report by mutableStateOf(false)
     var settings by mutableStateOf(false)
 
     init { restore(initial) }
@@ -48,6 +49,7 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
     }
 
     fun back() {
+        if (report) { report = false; return }
         if (current == "/chars/preview") preview = null
         if (canGoBack) stack.removeAt(stack.lastIndex)
         publish(current)
@@ -78,6 +80,6 @@ internal fun List<GameSource>.preferred(saved: GameContext?): GameContext? {
 internal fun GameContext.caption() = listOf(if (sourceName == "DND5e") "D&D 5e" else sourceName, version).filter(String::isNotBlank).joinToString(" · ")
 
 internal fun privateRoute(route: String) = route.substringBeforeLast('/', route).let {
-    route in setOf("/account", "/sessions", "/maps", "/maps/editor", "/chars", "/music", "/admin") ||
+    route.substringBefore('?') in setOf("/account", "/sessions", "/maps", "/maps/editor", "/chars", "/music", "/admin") ||
         it in setOf("/sessions", "/maps/editor", "/join")
 }

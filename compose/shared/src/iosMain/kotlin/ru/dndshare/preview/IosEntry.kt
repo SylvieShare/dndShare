@@ -117,5 +117,5 @@ fun dndViewController(host: IosHost): UIViewController {
     val tracks = TrackPicker { awaitResult(host::uploadTrack).status }
     val client = Client(transport, AppleStorage(host), events, photos)
     val navigation = Navigation()
-    return ComposeUIViewController { DndApp(client, media, navigation, photos = photos, tracks = tracks, printer = SheetPrinter(host::printPage)) }
+    return ComposeUIViewController { DndApp(client, media, navigation, photos = photos, tracks = tracks, platform = "ios", printer = SheetPrinter(host::printPage)) }
 }

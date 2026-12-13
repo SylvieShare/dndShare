@@ -123,6 +123,20 @@ private val browserEvents = EventStream { path ->
 }""")
 private external fun printPage(title: String, markup: String)
 
+@JsFun("""(select, cancel) => {
+    window.addEventListener('keydown', event => {
+        if (event.code === 'KeyE' && event.altKey && event.shiftKey && !event.repeat) {
+            event.preventDefault()
+            event.stopImmediatePropagation()
+            select()
+        } else if (event.code === 'Escape' && cancel()) {
+            event.preventDefault()
+            event.stopImmediatePropagation()
+        }
+    }, true)
+}""")
+private external fun reportShortcut(select: () -> Unit, cancel: () -> Boolean)
+
 fun main() {
     val transport = Transport { path, method, body ->
         require(path.startsWith("/api/"))
@@ -131,5 +145,12 @@ fun main() {
     val client = Client(transport, BrowserStore, browserEvents, BrowserPhotos)
     val navigation = Navigation(route(), ::navigate)
     onChange { navigation.restore(it) }
-    ComposeViewport(viewportContainerId = "dnd-root") { DndApp(client, BrowserMedia, navigation, photos = BrowserPhotos, tracks = BrowserTracks, printer = SheetPrinter(::printPage)) }
+    reportShortcut({
+        if (!navigation.auth && !navigation.settings && !navigation.picker) navigation.report = true
+    }, {
+        val active = navigation.report
+        if (active) navigation.report = false
+        active
+    })
+    ComposeViewport(viewportContainerId = "dnd-root") { DndApp(client, BrowserMedia, navigation, photos = BrowserPhotos, tracks = BrowserTracks, platform = "web", printer = SheetPrinter(::printPage)) }
 }
