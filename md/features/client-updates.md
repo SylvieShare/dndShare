@@ -1,5 +1,8 @@
 # Версии и обновления веб-интерфейса
 
+Этот контракт относится к действующему вебу и оболочке Capacitor.
+[Compose Preview](../../compose/README.md) обновляется целым APK без OTA и ведёт отдельный номер версии.
+
 Источник версий — [release/versions.json](../../release/versions.json).
 Бэкенд, frontend и Android имеют независимые semver и числовые build.
 Git SHA и sourceHash показывают точную сборку. Номер frontend build используется

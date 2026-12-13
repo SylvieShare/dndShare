@@ -1,0 +1,103 @@
+import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
+import groovy.json.JsonSlurper
+
+plugins {
+    kotlin("multiplatform")
+    id("com.android.kotlin.multiplatform.library")
+    id("org.jetbrains.kotlin.plugin.compose")
+    id("org.jetbrains.compose")
+}
+
+val original = rootProject.file("../native/androidApp/src/main")
+val web = rootProject.file("../frontend/public")
+val assets = tasks.register<Sync>("prepareDndArtwork") {
+    into(layout.buildDirectory.dir("generated/dndArtwork"))
+    from(web) { include("brand-mark.webp"); rename { "brand_mark.webp" }; into("drawable") }
+    from(web.resolve("static/mascots")) {
+        include("lissara-knowing-coin.webp")
+        rename { "lissara.webp" }
+        into("drawable")
+    }
+    from(original.resolve("res/drawable")) {
+        include(listOf("menu", "settings", "users", "book_open", "wand_sparkles", "scroll_text",
+            "x", "arrow_left", "panel_left_open", "panel_left_close", "circle_check").map { "lucide_$it.xml" })
+        into("drawable")
+    }
+    from(original.resolve("res/font")) { include("cormorant_garamond.ttf"); into("font") }
+    from(original.resolve("assets/licenses")) { include("lucide.txt", "cormorantgaramond-OFL.txt"); into("files/licenses") }
+}
+
+compose.resources {
+    packageOfResClass = "ru.dndshare.resources"
+    customDirectory("commonMain", layout.dir(assets.map { it.destinationDir }))
+}
+
+val tokens = rootProject.file("../design/tokens.json")
+val generateTokens = tasks.register("generateDesignTokens") {
+    val dest = layout.buildDirectory.dir("generated/design")
+    inputs.file(tokens)
+    outputs.dir(dest)
+    doLast {
+        val theme = JsonSlurper().parse(tokens) as Map<*, *>
+        fun value(group: String, key: String) = (theme[group] as Map<*, *>)[key].toString()
+        val contents = buildString {
+            appendLine("package ru.dndshare.preview")
+            appendLine("import androidx.compose.ui.graphics.Color")
+            appendLine("import androidx.compose.ui.unit.dp")
+            appendLine("import ru.sylvieshare.ui.*")
+            appendLine("internal val DndColors = ShareColors(")
+            for ((role, key) in mapOf("background" to "bg", "surface" to "surface", "raised" to "surface-raised",
+                "active" to "surface-active", "header" to "subheader", "popup" to "popover-bg",
+                "border" to "border", "outline" to "border-strong", "text" to "text-1",
+                "secondary" to "text-2", "muted" to "text-muted", "accent" to "accent", "highlight" to "accent-soft")) {
+                val hex = value("colors", key).removePrefix("#")
+                require(hex.matches(Regex("[0-9a-fA-F]{6}")))
+                appendLine("    $role = Color(0xff$hex),")
+            }
+            appendLine(")")
+            appendLine("internal val DndSizes = ShareSizes(")
+            for (key in listOf("small", "xs", "medium", "large", "page", "section")) {
+                appendLine("    $key = ${value("spacing", key)}.dp,")
+            }
+            for ((role, key) in mapOf("controlRadius" to "medium", "tileRadius" to "tile", "fieldRadius" to "input", "dialogRadius" to "morph")) {
+                appendLine("    $role = ${value("radius", key)}.dp,")
+            }
+            for ((role, key) in mapOf("tablet" to "tablet", "desktop" to "desktop", "touch" to "touch-min",
+                "rail" to "sidebar-collapsed", "expandedRail" to "sidebar-expanded", "drawer" to "drawer")) {
+                appendLine("    $role = ${value("layout", key)}.dp,")
+            }
+            appendLine(")")
+        }
+        dest.get().file("DndTokens.kt").asFile.writeText(contents)
+    }
+}
+
+kotlin {
+    android {
+        namespace = "ru.dndshare.shared"
+        compileSdk = 37
+        minSdk = 26
+        androidResources.enable = true
+        withHostTest {}
+    }
+    @OptIn(ExperimentalWasmDsl::class)
+    wasmJs {
+        outputModuleName.set("dndshare")
+        browser { commonWebpackConfig { outputFileName = "dndshare.js" } }
+        binaries.executable()
+    }
+    listOf(iosArm64(), iosSimulatorArm64()).forEach {
+        it.binaries.framework {
+            baseName = "DndKit"
+            isStatic = true
+        }
+    }
+    sourceSets {
+        commonMain.get().kotlin.srcDir(generateTokens)
+        commonMain.dependencies {
+            api(project(":share-ui"))
+            implementation("org.jetbrains.compose.components:components-resources:1.12.2")
+        }
+        commonTest.dependencies { implementation(kotlin("test")) }
+    }
+}

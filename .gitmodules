@@ -1,0 +1,3 @@
+[submodule "compose/vendor/android-share-ui"]
+	path = compose/vendor/android-share-ui
+	url = ../android-share-ui.git

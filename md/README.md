@@ -13,6 +13,7 @@
 | Общий UI веба/Android | [Адаптивный дизайн](frontend/responsive-design.md), [UI-процесс](frontend/ui-workflow.md), [исходники оформления](../design/README.md) | Узкие проверки, полный набор, парный отчёт; намеренные различия согласуются отдельно. |
 | Запуск и окружение | [Локальная разработка](../README.md#локальная-разработка), [матрица](testing.md#матрица-проверок) | Профили из testing; конфигурация и deploy при изменении запуска. |
 | Интерфейс | [Frontend](frontend.md), [компоненты](frontend/components.md), [Composition API](composition-api.md), контракт фичи | Frontend; поведение фичи и каталог общего UI при изменении композиции. |
+| Compose Preview | [Клиент и сборка](../compose/README.md), [адаптивность](frontend/responsive-design.md) | Проверки общих исходников, APK, веб-сборка, компиляция Kotlin для iOS. |
 | Нативный Android | [Клиент](features/native-client.md), [сборка](../native/README.md), [синхронизация](api/handbook.md#синхронизация-локального-справочника) | Unit/instrumentation tests, APK; DB при изменении протокола. |
 | Создание персонажа | [Создание](features/character-list.md), [стартовый магазин](features/starting-shop.md) | Frontend; восстановление черновика, обе редакции, страница создания и её API. |
 | Лист персонажа | [Лист](features/character-editor.md), [данные](features/character-editor/data.md), [обучение](features/tutorials.md) | Frontend; права desktop/mobile, контракт листа, затронутые цели обучения. |
@@ -38,7 +39,7 @@
 | --- | --- |
 | [Архитектура](architecture.md) | Runtime, зависимости, запуск и путь изменения от UI до хранения. |
 | [Нативный клиент](features/native-client.md) | Android, три формата окна, локальная база, синхронизация и тёмная тема. |
-| [Нативные карты](features/native-map-editor.md) | Библиотека и редактор на Filament, поток рендера, черновик и проверки. |
+| [Нативные карты](features/native-map-editor.md) | Редактор на Three.js в основном APK и [выбор движка для Compose](../plans/compose-map-renderer.md). |
 | [Frontend](frontend.md) | Границы кода и ссылки на навигацию, компоненты, взаимодействия и сопровождение share-ui. |
 | [Патчи документов](document-sync.md) | Очередь сохранения, стабильные ID, undo, история персонажа и SSE сессии. |
 | [Composition API](composition-api.md) | Правила Vue-компонентов и composables. |

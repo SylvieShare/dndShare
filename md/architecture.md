@@ -5,6 +5,11 @@
 S3-compatible storage — изображения, аудио и файлы 3D-моделей карт. Стек и обязательные правила
 изменений задаёт [README репозитория](../README.md).
 
+[DnD Share Preview](../compose/README.md) — самостоятельная сборка Compose
+Multiplatform с Android-, браузерной и iOS-оболочками. Встроенный сайт и APK
+на Capacitor сохраняют описанную ниже архитектуру. Preview использует токены
+действующего веба и общие примитивы из приватного подмодуля android-share-ui.
+
 ## Runtime и зависимости
 
 `native/androidApp` содержит оболочку Capacitor/WebView и плагины SQLite,

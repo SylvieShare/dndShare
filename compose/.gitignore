@@ -1,0 +1,10 @@
+build/
+.gradle/
+.kotlin/
+.idea/
+local.properties
+*.iml
+node_modules/
+*.log
+**/xcuserdata/
+*.xcuserstate

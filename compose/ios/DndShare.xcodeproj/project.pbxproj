@@ -1,0 +1,94 @@
+// !$*UTF8*$!
+{
+    archiveVersion = 1;
+    classes = {};
+    objectVersion = 56;
+    objects = {
+        110000000000000000000001 = {
+            isa = PBXProject;
+            buildConfigurationList = 110000000000000000000040;
+            compatibilityVersion = "Xcode 14.0";
+            developmentRegion = ru;
+            hasScannedForEncodings = 0;
+            knownRegions = (ru, en, Base);
+            mainGroup = 110000000000000000000010;
+            productRefGroup = 110000000000000000000012;
+            projectDirPath = "";
+            projectRoot = "";
+            targets = (110000000000000000000002);
+        };
+        110000000000000000000002 = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = 110000000000000000000041;
+            buildPhases = (110000000000000000000030, 110000000000000000000031, 110000000000000000000032);
+            buildRules = ();
+            dependencies = ();
+            name = DndShare;
+            productName = DndShare;
+            productReference = 110000000000000000000024;
+            productType = "com.apple.product-type.application";
+        };
+        110000000000000000000010 = {
+            isa = PBXGroup;
+            children = (110000000000000000000011, 110000000000000000000012, 110000000000000000000027);
+            sourceTree = "<group>";
+        };
+        110000000000000000000011 = {
+            isa = PBXGroup;
+            children = (110000000000000000000020,);
+            path = DndShare;
+            sourceTree = "<group>";
+        };
+        110000000000000000000012 = {
+            isa = PBXGroup;
+            children = (110000000000000000000024);
+            name = Products;
+            sourceTree = "<group>";
+        };
+        110000000000000000000020 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DndApp.swift; sourceTree = "<group>"; };
+        110000000000000000000024 = { isa = PBXFileReference; explicitFileType = wrapper.application; path = DndShare.app; sourceTree = BUILT_PRODUCTS_DIR; };
+        110000000000000000000025 = { isa = PBXBuildFile; fileRef = 110000000000000000000020; };
+        110000000000000000000027 = { isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = DndShare.xcconfig; sourceTree = "<group>"; };
+        110000000000000000000030 = {
+            isa = PBXShellScriptBuildPhase;
+            alwaysOutOfDate = 1;
+            buildActionMask = 2147483647;
+            files = ();
+            inputPaths = ();
+            name = "Build shared client";
+            outputPaths = ();
+            runOnlyForDeploymentPostprocessing = 0;
+            shellPath = /bin/sh;
+            shellScript = "set -eu\ncd \"$SRCROOT/..\"\nif [ \"${OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED:-NO}\" != YES ]; then\n    sh gradlew :shared:embedAndSignAppleFrameworkForXcode\nfi\n";
+        };
+        110000000000000000000031 = {
+            isa = PBXSourcesBuildPhase;
+            buildActionMask = 2147483647;
+            files = (110000000000000000000025,);
+            runOnlyForDeploymentPostprocessing = 0;
+        };
+        110000000000000000000032 = {
+            isa = PBXFrameworksBuildPhase;
+            buildActionMask = 2147483647;
+            files = ();
+            runOnlyForDeploymentPostprocessing = 0;
+        };
+        110000000000000000000040 = {
+            isa = XCConfigurationList;
+            buildConfigurations = (110000000000000000000050, 110000000000000000000051);
+            defaultConfigurationIsVisible = 0;
+            defaultConfigurationName = Release;
+        };
+        110000000000000000000041 = {
+            isa = XCConfigurationList;
+            buildConfigurations = (110000000000000000000052, 110000000000000000000053);
+            defaultConfigurationIsVisible = 0;
+            defaultConfigurationName = Release;
+        };
+        110000000000000000000050 = { isa = XCBuildConfiguration; buildSettings = { SWIFT_OPTIMIZATION_LEVEL = "-Onone"; }; name = Debug; };
+        110000000000000000000051 = { isa = XCBuildConfiguration; buildSettings = {}; name = Release; };
+        110000000000000000000052 = { isa = XCBuildConfiguration; baseConfigurationReference = 110000000000000000000027; buildSettings = {}; name = Debug; };
+        110000000000000000000053 = { isa = XCBuildConfiguration; baseConfigurationReference = 110000000000000000000027; buildSettings = {}; name = Release; };
+    };
+    rootObject = 110000000000000000000001;
+}

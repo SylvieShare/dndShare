@@ -73,7 +73,12 @@ AGENTS.md и CLAUDE.md только направляют сюда. Темати�
 
 ## Структура проекта
 
-Android-оболочка находится в [native/](native/README.md).
+Новый [DnD Share Preview](compose/README.md) находится в `compose/`.
+Общие экраны Kotlin и библиотека android-share-ui собираются для Android,
+браузера и iOS. За визуальный образец берётся действующий веб. Сборка Preview
+отделена от выпуска сайта, основного APK и OTA.
+
+Действующая Android-оболочка находится в [native/](native/README.md).
 Она упаковывает общую сборку Vue/share-ui: отдельного UI Compose и игровых
 расчётов Kotlin нет. Данные хранятся в SQLite на Android и IndexedDB в браузере;
 синхронизация принадлежит общему frontend. Только тёмная тема.
