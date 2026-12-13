@@ -18,6 +18,7 @@ class PreviewApplication : Application() {
 class MainActivity : ComponentActivity() {
     private val navigation = Navigation()
     private val photos = AndroidPhotos(this)
+    private val printer = AndroidPrinter(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -31,8 +32,13 @@ class MainActivity : ComponentActivity() {
         val app = application as PreviewApplication
         setContent {
             BackHandler(navigation.canGoBack) { navigation.back() }
-            DndApp(app.client, app.platform, navigation, versionName = BuildConfig.VERSION_NAME, photos = photos)
+            DndApp(app.client, app.platform, navigation, versionName = BuildConfig.VERSION_NAME, photos = photos, printer = printer)
         }
+    }
+
+    override fun onDestroy() {
+        printer.close()
+        super.onDestroy()
     }
 
     private fun openLink(link: Intent) {

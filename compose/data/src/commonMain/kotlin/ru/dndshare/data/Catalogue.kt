@@ -82,13 +82,13 @@ class Catalogue internal constructor(private val http: Transport, private val lo
         return if (type == null) result.drop(offset).take(limit) else result
     }
 
-    suspend fun references(document: JsonObject): Map<Long, CatalogueItem> {
+    fun referenceIds(document: JsonObject): Set<Long> {
         val ids = mutableSetOf<Long>()
         fun walk(value: JsonElement) {
             when (value) {
                 is JsonArray -> value.forEach(::walk)
                 is JsonObject -> value.forEach { (key, child) ->
-                    if (key == "id" || key == "item_id" || key == "class_item_id") {
+                    if (key == "id" || key == "item_id" || key == "class_item_id" || key == "effect_id" || key == "magic_item_id") {
                         (child as? JsonPrimitive)?.longOrNull?.takeIf { it > 0 }?.let(ids::add)
                     }
                     walk(child)
@@ -97,8 +97,10 @@ class Catalogue internal constructor(private val http: Transport, private val lo
             }
         }
         walk(document)
-        return itemsByIds(ids)
+        return ids
     }
+
+    suspend fun references(document: JsonObject) = itemsByIds(referenceIds(document))
 
     suspend fun itemsByIds(ids: Set<Long>): Map<Long, CatalogueItem> {
         require(ids.all { it > 0 })

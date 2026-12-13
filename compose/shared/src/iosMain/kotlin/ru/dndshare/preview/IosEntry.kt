@@ -20,6 +20,7 @@ interface IosHost {
     fun request(path: String, method: String, body: String?, result: IosReply)
     fun storage(operation: String, key: String, expected: String?, value: String?, result: IosReply)
     fun play(url: String?)
+    fun printPage(title: String, document: String)
     fun pickPhoto(limit: Int, result: IosReply)
     fun postPhoto(encoded: String, icon: Boolean, result: IosReply)
 }
@@ -91,5 +92,5 @@ fun dndViewController(host: IosHost): UIViewController {
     val photos = ApplePhotos(host)
     val client = Client(transport, AppleStorage(host), events, photos)
     val navigation = Navigation()
-    return ComposeUIViewController { DndApp(client, media, navigation, photos = photos) }
+    return ComposeUIViewController { DndApp(client, media, navigation, photos = photos, printer = SheetPrinter(host::printPage)) }
 }

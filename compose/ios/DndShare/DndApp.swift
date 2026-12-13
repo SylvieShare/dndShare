@@ -171,6 +171,24 @@ private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate {
         session.finishTasksAndInvalidate()
     }
 
+    func printPage(title: String, document: String) {
+        DispatchQueue.main.async {
+            guard let view = self.root?.view, UIPrintInteractionController.isPrintingAvailable else { return }
+            let printer = UIPrintInteractionController.shared
+            let info = UIPrintInfo(dictionary: nil)
+            info.jobName = title
+            info.outputType = .general
+            printer.printInfo = info
+            printer.printFormatter = UIMarkupTextPrintFormatter(markupText: document)
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                printer.present(from: CGRect(x: view.bounds.midX, y: 0, width: 1, height: 1),
+                                in: view, animated: true, completionHandler: nil)
+            } else {
+                printer.present(animated: true, completionHandler: nil)
+            }
+        }
+    }
+
     func play(url: String?) {
         music?.pause()
         music = nil

@@ -175,3 +175,13 @@ class DndDerivedValues(
             .toInt()
     }
 }
+
+/** Match the active web sheet, including legacy sheets without a use_dex flag. */
+fun DndDerivedValues.initiativeScore(): Int {
+    val raw = sheet.values["initiative"]
+    val data = raw.objectValue()
+    val base = if (raw is JsonPrimitive) raw.number() else data["base"].number()
+    val dexterity = if (data["use_dex"] == JsonPrimitive(true)) abilityModifier(score("DEX")) else 0
+    return base + data["bonuses"].bonusTotal() + dexterity +
+        bonus("check_bonus", RuleContext(kind = "initiative", ability = 2))
+}

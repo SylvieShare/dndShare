@@ -35,11 +35,12 @@ internal fun SheetPage(id: String, preview: SheetPreview? = null) {
             val editor = remember(repo, id, saved, editable) {
                 SheetEditor(saved, editable, action, repo, id, { request.value = it })
             }
-            val sources = rememberRequest(id, sheet.sourceId, saved.sheet.sourceVersionId) {
+            val referenceIds = remember(sheet.data) { space.catalogue.referenceIds(sheet.data) }
+            val sources = rememberRequest(id, sheet.sourceId, saved.sheet.sourceVersionId, referenceIds) {
                 if (preview != null) return@rememberRequest preview.library
                 val catalogue = space.catalogue
                 val cached = if (sheet.sourceId > 0) catalogue.offline(sheet.sourceId) else null
-                if (cached != null) cached else Library(HandbookMetadata(), catalogue.references(sheet.data))
+                if (cached != null) cached else Library(HandbookMetadata(), catalogue.itemsByIds(referenceIds))
             }
             val data = sources.value
             val derived = remember(sheet, data) {
@@ -63,7 +64,12 @@ internal fun SheetPage(id: String, preview: SheetPreview? = null) {
                 else listOf(SheetTab.Stats, SheetTab.Diary, SheetTab.History)
             val tabs = if (preview == null) availableTabs else availableTabs - setOf(SheetTab.Diary, SheetTab.History)
             val tab = tabs.find { it.name == selected } ?: tabs.first()
-            SheetHeader(editor, derived, wide, preview = preview != null, visibility = {
+            var leveling by remember(sheet.version) { mutableStateOf(false) }
+            val level = sheet.values["lvl"].objectValue()["level"].number(1)
+            val canAdvance = dnd && editor.enabled && !saved.pending && level < 20 && sheet.sourceVersionId != null
+            if (leveling && canAdvance) LevelUp(editor) { leveling = false }
+            SheetHeader(editor, derived, wide, preview = preview != null,
+                levelUp = if (canAdvance) ({ leveling = true }) else null, visibility = {
                 action.run { repo.visibility(id, !sheet.publicVisible); request.retry() }
             }, clone = {
                 action.run { nav.go("/char/" + repo.clone(id)) }
@@ -106,7 +112,7 @@ internal fun SheetPage(id: String, preview: SheetPreview? = null) {
                         Page {
                             when (tab) {
                                 SheetTab.Stats -> if (dnd) StatCards(editor, derived) else OtherSheet(editor, red)
-                                SheetTab.Actions -> Actions(derived)
+                                SheetTab.Actions -> Actions(editor, derived)
                                 SheetTab.Features -> Abilities(editor, derived)
                                 SheetTab.Inventory -> Inventory(editor, derived)
                                 SheetTab.Magic -> Spells(editor, derived)
@@ -121,7 +127,11 @@ internal fun SheetPage(id: String, preview: SheetPreview? = null) {
                 if (wide) {
                     Column(Modifier.width(280.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ShareTile(Modifier.fillMaxWidth()) { ShareHeading("Уровень " + sheet.values["lvl"].objectValue()["level"].number(1)); ShareHint(sheet.subtitle()) }
+                        ShareTile(Modifier.fillMaxWidth()) {
+                            ShareHeading("Уровень $level")
+                            ShareHint(sheet.subtitle())
+                            if (canAdvance) ShareTextButton({ leveling = true }) { Text("Повысить уровень") }
+                        }
                         ShareHeading("Ресурсы")
                         ResourceRows(editor, derived)
                     }
@@ -142,7 +152,13 @@ internal class SheetEditor(
     fun edit(block: () -> List<SheetPatch>) {
         if (!enabled) return
         action.run {
-            val patches = block()
+            val patches = try {
+                block()
+            } catch (e: IllegalArgumentException) {
+                throw Problem(400, e.message ?: "Проверьте значения.")
+            } catch (e: IllegalStateException) {
+                throw Problem(409, e.message ?: "Действие больше недоступно.")
+            }
             if (patches.isNotEmpty()) show(repo.edit(id, saved, patches))
         }
     }

@@ -15,7 +15,8 @@ fun resolveInventorySlots(entries: List<JsonObject>, positions: JsonObject): Map
     for (entry in entries) {
         val key = entry.text("uid")
         val slot = inventorySlot(positions[key])
-        if (slot != null && used.add(slot)) result[key] = slot
+        // Avoid allocating an unbounded sparse grid when reading an imported sheet.
+        if (slot != null && slot < maxOf(4096, entries.size + 128) && used.add(slot)) result[key] = slot
     }
     var free = 0
     for (entry in entries) {

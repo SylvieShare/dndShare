@@ -113,6 +113,24 @@ private val browserEvents = EventStream { path ->
     }
 }
 
+@JsFun("""(title,markup) => {
+    const frame=document.createElement('iframe')
+    frame.title=title
+    frame.setAttribute('sandbox','allow-same-origin allow-modals')
+    frame.style.cssText='position:fixed;left:-10000px;top:0;width:800px;height:1100px;border:0'
+    const remove=()=>frame.remove()
+    frame.onload=()=>{
+        const view=frame.contentWindow
+        view.addEventListener('afterprint',remove,{once:true})
+        view.focus()
+        view.print()
+    }
+    frame.srcdoc=markup
+    document.body.appendChild(frame)
+    setTimeout(remove,120000)
+}""")
+private external fun printPage(title: String, markup: String)
+
 fun main() {
     val transport = Transport { path, method, body ->
         require(path.startsWith("/api/"))
@@ -121,5 +139,5 @@ fun main() {
     val client = Client(transport, BrowserStore, browserEvents, BrowserPhotos)
     val navigation = Navigation(route(), ::navigate)
     onChange { navigation.restore(it) }
-    ComposeViewport(viewportContainerId = "dnd-root") { DndApp(client, BrowserMedia, navigation, photos = BrowserPhotos) }
+    ComposeViewport(viewportContainerId = "dnd-root") { DndApp(client, BrowserMedia, navigation, photos = BrowserPhotos, printer = SheetPrinter(::printPage)) }
 }

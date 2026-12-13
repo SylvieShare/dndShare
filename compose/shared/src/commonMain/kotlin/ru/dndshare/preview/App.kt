@@ -30,7 +30,7 @@ import ru.sylvieshare.ui.*
 internal val LocalWindow = staticCompositionLocalOf { ShareWindow.Phone }
 
 @Composable
-fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: String? = null, photos: PhotoPicker? = null) {
+fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: String? = null, photos: PhotoPicker? = null, printer: SheetPrinter? = null) {
     val display = FontFamily(Font(Res.font.cormorant_garamond, weight = FontWeight.SemiBold))
     val typography = ShareTypography.copy(
         displayLarge = ShareTypography.displayLarge.copy(fontFamily = display, fontWeight = FontWeight.SemiBold),
@@ -83,7 +83,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: St
     ShareTheme(DndColors, DndSizes, typography) {
         CompositionLocalProvider(
             LocalSpace provides space, LocalMedia provides media, LocalPhotos provides photos, LocalNav provides navigation, LocalEdition provides edition,
-            LocalOffline provides state.offline,
+            LocalOffline provides state.offline, LocalPrinter provides printer,
         ) {
             ShareCanvas {
                 BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -120,6 +120,8 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: St
                                                     ShareButton({ navigation.go("/chars/new") }) { Text("К созданию персонажа") }
                                                 } else SheetPage("preview", preview)
                                             }
+                                            path.startsWith("/char/") && path.endsWith("/print") ->
+                                                PrintSheet(path.removePrefix("/char/").substringBefore('/'))
                                             path.startsWith("/char/") -> SheetPage(path.removePrefix("/char/").substringBefore('/'))
                                             path == "/sessions" -> SessionList()
                                             path.startsWith("/sessions/") -> SessionPage(path.substringAfterLast('/'))

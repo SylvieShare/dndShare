@@ -23,6 +23,14 @@ export function fixtureApi(signedIn = false) {
   const values = {name:'Аделина',lvl:{level:4},race:{id:50,name:'Полуэльф'},classes:[{id:51,name:'Бард',level:4}],
     hp:{current:21,temp:2,max:{base:29,bonuses:[]}},notes:'Проверить карту библиотеки',resources:[],abilities_race:[{id:54}],
     spells:{slot_pools:{long_rest:[{level:1,total:4,used:1}]},tabs:[{key:'bard',name:'Бард',spells:[{id:53,key:'53'}]}]}}
+  values.items={equipped:[],sections:[
+    {id:'bag',name:'Рюкзак',slots:{chalk:0,rope:1},items:[
+      {uid:'chalk',item_id:null,override:{name:'Мел'},count:3,params:{}},
+      {uid:'rope',item_id:null,override:{name:'Верёвка'},count:1,params:{}}
+    ]},
+    {id:'case',name:'Футляр',slots:{},items:[]}
+  ]}
+  values.actions=[{uid:'journal',title:'Сделать запись',description:'Отметить находку в дневнике.',action_type:'free'}]
   for(const [i,name] of ['STR','DEX','CON','INT','WIS','CHA'].entries()) values[name]={value:{base:[9,16,14,12,10,18][i],bonuses:[]}}
   const hero = {id:27,uuid:'hero',templateId:1,templateName:'DND5',userId:7,version:4,data:{values},sourceId:1,sourceName:'DND5e',sourceVersionId:1,sourceVersion:'2014'}
   const heroes=new Map([[hero.uuid,hero]])

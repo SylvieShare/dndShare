@@ -98,7 +98,7 @@ internal fun ResourceRows(editor: SheetEditor, derived: DndDerivedValues) {
     if (resources.isEmpty()) ShareHint("Нет активных ресурсов")
     resources.forEach { resource ->
         if (editor.enabled) Counter(resource.title, resource.value, 0..resource.total.coerceAtLeast(0)) {
-            editor.edit { listOf(resourceValuePatch(editor.sheet, resource, it)) }
+            editor.edit { resourceChangePatches(editor.sheet, resource, it, derived.items) }
         } else ShareValueRow(resource.title, "${resource.value} / ${resource.total}")
     }
 }
@@ -115,7 +115,10 @@ internal fun Abilities(editor: SheetEditor, derived: DndDerivedValues) {
             val item = derived.items[id]
             ShareTile(Modifier.fillMaxWidth()) {
                 Text(item?.name ?: raw.objectValue().label().ifBlank { "Способность №$id" })
-                item?.let { ShareHint(plain(it.data.text("desc"))) }
+                item?.let {
+                    val description = it.data.text("desc").ifBlank { it.data.text("description") }
+                    if (description.isNotBlank()) RichDescription(description)
+                }
             }
         }
     }
@@ -159,34 +162,7 @@ internal fun Spells(editor: SheetEditor, derived: DndDerivedValues) {
 
 @Composable
 internal fun Inventory(editor: SheetEditor, derived: DndDerivedValues) {
-    val model = editor.sheet.values["items"].objectValue()
-    val sections = listOf("Экипировка" to model["equipped"].arrayValue()) +
-        model["sections"].arrayValue().map { it.objectValue().label().ifBlank { "Сумка" } to it.objectValue()["items"].arrayValue() }
-    if (sections.all { it.second.isEmpty() }) ShareHint("Инвентарь пуст.")
-    for ((section, rows) in sections) {
-        if (rows.isEmpty()) continue
-        ShareHeading(section)
-        rows.forEach { raw ->
-            val entry = raw.objectValue()
-            val uid = entry.text("uid")
-            val id = entry["item_id"].referenceId()
-            val item = derived.items[id]
-            val name = entry["override"].objectValue().text("name").ifBlank { item?.name ?: "Предмет №$id" }
-            val count = entry["count"].number(1)
-            ShareTile(Modifier.fillMaxWidth()) {
-                if (editor.enabled && uid.isNotBlank()) Counter(name, count, 1..1000000) { next ->
-                    editor.edit { inventoryActionPatches(editor.sheet, uid, "inventory-count",
-                        buildJsonObject { put("delta", next - count) }, derived.items) }
-                } else ShareValueRow(name, count.toString())
-                val equipped = model["equipped"].arrayValue().any { it.objectValue().text("uid") == uid }
-                if (editor.owner && uid.isNotBlank() && (equipped || canEquipInventoryItem(item))) {
-                    ShareTextButton({ editor.edit {
-                        inventoryActionPatches(editor.sheet, uid, "inventory-equip", buildJsonObject {}, derived.items)
-                    } }, enabled = editor.enabled) { Text(if (equipped) "Снять" else "Экипировать") }
-                }
-            }
-        }
-    }
+    StorageGrid(editor, derived)
     val amounts = editor.sheet.values["money"].objectValue()["amounts"].objectValue()
     if (amounts.isNotEmpty()) ShareHeading("Деньги")
     listOf("Медные", "Серебряные", "Золотые", "Электрум", "Платиновые").forEachIndexed { index, name ->
@@ -200,7 +176,10 @@ internal fun Inventory(editor: SheetEditor, derived: DndDerivedValues) {
 }
 
 @Composable
-internal fun Actions(derived: DndDerivedValues) {
+internal fun Actions(editor: SheetEditor, derived: DndDerivedValues) {
+    StatusList(editor, derived)
+    FeatureControls(editor, derived)
+    ActionGroups(editor, derived)
     var result by remember { mutableStateOf("") }
     if (result.isNotEmpty()) ShareHeading(result)
     for (row in derived.sheet.values["weapon"].arrayValue()) {
@@ -230,8 +209,12 @@ internal fun Personality(editor: SheetEditor) {
     }
     for ((field, title) in listOf("name" to "Имя", "person_age" to "Возраст", "person_eyes" to "Глаза",
         "person_hair" to "Волосы", "person_skin" to "Кожа", "person_bonds" to "Привязанности",
-        "person_flaws" to "Слабости", "notes" to "Заметки")) {
-        EditableText(editor, title, listOf(field), multiline = field in listOf("person_bonds","person_flaws","notes"))
+        "person_height" to "Рост", "person_weight" to "Вес", "person_alignment" to "Мировоззрение",
+        "person_traits" to "Черты характера", "person_ideals" to "Идеалы", "person_flaws" to "Слабости",
+        "person_backstory" to "Предыстория", "person_allies" to "Союзники и организации",
+        "person_appearance" to "Внешность", "notes" to "Заметки")) {
+        EditableText(editor, title, listOf(field), multiline = field in listOf("person_bonds","person_flaws","notes",
+            "person_traits","person_ideals","person_backstory","person_allies","person_appearance"))
     }
 }
 

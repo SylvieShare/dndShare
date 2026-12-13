@@ -44,7 +44,7 @@ internal fun SheetTabs(tabs: List<SheetTab>, current: SheetTab, select: (SheetTa
 
 @Composable
 internal fun SheetHeader(
-    editor: SheetEditor, derived: DndDerivedValues, wide: Boolean, preview: Boolean, visibility: () -> Unit,
+    editor: SheetEditor, derived: DndDerivedValues, wide: Boolean, preview: Boolean, levelUp: (() -> Unit)?, visibility: () -> Unit,
     clone: () -> Unit, history: () -> Unit,
 ) {
     val nav = LocalNav.current
@@ -105,12 +105,15 @@ internal fun SheetHeader(
                         Counter("Базовый максимум", base, 1..9999) { editor.edit { sheet.hpPatches(current, temp, it) } }
                     }
                     "Кубики" -> Dice()
+                    "Иниц." -> InitiativePanel(editor, derived)
+                    "Состояния" -> StatusList(editor, derived)
                     "Отдых" -> RestControls(editor, derived)
                     else -> {
                         if (editor.owner) {
                             if (dnd) EditableText(editor, "Имя", listOf("name"))
                             ShareTextButton({ editor.history(false) }, enabled = editor.enabled && editor.saved.draft.undo.isNotEmpty()) { Text("Отменить правку") }
                             ShareTextButton({ editor.history(true) }, enabled = editor.enabled && editor.saved.draft.redo.isNotEmpty()) { Text("Повторить правку") }
+                            if (levelUp != null) ShareTextButton({ panel = ""; levelUp() }) { Text("Повысить уровень") }
                             if (dnd) ShareTextButton({ panel = "Отдых" }) { Text("Отдых") }
                             ShareTextButton({ visibility(); panel = "" }, enabled = editor.enabled && !editor.saved.pending) {
                                 Text(if (sheet.publicVisible) "Закрыть доступ" else "Открыть доступ по ссылке")
@@ -118,6 +121,7 @@ internal fun SheetHeader(
                             ShareTextButton({ clone(); panel = "" }, enabled = editor.enabled && !editor.saved.pending) { Text("Создать копию") }
                             ShareTextButton({ history(); panel = "" }) { Text("История изменений") }
                         }
+                        ShareTextButton({ panel = ""; nav.go(nav.current + "/print") }) { Text("Версия для печати") }
                         ShareHint(sheet.sourceName + " · " + sheet.sourceVersion)
                         ShareTextButton({ panel = ""; nav.go("/chars") }) { Text("Персонажи") }
                     }
@@ -131,12 +135,10 @@ internal fun SheetHeader(
 @Composable
 private fun SheetMetrics(derived: DndDerivedValues, owner: Boolean, open: (String) -> Unit) {
     val sheet = derived.sheet
-    val initiative = sheet.values["initiative"].objectValue()
-    val bonus = initiative["base"].number() + initiative["bonuses"].bonusTotal() +
-        if (initiative["use_dex"] == JsonPrimitive(false)) 0 else abilityModifier(derived.score("DEX"))
+    val bonus = derived.initiativeScore()
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
         @Composable fun metric(icon: DrawableResource, title: String, value: String = "") {
-            val modifier = if (value.isBlank()) Modifier.clickable { open(title) } else Modifier
+            val modifier = if (value.isBlank() || title == "Иниц.") Modifier.clickable { open(title) } else Modifier
             Column(modifier.widthIn(min = 66.dp).heightIn(min = 54.dp).padding(horizontal = 5.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -151,7 +153,7 @@ private fun SheetMetrics(derived: DndDerivedValues, owner: Boolean, open: (Strin
         metric(Res.drawable.lucide_zap, "Иниц.", signed(bonus))
         metric(Res.drawable.lucide_badge, "Маст.", signed(sheet.proficiency()))
         metric(Res.drawable.lucide_dices, "Кубики")
-        if (owner) metric(Res.drawable.lucide_moon, "Отдых")
+        if (owner) metric(Res.drawable.lucide_plus, "Состояния")
     }
 }
 
