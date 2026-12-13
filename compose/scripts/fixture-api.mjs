@@ -65,6 +65,9 @@ export function fixtureApi(signedIn = false) {
         {id:'chest',kind:'chest',x:7.5,y:5.5,scale:1.5,open:false},
         {id:'stairs',kind:'stairs',x:6.5,y:3.5,scale:2},{id:'torch',kind:'torch',x:10.5,y:2.5,scale:1.5,open:true}],
       lights:[],areas:[],zones:[],sun:{enabled:true,angle:225,elevation:45}}}
+  const sessionMap = {...structuredClone(map),id:'copy',state:{fog:true,defaultVisibility:'hidden',
+    zones:{},objects:{},tokens:[{id:'one',kind:'marker',name:'Аделина',x:3.5,y:2.5,size:1,color:'#b9a8ff',hidden:false}]}}
+  const worlds=[]
   let tutorials = [
     {flowId:'character',sourceKey:'edition:2',device:'mobile',revision:58,status:'completed'},
     {flowId:'session-dm',sourceKey:'source:1',device:'desktop',revision:58,status:'dismissed'}
@@ -237,7 +240,31 @@ export function fixtureApi(signedIn = false) {
     if(p==='/public/sessions/DEMO/presentation')return reply({...presentation,sessionName:party.session.name,
       material:presentation.visible&&presentation.mode==='material'?materials.find(m=>m.id===presentation.materialId):null,timers:[]})
     if(p==='/sessions/table/timers')return reply({timers:[],serverTime:Date.now()})
-    if(p==='/sessions/table/maps')return reply({maps:[],display:{visible:false,revision:1}})
+    if(p==='/sessions/table/maps')return reply({maps:[sessionMap],display:{visible:false,revision:1}})
+    if(p==='/sessions/table/global-maps'){
+      if(req.method==='GET')return reply({maps:worlds})
+      const {imageId,name}=body
+      if(!uploads.has(imageId)||!name)return reply({},400)
+      for(const row of worlds)row.current=false
+      const world={id:'atlas'+imageId,revision:1,name,imageId,imageUrl:'/api/storage/images/'+imageId,current:true,routes:[]}
+      worlds.push(world)
+      return reply(world)
+    }
+    if(req.method==='PATCH' && (p==='/sessions/table/maps/copy'||p.startsWith('/sessions/table/global-maps/'))){
+      const target = p.endsWith('/copy')?sessionMap:worlds.find(row=>row.id===p.split('/').pop())
+      if(!target||target.revision!==body.baseVersion)return reply({},409)
+      const changes = structuredClone(body.patches)
+      for(const {path,op,value} of changes){
+        let host=target
+        const last=path.pop()
+        for(const key of path)host=typeof key==='string'?host[key]:host.find(row=>row[key.idField]===key.id)
+        if(op==='set'&&typeof last==='string')host[last]=value
+        else if(op==='insert'&&Array.isArray(host))host.push(value)
+        else if(op==='set'&&Array.isArray(host))host[host.findIndex(row=>row[last.idField]===last.id)]=value
+        else return reply({},400)
+      }
+      return reply({fromVersion:target.revision,version:++target.revision,mutationId:body.mutationId,patches:body.patches})
+    }
     if(p==='/sessions/table/graph-nodes/positions'&&req.method==='PATCH'){
       const rows={chapters:graph.chapters,scenes:scenes.scenes,blocks:blocks.items}[body.level]
       for(const point of body.positions){

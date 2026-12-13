@@ -1,0 +1,69 @@
+package ru.dndshare.preview.maps
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import kotlinx.serialization.json.*
+import ru.dndshare.client.character.SheetPatch
+import ru.dndshare.client.maps.rows
+import ru.dndshare.client.model.*
+import ru.dndshare.data.*
+import ru.dndshare.preview.*
+import ru.sylvieshare.ui.*
+
+internal class CampaignBook(
+    val view: SessionView, val kind: MapBook, val service: CampaignMaps,
+    val request: Request<JsonObject>, val action: Action,
+) {
+    val ready get() = !action.busy && !request.loading && request.failure == null
+
+    fun save(map: JsonObject, change: () -> SheetPatch) {
+        if (!ready) return
+        val patch = try { change() } catch (e: IllegalArgumentException) {
+            action.error = e.message ?: "Проверьте параметры."
+            return
+        }
+        action.run {
+            try {
+                request.value = service.apply(view, kind, map, patch)
+            } catch (e: Problem) {
+                if (e.status in setOf(401,403,404)) request.value = null
+                request.retry()
+                throw e
+            }
+        }
+    }
+}
+
+@Composable
+internal fun MapWorkspace(view: SessionView, kind: MapBook) {
+    if (!view.master) return
+    val repo = LocalSpace.current.campaignMaps
+    val request = rememberRequest(view.session.uuid, kind) { repo.load(view, kind) }
+    val action = rememberAction()
+    val book = remember(view, request, kind) { CampaignBook(view, kind, repo, request, action) }
+    var selected by rememberSaveable(view.session.uuid, kind.name) { mutableStateOf("") }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (action.busy) ShareSpinner(Modifier.size(20.dp).align(Alignment.CenterHorizontally))
+        if (action.error != null) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(action.error.orEmpty(), Modifier.weight(1f), color = Share.colors.danger)
+            ShareTextButton({ action.error = null; request.retry() }) { Text("Обновить") }
+        }
+        Loaded(request) { data ->
+            val rows = data.rows("maps")
+            val map = rows.firstOrNull { it.text("id") == selected }
+            when {
+                kind == MapBook.World -> {
+                    val current = map ?: rows.firstOrNull { it["current"] == JsonPrimitive(true) } ?: rows.firstOrNull()
+                    AtlasWorkspace(book, current, rows) { selected = it }
+                }
+                map == null -> Page { SessionMaps(book, data) { selected = it } }
+                else -> key(selected) { TacticalWorkspace(book, map) { selected = "" } }
+            }
+        }
+    }
+}

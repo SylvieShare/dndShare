@@ -28,6 +28,7 @@ internal fun TableHeader(view: SessionView, active: String, select: (String) -> 
             add(SessionTab("Бой", Res.drawable.lucide_swords))
             add(SessionTab("Карты", Res.drawable.lucide_map))
             add(SessionTab("Мир", Res.drawable.lucide_globe))
+            add(SessionTab("Записи", Res.drawable.lucide_book_open))
             add(SessionTab("Материалы", Res.drawable.lucide_image))
         }
         add(SessionTab("Партия", Res.drawable.lucide_users))

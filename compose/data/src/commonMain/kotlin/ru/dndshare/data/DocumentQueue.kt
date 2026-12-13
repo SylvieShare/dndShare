@@ -1,5 +1,6 @@
 package ru.dndshare.data
 
+import kotlinx.serialization.json.*
 import ru.dndshare.client.character.SheetChange
 import ru.dndshare.client.character.SheetPacket
 import ru.dndshare.client.model.WireJson
@@ -31,6 +32,21 @@ internal class DocumentQueue(private val store: LocalStore, private val key: Str
             }
         }
     }
+}
+
+internal fun SheetPacket.payload(): JsonObject = buildJsonObject {
+    put("baseVersion", baseVersion)
+    put("mutationId", mutationId)
+    put("patches", buildJsonArray {
+        for (patch in patches) add(buildJsonObject {
+            put("op", patch.op)
+            put("path", JsonArray(patch.path))
+            if (patch.op != "remove") put("value", patch.value)
+            patch.idField?.let { put("idField", it) }
+            patch.beforeId?.let { put("beforeId", it) }
+        })
+    })
+    if (metadata.isNotEmpty()) put("metadata", JsonArray(metadata))
 }
 
 /** A response belonging to a different edit never advances the local document. */

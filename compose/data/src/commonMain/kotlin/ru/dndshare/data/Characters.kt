@@ -14,21 +14,6 @@ data class SavedSheet(val sheet: CharacterSheet, val draft: SheetDraft = SheetDr
     val pending get() = draft.edits.isNotEmpty()
 }
 
-internal fun SheetPacket.payload(): JsonObject = buildJsonObject {
-    put("baseVersion", baseVersion)
-    put("mutationId", mutationId)
-    put("patches", buildJsonArray {
-        for (patch in patches) add(buildJsonObject {
-            put("op", patch.op)
-            put("path", JsonArray(patch.path))
-            if (patch.op != "remove") put("value", patch.value)
-            patch.idField?.let { put("idField", it) }
-            patch.beforeId?.let { put("beforeId", it) }
-        })
-    })
-    if (metadata.isNotEmpty()) put("metadata", JsonArray(metadata))
-}
-
 class Characters internal constructor(
     private val http: Transport, private val local: LocalStore, private val account: Account,
 ) {

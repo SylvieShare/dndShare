@@ -10,16 +10,17 @@ fun interface PhotoUpload {
 
 private val pngHeader = byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10)
 
-fun checkPortrait(bytes: ByteArray, icon: Boolean) {
-    val limit = if (icon) 5 else 8
+fun checkPortrait(bytes: ByteArray, icon: Boolean) =
+    checkPng(bytes, if (icon) 5 else 8, if (icon) 256 else 1600, icon)
+
+private fun checkPng(bytes: ByteArray, limit: Int, max: Int, square: Boolean) {
     if (bytes.size !in 24..limit * 1024 * 1024 || !bytes.copyOfRange(0, 8).contentEquals(pngHeader)) {
         throw Problem(400, "Выберите изображение PNG до $limit МБ.")
     }
     fun int(at: Int) = (0..3).fold(0) { n, i -> n * 256 + (bytes[at + i].toInt() and 255) }
     val width = int(16)
     val height = int(20)
-    val max = if (icon) 256 else 1600
-    if (width !in 1..max || height !in 1..max || icon && width != height) {
+    if (width !in 1..max || height !in 1..max || square && width != height) {
         throw Problem(400, "Недопустимый размер изображения.")
     }
 }
@@ -27,6 +28,15 @@ fun checkPortrait(bytes: ByteArray, icon: Boolean) {
 class Photos internal constructor(private val sender: PhotoUpload?) {
     suspend fun upload(bytes: ByteArray, icon: Boolean): JsonObject {
         checkPortrait(bytes, icon)
+        return send(bytes, icon)
+    }
+
+    suspend fun map(bytes: ByteArray): Long {
+        checkPng(bytes, 8, 2048, false)
+        return send(bytes, false).text("upload_id").toLong()
+    }
+
+    private suspend fun send(bytes: ByteArray, icon: Boolean): JsonObject {
         val api = sender ?: throw Problem(401, "Войдите, чтобы загрузить изображение.")
         val response = api.post(bytes, icon)
         if (response.status !in 200..299) throw Problem(response.status, when (response.status) {

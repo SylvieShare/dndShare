@@ -1,4 +1,4 @@
-package ru.dndshare.preview.sessions
+package ru.dndshare.preview.maps
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -13,11 +13,12 @@ import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
 @Composable
-internal fun SessionMaps(view: SessionView) {
+internal fun SessionMaps(book: CampaignBook, data: JsonObject, open: (String) -> Unit) {
+    val view = book.view
     val space = LocalSpace.current
     val repo = space.sessions
     val nav = LocalNav.current
-    val request = rememberRequest(view.session.uuid) { repo.maps(view) }
+    val request = book.request
     val action = rememberAction()
     var adding by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<JsonObject?>(null) }
@@ -28,7 +29,7 @@ internal fun SessionMaps(view: SessionView) {
         ShareTextButton(request::retry) { Text("Обновить") }
     }
     Feedback(action)
-    Loaded(request) { data ->
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val display = data["display"].objectValue()
         val maps = data["maps"].arrayValue().filterIsInstance<JsonObject>()
         if (maps.isEmpty()) ShareHint("Можно добавить независимую копию из личной библиотеки.")
@@ -40,6 +41,7 @@ internal fun SessionMaps(view: SessionView) {
                 ShareHeading(map.text("name"))
                 ShareHint(document.text("width") + " × " + document.text("height"))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ShareSecondaryButton({ open(id) }, enabled = !action.busy) { Text("Открыть") }
                     ShareButton({
                         action.run { repo.showMap(view, display, id, !active); request.retry() }
                     }, enabled = !action.busy) { Text(if (active) "Скрыть" else "Показать игрокам") }

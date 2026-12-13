@@ -130,7 +130,9 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: St
                                                 PrintSheet(path.removePrefix("/char/").substringBefore('/'))
                                             path.startsWith("/char/") -> SheetPage(path.removePrefix("/char/").substringBefore('/'))
                                             path == "/sessions" -> SessionList()
-                                            path.startsWith("/sessions/") -> SessionPage(path.substringAfterLast('/'))
+                                            path.startsWith("/sessions/") -> SessionPage(path.substringAfterLast('/')) { view, book ->
+                                                MapWorkspace(view, book)
+                                            }
                                             path.startsWith("/join/") -> JoinPage(path.substringAfterLast('/'))
                                             path == "/maps" || path == "/maps/editor" -> MapList(startNew = path == "/maps/editor")
                                             path.startsWith("/maps/editor/") -> MapPage(path.substringAfterLast('/'))

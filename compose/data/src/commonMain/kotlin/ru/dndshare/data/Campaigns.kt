@@ -92,10 +92,6 @@ class Sessions internal constructor(private val http: Transport, private val str
         val payload = JsonObject(state.filterKeys { it in keys })
         return http.json(path(view.session.uuid) + "/presentation", "PUT", payload)
     }
-    suspend fun maps(view: SessionView): JsonObject {
-        require(view.master)
-        return http.json(path(view.session.uuid) + "/maps")
-    }
     suspend fun addMap(view: SessionView, mapId: String) {
         require(view.master)
         http.call(path(view.session.uuid) + "/maps","POST",buildJsonObject { put("mapId", segment(mapId)) })

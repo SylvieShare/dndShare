@@ -4,6 +4,7 @@ package main
 import (
 	"dndshare/internal/battlemap"
 	"dndshare/internal/documentpatch"
+	"dndshare/internal/globalmap"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -16,7 +17,42 @@ func check(err error) {
 	}
 }
 
+func verifyBook(name string) {
+	input, err := os.ReadFile("data/build/test-maps/" + name + ".json")
+	check(err)
+	var request struct {
+		Before, Expected json.RawMessage
+		Patches          []documentpatch.Operation
+	}
+	check(json.Unmarshal(input, &request))
+	applied, err := documentpatch.Apply(request.Before, request.Patches)
+	check(err)
+	expected, err := documentpatch.Decode(request.Expected)
+	check(err)
+	actual, err := documentpatch.Decode(applied)
+	check(err)
+	if !documentpatch.Equal(expected, actual) {
+		panic("Kotlin and Go edits differ for " + name)
+	}
+	var doc struct {
+		Name     string
+		Routes   []globalmap.Route
+		Document battlemap.Document
+		State    battlemap.State
+	}
+	check(json.Unmarshal(applied, &doc))
+	if name == "world" {
+		check(globalmap.Validate(doc.Name, doc.Routes))
+	} else {
+		check(battlemap.ValidateDocument(&doc.Document))
+		check(battlemap.ValidateState(&doc.State, doc.Document))
+	}
+	fmt.Printf("%s accepted by Go (%d patches)\n", name, len(request.Patches))
+}
+
 func main() {
+	verifyBook("world")
+	verifyBook("tactical")
 	input, err := os.ReadFile("data/build/test-maps/structure.json")
 	check(err)
 	var scene struct {

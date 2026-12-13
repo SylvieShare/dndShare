@@ -119,7 +119,7 @@ internal fun JoinPage(code: String) {
 }
 
 @Composable
-internal fun SessionPage(id: String) {
+internal fun SessionPage(id: String, maps: @Composable (SessionView, MapBook) -> Unit) {
     val nav = LocalNav.current
     val repo = LocalSpace.current.sessions
     val request = rememberRequest(id) { repo.get(id) }
@@ -135,9 +135,10 @@ internal fun SessionPage(id: String) {
             val label = tab.takeIf { view.master || it in setOf("Партия","Кубики","Хроника","Общение") } ?: "Партия"
             TableHeader(view, label, { tab = it }, request::retry)
             key(view.myRole, label) {
-                Page {
+                if (view.master && label in setOf("Карты", "Мир")) {
+                    maps(view, if (label == "Карты") MapBook.Table else MapBook.World)
+                } else Page {
                     when (label) {
-                        "Карты" -> SessionMaps(view)
                         "Экран" -> DisplaySettings(view)
                         "Настройки" -> SessionPreferences(view, request::retry)
                         "Партия" -> {
@@ -182,7 +183,7 @@ internal fun SessionPage(id: String) {
                             }
                         } else SessionHistory(id, repo)
                         "Сюжет" -> StoryPage(view, request::retry)
-                        "Мир" -> WorldPage(view, false)
+                        "Записи" -> WorldPage(view, false)
                         "Материалы" -> WorldPage(view, true)
                         "Кубики" -> Dice()
                         "Таймеры" -> Timers(id, repo)

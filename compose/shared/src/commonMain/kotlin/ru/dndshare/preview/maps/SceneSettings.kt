@@ -8,6 +8,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.*
+import androidx.compose.foundation.shape.CircleShape
 import kotlinx.serialization.json.*
 import kotlin.math.*
 import ru.dndshare.client.maps.*
@@ -16,7 +18,7 @@ import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
 @Composable
-private fun Option(label: String, checked: Boolean, change: (Boolean) -> Unit) {
+internal fun Option(label: String, checked: Boolean, change: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f))
         ShareSwitch(checked, change)
@@ -24,11 +26,11 @@ private fun Option(label: String, checked: Boolean, change: (Boolean) -> Unit) {
 }
 
 @Composable
-private fun Tint(color: String, change: (String) -> Unit) {
+internal fun Tint(color: String, change: (String) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         for (tint in listOf("#ffb05b", "#fff2cf", "#a38bfc", "#79bbff", "#49d89c", "#e47282")) {
-            ShareChip(tint == color, { change(tint) }) {
-                Text("●", color = Color(tint.drop(1).toInt(16) or 0xff000000.toInt()))
+            ShareChip(tint == color, { change(tint) }, Modifier.semantics { contentDescription = "Цвет $tint" }) {
+                Box(Modifier.size(14.dp).background(Color(tint.drop(1).toInt(16) or 0xff000000.toInt()), CircleShape))
             }
         }
     }
