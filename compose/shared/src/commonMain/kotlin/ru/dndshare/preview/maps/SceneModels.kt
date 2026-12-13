@@ -1,0 +1,59 @@
+package ru.dndshare.preview.maps
+
+import androidx.compose.runtime.*
+import kotlinx.coroutines.*
+import kotlinx.serialization.json.*
+import ru.dndshare.client.maps.*
+import ru.dndshare.client.model.*
+import ru.dndshare.preview.*
+import ru.dndshare.resources.Res
+
+private val assetPath = Regex("/api/(maps/models|public/sessions/[A-Za-z0-9_-]+/map-models)/[A-Za-z0-9_.-]+/(lod|render)\\?sha=[a-fA-F0-9]{64}")
+
+internal fun JsonObject.propKey(): String? {
+    val kind = text("kind")
+    if (text("modelId").isNotEmpty() || kind !in props) return null
+    return kind + if (kind in interactiveProps && flag("open")) "-open" else "-closed"
+}
+
+internal fun TileModel.geometryKey(): String? = listOfNotNull(lodUrl, renderUrl).firstOrNull {
+    assetPath.matches(it) && (assetBytes?.get(it.substringBefore('?').substringAfterLast('/')) ?: 0L) in 0..Geometry.MAX_BYTES.toLong()
+}
+
+@Composable
+internal fun sceneModels(document: JsonObject, catalogue: Map<String, TileModel>, threeD: Boolean): Map<String, Mesh> {
+    val media = LocalMedia.current
+    val resources = remember(media, catalogue) { mutableStateMapOf<String, Mesh>() }
+    val rejected = remember(media, catalogue) { mutableSetOf<String>() }
+    val visible = remember(document, catalogue, threeD) {
+        if (!threeD) emptySet() else buildSet {
+            document.rows("objects").forEach { it.propKey()?.let(::add) }
+            (document.rows("objects") + document.rows("tiles")).map { it.text("modelId") }.distinct()
+                .mapNotNull { catalogue[it]?.geometryKey() }.take(24).forEach { add(it) }
+        }
+    }
+    LaunchedEffect(visible, media, catalogue) {
+        if (visible.isEmpty()) return@LaunchedEffect
+        resources.keys.toList().filterNot { it in visible }.forEach { resources.remove(it) }
+        var budget = 36000 - resources.values.sumOf { it.faces.size }
+        var bytes = 12 * 1024 * 1024
+        for (key in visible) {
+            if (key in resources || key in rejected || budget <= 0 || bytes <= 0) continue
+            try {
+                val mesh = withContext(Dispatchers.Default) {
+                    val raw = if (key.startsWith("/")) media.image(key) else Res.readBytes("files/props/$key.glb")
+                    bytes -= raw.size
+                    Geometry.read(raw)
+                }
+                if (mesh == null) rejected += key
+                else if (mesh.faces.size <= budget) {
+                    resources[key] = mesh
+                    budget -= mesh.faces.size
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { /* The footprint is available offline. Try again on the next visit. */ }
+            yield()
+        }
+    }
+    return resources.toMap()
+}

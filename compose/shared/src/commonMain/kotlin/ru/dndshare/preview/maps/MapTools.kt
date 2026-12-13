@@ -52,16 +52,16 @@ internal fun CreateMap(repo: Maps, close: () -> Unit) {
 }
 
 @Composable
-private fun TilePicker(models: List<TileModel>, select: (TileModel?) -> Unit) {
+internal fun TilePicker(models: List<TileModel>, objects: Boolean, select: (TileModel?) -> Unit) {
     var search by remember { mutableStateOf("") }
     val filtered = remember(search, models) {
-        models.filter { !it.hidden && (it.name + " " + it.collectionName).contains(search.trim(), true) }
+        models.filter { !it.hidden && (it.tileType == "object") == objects && (it.name + " " + it.collectionName).contains(search.trim(), true) }
     }
-    ShareDialog(onDismissRequest = { select(null) }, title = { ShareHeading("Плитки") },
+    ShareDialog(onDismissRequest = { select(null) }, title = { ShareHeading(if (objects) "Модели предметов" else "Плитки") },
         text = {
             Column {
                 SearchField(search, "Название или набор") { search = it }
-                if (filtered.isEmpty()) ShareHint("Нет доступных плиток.")
+                if (filtered.isEmpty()) ShareHint("Нет доступных моделей.")
                 LazyColumn(Modifier.heightIn(max = 400.dp)) {
                     items(filtered, key = { it.id }) { row ->
                         ShareTile(Modifier.fillMaxWidth(), onClick = { select(row) },
@@ -130,9 +130,6 @@ internal fun ColumnScope.MapEditor(initial: SavedMap, request: Request<SavedMap>
     val draft = saved.draft
     val models = rememberRequest(id, cache = repo::cachedModels) { repo.models() }
     val byId = remember(models.value) { models.value.orEmpty().associateBy { it.id } }
-    var picking by remember { mutableStateOf(false) }
-    var active by remember { mutableStateOf<TileModel?>(null) }
-    var rotation by remember { mutableIntStateOf(0) }
     var confirm by remember { mutableStateOf(false) }
     val ready = !action.busy && !buffer.writing && buffer.failure == null
     val unlocked = !action.busy && !saved.conflict && saved.sending == null
@@ -200,28 +197,12 @@ internal fun ColumnScope.MapEditor(initial: SavedMap, request: Request<SavedMap>
         }) { Text("Загрузить с сервера") } },
         dismissButton = { ShareTextButton({ confirm = false }) { Text("Отмена") } },
     )
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        ShareSecondaryButton({ picking = true }, enabled = models.value != null && unlocked) { Text("Плитки") }
-        if (active != null) {
-            ShareTextButton({ rotation = (rotation + 90) % 360 }) { Text("$rotation°") }
-            ShareTextButton({ active = null }) { Text("Панорама") }
-        }
-        ShareTextButton({ buffer.stage(buffer.value.copy(draft = buffer.value.draft.undo())) },
-            enabled = draft.edits.isNotEmpty() && unlocked) { Text("Отменить") }
-    }
-    if (models.failure != null) ShareTextButton(models::retry) { Text("Повторить загрузку моделей") }
-    if (picking) TilePicker(models.value.orEmpty()) { picking = false; active = it }
-    Feedback(action)
-    val tool = active
-    ShareHint(if (tool == null) "План карты · ${draft.document["tiles"].arrayValue().size} плиток"
-        else tool.name + " · выберите клетку")
-    MapPlan(draft.document, Modifier.weight(1f).fillMaxWidth(), byId) { x, y ->
-        if (tool != null && unlocked) {
-            action.error = try {
-                val current = buffer.value
-                buffer.stage(current.copy(draft = current.draft.place(tool, byId, x, y, rotation)))
-                null
-            } catch (failure: IllegalArgumentException) { failure.message }
-        }
+    if (models.failure != null && models.value == null) ShareTextButton(models::retry) { Text("Повторить загрузку моделей") }
+    EditorTools(draft, byId, unlocked, action) { change ->
+        action.error = try {
+            val current = buffer.value
+            buffer.stage(current.copy(draft = change(current.draft)))
+            null
+        } catch (failure: IllegalArgumentException) { failure.message ?: "Проверьте параметры." }
     }
 }

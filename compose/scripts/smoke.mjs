@@ -9,6 +9,7 @@ import {offlineMap} from './offline-map.mjs'
 import {creationSmoke} from './creation-smoke.mjs'
 import {sheetSmoke} from './sheet-smoke.mjs'
 import {systemSmoke} from './systems-smoke.mjs'
+import {sceneSmoke} from './scene-smoke.mjs'
 import {sessionSmoke} from './session-smoke.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -112,6 +113,8 @@ async function check(){
       const match = await caches.match(new URL('index.html',location.href))
       if (!match) throw new Error('Missing shell')
     })
+    if (process.argv.includes('--signed-in') && process.argv.includes('--scene'))
+      await sceneSmoke(page, url, capture, api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--session'))
       await sessionSmoke(page, url, capture, api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--systems'))

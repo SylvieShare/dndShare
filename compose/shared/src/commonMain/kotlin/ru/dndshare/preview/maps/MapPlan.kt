@@ -1,0 +1,102 @@
+package ru.dndshare.preview.maps
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.dp
+import kotlinx.serialization.json.*
+import ru.dndshare.client.character.*
+import ru.dndshare.client.maps.*
+import ru.dndshare.client.model.*
+import ru.sylvieshare.ui.*
+
+@Composable
+internal fun MapPlan(
+    document: JsonObject, modifier: Modifier, models: Map<String, TileModel>,
+    area: String? = null, place: ((Int, Int) -> Unit)? = null,
+) {
+    if (document.text("kind") != "tiles") {
+        ShareHint("Здесь доступен просмотр клеточных карт. Для карты на изображении откройте сайт.")
+        return
+    }
+    val tap by rememberUpdatedState(place)
+    val width = document["width"].number(1).coerceIn(1, 160)
+    val height = document["height"].number(1).coerceIn(1, 160)
+    var threeD by rememberSaveable { mutableStateOf(false) }
+    var orbit by remember { mutableStateOf(false) }
+    var angle by rememberSaveable { mutableFloatStateOf(30f) }
+    var pitch by rememberSaveable { mutableFloatStateOf(42f) }
+    var scale by rememberSaveable { mutableFloatStateOf(1f) }
+    var translation by remember { mutableStateOf(Offset.Zero) }
+    var focus by remember { mutableStateOf<GridCell?>(null) }
+    val meshes = sceneModels(document, models, threeD)
+    val scene = remember(document, models, meshes, threeD, area) {
+        makeScene(document, models, meshes, threeD, area)
+    }
+    val grid = document["grid"].objectValue()["visible"] != JsonPrimitive(false)
+    val missing = scene.pieces.count { it.key == "tiles" } != document.rows("tiles").size
+    val buildCamera = { w: Float, h: Float ->
+        MapCamera(width, height, w, h, scale, translation.x, translation.y, if (threeD) angle else 0f,
+            if (threeD) pitch else 90f)
+    }
+    val camera by rememberUpdatedState(buildCamera)
+    val snapshot by rememberUpdatedState(scene)
+    val colors = Share.colors
+    Box(modifier.clip(MaterialTheme.shapes.medium).background(Brush.radialGradient(listOf(colors.raised, colors.header)))) {
+        Canvas(Modifier.fillMaxSize().padding(bottom = 48.dp).clipToBounds()
+            .pointerInput(width, height) {
+                detectTapGestures { point ->
+                    if (tap == null) return@detectTapGestures
+                    val projection = camera(size.width.toFloat(), size.height.toFloat())
+                    val cell = if (threeD) {
+                        snapshot.pieces.asSequence().filter { it.key == "tiles" }.mapNotNull { p ->
+                            val hit = projection.cell(point.x, point.y, p.top)
+                            if (hit != null && hit.x >= p.x && hit.x < p.x + p.width &&
+                                hit.y >= p.y && hit.y < p.y + p.height) hit to p.top else null
+                        }.maxByOrNull { it.second }?.first
+                    } else null
+                    focus = cell ?: projection.cell(point.x, point.y)
+                    focus?.let { tap?.invoke(it.x, it.y) }
+                }
+            }.pointerInput(width, height) {
+                detectTransformGestures { centroid, pan, zoom, rotation ->
+                    val before = scale
+                    scale = (scale * zoom).coerceIn(.35f, 20f)
+                    if (threeD) angle = (angle + rotation) % 360
+                    if (threeD && orbit && zoom == 1f) {
+                        angle = (angle + pan.x * .38f) % 360
+                        pitch = (pitch + pan.y * .28f).coerceIn(18f, 85f)
+                    } else {
+                        val center = Offset(size.width / 2f, size.height / 2f)
+                        translation += pan + (centroid - center - translation) * (1f - scale / before)
+                    }
+                }
+            }) {
+            if (size.width > 0 && size.height > 0) drawScene(scene, buildCamera(size.width, size.height), threeD, grid, focus)
+        }
+        if (missing || scene.approximate) {
+            ShareHint(if (missing) "Часть моделей отсутствует в каталоге" else "Часть моделей показана упрощённо",
+                Modifier.align(Alignment.TopCenter).background(colors.header, MaterialTheme.shapes.small).padding(6.dp))
+        }
+        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(colors.header)
+            .horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp),
+            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            ShareChip(threeD, { threeD = !threeD; orbit = false }) { Text(if (threeD) "План" else "3D") }
+            if (threeD) ShareChip(orbit, { orbit = !orbit }) { Text(if (orbit) "Вращение" else "Сдвиг") }
+            ShareTextButton({ scale = (scale / 1.4f).coerceAtLeast(.35f) }) { Text("−") }
+            ShareTextButton({
+                scale = 1f; translation = Offset.Zero; angle = 30f; pitch = 42f
+            }) { Text("Вписать") }
+            ShareTextButton({ scale = (scale * 1.4f).coerceAtMost(20f) }) { Text("+") }
+        }
+    }
+}

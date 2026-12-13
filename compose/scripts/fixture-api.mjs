@@ -59,8 +59,12 @@ export function fixtureApi(signedIn = false) {
   const materials=[{id:22,name:'Записка',kind:'note',content:'Жду у маяка',noteStyle:'letter',relations:[]}]
   let presentation={mode:'material',visible:true,materialId:22,broadcastMusic:false,showHealth:false,
     healthDisplay:'words',showGraveyard:false,displayScale:100,effect:'none',transition:'cut',revision:1}
-  const map = {id:'library',name:'Затопленный зал',owned:true,subscribed:false,width:14,height:10,tileCount:70,objectCount:2,revision:1,
-    document:{version:2,kind:'tiles',width:14,height:10,tiles:Array.from({length:70},(_,i)=>({id:String(i),x:i%10+2,y:1+Math.floor(i/10),modelId:'arch',level:0})),objects:[{x:3,y:6},{x:7,y:5}]}}
+  const map = {id:'library',name:'Затопленный зал',owned:true,subscribed:false,width:14,height:10,tileCount:70,objectCount:4,revision:1,
+    document:{version:2,kind:'tiles',width:14,height:10,tiles:Array.from({length:70},(_,i)=>({id:String(i),x:i%10+2,y:1+Math.floor(i/10),modelId:'arch',level:0})),grid:{visible:true},objects:[
+        {id:'table',kind:'table',x:3.5,y:6.5,scale:1.75,rotation:90},
+        {id:'chest',kind:'chest',x:7.5,y:5.5,scale:1.5,open:false},
+        {id:'stairs',kind:'stairs',x:6.5,y:3.5,scale:2},{id:'torch',kind:'torch',x:10.5,y:2.5,scale:1.5,open:true}],
+      lights:[],areas:[],zones:[],sun:{enabled:true,angle:225,elevation:45}}}
   let tutorials = [
     {flowId:'character',sourceKey:'edition:2',device:'mobile',revision:58,status:'completed'},
     {flowId:'session-dm',sourceKey:'source:1',device:'desktop',revision:58,status:'dismissed'}
@@ -246,12 +250,16 @@ export function fixtureApi(signedIn = false) {
     if(p==='/sessions/table/chapters')return reply({chapters:[chapter]})
     if(p==='/sessions/table/events')return reply({events:[]})
     if(p==='/maps')return reply([map])
-    if(p==='/maps/models')return reply([{id:'arch',tileType:'floor',width:1,height:1,name:'Арка',collectionName:'Зал'}])
+    if(p==='/public/sessions/DEMO/map')return reply({display:{visible:true},map:{...map,owned:false,
+      document:{...map.document,zones:[{id:'room',cells:[],rects:[{x:2,y:1,width:5,height:7}]}]},
+      state:{fog:true,defaultVisibility:'hidden',zones:{room:'visible'},objects:{},tokens:[{x:4.5,y:5.5,color:'#48dd87',size:1}]}}})
+    if(p==='/maps/models'||p==='/public/sessions/DEMO/map-models')return reply([{id:'arch',tileType:'floor',width:1,height:1,name:'Арка',collectionName:'Зал',canStand:true,placementPoints:[{x:.5,y:.5,elevation:.12}],surfaceHeight:.12}])
     if(p==='/maps/library' && req.method==='PATCH'){
       if(body.baseVersion!==map.revision)return reply({},409)
       for(const change of body.patches){
         if(change.path[0]==='name')map.name=change.value
-        else if(change.op==='insert')map.document.tiles.push(change.value)
+        else if(change.op==='insert' && change.path[0]==='document')map.document[change.path[1]].push(change.value)
+        else if(change.op==='set' && change.path.length===2 && change.path[0]==='document') map.document[change.path[1]]=change.value
         else return reply({},400)
       }
       return reply({fromVersion:map.revision,version:++map.revision,mutationId:body.mutationId,patches:body.patches})

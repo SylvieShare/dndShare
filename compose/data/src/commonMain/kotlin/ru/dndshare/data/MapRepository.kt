@@ -46,8 +46,11 @@ class Maps internal constructor(private val http: Transport, private val local: 
     }
 
     suspend fun cachedModels(): List<TileModel>? = local.record("maps:models")
+    suspend fun publicModels(code: String): List<TileModel> =
+        http.get("/public/sessions/" + segment(code) + "/map-models")
+
     suspend fun models(): List<TileModel> {
-        val models = http.get<List<TileModel>>("/maps/models").filter { it.tileType != "object" }
+        val models = http.get<List<TileModel>>("/maps/models")
         local.cache("maps:models", models)
         return models
     }

@@ -30,6 +30,7 @@ val exportRules = tasks.register<Exec>("exportRules") {
 
 val assets = tasks.register<Sync>("prepareDndArtwork") {
     into(layout.buildDirectory.dir("generated/dndArtwork"))
+    from(original.resolve("resources/maps/builtin")) { include("*.glb"); into("files/props") }
     from(exportRules) { into("files") }
     from(web) { include("brand-mark.webp"); rename { "brand_mark.webp" }; into("drawable") }
     from(web.resolve("static/mascots")) {

@@ -1,0 +1,44 @@
+package ru.dndshare.data
+
+import kotlinx.serialization.json.*
+import kotlin.test.Test
+import java.nio.file.Files
+import java.nio.file.Path
+import ru.dndshare.client.maps.*
+import ru.dndshare.client.model.WireJson
+
+class MapWireTest {
+    private val floor = TileModel("floor", "Пол", "floor", 2, 1, canStand = true, mountDepth = .125f,
+        supportSlots = listOf(Socket(0, 0, 1, 1, .75f, .05f, mapOf("arm" to .25f))),
+        placementPoints = listOf(SurfacePoint(.2f, .5f, .5f, GridCell(0, 0))))
+    private val wall = TileModel("wall", "Стена", "wall", 1, 1, mountDepth = .125f, mountProfile = "arm")
+    private val table = TileModel("writing", "Стол", "object", 1, 1)
+    private val base = MapDraft(buildJsonObject {
+        put("document", newMapDocument(6, 4)); put("owned", true); put("revision", 2)
+    })
+
+    @Test fun exportForServerValidation() {
+        val catalog = listOf(floor, wall, table).mapIndexed { i, m ->
+            m.copy(id = "00000000-0000-0000-0000-00000000000" + (i + 1))
+        }.associateBy { it.id }
+        val (ground, high, prop) = catalog.values.toList()
+        val scene = MapDraft(base.remote)
+            .place(ground, catalog, 1, 1, 90, mirrored = true)
+            .place(high, catalog, 1, 2, 0, 1)
+            .placeObject("crate", 1, 2, 45, 1f, false, catalog, prop)
+            .placeObject("torch", 3, 3, 45, 1f, true, catalog)
+            .lighting(true).sun(245, 50, true)
+            .light(1, 1, "torch", "#ff914c", 2f, 3f)
+            .area("Кладовая", false, true, "#cccccc")
+        val key = scene.document.rows("areas").single().getValue("id").jsonPrimitive.content
+        val draft = scene.assign(key,"tiles",scene.document.tileViews(catalog).last().id)
+        val data = buildJsonObject {
+            put("before", draft.remote)
+            put("patches", draft.packet.payload().getValue("patches"))
+            put("models", WireJson.encodeToJsonElement(catalog))
+            put("document", draft.document)
+        }
+        Files.createDirectories(Path.of("build/test-maps"))
+        Files.writeString(Path.of("build/test-maps/structure.json"), data.toString())
+    }
+}
