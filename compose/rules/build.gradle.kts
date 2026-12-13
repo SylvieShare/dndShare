@@ -1,0 +1,22 @@
+import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
+
+plugins {
+    kotlin("multiplatform")
+    kotlin("plugin.serialization")
+}
+
+kotlin {
+    jvm { compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
+    @OptIn(ExperimentalWasmDsl::class)
+    wasmJs { browser() }
+    iosArm64()
+    iosSimulatorArm64()
+
+    sourceSets {
+        commonMain.dependencies {
+            api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.10.0")
+        }
+        commonTest.dependencies { implementation(kotlin("test")) }
+        jvmTest.get().resources.srcDir(rootProject.file("../native/fixtures"))
+    }
+}

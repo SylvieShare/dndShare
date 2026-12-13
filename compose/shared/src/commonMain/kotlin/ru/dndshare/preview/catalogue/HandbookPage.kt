@@ -1,0 +1,243 @@
+package ru.dndshare.preview.catalogue
+
+import ru.dndshare.preview.*
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.*
+import ru.dndshare.client.model.*
+import ru.dndshare.data.*
+import ru.dndshare.resources.*
+import org.jetbrains.compose.resources.painterResource
+import ru.sylvieshare.ui.*
+
+@Composable
+internal fun HandbookPage(context: GameContext, path: String) {
+    val space = LocalSpace.current
+    val repo = space.catalogue
+    val nav = LocalNav.current
+    val index = rememberRequest(context, cache = { repo.cachedIndex(context.sourceVersionId) }) { repo.index(context) }
+    val id = path.substringAfterLast('/').toLongOrNull()
+    val action = rememberAction()
+    var offline by remember { mutableStateOf<Library?>(null) }
+    var received by remember { mutableIntStateOf(0) }
+    LaunchedEffect(repo, context) {
+        try { offline = withContext(Dispatchers.Default) { repo.offline(context.sourceId) } }
+        catch (e: Exception) { action.error = e.explanation() }
+    }
+    val download: @Composable () -> Unit = {
+        if (space.user != null) ShareTextButton({
+                action.run {
+                    received = 0
+                    offline = withContext(Dispatchers.Default) { repo.sync(context.sourceId) { received = it } }
+                    index.retry()
+                }
+            }, enabled = !action.busy) {
+                Text(when {
+                    action.busy -> "Загружено · $received"
+                    offline != null -> "Обновить · ${offline?.entries?.size}"
+                    else -> "Скачать офлайн"
+                })
+            }
+    }
+    Column(Modifier.fillMaxSize().padding(horizontal = Share.sizes.page), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Feedback(action)
+        when {
+            path.startsWith("/handbook/dictionary/") && id != null -> Dictionary(repo, id)
+            path.startsWith("/handbook/item/") && id != null -> ItemPage(repo, id, offline)
+            path == "/search" || path.startsWith("/handbook/objects/") ->
+                Collection(context, repo, index.value, id, offline)
+            else -> Loaded(index) { data -> Landing(data, download) }
+        }
+    }
+}
+
+internal fun collectionGroups(types: List<ItemType>): List<Pair<String, List<ItemType>>> {
+    val visible = types.filter { it.id != 18L || it.countItems > 0 }
+    val (features, hierarchy) = visible.partition { it.id in setOf(3L, 4L, 7L, 18L) }
+    val nodes = hierarchy.associateBy { it.id }
+    val children = hierarchy.groupBy { it.parentTypeId }
+    val independent = mutableListOf<ItemType>()
+    val families = mutableListOf<Pair<String, List<ItemType>>>()
+    val seen = mutableSetOf<Long>()
+    for (root in hierarchy.filter { it.parentTypeId !in nodes.keys }) {
+        val members = mutableListOf<ItemType>()
+        fun walk(node: ItemType) {
+            if (!seen.add(node.id)) return
+            members.add(node)
+            children[node.id].orEmpty().forEach(::walk)
+        }
+        walk(root)
+        if (members.size > 1) families.add(root.name to members) else independent.add(root)
+    }
+    independent.addAll(hierarchy.filterNot { it.id in seen })
+    return listOf("Основные разделы" to independent, "Способности и черты" to features)
+        .filter { it.second.isNotEmpty() } + families
+}
+
+@Composable
+private fun Landing(index: Index, download: @Composable () -> Unit) {
+    val nav = LocalNav.current
+    val groups = remember(index) { collectionGroups(index.types) }
+    BoxWithConstraints(Modifier.widthIn(max = 1360.dp).fillMaxHeight()) {
+        val columns = when (Share.sizes.window(maxWidth)) {
+            ShareWindow.Phone -> 1
+            ShareWindow.Tablet -> 2
+            ShareWindow.Desktop -> 3
+        }
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(columns), contentPadding = PaddingValues(top = 20.dp, bottom = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (columns == 3) item(span = { GridItemSpan(maxLineSpan) }) { ShareHeading("Справочник") }
+            for ((group, rows) in groups) {
+                item(span = { GridItemSpan(maxLineSpan) }) { SectionHeading(group, rows.size) }
+                items(rows, key = { "type" + it.id }) { type ->
+                    val parent = index.types.find { it.id == type.parentTypeId }?.name
+                    val children = index.types.filter { it.parentTypeId == type.id }.joinToString(" · ") { it.name }
+                    CollectionTile(type, parent, children) { nav.go("/handbook/objects/" + type.id) }
+                }
+            }
+            if (index.dictionaries.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                SectionHeading("Словари", index.dictionaries.size)
+            }
+            items(index.dictionaries, key = { "dict" + it.id }) { dict ->
+                ShareValueRow(dict.name, "›", filled = true, onClick = { nav.go("/handbook/dictionary/" + dict.id) })
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) { download() }
+        }
+    }
+}
+
+@Composable
+private fun CollectionTile(type: ItemType, parent: String?, children: String, open: () -> Unit) {
+    val color = type.color?.removePrefix("#")?.takeIf { it.length == 6 }?.toLongOrNull(16)
+        ?.let { Color(0xff000000L or it) } ?: Share.colors.highlight
+    ShareTile(Modifier.fillMaxWidth(), onClick = open, framed = true, padding = PaddingValues(0.dp)) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 160.dp)
+            .background(Brush.linearGradient(listOf(Color.Transparent, color.copy(alpha = .09f)))))
+        {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (parent != null) ShareHint("Раздел «$parent»") else if (children.isNotEmpty()) ShareHint("Основной каталог")
+                Display(type.name, 23f)
+                if (!type.description.isNullOrBlank()) Text(plain(type.description.orEmpty()),
+                    Modifier.fillMaxWidth(if (type.iconImageUrl.isNullOrBlank()) 1f else .68f),
+                    maxLines = 3, overflow = TextOverflow.Ellipsis, color = Share.colors.secondary, fontSize = 13.sp, lineHeight = 18.sp)
+                if (children.isNotEmpty()) ShareHint("Подразделы · $children")
+                Spacer(Modifier.height(40.dp))
+            }
+            Row(Modifier.align(Alignment.BottomStart).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(type.countItems.toString(), Modifier.alignByBaseline(), color = color, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                Text("записей", Modifier.alignByBaseline(), fontSize = 11.sp, color = Share.colors.secondary)
+            }
+            if (!type.iconImageUrl.isNullOrBlank()) Artwork(type.iconImageUrl, type.name,
+                Modifier.align(Alignment.CenterEnd).padding(end = 16.dp).size(96.dp))
+        }
+    }
+}
+
+@Composable
+private fun Dictionary(repo: Catalogue, id: Long) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val request = rememberRequest(id, cache = { repo.cachedDictionary(id) }) { repo.dictionary(id) }
+    SearchField(query) { query = it }
+    Loaded(request) { suggestions ->
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+            items(suggestions.filter { it.value.contains(query, true) }, key = { it.id }) {
+                ShareTile(Modifier.fillMaxWidth()) {
+                    Text(it.value, fontWeight = FontWeight.Bold)
+                    if (!it.desc.isNullOrBlank()) ShareHint(plain(it.desc.orEmpty()))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Collection(context: GameContext, repo: Catalogue, index: Index?, type: Long?, local: Library?) {
+    val nav = LocalNav.current
+    var term by rememberSaveable { mutableStateOf("") }
+    var book by rememberSaveable { mutableStateOf<Long?>(null) }
+    var menu by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val current = index?.types?.find { it.id == type }
+    if (current != null) ShareHeading(current.name)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { SearchField(term, "Название на русском или английском") { term = it } }
+        Box {
+            ShareIconButton({ menu = true }) { Icon(painterResource(Res.drawable.lucide_list_filter), "Книги") }
+            ShareMenu(menu, { menu = false }) {
+                ShareMenuItem({ Text("Все книги") }, { book = null; menu = false })
+                index?.books?.forEach { entry ->
+                    ShareMenuItem({ Text(entry.name) }, { book = entry.id; menu = false })
+                }
+            }
+        }
+    }
+    index?.books?.firstOrNull { it.id == book }?.let { label ->
+        ShareChip(true, { book = null }) { Text(label.name + " ×") }
+    }
+    if (type == null && term.trim().isEmpty()) {
+        ShareHint("Ищите по всем разделам выбранной системы.")
+        return
+    }
+    key(term.trim(), book, local) {
+        val query = term.trim()
+        val filter = book
+        val rows = remember { mutableStateListOf<CatalogueItem>() }
+        var loading by remember { mutableStateOf(true) }
+        var more by remember { mutableStateOf(true) }
+        var failure by remember { mutableStateOf<String?>(null) }
+        suspend fun append() {
+            loading = true
+            failure = null
+            try {
+                val batch = withContext(Dispatchers.Default) {
+                    local?.filter(context.sourceVersionId, type, query, filter)?.drop(rows.size)?.take(40)
+                        ?: repo.page(context, type, query, filter, rows.size)
+                }
+                val existing = rows.mapTo(mutableSetOf()) { it.id }
+                val extra = batch.filter { existing.add(it.id) }
+                rows.addAll(extra)
+                more = batch.size == 40 && extra.isNotEmpty()
+            } catch (e: Exception) { failure = e.explanation() }
+            finally { loading = false }
+        }
+        LaunchedEffect(Unit) { if (query.isNotBlank()) delay(260); append() }
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+            items(rows, key = { it.id }) { item ->
+                ShareTile(Modifier.fillMaxWidth(), onClick = { nav.go("/handbook/item/" + item.id) }, padding = PaddingValues(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Artwork(item.iconImageUrl ?: item.coverImageUrl, item.name)
+                        Column(Modifier.weight(1f)) {
+                            Text(item.name, fontWeight = FontWeight.SemiBold)
+                            ShareHint(listOfNotNull(item.nameEn, item.contentSources.firstOrNull()?.code)
+                                .filter { it.isNotBlank() }.joinToString(" · "))
+                        }
+                        Icon(painterResource(Res.drawable.lucide_chevron_right), null, tint = Share.colors.muted)
+                    }
+                }
+            }
+            if (loading) items(4) { ShareSkeleton(Modifier.height(64.dp)) }
+            else if (more) item {
+                failure?.let { ShareHint(it) }
+                ShareTextButton({ scope.launch { append() } }, Modifier.fillMaxWidth()) {
+                    Text(if (failure == null) "Показать ещё" else "Повторить")
+                }
+            } else if (rows.isEmpty()) item { ShareHint("Ничего не найдено") }
+        }
+    }
+}

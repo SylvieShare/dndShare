@@ -1,0 +1,59 @@
+package ru.dndshare.data
+
+import kotlinx.coroutines.CancellationException
+import ru.dndshare.client.model.*
+
+class Client(
+    private val transport: Transport, private val storage: LocalStore, private val events: EventStream? = null,
+) {
+    val account = Account(transport, storage)
+    fun workspace(state: AccountState): Workspace {
+        val revision = state.revision
+        fun checkActive() {
+            if (account.state.value.revision != revision) throw CancellationException("Сменился аккаунт")
+        }
+        val bound = Transport { path, method, body ->
+            checkActive()
+            val response = transport.exchange(path, method, body)
+            checkActive()
+            if (response.status == 401 && state.user != null) account.rejected(revision)
+            response
+        }
+        val accountPrefix = state.user?.let { "account:${it.id}:" } ?: "guest:"
+        val local = object : LocalStore {
+            override suspend fun read(key: String): String? {
+                checkActive()
+                return storage.read(accountPrefix + key).also { checkActive() }
+            }
+            override suspend fun replace(key: String, expected: String?, value: String?): Boolean {
+                checkActive()
+                return storage.replace(accountPrefix + key, expected, value).also { checkActive() }
+            }
+            override suspend fun clear(prefix: String) {
+                checkActive()
+                storage.clear(accountPrefix + prefix)
+            }
+        }
+        return Workspace(bound, local, account, state.user, events)
+    }
+}
+
+class Workspace internal constructor(
+    private val network: Transport,
+    private val local: LocalStore,
+    private val account: Account,
+    val user: User?, events: EventStream?,
+) {
+    val catalogue = Catalogue(network, local)
+    val characters = Characters(network, local, account)
+    val sessions = Sessions(network, events)
+    val maps = Maps(network)
+    val journal = Journal(network)
+    val services = Services(network)
+    suspend fun cachedSources(): List<GameSource> = local.record<SourcesReply>("sources")?.sources.orEmpty()
+    suspend fun sources(): List<GameSource> {
+        val result = network.get<SourcesReply>("/sources")
+        local.cache("sources", result)
+        return result.sources
+    }
+}

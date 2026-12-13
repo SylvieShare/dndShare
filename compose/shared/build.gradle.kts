@@ -1,3 +1,5 @@
+import java.security.MessageDigest
+import groovy.json.JsonOutput
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import groovy.json.JsonSlurper
 
@@ -10,8 +12,23 @@ plugins {
 
 val original = rootProject.file("../native/androidApp/src/main")
 val web = rootProject.file("../frontend/public")
+val ruleSource = rootProject.file("../frontend/src/features/handbook/rules")
+val compiledRules = layout.buildDirectory.dir("generated/playerRules")
+val exportRules = tasks.register<Exec>("exportRules") {
+    val script = rootProject.file("scripts/export-rules.mjs")
+    inputs.file(script)
+    inputs.file(rootProject.file("../frontend/src/features/character-editor/settings/dnd/creation/startingEquipment.js"))
+    inputs.file(rootProject.file("../frontend/src/features/character-editor/settings/dnd/creation/startingShop.js"))
+    inputs.files(fileTree(rootProject.file("../frontend/src/features/character-editor/settings/cyberpunk-red")) { include("*.js") })
+    inputs.file(rootProject.file("../frontend/src/features/handbook/rules/lib/playerRuleArticles.js"))
+    inputs.files(fileTree(ruleSource.resolve("pages")) { include("ViewDnd5e2024Rules.vue", "ViewCyberpunkRedRules.vue") })
+    outputs.dir(compiledRules)
+    commandLine("node", script, ruleSource, compiledRules.get().asFile)
+}
+
 val assets = tasks.register<Sync>("prepareDndArtwork") {
     into(layout.buildDirectory.dir("generated/dndArtwork"))
+    from(exportRules) { into("files") }
     from(web) { include("brand-mark.webp"); rename { "brand_mark.webp" }; into("drawable") }
     from(web.resolve("static/mascots")) {
         include("lissara-knowing-coin.webp")
@@ -20,7 +37,11 @@ val assets = tasks.register<Sync>("prepareDndArtwork") {
     }
     from(original.resolve("res/drawable")) {
         include(listOf("menu", "settings", "users", "book_open", "wand_sparkles", "scroll_text",
-            "x", "arrow_left", "panel_left_open", "panel_left_close", "circle_check").map { "lucide_$it.xml" })
+            "x", "arrow_left", "panel_left_open", "panel_left_close", "circle_check",
+            "search", "map", "dices", "chevron_right", "user_round", "plus", "minus", "copy", "list",
+            "refresh_cw", "book_open_check", "shield_check", "log_out", "eye", "list_filter",
+            "ellipsis", "heart", "moon", "shield", "badge", "gauge", "zap", "pencil", "download",
+            "box", "sparkles", "swords", "clock_3", "undo_2", "redo_2", "backpack", "info").map { "lucide_$it.xml" })
         into("drawable")
     }
     from(original.resolve("res/font")) { include("cormorant_garamond.ttf"); into("font") }
@@ -96,8 +117,29 @@ kotlin {
         commonMain.get().kotlin.srcDir(generateTokens)
         commonMain.dependencies {
             api(project(":share-ui"))
+            api(project(":data"))
             implementation("org.jetbrains.compose.components:components-resources:1.12.2")
         }
         commonTest.dependencies { implementation(kotlin("test")) }
+    }
+}
+
+val offlineWorker = rootProject.file("scripts/worker.js")
+tasks.named("wasmJsBrowserDistribution") {
+    inputs.file(offlineWorker)
+    doLast {
+        val root = layout.buildDirectory.dir("dist/wasmJs/productionExecutable").get().asFile
+        val files = root.walkTopDown().filter { it.isFile && it.extension != "map" && it.name != "worker.js" }
+            .map { it.relativeTo(root).invariantSeparatorsPath }.sorted().toList()
+        val hash = MessageDigest.getInstance("SHA-256")
+        hash.update(offlineWorker.readBytes())
+        files.forEach { path ->
+            hash.update(path.toByteArray())
+            hash.update(root.resolve(path).readBytes())
+        }
+        val release = hash.digest().joinToString("") { "%02x".format(it) }
+        root.resolve("worker.js").writeText(
+            "self.version = '$release'\nself.files = ${JsonOutput.toJson(files)}\n" + offlineWorker.readText()
+        )
     }
 }

@@ -1,0 +1,102 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import http from 'node:http'
+import assert from 'node:assert/strict'
+import {createRequire} from 'node:module'
+import {fileURLToPath} from 'node:url'
+import {fixtureApi} from './fixture-api.mjs'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const dist = path.join(root,'shared/build/dist/wasmJs/productionExecutable')
+const output = path.join(root,'build/smoke')
+const types = {'.js':'application/javascript','.html':'text/html','.wasm':'application/wasm','.xml':'application/xml',
+  '.ttf':'font/ttf','.webp':'image/webp','.json':'application/json'}
+const api = fixtureApi(process.argv.includes('--signed-in'))
+const server = http.createServer((req,res)=>{
+  if(req.url.startsWith('/api/')) return api.handle(req,res)
+  const filename=path.resolve(dist,'.'+(req.url==='/'?'/index.html':req.url.split('?')[0]))
+  if (!filename.startsWith(dist+path.sep) || !fs.existsSync(filename) || !fs.statSync(filename).isFile()) return res.writeHead(404).end()
+  res.setHeader('content-type',types[path.extname(filename)]||'application/octet-stream')
+  fs.createReadStream(filename).pipe(res)
+})
+const serve = process.argv.includes('--serve')
+await new Promise(r=>server.listen(serve?18645:0,'127.0.0.1',r))
+if (serve) {
+  console.log('Fixture API on http://127.0.0.1:18645')
+} else {
+  try { await check() } finally { server.closeAllConnections();server.close() }
+}
+
+async function check(){
+  const require=createRequire(path.join(root,'../frontend/package.json'))
+  const {chromium} = require('playwright')
+  const browser=await chromium.launch({executablePath:process.env.DND_TEST_CHROMIUM || undefined,
+    args:['--enable-unsafe-swiftshader']})
+  try {
+    fs.mkdirSync(output,{recursive:true})
+    const errors=[]
+    const missing=[]
+    const page=await browser.newPage({locale:'ru-RU',viewport:{width:412,height:915}})
+    page.on('requestfailed', req=>{const url=new URL(req.url()); if(!url.pathname.startsWith('/api/')) missing.push(url.pathname+url.search)})
+    page.on('pageerror',err=>errors.push(err.message))
+    page.on('response', r=>{if(r.status()>=400 && !r.url().endsWith('favicon.ico')) errors.push(r.status()+' '+r.url())})
+    const url='http://127.0.0.1:'+server.address().port+'/'
+    await page.goto(url)
+    await page.waitForSelector('canvas',{timeout:20000})
+    const capture=async (name,ms=850)=>{
+      await page.waitForTimeout(ms)
+      await page.screenshot({path:path.join(output,name+'.png')})
+    }
+    await capture('home',2200)
+    for (const [name,route] of [['index','handbook'],['list','handbook/objects/8'],['item','handbook/item/50'],
+      ['rules','rules/dnd5e/2014/basics'],['wizard','chars/new']]) {
+      await page.goto(url+'#/'+route)
+      await capture(name,1200)
+    }
+    assert.ok(api.requests.includes('GET /sources'))
+    assert.ok(api.requests.includes('GET /items/by-ids'))
+    if(process.argv.includes('--signed-in')){
+      for (const [name,route] of [['characters','chars'],['sheet','char/hero'],['sessions','sessions'],
+        ['table','sessions/table'],['maps','maps'],['plan','maps/editor/library'],['admin','admin'],['account','account']]) {
+        await page.goto(url+'#/'+route)
+        await capture(name)
+      }
+      for(const size of [{width:834,height:1100},{width:1440,height:980}]) {
+        await page.setViewportSize(size)
+        await page.goto(url+'#/handbook')
+        await capture('index-'+size.width)
+        await page.goto(url+'#/char/hero')
+        await capture('sheet-'+size.width)
+      }
+      for (const p of ['/chars','/char/hero','/sessions/table','/sessions/table/live','/maps/library','/maps/models','/admin-panel/stats','/account/storage'])
+        assert.ok(api.requests.includes('GET '+p),p)
+    } else {
+      await page.goto(url+'#/sessions')
+      await capture('login')
+      assert.ok(!api.requests.includes('GET /sessions'))
+    }
+    await page.evaluate(async () => { await navigator.serviceWorker.ready })
+    await page.waitForFunction(()=>navigator.serviceWorker.controller!==null)
+    await page.evaluate(async () => {
+      const match = await caches.match(new URL('index.html',location.href))
+      if (!match) throw new Error('Missing shell')
+    })
+    const privateCache = await page.evaluate(async () => {
+      const urls = await Promise.all((await caches.keys()).map(async key => (await (await caches.open(key)).keys()).map(q => q.url)))
+      return urls.flat().some(url=>url.includes('/api/'))
+    })
+    assert.equal(privateCache,false)
+    await page.goto(url+'#/rules/dnd5e/2014/basics')
+    await page.waitForTimeout(500)
+    missing.length = 0
+    await page.context().setOffline(true)
+    await page.reload()
+    await page.waitForSelector('canvas',{timeout:15000})
+    await capture('offline-rules',5200)
+    console.log('Offline requests failed',missing.slice(0,12))
+    assert.deepEqual(missing,[])
+    await page.context().setOffline(false)
+    assert.deepEqual(errors,[])
+    console.log('Passed',api.requests.length,'API requests, screenshots in',output)
+  } finally {await browser.close()}
+}

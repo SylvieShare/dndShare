@@ -4,7 +4,9 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import ru.dndshare.data.Client
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,7 +24,21 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
-        setContent { DndApp { UpdatePanel() } }
+        val platform = AndroidServices(applicationContext)
+        val client = Client(platform, AndroidStorage(applicationContext), platform)
+        setContent {
+            val navigation = remember { Navigation(savedInstanceState?.getString("route").orEmpty()) }
+            route = { navigation.current }
+            BackHandler(navigation.canGoBack) { navigation.back() }
+            DndApp(client, platform, navigation) { UpdatePanel() }
+        }
+    }
+
+    private var route: () -> String = { "/" }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("route", route())
+        super.onSaveInstanceState(outState)
     }
 }
 

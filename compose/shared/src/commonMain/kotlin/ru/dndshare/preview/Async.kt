@@ -1,0 +1,97 @@
+package ru.dndshare.preview
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.*
+import ru.dndshare.data.explanation
+import ru.sylvieshare.ui.*
+
+internal class Request<T> {
+    var value by mutableStateOf<T?>(null)
+    var loading by mutableStateOf(true)
+    var failure by mutableStateOf<String?>(null)
+    var revision by mutableIntStateOf(0)
+    fun retry() { revision++ }
+}
+
+@Composable
+internal fun <T> rememberRequest(
+    vararg keys: Any?,
+    cache: (suspend () -> T?)? = null,
+    load: suspend () -> T,
+): Request<T> {
+    val result = remember(*keys) { Request<T>() }
+    LaunchedEffect(result, result.revision) {
+        result.loading = true
+        result.failure = null
+        try {
+            if (result.value == null && cache != null) {
+                try { result.value = withContext(Dispatchers.Default) { cache() } }
+                catch (e: Exception) { e.explanation() }
+            }
+            result.value = withContext(Dispatchers.Default) { load() }
+        } catch (e: Exception) {
+            result.failure = e.explanation()
+        } finally { result.loading = false }
+    }
+    return result
+}
+
+internal class Action(private val scope: CoroutineScope) {
+    var busy by mutableStateOf(false)
+        private set
+    var error by mutableStateOf<String?>(null)
+    fun run(job: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        error = null
+        scope.launch {
+            try { job() }
+            catch (e: Exception) { error = e.explanation() }
+            finally { busy = false }
+        }
+    }
+}
+
+@Composable
+internal fun rememberAction(): Action {
+    val scope = rememberCoroutineScope()
+    return remember(scope) { Action(scope) }
+}
+
+@Composable
+internal fun Feedback(action: Action) {
+    action.error?.let { Text(it, color = Share.colors.danger) }
+}
+
+@Composable
+internal fun <T> Loaded(request: Request<T>, content: @Composable (T) -> Unit) {
+    val data = request.value
+    request.failure?.let {
+        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(it, Modifier.weight(1f), color = Share.colors.muted)
+            ShareTextButton(request::retry) { Text("Повторить") }
+        }
+    }
+    if (data != null) content(data)
+    else if (request.loading) Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        repeat(4) { ShareSkeleton(Modifier.height(64.dp)) }
+    }
+}
+
+@Composable
+internal fun Page(content: @Composable ColumnScope.() -> Unit) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            Modifier.widthIn(max = 1320.dp).fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            content = content,
+        )
+    }
+}

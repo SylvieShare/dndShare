@@ -10,11 +10,18 @@ android {
         applicationId = "ru.dndshare.preview"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
         val feed = providers.gradleProperty("previewUpdateFeed").orElse("").get()
         require(feed.isEmpty() || feed.matches(Regex("https://[a-zA-Z0-9.-]+/[a-zA-Z0-9_./-]+[.]json")))
         buildConfigField("String", "UPDATE_FEED", "\"$feed\"")
+    }
+    buildTypes {
+        create("smoke") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".smoke"
+            matchingFallbacks += "debug"
+        }
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {

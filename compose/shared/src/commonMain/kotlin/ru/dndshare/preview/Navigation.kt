@@ -1,0 +1,70 @@
+package ru.dndshare.preview
+
+import androidx.compose.runtime.*
+import ru.dndshare.client.model.*
+import ru.dndshare.data.*
+
+/** Only application routes enter history. Network paths and arbitrary URLs never do. */
+class Navigation(initial: String = "/", private val publish: (String) -> Unit = {}) {
+    private val stack = mutableStateListOf("/")
+    val current get() = stack.last()
+    val canGoBack get() = stack.size > 1
+    internal var owner: Long? = null
+    var creating: ru.dndshare.client.character.creation.CreationDraft? = null
+    var auth by mutableStateOf(false)
+    var register by mutableStateOf(false)
+    var picker by mutableStateOf(false)
+    var settings by mutableStateOf(false)
+
+    init { restore(initial) }
+
+    fun restore(route: String) {
+        val safe = route.takeIf { it.matches(Regex("/[a-zA-Z0-9_/-]{0,200}")) } ?: "/"
+        if (safe == current) return
+        val index = stack.lastIndexOf(safe)
+        if (index >= 0) {
+            while (stack.size > index + 1) stack.removeAt(stack.lastIndex)
+        } else {
+            if (stack.size >= 64) stack.removeAt(1)
+            stack.add(safe)
+        }
+    }
+
+    fun go(path: String) {
+        restore(path)
+        publish(current)
+    }
+
+    fun back() {
+        if (canGoBack) stack.removeAt(stack.lastIndex)
+        publish(current)
+    }
+
+    fun login(registration: Boolean = false) {
+        register = registration
+        auth = true
+    }
+}
+
+internal val LocalNav = staticCompositionLocalOf<Navigation> { error("Навигация недоступна") }
+internal val LocalSpace = staticCompositionLocalOf<Workspace> { error("Рабочая область недоступна") }
+internal val LocalEdition = staticCompositionLocalOf<GameContext?> { null }
+
+internal fun GameSource.context(version: Edition) = GameContext(id, name, version.id, version.version)
+
+internal fun List<GameSource>.preferred(saved: GameContext?): GameContext? {
+    for (source in this) {
+        val match = source.versions.firstOrNull { it.id == saved?.sourceVersionId }
+        if (match != null) return source.context(match)
+    }
+    val first = firstOrNull { it.name == "DND5e" && it.versions.isNotEmpty() }
+        ?: firstOrNull { it.versions.isNotEmpty() } ?: return saved
+    return first.context(first.versions.firstOrNull { it.version == "2014" } ?: first.versions.first())
+}
+
+internal fun GameContext.caption() = listOf(if (sourceName == "DND5e") "D&D 5e" else sourceName, version).filter(String::isNotBlank).joinToString(" · ")
+
+internal fun privateRoute(route: String) = route.substringBeforeLast('/', route).let {
+    route in setOf("/account", "/sessions", "/maps", "/chars", "/music", "/admin") ||
+        it in setOf("/sessions", "/maps/editor", "/join")
+}

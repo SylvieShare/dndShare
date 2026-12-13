@@ -1,0 +1,61 @@
+package ru.dndshare.preview
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import ru.dndshare.data.LocalStore
+
+/** Small chunks keep full sheets and catalogue pages below Android's CursorWindow limit. */
+internal class AndroidStorage(context: Context) :
+    SQLiteOpenHelper(context.applicationContext, "workspace.db", null, 1), LocalStore {
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE parts (k TEXT NOT NULL, n INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY(k,n))")
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) =
+        error("Нет миграции базы данных $oldVersion → $newVersion")
+
+    private fun load(db: SQLiteDatabase, key: String): String? =
+        db.rawQuery("SELECT data FROM parts WHERE k=? ORDER BY n", arrayOf(key)).use { cursor ->
+            if (!cursor.moveToFirst()) return null
+            val bytes = ByteArrayOutputStream()
+            do { bytes.write(cursor.getBlob(0)) } while (cursor.moveToNext())
+            bytes.toString("UTF-8")
+        }
+
+    override suspend fun read(key: String) = withContext(Dispatchers.IO) { load(readableDatabase, key) }
+
+    override suspend fun replace(key: String, expected: String?, value: String?) = withContext(Dispatchers.IO) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            if (load(db, key) != expected) return@withContext false
+            db.delete("parts", "k=?", arrayOf(key))
+            if (value != null) {
+                val data = value.encodeToByteArray()
+                val chunk = 256 * 1024
+                for (offset in 0 until data.size.coerceAtLeast(1) step chunk) {
+                    db.insertOrThrow("parts", null, ContentValues().apply {
+                        put("k", key)
+                        put("n", offset / chunk)
+                        put("data", data.copyOfRange(offset, minOf(offset + chunk, data.size)))
+                    })
+                }
+            }
+            db.setTransactionSuccessful()
+            true
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    override suspend fun clear(prefix: String) = withContext(Dispatchers.IO) {
+        require(prefix.isNotEmpty())
+        writableDatabase.delete("parts", "substr(k,1,length(?))=?", arrayOf(prefix, prefix))
+        Unit
+    }
+}

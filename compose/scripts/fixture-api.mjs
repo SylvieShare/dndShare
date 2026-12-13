@@ -1,0 +1,104 @@
+// Synthetic contract data for the local Compose smoke tests. Never connects to a real account.
+export function fixtureApi(signedIn = false) {
+  const context = {sourceId:1,sourceName:'DND5e',version:'2014',sourceVersionId:1}
+  const user = {id:7,login:'Мастер',roles:['ADMIN'],hasCharacters:true,gameContext:context}
+  const sources = [{id:1,name:'DND5e',versions:[{id:1,sourceId:1,version:'2014'},{id:2,sourceId:1,version:'2024'}]},
+    {id:2,name:'Vampire: TM',versions:[{id:3,sourceId:2,version:'V20'}]},
+    {id:3,name:'Cyberpunk',versions:[{id:4,sourceId:3,version:'RED'}]}]
+  const types = [[8,'Расы'],[9,'Классы'],[11,'Предыстории'],[5,'Заклинания'],[3,'Расовые способности'],[7,'Черты']].map(([id,name])=>({id,name,countItems:1}))
+  const items = ['Полуэльф','Бард','Артист','Волшебная рука','Тёмное зрение','Наблюдательный'].map((name,i)=>({
+    id:50+i,typeId:types[i].id,name,nameEn:['Half-Elf','Bard','Entertainer','Mage Hand','Darkvision','Observant'][i],
+    changedAt:'2026-01-01',data:{desc:'<p>Запись из локальной тестовой партии.</p>',hit_die:8,level:1},
+    contentSources:[{id:1,name:'Книга игрока',code:'PHB'}],compatibility:[{sourceVersionId:1,status:'native'}]
+  }))
+  const values = {name:'Аделина',lvl:{level:4},race:{id:50,name:'Полуэльф'},classes:[{id:51,name:'Бард',level:4}],
+    hp:{current:21,temp:2,max:{base:29,bonuses:[]}},notes:'Проверить карту библиотеки',resources:[],abilities_race:[{id:54}],
+    spells:{slot_pools:{long_rest:[{level:1,total:4,used:1}]},tabs:[{key:'bard',name:'Бард',spells:[{id:53,key:'53'}]}]}}
+  for(const [i,name] of ['STR','DEX','CON','INT','WIS','CHA'].entries()) values[name]={value:{base:[9,16,14,12,10,18][i],bonuses:[]}}
+  const hero = {id:27,uuid:'hero',templateId:1,templateName:'DND5',userId:7,version:4,data:{values},sourceId:1,sourceName:'DND5e',sourceVersionId:1,sourceVersion:'2014'}
+  const chapter = {name:'Архив',number:'1',id:1,arcName:'Холодный берег'}
+  const party = {session:{uuid:'table',name:'Маяк на скалах',status:'active',inviteCode:'TEST',displayCode:'DEMO',systemName:'DND5e',rulesVersion:'2014'},
+    myRole:'gm',participants:[{charId:27,charUuid:'hero',role:'Игрок',canOpenSheet:true,data:hero.data}],currentChapter:chapter}
+  const map = {id:'library',name:'Затопленный зал',owned:true,subscribed:false,width:14,height:10,tileCount:70,objectCount:2,revision:1,
+    document:{version:2,kind:'tiles',width:14,height:10,tiles:Array.from({length:70},(_,i)=>({id:String(i),x:i%10+2,y:1+Math.floor(i/10),modelId:'arch',level:0})),objects:[{x:3,y:6},{x:7,y:5}]}}
+  const requests = []
+  async function handle(req,res) {
+    const url=new URL(req.url,'http://127.0.0.1')
+    const p=url.pathname.slice(4)
+    requests.push(req.method+' '+p)
+    let raw=''
+    for await(const b of req)raw+=b
+    const body=raw?JSON.parse(raw):{}
+    function reply(data, code=200){
+      res.writeHead(code,{'Content-Type':'application/json','Cache-Control':'no-store'})
+      res.end(JSON.stringify(data))
+    }
+    if(p==='/user/checkAuth') return reply(signedIn?{auth:true,user}:{auth:false})
+    if(p==='/user/auth'||p==='/user/registration'){
+      signedIn=body.login==='demo' && body.password==='demo'
+      return reply(signedIn?{auth:true,user}:{auth:false})
+    }
+    if(p==='/user/logout'){signedIn=false;return reply({},204)}
+    if(p==='/sources') return reply({sources})
+    if(p==='/templates') return reply({templates:[{id:1,name:'DND5'},{id:2,name:'VTM20'},{id:3,name:'CYBERPUNK_RED'}]})
+    if(p==='/item-types') return reply({types})
+    if(p==='/content-sources') return reply({sources:items[0].contentSources})
+    if(p==='/suggest/types')return reply({items:[{id:1,name:'Языки'}]})
+    if(p==='/suggest/batch')return reply({items:{}})
+    if(p==='/suggest/1')return reply({items:[{id:1,typeId:1,value:'Общий'}]})
+    if(p.startsWith('/items')){
+      const q=url.searchParams.get('q')?.toLowerCase()||''
+      const type=Number(url.searchParams.get('typeId'))
+      const ids=url.searchParams.get('ids')?.split(',').map(Number)
+      return reply({items:items.filter(i=>(!ids||ids.includes(i.id))&&(!type||i.typeId===type)&&(i.name+' '+i.nameEn).toLowerCase().includes(q))})
+    }
+    if(!signedIn)return reply({},401)
+    if(p==='/account/storage')return reply({fileCount:4,usedBytes:44000})
+    if(p==='/account/game-context'){
+      const source=sources.find(s=>s.versions.some(v=>v.id===body.sourceVersionId))
+      user.gameContext={sourceId:source.id,sourceName:source.name,sourceVersionId:body.sourceVersionId,version:source.versions.find(v=>v.id===body.sourceVersionId).version}
+      return reply({gameContext:user.gameContext})
+    }
+    if(p==='/chars'&&req.method==='POST')return reply({uuid:'hero',charId:27})
+    if(p==='/chars')return reply({chars:[hero],sessionsByChar:{hero:[{name:party.session.name,uuid:'table'}]}})
+    if(p==='/char/hero')return reply(hero)
+    if(p==='/char/hero/data'){
+      if(body.baseVersion!==hero.version)return reply({},409)
+      for(const {op,path,value} of body.patches){
+        if(op!=='set'||path.some(k=>typeof k!=='string'))return reply({},400)
+        path.slice(0,-1).reduce((o,k)=>o[k],hero.data)[path.at(-1)]=value
+      }
+      return reply({fromVersion:hero.version,version:++hero.version,mutationId:body.mutationId,patches:body.patches})
+    }
+    if(p==='/handbook/sync')return reply({protocol:1,full:true,hasMore:false,serverTime:'2026-01-01',cursor:'head',
+      entries:items.map(item=>({item,id:item.id,changedAt:item.changedAt,revision:1,deleted:false})),metadata:{types},visibleIds:items.map(i=>i.id)})
+    if(p==='/sessions')return reply({sessions:[party]})
+    if(p==='/sessions/table')return reply(party)
+    if(p==='/sessions/table/live') {
+      res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store'})
+      const first={roster:{sequence:1,fromSequence:0,data:party.participants,patches:[]},connectedScreens:2,chronicle:{baseline:[],events:[],updates:[]}}
+      res.write('event: update\ndata: '+JSON.stringify(first)+'\n\n')
+      const timer=setInterval(()=>res.write(': heartbeat\n\n'),10000)
+      res.on('close',()=>clearInterval(timer))
+      return
+    }
+    if(p==='/sessions/table/chapters')return reply({chapters:[chapter]})
+    if(p==='/sessions/table/events')return reply({events:[]})
+    if(p==='/maps')return reply([map])
+    if(p==='/maps/models')return reply([{id:'arch',tileType:'floor',width:1,height:1,name:'Арка',collectionName:'Зал'}])
+    if(p==='/maps/library' && req.method==='PATCH'){
+      if(body.baseVersion!==map.revision)return reply({},409)
+      for(const change of body.patches){
+        if(change.path[0]==='name')map.name=change.value
+        else if(change.op==='insert')map.document.tiles.push(change.value)
+        else return reply({},400)
+      }
+      return reply({fromVersion:map.revision,version:++map.revision,mutationId:body.mutationId,patches:body.patches})
+    }
+    if(p==='/maps/library')return reply(map)
+    if(p==='/admin-panel/stats')return reply({users:5,characters:8,templates:3,baseItems:6,userItems:0,baseSuggests:1,logs:0})
+    if(p==='/music/tracks')return reply({tracks:[]})
+    reply({},404)
+  }
+  return {handle,requests}
+}

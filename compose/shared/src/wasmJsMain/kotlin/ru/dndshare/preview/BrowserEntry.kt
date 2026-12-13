@@ -1,9 +1,125 @@
+@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 package ru.dndshare.preview
 
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.window.ComposeViewport
+import kotlin.js.Promise
+import kotlin.io.encoding.Base64
+import kotlinx.coroutines.await
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.serialization.json.Json
+import ru.dndshare.data.*
 
-@OptIn(ExperimentalComposeUiApi::class)
+@JsFun("""async (path, method, body) => {
+    try {
+        const response = await fetch(path, {
+            method, body, credentials: 'same-origin', cache: 'no-store', redirect:'error',
+            signal: AbortSignal.timeout(30000),
+            headers:body===null ? {Accept:'application/json'} : {Accept:'application/json','Content-Type':'application/json'}
+        })
+        return JSON.stringify({status:response.status,body:await response.text()})
+    } catch (failure) { return JSON.stringify({status:0,body:''}) }
+}""")
+private external fun fetchApi(path: String, method: String, body: String?): Promise<JsString>
+
+@JsFun("""(op,key,expected,value) => new Promise((resolve,reject) => {
+    const open = indexedDB.open('dndshare-compose',1)
+    open.onerror = () => reject(open.error)
+    open.onupgradeneeded = () => open.result.createObjectStore('records')
+    open.onsuccess = () => {
+        const db = open.result
+        const tx = db.transaction('records',op==='read'?'readonly':'readwrite')
+        const store = tx.objectStore('records')
+        let output = null
+        if (op==='clear') store.delete(IDBKeyRange.bound(key,key+'\uffff'))
+        else {
+            const req = store.get(key)
+            req.onsuccess = () => {
+                const before = req.result ?? null
+                if (op==='read') output = before
+                else if (before===expected) {
+                    if (value===null) store.delete(key)
+                    else store.put(value,key)
+                    output='ok'
+                }
+            }
+        }
+        tx.oncomplete=()=>{db.close();resolve(JSON.stringify(output))}
+        tx.onabort=()=>{db.close();reject(tx.error)}
+    }
+}).catch(()=>'error')""")
+private external fun transact(op: String, key: String, expected: String?, value: String?): Promise<JsString>
+
+private object BrowserStore : LocalStore {
+    private suspend fun access(op: String, key: String, expected: String? = null, value: String? = null): String? {
+        val raw = transact(op, key, expected, value).await<JsString>().toString()
+        if (raw == "error") throw Problem(0, "Недоступно хранилище браузера.")
+        return Json.decodeFromString<String?>(raw)
+    }
+
+    override suspend fun read(key: String) = access("read", key)
+    override suspend fun replace(key: String, expected: String?, value: String?) =
+        access("write", key, expected, value) == "ok"
+    override suspend fun clear(prefix: String) { access("clear", prefix) }
+}
+
+@JsFun("""async (address) => {
+    try {
+        const response = await fetch(address, {credentials:'same-origin',signal:AbortSignal.timeout(15000)})
+        if(!response.ok) throw Error('Image')
+        const bytes = new Uint8Array(await response.arrayBuffer())
+        if(bytes.length>8388608) throw Error('Image too large')
+        let raw = ''
+        for(let i=0;i<bytes.length;i+=16384) raw+=String.fromCharCode(...bytes.subarray(i,i+16384))
+        return btoa(raw)
+    } catch (failure) { return '' }
+}""")
+private external fun fetchImage(address: String): Promise<JsString>
+
+@JsFun("""url => {
+    if(window.dndMusic) window.dndMusic.pause()
+    window.dndMusic=url ? new Audio(url) : null
+    if(window.dndMusic) window.dndMusic.play().catch(()=>{})
+}""")
+private external fun audio(url: String?)
+
+private object BrowserMedia : Media {
+    override suspend fun image(address: String) = Base64.decode(fetchImage(address).await<JsString>().toString()).also { check(it.isNotEmpty()) }
+    override fun play(url: String) = audio(url)
+    override fun stop() = audio(null)
+}
+
+@JsFun("() => window.location.hash.slice(1)")
+private external fun route(): String
+
+@JsFun("(path) => { if(location.hash!=='#'+path) location.hash=path }")
+private external fun navigate(path: String)
+
+@JsFun("(f) => { window.onhashchange=()=>f(window.location.hash.slice(1)) }")
+private external fun onChange(f: (String) -> Unit)
+
+@JsFun("""(path, message, fail) => {
+    const source = new EventSource(path)
+    source.addEventListener('update', event => message(event.data))
+    source.onerror = () => { source.close(); fail() }
+    return () => source.close()
+}""")
+private external fun subscribe(path: String, message: (String) -> Unit, fail: () -> Unit): () -> Unit
+
+private val browserEvents = EventStream { path ->
+    callbackFlow {
+        val disconnect = subscribe(path, { if (!trySend(it).isSuccess) close() }, { close() })
+        awaitClose { disconnect() }
+    }
+}
+
 fun main() {
-    ComposeViewport(viewportContainerId = "dnd-root") { DndApp() }
+    val transport = Transport { path, method, body ->
+        require(path.startsWith("/api/"))
+        Json.decodeFromString<Response>(fetchApi(path, method, body).await<JsString>().toString())
+    }
+    val client = Client(transport, BrowserStore, browserEvents)
+    val navigation = Navigation(route(), ::navigate)
+    onChange { navigation.restore(it) }
+    ComposeViewport(viewportContainerId = "dnd-root") { DndApp(client, BrowserMedia, navigation) }
 }

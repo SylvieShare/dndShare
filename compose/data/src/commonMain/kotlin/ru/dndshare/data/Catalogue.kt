@@ -1,0 +1,198 @@
+package ru.dndshare.data
+
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.*
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.*
+import ru.dndshare.client.model.*
+import kotlin.uuid.Uuid
+
+@Serializable
+data class Index(val types: List<ItemType>, val dictionaries: List<SuggestType>, val books: List<Book>)
+
+@Serializable
+data class Library(val metadata: HandbookMetadata, val entries: Map<Long, CatalogueItem>) {
+    fun filter(edition: Long, type: Long?, term: String, book: Long? = null): List<CatalogueItem> {
+        val query = term.trim().lowercase().replace('ё', 'е')
+        return entries.values.asSequence().filter { item ->
+            !item.hidden && (type == null || item.typeId == type) &&
+                (book == null || item.contentSources.any { it.id == book }) &&
+                item.compatibility.any { it.sourceVersionId == edition && it.status in setOf("native", "compatible") } &&
+                (query.isBlank() || (item.name + " " + item.nameEn.orEmpty()).lowercase().replace('ё', 'е').contains(query))
+        }.sortedBy { it.name.lowercase() }.toList()
+    }
+}
+
+@Serializable
+private data class Snapshot(val cursor: String, val blocks: List<String>, val metadata: HandbookMetadata)
+
+@Serializable
+private data class Progress(val base: String?, val cursor: String, val pages: List<String>)
+
+private inline fun <reified T> JsonObject.items(field: String = "items"): List<T> =
+    WireJson.decodeFromJsonElement(getValue(field))
+
+class Catalogue internal constructor(private val http: Transport, private val local: LocalStore) {
+    private val lock = Mutex()
+    private fun GameContext.scope() = "sourceId=$sourceId&sourceVersionId=$sourceVersionId"
+
+    suspend fun index(context: GameContext): Index = coroutineScope {
+        val group = async { http.json("/item-types?" + context.scope()).items<ItemType>("types") }
+        val dictionaries = async { http.json("/suggest/types?sourceId=" + context.sourceId).items<SuggestType>() }
+        val books = async { http.json("/content-sources?" + context.scope()).items<Book>("sources") }
+        val result = Index(group.await(), dictionaries.await(), books.await())
+        local.cache("index:" + context.sourceVersionId, result)
+        result
+    }
+
+    suspend fun cachedIndex(edition: Long): Index? = local.record("index:$edition")
+
+    suspend fun dictionary(type: Long): List<Suggest> =
+        http.json("/suggest/$type").items<Suggest>().also { local.cache("dict:$type", it) }
+
+    suspend fun cachedDictionary(type: Long): List<Suggest>? = local.record("dict:$type")
+
+    suspend fun page(context: GameContext, type: Long?, term: String, book: Long?, offset: Int, limit: Int = 40): List<CatalogueItem> {
+        val q = encode(term.trim())
+        val filter = if (book == null) "" else "&contentSourceIds=$book"
+        val scope = context.scope() + filter
+        val path = when {
+            type == null -> {
+                if (q.isEmpty()) return emptyList()
+                val ids = (cachedIndex(context.sourceVersionId) ?: index(context)).types.joinToString(",") { it.id.toString() }
+                "/items/search-multi?typeIds=$ids&q=$q&$scope"
+            }
+            q.isEmpty() -> "/items?typeId=$type&$scope"
+            else -> "/items/search?typeId=$type&q=$q&$scope"
+        }
+        val result = http.json("$path&limit=$limit&offset=$offset").items<CatalogueItem>()
+        return if (type == null) result.drop(offset).take(limit) else result
+    }
+
+    suspend fun references(document: JsonObject): Map<Long, CatalogueItem> {
+        val ids = mutableSetOf<Long>()
+        fun walk(value: JsonElement) {
+            when (value) {
+                is JsonArray -> value.forEach(::walk)
+                is JsonObject -> value.forEach { (key, child) ->
+                    if (key == "id" || key == "item_id" || key == "class_item_id") {
+                        (child as? JsonPrimitive)?.longOrNull?.takeIf { it > 0 }?.let(ids::add)
+                    }
+                    walk(child)
+                }
+                else -> Unit
+            }
+        }
+        walk(document)
+        return ids.chunked(80).flatMap { batch ->
+            http.json("/items/by-ids?ids=" + batch.joinToString(",")).items<CatalogueItem>()
+        }.associateBy { it.id }
+    }
+
+    suspend fun item(id: Long): CatalogueItem =
+        http.json("/items/by-ids?ids=$id").items<CatalogueItem>().singleOrNull { it.id == id }
+            ?: throw Problem(404, "Запись не найдена.")
+
+    suspend fun families(context: GameContext, types: Set<Long>): List<CatalogueItem> = coroutineScope {
+        val permits = Semaphore(3)
+        types.map { id ->
+            async {
+                permits.withPermit {
+                    buildList {
+                        do {
+                            val page = page(context, id, "", null, size, 250)
+                            addAll(page)
+                        } while (page.size == 250)
+                    }
+                }
+            }
+        }.awaitAll().flatten()
+    }
+
+    suspend fun metadata(context: GameContext): HandbookMetadata {
+        val index = cachedIndex(context.sourceVersionId) ?: index(context)
+        val ids = index.dictionaries.joinToString(",") { it.id.toString() }
+        val entries = if (ids.isBlank()) emptyMap() else
+            WireJson.decodeFromJsonElement<Map<String, List<Suggest>>>(
+                http.json("/suggest/batch?typeIds=$ids").getValue("items")
+            )
+        return HandbookMetadata(index.types, index.dictionaries, entries, index.books)
+    }
+
+    suspend fun offline(source: Long): Library? = lock.withLock {
+        val index = local.record<Snapshot>("library:$source") ?: return@withLock null
+        load(index)
+    }
+
+    private suspend fun load(snapshot: Snapshot): Library {
+        val result = mutableMapOf<Long, CatalogueItem>()
+        for (block in snapshot.blocks) {
+            val rows = local.record<List<CatalogueItem>>(block) ?: throw Problem(0, "Локальный справочник повреждён.")
+            rows.forEach { result[it.id] = it }
+        }
+        return Library(snapshot.metadata, result)
+    }
+
+    /** Immutable pages are written first. A single conditional head swap makes the new snapshot visible. */
+    suspend fun sync(source: Long, progress: (Int) -> Unit = {}): Library = lock.withLock {
+        val head = "library:$source"
+        val before = local.read(head)
+        val previous = before?.let { WireJson.decodeFromString<Snapshot>(it) }
+        val staging = "$head:progress"
+        var checkpoint = local.read(staging)
+        var pending = checkpoint?.let { WireJson.decodeFromString<Progress>(it) }?.takeIf { it.base == previous?.cursor }
+        val pages = pending?.pages.orEmpty().toMutableList()
+        var cursor = pending?.cursor ?: previous?.cursor
+        var reset = false
+        var count = 0
+        while (true) {
+            val path = "/handbook/sync?sourceId=$source&limit=100" + (cursor?.let { "&cursor=" + encode(it) } ?: "")
+            val page = try { http.get<SyncPage>(path) } catch (failure: Problem) {
+                if (failure.status != 409 || reset) throw failure
+                reset = true
+                cursor = null
+                local.commit(staging, checkpoint, null)
+                checkpoint = null
+                pages.forEach { local.clear(it) }
+                pages.clear()
+                continue
+            }
+            require(page.protocol == 1)
+            count += page.entries.size
+            progress(count)
+            if (!page.hasMore) {
+                val rows = if (!page.full && previous != null) load(previous).entries.toMutableMap() else mutableMapOf()
+                var metadata = previous?.metadata
+                fun apply(delta: SyncPage) {
+                    delta.metadata?.let { metadata = it }
+                    delta.entries.forEach { entry ->
+                        if (entry.deleted) rows.remove(entry.id) else rows[entry.id] = requireNotNull(entry.item)
+                    }
+                }
+                for (id in pages) apply(requireNotNull(local.record<SyncPage>(id)))
+                apply(page)
+                rows.keys.retainAll(requireNotNull(page.visibleIds).toSet())
+                val blocks = rows.values.chunked(60).map { chunk ->
+                    val id = "$head:block:" + Uuid.random()
+                    local.commit(id, null, WireJson.encodeToString(chunk))
+                    id
+                }
+                val next = Snapshot(requireNotNull(page.cursor), blocks, requireNotNull(metadata))
+                local.commit(head, before, WireJson.encodeToString(next))
+                local.replace(staging, checkpoint, null)
+                (previous?.blocks.orEmpty() + pages).forEach { local.clear(it) }
+                return@withLock Library(next.metadata, rows)
+            }
+            val nextCursor = requireNotNull(page.nextCursor)
+            require(nextCursor != cursor)
+            val id = "$head:page:" + Uuid.random()
+            local.commit(id, null, WireJson.encodeToString(page))
+            pages.add(id)
+            val next = WireJson.encodeToString(Progress(previous?.cursor, nextCursor, pages))
+            local.commit(staging, checkpoint, next)
+            checkpoint = next
+            cursor = nextCursor
+        }
+        error("Нет последней страницы")
+    }
+}

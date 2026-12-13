@@ -1,0 +1,147 @@
+package ru.dndshare.preview.characters
+
+import ru.dndshare.preview.*
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.*
+import kotlinx.serialization.json.*
+import ru.dndshare.client.character.*
+import ru.dndshare.client.model.*
+import ru.dndshare.data.*
+import ru.sylvieshare.ui.*
+
+@Composable
+internal fun SheetPage(id: String) {
+    val space = LocalSpace.current
+    val repo = space.characters
+    val request = rememberRequest(id, cache = { repo.cached(id) }) { repo.open(id) }
+    val action = rememberAction()
+    val nav = LocalNav.current
+    Column(Modifier.fillMaxSize()) {
+        Loaded(request) { saved ->
+            val sheet = saved.displayed
+            val editable = sheet.userId == space.user?.id
+            val editor = remember(saved) {
+                SheetEditor(saved, editable, action, repo, id, { request.value = it })
+            }
+            val sources = rememberRequest(id, sheet.sourceId, saved.sheet.sourceVersionId) {
+                val catalogue = space.catalogue
+                val cached = if (sheet.sourceId > 0) catalogue.offline(sheet.sourceId) else null
+                if (cached != null) cached else Library(HandbookMetadata(), catalogue.references(sheet.data))
+            }
+            val data = sources.value
+            val derived = remember(sheet, data) {
+                DndDerivedValues(sheet, data?.entries.orEmpty(), data?.metadata ?: HandbookMetadata())
+            }
+            LaunchedEffect(saved.pending, saved.draft.blocked) {
+                if (saved.pending && saved.draft.blocked == null) {
+                    while (true) {
+                        if (!action.busy) editor.send()
+                        delay(30000)
+                    }
+                }
+            }
+            var selected by rememberSaveable { mutableStateOf(SheetTab.Stats.name) }
+            val dnd = sheet.templateName == "DND5"
+            val red = sheet.templateName == "CYBERPUNK_RED"
+            val window = LocalWindow.current
+            val wide = dnd && window == ShareWindow.Desktop
+            val tabs = if (dnd) SheetTab.entries.filter { (!wide || it != SheetTab.Stats) &&
+                (it != SheetTab.History || selected == it.name) }
+                else listOf(SheetTab.Stats, SheetTab.Diary, SheetTab.History)
+            val tab = tabs.find { it.name == selected } ?: tabs.first()
+            SheetHeader(editor, derived, wide, visibility = {
+                action.run { repo.visibility(id, !sheet.publicVisible); request.retry() }
+            }, clone = {
+                action.run { nav.go("/char/" + repo.clone(id)) }
+            }, history = { selected = SheetTab.History.name })
+            if (!saved.pending || action.error != "Нет связи с сервером.") Feedback(action)
+            if (saved.draft.blocked != null) {
+                ShareHint(saved.draft.blocked.orEmpty())
+                var confirm by remember { mutableStateOf(false) }
+                if (confirm) ShareDialog(
+                    onDismissRequest = { confirm = false },
+                    text = { Text("Локальные правки этого листа будут удалены. Загрузить версию с сервера?") },
+                    confirmButton = { ShareButton({ confirm = false; action.run { request.value = repo.discardConflict(id) } }) { Text("Загрузить") } },
+                    dismissButton = { ShareTextButton({ confirm = false }) { Text("Отмена") } },
+                )
+                ShareTextButton({ confirm = true }) { Text("Принять версию сервера") }
+            }
+            if (sources.failure != null && !saved.pending) ShareTextButton(sources::retry) { Text("Обновить данные справочника для расчётов") }
+            Row(Modifier.fillMaxSize()) {
+                if (wide) {
+                    Column(Modifier.width(310.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) { StatCards(editor, derived) }
+                }
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    SheetTabs(tabs, tab) { selected = it.name }
+                    key(tab) {
+                        Page {
+                            when (tab) {
+                                SheetTab.Stats -> if (dnd) StatCards(editor, derived) else OtherSheet(editor, red)
+                                SheetTab.Actions -> Actions(derived)
+                                SheetTab.Features -> Abilities(editor, derived)
+                                SheetTab.Inventory -> Inventory(editor, derived)
+                                SheetTab.Magic -> Spells(editor, derived)
+                                SheetTab.Personality -> Personality(editor)
+                                SheetTab.Diary -> JournalPage(id, space.journal, editable)
+                                SheetTab.History -> ChangeList(id, repo)
+                                SheetTab.Reference -> QuickRules(sheet.sourceVersion)
+                            }
+                        }
+                    }
+                }
+                if (wide) {
+                    Column(Modifier.width(280.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ShareTile(Modifier.fillMaxWidth()) { ShareHeading("Уровень " + sheet.values["lvl"].objectValue()["level"].number(1)); ShareHint(sheet.subtitle()) }
+                        ShareHeading("Ресурсы")
+                        ResourceRows(editor, derived)
+                    }
+                }
+            }
+        }
+    }
+}
+
+internal class SheetEditor(
+    val saved: SavedSheet, val owner: Boolean, private val action: Action,
+    private val repo: Characters, private val id: String, private val show: (SavedSheet) -> Unit,
+) {
+    val sheet get() = saved.displayed
+    val enabled get() = owner && !action.busy && saved.draft.blocked == null
+    fun send() = action.run { show(repo.flush(id)) }
+    fun history(redo: Boolean) = action.run { show(repo.undo(id, saved, redo)) }
+    fun edit(block: () -> List<SheetPatch>) {
+        if (!enabled) return
+        action.run {
+            val patches = block()
+            if (patches.isNotEmpty()) show(repo.edit(id, saved, patches))
+        }
+    }
+    fun set(keys: List<String>, value: JsonElement) = edit {
+        listOf(SheetPatch(path = sheetPath("values", *keys.toTypedArray()), value = value))
+    }
+}
+
+@Composable
+private fun ChangeList(id: String, repo: Characters) {
+    val request = rememberRequest(id) { repo.history(id) }
+    Loaded(request) { response ->
+        val rows = response["changes"].arrayValue()
+        if (rows.isEmpty()) ShareHint("Нет записей в истории.")
+        rows.forEach { raw ->
+            val row = raw.objectValue()
+            ShareValueRow("Версия " + row.text("version"), row.text("createdAt").take(16).replace('T', ' '))
+        }
+    }
+}

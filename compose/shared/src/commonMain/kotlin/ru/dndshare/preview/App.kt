@@ -7,151 +7,262 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.Font
 import org.jetbrains.compose.resources.painterResource
+import ru.dndshare.preview.account.*
+import ru.dndshare.preview.catalogue.*
+import ru.dndshare.preview.creation.*
+import ru.dndshare.preview.characters.*
+import ru.dndshare.preview.sessions.*
+import ru.dndshare.preview.maps.*
+import ru.dndshare.preview.tools.*
 import ru.dndshare.resources.*
+import ru.dndshare.data.*
 import ru.sylvieshare.ui.*
 
+internal val LocalWindow = staticCompositionLocalOf { ShareWindow.Phone }
+
 @Composable
-fun DndApp(updates: (@Composable () -> Unit)? = null) {
+fun DndApp(client: Client, media: Media, navigation: Navigation, updates: (@Composable () -> Unit)? = null) {
     val display = FontFamily(Font(Res.font.cormorant_garamond, weight = FontWeight.SemiBold))
     val typography = ShareTypography.copy(
         displayLarge = ShareTypography.displayLarge.copy(fontFamily = display, fontWeight = FontWeight.SemiBold),
     )
+    val account = client.account
+    val state by account.state.collectAsState()
+    val space = remember(client, state.revision) { client.workspace(state) }
+    val start = rememberAction()
+    LaunchedEffect(client) { start.run { account.restore() } }
+    val sources = rememberRequest(space, cache = space::cachedSources) { space.sources() }
+    val edition = sources.value.orEmpty().preferred(state.edition)
+    val path = navigation.current
+    LaunchedEffect(state.revision, path, state.checking) {
+        if (privateRoute(path) && state.user == null && !state.checking) navigation.login()
+    }
+    LaunchedEffect(space, path, state.checking) {
+        if (space.user == null || state.checking) return@LaunchedEffect
+        val openedSheet = path.takeIf { it.startsWith("/char/") }?.substringAfter("/char/")?.substringBefore('/')
+        while (true) {
+            try { space.characters.retryPending(openedSheet) } catch (problem: Exception) { problem.explanation() }
+            delay(30000)
+        }
+    }
+    LaunchedEffect(state.user?.id) {
+        val previous = navigation.owner
+        if (previous != null && previous != state.user?.id) navigation.creating = null
+        navigation.owner = state.user?.id
+    }
+    DisposableEffect(space) { onDispose { media.stop() } }
     ShareTheme(DndColors, DndSizes, typography) {
-        ShareCanvas {
-            val browser = LocalUriHandler.current
-            var settings by rememberSaveable { mutableStateOf(false) }
-            var linkError by remember { mutableStateOf(false) }
-            fun open(path: String) {
-                try {
-                    browser.openUri("https://dndshare.ru$path")
-                } catch (_: Exception) {
-                    linkError = true
-                }
-            }
-            BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
-                val width = maxWidth.value
-                ShareWorkspace(
-                    sidebar = { expanded, overlay, toggle -> Sidebar(expanded, overlay, toggle, ::open) },
-                    header = { openMenu -> Header(openMenu) { settings = true } },
-                ) {
-                    Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Column(
-                            Modifier.widthIn(max = 1320.dp).fillMaxWidth()
-                                .padding(horizontal = (width * .04f).coerceIn(18f, 52f).dp)
-                                .padding(top = if (width <= 700) 20.dp else (width * .04f).coerceIn(24f, 54f).dp, bottom = 56.dp),
+        CompositionLocalProvider(
+            LocalSpace provides space, LocalMedia provides media, LocalNav provides navigation, LocalEdition provides edition,
+        ) {
+            ShareCanvas {
+                BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+                    val width = maxWidth.value
+                    CompositionLocalProvider(LocalWindow provides DndSizes.window(maxWidth)) {
+                        ShareWorkspace(
+                            sidebar = { expanded, overlay, toggle -> Sidebar(state, expanded, overlay, toggle) },
+                            header = { openMenu -> if (!path.startsWith("/char/")) Header(state, openMenu) },
                         ) {
-                            Hero(width, ::open)
-                            HorizontalDivider(color = Share.colors.border)
-                            Tools(width, ::open)
+                            key(space, path) {
+                                Column(Modifier.fillMaxSize()) {
+                                    Feedback(start)
+                                    if (state.offline) Row(
+                                        Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        ShareHint("Нет связи с сервером", Modifier.weight(1f))
+                                        ShareTextButton({ start.run { account.restore() } }, enabled = !start.busy) { Text("Повторить") }
+                                    }
+                                    when {
+                                        privateRoute(path) && state.user == null -> Page {
+                                            if (state.checking) ShareSkeleton(Modifier.height(96.dp))
+                                            else ShareButton({ navigation.login() }) { Text("Войти в аккаунт") }
+                                        }
+                                        path == "/" -> StartPage(width)
+                                        path == "/account" -> AccountPage(account, state)
+                                        path == "/chars" -> CharactersPage()
+                                        path.startsWith("/char/") -> SheetPage(path.removePrefix("/char/").substringBefore('/'))
+                                        path == "/sessions" -> SessionList()
+                                        path.startsWith("/sessions/") -> SessionPage(path.substringAfterLast('/'))
+                                        path.startsWith("/join/") -> JoinPage(path.substringAfterLast('/'))
+                                        path == "/maps" -> MapList()
+                                        path.startsWith("/maps/editor/") -> MapPage(path.substringAfterLast('/'))
+                                        path.startsWith("/map-screen/") -> MapPage(path.substringAfterLast('/'), public = true)
+                                        path.startsWith("/screen/") -> PlayerDisplay(path.substringAfterLast('/'))
+                                        path == "/music" -> MusicPage()
+                                        path == "/admin" && state.admin -> AdminPage()
+                                        path.startsWith("/rules") -> RulesPage(path)
+                                        path == "/chars/new" || path.startsWith("/handbook") || path == "/search" -> {
+                                            if (edition == null) Loaded(sources) {
+                                                if (it.isEmpty()) ShareHint("Нет доступных игровых систем.")
+                                            } else key(edition.sourceVersionId) {
+                                                if (path == "/chars/new") CreationPage(edition)
+                                                else HandbookPage(edition, path)
+                                            }
+                                        }
+                                        else -> Page { ShareHint("Страница недоступна.") }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
+                if (navigation.auth) AuthDialog(account, navigation)
+                if (navigation.picker) EditionDialog(account, sources)
+                if (navigation.settings) ShareDialog(
+                    onDismissRequest = { navigation.settings = false },
+                    title = { ShareHeading("DnD Share · Preview") },
+                    text = {
+                        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("Предварительная версия общего клиента. Данные аккаунта синхронизируются с dndshare.ru.")
+                            updates?.invoke()
+                        }
+                    },
+                    confirmButton = { ShareTextButton({ navigation.settings = false }) { Text("Закрыть") } },
+                )
             }
-            if (settings) ShareDialog(
-                onDismissRequest = { settings = false },
-                title = { ShareHeading("DnD Share · Preview") },
-                text = {
-                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("В этой сборке главная страница работает на Compose. Игровые разделы открываются на сайте dndshare.ru в браузере.")
-                        updates?.invoke()
-                    }
-                },
-                confirmButton = { ShareTextButton({ settings = false }) { Text("Закрыть") } },
-            )
-            if (linkError) ShareDialog(
-                onDismissRequest = { linkError = false },
-                text = { Text("Не удалось открыть dndshare.ru. Проверьте, установлен ли браузер.") },
-                confirmButton = { ShareTextButton({ linkError = false }) { Text("Закрыть") } },
-            )
         }
     }
 }
 
 @Composable
-internal fun Kicker(text: String, size: Int = 9) {
-    Text(
-        text.uppercase(), color = Share.colors.highlight, fontWeight = FontWeight.ExtraBold,
-        fontSize = size.sp, letterSpacing = (size * .12f).sp, lineHeight = (size * 1.4f).sp,
-    )
+private fun StartPage(width: Float) {
+    val nav = LocalNav.current
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Column(
+            Modifier.widthIn(max = 1320.dp).fillMaxWidth()
+                .padding(horizontal = (width * .04f).coerceIn(18f, 52f).dp)
+                .padding(top = if (width <= 700) 20.dp else (width * .04f).coerceIn(24f, 54f).dp, bottom = 56.dp),
+        ) {
+            Hero(width, nav::go)
+            HorizontalDivider(color = Share.colors.border)
+            Tools(width, nav::go)
+        }
+    }
 }
 
 @Composable
-internal fun Display(text: String, size: Float, height: Float = 1.02f) {
-    Text(
-        text, style = MaterialTheme.typography.displayLarge, color = Share.colors.text,
-        fontSize = size.sp, lineHeight = (size * height).sp, letterSpacing = (-.018f * size).sp,
-    )
-}
-
-@Composable
-private fun Header(openMenu: (() -> Unit)?, settings: () -> Unit) {
+private fun Header(state: AccountState, openMenu: (() -> Unit)?) {
+    val nav = LocalNav.current
+    val path = nav.current
     Row(
         Modifier.fillMaxWidth().background(Share.colors.header).heightIn(min = 64.dp)
-            .padding(horizontal = if (openMenu == null) 20.dp else 8.dp),
+            .padding(horizontal = if (openMenu == null) 16.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (openMenu != null) ShareIconButton(openMenu) {
             Icon(painterResource(Res.drawable.lucide_menu), "Открыть меню")
         }
-        ShareHeading("DnD Share", Modifier.weight(1f))
-        ShareIconButton(settings) {
-            Icon(painterResource(Res.drawable.lucide_settings), "О приложении", tint = Share.colors.secondary)
+        if (nav.canGoBack && path !in setOf("/chars", "/handbook", "/sessions", "/maps", "/admin")) ShareIconButton(nav::back) { Icon(painterResource(Res.drawable.lucide_arrow_left), "Назад") }
+        val title = when (path.split('/').getOrNull(1)) {
+            "handbook" -> "Справочник"
+            "chars" -> if (path == "/chars/new") "Создание героя" else "Персонажи"
+            "char" -> "Лист персонажа"
+            "sessions", "join" -> "Сессии"
+            "maps", "map-screen" -> "Карты"
+            "rules" -> "Правила игрока"
+            "account" -> "Аккаунт"
+            "admin" -> "Админка"
+            "music" -> "Музыка"
+            "search" -> "Поиск"
+            else -> "DnD Share"
+        }
+        Column(Modifier.weight(1f)) {
+            ShareHeading(title)
+            if (path != "/handbook" && openMenu != null) LocalEdition.current?.let {
+                Text(it.caption(), style = MaterialTheme.typography.labelSmall, color = Share.colors.secondary)
+            }
+        }
+        if (path == "/handbook") {
+            ShareTextButton({ nav.picker = true }) { Text(LocalEdition.current?.caption() ?: "Система") }
+        } else if (path == "/chars") {
+            ShareButton({ nav.go("/chars/new") }) { Text("+   Новый") }
+        } else if (path == "/") {
+            ShareIconButton({ nav.go("/search") }) {
+                Icon(painterResource(Res.drawable.lucide_search), "Поиск")
+            }
+            ShareIconButton({ if (state.user == null) nav.login() else nav.go("/account") }) {
+                Icon(painterResource(Res.drawable.lucide_user_round), state.user?.login ?: "Войти")
+            }
+            ShareIconButton({ nav.settings = true }) {
+                Icon(painterResource(Res.drawable.lucide_settings), "О приложении", tint = Share.colors.secondary)
+            }
         }
     }
 }
 
 @Composable
-private fun Sidebar(expanded: Boolean, overlay: Boolean, toggle: () -> Unit, open: (String) -> Unit) {
+private fun Sidebar(state: AccountState, expanded: Boolean, overlay: Boolean, toggle: () -> Unit) {
+    val nav = LocalNav.current
+    val edition = LocalEdition.current
+    val user = state.user
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 8.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (expanded) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Image(painterResource(Res.drawable.brand_mark), null, Modifier.size(38.dp))
+                ShareIconButton({ if (overlay) toggle(); nav.go("/") }) {
+                    Image(painterResource(Res.drawable.brand_mark), "Главная", Modifier.size(38.dp))
+                }
                 Text("DnD Share", Modifier.weight(1f), fontWeight = FontWeight.Bold)
                 ShareIconButton(toggle) {
-                    Icon(
-                        painterResource(if (overlay) Res.drawable.lucide_x else Res.drawable.lucide_panel_left_close),
-                        if (overlay) "Закрыть меню" else "Свернуть панель",
-                    )
+                    Icon(painterResource(if (overlay) Res.drawable.lucide_x else Res.drawable.lucide_panel_left_close),
+                        if (overlay) "Закрыть меню" else "Свернуть панель")
                 }
             }
-        } else {
-            ShareIconButton(toggle) {
-                Icon(painterResource(Res.drawable.lucide_panel_left_open), "Раскрыть панель")
+        } else ShareIconButton(toggle) {
+            Icon(painterResource(Res.drawable.lucide_panel_left_open), "Раскрыть панель")
+        }
+        Spacer(Modifier.height(12.dp))
+        @Composable fun entry(title: String, icon: org.jetbrains.compose.resources.DrawableResource, path: String, run: () -> Unit = { nav.go(path) }) {
+            val action = { if (overlay) toggle(); run() }
+            val tint = if (path.isNotBlank() && nav.current.startsWith(path)) Share.colors.highlight else Share.colors.text
+            if (expanded) ShareMenuItem(
+                text = { Text(title, color = tint) },
+                leadingIcon = { Icon(painterResource(icon), null, tint = tint) }, onClick = action,
+            ) else ShareIconButton(action) { Icon(painterResource(icon), title, tint = tint) }
+        }
+        entry("Поиск", Res.drawable.lucide_search, "/search")
+        entry(edition?.caption() ?: "Выбрать систему", Res.drawable.lucide_dices, "") { nav.picker = true }
+        HorizontalDivider(color = Share.colors.border)
+        entry("Справочник", Res.drawable.lucide_book_open, "/handbook")
+        if (expanded) SidebarLabel("Для игрока")
+        entry("Правила игрока", Res.drawable.lucide_book_open_check, "/rules")
+        if (user?.hasCharacters == true) entry("Персонажи", Res.drawable.lucide_users, "/chars")
+        else entry("Создать персонажа", Res.drawable.lucide_wand_sparkles, "/chars/new")
+        if (user != null) {
+            if (expanded) SidebarLabel("Для мастера")
+            entry("Сессии", Res.drawable.lucide_scroll_text, "/sessions")
+            entry("Карты", Res.drawable.lucide_map, "/maps")
+            entry("Музыка", Res.drawable.lucide_list, "/music")
+            if (state.admin) {
+                if (expanded) SidebarLabel("Служебное")
+                entry("Админка", Res.drawable.lucide_shield_check, "/admin")
             }
         }
-        Spacer(Modifier.height(20.dp))
-        features.forEach { item ->
-            val navigate = {
-                if (overlay) toggle()
-                open(item.path)
-            }
-            if (expanded) {
-                ShareMenuItem(
-                    text = { Text(item.kind) },
-                    leadingIcon = { Icon(painterResource(item.icon), null) },
-                    onClick = navigate,
-                )
-            } else {
-                ShareIconButton(navigate) {
-                    Icon(painterResource(item.icon), item.kind, tint = Share.colors.secondary)
-                }
-            }
+        Spacer(Modifier.weight(1f))
+        HorizontalDivider(color = Share.colors.border)
+        if (user != null) entry(user.login, Res.drawable.lucide_user_round, "/account")
+        else {
+            entry("Войти", Res.drawable.lucide_user_round, "") { nav.login() }
+            if (expanded) entry("Регистрация", Res.drawable.lucide_plus, "") { nav.login(true) }
         }
     }
+}
+
+@Composable
+private fun SidebarLabel(label: String) {
+    Text(label.uppercase(), Modifier.fillMaxWidth().padding(start = 16.dp, top = 14.dp, bottom = 4.dp),
+        style = MaterialTheme.typography.labelSmall, color = Share.colors.muted, fontWeight = FontWeight.Bold)
 }
