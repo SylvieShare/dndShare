@@ -119,7 +119,7 @@ internal fun JoinPage(code: String) {
 }
 
 @Composable
-internal fun SessionPage(id: String, maps: @Composable (SessionView, MapBook) -> Unit) {
+internal fun SessionPage(id: String, music: @Composable (SessionView, Boolean) -> Unit, maps: @Composable (SessionView, MapBook) -> Unit) {
     val nav = LocalNav.current
     val repo = LocalSpace.current.sessions
     val request = rememberRequest(id) { repo.get(id) }
@@ -134,7 +134,8 @@ internal fun SessionPage(id: String, maps: @Composable (SessionView, MapBook) ->
             var tab by rememberSaveable(view.myRole) { mutableStateOf(if (view.master) "Сюжет" else "Партия") }
             val label = tab.takeIf { view.master || it in setOf("Партия","Кубики","Хроника","Общение") } ?: "Партия"
             TableHeader(view, label, { tab = it }, request::retry)
-            key(view.myRole, label) {
+            if (view.master) music(view,label == "Музыка")
+            if (label != "Музыка") key(view.myRole, label) {
                 if (view.master && label in setOf("Карты", "Мир")) {
                     maps(view, if (label == "Карты") MapBook.Table else MapBook.World)
                 } else Page {

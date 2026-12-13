@@ -68,6 +68,15 @@ export function fixtureApi(signedIn = false) {
   const sessionMap = {...structuredClone(map),id:'copy',state:{fog:true,defaultVisibility:'hidden',
     zones:{},objects:{},tokens:[{id:'one',kind:'marker',name:'Аделина',x:3.5,y:2.5,size:1,color:'#b9a8ff',hidden:false}]}}
   const worlds=[]
+  const tunes = [
+    {id:11,name:'Дорога к маяку',isSystem:true,albumIds:[3],durationSec:45,tags:[]},
+    {id:12,name:'Шум прибоя',isSystem:false,albumIds:[4],durationSec:45,tags:[{id:7,name:'Берег'}]},
+  ]
+  const albums = [{id:3,name:'Странствия',isSystem:true,author:'Тестовый набор',trackCount:1},
+    {id:4,name:'Гавань',color:'#2d927c',trackCount:1}]
+  const tags = [{id:7,name:'Берег'}]
+  let sound = {}
+  const playUrl = id=>'https://audio.fixture.test/'+id+'.wav'
   let tutorials = [
     {flowId:'character',sourceKey:'edition:2',device:'mobile',revision:58,status:'completed'},
     {flowId:'session-dm',sourceKey:'source:1',device:'desktop',revision:58,status:'dismissed'}
@@ -78,6 +87,14 @@ export function fixtureApi(signedIn = false) {
     const url=new URL(req.url,'http://127.0.0.1')
     const p=url.pathname.slice(4)
     requests.push(req.method+' '+p)
+    if(signedIn && p==='/music/tracks' && req.method==='POST') {
+      const blocks=[]
+      for await(const b of req)blocks.push(b)
+      const binary=Buffer.concat(blocks)
+      if(!binary.includes('audio/wav')||!binary.includes('RIFF'))return reply({},400)
+      tunes.push({id:13,name:'Проба звука',isSystem:false,albumIds:[],tags:[],durationSec:45})
+      return reply(tunes.at(-1))
+    }
     if(signedIn && p==='/storage/images' && req.method==='POST') {
       const blocks=[]
       for await(const b of req)blocks.push(b)
@@ -293,7 +310,30 @@ export function fixtureApi(signedIn = false) {
     }
     if(p==='/maps/library')return reply(map)
     if(p==='/admin-panel/stats')return reply({users:5,characters:8,templates:3,baseItems:6,userItems:0,baseSuggests:1,logs:0})
-    if(p==='/music/tracks')return reply({tracks:[]})
+    if(p==='/music/tracks')return reply({tracks:tunes})
+    if(p==='/music/albums')return reply({albums})
+    if(p==='/music/tags') {
+      if(req.method==='POST'){tags.push({id:8,name:body.name});return reply(tags.at(-1))}
+      return reply({tags})
+    }
+    if(p==='/sessions/table/music'){
+      if(req.method==='PUT'){sound={...body,syncedAt:Date.now()};return reply({},204)}
+      return reply({...sound,serverTime:Date.now()})
+    }
+    if(p==='/public/sessions/DEMO/presentation/music')return reply({...sound,enabled:presentation.broadcastMusic,
+      trackUrl:sound.trackId?playUrl(sound.trackId):null,serverTime:Date.now()})
+    if(p.startsWith('/music/albums/')&&p.endsWith('/tracks')) {
+      const albumId=Number(p.split('/')[3])
+      if(req.method==='POST'){
+        const track=tunes.find(t=>t.id===body.trackId)
+        if(albumId!==4||!track)return reply({},400)
+        track.albumIds.push(albumId)
+        albums[1].trackCount++
+        return reply({},204)
+      }
+      return reply({tracks:tunes.filter(t=>t.albumIds.includes(albumId))})
+    }
+    if(p.includes('/music/tracks/')&&p.endsWith('/url'))return reply({url:playUrl(p.split('/').at(-2)),ttlSec:3600})
     reply({},404)
   }
   return {handle,requests}

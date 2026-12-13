@@ -22,6 +22,7 @@ import ru.dndshare.preview.creation.*
 import ru.dndshare.preview.characters.*
 import ru.dndshare.preview.sessions.*
 import ru.dndshare.preview.maps.*
+import ru.dndshare.preview.music.*
 import ru.dndshare.preview.tools.*
 import ru.dndshare.resources.*
 import ru.dndshare.data.*
@@ -30,7 +31,7 @@ import ru.sylvieshare.ui.*
 internal val LocalWindow = staticCompositionLocalOf { ShareWindow.Phone }
 
 @Composable
-fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: String? = null, photos: PhotoPicker? = null, printer: SheetPrinter? = null) {
+fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: String? = null, photos: PhotoPicker? = null, printer: SheetPrinter? = null, tracks: TrackPicker? = null) {
     val display = FontFamily(Font(Res.font.cormorant_garamond, weight = FontWeight.SemiBold))
     val typography = ShareTypography.copy(
         displayLarge = ShareTypography.displayLarge.copy(fontFamily = display, fontWeight = FontWeight.SemiBold),
@@ -81,10 +82,9 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: St
         }
         navigation.owner = state.user?.id
     }
-    DisposableEffect(space) { onDispose { media.stop() } }
     ShareTheme(DndColors, DndSizes, typography) {
         CompositionLocalProvider(
-            LocalSpace provides space, LocalMedia provides media, LocalPhotos provides photos, LocalNav provides navigation, LocalEdition provides edition,
+            LocalSpace provides space, LocalMedia provides media, LocalTracks provides tracks, LocalPhotos provides photos, LocalNav provides navigation, LocalEdition provides edition,
             LocalOffline provides state.offline, LocalPrinter provides printer,
         ) {
             ShareCanvas {
@@ -92,7 +92,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: St
                     val width = maxWidth.value
                     CompositionLocalProvider(LocalWindow provides DndSizes.window(maxWidth)) {
                         if (path.startsWith("/screen/")) {
-                            key(space, path) { PlayerDisplay(path.substringAfterLast('/')) }
+                            key(space, path) { PlayerDisplay(path.substringAfterLast('/')) { code -> BroadcastPlayer(code) } }
                         } else if (path.startsWith("/map-screen/")) {
                             key(space, path) { MapPage(path.substringAfterLast('/'), public = true) }
                         } else ShareWorkspace(
@@ -130,7 +130,8 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: St
                                                 PrintSheet(path.removePrefix("/char/").substringBefore('/'))
                                             path.startsWith("/char/") -> SheetPage(path.removePrefix("/char/").substringBefore('/'))
                                             path == "/sessions" -> SessionList()
-                                            path.startsWith("/sessions/") -> SessionPage(path.substringAfterLast('/')) { view, book ->
+                                            path.startsWith("/sessions/") -> SessionPage(path.substringAfterLast('/'),
+                                                music = { view, active -> MusicPage(view,active) }) { view, book ->
                                                 MapWorkspace(view, book)
                                             }
                                             path.startsWith("/join/") -> JoinPage(path.substringAfterLast('/'))

@@ -19,11 +19,6 @@ interface LocalStore {
     suspend fun clear(prefix: String)
 }
 
-interface AudioPlayer {
-    fun play(url: String)
-    fun stop()
-}
-
 class Problem(val status: Int, message: String) : Exception(message)
 
 fun Throwable.explanation() = when (this) {

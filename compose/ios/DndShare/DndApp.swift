@@ -10,13 +10,13 @@ private final class Stream: NSObject, IosStream {
     func stop() { task?.cancel() }
 }
 
-private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate {
+private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
     weak var root: UIViewController?
     private var photoReply: IosReply?
     private var photoLimit = 0
     private let origin = "https://dndshare.ru"
     private let database = DispatchQueue(label: "ru.dndshare.preview.storage")
-    private var music: AVPlayer?
+    private var trackReply: IosReply?
 
     func subscribe(path: String, listener: IosReply) -> IosStream {
         let handle = Stream()
@@ -189,14 +189,107 @@ private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate {
         }
     }
 
-    func play(url: String?) {
-        music?.pause()
-        music = nil
-        if let address = url, let link = URL(string: address), link.scheme == "https" {
-            music = AVPlayer(url: link)
-            music?.play()
+    func audioChannel() -> IosAudio { SoundChannel() }
+
+    func uploadTrack(result: IosReply) {
+        DispatchQueue.main.async {
+            guard self.trackReply == nil, let root = self.root, root.presentedViewController == nil else {
+                result.finish(status: 409, body: "")
+                return
+            }
+            self.trackReply = result
+            let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.audio], asCopy: false)
+            picker.delegate = self
+            picker.allowsMultipleSelection = false
+            root.present(picker, animated: true)
         }
     }
+
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        trackReply?.finish(status: 204, body: "")
+        trackReply = nil
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        guard let result = trackReply else { return }
+        trackReply = nil
+        guard let source = urls.first, let url = URL(string: origin + "/api/music/tracks") else {
+            result.finish(status: 400, body: "")
+            return
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let security = source.startAccessingSecurityScopedResource()
+            defer { if security { source.stopAccessingSecurityScopedResource() } }
+            do {
+                let info = try source.resourceValues(forKeys: [.fileSizeKey, .contentTypeKey])
+                let limit = 50 * 1024 * 1024
+                guard let mime = info.contentType?.preferredMIMEType, mime.hasPrefix("audio/") else {
+                    result.finish(status: 400, body: "")
+                    return
+                }
+                guard let length = info.fileSize, length <= limit else {
+                    result.finish(status: 413, body: "")
+                    return
+                }
+                let boundary = "dndshare-" + UUID().uuidString
+                let name = source.lastPathComponent.components(separatedBy:
+                    CharacterSet.controlCharacters.union(CharacterSet(charactersIn: "\"\\/;"))).joined(separator: "_")
+                let file = try Data(contentsOf: source, options: .mappedIfSafe)
+                guard file.count <= limit else { result.finish(status: 413, body: ""); return }
+                var body = Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"\(name)\"\r\nContent-Type: \(mime)\r\n\r\n".utf8)
+                body.append(file)
+                body.append(Data("\r\n--\(boundary)--\r\n".utf8))
+                var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 180)
+                request.httpMethod = "POST"
+                request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+                let session = URLSession(configuration: .default, delegate: PhotoDelegate(), delegateQueue: nil)
+                session.uploadTask(with: request, from: body) { _, response, _ in
+                    result.finish(status: Int32((response as? HTTPURLResponse)?.statusCode ?? 0), body: "")
+                }.resume()
+                session.finishTasksAndInvalidate()
+            } catch { result.finish(status: 0, body: "") }
+        }
+    }
+}
+
+private final class SoundChannel: NSObject, IosAudio {
+    private var player: AVPlayer?
+    private var paused = false
+    private var invalid = false
+
+    func state() -> String {
+        if invalid { return "Failed" }
+        guard let p = player else { return "Idle" }
+        if p.status == .failed || p.currentItem?.status == .failed { return "Failed" }
+        if paused { return "Paused" }
+        if length() > 0 && seconds() >= length() - 0.02 && p.rate == 0 { return "Ended" }
+        return p.timeControlStatus == .playing ? "Playing" : "Loading"
+    }
+
+    func seconds() -> Double {
+        let value = player?.currentTime().seconds ?? 0
+        return value.isFinite ? max(0, value) : 0
+    }
+
+    func length() -> Double {
+        let value = player?.currentItem?.duration.seconds ?? 0
+        return value.isFinite ? max(0, value) : 0
+    }
+
+    func open(url: String, start: Double, volume: Float) {
+        releaseAudio()
+        guard let address = URL(string: url), address.scheme == "https" else { invalid = true; return }
+        player = AVPlayer(url: address)
+        player?.volume = volume
+        if start > 0 { seek(seconds: start) }
+        player?.play()
+    }
+
+    func volume(level: Float) { player?.volume = level }
+    func pause() { paused = true; player?.pause() }
+    func resumeAudio() { paused = false; player?.play() }
+    func seek(seconds: Double) { player?.seek(to: CMTime(seconds: seconds, preferredTimescale: 1000)) }
+    func releaseAudio() { player?.pause(); player = nil; paused = false; invalid = false }
 }
 
 private final class PhotoDelegate: NSObject, URLSessionTaskDelegate {

@@ -30,6 +30,7 @@ internal fun TableHeader(view: SessionView, active: String, select: (String) -> 
             add(SessionTab("Мир", Res.drawable.lucide_globe))
             add(SessionTab("Записи", Res.drawable.lucide_book_open))
             add(SessionTab("Материалы", Res.drawable.lucide_image))
+            add(SessionTab("Музыка", Res.drawable.lucide_list))
         }
         add(SessionTab("Партия", Res.drawable.lucide_users))
         if (!view.master && view.myCharUuid != null) add(SessionTab("Общение", Res.drawable.lucide_backpack))

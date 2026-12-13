@@ -33,9 +33,12 @@ export async function atlasSmoke(page,url,capture,requests) {
   assert.equal(hidden.path.at(-1),'hidden')
   assert.equal(hidden.value,true)
   await tap(221,142)
+  await capture('atlas-empty',700)
+  assert.ok(requests.includes('GET /sessions/table/global-maps'))
   await tap(196,574)
   await tap(132,411)
   await page.keyboard.type('Test coast',{delay:40})
+  await capture('atlas-create',450)
   const buffer=Buffer.from(await page.evaluate(()=>{
     const canvas=document.createElement('canvas')
     canvas.width=1280

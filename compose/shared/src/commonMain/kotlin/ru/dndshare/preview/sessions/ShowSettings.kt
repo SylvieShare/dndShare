@@ -116,7 +116,7 @@ internal fun DisplaySettings(view: SessionView) {
 
 /** A public display can only render public projections. Never keep showing a stale page on failure. */
 @Composable
-internal fun PlayerDisplay(code: String) {
+internal fun PlayerDisplay(code: String, audio: @Composable (String) -> Unit) {
     val repo = LocalSpace.current.sessions
     val nav = LocalNav.current
     val snapshot = rememberRequest(code) {
@@ -139,6 +139,7 @@ internal fun PlayerDisplay(code: String) {
     Page {
         ShareTextButton(nav::back) { Text("Закрыть экран") }
         Display(state.text("sessionName"), 34f * scale)
+        if (state["broadcastMusic"] == JsonPrimitive(true)) audio(code)
         if (state.text("mode") == "material") state["material"]?.let { raw ->
             val media = raw.objectValue()
             val url = media.text("assetUrl")

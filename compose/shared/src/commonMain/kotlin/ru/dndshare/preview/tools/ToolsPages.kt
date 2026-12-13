@@ -16,34 +16,6 @@ import ru.dndshare.data.*
 import ru.sylvieshare.ui.*
 
 @Composable
-internal fun MusicPage() {
-    val services = LocalSpace.current.services
-    val media = LocalMedia.current
-    val request = rememberRequest(services) { services.tracks() }
-    val action = rememberAction()
-    var active by remember { mutableStateOf("") }
-    var query by remember { mutableStateOf("") }
-    DisposableEffect(media) { onDispose { media.stop() } }
-    Page {
-        SearchField(query, "Найти трек") { query = it }
-        Feedback(action)
-        Loaded(request) { data ->
-            val tracks = data["tracks"].arrayValue().map { it.jsonObject }.filter { it.label().contains(query, true) }
-            if (tracks.isEmpty()) ShareHint("Нет подходящих треков")
-            for (track in tracks) {
-                val id = track.text("id")
-                ShareValueRow(track.label(), if (id == active) "Стоп" else "Слушать", filled = true, onClick = {
-                    action.run {
-                        if (id == active) { media.stop(); active = "" }
-                        else { media.play(services.track(id)); active = id }
-                    }
-                })
-            }
-        }
-    }
-}
-
-@Composable
 internal fun AdminPage() {
     val space = LocalSpace.current
     if (space.user?.roles?.contains("ADMIN") != true) return

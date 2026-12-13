@@ -76,17 +76,9 @@ private object BrowserStore : LocalStore {
 }""")
 private external fun fetchImage(address: String): Promise<JsString>
 
-@JsFun("""url => {
-    if(window.dndMusic) window.dndMusic.pause()
-    window.dndMusic=url ? new Audio(url) : null
-    if(window.dndMusic) window.dndMusic.play().catch(()=>{})
-}""")
-private external fun audio(url: String?)
-
 private object BrowserMedia : Media {
     override suspend fun image(address: String) = Base64.decode(fetchImage(address).await<JsString>().toString()).also { check(it.isNotEmpty()) }
-    override fun play(url: String) = audio(url)
-    override fun stop() = audio(null)
+    override fun channel() = BrowserChannel()
 }
 
 @JsFun("() => location.hash.startsWith('#/') ? location.hash.slice(1) : location.pathname + location.search")
@@ -139,5 +131,5 @@ fun main() {
     val client = Client(transport, BrowserStore, browserEvents, BrowserPhotos)
     val navigation = Navigation(route(), ::navigate)
     onChange { navigation.restore(it) }
-    ComposeViewport(viewportContainerId = "dnd-root") { DndApp(client, BrowserMedia, navigation, photos = BrowserPhotos, printer = SheetPrinter(::printPage)) }
+    ComposeViewport(viewportContainerId = "dnd-root") { DndApp(client, BrowserMedia, navigation, photos = BrowserPhotos, tracks = BrowserTracks, printer = SheetPrinter(::printPage)) }
 }

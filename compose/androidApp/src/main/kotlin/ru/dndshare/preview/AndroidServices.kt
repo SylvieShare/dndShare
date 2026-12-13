@@ -1,7 +1,7 @@
 package ru.dndshare.preview
 
 import android.content.Context
-import android.media.MediaPlayer
+import kotlinx.coroutines.ensureActive
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -68,7 +68,6 @@ private class Cookies(context: Context) {
 
 internal class AndroidServices(context: Context) : Transport, Media, EventStream, PhotoUpload {
     private val cookies = Cookies(context.applicationContext)
-    private var player: MediaPlayer? = null
 
     private fun connect(address: String) = (URL(address).openConnection() as HttpURLConnection).apply {
         instanceFollowRedirects = false
@@ -168,19 +167,32 @@ internal class AndroidServices(context: Context) : Transport, Media, EventStream
         }
     }
 
-    override fun play(url: String) {
-        stop()
-        player = MediaPlayer().also { instance ->
-            instance.setDataSource(url)
-            instance.setOnPreparedListener { it.start() }
-            instance.setOnCompletionListener { stop() }
-            instance.setOnErrorListener { _, _, _ -> stop(); true }
-            instance.prepareAsync()
-        }
-    }
+    override fun channel() = AndroidChannel()
 
-    override fun stop() {
-        player?.release()
-        player = null
+    suspend fun uploadTrack(filename: String, mime: String, input: java.io.InputStream): Int {
+        val boundary = "dndshare-" + java.util.UUID.randomUUID()
+        val connection = connect(origin + "/api/music/tracks")
+        return try {
+            connection.requestMethod = "POST"
+            connection.doOutput = true
+            connection.setChunkedStreamingMode(65536)
+            connection.setRequestProperty("Content-Type","multipart/form-data; boundary=$boundary")
+            connection.outputStream.buffered().use { out ->
+                out.write(("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"$filename\"\r\n" +
+                    "Content-Type: $mime\r\n\r\n").encodeToByteArray())
+                val bytes = ByteArray(65536)
+                var total = 0
+                while (true) {
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    val count = input.read(bytes)
+                    if (count < 0) break
+                    total += count
+                    if (total > 50 * 1024 * 1024) return 413
+                    out.write(bytes,0,count)
+                }
+                out.write("\r\n--$boundary--\r\n".encodeToByteArray())
+            }
+            connection.responseCode.also { if (it in 200..299) cookies.accept(connection) }
+        } catch (_: java.io.IOException) { 0 } finally { connection.disconnect() }
     }
 }

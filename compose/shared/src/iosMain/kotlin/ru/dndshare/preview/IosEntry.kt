@@ -15,11 +15,36 @@ import ru.dndshare.data.*
 
 interface IosReply { fun finish(status: Int, body: String) }
 interface IosStream { fun stop() }
+interface IosAudio {
+    fun state(): String
+    fun seconds(): Double
+    fun length(): Double
+    fun open(url: String, start: Double, volume: Float)
+    fun volume(level: Float)
+    fun pause()
+    fun resumeAudio()
+    fun seek(seconds: Double)
+    fun releaseAudio()
+}
+
+private class AppleChannel(private val audio: IosAudio) : AudioChannel {
+    override val phase get() = AudioPhase.valueOf(audio.state())
+    override val position get() = audio.seconds()
+    override val duration get() = audio.length()
+    override fun open(url: String, start: Double, volume: Float) = audio.open(url,start,volume)
+    override fun volume(level: Float) = audio.volume(level)
+    override fun pause() = audio.pause()
+    override fun resume() = audio.resumeAudio()
+    override fun seek(seconds: Double) = audio.seek(seconds)
+    override fun close() = audio.releaseAudio()
+}
+
 interface IosHost {
     fun subscribe(path: String, listener: IosReply): IosStream
     fun request(path: String, method: String, body: String?, result: IosReply)
     fun storage(operation: String, key: String, expected: String?, value: String?, result: IosReply)
-    fun play(url: String?)
+    fun audioChannel(): IosAudio
+    fun uploadTrack(result: IosReply)
     fun printPage(title: String, document: String)
     fun pickPhoto(limit: Int, result: IosReply)
     fun postPhoto(encoded: String, icon: Boolean, result: IosReply)
@@ -76,8 +101,7 @@ fun dndViewController(host: IosHost): UIViewController {
             check(response.status == 200)
             return Base64.decode(response.body)
         }
-        override fun play(url: String) = host.play(url)
-        override fun stop() = host.play(null)
+        override fun channel() = AppleChannel(host.audioChannel())
     }
     val events = EventStream { path ->
         callbackFlow {
@@ -90,7 +114,8 @@ fun dndViewController(host: IosHost): UIViewController {
         }
     }
     val photos = ApplePhotos(host)
+    val tracks = TrackPicker { awaitResult(host::uploadTrack).status }
     val client = Client(transport, AppleStorage(host), events, photos)
     val navigation = Navigation()
-    return ComposeUIViewController { DndApp(client, media, navigation, photos = photos, printer = SheetPrinter(host::printPage)) }
+    return ComposeUIViewController { DndApp(client, media, navigation, photos = photos, tracks = tracks, printer = SheetPrinter(host::printPage)) }
 }

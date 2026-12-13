@@ -64,6 +64,7 @@ class Workspace internal constructor(
     val journal = Journal(network)
     val library = AccountLibrary(network)
     val services = Services(network)
+    val music = Music(network)
     suspend fun cachedSources(): List<GameSource> = local.record<SourcesReply>("sources")?.sources.orEmpty()
     suspend fun sources(): List<GameSource> {
         val result = network.get<SourcesReply>("/sources")
