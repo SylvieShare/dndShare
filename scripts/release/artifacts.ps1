@@ -94,7 +94,15 @@ function Test-ReleaseFrontend {
     $saved=@{};foreach($key in $keys){$saved[$key]=[Environment]::GetEnvironmentVariable($key)}
     try{
         $env:DNDSHARE_PREBUILT_FRONTEND='1';$env:DNDSHARE_BROWSER_BUILD_PORT="$PreviewPort"
+        # Keep the Android snapshot independent of the actual web entry point.
         $env:DNDSHARE_PREVIEW_DIST=Join-Path $Directory 'frontend'
+        $choice=Join-Path $source 'deploy/web-client'
+        if ((Test-Path -LiteralPath $choice) -and (Get-Content -LiteralPath $choice -Raw).Trim() -ceq 'compose') {
+            $env:DNDSHARE_PREVIEW_DIST=Join-Path $source 'internal/assets/dist'
+            if (!(Test-Path -LiteralPath (Join-Path $env:DNDSHARE_PREVIEW_DIST 'index.html'))) {
+                throw 'Missing staged Compose web entry point'
+            }
+        }
         $env:DNDSHARE_BROWSER_REPORT=Join-Path $Directory 'browser-release.json'
         $env:DNDSHARE_BROWSER_OUTPUT=Join-Path $Directory 'browser-release'
         if($BrowserExecutable){$env:DNDSHARE_BROWSER_EXECUTABLE=$BrowserExecutable}

@@ -24,7 +24,7 @@ require_clean() {
 }
 
 frontend_checksums() (
-  cd "$frontend_dist"
+  cd "${1:-$frontend_dist}"
   find . -type f -print0 | sort -z | xargs -0 sha256sum
 )
 
@@ -34,7 +34,8 @@ cleanup_upload() {
 
 prepare() {
   require_clean
-  local commit started assets archive_hash
+  local commit started assets archive_hash client site_manifest
+  client="$(node scripts/release/web-client.mjs --name)"
   commit="$(git rev-parse HEAD)"
   started="$SECONDS"
   mkdir -p "$output"
@@ -63,6 +64,19 @@ prepare() {
   mkdir -p "$assets"
   printf '\n' > "$assets/.gitkeep"
   cp -R "$frontend/target/dist/." "$assets/"
+  # Android and signed OTA always consume the original Vue dist.
+  if [[ "$client" == compose ]]; then
+    git submodule update --init --recursive -- compose/vendor/android-share-ui
+    (cd compose && bash ./gradlew :shared:wasmJsBrowserDistribution)
+  fi
+  node scripts/release/web-client.mjs --stage
+  site_manifest="$output"
+  if [[ "$client" == compose ]]; then
+    # Retention needs the site's full static inventory, while publish rechecks Vue separately.
+    site_manifest="$output/site"
+    mkdir -p "$site_manifest"
+    frontend_checksums "$assets" > "$site_manifest/frontend.sha256"
+  fi
   CGO_ENABLED=0 GOOS=linux GOARCH=amd64 "$go_bin" build -trimpath \
     -ldflags="$(node scripts/release/metadata.mjs --go-flags)" \
     -o "$output/dndshare.new" .
@@ -70,8 +84,9 @@ prepare() {
   # Keep old hashed assets available to open tabs. The transfer also includes
   # the service configuration, but it uses just one compressed archive.
   COPYFILE_DISABLE=1 tar -czf "$output/release.tar.gz" \
-    -C "$output" dndshare.new frontend.sha256 release-info.json \
-    -C "$frontend/target/dist" static \
+    -C "$output" dndshare.new release-info.json \
+    -C "$site_manifest" frontend.sha256 \
+    -C "$assets" static \
     -C "$ROOT_DIR/deploy" dndshare.service dndshare-run.sh fetch-secrets.sh fetch-secrets.py \
     nginx-dndshare.conf nginx-dndshare-http.conf journald-storage.conf certbot-reload-nginx.sh \
     retention.py dndshare-prune.service dndshare-prune.timer
