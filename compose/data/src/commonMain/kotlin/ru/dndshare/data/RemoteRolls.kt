@@ -24,10 +24,16 @@ class RemoteRolls internal constructor(
 
     suspend fun d20(
         id: String, previous: CharacterSheet? = null, session: CharacterSession? = null, plan: PreparedD20Roll? = null,
+        status: StatusSaveOutcomes? = null,
     ): Pair<SheetRollResult,SavedSheet> {
         require(!red)
         val input = if (plan != null) buildJsonObject {
             requireNotNull(previous)
+            require((plan.request.statusAction==null)==(status==null))
+            if (status!=null) {
+                require(plan.request.kind=="saving_throw" && status.dc in 1..100 && previous.values["states"]==status.before)
+                put("statusSave",WireJson.encodeToJsonElement(status))
+            }
             put("sessionUuid",segment(requireNotNull(session).uuid))
             put("prepared",WireJson.encodeToJsonElement(plan))
             put("patches",JsonArray(emptyList()))

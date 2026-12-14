@@ -1,0 +1,148 @@
+package ru.dndshare.preview.characters
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import kotlinx.serialization.json.*
+import ru.dndshare.client.character.*
+import ru.dndshare.client.model.*
+import ru.dndshare.client.character.creation.*
+import ru.dndshare.preview.*
+import ru.sylvieshare.ui.*
+import kotlin.random.Random
+
+@Composable
+internal fun ChargeSetup(item: CatalogueItem,input: Map<String,String>,change: (String,String)->Unit) {
+    for (stock in initialChargeStocks(item.data)) {
+        val fixed = stock.rule.text("mode")=="fixed"
+        val formula = stock.rule.text("formula")
+        if (fixed) ShareValueRow(stock.title,stock.rule.text("value"))
+        else {
+            val text = input[stock.key].orEmpty()
+            ShareLabeledField(text,{ change(stock.key,it.filter(Char::isDigit).take(3)) },stock.title,hint="От 0 до 100")
+            if (formula.isNotBlank()) {
+                val valid = remember(formula) { runCatching { chargeRange(formula) }.isSuccess }
+                if (valid) ShareTextButton({ change(stock.key,rollDice(formula).total.toString()) }) { Text("Бросить · $formula") }
+                else ShareHint("Проверьте формулу запаса в справочнике.")
+            }
+        }
+    }
+}
+
+@Composable
+internal fun LastCharge(editor: SheetEditor,uid: String) {
+    val check = lastChargeCheck(editor.sheet,uid)
+    val state = check.text("status")
+    if (state !in setOf("pending","resolved")) return
+    val rule = check["rule"].objectValue()
+    if (!lastChargeRuleValid(rule)) return
+    val id = check.text("id")
+    val sides = rule.text("dice").removePrefix("d").toInt()
+    ShareTile(Modifier.fillMaxWidth()) {
+        Text(check.text("source_name").ifBlank { "Последний заряд" },fontWeight=FontWeight.Bold)
+        if (state=="pending") {
+            ShareHint("При результате до " + rule.text("failure_max") + " включительно предмет теряет магические свойства.")
+            if (editor.owner) ShareButton({
+                editor.edit { resolveLastChargePatches(editor.sheet,uid,id,Random.nextInt(1,sides+1)) }
+            },enabled=editor.enabled) { Text("Проверить последний заряд · d$sides") }
+        } else {
+            val lost = check["lost"]==JsonPrimitive(true)
+            Text("Выпало " + check.text("result") + if (lost) " · магия утрачена" else " · магия сохранена",
+                color=if (lost) Share.colors.danger else Share.colors.success)
+        }
+        if (editor.owner) {
+            var confirm by remember(id,state) { mutableStateOf(false) }
+            ShareTextButton({
+                if (confirm) editor.edit { undoLastChargePatches(editor.sheet,uid,id) } else confirm=true
+            },enabled=editor.enabled) { Text(if (confirm) "Подтвердить отмену" else "Отменить проверку") }
+        }
+    }
+}
+
+@Composable
+internal fun ToolCheck(editor: SheetEditor,derived: DndDerivedValues,uid: String,close: () -> Unit) {
+    var ability by remember { mutableIntStateOf(1) }
+    val request = runCatching { toolRollRequest(editor.sheet,uid,ability.toLong(),derived.items,derived.metadata) }.getOrNull() ?: return
+    ChooseRow("Проверка инструмента",statTitles.mapIndexed { i,name -> (i+1).toString() to name },listOf(ability.toString())) {
+        ability=it.toInt()
+    }
+    ShareButton({ editor.rolls.prompt(request);close() },enabled = editor.enabled) {
+        Text("Проверка · 1d20 " + signed(request.bonus))
+    }
+}
+
+@Composable
+internal fun EffectPanel(editor: SheetEditor,derived: DndDerivedValues,mechanic: StatusMechanic,close: () -> Unit) {
+    if (!editor.owner) return
+    val status = mechanic.uid
+    val record = mechanic.effect
+    val sheet = editor.sheet
+    fun prompt(action: String,ability: Int,confirmed: Boolean=false) {
+        val key = creationStats.getOrNull(ability-1) ?: return
+        val request = derived.checks(key).save.copy(title=record.name+" · "+statTitles[ability-1],
+            sourceItemId=record.id,sourceName=record.name,statusAction=mechanic.bind(action,confirmed),repeatable=false)
+        close()
+        editor.rolls.prompt(request)
+    }
+    mechanic.repeat?.let { save ->
+        val condition = save.text("condition")
+        var accepted by remember(mechanic.params) { mutableStateOf(false) }
+        if (condition.isNotBlank()) {
+            ShareHint(condition)
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                ShareCheckbox(accepted,{accepted=it})
+                Text("Условия выполнены")
+            }
+        }
+        val dc = mechanic.repeatDC
+        if (save["dc"].number()<=0) {
+            var input by remember(dc) { mutableStateOf(dc?.toString().orEmpty()) }
+            ShareLabeledField(input,{ input=it.filter(Char::isDigit).take(3) },"Сложность спасброска")
+            if (input.toIntOrNull()!=dc) ShareTextButton({
+                editor.edit { listOf(setStatusParameter(sheet,derived.items,status,buildJsonObject {
+                    put("key","save_dc");put("value",input.toInt())
+                })) }
+            },enabled=editor.enabled && input.toIntOrNull() in 1..100) { Text("Задать сложность") }
+        }
+        val ability = save["ability"].number()
+        if (dc!=null && ability in 1..6)
+            ShareSecondaryButton({ prompt("repeat",ability,accepted) },enabled=editor.enabled && (condition.isBlank() || accepted)) {
+                Text("Повторный спасбросок · Сл $dc")
+            }
+    }
+    mechanic.ongoing?.let { rule ->
+        if (mechanic.damagePhase && mechanic.count>0) {
+            val formula = mechanic.count.toString()+rule.text("dice")
+            ShareSecondaryButton({
+                var result: ResultCard? = null
+                editor.checked({ editor.rolls.result=result;close() }) {
+                    val dice = rollDice(formula)
+                    val changes = statusDamagePatches(sheet,derived.items,mechanic.bind("damage"),dice.total)
+                    result = ResultCard(SheetRollResult(record.name,"damage",dice.dice,null,0,total=dice.total,
+                        expression=formula,sources=listOf("Учитываются временные хиты и защиты.")),null)
+                    changes
+                }
+            },enabled=editor.enabled) { Text("Бросить и применить урон · $formula") }
+        } else if (mechanic.phase in setOf("initial_save","turn_save")) {
+            val ability=rule["save_ability"].number()
+            ShareSecondaryButton({ prompt("save",ability) },enabled=editor.enabled && ability in 1..6 &&
+                rule["save_dc"].number() in 1..100) { Text("Спасбросок · Сл "+rule.text("save_dc")) }
+        }
+    }
+    if (record.data["weapon_target"] is JsonObject) {
+        val choices = statusWeapons(sheet,derived.items,mechanic)
+        val current = mechanic.params.text("weapon_uid")
+        val rows = choices.map { it.text("uid") to inventoryName(it,derived.items) }
+        if (current.isNotBlank()) ShareValueRow("Цель",rows.firstOrNull { it.first==current }?.second ?: "Не найдена")
+        else if (rows.isNotEmpty() && editor.enabled) ChooseRow("Цель эффекта",rows,emptyList()) { id ->
+            editor.edit { listOf(setStatusParameter(sheet,derived.items,status,buildJsonObject {
+                put("key","weapon_uid");put("value",id)
+            })) }
+        }
+    }
+}

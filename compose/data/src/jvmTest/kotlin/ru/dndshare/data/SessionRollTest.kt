@@ -80,4 +80,52 @@ class SessionRollTest {
         Files.createDirectories(Path.of("build/test-rolls"))
         Files.writeString(Path.of("build/test-rolls/d20.json"),sent.first())
     }
+
+    @Test fun saveFreezesBothOutcomesAndRecoversOneAfterTimeout() = runTest {
+        val effect = CatalogueItem(82,9,"Опутан",data=Json.parseToJsonElement(
+            """{"repeat_save":{"ability":1,"dc":12,"condition":"Освободиться"}}""").jsonObject)
+        val items=mapOf(effect.id to effect)
+        val affected=sheet.copy(data=applySheetPatches(sheet.data,listOf(SheetPatch(
+            path=sheetPath("values","states"),value=Json.parseToJsonElement("""[{"uid":"state","effect_id":82,"params":{}}]""")))))
+        val context=DndDerivedValues(affected,items)
+        val state=statusMechanic(affected,items,"state")!!
+        assertFailsWith<IllegalArgumentException> { state.bind("repeat") }
+        val binding=state.bind("repeat",true)
+        val status=statusSaveOutcomes(affected,items,binding)
+        assertEquals(status.before,status.resolve(11))
+        assertTrue(status.resolve(12).isEmpty())
+        val plan=prepareD20Roll(context.checks("STR").save.copy(statusAction=binding),context,"normal")
+        val roll=resolvePreparedD20(plan,listOf(19))
+        val db=Memory()
+        var fresh=affected
+        val sends=mutableListOf<String>()
+        val network=Transport { path,_,body ->
+            when {
+                path.endsWith("checkAuth") -> alice
+                path=="/api/char/hero" -> Response(200,WireJson.encodeToString(fresh))
+                path.endsWith("/dice-roll") -> {
+                    sends+=requireNotNull(body)
+                    val doc=WireJson.parseToJsonElement(body).jsonObject
+                    assertEquals(status,WireJson.decodeFromJsonElement<StatusSaveOutcomes>(doc.getValue("statusSave")))
+                    fresh=sheet.copy(version=9,data=applySheetPatches(affected.data,listOf(SheetPatch(
+                        path=sheetPath("values","states"),value=status.resolve(roll.total)))))
+                    if (sends.size==1) Response(0) else Response(200,buildJsonObject {
+                        put("version",fresh.version);put("roll",WireJson.encodeToJsonElement(roll))
+                    }.toString())
+                }
+                else -> error(path)
+            }
+        }
+        val access=login(network,db).second
+        access.characters.open("hero")
+        assertFailsWith<IllegalArgumentException> { access.d20Rolls.d20("hero",affected,session,plan) }
+        assertFailsWith<Problem> { access.d20Rolls.d20("hero",affected,session,plan,status) }
+        val resumed=login(network,db).second
+        val (_,saved)=resumed.d20Rolls.d20("hero")
+        assertEquals(fresh,saved.sheet)
+        assertEquals(sends.first(),sends.last())
+        assertNull(resumed.d20Rolls.pending("hero"))
+        Files.createDirectories(Path.of("build/test-rolls"))
+        Files.writeString(Path.of("build/test-rolls/save.json"),sends.first())
+    }
 }

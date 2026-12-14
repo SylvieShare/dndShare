@@ -9,7 +9,7 @@ fun arithmeticAmount(expression: String): Int =
 
 fun arithmeticLongAmount(expression: String, maximum: Long = 9_007_199_254_740_991L): Long {
     require(expression.length <= 200) { "Слишком длинное выражение." }
-    val text = expression.replace('−', '-').filterNot(Char::isWhitespace)
+    val text = expression.replace('−', '-').replace('×','*').replace('÷','/').filterNot(Char::isWhitespace)
     if (text.isEmpty()) return 0
     var position = 0
     var depth = 0

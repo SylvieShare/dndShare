@@ -20,6 +20,7 @@ import {adminSmoke} from './admin-smoke.mjs'
 import {musicSmoke} from './music-smoke.mjs'
 import {atlasSmoke} from './atlas-smoke.mjs'
 import {textureSmoke} from './texture-smoke.mjs'
+import {dndControlsSmoke} from './dnd-controls-smoke.mjs'
 import {redSmoke} from './red-smoke.mjs'
 import {displaySmoke} from './display-smoke.mjs'
 import {cameraSmoke} from './camera-smoke.mjs'
@@ -160,6 +161,8 @@ async function check(){
       await systemSmoke(page, url, capture)
     if (process.argv.includes('--signed-in') && process.argv.includes('--red-play'))
       await redSmoke(page,url,capture,api.requests)
+    if (process.argv.includes('--signed-in') && process.argv.includes('--dnd-controls'))
+      await dndControlsSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--sheet-actions'))
       await sheetSmoke(page, url)
     if (process.argv.includes('--signed-in') && process.argv.includes('--creation'))

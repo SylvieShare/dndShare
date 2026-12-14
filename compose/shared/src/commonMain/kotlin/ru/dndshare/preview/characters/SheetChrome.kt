@@ -135,15 +135,10 @@ internal fun SheetHeader(
                     }
                     "Редакция" -> EditionSettings(editor) { next -> panel = ""; edition(next) }
                     "КД", "Скорость", "Маст." -> MetricSettings(panel,editor,derived)
-                    "Хиты" -> {
-                        val base = hp["max"].objectValue()["base"].number(hp["max"].number())
-                        Counter("Текущие", current, 0..max) { editor.edit { sheet.hpPatches(it, temp, base) } }
-                        Counter("Временные", temp, 0..9999) { editor.edit { sheet.hpPatches(current, it, base) } }
-                        Counter("Базовый максимум", base, 1..9999) { editor.edit { sheet.hpPatches(current, temp, it) } }
-                    }
+                    "Хиты" -> HitTools(editor,hp,max)
                     "Кубики" -> Dice()
                     "Иниц." -> InitiativePanel(editor, derived) { panel = "" }
-                    "Состояния" -> StatusList(editor, derived)
+                    "Состояния" -> StatusList(editor, derived) { panel="" }
                     "Отдых" -> RestControls(editor, derived)
                     else -> {
                         if (editor.owner) {

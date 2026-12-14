@@ -56,6 +56,7 @@ internal fun NewInventoryItem(editor: SheetEditor, slot: CellAddress, close: () 
     var name by remember { mutableStateOf("") }
     var count by remember { mutableIntStateOf(1) }
     var record by remember { mutableStateOf<CatalogueItem?>(null) }
+    var charges by remember(record?.id) { mutableStateOf(mapOf<String,String>()) }
     ShareDialog(
         onDismissRequest = close,
         title = { ShareHeading("Добавить предмет") },
@@ -81,13 +82,19 @@ internal fun NewInventoryItem(editor: SheetEditor, slot: CellAddress, close: () 
                         }
                     }
                 }
+                if (!manual) record?.let { row ->
+                    ChargeSetup(row,charges) { key,amount -> charges=charges+(key to amount) }
+                }
                 Counter("Количество", count, 1..1_000_000) { count = it }
             }
         },
         confirmButton = { ShareButton({
-            editor.edit { listOf(inventoryInsertPatch(sheet, slot.section, slot.slot, record.takeUnless { manual }, name, count)) }
-            close()
-        }, enabled = editor.enabled && (if (manual) name.isNotBlank() else record != null)) { Text("Добавить") } },
+            editor.checked(close) {
+                listOf(inventoryInsertPatch(sheet,slot.section,slot.slot,record.takeUnless { manual },name,count,charges))
+            }
+        }, enabled = editor.enabled && (if (manual) name.isNotBlank() else record?.let {
+            runCatching { newItemParams(it,charges) }.isSuccess
+        } == true)) { Text("Добавить") } },
         dismissButton = { ShareTextButton(close) { Text("Отмена") } },
     )
 }
@@ -118,6 +125,8 @@ internal fun InventoryDetail(
                     if (item?.coverImageUrl != null) Artwork(item.coverImageUrl, title, Modifier.fillMaxWidth().height(132.dp))
                     val description = item?.data?.text("desc").orEmpty()
                     if (description.isNotBlank()) RichDescription(description)
+                    LastCharge(editor,uid)
+                    if (item?.typeId==14L && editor.owner) ToolCheck(editor,derived,uid,close)
                     economy.weight?.let { ShareValueRow("Вес", "$it фн.") }
                     if (editor.enabled) {
                         Counter("Количество", count, 1..1_000_000) { next ->

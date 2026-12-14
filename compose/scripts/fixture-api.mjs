@@ -58,6 +58,16 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
       netrunning:{deckUid:'deck',loadedPrograms:[]},lifepath:{general:{culture:'Север'},notes:'Заметки'}
     }}}
   const glossary=[{id:24,typeId:1,value:'Общий',code:'common',desc:'Описание действия.'}]
+  // Isolated D&D sheet for local resource, saving throw and wallet edits.
+  const challenge=structuredClone(hero)
+  challenge.uuid='challenge'
+  challenge.data.values.hp={current:0,temp:0,max:{base:29,bonuses:[]}}
+  challenge.data.values.states=[{uid:'tangle',effect_id:114,params:{}}]
+  challenge.data.values.money={order:[3,2],amounts:{'3':12,'2':4}}
+  challenge.data.values.items.sections[0].items[0].item_id=115
+  challenge.data.values.items.sections[0].items[0].override=null
+  items.push({id:114,typeId:18,name:'Опутан',data:{repeat_save:{ability:1,dc:12}}},
+             {id:115,typeId:14,name:'Инструменты картографа',data:{desc:'Набор для работы с картами.'}})
   const heroes=new Map([[hero.uuid,hero],[vampire.uuid,vampire],[runner.uuid,runner]])
   const receipts=new Map()
   const chapter = {arcId:5,status:'ready',positionX:20,positionY:10,imageId:0,name:'Архив',number:'1',id:1,arcName:'Холодный берег'}
@@ -309,7 +319,7 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     }
     if(p==='/chars')return reply({chars:[...heroes.values()],sessionsByChar:{hero:[{name:party.session.name,uuid:'table'}]}})
     const key=p.split('/')[2]
-    const entry=heroes.get(key)
+    const entry=key==='challenge'?challenge:heroes.get(key)
     if(entry && p==='/char/'+key && req.method==='DELETE' && key.startsWith('copy-')){
       heroes.delete(key)
       return reply({},204)
@@ -334,7 +344,7 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
       receipts.set(body.clientActionId,result)
       return reply(result)
     }
-    if(entry && p==='/char/'+key+'/sessions')return reply({sessions:key==='hero'?[party.session]:[]})
+    if(entry && p==='/char/'+key+'/sessions')return reply({sessions:['hero','challenge'].includes(key)?[party.session]:[]})
     if(entry && p==='/char/'+key+'/clone' && req.method==='POST') {
       const uuid='copy-'+key
       heroes.set(uuid,{...structuredClone(entry),id:999,uuid})
@@ -349,7 +359,7 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
       entry.version++
       return reply(entry)
     }
-    if(entry && key==='hero' && req.method==='POST' && p==='/char/hero/dice-roll'){
+    if(entry && ['hero','challenge'].includes(key) && req.method==='POST' && p==='/char/'+key+'/dice-roll'){
       const id=body.clientActionId
       if(receipts.has(id))return reply(receipts.get(id))
       if(!id||body.version!==entry.version||body.sessionUuid!=='table'||!body.prepared?.request)return reply({},409)
@@ -357,6 +367,12 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
       const dice=plan.mode==='normal'?[14]:[3,14]
       const selected=plan.mode==='disadvantage'?3:14
       const bonus=plan.flat+plan.bonusTotal
+      if(body.statusSave){
+        const {before,success,failure,dc}=body.statusSave
+        if(JSON.stringify(entry.data.values.states)!==JSON.stringify(before))return reply({},409)
+        entry.data.values.states=selected+bonus>=dc?success:failure
+        entry.version++
+      }
       const result={version:entry.version,eventId:308,roll:{title:plan.request.title,mode:plan.mode,rolls:dice,selected,
         bonus,total:selected+bonus,expression:'d20',karmicDice:{before:0,after:-0.4}}}
       receipts.set(id,result)

@@ -17,7 +17,7 @@ import ru.sylvieshare.ui.*
 import kotlin.uuid.Uuid
 
 @Composable
-internal fun StatusList(editor: SheetEditor, derived: DndDerivedValues) {
+internal fun StatusList(editor: SheetEditor, derived: DndDerivedValues,close: () -> Unit = {}) {
     val sheet = editor.sheet
     val space = LocalSpace.current
     val rows = sheet.values["states"].arrayValue().filterIsInstance<JsonObject>()
@@ -28,13 +28,17 @@ internal fun StatusList(editor: SheetEditor, derived: DndDerivedValues) {
         if (editor.owner) ShareTextButton({ menu = true }, enabled = editor.enabled) { Text("Изменить") }
     }
     if (rows.isEmpty()) ShareHint("Нет активных состояний")
-    for (row in rows) {
+    for ((index,row) in rows.withIndex()) {
         val id = row["effect_id"].referenceId()
         val name = derived.items[id]?.name ?: row.label().ifBlank { "Состояние №$id" }
         val origin = row["source"].objectValue().text("label")
         val concentration = row["concentration"] == JsonPrimitive(true)
         ShareValueRow(name, listOfNotNull(origin.takeIf { it.isNotBlank() }, "Концентрация".takeIf { concentration })
             .joinToString(" · "), filled = true)
+        val uid = row.text("uid").ifBlank { "status-$id-$index" }
+        key(uid) {
+            statusMechanic(sheet,derived.items,uid)?.let { EffectPanel(editor,derived,it,close) }
+        }
     }
     if (!menu) return
     var selected by remember(ids) { mutableStateOf(ids) }

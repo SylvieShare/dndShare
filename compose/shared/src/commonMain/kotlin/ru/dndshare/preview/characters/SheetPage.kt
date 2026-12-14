@@ -43,7 +43,12 @@ internal fun SheetPage(id: String, preview: SheetPreview? = null) {
                 if (sheet.templateName != "DND5") return@rememberRequest Library(HandbookMetadata(), emptyMap())
                 val catalogue = space.catalogue
                 val cached = if (sheet.sourceId > 0) catalogue.offline(sheet.sourceId) else null
-                if (cached != null) cached else Library(HandbookMetadata(), catalogue.itemsByIds(referenceIds))
+                if (cached != null) cached else {
+                    val items = catalogue.itemsByIds(referenceIds)
+                    val words = try { catalogue.suggestions(setOf(3L,4L,5L,6L,12L,15L,16L,17L)) }
+                        catch (e: Problem) { if (e.status==401 || e.status==403) throw e else emptyMap() }
+                    Library(HandbookMetadata(suggests=words),items)
+                }
             }
             val data = sources.value
             val derived = remember(sheet, data) {
@@ -171,6 +176,12 @@ internal class SheetEditor(
     val sheet get() = saved.displayed
     val enabled get() = owner && !action.busy && !rolls.busy && !rolls.pending && !rolls.casting && saved.draft.blocked == null
     suspend fun icon(png: ByteArray?) = show(repo.icon(id, saved, png))
+    suspend fun recordSave(outcome: StatusSaveOutcomes,total: Int) {
+        require(owner && sheet.values["states"]==outcome.before)
+        val next = outcome.resolve(total)
+        if (next!=outcome.before) show(repo.edit(id,saved,listOf(
+            SheetPatch(path=sheetPath("values","states"),value=next))))
+    }
     fun send() = action.run { show(repo.flush(id)) }
     fun history(redo: Boolean) = action.run { show(repo.undo(id, saved, redo)) }
     fun apply(patches: List<SheetPatch>, committed: () -> Unit) = checked(committed) { patches }

@@ -58,6 +58,11 @@ internal fun RestControls(editor: SheetEditor, derived: DndDerivedValues) {
 internal fun ResourceRows(editor: SheetEditor, derived: DndDerivedValues) {
     val resources = resourceControls(editor.sheet, derived.items)
     if (resources.isEmpty()) ShareHint("Нет активных ресурсов")
+    for ((row,_) in inventoryInstances(editor.sheet)) {
+        val uid=row.text("uid")
+        if (row["params"].objectValue()["magic"].objectValue()["last_charge_check"].objectValue().text("status")=="pending")
+            LastCharge(editor,uid)
+    }
     resources.forEach { resource ->
         if (editor.enabled) Counter(resource.title, resource.value, 0..resource.total.coerceAtLeast(0)) {
             editor.edit { resourceChangePatches(editor.sheet, resource, it, derived.items) }
@@ -68,6 +73,13 @@ internal fun ResourceRows(editor: SheetEditor, derived: DndDerivedValues) {
 @Composable
 internal fun Abilities(editor: SheetEditor, derived: DndDerivedValues) {
     if (LocalWindow.current != ShareWindow.Desktop) ResourceRows(editor, derived)
+    val groups = derived.proficiencyGroups()
+    if (groups.isNotEmpty()) {
+        ShareHeading("Владения")
+        for ((label,values) in groups) {
+            ShareValueRow(label,values.filter { it.isNotBlank() }.distinct().joinToString(" · "),filled=true)
+        }
+    }
     for ((key, title) in listOf("abilities_race" to "Происхождение", "abilities_class" to "Класс",
         "abilities_feats" to "Черты", "abilities_story" to "Сюжет")) {
         val entries = editor.sheet.values[key].arrayValue()
@@ -89,16 +101,7 @@ internal fun Abilities(editor: SheetEditor, derived: DndDerivedValues) {
 @Composable
 internal fun Inventory(editor: SheetEditor, derived: DndDerivedValues) {
     StorageGrid(editor, derived)
-    val amounts = editor.sheet.values["money"].objectValue()["amounts"].objectValue()
-    if (amounts.isNotEmpty()) ShareHeading("Деньги")
-    listOf("Медные", "Серебряные", "Золотые", "Электрум", "Платиновые").forEachIndexed { index, name ->
-        val key = (index + 1).toString()
-        if (key in amounts) {
-            val amount = amounts[key].number()
-            if (editor.enabled) Counter(name, amount, 0..Int.MAX_VALUE) { editor.set(listOf("money", "amounts", key), JsonPrimitive(it)) }
-            else ShareValueRow(name, amount.toString())
-        }
-    }
+    Wallet(editor,derived.metadata)
 }
 
 @Composable

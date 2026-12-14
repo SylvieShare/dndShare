@@ -15,7 +15,7 @@ import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
 internal data class Offer(val request: SheetRollRequest,val mode: String)
-internal data class ResultCard(val roll: SheetRollResult,val session: String?)
+internal data class ResultCard(val roll: SheetRollResult,val session: String?,val dc: Int? = null)
 
 internal class RollPanelState {
     var offer by mutableStateOf<Offer?>(null)
@@ -53,18 +53,23 @@ internal fun SheetRollPanel(
         action.run {
             rolls.busy = true
             try {
-                val rolled = if (request != null && session == null) rollSheet(request,derived,mode)
-                else {
+                val status = request?.statusAction?.let { statusSaveOutcomes(derived.sheet,derived.items,it) }
+                val dc = status?.dc ?: if (request==null) remote.pending(id)?.get("statusSave").objectValue()["dc"].number().takeIf { it>0 } else null
+                val rolled = if (request != null && session == null) {
+                    rollSheet(request,derived,mode).also { if (status!=null) editor.recordSave(status,it.total) }
+                } else {
                     val plan = request?.let { prepareD20Roll(it,derived,mode) }
-                    val (roll,saved) = remote.d20(id,if (request == null) null else derived.sheet,session,plan)
+                    val (roll,saved) = remote.d20(id,if (request == null) null else derived.sheet,session,plan,status)
                     loaded(saved)
                     roll
                 }
-                rolls.result = ResultCard(rolled,session?.name ?: if (request == null) "Сессия" else null)
+                rolls.result = ResultCard(rolled,session?.name ?: if (request == null) "Сессия" else null,dc)
                 rolls.offer = null
             } catch (problem: Problem) {
                 if (problem.status == 409) space.characters.cached(id)?.let(loaded)
                 throw problem
+            } catch (input: IllegalArgumentException) {
+                throw Problem(409,input.message ?: "Проверьте выбранное действие.")
             } finally {
                 rolls.busy = false
                 val saved = remote.pending(id)
@@ -126,6 +131,10 @@ internal fun SheetRollPanel(
         ShareDialog(onDismissRequest = ::close,title = { ShareHeading(roll.title) },text = {
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Display(roll.total.toString(),54f)
+                result.dc?.let { dc ->
+                    val passed=roll.total>=dc
+                    Text((if (passed) "Успех" else "Провал")+" · Сл $dc",color=if (passed) Share.colors.success else Share.colors.danger)
+                }
                 if (roll.mode in rollModes) ShareHint(rollModes.getValue(roll.mode))
                 if (roll.rolls.isNotEmpty()) Text("Кости · " + roll.rolls.joinToString("  /  "))
                 if (roll.selected != null && roll.rolls.size > 1) Text("Выбрано · " + roll.selected)

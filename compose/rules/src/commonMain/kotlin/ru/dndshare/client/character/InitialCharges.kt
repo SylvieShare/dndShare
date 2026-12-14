@@ -86,3 +86,41 @@ private fun inputChargeCount(value: JsonElement?, maximum: Int): Int {
     require(count in 0..maximum) { "Число оставшихся зарядов: от 0 до $maximum." }
     return count
 }
+
+// Validate both extremes, including subtracted dice, before any randomness enters the sheet.
+fun chargeRange(expression: String): IntRange {
+    require(expression.length in 1..160)
+    val terms = diceFormulaTokens(expression)
+    var lo = 0
+    var hi = 0
+    for (term in terms) {
+        val op = term.groupValues[1]
+        val body = term.groupValues[2]
+        require(op in setOf("+","-") && '{' !in term.value)
+        val count = if ('d' in body) body.substringBefore('d').ifEmpty { "1" }.toInt() else 0
+        val sides = if ('d' in body) body.substringAfter('d').toInt() else 0
+        if ('d' in body) require(count in 1..100 && sides in 2..1000)
+        val first = if ('d' in body) count else body.toInt().also { require(it in 0..10000) }
+        val last = if ('d' in body) count*sides else first
+        lo += if(op=="-") -last else first
+        hi += if(op=="-") -first else last
+    }
+    require(lo>=0 && hi<=100) { "Все результаты должны быть в пределах 0–100." }
+    return lo..hi
+}
+
+fun newItemParams(item: CatalogueItem,values: Map<String,String>): JsonObject {
+    val magic = mutableMapOf<String,JsonElement>()
+    val maxima = mutableMapOf<String,JsonElement>()
+    for (stock in initialChargeStocks(item.data)) {
+        if (stock.rule.text("mode")=="fixed") continue
+        val count = requireNotNull(values[stock.key]?.toIntOrNull()?.takeIf { it in 0..100 }) {
+            "Укажите начальное число зарядов от 0 до 100."
+        }
+        if (stock.key.isEmpty()) magic["max_use"]=JsonPrimitive(count)
+        else maxima[stock.key]=JsonPrimitive(count)
+    }
+    if (maxima.isNotEmpty()) magic["resource_maxima"]=JsonObject(maxima)
+    val proposal = if (magic.isEmpty()) JsonObject(emptyMap()) else JsonObject(mapOf("magic" to JsonObject(magic)))
+    return initializeMagicCharges(item,JsonObject(emptyMap()),proposal)
+}

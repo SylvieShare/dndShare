@@ -26,6 +26,7 @@ fun inventoryShelfPatch(sheet: CharacterSheet, source: String?, name: String): S
 
 fun inventoryInsertPatch(
     sheet: CharacterSheet, space: String, slot: Int, item: CatalogueItem?, name: String, count: Int,
+    charges: Map<String,String> = emptyMap(),
 ): SheetPatch {
     require(count in 1..1_000_000 && slot >= 0)
     require(item?.hidden != true && (item != null || name.trim().isNotEmpty())) { "Выберите или назовите предмет." }
@@ -43,6 +44,7 @@ fun inventoryInsertPatch(
         put("count", count)
         put("params", buildJsonObject {
             if (item?.data?.text("measurement") == "length") put("length_ft", 50)
+            if (item!=null) newItemParams(item,charges).forEach { (key,value) -> put(key,value) }
         })
         put("override", if (item == null) buildJsonObject { put("name", name.trim()) } else JsonNull)
     }
