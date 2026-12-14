@@ -70,6 +70,17 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
              {id:115,typeId:14,name:'Инструменты картографа',data:{desc:'Набор для работы с картами.'}})
   const concurrent=structuredClone(challenge)
   concurrent.uuid='concurrent'
+  const apprentice=structuredClone(hero)
+  apprentice.uuid='apprentice'
+  apprentice.data.values.abilities_class=[{uid:'arcana',id:131}]
+  const pack=apprentice.data.values.items.sections[0].items
+  pack[0].params.creation={duration:{kind:'hours',value:8},on_expire:'vanish'}
+  pack[1].params.creation={duration:{kind:'days',value:1},on_expire:'inert'}
+  items.push(
+    {...items[4],id:131,typeId:4,name:'Секреты школы',data:{level:1,ability_selection:{counts:[{level:1,count:1}]}}},
+    {...items[4],id:132,typeId:4,name:'Утренний свет',data:{selection_parent_id:131,level:1,granted_spells:[{spell:96,ability:6}]}},
+    {...items[4],id:133,typeId:4,name:'Высшее мастерство',data:{selection_parent_id:131,level:7}})
+  let nextItemId=117
   const heroes=new Map([[hero.uuid,hero],[vampire.uuid,vampire],[runner.uuid,runner]])
   const receipts=new Map()
   const chapter = {arcId:5,status:'ready',positionX:20,positionY:10,imageId:0,name:'Архив',number:'1',id:1,arcName:'Холодный берег'}
@@ -249,7 +260,8 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     }
     if(p==='/suggest/1')return reply({items:glossary})
     if(p==='/items'&&signedIn&&req.method==='POST'){
-      const id=117+items.filter(row=>row.id>=117).length
+      while(items.some(row=>row.id===nextItemId)) nextItemId++
+      const id=nextItemId++
       const row={id,name:body.name,userId:user.id,typeId:body.typeId,data:body.data,changedAt:'2026-12-01',
         compatibility:body.compatibility,contentSources:[]}
       items.push(row)
@@ -326,7 +338,7 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     }
     if(p==='/chars')return reply({chars:[...heroes.values()],sessionsByChar:{hero:[{name:party.session.name,uuid:'table'}]}})
     const key=p.split('/')[2]
-    const entry=key==='challenge'?challenge:key==='concurrent'?concurrent:heroes.get(key)
+    const entry=key==='challenge'?challenge:key==='concurrent'?concurrent:key==='apprentice'?apprentice:heroes.get(key)
     if(entry && p==='/char/'+key && req.method==='DELETE' && key.startsWith('copy-')){
       heroes.delete(key)
       return reply({},204)

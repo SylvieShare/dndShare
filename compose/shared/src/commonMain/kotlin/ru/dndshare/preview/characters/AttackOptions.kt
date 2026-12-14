@@ -27,6 +27,7 @@ internal fun AttackSettings(
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (deleting) Text(view.item.name) else {
                     if (view.item.data.text("desc").isNotBlank()) RichDescription(view.item.data.text("desc"))
+                    CreationLifetime(editor,entry,close)
                     for (line in view.attackSources) ShareValueRow(line.source,line.expression)
                     if (editor.owner && uid.isNotBlank()) {
                         val abilities = listOf("Автоматически","Сила","Ловкость","Телосложение","Интеллект","Мудрость","Харизма")

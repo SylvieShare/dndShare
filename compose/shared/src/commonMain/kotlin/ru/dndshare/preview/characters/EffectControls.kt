@@ -146,3 +146,33 @@ internal fun EffectPanel(editor: SheetEditor,derived: DndDerivedValues,mechanic:
         }
     }
 }
+
+/** The player tracks game time. There is deliberately no device clock or automatic expiry. */
+@Composable
+internal fun CreationLifetime(editor: SheetEditor,entry: JsonObject,close: () -> Unit) {
+    val creation = entry["params"].objectValue()["creation"] as? JsonObject ?: return
+    val uid = entry.text("uid")
+    val duration = creation["duration"].objectValue()
+    val expired = creation["expired"]==JsonPrimitive(true)
+    val vanish = creation.text("on_expire")=="vanish" && duration.text("kind")!="permanent"
+    var confirm by remember(entry) { mutableStateOf(false) }
+    ShareTile(Modifier.fillMaxWidth(),color=Share.colors.raised) {
+        Text(if (expired) "Магия закончилась" else "Создано магией · "+statusDurationLabel(duration),
+            color=if (expired) Share.colors.secondary else Share.colors.highlight)
+        if (vanish) ShareHint("Когда срок закончится, предмет исчезнет.")
+        if (editor.owner && uid.isNotBlank() && duration.text("kind")!="permanent") {
+            if (confirm) {
+                val count = entry["count"].number(1)
+                Text("Срок по игровому времени закончился? Из этой ячейки исчезнет вся стопка · $count шт.")
+                ShareButton({ editor.checked(close) { expireCreatedItemPatches(editor.sheet,uid) } },
+                    destructive=true,enabled=editor.enabled) { Text("Предметы исчезли") }
+                ShareTextButton({ confirm=false }) { Text("Отмена") }
+            } else ShareTextButton({
+                if (vanish) confirm=true
+                else editor.checked(close) { expireCreatedItemPatches(editor.sheet,uid) }
+            },enabled=editor.enabled) {
+                Text(if (expired) "Вернуть срок действия" else "Отметить окончание срока")
+            }
+        }
+    }
+}

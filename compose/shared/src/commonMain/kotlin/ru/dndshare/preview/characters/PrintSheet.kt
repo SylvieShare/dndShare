@@ -1,63 +1,22 @@
 package ru.dndshare.preview.characters
 
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
-import ru.dndshare.client.character.creation.*
 import ru.dndshare.client.model.*
 import ru.dndshare.data.*
+import ru.dndshare.client.red.*
 import ru.dndshare.preview.*
-import ru.sylvieshare.ui.*
 
-internal data class PrintSection(val name: String, val values: List<Pair<String, String>>)
-
-private fun escapeHtml(text: String) = text.replace("&", "&amp;").replace("<", "&lt;")
-    .replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;")
-
-/** Self-contained print document. Only static markup and escaped text ever reach the platform printer. */
-internal fun printDocument(name: String, sections: List<PrintSection>): String = buildString {
-    append("""<!doctype html><html lang="ru"><head><meta charset="UTF-8">
-        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
-        <style>
-        @page {size:A4; margin:14mm}
-        body {font:10.5pt sans-serif; color:#15151b; margin:0}
-        header {border-bottom:2px solid #25252a; padding-bottom:10px; margin-bottom:12px}
-        small {font-size:9pt; letter-spacing:2px; text-transform:uppercase}
-        h1,h2 {font-family:Georgia,serif; overflow-wrap:anywhere; margin:0}
-        h1 {font-size:26pt; margin-top:5px}
-        h2 {font-size:15pt; break-after:avoid; margin-top:13px; padding:6px 0; border-bottom:1px solid #333}
-        table {table-layout:fixed; width:100%; border-collapse:collapse}
-        tr {page-break-inside:avoid}
-        td,th {text-align:left; vertical-align:top; border-bottom:1px solid #ccc; padding:5px 3px;
-               white-space:pre-wrap; overflow-wrap:anywhere}
-        th {width:35%}
-        </style></head><body><header><small>DnD Share · Лист персонажа</small><h1>""")
-    append(escapeHtml(name))
-    append("</h1></header>")
-    for (section in sections) {
-        append("<h2>").append(escapeHtml(section.name)).append("</h2><table>")
-        for ((key, value) in section.values) {
-            append("<tr><th>").append(escapeHtml(key)).append("</th><td>")
-            append(escapeHtml(value)).append("</td></tr>")
-        }
-        append("</table>")
-    }
-    append("</body></html>")
-}
+internal data class PrintSection(val name: String, val values: List<Pair<String, String>>, val compact: Boolean = false)
 
 internal fun printSections(derived: DndDerivedValues): List<PrintSection> = buildList {
     val sheet = derived.sheet
     val values = sheet.values
     val dnd = sheet.templateName == "DND5"
-    fun section(label: String, block: MutableList<Pair<String, String>>.() -> Unit) {
+    fun section(label: String, compact: Boolean = false, block: MutableList<Pair<String, String>>.() -> Unit) {
         val entries = buildList(block).filter { it.second.isNotBlank() }
-        if (entries.isNotEmpty()) add(PrintSection(label, entries))
+        if (entries.isNotEmpty()) add(PrintSection(label, entries, compact))
     }
     section("Персонаж") {
         add("Система" to (sheet.sourceName + " " + sheet.sourceVersion).trim())
@@ -70,28 +29,19 @@ internal fun printSections(derived: DndDerivedValues): List<PrintSection> = buil
         }
     }
     if (dnd) {
-        val hp = values["hp"].objectValue()
-        section("Основные показатели") {
-            add("Хиты" to (hp["current"].number().toString() + " / " + derived.hpMaximum()))
-            add("Временные хиты" to hp["temp"].number().toString())
-            add("Класс доспеха" to derived.armor.total.toString())
-            add("Скорость" to derived.speed().toString())
-            add("Инициатива" to signed(derived.initiativeScore()))
-            add("Мастерство" to signed(sheet.proficiency()))
+        section("Владения и языки") {
+            for ((group,entries) in derived.proficiencyGroups()) add(group to entries.filter(String::isNotBlank).distinct().joinToString(", "))
         }
-        section("Характеристики и спасброски") {
-            creationStats.forEachIndexed { index, stat ->
-                val score = derived.score(stat)
-                add(statTitles[index] to "$score  (" + signed(abilityModifier(score)) + ")    Спасбросок " +
-                    signed(derived.checks(stat).save.bonus))
+        section("Защиты и уязвимости",true) {
+            val kinds = mapOf("immunity" to "Иммунитет","resistance" to "Сопротивление","vulnerability" to "Уязвимость")
+            val types = derived.metadata.suggests["12"].orEmpty().associateBy { it.id }
+            for (rule in sheetDefenses(sheet,derived.items).distinctBy { it.text("kind") to it["damage_type"].referenceId() }) {
+                val type = rule["damage_type"].referenceId() ?: continue
+                val kind = rule.text("kind")
+                add((kinds[kind] ?: kind) to (types[type]?.value ?: "Тип №$type"))
             }
         }
-        section("Навыки") {
-            for (stat in creationStats) for (skill in derived.checks(stat).skills) {
-                add(skill.title to signed(skill.bonus))
-            }
-        }
-        section("Ресурсы") {
+        section("Ресурсы",true) {
             resourceControls(sheet, derived.items).forEach { add(it.title to "${it.value} / ${it.total}") }
         }
         section("Действия") {
@@ -110,19 +60,37 @@ internal fun printSections(derived: DndDerivedValues): List<PrintSection> = buil
                 }
             }
         }
-        section("Монеты") {
+        section("Монеты",true) {
             val amounts = values["money"].objectValue()["amounts"].objectValue()
             listOf("Медные","Серебряные","Золотые","Электрум","Платиновые").forEachIndexed { i, name ->
                 add(name to amounts.text((i+1).toString()))
             }
         }
-        for (tab in values["spells"].objectValue()["tabs"].arrayValue().filterIsInstance<JsonObject>()) {
-            section(tab.label().ifBlank { "Заклинания" }) {
-                for (spell in tab["spells"].arrayValue()) {
+        val book = values["spells"].objectValue()
+        section("Ячейки заклинаний",true) {
+            for ((pool,label) in listOf("long_rest" to "Длительный отдых","short_rest" to "Короткий отдых")) {
+                for (slot in book["slot_pools"].objectValue()[pool].arrayValue().filterIsInstance<JsonObject>()) {
+                    val total = slot["total"].number()
+                    val left = (total-slot["used"].number()).coerceAtLeast(0)
+                    add(label+" · круг "+slot["level"].number() to "$left / $total")
+                }
+            }
+        }
+        val spells = book["tabs"].arrayValue().filterIsInstance<JsonObject>().map {
+            it.label().ifBlank { "Заклинания" } to it["spells"].arrayValue()
+        } + listOf("Дарованные заклинания" to book["grants"].arrayValue())
+        for ((heading,rows) in spells) {
+            section(heading) {
+                for (spell in rows) {
                     val item = derived.items[spell.referenceId()]
                     val level = item?.data?.get("lvl").number(-1)
-                    add((item?.name ?: spell.objectValue().label().ifBlank { "Заклинание" }) to
-                        when { level == 0 -> "Заговор"; level > 0 -> "Круг $level"; else -> "—" })
+                    val details = buildList {
+                        add(when { level == 0 -> "Заговор"; level > 0 -> "Круг $level"; else -> "—" })
+                        if (spell.objectValue()["prepared"]==JsonPrimitive(true)) add("Подготовлено")
+                        val desc = plain(item?.data?.text("desc").orEmpty())
+                        if (desc.isNotBlank()) add(desc)
+                    }
+                    add((item?.name ?: spell.objectValue().label().ifBlank { "Заклинание" }) to details.joinToString("\n"))
                 }
             }
         }
@@ -131,13 +99,26 @@ internal fun printSections(derived: DndDerivedValues): List<PrintSection> = buil
             for ((key,title) in listOf("clan" to "Клан", "nature" to "Натура", "mask" to "Маска",
                 "persona" to "Амплуа", "sire" to "Сир", "clan_weakness" to "Слабость клана")) add(title to plain(values.text(key)))
         }
-        for ((title, points) in vtmPointGroups) section(title) {
+        for ((title, points) in vtmPointGroups) section(title,true) {
             for ((key, label) in points) add(label to values[key].number().toString())
         }
         for ((key, label) in listOf("disciplines" to "Дисциплины", "backgrounds" to "Дополнения")) section(label) {
             for (record in values[key].arrayValue().filterIsInstance<JsonObject>()) add(record.text("name") to record.text("value"))
         }
-        section("Запас крови и опыт") {
+        section("Здоровье") {
+            val marks = values["health"].arrayValue()
+            for ((i,pair) in woundLevels.withIndex()) {
+                val severity = when ((marks.getOrNull(i) as? JsonPrimitive)?.contentOrNull) {
+                    "bashing" -> "Ушиб"
+                    "lethal" -> "Летальное ранение"
+                    "aggravated" -> "Тяжёлое ранение"
+                    else -> "—"
+                }
+                add((pair.first+" "+pair.second).trim() to severity)
+            }
+        }
+        section("Запас крови и опыт",true) {
+            add("Доллары" to values["money"].objectValue()["amounts"].objectValue()["1"].number().toString())
             val blood = values["blood_pool"].objectValue()
             add("Кровь" to (blood["current"].number().toString() + " / " + blood["max"].number(20)))
             add("Всего опыта" to values.text("xp_total"))
@@ -173,35 +154,28 @@ internal fun PrintSheet(id: String) {
         }
         val sheet = saved.displayed
         val catalogue = space.catalogue
-        val data = catalogue.offline(sheet.sourceId)
-        val items = data?.entries ?: catalogue.references(sheet.data)
-        val sections = printSections(DndDerivedValues(sheet, items, data?.metadata ?: HandbookMetadata()))
-        sheet.name to sections
-    }
-    var error by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            ShareTextButton(nav::back) { Text("Назад") }
-            Text("Печать", Modifier.weight(1f), fontWeight = FontWeight.Bold)
-            if (printer != null) ShareButton({
-                request.value?.let { (name, sections) ->
-                    error = runCatching { printer.print(name, printDocument(name, sections)) }.isFailure
+        when (sheet.templateName) {
+            "CYBERPUNK_RED" -> {
+                val entries = try { catalogue.red() }
+                catch (failure: Problem) {
+                    if (failure.status!=0) throw failure
+                    catalogue.cachedRed() ?: throw failure
                 }
-            }, enabled = request.value != null) { Text("Напечатать") }
-        }
-        if (error || printer == null) ShareHint("Не удалось открыть системный диалог печати.")
-        Loaded(request) { (name, sections) ->
-            Page {
-                Display(name, 34f)
-                for (section in sections) {
-                    ShareHeading(section.name)
-                    for ((key,value) in section.values) {
-                        if (value.length < 48) ShareValueRow(key, value)
-                        else { Kicker(key); Text(value) }
-                    }
-                    HorizontalDivider(color = Share.colors.border)
-                }
+                val actor = RedPlay(sheet.values,redCore(),entries.associateBy { it.redKey })
+                PrintModel(sheet.name,redPrintSections(actor))
+            }
+            else -> {
+                val data = if (sheet.templateName=="DND5") sheetLibrary(catalogue,sheet)
+                    else Library(HandbookMetadata(),emptyMap())
+                val derived = DndDerivedValues(sheet,data.entries,data.metadata)
+                PrintModel(sheet.name,printSections(derived),if (sheet.templateName=="DND5") dndFront(derived) else null)
             }
         }
+    }
+    var error by remember { mutableStateOf(false) }
+    PaperPreview(request,nav::back,printer!=null,error) { model ->
+        error = runCatching {
+            requireNotNull(printer).print(model.name,printDocument(model.name,model.sections,model.front))
+        }.isFailure
     }
 }

@@ -63,41 +63,8 @@ internal fun LevelFeatures(plan: LevelAdvancement, set: (String, JsonElement) ->
                 }
             }
             if (description) RichDescription(text)
-            val chosen = plan.choices(feature)
-            fun select(key: String, selected: List<String>, count: Int, id: String, numeric: Boolean) {
-                val keys = when {
-                    id in selected -> selected - id
-                    count == 1 -> listOf(id)
-                    selected.size >= count -> return
-                    else -> selected + id
-                }
-                val entries = JsonArray(keys.map { keyValue ->
-                    val n = keyValue.toLongOrNull()
-                    if (numeric && n != null) JsonPrimitive(n) else JsonPrimitive(keyValue)
-                })
-                val next = changeCharacterChoice(feature, chosen, key, entries)
+            FeatureChoices(feature,plan.choices(feature),plan.items,plan.metadata) { next ->
                 set("choices", nested(plan, "choices", feature.id, next))
-            }
-            for (choice in itemChoices(feature)) {
-                val key = choice.text("key")
-                val count = choice["count"].number(1).coerceAtLeast(1)
-                val values = chosen[key].arrayValue().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-                val rows = characterChoiceOptions(choice, chosen, plan.items, plan.metadata)
-                    .filter { it.first in values || count == 1 || values.size < count }
-                val label = choice.text("label").ifBlank { "Выбор" }
-                if (rows.isEmpty()) ShareHint("$label · нет доступных вариантов")
-                else ChooseRow("$label · ${values.size}/$count", rows, values) {
-                    select(key, values, count, it, choice.text("source") in setOf("item", "suggest"))
-                }
-            }
-            val bonus = feature.data["asi_choice"].objectValue()
-            if (bonus.isNotEmpty()) {
-                val key = bonus.text("choice_key").ifBlank { "ability" }
-                val count = bonus["count"].number(1)
-                val ids = chosen[key].arrayValue().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-                ChooseRow("Характеристика · " + count, statTitles.mapIndexed { index, name ->
-                    (index + 1).toString() to name
-                }, ids) { select(key, ids, count, it, true) }
             }
         }
     }
@@ -133,4 +100,47 @@ internal fun LevelSpells(plan: LevelAdvancement, set: (String, JsonElement) -> U
         ShareValueRow(spell?.name ?: "Заклинание №$id", "Убрать", filled = true, onClick = { toggle(id) })
     }
     for (failure in selection.errors()) Text(failure, color = Share.colors.warning)
+}
+
+
+@Composable
+internal fun FeatureChoices(
+    feature: CatalogueItem, chosen: JsonObject, items: Map<Long,CatalogueItem>,
+    metadata: HandbookMetadata, update: (JsonObject) -> Unit,
+) {
+    fun select(key: String, selected: List<String>, count: Int, id: String, numeric: Boolean) {
+        val keys = when {
+            id in selected -> selected - id
+            count == 1 -> listOf(id)
+            selected.size >= count -> return
+            else -> selected + id
+        }
+        val entries = JsonArray(keys.map { keyValue ->
+            val n = keyValue.toLongOrNull()
+            if (numeric && n != null) JsonPrimitive(n) else JsonPrimitive(keyValue)
+        })
+        val next = changeCharacterChoice(feature, chosen, key, entries)
+        update(next)
+    }
+    for (choice in itemChoices(feature)) {
+        val key = choice.text("key")
+        val count = choice["count"].number(1).coerceAtLeast(1)
+        val values = chosen[key].arrayValue().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        val rows = characterChoiceOptions(choice, chosen, items, metadata)
+            .filter { it.first in values || count == 1 || values.size < count }
+        val label = choice.text("label").ifBlank { "Выбор" }
+        if (rows.isEmpty()) ShareHint("$label · нет доступных вариантов")
+        else ChooseRow("$label · ${values.size}/$count", rows, values) {
+            select(key, values, count, it, choice.text("source") in setOf("item", "suggest"))
+        }
+    }
+    val bonus = feature.data["asi_choice"].objectValue()
+    if (bonus.isNotEmpty()) {
+        val key = bonus.text("choice_key").ifBlank { "ability" }
+        val count = bonus["count"].number(1)
+        val ids = chosen[key].arrayValue().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        ChooseRow("Характеристика · " + count, statTitles.mapIndexed { index, name ->
+            (index + 1).toString() to name
+        }, ids) { select(key, ids, count, it, true) }
+    }
 }

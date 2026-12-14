@@ -92,6 +92,10 @@ internal fun Abilities(editor: SheetEditor, derived: DndDerivedValues) {
                 item?.let {
                     val description = it.data.text("desc").ifBlank { it.data.text("description") }
                     if (description.isNotBlank()) RichDescription(description)
+                    if (it.data["ability_selection"] is JsonObject) AbilityPicker(editor,derived,it)
+                    if (key=="abilities_feats" && raw.objectValue()["requirements_met"]==JsonPrimitive(false)) {
+                        ShareHint("Не выполнены требования черты")
+                    }
                 }
             }
         }

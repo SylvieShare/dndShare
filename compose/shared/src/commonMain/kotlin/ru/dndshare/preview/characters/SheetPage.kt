@@ -41,14 +41,7 @@ internal fun SheetPage(id: String, preview: SheetPreview? = null) {
             val sources = rememberRequest(id, sheet.sourceId, saved.sheet.sourceVersionId, referenceIds) {
                 if (preview != null) return@rememberRequest preview.library
                 if (sheet.templateName != "DND5") return@rememberRequest Library(HandbookMetadata(), emptyMap())
-                val catalogue = space.catalogue
-                val cached = if (sheet.sourceId > 0) catalogue.offline(sheet.sourceId) else null
-                if (cached != null) cached else {
-                    val items = catalogue.itemsByIds(referenceIds)
-                    val words = try { catalogue.suggestions(setOf(3L,4L,5L,6L,12L,15L,16L,17L)) }
-                        catch (e: Problem) { if (e.status==401 || e.status==403) throw e else emptyMap() }
-                    Library(HandbookMetadata(suggests=words),items)
-                }
+                sheetLibrary(space.catalogue,sheet,referenceIds)
             }
             val data = sources.value
             val derived = remember(sheet, data) {
@@ -228,4 +221,15 @@ private fun ChangeList(id: String, repo: Characters) {
             ShareValueRow("Версия " + row.text("version"), row.text("createdAt").take(16).replace('T', ' '))
         }
     }
+}
+
+/** A printout and the live sheet must resolve the same sources and dictionary labels. */
+internal suspend fun sheetLibrary(
+    catalogue: Catalogue, sheet: CharacterSheet, references: Set<Long> = catalogue.referenceIds(sheet.data),
+): Library {
+    if (sheet.sourceId > 0) catalogue.offline(sheet.sourceId)?.let { return it }
+    val items = catalogue.itemsByIds(references)
+    val words = try { catalogue.suggestions(setOf(3L,4L,5L,6L,12L,15L,16L,17L)) }
+        catch (e: Problem) { if (e.status==401 || e.status==403) throw e else emptyMap() }
+    return Library(HandbookMetadata(suggests=words),items)
 }

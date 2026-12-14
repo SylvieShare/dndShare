@@ -33,7 +33,8 @@ internal fun StatusList(editor: SheetEditor, derived: DndDerivedValues,embedded:
         val name = derived.items[id]?.name ?: row.label().ifBlank { "Состояние №$id" }
         val origin = row["source"].objectValue().text("label")
         val concentration = row["concentration"] == JsonPrimitive(true)
-        ShareValueRow(name, listOfNotNull(origin.takeIf { it.isNotBlank() }, "Концентрация".takeIf { concentration })
+        val lifetime = (row["duration"] as? JsonObject)?.let(::statusDurationLabel)
+        ShareValueRow(name, listOfNotNull(origin.takeIf { it.isNotBlank() }, "Концентрация".takeIf { concentration },lifetime)
             .joinToString(" · "), filled = true)
         val uid = row.text("uid").ifBlank { "status-$id-$index" }
         key(uid) {

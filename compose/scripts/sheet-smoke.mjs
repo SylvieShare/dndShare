@@ -36,24 +36,44 @@ export async function sheetSmoke(page, url) {
   assert.deepEqual(sections[0].items.map(i=>i.uid),['rope'])
   assert.deepEqual(sections[1].items.map(i=>[i.uid,i.count]),[['chalk',3]])
   assert.equal(sections[1].slots.chalk,1)
-  await page.goto(url+'#/char/hero/print')
+  const html = await printedSheet(page,url,'hero')
+  assert.ok(html.includes('Аделина') && html.includes('Футляр') && html.includes('Мел'))
+  assert.ok(html.includes('Пассивное восприятие') && html.includes('Ячейки заклинаний'))
+  assert.ok(html.includes('Путеводный огонь') && html.includes('Мягкий свет'))
+  assert.ok(html.includes('5 ур.') && html.includes('<b>28</b>'))
+  const red = await printedSheet(page,url,'runner')
+  for (const word of ['Астра','Cyberpunk RED','Навыки','Кибердека','Киберимпланты','Жизненный путь','Способности ролей','Основание · Линия'])
+    assert.ok(red.includes(word),'RED print missing '+word)
+  const vtm = await printedSheet(page,url,'night')
+  for (const word of ['Агата','Присутствие','Тореадор','Царапина','Доллары','Записи хроники'])
+    assert.ok(vtm.includes(word),'V20 print missing '+word)
+  await page.setViewportSize({width:390,height:915})
+  const narrow = await printedSheet(page,url,'hero')
+  assert.equal(narrow,html)
+  await page.reload()
+  await page.waitForSelector('canvas')
+}
+
+async function printedSheet(page,url,key) {
+  await page.goto(url+'#/char/'+key+'/print')
   await page.waitForTimeout(1400)
   // Capture the static print document without opening the OS print dialog.
   await page.evaluate(()=>{
+    delete window.printMarkup
     const append = document.body.appendChild.bind(document.body)
     document.body.appendChild = node=>{
       if(node.tagName==='IFRAME') {
+        document.body.appendChild=append
         window.printMarkup=node.srcdoc
         return node
       }
       return append(node)
     }
   })
-  await page.mouse.click(1340,30)
+  const width=page.viewportSize().width
+  await page.mouse.click(width===390?316:1044,width===390?34:51)
   await page.waitForFunction(()=>window.printMarkup!==undefined,null,{timeout:5000})
   const html = await page.evaluate(()=>window.printMarkup)
-  assert.ok(html.includes('Аделина') && html.includes('Футляр') && html.includes('Мел'))
-  assert.ok(!html.includes('<script'))
-  await page.reload()
-  await page.waitForSelector('canvas')
+  assert.ok(!html.includes('<script') && html.includes("default-src 'none'"))
+  return html
 }

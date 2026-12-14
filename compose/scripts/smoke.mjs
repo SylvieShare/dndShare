@@ -21,6 +21,7 @@ import {musicSmoke} from './music-smoke.mjs'
 import {atlasSmoke} from './atlas-smoke.mjs'
 import {textureSmoke} from './texture-smoke.mjs'
 import {dndControlsSmoke} from './dnd-controls-smoke.mjs'
+import {abilitiesSmoke} from './abilities-smoke.mjs'
 import {queueSmoke} from './queue-smoke.mjs'
 import {searchSmoke} from './search-smoke.mjs'
 import {redSmoke} from './red-smoke.mjs'
@@ -172,6 +173,8 @@ async function check(){
       await redSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--dnd-controls'))
       await dndControlsSmoke(page,url,capture,api.requests)
+    if (process.argv.includes('--signed-in') && process.argv.includes('--abilities'))
+      await abilitiesSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--queue'))
       await queueSmoke(page,url,capture)
     if (process.argv.includes('--signed-in') && process.argv.includes('--search'))

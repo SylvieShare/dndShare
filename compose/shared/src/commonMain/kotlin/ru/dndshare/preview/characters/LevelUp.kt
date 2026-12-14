@@ -37,7 +37,7 @@ internal fun nextLevelInput(
     return JsonObject((current - reset) + (key to value))
 }
 
-private suspend fun availableLevels(space: Workspace, sheet: CharacterSheet): Library {
+internal suspend fun availableLevels(space: Workspace, sheet: CharacterSheet): Library {
     val context = GameContext(sheet.sourceId, sheet.sourceName, requireNotNull(sheet.sourceVersionId), sheet.sourceVersion)
     val existing = space.catalogue.offline(context.sourceId)
     val settings = sheet.data["settings"].objectValue()["contentSources"].objectValue()
