@@ -31,7 +31,8 @@ import ru.sylvieshare.ui.*
 internal fun MapPlan(
     document: JsonObject, modifier: Modifier, models: Map<String, TileModel>,
     area: String? = null, cameras: CameraControls? = null, broadcast: SceneView? = null,
-    fog: FogGrid? = null, public: Boolean = false, editingTool:DecalTool?=null, place: ((Int, Int) -> Unit)? = null,
+    fog: FogGrid? = null, public: Boolean = false, ground:List<GroundRun> = emptyList(),
+    editingTool:DecalTool?=null, place: ((Int, Int) -> Unit)? = null,
 ) {
     if (document.text("kind") != "tiles") {
         ShareHint("Здесь доступен просмотр клеточных карт. Для карты на изображении откройте сайт.")
@@ -130,6 +131,14 @@ internal fun MapPlan(
             renderScene(scene,rawCamera,rawCamera != settled || tool.drag!=null,grid,shadows,fog,public,layers,canDecorate)
         else null
     }
+    val hoverFrame=rendered?.takeIf { canDecorate && !tool.placing && marker==null &&
+        transition==null && layers.isNotEmpty() && tool.drag==null }
+    var hover by remember(hoverFrame) { mutableStateOf<Int?>(null) }
+    val selection=if (canDecorate) tool.drag ?: tool.editing else null
+    val highlight=if (selection==null) hover else decals.indexOfFirst { it.id==selection.id }.takeIf { it>=0 }
+    val outline=remember(rendered,highlight,selection!=null) {
+        if (highlight==null) null else rendered?.frame?.decalBorder(highlight,selection!=null)
+    }
     val camera by rememberUpdatedState(rawCamera)
     val gesture by rememberUpdatedState<(Offset,Offset,Float,Float)->Unit>({ centroid,pan,zoom,rotation ->
         transition=null
@@ -168,6 +177,7 @@ internal fun MapPlan(
                     else -> false
                 }
             }.focusable()
+            .decalHover(hoverFrame) { hover=it }
             .pointerInput(width,height,version,decals,canDecorate) {
                 if (canDecorate && decals.isNotEmpty()) awaitEachGesture {
                     val down=awaitFirstDown(requireUnconsumed=false)
@@ -227,19 +237,28 @@ internal fun MapPlan(
             }) {
             if (size.width > 0 && size.height > 0) {
                 val frame = pose?.takeIf { threeD }
-                if (frame == null) drawScene(scene,buildCamera(size.width,size.height),rendered,grid,focus,overlay)
+                fun paintMap() {
+                    drawScene(scene,buildCamera(size.width,size.height),rendered,grid,focus,overlay,ground)
+                    if (outline!=null) drawImage(outline,dstSize=viewport,filterQuality=FilterQuality.Low)
+                }
+                if (frame == null) paintMap()
                 else {
                     val w = min(size.width,size.height*frame.aspect)
                     val x = (size.width-w)/2
                     val y = (size.height-w/frame.aspect)/2
                     clipRect(x,y,size.width-x,size.height-y) {
-                        drawScene(scene,buildCamera(size.width,size.height),rendered,grid,focus,overlay)
+                        paintMap()
                     }
                 }
             }
         }
-        if (missing || scene.approximate) {
-            ShareHint(if (missing) "Часть моделей отсутствует в каталоге" else "Часть моделей показана упрощённо",
+        if (missing || ground.isNotEmpty() || scene.approximate || rendered?.frame?.simplifiedTransparency==true) {
+            ShareHint(when {
+                missing -> "Часть моделей отсутствует в каталоге"
+                ground.isNotEmpty() -> "Открытая часть плитки показана схематично"
+                scene.approximate -> "Часть моделей показана упрощённо"
+                else -> "Упрощено наложение прозрачных поверхностей"
+            },
                 Modifier.align(Alignment.TopCenter).background(colors.header, MaterialTheme.shapes.small).padding(6.dp))
         }
         if (cameras!=null && !public) {

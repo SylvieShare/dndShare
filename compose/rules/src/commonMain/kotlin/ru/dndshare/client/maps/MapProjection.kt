@@ -5,7 +5,52 @@ import kotlin.math.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 
-data class PlayerMap(val scene: JsonObject,val mask: FogGrid?)
+/** Coordinates in eighths of a cell. No tile, model, layer or private metadata. */
+data class GroundRun(val start: Int,val end: Int,val row: Int,val explored: Boolean,val bottom:Int=row+1)
+data class PlayerMap(val scene: JsonObject,val mask: FogGrid?,val ground: List<GroundRun> = emptyList())
+
+/** Partially exposed large tiles supply an anonymous footprint only. A complete
+ * tile on any level takes precedence. Work is bounded by the map grid. */
+private fun revealedGround(tiles: List<TileView>,visible: Set<String>,mask: FogGrid): List<GroundRun> {
+    if (tiles.none { it.id !in visible && it.width*it.height>1 }) return emptyList()
+    val width = mask.width/8
+    val cells = BooleanArray(width*(mask.height/8))
+    // Fill hidden footprints first, then subtract all resolved ones.
+    for (resolved in listOf(false,true)) for (tile in tiles) {
+        if ((tile.id in visible)!=resolved || !resolved && tile.width*tile.height==1) continue
+        for (row in tile.y until tile.y+tile.height) {
+            val from = row*width+tile.x
+            cells.fill(!resolved,from,from+tile.width)
+        }
+    }
+    val result = mutableListOf<GroundRun>()
+    val previous = IntArray(mask.width) { -1 }
+    mask.runs { start,end,y,level ->
+        if (level!=Sight.Hidden && result.size<=16000) {
+            var x = start
+            val offset = y/8*width
+            while (x<end) {
+                val inside = cells[offset+x/8]
+                val first = x
+                do { x = min(end,(x/8+1)*8) }
+                while (x<end && cells[offset+x/8]==inside)
+                if (inside) {
+                    val last = previous[first]
+                    val prior = result.getOrNull(last)
+                    val dim = level==Sight.Explored
+                    if (prior!=null && prior.bottom==y && prior.end==x && prior.explored==dim) {
+                        result[last] = prior.copy(bottom=y+1)
+                    } else {
+                        previous[first] = result.size
+                        result.add(GroundRun(first,x,y,dim))
+                    }
+                }
+            }
+        }
+    }
+    // A pathological checkerboard of tiny reveals must not stall drawing.
+    return if (result.size>16000) emptyList() else result
+}
 
 fun playerScene(document: JsonObject,state: JsonObject,models: Map<String,TileModel>) =
     playerMap(document,state,models).scene
@@ -21,7 +66,9 @@ fun playerMap(document: JsonObject, state: JsonObject, models: Map<String, TileM
     val hiddenObjects = dark.flatMap { it["objectIds"].arrayValue() }.toSet()
     val tiles = document.tileViews(models)
     if (tiles.size != document.rows("tiles").size) return blank()
+    val identities = mutableSetOf<String>()
     for (tile in tiles) {
+        if (tile.id.isBlank() || !identities.add(tile.id)) return blank()
         if (tile.width !in 1..160 || tile.height !in 1..160 ||
             tile.x !in 0..fog.width-tile.width || tile.y !in 0..fog.height-tile.height) return blank()
         if (JsonPrimitive(tile.id) in hiddenTiles) mask.hide(tile)
@@ -61,5 +108,5 @@ fun playerMap(document: JsonObject, state: JsonObject, models: Map<String, TileM
         if (decals.isNotEmpty()) put("decals",JsonArray(decals))
         put("tokens", JsonArray(state.rows("tokens").filter { !it.flag("hidden") && !it.flag("physical") && show(it) }))
     }
-    return PlayerMap(projection,mask.takeUnless { it.cleared })
+    return PlayerMap(projection,mask.takeUnless { it.cleared },revealedGround(tiles,visible,mask))
 }

@@ -34,8 +34,26 @@ export async function decalsSmoke(page,url,capture,requests) {
   await tap(159,475)
   await capture('decal-rune',1200)
   await page.mouse.move(158,504)
+  await capture('decal-hover',370)
+  const border=await page.evaluate(async encoded=>{
+    const image=new Image()
+    image.src='data:image/png;base64,'+encoded
+    await image.decode()
+    const canvas=document.createElement('canvas')
+    canvas.width=image.width
+    canvas.height=image.height
+    const ctx=canvas.getContext('2d')
+    ctx.drawImage(image,0,0)
+    const raw=ctx.getImageData(128,484,60,45).data
+    let edge=0
+    for(let i=0;i<raw.length;i+=4)
+      if(raw[i]>145 && raw[i]<200 && raw[i+1]>95 && raw[i+1]<140 && raw[i+2]<110)edge++
+    return edge
+  },(await page.screenshot()).toString('base64'))
+  assert.ok(border>20,'Missing hover outline around the rune: '+border)
   await page.mouse.down()
   await page.waitForTimeout(770)
+  await capture('decal-moving',180)
   await page.mouse.move(285,755,{steps:10})
   await page.keyboard.press('Escape')
   await page.waitForTimeout(300)

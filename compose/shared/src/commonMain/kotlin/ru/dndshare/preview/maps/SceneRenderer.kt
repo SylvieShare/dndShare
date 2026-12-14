@@ -67,7 +67,7 @@ internal fun renderScene(scene: Scene,source: MapCamera,moving: Boolean,grid: Bo
     val width = (source.viewWidth*ratio).roundToInt().coerceAtLeast(1)
     val height = (source.viewHeight*ratio).roundToInt().coerceAtLeast(1)
     val camera = source.copy(viewWidth=width.toFloat(),viewHeight=height.toFloat(),panX=source.panX*ratio,panY=source.panY*ratio)
-    val frame = raster(scene,camera,width,height,false,picking || layers.isNotEmpty())
+    val frame = raster(scene,camera,width,height,false,picking || layers.isNotEmpty(),if (public) fog else null)
     frame.applyDecals(camera,layers)
     frame.finish(camera,grid,shadow?.camera,shadow?.frame,fog,public)
     return RenderedScene(camera,frame,frame.texture())
@@ -84,11 +84,10 @@ internal fun shadowMap(scene: Scene,width: Int,height: Int): Shadows? {
     return Shadows(camera,raster(scene,camera,n,n,true))
 }
 
-private class Translucent(val a: Vertex,val b: Vertex,val c: Vertex,val rgb: Int,val id: Int,val top: Boolean,val paint: FacePaint,val face:Int)
-
-private fun raster(scene: Scene,camera: MapCamera,width: Int,height: Int,shadow: Boolean,track:Boolean=false): DepthFrame {
+private fun raster(scene: Scene,camera: MapCamera,width: Int,height: Int,shadow: Boolean,track:Boolean=false,
+                   mask:FogGrid?=null): DepthFrame {
     val frame = DepthFrame(width,height,track)
-    val transparent = mutableListOf<Translucent>()
+    val transparent = mutableListOf<TranslucentFace>()
     fun project(v: Vertex) = camera.project(v.x,v.z,v.y)
     for ((id,p) in scene.pieces.withIndex()) {
         val center = camera.project(p.centerX,p.centerY,p.base)
@@ -111,18 +110,17 @@ private fun raster(scene: Scene,camera: MapCamera,width: Int,height: Int,shadow:
                     frame.triangle(a,b,c,0,id,paint=paint?.takeIf { it.material.alphaMode==AlphaMode.Mask })
                 continue
             }
-            val normal = (face.b-face.a).cross(face.c-face.a).unit()
+            val normal = p.normals[faceId]
             val power = .56f+max(0f,normal.dot(scene.sun))*.75f
             val base = Color(face.rgb or 0xff000000.toInt())
             val shade = if (scene.lighting) lerp(base,tint,.24f) else base
             val color = if (material?.unlit==true) base.toArgb() else shade.brightness(power).toArgb()
             val top = p.key == "tiles" && normal.y > .45f
             if (paint!=null && paint.material.alphaMode==AlphaMode.Blend)
-                transparent += Translucent(a,b,c,color,id,top,paint,faceId)
+                transparent += TranslucentFace(a,b,c,color,id,top,paint,faceId)
             else frame.triangle(a,b,c,color,id,top,paint,faceId)
         }
     }
-    transparent.sortBy { it.a.z + it.b.z + it.c.z }
-    for (face in transparent) frame.triangle(face.a,face.b,face.c,face.rgb,face.id,face.top,face.paint,face.face)
+    frame.blend(transparent,camera,mask)
     return frame
 }

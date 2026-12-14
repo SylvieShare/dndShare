@@ -82,7 +82,8 @@ internal fun MapPage(id: String, public: Boolean = false) {
                 if (visible.isEmpty()) ShareHint("Ожидаем данные карты.")
                 else key(map.text("id")) {
                     val view = SceneView.read(map["displayCamera"].objectValue()["view"])
-                    MapPlan(visible,Modifier.weight(1f).fillMaxWidth(),models,broadcast=view,fog=projection.mask,public=public)
+                    MapPlan(visible,Modifier.weight(1f).fillMaxWidth(),models,broadcast=view,fog=projection.mask,
+                        public=public,ground=projection.ground)
                 }
             }
         }

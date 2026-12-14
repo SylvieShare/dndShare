@@ -12,6 +12,8 @@ class DepthFrame(val width: Int,val height: Int,trackFaces:Boolean=false) {
 
     private val faces = if (trackFaces) IntArray(width*height) { -1 } else null
     private var decals:IntArray? = null
+    var simplifiedTransparency = false
+        private set
 
     fun faceAt(x:Int,y:Int):Int? {
         if (owner(x,y)==null) return null
@@ -43,10 +45,23 @@ class DepthFrame(val width: Int,val height: Int,trackFaces:Boolean=false) {
     }
 
     fun triangle(a: Vertex,b: Vertex,c: Vertex,argb: Int,owner: Int,ground: Boolean = false,paint: FacePaint? = null,face:Int = -1) {
+        raster(a,b,c,argb,paint,0,height-1) { pixel,z,rgba ->
+            depth[pixel] = z
+            colors[pixel] = if (paint==null || rgba ushr 24==255) rgba else over(rgba,colors[pixel])
+            owners[pixel] = owner
+            if (faces!=null) faces[pixel]=face
+            surface[pixel] = ground
+        }
+    }
+
+    private inline fun raster(
+        a: Vertex,b: Vertex,c: Vertex,argb: Int,paint: FacePaint?,firstRow: Int,lastRow: Int,
+        emit: (Int,Float,Int) -> Unit,
+    ) {
         val x0 = max(0,ceil(minOf(a.x,b.x,c.x)-.5f).toInt())
-        val y0 = max(0,ceil(minOf(a.y,b.y,c.y)-.5f).toInt())
+        val y0 = max(firstRow,ceil(minOf(a.y,b.y,c.y)-.5f).toInt())
         val x1 = min(width-1,floor(maxOf(a.x,b.x,c.x)-.5f).toInt())
-        val y1 = min(height-1,floor(maxOf(a.y,b.y,c.y)-.5f).toInt())
+        val y1 = min(lastRow,floor(maxOf(a.y,b.y,c.y)-.5f).toInt())
         if (x0>x1 || y0>y1) return
         val bx = b.x-a.x
         val by = b.y-a.y
@@ -69,11 +84,7 @@ class DepthFrame(val width: Int,val height: Int,trackFaces:Boolean=false) {
                     if (z > depth[pixel]) {
                         val rgba = paint?.sample(argb,u,v) ?: argb
                         if (paint==null || rgba ushr 24!=0) {
-                            depth[pixel] = z
-                            colors[pixel] = if (paint==null || rgba ushr 24==255) rgba else over(rgba,colors[pixel])
-                            owners[pixel] = owner
-                            if (faces!=null) faces[pixel]=face
-                            surface[pixel] = ground
+                            emit(pixel,z,rgba)
                         }
                     }
                 }
@@ -84,12 +95,58 @@ class DepthFrame(val width: Int,val height: Int,trackFaces:Boolean=false) {
         }
     }
 
+    /** Call once after all opaque geometry and cutouts. Hidden fragments must
+     * never contribute to a public pixel, even underneath a visible layer. */
+    fun blend(input: List<TranslucentFace>,camera: MapCamera,mask: FogGrid? = null) {
+        if (input.isEmpty()) return
+        val rows = min(height,TransparencyStrip.PIXELS/width)
+        val strip = TransparencyStrip(rows*width,input)
+        val projection = if (mask==null) null else projection(camera)
+        fun hidden(pixel: Int,z: Float): Boolean {
+            if (projection==null || mask==null) return false
+            val x = pixel%width
+            val y = pixel/width
+            return mask.sight(projection.x(x,y,z),projection.z(x,y,z))==Sight.Hidden
+        }
+        for (first in 0 until height step rows) {
+            val last = min(first+rows,height)-1
+            val offset = first*width
+            strip.reset()
+            for (index in input.indices) {
+                val f = input[index]
+                if (f.lastRow<first || f.firstRow>last) continue
+                raster(f.a,f.b,f.c,f.rgb,f.paint,first,last) { pixel,z,color ->
+                    if (!hidden(pixel,z)) strip.add(pixel-offset,z,color,index)
+                }
+            }
+            for (i in 0 until (last-first+1)*width) {
+                val n = strip.count(i)
+                if (n==0) continue
+                val at = i*TransparencyStrip.LAYERS
+                val p = offset+i
+                var color = if (owners[p]>=0 && hidden(p,depth[p])) 0 else colors[p]
+                for (j in at+n-1 downTo at) color = over(strip.colors[j],color)
+                val front = input[strip.sources[at]]
+                depth[p] = strip.depth[at]
+                colors[p] = color
+                owners[p] = front.owner
+                if (faces!=null) faces[p]=front.face
+                surface[p] = front.ground
+            }
+        }
+        simplifiedTransparency = strip.simplified
+    }
+
+    private fun projection(camera:MapCamera): Projection {
+        val zero = camera.world(.5f,.5f,0f)
+        return Projection(zero,camera.world(1.5f,.5f,0f)-zero,
+            camera.world(.5f,1.5f,0f)-zero,camera.world(.5f,.5f,1f)-zero)
+    }
+
     /** Colour only. Hidden surfaces, the depth buffer and shadow pass never acquire a second mesh. */
     fun applyDecals(camera:MapCamera,painted:Map<Int,PaintedOwner>) {
         if (painted.isEmpty() || faces==null) return
-        val zero=camera.world(.5f,.5f,0f)
-        val map=Projection(zero,camera.world(1.5f,.5f,0f)-zero,
-            camera.world(.5f,1.5f,0f)-zero,camera.world(.5f,.5f,1f)-zero)
+        val map=projection(camera)
         val hits=IntArray(colors.size) { -1 }
         decals=hits
         require(painted.keys.all { it in 0..65535 })
@@ -111,7 +168,37 @@ class DepthFrame(val width: Int,val height: Int,trackFaces:Boolean=false) {
                 val ink=layer.sample(cx,cy,cz,normal,light)
                 if (ink==0) continue
                 colors[p]=over(ink,colors[p])
-                if ((ink ushr 24)>=24) hits[p]=layer.index
+                if ((ink ushr 24)>=17) hits[p]=layer.index
+            }
+        }
+    }
+
+    /** Screen-space dilation of visible ink. Do not select or outline
+     * transparent texture regions, covered layers or fragments removed by fog. */
+    fun decalOutline(index: Int,selected: Boolean,draw: (Int,Int,Int) -> Unit) {
+        val hits = decals ?: return
+        if (index < 0) return
+        val radius = if (selected) 2 else 1
+        val mask = BooleanArray(hits.size)
+        for (i in hits.indices) {
+            if (hits[i]!=index || owners[i]<0) continue
+            val x = i%width
+            val y = i/width
+            val left = max(0,x-radius)
+            val right = min(width-1,x+radius)
+            for (row in max(0,y-radius)..min(height-1,y+radius)) {
+                val start = row*width
+                for (p in start+left..start+right) if (hits[p]!=index) mask[p] = true
+            }
+        }
+        for (row in 0 until height) {
+            val start = row*width
+            var column = 0
+            while (column<width) {
+                if (!mask[start+column]) { column++;continue }
+                val first = column++
+                while (column<width && mask[start+column]) column++
+                draw(first,column,row)
             }
         }
     }

@@ -40,6 +40,35 @@ class ProjectionTest {
         assertEquals(3, playerScene(scene, buildJsonObject { put("fog", false) }, models).rows("tiles").size)
     }
 
+    @Test fun partialLargeTilesRevealOnlyAnonymousClippedGround() {
+        val doc = Json.parseToJsonElement("""
+            {"kind":"tiles","width":5,"height":3,
+             "tiles":[{"id":"private","modelId":"stairs","x":0,"y":0,"rotation":90}],
+             "objects":[{"id":"chest","x":0.5,"y":0.5,"placement":{"tileId":"private"}}],
+             "decals":[{"anchor":{"id":"private","kind":"tile"},"imageUrl":"secret"}],
+             "zones":[{"id":"hall","cells":[0],"rects":[{"x":1.5,"y":0,"width":1,"height":1}]}]}
+        """).jsonObject
+        val source = models+("stairs" to floor.copy(id="stairs",width=1,height=4))
+        val player = playerMap(doc,state,source)
+        val shown = player.ground
+        assertEquals(listOf(GroundRun(0,8,0,false,8),GroundRun(12,20,0,false,8)),shown)
+        assertTrue(shown.all { it.row<8 })
+        for (key in listOf("private","stairs","secret","chest")) assertFalse(key in player.scene.toString())
+        val hidden = JsonObject(doc + ("areas" to Json.parseToJsonElement(
+            """[{"hidden":true,"tileIds":["private"]}]""")))
+        assertTrue(playerMap(hidden,state,source).ground.isEmpty())
+        val explored = JsonObject(state + ("zones" to Json.parseToJsonElement("""{"hall":"explored"}""")))
+        assertTrue(playerMap(doc,explored,source).ground.all { it.explored })
+        val clear = playerMap(doc,buildJsonObject { put("fog",false) },source)
+        assertTrue(clear.ground.isEmpty())
+        assertEquals(1,clear.scene.rows("tiles").size)
+    }
+
+    @Test fun repeatedIdentifiersCannotReleaseHiddenTiles() {
+        val repeated = JsonObject(scene+("tiles" to JsonArray(List(2) { scene.rows("tiles").first() })))
+        assertTrue(playerMap(repeated,state,models).scene.isEmpty())
+    }
+
     @Test fun missingVisibilityAndIncompleteCatalogueFailClosed() {
         assertTrue(playerScene(scene, state, emptyMap()).isEmpty())
         assertTrue(playerScene(scene, buildJsonObject {}, models).isEmpty())

@@ -40,7 +40,8 @@ internal fun Scene.lit(piece: Piece): Color {
     return color
 }
 
-internal fun DrawScope.drawScene(scene: Scene, camera: MapCamera, rendered: RenderedScene?, grid: Boolean, focus: GridCell?, fog: ImageBitmap? = null) {
+internal fun DrawScope.drawScene(scene: Scene, camera: MapCamera, rendered: RenderedScene?, grid: Boolean, focus: GridCell?, fog: ImageBitmap? = null,
+                                 ground:List<GroundRun> = emptyList()) {
     val threeD = rendered != null
     val path = Path()
     val scale = camera.side
@@ -51,6 +52,21 @@ internal fun DrawScope.drawScene(scene: Scene, camera: MapCamera, rendered: Rend
     val c = camera.project(w, h)
     val d = camera.project(0f, h)
     polygon(path, Color(0xff28272f), a, b, c, d, Color(0xff625d73))
+    if (ground.isNotEmpty()) {
+        val surface = Color(0xff716889)
+        val dim = surface.brightness(.52f)
+        // The clipped footprint has no side walls, cast shadows or picking ID.
+        // A 2D view already has an explored-area veil above the terrain.
+        for (run in ground) {
+            val left = run.start/8f
+            val right = run.end/8f
+            val upper = run.row/8f
+            val lower = run.bottom/8f
+            polygon(path,if (threeD && run.explored) dim else surface,
+                camera.project(left,upper),camera.project(right,upper),
+                camera.project(right,lower),camera.project(left,lower))
+        }
+    }
     fun gridLines() {
         if (scale < 5f || !grid) return
         val gridColor = Color(0x33e5dffb)

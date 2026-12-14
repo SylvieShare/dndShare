@@ -20,6 +20,7 @@ import {guideSmoke} from './guide-smoke.mjs'
 import {adminSmoke} from './admin-smoke.mjs'
 import {musicSmoke} from './music-smoke.mjs'
 import {atlasSmoke} from './atlas-smoke.mjs'
+import {glassSmoke,groundSmoke} from './glass-smoke.mjs'
 import {textureSmoke} from './texture-smoke.mjs'
 import {dndControlsSmoke} from './dnd-controls-smoke.mjs'
 import {abilitiesSmoke} from './abilities-smoke.mjs'
@@ -171,6 +172,10 @@ async function check(){
       await cameraSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--textures'))
       await textureSmoke(page,url,capture,api.requests)
+    if (process.argv.includes('--signed-in') && process.argv.includes('--glass'))
+      await glassSmoke(page,url,capture)
+    if (process.argv.includes('--signed-in') && process.argv.includes('--ground'))
+      await groundSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--diary'))
       await diarySmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--session'))

@@ -64,6 +64,27 @@ class DecalTest {
         assertEquals(0,frame.colors[12*32+12])
     }
 
+    @Test fun outlineUsesInkNotBoundsAndDisappearsAfterFog() {
+        val frame=DepthFrame(32,32,true)
+        val camera=MapCamera(1,1,32f,32f,1f,0f,0f,0f,90f)
+        frame.triangle(Vertex(0f,0f,0f),Vertex(64f,0f,0f),Vertex(0f,64f,0f),-1,0,true,face=0)
+        val texture=TexturePixels(3,3,IntArray(9) { if (it==4) 0 else -1 })
+        val layer=DecalLayer(6,basis,decal,texture)
+        frame.applyDecals(camera,mapOf(0 to PaintedOwner(listOf(layer),listOf(up),up)))
+        fun marks(selected:Boolean)=buildSet {
+            frame.decalOutline(6,selected) { x,end,y -> for (i in x until end) add(i to y) }
+        }
+        val hover=marks(false)
+        val selected=marks(true)
+        assertTrue(selected.size>hover.size && selected.containsAll(hover))
+        assertTrue((16 to 16) !in selected)
+        assertTrue(hover.any { (x,y) -> x in 10..22 && y in 10..22 })
+        assertTrue(selected.all { (x,y) -> frame.decalAt(x,y)==null })
+        val fog=BattleFog.from(newMapDocument(2,2),buildJsonObject { put("fog",true) })!!
+        frame.finish(camera,false,fog=fog.grid,public=true)
+        assertTrue(marks(true).isEmpty())
+    }
+
     @Test fun editMoveAndDeletionRoundTripWithoutCreatingAnEmptyField() {
         val scene=JsonObject(newMapDocument(3,3)+("tiles" to Json.parseToJsonElement(
             """[{"id":"floor","modelId":"stone","x":0,"y":0,"rotation":0}]""")))
