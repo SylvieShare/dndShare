@@ -126,9 +126,8 @@ class Maps internal constructor(private val http: Transport, private val local: 
 
     private suspend fun write(previous: SavedMap?, next: SavedMap) {
         val id = next.id
-        if (next.dirty && previous?.dirty != true) queue.mark(id, true)
-        local.commit(key(id), previous?.let { WireJson.encodeToString(it) }, WireJson.encodeToString(next))
-        if (!next.dirty && previous?.dirty == true) queue.mark(id, false)
+        queue.commit(id, LocalChange(key(id), previous?.let { WireJson.encodeToString(it) },
+            WireJson.encodeToString(next)), next.dirty)
     }
 
     private suspend fun remote(id: String): SavedMap {
@@ -155,8 +154,7 @@ class Maps internal constructor(private val http: Transport, private val local: 
 
     private suspend fun forget(id: String, previous: SavedMap?) {
         if (previous == null) return
-        local.commit(key(id), WireJson.encodeToString(previous), null)
-        queue.mark(id, false)
+        queue.commit(id, LocalChange(key(id), WireJson.encodeToString(previous), null), false)
     }
 
     suspend fun stage(before: SavedMap, after: SavedMap) = lock.withLock {

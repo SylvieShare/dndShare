@@ -1,0 +1,172 @@
+package ru.dndshare.data
+
+import kotlinx.coroutines.*
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.*
+import kotlin.test.*
+import ru.dndshare.client.character.*
+import ru.dndshare.client.model.*
+
+class QueueRaceTest {
+    private val saved = CharacterSheet("DND5", 7, Json.parseToJsonElement(
+        """{"values":{"name":"Алла","notes":"Старая запись"}}""").jsonObject, 1)
+    private val rename = listOf(SheetPatch(path = sheetPath("values","name"), value = JsonPrimitive("Юна")))
+    private val note = listOf(SheetPatch(path = sheetPath("values","notes"), value = JsonPrimitive("Новая запись")))
+
+    @Test fun delayedReceiptCannotEraseNewerEditOrLoseItsRetryMarker() = runTest {
+        val db = Memory()
+        val started = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+        val requests = mutableListOf<String>()
+        val api = Transport { path, method, body ->
+            when {
+                path.endsWith("checkAuth") -> alice
+                method == "PATCH" -> {
+                    requests.add(requireNotNull(body))
+                    val request = WireJson.parseToJsonElement(body).jsonObject
+                    val base = request.getValue("baseVersion").jsonPrimitive.long
+                    if (requests.size == 1) { started.complete(Unit); resume.await() }
+                    Response(200,WireJson.encodeToString(SheetChange(base,base+1,request.text("mutationId"),
+                        if (base==1L) rename else note)))
+                }
+                else -> Response(200,WireJson.encodeToString(saved))
+            }
+        }
+        val first = login(api,db).second.characters
+        val second = login(api,db).second.characters
+        first.edit("a",first.open("a"),rename)
+        val attempt = async { assertFailsWith<Problem> { first.flush("a") } }
+        started.await()
+        val seen = second.open("a")
+        assertNotNull(seen.draft.sending)
+        second.edit("a",seen,note)
+        resume.complete(Unit)
+        assertEquals(409,attempt.await().status)
+        val (client,reopened) = login(api,db)
+        assertEquals(409,assertFailsWith<Problem> { client.account.logout() }.status)
+        reopened.characters.retryPending()
+        val result = assertNotNull(reopened.characters.cached("a"))
+        assertEquals(3L,result.sheet.version)
+        assertEquals("Юна",result.displayed.name)
+        assertEquals("Новая запись",result.displayed.values.text("notes"))
+        assertEquals(3,requests.size)
+        assertEquals(requests[0],requests[1])
+        assertFalse(result.pending)
+        assertNull(db.read("account:7:pending"))
+    }
+
+    @Test fun completingAnOlderRequestCannotRemoveTheNextOne() = runTest {
+        val db = Memory()
+        val first = DocumentQueue(db,"table-requests")
+        val second = DocumentQueue(db,"table-requests")
+        val key = "exchange:xyz"
+        first.putCommand(key,"A")
+        second.clearCommand(key,"A")
+        second.putCommand(key,"B")
+        assertEquals(409,assertFailsWith<Problem> { first.clearCommand(key,"A") }.status)
+        assertEquals(setOf(key),first.ids())
+        assertEquals("B",db.read(key))
+    }
+
+    @Test fun retryMergesAnUnrelatedConcurrentIndexUpdate() = runTest {
+        val db = Memory()
+        var race = true
+        val store = object : LocalStore by db {
+            override suspend fun replacePair(first: LocalChange, second: LocalChange): Boolean {
+                if (race) {
+                    race=false
+                    DocumentQueue(db,"pending").commit("beta",LocalChange("sheet:beta",null,"other"),true)
+                }
+                return db.replacePair(first,second)
+            }
+        }
+        val queue = DocumentQueue(store,"pending")
+        queue.commit("alpha",LocalChange("sheet:alpha",null,"mine"),true)
+        assertEquals(setOf("alpha","beta"),queue.ids())
+        assertEquals("mine",db.read("sheet:alpha"))
+        queue.commit("alpha",LocalChange("sheet:alpha","mine",null),false)
+        assertEquals(setOf("beta"),queue.ids())
+    }
+
+    @Test fun staleRecordAndQuotaErrorsNeverPublishAnIndexOnlyUpdate() = runTest {
+        val db = Memory()
+        db.rows["map:abc"]="v2"
+        val queue = DocumentQueue(db,"map-drafts")
+        assertFailsWith<Problem> { queue.commit("abc",LocalChange("map:abc","v1","v3"),true) }
+        assertTrue(queue.ids().isEmpty())
+        val full = object : LocalStore by db {
+            override suspend fun replacePair(first: LocalChange, second: LocalChange): Boolean = error("Quota")
+        }
+        assertFailsWith<IllegalStateException> {
+            DocumentQueue(full,"map-drafts").commit("abc",LocalChange("map:abc","v2","v3"),true)
+        }
+        assertEquals(mapOf("map:abc" to "v2"),db.rows)
+    }
+
+    @Test fun normalizedReceiptRequiresReviewOnlyForOverlappingLaterEdits() = runTest {
+        for (sameField in listOf(false,true)) {
+            val db = Memory()
+            val normalized = listOf(SheetPatch(path = sheetPath("values","name"), value = JsonPrimitive("Юна II")))
+            val later = if (sameField) listOf(SheetPatch(path = sheetPath("values","name"), value = JsonPrimitive("Мирра"))) else note
+            var sent = 0
+            val remote = saved.copy(version=2,data=applySheetPatches(saved.data,normalized))
+            val api = Transport { path, method, raw ->
+                when {
+                    path.endsWith("checkAuth") -> alice
+                    method == "PATCH" -> {
+                        val id = WireJson.parseToJsonElement(requireNotNull(raw)).jsonObject.text("mutationId")
+                        val receipt = if (++sent == 1) SheetChange(1,2,id,normalized) else SheetChange(2,3,id,note)
+                        Response(200,WireJson.encodeToString(receipt))
+                    }
+                    else -> Response(200,WireJson.encodeToString(if (sent==0) saved else remote))
+                }
+            }
+            val repo = login(api,db).second.characters
+            val before = repo.edit("name",repo.open("name"),rename)
+            repo.edit("name",before,later)
+            val out = repo.flush("name")
+            if (sameField) {
+                assertNotNull(out.draft.blocked)
+                assertEquals(1,sent)
+                assertEquals("Мирра",out.displayed.name)
+                val restored = login(api,db).second.characters
+                val review = restored.review("name",restored.open("name"))
+                assertEquals(JsonPrimitive("Юна II"),review.differences.single().server)
+                val resolved = restored.resolve("name",review.choose(false))
+                assertFalse(resolved.pending)
+                assertEquals("Юна II",resolved.displayed.name)
+            } else {
+                assertEquals(2,sent)
+                assertFalse(out.pending)
+                assertEquals("Юна II",out.displayed.name)
+                assertEquals("Новая запись",out.displayed.values.text("notes"))
+            }
+        }
+    }
+
+    @Test fun rejectedEditStopsRetryingAndCanBeSkippedWithoutDroppingTheNextOne() = runTest {
+        val db = Memory()
+        var attempts=0
+        val api = Transport { path,method,_ -> when {
+            path.endsWith("checkAuth") -> alice
+            method=="PATCH" -> { attempts++; Response(422) }
+            else -> Response(200,WireJson.encodeToString(saved))
+        }}
+        val repo = login(api,db).second.characters
+        val original = repo.open("hero")
+        assertFalse("rejected" in db.rows.getValue("account:7:sheet:hero"))
+        val before = repo.edit("hero",original,rename)
+        repo.edit("hero",before,note)
+        assertTrue(repo.flush("hero").rejected)
+        val restored = login(api,db).second.characters
+        restored.retryPending()
+        val review = restored.review("hero",restored.open("hero"))
+        assertTrue(review.rejected)
+        val next = restored.resolve("hero",review.choose(false))
+        assertEquals(1,attempts)
+        assertFalse(next.rejected)
+        assertEquals("Алла",next.displayed.name)
+        assertEquals("Новая запись",next.displayed.values.text("notes"))
+        assertEquals(1,next.draft.edits.size)
+    }
+}

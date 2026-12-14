@@ -9,32 +9,36 @@ import ru.dndshare.client.model.WireJson
 internal class DocumentQueue(private val store: LocalStore, private val key: String) {
     suspend fun ids(): Set<String> = store.record<Set<String>>(key).orEmpty()
 
-    suspend fun mark(id: String, pending: Boolean) {
-        segment(id)
-        update(id,pending)
-    }
-
-    private suspend fun update(id: String,pending: Boolean) {
+    /**
+     * A stale tab may retry a changed index, but never replace a newer document.
+     * Also check the marker when id is already present: a concurrent acknowledgement
+     * could otherwise clear it while this tab appends an edit.
+     */
+    suspend fun commit(id: String, change: LocalChange, pending: Boolean) {
+        if (key == "table-requests") {
+            require(change.key == id && (id.startsWith("exchange:") || id.startsWith("table-maps:")))
+        } else segment(id)
+        require(key != change.key && (!pending || change.value != null))
         repeat(8) {
             val previous = store.read(key)
             val ids = previous?.let { WireJson.decodeFromString<Set<String>>(it) }.orEmpty()
             val next = if (pending) ids + id else ids - id
-            if (next == ids || store.replace(key, previous,
-                    next.takeIf { it.isNotEmpty() }?.let { WireJson.encodeToString(it) })) return
+            val index = LocalChange(key, previous, next.takeIf { it.isNotEmpty() }?.let { WireJson.encodeToString(it) })
+            // A crash between file writes may leave an extra index entry, never an unindexed draft.
+            val done = if (pending) store.replacePair(index, change) else store.replacePair(change, index)
+            if (done) return
+            if (store.read(change.key) != change.expected) {
+                throw Problem(409, "Данные изменились в другом окне. Откройте документ заново.")
+            }
         }
         throw Problem(409, "Не удалось обновить очередь. Повторите попытку.")
     }
 
-    suspend fun putCommand(record: String, raw: String) {
-        require(record.startsWith("exchange:") || record.startsWith("table-maps:"))
-        update(record,true)
-        store.commit(record,null,raw)
-    }
+    suspend fun putCommand(record: String, raw: String) =
+        commit(record, LocalChange(record, null, raw), true)
 
-    suspend fun clearCommand(record: String, raw: String) {
-        store.commit(record,raw,null)
-        update(record,false)
-    }
+    suspend fun clearCommand(record: String, raw: String) =
+        commit(record, LocalChange(record, raw, null), false)
 
     suspend fun retry(except: String?, process: suspend (String) -> Unit) {
         for (id in ids()) {

@@ -21,6 +21,7 @@ import {musicSmoke} from './music-smoke.mjs'
 import {atlasSmoke} from './atlas-smoke.mjs'
 import {textureSmoke} from './texture-smoke.mjs'
 import {dndControlsSmoke} from './dnd-controls-smoke.mjs'
+import {queueSmoke} from './queue-smoke.mjs'
 import {searchSmoke} from './search-smoke.mjs'
 import {redSmoke} from './red-smoke.mjs'
 import {displaySmoke} from './display-smoke.mjs'
@@ -60,7 +61,8 @@ async function check(){
     fs.mkdirSync(output,{recursive:true})
     const errors=[]
     const missing=[]
-    const page=await browser.newPage({locale:'ru-RU',viewport:{width:412,height:915}})
+    const context=await browser.newContext({locale:'ru-RU',viewport:{width:412,height:915}})
+    const page=await context.newPage()
     page.on('requestfailed', req=>{const url=new URL(req.url()); if(!url.pathname.startsWith('/api/')) missing.push(url.pathname+url.search)})
     page.on('pageerror',err=>errors.push(err.message))
     // Install Chromium's file chooser interception before the first navigation and retain it across reloads.
@@ -170,6 +172,8 @@ async function check(){
       await redSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--dnd-controls'))
       await dndControlsSmoke(page,url,capture,api.requests)
+    if (process.argv.includes('--signed-in') && process.argv.includes('--queue'))
+      await queueSmoke(page,url,capture)
     if (process.argv.includes('--signed-in') && process.argv.includes('--search'))
       await searchSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--sheet-actions'))

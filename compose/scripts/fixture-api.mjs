@@ -68,6 +68,8 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
   challenge.data.values.items.sections[0].items[0].override=null
   items.push({id:114,typeId:18,name:'Опутан',data:{repeat_save:{ability:1,dc:12}}},
              {id:115,typeId:14,name:'Инструменты картографа',data:{desc:'Набор для работы с картами.'}})
+  const concurrent=structuredClone(challenge)
+  concurrent.uuid='concurrent'
   const heroes=new Map([[hero.uuid,hero],[vampire.uuid,vampire],[runner.uuid,runner]])
   const receipts=new Map()
   const chapter = {arcId:5,status:'ready',positionX:20,positionY:10,imageId:0,name:'Архив',number:'1',id:1,arcName:'Холодный берег'}
@@ -324,7 +326,7 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     }
     if(p==='/chars')return reply({chars:[...heroes.values()],sessionsByChar:{hero:[{name:party.session.name,uuid:'table'}]}})
     const key=p.split('/')[2]
-    const entry=key==='challenge'?challenge:heroes.get(key)
+    const entry=key==='challenge'?challenge:key==='concurrent'?concurrent:heroes.get(key)
     if(entry && p==='/char/'+key && req.method==='DELETE' && key.startsWith('copy-')){
       heroes.delete(key)
       return reply({},204)

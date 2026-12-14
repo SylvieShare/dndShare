@@ -30,6 +30,11 @@ class Client(
                 checkActive()
                 return storage.replace(accountPrefix + key, expected, value).also { checkActive() }
             }
+            override suspend fun replacePair(first: LocalChange, second: LocalChange): Boolean {
+                checkActive()
+                fun owned(change: LocalChange) = change.copy(key = accountPrefix + change.key)
+                return storage.replacePair(owned(first), owned(second)).also { checkActive() }
+            }
             override suspend fun clear(prefix: String) {
                 checkActive()
                 storage.clear(accountPrefix + prefix)

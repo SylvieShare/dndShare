@@ -52,8 +52,7 @@ class SpellCommands internal constructor(
             "version" to JsonPrimitive(saved.sheet.version), "clientActionId" to JsonPrimitive(Uuid.random().toString()),
         )))
         val raw = WireJson.encodeToString(command)
-        queue.mark(id,true)
-        local.commit(key(id),null,raw)
+        queue.commit(id, LocalChange(key(id),null,raw), true)
         deliver(id,command,raw)
     }
 
@@ -64,8 +63,7 @@ class SpellCommands internal constructor(
 
     private suspend fun deliver(id: String,command: CastingRequest,raw: String): CastReceipt {
         suspend fun clear() {
-            local.commit(key(id),raw,null)
-            queue.mark(id,false)
+            queue.commit(id, LocalChange(key(id),raw,null), false)
         }
         val response = try {
             http.json(path(id) + command.action.endpoint,"POST",command.body)

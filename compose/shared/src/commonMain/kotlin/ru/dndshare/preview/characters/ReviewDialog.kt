@@ -46,7 +46,8 @@ internal fun ReviewDialog(
                     Text("Пропущено или уже сохранено · " + review.skippedCount)
                     ShareHint("После подтверждения лист получит новые данные. Прежняя история отмены на устройстве сбросится.")
                 } else {
-                    ShareHint("Независимые изменения сохранятся автоматически. Выбор касается всей операции.")
+                    if (review.rejected) ShareHint("Сервер отклонил эту операцию. Проверьте значения перед повторной отправкой.")
+                    else ShareHint("Независимые изменения сохранятся автоматически. Выбор касается всей операции.")
                     for (field in review.differences) {
                         val label = field.path.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
                             .filterNot { it == "values" }.joinToString(" › ") { captions[it] ?: it }
@@ -66,8 +67,8 @@ internal fun ReviewDialog(
         confirmButton = {
             if (review.finished) ShareButton(apply, busy = action.busy) { Text("Применить") }
             else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (review.canKeep) ShareButton({ change(review.choose(true)) }) { Text("Оставить мою правку") }
-                ShareSecondaryButton({ change(review.choose(false)) }) { Text("Оставить на сервере") }
+                if (review.canKeep) ShareButton({ change(review.choose(true)) }) { Text(if (review.rejected) "Отправить повторно" else "Оставить мою правку") }
+                ShareSecondaryButton({ change(review.choose(false)) }) { Text(if (review.rejected) "Пропустить правку" else "Оставить на сервере") }
             }
         },
         dismissButton = { ShareTextButton({ change(null) }, enabled = !action.busy) { Text("Отмена") } },

@@ -2,14 +2,21 @@ package ru.dndshare.data
 
 import kotlinx.coroutines.sync.*
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.character.creation.CreationDraft
 import ru.dndshare.client.model.*
 import ru.dndshare.client.red.RedDraft
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
-data class SavedSheet(val sheet: CharacterSheet, val draft: SheetDraft = SheetDraft()) {
+data class SavedSheet(
+    val sheet: CharacterSheet, val draft: SheetDraft = SheetDraft(),
+    // Keep old cached sheets byte-compatible with the compare-and-set store.
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val rejected: Boolean = false,
+) {
     val displayed get() = SheetSnapshot(sheet, draft).displayed
     val pending get() = draft.edits.isNotEmpty()
 }
@@ -23,8 +30,10 @@ class Characters internal constructor(
 
     suspend fun retryPending(except: String? = null) = queue.retry(except) { id ->
         val current = cached(id)
-        if (current?.pending != true) queue.mark(id, false)
-        else if (current.draft.blocked == null) flush(id)
+        if (current?.pending != true) {
+            val raw = current?.let { WireJson.encodeToString(it) }
+            queue.commit(id, LocalChange("sheet:$id", raw, raw), false)
+        } else if (current.draft.blocked == null) flush(id)
     }
 
     private fun path(id: String) = "/char/" + segment(id)
@@ -117,8 +126,7 @@ class Characters internal constructor(
         require(row.userId == owner && cachedList()?.chars?.any { it.uuid == id && it.userId == owner } == true)
         val saved = synced(id)
         http.call(path(id),"DELETE")
-        if (saved != null) local.commit("sheet:$id",WireJson.encodeToString(saved),null)
-        queue.mark(id,false)
+        queue.commit(id, LocalChange("sheet:$id", saved?.let { WireJson.encodeToString(it) }, null), false)
         updateCard(id,null)
     }
 
@@ -199,13 +207,12 @@ class Characters internal constructor(
             if (actionPending(segment(id)))
                 throw Problem(409, "Сначала получите результат предыдущего действия.")
             val next = previous.copy(draft = amend(previous.displayed.data, previous.draft))
-            queue.mark(id, true)
             write(id, previous, next)
             next
         }
 
     private suspend fun write(id: String, before: SavedSheet, after: SavedSheet) =
-        local.commit("sheet:$id", WireJson.encodeToString(before), WireJson.encodeToString(after))
+        queue.commit(id, LocalChange("sheet:$id", WireJson.encodeToString(before), WireJson.encodeToString(after)), after.pending)
 
     private suspend fun owned(id: String): CharacterSheet {
         val fresh = http.get<CharacterSheet>(path(id))
@@ -227,7 +234,6 @@ class Characters internal constructor(
         // Old undo records refer to pre-conflict values and cannot be replayed over the new base.
         val next = SavedSheet(review.remote, SheetDraft(edits = review.kept))
         write(id, review.previous, next)
-        queue.mark(id, next.pending)
         next
     }
 
@@ -237,7 +243,6 @@ class Characters internal constructor(
         if (displayed != previous) throw Problem(409, "Лист изменился в другом окне.")
         val fresh = SavedSheet(owned(id))
         write(id, previous, fresh)
-        queue.mark(id, false)
         fresh
     }
 
@@ -256,20 +261,38 @@ class Characters internal constructor(
             }
             val next = try {
                 val receipt = http.submit(path(id) + "/data", packet)
-                val updated = saved.sheet.copy(
-                    data = applySheetPatches(saved.sheet.data, receipt.patches), version = receipt.version,
-                )
-                SavedSheet(updated, saved.draft.copy(edits = saved.draft.edits.drop(1), sending = null))
+                acknowledge(saved, receipt)
             } catch (error: Problem) {
-                if (error.status != 409 || retries++ >= 2) throw error
-                val remote = owned(id)
-                rebase(saved, remote)
+                when (error.status) {
+                    409 -> {
+                        if (retries++ >= 2) throw error
+                        rebase(saved, owned(id))
+                    }
+                    400, 413, 422 -> saved.copy(rejected = true, draft = saved.draft.copy(
+                        sending = null,
+                        blocked = "Сервер отклонил правку. Сравните её с листом и выберите, какие изменения сохранить.",
+                    ))
+                    else -> throw error
+                }
             }
             write(id, saved, next)
             saved = next
         }
-        if (!saved.pending) queue.mark(id, false)
         saved
+    }
+
+    /** A receipt can contain server normalization. Never replay a later write blindly over that change. */
+    private fun acknowledge(saved: SavedSheet, receipt: SheetChange): SavedSheet {
+        val updated = saved.sheet.copy(
+            data = applySheetPatches(saved.sheet.data, receipt.patches), version = receipt.version,
+        )
+        val rest = saved.draft.copy(edits = saved.draft.edits.drop(1), sending = null)
+        if (rest.edits.isEmpty()) return SavedSheet(updated, rest)
+        val expected = applySheetPatches(saved.sheet.data, saved.draft.edits.first().patches)
+        if (expected == updated.data) return SavedSheet(updated, rest)
+        // The optimistic base can still display all unsent operations, including
+        // changes to nodes the server has removed. Review fetches the latest base.
+        return rebase(SavedSheet(updated.copy(data = expected), rest), updated)
     }
 
     private fun rebase(saved: SavedSheet, remote: CharacterSheet): SavedSheet {

@@ -8,6 +8,10 @@ import org.jetbrains.skia.Image
 import kotlin.coroutines.resume
 import kotlin.io.encoding.Base64
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
 import platform.UIKit.UIViewController
@@ -60,13 +64,33 @@ private suspend fun awaitResult(start: (IosReply) -> Unit): Response = suspendCa
     })
 }
 
+// Each window has its own host. All windows use the same directory.
+private val fileGate = Mutex()
+
 private class AppleStorage(val host: IosHost) : LocalStore {
     private suspend fun access(op: String, key: String, old: String? = null, value: String? = null) =
         awaitResult { host.storage(op, key, old, value, it) }.also { check(it.status != 0) }
-    override suspend fun read(key: String) = access("get", key).takeIf { it.status == 200 }?.body
-    override suspend fun replace(key: String, expected: String?, value: String?) =
-        access("set", key, expected, value).status == 200
-    override suspend fun clear(prefix: String) { access("clear", prefix) }
+    private suspend fun get(key: String) = access("get", key).takeIf { it.status == 200 }?.body
+    override suspend fun read(key: String) = fileGate.withLock { get(key) }
+    override suspend fun replace(key: String, expected: String?, value: String?) = fileGate.withLock {
+        withContext(NonCancellable) { access("set", key, expected, value).status == 200 }
+    }
+
+    override suspend fun replacePair(first: LocalChange, second: LocalChange) = fileGate.withLock {
+        require(first.key != second.key)
+        if (get(first.key) != first.expected || get(second.key) != second.expected) return@withLock false
+        // Every file replacement is atomic. DocumentQueue orders writes so a crash
+        // can only leave a stale marker, never a pending document without one.
+        withContext(NonCancellable) {
+            for ((key, old, value) in listOf(first, second)) if (old != value) {
+                check(access("set", key, old, value).status == 200)
+            }
+            true
+        }
+    }
+    override suspend fun clear(prefix: String) = fileGate.withLock {
+        withContext(NonCancellable) { access("clear", prefix); Unit }
+    }
 }
 
 private class ApplePhotos(val host: IosHost) : PhotoPicker, PhotoUpload {

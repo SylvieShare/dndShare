@@ -7,6 +7,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import ru.dndshare.data.LocalChange
 import ru.dndshare.data.LocalStore
 
 /** Small chunks keep full sheets and catalogue pages below Android's CursorWindow limit. */
@@ -29,13 +30,23 @@ internal class AndroidStorage(context: Context) :
 
     override suspend fun read(key: String) = withContext(Dispatchers.IO) { load(readableDatabase, key) }
 
-    override suspend fun replace(key: String, expected: String?, value: String?) = withContext(Dispatchers.IO) {
+    override suspend fun replace(key: String, expected: String?, value: String?) =
+        transaction(listOf(LocalChange(key, expected, value)))
+
+    override suspend fun replacePair(first: LocalChange, second: LocalChange): Boolean {
+        require(first.key != second.key)
+        return transaction(listOf(first, second))
+    }
+
+    private suspend fun transaction(changes: List<LocalChange>) = withContext(Dispatchers.IO) {
         val db = writableDatabase
         db.beginTransaction()
         try {
-            if (load(db, key) != expected) return@withContext false
-            db.delete("parts", "k=?", arrayOf(key))
-            if (value != null) {
+            if (changes.any { load(db, it.key) != it.expected }) return@withContext false
+            for ((key, expected, value) in changes) {
+                if (expected == value) continue
+                db.delete("parts", "k=?", arrayOf(key))
+                if (value == null) continue
                 val data = value.encodeToByteArray()
                 val chunk = 256 * 1024
                 for (offset in 0 until data.size.coerceAtLeast(1) step chunk) {

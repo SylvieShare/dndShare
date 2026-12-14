@@ -182,7 +182,17 @@ internal class SheetEditor(
         if (next!=outcome.before) show(repo.edit(id,saved,listOf(
             SheetPatch(path=sheetPath("values","states"),value=next))))
     }
-    fun send() = action.run { show(repo.flush(id)) }
+    fun send() = action.run {
+        try {
+            show(repo.flush(id))
+        } catch (failure: Problem) {
+            if (failure.status != 409) throw failure
+            // A second tab may have delivered the very same packet while we waited.
+            val latest = repo.cached(id)
+            if (latest == null || latest == saved) throw failure
+            show(latest)
+        }
+    }
     fun history(redo: Boolean) = action.run { show(repo.undo(id, saved, redo)) }
     fun apply(patches: List<SheetPatch>, committed: () -> Unit) = checked(committed) { patches }
     fun edit(block: () -> List<SheetPatch>) = checked({},block)

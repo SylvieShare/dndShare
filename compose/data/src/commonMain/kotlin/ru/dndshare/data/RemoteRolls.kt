@@ -62,13 +62,11 @@ class RemoteRolls internal constructor(
                 "version" to JsonPrimitive(current.sheet.version),
                 (if (red) "actionId" else "clientActionId") to JsonPrimitive(Uuid.random().toString()),
             ))
-            queue.mark(id, true)
-            local.commit(key, null, command.toString())
+            queue.commit(id, LocalChange(key, null, command.toString()), true)
             command
         }
         suspend fun clear() {
-            local.commit(key, old ?: request.toString(), null)
-            queue.mark(id, false)
+            queue.commit(id, LocalChange(key, old ?: request.toString(), null), false)
         }
         val receipt = try {
             http.json("/char/" + segment(id) + endpoint, "POST", request)

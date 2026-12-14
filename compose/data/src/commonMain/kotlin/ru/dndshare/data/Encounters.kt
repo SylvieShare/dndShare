@@ -35,8 +35,7 @@ class Encounters internal constructor(private val http: Transport, private val l
         if (patches.isEmpty()) return@withLock previous
         require(next.rows.size <= 2000 && view.master)
         val packet = SheetPacket(previous.version, Uuid.random().toString(), patches)
-        queue.mark(view.session.uuid, true)
-        local.commit(key(view), null, WireJson.encodeToString(packet))
+        queue.commit(view.session.uuid, LocalChange(key(view), null, WireJson.encodeToString(packet)), true)
         send(view, packet)
     }
 
@@ -47,8 +46,7 @@ class Encounters internal constructor(private val http: Transport, private val l
 
     private suspend fun send(view: SessionView, packet: SheetPacket): EncounterSnapshot {
         suspend fun remove() {
-            local.commit(key(view), WireJson.encodeToString(packet), null)
-            queue.mark(view.session.uuid, false)
+            queue.commit(view.session.uuid, LocalChange(key(view), WireJson.encodeToString(packet), null), false)
         }
         try {
             val receipt = http.submit(path(view), packet)

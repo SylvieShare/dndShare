@@ -14,6 +14,7 @@ class SheetReview internal constructor(
     val differences: List<FieldDifference>,
     val canKeep: Boolean,
 ) {
+    val rejected get() = index == 0 && previous.rejected
     val finished get() = index == previous.draft.edits.size
     val retainedCount get() = kept.size
     val skippedCount get() = index - kept.size
@@ -43,7 +44,7 @@ class SheetReview internal constructor(
             val edits = previous.draft.edits
             for (i in start until edits.size) {
                 val edit = edits[i]
-                val safe = runCatching {
+                val safe = if (i == 0 && previous.rejected) null else runCatching {
                     val moved = requireNotNull(rebaseSheetEdit(edit, doc))
                     doc = applySheetPatches(doc, moved.patches)
                     moved

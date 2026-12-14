@@ -12,10 +12,14 @@ fun interface Transport {
     suspend fun exchange(path: String, method: String, body: String?): Response
 }
 
+data class LocalChange(val key: String, val expected: String?, val value: String?)
+
 /** Atomic writes. Null means missing. A failed comparison must not alter any row. */
 interface LocalStore {
     suspend fun read(key: String): String?
     suspend fun replace(key: String, expected: String?, value: String?): Boolean
+    /** Compare both before writing either. Ordered stores commit first before second for crash safety. */
+    suspend fun replacePair(first: LocalChange, second: LocalChange): Boolean
     suspend fun clear(prefix: String)
 }
 
