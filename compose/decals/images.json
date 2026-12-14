@@ -1,0 +1,26 @@
+{
+  "blood-splash": {
+    "svg": "3c89db2040b1cc5929e36fde2a853bfe63de042d113f47b7f2ff2cd9de225a62",
+    "png": "2745ff148af0de2e964f2e49b67697dbbc10ed1d9f4d30f6b5980dc254965048"
+  },
+  "blood-pool": {
+    "svg": "c744d0633998495aa81a4795ff74c79de615f9156254c41dbcbf1e893323d58c",
+    "png": "3b668929755c555a750574361f2fc6aad8b7cc9380d699b58c1b7102d6c9e476"
+  },
+  "mud": {
+    "svg": "41a4a8d0859ae426d690884139faa50915f13c03326e9349ff8fcc528b677321",
+    "png": "0dafd3461b0c25ac364f7f3520b5d4540f46fdf01d1732956cf673145f897368"
+  },
+  "rune": {
+    "svg": "511466e051f4081b3883a310be769af1909897012fd56fc87ef74dbc9f963a35",
+    "png": "988cd0cca4c1965d91312a6998f8bafd2380f89c93d168d0cddf50feb86c9041"
+  },
+  "arrow": {
+    "svg": "e0ae7eaef03ddc68b4eb854fa32f5943f2ddcb6a38a1194e07e12f9baf560474",
+    "png": "3790aa2cb77459baa6a22827fb824b3afd17fd5eecd567072eb20b30b22dcc10"
+  },
+  "wanted": {
+    "svg": "1ba22fca2251a9c62e899b71d04e87d9acede37e0b9a23e76352aa4da61f6e20",
+    "png": "c78da3c31ee7be4c41a6441d08d76a735d622b000dc67bb32a6e453d63641e5c"
+  }
+}

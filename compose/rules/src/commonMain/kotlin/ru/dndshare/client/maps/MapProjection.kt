@@ -44,10 +44,21 @@ fun playerMap(document: JsonObject, state: JsonObject, models: Map<String, TileM
     val projection = buildJsonObject {
         for (key in listOf("version", "kind", "width", "height", "grid")) document[key]?.let { put(key, it) }
         put("tiles", JsonArray(document.rows("tiles").filter { it.text("id") in visible }))
-        put("objects", JsonArray(document.rows("objects").filter { it["id"] !in hiddenObjects && show(it) }.map {
+        val props = document.rows("objects").filter { it["id"] !in hiddenObjects && show(it) }
+        put("objects", JsonArray(props.map {
             val override = objects[it.text("id")]
             if (override != null) JsonObject(it + ("open" to override)) else it
         }))
+        val allowedObjects=props.mapTo(mutableSetOf()) { it.text("id") }
+        val decals=document.rows("decals").filter { row ->
+            val owner=row["anchor"].objectValue()
+            when (owner.text("kind")) {
+                "tile" -> owner.text("id") in visible
+                "object" -> owner.text("id") in allowedObjects
+                else -> false
+            }
+        }
+        if (decals.isNotEmpty()) put("decals",JsonArray(decals))
         put("tokens", JsonArray(state.rows("tokens").filter { !it.flag("hidden") && !it.flag("physical") && show(it) }))
     }
     return PlayerMap(projection,mask.takeUnless { it.cleared })

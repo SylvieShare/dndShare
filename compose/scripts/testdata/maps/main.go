@@ -80,6 +80,9 @@ func main() {
 	}
 	d := actual.Document
 	check(battlemap.ValidateDocument(&d))
+	if len(d.Decals) != 1 || d.Decals[0].Rotation != 35 || d.Decals[0].Opacity != .75 {
+		panic("invalid decal edit")
+	}
 	planes, err := battlemap.ResolveTilePlacements(d, scene.Models)
 	check(err)
 	if len(planes) != 2 || planes[d.Tiles[1].ID].Elevation != .875 {

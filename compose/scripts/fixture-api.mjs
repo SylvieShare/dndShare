@@ -192,6 +192,9 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
       revision:55,status:'completed'})))
   ]
   const uploads = new Map()
+  const decalImages=[]
+  const sealId='11111111-2222-4333-8444-555555555555'
+  let decalPng
   let flatMap
   let mapDisplay={visible:false,revision:1}
   const show={...presentation,sessionName:party.session.name,mode:'combat',showHealth:true,showGraveyard:true}
@@ -226,6 +229,28 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
       if(!binary.includes('audio/wav')||!binary.includes('RIFF'))return reply({},400)
       tunes.push({id:13,name:'Проба звука',isSystem:false,albumIds:[],tags:[],durationSec:45})
       return reply(tunes.at(-1))
+    }
+    if(p==='/maps/decals' && signedIn){
+      if(req.method==='GET')return reply(decalImages)
+      if(req.method==='POST'){
+        const chunks=[]
+        for await(const part of req)chunks.push(part)
+        const bytes=Buffer.concat(chunks)
+        const form=bytes.toString('latin1')
+        const name=form.match(/name="name"\r\n\r\n([^\r\n]+)/)?.[1]
+        const start=bytes.indexOf(Buffer.from([137,80,78,71,13,10,26,10]))
+        const end=bytes.indexOf('IEND',start)
+        if(start<0 || end<start || !name || !form.includes('name="category"\r\n\r\ncustom'))return reply({},400)
+        decalPng=bytes.subarray(start,end+8)
+        const image={name:Buffer.from(name,'latin1').toString('utf8'),category:'custom',id:sealId,
+          imageUrl:'/api/map-decal-images/'+sealId,pixelWidth:decalPng.readUInt32BE(16),pixelHeight:decalPng.readUInt32BE(20)}
+        decalImages.push(image)
+        return reply(image,201)
+      }
+    }
+    if(p==='/map-decal-images/'+sealId && decalPng){
+      res.writeHead(200,{'Content-Type':'image/png'})
+      return res.end(decalPng)
     }
     const itemSlot = p.startsWith('/items/117/') ? p.split('/').pop().split('-')[0] : ''
     const heroIcon = p==='/char/hero/icon-image'

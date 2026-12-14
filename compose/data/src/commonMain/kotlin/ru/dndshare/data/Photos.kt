@@ -2,10 +2,16 @@ package ru.dndshare.data
 
 import kotlinx.serialization.json.*
 import ru.dndshare.client.model.*
+import ru.dndshare.client.maps.DecalImage
+import ru.dndshare.client.maps.decalImage
 
 /** Each adapter can only post to these same-origin API routes. */
-class PhotoDestination private constructor(val path: String, val creationIcon: Boolean = false) {
+class PhotoDestination private constructor(val path: String, val creationIcon: Boolean = false, val decalName: String? = null) {
     internal companion object {
+        fun decal(name:String):PhotoDestination {
+            require(name.isNotBlank() && name.length<=100 && name.none { it.isISOControl() })
+            return PhotoDestination("/api/maps/decals",decalName=name.trim())
+        }
         fun storage(icon: Boolean) = PhotoDestination("/api/storage/images", icon)
         fun character(id: String) = PhotoDestination("/api/char/" + segment(id) + "/icon-image")
         fun item(id: Long, cover: Boolean): PhotoDestination {
@@ -46,6 +52,12 @@ class Photos internal constructor(private val sender: PhotoUpload?) {
         return send(bytes, false).text("upload_id").toLong()
     }
 
+    suspend fun decal(bytes:ByteArray,name:String):DecalImage {
+        checkPng(bytes,8,2048,false)
+        val data=post(bytes,PhotoDestination.decal(name))
+        return decalImage(data) ?: throw Problem(502,"Не удалось получить ссылку на декаль.")
+    }
+
     internal suspend fun item(bytes: ByteArray, id: Long, cover: Boolean) {
         checkPng(bytes, 5, 2048, false)
         val slot = if (cover) "cover" else "icon"
@@ -60,7 +72,7 @@ class Photos internal constructor(private val sender: PhotoUpload?) {
     private suspend fun send(bytes: ByteArray, icon: Boolean) =
         send(bytes, PhotoDestination.storage(icon), "upload_id", "url")
 
-    private suspend fun send(bytes: ByteArray, target: PhotoDestination, idKey: String, urlKey: String): JsonObject {
+    private suspend fun post(bytes: ByteArray, target: PhotoDestination): JsonObject {
         val api = sender ?: throw Problem(401, "Войдите, чтобы загрузить изображение.")
         val response = api.post(bytes, target)
         if (response.status !in 200..299) throw Problem(response.status, when (response.status) {
@@ -71,6 +83,11 @@ class Photos internal constructor(private val sender: PhotoUpload?) {
             else -> "Не удалось загрузить изображение. Попробуйте ещё раз."
         })
         val result = WireJson.parseToJsonElement(response.body).jsonObject
+        return result
+    }
+
+    private suspend fun send(bytes: ByteArray, target: PhotoDestination, idKey: String, urlKey: String): JsonObject {
+        val result=post(bytes,target)
         val id = result.text(idKey).toLongOrNull()?.takeIf { it > 0 }
         val url = result.text(urlKey)
         if (id == null || !url.startsWith("https://") && !url.startsWith("/api/")) {

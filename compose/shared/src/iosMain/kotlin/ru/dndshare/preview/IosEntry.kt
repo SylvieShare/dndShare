@@ -53,7 +53,7 @@ interface IosHost {
     fun printPage(title: String, document: String)
     fun pickPhoto(limit: Int, result: IosReply)
     fun decodeBasis(encoded: String,level: Int,width: Int,height: Int): String?
-    fun postPhoto(encoded: String, path: String, icon: Boolean, result: IosReply)
+    fun postPhoto(encoded: String, path: String, icon: Boolean, decalName: String?, result: IosReply)
 }
 
 private suspend fun awaitResult(start: (IosReply) -> Unit): Response = suspendCancellableCoroutine { continuation ->
@@ -113,7 +113,7 @@ private class ApplePhotos(val host: IosHost) : PhotoPicker, PhotoUpload {
     }
 
     override suspend fun post(png: ByteArray, target: PhotoDestination) = awaitResult {
-        host.postPhoto(Base64.encode(png), target.path, target.creationIcon, it)
+        host.postPhoto(Base64.encode(png), target.path, target.creationIcon, target.decalName, it)
     }
 }
 

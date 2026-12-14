@@ -3,12 +3,25 @@ package ru.dndshare.client.maps
 import kotlin.math.*
 
 /** Orthographic raster. Higher camera-space Z is closer. Store the visible owner for picking. */
-class DepthFrame(val width: Int,val height: Int) {
+class DepthFrame(val width: Int,val height: Int,trackFaces:Boolean=false) {
     init { require(width in 1..4096 && height in 1..4096 && width*height <= 1_600_000) }
     val colors = IntArray(width*height)
     private val depth = FloatArray(width*height) { Float.NEGATIVE_INFINITY }
     private val owners = IntArray(width*height) { -1 }
     private val surface = BooleanArray(width*height)
+
+    private val faces = if (trackFaces) IntArray(width*height) { -1 } else null
+    private var decals:IntArray? = null
+
+    fun faceAt(x:Int,y:Int):Int? {
+        if (owner(x,y)==null) return null
+        return faces?.get(y*width+x)?.takeIf { it>=0 }
+    }
+
+    fun decalAt(x:Int,y:Int):Int? {
+        if (owner(x,y)==null) return null
+        return decals?.get(y*width+x)?.takeIf { it>=0 }
+    }
 
     fun owner(x: Int,y: Int): Int? {
         if (x !in 0 until width || y !in 0 until height) return null
@@ -29,7 +42,7 @@ class DepthFrame(val width: Int,val height: Int) {
         return (alpha shl 24) or (mix(16) shl 16) or (mix(8) shl 8) or mix(0)
     }
 
-    fun triangle(a: Vertex,b: Vertex,c: Vertex,argb: Int,owner: Int,ground: Boolean = false,paint: FacePaint? = null) {
+    fun triangle(a: Vertex,b: Vertex,c: Vertex,argb: Int,owner: Int,ground: Boolean = false,paint: FacePaint? = null,face:Int = -1) {
         val x0 = max(0,ceil(minOf(a.x,b.x,c.x)-.5f).toInt())
         val y0 = max(0,ceil(minOf(a.y,b.y,c.y)-.5f).toInt())
         val x1 = min(width-1,floor(maxOf(a.x,b.x,c.x)-.5f).toInt())
@@ -59,6 +72,7 @@ class DepthFrame(val width: Int,val height: Int) {
                             depth[pixel] = z
                             colors[pixel] = if (paint==null || rgba ushr 24==255) rgba else over(rgba,colors[pixel])
                             owners[pixel] = owner
+                            if (faces!=null) faces[pixel]=face
                             surface[pixel] = ground
                         }
                     }
@@ -66,6 +80,38 @@ class DepthFrame(val width: Int,val height: Int) {
                 pixel++
                 u += du
                 v += dv
+            }
+        }
+    }
+
+    /** Colour only. Hidden surfaces, the depth buffer and shadow pass never acquire a second mesh. */
+    fun applyDecals(camera:MapCamera,painted:Map<Int,PaintedOwner>) {
+        if (painted.isEmpty() || faces==null) return
+        val zero=camera.world(.5f,.5f,0f)
+        val map=Projection(zero,camera.world(1.5f,.5f,0f)-zero,
+            camera.world(.5f,1.5f,0f)-zero,camera.world(.5f,.5f,1f)-zero)
+        val hits=IntArray(colors.size) { -1 }
+        decals=hits
+        require(painted.keys.all { it in 0..65535 })
+        val keys=arrayOfNulls<PaintedOwner>((painted.keys.maxOrNull() ?: return)+1)
+        for ((key,owner) in painted) keys[key]=owner
+        var pixel=0
+        for (y in 0 until height) for (x in 0 until width) {
+            val p=pixel++
+            val id=owners[p]
+            if (id !in keys.indices) continue
+            val owner=keys[id] ?: continue
+            val normal=owner.normals.getOrNull(faces[p]) ?: continue
+            val z=depth[p]
+            val cx=map.x(x,y,z)
+            val cy=map.y(x,y,z)
+            val cz=map.z(x,y,z)
+            val light=.56f+max(0f,normal.dot(owner.sun))*.75f
+            for (layer in owner.layers) {
+                val ink=layer.sample(cx,cy,cz,normal,light)
+                if (ink==0) continue
+                colors[p]=over(ink,colors[p])
+                if ((ink ushr 24)>=24) hits[p]=layer.index
             }
         }
     }

@@ -9,8 +9,10 @@ import kotlin.math.*
 
 internal data class Piece(
     val key: String, val id: String, val x: Float, val y: Float, val base: Float, val top: Float,
-    val width: Float, val height: Float, val color: Color, val mesh: List<Face>? = null,
+    val width: Float, val height: Float, val color: Color, val mesh: List<Face>? = null, val frame:OwnerFrame? = null,
 ) {
+    val anchor get() = DecalAnchor(if(key=="tiles") "tile" else "object",id)
+    val normals by lazy { mesh.orEmpty().map { face-> (face.b-face.a).cross(face.c-face.a).unit() } }
     val centerX get() = x + width / 2
     val centerY get() = y + height / 2
 }
@@ -74,14 +76,15 @@ internal fun makeScene(
             model.tileType == "stairs" -> Color(0xffaf956f)
             else -> lerp(Color(0xff595568), Color(0xff8d84a9), ((model.id.hashCode() and 15) / 18f))
         }
-        val tileFaces = faces(model.geometryKey(), tile.mirrored) { v ->
+        val frame = OwnerFrame { v ->
             val w = tile.transform(v.x + (model.placementOffset?.getOrNull(0) ?: 0f) + model.width / 2f,
                 v.z + (model.placementOffset?.getOrNull(1) ?: 0f) + model.height / 2f, v.y + base - model.mountDepth)
             Vertex(w.x, w.elevation, w.y)
         }
+        val tileFaces = faces(model.geometryKey(),tile.mirrored,frame::world)
         val height = max(.13f, max(model.surfaceHeight, model.maxHeight) - model.mountDepth)
         pieces += Piece("tiles", tile.id, tile.x.toFloat(), tile.y.toFloat(), base, base + height,
-            tile.width.toFloat(), tile.height.toFloat(), color, tileFaces)
+            tile.width.toFloat(), tile.height.toFloat(), color, tileFaces,frame)
     }
     val floors = pieces.toList()
     for (item in doc.rows("objects")) {
@@ -101,13 +104,14 @@ internal fun makeScene(
         val c = cos(a)
         val s = sin(a)
         val model = catalogue[item.text("modelId")]
-        val objFaces = faces(item.propKey() ?: model?.geometryKey(), false) { v ->
+        val frame = OwnerFrame { v ->
             Vertex(x + (v.x*c - v.z*s)*scale, base + v.y*scale, y + (v.x*s + v.z*c)*scale)
         }
+        val objFaces = faces(item.propKey() ?: model?.geometryKey(), false,frame::world)
         val color = if (item["id"] in objects) selected else if (item.flag("open")) Color(0xffffd590) else Color(0xffe6b07f)
         val side = .6f * scale
         pieces += Piece("objects", item.text("id"), x - side / 2, y - side / 2, base,
-            base + (model?.maxHeight?.coerceAtLeast(.3f) ?: .65f) * scale, side, side, color, objFaces)
+            base + (model?.maxHeight?.coerceAtLeast(.3f) ?: .65f) * scale, side, side, color, objFaces,if(model!=null)frame else null)
     }
     return Scene(pieces, doc.rows("lights").filter { it.flag("enabled") }.take(128), direction, light,
         doc.rows("tokens"), approximate)

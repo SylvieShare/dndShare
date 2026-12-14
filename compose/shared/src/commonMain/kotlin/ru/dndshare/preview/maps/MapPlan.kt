@@ -14,7 +14,9 @@ import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.clipRect
 import kotlin.math.min
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.focus.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.layout.onSizeChanged
@@ -29,7 +31,7 @@ import ru.sylvieshare.ui.*
 internal fun MapPlan(
     document: JsonObject, modifier: Modifier, models: Map<String, TileModel>,
     area: String? = null, cameras: CameraControls? = null, broadcast: SceneView? = null,
-    fog: FogGrid? = null, public: Boolean = false, place: ((Int, Int) -> Unit)? = null,
+    fog: FogGrid? = null, public: Boolean = false, editingTool:DecalTool?=null, place: ((Int, Int) -> Unit)? = null,
 ) {
     if (document.text("kind") != "tiles") {
         ShareHint("Здесь доступен просмотр клеточных карт. Для карты на изображении откройте сайт.")
@@ -45,6 +47,18 @@ internal fun MapPlan(
     var scale by rememberSaveable { mutableFloatStateOf(1f) }
     var translation by remember { mutableStateOf(Offset.Zero) }
     var pose by remember { mutableStateOf(broadcast) }
+    val tool=editingTool ?: remember(width,height) { DecalTool() }
+    val canDecorate=cameras!=null && !public
+    LaunchedEffect(tool.placing) { if (tool.placing) threeD=true }
+    val decals=remember(document,threeD) {
+        if (threeD) document.rows("decals").take(512).mapNotNull(Decal::read) else emptyList()
+    }
+    val assets=decalAssets(decals.map { it.imageUrl }.distinct(),public)
+    val keyboard=remember { FocusRequester() }
+    val version=tool.cancelDrag
+    LaunchedEffect(tool.placing,version) {
+        if (tool.placing) { withFrameNanos {};keyboard.requestFocus() }
+    }
     var marker by remember { mutableStateOf<String?>(null) }
     var setting by remember { mutableStateOf<String?>(null) }
     var transition by remember { mutableStateOf<CameraTransition?>(null) }
@@ -60,7 +74,7 @@ internal fun MapPlan(
         if (view!=null) threeD=true
     }
     var focus by remember { mutableStateOf<GridCell?>(null) }
-    val geometry=remember(document) { JsonObject(document-"cameras") }
+    val geometry=remember(document) { JsonObject(document-"cameras"-"decals") }
     val meshes = sceneModels(geometry, models, threeD)
     val scene = remember(geometry, models, meshes, threeD, area) {
         makeScene(geometry, models, meshes, threeD, area)
@@ -105,9 +119,15 @@ internal fun MapPlan(
     }
     val shadows = remember(scene,width,height,threeD) { if (threeD) shadowMap(scene,width,height) else null }
     val overlay = remember(fog,threeD,public) { if (threeD || fog==null) null else fog.mask(public) }
-    val rendered = remember(scene,rawCamera,settled,threeD,grid,shadows,fog,public) {
+    val textures=assets.textures.toMap()
+    val placed=remember(decals,tool.drag) {
+        val drag=tool.drag
+        if (drag==null) decals else decals.map { if(it.id==drag.id) drag else it }
+    }
+    val layers=remember(scene,placed,textures) { decalLayers(scene,placed,textures) }
+    val rendered = remember(scene,rawCamera,settled,threeD,grid,shadows,fog,public,layers,canDecorate) {
         if (threeD && viewport.width > 0 && viewport.height > 0)
-            renderScene(scene,rawCamera,rawCamera != settled,grid,shadows,fog,public)
+            renderScene(scene,rawCamera,rawCamera != settled || tool.drag!=null,grid,shadows,fog,public,layers,canDecorate)
         else null
     }
     val camera by rememberUpdatedState(rawCamera)
@@ -133,21 +153,77 @@ internal fun MapPlan(
     })
     val pixels by rememberUpdatedState(rendered)
     val snapshot by rememberUpdatedState(scene)
+    val controls by rememberUpdatedState(cameras)
+    LaunchedEffect(tool.drag!=null) { if (tool.drag!=null) keyboard.requestFocus() }
+    val activeDocument by rememberUpdatedState(document)
+    val activeDecals by rememberUpdatedState(decals)
     val colors = Share.colors
     Box(modifier.clip(MaterialTheme.shapes.medium).background(Brush.radialGradient(listOf(colors.raised, colors.header)))) {
         Canvas(Modifier.fillMaxSize().padding(bottom = 48.dp).onSizeChanged { viewport = it }.clipToBounds()
+            .focusRequester(keyboard).onPreviewKeyEvent {
+                when {
+                    it.type!=KeyEventType.KeyDown -> false
+                    it.key==Key.Escape && (tool.drag!=null || tool.placing) -> { tool.cancel();true }
+                    it.key==Key.R && tool.placing -> { tool.rotation=(tool.rotation+15)%360;true }
+                    else -> false
+                }
+            }.focusable()
+            .pointerInput(width,height,version,decals,canDecorate) {
+                if (canDecorate && decals.isNotEmpty()) awaitEachGesture {
+                    val down=awaitFirstDown(requireUnconsumed=false)
+                    if (tool.placing || controls?.ready!=true || transition!=null || marker!=null) return@awaitEachGesture
+                    val frame=pixels ?: return@awaitEachGesture
+                    val shot=camera
+                    val x=(down.position.x*frame.frame.width/shot.viewWidth).toInt()
+                    val y=(down.position.y*frame.frame.height/shot.viewHeight).toInt()
+                    val row=activeDecals.getOrNull(frame.frame.decalAt(x,y) ?: return@awaitEachGesture) ?: return@awaitEachGesture
+                    val original=frame.surface(down.position,shot,snapshot) ?: return@awaitEachGesture
+                    val pressed=awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+                    pressed.consume()
+                    tool.drag=row
+                    var accepted:Decal?=null
+                    try {
+                        while (true) {
+                            val event=awaitPointerEvent(PointerEventPass.Initial)
+                            val pointer=event.changes.singleOrNull() ?: break
+                            if (pointer.id!=pressed.id || pointer.isConsumed || camera!=shot) break
+                            pointer.consume()
+                            val hit=frame.surface(pointer.position,shot,snapshot)
+                            val next=hit?.let { row.dragTo(original,it) }
+                            tool.drag=next ?: row
+                            if (!pointer.pressed) {
+                                if (next!=null && (pointer.position-down.position).getDistance()>2.dp.toPx()) accepted=next
+                                break
+                            }
+                        }
+                    } finally { tool.drag=null }
+                    accepted?.let { moved ->
+                        val api=controls
+                        if (api!=null && api.ready && row in activeDecals) {
+                            val patch=runCatching { activeDocument.saveDecal(moved,true) }.getOrNull()
+                            if (patch!=null) api.write(patch)
+                        }
+                    }
+                }
+            }
             .pointerInput(width, height) {
                 detectTapGestures { point ->
-                    if (tap == null || transition!=null || marker!=null) return@detectTapGestures
+                    if (transition!=null || marker!=null) return@detectTapGestures
                     val projection = camera
                     val frame = pixels
+                    val current=controls
+                    if (tool.placing && frame==null) return@detectTapGestures
+                    if (current!=null && canDecorate && tool.hit(frame,point,projection,snapshot,activeDecals,current.ready) { decal,replace ->
+                        current.write(activeDocument.saveDecal(decal,replace))
+                    }) return@detectTapGestures
+                    if (tap==null || tool.placing) return@detectTapGestures
                     val cell = if (frame == null) null else frame.pick(point,
                         frame.frame.width/projection.viewWidth,frame.frame.height/projection.viewHeight,snapshot)
                     focus = cell ?: projection.cell(point.x,point.y)
                     focus?.let { tap?.invoke(it.x, it.y) }
                 }
             }.pointerInput(width, height) {
-                detectTransformGestures { centroid,pan,zoom,rotation -> gesture(centroid,pan,zoom,rotation) }
+                detectTransformGestures { centroid,pan,zoom,rotation -> if (tool.drag==null) gesture(centroid,pan,zoom,rotation) }
             }) {
             if (size.width > 0 && size.height > 0) {
                 val frame = pose?.takeIf { threeD }
@@ -167,8 +243,28 @@ internal fun MapPlan(
                 Modifier.align(Alignment.TopCenter).background(colors.header, MaterialTheme.shapes.small).padding(6.dp))
         }
         if (cameras!=null && !public) {
-            if (marker==null) ShareChip(cameraDialog,{ cameraDialog=true },
-                Modifier.align(Alignment.TopEnd).padding(top=34.dp,end=6.dp),enabled=transition==null) { Text("Камеры") }
+            if (marker==null) Row(Modifier.align(Alignment.TopEnd).padding(top=34.dp,end=6.dp),
+                horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically) {
+                if (tool.placing) {
+                    ShareTextButton({ tool.rotation=(tool.rotation+15)%360 },
+                        Modifier.background(colors.popup,MaterialTheme.shapes.small)) { Text(tool.rotation.toString()+"°") }
+                    ShareTextButton({ tool.cancel() },Modifier.background(colors.popup,MaterialTheme.shapes.small)) {
+                        Text("Отмена")
+                    }
+                } else {
+                    ShareChip(tool.palette,{ threeD=true;tool.palette=true },enabled=cameras.ready && transition==null) {
+                        Text("Декали")
+                    }
+                    ShareChip(cameraDialog,{ cameraDialog=true },enabled=transition==null) { Text("Камеры") }
+                }
+            }
+            if (tool.placing || assets.missing) {
+                ShareHint(tool.error ?: if (tool.placing) "Укажите место на модели" else "Часть декалей недоступна",
+                    Modifier.align(Alignment.BottomCenter).padding(bottom=55.dp).background(colors.popup,
+                        MaterialTheme.shapes.small).padding(7.dp))
+            }
+            if (tool.palette) DecalPicker(tool,decals,cameras.ready)
+            tool.editing?.let { DecalSettings(tool,it,document,cameras.ready,cameras.write) }
             if (cameraDialog) CameraPanel(document,rawCamera.capture(),cameras,
                 { cameraDialog=false },::visit,{ id -> fit();threeD=true;marker=id },{ id -> setting=id;threeD=true })
             val active=marker
@@ -191,7 +287,7 @@ internal fun MapPlan(
         Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(colors.header)
             .horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp),
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            ShareChip(threeD, { marker=null; if (pose!=null) fit(); threeD = !threeD; orbit = false }) { Text(if (threeD) "План" else "3D") }
+            ShareChip(threeD, { tool.cancel();marker=null; if (pose!=null) fit(); threeD = !threeD; orbit = false }) { Text(if (threeD) "План" else "3D") }
             if (threeD && (pose == null || !public)) ShareChip(orbit, { transition=null;orbit = !orbit }) { Text(if (orbit) "Вращение" else "Сдвиг") }
             ShareTextButton({ transition=null;scale = (scale / 1.4f).coerceAtLeast(.35f) }) { Text("−") }
             ShareTextButton({ fit() }) { Text("Вписать") }

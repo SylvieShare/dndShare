@@ -65,6 +65,16 @@ class Maps internal constructor(private val http: Transport, private val local: 
         }
     }
 
+    suspend fun personalDecals():List<DecalImage> {
+        val rows=try { http.get<JsonArray>("/maps/decals") }
+        catch (failure:Problem) {
+            if (failure.status!=0) throw failure
+            local.record<JsonArray>("maps:decals") ?: throw failure
+        }
+        local.cache("maps:decals",rows)
+        return rows.filterIsInstance<JsonObject>().mapNotNull(::decalImage).distinctBy { it.url }
+    }
+
     suspend fun cachedModels(): List<TileModel>? = local.record("maps:models:v2")
     suspend fun publicModels(code: String): List<TileModel> =
         catalogue("/public/sessions/" + segment(code) + "/map-models")

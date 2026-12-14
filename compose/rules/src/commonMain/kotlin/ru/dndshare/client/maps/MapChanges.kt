@@ -124,10 +124,10 @@ fun MapDraft.erase(key: String, id: String, models: Map<String, TileModel>): Map
         require(document.rows("areas").none { JsonPrimitive(id) in it[member].arrayValue() }) {
             "Сначала исключите элемент из области."
         }
-        require((document.rows("lights") + document.rows("decals")).none {
+        require(document.rows("lights").none {
             val a = it["anchor"].objectValue()
             a.text("kind") == key.dropLast(1) && a.text("id") == id
-        }) { "К элементу привязан свет или декаль." }
+        }) { "К элементу привязан свет." }
     }
     if (key == "tiles") {
         require(document.rows("objects").none { it["placement"].objectValue().text("tileId") == id }) {
@@ -139,7 +139,21 @@ fun MapDraft.erase(key: String, id: String, models: Map<String, TileModel>): Map
     }
     if (key == "lights") require(row.text("builtinKey").isBlank()) { "Это свет модели." }
     if (key == "areas") require(document.rows("lights").none { it.text("areaId") == id }) { "Область связана со светом." }
-    return change(SheetPatch("remove", rowPath(key, id)))
+    val remove=SheetPatch("remove",rowPath(key,id))
+    if (key=="tiles" || key=="objects") {
+        val stamps=document.rows("decals")
+        val kept=stamps.filterNot {
+            val a=it["anchor"].objectValue()
+            a.text("kind")==key.dropLast(1) && a.text("id")==id
+        }
+        // Keep removal and owner cleanup one undo step even when multiple decals overlap.
+        if (kept.size!=stamps.size) {
+            val next=applySheetPatches(current,listOf(remove))["document"].objectValue()
+            val document=if (kept.isEmpty()) JsonObject(next-"decals") else JsonObject(next+("decals" to JsonArray(kept)))
+            return change(SheetPatch(path=sheetPath("document"),value=document))
+        }
+    }
+    return change(remove)
 }
 
 fun MapDraft.tags(names: List<String>): MapDraft {

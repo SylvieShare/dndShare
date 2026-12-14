@@ -162,13 +162,17 @@ private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate, 
         return status == 1 ? buffer.base64EncodedString() : nil
     }
 
-    func postPhoto(encoded: String, path: String, icon: Bool, result: IosReply) {
+    func postPhoto(encoded: String, path: String, icon: Bool, decalName: String?, result: IosReply) {
         guard let data = Data(base64Encoded: encoded), path.hasPrefix("/api/"), let url = URL(string: origin + path) else {
             result.finish(status: 0, body: "")
             return
         }
         let boundary = "dndshare-" + UUID().uuidString
         var body = Data()
+        if let name = decalName {
+            body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"category\"\r\n\r\ncustom\r\n".utf8))
+            body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"name\"\r\n\r\n\(name)\r\n".utf8))
+        }
         if icon {
             body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"purpose\"\r\n\r\ncharacter_icon\r\n".utf8))
         }

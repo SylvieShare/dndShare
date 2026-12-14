@@ -116,4 +116,21 @@ class PhotosTest {
         assertEquals(listOf("POST /api/items/73/cover-image","DELETE /api/items/73/cover",
             "POST /api/items/73/icon-image","DELETE /api/items/73/icon"),sent)
     }
+
+    @Test fun customDecalRequiresValidUploadAndAnOwnedCatalogueImagePath() = runTest {
+        val token="11111111-2222-4333-8444-555555555555"
+        var attempts=0
+        val photos=Photos(PhotoUpload { _,target ->
+            assertEquals("/api/maps/decals",target.path)
+            assertEquals("Метка",target.decalName)
+            attempts++
+            val url=if (attempts==1) "/api/map-decal-images/$token" else "https://example.invalid/any.png"
+            Response(201,"""{"id":"$token","name":"Метка","category":"custom","pixelWidth":200,"pixelHeight":100,"imageUrl":"$url"}""")
+        })
+        assertFailsWith<Problem> { photos.decal(header(2049,10),"Метка") }
+        assertFailsWith<IllegalArgumentException> { photos.decal(header(2,2),"  ") }
+        assertEquals(2f,photos.decal(header(200,100)," Метка ").aspect)
+        assertFailsWith<Problem> { photos.decal(header(200,100),"Метка") }
+        assertEquals(2,attempts)
+    }
 }

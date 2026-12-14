@@ -10,6 +10,16 @@ internal expect fun DepthFrame.texture(): ImageBitmap
 internal class RenderedScene(
     val camera: MapCamera,val frame: DepthFrame,val image: ImageBitmap,
 ) {
+    fun surface(point:Offset,source:MapCamera,scene:Scene):DecalHit? {
+        val x=floor(point.x*frame.width/source.viewWidth).toInt()
+        val y=floor(point.y*frame.height/source.viewHeight).toInt()
+        val piece=scene.pieces.getOrNull(frame.owner(x,y) ?: return null) ?: return null
+        val model=piece.frame ?: return null
+        val normal=piece.normals.getOrNull(frame.faceAt(x,y) ?: return null) ?: return null
+        val world=frame.position(x,y,camera) ?: return null
+        return DecalHit(piece.anchor,model.local(world),model.localNormal(normal))
+    }
+
     fun pick(point: Offset,scaleX: Float,scaleY: Float,scene: Scene): GridCell? {
         val x = floor(point.x*scaleX).toInt()
         val y = floor(point.y*scaleY).toInt()
@@ -49,14 +59,16 @@ private fun DepthFrame.drawBox(camera: MapCamera,p: Piece,tint: Color,id: Int) {
 
 /** Limit transient storage even on high-density phones. Static views reuse the same color/depth buffers. */
 internal fun renderScene(scene: Scene,source: MapCamera,moving: Boolean,grid: Boolean,shadow: Shadows?,
-                         fog: FogGrid? = null,public: Boolean = false): RenderedScene {
+                         fog: FogGrid? = null,public: Boolean = false,
+                         layers:Map<Int,PaintedOwner> = emptyMap(),picking:Boolean=false): RenderedScene {
     val limit = if (moving) 225000f else 1050000f
     val ratio = minOf(1f, 3072f/max(source.viewWidth,source.viewHeight),
         sqrt(limit/(source.viewWidth*source.viewHeight)))
     val width = (source.viewWidth*ratio).roundToInt().coerceAtLeast(1)
     val height = (source.viewHeight*ratio).roundToInt().coerceAtLeast(1)
     val camera = source.copy(viewWidth=width.toFloat(),viewHeight=height.toFloat(),panX=source.panX*ratio,panY=source.panY*ratio)
-    val frame = raster(scene,camera,width,height,false)
+    val frame = raster(scene,camera,width,height,false,picking || layers.isNotEmpty())
+    frame.applyDecals(camera,layers)
     frame.finish(camera,grid,shadow?.camera,shadow?.frame,fog,public)
     return RenderedScene(camera,frame,frame.texture())
 }
@@ -72,10 +84,10 @@ internal fun shadowMap(scene: Scene,width: Int,height: Int): Shadows? {
     return Shadows(camera,raster(scene,camera,n,n,true))
 }
 
-private class Translucent(val a: Vertex,val b: Vertex,val c: Vertex,val rgb: Int,val id: Int,val top: Boolean,val paint: FacePaint)
+private class Translucent(val a: Vertex,val b: Vertex,val c: Vertex,val rgb: Int,val id: Int,val top: Boolean,val paint: FacePaint,val face:Int)
 
-private fun raster(scene: Scene,camera: MapCamera,width: Int,height: Int,shadow: Boolean): DepthFrame {
-    val frame = DepthFrame(width,height)
+private fun raster(scene: Scene,camera: MapCamera,width: Int,height: Int,shadow: Boolean,track:Boolean=false): DepthFrame {
+    val frame = DepthFrame(width,height,track)
     val transparent = mutableListOf<Translucent>()
     fun project(v: Vertex) = camera.project(v.x,v.z,v.y)
     for ((id,p) in scene.pieces.withIndex()) {
@@ -87,7 +99,7 @@ private fun raster(scene: Scene,camera: MapCamera,width: Int,height: Int,shadow:
             frame.drawBox(camera,p,tint,id)
             continue
         }
-        for (face in p.mesh) {
+        for ((faceId,face) in p.mesh.withIndex()) {
             val a = project(face.a)
             val b = project(face.b)
             val c = project(face.c)
@@ -106,11 +118,11 @@ private fun raster(scene: Scene,camera: MapCamera,width: Int,height: Int,shadow:
             val color = if (material?.unlit==true) base.toArgb() else shade.brightness(power).toArgb()
             val top = p.key == "tiles" && normal.y > .45f
             if (paint!=null && paint.material.alphaMode==AlphaMode.Blend)
-                transparent += Translucent(a,b,c,color,id,top,paint)
-            else frame.triangle(a,b,c,color,id,top,paint)
+                transparent += Translucent(a,b,c,color,id,top,paint,faceId)
+            else frame.triangle(a,b,c,color,id,top,paint,faceId)
         }
     }
     transparent.sortBy { it.a.z + it.b.z + it.c.z }
-    for (face in transparent) frame.triangle(face.a,face.b,face.c,face.rgb,face.id,face.top,face.paint)
+    for (face in transparent) frame.triangle(face.a,face.b,face.c,face.rgb,face.id,face.top,face.paint,face.face)
     return frame
 }

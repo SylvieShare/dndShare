@@ -35,9 +35,13 @@ import ru.dndshare.data.*
 })""")
 private external fun selectPhoto(limit: Int): Promise<JsString>
 
-@JsFun("""async (encoded, path, icon) => {
+@JsFun("""async (encoded, path, icon, decalName) => {
     try {
         const form = new FormData()
+        if (decalName!==null) {
+            form.append("name",decalName)
+            form.append("category","custom")
+        }
         const raw = atob(encoded)
         const buffer = new Uint8Array(raw.length)
         for(let i=0;i<raw.length;i++) buffer[i]=raw.charCodeAt(i)
@@ -50,7 +54,7 @@ private external fun selectPhoto(limit: Int): Promise<JsString>
         return JSON.stringify({status:r.status,body:r.ok ? await r.text() : ''})
     } catch { return JSON.stringify({status:0,body:''}) }
 }""")
-private external fun postPhoto(encoded: String, path: String, icon: Boolean): Promise<JsString>
+private external fun postPhoto(encoded: String, path: String, icon: Boolean, decalName: String?): Promise<JsString>
 
 internal object BrowserPhotos : PhotoPicker, PhotoUpload {
     override suspend fun pick(limit: Int) = when (val encoded = selectPhoto(limit).await<JsString>().toString()) {
@@ -68,5 +72,5 @@ internal object BrowserPhotos : PhotoPicker, PhotoUpload {
     }
 
     override suspend fun post(png: ByteArray, target: PhotoDestination): Response =
-        kotlinx.serialization.json.Json.decodeFromString<Response>(postPhoto(Base64.encode(png), target.path, target.creationIcon).await<JsString>().toString())
+        kotlinx.serialization.json.Json.decodeFromString<Response>(postPhoto(Base64.encode(png), target.path, target.creationIcon, target.decalName).await<JsString>().toString())
 }

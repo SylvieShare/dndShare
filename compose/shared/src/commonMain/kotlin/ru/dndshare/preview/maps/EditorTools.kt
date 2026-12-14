@@ -128,8 +128,9 @@ internal fun ColumnScope.EditorTools(
         region != null -> region.text("name") + " · выберите элемент для добавления или исключения"
         else -> tool.title + " · выберите клетку"
     })
+    val decoration = remember(draft.remote) { DecalTool() }
     val cameras = CameraControls(unlocked,write={ patch -> apply { it.change(patch) } })
-    MapPlan(draft.document, Modifier.weight(1f).fillMaxWidth(), models, area,cameras) { x, y ->
+    MapPlan(draft.document, Modifier.weight(1f).fillMaxWidth(), models, area,cameras,editingTool=decoration) { x, y ->
         if (unlocked) when (tool) {
             is BrushTool.Tile -> apply { it.place(tool.model, models, x, y, rotation, level, mirrored) }
             is BrushTool.Prop -> apply { it.placeObject(tool.kind, x, y, rotation, scale / 4f, false, models, tool.model, level) }
@@ -147,6 +148,16 @@ internal fun ColumnScope.EditorTools(
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     for (entry in draft.cellItems(models, cell)) {
                         Text(entry.label)
+                        val decals = draft.document.rows("decals").mapNotNull(Decal::read).filter {
+                            it.hit.anchor.kind==entry.key.dropLast(1) && it.hit.anchor.id==entry.id
+                        }
+                        if (decals.isNotEmpty()) {
+                            SectionHeading("Декали",decals.size)
+                            for (decal in decals) ShareValueRow(decal.name,"Настроить",filled=true,onClick={
+                                inspect=null
+                                decoration.editing=decal
+                            })
+                        }
                         Row {
                             if (area != null && entry.key != "lights") {
                                 val field = if (entry.key == "tiles") "tileIds" else "objectIds"

@@ -31,7 +31,12 @@ class MapWireTest {
             .light(1, 1, "torch", "#ff914c", 2f, 3f)
             .area("Кладовая", false, true, "#cccccc")
         val key = scene.document.rows("areas").single().getValue("id").jsonPrimitive.content
-        val draft = scene.assign(key,"tiles",scene.document.tileViews(catalog).last().id)
+        val placed = scene.assign(key,"tiles",scene.document.tileViews(catalog).last().id)
+        val target = DecalHit(DecalAnchor("tile",scene.document.tileViews(catalog).first().id),
+            Vertex(0f,.5f,0f),Vertex(0f,1f,0f))
+        val rune = Decal.create(builtinDecals.first { it.name=="Руна" },target)
+        val marked = placed.change(placed.document.saveDecal(rune))
+        val draft = marked.change(marked.document.saveDecal(rune.copy(rotation=35f,opacity=.75f),true))
         val data = buildJsonObject {
             put("before", draft.remote)
             put("patches", draft.packet.payload().getValue("patches"))
