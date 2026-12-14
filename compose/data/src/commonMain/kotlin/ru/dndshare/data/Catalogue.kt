@@ -86,6 +86,13 @@ class Catalogue internal constructor(private val http: Transport, private val lo
 
     suspend fun cachedIndex(edition: Long): Index? = local.record("index:$edition")
 
+    suspend fun searchWords(context: GameContext,term: String): List<Suggest> {
+        val query = term.trim()
+        if (query.length !in 2..120) return emptyList()
+        return http.json("/suggest/search?q="+encode(query)+"&limit=12&sourceId="+context.sourceId)
+            .items<Suggest>().take(8)
+    }
+
     suspend fun dictionary(type: Long): List<Suggest> =
         http.json("/suggest/$type").items<Suggest>().also { local.cache("dict:$type", it) }
 

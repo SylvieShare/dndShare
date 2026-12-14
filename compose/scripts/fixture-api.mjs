@@ -233,6 +233,10 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     if(p==='/templates') return reply({templates:[{id:1,name:'DND5'},{id:2,name:'VTM20'},{id:3,name:'CYBERPUNK_RED'}]})
     if(p==='/item-types') return reply({types})
     if(p==='/content-sources') return reply({sources:items[0].contentSources})
+    if(p==='/suggest/search'){
+      const q=url.searchParams.get('q').toLowerCase()
+      return reply({items:glossary.filter(r=>(r.value+' '+r.code).toLowerCase().includes(q)),types:[{id:1,name:'Языки'}]})
+    }
     if(p==='/suggest/types')return reply({items:[{id:1,name:'Языки'}]})
     if(p==='/suggest/batch')return reply({items:{1:[{id:1,typeId:1,value:'Общий'}]}})
     if(p==='/suggest/24')return reply({items:[{id:24,typeId:24,value:'Помощь',code:'help',desc:'Описание действия.'}]})

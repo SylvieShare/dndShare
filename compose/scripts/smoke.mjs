@@ -21,10 +21,12 @@ import {musicSmoke} from './music-smoke.mjs'
 import {atlasSmoke} from './atlas-smoke.mjs'
 import {textureSmoke} from './texture-smoke.mjs'
 import {dndControlsSmoke} from './dnd-controls-smoke.mjs'
+import {searchSmoke} from './search-smoke.mjs'
 import {redSmoke} from './red-smoke.mjs'
 import {displaySmoke} from './display-smoke.mjs'
 import {cameraSmoke} from './camera-smoke.mjs'
 import {imageMapSmoke} from './image-map-smoke.mjs'
+import {sceneProfile} from './scene-profile.mjs'
 import {sceneSmoke} from './scene-smoke.mjs'
 import {sessionSmoke} from './session-smoke.mjs'
 
@@ -70,6 +72,11 @@ async function check(){
     const capture=async (name,ms=850)=>{
       await page.waitForTimeout(ms)
       await page.screenshot({path:path.join(output,name+'.png')})
+    }
+    if (process.argv.includes('--signed-in') && process.argv.includes('--profile')) {
+      await sceneProfile(page,url,output,api.requests)
+      assert.deepEqual(errors,[])
+      return
     }
     await capture('home',2200)
     for (const [name,route] of [['index','handbook'],['list','handbook/objects/8'],['item','handbook/item/50'],
@@ -163,6 +170,8 @@ async function check(){
       await redSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--dnd-controls'))
       await dndControlsSmoke(page,url,capture,api.requests)
+    if (process.argv.includes('--signed-in') && process.argv.includes('--search'))
+      await searchSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--sheet-actions'))
       await sheetSmoke(page, url)
     if (process.argv.includes('--signed-in') && process.argv.includes('--creation'))

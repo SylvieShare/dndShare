@@ -62,6 +62,9 @@ internal fun ItemPage(repo: Catalogue, id: Long, local: Library?, index: Index?,
     }
 }
 
+internal suspend fun ruleArticles(book: String) =
+    WireJson.parseToJsonElement(Res.readBytes("files/rules-$book.json").decodeToString()).jsonArray.map { it.jsonObject }
+
 @Composable
 internal fun RulesPage(path: String) {
     val nav = LocalNav.current
@@ -83,7 +86,7 @@ internal fun RulesPage(path: String) {
     }
     val book = defaultBook
     val chapters = rememberRequest(book) {
-        WireJson.parseToJsonElement(Res.readBytes("files/rules-$book.json").decodeToString()).jsonArray.map { it.jsonObject }
+        ruleArticles(book)
     }
     if (book == "2014") {
         Loaded(chapters) { articles -> RuleReader(articles, path) }

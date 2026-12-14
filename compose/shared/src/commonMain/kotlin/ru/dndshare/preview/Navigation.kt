@@ -26,12 +26,15 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
     var register by mutableStateOf(false)
     var picker by mutableStateOf(false)
     var report by mutableStateOf(false)
+    internal var catalogueQuery by mutableStateOf<Pair<Long,String>?>(null)
+    var search by mutableStateOf(false)
     var settings by mutableStateOf(false)
 
     init { restore(initial) }
 
     fun restore(route: String) {
         val safe = appPath(route) ?: "/"
+        search=false
         if (safe == current) return
         if (current == "/chars/preview" && safe != "/chars/preview") preview = null
         val index = stack.lastIndexOf(safe)

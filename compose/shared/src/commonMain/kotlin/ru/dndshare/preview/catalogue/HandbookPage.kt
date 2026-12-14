@@ -200,6 +200,15 @@ private fun Dictionary(repo: Catalogue, id: Long, selected: Long?) {
 private fun Collection(context: GameContext, repo: Catalogue, index: Index?, type: Long?, local: Library?) {
     val nav = LocalNav.current
     var term by rememberSaveable { mutableStateOf("") }
+    if (type == null) {
+        val requested = nav.catalogueQuery
+        LaunchedEffect(requested) {
+            if (requested != null) {
+                if (requested.first == context.sourceVersionId) term = requested.second
+                nav.catalogueQuery = null
+            }
+        }
+    }
     var book by rememberSaveable { mutableStateOf<Long?>(null) }
     var menu by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
