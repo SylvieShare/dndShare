@@ -86,11 +86,9 @@ data class FogRect(val x: Float,val y: Float,val w: Float,val h: Float,val sight
 class BattleFog private constructor(
     val width: Int, val height: Int, val default: Sight, val rectangles: List<FogRect>,
 ) {
-    fun sight(x: Float,y: Float): Sight {
-        if (x < 0 || y < 0 || x >= width || y >= height) return Sight.Hidden
-        return rectangles.lastOrNull { x >= it.x && y >= it.y && x < it.x+it.w && y < it.y+it.h }?.sight ?: default
-    }
-    val hasContent get() = default != Sight.Hidden || rectangles.any { it.sight != Sight.Hidden }
+    val grid by lazy { FogGrid(this) }
+    fun sight(x: Float,y: Float) = grid.sight(x,y)
+    val hasContent get() = grid.hasContent
 
     companion object {
         fun from(document: JsonObject,state: JsonObject): BattleFog? {

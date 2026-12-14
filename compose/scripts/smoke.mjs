@@ -57,6 +57,8 @@ async function check(){
     const page=await browser.newPage({locale:'ru-RU',viewport:{width:412,height:915}})
     page.on('requestfailed', req=>{const url=new URL(req.url()); if(!url.pathname.startsWith('/api/')) missing.push(url.pathname+url.search)})
     page.on('pageerror',err=>errors.push(err.message))
+    // Install Chromium's file chooser interception before the first navigation and retain it across reloads.
+    page.on('filechooser',()=>{})
     page.on('response', r=>{if(r.status()>=400 && !r.url().endsWith('favicon.ico')) errors.push(r.status()+' '+r.url())})
     const url='http://127.0.0.1:'+server.address().port+'/'
     await page.goto(url)

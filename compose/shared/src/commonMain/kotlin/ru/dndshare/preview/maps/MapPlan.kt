@@ -28,7 +28,7 @@ import ru.sylvieshare.ui.*
 internal fun MapPlan(
     document: JsonObject, modifier: Modifier, models: Map<String, TileModel>,
     area: String? = null, cameras: CameraControls? = null, broadcast: SceneView? = null,
-    place: ((Int, Int) -> Unit)? = null,
+    fog: FogGrid? = null, public: Boolean = false, place: ((Int, Int) -> Unit)? = null,
 ) {
     if (document.text("kind") != "tiles") {
         ShareHint("Здесь доступен просмотр клеточных карт. Для карты на изображении откройте сайт.")
@@ -75,9 +75,10 @@ internal fun MapPlan(
         if (threeD) { delay(140); settled = rawCamera }
     }
     val shadows = remember(scene,width,height,threeD) { if (threeD) shadowMap(scene,width,height) else null }
-    val rendered = remember(scene,rawCamera,settled,threeD,grid,shadows) {
+    val overlay = remember(fog,threeD,public) { if (threeD || fog==null) null else fog.mask(public) }
+    val rendered = remember(scene,rawCamera,settled,threeD,grid,shadows,fog,public) {
         if (threeD && viewport.width > 0 && viewport.height > 0)
-            renderScene(scene,rawCamera,rawCamera != settled,grid,shadows)
+            renderScene(scene,rawCamera,rawCamera != settled,grid,shadows,fog,public)
         else null
     }
     val camera by rememberUpdatedState(rawCamera)
@@ -112,13 +113,13 @@ internal fun MapPlan(
             }) {
             if (size.width > 0 && size.height > 0) {
                 val frame = pose?.takeIf { threeD }
-                if (frame == null) drawScene(scene,buildCamera(size.width,size.height),rendered,grid,focus)
+                if (frame == null) drawScene(scene,buildCamera(size.width,size.height),rendered,grid,focus,overlay)
                 else {
                     val w = min(size.width,size.height*frame.aspect)
                     val x = (size.width-w)/2
                     val y = (size.height-w/frame.aspect)/2
                     clipRect(x,y,size.width-x,size.height-y) {
-                        drawScene(scene,buildCamera(size.width,size.height),rendered,grid,focus)
+                        drawScene(scene,buildCamera(size.width,size.height),rendered,grid,focus,overlay)
                     }
                 }
             }

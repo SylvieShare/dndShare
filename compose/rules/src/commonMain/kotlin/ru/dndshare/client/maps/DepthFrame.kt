@@ -59,7 +59,8 @@ class DepthFrame(val width: Int,val height: Int) {
     }
 
     /** Both projections are affine. Precompute the basis once, with no objects allocated per pixel. */
-    fun finish(camera: MapCamera,grid: Boolean,light: MapCamera? = null,shadow: DepthFrame? = null) {
+    fun finish(camera: MapCamera,grid: Boolean,light: MapCamera? = null,shadow: DepthFrame? = null,
+               fog: FogGrid? = null,public: Boolean = false) {
         val zero = camera.world(.5f,.5f,0f)
         val u = camera.world(1.5f,.5f,0f)
         val v = camera.world(.5f,1.5f,0f)
@@ -77,10 +78,10 @@ class DepthFrame(val width: Int,val height: Int) {
         for (y in 0 until height) for (x in 0 until width) {
             val index = i++
             val id = owners[index]
-            if (id < 0 || !surface[index]) continue
+            if (id < 0 || fog==null && !surface[index]) continue
             val d = depth[index]
             var tint = 1f
-            if (sun != null && shadow != null) {
+            if (surface[index] && sun != null && shadow != null) {
                 val sx = sun.x(x,y,d)
                 val sy = sun.y(x,y,d)
                 val sd = sun.z(x,y,d) + bias
@@ -97,11 +98,24 @@ class DepthFrame(val width: Int,val height: Int) {
                     tint -= .38f*(top+(bottom-top)*(sy-line))
                 }
             }
-            if (show) {
+            if (surface[index] && show) {
                 val px = map.x(x,y,d)
                 val py = map.z(x,y,d)
                 val line = min(abs(px-round(px)),abs(py-round(py)))*gridSize
                 tint += (1f-line).coerceIn(0f,1f)*.38f
+            }
+            if (fog!=null) {
+                val column = map.x(x,y,d)
+                val row = map.z(x,y,d)
+                when (fog.sight(column,row)) {
+                    Sight.Hidden -> if (public) {
+                        owners[index] = -1
+                        colors[index] = 0
+                        continue
+                    } else tint *= if ((column+row)*3f-floor((column+row)*3f) < .5f) .26f else .32f
+                    Sight.Explored -> tint *= .52f
+                    Sight.Visible -> Unit
+                }
             }
             if (tint == 1f) continue
             val color = colors[index]

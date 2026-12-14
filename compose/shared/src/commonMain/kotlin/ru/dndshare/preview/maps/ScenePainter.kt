@@ -40,7 +40,7 @@ internal fun Scene.lit(piece: Piece): Color {
     return color
 }
 
-internal fun DrawScope.drawScene(scene: Scene, camera: MapCamera, rendered: RenderedScene?, grid: Boolean, focus: GridCell?) {
+internal fun DrawScope.drawScene(scene: Scene, camera: MapCamera, rendered: RenderedScene?, grid: Boolean, focus: GridCell?, fog: ImageBitmap? = null) {
     val threeD = rendered != null
     val path = Path()
     val scale = camera.side
@@ -77,6 +77,9 @@ internal fun DrawScope.drawScene(scene: Scene, camera: MapCamera, rendered: Rend
             }
         }
         gridLines()
+        if (fog!=null) drawImage(fog,dstOffset=androidx.compose.ui.unit.IntOffset(a.x.roundToInt(),a.y.roundToInt()),
+            dstSize = IntSize((w*scale).roundToInt().coerceAtLeast(1),(h*scale).roundToInt().coerceAtLeast(1)),
+            filterQuality=FilterQuality.None)
     }
     for (lamp in scene.lamps) {
         if (!lamp.flag("showMarker")) continue

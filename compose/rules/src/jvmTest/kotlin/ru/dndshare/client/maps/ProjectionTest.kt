@@ -45,4 +45,53 @@ class ProjectionTest {
         assertTrue(playerScene(scene, buildJsonObject {}, models).isEmpty())
         assertTrue(playerScene(scene, buildJsonObject { put("fog", true) }, models).rows("tiles").isEmpty())
     }
+
+    @Test fun explorationShowsGroundButNeverReenablesMarkersOrHiddenObjects() {
+        val explored = JsonObject(state + ("zones" to JsonObject(mapOf("hall" to JsonPrimitive("explored")))))
+        val projected = playerMap(scene,explored,models)
+        val grid = requireNotNull(projected.mask)
+        assertEquals(Sight.Explored,grid.sight(.5f,.5f))
+        assertEquals(Sight.Hidden,grid.sight(1.5f,.5f))
+        assertEquals(Sight.Hidden,grid.minimum(3,0))
+        assertEquals(Sight.Explored,grid.sight(3.75f,.5f))
+        assertEquals(2,projected.scene.rows("tiles").size)
+        assertTrue(projected.scene.rows("tokens").isEmpty())
+        assertTrue(projected.scene.rows("objects").isEmpty())
+    }
+
+    @Test fun denseOverlappingZonesProduceTheSameMaskAsSingleCoverage() {
+        val dense = JsonObject(scene + ("zones" to JsonArray(List(48) { scene.rows("zones").single() })))
+        val actual = BattleFog.from(dense,state)!!.grid
+        val expected = BattleFog.from(scene,state)!!.grid
+        for (x in 0 until 40) for (y in 0 until 24)
+            assertEquals(expected.sight(x/8f,y/8f),actual.sight(x/8f,y/8f))
+    }
+
+    @Test fun depthBufferUsesWorldCoordinatesForFogOnHorizontalAndVerticalSurfaces() {
+        val fog = BattleFog.from(scene,state)!!.grid
+        val camera = MapCamera(5,3,200f,120f,1f,0f,0f,0f,90f)
+        for (master in listOf(true,false)) for (ground in listOf(true,false)) {
+            val frame = DepthFrame(200,120)
+            val a = camera.project(0f,0f)
+            val b = camera.project(5f,0f)
+            val c = camera.project(5f,3f)
+            val d = camera.project(0f,3f)
+            frame.triangle(a,b,c,-1,1,ground)
+            frame.triangle(a,c,d,-1,1,ground)
+            frame.finish(camera,false,fog=fog,public=!master)
+            fun index(x: Float): Int {
+                val point = camera.project(x,.5f)
+                return point.x.toInt()+200*point.y.toInt()
+            }
+            assertEquals(-1,frame.colors[index(.5f)])
+            assertEquals(-1,frame.colors[index(3.75f)])
+            val hidden = frame.colors[index(3.25f)]
+            if (master) assertTrue((hidden and 255) in 60..90)
+            else {
+                assertEquals(0,hidden)
+                val point = index(3.25f)
+                assertNull(frame.owner(point%200,point/200))
+            }
+        }
+    }
 }

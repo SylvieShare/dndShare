@@ -90,7 +90,10 @@ internal fun TacticalWorkspace(book: CampaignBook, map: JsonObject, back: () -> 
                             } finally { book.request.retry() }
                         }
                     }, liveId=if (isLive) display["camera"].objectValue().text("sceneId") else null)
-                MapPlan(tactical.scene,Modifier.weight(1f).fillMaxWidth(),catalogue,cameras=cameras,place=::tap)
+                val fog = remember(document,state) {
+                    BattleFog.from(document,state)?.grid?.takeUnless { it.cleared }
+                }
+                MapPlan(tactical.scene,Modifier.weight(1f).fillMaxWidth(),catalogue,cameras=cameras,fog=fog,place=::tap)
             }
         }
     }

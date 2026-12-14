@@ -75,13 +75,14 @@ internal fun MapPage(id: String, public: Boolean = false) {
                 ShareTextButton(catalogue::retry) { Text("Переподключиться") }
             } else Loaded(catalogue) { list ->
                 val models = remember(list) { list.associateBy { it.id } }
-                val visible = remember(map, public, models) {
-                    if (public) playerScene(document, map["state"].objectValue(), models) else document
+                val projection = remember(map,public,models) {
+                    if (public) playerMap(document,map["state"].objectValue(),models) else PlayerMap(document,null)
                 }
+                val visible = projection.scene
                 if (visible.isEmpty()) ShareHint("Ожидаем данные карты.")
                 else key(map.text("id")) {
                     val view = SceneView.read(map["displayCamera"].objectValue()["view"])
-                    MapPlan(visible,Modifier.weight(1f).fillMaxWidth(),models,broadcast=view)
+                    MapPlan(visible,Modifier.weight(1f).fillMaxWidth(),models,broadcast=view,fog=projection.mask,public=public)
                 }
             }
         }

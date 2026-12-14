@@ -48,7 +48,8 @@ private fun DepthFrame.drawBox(camera: MapCamera,p: Piece,tint: Color,id: Int) {
 }
 
 /** Limit transient storage even on high-density phones. Static views reuse the same color/depth buffers. */
-internal fun renderScene(scene: Scene,source: MapCamera,moving: Boolean,grid: Boolean,shadow: Shadows?): RenderedScene {
+internal fun renderScene(scene: Scene,source: MapCamera,moving: Boolean,grid: Boolean,shadow: Shadows?,
+                         fog: FogGrid? = null,public: Boolean = false): RenderedScene {
     val limit = if (moving) 225000f else 1050000f
     val ratio = minOf(1f, 3072f/max(source.viewWidth,source.viewHeight),
         sqrt(limit/(source.viewWidth*source.viewHeight)))
@@ -56,7 +57,7 @@ internal fun renderScene(scene: Scene,source: MapCamera,moving: Boolean,grid: Bo
     val height = (source.viewHeight*ratio).roundToInt().coerceAtLeast(1)
     val camera = source.copy(viewWidth=width.toFloat(),viewHeight=height.toFloat(),panX=source.panX*ratio,panY=source.panY*ratio)
     val frame = raster(scene,camera,width,height,false)
-    frame.finish(camera,grid,shadow?.camera,shadow?.frame)
+    frame.finish(camera,grid,shadow?.camera,shadow?.frame,fog,public)
     return RenderedScene(camera,frame,frame.texture())
 }
 

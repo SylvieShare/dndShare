@@ -25,8 +25,8 @@ import kotlin.math.*
 
 /** Image coverage and opacity are rendered in one frame. A public screen never displays the
  * source as a separate Image composable, including during loading and map changes. */
-private fun BattleFog.mask(public: Boolean): ImageBitmap {
-    val result = ImageBitmap(width*8,height*8)
+internal fun FogGrid.mask(public: Boolean): ImageBitmap {
+    val result = ImageBitmap(width,height)
     val canvas = Canvas(result)
     val brush = Paint().apply { isAntiAlias = false; blendMode = BlendMode.Src }
     fun opacity(level: Sight) = when (level) {
@@ -34,18 +34,11 @@ private fun BattleFog.mask(public: Boolean): ImageBitmap {
         Sight.Explored -> .48f
         Sight.Visible -> 0f
     }
-    brush.color = Color.Black.copy(alpha=opacity(default))
-    canvas.drawRect(0f,0f,width*8f,height*8f,brush)
-    for (r in rectangles) {
-        val conservative = public && r.sight == Sight.Hidden
-        fun start(v: Float) = if (conservative) floor(v*8) else ceil(v*8)
-        fun end(v: Float) = if (conservative) ceil(v*8) else floor(v*8)
-        brush.color = Color.Black.copy(alpha=opacity(r.sight))
-        val x = start(r.x)
-        val y = start(r.y)
-        val right = end(r.x+r.w)
-        val bottom = end(r.y+r.h)
-        if (right>x && bottom>y) canvas.drawRect(x,y,right,bottom,brush)
+    runs { x,end,y,sight ->
+        if (sight!=Sight.Visible) {
+            brush.color = Color.Black.copy(alpha=opacity(sight))
+            canvas.drawRect(x.toFloat(),y.toFloat(),end.toFloat(),y+1f,brush)
+        }
     }
     return result
 }
@@ -77,7 +70,7 @@ internal fun MapImage(
     }
     val request = rememberRequest(media,image.url) { media.image(image.url).decodeToImageBitmap() }
     Loaded(request) { bitmap ->
-        val mask = remember(fog,public) { fog.mask(public) }
+        val mask = remember(fog,public) { fog.grid.mask(public) }
         val candidates = remember(state,fog,public) { state.rows("tokens").filter {
             !public || !it.flag("hidden") && !it.flag("physical") && fog.sight(it.decimal("x"),it.decimal("y")) == Sight.Visible
         } }
