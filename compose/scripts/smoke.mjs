@@ -32,6 +32,7 @@ import {imageMapSmoke} from './image-map-smoke.mjs'
 import {sceneProfile} from './scene-profile.mjs'
 import {sceneSmoke} from './scene-smoke.mjs'
 import {reconnectSmoke} from './reconnect-smoke.mjs'
+import {storyBlocksSmoke} from './story-blocks-smoke.mjs'
 import {sessionSmoke} from './session-smoke.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -169,6 +170,8 @@ async function check(){
       await diarySmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--session'))
       await sessionSmoke(page, url, capture, api.requests)
+    if (process.argv.includes('--signed-in') && process.argv.includes('--story-blocks'))
+      await storyBlocksSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--reconnect'))
       await reconnectSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--display'))

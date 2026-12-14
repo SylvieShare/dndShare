@@ -41,9 +41,10 @@ internal fun JsonObject.ends(kind: StoryKind): Pair<Long?,Long?> {
 }
 
 internal class StoryCanvasState {
-    var chapter by mutableStateOf<Long?>(null)
-    var scene by mutableStateOf<Long?>(null)
+    var chapter by mutableStateOf<JsonObject?>(null)
+    var scene by mutableStateOf<JsonObject?>(null)
     var arcId by mutableStateOf<Long?>(null)
+    var combatSource by mutableStateOf<String?>(null)
     private val boards = mutableMapOf<Pair<StoryKind,Long>,StoryLayout>()
     fun board(kind: StoryKind,parent: Long) = boards.getOrPut(kind to parent) { StoryLayout() }
 }
@@ -66,18 +67,20 @@ internal class StoryLayout {
 
 private const val nodeWidth = 236f
 private const val nodeHeight = 156f
-private val middle = Offset(nodeWidth/2,nodeHeight/2)
+private val standardHalf = Offset(nodeWidth/2,nodeHeight/2)
 
 @Composable
 internal fun StoryGraph(
     kind: StoryKind, rows: List<JsonObject>, edges: List<JsonObject>, layout: StoryLayout, busy: Boolean,
-    inspect: (JsonObject) -> Unit, enter: (JsonObject) -> Unit, applySelection: (Set<Long>,String?) -> Unit,
+    inspect: (JsonObject) -> Unit, refs:BlockReferences, enter: (JsonObject) -> Unit, applySelection: (Set<Long>,String?) -> Unit,
     save: (Map<Long,Pair<Float,Float>>) -> Unit,
 ) {
     val density = LocalDensity.current.density
     val colors = Share.colors
     var box by remember(layout) { mutableStateOf<Rect?>(null) }
     val nodes = remember(rows) { rows.associate { it.recordId() to it.graphPoint() } }
+    val sizes = remember(rows,kind) { rows.associate { it.recordId() to
+        if (kind==StoryKind.Block) blockHalfSize(it) else standardHalf } }
     val positions = layout.positions
     val selection = layout.selected
     val pending = positions.filter { (id, point) -> id in nodes && nodes[id] != point }
@@ -142,15 +145,17 @@ internal fun StoryGraph(
         }.focusRequester(focus).focusable()) {
         val width = maxWidth.value
         val height = maxHeight.value
-        fun fit(points: Map<Long, Offset>): Pair<Float,Offset> {
+        fun fit(points: Map<Long, Offset>, opening:Boolean=false): Pair<Float,Offset> {
             val x = points.values.minOf { it.x }
             val y = points.values.minOf { it.y }
-            val content = Offset(points.values.maxOf { it.x } - x + nodeWidth, points.values.maxOf { it.y } - y + nodeHeight)
-            val ratio = minOf((width-28f)/content.x,(height-136f)/content.y).coerceIn(.18f,1f)
+            val content = Offset(points.entries.maxOf { (id,p) -> p.x + 2*sizes.getValue(id).x }-x,
+                points.entries.maxOf { (id,p) -> p.y + 2*sizes.getValue(id).y }-y)
+            val minScale=if (opening && width<560 && kind==StoryKind.Block) .86f else .18f
+            val ratio = minOf((width-28f)/content.x,(height-136f)/content.y).coerceIn(minScale,1f)
             val left = minOf(88f,maxOf(14f,(width-content.x*ratio)/2f))
-            return ratio to (Offset(left,if (width < 560f) 70f else 22f) - Offset(x,y)*ratio)
+            return ratio to (Offset(left,if (kind!=StoryKind.Chapter) 10f else if (width < 560f) 70f else 22f) - Offset(x,y)*ratio)
         }
-        val initial = remember(nodes,width,height) { fit(nodes) }
+        val initial = remember(nodes,sizes,width,height) { fit(nodes,opening=true) }
         val zoom = layout.scale.takeIf { it > 0 } ?: initial.first
         val pan = if (layout.scale > 0) layout.translation else initial.second
         fun project(point: Offset) = (point * zoom + pan) * density
@@ -163,7 +168,7 @@ internal fun StoryGraph(
         }
         Box(Modifier.fillMaxSize().pointerInput(layout,width,height,nodes) {
             detectTransformGestures { center,delta,factor,_ -> transform(center,delta,factor) }
-        }.pointerInput(layout,width,height,nodes,ctrl) {
+        }.pointerInput(layout,width,height,nodes,sizes,ctrl) {
             if (ctrl) {
                 var origin = Offset.Zero
                 val initialIds = selection.toSet()
@@ -179,7 +184,7 @@ internal fun StoryGraph(
                     box = rect
                     val next = nodes.keys.filter { id ->
                         val point = project(positions[id] ?: nodes.getValue(id))
-                        val end = point + middle*(2f*zoom*density)
+                        val end = point + sizes.getValue(id)*(2f*zoom*density)
                         rect.overlaps(Rect(point,end))
                     }
                     selection.clear()
@@ -213,14 +218,26 @@ internal fun StoryGraph(
                     val (from,to) = edge.ends(kind)
                     val a = positions[from] ?: nodes[from] ?: continue
                     val b = positions[to] ?: nodes[to] ?: continue
-                    val vector = b-a
-                    val distance = maxOf(kotlin.math.abs(vector.x)/middle.x,kotlin.math.abs(vector.y)/middle.y)
-                    if (distance < .01f) continue
-                    val fromP = project(a+middle+vector/distance)
-                    val toP = project(b+middle-vector/distance)
+                    val left = sizes[from] ?: continue
+                    val right = sizes[to] ?: continue
+                    val vector = b+right-a-left
+                    fun distance(half:Offset) = maxOf(kotlin.math.abs(vector.x)/half.x,kotlin.math.abs(vector.y)/half.y)
+                    if (distance(left)<.01f || distance(right)<.01f) continue
+                    val horizontal = kotlin.math.abs(vector.x)>left.x+right.x
+                    val sideX = if (vector.x>0) 1f else -1f
+                    val curve = horizontal && kind==StoryKind.Block
+                    val fromP = project(a+left+if (curve) Offset(left.x*sideX,0f) else vector/distance(left))
+                    val toP = project(b+right-if (curve) Offset(right.x*sideX,0f) else vector/distance(right))
                     val line = colors.highlight.copy(alpha=.86f)
-                    drawLine(line,fromP,toP,2.dp.toPx(),cap = StrokeCap.Round)
-                    val dir = vector / vector.getDistance()
+                    if (curve) {
+                        val bend = ((toP.x-fromP.x)*.58f).coerceIn(-100.dp.toPx(),100.dp.toPx())
+                        val path=Path().apply {
+                            moveTo(fromP.x,fromP.y)
+                            cubicTo(fromP.x+bend,fromP.y,toP.x-bend,toP.y,toP.x,toP.y)
+                        }
+                        drawPath(path,line,style=Stroke(2.dp.toPx(),cap=StrokeCap.Round))
+                    } else drawLine(line,fromP,toP,2.dp.toPx(),cap = StrokeCap.Round)
+                    val dir = if (curve) Offset(sideX,0f) else vector/vector.getDistance()
                     val wing = Offset(dir.y,-dir.x)
                     val len = minOf(9.dp.toPx(),(toP-fromP).getDistance()*.45f)
                     for (side in listOf(-1f,1f)) {
@@ -232,6 +249,7 @@ internal fun StoryGraph(
             }
             rows.forEach { row ->
                 val id = row.recordId()
+                val middle=sizes.getValue(id)
                 val center = project((positions[id] ?: nodes.getValue(id))+middle)
                 if (center.x + middle.x*density*zoom < 0 || center.x-middle.x*density*zoom > width*density ||
                     center.y + middle.y*density*zoom < 0 || center.y-middle.y*density*zoom > height*density) return@forEach
@@ -241,7 +259,7 @@ internal fun StoryGraph(
                         onClick { layout.choose(id); if (!layout.multiple) inspect(row); true }
                     }.offset { IntOffset((center.x-middle.x*density).roundToInt(),
                         (center.y-middle.y*density).roundToInt()) }
-                        .requiredSize(nodeWidth.dp,nodeHeight.dp)
+                        .requiredSize((middle.x*2).dp,(middle.y*2).dp)
                         .graphicsLayer { scaleX = zoom; scaleY = zoom }
                         .pointerInput(id,busy,nodes) {
                             if (!busy) detectDragGesturesAfterLongPress(onDragStart = {
@@ -263,7 +281,8 @@ internal fun StoryGraph(
                                 onDoubleTap = { enter(row) },
                             )
                         }
-                    StoryNode(row,kind,id in selection,control,zoom)
+                    if (kind==StoryKind.Block) BlockCard(row,refs,id in selection,control)
+                    else StoryNode(row,kind,id in selection,control,zoom)
                 }
             }
         }
@@ -286,7 +305,7 @@ internal fun StoryGraph(
             }
             ShareTextButton({ transform(Offset(width,height)*(.5f*density),Offset.Zero,.8f) }) { Text("−") }
             ShareTextButton({
-                val (factor,start) = fit(nodes+positions)
+                val (factor,start) = fit(nodes+pending)
                 layout.scale = factor
                 layout.translation = start
             }) { Text("Вписать") }
@@ -300,7 +319,7 @@ internal fun StoryGraph(
 }
 
 @Composable
-private fun StoryNode(row: JsonObject,kind: StoryKind,active: Boolean,modifier: Modifier,zoom: Float) {
+internal fun StoryNode(row: JsonObject,kind: StoryKind,active: Boolean,modifier: Modifier,zoom: Float) {
     val compact = zoom < .82f
     val colors = Share.colors
     val status = when (row.text("status")) {

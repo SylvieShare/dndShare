@@ -137,6 +137,7 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
             // Manual replay may start over an unsaved graph layout. Leave its editor mounted.
             val temporaryTab = guide.page?.tab?.takeUnless { guide.manual }
             val label = (temporaryTab ?: tab).takeIf { view.master || it in setOf("Партия","Кубики","Хроника","Общение") } ?: "Партия"
+            LaunchedEffect(label) { if (label!="Бой") canvas.combatSource=null }
             TableHeader(view, label, { tab = it }, request::retry, guide::start)
             if (live.reconnecting) {
                 ShareHint("Восстанавливаем связь с сессией. Данные могут устареть.",
@@ -182,7 +183,7 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
                             PartyMembers(view, participants, request::retry)
                             if (!view.master) MeetingSchedule(view)
                         }
-                        "Бой" -> BattleDesk(view, participants)
+                        "Бой" -> BattleDesk(view, participants,canvas.combatSource)
                         "Хроника" -> if (live.connected || live.events.isNotEmpty()) {
                             ShareHeading("Хроника")
                             if (live.events.isEmpty()) ShareHint("Событий пока нет.")

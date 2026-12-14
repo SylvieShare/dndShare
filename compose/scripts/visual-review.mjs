@@ -14,7 +14,7 @@ const output=path.join(root,'build/review')
 const cases=[
   ['home','Главная',''],['heroes','Персонажи','chars'],['sheet','Лист D&D','char/hero'],
   ['index','Справочник','handbook'],['maps','Карты','maps'],['session','Мастер','sessions/table'],
-  ['account','Аккаунт','account'],['admin','Администрирование','admin'],
+  ['blocks','Блоки сцены','sessions/table'],['account','Аккаунт','account'],['admin','Администрирование','admin'],
   ['wizard','Создание','chars/new'],['red','Cyberpunk RED','char/runner'],['v20','Vampire V20','char/night'],
   ['print','Печать D&D','char/hero/print'],
   ['broadcast','Письмо','screen/DEMO'],['combat','Экран боя','screen/SHOW'],
@@ -80,6 +80,22 @@ try {
             await page.goto(origin+(client?'/#/':'/')+route)
             if(client)await page.waitForSelector('canvas',{timeout:14000})
             await page.waitForTimeout(key==='home'||key==='session'?1900:1300)
+            if(key==='blocks') {
+              if(client) {
+                const controls=width===390?[[141,260],[208,316]]:width===834?[[255,213],[268,417]]:[[612,210],[609,417]]
+                for(const [x,y] of controls) {
+                  await page.mouse.dblclick(x,y,{delay:55})
+                  await page.waitForTimeout(1400)
+                }
+              } else {
+                for(const label of ['Архив','Встреча в гавани']) {
+                  await page.getByText(label,{exact:true}).first().dblclick({delay:55,timeout:5000})
+                  await page.waitForTimeout(1400)
+                }
+              }
+              if(!api.requests.includes('GET /sessions/table/scenes/11/block-graph'))
+                throw Error('Could not open scene blocks at '+width+' in '+client)
+            }
             const file=['vue','compose'][client]+'-'+key+'-'+width+'.png'
             const buffer=await page.screenshot({path:path.join(output,file)})
             samples.push({key,title,width,height,client,file,warnings:[...new Set(warnings)],image:buffer.toString('base64')})

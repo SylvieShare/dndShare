@@ -18,11 +18,12 @@ import ru.sylvieshare.ui.*
 import ru.dndshare.preview.*
 
 @Composable
-internal fun StoryPage(view: SessionView, state: StoryCanvasState, refresh: () -> Unit) {
+internal fun StoryPage(view: SessionView, state: StoryCanvasState, refresh: () -> Unit,
+                       ready:Boolean, battle:suspend (JsonObject)->Unit) {
     val sessions = LocalSpace.current.sessions
-    val repo = remember(view.session.uuid) { sessions.story(view) }
-    val chapter = state.chapter
-    val scene = state.scene
+    val repo = remember(view.session) { sessions.story(view) }
+    val chapter = state.chapter?.recordId()
+    val scene = state.scene?.recordId()
     val kind = when {
         scene != null -> StoryKind.Block
         chapter != null -> StoryKind.Scene
@@ -60,6 +61,7 @@ internal fun StoryPage(view: SessionView, state: StoryCanvasState, refresh: () -
             val parent = scene ?: chapter ?: arc?.recordId()
             val rows = graph[kind.endpoint].arrayValue().filterIsInstance<JsonObject>()
                 .filter { kind != StoryKind.Chapter || it.text("arcId") == parent?.toString() }
+            val refs=if (kind==StoryKind.Block) blockReferences(repo,rows) else BlockReferences()
             val ids = rows.mapTo(mutableSetOf()) { it.recordId() }
             val edges = graph["edges"].arrayValue().filterIsInstance<JsonObject>().filter { row ->
                 val (a,b) = row.ends(kind)
@@ -67,12 +69,14 @@ internal fun StoryPage(view: SessionView, state: StoryCanvasState, refresh: () -
             }
             fun create() {
                 actions = false
-                edit = if (parent == null) Editing(StoryKind.Arc) else Editing(kind,parent = parent,order = rows.size)
+                val right = if (kind==StoryKind.Block) rows.maxOfOrNull { it.graphPoint().x+2*blockHalfSize(it).x } else null
+                edit = if (parent == null) Editing(StoryKind.Arc) else Editing(kind,parent = parent,order = rows.size,afterX=right)
             }
             fun inspect(row: JsonObject) {
                 list = false
                 inspected = row.recordId()
             }
+            if (chapter!=null) StoryTrail(state,::create) { actions=true }
             Box(Modifier.fillMaxSize()) {
                 if (parent == null || rows.isEmpty()) {
                     Column(Modifier.align(Alignment.Center).padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,
@@ -81,12 +85,12 @@ internal fun StoryPage(view: SessionView, state: StoryCanvasState, refresh: () -
                         ShareHeading(if (parent == null) "Создайте первую арку" else title)
                         ShareButton(::create) { Text(if (parent == null) "Новая арка" else addLabel) }
                     }
-                } else StoryGraph(kind,rows,edges,state.board(kind,parent),action.busy,::inspect,
+                } else StoryGraph(kind,rows,edges,state.board(kind,parent),action.busy,::inspect,refs,
                     enter = { row ->
                         when (kind) {
-                            StoryKind.Chapter -> state.chapter = row.recordId()
-                            StoryKind.Scene -> state.scene = row.recordId()
-                            else -> inspect(row)
+                            StoryKind.Chapter -> state.chapter = row
+                            StoryKind.Scene -> state.scene = row
+                            else -> edit=Editing(kind,row,parent)
                         }
                     },
                     applySelection = { ids,status ->
@@ -99,10 +103,7 @@ internal fun StoryPage(view: SessionView, state: StoryCanvasState, refresh: () -
                     }) { positions ->
                     action.run { repo.move(kind,positions); request.retry() }
                 }
-                Row(Modifier.align(Alignment.TopEnd).padding(8.dp).background(Share.colors.popup,MaterialTheme.shapes.medium)) {
-                    if (chapter != null) ShareIconButton({
-                        if (scene != null) state.scene = null else state.chapter = null
-                    }) { Icon(painterResource(Res.drawable.lucide_arrow_left),"На уровень выше") }
+                if (chapter==null) Row(Modifier.align(Alignment.TopEnd).padding(8.dp).background(Share.colors.popup,MaterialTheme.shapes.medium)) {
                     ShareIconButton({ actions = true }) { Icon(painterResource(Res.drawable.lucide_ellipsis),"Управление сюжетом") }
                     ShareIconButton(::create) { Icon(painterResource(Res.drawable.lucide_plus),addLabel,tint=Share.colors.highlight) }
                 }
@@ -132,7 +133,7 @@ internal fun StoryPage(view: SessionView, state: StoryCanvasState, refresh: () -
             if (node != null && parent != null) {
                 val nodeId = node.recordId()
                 val active = view.currentChapter?.text("id") == nodeId.toString()
-                ShareDialog(onDismissRequest = { inspected = null },title = { ShareHeading(node.recordTitle()) },text = {
+                ShareDialog(onDismissRequest = { if(!action.busy) inspected = null },title = { ShareHeading(node.recordTitle()) },text = {
                     Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         node.text("imageUrl").takeIf(String::isNotBlank)?.let {
                             Artwork(it,node.recordTitle(),Modifier.fillMaxWidth().height(150.dp))
@@ -140,23 +141,40 @@ internal fun StoryPage(view: SessionView, state: StoryCanvasState, refresh: () -
                         chapterLabels[node.text("status")]?.let { ShareHint(it) }
                         val data = node["data"].objectValue()
                         val description = node.text("description").ifEmpty { data.text("text").ifEmpty { data.text("note") } }
-                        if (description.isNotBlank()) RichDescription(description)
+                        if (kind==StoryKind.Block) BlockContent(node,refs,true)
+                        else if (description.isNotBlank()) RichDescription(description)
                         FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                             if (kind == StoryKind.Chapter) {
-                                ShareButton({ inspected = null; state.chapter = nodeId }) { Text("Сцены") }
+                                ShareButton({ inspected = null; state.chapter = node }) { Text("Сцены") }
                                 ShareTextButton({ action.run { sessions.selectChapter(view.session.uuid,nodeId); refresh() } },
                                     enabled = !active && !action.busy) { Text(if (active) "Текущая" else "Сделать текущей") }
                             }
-                            if (kind == StoryKind.Scene) ShareButton({ inspected = null; state.scene = nodeId }) { Text("Блоки") }
-                            if (kind == StoryKind.Block) ShareTextButton({ append = node }) { Text("В дневник") }
-                            ShareTextButton({ inspected = null; edit = Editing(kind,node,parent) }) { Text("Изменить") }
+                            if (kind == StoryKind.Scene) ShareButton({ inspected = null; state.scene = node }) { Text("Блоки") }
+                            if (kind == StoryKind.Block) {
+                                if (node.text("type")=="combat") ShareButton({
+                                    action.run { battle(node);inspected=null }
+                                },enabled=ready && !action.busy && node.blockEntries().isNotEmpty()) { Text("В бой") }
+                                ShareTextButton({ append=node }) { Text("В дневник") }
+                                ShareTextButton({
+                                    action.run {
+                                        val offset=blockHalfSize(node).x*2+30
+                                        val copy=JsonObject(node+mapOf(
+                                            "positionX" to JsonPrimitive(node.graphPoint().x+offset),
+                                            "title" to JsonPrimitive((node.recordTitle()+" · копия").take(200))))
+                                        repo.save(kind,parent,null,copy)
+                                        inspected=null
+                                        request.retry()
+                                    }
+                                },enabled=!action.busy) { Text("Копировать") }
+                            }
+                            ShareTextButton({ inspected = null; edit = Editing(kind,node,parent) },enabled=!action.busy) { Text("Изменить") }
                         }
                         Feedback(action)
                         if (rows.size > 1) key(nodeId,kind) {
                             Links(repo,parent,kind,edges,rows,nodeId,request::retry)
                         }
                     }
-                },confirmButton = { ShareTextButton({ inspected = null }) { Text("Закрыть") } })
+                },confirmButton = { ShareTextButton({ inspected = null },enabled=!action.busy) { Text("Закрыть") } })
             }
         }
     }
@@ -214,7 +232,7 @@ private fun Links(repo: Story, parent: Long, kind: StoryKind, edges: List<JsonOb
 @Composable
 internal fun WorldPage(view: SessionView, materials: Boolean, section: StoryKind? = null) {
     val sessions = LocalSpace.current.sessions
-    val repo = remember(view.session.uuid) { sessions.story(view) }
+    val repo = remember(view.session) { sessions.story(view) }
     val request = rememberRequest(repo, materials) { if (materials) repo.materials() else repo.world() }
     val kinds = listOf(StoryKind.Location, StoryKind.Npc, StoryKind.Quest)
     var selected by rememberSaveable { mutableIntStateOf(0) }

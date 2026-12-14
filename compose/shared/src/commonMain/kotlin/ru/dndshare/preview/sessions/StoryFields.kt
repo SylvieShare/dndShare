@@ -11,6 +11,7 @@ import ru.dndshare.client.model.*
 import ru.dndshare.data.*
 import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
+import ru.dndshare.client.session.sceneBlockWidths
 
 internal typealias SetStoryField = (String, JsonElement) -> Unit
 
@@ -85,31 +86,58 @@ internal fun EntityRelations(story: Story, kind: StoryKind, previous: JsonObject
     }
 }
 
+internal val blockLabels = linkedMapOf("text" to "Описание","list" to "Диалог","combat" to "Бой",
+    "reward" to "Награда","image" to "Изображение") + entityLabels
+
 @Composable
 internal fun BlockFields(story: Story, values: JsonObject, creating: Boolean, set: SetStoryField) {
     val type = values.text("type")
-    if (creating) ChooseRow("Содержание", listOf("text" to "Текст") + entityLabels.toList(), listOf(type)) {
+    val content = values["data"].objectValue()
+    fun update(field:String,value:JsonElement) = set("data",JsonObject(content+(field to value)))
+    if (creating) ChooseRow("Содержание",blockLabels.toList(),listOf(type)) {
         if (it != type) {
-            set("type", JsonPrimitive(it))
-            set("data", JsonObject(emptyMap()))
-            set("materialId", JsonNull)
+            set("type",JsonPrimitive(it))
+            set("data",JsonObject(emptyMap()))
+            set("materialId",JsonNull)
+            set("width",JsonPrimitive(sceneBlockWidths.getValue(it)))
         }
     }
-    val content = values["data"].objectValue()
-    if (type in entities) {
-        val request = rememberRequest(story, type) { if (type == "material") story.materials() else story.world() }
-        Loaded(request) { source ->
-            val id = if (type == "material") values["materialId"] else content["referenceId"]
-            EntityPicker(entityLabels.getValue(type), source[entities.getValue(type)].arrayValue(), id) {
-                if (type == "material") set("materialId", it)
-                else set("data", JsonObject(content + ("referenceId" to it)))
+    when (type) {
+        "text" -> DescriptionField(content.text("text"),"Описание",minLines=4) { update("text",JsonPrimitive(it)) }
+        "list" -> DialogueFields(content["rows"].arrayValue().filterIsInstance<JsonObject>()) {
+            update("rows",JsonArray(it))
+        }
+        "combat","reward" -> {
+            val field = if (type=="combat") "creatures" else "items"
+            SceneEntries(story.session,type=="combat",content[field].arrayValue().filterIsInstance<JsonObject>()) {
+                update(field,JsonArray(it))
             }
         }
+        else -> {
+            val material=type in setOf("image","material")
+            val request=rememberRequest(story,type) { if (material) story.materials() else story.world() }
+            Loaded(request) { source ->
+                val id=if (material) values["materialId"] else content["referenceId"]
+                val field=if (material) "materials" else entities[type].orEmpty()
+                val records=source[field].arrayValue().filterIsInstance<JsonObject>().filter {
+                    type!="image" || it.text("kind") in setOf("image","map")
+                }
+                val record=records.firstOrNull { it["id"].referenceId()==id.referenceId() }
+                val url=record?.text("assetUrl")?.takeIf { record.text("kind") in setOf("image","map") && it.isNotBlank() }
+                if (url!=null) Artwork(url,record.recordTitle(),Modifier.fillMaxWidth().height(132.dp))
+                if (records.isEmpty()) ShareHint(if(type=="image") "Добавьте изображение или карту в материалы." else "Нет доступных записей.")
+                else EntityPicker(blockLabels[type].orEmpty(),records,id) { next ->
+                    if (material) set("materialId",next) else update("referenceId",next)
+                    val selected=records.firstOrNull { it["id"].referenceId()==next.referenceId() }
+                    if (selected!=null && (type!="image" || values.text("title").isBlank()))
+                        set("title",JsonPrimitive(selected.recordTitle()))
+                }
+            }
+            if (type in entities) ShareField(content.text("note"), { update("note",JsonPrimitive(it.take(20000))) },
+                Modifier.fillMaxWidth(),minLines=3,label={ Text("Заметка") })
+        }
     }
-    if (type == "text" || type in entities) {
-        val name = if (type == "text") "text" else "note"
-        ShareField(content.text(name), {
-            set("data", JsonObject(content + (name to JsonPrimitive(it.take(20000)))))
-        }, Modifier.fillMaxWidth(), minLines = 4, label = { Text(if (name == "text") "Текст" else "Заметка") })
-    }
+    val width=values.text("width").toDoubleOrNull()?.toInt() ?: sceneBlockWidths[type] ?: 300
+    ChooseRow("Ширина блока", (listOf(220,260,300,320,360,380,400,480,560,640)+width).distinct().sorted()
+        .map { it.toString() to it.toString() },listOf(width.toString())) { set("width",JsonPrimitive(it.toInt())) }
 }

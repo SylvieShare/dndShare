@@ -37,7 +37,7 @@ internal fun StoryKind.title() = when (this) {
     StoryKind.Material -> "Материал"
 }
 
-internal data class Editing(val kind: StoryKind, val previous: JsonObject? = null, val parent: Long? = null, val order: Int = 0)
+internal data class Editing(val kind: StoryKind, val previous: JsonObject? = null, val parent: Long? = null, val order: Int = 0, val afterX:Float? = null)
 private fun Editing.initial(): JsonObject {
     val existing = previous
     return buildJsonObject {
@@ -59,7 +59,7 @@ private fun Editing.initial(): JsonObject {
         if (existing == null) {
             put("imageFocalX", .5)
             put("imageFocalY", .5)
-            put("positionX", 60 + (order % 3) * 295)
+            if (afterX!=null) put("positionX",afterX+40) else put("positionX", 60 + (order % 3) * 295)
             put("positionY", 60 + (order / 3) * 196)
         }
         existing?.forEach { (key,value) -> put(key,value) }
@@ -95,7 +95,7 @@ internal fun RecordDialog(
                     Text("После удаления «" + values.text(key) + "» восстановить запись из приложения не получится.")
                 } else {
                     if (kind == StoryKind.Chapter) field("number", "Номер", 24)
-                    field(key, "Название")
+                    field(key, "Название", if (kind==StoryKind.Block) 200 else 160)
                     when (kind) {
                         StoryKind.Chapter, StoryKind.Scene -> {
                             select("status", "Статус", chapterLabels)
@@ -163,12 +163,13 @@ internal fun RecordDialog(
                             throw Problem(400, "Заполните содержание материала.")
                         if (kind == StoryKind.Block && values.text("type") == "text" && values["data"].objectValue().text("text").isBlank())
                             throw Problem(400, "Заполните текст блока.")
-                        if (kind == StoryKind.Block && values.text("type") == "material" &&
+                        if (kind == StoryKind.Block && values.text("type") in setOf("material","image") &&
                             values["materialId"].referenceId() == null) throw Problem(400,"Выберите материал.")
                         if (kind == StoryKind.Block && values.text("type") in setOf("npc","location","quest") &&
                             values["data"].objectValue()["referenceId"].referenceId() == null)
                             throw Problem(400,"Выберите запись мира.")
-                        story.save(kind, edit.parent, current, values)
+                        val next = if (kind==StoryKind.Block) prepareBlock(values,current) else values
+                        story.save(kind, edit.parent, current, next)
                     }
                     close()
                     refresh()

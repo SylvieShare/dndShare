@@ -16,6 +16,7 @@ import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 import ru.dndshare.client.session.EncounterBoard
+import ru.dndshare.client.session.importBlock
 import ru.dndshare.data.*
 import ru.dndshare.preview.*
 import ru.dndshare.resources.*
@@ -147,7 +148,26 @@ internal fun StoryWorkspace(
         }
         if (wide && panel != 0) drawer()
         Box(Modifier.weight(1f).fillMaxHeight()) {
-            StoryPage(view,state,refresh)
+            StoryPage(view,state,refresh,ready) { block ->
+                val snapshot=request.value ?: throw Problem(409,"Обновите бой перед добавлением.")
+                val ids=block.blockEntries().mapNotNull { it["itemId"].referenceId() }.toSet()
+                val items=space.catalogue.itemsByIds(ids)
+                val updated=try {
+                    snapshot.board.reconcile(participants).importBlock(block,items)
+                } catch (e: IllegalArgumentException) {
+                    throw Problem(400,e.message ?: "Проверьте существ.")
+                }
+                try {
+                    request.value=repo.apply(view,snapshot,updated)
+                    state.combatSource=listOfNotNull(state.chapter?.recordTitle(),state.scene?.recordTitle(),
+                        block.recordTitle()).joinToString(" · ")
+                    select("Бой")
+                } catch (error:Problem) {
+                    if (error.status==409) request.retry()
+                    if (error.status in setOf(401,403,404)) request.value=null
+                    throw error
+                } finally { queued.retry() }
+            }
             if (!wide && panel != 0) {
                 Box(Modifier.fillMaxSize().background(Share.colors.background.copy(alpha=.65f))
                     .clickable { panel=0 })

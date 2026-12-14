@@ -39,7 +39,7 @@ internal fun JsonObject.initiativeBonus(red: Boolean, player: JsonObject?, item:
 }
 
 @Composable
-internal fun BattleDesk(view: SessionView, participants: List<JsonObject>) {
+internal fun BattleDesk(view: SessionView, participants: List<JsonObject>,source:String?=null) {
     val space = LocalSpace.current
     val repo = space.encounters
     val session = view.session
@@ -48,7 +48,8 @@ internal fun BattleDesk(view: SessionView, participants: List<JsonObject>) {
     val queued = rememberRequest(repo, session.uuid) { repo.pending(view) != null }
     val action = rememberAction()
     val roster = participants.associateBy { it["charId"].referenceId() }
-    var mode by rememberSaveable { mutableIntStateOf(0) }
+    var mode by rememberSaveable { mutableIntStateOf(if (source==null) 0 else 1) }
+    if (source!=null) ShareHint(source)
     var adding by remember { mutableStateOf(false) }
     var stopping by remember { mutableStateOf(false) }
     LaunchedEffect(repo, session.uuid) {

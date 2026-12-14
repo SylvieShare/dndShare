@@ -98,7 +98,23 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
   const graph={arcs:[{id:5,name:'Холодный берег'}],chapters:[chapter,{id:2,arcId:5,status:'draft',
     name:'Старый маяк',number:'2',positionX:290,positionY:10}],edges:[{id:2,arcId:5,fromChapterId:1,toChapterId:2}]}
   const scenes={scenes:[{id:11,chapterId:1,name:'Встреча в гавани',positionX:0,positionY:10,status:'ready'}],edges:[]}
-  const blocks={items:[{id:71,sceneId:11,title:'Первый шаг',type:'text',data:{text:'Игроки выходят на причал.'},positionX:0,positionY:0}],edges:[]}
+  items.push(
+    {...items[4],id:142,typeId:6,name:'Тролль',data:{hp:75}},
+    {...items[4],id:143,typeId:2,name:'Старинный ключ',data:{desc:'От маяка'}})
+  const blocks={items:[
+    {id:71,sceneId:11,title:'Первый шаг',type:'text',width:300,data:{text:'Игроки выходят на причал.'},positionX:0,positionY:0},
+    {id:72,sceneId:11,title:'У пристани',type:'list',width:300,data:{rows:[
+      {left:'Мирра',right:'Там кто-то есть?',color:'#5cb0e8'},
+      {left:'Страж',right:'Стойте! Проход закрыт.',color:'#f5b94a'}
+    ]},positionX:340,positionY:0},
+    {id:73,sceneId:11,title:'Встреча на мосту',type:'combat',width:300,data:{creatures:[
+      {id:'simple-fisher',name:'Рыбак',kind:'simple',ac:12,hp:8,hpMax:13,count:2,description:'Старый знакомый'},
+      {itemId:142,name:'Тролль',kind:'handbook',count:1}
+    ]},positionX:0,positionY:260},
+    {id:74,sceneId:11,title:'Находка',type:'reward',width:300,data:{items:[
+      {itemId:143,name:'Старинный ключ',count:1}
+    ]},positionX:340,positionY:260}
+  ],edges:[{id:1,fromItemId:71,toItemId:72,sceneId:11},{id:2,fromItemId:73,toItemId:74,sceneId:11}]}
   const world={locations:[{id:41,name:'Порт',kind:'settlement',relations:[]}],npcs:[],quests:[],scenes:scenes.scenes}
   const materials=[{id:22,name:'Записка',kind:'note',content:'Жду у маяка',noteStyle:'letter',relations:[]}]
   let presentation={mode:'material',visible:true,materialId:22,broadcastMusic:false,showHealth:false,
@@ -465,6 +481,21 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     if(p==='/sessions/table/chapter-graph')return reply(graph)
     if(p==='/sessions/table/chapters/1/scene-graph')return reply(scenes)
     if(p==='/sessions/table/scenes/11/block-graph')return reply(blocks)
+    if(p==='/sessions/table/scenes/11/items' && req.method==='POST'){
+      const created={id:100+blocks.items.length,sceneId:11,positionX:body.x,positionY:body.y,
+        title:body.title,type:body.type,data:body.data,materialId:body.materialId,width:body.width}
+      blocks.items.push(created)
+      return reply(created,201)
+    }
+    if(p.startsWith('/sessions/table/scenes/11/items/') && req.method==='PATCH'){
+      const record=blocks.items.find(r=>r.id===Number(p.split('/').pop()))
+      if(!record || body.type)return reply({},400)
+      if(body.dataChanged)record.data=body.data
+      if(body.materialChanged)record.materialId=body.materialId
+      record.title=body.title
+      record.width=body.width
+      return reply(record)
+    }
     if(p==='/sessions/table/world')return reply(world)
     if(p==='/session-images')return reply({images:[]})
     if(p==='/sessions/table/materials'&&req.method==='GET')return reply({materials})

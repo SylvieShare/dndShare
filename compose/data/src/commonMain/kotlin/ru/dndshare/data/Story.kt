@@ -2,6 +2,7 @@ package ru.dndshare.data
 
 import kotlinx.serialization.json.*
 import ru.dndshare.client.model.*
+import ru.dndshare.client.session.sceneBlockWidths
 import ru.dndshare.client.character.*
 
 enum class StoryKind(val endpoint: String, val level: String = "") {
@@ -40,11 +41,13 @@ internal fun storyPayload(kind: StoryKind, previous: JsonObject?, fields: JsonOb
         }
         if (kind == StoryKind.Block) {
             if (editing) {
-                put("dataChanged", fields["data"] != previous.get("data"))
-                put("materialChanged", fields["materialId"] != previous.get("materialId"))
+                put("dataChanged", source["data"] != previous.get("data"))
+                put("materialChanged", source["materialId"] != previous.get("materialId"))
             } else {
                 put("type", source["type"] ?: JsonPrimitive("text"))
-                put("width", source["width"] ?: JsonPrimitive(360))
+                val type = (source["type"] as? JsonPrimitive)?.content ?: "text"
+                require(type in sceneBlockWidths)
+                put("width", source["width"] ?: JsonPrimitive(sceneBlockWidths.getValue(type)))
             }
         }
         if (!editing && kind in setOf(StoryKind.Block, StoryKind.Scene)) {
@@ -57,6 +60,7 @@ internal fun storyPayload(kind: StoryKind, previous: JsonObject?, fields: JsonOb
 /** Only instantiate for an owner view. Private graph content is never put in the public player projection. */
 class Story internal constructor(private val http: Transport, view: SessionView) {
     init { require(view.master) }
+    val session = view.session
     private val base = "/sessions/" + segment(view.session.uuid)
     private fun valid(id: Long?) = requireNotNull(id).also { require(it > 0) }
     suspend fun chapters() = http.json("$base/chapter-graph")
