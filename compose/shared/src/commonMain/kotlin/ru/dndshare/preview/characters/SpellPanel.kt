@@ -96,7 +96,11 @@ internal fun SpellPanel(
                         } else ShareHint(intent.exceptionOrNull()?.message.orEmpty())
                     }
                 }
-                val desc = item.data.text("description").ifBlank { item.data.text("desc") }
+                val info=remember(item) { spellPresentation(item.data) }
+                for ((title,value) in info.parameters) ShareValueRow(title,value)
+                if (info.condition.isNotBlank()) ShareHint(info.condition)
+                if (info.material.isNotBlank()) ShareHint("Материальный компонент · "+info.material)
+                val desc=info.description
                 if (desc.isNotBlank()) {
                     val context = remember(readout,page.derived) { readout.descriptionContext(page.derived) }
                     RichDescription(desc,context)

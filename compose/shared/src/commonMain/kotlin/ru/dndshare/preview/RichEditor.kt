@@ -79,7 +79,7 @@ private fun RichDocument.highlight(color: Color) = VisualTransformation { incomi
 }
 
 @Composable
-private fun RichEditor(value: String,label: String,limit: Int,close: () -> Unit,apply: (String) -> Unit) {
+internal fun RichEditor(value: String,label: String,limit: Int,close: () -> Unit,inline:Boolean=false,apply: (String) -> Unit) {
     val initial = remember { richDocument(value) }
     var document by remember { mutableStateOf(initial) }
     var field by remember { mutableStateOf(TextFieldValue(initial.text,TextRange(initial.text.length))) }
@@ -87,7 +87,7 @@ private fun RichEditor(value: String,label: String,limit: Int,close: () -> Unit,
     var redo by remember { mutableStateOf(listOf<Step>()) }
     var element by remember { mutableStateOf<EditElement?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
-    var preview by remember { mutableStateOf(false) }
+    var tab by remember { mutableIntStateOf(0) }
     var confirm by remember { mutableStateOf(false) }
     val changed = document != initial
     val current = remember(document) { if (changed) document.html() else value }
@@ -118,11 +118,25 @@ private fun RichEditor(value: String,label: String,limit: Int,close: () -> Unit,
         text = {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ScrollTabs(listOf("Текст","Просмотр"),if (preview) 1 else 0) { preview = it==1 }
-                if (preview) RichDescription(current)
-                else {
+                ScrollTabs(if (inline) listOf("Текст","Просмотр") else listOf("Текст","Просмотр","Блоки"),tab) { tab=it }
+                if (tab==1) RichDescription(current)
+                else if (tab==2 && !inline) {
+                    RichStructure(current,limit) { html ->
+                        update {
+                            val parsed=richDocument(html)
+                            val next=if (parsed.html()==html) parsed else RichDocument(emptyList(),html)
+                            set(next,TextFieldValue(next.text,TextRange(next.text.length)))
+                        }
+                    }
+                    Row {
+                        ShareTextButton({ history(false) },enabled=undo.isNotEmpty()) { Text("Отменить") }
+                        ShareTextButton({ history(true) },enabled=redo.isNotEmpty()) { Text("Повторить") }
+                    }
+                    failure?.let { Text(it,color=Share.colors.danger) }
+                } else {
                     if (document.preserved.isNotEmpty()) {
-                        ShareHint("В этом тексте есть сложная разметка. Она сохранится целиком. Новый абзац будет добавлен в конце.")
+                        ShareHint(if(inline) "Исходное оформление сохранится. Текст будет добавлен в конце."
+                            else "Меняйте списки, таблицы и разделы во вкладке «Блоки». Здесь можно дописать абзац.")
                         RichDescription(document.preserved)
                     }
                     val formats = listOf("Ж" to Decoration.Bold,"К" to Decoration.Italic,"Ч" to Decoration.Underline,

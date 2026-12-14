@@ -97,7 +97,7 @@ internal fun annotatedDescription(
                 pop(stack[index].second)
                 while (stack.size > index) stack.removeAt(stack.lastIndex)
             }
-            if (name in setOf("p", "li", "tr", "div", "h1", "h2", "h3", "h4", "blockquote")) line()
+            if (name in setOf("p", "li", "tr", "div", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote")) line()
             if (name == "td" || name == "th") append("   ")
             continue
         }
@@ -105,7 +105,7 @@ internal fun annotatedDescription(
         if (name == "li") { line(); append("•  ") }
         if (stack.size >= 48 || tag.endsWith('/')) continue
         val style = when (name) {
-            "strong", "b", "th", "h1", "h2", "h3", "h4" -> SpanStyle(fontWeight = FontWeight.Bold)
+            "strong", "b", "th", "h1", "h2", "h3", "h4", "h5", "h6" -> SpanStyle(fontWeight = FontWeight.Bold)
             "i", "em" -> SpanStyle(fontStyle = FontStyle.Italic)
             "s", "strike", "del" -> SpanStyle(textDecoration = TextDecoration.LineThrough)
             "u" -> SpanStyle(textDecoration = TextDecoration.Underline)
@@ -126,8 +126,31 @@ internal fun annotatedDescription(
     append(decodeEntities(source.substring(cursor)))
 }
 
+internal val LocalReadingStyle = compositionLocalOf<TextStyle?> { null }
+
 @Composable
 internal fun RichDescription(raw: String, context: CalculationContext = CalculationContext()) {
+    val groups = remember(raw) {
+        if (raw.contains("<table",true) || raw.contains("<ul",true) || raw.contains("<ol",true))
+            richBlocks(raw).filter { it.block.table || it.block.list }
+        else emptyList()
+    }
+    if (groups.isEmpty()) RichParagraph(raw,context) else {
+        androidx.compose.foundation.layout.Column {
+            var next=0
+            for (group in groups) {
+                val before=raw.substring(next,group.range.first)
+                if (before.isNotBlank()) RichParagraph(before,context)
+                RichGroupView(group.block,context)
+                next=group.range.last+1
+            }
+            if (next<raw.length && raw.substring(next).isNotBlank()) RichParagraph(raw.substring(next),context)
+        }
+    }
+}
+
+@Composable
+internal fun RichParagraph(raw:String,context:CalculationContext) {
     val nav = LocalNav.current
     val accent = Share.colors.highlight
     var result by remember(raw) { mutableStateOf<String?>(null) }
@@ -142,6 +165,6 @@ internal fun RichDescription(raw: String, context: CalculationContext = Calculat
             } else nav.go(target)
         }
     }
-    Text(text, style = MaterialTheme.typography.bodyLarge)
+    Text(text, style = LocalReadingStyle.current ?: MaterialTheme.typography.bodyLarge)
     result?.let { ShareHint(it) }
 }

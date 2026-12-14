@@ -48,6 +48,7 @@ internal fun SectionHeading(title: String, count: Int) {
 
 internal fun plain(raw: String): String = raw
     .replace(Regex("(?i)<(?:br\\s*/?|/p|/li|/h[1-6]|/tr)>"), "\n")
+    .replace(Regex("(?i)</t[dh]>\\s*<t[dh][^>]*>")," · ")
     .replace(Regex("<[^>]+>"), "")
     .let(::decodeEntities).replace('\u00a0',' ')
     .replace(Regex("\n{3,}"), "\n\n").trim()

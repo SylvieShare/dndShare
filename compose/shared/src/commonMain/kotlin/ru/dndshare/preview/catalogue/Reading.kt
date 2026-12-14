@@ -26,13 +26,17 @@ internal fun ItemPage(repo: Catalogue, id: Long, local: Library?, index: Index?,
     Loaded(request) { item ->
         Page {
             val artwork = item.coverImageUrl ?: item.iconImageUrl
-            if (artwork != null) HandbookArtwork(artwork, item.name, Modifier.size(132.dp))
             val category = (index?.types ?: local?.metadata?.types).orEmpty().find { it.id == item.typeId }
                 ?: ItemType(item.typeId,"Запись справочника")
             if (editing) ItemEditor(category,item,index,local,{ editing=false }) { saved ->
                 editing=false
                 if (saved==null) nav.back() else request.retry()
             }
+            if (item.typeId==5L && LocalEdition.current?.sourceName=="DND5e") {
+                SpellDetails(repo,item,category,local,if (service.canEdit(item)) ({ editing=true }) else null)
+                return@Page
+            }
+            if (artwork != null) HandbookArtwork(artwork, item.name, Modifier.size(132.dp))
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { Display(item.name,32f) }
                 if (service.canEdit(item)) ShareIconButton({ editing=true }) {

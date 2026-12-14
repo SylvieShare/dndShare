@@ -87,6 +87,14 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     {...items[4],id:132,typeId:4,name:'Утренний свет',data:{selection_parent_id:131,level:1,granted_spells:[{spell:96,ability:6}]}},
     {...items[4],id:133,typeId:4,name:'Высшее мастерство',data:{selection_parent_id:131,level:7}})
   let nextItemId=117
+  items.push({...items[3],id:151,userId:7,name:'Архив смотрителя',nameEn:'Keeper archive',data:{lvl:1,level:1,
+    time:{kind:'action'},range:{kind:'ranged',distance:30},duration:'Концентрация, 10 минут',
+    concentration:true,components:{v:true,s:true},classes:[{id:51}],
+    description:'<h2>Старый маяк</h2><p>На столе лежит журнал с записями дежурных.</p>'+
+      '<table><thead><tr><th>Время</th><th>Наблюдение</th></tr></thead>'+
+      '<tbody><tr><td>12:00</td><td>Ясно</td></tr><tr><td>18:00</td><td><strong>Туман</strong></td></tr></tbody></table>'+
+      '<ol><li>Проверить огни</li><li>Вернуться к причалу</li></ol>'
+  }})
   const heroes=new Map([[hero.uuid,hero],[vampire.uuid,vampire],[runner.uuid,runner]])
   const receipts=new Map()
   const chapter = {arcId:5,status:'ready',positionX:20,positionY:10,imageId:0,name:'Архив',number:'1',id:1,arcName:'Холодный берег'}
@@ -288,6 +296,12 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
         compatibility:body.compatibility,contentSources:[]}
       items.push(row)
       return reply(row)
+    }
+    if(p==='/items/151'&&signedIn&&req.method==='PUT'){
+      const target=items.find(r=>r.id===151)
+      if(!target||target.userId!==user.id)return reply({},403)
+      Object.assign(target,body)
+      return reply({},204)
     }
     if(p==='/items/117'&&signedIn&&req.method==='PUT'){
       const target=items.find(r=>r.id===117)

@@ -50,7 +50,7 @@ internal fun printSections(derived: DndDerivedValues): List<PrintSection> = buil
         }
         section("Способности и черты") {
             for (row in ownedFeatures(sheet, derived.items)) add(row.item.name to
-                plain(row.item.data.text("desc")).ifBlank { row.item.nameEn ?: "—" })
+                plain(row.item.data.text("desc").ifBlank { row.item.data.text("description") }).ifBlank { row.item.nameEn ?: "—" })
         }
         val model = normalizeInventorySpaces(values["items"].objectValue())
         for (space in model["sections"].arrayValue().filterIsInstance<JsonObject>()) {
@@ -87,8 +87,14 @@ internal fun printSections(derived: DndDerivedValues): List<PrintSection> = buil
                     val details = buildList {
                         add(when { level == 0 -> "Заговор"; level > 0 -> "Круг $level"; else -> "—" })
                         if (spell.objectValue()["prepared"]==JsonPrimitive(true)) add("Подготовлено")
-                        val desc = plain(item?.data?.text("desc").orEmpty())
-                        if (desc.isNotBlank()) add(desc)
+                        if (item!=null) {
+                            val info=spellPresentation(item.data)
+                            if (info.traits.isNotEmpty()) add(info.traits.joinToString(" · "))
+                            if (info.parameters.isNotEmpty()) add(info.parameters.joinToString(" · ") { it.first+" "+it.second })
+                            if (info.condition.isNotBlank()) add(info.condition)
+                            if (info.material.isNotBlank()) add(info.material)
+                            if (info.description.isNotBlank()) add(plain(info.description))
+                        }
                     }
                     add((item?.name ?: spell.objectValue().label().ifBlank { "Заклинание" }) to details.joinToString("\n"))
                 }

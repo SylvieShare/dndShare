@@ -16,7 +16,7 @@ const cases=[
   ['index','Справочник','handbook'],['maps','Карты','maps'],['session','Мастер','sessions/table'],
   ['blocks','Блоки сцены','sessions/table'],['account','Аккаунт','account'],['admin','Администрирование','admin'],
   ['wizard','Создание','chars/new'],['red','Cyberpunk RED','char/runner'],['v20','Vampire V20','char/night'],
-  ['print','Печать D&D','char/hero/print'],
+  ['print','Печать D&D','char/hero/print'],['rich','Описание','handbook/objects?type=5&item=151'],
   ['broadcast','Письмо','screen/DEMO'],['combat','Экран боя','screen/SHOW'],
 ]
 const sizes=[[390,915],[834,1100],[1440,980]]

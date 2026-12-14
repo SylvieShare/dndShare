@@ -24,6 +24,7 @@ import {textureSmoke} from './texture-smoke.mjs'
 import {dndControlsSmoke} from './dnd-controls-smoke.mjs'
 import {abilitiesSmoke} from './abilities-smoke.mjs'
 import {queueSmoke} from './queue-smoke.mjs'
+import {structureSmoke} from './structure-smoke.mjs'
 import {searchSmoke} from './search-smoke.mjs'
 import {redSmoke} from './red-smoke.mjs'
 import {displaySmoke} from './display-smoke.mjs'
@@ -196,6 +197,8 @@ async function check(){
       await offlineMap(page, url, api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--catalogue'))
       await catalogueSmoke(page,url,capture,api.requests)
+    if (process.argv.includes('--signed-in') && process.argv.includes('--structure'))
+      await structureSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--guides'))
       await guideSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--recovery'))
