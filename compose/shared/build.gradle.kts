@@ -53,6 +53,8 @@ val assets = tasks.register<Sync>("prepareDndArtwork") {
         into("drawable")
     }
     from(original.resolve("res/font")) { include("cormorant_garamond.ttf"); into("font") }
+    from(rootProject.file("texture/basis/LICENSE")) { rename { "basis-universal.txt" }; into("files/licenses") }
+    from(rootProject.file("texture/zstd/LICENSE")) { rename { "zstandard.txt" }; into("files/licenses") }
     from(original.resolve("assets/licenses")) { include("lucide.txt", "cormorantgaramond-OFL.txt", "meshoptimizer.txt"); into("files/licenses") }
 }
 
@@ -137,6 +139,18 @@ kotlin {
             implementation("org.jetbrains.compose.components:components-resources:1.12.2")
         }
         commonTest.dependencies { implementation(kotlin("test")) }
+    }
+}
+
+// Standalone Apache-2.0 Basis Universal web decoder supplied with the pinned frontend dependencies.
+// Copy only the decoder. The viewer itself runs entirely in the shared Kotlin renderer.
+tasks.named<Copy>("wasmJsProcessResources") {
+    val codec = rootProject.file("../frontend/node_modules/three/examples/jsm/libs/basis")
+    from(codec) { include("basis_transcoder.js","basis_transcoder.wasm") }
+    doFirst {
+        check(codec.resolve("basis_transcoder.js").isFile && codec.resolve("basis_transcoder.wasm").isFile) {
+            "Install the pinned frontend dependencies before building the Wasm preview."
+        }
     }
 }
 

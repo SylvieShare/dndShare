@@ -38,6 +38,7 @@ internal fun sceneModels(document: JsonObject, catalogue: Map<String, TileModel>
         resources.keys.toList().filterNot { it in visible }.forEach { resources.remove(it) }
         var budget = 76000 - resources.values.sumOf { it.faces.size }
         var bytes = 36 * 1024 * 1024
+        var pixels = 4 * 1024 * 1024 - resources.values.sumOf { it.pixels }
         for (key in visible) {
             if (key in resources || key in rejected || budget <= 0 || bytes <= 0) continue
             try {
@@ -46,8 +47,11 @@ internal fun sceneModels(document: JsonObject, catalogue: Map<String, TileModel>
                         bytes -= raw.size
                         return Geometry.read(raw)
                     }
-                    if (key.startsWith("/")) cache.model(key, { media.image(key) }, ::read)
-                    else read(Res.readBytes("files/props/$key.glb"))
+                    val parsed = if (key.startsWith("/")) cache.model(key, { media.image(key) }, ::read)
+                        else read(Res.readBytes("files/props/$key.glb"))
+                    parsed?.withTextures { file ->
+                        decodeMaterial(file,media,pixels)?.also { pixels -= it.argb.size }
+                    }
                 }
                 if (mesh == null) rejected += key
                 else if (mesh.faces.size <= budget) {

@@ -1,0 +1,125 @@
+package ru.dndshare.client.maps
+
+import kotlin.math.*
+
+/** Only self-contained, single-face 2D textures. Validate dimensions, index and byte ranges
+ * before crossing the native boundary or allocating an output buffer. */
+data class BasisLevel(val index: Int,val width: Int,val height: Int) {
+    companion object {
+        private val signature = listOf(0xab,0x4b,0x54,0x58,0x20,0x32,0x30,0xbb,0x0d,0x0a,0x1a,0x0a)
+        fun select(data: ByteArray, maximum: Int = 256): BasisLevel? {
+            if (data.size !in 104..Geometry.MAX_BYTES || maximum !in 1..1024) return null
+            fun u8(i: Int) = data[i].toInt() and 255
+            fun u32(i: Int) = u8(i) or (u8(i+1) shl 8) or (u8(i+2) shl 16) or (u8(i+3) shl 24)
+            if (signature.indices.any { u8(it)!=signature[it] } || u32(12)!=0 || u32(16)!=1 ||
+                u32(28)!=0 || u32(32) !in 0..1 || u32(36)!=1 || u32(44) !in 0..2) return null
+            val w = u32(20)
+            val h = u32(24)
+            val count = u32(40)
+            if (w !in 1..8192 || h !in 1..8192 || count !in 1..14 || 80+count*24>data.size) return null
+            val sections = mutableListOf(0 until (80+24*count))
+            fun reserve(offset: Int, size: Int): Boolean {
+                if (offset<0 || size<=0 || offset.toLong()+size>data.size) return false
+                val range = offset until offset+size
+                if (sections.any { it.last>=range.first && it.first<=range.last }) return false
+                sections.add(range)
+                return true
+            }
+            if (!reserve(u32(48),u32(52))) return null
+            if ((u32(56)!=0 || u32(60)!=0) && !reserve(u32(56),u32(60))) return null
+            if (u32(68)!=0 || u32(76)!=0) return null
+            if ((u32(64)!=0 || u32(72)!=0) && !reserve(u32(64),u32(72))) return null
+            var selected: BasisLevel? = null
+            for (i in 0 until count) {
+                val start = 80+i*24
+                val at = u32(start)
+                val size = u32(start+8)
+                val unpacked = u32(start+16)
+                if (u32(start+4)!=0 || u32(start+12)!=0 || u32(start+20)!=0 || at<80+24*count ||
+                    !reserve(at,size) || unpacked !in 0..(96*1024*1024)) return null
+                val width = maxOf(1,w shr i)
+                val height = maxOf(1,h shr i)
+                if (selected==null && maxOf(width,height)<=maximum) {
+                    if (unpacked>8*1024*1024) return null
+                    selected=BasisLevel(i,width,height)
+                }
+            }
+            return selected
+        }
+    }
+}
+
+class TexturePixels(val width: Int,val height: Int,val argb: IntArray) {
+    init { require(width in 1..1024 && height in 1..1024 && argb.size == width*height) }
+    companion object {
+        fun rgba(level: BasisLevel, bytes: ByteArray): TexturePixels {
+            require(level.width in 1..1024 && level.height in 1..1024 && bytes.size==level.width*level.height*4)
+            fun u(i: Int) = bytes[i].toInt() and 255
+            return TexturePixels(level.width,level.height,IntArray(bytes.size/4) { i ->
+                val j = i*4
+                (u(j+3) shl 24) or (u(j) shl 16) or (u(j+1) shl 8) or u(j+2)
+            })
+        }
+    }
+}
+
+data class TexCoord(val u: Float,val v: Float)
+enum class AlphaMode { Opaque,Mask,Blend }
+
+data class SurfaceMaterial(
+    val source: Int? = null,val texture: TexturePixels? = null,val wrapS: Int = 10497,val wrapT: Int = 10497,
+    val opacity: Float = 1f,val alphaMode: AlphaMode = AlphaMode.Opaque,val cutoff: Float = .5f,
+    val doubleSided: Boolean = false,val unlit: Boolean = false,
+)
+
+data class FacePaint(
+    val material: SurfaceMaterial,val a: TexCoord? = null,val b: TexCoord? = null,val c: TexCoord? = null,
+) {
+    private fun coordinate(v: Float, size: Int, wrap: Int): Int {
+        val n = when (wrap) {
+            33071 -> v.coerceIn(0f,1f)
+            33648 -> 1f-abs(v-2f*floor(v/2f)-1f)
+            else -> v-floor(v)
+        }
+        return (n*size).toInt().coerceIn(0,size-1)
+    }
+
+    /** Barycentric interpolation is affine for orthographic projection. */
+    fun sample(base: Int, u: Float,v: Float): Int {
+        val image = material.texture
+        var pixel = -1
+        if (image!=null && a!=null && b!=null && c!=null) {
+            val x = coordinate(a.u+(b.u-a.u)*u+(c.u-a.u)*v,image.width,material.wrapS)
+            val y = coordinate(a.v+(b.v-a.v)*u+(c.v-a.v)*v,image.height,material.wrapT)
+            pixel = image.argb[y*image.width+x]
+        }
+        val alpha = when (material.alphaMode) {
+            AlphaMode.Opaque -> 255
+            AlphaMode.Mask -> if ((pixel ushr 24)*material.opacity < 255f*material.cutoff) return 0 else 255
+            AlphaMode.Blend -> ((pixel ushr 24)*material.opacity).roundToInt()
+        }
+        fun component(shift: Int) = (((base ushr shift) and 255)*((pixel ushr shift) and 255)+127)/255
+        return (alpha shl 24) or (component(16) shl 16) or (component(8) shl 8) or component(0)
+    }
+}
+
+class EmbeddedTexture(val bytes: ByteArray,val mime: String)
+
+/** Shared once per source and per primitive. Drop compressed buffers after decoding. */
+suspend fun Mesh.withTextures(decode: suspend (EmbeddedTexture) -> TexturePixels?): Mesh {
+    if (embedded.isEmpty()) return this
+    val decoded = embedded.mapValues { decode(it.value) }
+    val materials = mutableMapOf<SurfaceMaterial,SurfaceMaterial>()
+    var missing = false
+    val ready = faces.map { face ->
+        val paint = face.paint ?: return@map face
+        val id = paint.material.source ?: return@map face
+        val replacement = materials.getOrPut(paint.material) {
+            val image = decoded[id]
+            if (image==null) missing=true
+            paint.material.copy(source=null,texture=image)
+        }
+        face.copy(paint=paint.copy(material=replacement))
+    }
+    return Mesh(ready,limited || missing)
+}

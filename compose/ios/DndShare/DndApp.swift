@@ -148,6 +148,20 @@ private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate, 
         }
     }
 
+    func decodeBasis(encoded: String, level: Int32, width: Int32, height: Int32) -> String? {
+        guard width >= 1, height >= 1, width <= 1024, height <= 1024, level >= 0, level < 14,
+              let data = Data(base64Encoded: encoded), data.count <= 4 * 1024 * 1024 else { return nil }
+        let count = Int(width * height * 4)
+        var buffer = Data(count: count)
+        let status = data.withUnsafeBytes { input in
+            buffer.withUnsafeMutableBytes { output in
+                dnd_decode_basis(input.bindMemory(to: UInt8.self).baseAddress, UInt32(data.count), UInt32(level),
+                    UInt32(width), UInt32(height), output.bindMemory(to: UInt8.self).baseAddress, UInt32(count))
+            }
+        }
+        return status == 1 ? buffer.base64EncodedString() : nil
+    }
+
     func postPhoto(encoded: String, path: String, icon: Bool, result: IosReply) {
         guard let data = Data(base64Encoded: encoded), path.hasPrefix("/api/"), let url = URL(string: origin + path) else {
             result.finish(status: 0, body: "")

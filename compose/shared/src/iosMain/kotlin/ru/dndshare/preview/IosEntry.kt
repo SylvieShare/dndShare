@@ -48,6 +48,7 @@ interface IosHost {
     fun uploadTrack(result: IosReply)
     fun printPage(title: String, document: String)
     fun pickPhoto(limit: Int, result: IosReply)
+    fun decodeBasis(encoded: String,level: Int,width: Int,height: Int): String?
     fun postPhoto(encoded: String, path: String, icon: Boolean, result: IosReply)
 }
 
@@ -97,6 +98,8 @@ fun dndViewController(host: IosHost): UIViewController {
         awaitResult { host.request(path, method, body, it) }
     }
     val media = object : Media {
+        override suspend fun basis(bytes: ByteArray,level: Int,width: Int,height: Int) =
+            host.decodeBasis(Base64.encode(bytes),level,width,height)?.let { Base64.decode(it) }
         override suspend fun image(address: String): ByteArray {
             val response = awaitResult { host.request(address, "IMAGE", null, it) }
             check(response.status == 200)

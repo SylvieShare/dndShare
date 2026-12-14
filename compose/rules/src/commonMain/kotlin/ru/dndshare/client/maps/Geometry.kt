@@ -15,8 +15,13 @@ data class Vertex(val x: Float, val y: Float, val z: Float) {
     }
 }
 
-data class Face(val a: Vertex, val b: Vertex, val c: Vertex, val rgb: Int)
-data class Mesh(val faces: List<Face>,val approximate: Boolean = false)
+data class Face(val a: Vertex, val b: Vertex, val c: Vertex, val rgb: Int, val paint: FacePaint? = null)
+data class Mesh(
+    val faces: List<Face>,val limited: Boolean = false,val embedded: Map<Int,EmbeddedTexture> = emptyMap(),
+) {
+    val approximate get() = limited || embedded.isNotEmpty()
+    val pixels by lazy { faces.mapNotNull { it.paint?.material?.texture }.distinct().sumOf { it.argb.size } }
+}
 
 // GLB is read in memory. Never follow a URI or fetch auxiliary resources from the file.
 class Geometry private constructor(private val bytes: ByteArray) {
@@ -33,6 +38,7 @@ class Geometry private constructor(private val bytes: ByteArray) {
     private fun u16(p: Int) = u8(p) or (u8(p + 1) shl 8)
     private fun int(p: Int) = u16(p) or (u16(p + 2) shl 16)
     private val faces = mutableListOf<Face>()
+    private val embedded = mutableMapOf<Int,EmbeddedTexture>()
     private lateinit var root: JsonObject
     private var start = 0
     private val seen = mutableSetOf<Int>()
@@ -64,7 +70,7 @@ class Geometry private constructor(private val bytes: ByteArray) {
         val scene = root["scenes"]!!.jsonArray[root["scene"].number()].jsonObject
         for (n in scene["nodes"].arrayValue()) visit(n.number(-1), emptyList())
         require(faces.isNotEmpty())
-        return Mesh(faces,approximate).simplify(4600)
+        return Mesh(faces,approximate,embedded).simplify(4600)
     }
 
     private fun visit(index: Int, parents: List<FloatArray>) {
@@ -137,9 +143,9 @@ class Geometry private constructor(private val bytes: ByteArray) {
         Meshopt.decode(bytes,start+at,size,count,stride,spec.text("mode"),spec.text("filter"))
     }
 
-    private fun buffer(index: Int, points: Boolean): Buffer {
+    private fun buffer(index: Int, points: Boolean, uv: Boolean = false): Buffer {
         val a = root["accessors"]!!.jsonArray[index].jsonObject
-        require("sparse" !in a && a.text("type") == if (points) "VEC3" else "SCALAR")
+        require("sparse" !in a && a.text("type") == if (uv) "VEC2" else if (points) "VEC3" else "SCALAR")
         val type = a["componentType"].number()
         val component = when (type) {
             5120,5121 -> 1
@@ -148,7 +154,7 @@ class Geometry private constructor(private val bytes: ByteArray) {
             else -> error("component format")
         }
         require(if (points) type != 5125 else type in setOf(5121,5123,5125))
-        val size = if (points) component*3 else component
+        val size = if (uv) component*2 else if (points) component*3 else component
         val viewId = a["bufferView"].number(-1)
         val view = root["bufferViews"]!!.jsonArray[viewId].jsonObject
         val extensions = view["extensions"].objectValue()
@@ -177,6 +183,52 @@ class Geometry private constructor(private val bytes: ByteArray) {
         return Buffer(raw,base+offset,stride,count,type,component,a.flag("normalized"))
     }
 
+    private fun texture(id: Int) = embedded.getOrPut(id) {
+        require(embedded.size<8)
+        val image = root["images"]!!.jsonArray[id].jsonObject
+        require("uri" !in image)
+        val mime = image.text("mimeType")
+        require(mime in setOf("image/ktx2","image/png","image/webp","image/jpeg"))
+        val view = root["bufferViews"]!!.jsonArray[image["bufferView"].number(-1)].jsonObject
+        require(view["buffer"].number()==0 && "extensions" !in view)
+        val at = view["byteOffset"].number()
+        val length = view["byteLength"].number()
+        require(at>=0 && length>0 && start.toLong()+at+length<=bytes.size &&
+            embedded.values.sumOf { it.bytes.size }+length.toLong()<=MAX_BYTES)
+        EmbeddedTexture(bytes.copyOfRange(start+at,start+at+length),mime)
+    }
+
+    private fun mapping(ref: JsonObject,p: JsonObject,count: Int,surface: SurfaceMaterial): Pair<SurfaceMaterial,(Int)->TexCoord> {
+        val t = root["textures"]!!.jsonArray[ref["index"].number(-1)].jsonObject
+        val sampler = root["samplers"].arrayValue().getOrNull(t["sampler"].number(-1)).objectValue()
+        val id = (t["extensions"].objectValue()["KHR_texture_basisu"].objectValue()["source"] ?: t["source"]).number(-1)
+        val transform = ref["extensions"].objectValue()["KHR_texture_transform"].objectValue()
+        val set = (transform["texCoord"] ?: ref["texCoord"]).number()
+        val coords = buffer(p["attributes"].objectValue()["TEXCOORD_$set"].number(-1),true,true)
+        require(coords.count==count)
+        val angle = transform.decimal("rotation")
+        val c = cos(angle)
+        val s = sin(angle)
+        fun n(key: String,i: Int,d: Float) = transform[key].arrayValue().getOrNull(i)?.jsonPrimitive?.floatOrNull ?: d
+        val tx = n("offset",0,0f)
+        val ty = n("offset",1,0f)
+        val sx = n("scale",0,1f)
+        val sy = n("scale",1,1f)
+        require(listOf(tx,ty,sx,sy).all { it.isFinite() && abs(it)<=65536 })
+        texture(id)
+        val prepared = surface.copy(source=id,wrapS=sampler["wrapS"].number(10497),wrapT=sampler["wrapT"].number(10497))
+        val points = arrayOfNulls<TexCoord>(count)
+        fun read(index: Int): TexCoord {
+            points[index]?.let { return it }
+            val at = coords.address(index)
+            val u = coords.coordinate(at)*sx
+            val v = coords.coordinate(at+coords.component)*sy
+            require(abs(u)<=1e7f && abs(v)<=1e7f)
+            return TexCoord(tx+c*u-s*v,ty+s*u+c*v).also { points[index]=it }
+        }
+        return prepared to ::read
+    }
+
     private fun primitive(p: JsonObject, chain: List<FloatArray>) {
         require(p["mode"].number(4) == 4 && "targets" !in p && "extensions" !in p)
         val positions = buffer(p["attributes"].objectValue()["POSITION"].number(-1), true)
@@ -186,10 +238,24 @@ class Geometry private constructor(private val bytes: ByteArray) {
         val material = root["materials"].arrayValue().getOrNull(p["material"].number(-1)).objectValue()
         val pbr = material["pbrMetallicRoughness"].objectValue()
         val textured = "baseColorTexture" in pbr
-        if (textured) approximate = true
         val rgba = pbr["baseColorFactor"].arrayValue()
-        fun channel(i: Int) = ((rgba.getOrNull(i)?.jsonPrimitive?.float ?: .45f)
-            .coerceIn(0f,1f).pow(1f/2.2f) * (if (textured) 157 else 255)).roundToInt()
+        val mode = when (material.text("alphaMode")) {
+            "MASK" -> AlphaMode.Mask
+            "BLEND" -> AlphaMode.Blend
+            else -> AlphaMode.Opaque
+        }
+        val alpha = rgba.getOrNull(3)?.jsonPrimitive?.floatOrNull?.takeIf { it.isFinite() } ?: 1f
+        val plain = SurfaceMaterial(opacity=alpha.coerceIn(0f,1f),alphaMode=mode,
+            cutoff=material.decimal("alphaCutoff",.5f).coerceIn(0f,1f),doubleSided=material.flag("doubleSided"),
+            unlit="KHR_materials_unlit" in material["extensions"].objectValue())
+        val mapping = if (textured) {
+            runCatching { mapping(pbr["baseColorTexture"].objectValue(),p,positions.count,plain) }
+                .onFailure { approximate=true }.getOrNull()
+        } else null
+        val coating = mapping?.first ?: plain
+        val solid = if (coating==SurfaceMaterial()) null else FacePaint(coating)
+        fun channel(i: Int) = ((rgba.getOrNull(i)?.jsonPrimitive?.float ?: if (textured) 1f else .45f)
+            .coerceIn(0f,1f).pow(1f/2.2f) * (if (textured && mapping==null) 157 else 255)).roundToInt()
         val rgb = (channel(0) shl 16) or (channel(1) shl 8) or channel(2)
         visitedVertices += positions.count
         require(visitedVertices <= MAX_FACES*4)
@@ -209,6 +275,11 @@ class Geometry private constructor(private val bytes: ByteArray) {
             vertices[index] = v
             return v
         }
-        for (i in 0 until count step 3) faces += Face(vertex(i), vertex(i + 1), vertex(i + 2), rgb)
+        for (i in 0 until count step 3) {
+            val paint = mapping?.second?.let { coord ->
+                FacePaint(coating,coord(indices?.index(i) ?: i),coord(indices?.index(i+1) ?: i+1),coord(indices?.index(i+2) ?: i+2))
+            } ?: solid
+            faces += Face(vertex(i),vertex(i+1),vertex(i+2),rgb,paint)
+        }
     }
 }

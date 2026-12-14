@@ -20,7 +20,16 @@ class DepthFrame(val width: Int,val height: Int) {
         return camera.world(x+.5f,y+.5f,depth[y*width+x])
     }
 
-    fun triangle(a: Vertex,b: Vertex,c: Vertex,argb: Int,owner: Int,ground: Boolean = false) {
+    private fun over(source: Int,below: Int): Int {
+        val opacity = source ushr 24
+        val remain = (below ushr 24)*(255-opacity)/255
+        if (remain==0) return source
+        val alpha = opacity+remain
+        fun mix(shift: Int) = (((source ushr shift) and 255)*opacity + ((below ushr shift) and 255)*remain)/alpha
+        return (alpha shl 24) or (mix(16) shl 16) or (mix(8) shl 8) or mix(0)
+    }
+
+    fun triangle(a: Vertex,b: Vertex,c: Vertex,argb: Int,owner: Int,ground: Boolean = false,paint: FacePaint? = null) {
         val x0 = max(0,ceil(minOf(a.x,b.x,c.x)-.5f).toInt())
         val y0 = max(0,ceil(minOf(a.y,b.y,c.y)-.5f).toInt())
         val x1 = min(width-1,floor(maxOf(a.x,b.x,c.x)-.5f).toInt())
@@ -45,10 +54,13 @@ class DepthFrame(val width: Int,val height: Int) {
                 if (u >= -.00002f && v >= -.00002f && u+v <= 1.00002f) {
                     val z = a.z + u*bz + v*cz
                     if (z > depth[pixel]) {
-                        depth[pixel] = z
-                        colors[pixel] = argb
-                        owners[pixel] = owner
-                        surface[pixel] = ground
+                        val rgba = paint?.sample(argb,u,v) ?: argb
+                        if (paint==null || rgba ushr 24!=0) {
+                            depth[pixel] = z
+                            colors[pixel] = if (paint==null || rgba ushr 24==255) rgba else over(rgba,colors[pixel])
+                            owners[pixel] = owner
+                            surface[pixel] = ground
+                        }
                     }
                 }
                 pixel++
@@ -122,7 +134,7 @@ class DepthFrame(val width: Int,val height: Int) {
             val r = min(255,(((color ushr 16) and 255)*tint).toInt())
             val g = min(255,(((color ushr 8) and 255)*tint).toInt())
             val b = min(255,((color and 255)*tint).toInt())
-            colors[index] = (255 shl 24) or (r shl 16) or (g shl 8) or b
+            colors[index] = (color and 0xff000000.toInt()) or (r shl 16) or (g shl 8) or b
         }
     }
 

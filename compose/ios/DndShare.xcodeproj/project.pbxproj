@@ -4,6 +4,12 @@
     classes = {};
     objectVersion = 56;
     objects = {
+        110000000000000000000061 = { isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../texture/DndBasis.cpp"; sourceTree = SOURCE_ROOT; };
+        110000000000000000000071 = { isa = PBXBuildFile; fileRef = 110000000000000000000061; settings = { COMPILER_FLAGS = "-DBASISD_SUPPORT_KTX2_ZSTD=1 -DNDEBUG -O2"; }; };
+        110000000000000000000062 = { isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "../texture/basis/basisu_transcoder.cpp"; sourceTree = SOURCE_ROOT; };
+        110000000000000000000072 = { isa = PBXBuildFile; fileRef = 110000000000000000000062; settings = { COMPILER_FLAGS = "-DBASISD_SUPPORT_KTX2_ZSTD=1 -DNDEBUG -O2"; }; };
+        110000000000000000000063 = { isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = "../texture/zstd/zstddeclib.c"; sourceTree = SOURCE_ROOT; };
+        110000000000000000000073 = { isa = PBXBuildFile; fileRef = 110000000000000000000063; settings = { COMPILER_FLAGS = "-DBASISD_SUPPORT_KTX2_ZSTD=1 -DNDEBUG -O2"; }; };
         110000000000000000000001 = {
             isa = PBXProject;
             buildConfigurationList = 110000000000000000000040;
@@ -30,7 +36,7 @@
         };
         110000000000000000000010 = {
             isa = PBXGroup;
-            children = (110000000000000000000011, 110000000000000000000012, 110000000000000000000027);
+            children = (110000000000000000000061, 110000000000000000000062, 110000000000000000000063, 110000000000000000000011, 110000000000000000000012, 110000000000000000000027);
             sourceTree = "<group>";
         };
         110000000000000000000011 = {
@@ -64,7 +70,7 @@
         110000000000000000000031 = {
             isa = PBXSourcesBuildPhase;
             buildActionMask = 2147483647;
-            files = (110000000000000000000025,);
+            files = (110000000000000000000025, 110000000000000000000071, 110000000000000000000072, 110000000000000000000073,);
             runOnlyForDeploymentPostprocessing = 0;
         };
         110000000000000000000032 = {

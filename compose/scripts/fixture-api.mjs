@@ -73,6 +73,13 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
   const box='00000000-0000-0000-0000-000000000023'
   const mesh=fs.readFileSync(new URL('../../frontend/tests/maps/fixtures/data/box-meshopt.glb',import.meta.url))
   const digest=createHash('sha256').update(mesh).digest('hex')
+  const textures = ['box-pbr-basis-lz','box-pbr-uastc'].map((name,index)=>{
+    const bytes=fs.readFileSync(new URL('../../frontend/tests/maps/fixtures/data/'+name+'.glb',import.meta.url))
+    const id='00000000-0000-0000-0000-00000000002'+(index+4)
+    const hash=createHash('sha256').update(bytes).digest('hex')
+    return {bytes,id,hash,model:{uuid:id,id:'grid-'+index,tileType:'object',name,width:1,height:1,
+      maxHeight:1,lodUrl:'/api/maps/models/'+id+'/lod?sha='+hash,assetBytes:{lod:bytes.length}}}
+  })
   const map = {id:'library',name:'Затопленный зал',owned:true,subscribed:false,width:14,height:10,tileCount:70,objectCount:5,revision:1,publishedAt:null,tags:['Зал','Побережье'],rating:0,ratingCount:0,myRating:0,author:'Мастер',
     document:{version:2,kind:'tiles',width:14,height:10,tags:['Зал','Побережье'],tiles:Array.from({length:70},(_,i)=>({id:String(i),x:i%10+2,y:1+Math.floor(i/10),modelId:arch,level:0})),grid:{visible:true},objects:[
         {id:'table',kind:'table',x:3.5,y:6.5,scale:1.75,rotation:90},
@@ -501,11 +508,19 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     if(p==='/public/sessions/DEMO/map')return reply({display:mapDisplay.visible?mapDisplay:{visible:true},map:{...map,id:mapDisplay.mapId||map.id,owned:false,
       document:{...map.document,zones:[{id:'room',cells:[],rects:[{x:2,y:1,width:5,height:7}]}]},
       state:{fog:true,defaultVisibility:'hidden',zones:{room:'visible'},objects:{},tokens:[{x:4.5,y:5.5,color:'#48dd87',size:1}]}}})
+    if(p==='/maps/materials')return reply({...map,id:'materials',name:'Текстуры',document:{...map.document,
+      width:10,height:6,tiles:[],grid:{visible:false},objects:textures.map(({id},index)=>({
+        id:'box'+index,kind:'crate',modelId:id,x:3+index*4,y:3,scale:3.5,rotation:0}))}})
+    for (const t of textures) if (p==='/maps/models/'+t.id+'/lod'&&url.searchParams.get('sha')===t.hash) {
+      res.writeHead(200,{'Content-Type':'model/gltf-binary','Cache-Control':'no-store'})
+      return res.end(t.bytes)
+    }
     if(p==='/maps/models'||p==='/public/sessions/DEMO/map-models')return reply([
       {id:'arch',uuid:arch,tileType:'floor',width:1,height:1,name:'Арка',collectionName:'Зал',canStand:true,
         placementPoints:[{x:.5,y:.5,elevation:.12}],surfaceHeight:.12},
       {id:'study',uuid:box,tileType:'object',width:1,height:1,name:'Куб',maxHeight:1,
-        lodUrl:'/api'+p+'/'+box+'/lod?sha='+digest,assetBytes:{lod:mesh.length}}
+        lodUrl:'/api'+p+'/'+box+'/lod?sha='+digest,assetBytes:{lod:mesh.length}},
+      ...(p==='/maps/models'?textures.map(t=>t.model):[])
     ])
     if((p==='/maps/models/'+box+'/lod'||p==='/public/sessions/DEMO/map-models/'+box+'/lod')&&url.searchParams.get('sha')===digest){
       res.writeHead(200,{'Content-Type':'model/gltf-binary','Cache-Control':'no-store'})

@@ -5,6 +5,7 @@ import ru.dndshare.data.AudioFactory
 
 interface Media : AudioFactory {
     suspend fun image(address: String): ByteArray
+    suspend fun basis(bytes: ByteArray,level: Int,width: Int,height: Int): ByteArray?
     fun today(): String
 }
 

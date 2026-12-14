@@ -59,8 +59,10 @@ internal fun makeScene(
         if (mesh.approximate) approximate = true
         budget -= mesh.faces.size
         return mesh.faces.map {
-            if (mirrored) Face(project(it.a), project(it.c), project(it.b), it.rgb)
-            else Face(project(it.a), project(it.b), project(it.c), it.rgb)
+            if (mirrored) Face(project(it.a), project(it.c), project(it.b), it.rgb,it.paint?.let { paint ->
+                paint.copy(b=paint.c,c=paint.b)
+            })
+            else Face(project(it.a), project(it.b), project(it.c), it.rgb,it.paint)
         }
     }
     for (tile in tiles.sortedBy { it.level }) {

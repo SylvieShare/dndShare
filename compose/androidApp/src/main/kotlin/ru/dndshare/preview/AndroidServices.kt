@@ -147,6 +147,10 @@ internal class AndroidServices(context: Context) : Transport, Media, EventStream
         }
     }
 
+    override suspend fun basis(bytes: ByteArray,level: Int,width: Int,height: Int) = withContext(Dispatchers.Default) {
+        NativeBasis.rgba(bytes,level,width,height)
+    }
+
     override suspend fun image(address: String): ByteArray = withContext(Dispatchers.IO) {
         val connection = connect(if (address.startsWith("/")) origin + address else address)
         try {

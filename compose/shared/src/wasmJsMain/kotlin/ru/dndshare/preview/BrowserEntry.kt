@@ -76,6 +76,9 @@ private object BrowserStore : LocalStore {
 }""")
 private external fun fetchImage(address: String): Promise<JsString>
 
+@JsFun("(bytes,level,w,h) => window.dndDecodeBasis(bytes,level,w,h)")
+private external fun basisPixels(bytes: String,level: Int,width: Int,height: Int): Promise<JsString>
+
 @JsFun("""() => {
     const d = new Date()
     return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
@@ -84,6 +87,10 @@ private external fun localDate(): String
 
 private object BrowserMedia : Media {
     override fun today() = localDate()
+    override suspend fun basis(bytes: ByteArray,level: Int,width: Int,height: Int): ByteArray? {
+        val value = basisPixels(Base64.encode(bytes),level,width,height).await<JsString>().toString()
+        return value.takeIf { it.isNotBlank() }?.let { Base64.decode(it) }
+    }
     override suspend fun image(address: String) = Base64.decode(fetchImage(address).await<JsString>().toString()).also { check(it.isNotEmpty()) }
     override fun channel() = BrowserChannel()
 }

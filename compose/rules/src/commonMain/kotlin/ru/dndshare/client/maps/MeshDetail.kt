@@ -53,11 +53,11 @@ fun Mesh.simplify(limit: Int): Mesh {
             val lo = minOf(a,b,c)
             val hi = maxOf(a,b,c)
             val signature = (lo.toLong() shl 36) or ((a+b+c-lo-hi).toLong() shl 18) or hi.toLong()
-            if (used.add(signature)) reduced += Face(points.getValue(a),points.getValue(b),points.getValue(c),face.rgb)
+            if (used.add(signature)) reduced += face.copy(a=points.getValue(a),b=points.getValue(b),c=points.getValue(c))
         }
         if (reduced.isEmpty()) break
         source = reduced
         grid = grid*2/3
     }
-    return Mesh(source,true)
+    return Mesh(source,true,embedded)
 }
