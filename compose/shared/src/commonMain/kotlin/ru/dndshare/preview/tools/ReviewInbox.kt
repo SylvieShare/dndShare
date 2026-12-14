@@ -2,6 +2,12 @@ package ru.dndshare.preview.tools
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -47,11 +53,28 @@ internal fun ReviewPanel(request: Request<List<JsonObject>>,modifier: Modifier) 
     var expanded by remember(request,nav.current) { mutableStateOf(false) }
     var operation by remember(request) { mutableStateOf<AdminOperation?>(null) }
     val action = rememberAction()
-    val wide = LocalWindowInfo.current.containerSize.width / androidx.compose.ui.platform.LocalDensity.current.density >= 1050
-    if (!expanded && reports.isNotEmpty()) {
-        Box(modifier.padding(start=if(wide)236.dp else 10.dp,bottom=58.dp).size(42.dp)
+    var location by remember(request) { mutableStateOf<Offset?>(null) }
+    if (!expanded && reports.isNotEmpty()) BoxWithConstraints(modifier.fillMaxSize()) {
+        val density = LocalDensity.current
+        val edge = with(density) { 42.dp.roundToPx() }
+        val dx = (constraints.maxWidth-edge).coerceAtLeast(1)
+        val dy = (constraints.maxHeight-edge).coerceAtLeast(1)
+        val start = with(density) { (if (maxWidth>=1200.dp) 236.dp else 10.dp).toPx() }
+        val bottom = with(density) { 58.dp.toPx() }
+        val initial = Offset((start/dx).coerceIn(0f,1f),(1f-bottom/dy).coerceIn(0f,1f))
+        Box(Modifier.offset {
+            val pos = location ?: initial
+            IntOffset((pos.x*dx).roundToInt(),(pos.y*dy).roundToInt())
+        }.size(42.dp)
             .shadow(8.dp,CircleShape).clip(CircleShape).background(Share.colors.popup)
             .background(Share.colors.selection).border(1.dp,Share.colors.accent.copy(alpha=.45f),CircleShape)
+            .pointerInput(dx,dy,initial) {
+                detectDragGestures { pointer,drag ->
+                    pointer.consume()
+                    val pos = location ?: initial
+                    location = Offset((pos.x+drag.x/dx).coerceIn(0f,1f),(pos.y+drag.y/dy).coerceIn(0f,1f))
+                }
+            }
             .clickable(onClickLabel="Открыть список заявок") { expanded=true }
             .semantics { contentDescription = "Заявки · " + reports.size },contentAlignment=Alignment.Center) {
             Text(reports.size.toString(),fontWeight=FontWeight.Bold,color=Share.colors.highlight)

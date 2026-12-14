@@ -128,4 +128,46 @@ class SessionRollTest {
         Files.createDirectories(Path.of("build/test-rolls"))
         Files.writeString(Path.of("build/test-rolls/save.json"),sends.first())
     }
+
+    @Test fun paidRepeatPreservesPreconditionsAndUsesOneReceiptAfterRestart() = runTest {
+        val db=Memory()
+        val sent=mutableListOf<String>()
+        val path=sheetPath("values","items","sections")+sheetSelector("id",JsonPrimitive("bag"))+
+            sheetPath("items")+sheetSelector("uid",JsonPrimitive("first"))+sheetPath("count")
+        val cost=createSheetEdit(sheet.data,listOf(SheetPatch(path=path,value=JsonPrimitive(2))))
+        val next=sheet.copy(version=9,data=applySheetPatches(sheet.data,cost.patches))
+        val plan=prepareD20Roll(SheetRollRequest("Повторная проверка",ability=1),DndDerivedValues(sheet,records),"normal")
+        val result=resolvePreparedD20(plan,listOf(13))
+        val server=Transport { endpoint,method,raw ->
+            when {
+                endpoint.endsWith("/checkAuth") -> alice
+                endpoint.endsWith("/dice-roll") -> {
+                    sent.add(requireNotNull(raw))
+                    if (sent.size==1) Response(0) else Response(200,buildJsonObject {
+                        put("version",9);put("eventId",91);put("roll",WireJson.encodeToJsonElement(result))
+                    }.toString())
+                }
+                method=="GET" -> Response(200,WireJson.encodeToString(if (sent.isEmpty()) sheet else next))
+                else -> error("Unexpected $method $endpoint")
+            }
+        }
+        val ws=login(server,db).second
+        ws.characters.open("hero")
+        val invalid=cost.copy(before=listOf(cost.before.single().copy(value=JsonPrimitive(0))))
+        assertFailsWith<IllegalArgumentException> { ws.d20Rolls.d20("hero",sheet,session,plan,cost=invalid) }
+        assertTrue(sent.isEmpty())
+        assertFailsWith<Problem> { ws.d20Rolls.d20("hero",sheet,session,plan,cost=cost) }
+        val reopened=login(server,db).second
+        val (rolled,fresh)=reopened.d20Rolls.d20("hero")
+        assertEquals(13,rolled.selected)
+        assertEquals(next,fresh.sheet)
+        assertEquals(2,sent.size)
+        assertEquals(sent[0],sent[1])
+        val packet=Json.parseToJsonElement(sent.first()).jsonObject
+        assertEquals(3,packet["before"].arrayValue().single().objectValue()["value"].number())
+        assertEquals(2,packet["patches"].arrayValue().single().objectValue()["value"].number())
+        assertNull(reopened.d20Rolls.pending("hero"))
+        Files.createDirectories(Path.of("build/test-rolls"))
+        Files.writeString(Path.of("build/test-rolls/reroll.json"),sent.first())
+    }
 }

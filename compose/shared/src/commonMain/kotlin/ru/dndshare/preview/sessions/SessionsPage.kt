@@ -130,7 +130,7 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
     Column(Modifier.fillMaxSize()) {
         Loaded(request) { view ->
             val session = view.session
-            val participants = if (live.connected) live.participants ?: view.participants else view.participants
+            val participants = live.participants ?: view.participants
             var tab by rememberSaveable(view.myRole) { mutableStateOf(if (!view.master) "Партия" else if (requested != null) "Дневник" else "Сюжет") }
             val canvas = remember(view.session.uuid,view.myRole) { StoryCanvasState() }
             val guide = rememberGuide(sessionProfile(view),sessionPages(view.master),!request.loading)
@@ -138,6 +138,10 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
             val temporaryTab = guide.page?.tab?.takeUnless { guide.manual }
             val label = (temporaryTab ?: tab).takeIf { view.master || it in setOf("Партия","Кубики","Хроника","Общение") } ?: "Партия"
             TableHeader(view, label, { tab = it }, request::retry, guide::start)
+            if (live.reconnecting) {
+                ShareHint("Восстанавливаем связь с сессией. Данные могут устареть.",
+                    Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=6.dp))
+            }
             if (view.master) music(view,label == "Музыка") { tab="Музыка" }
             if (label != "Музыка") key(view.myRole, label) {
                 if (view.master && label == "Сюжет") {
@@ -179,7 +183,7 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
                             if (!view.master) MeetingSchedule(view)
                         }
                         "Бой" -> BattleDesk(view, participants)
-                        "Хроника" -> if (live.connected) {
+                        "Хроника" -> if (live.connected || live.events.isNotEmpty()) {
                             ShareHeading("Хроника")
                             if (live.events.isEmpty()) ShareHint("Событий пока нет.")
                             for (event in live.events.asReversed()) {

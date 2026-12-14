@@ -34,4 +34,50 @@ class LiveSessionTest {
         assertEquals("/api/sessions/test/live?after=13", urls.last())
         assertTrue(frames[3].connected)
     }
+
+    @Test fun reconnectMergesShortBaselineAndLateRowsButIgnoresUnseenUpdates() {
+        val projection=Projection()
+        projection.accept(first)
+        projection.accept(second)
+        val state=projection.disconnect()
+        assertTrue(state.reconnecting)
+        assertFalse(state.connected)
+        assertEquals("B",state.participants!!.single().text("name"))
+        assertFailsWith<IllegalStateException> {
+            projection.accept("""{"roster":{"sequence":3,"fromSequence":2,"patches":[]}}""")
+        }
+        val fresh=projection.accept("""{"roster":{"sequence":1,"fromSequence":0,"data":[]},
+            "chronicle":{"baseline":[{"id":13,"action":"new"}],
+             "events":[{"id":5},{"id":14}],"updates":[{"id":12,"action":"updated"},{"id":90}]}}""")
+        assertTrue(fresh.connected)
+        assertFalse(fresh.reconnecting)
+        assertEquals(listOf("5","12","13","14"),fresh.events.map { it.text("id") })
+        assertEquals("updated",fresh.events[1].text("action"))
+        assertEquals("new",fresh.events[2].text("action"))
+        assertTrue(fresh.participants!!.isEmpty())
+        assertEquals(14L,projection.cursor)
+        assertEquals(1L,fresh.reload)
+        assertEquals(2L,fresh.inventory)
+    }
+
+    @Test fun badFrameCannotMoveTheCursorOrInstallHalfARoster() {
+        val projection=Projection()
+        val accepted=projection.accept(first)
+        assertFails { projection.accept("""{"roster":{"sequence":2,"data":[]},"chronicle":{"events":[{"id":123},{"id":"bad"}]}}""") }
+        assertEquals(accepted,projection.value)
+        assertEquals(12L,projection.cursor)
+        assertEquals("B",projection.accept(second).participants!!.single().text("name"))
+    }
+
+    @Test fun synchronousOpenFailureReconnectsAndNeverDuplicatesOldRows() = runTest {
+        var opens=0
+        val frames=sessionStream(EventStream {
+            if (++opens==1) error("Offline")
+            flowOf(first,second)
+        },"game").take(3).toList()
+        assertTrue(frames[0].reconnecting)
+        assertTrue(frames[1].connected)
+        assertEquals(2,frames.last().events.size)
+        assertEquals(2,opens)
+    }
 }

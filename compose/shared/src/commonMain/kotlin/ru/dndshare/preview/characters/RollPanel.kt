@@ -15,7 +15,10 @@ import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
 internal data class Offer(val request: SheetRollRequest,val mode: String)
-internal data class ResultCard(val roll: SheetRollResult,val session: String?,val dc: Int? = null)
+internal data class ResultCard(
+    val roll: SheetRollResult, val session: String?, val dc: Int? = null,
+    val record: SheetRollRecord? = null, val previousTotal: Int? = null,
+)
 
 internal class RollPanelState {
     var offer by mutableStateOf<Offer?>(null)
@@ -48,34 +51,59 @@ internal fun SheetRollPanel(
     val action = rememberAction()
     val list = sessions.value.orEmpty()
     val selected = list.firstOrNull { it.uuid == rolls.chosen } ?: list.firstOrNull()
-    fun perform(request: SheetRollRequest?,mode: String,session: CharacterSession?) {
+    fun perform(request: SheetRollRequest?,mode: String,session: CharacterSession?,
+                repeat: SheetRollRecord? = null, trigger: String = "") {
         if (action.busy) return
         action.run {
             rolls.busy = true
             try {
                 val status = request?.statusAction?.let { statusSaveOutcomes(derived.sheet,derived.items,it) }
                 val dc = status?.dc ?: if (request==null) remote.pending(id)?.get("statusSave").objectValue()["dc"].number().takeIf { it>0 } else null
+                val retry = repeat?.let {
+                    require(it == rolls.result?.record && it.sessionUuid == session?.uuid) { "Откройте последний бросок." }
+                    repeatD20(derived.sheet,derived.items,it,trigger,editor.owner)
+                }
+                val plan = retry?.plan ?: request?.takeIf { it.formula == null }?.let { prepareD20Roll(it,derived,mode) }
+                val candidates = if (plan != null && repeat==null && status==null && plan.request.repeatable)
+                    rollTriggerCandidates(derived.sheet,derived.items,plan.request,editor.owner) else emptyList()
                 val rolled = if (request != null && session == null) {
-                    rollSheet(request,derived,mode).also { if (status!=null) editor.recordSave(status,it.total) }
+                    val roll = if (plan==null) rollSheet(request,derived,mode) else drawPreparedD20(plan)
+                    if (status!=null) editor.recordSave(status,roll.total)
+                    if (retry?.cost != null) {
+                        val cost = requireNotNull(retry.cost)
+                        loaded(space.characters.edit(id,editor.saved,cost.patches))
+                    }
+                    roll
                 } else {
-                    val plan = request?.let { prepareD20Roll(it,derived,mode) }
-                    val (roll,saved) = remote.d20(id,if (request == null) null else derived.sheet,session,plan,status)
+                    val (roll,saved) = remote.d20(id,if (request == null) null else derived.sheet,session,plan,status,retry?.cost)
                     loaded(saved)
                     roll
                 }
-                rolls.result = ResultCard(rolled,session?.name ?: if (request == null) "Сессия" else null,dc)
+                val record = if (plan!=null && candidates.isNotEmpty()) SheetRollRecord(
+                    id=kotlin.uuid.Uuid.random().toString(),request=plan.request,result=rolled,
+                    prepared=plan,triggers=candidates,completedAt=kotlin.time.Clock.System.now().toEpochMilliseconds(),
+                    sessionUuid=session?.uuid,
+                ) else null
+                rolls.result = ResultCard(rolled,session?.name ?: if (request == null) "Сессия" else null,
+                    dc,record,repeat?.result?.total)
                 rolls.offer = null
             } catch (problem: Problem) {
                 if (problem.status == 409) space.characters.cached(id)?.let(loaded)
                 throw problem
             } catch (input: IllegalArgumentException) {
                 throw Problem(409,input.message ?: "Проверьте выбранное действие.")
+            } catch (problem: IllegalStateException) {
+                if (problem is kotlinx.coroutines.CancellationException) throw problem
+                throw Problem(409,problem.message ?: "Действие больше недоступно.")
             } finally {
                 rolls.busy = false
                 val saved = remote.pending(id)
                 rolls.pending = saved != null
                 pending.value = saved ?: buildJsonObject {}
-                if (saved != null) rolls.offer = null
+                if (saved != null) {
+                    rolls.offer = null
+                    rolls.result = null
+                }
             }
         }
     }
@@ -127,7 +155,7 @@ internal fun SheetRollPanel(
 
     rolls.result?.let { result ->
         val roll = result.roll
-        fun close() { rolls.result = null }
+        fun close() { if (!action.busy) { rolls.result = null;action.error=null } }
         ShareDialog(onDismissRequest = ::close,title = { ShareHeading(roll.title) },text = {
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Display(roll.total.toString(),54f)
@@ -143,8 +171,29 @@ internal fun SheetRollPanel(
                 for (line in roll.sources.distinct()) ShareHint(line)
                 roll.karmicDice?.let { ShareHint("Кармические кубики · " + it.text("before") + " → " + it.text("after")) }
                 result.session?.let { ShareHint("Хроника · $it") }
+                result.previousTotal?.let { ShareHint("До переброса · $it") }
+                result.record?.let { record ->
+                    val original = list.firstOrNull { it.uuid==record.sessionUuid }
+                    val unavailable = record.sessionUuid!=null && original==null
+                    var confirm by remember(record.id) { mutableStateOf<String?>(null) }
+                    for (item in record.actions()) {
+                        val paid = item.useKey.isNotEmpty()
+                        val checked = item.key==confirm
+                        val disabled = unavailable || action.busy || rolls.pending || rolls.casting ||
+                            ((paid || original!=null) && (!editor.enabled || editor.saved.pending))
+                        if (checked && paid) ShareHint("На переброс будет потрачен ресурс предмета.")
+                        ShareSecondaryButton({
+                            if (paid && !checked) confirm=item.key
+                            else perform(record.request,requireNotNull(record.prepared).mode,original,record,item.key)
+                        },enabled=!disabled) {
+                            Text(if (checked && paid) "Подтвердить переброс" else item.label)
+                        }
+                    }
+                    if (unavailable) ShareHint("Исходная сессия недоступна.")
+                    Feedback(action)
+                }
             }
-        },confirmButton = { ShareButton(::close) { Text("Готово") } })
+        },confirmButton = { ShareButton(::close,enabled=!action.busy) { Text("Готово") } })
     }
 }
 

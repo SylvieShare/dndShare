@@ -24,9 +24,10 @@ class RemoteRolls internal constructor(
 
     suspend fun d20(
         id: String, previous: CharacterSheet? = null, session: CharacterSession? = null, plan: PreparedD20Roll? = null,
-        status: StatusSaveOutcomes? = null,
+        status: StatusSaveOutcomes? = null, cost: SheetEdit? = null,
     ): Pair<SheetRollResult,SavedSheet> {
         require(!red)
+        require(cost == null || (plan != null && previous != null && status == null))
         val input = if (plan != null) buildJsonObject {
             requireNotNull(previous)
             require((plan.request.statusAction==null)==(status==null))
@@ -36,8 +37,14 @@ class RemoteRolls internal constructor(
             }
             put("sessionUuid",segment(requireNotNull(session).uuid))
             put("prepared",WireJson.encodeToJsonElement(plan))
-            put("patches",JsonArray(emptyList()))
-            put("before",JsonArray(emptyList()))
+            if (cost != null) {
+                require(cost.metadata.isEmpty() && cost.patches.size in 1..100)
+                require(createSheetEdit(previous.data,cost.patches).before == cost.before) {
+                    "Перед перебросом изменились ресурсы. Проверьте лист."
+                }
+            }
+            put("patches",cost?.patches.orEmpty().wireOperations())
+            put("before",WireJson.encodeToJsonElement(cost?.before.orEmpty()))
         } else null
         val (roll,updated) = send(id,input,previous)
         return WireJson.decodeFromJsonElement<SheetRollResult>(roll) to updated

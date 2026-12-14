@@ -31,5 +31,16 @@ func main() {
 	if !store.ValidCharacterRoll(save) || save.StatusSave == nil || save.StatusSave.DC != 12 {
 		panic("invalid status save")
 	}
-	fmt.Println("Prepared session roll and status save accepted by Go")
+	data, err = os.ReadFile("data/build/test-rolls/reroll.json")
+	if err != nil {
+		panic(err)
+	}
+	var reroll store.CharacterRollRequest
+	if err = json.Unmarshal(data, &reroll); err != nil {
+		panic(err)
+	}
+	if !store.ValidCharacterRoll(reroll) || len(reroll.Patches) != 1 || string(reroll.Before[0].Value) != "3" {
+		panic("invalid reroll payment")
+	}
+	fmt.Println("Prepared session roll, reroll payment and status save accepted by Go")
 }

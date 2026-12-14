@@ -2,7 +2,7 @@ package ru.dndshare.client.character
 
 import kotlinx.serialization.Serializable
 
-/** Room owns roll payloads. SavedState keeps navigation and small preferences only. */
+/** Pending server commands live in account storage. A result stays scoped to the current sheet. */
 @Serializable
 data class SheetRollRecord(
     val id: String,
@@ -16,7 +16,7 @@ data class SheetRollRecord(
     val sessionUuid: String? = null,
 ) {
     fun actions(): List<RollTriggerAction> =
-        if (reroll || prepared == null) emptyList()
+        if (reroll || prepared == null || !request.repeatable || request.statusAction != null) emptyList()
         else
             triggers.filter {
                 it.event == "any" || it.event == "natural_one" && result.selected == 1

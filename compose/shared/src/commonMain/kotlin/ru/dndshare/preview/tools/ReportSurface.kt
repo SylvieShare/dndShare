@@ -63,7 +63,7 @@ internal fun ReportSurface(platform: String,content: @Composable () -> Unit) {
     var size by remember { mutableStateOf(IntSize.Zero) }
     var sent by remember(space) { mutableStateOf<Long?>(null) }
     fun begin() {
-        if (!nav.auth && !nav.report && !nav.picker && !nav.settings && sent == null) nav.report = true
+        if (!nav.auth && !nav.report && !nav.picker && !nav.search && !nav.settings && sent == null) nav.report = true
     }
     LaunchedEffect(space, path) { nav.report = false }
     LaunchedEffect(Unit) { focus.requestFocus() }
@@ -97,7 +97,7 @@ internal fun ReportSurface(platform: String,content: @Composable () -> Unit) {
                 drawLayer(layer)
             } else drawContent()
         }) { CompositionLocalProvider(LocalReviewCount provides review?.value?.size) { content() } }
-        if (!issue && !nav.auth && !nav.picker && !nav.settings && sent==null && review!=null)
+        if (!issue && !nav.auth && !nav.picker && !nav.search && !nav.settings && sent==null && review!=null)
             ReviewPanel(review,Modifier.align(Alignment.BottomStart).safeDrawingPadding())
         if (issue) {
             var target by remember { mutableStateOf<Target?>(null) }

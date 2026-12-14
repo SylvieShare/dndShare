@@ -12,6 +12,7 @@ import {systemSmoke} from './systems-smoke.mjs'
 import {collectionSmoke} from './collection-smoke.mjs'
 import {recoverySmoke} from './recovery-smoke.mjs'
 import {spellSmoke} from './spell-smoke.mjs'
+import {rerollSmoke} from './reroll-smoke.mjs'
 import {rollSmoke} from './roll-smoke.mjs'
 import {diarySmoke} from './diary-smoke.mjs'
 import {catalogueSmoke} from './catalogue-smoke.mjs'
@@ -30,6 +31,7 @@ import {cameraSmoke} from './camera-smoke.mjs'
 import {imageMapSmoke} from './image-map-smoke.mjs'
 import {sceneProfile} from './scene-profile.mjs'
 import {sceneSmoke} from './scene-smoke.mjs'
+import {reconnectSmoke} from './reconnect-smoke.mjs'
 import {sessionSmoke} from './session-smoke.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -143,6 +145,8 @@ async function check(){
     })
     if (process.argv.includes('--signed-in') && process.argv.includes('--rolls'))
       await rollSmoke(page,url,capture,api.requests)
+    if (process.argv.includes('--signed-in') && process.argv.includes('--reroll'))
+      await rerollSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--collections'))
       await collectionSmoke(page, url, capture, api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--spells'))
@@ -165,6 +169,8 @@ async function check(){
       await diarySmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--session'))
       await sessionSmoke(page, url, capture, api.requests)
+    if (process.argv.includes('--signed-in') && process.argv.includes('--reconnect'))
+      await reconnectSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--display'))
       await displaySmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--systems'))

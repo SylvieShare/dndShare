@@ -68,6 +68,12 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
   challenge.data.values.items.sections[0].items[0].override=null
   items.push({id:114,typeId:18,name:'Опутан',data:{repeat_save:{ability:1,dc:12}}},
              {id:115,typeId:14,name:'Инструменты картографа',data:{desc:'Набор для работы с картами.'}})
+  const lucky=structuredClone(hero)
+  lucky.uuid='lucky'
+  lucky.data.values.abilities_story=[{id:136,uid:'fortune'}]
+  items.push({...items[4],id:136,typeId:18,name:'Второй шанс',data:{roll_triggers:[
+    {key:'fortune',event:'any',action:'reroll',label:'Второй шанс',scopes:['attack']}
+  ]}})
   const concurrent=structuredClone(challenge)
   concurrent.uuid='concurrent'
   const apprentice=structuredClone(hero)
@@ -338,7 +344,7 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     }
     if(p==='/chars')return reply({chars:[...heroes.values()],sessionsByChar:{hero:[{name:party.session.name,uuid:'table'}]}})
     const key=p.split('/')[2]
-    const entry=key==='challenge'?challenge:key==='concurrent'?concurrent:key==='apprentice'?apprentice:heroes.get(key)
+    const entry=key==='challenge'?challenge:key==='concurrent'?concurrent:key==='apprentice'?apprentice:key==='lucky'?lucky:heroes.get(key)
     if(entry && p==='/char/'+key && req.method==='DELETE' && key.startsWith('copy-')){
       heroes.delete(key)
       return reply({},204)
@@ -363,7 +369,7 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
       receipts.set(body.clientActionId,result)
       return reply(result)
     }
-    if(entry && p==='/char/'+key+'/sessions')return reply({sessions:['hero','challenge'].includes(key)?[party.session]:[]})
+    if(entry && p==='/char/'+key+'/sessions')return reply({sessions:['hero','challenge','lucky'].includes(key)?[party.session]:[]})
     if(entry && p==='/char/'+key+'/clone' && req.method==='POST') {
       const uuid='copy-'+key
       heroes.set(uuid,{...structuredClone(entry),id:999,uuid})
@@ -378,11 +384,16 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
       entry.version++
       return reply(entry)
     }
-    if(entry && ['hero','challenge'].includes(key) && req.method==='POST' && p==='/char/'+key+'/dice-roll'){
+    if(entry && ['hero','challenge','lucky'].includes(key) && req.method==='POST' && p==='/char/'+key+'/dice-roll'){
       const id=body.clientActionId
       if(receipts.has(id))return reply(receipts.get(id))
       if(!id||body.version!==entry.version||body.sessionUuid!=='table'||!body.prepared?.request)return reply({},409)
       const plan=body.prepared
+      if(body.patches?.length){
+        if(body.before?.length!==body.patches.length)return reply({},400)
+        entry.data=applyDocumentPatches(structuredClone(entry.data),body.patches)
+        entry.version++
+      }
       const dice=plan.mode==='normal'?[14]:[3,14]
       const selected=plan.mode==='disadvantage'?3:14
       const bonus=plan.flat+plan.bonusTotal

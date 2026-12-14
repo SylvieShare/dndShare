@@ -22,7 +22,12 @@ export async function adminSmoke(page,url,capture,requests) {
   const first=requests.length
   await page.goto(url+'#/admin')
   await capture('admin-stats',1100)
-  await tap(31,834)
+  await page.mouse.move(31,834)
+  await page.mouse.down()
+  await page.mouse.move(345,160,{steps:48})
+  await page.mouse.up()
+  await page.waitForTimeout(300)
+  await tap(341,165)
   await capture('admin-inbox')
   await tap(188,566)
   await page.waitForURL(url+'#/admin?tab=error-reports',{timeout:6500})

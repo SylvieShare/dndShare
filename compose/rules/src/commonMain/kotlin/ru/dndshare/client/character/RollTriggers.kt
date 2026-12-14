@@ -75,3 +75,28 @@ fun rerollPreparedD20(plan: PreparedD20Roll): PreparedD20Roll {
     val rolled = rollDice(plan.bonusExpression.replace("+-", "-"))
     return plan.copy(bonusDice = rolled.dice, bonusTotal = rolled.total, bonusParts = rolled.parts)
 }
+
+data class D20Repeat(val plan: PreparedD20Roll, val cost: SheetEdit?)
+
+/** Only the last result can be repeated, with the original mode and sources.
+ * A status save has already committed the selected outcome and cannot be replayed as a plain roll. */
+fun repeatD20(
+    sheet: CharacterSheet, items: Map<Long,CatalogueItem>, record: SheetRollRecord,
+    key: String, owner: Boolean,
+): D20Repeat {
+    val plan = requireNotNull(record.prepared)
+    require(record.request == plan.request && record.request.statusAction == null && record.request.repeatable)
+    val action = revalidateRollTrigger(sheet,items,record,key,owner)
+    val cost = if (action.useKey.isEmpty()) null else {
+        require(owner)
+        val patches = confirmItemUsePatches(sheet,items,action.useUid,action.useKey)
+        require(patches.isNotEmpty() && patches.size <= 100)
+        createSheetEdit(sheet.data,patches)
+    }
+    return D20Repeat(rerollPreparedD20(plan),cost)
+}
+
+fun drawPreparedD20(plan: PreparedD20Roll, random: kotlin.random.Random = kotlin.random.Random.Default): SheetRollResult {
+    val dice = List(if (plan.mode=="normal") 1 else 2) { random.nextInt(1,21) }
+    return resolvePreparedD20(plan,dice)
+}

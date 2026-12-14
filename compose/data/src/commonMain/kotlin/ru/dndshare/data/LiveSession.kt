@@ -15,6 +15,7 @@ data class LiveSession(
     val reload: Long = 0,
     val inventory: Long = 0,
     val connected: Boolean = false,
+    val reconnecting: Boolean = false,
 )
 
 internal class Projection {
@@ -24,6 +25,13 @@ internal class Projection {
     var cursor = 0L
         private set
 
+    /** Sequence numbers belong to a single SSE connection, while the journal cursor survives it. */
+    fun disconnect(): LiveSession {
+        sequence = 0L
+        value = value.copy(connected = false, reconnecting = true)
+        return value
+    }
+
     fun accept(raw: String): LiveSession {
         val frame = WireJson.parseToJsonElement(raw).jsonObject
         var members = value.participants
@@ -32,9 +40,12 @@ internal class Projection {
         if (roster != null) {
             nextSequence = roster.text("sequence").toLong()
             val snapshot = roster["data"] as? JsonArray
-            if (snapshot != null) members = snapshot.map { it.jsonObject }
+            if (snapshot != null) {
+                check(nextSequence > 0)
+                members = snapshot.map { it.jsonObject }
+            }
             else {
-                check(members != null && roster.text("fromSequence").toLong() == sequence && nextSequence == sequence + 1)
+                check(members != null && sequence > 0 && roster.text("fromSequence").toLong() == sequence && nextSequence == sequence + 1)
                 val patches = WireJson.decodeFromJsonElement<List<SheetPatch>>(roster.getValue("patches"))
                     .map { it.copy(path = sheetPath("participants") + it.path) }
                 val root = buildJsonObject { put("participants", JsonArray(members)) }
@@ -44,17 +55,29 @@ internal class Projection {
         var events = value.events
         val history = frame["chronicle"] as? JsonObject
         if (history != null) {
-            val rows = (history["baseline"] as? JsonArray)?.map { it.jsonObject } ?: events
-            events = (rows + history["events"].arrayValue().map { it.jsonObject } +
-                history["updates"].arrayValue().map { it.jsonObject })
-                .associateBy { it.text("id").toLong() }.values.sortedBy { it.text("id").toLong() }.takeLast(300)
-            cursor = maxOf(cursor, events.lastOrNull()?.text("id")?.toLongOrNull() ?: 0L)
+            // The server sends only a recent baseline after reconnecting.
+            // Older visible rows and late events below the cursor must survive.
+            val rows = events.associateByTo(mutableMapOf()) { it.text("id").toLong() }
+            for (rawRow in history["updates"].arrayValue()) {
+                val row = rawRow.jsonObject
+                val id = row.text("id").toLong()
+                if (id in rows) rows[id] = row
+            }
+            var last = cursor
+            for (field in listOf("events","baseline")) for (rawRow in history[field].arrayValue()) {
+                val row = rawRow.jsonObject
+                val id = row.text("id").toLong()
+                rows[id] = row
+                last = maxOf(last,id)
+            }
+            events = rows.entries.sortedBy { it.key }.takeLast(200).map { it.value }
+            cursor = last
         }
         sequence = nextSequence
         value = LiveSession(
             participants = members, events = events, screens = frame.text("connectedScreens").toIntOrNull() ?: value.screens,
-            reload = value.reload + if (frame["session"] == JsonPrimitive(true)) 1 else 0,
-            inventory = value.inventory + if (frame["inventory"] == JsonPrimitive(true)) 1 else 0,
+            reload = value.reload + if (value.reconnecting || frame["session"] == JsonPrimitive(true)) 1 else 0,
+            inventory = value.inventory + if (value.reconnecting || frame["inventory"] == JsonPrimitive(true)) 1 else 0,
             connected = true,
         )
         return value
@@ -66,14 +89,13 @@ internal fun sessionStream(stream: EventStream?, id: String): Flow<LiveSession> 
     val projection = Projection()
     var pause = 2000L
     while (currentCoroutineContext().isActive) {
-        try {
-            val query = if (projection.cursor == 0L) "" else "?after=" + projection.cursor
-            stream.open("/api/sessions/" + segment(id) + "/live" + query)
-                .map { projection.accept(it) }
-                .catch { failure -> if (failure is CancellationException) throw failure }
-                .collect { pause = 2000; emit(it) }
-        } catch (cancelled: CancellationException) { throw cancelled }
-        emit(projection.value.copy(connected = false))
+        val query = if (projection.cursor == 0L) "" else "?after=" + projection.cursor
+        val path = "/api/sessions/" + segment(id) + "/live" + query
+        flow { emitAll(stream.open(path)) }
+            .map { projection.accept(it) }
+            .catch { failure -> if (failure is CancellationException) throw failure }
+            .collect { pause = 2000; emit(it) }
+        emit(projection.disconnect())
         delay(pause)
         pause = (pause * 2).coerceAtMost(30000)
     }
