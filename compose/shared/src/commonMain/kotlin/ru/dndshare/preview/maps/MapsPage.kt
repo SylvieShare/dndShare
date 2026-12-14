@@ -24,7 +24,13 @@ internal fun MapPage(id: String, public: Boolean = false) {
     val nav = LocalNav.current
     val action = rememberAction()
     val request = rememberRequest(id, public) {
-        if (public) SavedMap(MapDraft(repo.display(id)["map"].objectValue())) else repo.open(id)
+        if (public) {
+            val result = repo.display(id)
+            val shown = result["display"].objectValue()
+            val active = result["map"].objectValue()
+            val visible = shown.flag("visible") && (shown.text("mapId").isBlank() || shown.text("mapId")==active.text("id"))
+            SavedMap(MapDraft(if (visible) active else JsonObject(emptyMap())))
+        } else repo.open(id)
     }
     LaunchedEffect(public) {
         if (public) while (true) { delay(5000); if (!request.loading) request.retry() }
@@ -59,8 +65,9 @@ internal fun MapPage(id: String, public: Boolean = false) {
                     },enabled = !action.busy) { Text(if (map.flag("subscribed")) "Отписаться" else "Подписаться") }
                 }
             }
-            if (!public && document.text("kind") == "image") {
-                MapImage(document, Modifier.weight(1f).fillMaxWidth())
+            if (document.text("kind") == "image") {
+                if (public) MapImage(map,id,true,Modifier.weight(1f).fillMaxWidth())
+                else ShareHint("Карту на изображении можно открыть внутри сессии.")
                 return@Loaded
             }
             val catalogue = rememberRequest(id, public, map["id"], map["revision"], cache = if (public) null else repo::cachedModels) {

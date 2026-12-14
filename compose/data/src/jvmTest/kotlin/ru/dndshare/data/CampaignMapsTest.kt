@@ -77,6 +77,43 @@ class CampaignMapsTest {
         assertTrue(scene.tokens.isEmpty())
     }
 
+    @Test fun imageAlignmentZonesTokensAndPublicBoundary() {
+        val image = Json.parseToJsonElement("""{"id":11,"pixelWidth":500,"pixelHeight":400,"cellPixels":50,"url":"/api/sessions/demo/map-images/table"}""")
+        val initial = JsonObject(table + ("document" to JsonObject(table.getValue("document").jsonObject +
+            mapOf("kind" to JsonPrimitive("image"),"image" to image))))
+        var scene = TacticalMap(initial)
+        assertEquals(8,BattleImage.height(10,500,400))
+        assertEquals(9,BattleImage.height(10,500,401))
+        assertFailsWith<IllegalArgumentException> { BattleImage.height(100,400,900) }
+        assertNotNull(BattleImage.from(scene.source,"demo",false))
+        assertNull(BattleImage.from(scene.source,"demo",true))
+        assertNull(BattleImage.from(scene.source,"other",false))
+        assertNull(BattleFog.from(scene.document,JsonObject(emptyMap())))
+        val edits = mutableListOf<SheetPatch>()
+        fun change(patches: List<SheetPatch>) {
+            scene = TacticalMap(applySheetPatches(scene.source,patches))
+            edits += patches
+        }
+        fun fog() = requireNotNull(BattleFog.from(scene.document,scene.state))
+        assertFalse(fog().hasContent)
+        change(listOf(scene.alignImage(45.5f,-1f,.5f)))
+        val config = BattleImage.from(scene.source,"demo",false)!!
+        assertEquals(45.5f,config.cellPixels)
+        assertEquals(-1f,config.offsetX)
+        assertFailsWith<IllegalArgumentException> { scene.alignImage(Float.NaN,0f,0f) }
+        change(scene.zone("Следы",GridCell(0,0),GridCell(4,4),"explored"))
+        change(scene.zone("Лестница",GridCell(8,6),GridCell(3,3),"visible"))
+        change(scene.zone("Стена",GridCell(2,2),GridCell(4,4),"hidden"))
+        assertEquals(Sight.Explored,fog().sight(2.5f,2.5f))
+        assertEquals(Sight.Visible,fog().sight(3.1f,3.8f))
+        assertEquals(Sight.Hidden,fog().sight(9.8f,5.3f))
+        change(listOf(scene.place("Герой","#25abab",4.5f,4.5f,1f,false)))
+        change(scene.removeZone(scene.document.rows("zones").first().text("id")))
+        assertEquals(Sight.Hidden,fog().sight(2.5f,2.5f))
+        assertEquals(2,scene.zones.size)
+        export("image",initial,edits,scene.source)
+    }
+
     private fun export(name: String, start: JsonObject, patches: List<SheetPatch>, end: JsonObject) {
         Files.createDirectories(Path.of("build/test-maps"))
         Files.writeString(Path.of("build/test-maps/$name.json"),buildJsonObject {

@@ -19,6 +19,7 @@ import {guideSmoke} from './guide-smoke.mjs'
 import {adminSmoke} from './admin-smoke.mjs'
 import {musicSmoke} from './music-smoke.mjs'
 import {atlasSmoke} from './atlas-smoke.mjs'
+import {imageMapSmoke} from './image-map-smoke.mjs'
 import {sceneSmoke} from './scene-smoke.mjs'
 import {sessionSmoke} from './session-smoke.mjs'
 
@@ -137,6 +138,8 @@ async function check(){
       await atlasSmoke(page, url, capture, api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--scene'))
       await sceneSmoke(page, url, capture, api.requests)
+    if (process.argv.includes('--signed-in') && process.argv.includes('--image-map'))
+      await imageMapSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--diary'))
       await diarySmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--session'))

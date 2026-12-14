@@ -21,7 +21,9 @@ internal class CampaignBook(
 ) {
     val ready get() = !action.busy && !request.loading && request.failure == null
 
-    fun save(map: JsonObject, change: () -> SheetPatch) {
+    fun save(map: JsonObject, change: () -> SheetPatch) = saveTogether(map) { listOf(change()) }
+
+    fun saveTogether(map: JsonObject, change: () -> List<SheetPatch>) {
         if (!ready) return
         val patch = try { change() } catch (e: IllegalArgumentException) {
             action.error = e.message ?: "Проверьте параметры."

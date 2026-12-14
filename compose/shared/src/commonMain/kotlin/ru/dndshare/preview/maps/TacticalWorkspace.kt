@@ -19,16 +19,41 @@ private data class Placing(val name: String, val color: String, val size: Int, v
 @Composable
 internal fun TacticalWorkspace(book: CampaignBook, map: JsonObject, back: () -> Unit) {
     val space = LocalSpace.current
-    val models = rememberRequest(space, cache = space.maps::cachedModels) { space.maps.models() }
     val tactical = remember(map) { TacticalMap(map) }
     val state = tactical.state
     val document = tactical.document
+    val image = document.text("kind") == "image"
+    var zone by remember { mutableStateOf<DrawZone?>(null) }
     var panel by remember { mutableStateOf("") }
     var placing by remember { mutableStateOf<Placing?>(null) }
     fun save(change: () -> SheetPatch) {
         book.save(map, change)
         panel = ""
         placing = null
+        zone = null
+    }
+    fun tap(x: Int,y: Int) {
+        if (!book.ready) return
+        val region = zone
+        val marker = placing
+        val cell = GridCell(x,y)
+        if (region != null) {
+            val a = region.origin
+            if (a == null) zone = region.copy(origin=cell)
+            else {
+                book.saveTogether(map) { tactical.zone(region.name,a,cell,region.level) }
+                zone = null
+            }
+        } else if (marker != null) save {
+            val size = if (marker.move == null) marker.size/2f else
+                tactical.tokens.firstOrNull { it.text("id")==marker.move }?.decimal("size",1f) ?: throw IllegalArgumentException("Жетон больше не доступен.")
+            fun snap(at: Int, n: Int): Float = if (!image) at+.5f else if (size>n) n/2f
+                else (kotlin.math.floor(at+1f-size/2f)+size/2f).coerceIn(size/2f,n-size/2f)
+            val tx = snap(x,document["width"].number())
+            val ty = snap(y,document["height"].number())
+            if (marker.move != null) tactical.move(marker.move,tx,ty)
+            else tactical.place(marker.name,marker.color,tx,ty,size,marker.hidden)
+        }
     }
     Column(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -37,23 +62,25 @@ internal fun TacticalWorkspace(book: CampaignBook, map: JsonObject, back: () -> 
             ShareTextButton(book.request::retry, enabled = !book.action.busy) { Text("Обновить") }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            for (name in listOf("Жетоны", "Видимость", "Объекты")) {
+            for (name in listOf("Жетоны", "Видимость", if (image) "Сетка" else "Объекты","Зоны")) {
                 ShareChip(panel == name, { panel = name }, enabled = book.ready) { Text(name) }
             }
         }
         val tool = placing
-        if (tool != null) Row(verticalAlignment = Alignment.CenterVertically) {
+        val region = zone
+        if (region != null) Row(verticalAlignment = Alignment.CenterVertically) {
+            ShareHint(if (region.origin==null) "Укажите первую клетку" else "Укажите противоположный угол", Modifier.weight(1f))
+            ShareTextButton({ zone = null }) { Text("Отмена") }
+        } else if (tool != null) Row(verticalAlignment = Alignment.CenterVertically) {
             ShareHint(tool.name + " · выберите клетку", Modifier.weight(1f))
             ShareTextButton({ placing = null }) { Text("Отмена") }
         } else ShareHint(if (state.flag("fog")) "Туман включён" else "Туман выключен")
-        if (document.text("kind") == "image") MapImage(document, Modifier.weight(1f).fillMaxWidth())
-        else Loaded(models) { list ->
-            val catalogue = remember(list) { list.associateBy { it.id } }
-            MapPlan(tactical.scene, Modifier.weight(1f).fillMaxWidth(), catalogue) { x, y ->
-                if (tool != null && book.ready) save {
-                    if (tool.move != null) tactical.move(tool.move,x+.5f,y+.5f)
-                    else tactical.place(tool.name,tool.color,x+.5f,y+.5f,tool.size/2f,tool.hidden)
-                }
+        if (image) MapImage(map,book.view.session.uuid,false,Modifier.weight(1f).fillMaxWidth(),region?.origin,::tap)
+        else {
+            val models = rememberRequest(space, cache = space.maps::cachedModels) { space.maps.models() }
+            Loaded(models) { list ->
+                val catalogue = remember(list) { list.associateBy { it.id } }
+                MapPlan(tactical.scene,Modifier.weight(1f).fillMaxWidth(),catalogue,place=::tap)
             }
         }
     }
@@ -62,8 +89,7 @@ internal fun TacticalWorkspace(book: CampaignBook, map: JsonObject, back: () -> 
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 when (panel) {
                     "Жетоны" -> {
-                        val tiles = document.text("kind") == "tiles"
-                        if (tiles) {
+                        if (image || document.text("kind") == "tiles") {
                             var name by remember { mutableStateOf("") }
                             var color by remember { mutableStateOf("#a38bfc") }
                             var size by remember { mutableIntStateOf(2) }
@@ -73,7 +99,7 @@ internal fun TacticalWorkspace(book: CampaignBook, map: JsonObject, back: () -> 
                             Counter("Размер · " + size / 2f, size, 1..16) { size = it }
                             Option("Скрытый", hidden) { hidden = it }
                             ShareButton({
-                                placing = Placing(name.trim(), color, size, hidden); panel = ""
+                                zone = null; placing = Placing(name.trim(), color, size, hidden); panel = ""
                             }, enabled = name.isNotBlank() && tactical.tokens.size < 250) { Text("Поставить жетон") }
                         }
                         SectionHeading("На карте",tactical.tokens.size)
@@ -82,8 +108,8 @@ internal fun TacticalWorkspace(book: CampaignBook, map: JsonObject, back: () -> 
                             var confirming by remember { mutableStateOf(false) }
                             Text(token.text("name").ifBlank { "Жетон" }, color = token.tint())
                             FlowRow {
-                                if (tiles) ShareTextButton({
-                                    placing = Placing(token.text("name"),"",1,false,id); panel = ""
+                                ShareTextButton({
+                                    zone = null; placing = Placing(token.text("name"),"",1,false,id); panel = ""
                                 }) { Text("Перенести") }
                                 ShareTextButton({ save { tactical.hide(id,!token.flag("hidden")) } }) {
                                     Text(if (token.flag("hidden")) "Открыть" else "Скрыть")
@@ -112,6 +138,29 @@ internal fun TacticalWorkspace(book: CampaignBook, map: JsonObject, back: () -> 
                             Option("Туман области",area.flag("fog")) { save { tactical.area(id,"fog",it) } }
                         }
                     }
+                    "Зоны" -> {
+                        var name by remember { mutableStateOf("") }
+                        var level by remember { mutableStateOf("hidden") }
+                        ShareLabeledField(name,{ name=it.take(100) },"Название зоны")
+                        Visibility("Видимость",level) { level=it }
+                        ShareHint("Укажите две угловые клетки. Зоны управляют видимостью при включённом тумане.")
+                        ShareButton({
+                            zone=DrawZone(name.trim(),level);placing=null;panel=""
+                        },enabled=name.isNotBlank() && document.rows("zones").size<200) { Text("Выбрать на карте") }
+                        for (row in document.rows("zones")) key(row.text("id")) {
+                            var confirm by remember { mutableStateOf(false) }
+                            Row(verticalAlignment=Alignment.CenterVertically) {
+                                Text(row.text("name"),Modifier.weight(1f))
+                                ShareTextButton({
+                                    if (!confirm) confirm = true else {
+                                        book.saveTogether(map) { tactical.removeZone(row.text("id")) }
+                                        panel=""
+                                    }
+                                }) { Text(if (confirm) "Подтвердить" else "Убрать",color=Share.colors.danger) }
+                            }
+                        }
+                    }
+                    "Сетка" -> CalibrateImage(tactical,::save)
                     "Объекты" -> {
                         val targets = tactical.scene.rows("objects").filter { it.text("kind") in interactiveProps }
                         if (targets.isEmpty()) ShareHint("Нет объектов с переключением.")

@@ -53,6 +53,7 @@ func verifyBook(name string) {
 func main() {
 	verifyBook("world")
 	verifyBook("tactical")
+	verifyBook("image")
 	input, err := os.ReadFile("data/build/test-maps/structure.json")
 	check(err)
 	var scene struct {

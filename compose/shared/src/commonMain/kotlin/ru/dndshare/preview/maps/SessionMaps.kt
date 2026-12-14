@@ -20,6 +20,7 @@ internal fun SessionMaps(book: CampaignBook, data: JsonObject, open: (String) ->
     val nav = LocalNav.current
     val request = book.request
     val action = rememberAction()
+    var background by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<JsonObject?>(null) }
     ShareHeading("Карты приключения")
@@ -50,12 +51,16 @@ internal fun SessionMaps(book: CampaignBook, data: JsonObject, open: (String) ->
             }
         }
     }
+    if (background) CreateImageMap(book,{ background=false },open)
     if (adding) {
         val library = rememberRequest(space) { space.maps.list(MapGroup.Mine) }
         var selected by remember { mutableStateOf<String?>(null) }
         ShareDialog(onDismissRequest = { adding = false },
             title = { ShareHeading("Добавить карту") },
             text = { Column {
+                if (LocalPhotos.current != null) ShareSecondaryButton({
+                    adding=false; background=true
+                },enabled=!action.busy) { Text("Из изображения") }
                 Loaded(library) { rows ->
                     if (rows.isEmpty()) ShareHint("Библиотека пуста.")
                     else ChooseRow("Карта", rows.map { it.id to it.name }, listOfNotNull(selected)) { selected = it }

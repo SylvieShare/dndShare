@@ -112,6 +112,7 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
       revision:55,status:'completed'})))
   ]
   const uploads = new Map()
+  let flatMap
   const requests = []
   async function handle(req,res) {
     const url=new URL(req.url,'http://127.0.0.1')
@@ -395,7 +396,27 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     if(p==='/public/sessions/DEMO/presentation')return reply({...presentation,sessionName:party.session.name,
       material:presentation.visible&&presentation.mode==='material'?materials.find(m=>m.id===presentation.materialId):null,timers:[]})
     if(p==='/sessions/table/timers')return reply({timers:[],serverTime:Date.now()})
-    if(p==='/sessions/table/maps')return reply({maps:[sessionMap],display:{visible:false,revision:1}})
+    if(p==='/sessions/table/map-images'&&req.method==='POST') {
+      const png=uploads.get(body.imageId)
+      if(!png||!body.name||body.width<2||body.width>160)return reply({},400)
+      const pixelWidth=png.readUInt32BE(16),pixelHeight=png.readUInt32BE(20)
+      const cellPixels=pixelWidth/body.width
+      flatMap={id:'flat',name:body.name,revision:1,document:{version:2,kind:'image',width:body.width,
+        height:Math.max(2,Math.ceil(pixelHeight/cellPixels)),grid:{visible:true},zones:[],tiles:[],objects:[],areas:[],
+        image:{id:body.imageId,pixelWidth,pixelHeight,cellPixels,offsetX:0,offsetY:0,url:'/api/sessions/table/map-images/flat'}},
+        state:{fog:true,defaultVisibility:'hidden',tokens:[],objects:{},zones:{}}}
+      return reply(flatMap,201)
+    }
+    if(flatMap&&(p==='/sessions/table/map-images/flat'||p==='/public/sessions/FLAT/map-images/flat')){
+      res.writeHead(200,{'Content-Type':'image/png','Cache-Control':'no-store'})
+      return res.end(uploads.get(flatMap.document.image.id))
+    }
+    if(flatMap&&p==='/public/sessions/FLAT/map'){
+      const player=structuredClone(flatMap)
+      player.document.image.url='/api/public/sessions/FLAT/map-images/flat'
+      return reply({display:{visible:true,mapId:'flat'},map:player})
+    }
+    if(p==='/sessions/table/maps')return reply({maps:[sessionMap,flatMap].filter(Boolean),display:{visible:false,revision:1}})
     if(p==='/sessions/table/global-maps'){
       if(req.method==='GET')return reply({maps:worlds})
       const {imageId,name}=body
@@ -405,8 +426,8 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
       worlds.push(world)
       return reply(world)
     }
-    if(req.method==='PATCH' && (p==='/sessions/table/maps/copy'||p.startsWith('/sessions/table/global-maps/'))){
-      const target = p.endsWith('/copy')?sessionMap:worlds.find(row=>row.id===p.split('/').pop())
+    if(req.method==='PATCH' && (p==='/sessions/table/maps/copy'||p==='/sessions/table/maps/flat'||p.startsWith('/sessions/table/global-maps/'))){
+      const target = p.endsWith('/copy')?sessionMap:p.endsWith('/flat')?flatMap:worlds.find(row=>row.id===p.split('/').pop())
       if(!target||target.revision!==body.baseVersion)return reply({},409)
       try { Object.assign(target,applyDocumentPatches(structuredClone(target),body.patches)) }
       catch { return reply({},400) }

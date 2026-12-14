@@ -31,11 +31,14 @@ class CampaignMaps internal constructor(private val http: Transport, private val
         http.json(path(view, book))
     }
 
-    suspend fun apply(view: SessionView, book: MapBook, map: JsonObject, change: SheetPatch): JsonObject = lock.withLock {
+    suspend fun apply(view: SessionView, book: MapBook, map: JsonObject, change: SheetPatch): JsonObject =
+        apply(view,book,map,listOf(change))
+
+    suspend fun apply(view: SessionView, book: MapBook, map: JsonObject, changes: List<SheetPatch>): JsonObject = lock.withLock {
         val key = key(view, book)
-        require(change.path.first().jsonPrimitive.content in book.roots)
+        require(changes.isNotEmpty() && changes.all { it.path.first().jsonPrimitive.content in book.roots })
         val version = map.text("revision").toLong()
-        val packet = SheetPacket(version, Uuid.random().toString(), listOf(change))
+        val packet = SheetPacket(version, Uuid.random().toString(), changes)
         val pending = MapRequest(segment(map.text("id")), packet)
         index.putCommand(key,WireJson.encodeToString(pending))
         deliver(view, book, pending)
@@ -58,6 +61,15 @@ class CampaignMaps internal constructor(private val http: Transport, private val
         require(name.trim().length in 1..160 && imageId > 0)
         val result = http.json(path(view, MapBook.World), "POST", buildJsonObject {
             put("name", name.trim()); put("imageId", imageId)
+        })
+        segment(result.text("id"))
+    }
+
+    suspend fun createImage(view: SessionView, name: String, imageId: Long, width: Int): String = lock.withLock {
+        require(view.master && name.trim().length in 1..160 && imageId>0 && width in 2..160)
+        val route = "/sessions/" + segment(view.session.uuid) + "/map-images"
+        val result = http.json(route,"POST",buildJsonObject {
+            put("name",name.trim());put("imageId",imageId);put("width",width)
         })
         segment(result.text("id"))
     }
