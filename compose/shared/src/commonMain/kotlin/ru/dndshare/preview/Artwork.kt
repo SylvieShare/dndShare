@@ -18,14 +18,22 @@ import org.jetbrains.compose.resources.decodeToImageBitmap
 import ru.sylvieshare.ui.*
 
 @Composable
-internal fun Artwork(url: String?, name: String, modifier: Modifier = Modifier.size(56.dp)) {
+internal fun HandbookArtwork(url: String?, name: String, modifier: Modifier = Modifier.size(56.dp)) =
+    Artwork(url, name, modifier, handbook = true)
+
+@Composable
+internal fun Artwork(url: String?, name: String, modifier: Modifier = Modifier.size(56.dp), handbook: Boolean = false) {
     val media = LocalMedia.current
-    val picture by produceState<ImageBitmap?>(null, url, media) {
+    val cache = if (handbook) LocalSpace.current.artwork else null
+    val picture by produceState<ImageBitmap?>(null, url, media, cache) {
         value = null
         if (url == null || !(url.startsWith("/api/") || url.startsWith("https://storage.yandexcloud.net/") ||
                 url.startsWith("https://dndshare.ru/"))) return@produceState
         try {
-            value = withContext(Dispatchers.Default) { media.image(url).decodeToImageBitmap() }
+            value = withContext(Dispatchers.Default) {
+                if (cache == null) media.image(url).decodeToImageBitmap()
+                else cache.handbook(url, { media.image(url) }) { it.decodeToImageBitmap() }
+            }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { value = null }
     }

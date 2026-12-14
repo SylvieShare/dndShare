@@ -1,0 +1,81 @@
+package ru.dndshare.data
+
+import kotlinx.coroutines.*
+import kotlinx.coroutines.test.runTest
+import kotlin.test.*
+
+class ArtworkCacheTest {
+    private val id = "00000000-0000-0000-0000-000000000023"
+    private val path = "/api/maps/models/$id/lod?sha=" + "a".repeat(64)
+    private val url = "https://storage.yandexcloud.net/dndshare/system-item-media/v1/items/3/icon/image.webp"
+    private val png = byteArrayOf(1,2,3)
+
+    @Test fun onlyAllowedAssetsSurviveRestartAndAllAreClearedOnLogout() = runTest {
+        val storage = Memory()
+        val client = Client(Transport { address,_,_ ->
+            if (address == "/api/user/checkAuth") alice else Response(204)
+        },storage)
+        fun cache() = client.workspace(client.account.state.value).artwork
+        cache().handbook(url,{ png }) { it }
+        assertTrue(storage.rows.isEmpty())
+        client.account.restore()
+        val assets = cache()
+        val display = path.replace("/maps/models/","/public/sessions/DEMO/map-models/")
+        assets.model(display,{png}) { it }
+        for (unsafe in listOf("/api/user/checkAuth","/api/error-reports/1/image",url+"?token=abc",
+            url+"/../secret.png", "https://storage.yandexcloud.net/other/images/$id.png")) {
+            assets.handbook(unsafe,{ png }) { it }
+        }
+        assertTrue(storage.rows.keys.none { "art:" in it })
+        assets.model(path,{ png }) { it }
+        assets.handbook(url,{ png }) { it }
+        assertContentEquals(png,cache().model(path,{ error("offline") }) { it })
+        assertContentEquals(png,cache().handbook(url,{ error("offline") }) { it })
+        assertEquals(2,storage.rows.keys.count { it.startsWith("account:7:art:") })
+        assertFailsWith<IllegalStateException> {
+            cache().model(path.dropLast(1)+"f",{ error("new version offline") }) { it }
+        }
+        client.account.logout()
+        assertTrue(storage.rows.keys.none { "art:" in it })
+        assertFailsWith<CancellationException> { assets.handbook(url,{ png }) { it } }
+    }
+
+    @Test fun collisionsAndQuotaFailuresDoNotBreakViewerOrLoseDrafts() = runTest {
+        val storage = Memory()
+        val assets = ArtworkCache(storage)
+        val a = url.replace("image.webp","Aa.webp")
+        val b = url.replace("image.webp","BB.webp")
+        assertEquals(a.hashCode(),b.hashCode())
+        assets.handbook(a,{ png }) { it }
+        assertEquals(5,assets.handbook(b,{ byteArrayOf(5) }) { it.first().toInt() })
+        assertEquals(1,storage.rows.size)
+        storage.rows[storage.rows.keys.single()] = b + "\n%broken%"
+        assertContentEquals(png,assets.handbook(b,{ png }) { it })
+        storage.rows["sheet:hero"] = "draft"
+        assets.clear()
+        assertEquals(mapOf("sheet:hero" to "draft"),storage.rows)
+        assets.handbook(url,{ ByteArray(140*1024) }) { it.size }
+        assets.model(path,{ png }) { null as Int? }
+        assertEquals(1,storage.rows.size)
+        val full = ArtworkCache(object : LocalStore by storage {
+            override suspend fun replace(key: String, expected: String?, value: String?): Boolean = error("Quota")
+        })
+        assertContentEquals(png,full.handbook(url,{ png }) { it })
+        val started = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        val load = async { assets.model(path,{ started.complete(Unit); finish.await(); png }) { it } }
+        started.await()
+        assets.clear()
+        finish.complete(Unit)
+        assertContentEquals(png,load.await())
+        assertEquals(1,storage.rows.size)
+    }
+
+    @Test fun publicModelCannotBorrowPrivateOrAnotherScreenUrl() = runTest {
+        val api = Transport { _,_,_ -> Response(200,"""[{"uuid":"$id","name":"Дом","tileType":"floor",
+          "width":1,"height":1,"lodUrl":"$path","renderUrl":"/api/public/sessions/OTHER/map-models/$id/render?sha=0"}]""") }
+        val model = Maps(api,Memory()).publicModels("DEMO").single()
+        assertNull(model.lodUrl)
+        assertNull(model.renderUrl)
+    }
+}

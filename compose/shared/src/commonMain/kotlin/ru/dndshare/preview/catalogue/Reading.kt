@@ -26,7 +26,7 @@ internal fun ItemPage(repo: Catalogue, id: Long, local: Library?, index: Index?,
     Loaded(request) { item ->
         Page {
             val artwork = item.coverImageUrl ?: item.iconImageUrl
-            if (artwork != null) Artwork(artwork, item.name, Modifier.size(132.dp))
+            if (artwork != null) HandbookArtwork(artwork, item.name, Modifier.size(132.dp))
             val category = (index?.types ?: local?.metadata?.types).orEmpty().find { it.id == item.typeId }
                 ?: ItemType(item.typeId,"Запись справочника")
             if (editing) ItemEditor(category,item,index,local,{ editing=false }) { saved ->

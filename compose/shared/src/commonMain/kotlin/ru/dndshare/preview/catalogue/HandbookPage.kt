@@ -157,7 +157,7 @@ private fun CollectionTile(type: ItemType, parent: String?, children: String, op
                 Text(type.countItems.toString(), Modifier.alignByBaseline(), color = color, fontSize = 32.sp, fontWeight = FontWeight.Bold)
                 Text("записей", Modifier.alignByBaseline(), fontSize = 11.sp, color = Share.colors.secondary)
             }
-            if (!type.iconImageUrl.isNullOrBlank()) Artwork(type.iconImageUrl, type.name,
+            if (!type.iconImageUrl.isNullOrBlank()) HandbookArtwork(type.iconImageUrl, type.name,
                 Modifier.align(Alignment.CenterEnd).padding(end = 16.dp).size(96.dp))
         }
     }
@@ -264,7 +264,7 @@ private fun Collection(context: GameContext, repo: Catalogue, index: Index?, typ
             items(rows, key = { it.id }) { item ->
                 ShareTile(Modifier.fillMaxWidth(), onClick = { nav.go("/handbook/item/" + item.id) }, padding = PaddingValues(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Artwork(item.iconImageUrl ?: item.coverImageUrl, item.name)
+                        HandbookArtwork(item.iconImageUrl ?: item.coverImageUrl, item.name)
                         Column(Modifier.weight(1f)) {
                             Text(item.name, fontWeight = FontWeight.SemiBold)
                             ShareHint(listOfNotNull(item.nameEn, item.contentSources.firstOrNull()?.code)

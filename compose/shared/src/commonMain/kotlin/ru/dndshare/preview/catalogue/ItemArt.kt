@@ -28,7 +28,7 @@ internal fun ItemArt(item: CatalogueItem, action: Action, complete: suspend () -
         val label = if (cover) "Обложка" else "Иконка"
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Artwork(url,label,Modifier.size(64.dp))
+            HandbookArtwork(url,label,Modifier.size(64.dp))
             Column(Modifier.weight(1f)) {
                 Text(label,style = MaterialTheme.typography.titleMedium)
                 FlowRow {

@@ -26,22 +26,24 @@ export async function sceneSmoke(page,url,capture,requests) {
   await capture('map-scene')
   assert.ok(requests.some(r=>r.endsWith('00000000-0000-0000-0000-000000000023/lod')))
   // Only the quantized, meshopt-compressed GLB has a bright red material in this fixture.
-  const snapshot=(await page.screenshot()).toString('base64')
-  const redCount=await page.evaluate(async encoded=>{
-    const image=new Image()
-    image.src='data:image/png;base64,'+encoded
-    await image.decode()
-    const canvas=document.createElement('canvas')
-    canvas.width=image.width
-    canvas.height=image.height
-    const context=canvas.getContext('2d')
-    context.drawImage(image,0,0)
-    const pixels=context.getImageData(0,320,canvas.width,510).data
-    let count=0
-    for(let i=0;i<pixels.length;i+=4) if(pixels[i]>120&&pixels[i+1]<24&&pixels[i+2]<24)count++
-    return count
-  },snapshot)
-  assert.ok(redCount>150,'Compressed GLB was not rendered')
+  async function renderedPixels() {
+    const snapshot=(await page.screenshot()).toString('base64')
+    return await page.evaluate(async encoded=>{
+      const image=new Image()
+      image.src='data:image/png;base64,'+encoded
+      await image.decode()
+      const canvas=document.createElement('canvas')
+      canvas.width=image.width
+      canvas.height=image.height
+      const context=canvas.getContext('2d')
+      context.drawImage(image,0,0)
+      const pixels=context.getImageData(0,320,canvas.width,510).data
+      let count=0
+      for(let i=0;i<pixels.length;i+=4) if(pixels[i]>120&&pixels[i+1]<24&&pixels[i+2]<24)count++
+      return count
+    },snapshot)
+  }
+  assert.ok(await renderedPixels()>150,'Compressed GLB was not rendered')
   await tap(130,879)
   await page.mouse.move(150,580)
   await page.mouse.down()
@@ -63,6 +65,23 @@ export async function sceneSmoke(page,url,capture,requests) {
   await page.waitForSelector('canvas')
   await capture('map-reopened',1800)
   assert.equal(writes(),before+1)
+  // Reload in a fresh Wasm process. Reading the same private GLB must not require another download.
+  const geometry = () => requests.filter(r=>r.startsWith('GET /maps/models/')&&r.endsWith('/lod')).length
+  const loaded = geometry()
+  await tap(97,879)
+  await capture('map-cached-3d',1100)
+  assert.equal(geometry(),loaded)
+  assert.ok(await renderedPixels()>150,'Reloaded private GLB was not rendered')
+  const cached=await page.evaluate(()=>new Promise((resolve,reject)=>{
+    const db=indexedDB.open('dndshare-compose',1)
+    db.onerror=()=>reject(db.error)
+    db.onsuccess=()=>{
+      const rows=db.result.transaction('records').objectStore('records').getAllKeys()
+      rows.onsuccess=()=>{db.result.close();resolve(rows.result)}
+      rows.onerror=()=>reject(rows.error)
+    }
+  }))
+  assert.ok(cached.some(key=>String(key).startsWith('account:7:art:v1:m:')))
   const recent = requests.length
   await page.goto(url+'#/map-screen/DEMO')
   await capture('map-public',1500)

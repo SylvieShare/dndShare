@@ -23,8 +23,9 @@ internal fun TileModel.geometryKey(): String? = listOfNotNull(lodUrl, renderUrl)
 @Composable
 internal fun sceneModels(document: JsonObject, catalogue: Map<String, TileModel>, threeD: Boolean): Map<String, Mesh> {
     val media = LocalMedia.current
-    val resources = remember(media, catalogue) { mutableStateMapOf<String, Mesh>() }
-    val rejected = remember(media, catalogue) { mutableSetOf<String>() }
+    val cache = LocalSpace.current.artwork
+    val resources = remember(media, catalogue, cache) { mutableStateMapOf<String, Mesh>() }
+    val rejected = remember(media, catalogue, cache) { mutableSetOf<String>() }
     val visible = remember(document, catalogue, threeD) {
         if (!threeD) emptySet() else buildSet {
             document.rows("objects").forEach { it.propKey()?.let(::add) }
@@ -32,7 +33,7 @@ internal fun sceneModels(document: JsonObject, catalogue: Map<String, TileModel>
                 .mapNotNull { catalogue[it]?.geometryKey() }.take(24).forEach { add(it) }
         }
     }
-    LaunchedEffect(visible, media, catalogue) {
+    LaunchedEffect(visible, media, catalogue, cache) {
         if (visible.isEmpty()) return@LaunchedEffect
         resources.keys.toList().filterNot { it in visible }.forEach { resources.remove(it) }
         var budget = 76000 - resources.values.sumOf { it.faces.size }
@@ -41,9 +42,12 @@ internal fun sceneModels(document: JsonObject, catalogue: Map<String, TileModel>
             if (key in resources || key in rejected || budget <= 0 || bytes <= 0) continue
             try {
                 val mesh = withContext(Dispatchers.Default) {
-                    val raw = if (key.startsWith("/")) media.image(key) else Res.readBytes("files/props/$key.glb")
-                    bytes -= raw.size
-                    Geometry.read(raw)
+                    fun read(raw: ByteArray): Mesh? {
+                        bytes -= raw.size
+                        return Geometry.read(raw)
+                    }
+                    if (key.startsWith("/")) cache.model(key, { media.image(key) }, ::read)
+                    else read(Res.readBytes("files/props/$key.glb"))
                 }
                 if (mesh == null) rejected += key
                 else if (mesh.faces.size <= budget) {

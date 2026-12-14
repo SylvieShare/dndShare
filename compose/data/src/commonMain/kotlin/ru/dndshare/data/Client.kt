@@ -53,6 +53,7 @@ class Workspace internal constructor(
     val user: User?, events: EventStream?, upload: PhotoUpload?, prior: PriorStorage? = null,
 ) {
     val recovery = Recovery(prior,user?.id,network,local)
+    val artwork = ArtworkCache(if (user == null) null else local)
     val photos = Photos(upload)
     val catalogue = Catalogue(network, local)
     val catalogueEdits = CatalogueEdits(network,catalogue,user,photos)
