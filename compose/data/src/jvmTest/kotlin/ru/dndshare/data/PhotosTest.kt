@@ -3,6 +3,7 @@ package ru.dndshare.data
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.*
 import kotlin.test.*
+import ru.dndshare.client.model.*
 
 class PhotosTest {
     private fun header(width: Int, height: Int): ByteArray = ByteArray(24).apply {
@@ -36,8 +37,9 @@ class PhotosTest {
                 }
                 else -> Response(204)
             }
-        }, storage, photos = PhotoUpload { _, icon ->
-            assertTrue(icon)
+        }, storage, photos = PhotoUpload { _, target ->
+            assertTrue(target.creationIcon)
+            assertEquals("/api/storage/images",target.path)
             uploads++
             Response(200, """{"upload_id":91,"url":"/api/storage/images/91","key":"secret"}""")
         })
@@ -51,5 +53,67 @@ class PhotosTest {
         client.account.logout()
         assertFailsWith<kotlinx.coroutines.CancellationException> { space.photos.upload(bytes, true) }
         assertEquals(1, uploads)
+    }
+
+    @Test fun changingIconReloadsVersionAndPreservesAccountBoundaries() = runTest {
+        var version = 9
+        var sent = 0
+        val client = Client(Transport { path,method,_ ->
+            when (path) {
+                "/api/user/checkAuth" -> alice
+                "/api/char/abc" -> Response(200,"""{"templateName":"DND5","userId":7,"data":{},"version":$version}""")
+                "/api/char/abc/icon-image" -> {
+                    assertEquals("DELETE",method)
+                    version++
+                    Response(200,"{}")
+                }
+                else -> error(path)
+            }
+        },Memory(),photos = PhotoUpload { _,target ->
+            assertFalse(target.creationIcon)
+            assertEquals("/api/char/abc/icon-image",target.path)
+            version++
+            sent++
+            Response(200,"""{"iconImageId":5,"iconImageUrl":"/api/storage/images/5"}""")
+        })
+        client.account.restore()
+        val repo = client.workspace(client.account.state.value).characters
+        val before = repo.open("abc")
+        val after = repo.icon("abc",before,header(203,203))
+        assertEquals(10,after.sheet.version)
+        assertEquals(after,repo.cached("abc"))
+        assertFailsWith<Problem> { repo.icon("abc",before,header(180,180)) }
+        assertEquals(11,repo.icon("abc",after,null).sheet.version)
+        assertEquals(1,sent)
+        assertFailsWith<IllegalArgumentException> { PhotoDestination.character("../admin") }
+    }
+
+    @Test fun catalogueSlotsUseDifferentEndpointsAndCheckPermissionsBeforeUploading() = runTest {
+        val sent = mutableListOf<String>()
+        val item = CatalogueItem(73,8,"Сказка",userId = 7)
+        val client = Client(Transport { path,method,_ ->
+            when (path) {
+                "/api/user/checkAuth" -> alice
+                "/api/items/by-ids?ids=73" -> Response(200,"""{"items":[${WireJson.encodeToString(item)}]}""")
+                else -> { sent.add("$method $path");Response(204) }
+            }
+        },Memory(),photos = PhotoUpload { _,target ->
+            assertFalse(target.creationIcon)
+            sent.add("POST " + target.path)
+            val slot = if (target.path.endsWith("cover-image")) "cover" else "icon"
+            Response(200,"""{"${slot}ImageId":5,"${slot}ImageUrl":"/api/storage/images/5"}""")
+        })
+        val guest = client.workspace(client.account.state.value)
+        assertFailsWith<IllegalArgumentException> { guest.catalogueEdits.artwork(item,true,null) }
+        client.account.restore()
+        val repo = client.workspace(client.account.state.value).catalogueEdits
+        assertFailsWith<Problem> { repo.artwork(item.copy(iconImageUrl="/api/storage/images/3"),false,null) }
+        assertFailsWith<Problem> { repo.artwork(item,true,header(2100,300)) }
+        for (cover in listOf(true,false)) {
+            repo.artwork(item,cover,header(640,350))
+            repo.artwork(item,cover,null)
+        }
+        assertEquals(listOf("POST /api/items/73/cover-image","DELETE /api/items/73/cover",
+            "POST /api/items/73/icon-image","DELETE /api/items/73/icon"),sent)
     }
 }

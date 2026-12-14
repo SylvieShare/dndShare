@@ -35,9 +35,9 @@ class Client(
                 storage.clear(accountPrefix + prefix)
             }
         }
-        val upload = if (photos != null && state.user != null) PhotoUpload { png, icon ->
+        val upload = if (photos != null && state.user != null) PhotoUpload { png, target ->
             checkActive()
-            val response = photos.post(png, icon)
+            val response = photos.post(png, target)
             checkActive()
             if (response.status == 401) account.rejected(revision)
             response
@@ -55,8 +55,8 @@ class Workspace internal constructor(
     val recovery = Recovery(prior,user?.id,network,local)
     val photos = Photos(upload)
     val catalogue = Catalogue(network, local)
-    val catalogueEdits = CatalogueEdits(network,catalogue,user)
-    val characters = Characters(network, local, account)
+    val catalogueEdits = CatalogueEdits(network,catalogue,user,photos)
+    val characters = Characters(network, local, account, photos)
     val spells = SpellCommands(network,local,characters)
     val redRolls = RemoteRolls(network,local,characters,red = true)
     val d20Rolls = RemoteRolls(network,local,characters,red = false)

@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict'
+import {fileURLToPath} from 'node:url'
+
+const image = fileURLToPath(new URL('../../frontend/public/brand-mark.webp', import.meta.url))
 
 // Use the signed-in, local-only test user. No mutations are made to catalogue content outside this fixture.
 export async function catalogueSmoke(page,url,capture,requests) {
@@ -39,6 +42,38 @@ export async function catalogueSmoke(page,url,capture,requests) {
   assert.equal(update.nameEn,'Hero')
   assert.equal(update.data.desc,'Record')
   assert.ok(!('contentSourceIds' in update))
+  async function pick(x,y) {
+    const picking = page.waitForEvent('filechooser',{timeout:6000})
+    await tap(x,y)
+    await (await picking).setFiles(image)
+    await page.waitForTimeout(800)
+  }
+  async function confirm(path,x,y) {
+    const finished=page.waitForResponse(r=>r.request().method()==='POST' && r.url()===url+'api/'+path,{timeout:8500})
+    await tap(x,y)
+    const result=await finished
+    assert.ok(result.ok())
+    return result.json()
+  }
+  await page.waitForTimeout(750)
+  await tap(330,110)
+  await tap(280,248)
+  await pick(169,552)
+  await capture('catalogue-art')
+  assert.ok(!requests.some(r=>r.endsWith('cover-image')))
+  const art=await confirm('items/117/cover-image',277,590)
+  assert.ok(art.coverImageId>0)
+  await capture('catalogue-saved')
+  assert.ok(requests.includes('GET /storage/images/'+art.coverImageId))
+  await page.goto(url+'#/char/hero')
+  await page.waitForTimeout(1450)
+  await tap(86,40)
+  await pick(176,436)
+  await capture('character-crop')
+  const icon=await confirm('char/hero/icon-image',275,675)
+  await capture('character-icon')
+  assert.ok(icon.iconImageId>0)
+  assert.ok(requests.slice(requests.lastIndexOf('POST /char/hero/icon-image')+1).includes('GET /char/hero'))
   await page.goto(url+'#/handbook/dictionary/1')
   await page.waitForTimeout(1100)
   await tap(346,90)

@@ -170,6 +170,7 @@ internal class SheetEditor(
 ) {
     val sheet get() = saved.displayed
     val enabled get() = owner && !action.busy && !rolls.busy && !rolls.pending && !rolls.casting && saved.draft.blocked == null
+    suspend fun icon(png: ByteArray?) = show(repo.icon(id, saved, png))
     fun send() = action.run { show(repo.flush(id)) }
     fun history(redo: Boolean) = action.run { show(repo.undo(id, saved, redo)) }
     fun apply(patches: List<SheetPatch>, committed: () -> Unit) {

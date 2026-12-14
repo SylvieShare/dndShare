@@ -56,11 +56,22 @@ private fun render(source: ImageBitmap, rect: IntRect, icon: Boolean): ImageBitm
 internal fun PortraitField(
     value: JsonObject?, icon: Boolean, enabled: Boolean, change: (JsonObject?) -> Unit,
 ) {
+    val photos = LocalSpace.current.photos
+    EditablePhoto(value,icon,enabled,rememberAction(),false) { bytes ->
+        change(bytes?.let { photos.upload(it, icon) })
+    }
+}
+
+@Composable
+internal fun EditablePhoto(
+    value: JsonObject?, icon: Boolean, enabled: Boolean, action: Action,
+    immediate: Boolean, save: suspend (ByteArray?) -> Unit,
+) {
     val picker = LocalPhotos.current ?: return
     val space = LocalSpace.current
     val media = LocalMedia.current
     val nav = LocalNav.current
-    val action = rememberAction()
+    var clearing by remember { mutableStateOf(false) }
     var input by remember(space) { mutableStateOf<ImageBitmap?>(null) }
     val title = if (icon) "Иконка" else "Портрет"
     val busy = action.busy || !enabled
@@ -69,7 +80,7 @@ internal fun PortraitField(
         if (space.user == null) { nav.login(); return }
         action.run {
             val ownedId = value?.text("upload_id")?.toLongOrNull()
-            val bytes = if (current && ownedId != null) media.image("/api/storage/images/$ownedId")
+            val bytes = if (current) media.image(ownedId?.let { "/api/storage/images/$it" } ?: requireNotNull(url))
                 else picker.pick((if (icon) 5 else 8) * 1024 * 1024) ?: return@run
             input = withContext(Dispatchers.Default) { bytes.decodeToImageBitmap() }
         }
@@ -86,11 +97,19 @@ internal fun PortraitField(
                 }
                 if (url != null) {
                     ShareTextButton({ choose(true) }, enabled = !busy) { Text("Обрезать") }
-                    ShareTextButton({ change(null) }, enabled = !busy) { Text("Убрать") }
+                    ShareTextButton({
+                        if (immediate) clearing = true else action.run { save(null) }
+                    }, enabled = !busy) { Text("Убрать") }
                 }
             }
         }
     }
+    if (clearing) ShareDialog(onDismissRequest = { clearing = false },
+        title = { ShareHeading("Убрать иконку?") },
+        text = { Text("В списке персонажей будет виден портрет или инициалы.") },
+        confirmButton = { ShareButton({ clearing = false; action.run { save(null) } },
+            enabled = !busy, destructive = true) { Text("Убрать") } },
+        dismissButton = { ShareTextButton({ clearing = false }) { Text("Отмена") } })
     if (input == null) Feedback(action)
     input?.let { bitmap ->
         var crop by remember(bitmap) { mutableStateOf(Crop()) }
@@ -126,10 +145,10 @@ internal fun PortraitField(
                 ShareButton({
                     action.run {
                         val png = withContext(Dispatchers.Default) { picker.encode(render(bitmap, bounds, icon)) }
-                        change(space.photos.upload(png, icon))
+                        save(png)
                         input = null
                     }
-                }, enabled = enabled, busy = action.busy) { Text("Загрузить") }
+                }, enabled = enabled, busy = action.busy) { Text(if (immediate && url != null) "Заменить" else "Загрузить") }
             },
             dismissButton = { ShareTextButton({ input = null }, enabled = !busy) { Text("Отмена") } },
         )

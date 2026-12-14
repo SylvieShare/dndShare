@@ -97,15 +97,15 @@ internal class AndroidServices(context: Context) : Transport, Media, EventStream
         }
     }
 
-    override suspend fun post(png: ByteArray, icon: Boolean): Response = withContext(Dispatchers.IO) {
+    override suspend fun post(png: ByteArray, target: PhotoDestination): Response = withContext(Dispatchers.IO) {
         val boundary = "dndshare-" + java.util.UUID.randomUUID()
         val prefix = buildString {
-            if (icon) append("--$boundary\r\nContent-Disposition: form-data; name=\"purpose\"\r\n\r\ncharacter_icon\r\n")
+            if (target.creationIcon) append("--$boundary\r\nContent-Disposition: form-data; name=\"purpose\"\r\n\r\ncharacter_icon\r\n")
             append("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"portrait.png\"\r\n")
             append("Content-Type: image/png\r\n\r\n")
         }.encodeToByteArray()
         val suffix = "\r\n--$boundary--\r\n".encodeToByteArray()
-        val connection = connect(origin + "/api/storage/images")
+        val connection = connect(origin + target.path)
         try {
             connection.requestMethod = "POST"
             connection.doOutput = true

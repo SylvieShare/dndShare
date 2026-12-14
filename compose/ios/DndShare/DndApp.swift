@@ -147,8 +147,8 @@ private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate, 
         }
     }
 
-    func postPhoto(encoded: String, icon: Bool, result: IosReply) {
-        guard let data = Data(base64Encoded: encoded), let url = URL(string: origin + "/api/storage/images") else {
+    func postPhoto(encoded: String, path: String, icon: Bool, result: IosReply) {
+        guard let data = Data(base64Encoded: encoded), path.hasPrefix("/api/"), let url = URL(string: origin + path) else {
             result.finish(status: 0, body: "")
             return
         }

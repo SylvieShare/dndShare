@@ -48,7 +48,7 @@ interface IosHost {
     fun uploadTrack(result: IosReply)
     fun printPage(title: String, document: String)
     fun pickPhoto(limit: Int, result: IosReply)
-    fun postPhoto(encoded: String, icon: Boolean, result: IosReply)
+    fun postPhoto(encoded: String, path: String, icon: Boolean, result: IosReply)
 }
 
 private suspend fun awaitResult(start: (IosReply) -> Unit): Response = suspendCancellableCoroutine { continuation ->
@@ -87,8 +87,8 @@ private class ApplePhotos(val host: IosHost) : PhotoPicker, PhotoUpload {
         } finally { bitmap.close() }
     }
 
-    override suspend fun post(png: ByteArray, icon: Boolean) = awaitResult {
-        host.postPhoto(Base64.encode(png), icon, it)
+    override suspend fun post(png: ByteArray, target: PhotoDestination) = awaitResult {
+        host.postPhoto(Base64.encode(png), target.path, target.creationIcon, it)
     }
 }
 

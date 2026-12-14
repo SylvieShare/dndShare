@@ -16,6 +16,7 @@ data class SavedSheet(val sheet: CharacterSheet, val draft: SheetDraft = SheetDr
 
 class Characters internal constructor(
     private val http: Transport, private val local: LocalStore, private val account: Account,
+    private val photos: Photos = Photos(null),
 ) {
     private val lock = Mutex()
     private val queue = DocumentQueue(local, "pending")
@@ -137,6 +138,22 @@ class Characters internal constructor(
         updateCard(id,updated)
         saved
     }
+    suspend fun icon(id: String, before: SavedSheet, png: ByteArray?): SavedSheet = lock.withLock {
+        require(before.sheet.userId == account.state.value.user?.id && account.state.value.user != null)
+        if (synced(id) != before || owned(id).version != before.sheet.version)
+            throw Problem(409,"Лист изменился. Откройте его заново.")
+        if (png == null) http.call(path(id) + "/icon-image", "DELETE")
+        else photos.character(png,id)
+        // The upload route only returns artwork. The server also increments the sheet version.
+        val fresh = try { owned(id) } catch (e: Problem) {
+            throw Problem(e.status,"Иконка изменена. Откройте лист заново, чтобы получить его новую версию.")
+        }
+        val updated = before.copy(sheet = fresh)
+        write(id,before,updated)
+        updateCard(id,fresh)
+        updated
+    }
+
     suspend fun visibility(id: String, visible: Boolean) {
         http.call(path(id) + "/public", "PUT", buildJsonObject { put("publicVisible", visible) })
     }

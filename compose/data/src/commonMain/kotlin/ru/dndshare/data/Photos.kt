@@ -3,9 +3,19 @@ package ru.dndshare.data
 import kotlinx.serialization.json.*
 import ru.dndshare.client.model.*
 
-/** Only this endpoint accepts a prepared image. The authentication token stays in the platform transport. */
+/** Each adapter can only post to these same-origin API routes. */
+class PhotoDestination private constructor(val path: String, val creationIcon: Boolean = false) {
+    internal companion object {
+        fun storage(icon: Boolean) = PhotoDestination("/api/storage/images", icon)
+        fun character(id: String) = PhotoDestination("/api/char/" + segment(id) + "/icon-image")
+        fun item(id: Long, cover: Boolean): PhotoDestination {
+            require(id > 0)
+            return PhotoDestination("/api/items/$id/" + if (cover) "cover-image" else "icon-image")
+        }
+    }
+}
 fun interface PhotoUpload {
-    suspend fun post(png: ByteArray, icon: Boolean): Response
+    suspend fun post(png: ByteArray, target: PhotoDestination): Response
 }
 
 private val pngHeader = byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10)
@@ -36,18 +46,33 @@ class Photos internal constructor(private val sender: PhotoUpload?) {
         return send(bytes, false).text("upload_id").toLong()
     }
 
-    private suspend fun send(bytes: ByteArray, icon: Boolean): JsonObject {
+    internal suspend fun item(bytes: ByteArray, id: Long, cover: Boolean) {
+        checkPng(bytes, 5, 2048, false)
+        val slot = if (cover) "cover" else "icon"
+        send(bytes, PhotoDestination.item(id,cover), slot + "ImageId", slot + "ImageUrl")
+    }
+
+    internal suspend fun character(bytes: ByteArray, id: String) {
+        checkPortrait(bytes,true)
+        send(bytes,PhotoDestination.character(id),"iconImageId","iconImageUrl")
+    }
+
+    private suspend fun send(bytes: ByteArray, icon: Boolean) =
+        send(bytes, PhotoDestination.storage(icon), "upload_id", "url")
+
+    private suspend fun send(bytes: ByteArray, target: PhotoDestination, idKey: String, urlKey: String): JsonObject {
         val api = sender ?: throw Problem(401, "Войдите, чтобы загрузить изображение.")
-        val response = api.post(bytes, icon)
+        val response = api.post(bytes, target)
         if (response.status !in 200..299) throw Problem(response.status, when (response.status) {
             401 -> "Войдите в аккаунт ещё раз."
+            403 -> "Недостаточно прав для замены изображения."
             413 -> "Слишком большой файл."
             400 -> "Сервер отклонил изображение. Проверьте формат и размер."
             else -> "Не удалось загрузить изображение. Попробуйте ещё раз."
         })
         val result = WireJson.parseToJsonElement(response.body).jsonObject
-        val id = result.text("upload_id").toLongOrNull()?.takeIf { it > 0 }
-        val url = result.text("url")
+        val id = result.text(idKey).toLongOrNull()?.takeIf { it > 0 }
+        val url = result.text(urlKey)
         if (id == null || !url.startsWith("https://") && !url.startsWith("/api/")) {
             throw Problem(502, "Не удалось получить ссылку на изображение.")
         }

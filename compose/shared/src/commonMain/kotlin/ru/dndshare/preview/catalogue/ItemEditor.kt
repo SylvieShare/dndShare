@@ -28,7 +28,7 @@ internal fun ItemEditor(
     val action = rememberAction()
     var form by remember(item) { mutableStateOf(ItemForm.from(item)) }
     var confirm by remember { mutableStateOf("") }
-    var preview by remember { mutableStateOf(false) }
+    var tab by remember { mutableStateOf(0) }
     val fields = type.fields.arrayValue().filterIsInstance<JsonObject>()
     val schema = if (fields.isNotEmpty()) fields else listOf(buildJsonObject {
         put("key","desc"); put("type","description"); put("name","Описание")
@@ -61,9 +61,14 @@ internal fun ItemEditor(
         text = {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                ScrollTabs(listOf("Поля","Просмотр"),if (preview) 1 else 0) { preview=it==1 }
+                val tabs = listOf("Поля","Просмотр") + if (item != null && LocalPhotos.current != null)
+                    listOf("Рисунки") else emptyList()
+                ScrollTabs(tabs,tab) { if (!action.busy) tab = it }
                 ShareHint(type.name + " · " + if (shared) "Общая запись" else "Личная запись")
-                if (preview) {
+                if (tab == 2 && item != null) {
+                    if (form == ItemForm.from(item)) ItemArt(item,action) { complete(item.id) }
+                    else ShareHint("Сохраните изменения полей перед заменой изображений.")
+                } else if (tab == 1) {
                     Display(form.name,26f)
                     if (form.english.isNotBlank()) ShareHint(form.english)
                     val display = (item ?: CatalogueItem(0,type.id,form.name)).copy(data=form.data,name=form.name)
@@ -102,7 +107,7 @@ internal fun ItemEditor(
         },enabled = form.name.isNotBlank() && validation==null && form != ItemForm.from(item),busy = action.busy) {
             Text("Сохранить")
         } },
-        dismissButton = { ShareTextButton(::cancel,enabled=!action.busy) { Text("Отмена") } })
+        dismissButton = { ShareTextButton(::cancel,enabled=!action.busy) { Text(if (tab == 2) "Закрыть" else "Отмена") } })
     if (confirm.isNotBlank()) {
         val label = when (confirm) {
             "cancel" -> "Отменить правки?"

@@ -60,6 +60,7 @@ internal fun SheetHeader(
     val sheet = editor.sheet
     val dnd = sheet.templateName == "DND5"
     var panel by remember { mutableStateOf("") }
+    val iconAction = rememberAction()
     val hp = sheet.values["hp"].objectValue()
     val name = sheet.name
     val max = derived.hpMaximum()
@@ -72,7 +73,11 @@ internal fun SheetHeader(
                 Icon(painterResource(Res.drawable.lucide_arrow_left),null,Modifier.size(16.dp))
                 Text("Персонажи",style = MaterialTheme.typography.labelSmall)
             } else ShareIconButton(nav::back) { Icon(painterResource(Res.drawable.lucide_arrow_left),"Назад") }
-            CharacterFace(sheet.iconImageUrl ?: sheet.portrait, name, Modifier.size(48.dp))
+            val changeIcon = editor.owner && LocalPhotos.current != null
+            CharacterFace(sheet.iconImageUrl ?: sheet.portrait, name, Modifier.size(48.dp).then(
+                if (changeIcon) Modifier.clickable(onClickLabel = "Изменить иконку персонажа") { panel = "Иконка персонажа" }
+                else Modifier))
+
             Column(if (wide) Modifier.widthIn(max = 200.dp) else Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.displayLarge.copy(fontSize = 21.sp, lineHeight = 25.sp),
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -115,10 +120,19 @@ internal fun SheetHeader(
     }
     if (panel.isEmpty()) return
     ShareDialog(
-        onDismissRequest = { panel = "" }, title = { ShareHeading(panel) },
+        onDismissRequest = { if (!iconAction.busy) panel = "" }, title = { ShareHeading(panel) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (panel) {
+                    "Иконка персонажа" -> {
+                        val value = sheet.iconImageUrl?.let { buildJsonObject { put("url",it) } }
+                        EditablePhoto(value, true, editor.enabled && !editor.saved.pending, iconAction, true) {
+                            editor.icon(it)
+                            panel = ""
+                        }
+                        if (editor.saved.pending) ShareHint("Дождитесь отправки изменений листа.")
+                        else ShareHint("Иконка видна в списках персонажей и участников сессии.")
+                    }
                     "Редакция" -> EditionSettings(editor) { next -> panel = ""; edition(next) }
                     "КД", "Скорость", "Маст." -> MetricSettings(panel,editor,derived)
                     "Хиты" -> {
@@ -154,7 +168,7 @@ internal fun SheetHeader(
                 }
             }
         },
-        confirmButton = { ShareTextButton({ panel = "" }) { Text("Закрыть") } },
+        confirmButton = { ShareTextButton({ panel = "" }, enabled = !iconAction.busy) { Text("Закрыть") } },
     )
 }
 

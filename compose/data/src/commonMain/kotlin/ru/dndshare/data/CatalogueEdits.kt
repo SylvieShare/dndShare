@@ -19,6 +19,7 @@ data class WordForm(val value: String,val desc: String = "",val code: String = "
 
 class CatalogueEdits internal constructor(
     private val http: Transport,private val catalogue: Catalogue,private val user: User?,
+    private val photos: Photos = Photos(null),
 ) {
     private val writer = Mutex()
     val signedIn get() = user != null
@@ -34,6 +35,7 @@ class CatalogueEdits internal constructor(
     private suspend fun unchanged(before: CatalogueItem) {
         val current = catalogue.item(valid(before.id))
         if (current.typeId != before.typeId || current.userId != before.userId || current.changedAt != before.changedAt ||
+            current.iconImageUrl != before.iconImageUrl || current.coverImageUrl != before.coverImageUrl ||
             current.data != before.data || current.name != before.name || current.nameEn != before.nameEn ||
             current.hidden != before.hidden || current.contentSources.map { it.id }.toSet() != before.contentSources.map { it.id }.toSet())
             throw Problem(409,"Эту запись уже изменили. Скопируйте нужные правки и откройте актуальную версию.")
@@ -70,6 +72,16 @@ class CatalogueEdits internal constructor(
             http.call("/items/" + before.id,"PUT",payload)
             before.id
         }
+    }
+
+    suspend fun artwork(item: CatalogueItem, cover: Boolean, png: ByteArray?) = writer.withLock {
+        require(canEdit(item))
+        unchanged(item)
+        if (png == null) {
+            val slot = if (cover) "cover" else "icon"
+            http.call("/items/" + valid(item.id) + "/" + slot,"DELETE")
+        } else photos.item(png, item.id, cover)
+        Unit
     }
 
     suspend fun publish(item: CatalogueItem) = writer.withLock {
