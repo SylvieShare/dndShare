@@ -13,6 +13,7 @@ import {collectionSmoke} from './collection-smoke.mjs'
 import {recoverySmoke} from './recovery-smoke.mjs'
 import {spellSmoke} from './spell-smoke.mjs'
 import {rollSmoke} from './roll-smoke.mjs'
+import {diarySmoke} from './diary-smoke.mjs'
 import {guideSmoke} from './guide-smoke.mjs'
 import {adminSmoke} from './admin-smoke.mjs'
 import {musicSmoke} from './music-smoke.mjs'
@@ -135,6 +136,8 @@ async function check(){
       await atlasSmoke(page, url, capture, api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--scene'))
       await sceneSmoke(page, url, capture, api.requests)
+    if (process.argv.includes('--signed-in') && process.argv.includes('--diary'))
+      await diarySmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--session'))
       await sessionSmoke(page, url, capture, api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--systems'))

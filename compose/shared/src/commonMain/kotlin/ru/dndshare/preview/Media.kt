@@ -5,6 +5,7 @@ import ru.dndshare.data.AudioFactory
 
 interface Media : AudioFactory {
     suspend fun image(address: String): ByteArray
+    fun today(): String
 }
 
 internal val LocalMedia = staticCompositionLocalOf<Media> { error("Отсутствует поставщик медиа") }

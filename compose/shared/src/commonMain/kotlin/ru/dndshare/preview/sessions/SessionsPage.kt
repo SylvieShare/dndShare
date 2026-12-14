@@ -119,7 +119,7 @@ internal fun JoinPage(code: String) {
 }
 
 @Composable
-internal fun SessionPage(id: String, music: @Composable (SessionView, Boolean) -> Unit, maps: @Composable (SessionView, MapBook) -> Unit) {
+internal fun SessionPage(id: String, requested: Long?, music: @Composable (SessionView, Boolean) -> Unit, maps: @Composable (SessionView, MapBook) -> Unit) {
     val nav = LocalNav.current
     val repo = LocalSpace.current.sessions
     val request = rememberRequest(id) { repo.get(id) }
@@ -131,7 +131,8 @@ internal fun SessionPage(id: String, music: @Composable (SessionView, Boolean) -
         Loaded(request) { view ->
             val session = view.session
             val participants = if (live.connected) live.participants ?: view.participants else view.participants
-            var tab by rememberSaveable(view.myRole) { mutableStateOf(if (view.master) "Сюжет" else "Партия") }
+            var tab by rememberSaveable(view.myRole) { mutableStateOf(if (!view.master) "Партия" else if (requested != null) "Дневник" else "Сюжет") }
+            val canvas = remember(view.session.uuid,view.myRole) { StoryCanvasState() }
             val guide = rememberGuide(sessionProfile(view),sessionPages(view.master),!request.loading)
             // Manual replay may start over an unsaved graph layout. Leave its editor mounted.
             val temporaryTab = guide.page?.tab?.takeUnless { guide.manual }
@@ -139,7 +140,11 @@ internal fun SessionPage(id: String, music: @Composable (SessionView, Boolean) -
             TableHeader(view, label, { tab = it }, request::retry, guide::start)
             if (view.master) music(view,label == "Музыка")
             if (label != "Музыка") key(view.myRole, label) {
-                if (view.master && label in setOf("Карты", "Мир")) {
+                if (view.master && label == "Сюжет") {
+                    StoryWorkspace(view,participants,canvas,request::retry) { tab = it }
+                } else if (view.master && label == "Дневник") {
+                    SessionDiary(view,requested)
+                } else if (view.master && label in setOf("Карты", "Мир")) {
                     maps(view, if (label == "Карты") MapBook.Table else MapBook.World)
                 } else Page {
                     when (label) {
@@ -171,6 +176,7 @@ internal fun SessionPage(id: String, music: @Composable (SessionView, Boolean) -
                                 }
                             }
                             PartyMembers(view, participants, request::retry)
+                            if (!view.master) MeetingSchedule(view)
                         }
                         "Бой" -> BattleDesk(view, participants)
                         "Хроника" -> if (live.connected) {
@@ -186,7 +192,9 @@ internal fun SessionPage(id: String, music: @Composable (SessionView, Boolean) -
                                 }
                             }
                         } else SessionHistory(id, repo)
-                        "Сюжет" -> StoryPage(view, request::retry)
+                        "Локации" -> WorldPage(view,false,StoryKind.Location)
+                        "NPC" -> WorldPage(view,false,StoryKind.Npc)
+                        "Задания" -> WorldPage(view,false,StoryKind.Quest)
                         "Записи" -> WorldPage(view, false)
                         "Материалы" -> WorldPage(view, true)
                         "Кубики" -> Dice()

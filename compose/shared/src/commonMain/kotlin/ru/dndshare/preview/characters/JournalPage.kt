@@ -16,10 +16,10 @@ import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
 @Composable
-internal fun JournalPage(character: String, repo: Journal, owner: Boolean) {
+internal fun JournalPage(character: String,repo: Journal,owner: Boolean) {
     val request = rememberRequest(character) { repo.forCharacter(character) }
     val action = rememberAction()
-    var target by remember { mutableStateOf<String?>(null) }
+    var target by remember { mutableStateOf<JsonObject?>(null) }
     Feedback(action)
     Loaded(request) { response ->
         val journal = response["journal"].objectValue()
@@ -27,69 +27,66 @@ internal fun JournalPage(character: String, repo: Journal, owner: Boolean) {
         val write = response["canEdit"] == JsonPrimitive(true)
         if (response["canSelectSource"] == JsonPrimitive(true) && sources.isNotEmpty()) {
             val options = sources.map { it.text("uuid") to it.label() }
-            ChooseRow("Дневник", options, listOf(journal.text("uuid"))) {
-                action.run { repo.select(character, it); request.retry() }
+            ChooseRow("Дневник",options,listOf(journal.text("uuid"))) {
+                action.run { repo.select(character,it);request.retry() }
             }
         }
         if (journal.isEmpty()) {
-            if (owner) ShareButton({ action.run { repo.create(character); request.retry() } }, busy = action.busy) {
+            if (owner) ShareButton({ action.run { repo.create(character);request.retry() } },busy = action.busy) {
                 Text("Создать личный дневник")
             } else ShareHint("Нет доступного дневника.")
             return@Loaded
         }
         ShareHeading(journal.label())
-        if (write && journal.text("kind") != "session") ShareSecondaryButton({ target = "" }) {
-            Text("Новый раздел")
-        }
-        for (raw in journal["sections"].arrayValue()) {
-            val section = raw.jsonObject
-            val events = section["events"].arrayValue()
-            SectionHeading(section.label().ifBlank { "Раздел" }, events.size)
+        val personal = write && journal.text("kind") != "session"
+        if (personal) ShareSecondaryButton({ target=buildJsonObject {} }) { Text("Новый раздел") }
+        for (raw in journal["sections"].arrayValue()) key(raw.objectValue().text("id")) {
+            val section=raw.jsonObject
+            SectionHeading(section.label().ifBlank { "Раздел" },section["events"].arrayValue().size)
             if (section.text("date").isNotBlank()) ShareHint(section.text("date"))
-            for (event in events) {
-                val row = event.objectValue()
-                ShareTile(Modifier.fillMaxWidth()) {
-                    if (row.text("title").isNotBlank()) Text(row.text("title"))
-                    ShareHint(plain(row.text("desc")))
-                }
-            }
-            if (write) ShareTextButton({ target = section.text("id") }) { Text("Добавить событие") }
+            if (personal) ShareTextButton({ target = section }) { Text("Изменить раздел") }
+            JournalEntries(journal,section,write,request::retry)
         }
-        target?.let { section ->
-            JournalDialog(section, journal, repo, { target = null }) { target = null; request.retry() }
+        target?.let { row ->
+            JournalDialog(row,journal,repo,{ target=null }) { target=null;request.retry() }
         }
     }
 }
 
 @Composable
-private fun JournalDialog(section: String, journal: JsonObject, repo: Journal, close: () -> Unit, done: () -> Unit) {
+private fun JournalDialog(row: JsonObject,journal: JsonObject,repo: Journal,close: () -> Unit,done: () -> Unit) {
     val action = rememberAction()
-    val addingSection = section.isEmpty()
-    var title by remember { mutableStateOf("") }
-    var body by remember { mutableStateOf("") }
-    val requestId = remember(section, title, body) { Uuid.random().toString() }
-    ShareDialog(
-        onDismissRequest = { if (!action.busy) close() },
-        title = { ShareHeading(if (addingSection) "Новый раздел" else "Новое событие") },
+    val id = row.text("id").toLongOrNull()
+    var title by remember { mutableStateOf(row.text("title")) }
+    var date by remember { mutableStateOf(row.text("date")) }
+    var removing by remember { mutableStateOf(false) }
+    val requestId = remember(row,title,date) { Uuid.random().toString() }
+    ShareDialog(onDismissRequest = { if (!action.busy) close() },
+        title = { ShareHeading(if (removing) "Удалить раздел?" else if (id==null) "Новый раздел" else "Изменить раздел") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()).imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                ShareField(title, { title = it.take(160) }, Modifier.fillMaxWidth(), enabled = !action.busy,
-                    singleLine = true, label = { Text("Заголовок") })
-                ShareField(body, { body = it.take(if (addingSection) 32 else 20000) }, Modifier.fillMaxWidth(),
-                    enabled = !action.busy, singleLine = addingSection, minLines = if (addingSection) 1 else 4,
-                    label = { Text(if (addingSection) "Дата" else "Описание") })
+            Column(Modifier.verticalScroll(rememberScrollState()).imePadding(),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                if (removing) Text("Раздел «$title» будет удалён со всеми записями.")
+                else {
+                    ShareLabeledField(title,{ title=it.take(160) },"Заголовок")
+                    ShareLabeledField(date,{ date=it.take(32) },"Дата")
+                    if (id!=null) ShareTextButton({ removing=true }) { Text("Удалить",color=Share.colors.danger) }
+                }
                 Feedback(action)
             }
         },
         confirmButton = {
             ShareButton({
                 action.run {
-                    if (addingSection) repo.addSection(journal.text("uuid"), title, body, requestId)
-                    else repo.addEvent(journal, section, title, body, requestId)
+                    when {
+                        id==null -> repo.addSection(journal.text("uuid"),title,date,requestId)
+                        removing -> repo.deleteSection(journal,id)
+                        else -> repo.section(journal,id,title,date)
+                    }
                     done()
                 }
-            }, enabled = title.isNotBlank(), busy = action.busy) { Text("Сохранить") }
+            },enabled=removing || title.isNotBlank(),busy=action.busy,destructive=removing) {
+                Text(if (removing) "Удалить" else "Сохранить")
+            }
         },
-        dismissButton = { ShareTextButton(close, enabled = !action.busy) { Text("Отмена") } },
-    )
+        dismissButton={ ShareTextButton(close,enabled=!action.busy) { Text("Отмена") } })
 }

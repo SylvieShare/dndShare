@@ -44,6 +44,7 @@ interface IosHost {
     fun request(path: String, method: String, body: String?, result: IosReply)
     fun storage(operation: String, key: String, expected: String?, value: String?, result: IosReply)
     fun audioChannel(): IosAudio
+    fun localDate(): String
     fun uploadTrack(result: IosReply)
     fun printPage(title: String, document: String)
     fun pickPhoto(limit: Int, result: IosReply)
@@ -102,6 +103,7 @@ fun dndViewController(host: IosHost): UIViewController {
             return Base64.decode(response.body)
         }
         override fun channel() = AppleChannel(host.audioChannel())
+        override fun today() = host.localDate()
     }
     val events = EventStream { path ->
         callbackFlow {

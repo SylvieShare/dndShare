@@ -168,6 +168,7 @@ internal class AndroidServices(context: Context) : Transport, Media, EventStream
     }
 
     override fun channel() = AndroidChannel()
+    override fun today() = java.time.LocalDate.now().toString()
 
     suspend fun uploadTrack(filename: String, mime: String, input: java.io.InputStream): Int {
         val boundary = "dndshare-" + java.util.UUID.randomUUID()

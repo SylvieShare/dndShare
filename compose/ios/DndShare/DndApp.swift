@@ -191,6 +191,12 @@ private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate, 
 
     func audioChannel() -> IosAudio { SoundChannel() }
 
+    func localDate() -> String {
+        let calendar = Calendar(identifier: .gregorian)
+        let date = calendar.dateComponents([.year, .month, .day], from: Date())
+        return String(format: "%04d-%02d-%02d", date.year ?? 1970, date.month ?? 1, date.day ?? 1)
+    }
+
     func uploadTrack(result: IosReply) {
         DispatchQueue.main.async {
             guard self.trackReply == nil, let root = self.root, root.presentedViewController == nil else {

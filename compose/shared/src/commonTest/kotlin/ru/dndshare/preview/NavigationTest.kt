@@ -24,6 +24,12 @@ class NavigationTest {
         assertEquals("2014", listOf(source).preferred(null)?.version)
         assertEquals("2024", listOf(source).preferred(GameContext(1, "", 2))?.version)
         assertTrue(privateRoute("/sessions/example"))
+        val diary = "/sessions/campaign?view=journal&occurrence=42"
+        assertEquals(diary, appPath("/sessions/campaign?view=schedule&occurrence=42"))
+        assertTrue(privateRoute(diary))
+        assertEquals("/sessions/campaign?view=journal",appPath("/sessions/campaign?view=schedule"))
+        assertEquals("/admin?tab=error-reports",appPath("/admin?tab=error-reports"))
+        assertTrue(privateRoute("/admin?tab=users"))
         assertTrue(privateRoute("/account"))
         assertFalse(privateRoute("/chars/new"))
         assertFalse(privateRoute("/char/public"))

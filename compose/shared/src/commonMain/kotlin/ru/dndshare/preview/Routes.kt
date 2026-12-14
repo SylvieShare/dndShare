@@ -25,6 +25,11 @@ internal fun appPath(input: String): String? {
         ?.substringAfter('=')?.takeIf(id::matches)
     fun positive(name: String) = argument(name)?.toLongOrNull()?.takeIf { it > 0 }
     val parts = path.drop(1).split('/')
+    if (parts.size == 2 && parts.first() == "sessions" && id.matches(parts.last())) {
+        val requested = positive("occurrence")
+        if (requested != null || argument("view") in setOf("journal","schedule"))
+            return path + "?view=journal" + (requested?.let { "&occurrence=$it" } ?: "")
+    }
     if (path == "/admin") {
         val tab = argument("tab")
         return if (tab in setOf("users","error-reports","logs","jobs","stats")) "/admin?tab=$tab" else path

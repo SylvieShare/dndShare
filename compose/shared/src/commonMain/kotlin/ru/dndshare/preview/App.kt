@@ -99,10 +99,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: St
                                         key(space, path) { PlayerDisplay(path.substringAfterLast('/')) { code -> BroadcastPlayer(code) } }
                                     } else if (path.startsWith("/map-screen/")) {
                                         key(space, path) { MapPage(path.substringAfterLast('/'), public = true) }
-                                    } else ShareWorkspace(
-                                        sidebar = { expanded, overlay, toggle -> Sidebar(state, expanded, overlay, toggle) },
-                                        header = { openMenu -> if (!path.startsWith("/char/") && !path.startsWith("/sessions/") && !creation && path != "/chars/preview") Header(state, openMenu) },
-                                    ) {
+                                    } else PageFrame(state,path,creation) {
                                         key(space, path) {
                                             pages.SaveableStateProvider(path) {
                                                 Column(Modifier.fillMaxSize()) {
@@ -134,7 +131,8 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: St
                                                             PrintSheet(path.removePrefix("/char/").substringBefore('/'))
                                                         path.startsWith("/char/") -> SheetPage(path.removePrefix("/char/").substringBefore('/'))
                                                         path == "/sessions" -> SessionList()
-                                                        path.startsWith("/sessions/") -> SessionPage(path.substringAfterLast('/'),
+                                                        path.startsWith("/sessions/") -> SessionPage(path.substringBefore('?').substringAfterLast('/'),
+                                                            requested = if (path.contains("?view=journal")) path.substringAfter("occurrence=","0").toLongOrNull() else null,
                                                             music = { view, active -> MusicPage(view,active) }) { view, book ->
                                                             MapWorkspace(view, book)
                                                         }
@@ -192,6 +190,20 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: St
             }
         }
     }
+}
+
+@Composable
+private fun PageFrame(state: AccountState,path: String,creation: Boolean,content: @Composable () -> Unit) {
+    if (path.startsWith("/sessions/") && state.user != null) {
+        content()
+        return
+    }
+    ShareWorkspace(
+        sidebar = { expanded,overlay,toggle -> Sidebar(state,expanded,overlay,toggle) },
+        header = { openMenu ->
+            if (!path.startsWith("/char/") && !creation && path != "/chars/preview") Header(state,openMenu)
+        },
+    ) { content() }
 }
 
 @Composable

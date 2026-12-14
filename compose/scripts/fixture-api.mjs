@@ -82,6 +82,11 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     timing:{totalMs:90000,beforeWorkMs:32000,phases:[{phase:'analysis',durationMs:60000},{phase:'test',durationMs:30000}]}}]
   const adminUsers=[{id:8,login:'Друид',roles:[],createdAt:'2026-12-10T09:00:00Z'}]
   const runs=[{id:10,code:'recount',name:'Пересчитать',status:'RUNNING',current:32,total:50,startedAt:'2026-12-10T09:00:00Z'}]
+  const occurrences=[{id:12,number:1,name:'Отплытие',date:'2026-01-21',changedAt:'2026-01-01T10:00:00Z',sectionId:15,entryCount:1}]
+  const journal={uuid:'journal-a',kind:'session',sessionUuid:'table',name:'Дневник',playersCanEdit:false,graph:{revision:7},
+    sections:[{id:15,occurrenceId:12,title:'Отплытие',date:'2026-01-21',events:[{
+      id:91,type:'event',title:'Порт',desc:'Команда получает послание.',payload:{},changedAt:'2026-01-04T10:00:00Z'
+    }]}]}
   const worlds=[]
   const tunes = [
     {id:11,name:'Дорога к маяку',isSystem:true,albumIds:[3],durationSec:45,tags:[]},
@@ -361,6 +366,32 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
       try { Object.assign(target,applyDocumentPatches(structuredClone(target),body.patches)) }
       catch { return reply({},400) }
       return reply({fromVersion:target.revision,version:++target.revision,mutationId:body.mutationId,patches:body.patches})
+    }
+    if(p==='/sessions/table/occurrences'){
+      if(req.method==='POST'){
+        const {number,name,date}=body
+        if(occurrences.some(row=>row.number===number))return reply({},409)
+        occurrences.push({number,name,date,id:13,sectionId:16,entryCount:0,changedAt:'2026-01-01T10:00:00Z'})
+        journal.sections.push({id:16,occurrenceId:13,title:name,date,events:[]})
+      }
+      return reply({occurrences})
+    }
+    if(p==='/sessions/table/journal')return reply({journal,canEdit:true,canManage:true})
+    if(p==='/journals/journal-a/settings'&&req.method==='PATCH') {
+      journal.playersCanEdit=body.playersCanEdit
+      return reply({journal,canEdit:true,canManage:true})
+    }
+    if(p==='/journals/journal-a/sections/16/entries'&&req.method==='POST'){
+      if(body.expectedGraphRevision!==journal.graph.revision)return reply({},409)
+      journal.sections[1].events.push({...body,id:92,changedAt:'2026-01-01T10:00:00Z'})
+      journal.graph.revision++
+      occurrences[1].entryCount++
+      return reply({journal,canEdit:true,canManage:true})
+    }
+    if(p==='/sessions/table/graph-nodes/status'&&req.method==='PATCH'){
+      const rows={chapters:graph.chapters,scenes:scenes.scenes}[body.level]
+      for(const row of rows.filter(r=>body.ids.includes(r.id)))row.status=body.status
+      return reply({},204)
     }
     if(p==='/sessions/table/graph-nodes/positions'&&req.method==='PATCH'){
       const rows={chapters:graph.chapters,scenes:scenes.scenes,blocks:blocks.items}[body.level]

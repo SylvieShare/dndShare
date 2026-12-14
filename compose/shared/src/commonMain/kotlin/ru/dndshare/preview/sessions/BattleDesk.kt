@@ -23,7 +23,7 @@ internal fun JsonObject.participantName(): String {
         .ifBlank { fields["identity"].objectValue().text("handle") }.ifBlank { text("name") }.ifBlank { "Персонаж" }
 }
 
-private fun JsonObject.initiativeBonus(red: Boolean, player: JsonObject?, item: CatalogueItem?): Int {
+internal fun JsonObject.initiativeBonus(red: Boolean, player: JsonObject?, item: CatalogueItem?): Int {
     val values = player?.get("data").objectValue()["values"].objectValue()
     if (red) {
         if (player == null) return this["override"].objectValue()["redStats"].objectValue()["REF"].number()

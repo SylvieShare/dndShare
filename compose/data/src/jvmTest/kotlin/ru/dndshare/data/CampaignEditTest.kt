@@ -138,4 +138,22 @@ class CampaignEditTest {
         assertTrue(client.account.pendingTableCommands().isEmpty())
         assertFalse(db.rows.values.any { it.contains("Привет") })
     }
+
+    @Test fun bulkStoryActionsUseStableIdsAndRequireValidLevels() = runTest {
+        val calls = mutableListOf<String>()
+        val service = Story(Transport { path,method,text ->
+            calls += "$method $path " + requireNotNull(text)
+            Response(204)
+        },master)
+        assertFailsWith<IllegalArgumentException> { service.updateStatus(StoryKind.Block,setOf(2L),"ready") }
+        assertFailsWith<IllegalArgumentException> { service.removeNodes(StoryKind.Scene,emptySet()) }
+        assertFailsWith<IllegalArgumentException> { service.removeNodes(StoryKind.Arc,setOf(12L)) }
+        assertFailsWith<IllegalArgumentException> { service.removeNodes(StoryKind.Scene,(1L..201L).toSet()) }
+        assertFailsWith<IllegalArgumentException> { service.updateStatus(StoryKind.Chapter,setOf(1L),"undefined") }
+        assertTrue(calls.isEmpty())
+        service.updateStatus(StoryKind.Chapter,setOf(7,3),"ready")
+        service.removeNodes(StoryKind.Block,setOf(16))
+        assertEquals("""PATCH /api/sessions/table/graph-nodes/status {"level":"chapters","ids":[3,7],"status":"ready"}""",calls[0])
+        assertEquals("""POST /api/sessions/table/graph-nodes/delete {"level":"blocks","ids":[16]}""",calls[1])
+    }
 }

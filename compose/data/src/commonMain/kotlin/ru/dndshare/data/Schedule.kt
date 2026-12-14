@@ -1,0 +1,73 @@
+package ru.dndshare.data
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.*
+import ru.dndshare.client.character.*
+import ru.dndshare.client.model.*
+import kotlin.time.Instant
+
+@Serializable
+data class Meeting(
+    val id: Long,val number: Int,val name: String,val date: String? = null,
+    val sectionId: Long,val entryCount: Int = 0,val changedAt: String,
+) {
+    val title get() = "№$number · $name"
+}
+
+@Serializable
+private data class MeetingList(val occurrences: List<Meeting> = emptyList())
+
+internal fun validDay(value: String): Boolean {
+    if (!value.matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")) || value.startsWith("0000-")) return false
+    return runCatching { Instant.parse(value + "T00:00:00Z").toString().take(10) == value }.getOrDefault(false)
+}
+
+class MeetingGroups(rows: List<Meeting>,today: String) {
+    private val sorted = rows.sortedWith(compareBy({ it.date ?: "9999-12-31" },{ it.number },{ it.id }))
+    private val past = sorted.filter { !it.date.isNullOrEmpty() && it.date < today }
+    private val upcoming = sorted.filter { !it.date.isNullOrEmpty() && it.date >= today }
+    private val undated = sorted.filter { it.date.isNullOrEmpty() }
+    val sections = listOf("Прошедшие" to past,"Следующая" to upcoming.take(1),
+        "Будущие" to upcoming.drop(1),"Без даты" to undated).filter { it.second.isNotEmpty() }
+    val preferred = upcoming.firstOrNull()?.takeIf { it.date == today } ?: past.lastOrNull() ?:
+        upcoming.firstOrNull() ?: undated.lastOrNull()
+    val nextNumber = ((rows.maxOfOrNull { it.number } ?: 0) + 1).coerceIn(1,1_000_000)
+}
+
+class Schedule internal constructor(private val http: Transport,private val local: LocalStore) {
+    private fun path(view: SessionView) = "/sessions/" + segment(view.session.uuid)
+    private fun meetings(view: SessionView) = path(view) + "/occurrences"
+    private fun key(view: SessionView) = "meeting:" + segment(view.session.uuid)
+    private fun positive(id: Long) = id.also { require(it > 0) }
+
+    suspend fun selected(view: SessionView) = local.read(key(view))?.toLongOrNull()
+    suspend fun rememberSelection(view: SessionView,id: Long) {
+        require(view.master)
+        val name = key(view)
+        local.replace(name,local.read(name),positive(id).toString())
+    }
+    suspend fun list(view: SessionView): List<Meeting> = http.get<MeetingList>(meetings(view)).occurrences
+    suspend fun journal(view: SessionView): JsonObject {
+        require(view.master)
+        return http.json(path(view)+"/journal")
+    }
+    suspend fun save(view: SessionView,row: Meeting?,number: Int,title: String,date: String): List<Meeting> {
+        require(view.master && number in 1..1_000_000 && title.trim().length in 1..160 && validDay(date))
+        val endpoint = meetings(view) + if (row == null) "" else "/"+positive(row.id)
+        val response = http.json(endpoint,if (row == null) "POST" else "PATCH",buildJsonObject {
+            put("number",number);put("name",title.trim());put("date",date)
+            if (row != null) put("expectedChangedAt",row.changedAt.also { require(it.isNotBlank()) })
+        })
+        return WireJson.decodeFromJsonElement<MeetingList>(response).occurrences
+    }
+    suspend fun remove(view: SessionView,row: Meeting): List<Meeting> {
+        require(view.master)
+        val response = http.json(meetings(view) + "/" + positive(row.id),"DELETE")
+        return WireJson.decodeFromJsonElement<MeetingList>(response).occurrences
+    }
+    suspend fun append(view: SessionView,item: Long,meeting: Long) {
+        require(view.master)
+        http.call(path(view) + "/journal/scenario-items/" + positive(item),"POST",
+            buildJsonObject { put("occurrenceId",positive(meeting)) })
+    }
+}

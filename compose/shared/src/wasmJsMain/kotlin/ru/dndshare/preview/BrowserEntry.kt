@@ -76,7 +76,14 @@ private object BrowserStore : LocalStore {
 }""")
 private external fun fetchImage(address: String): Promise<JsString>
 
+@JsFun("""() => {
+    const d = new Date()
+    return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
+}""")
+private external fun localDate(): String
+
 private object BrowserMedia : Media {
+    override fun today() = localDate()
     override suspend fun image(address: String) = Base64.decode(fetchImage(address).await<JsString>().toString()).also { check(it.isNotEmpty()) }
     override fun channel() = BrowserChannel()
 }

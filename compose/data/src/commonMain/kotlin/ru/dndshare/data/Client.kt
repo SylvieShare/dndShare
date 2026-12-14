@@ -65,6 +65,7 @@ class Workspace internal constructor(
     val maps = Maps(network, local)
     val campaignMaps = CampaignMaps(network, local)
     val journal = Journal(network)
+    val schedule = Schedule(network,local)
     val library = AccountLibrary(network)
     val administration = Administration(network,user)
     val reporter = IssueReporter(network)

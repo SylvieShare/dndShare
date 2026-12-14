@@ -95,6 +95,28 @@ class Story internal constructor(private val http: Transport, view: SessionView)
     suspend fun unlink(kind: StoryKind, id: Long) {
         http.call("$base/${kind.edgeFields().first()}/${valid(id)}", "DELETE")
     }
+    private fun selection(kind: StoryKind, ids: Set<Long>, status: String? = null): JsonObject {
+        require(kind.level.isNotEmpty() && ids.size in 1..200 && ids.all { it > 0 })
+        if (status != null) {
+            require(kind == StoryKind.Chapter || kind == StoryKind.Scene)
+            require(status in setOf("none","draft","planned","ready","available","in_progress","paused",
+                "completed","failed","skipped","cancelled"))
+        }
+        return buildJsonObject {
+            put("level",kind.level)
+            put("ids",JsonArray(ids.sorted().map(::JsonPrimitive)))
+            if (status != null) put("status",status)
+        }
+    }
+
+    suspend fun updateStatus(kind: StoryKind, ids: Set<Long>, status: String) {
+        http.call("$base/graph-nodes/status","PATCH",selection(kind,ids,status))
+    }
+
+    suspend fun removeNodes(kind: StoryKind, ids: Set<Long>) {
+        http.call("$base/graph-nodes/delete","POST",selection(kind,ids))
+    }
+
     suspend fun move(kind: StoryKind, positions: Map<Long, Pair<Float, Float>>) {
         require(kind.level.isNotEmpty() && positions.size in 1..200)
         http.call("$base/graph-nodes/positions", "PATCH", buildJsonObject {
