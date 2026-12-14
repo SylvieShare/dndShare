@@ -11,19 +11,34 @@ import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 import ru.dndshare.data.*
-import ru.dndshare.resources.Res
+import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
 
 @Composable
-internal fun ItemPage(repo: Catalogue, id: Long, local: Library?, index: Index?) {
-    val request = rememberRequest(id, local, cache = { local?.entries?.get(id) }) {
-        local?.entries?.get(id) ?: repo.item(id)
+internal fun ItemPage(repo: Catalogue, id: Long, local: Library?, index: Index?, revision: Int) {
+    val service = LocalSpace.current.catalogueEdits
+    val nav = LocalNav.current
+    val source = LocalEdition.current?.sourceId
+    var editing by remember { mutableStateOf(false) }
+    val request = rememberRequest(id,local,revision,cache = { local?.entries?.get(id) }) {
+        local?.takeUnless { source != null && repo.needsRefresh(source) }?.entries?.get(id) ?: repo.item(id)
     }
     Loaded(request) { item ->
         Page {
             val artwork = item.coverImageUrl ?: item.iconImageUrl
             if (artwork != null) Artwork(artwork, item.name, Modifier.size(132.dp))
-            Display(item.name, 32f)
+            val category = (index?.types ?: local?.metadata?.types).orEmpty().find { it.id == item.typeId }
+                ?: ItemType(item.typeId,"Запись справочника")
+            if (editing) ItemEditor(category,item,index,local,{ editing=false }) { saved ->
+                editing=false
+                if (saved==null) nav.back() else request.retry()
+            }
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { Display(item.name,32f) }
+                if (service.canEdit(item)) ShareIconButton({ editing=true }) {
+                    Icon(org.jetbrains.compose.resources.painterResource(Res.drawable.lucide_pencil),"Изменить запись")
+                }
+            }
             item.nameEn?.let { ShareHint(it) }
             if (item.contentSources.isNotEmpty()) Kicker(item.contentSources.joinToString(" · ") { it.name })
             val schema = (index?.types ?: local?.metadata?.types).orEmpty().find { it.id == item.typeId }?.fields

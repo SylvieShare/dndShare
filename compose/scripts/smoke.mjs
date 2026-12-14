@@ -14,6 +14,7 @@ import {recoverySmoke} from './recovery-smoke.mjs'
 import {spellSmoke} from './spell-smoke.mjs'
 import {rollSmoke} from './roll-smoke.mjs'
 import {diarySmoke} from './diary-smoke.mjs'
+import {catalogueSmoke} from './catalogue-smoke.mjs'
 import {guideSmoke} from './guide-smoke.mjs'
 import {adminSmoke} from './admin-smoke.mjs'
 import {musicSmoke} from './music-smoke.mjs'
@@ -148,6 +149,8 @@ async function check(){
       await creationSmoke(page, url, api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--offline-map'))
       await offlineMap(page, url, api.requests)
+    if (process.argv.includes('--signed-in') && process.argv.includes('--catalogue'))
+      await catalogueSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--guides'))
       await guideSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--recovery'))

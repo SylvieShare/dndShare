@@ -28,7 +28,7 @@ private fun JsonElement?.items(): List<JsonElement> = when (this) {
 private fun JsonElement.identifier(): Long? =
     (if (this is JsonObject) get("id") else this).let { (it as? JsonPrimitive)?.longOrNull?.takeIf { id -> id > 0 } }
 
-private fun JsonObject.isVisible(row: JsonObject): Boolean {
+internal fun JsonObject.isVisible(row: JsonObject): Boolean {
     val rule = this["show_on"] as? JsonObject ?: return true
     val current = row[rule.text("key")] ?: return false
     val expected = rule["value"] ?: return false

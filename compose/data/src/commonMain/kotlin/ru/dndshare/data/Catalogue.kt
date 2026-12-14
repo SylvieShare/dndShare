@@ -36,6 +36,25 @@ private inline fun <reified T> JsonObject.items(field: String = "items"): List<T
 class Catalogue internal constructor(private val http: Transport, private val local: LocalStore) {
     private val lock = Mutex()
     private val recent = MutableStateFlow<Pair<Snapshot, Library>?>(null)
+    private val updated = MutableStateFlow(0)
+    val revision: kotlinx.coroutines.flow.StateFlow<Int> get() = updated
+    private val stale = MutableStateFlow(emptySet<Long>())
+
+    // Always retain the last complete offline snapshot if a refresh after a successful write fails.
+    suspend fun refreshAfterEdit(source: Long) {
+        try {
+            if (local.read("library:$source") != null) sync(source)
+            stale.value = stale.value - source
+        } catch (e: Exception) {
+            e.explanation()
+            stale.value = stale.value + source
+        }
+        updated.value++
+    }
+
+    fun needsRefresh(source: Long) = source in stale.value
+
+
     private fun GameContext.scope() = "sourceId=$sourceId&sourceVersionId=$sourceVersionId"
 
     suspend fun index(context: GameContext): Index = coroutineScope {
@@ -220,6 +239,7 @@ class Catalogue internal constructor(private val http: Transport, private val lo
                 local.commit(head, before, WireJson.encodeToString(next))
                 local.replace(staging, checkpoint, null)
                 (previous?.blocks.orEmpty() + pages).forEach { local.clear(it) }
+                stale.value = stale.value - source
                 return@withLock Library(next.metadata, rows).also { recent.value = next to it }
             }
             val nextCursor = requireNotNull(page.nextCursor)

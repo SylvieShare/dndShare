@@ -55,6 +55,7 @@ class Workspace internal constructor(
     val recovery = Recovery(prior,user?.id,network,local)
     val photos = Photos(upload)
     val catalogue = Catalogue(network, local)
+    val catalogueEdits = CatalogueEdits(network,catalogue,user)
     val characters = Characters(network, local, account)
     val spells = SpellCommands(network,local,characters)
     val redRolls = RemoteRolls(network,local,characters,red = true)

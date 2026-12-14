@@ -28,12 +28,13 @@ import ru.sylvieshare.ui.*
 internal fun HandbookPage(context: GameContext, path: String) {
     val space = LocalSpace.current
     val repo = space.catalogue
-    val index = rememberRequest(context, cache = { repo.cachedIndex(context.sourceVersionId) }) { repo.index(context) }
+    val updated by repo.revision.collectAsState()
+    val index = rememberRequest(context, updated, cache = { repo.cachedIndex(context.sourceVersionId) }) { repo.index(context) }
     val id = path.substringAfterLast('/').toLongOrNull()
     val action = rememberAction()
     var offline by remember { mutableStateOf<Library?>(null) }
     var received by remember { mutableIntStateOf(0) }
-    LaunchedEffect(repo, context) {
+    LaunchedEffect(repo, context, updated) {
         try { offline = withContext(Dispatchers.Default) { repo.offline(context.sourceId) } }
         catch (e: Exception) { action.error = e.explanation() }
     }
@@ -54,6 +55,7 @@ internal fun HandbookPage(context: GameContext, path: String) {
     }
     Column(Modifier.fillMaxSize().padding(horizontal = Share.sizes.page), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Feedback(action)
+        if (repo.needsRefresh(context.sourceId)) ShareHint("Изменения сохранены. Обновите загруженный справочник, когда появится связь.")
         when {
             path.startsWith("/handbook/dictionary/") && id != null -> {
                 val type = path.removePrefix("/handbook/dictionary/").substringBefore('/').toLong()
@@ -69,7 +71,7 @@ internal fun HandbookPage(context: GameContext, path: String) {
                     if (data.dictionaries.isEmpty()) ShareHint("Для этой системы нет словарей.")
                 }
             }
-            path.startsWith("/handbook/item/") && id != null -> ItemPage(repo, id, offline, index.value)
+            path.startsWith("/handbook/item/") && id != null -> ItemPage(repo, id, offline, index.value,updated)
             path == "/search" || path.startsWith("/handbook/objects/") ->
                 Collection(context, repo, index.value, id, offline)
             else -> Loaded(index) { data -> Landing(data, download) }
@@ -164,17 +166,30 @@ private fun CollectionTile(type: ItemType, parent: String?, children: String, op
 @Composable
 private fun Dictionary(repo: Catalogue, id: Long, selected: Long?) {
     var query by rememberSaveable { mutableStateOf("") }
+    val edits = LocalSpace.current.catalogueEdits
     val request = rememberRequest(id, cache = { repo.cachedDictionary(id) }) { repo.dictionary(id) }
-    SearchField(query) { query = it }
+    var editing by remember { mutableStateOf<Suggest?>(null) }
+    var creating by remember { mutableStateOf(false) }
+    fun close() { editing = null; creating = false }
+    if (creating || editing != null) DictionaryEditor(id,editing,::close) { close(); request.retry() }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { SearchField(query) { query = it } }
+        if (edits.signedIn) ShareIconButton({ creating = true }) { Icon(painterResource(Res.drawable.lucide_plus),"Добавить значение") }
+    }
     Loaded(request) { suggestions ->
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
             val rows = suggestions.filter { it.value.contains(query, true) }
                 .sortedByDescending { it.id == selected }
             if (rows.isEmpty()) item { ShareHint("Ничего не найдено") }
-            items(rows, key = { it.id }) {
-                ShareTile(Modifier.fillMaxWidth(), selected = it.id == selected) {
-                    Text(it.value, fontWeight = FontWeight.Bold)
-                    if (!it.desc.isNullOrBlank()) RichDescription(it.desc.orEmpty())
+            items(rows, key = { it.id }) { row ->
+                ShareTile(Modifier.fillMaxWidth(), selected = row.id == selected) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(row.value, Modifier.weight(1f),fontWeight = FontWeight.Bold)
+                        if (edits.canEdit(row)) ShareIconButton({ editing = row }) {
+                            Icon(painterResource(Res.drawable.lucide_pencil),"Изменить значение")
+                        }
+                    }
+                    if (!row.desc.isNullOrBlank()) RichDescription(row.desc.orEmpty())
                 }
             }
         }
@@ -189,7 +204,19 @@ private fun Collection(context: GameContext, repo: Catalogue, index: Index?, typ
     var menu by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val current = index?.types?.find { it.id == type }
-    if (current != null) ShareHeading(current.name)
+    var creating by remember { mutableStateOf(false) }
+    if (current != null) {
+        if (creating) ItemEditor(current,null,index,local,{ creating = false }) { id ->
+            creating = false
+            if (id!=null) nav.go("/handbook/item/$id")
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ShareHeading(current.name,Modifier.weight(1f))
+            if (LocalSpace.current.catalogueEdits.signedIn) ShareIconButton({ creating = true }) {
+                Icon(painterResource(Res.drawable.lucide_plus),"Добавить запись")
+            }
+        }
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) { SearchField(term, "Название на русском или английском") { term = it } }
         Box {
@@ -209,7 +236,8 @@ private fun Collection(context: GameContext, repo: Catalogue, index: Index?, typ
         ShareHint("Ищите по всем разделам выбранной системы.")
         return
     }
-    key(term.trim(), book, local) {
+    val updated by repo.revision.collectAsState()
+    key(term.trim(),book,local,updated) {
         val query = term.trim()
         val filter = book
         val rows = remember { mutableStateListOf<CatalogueItem>() }
@@ -221,7 +249,7 @@ private fun Collection(context: GameContext, repo: Catalogue, index: Index?, typ
             failure = null
             try {
                 val batch = withContext(Dispatchers.Default) {
-                    local?.filter(context.sourceVersionId, type, query, filter)?.drop(rows.size)?.take(40)
+                    local?.takeUnless { repo.needsRefresh(context.sourceId) }?.filter(context.sourceVersionId,type,query,filter)?.drop(rows.size)?.take(40)
                         ?: repo.page(context, type, query, filter, rows.size)
                 }
                 val existing = rows.mapTo(mutableSetOf()) { it.id }

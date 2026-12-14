@@ -1,0 +1,119 @@
+package ru.dndshare.data
+
+import kotlinx.coroutines.sync.*
+import kotlinx.serialization.json.*
+import ru.dndshare.client.character.*
+import ru.dndshare.client.model.*
+
+data class ItemForm(
+    val name: String = "",val english: String = "",val data: JsonObject = buildJsonObject {},
+    val hidden: Boolean = false,val books: List<Long> = emptyList(),
+) {
+    companion object {
+        fun from(item: CatalogueItem?) = if (item == null) ItemForm() else
+            ItemForm(item.name,item.nameEn.orEmpty(),item.data,item.hidden,item.contentSources.map { it.id })
+    }
+}
+
+data class WordForm(val value: String,val desc: String = "",val code: String = "",val color: String = "")
+
+class CatalogueEdits internal constructor(
+    private val http: Transport,private val catalogue: Catalogue,private val user: User?,
+) {
+    private val writer = Mutex()
+    val signedIn get() = user != null
+    val curator = user?.roles?.contains("HANDBOOK_ADMIN") == true
+    private val admin = curator || user?.roles?.contains("ADMIN") == true
+    private fun owns(owner: Long?) = owner != null && user?.id == owner
+    fun canEdit(item: CatalogueItem) = admin || owns(item.userId)
+    fun canDelete(item: CatalogueItem) = curator || owns(item.userId)
+    fun canEdit(word: Suggest) = curator || owns(word.userId)
+    fun canPublish(owner: Long?) = curator && owner != null
+    private fun valid(id: Long) = id.also { require(it > 0) }
+
+    private suspend fun unchanged(before: CatalogueItem) {
+        val current = catalogue.item(valid(before.id))
+        if (current.typeId != before.typeId || current.userId != before.userId || current.changedAt != before.changedAt ||
+            current.data != before.data || current.name != before.name || current.nameEn != before.nameEn ||
+            current.hidden != before.hidden || current.contentSources.map { it.id }.toSet() != before.contentSources.map { it.id }.toSet())
+            throw Problem(409,"Эту запись уже изменили. Скопируйте нужные правки и откройте актуальную версию.")
+    }
+
+    suspend fun save(context: GameContext,type: ItemType,before: CatalogueItem?,form: ItemForm): Long = writer.withLock {
+        require(signedIn && (before == null || before.typeId == type.id && canEdit(before)))
+        require(form.name.trim().isNotBlank())
+        val common = before != null && before.userId == null && admin
+        val payload = buildJsonObject {
+            put("name",form.name.trim())
+            put("data",form.data)
+            if (before == null) {
+                put("typeId",valid(type.id))
+                put("compatibility",buildJsonArray { add(buildJsonObject {
+                    put("sourceVersionId",valid(context.sourceVersionId));put("status","native");put("note","")
+                }) })
+                val parent = when (type.id) { 16L -> "race"; 17L -> "class"; else -> null }
+                if (parent != null) {
+                    val parentId = form.data[parent].referenceId()?.takeIf { it > 0 }
+                        ?: throw Problem(400,"Выберите родительскую запись.")
+                    put("parentId",parentId)
+                }
+            } else {
+                put("nameEn",form.english.trim().ifEmpty { null })
+                if (common && form.books.toSet() != before.contentSources.map { it.id }.toSet())
+                    put("contentSourceIds",JsonArray(form.books.distinct().map { JsonPrimitive(valid(it)) }))
+                if (form.hidden != before.hidden) put("hidden",form.hidden)
+            }
+        }
+        if (before == null) valid(http.json("/items","POST",payload).text("id").toLong())
+        else {
+            unchanged(before)
+            http.call("/items/" + before.id,"PUT",payload)
+            before.id
+        }
+    }
+
+    suspend fun publish(item: CatalogueItem) = writer.withLock {
+        require(canPublish(item.userId))
+        unchanged(item)
+        http.call("/items/" + valid(item.id) + "/make-base","POST")
+    }
+
+    suspend fun delete(item: CatalogueItem) = writer.withLock {
+        require(canDelete(item))
+        unchanged(item)
+        http.call("/items/" + valid(item.id),"DELETE")
+    }
+
+    private suspend fun unchanged(word: Suggest) {
+        if (catalogue.dictionary(word.typeId).singleOrNull { it.id == word.id } != word)
+            throw Problem(409,"Значение словаря изменилось. Обновите список перед сохранением.")
+    }
+
+    suspend fun word(type: Long,before: Suggest?,form: WordForm): Suggest = writer.withLock {
+        require(signedIn && (before == null || before.typeId == type && canEdit(before)))
+        require(form.value.trim().isNotEmpty())
+        val color = form.color.trim()
+        if (color.isNotEmpty() && color != before?.color && !color.matches(Regex("#[0-9a-fA-F]{6}")))
+            throw Problem(400,"Укажите цвет в виде #8b5cf6.")
+        if (before != null) unchanged(before)
+        val route = "/suggest/" + valid(type) + if (before == null) "" else "/" + valid(before.id)
+        val reply = http.json(route,if (before == null) "POST" else "PUT",buildJsonObject {
+            put("value",form.value.trim());put("desc",form.desc.ifEmpty { null })
+            put("code",form.code.trim().ifEmpty { null });put("color",color.ifEmpty { null })
+            if (before != null) put("svgChanged",false)
+        })
+        WireJson.decodeFromJsonElement<Suggest>(reply)
+    }
+
+    suspend fun publish(word: Suggest) = writer.withLock {
+        require(canPublish(word.userId))
+        unchanged(word)
+        http.call("/suggest/${valid(word.typeId)}/${valid(word.id)}/make-base","POST")
+    }
+
+    suspend fun delete(word: Suggest) = writer.withLock {
+        require(canEdit(word))
+        unchanged(word)
+        http.call("/suggest/${valid(word.typeId)}/${valid(word.id)}","DELETE")
+    }
+}

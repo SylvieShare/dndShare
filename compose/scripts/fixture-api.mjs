@@ -52,6 +52,7 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
       skills:[{key:'perception',rank:4,uid:'eye'}],roles:[{key:'solo',rank:4}],health:{current:40},luck:{current:6},
       humanity:{current:60},economy:{cashEb:500},lifepath:{general:{culture:'Север'},notes:'Заметки'}
     }}}
+  const glossary=[{id:24,typeId:1,value:'Общий',code:'common',desc:'Описание действия.'}]
   const heroes=new Map([[hero.uuid,hero],[vampire.uuid,vampire],[runner.uuid,runner]])
   const receipts=new Map()
   const chapter = {arcId:5,status:'ready',positionX:20,positionY:10,imageId:0,name:'Архив',number:'1',id:1,arcName:'Холодный берег'}
@@ -171,7 +172,31 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     if(p==='/suggest/types')return reply({items:[{id:1,name:'Языки'}]})
     if(p==='/suggest/batch')return reply({items:{1:[{id:1,typeId:1,value:'Общий'}]}})
     if(p==='/suggest/24')return reply({items:[{id:24,typeId:24,value:'Помощь',code:'help',desc:'Описание действия.'}]})
-    if(p==='/suggest/1')return reply({items:[{id:1,typeId:1,value:'Общий'}]})
+    if(p==='/suggest/1'&&req.method==='POST'&&signedIn){
+      const row={...body,id:88,typeId:1,userId:7}
+      glossary.push(row)
+      return reply(row)
+    }
+    if(p==='/suggest/1')return reply({items:glossary})
+    if(p==='/items'&&signedIn&&req.method==='POST'){
+      const id=117
+      const row={id,name:body.name,userId:user.id,typeId:body.typeId,data:body.data,changedAt:'2026-12-01',
+        compatibility:body.compatibility,contentSources:[]}
+      items.push(row)
+      return reply(row)
+    }
+    if(p==='/items/117'&&signedIn&&req.method==='PUT'){
+      const target=items.find(r=>r.id===117)
+      if(!target)return reply({},404)
+      Object.assign(target,body)
+      return reply({},204)
+    }
+    if(p==='/items/117'&&signedIn&&req.method==='DELETE'){
+      const index=items.findIndex(r=>r.id===117)
+      if(index===-1)return reply({},404)
+      items.splice(index,1)
+      return reply({},204)
+    }
     if(p.startsWith('/items')){
       const q=url.searchParams.get('q')?.toLowerCase()||''
       const type=Number(url.searchParams.get('typeId'))
