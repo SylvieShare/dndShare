@@ -45,6 +45,8 @@ class RemoteRolls internal constructor(
             WireJson.parseToJsonElement(old).jsonObject
         } else {
             if (input == null) throw Problem(409, "Бросок уже обработан.")
+            if (local.read("spell-action:$id") != null)
+                throw Problem(409,"Сначала получите результат применения заклинания.")
             val current = sheets.flush(id)
             if (current.pending) throw Problem(409, "Сначала разрешите конфликт сохранения.")
             require(current.sheet.templateName == if (red) "CYBERPUNK_RED" else "DND5")

@@ -38,7 +38,7 @@ export async function creationSmoke(page, url, requests) {
   await page.setViewportSize({width:1440,height:980})
   await page.goto(url + '#/char/hero')
   await reload()
-  await page.mouse.click(808,109)
+  await page.mouse.click(928,109)
   await page.waitForTimeout(500)
   const picking = page.waitForEvent('filechooser',{timeout:5000})
   await page.mouse.click(675,218)

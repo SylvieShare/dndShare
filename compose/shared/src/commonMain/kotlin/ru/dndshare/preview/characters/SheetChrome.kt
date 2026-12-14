@@ -36,8 +36,17 @@ internal enum class SheetTab(val title: String, val icon: DrawableResource) {
 
 @Composable
 internal fun SheetTabs(tabs: List<SheetTab>, current: SheetTab, select: (SheetTab) -> Unit) {
-    ShareIconTabs(tabs.map { it.title }, tabs.indexOf(current), { select(tabs[it]) },
-        Modifier.shareGuideAnchor("sheet-tabs").background(Share.colors.header).padding(6.dp)) { index ->
+    val wide = LocalWindow.current == ShareWindow.Desktop
+    val labels = tabs.map {
+        when {
+            wide && it == SheetTab.Actions -> "Оружие"
+            wide && it == SheetTab.Inventory -> "Снаряжение"
+            else -> it.title
+        }
+    }
+    ShareIconTabs(labels, tabs.indexOf(current), { select(tabs[it]) },
+        Modifier.shareGuideAnchor("sheet-tabs").background(Share.colors.header).padding(6.dp),
+        selectedLabelOnly = !wide) { index ->
         Icon(painterResource(tabs[index].icon), null, Modifier.size(21.dp))
     }
 }
@@ -59,9 +68,12 @@ internal fun SheetHeader(
     Column(Modifier.fillMaxWidth().shareGuideAnchor("sheet-heading").background(Share.colors.header)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 78.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ShareIconButton(nav::back) { Icon(painterResource(Res.drawable.lucide_arrow_left), "Назад") }
+            if (wide && !preview) ShareTextButton({ nav.go("/chars") }) {
+                Icon(painterResource(Res.drawable.lucide_arrow_left),null,Modifier.size(16.dp))
+                Text("Персонажи",style = MaterialTheme.typography.labelSmall)
+            } else ShareIconButton(nav::back) { Icon(painterResource(Res.drawable.lucide_arrow_left),"Назад") }
             CharacterFace(sheet.iconImageUrl ?: sheet.portrait, name, Modifier.size(48.dp))
-            Column(Modifier.weight(1f)) {
+            Column(if (wide) Modifier.widthIn(max = 200.dp) else Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.displayLarge.copy(fontSize = 21.sp, lineHeight = 25.sp),
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (dnd && hp.isNotEmpty()) {
@@ -79,7 +91,13 @@ internal fun SheetHeader(
                     }
                 } else ShareHint(sheet.subtitle().ifBlank { sheet.sourceName })
             }
-            if (wide && dnd) SheetMetrics(derived, editor.owner) { panel = it }
+            if (wide && dnd) {
+                SheetMetrics(derived,editor.owner) { panel = it }
+                Spacer(Modifier.weight(1f))
+                if (editor.owner) ShareIconButton({ panel = "Отдых" }) {
+                    Icon(painterResource(Res.drawable.lucide_moon),"Отдых")
+                }
+            }
             if (editor.saved.pending) ShareIconButton(editor::send, enabled = editor.enabled) {
                 Icon(painterResource(Res.drawable.lucide_refresh_cw),
                     "Отправить изменения · ${editor.saved.draft.edits.size}", tint = Share.colors.highlight)

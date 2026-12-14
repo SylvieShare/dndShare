@@ -81,7 +81,10 @@ internal fun SheetPage(id: String, preview: SheetPreview? = null) {
             }, clone = {
                 action.run { nav.go("/char/" + repo.clone(id)) }
             }, history = { selected = SheetTab.History.name })
-            if (dnd) SheetRollPanel(id,editor,derived) { request.value = it }
+            if (dnd) {
+                SheetRollPanel(id,editor,derived) { request.value = it }
+                if (editor.owner) PendingSpell(id,editor) { request.value = it }
+            }
             if (saved.pending && saved.draft.blocked == null) {
                 ShareHint("Правки на устройстве · ${saved.draft.edits.size}", Modifier.padding(horizontal = 16.dp))
             }
@@ -132,7 +135,7 @@ internal fun SheetPage(id: String, preview: SheetPreview? = null) {
                                 SheetTab.Actions -> Actions(editor, derived)
                                 SheetTab.Features -> Abilities(editor, derived)
                                 SheetTab.Inventory -> Inventory(editor, derived)
-                                SheetTab.Magic -> Spells(editor, derived)
+                                SheetTab.Magic -> Spells(id,editor,derived) { request.value = it }
                                 SheetTab.Personality -> Personality(editor)
                                 SheetTab.Diary -> JournalPage(id, space.journal, editable)
                                 SheetTab.History -> ChangeList(id, repo)
@@ -166,7 +169,7 @@ internal class SheetEditor(
     private val repo: Characters, private val id: String, private val show: (SavedSheet) -> Unit, val rolls: RollPanelState = RollPanelState(),
 ) {
     val sheet get() = saved.displayed
-    val enabled get() = owner && !action.busy && !rolls.busy && !rolls.pending && saved.draft.blocked == null
+    val enabled get() = owner && !action.busy && !rolls.busy && !rolls.pending && !rolls.casting && saved.draft.blocked == null
     fun send() = action.run { show(repo.flush(id)) }
     fun history(redo: Boolean) = action.run { show(repo.undo(id, saved, redo)) }
     fun apply(patches: List<SheetPatch>, committed: () -> Unit) {

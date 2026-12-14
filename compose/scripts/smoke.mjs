@@ -11,6 +11,7 @@ import {sheetSmoke} from './sheet-smoke.mjs'
 import {systemSmoke} from './systems-smoke.mjs'
 import {collectionSmoke} from './collection-smoke.mjs'
 import {recoverySmoke} from './recovery-smoke.mjs'
+import {spellSmoke} from './spell-smoke.mjs'
 import {rollSmoke} from './roll-smoke.mjs'
 import {guideSmoke} from './guide-smoke.mjs'
 import {adminSmoke} from './admin-smoke.mjs'
@@ -124,6 +125,8 @@ async function check(){
       await rollSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--collections'))
       await collectionSmoke(page, url, capture, api.requests)
+    if (process.argv.includes('--signed-in') && process.argv.includes('--spells'))
+      await spellSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--admin'))
       await adminSmoke(page, url, capture, api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--music'))

@@ -86,42 +86,6 @@ internal fun Abilities(editor: SheetEditor, derived: DndDerivedValues) {
 }
 
 @Composable
-internal fun Spells(editor: SheetEditor, derived: DndDerivedValues) {
-    val spells = editor.sheet.values["spells"].objectValue()
-    if (spells.isEmpty()) ShareHint("У персонажа нет книги заклинаний.")
-    for ((pool, entries) in spells["slot_pools"].objectValue()) {
-        for (raw in entries.arrayValue()) {
-            val row = raw.objectValue()
-            val level = row["level"].number()
-            val total = row["total"].number()
-            val used = row["used"].number()
-            val label = "Круг $level · из $total"
-            if (editor.enabled) Counter(label, total - used, 0..total) {
-                editor.edit { listOf(spellSlotUsedPatch(editor.sheet, pool, level, total - it)) }
-            } else ShareValueRow(label, (total - used).toString())
-        }
-    }
-    val nav = LocalNav.current
-    for (raw in spells["tabs"].arrayValue()) {
-        val tab = raw.objectValue()
-        ShareHeading(tab.label())
-        for (value in tab["spells"].arrayValue()) {
-            val entry = value.objectValue()
-            val id = entry.referenceId() ?: continue
-            val spell = derived.items[id]
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ShareTextButton({ nav.go("/handbook/item/$id") }, Modifier.weight(1f)) { Text(spell?.name ?: "Заклинание №$id") }
-                if (tab.text("mode") in setOf("prepared", "spellbook") && spell?.data?.get("lvl").number() > 0) {
-                    ShareSwitch(entry["prepared"] == JsonPrimitive(true), { enabled ->
-                        editor.edit { listOf(spellPreparationPatch(editor.sheet, entry.text("key"), enabled, derived.items)) }
-                    }, enabled = editor.enabled)
-                }
-            }
-        }
-    }
-}
-
-@Composable
 internal fun Inventory(editor: SheetEditor, derived: DndDerivedValues) {
     StorageGrid(editor, derived)
     val amounts = editor.sheet.values["money"].objectValue()["amounts"].objectValue()

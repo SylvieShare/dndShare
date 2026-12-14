@@ -22,9 +22,12 @@ internal class RollPanelState {
     var result by mutableStateOf<ResultCard?>(null)
     var pending by mutableStateOf(false)
     var busy by mutableStateOf(false)
+    var casting by mutableStateOf(false)
+    var spellUpdate by mutableIntStateOf(0)
+    var spellResult by mutableStateOf<JsonObject?>(null)
     var chosen by mutableStateOf<String?>(null)
     fun prompt(request: SheetRollRequest,mode: String = request.manualMode) {
-        if (!pending && !busy) offer = Offer(request,mode)
+        if (!pending && !busy && !casting) offer = Offer(request,mode)
     }
 }
 

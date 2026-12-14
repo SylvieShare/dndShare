@@ -22,9 +22,14 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     {key:'desc',type:'description',name:'Описание'}
   ]
   items[1].data={hit_die:'d8',group:{grants:[54],language:1},desc:'<p>Проверка <strong>выступления</strong>. <span data-rich-node="dice" data-rich-payload="%7B%22formula%22%3A%22d20%2B5%22%7D">Бросить d20 + 5</span></p>'}
+  const spark={...items[3],id:96,name:'Путеводный огонь',nameEn:'Guiding light',data:{
+    lvl:1,level:1,concentration:true,classes:[51],damage:{range_attack:true,dices:[{count:1,dice_id:'d6'}]},
+    desc:'Мягкий свет показывает путь в тумане.'}}
+  items.push(spark)
+  let concentration=null
   const values = {name:'Аделина',lvl:{level:4},race:{id:50,name:'Полуэльф'},classes:[{id:51,name:'Бард',level:4}],
     hp:{current:21,temp:2,max:{base:29,bonuses:[]}},notes:'Проверить карту библиотеки',resources:[],abilities_race:[{id:54}],
-    spells:{slot_pools:{long_rest:[{level:1,total:4,used:1}]},tabs:[{key:'bard',name:'Бард',spells:[{id:53,key:'53'}]}]}}
+    spells:{slot_pools:{long_rest:[{level:1,total:4,used:1}]},tabs:[{key:'bard',name:'Бард',casting_ability:6,spells:[{id:53,key:'53'},{id:96,key:'spark'}]}]}}
   values.items={equipped:[],sections:[
     {id:'bag',name:'Рюкзак',slots:{chalk:0,rope:1},items:[
       {uid:'chalk',item_id:null,override:{name:'Мел'},count:3,params:{}},
@@ -225,7 +230,21 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     if(entry && p==='/char/'+key+'/interactions')return reply({events:[],hasMore:false})
     if(entry && p==='/char/'+key+'/journals'&&req.method==='POST')return reply({journal:{uuid:'diary',sections:[]},sources:[]})
     if(entry && p==='/char/'+key+'/journal')return reply({sources:[],journal:null,canSelectSource:true,canEdit:false})
-    if(entry && p==='/char/'+key+'/concentration' && req.method==='GET')return reply({concentration:null})
+    if(entry && p==='/char/'+key+'/concentration' && req.method==='GET')return reply({concentration})
+    if(entry && req.method==='POST' && (p==='/char/'+key+'/spell-cast'||p==='/char/'+key+'/concentration')){
+      if(receipts.has(body.clientActionId))return reply(receipts.get(body.clientActionId))
+      if(!body.clientActionId||body.version!==entry.version)return reply({},409)
+      let result={transfers:[]}
+      if(p.endsWith('spell-cast')){
+        if(body.spellId!==96||body.castLevel!==1||body.entryKey!=='spark')return reply({},400)
+        if(body.spendSlot)entry.data.values.spells.slot_pools[body.pool][0].used++
+      }
+      concentration=body.endId?null:{id:'90cb50e9-38d4-40ab-812a-1e4ffb2b364d',name:spark.name,spellId:96,effects:[]}
+      if(p.endsWith('/concentration'))result={concentration}
+      entry.version++
+      receipts.set(body.clientActionId,result)
+      return reply(result)
+    }
     if(entry && p==='/char/'+key+'/sessions')return reply({sessions:key==='hero'?[party.session]:[]})
     if(entry && p==='/char/'+key+'/clone' && req.method==='POST') {
       const uuid='copy-'+key

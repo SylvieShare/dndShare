@@ -77,12 +77,13 @@ class Characters internal constructor(
     suspend fun sessions(id: String): List<CharacterSession> =
         WireJson.decodeFromJsonElement(http.json(path(id) + "/sessions").getValue("sessions"))
 
-    private suspend fun rollPending(id: String) = local.read("red-roll:$id") != null || local.read("d20-roll:$id") != null
+    private suspend fun actionPending(id: String) = local.read("red-roll:$id") != null ||
+        local.read("d20-roll:$id") != null || local.read("spell-action:$id") != null
 
     private suspend fun synced(id: String): SavedSheet? {
         val saved = cached(segment(id))
-        if (saved?.pending == true || rollPending(id))
-            throw Problem(409, "Сначала дождитесь сохранения листа и результата бросков.")
+        if (saved?.pending == true || actionPending(id))
+            throw Problem(409, "Сначала дождитесь сохранения листа и завершения действий.")
         return saved
     }
 
@@ -178,8 +179,8 @@ class Characters internal constructor(
     private suspend fun change(id: String, previous: SavedSheet, amend: (JsonObject, SheetDraft) -> SheetDraft) =
         lock.withLock {
             require(previous.sheet.userId == account.state.value.user?.id && previous.draft.blocked == null)
-            if (rollPending(segment(id)))
-                throw Problem(409, "Сначала получите результат предыдущего броска.")
+            if (actionPending(segment(id)))
+                throw Problem(409, "Сначала получите результат предыдущего действия.")
             val next = previous.copy(draft = amend(previous.displayed.data, previous.draft))
             queue.mark(id, true)
             write(id, previous, next)

@@ -61,7 +61,7 @@ class Recovery internal constructor(
         when (target.type) {
             PriorType.Character, PriorType.Command -> {
                 if (local.record<SavedSheet>("sheet:$id")?.pending == true || local.read("red-roll:$id") != null ||
-                    local.read("d20-roll:$id") != null)
+                    local.read("d20-roll:$id") != null || local.read("spell-action:$id") != null)
                     throw Problem(409,"Сначала сохраните правки этого листа в Preview.")
                 val doc = http.get<CharacterSheet>("/char/$id")
                 if (target.type == PriorType.Character && doc.userId != userId) throw Problem(403,"Лист принадлежит другому пользователю.")

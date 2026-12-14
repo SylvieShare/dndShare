@@ -22,7 +22,7 @@ export async function sheetSmoke(page, url) {
   const level = await mutation(()=>page.mouse.click(901,641))
   assert.equal(level.find(p=>p.path.join('.')==='values.lvl').value.level,5)
   assert.equal(level.find(p=>p.path.join('.')==='values.hp').value.current,28)
-  await page.mouse.click(754,111)
+  await page.mouse.click(839,111)
   await page.waitForTimeout(750)
   const moved = await mutation(async()=>{
     await page.mouse.move(588,314)

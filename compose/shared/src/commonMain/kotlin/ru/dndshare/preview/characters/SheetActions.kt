@@ -119,19 +119,20 @@ internal fun ActionGroups(editor: SheetEditor, derived: DndDerivedValues) {
 private fun ActionCard(editor: SheetEditor, action: FeatureAction, derived: DndDerivedValues) {
     val sheet = editor.sheet
     var editing by remember { mutableStateOf(false) }
-    var expanded by remember { mutableStateOf(false) }
+    val desktop = LocalWindow.current == ShareWindow.Desktop
+    var expanded by remember { mutableStateOf(desktop && action.description.length in 1..96) }
     val space = LocalSpace.current
-    ShareTile(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text(action.title, Modifier.weight(1f), fontWeight = FontWeight.Bold)
+    ShareTile(Modifier.fillMaxWidth(),gap = 4.dp,padding = PaddingValues(12.dp)) {
+        Text(action.title,fontWeight = FontWeight.Bold)
+        if (expanded) RichDescription(action.description)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (action.manualIndex != null && editor.owner) {
-                ShareTextButton({ editing = true }, enabled = editor.enabled) { Text("Изменить") }
+                ShareTextButton({ editing = true },enabled = editor.enabled) { Text("Изменить") }
             }
             if (action.description.isNotBlank()) ShareTextButton({ expanded = !expanded }) {
                 Text(if (expanded) "Свернуть" else "Описание")
             }
         }
-        if (expanded) RichDescription(action.description)
         action.resource?.let { resource ->
             if (editor.enabled) Counter(resource.title, resource.value, 0..resource.total.coerceAtLeast(0)) {
                 editor.edit { resourceChangePatches(sheet, resource, it, derived.items) }

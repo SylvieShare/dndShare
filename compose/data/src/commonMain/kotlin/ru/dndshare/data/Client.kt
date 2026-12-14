@@ -56,6 +56,7 @@ class Workspace internal constructor(
     val photos = Photos(upload)
     val catalogue = Catalogue(network, local)
     val characters = Characters(network, local, account)
+    val spells = SpellCommands(network,local,characters)
     val redRolls = RemoteRolls(network,local,characters,red = true)
     val d20Rolls = RemoteRolls(network,local,characters,red = false)
     val sessions = Sessions(network, events)

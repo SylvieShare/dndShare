@@ -165,6 +165,10 @@ class Account internal constructor(
         if (d20.any { store.read(prefix + "d20-roll:$it") != null }) {
             throw Problem(409, "Откройте лист D&D и получите результат неподтверждённого броска перед выходом.")
         }
+        val casting = store.record<Set<String>>(prefix + "spell-requests").orEmpty()
+        if (casting.any { store.read(prefix + "spell-action:$it") != null }) {
+            throw Problem(409, "Откройте лист D&D и получите результат применения заклинания перед выходом.")
+        }
         if (!discardCommands.containsAll(pendingTableCommands()))
             throw Problem(409,"Не подтверждены действия в сессии. Проверьте отправку перед выходом.")
         http.call("/user/logout", "POST")
