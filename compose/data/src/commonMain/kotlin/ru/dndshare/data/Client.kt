@@ -67,6 +67,7 @@ class Workspace internal constructor(
     val redRolls = RemoteRolls(network,local,characters,red = true)
     val d20Rolls = RemoteRolls(network,local,characters,red = false)
     val sessions = Sessions(network, events)
+    val worldPositions = WorldPositions(local)
     val encounters = Encounters(network, local)
     val exchange = SessionExchange(network, local, characters)
     val maps = Maps(network, local)

@@ -1,0 +1,112 @@
+package ru.dndshare.data
+
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.*
+import kotlin.test.*
+
+class SessionWorldTest {
+    private val dm=SessionView(Campaign("table","Побережье","active"),"gm")
+    private val root=WorldRef(StoryKind.Location,7)
+    private val person=WorldRef(StoryKind.Npc,7)
+    private fun json(raw:String)=Json.parseToJsonElement(raw).jsonObject
+    private val world=json("""{
+        "locations":[{"id":7,"name":"Порт","sortOrder":2},
+          {"id":10,"name":"Таверна","parentLocationId":7},
+          {"id":20,"name":"Кухня","description":"Дубовый стол","parentLocationId":10},
+          {"id":6,"name":"Маяк","sortOrder":1},{"id":42,"name":"Склад","sortOrder":3}],
+        "npcs":[{"id":7,"name":"Мирра","role":"Страж","relations":[{"type":"location","id":7}]}],
+        "quests":[{"id":7,"name":"Пропажа","reward":"Пять монет","notes":"Важная улика"}]
+    }""")
+    private val catalogue=WorldCatalogue(world,json("""{"materials":[{"id":7,"name":"Письмо","kind":"note"}]}"""))
+
+    @Test fun orderFilteringBreadcrumbsCyclesAndSameNumericId() {
+        assertEquals(8,catalogue.index.size)
+        assertEquals(root,catalogue.index.getValue(person).links.single().first)
+        fun lines(term:String="",expanded:Set<Long> = emptySet())=
+            catalogue.lines(StoryKind.Location,expanded,term).map { it.row.ref.id }
+        assertEquals(listOf(6L,7L,42L),lines())
+        assertEquals(listOf(6L,7L,10L,42L),lines(expanded=setOf(7)))
+        assertEquals(listOf(7L,10L,20L),lines("  дубовЫЙ "))
+        assertEquals(listOf(7L,10L),catalogue.ancestors(20).map { it.ref.id })
+        assertEquals("Пропажа",catalogue.lines(StoryKind.Quest,emptySet(),"улика").single().row.name)
+        assertEquals("Мирра",catalogue.lines(StoryKind.Npc,emptySet(),"страж").single().row.name)
+        assertNull(catalogue.placement(7,20,LocationDrop.Inside))
+        assertNull(catalogue.placement(7,7,LocationDrop.Before))
+        assertEquals(LocationMove(7,null),catalogue.placement(42,7,LocationDrop.Inside))
+        assertEquals(LocationMove(null,42),catalogue.placement(6,7,LocationDrop.After))
+        assertEquals(LocationMove(null,null),catalogue.placement(20,null,LocationDrop.Inside))
+        val bad=WorldCatalogue(json("""{"locations":[{"id":1,"parentLocationId":2},{"id":2,"parentLocationId":1}]}"""),json("{}"))
+        assertEquals(1,bad.ancestors(2).size)
+        assertTrue(bad.lines(StoryKind.Location,setOf(1,2),"").isEmpty())
+    }
+
+    @Test fun relationTrailIsBoundedSkipsDeletedEntriesAndDoesNotSaveText() = runTest {
+        val memory=Memory()
+        val positions=WorldPositions(memory)
+        var mark=WorldBookmark().select(root.kind,root).toggle(7)
+        for (i in 1..13) mark=mark.follow(person.copy(id=i.toLong()))
+        assertEquals(10,mark.trail.size)
+        positions.save(dm,mark)
+        assertEquals(mark,positions.read(dm))
+        assertFalse(memory.rows.values.single().contains("Мирра"))
+        assertEquals(person,mark.back(catalogue.index.keys).focus)
+        assertTrue(mark.select(person.kind,person).trail.isEmpty())
+        assertEquals(WorldBookmark(),positions.read(dm.copy(session=dm.session.copy(uuid="other"))))
+        assertFailsWith<IllegalArgumentException> { positions.read(dm.copy(myRole="player")) }
+        memory.rows[memory.rows.keys.first()]="broken"
+        assertEquals(WorldBookmark(),positions.read(dm))
+    }
+
+    @Test fun editsMergeFreshUnrelatedFieldsAndRejectAStaleNameOrDeletion() = runTest {
+        val original=catalogue.index.getValue(person).value
+        var latest=JsonObject(original+("role" to JsonPrimitive("Капитан")))
+        val writes=mutableListOf<JsonObject>()
+        val story=Story(Transport { path,method,body ->
+            if (method=="GET") {
+                assertEquals("/api/sessions/table/world",path)
+                Response(200,buildJsonObject { put("npcs",JsonArray(listOf(latest))) }.toString())
+            } else {
+                assertEquals("PATCH",method)
+                assertEquals("/api/sessions/table/npcs/7",path)
+                writes.add(json(requireNotNull(body)))
+                Response(200)
+            }
+        },dm)
+        val changes=json("""{"name":"Ина"}""")
+        story.save(person.kind,null,original,changes)
+        val sent=writes.single()
+        assertEquals(JsonPrimitive("Капитан"),sent["role"])
+        assertEquals(original["relations"],sent["relations"])
+        latest=JsonObject(latest+("name" to JsonPrimitive("Лина")))
+        assertEquals(409,assertFailsWith<Problem> { story.save(person.kind,null,original,changes) }.status)
+        assertEquals(409,assertFailsWith<Problem> { story.deleteRecord(person.kind,original) }.status)
+        assertEquals(1,writes.size)
+    }
+
+    @Test fun relationAndMaterialConflictsNeverReplaceRemoteWork() = runTest {
+        val note=json("""{"id":7,"kind":"note","content":"А","name":"Письмо","noteStyle":"letter","relations":[]}""")
+        val response="""{"materials":[{"id":7,"kind":"note","content":"Б","name":"Письмо","noteStyle":"letter","relations":[{"type":"npc","id":7}]}]}"""
+        val story=Story(Transport { path,method,_ ->
+            assertEquals("GET",method)
+            assertEquals("/api/sessions/table/materials",path)
+            Response(200,response)
+        },dm)
+        for (change in listOf(json("""{"kind":"text"}"""),buildJsonObject { put("relations",JsonArray(listOf(root.relation()))) })) {
+            assertEquals(409,assertFailsWith<Problem> { story.save(StoryKind.Material,null,note,change) }.status)
+        }
+    }
+
+    @Test fun locationMoveSendsOnlyParentAndInsertionAnchor()=runTest {
+        var calls=0
+        val story=Story(Transport { path,method,body ->
+            assertEquals("/api/sessions/table/locations/7/move",path)
+            assertEquals("PATCH",method)
+            assertEquals(json("""{"parentLocationId":null,"beforeLocationId":42}"""),json(requireNotNull(body)))
+            calls++
+            Response(200)
+        },dm)
+        story.moveLocation(7,LocationMove(null,42))
+        assertFailsWith<IllegalArgumentException> { story.moveLocation(7,LocationMove(7,null)) }
+        assertEquals(1,calls)
+    }
+}

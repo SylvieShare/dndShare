@@ -5,6 +5,7 @@ import ru.dndshare.client.model.*
 import ru.dndshare.client.session.sceneBlockWidths
 import ru.dndshare.client.character.*
 
+@kotlinx.serialization.Serializable
 enum class StoryKind(val endpoint: String, val level: String = "") {
     Arc("arcs"), Chapter("chapters","chapters"), Scene("scenes","scenes"), Block("items","blocks"),
     Location("locations"), Npc("npcs"), Quest("quests"), Material("materials"),
@@ -80,10 +81,59 @@ class Story internal constructor(private val http: Transport, view: SessionView)
         return "$base/$path" + if (id == null) "" else "/${valid(id)}"
     }
 
-    suspend fun save(kind: StoryKind, parent: Long?, previous: JsonObject?, fields: JsonObject) {
-        val id = previous?.let { valid(it.text("id").toLongOrNull()) }
-        http.call(endpoint(kind, parent, id), if (id == null) "POST" else "PATCH", storyPayload(kind, previous, fields))
+    suspend fun catalogue() = WorldCatalogue(world(),materials())
+
+    private suspend fun current(kind:StoryKind,id:Long):JsonObject {
+        require(kind in worldKinds)
+        val data=if (kind==StoryKind.Material) materials() else world()
+        return data[kind.endpoint].arrayValue().filterIsInstance<JsonObject>()
+            .firstOrNull { it["id"].referenceId()==id } ?: throw Problem(404,"Запись удалена или недоступна.")
     }
+
+    /** The world API replaces a complete entity. Merge only the fields edited
+     * here into a fresh snapshot, and reject concurrent edits to those fields.
+     * The server has no conditional update between this read and the PATCH. */
+    suspend fun save(kind: StoryKind, parent: Long?, previous: JsonObject?, fields: JsonObject): Long? {
+        val id = previous?.let { valid(it.text("id").toLongOrNull()) }
+        val payload = if (previous!=null && id!=null && kind in worldKinds) {
+            val fresh = current(kind,id)
+            val before = storyPayload(kind,previous,previous)
+            val next = storyPayload(kind,previous,fields)
+            val remote = storyPayload(kind,fresh,fresh)
+            val changes = next.filter { (name,value) -> value!=before[name] && value!=remote[name] }
+            if (changes.isEmpty()) return id
+            if (changes.keys.any { remote[it]!=before[it] })
+                throw Problem(409,"Это поле изменилось в другом окне. Скопируйте свою правку и обновите запись.")
+            // Changing material kind also determines which content and asset survive.
+            if (kind==StoryKind.Material) {
+                val group=setOf("kind","content","noteStyle","assetId")
+                if (changes.keys.any { it in group } && group.any { before[it]!=remote[it] && remote[it]!=next[it] })
+                    throw Problem(409,"Содержимое материала изменилось. Обновите запись.")
+            }
+            JsonObject(remote+changes)
+        } else storyPayload(kind,previous,fields)
+        val result=http.call(endpoint(kind,parent,id), if (id==null) "POST" else "PATCH",payload)
+        if (id!=null || kind !in worldKinds) return id
+        return runCatching { WireJson.parseToJsonElement(result).jsonObject["id"].referenceId() }.getOrNull()
+    }
+
+    suspend fun deleteRecord(kind:StoryKind,previous:JsonObject) {
+        require(kind in worldKinds)
+        val id=valid(previous["id"].referenceId())
+        val latest=current(kind,id)
+        if (storyPayload(kind,previous,previous)!=storyPayload(kind,latest,latest))
+            throw Problem(409,"Запись изменилась. Проверьте её перед удалением.")
+        remove(kind,null,id)
+    }
+
+    suspend fun moveLocation(id: Long,move: LocationMove) {
+        require(move.parent!=id && move.before!=id)
+        http.call("$base/locations/${valid(id)}/move","PATCH",buildJsonObject {
+            put("parentLocationId",move.parent?.let { JsonPrimitive(valid(it)) } ?: JsonNull)
+            put("beforeLocationId",move.before?.let { JsonPrimitive(valid(it)) } ?: JsonNull)
+        })
+    }
+
     suspend fun remove(kind: StoryKind, parent: Long?, id: Long) {
         http.call(endpoint(kind, parent, valid(id)), "DELETE")
     }

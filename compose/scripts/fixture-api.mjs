@@ -137,8 +137,29 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
       {itemId:143,name:'Старинный ключ',count:1}
     ]},positionX:340,positionY:260}
   ],edges:[{id:1,fromItemId:71,toItemId:72,sceneId:11},{id:2,fromItemId:73,toItemId:74,sceneId:11}]}
-  const world={locations:[{id:41,name:'Порт',kind:'settlement',relations:[]}],npcs:[],quests:[],scenes:scenes.scenes}
-  const materials=[{id:22,name:'Записка',kind:'note',content:'Жду у маяка',noteStyle:'letter',relations:[]}]
+  const world={
+    locations:[
+      {id:41,name:'Порт',kind:'settlement',description:'Дома и причалы вокруг бухты. К маяку ведёт узкая тропа.',sortOrder:0,relations:[
+        {type:'npc',id:53,note:'Знает тайный проход.'},{type:'quest',id:61,note:'Начало поисков'}],
+        scenarioUsages:[{sceneId:11,blockCount:2}]},
+      {id:42,name:'Таверна «Чёрный парус»',kind:'building',description:'Здесь собираются моряки.',parentLocationId:41,sortOrder:0,relations:[],scenarioUsages:[]},
+      {id:43,name:'Зал с очагом',kind:'room',parentLocationId:42,sortOrder:0,relations:[],scenarioUsages:[]},
+      {id:44,name:'Старый маяк',kind:'building',sortOrder:1,relations:[],scenarioUsages:[]}],
+    npcs:[
+      {id:53,name:'Мирра',role:'Смотрительница маяка',color:'#9b78e8',raceName:'Человек',raceItemId:31,
+        description:'Встречает корабли у ворот. Вчера огонь на башне погас.',sortOrder:0,
+        relations:[{type:'location',id:41,note:'Знает тайный проход.'},{type:'material',id:22,note:'Оставила у двери'}],
+        scenarioUsages:[{sceneId:11,blockCount:1}]},
+      {id:54,name:'Страж',role:'Начальник караула',color:'#4ea58b',sortOrder:1,bestiaryItemId:142,bestiaryItemName:'Тролль',
+        relations:[],scenarioUsages:[]}],
+    quests:[
+      {id:61,name:'Огонь в бухте',status:'active',goal:'Вернуть свет на маяк до заката.',condition:'Найти ключ в таверне.',
+        reward:'Десять золотых',consequences:'Корабль войдёт в порт.',notes:'Сложность проверки 12.',sortOrder:0,
+        relations:[{type:'location',id:41,note:'Начало поисков'}],scenarioUsages:[]},
+      {id:62,name:'Запасы',status:'planned',goal:'Пополнить запасы пресной воды.',sortOrder:1,relations:[],scenarioUsages:[]}],
+    scenes:[{...scenes.scenes[0],chapterName:'Архив',chapterNumber:'1',arcName:'Холодный берег',locationId:41}]}
+  const materials=[{id:22,name:'Записка',kind:'note',content:'Жду у маяка',noteStyle:'letter',
+    relations:[{type:'npc',id:53,note:'Оставила у двери'}],scenarioUsages:[]}]
   let presentation={mode:'material',visible:true,materialId:22,broadcastMusic:false,showHealth:false,
     healthDisplay:'words',showGraveyard:false,displayScale:100,effect:'none',transition:'cut',revision:1}
   const arch='00000000-0000-0000-0000-000000000022'
@@ -420,6 +441,7 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     }
     if(entry && p==='/char/'+key && req.method==='GET')return reply(entry)
     if(p==='/sessions/mail')return reply(mailRoom)
+    if(p==='/sessions/mail/occurrences'&&req.method==='GET')return reply({occurrences:[]})
     if(p==='/sessions/mail/live'){
       res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store'})
       const first={roster:{sequence:1,fromSequence:0,data:mailRoom.participants,patches:[]},chronicle:{events:[],updates:[]}}
@@ -588,10 +610,37 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     if(p==='/sessions/table/world')return reply(world)
     if(p==='/session-images')return reply({images:[]})
     if(p==='/sessions/table/materials'&&req.method==='GET')return reply({materials})
-    if(p==='/sessions/table/materials'&&req.method==='POST'){
-      const created={id:100+materials.length,...body}
-      materials.push(created)
-      return reply(created)
+    const entity=p.match(/^\/sessions\/table\/(locations|npcs|quests|materials)(?:\/(\d+))?(\/move)?$/)
+    if(entity && req.method!=='GET') {
+      const [,section,id,move]=entity
+      const catalog={...world,materials}, list=catalog[section],type=section.slice(0,-1)
+      let row=list.find(r=>r.id===Number(id))
+      if(!row && req.method!=='POST')return reply({},404)
+      if(move){
+        if(section!=='locations'||req.method!=='PATCH')return reply({},400)
+        const rest=list.filter(item=>item!==row&&(item.parentLocationId??null)===body.parentLocationId)
+        const before=rest.findIndex(item=>item.id===body.beforeLocationId)
+        row.parentLocationId=body.parentLocationId
+        rest.splice(before<0?rest.length:before,0,row)
+        rest.forEach((item,index)=>item.sortOrder=index)
+      } else {
+        if(req.method==='POST'){
+          row={id:100+list.length,sortOrder:list.length,scenarioUsages:[]}
+          list.push(row)
+        }
+        if(req.method==='DELETE')list.splice(list.indexOf(row),1)
+        else Object.assign(row,body)
+        for(const [key,items] of Object.entries(catalog)){
+          if(key==='scenes')continue
+          for(const other of items){
+            if(other===row)continue
+            other.relations=(other.relations??[]).filter(link=>link.type!==type||link.id!==row.id)
+            const link=row.relations?.find(r=>r.type===key.slice(0,-1)&&r.id===other.id)
+            if(link&&req.method!=='DELETE')other.relations.push({type,id:row.id,note:link.note})
+          }
+        }
+      }
+      return reply(section==='materials'?row:{world,id:row.id})
     }
     if(p==='/sessions/table/presentation'){
       if(req.method==='PUT')refresh('/public/sessions/DEMO/presentation/events')

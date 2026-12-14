@@ -100,7 +100,13 @@ internal fun Persona(context: CreationContext, busy: Boolean, change: (CreationD
     val draft = context.draft
     fun update(key: String, text: String) = change(draft.copy(persona = draft.persona + (key to text)))
     ShareHeading("Личность")
-    ShareLabeledField(draft.name, { change(draft.copy(name = it)) }, "Имя персонажа", enabled = !busy)
+    if (draft.template=="VTM20") ShareLabeledField(draft.name,{ change(draft.copy(name=it)) },"Имя персонажа",enabled=!busy)
+    else {
+        val race=context.item("race")
+        DndNameField(draft.name,listOfNotNull(race?.name,race?.nameEn).joinToString(" "),"Имя персонажа",!busy) {
+            change(draft.copy(name=it))
+        }
+    }
     val media: @Composable () -> Unit = {
         PortraitField(draft.portraitUpload, false, !busy) { change(draft.copy(portraitUpload = it)) }
         val icon = draft.iconUploadId?.let { upload ->

@@ -3,6 +3,7 @@ package ru.dndshare.preview.sessions
 import ru.dndshare.preview.*
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -118,35 +119,110 @@ internal fun JoinPage(code: String) {
     }
 }
 
+internal val worldTabs=mapOf(
+    StoryKind.Location to "Локации",StoryKind.Npc to "NPC",StoryKind.Quest to "Задания",StoryKind.Material to "Материалы"
+)
+private val sessionModes=mapOf("story" to "Сюжет","journal" to "Дневник","maps" to "Карты","globalMaps" to "Мир",
+    "events" to "Хроника","settings" to "Настройки","music" to "Музыка")
+
+internal fun sessionTab(view:SessionView,path:String,mark:WorldBookmark):String {
+    if (!view.master) return "Партия"
+    return sessionModes[path.substringAfter("?view=","").substringBefore('&')] ?: worldTabs[mark.section] ?: "Сюжет"
+}
+
 @Composable
 internal fun SessionPage(id: String, requested: Long?, music: @Composable (SessionView, Boolean, () -> Unit) -> Unit, maps: @Composable (SessionView, MapBook) -> Unit) {
     val nav = LocalNav.current
     val repo = LocalSpace.current.sessions
-    val request = rememberRequest(id) { repo.get(id) }
+    val positions = LocalSpace.current.worldPositions
+    val request = rememberRequest(repo,id) {
+        val session = repo.get(id)
+        session to if (session.master) positions.read(session) else WorldBookmark()
+    }
     val stream = remember(repo, id) { repo.live(id) }
     val live by stream.collectAsState(LiveSession())
     LaunchedEffect(live.reload) { if (live.reload > 0) request.retry() }
     val action = rememberAction()
     Column(Modifier.fillMaxSize()) {
-        Loaded(request) { view ->
+        Loaded(request) { (view,saved) ->
             val session = view.session
             val participants = live.participants ?: view.participants
-            var tab by rememberSaveable(view.myRole) { mutableStateOf(if (!view.master) "Партия" else if (requested != null) "Дневник" else "Сюжет") }
+            var mark by remember(id,view.myRole) { mutableStateOf(saved.atAddress(nav.current)) }
+            var tab by rememberSaveable(id,view.myRole) { mutableStateOf(sessionTab(view,nav.current,mark)) }
+            var applied by remember(id,view.myRole) { mutableStateOf(nav.current) }
+            val guard=remember(id,view.myRole) { WorldGuard() }
+            guard.Dialog()
+            var battleOverWorld by remember(view.myRole) { mutableStateOf(false) }
+            fun show(position:WorldBookmark) {
+                mark=position
+                tab=worldTabs[position.section] ?: "Сюжет"
+                battleOverWorld=false
+                nav.sessionView(id,position.query())
+                applied=nav.current
+            }
+            fun switch(next:String) {
+                val kind=worldTabs.entries.find { it.value==next }?.key
+                if (kind!=null && view.master) {
+                    show(if (mark.section==kind) mark else mark.select(kind))
+                    return
+                }
+                battleOverWorld=next=="Бой" && tab in worldTabs.values && view.master
+                if (battleOverWorld) return
+                tab=next
+                if (view.master) {
+                    if (mark.section!=null) mark=mark.select(null)
+                    val target=sessionModes.entries.firstOrNull { it.value==next }?.key
+                    nav.sessionView(id,if (target==null || target=="story") "" else "?view=$target")
+                    applied=nav.current
+                }
+            }
+            fun select(next:String) {
+                if (next=="Бой" || next==tab) switch(next) else guard.leave { switch(next) }
+            }
+            LaunchedEffect(nav.current,view.myRole) {
+                if (view.master && nav.current!=applied) {
+                    applied=nav.current
+                    mark=if ('?' in applied) mark.atAddress(applied) else mark.select(null)
+                    tab=sessionTab(view,applied,mark)
+                    battleOverWorld=false
+                }
+            }
+            LaunchedEffect(mark,view.myRole) {
+                if (view.master) {
+                    try { positions.save(view,mark) } catch (e:Exception) { e.explanation() }
+                }
+            }
             val canvas = remember(view.session.uuid,view.myRole) { StoryCanvasState() }
             val guide = rememberGuide(sessionProfile(view),sessionPages(view.master),!request.loading)
             // Manual replay may start over an unsaved graph layout. Leave its editor mounted.
             val temporaryTab = guide.page?.tab?.takeUnless { guide.manual }
             val label = (temporaryTab ?: tab).takeIf { view.master || it in setOf("Партия","Кубики","Хроника","Общение") } ?: "Партия"
             LaunchedEffect(label) { if (label!="Бой") canvas.combatSource=null }
-            TableHeader(view, label, { tab = it }, request::retry, guide::start)
+            TableHeader(view, if (battleOverWorld) "Бой" else label, ::select, request::retry, guide::start) { guard.leave { nav.go("/sessions") } }
             if (live.reconnecting) {
                 ShareHint("Восстанавливаем связь с сессией. Данные могут устареть.",
                     Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=6.dp))
             }
-            if (view.master) music(view,label == "Музыка") { tab="Музыка" }
-            if (label != "Музыка") key(view.myRole, label) {
-                if (view.master && label == "Сюжет") {
-                    StoryWorkspace(view,participants,canvas,request::retry) { tab = it }
+            if (view.master) music(view,label == "Музыка") { select("Музыка") }
+            val kind=worldTabs.entries.find { it.value==label }?.key
+            if (label != "Музыка") key(view.myRole, if (kind==null) label else "world") {
+                if (view.master && kind!=null) {
+                    Box(Modifier.fillMaxSize()) {
+                        StoryWorkspace(view,participants,canvas,request::retry,::select) {
+                            WorldPage(view,kind,mark,request.revision,guard,::show) { chapter,scene ->
+                                canvas.chapter=chapter
+                                canvas.arcId=chapter["arcId"].referenceId()
+                                canvas.scene=scene
+                                select("Сюжет")
+                            }
+                        }
+                        if (battleOverWorld) Column(Modifier.fillMaxSize().background(Share.colors.background)) {
+                            ShareTextButton({ battleOverWorld=false }) { Text("Вернуться · "+label) }
+                            Page { BattleDesk(view,participants,null) }
+                        }
+                    }
+                } else if (view.master && label == "Сюжет") {
+                    StoryWorkspace(view,participants,canvas,request::retry,::select)
                 } else if (view.master && label == "Дневник") {
                     SessionDiary(view,requested)
                 } else if (view.master && label in setOf("Карты", "Мир")) {
@@ -197,11 +273,6 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
                                 }
                             }
                         } else SessionHistory(id, repo)
-                        "Локации" -> WorldPage(view,false,StoryKind.Location)
-                        "NPC" -> WorldPage(view,false,StoryKind.Npc)
-                        "Задания" -> WorldPage(view,false,StoryKind.Quest)
-                        "Записи" -> WorldPage(view, false)
-                        "Материалы" -> WorldPage(view, true)
                         "Кубики" -> Dice()
                         "Таймеры" -> Timers(id, repo)
                         "Общение", "Инвентарь" -> ExchangePage(view, participants, live)

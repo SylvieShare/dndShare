@@ -59,6 +59,19 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
         return true
     }
 
+    internal var replaceAddress: (String) -> Unit = publish
+
+    /** Working inside one GM session updates its permalink without adding
+     * an Android Back entry per keystroke or recreating the open desk. */
+    internal fun sessionView(session:String,query:String) {
+        val path="/sessions/$session"
+        if (current.pageKey!=path) return
+        val safe=appPath(path+query) ?: return
+        if (safe==current || safe.pageKey!=path) return
+        stack[stack.lastIndex]=safe
+        replaceAddress(safe)
+    }
+
     fun go(path: String) {
         restore(path)
         publish(current)

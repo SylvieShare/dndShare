@@ -19,12 +19,12 @@ internal val chapterLabels = linkedMapOf(
     "available" to "Доступно", "in_progress" to "В работе", "paused" to "Пауза",
     "completed" to "Завершено", "failed" to "Провалено", "skipped" to "Пропущено", "cancelled" to "Отменено",
 )
-private val questLabels = linkedMapOf(
-    "planned" to "В планах", "active" to "Активно", "completed" to "Выполнено", "failed" to "Провалено",
+internal val questLabels = linkedMapOf(
+    "planned" to "Запланировано", "active" to "В процессе", "completed" to "Выполнено", "failed" to "Провалено",
 )
-private val kinds = linkedMapOf(
-    "settlement" to "Поселение", "region" to "Регион", "district" to "Район", "building" to "Здание",
-    "room" to "Комната", "wilderness" to "Дикая местность", "dungeon" to "Подземелье", "other" to "Другое",
+internal val locationKinds = linkedMapOf(
+    "settlement" to "Город или поселение", "region" to "Регион", "district" to "Район", "building" to "Здание",
+    "room" to "Комната или зал", "wilderness" to "Природная местность", "dungeon" to "Подземелье или пещера", "other" to "Другое место",
 )
 internal fun StoryKind.title() = when (this) {
     StoryKind.Arc -> "Арка"
@@ -37,7 +37,7 @@ internal fun StoryKind.title() = when (this) {
     StoryKind.Material -> "Материал"
 }
 
-internal data class Editing(val kind: StoryKind, val previous: JsonObject? = null, val parent: Long? = null, val order: Int = 0, val afterX:Float? = null)
+internal data class Editing(val kind: StoryKind, val previous: JsonObject? = null, val parent: Long? = null, val order: Int = 0, val afterX:Float? = null, val relation:WorldRef?=null, val delete:Boolean=false)
 private fun Editing.initial(): JsonObject {
     val existing = previous
     return buildJsonObject {
@@ -57,6 +57,8 @@ private fun Editing.initial(): JsonObject {
             else -> Unit
         }
         if (existing == null) {
+            if (kind==StoryKind.Location && parent!=null) put("parentLocationId",parent)
+            if (relation!=null) put("relations",JsonArray(listOf(relation.relation())))
             put("imageFocalX", .5)
             put("imageFocalY", .5)
             if (afterX!=null) put("positionX",afterX+40) else put("positionX", 60 + (order % 3) * 295)
@@ -68,10 +70,10 @@ private fun Editing.initial(): JsonObject {
 
 @Composable
 internal fun RecordDialog(
-    story: Story, edit: Editing, close: () -> Unit, refresh: () -> Unit,
+    story: Story, edit: Editing, close: () -> Unit, refresh: (Long?) -> Unit,
 ) {
     var values by remember(edit) { mutableStateOf(edit.initial()) }
-    var removing by remember { mutableStateOf(false) }
+    var removing by remember(edit) { mutableStateOf(edit.delete) }
     val action = rememberAction()
     val key = if (edit.kind == StoryKind.Block) "title" else "name"
     fun set(name: String, value: JsonElement) { values = JsonObject(values + (name to value)) }
@@ -95,7 +97,9 @@ internal fun RecordDialog(
                     Text("После удаления «" + values.text(key) + "» восстановить запись из приложения не получится.")
                 } else {
                     if (kind == StoryKind.Chapter) field("number", "Номер", 24)
-                    field(key, "Название", if (kind==StoryKind.Block) 200 else 160)
+                    if (kind==StoryKind.Npc) DndNameField(values.text(key),values.text("raceName"),"Имя",!action.busy) {
+                        set(key,JsonPrimitive(it.take(160)))
+                    } else field(key, "Название", if (kind==StoryKind.Block) 200 else 160)
                     when (kind) {
                         StoryKind.Chapter, StoryKind.Scene -> {
                             select("status", "Статус", chapterLabels)
@@ -112,15 +116,28 @@ internal fun RecordDialog(
                         }
                         StoryKind.Arc -> field("description", "Описание", 1000, true)
                         StoryKind.Location -> {
-                            select("kind", "Тип", kinds)
+                            select("kind", "Тип", locationKinds)
                             field("description","Описание",5000,true)
-                            SessionImagePicker(story, false, values, ::set)
+                            SessionImagePicker(story, false, values, ::set,clearable=true)
                         }
                         StoryKind.Npc -> {
+                            var link by remember { mutableStateOf<String?>(null) }
+                            for ((attr,label) in listOf("raceItemId" to "Раса","bestiaryItemId" to "Бестиарий")) {
+                                val name=values.text(if (attr=="raceItemId") "raceName" else "bestiaryItemName")
+                                ShareTextButton({ link=attr },enabled=!action.busy) { Text(label+" · "+name.ifBlank { "Выбрать" }) }
+                            }
+                            link?.let { attr ->
+                                WorldItemPicker(story.session,attr=="raceItemId",action,{ link=null }) { item ->
+                                    set(attr,item?.let { JsonPrimitive(it.id) } ?: JsonNull)
+                                    set(if (attr=="raceItemId") "raceName" else "bestiaryItemName",JsonPrimitive(item?.name.orEmpty()))
+                                    link=null
+                                }
+                            }
                             field("role","Роль")
                             field("description","Описание",5000,true)
                             field("color","Цвет #RRGGBB",7)
-                            SessionImagePicker(story, true, values, ::set)
+                            Tint(values.text("color")) { set("color",JsonPrimitive(it)) }
+                            SessionImagePicker(story, true, values, ::set,clearable=true)
                         }
                         StoryKind.Quest -> {
                             select("status","Статус",questLabels)
@@ -136,7 +153,7 @@ internal fun RecordDialog(
                                     "parchment" to "Пергамент","letter" to "Письмо","dossier" to "Досье","arcane" to "Тайна"))
                                 field("content","Содержание",20000,true)
                             }
-                            field("caption","Подпись",500,true)
+                            field("caption","Подпись",2000,true)
                         }
                         StoryKind.Block -> BlockFields(story, values, current == null, ::set)
                     }
@@ -153,8 +170,11 @@ internal fun RecordDialog(
         confirmButton = {
             ShareButton({
                 action.run {
-                    if (removing) story.remove(kind, edit.parent, requireNotNull(current).recordId())
-                    else {
+                    val saved=if (removing) {
+                        if (kind in worldKinds) story.deleteRecord(kind,requireNotNull(current))
+                        else story.remove(kind,edit.parent,requireNotNull(current).recordId())
+                        null
+                    } else {
                         if (kind == StoryKind.Chapter && current == null && values["imageId"].referenceId() == null)
                             throw Problem(400,"Выберите обложку главы.")
                         if (kind == StoryKind.Scene && current == null && values["locationId"].referenceId() == null &&
@@ -172,14 +192,14 @@ internal fun RecordDialog(
                         story.save(kind, edit.parent, current, next)
                     }
                     close()
-                    refresh()
+                    refresh(saved)
                 }
             }, enabled = removing || values.text(key).isNotBlank() || kind == StoryKind.Block,
                 busy = action.busy, destructive = removing) {
                 Text(if (removing) "Удалить" else "Сохранить")
             }
         },
-        dismissButton = { ShareTextButton({ if (removing) removing = false else close() }, enabled = !action.busy) {
+        dismissButton = { ShareTextButton({ if (removing && !edit.delete) removing = false else close() }, enabled = !action.busy) {
             Text("Отмена")
         } },
     )

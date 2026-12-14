@@ -37,6 +37,7 @@ import {decalsSmoke} from './decals-smoke.mjs'
 import {sceneSmoke} from './scene-smoke.mjs'
 import {reconnectSmoke} from './reconnect-smoke.mjs'
 import {storyBlocksSmoke} from './story-blocks-smoke.mjs'
+import {worldSmoke} from './world-smoke.mjs'
 import {sessionSmoke} from './session-smoke.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -212,6 +213,8 @@ async function check(){
       await structureSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--guides'))
       await guideSmoke(page,url,capture,api.requests)
+    if (process.argv.includes('--signed-in') && process.argv.includes('--world'))
+      await worldSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--recovery'))
       await recoverySmoke(page,url,capture,api.requests)
     const privateCache = await page.evaluate(async () => {

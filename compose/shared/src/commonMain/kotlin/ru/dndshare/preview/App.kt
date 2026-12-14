@@ -48,8 +48,8 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: St
     val pages = key(state.user?.id) { rememberSaveableStateHolder() }
     val retained = remember(pages) { mutableSetOf<String>() }
     SideEffect {
-        (retained - history.toSet()).forEach { pages.removeState(it); retained.remove(it) }
-        retained.add(path)
+        (retained - history.map { it.pageKey }.toSet()).forEach { pages.removeState(it); retained.remove(it) }
+        retained.add(path.pageKey)
     }
     LaunchedEffect(state.offline, state.checking) {
         if (state.offline && !state.checking) {
@@ -62,7 +62,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: St
     LaunchedEffect(state.revision, path, state.checking) {
         if (privateRoute(path) && state.user == null && !state.checking) navigation.login()
     }
-    LaunchedEffect(space, path, state.checking) {
+    LaunchedEffect(space, path.pageKey, state.checking) {
         if (space.user == null || state.checking) return@LaunchedEffect
         val openedSheet = path.takeIf { it.startsWith("/char/") }?.substringAfter("/char/")?.substringBefore('/')
         val openedMap = path.takeIf { it.startsWith("/maps/editor/") }?.substringAfterLast('/')
@@ -87,7 +87,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: St
             LocalSpace provides space, LocalMedia provides media, LocalTracks provides tracks, LocalPhotos provides photos, LocalNav provides navigation, LocalEdition provides edition,
             LocalOffline provides state.offline, LocalPrinter provides printer,
         ) {
-            val targets = remember(space,path) { ShareGuideTargets() }
+            val targets = remember(space,path.pageKey) { ShareGuideTargets() }
             CompositionLocalProvider(LocalGuideTargets provides targets) {
                 ShareGuideScope(targets) {
                     ReportSurface(platform) {
@@ -100,8 +100,8 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: St
                                     } else if (path.startsWith("/map-screen/")) {
                                         key(space, path) { MapPage(path.substringAfterLast('/'), public = true) }
                                     } else PageFrame(state,path,creation) {
-                                        key(space, path) {
-                                            pages.SaveableStateProvider(path) {
+                                        key(space, path.pageKey) {
+                                            pages.SaveableStateProvider(path.pageKey) {
                                                 Column(Modifier.fillMaxSize()) {
                                                     Feedback(start)
                                                     if (state.offline) Row(

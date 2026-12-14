@@ -136,11 +136,7 @@ internal fun SceneEntries(session:Campaign,combat:Boolean,rows:List<JsonObject>,
 @Composable
 private fun BlockCatalogue(session:Campaign,combat:Boolean,close:()->Unit,add:(CatalogueItem,Int)->Unit) {
     val repo=LocalSpace.current.catalogue
-    val fallback=LocalEdition.current?.takeIf { it.sourceId==session.systemId &&
-        (session.rulesVersion.isNullOrBlank() || it.version==session.rulesVersion) }
-    val context=if (session.systemId!=null && session.sourceVersionId!=null)
-        GameContext(requireNotNull(session.systemId),session.systemName.orEmpty(),requireNotNull(session.sourceVersionId),session.rulesVersion.orEmpty())
-        else fallback
+    val context=sessionContext(session)
     var term by remember { mutableStateOf("") }
     var amount by remember { mutableIntStateOf(1) }
     var type by remember { mutableLongStateOf(if (combat) 6L else 2L) }
@@ -155,17 +151,9 @@ private fun BlockCatalogue(session:Campaign,combat:Boolean,close:()->Unit,add:(C
                 if (selected!=null) Counter("Количество",amount,1..(if(combat)20 else 999)) { amount=it }
                 val result=rememberRequest(context,term,type,limit) {
                     if (term.isNotBlank()) delay(250)
-                    val local=repo.offline(context.sourceId)?.takeUnless { repo.needsRefresh(context.sourceId) }
-                    if (local!=null) local.filter(context.sourceVersionId,type,term).take(limit) else buildList {
-                        while (size<limit) {
-                            val batch=repo.page(context,type,term,null,size,30)
-                            addAll(batch)
-                            if (batch.size<30) break
-                        }
-                    }
+                    repo.sessionOptions(context,type,term,limit)
                 }
-                Loaded(result) { found ->
-                    val choices=found.filter { it.typeId==type && !it.hidden }.distinctBy { it.id }
+                Loaded(result) { choices ->
                     if (choices.isEmpty()) ShareHint("Нет подходящих записей.")
                     for (item in choices) ShareTile(Modifier.fillMaxWidth(),selected=selected?.id==item.id,
                         onClick={ selected=item },padding=PaddingValues(8.dp)) {
@@ -175,7 +163,7 @@ private fun BlockCatalogue(session:Campaign,combat:Boolean,close:()->Unit,add:(C
                             Text(item.name,Modifier.weight(1f))
                         }
                     }
-                    if (found.size==limit) ShareTextButton({ limit+=30 }) { Text("Показать ещё") }
+                    if (choices.size==limit) ShareTextButton({ limit+=30 }) { Text("Показать ещё") }
                 }
             }
         }

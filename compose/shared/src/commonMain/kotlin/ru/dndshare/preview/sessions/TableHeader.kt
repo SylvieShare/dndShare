@@ -19,8 +19,7 @@ import ru.sylvieshare.ui.*
 internal data class SessionTab(val title: String, val icon: DrawableResource)
 
 @Composable
-internal fun TableHeader(view: SessionView, active: String, select: (String) -> Unit, refresh: () -> Unit, teach: () -> Unit) {
-    val nav = LocalNav.current
+internal fun TableHeader(view: SessionView, active: String, select: (String) -> Unit, refresh: () -> Unit, teach: () -> Unit,exit:()->Unit) {
     val phone = with(androidx.compose.ui.platform.LocalDensity.current) {
         androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp() <= 760.dp
     }
@@ -31,11 +30,9 @@ internal fun TableHeader(view: SessionView, active: String, select: (String) -> 
             add(SessionTab("Бой", Res.drawable.lucide_swords))
             add(SessionTab("Карты", Res.drawable.lucide_map))
             add(SessionTab("Мир", Res.drawable.lucide_globe))
-            if (wide) {
-                add(SessionTab("Локации", Res.drawable.lucide_map))
-                add(SessionTab("NPC", Res.drawable.lucide_users))
-                add(SessionTab("Задания", Res.drawable.lucide_scroll_text))
-            } else add(SessionTab("Записи", Res.drawable.lucide_book_open))
+            add(SessionTab("Локации", Res.drawable.lucide_map))
+            add(SessionTab("NPC", Res.drawable.lucide_users))
+            add(SessionTab("Задания", Res.drawable.lucide_scroll_text))
             add(SessionTab("Материалы", Res.drawable.lucide_image))
             add(SessionTab("Музыка", Res.drawable.lucide_list))
             add(SessionTab("Дневник",Res.drawable.lucide_pencil))
@@ -71,12 +68,7 @@ internal fun TableHeader(view: SessionView, active: String, select: (String) -> 
         ShareIconButton(refresh) { Icon(painterResource(Res.drawable.lucide_refresh_cw),"Обновить",Modifier.size(19.dp)) }
     }
     val rail: @Composable () -> Unit = {
-        val shown = when {
-            wide && active == "Записи" -> "Локации"
-            !wide && active in setOf("Локации","NPC","Задания") -> "Записи"
-            else -> active
-        }
-        ShareIconTabs(tabs.map { it.title },tabs.indexOfFirst { it.title == shown },{ select(tabs[it].title) },
+        ShareIconTabs(tabs.map { it.title },tabs.indexOfFirst { it.title == active },{ select(tabs[it].title) },
             Modifier.shareGuideAnchor("session-tabs").padding(4.dp),selectedLabelOnly = phone) { i ->
             Icon(painterResource(tabs[i].icon),null,Modifier.size(20.dp))
         }
@@ -84,7 +76,7 @@ internal fun TableHeader(view: SessionView, active: String, select: (String) -> 
     Column(Modifier.fillMaxWidth().background(Share.colors.header)) {
         Row(Modifier.fillMaxWidth().shareGuideAnchor("session-heading").heightIn(min = if (wide) 72.dp else 64.dp)
             .padding(horizontal = 10.dp),verticalAlignment = Alignment.CenterVertically) {
-            ShareTextButton({ nav.go("/sessions") }) {
+            ShareTextButton(exit) {
                 Icon(painterResource(Res.drawable.lucide_arrow_left), null, Modifier.size(16.dp))
                 Text("Сессии",style = MaterialTheme.typography.labelSmall)
             }

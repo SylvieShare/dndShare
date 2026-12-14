@@ -92,7 +92,7 @@ internal fun PlayerDisplay(code: String, audio: @Composable (String) -> Unit) {
 }
 
 @Composable
-private fun PresentationMaterial(material: JsonObject,scale: Float,bottom: Dp,audio: Boolean) {
+internal fun PresentationMaterial(material: JsonObject,scale: Float,bottom: Dp,audio: Boolean) {
     val media = LocalMedia.current
     val src = material.text("assetUrl")
     val name = material.text("name")

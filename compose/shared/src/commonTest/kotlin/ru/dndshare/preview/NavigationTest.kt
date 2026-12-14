@@ -1,6 +1,7 @@
 package ru.dndshare.preview
 
 import kotlin.test.*
+import ru.dndshare.data.*
 import ru.dndshare.client.model.*
 
 class NavigationTest {
@@ -65,6 +66,33 @@ class NavigationTest {
             "/char/../admin", "/sessions/%2F", "//evil", "/api/user/logout", "/handbook/item/0", "/char/abc/unknown")) {
             assertNull(appPath(invalid), invalid)
         }
+    }
+
+    @Test fun worldLinksUseTheCorrectEntityKeyAndRetainTheParentPage() {
+        val nav=Navigation("/sessions")
+        nav.go("/sessions/table")
+        val published=mutableListOf<String>()
+        nav.replaceAddress={ published.add(it) }
+        for (kind in worldKinds) {
+            val expected="/sessions/table?view="+kind.endpoint+"&"+kind.relationKey+"=42"
+            assertEquals(expected,appPath("https://dndshare.ru"+expected+"&occurrence=21"))
+            assertTrue(nav.openLink("dndshare-preview://open"+expected))
+            val position=WorldBookmark().atAddress(expected)
+            assertEquals(WorldRef(kind,42),position.focus)
+            assertEquals(expected.substringAfter("table"),position.query())
+            assertEquals("/sessions/table",nav.current.pageKey)
+        }
+        assertEquals("/sessions/table?view=npcs",appPath("/sessions/table?view=npcs&npc=-1&material=21"))
+        assertEquals("/sessions/table?view=npcs",appPath("/sessions/table?view=npcs&npc=8&npc=4"))
+        assertEquals("/sessions/table",appPath("/sessions/table?view=unknown&location=2"))
+        val size=nav.history().size
+        nav.sessionView("table","?view=quests&quest=10")
+        nav.sessionView("other","?view=quests&quest=1")
+        assertEquals(size,nav.history().size)
+        assertEquals(listOf("/sessions/table?view=quests&quest=10"),published)
+        val mark=WorldBookmark().select(StoryKind.Npc,WorldRef(StoryKind.Npc,1)).follow(WorldRef(StoryKind.Quest,10))
+        assertEquals(mark,mark.atAddress(nav.current))
+        assertNull(mark.atAddress("/sessions/table?view=story").focus)
     }
 
     @Test fun restoreKeepsParentsAndBoundsHistory() {

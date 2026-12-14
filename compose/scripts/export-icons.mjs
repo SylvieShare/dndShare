@@ -4,7 +4,8 @@ import {join} from 'node:path'
 
 const folder=process.argv[2]
 mkdirSync(folder,{recursive:true})
-const icons=['award','activity','footprints','star','sword','chart-no-axes-column','notebook-pen','hexagon']
+const icons=['award','activity','footprints','star','sword','chart-no-axes-column','notebook-pen','hexagon',
+  'folder-plus','user-round-plus','map-pin','landmark','house','compass','trees','door-closed']
 function outline([tag,attrs]) {
   if(tag==='path' && /^[a-zA-Z0-9+ ,.\-]+$/.test(attrs.d))return attrs.d
   if(tag==='circle'){

@@ -1,6 +1,9 @@
 package ru.dndshare.preview
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -10,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.client.character.rollDice
+import ru.dndshare.client.character.randomDndName
 import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
 
@@ -68,4 +72,25 @@ internal fun Dice() {
         }) { Text("Бросить") }
     }
     if (result.isNotEmpty()) ShareHeading(result)
+}
+
+@Composable
+internal fun Tint(color: String, change: (String) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (tint in listOf("#ffb05b", "#fff2cf", "#a38bfc", "#79bbff", "#49d89c", "#e47282")) {
+            ShareChip(tint == color, { change(tint) }, Modifier.semantics { contentDescription = "Цвет $tint" }) {
+                Box(Modifier.size(14.dp).background(Color(tint.drop(1).toInt(16) or 0xff000000.toInt()), CircleShape))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun DndNameField(value:String,race:String,label:String,enabled:Boolean,onName:(String)->Unit) {
+    ShareField(value,onName,Modifier.fillMaxWidth(),singleLine=true,enabled=enabled,label={ Text(label) },
+        trailingIcon={
+            ShareIconButton({ onName(randomDndName(race,value)) },enabled=enabled) {
+                Icon(painterResource(Res.drawable.lucide_dices),"Случайное имя",Modifier.size(20.dp))
+            }
+        })
 }

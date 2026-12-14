@@ -1,5 +1,7 @@
 package ru.dndshare.preview
 
+import ru.dndshare.data.*
+
 private val id = Regex("[a-zA-Z0-9_-]{1,128}")
 private val pages = setOf(
     "/", "/chars", "/chars/new", "/chars/preview", "/sessions", "/maps", "/maps/editor", "/music", "/account", "/admin",
@@ -27,7 +29,14 @@ internal fun appPath(input: String): String? {
     val parts = path.drop(1).split('/')
     if (parts.size == 2 && parts.first() == "sessions" && id.matches(parts.last())) {
         val requested = positive("occurrence")
-        if (requested != null || argument("view") in setOf("journal","schedule"))
+        val view=argument("view")
+        val section=worldKinds.firstOrNull { it.endpoint==view }
+        if (section!=null) {
+            val name=section.relationKey
+            return path+"?view="+section.endpoint+(positive(name)?.let { "&$name=$it" } ?: "")
+        }
+        if (view in setOf("story","maps","globalMaps","events","settings","music")) return "$path?view=$view"
+        if (requested != null || view in setOf("journal","schedule"))
             return path + "?view=journal" + (requested?.let { "&occurrence=$it" } ?: "")
     }
     if (path == "/admin") {
@@ -69,4 +78,20 @@ internal fun appPath(input: String): String? {
         else -> null
     }
     return null
+}
+
+internal val String.pageKey get()=if (startsWith("/sessions/")) substringBefore('?') else this
+
+internal fun WorldBookmark.atAddress(path:String):WorldBookmark {
+    val view=path.substringAfter("?view=","").substringBefore('&')
+    if (view.isBlank()) return this
+    val kind=worldKinds.firstOrNull { it.endpoint==view } ?: return select(null)
+    val id=path.substringAfter("&"+kind.relationKey+"=","").toLongOrNull()?.takeIf { it>0 }
+    val ref=id?.let { WorldRef(kind,it) }
+    return if (section==kind && focus==ref) this else select(kind,ref)
+}
+
+internal fun WorldBookmark.query():String {
+    val kind=section ?: return ""
+    return "?view="+kind.endpoint+(focus?.let { "&"+kind.relationKey+"="+it.id } ?: "")
 }

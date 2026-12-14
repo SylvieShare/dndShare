@@ -25,7 +25,7 @@ import ru.sylvieshare.ui.*
 @Composable
 internal fun StoryWorkspace(
     view: SessionView, participants: List<JsonObject>, state: StoryCanvasState,
-    refresh: () -> Unit, select: (String) -> Unit,
+    refresh: () -> Unit, select: (String) -> Unit, content: (@Composable () -> Unit)?=null,
 ) {
     val wide = LocalWindow.current == ShareWindow.Desktop
     var panel by rememberSaveable(wide) { mutableIntStateOf(if (wide) 1 else 0) }
@@ -148,7 +148,8 @@ internal fun StoryWorkspace(
         }
         if (wide && panel != 0) drawer()
         Box(Modifier.weight(1f).fillMaxHeight()) {
-            StoryPage(view,state,refresh,ready) { block ->
+            if (content!=null) content()
+            else StoryPage(view,state,refresh,ready) { block ->
                 val snapshot=request.value ?: throw Problem(409,"Обновите бой перед добавлением.")
                 val ids=block.blockEntries().mapNotNull { it["itemId"].referenceId() }.toSet()
                 val items=space.catalogue.itemsByIds(ids)

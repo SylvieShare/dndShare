@@ -7,7 +7,6 @@ import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.resources.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
@@ -227,37 +226,4 @@ private fun Links(repo: Story, parent: Long, kind: StoryKind, edges: List<JsonOb
         } }, enabled = !action.busy) { Text("Добавить связь") }
     }
     Feedback(action)
-}
-
-@Composable
-internal fun WorldPage(view: SessionView, materials: Boolean, section: StoryKind? = null) {
-    val sessions = LocalSpace.current.sessions
-    val repo = remember(view.session) { sessions.story(view) }
-    val request = rememberRequest(repo, materials) { if (materials) repo.materials() else repo.world() }
-    val kinds = listOf(StoryKind.Location, StoryKind.Npc, StoryKind.Quest)
-    var selected by rememberSaveable { mutableIntStateOf(0) }
-    val kind = if (materials) StoryKind.Material else section ?: kinds[selected]
-    var edit by remember { mutableStateOf<Editing?>(null) }
-    var search by rememberSaveable { mutableStateOf("") }
-    if (!materials && section == null) ScrollTabs(listOf("Локации","Персонажи","Задания"), selected) { selected = it }
-    SearchField(search, "Найти запись") { search = it }
-    ShareButton({ edit = Editing(kind) }) { Text("Добавить") }
-    Loaded(request) { doc ->
-        val rows = doc[kind.endpoint].arrayValue().filterIsInstance<JsonObject>()
-            .filter { it.recordTitle().contains(search.trim(), true) }
-        if (rows.isEmpty()) ShareHint("Записей пока нет.")
-        rows.forEach { row ->
-            ShareTile(Modifier.fillMaxWidth(), onClick = { edit = Editing(kind, row) }) {
-                val url = row.text("imageUrl").ifEmpty { row.text("assetUrl") }
-                if (url.isNotBlank() && row.text("kind") != "video") Artwork(url, row.recordTitle(), Modifier.fillMaxWidth().height(132.dp))
-                ShareHeading(row.recordTitle())
-                for (field in listOf("role", "description", "goal", "condition", "content", "caption")) {
-                    row.text(field).takeIf { it.isNotBlank() }?.let { RichDescription(it) }
-                }
-                val count = row["relations"].arrayValue().size
-                if (count > 0) ShareHint("Связей · $count")
-            }
-        }
-    }
-    edit?.let { RecordDialog(repo, it, { edit = null }, request::retry) }
 }
