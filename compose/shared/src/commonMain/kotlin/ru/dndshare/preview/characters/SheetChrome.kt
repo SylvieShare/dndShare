@@ -37,7 +37,7 @@ internal enum class SheetTab(val title: String, val icon: DrawableResource) {
 @Composable
 internal fun SheetTabs(tabs: List<SheetTab>, current: SheetTab, select: (SheetTab) -> Unit) {
     ShareIconTabs(tabs.map { it.title }, tabs.indexOf(current), { select(tabs[it]) },
-        Modifier.background(Share.colors.header).padding(6.dp)) { index ->
+        Modifier.shareGuideAnchor("sheet-tabs").background(Share.colors.header).padding(6.dp)) { index ->
         Icon(painterResource(tabs[index].icon), null, Modifier.size(21.dp))
     }
 }
@@ -45,7 +45,7 @@ internal fun SheetTabs(tabs: List<SheetTab>, current: SheetTab, select: (SheetTa
 @Composable
 internal fun SheetHeader(
     editor: SheetEditor, derived: DndDerivedValues, wide: Boolean, preview: Boolean, levelUp: (() -> Unit)?, visibility: () -> Unit,
-    clone: () -> Unit, history: () -> Unit,
+    clone: () -> Unit, history: () -> Unit, teach: (() -> Unit)?,
 ) {
     val nav = LocalNav.current
     val sheet = editor.sheet
@@ -56,7 +56,7 @@ internal fun SheetHeader(
     val max = derived.hpMaximum()
     val current = hp["current"].number()
     val temp = hp["temp"].number()
-    Column(Modifier.fillMaxWidth().background(Share.colors.header)) {
+    Column(Modifier.fillMaxWidth().shareGuideAnchor("sheet-heading").background(Share.colors.header)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 78.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ShareIconButton(nav::back) { Icon(painterResource(Res.drawable.lucide_arrow_left), "Назад") }
@@ -66,7 +66,7 @@ internal fun SheetHeader(
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (dnd && hp.isNotEmpty()) {
                     val tint = if (current <= max / 3) Share.colors.danger else Share.colors.success
-                    Row(Modifier.clip(MaterialTheme.shapes.small).background(tint.copy(alpha = .14f))
+                    Row(Modifier.shareGuideAnchor("sheet-health").clip(MaterialTheme.shapes.small).background(tint.copy(alpha = .14f))
                         .border(1.dp, tint.copy(alpha = .45f), MaterialTheme.shapes.small)
                         .clickable(enabled = editor.enabled) { panel = "Хиты" }
                         .padding(horizontal = 12.dp, vertical = 3.dp),
@@ -85,7 +85,7 @@ internal fun SheetHeader(
                     "Отправить изменения · ${editor.saved.draft.edits.size}", tint = Share.colors.highlight)
             }
             if (preview) ShareTextButton(nav::back) { Text("К созданию") }
-            else ShareIconButton({ panel = "Настройки листа" }) {
+            else ShareIconButton({ panel = "Настройки листа" },Modifier.shareGuideAnchor("sheet-settings")) {
                 Icon(painterResource(Res.drawable.lucide_settings), "Настройки листа")
             }
         }
@@ -122,6 +122,7 @@ internal fun SheetHeader(
                             ShareTextButton({ history(); panel = "" }) { Text("История изменений") }
                         }
                         ShareTextButton({ panel = ""; nav.go(nav.current + "/print") }) { Text("Версия для печати") }
+                        if (teach != null) ShareTextButton({ panel = ""; teach() }) { Text("Пройти обучение снова") }
                         ShareHint(sheet.sourceName + " · " + sheet.sourceVersion)
                         ShareTextButton({ panel = ""; nav.go("/chars") }) { Text("Персонажи") }
                     }

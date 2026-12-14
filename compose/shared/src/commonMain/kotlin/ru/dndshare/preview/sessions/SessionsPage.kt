@@ -132,8 +132,11 @@ internal fun SessionPage(id: String, music: @Composable (SessionView, Boolean) -
             val session = view.session
             val participants = if (live.connected) live.participants ?: view.participants else view.participants
             var tab by rememberSaveable(view.myRole) { mutableStateOf(if (view.master) "Сюжет" else "Партия") }
-            val label = tab.takeIf { view.master || it in setOf("Партия","Кубики","Хроника","Общение") } ?: "Партия"
-            TableHeader(view, label, { tab = it }, request::retry)
+            val guide = rememberGuide(sessionProfile(view),sessionPages(view.master),!request.loading)
+            // Manual replay may start over an unsaved graph layout. Leave its editor mounted.
+            val temporaryTab = guide.page?.tab?.takeUnless { guide.manual }
+            val label = (temporaryTab ?: tab).takeIf { view.master || it in setOf("Партия","Кубики","Хроника","Общение") } ?: "Партия"
+            TableHeader(view, label, { tab = it }, request::retry, guide::start)
             if (view.master) music(view,label == "Музыка")
             if (label != "Музыка") key(view.myRole, label) {
                 if (view.master && label in setOf("Карты", "Мир")) {
@@ -141,7 +144,7 @@ internal fun SessionPage(id: String, music: @Composable (SessionView, Boolean) -
                 } else Page {
                     when (label) {
                         "Экран" -> DisplaySettings(view)
-                        "Настройки" -> SessionPreferences(view, request::retry)
+                        "Настройки" -> SessionPreferences(view, request::retry, guide::start)
                         "Партия" -> {
                             if (view.master) {
                                 ShareHint("Приглашение · " + session.inviteCode)

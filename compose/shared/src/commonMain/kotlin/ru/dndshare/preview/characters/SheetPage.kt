@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -64,12 +65,15 @@ internal fun SheetPage(id: String, preview: SheetPreview? = null) {
                 (it != SheetTab.History || selected == it.name) }
                 else listOf(SheetTab.Stats, SheetTab.Diary, SheetTab.History)
             val tabs = if (preview == null) availableTabs else availableTabs - setOf(SheetTab.Diary, SheetTab.History)
-            val tab = tabs.find { it.name == selected } ?: tabs.first()
+            val guide = sheetGuide(sheet,editable,data != null && !request.loading && !saved.pending)
+            val shown = guide.page?.tab ?: selected
+            val tab = tabs.find { it.name == shown } ?: tabs.first()
             var leveling by remember(sheet.version) { mutableStateOf(false) }
             val level = sheet.values["lvl"].objectValue()["level"].number(1)
             val canAdvance = dnd && editor.enabled && !saved.pending && level < 20 && sheet.sourceVersionId != null
             if (leveling && canAdvance) LevelUp(editor) { leveling = false }
             SheetHeader(editor, derived, wide, preview = preview != null,
+                teach = if (guide.profile != null) guide::start else null,
                 levelUp = if (canAdvance) ({ leveling = true }) else null, visibility = {
                 action.run { repo.visibility(id, !sheet.publicVisible); request.retry() }
             }, clone = {
@@ -112,12 +116,13 @@ internal fun SheetPage(id: String, preview: SheetPreview? = null) {
             }
             Row(Modifier.fillMaxSize()) {
                 if (wide) {
-                    Column(Modifier.width(310.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(16.dp),
+                    Column(Modifier.width(310.dp).fillMaxHeight().shareGuideAnchor("sheet-stats").verticalScroll(rememberScrollState()).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)) { StatCards(editor, derived) }
                 }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     SheetTabs(tabs, tab) { selected = it.name }
-                    key(tab) {
+                    val tabStates = rememberSaveableStateHolder()
+                    tabStates.SaveableStateProvider(tab.name) {
                         Page {
                             when (tab) {
                                 SheetTab.Stats -> if (dnd) StatCards(editor, derived) else ShareHint("Шаблон недоступен.")

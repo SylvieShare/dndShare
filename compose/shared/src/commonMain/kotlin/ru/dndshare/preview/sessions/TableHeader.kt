@@ -19,7 +19,7 @@ import ru.sylvieshare.ui.*
 internal data class SessionTab(val title: String, val icon: DrawableResource)
 
 @Composable
-internal fun TableHeader(view: SessionView, active: String, select: (String) -> Unit, refresh: () -> Unit) {
+internal fun TableHeader(view: SessionView, active: String, select: (String) -> Unit, refresh: () -> Unit, teach: () -> Unit) {
     val nav = LocalNav.current
     val phone = LocalWindow.current == ShareWindow.Phone
     val tabs = buildList {
@@ -48,14 +48,22 @@ internal fun TableHeader(view: SessionView, active: String, select: (String) -> 
                 add(SessionTab("Настройки", Res.drawable.lucide_settings))
             }
         }
-        actions.forEach { action -> ShareIconButton({ select(action.title) }) {
-            Icon(painterResource(action.icon), action.title, Modifier.size(21.dp),
-                tint = if (active == action.title) Share.colors.highlight else Share.colors.secondary)
-        } }
+        actions.forEach { action ->
+            val anchor = when (action.title) {
+                "Экран" -> "session-screen"
+                "Настройки" -> "session-settings"
+                "Кубики" -> "session-dice"
+                else -> null
+            }
+            ShareIconButton({ select(action.title) },if (anchor != null) Modifier.shareGuideAnchor(anchor) else Modifier) {
+                Icon(painterResource(action.icon), action.title, Modifier.size(21.dp),
+                    tint = if (active == action.title) Share.colors.highlight else Share.colors.secondary)
+            }
+        }
         ShareIconButton(refresh) { Icon(painterResource(Res.drawable.lucide_refresh_cw), "Обновить", Modifier.size(19.dp)) }
     }
     Column(Modifier.fillMaxWidth().background(Share.colors.header)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 10.dp),
+        Row(Modifier.fillMaxWidth().shareGuideAnchor("session-heading").heightIn(min = 64.dp).padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically) {
             ShareTextButton({ nav.go("/sessions") }) {
                 Icon(painterResource(Res.drawable.lucide_arrow_left), null, Modifier.size(16.dp))
@@ -70,12 +78,15 @@ internal fun TableHeader(view: SessionView, active: String, select: (String) -> 
                 val arcName = view.currentChapter?.text("arcName").orEmpty()
                 ShareHint(arcName.ifBlank { view.session.systemName.orEmpty() })
             }
+            ShareIconButton(teach,Modifier.shareGuideAnchor("session-guide")) {
+                Icon(painterResource(Res.drawable.lucide_info), "Пройти обучение снова",Modifier.size(20.dp))
+            }
             if (!phone) controls()
         }
         if (phone) Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) { controls() }
         HorizontalDivider(color = Share.colors.border)
         ShareIconTabs(tabs.map { it.title }, tabs.indexOfFirst { it.title == active }, { select(tabs[it].title) },
-            Modifier.padding(4.dp), selectedLabelOnly = phone) { i ->
+            Modifier.shareGuideAnchor("session-tabs").padding(4.dp), selectedLabelOnly = phone) { i ->
             Icon(painterResource(tabs[i].icon), null, Modifier.size(20.dp))
         }
         HorizontalDivider(color = Share.colors.border)

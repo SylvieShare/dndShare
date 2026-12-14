@@ -46,7 +46,7 @@ export function fixtureApi(signedIn = false) {
   const heroes=new Map([[hero.uuid,hero],[vampire.uuid,vampire],[runner.uuid,runner]])
   const receipts=new Map()
   const chapter = {arcId:5,status:'ready',positionX:20,positionY:10,imageId:0,name:'Архив',number:'1',id:1,arcName:'Холодный берег'}
-  const party = {session:{uuid:'table',name:'Маяк на скалах',status:'active',inviteCode:'TEST',displayCode:'DEMO',systemName:'DND5e',rulesVersion:'2014'},
+  const party = {session:{uuid:'table',name:'Маяк на скалах',status:'active',inviteCode:'TEST',displayCode:'DEMO',systemId:1,systemName:'DND5e',rulesVersion:'2014'},
     myRole:'gm',participants:[{charId:27,charUuid:'hero',role:'Игрок',canOpenSheet:true,data:hero.data}],currentChapter:chapter}
   const battle = {version:2,data:{active:false,round:0,turnIndex:0,combatants:[
     {uid:'npc-1',type:'npc',position:'reserve',initiative:11,override:{name:'Страж',hp:12},hpCurrent:12,hpTemp:2,side:'enemy',tieBreak:1}
@@ -85,7 +85,10 @@ export function fixtureApi(signedIn = false) {
   const playUrl = id=>'https://audio.fixture.test/'+id+'.wav'
   let tutorials = [
     {flowId:'character',sourceKey:'edition:2',device:'mobile',revision:58,status:'completed'},
-    {flowId:'session-dm',sourceKey:'source:1',device:'desktop',revision:58,status:'dismissed'}
+    {flowId:'session-dm',sourceKey:'source:1',device:'desktop',revision:58,status:'dismissed'},
+    {flowId:'session-dm',sourceKey:'source:1',device:'mobile',revision:57,status:'dismissed'},
+    ...[1,3,4].flatMap(id=>['mobile','desktop'].map(device=>({flowId:'character',sourceKey:'edition:'+id,device,
+      revision:55,status:'completed'})))
   ]
   const uploads = new Map()
   const requests = []
@@ -175,6 +178,11 @@ export function fixtureApi(signedIn = false) {
       return reply(row.messages.at(-1),201)
     }
     if(p==='/account/tutorials' && req.method==='GET')return reply({tutorials})
+    if(p==='/account/tutorials' && req.method==='PUT'){
+      tutorials=tutorials.filter(t=>!(t.flowId===body.flowId&&t.device===body.device&&t.sourceKey===body.sourceKey))
+      tutorials.push(body)
+      return reply(body)
+    }
     if(p==='/account/tutorials/reset' && req.method==='POST'){
       tutorials=tutorials.filter(t=>!(t.flowId===body.flowId&&t.device===body.device&&t.sourceKey===body.sourceKey))
       return reply({},204)

@@ -24,6 +24,9 @@ data class GuideResult(
     val flowId: String, val sourceKey: String, val device: String,
     val status: String, val revision: Int,
 ) {
+    fun sameProfile(other: GuideResult) =
+        other.flowId == flowId && other.sourceKey == sourceKey && other.device == device
+
     fun identity() = buildJsonObject {
         require(flowId in setOf("character", "session-player", "session-dm"))
         require(device in setOf("mobile", "desktop"))
@@ -42,6 +45,15 @@ private data class Results(val tutorials: List<GuideResult>? = null)
 class AccountLibrary internal constructor(private val http: Transport) {
     suspend fun storage() = http.get<FileUsage>("/account/storage")
     suspend fun tutorials() = http.get<Results>("/account/tutorials").tutorials.orEmpty()
+    suspend fun finish(guide: GuideResult) {
+        require(guide.status in setOf("completed","dismissed") && guide.revision in 1..10000)
+        http.call("/account/tutorials","PUT",buildJsonObject {
+            guide.identity().forEach { (k,v) -> put(k,v) }
+            put("status",guide.status)
+            put("revision",guide.revision)
+        })
+    }
+
     suspend fun reset(guide: GuideResult) {
         http.call("/account/tutorials/reset", "POST", guide.identity())
     }

@@ -17,7 +17,8 @@ import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
 @Composable
-internal fun SessionPreferences(view: SessionView, refresh: () -> Unit) {
+internal fun SessionPreferences(view: SessionView, refresh: () -> Unit, teach: () -> Unit) {
+    ShareSecondaryButton(teach) { Text("Пройти обучение снова") }
     val sessions = LocalSpace.current.sessions
     val action = rememberAction()
     val settings = view.session.settings

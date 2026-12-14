@@ -62,11 +62,15 @@ compose.resources {
 }
 
 val tokens = rootProject.file("../design/tokens.json")
+val guideIdentity = rootProject.file("../frontend/src/features/tutorials/lib/tutorialIdentity.js")
 val generateTokens = tasks.register("generateDesignTokens") {
     val dest = layout.buildDirectory.dir("generated/design")
     inputs.file(tokens)
+    inputs.file(guideIdentity)
     outputs.dir(dest)
     doLast {
+        val guideRevision = requireNotNull(Regex("""TUTORIAL_REVISION\s*=\s*(\d+)""")
+            .find(guideIdentity.readText())?.groupValues?.get(1)?.toIntOrNull())
         val theme = JsonSlurper().parse(tokens) as Map<*, *>
         fun value(group: String, key: String) = (theme[group] as Map<*, *>)[key].toString()
         val contents = buildString {
@@ -74,6 +78,7 @@ val generateTokens = tasks.register("generateDesignTokens") {
             appendLine("import androidx.compose.ui.graphics.Color")
             appendLine("import androidx.compose.ui.unit.dp")
             appendLine("import ru.sylvieshare.ui.*")
+            appendLine("internal const val DndGuideRevision = $guideRevision")
             appendLine("internal val DndColors = ShareColors(")
             for ((role, key) in mapOf("background" to "bg", "surface" to "surface", "raised" to "surface-raised",
                 "active" to "surface-active", "header" to "subheader", "popup" to "popover-bg",
