@@ -18,6 +18,7 @@ kotlin {
         }
         commonTest.dependencies { implementation(kotlin("test")) }
         jvmTest.get().resources.srcDir(rootProject.file("../native/fixtures"))
+        jvmTest.get().resources.srcDir(rootProject.file("../frontend/tests/maps/fixtures/data"))
         jvmTest.get().resources.srcDir(rootProject.file("../native/androidApp/src/main/resources/maps/builtin"))
     }
 }

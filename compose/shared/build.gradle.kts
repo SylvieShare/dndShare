@@ -53,7 +53,7 @@ val assets = tasks.register<Sync>("prepareDndArtwork") {
         into("drawable")
     }
     from(original.resolve("res/font")) { include("cormorant_garamond.ttf"); into("font") }
-    from(original.resolve("assets/licenses")) { include("lucide.txt", "cormorantgaramond-OFL.txt"); into("files/licenses") }
+    from(original.resolve("assets/licenses")) { include("lucide.txt", "cormorantgaramond-OFL.txt", "meshoptimizer.txt"); into("files/licenses") }
 }
 
 compose.resources {
@@ -128,6 +128,9 @@ kotlin {
     }
     sourceSets {
         commonMain.get().kotlin.srcDir(generateTokens)
+        configureEach {
+            if (name == "iosMain" || name == "wasmJsMain") kotlin.srcDir("src/skiaMain/kotlin")
+        }
         commonMain.dependencies {
             api(project(":share-ui"))
             api(project(":data"))

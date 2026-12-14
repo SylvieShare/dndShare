@@ -1,6 +1,7 @@
 package ru.dndshare.preview.maps
 
 import androidx.compose.ui.geometry.*
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import kotlinx.serialization.json.*
@@ -9,9 +10,7 @@ import ru.dndshare.client.maps.*
 
 internal fun Vertex.screen() = Offset(x, y)
 
-private fun MapCamera.project(v: Vertex) = project(v.x, v.z, v.y)
-
-private fun Color.brightness(f: Float) = Color((red*f).coerceIn(0f,1f),
+internal fun Color.brightness(f: Float) = Color((red*f).coerceIn(0f,1f),
     (green*f).coerceIn(0f,1f), (blue*f).coerceIn(0f,1f), alpha)
 
 private fun DrawScope.polygon(path: Path, tint: Color, a: Vertex, b: Vertex, c: Vertex, d: Vertex? = null,
@@ -26,7 +25,7 @@ private fun DrawScope.polygon(path: Path, tint: Color, a: Vertex, b: Vertex, c: 
     if (outline != null) drawPath(path, outline, style = Stroke(width = 1f))
 }
 
-private fun Scene.lit(piece: Piece): Color {
+internal fun Scene.lit(piece: Piece): Color {
     var color = piece.color
     if (!lighting) return color
     color = color.brightness(.45f + sun.y * .62f)
@@ -41,35 +40,8 @@ private fun Scene.lit(piece: Piece): Color {
     return color
 }
 
-private fun DrawScope.block(path: Path, piece: Piece, camera: MapCamera, color: Color, threeD: Boolean) {
-    val h = if (threeD) piece.top else 0f
-    val x = piece.x
-    val y = piece.y
-    val r = x + piece.width
-    val b = y + piece.height
-    val p = camera.project(x, y, h)
-    val q = camera.project(r, y, h)
-    val s = camera.project(r, b, h)
-    val t = camera.project(x, b, h)
-    if (threeD) {
-        val drop = camera.project(x, y, piece.base).y - p.y
-        fun side(a: Vertex, z: Vertex, shade: Float) {
-            if (a.x <= z.x) return
-            polygon(path, color.brightness(shade), a, z, z.copy(y = z.y + drop), a.copy(y = a.y + drop))
-        }
-        side(p, q, .65f)
-        side(q, s, .57f)
-        side(s, t, .74f)
-        side(t, p, .51f)
-    }
-    polygon(path, color, p, q, s, t, Color.Black.copy(alpha = .24f))
-}
-
-private class Projected(val a: Vertex, val b: Vertex, val c: Vertex, val color: Color) {
-    val depth = (a.z + b.z + c.z) / 3
-}
-
-internal fun DrawScope.drawScene(scene: Scene, camera: MapCamera, threeD: Boolean, grid: Boolean, focus: GridCell?) {
+internal fun DrawScope.drawScene(scene: Scene, camera: MapCamera, rendered: RenderedScene?, grid: Boolean, focus: GridCell?) {
+    val threeD = rendered != null
     val path = Path()
     val scale = camera.side
     val w = camera.width.toFloat()
@@ -87,33 +59,25 @@ internal fun DrawScope.drawScene(scene: Scene, camera: MapCamera, threeD: Boolea
         for (y in 1 until camera.height) drawLine(gridColor, camera.project(0f,y.toFloat()).screen(),
             camera.project(w,y.toFloat()).screen())
     }
-    if (threeD) gridLines()
-    val pieces = if (threeD) scene.pieces.sortedBy { camera.project(it.centerX, it.centerY, it.base).z } else scene.pieces
-    val triangles = mutableListOf<Projected>()
-    for (p in pieces) {
-        val center = camera.project(p.centerX, p.centerY, p.base)
-        val r = (p.width + p.height + p.top - p.base + 2f) * scale
-        if (center.x < -r || center.y < -r || center.x > size.width + r || center.y > size.height + r) continue
-        val tint = scene.lit(p)
-        if (threeD && p.mesh != null) {
-            if (p.key == "objects") drawOval(Color(0x66000000), center.screen() - Offset(scale*.4f,scale*.17f),
-                Size(scale*.8f,scale*.36f))
-            for (face in p.mesh) {
-                val u = camera.project(face.a)
-                val v = camera.project(face.b)
-                val t = camera.project(face.c)
-                if ((v.x - u.x)*(t.y - u.y) - (v.y - u.y)*(t.x - u.x) >= 0f) continue
-                val normal = (face.b - face.a).cross(face.c - face.a).unit()
-                val power = .56f + max(0f, normal.dot(scene.sun))*.75f
-                val color = Color(face.rgb or 0xff000000.toInt()).brightness(power)
-                triangles += Projected(u, v, t, color)
+    if (rendered != null) {
+        gridLines()
+        drawImage(rendered.image,dstSize = IntSize(size.width.roundToInt(),size.height.roundToInt()),
+            filterQuality = FilterQuality.Low)
+    } else {
+        for (piece in scene.pieces) {
+            val tint = scene.lit(piece)
+            if (piece.key == "objects") drawCircle(tint,piece.width*scale/2f,
+                camera.project(piece.centerX,piece.centerY).screen())
+            else {
+                val x = piece.x
+                val y = piece.y
+                polygon(path,tint,camera.project(x,y),camera.project(x+piece.width,y),
+                    camera.project(x+piece.width,y+piece.height),camera.project(x,y+piece.height),
+                    Color.Black.copy(alpha=.24f))
             }
-        } else if (p.key == "objects" && !threeD) {
-            drawCircle(tint, p.width * scale / 2f, camera.project(p.centerX, p.centerY).screen())
-        } else block(path, p, camera, tint, threeD)
+        }
+        gridLines()
     }
-    for (t in triangles.sortedBy { it.depth }) polygon(path, t.color, t.a, t.b, t.c)
-    if (!threeD) gridLines()
     for (lamp in scene.lamps) {
         if (!lamp.flag("showMarker")) continue
         val location = camera.project(lamp.decimal("x"), lamp.decimal("y"),
@@ -129,7 +93,8 @@ internal fun DrawScope.drawScene(scene: Scene, camera: MapCamera, threeD: Boolea
     for (token in scene.markers) {
         val center = camera.project(token.decimal("x"), token.decimal("y"), if (threeD) .45f else 0f).screen()
         val radius = token.decimal("size", 1f).coerceIn(.2f, 10f) * scale * .44f
-        drawCircle(if (token.flag("dead")) Color.Gray else token.tint(), radius, center)
+        val fill = if (token.flag("dead")) Color.Gray else token.tint()
+        drawCircle(if (token.flag("hidden") || token.flag("physical")) fill.copy(alpha=.35f) else fill,radius,center)
         drawCircle(Color.White, radius, center, style = Stroke(1.5f))
         if (token.flag("dead")) drawLine(Color.Black, center - Offset(radius*.7f, radius*.7f),
             center + Offset(radius*.7f, radius*.7f), 2f)

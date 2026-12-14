@@ -40,15 +40,23 @@ internal fun makeScene(
     val objects = group?.get("objectIds").arrayValue().toSet()
     val selected = group?.tint() ?: Color.Unspecified
     val pieces = mutableListOf<Piece>()
-    var budget = 18000
+    var budget = 56000
+    val instances = tiles.size+doc.rows("objects").size
+    val perPiece = (budget/maxOf(1,instances)).coerceIn(48,4600)
+    val detail = mutableMapOf<String,Mesh>()
     var approximate = false
     fun faces(key: String?, mirrored: Boolean, project: (Vertex) -> Vertex): List<Face>? {
         if (!threeD) return null
-        val mesh = key?.let { meshes[it] }
+        val mesh = key?.let { name ->
+            meshes[name]?.let { source ->
+                detail.getOrPut(name) { if (instances > 30) source.simplify(perPiece) else source }
+            }
+        }
         if (mesh == null || mesh.faces.size > budget) {
             approximate = true
             return null
         }
+        if (mesh.approximate) approximate = true
         budget -= mesh.faces.size
         return mesh.faces.map {
             if (mirrored) Face(project(it.a), project(it.c), project(it.b), it.rgb)
@@ -60,7 +68,7 @@ internal fun makeScene(
         val base = supports[tile.id]?.elevation ?: tile.level.toFloat()
         val color = when {
             JsonPrimitive(tile.id) in members -> selected
-            model.tileType == "wall" -> Color(0xff998677)
+            model.tileType.startsWith("wall") -> Color(0xff998677)
             model.tileType == "stairs" -> Color(0xffaf956f)
             else -> lerp(Color(0xff595568), Color(0xff8d84a9), ((model.id.hashCode() and 15) / 18f))
         }
@@ -73,6 +81,7 @@ internal fun makeScene(
         pieces += Piece("tiles", tile.id, tile.x.toFloat(), tile.y.toFloat(), base, base + height,
             tile.width.toFloat(), tile.height.toFloat(), color, tileFaces)
     }
+    val floors = pieces.toList()
     for (item in doc.rows("objects")) {
         val x = item.decimal("x")
         val y = item.decimal("y")
@@ -82,7 +91,7 @@ internal fun makeScene(
             val level = supports[tile.id]?.elevation ?: 0f
             runCatching { tile.surface(anchor["point"].number(), level).elevation }.getOrDefault(level)
         } else {
-            pieces.filter { it.key == "tiles" && x >= it.x && x < it.x + it.width && y >= it.y && y < it.y + it.height }
+            floors.asSequence().filter { x >= it.x && x < it.x + it.width && y >= it.y && y < it.y + it.height }
                 .maxOfOrNull { it.top } ?: 0f
         }
         val scale = item.decimal("scale", 1f).coerceIn(.25f, 8f)

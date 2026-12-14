@@ -13,6 +13,9 @@ import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.layout.onSizeChanged
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.maps.*
@@ -48,23 +51,32 @@ internal fun MapPlan(
         MapCamera(width, height, w, h, scale, translation.x, translation.y, if (threeD) angle else 0f,
             if (threeD) pitch else 90f)
     }
-    val camera by rememberUpdatedState(buildCamera)
+    var viewport by remember { mutableStateOf(IntSize.Zero) }
+    val rawCamera = buildCamera(viewport.width.toFloat(),viewport.height.toFloat())
+    var settled by remember { mutableStateOf<MapCamera?>(null) }
+    LaunchedEffect(rawCamera,threeD) {
+        if (threeD) { delay(140); settled = rawCamera }
+    }
+    val shadows = remember(scene,width,height,threeD) { if (threeD) shadowMap(scene,width,height) else null }
+    val rendered = remember(scene,rawCamera,settled,threeD,grid,shadows) {
+        if (threeD && viewport.width > 0 && viewport.height > 0)
+            renderScene(scene,rawCamera,rawCamera != settled,grid,shadows)
+        else null
+    }
+    val camera by rememberUpdatedState(rawCamera)
+    val pixels by rememberUpdatedState(rendered)
     val snapshot by rememberUpdatedState(scene)
     val colors = Share.colors
     Box(modifier.clip(MaterialTheme.shapes.medium).background(Brush.radialGradient(listOf(colors.raised, colors.header)))) {
-        Canvas(Modifier.fillMaxSize().padding(bottom = 48.dp).clipToBounds()
+        Canvas(Modifier.fillMaxSize().padding(bottom = 48.dp).onSizeChanged { viewport = it }.clipToBounds()
             .pointerInput(width, height) {
                 detectTapGestures { point ->
                     if (tap == null) return@detectTapGestures
-                    val projection = camera(size.width.toFloat(), size.height.toFloat())
-                    val cell = if (threeD) {
-                        snapshot.pieces.asSequence().filter { it.key == "tiles" }.mapNotNull { p ->
-                            val hit = projection.cell(point.x, point.y, p.top)
-                            if (hit != null && hit.x >= p.x && hit.x < p.x + p.width &&
-                                hit.y >= p.y && hit.y < p.y + p.height) hit to p.top else null
-                        }.maxByOrNull { it.second }?.first
-                    } else null
-                    focus = cell ?: projection.cell(point.x, point.y)
+                    val projection = camera
+                    val frame = pixels
+                    val cell = if (frame == null) null else frame.pick(point,
+                        frame.frame.width/projection.viewWidth,frame.frame.height/projection.viewHeight,snapshot)
+                    focus = cell ?: projection.cell(point.x,point.y)
                     focus?.let { tap?.invoke(it.x, it.y) }
                 }
             }.pointerInput(width, height) {
@@ -81,7 +93,7 @@ internal fun MapPlan(
                     }
                 }
             }) {
-            if (size.width > 0 && size.height > 0) drawScene(scene, buildCamera(size.width, size.height), threeD, grid, focus)
+            if (size.width > 0 && size.height > 0) drawScene(scene,buildCamera(size.width,size.height),rendered,grid,focus)
         }
         if (missing || scene.approximate) {
             ShareHint(if (missing) "Часть моделей отсутствует в каталоге" else "Часть моделей показана упрощённо",

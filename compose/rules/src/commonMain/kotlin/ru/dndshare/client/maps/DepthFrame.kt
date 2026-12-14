@@ -1,0 +1,132 @@
+package ru.dndshare.client.maps
+
+import kotlin.math.*
+
+/** Orthographic raster. Higher camera-space Z is closer. Store the visible owner for picking. */
+class DepthFrame(val width: Int,val height: Int) {
+    init { require(width in 1..4096 && height in 1..4096 && width*height <= 1_600_000) }
+    val colors = IntArray(width*height)
+    private val depth = FloatArray(width*height) { Float.NEGATIVE_INFINITY }
+    private val owners = IntArray(width*height) { -1 }
+    private val surface = BooleanArray(width*height)
+
+    fun owner(x: Int,y: Int): Int? {
+        if (x !in 0 until width || y !in 0 until height) return null
+        return owners[y*width+x].takeIf { it >= 0 }
+    }
+
+    fun position(x: Int,y: Int,camera: MapCamera): Vertex? {
+        if (owner(x,y) == null) return null
+        return camera.world(x+.5f,y+.5f,depth[y*width+x])
+    }
+
+    fun triangle(a: Vertex,b: Vertex,c: Vertex,argb: Int,owner: Int,ground: Boolean = false) {
+        val x0 = max(0,ceil(minOf(a.x,b.x,c.x)-.5f).toInt())
+        val y0 = max(0,ceil(minOf(a.y,b.y,c.y)-.5f).toInt())
+        val x1 = min(width-1,floor(maxOf(a.x,b.x,c.x)-.5f).toInt())
+        val y1 = min(height-1,floor(maxOf(a.y,b.y,c.y)-.5f).toInt())
+        if (x0>x1 || y0>y1) return
+        val bx = b.x-a.x
+        val by = b.y-a.y
+        val cx = c.x-a.x
+        val cy = c.y-a.y
+        val area = bx*cy-by*cx
+        if (!area.isFinite() || abs(area)<.00001f) return
+        val du = cy/area
+        val dv = -by/area
+        val bz = b.z-a.z
+        val cz = c.z-a.z
+        for (y in y0..y1) {
+            val dy = y+.5f-a.y
+            var u = ((x0+.5f-a.x)*cy-dy*cx)/area
+            var v = (dy*bx-(x0+.5f-a.x)*by)/area
+            var pixel = y*width+x0
+            for (x in x0..x1) {
+                if (u >= -.00002f && v >= -.00002f && u+v <= 1.00002f) {
+                    val z = a.z + u*bz + v*cz
+                    if (z > depth[pixel]) {
+                        depth[pixel] = z
+                        colors[pixel] = argb
+                        owners[pixel] = owner
+                        surface[pixel] = ground
+                    }
+                }
+                pixel++
+                u += du
+                v += dv
+            }
+        }
+    }
+
+    /** Both projections are affine. Precompute the basis once, with no objects allocated per pixel. */
+    fun finish(camera: MapCamera,grid: Boolean,light: MapCamera? = null,shadow: DepthFrame? = null) {
+        val zero = camera.world(.5f,.5f,0f)
+        val u = camera.world(1.5f,.5f,0f)
+        val v = camera.world(.5f,1.5f,0f)
+        val z = camera.world(.5f,.5f,1f)
+        val map = Projection(zero,u-zero,v-zero,z-zero)
+        fun screen(a: Vertex) = requireNotNull(light).project(a.x,a.z,a.y)
+        val sun = if (light == null || shadow == null) null else {
+            val p = screen(zero)
+            Projection(p,screen(u)-p,screen(v)-p,screen(z)-p)
+        }
+        val bias = if (light == null) 0f else (.6f/light.side).coerceIn(.006f,.13f)
+        val gridSize = camera.side
+        val show = grid && gridSize > 6f
+        var i = 0
+        for (y in 0 until height) for (x in 0 until width) {
+            val index = i++
+            val id = owners[index]
+            if (id < 0 || !surface[index]) continue
+            val d = depth[index]
+            var tint = 1f
+            if (sun != null && shadow != null) {
+                val sx = sun.x(x,y,d)
+                val sy = sun.y(x,y,d)
+                val sd = sun.z(x,y,d) + bias
+                if (sx >= 0 && sy >= 0 && sx < shadow.width-1 && sy < shadow.height-1) {
+                    val column = sx.toInt()
+                    val line = sy.toInt()
+                    val first = line*shadow.width+column
+                    val second = first+shadow.width
+                    fun occlusion(at: Int) = if (shadow.owners[at] != id && shadow.depth[at] > sd) 1f else 0f
+                    val a = occlusion(first)
+                    val b = occlusion(second)
+                    val top = a+(occlusion(first+1)-a)*(sx-column)
+                    val bottom = b+(occlusion(second+1)-b)*(sx-column)
+                    tint -= .38f*(top+(bottom-top)*(sy-line))
+                }
+            }
+            if (show) {
+                val px = map.x(x,y,d)
+                val py = map.z(x,y,d)
+                val line = min(abs(px-round(px)),abs(py-round(py)))*gridSize
+                tint += (1f-line).coerceIn(0f,1f)*.38f
+            }
+            if (tint == 1f) continue
+            val color = colors[index]
+            val r = min(255,(((color ushr 16) and 255)*tint).toInt())
+            val g = min(255,(((color ushr 8) and 255)*tint).toInt())
+            val b = min(255,((color and 255)*tint).toInt())
+            colors[index] = (255 shl 24) or (r shl 16) or (g shl 8) or b
+        }
+    }
+
+    private class Projection(val origin: Vertex,val u: Vertex,val v: Vertex,val w: Vertex) {
+        fun x(i: Int,j: Int,d: Float) = origin.x + i*u.x + j*v.x + d*w.x
+        fun y(i: Int,j: Int,d: Float) = origin.y + i*u.y + j*v.y + d*w.y
+        fun z(i: Int,j: Int,d: Float) = origin.z + i*u.z + j*v.z + d*w.z
+    }
+
+    fun rgba(): ByteArray {
+        val result = ByteArray(colors.size*4)
+        for (i in colors.indices) {
+            val pixel = colors[i]
+            result[i*4] = (pixel ushr 16).toByte()
+            result[i*4+1] = (pixel ushr 8).toByte()
+            result[i*4+2] = pixel.toByte()
+            result[i*4+3] = (pixel ushr 24).toByte()
+        }
+        return result
+    }
+}

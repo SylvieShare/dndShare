@@ -68,10 +68,50 @@ class MapSceneTest {
     @Test fun noPartialOrOversizedMesh() {
         assertNull(Geometry.read(resource("chest-open").copyOf(540)))
         assertNull(Geometry.read(ByteArray(Geometry.MAX_BYTES + 1)))
-        assertNull(Geometry.read(resource("maps/box-water-custom")))
+        assertNull(Geometry.read(resource("maps/box-water-custom").copyOf(1000)))
         val broken = resource("table-closed")
         broken[12] = -1
         broken[15] = 127
         assertNull(Geometry.read(broken))
+    }
+
+    @Test fun meshoptGeometryAndQuantizedPositions() {
+        for (name in listOf("box-meshopt","box-pbr-basis-lz","box-pbr-uastc","box-water-blend",
+            "box-water-mask","maps/box-water-custom","box-unlit","box-lod-green","box-shadow-floor")) {
+            val mesh = assertNotNull(Geometry.read(resource(name)),name)
+            assertEquals(12,mesh.faces.size,name)
+            val vertices = mesh.faces.flatMap { listOf(it.a,it.b,it.c) }
+            assertTrue(vertices.all { it.x.isFinite() && it.y.isFinite() && it.z.isFinite() })
+            if (name in listOf("box-meshopt","maps/box-water-custom")) {
+                for (vertex in vertices) {
+                    assertEquals(.5f,kotlin.math.abs(vertex.x),.0001f)
+                    assertEquals(.5f,kotlin.math.abs(vertex.y),.0001f)
+                    assertEquals(.5f,kotlin.math.abs(vertex.z),.0001f)
+                }
+                for (face in mesh.faces) {
+                    val normal = (face.b-face.a).cross(face.c-face.a)
+                    assertEquals(1f,normal.dot(normal),.0001f)
+                }
+                assertEquals(name.contains("water"),mesh.approximate)
+            }
+        }
+    }
+
+    @Test fun meshDetailPreservesConnectedSurfaceAndBounds() {
+        val faces = mutableListOf<Face>()
+        for (x in 0..99) for (z in 0..99) {
+            val a = Vertex(x.toFloat(),0f,z.toFloat())
+            val b = Vertex(x+1f,0f,z.toFloat())
+            val c = Vertex(x+1f,0f,z+1f)
+            val d = Vertex(x.toFloat(),0f,z+1f)
+            faces += Face(a,d,b,123)
+            faces += Face(b,d,c,123)
+        }
+        val reduced = Mesh(faces).simplify(500)
+        assertTrue(reduced.approximate)
+        assertTrue(reduced.faces.size in 80..500)
+        assertTrue(reduced.faces.all { it.a != it.b && it.b != it.c && it.c != it.a })
+        assertTrue(reduced.faces.minOf { it.a.x } <= 4f)
+        assertTrue(reduced.faces.maxOf { it.c.z } >= 95f)
     }
 }

@@ -25,6 +25,14 @@ data class MapCamera(
             along * depth + elevation * up)
     }
 
+    /** Reconstruct the model coordinate from the actual visible fragment instead of a horizontal plane. */
+    fun world(x: Float,y: Float,z: Float): Vertex {
+        val u = (x-originX)/side
+        val v = (y-originY)/side
+        val along = v*up+z*depth
+        return Vertex(width/2f+u*c+along*s,z*up-v*depth,height/2f-u*s+along*c)
+    }
+
     fun cell(x: Float, y: Float, elevation: Float = 0f): GridCell? {
         if (side <= 0f || !side.isFinite()) return null
         val u = (x - originX) / side

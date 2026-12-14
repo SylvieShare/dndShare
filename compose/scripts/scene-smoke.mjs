@@ -15,7 +15,7 @@ export async function sceneSmoke(page,url,capture,requests) {
   const writes = () => requests.filter(s => s === 'PATCH /maps/library').length
   const before = writes()
   await tap(135,166)
-  await tap(200,393)
+  await tap(200,418)
   await tap(230,540)
   await capture('map-props')
   const prop = page.waitForResponse(r => r.url().endsWith('/files/props/barrel-closed.glb'),{timeout:8000})
@@ -24,6 +24,24 @@ export async function sceneSmoke(page,url,capture,requests) {
   await tap(331,879)
   await tap(331,879)
   await capture('map-scene')
+  assert.ok(requests.some(r=>r.endsWith('00000000-0000-0000-0000-000000000023/lod')))
+  // Only the quantized, meshopt-compressed GLB has a bright red material in this fixture.
+  const snapshot=(await page.screenshot()).toString('base64')
+  const redCount=await page.evaluate(async encoded=>{
+    const image=new Image()
+    image.src='data:image/png;base64,'+encoded
+    await image.decode()
+    const canvas=document.createElement('canvas')
+    canvas.width=image.width
+    canvas.height=image.height
+    const context=canvas.getContext('2d')
+    context.drawImage(image,0,0)
+    const pixels=context.getImageData(0,320,canvas.width,510).data
+    let count=0
+    for(let i=0;i<pixels.length;i+=4) if(pixels[i]>120&&pixels[i+1]<24&&pixels[i+2]<24)count++
+    return count
+  },snapshot)
+  assert.ok(redCount>150,'Compressed GLB was not rendered')
   await tap(130,879)
   await page.mouse.move(150,580)
   await page.mouse.down()
@@ -48,7 +66,10 @@ export async function sceneSmoke(page,url,capture,requests) {
   const recent = requests.length
   await page.goto(url+'#/map-screen/DEMO')
   await capture('map-public',1500)
+  await tap(96,879)
+  await capture('map-public-3d',1200)
   const publicCalls = requests.slice(recent)
   assert.ok(publicCalls.includes('GET /public/sessions/DEMO/map-models'))
-  assert.ok(!publicCalls.includes('GET /maps/models'))
+  assert.ok(publicCalls.some(r=>r.startsWith('GET /public/sessions/DEMO/map-models/')&&r.endsWith('/lod')))
+  assert.ok(!publicCalls.some(r=>r.startsWith('GET /maps/models')))
 }

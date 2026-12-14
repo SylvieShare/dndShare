@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+import {createHash} from 'node:crypto'
 import {applyDocumentPatches} from '../../frontend/src/shared/lib/documentPatch.js'
 
 // Synthetic contract data for the local Compose smoke tests. Never connects to a real account.
@@ -67,10 +69,14 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
   let presentation={mode:'material',visible:true,materialId:22,broadcastMusic:false,showHealth:false,
     healthDisplay:'words',showGraveyard:false,displayScale:100,effect:'none',transition:'cut',revision:1}
   const arch='00000000-0000-0000-0000-000000000022'
-  const map = {id:'library',name:'Затопленный зал',owned:true,subscribed:false,width:14,height:10,tileCount:70,objectCount:4,revision:1,publishedAt:null,tags:['Зал','Побережье'],rating:0,ratingCount:0,myRating:0,author:'Мастер',
+  const box='00000000-0000-0000-0000-000000000023'
+  const mesh=fs.readFileSync(new URL('../../frontend/tests/maps/fixtures/data/box-meshopt.glb',import.meta.url))
+  const digest=createHash('sha256').update(mesh).digest('hex')
+  const map = {id:'library',name:'Затопленный зал',owned:true,subscribed:false,width:14,height:10,tileCount:70,objectCount:5,revision:1,publishedAt:null,tags:['Зал','Побережье'],rating:0,ratingCount:0,myRating:0,author:'Мастер',
     document:{version:2,kind:'tiles',width:14,height:10,tags:['Зал','Побережье'],tiles:Array.from({length:70},(_,i)=>({id:String(i),x:i%10+2,y:1+Math.floor(i/10),modelId:arch,level:0})),grid:{visible:true},objects:[
         {id:'table',kind:'table',x:3.5,y:6.5,scale:1.75,rotation:90},
         {id:'chest',kind:'chest',x:7.5,y:5.5,scale:1.5,open:false},
+        {id:'study',kind:'crate',modelId:box,x:4.5,y:2.5,scale:1.35,rotation:0,placement:{tileId:'12',point:0}},
         {id:'stairs',kind:'stairs',x:6.5,y:3.5,scale:2},{id:'torch',kind:'torch',x:10.5,y:2.5,scale:1.5,open:true}],
       lights:[],areas:[],zones:[],sun:{enabled:true,angle:225,elevation:45}}}
   if(thumbnail)map.previewUrl='/api/maps/library/preview'
@@ -414,7 +420,16 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     if(p==='/public/sessions/DEMO/map')return reply({display:{visible:true},map:{...map,owned:false,
       document:{...map.document,zones:[{id:'room',cells:[],rects:[{x:2,y:1,width:5,height:7}]}]},
       state:{fog:true,defaultVisibility:'hidden',zones:{room:'visible'},objects:{},tokens:[{x:4.5,y:5.5,color:'#48dd87',size:1}]}}})
-    if(p==='/maps/models'||p==='/public/sessions/DEMO/map-models')return reply([{id:'arch',uuid:arch,tileType:'floor',width:1,height:1,name:'Арка',collectionName:'Зал',canStand:true,placementPoints:[{x:.5,y:.5,elevation:.12}],surfaceHeight:.12}])
+    if(p==='/maps/models'||p==='/public/sessions/DEMO/map-models')return reply([
+      {id:'arch',uuid:arch,tileType:'floor',width:1,height:1,name:'Арка',collectionName:'Зал',canStand:true,
+        placementPoints:[{x:.5,y:.5,elevation:.12}],surfaceHeight:.12},
+      {id:'study',uuid:box,tileType:'object',width:1,height:1,name:'Куб',maxHeight:1,
+        lodUrl:'/api'+p+'/'+box+'/lod?sha='+digest,assetBytes:{lod:mesh.length}}
+    ])
+    if((p==='/maps/models/'+box+'/lod'||p==='/public/sessions/DEMO/map-models/'+box+'/lod')&&url.searchParams.get('sha')===digest){
+      res.writeHead(200,{'Content-Type':'model/gltf-binary','Cache-Control':'no-store'})
+      return res.end(mesh)
+    }
     if(p==='/maps/library' && req.method==='PATCH'){
       if(body.baseVersion!==map.revision)return reply({},409)
       try { Object.assign(map,applyDocumentPatches(structuredClone(map),body.patches)) }

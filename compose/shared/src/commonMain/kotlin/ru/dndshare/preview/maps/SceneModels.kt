@@ -35,8 +35,8 @@ internal fun sceneModels(document: JsonObject, catalogue: Map<String, TileModel>
     LaunchedEffect(visible, media, catalogue) {
         if (visible.isEmpty()) return@LaunchedEffect
         resources.keys.toList().filterNot { it in visible }.forEach { resources.remove(it) }
-        var budget = 36000 - resources.values.sumOf { it.faces.size }
-        var bytes = 12 * 1024 * 1024
+        var budget = 76000 - resources.values.sumOf { it.faces.size }
+        var bytes = 36 * 1024 * 1024
         for (key in visible) {
             if (key in resources || key in rejected || budget <= 0 || bytes <= 0) continue
             try {
