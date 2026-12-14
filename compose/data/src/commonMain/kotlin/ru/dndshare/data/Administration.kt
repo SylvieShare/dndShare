@@ -6,8 +6,9 @@ import kotlin.io.encoding.Base64
 import ru.dndshare.client.model.*
 import ru.dndshare.client.character.*
 
-enum class AdminSection(val title: String) {
-    Stats("Статистика"), Users("Пользователи"), Reports("Заявки"), Logs("Журнал"), Jobs("Задачи"),
+enum class AdminSection(val route: String,val title: String) {
+    Stats("stats","Статистика"), Users("users","Пользователи"), Logs("logs","Логи"),
+    Jobs("jobs","Задачи"), Reports("error-reports","Ошибки страниц"), Gallery("ui-kit","UI-кит"),
 }
 
 enum class ReportDecision(val title: String) {
@@ -35,6 +36,7 @@ class Administration internal constructor(private val http: Transport, user: Use
     suspend fun load(section: AdminSection, offset: Int = 0): JsonObject {
         require(section in sections && offset in 0..1000000)
         return when (section) {
+            AdminSection.Gallery -> JsonObject(emptyMap())
             AdminSection.Stats -> http.json("/admin-panel/stats")
             AdminSection.Users -> http.json("/admin-panel/users")
             AdminSection.Logs -> http.json("/admin-panel/logs")

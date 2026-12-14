@@ -283,7 +283,7 @@ private fun Header(state: AccountState, openMenu: (() -> Unit)?) {
                 Spacer(Modifier.width(6.dp))
                 Text("Создать")
             }
-        } else if (path == "/") {
+        } else if (path == "/" && LocalWindow.current != ShareWindow.Phone) {
             ShareIconButton({ nav.go("/search") }) {
                 Icon(painterResource(Res.drawable.lucide_search), "Поиск")
             }
@@ -346,7 +346,7 @@ private fun Sidebar(state: AccountState, expanded: Boolean, overlay: Boolean, to
                 if (expanded) SidebarLabel("Служебное")
                 if (state.admin) entry("Админка", Res.drawable.lucide_shield_check, "/admin")
                 if (expanded || !state.admin) {
-                    val count = reviewCount()
+                    val count = LocalReviewCount.current
                     entry("Заявки" + (count?.let { " · $it" } ?: ""), Res.drawable.lucide_list_filter,
                         "/admin?tab=error-reports")
                 }
@@ -354,6 +354,7 @@ private fun Sidebar(state: AccountState, expanded: Boolean, overlay: Boolean, to
         }
         Spacer(Modifier.weight(1f))
         HorizontalDivider(color = Share.colors.border)
+        if (overlay) entry("О приложении", Res.drawable.lucide_settings, "") { nav.settings = true }
         entry("Сообщить об ошибке", Res.drawable.lucide_info, "") { nav.report = true }
         if (user != null) entry(user.login, Res.drawable.lucide_user_round, "/account")
         else {

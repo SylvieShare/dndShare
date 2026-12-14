@@ -32,27 +32,36 @@ internal fun AdminPage() {
     val sections = service.sections
     if (sections.isEmpty()) return
     val navState = LocalNav.current
-    val paths = listOf("stats","users","error-reports","logs","jobs")
-    val sectionId = paths.indexOf(navState.current.substringAfter("?tab=","stats"))
-    val index = sections.indexOfFirst { it.ordinal == sectionId }.coerceAtLeast(0)
-    fun choose(i: Int) { navState.go("/admin?tab=" + paths[sections[i].ordinal]) }
-    val section = sections.getOrNull(index) ?: sections.first()
+    val requested = navState.current.substringAfter("?tab=","stats")
+    val index = sections.indexOfFirst { it.route == requested }.coerceAtLeast(0)
+    val section = sections[index]
+    fun choose(i: Int) { navState.go("/admin?tab=" + sections[i].route) }
     var offset by remember(section) { mutableIntStateOf(0) }
     var query by remember(section) { mutableStateOf("") }
     var filter by remember(section) { mutableStateOf("") }
     var operation by remember(section) { mutableStateOf<AdminOperation?>(null) }
     val request = rememberRequest(section,offset,service) { service.load(section,offset) }
     val action = rememberAction()
+    val wide = LocalWindow.current != ShareWindow.Phone && sections.size>1
+    val summary = section==AdminSection.Stats || section==AdminSection.Gallery
     val nav: @Composable () -> Unit = {
         val labels = sections.map { it.title }
-        if (LocalWindow.current == ShareWindow.Desktop && sections.size > 1) {
-            Column(Modifier.width(232.dp).fillMaxHeight().background(Share.colors.header).padding(10.dp)) {
+        if (wide) {
+            Column(Modifier.width(208.dp).background(Share.colors.surface,MaterialTheme.shapes.medium)
+                .border(1.dp,Share.colors.border,MaterialTheme.shapes.medium)
+                .verticalScroll(rememberScrollState()).padding(10.dp)) {
+                Kicker("Администрирование")
+                Spacer(Modifier.height(8.dp))
                 labels.forEachIndexed { i,title ->
-                    ShareTile(Modifier.fillMaxWidth(),selected = index == i,onClick = { choose(i) }) { Text(title) }
-                    Spacer(Modifier.height(6.dp))
+                    val selected = index==i
+                    Row(Modifier.fillMaxWidth().background(if (selected) Share.colors.selection else androidx.compose.ui.graphics.Color.Transparent,
+                        MaterialTheme.shapes.small).clickable { choose(i) }.padding(horizontal=12.dp,vertical=11.dp)) {
+                        Text(title,color=if (selected) Share.colors.text else Share.colors.secondary,
+                            style=MaterialTheme.typography.labelLarge)
+                    }
                 }
             }
-        } else ScrollTabs(labels,sections.indexOf(section)) { choose(it) }
+        } else ScrollTabs(labels,index) { choose(it) }
     }
     val poll = section == AdminSection.Reports || section == AdminSection.Jobs &&
         request.value?.records("runs")?.any { it.text("status") == "RUNNING" } == true
@@ -62,15 +71,14 @@ internal fun AdminPage() {
             if (operation == null && !action.busy && !request.loading) request.retry()
         }
     }
-    Row(Modifier.fillMaxSize()) {
-        val wide = LocalWindow.current == ShareWindow.Desktop && sections.size > 1
+    Row(Modifier.fillMaxSize().padding(if (wide) 20.dp else 0.dp),horizontalArrangement=Arrangement.spacedBy(20.dp)) {
         if (wide) nav()
-        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val background = if (wide) Modifier.background(Share.colors.header,MaterialTheme.shapes.medium)
+            .border(1.dp,Share.colors.border,MaterialTheme.shapes.medium).padding(12.dp) else Modifier
+        Column(Modifier.weight(1f).fillMaxHeight().then(background),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             if (!wide) nav()
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),verticalAlignment = Alignment.CenterVertically) {
-                if (section != AdminSection.Stats) Box(Modifier.weight(1f)) {
-                    SearchField(query,"Поиск") { query = it }
-                } else Box(Modifier.weight(1f)) { ShareHeading(section.title) }
+            if (!summary) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { SearchField(query,"Поиск") { query = it } }
                 ShareTextButton(request::retry,enabled = !request.loading && !action.busy) { Text("Обновить") }
             }
             if (section == AdminSection.Reports) {
@@ -83,7 +91,7 @@ internal fun AdminPage() {
             }
             Loaded(request) { doc ->
                 val field = when (section) {
-                    AdminSection.Stats -> ""
+                    AdminSection.Stats, AdminSection.Gallery -> ""
                     AdminSection.Users -> "users"
                     AdminSection.Reports -> "reports"
                     AdminSection.Logs -> "logs"
@@ -102,7 +110,8 @@ internal fun AdminPage() {
                 key(section,offset,query,filter) {
                     LazyColumn(Modifier.fillMaxSize(),contentPadding = PaddingValues(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (section == AdminSection.Stats) item { Statistics(doc) }
+                        if (section == AdminSection.Stats) item { Statistics(doc,request::retry) }
+                        else if (section == AdminSection.Gallery) item { ComponentGallery() }
                         else {
                             if (section == AdminSection.Jobs) {
                                 items(doc.records("jobs").filter { it.text("name").contains(query,true) }) { row ->
@@ -129,6 +138,7 @@ internal fun AdminPage() {
                             items(entries,key = { it.numberId() }) { row ->
                                 val ask: (AdminOperation) -> Unit = { operation = it }
                                 when (section) {
+                                    AdminSection.Stats, AdminSection.Gallery -> Unit
                                     AdminSection.Users -> UserCard(row,service,ask)
                                     AdminSection.Reports -> ReportCard(row,service,ask,request::retry)
                                     AdminSection.Logs -> LogCard(row,service,ask)
@@ -147,44 +157,33 @@ internal fun AdminPage() {
             }
         }
     }
-    operation?.let { job ->
-        var password by remember(job) { mutableStateOf("") }
-        var repeat by remember(job) { mutableStateOf("") }
-        fun cancel() { if (!action.busy) { action.error = null; operation = null } }
-        ShareDialog(onDismissRequest = ::cancel,title = { ShareHeading(job.title) },text = {
-            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(job.detail)
-                if (job.password) {
-                    ShareField(password,{ password = it.take(256) },singleLine = true,
-                        label = { Text("Новый пароль") },visualTransformation = PasswordVisualTransformation())
-                    ShareField(repeat,{ repeat = it.take(256) },singleLine = true,
-                        label = { Text("Повторите пароль") },visualTransformation = PasswordVisualTransformation())
-                    if (repeat.isNotEmpty() && password != repeat) ShareHint("Пароли не совпадают.")
-                }
-                Feedback(action)
-            }
-        },confirmButton = { ShareButton({
-            action.run {
-                job.submit(password)
-                password = ""; repeat = ""; operation = null
-                request.retry()
-            }
-        },destructive = job.destructive,busy = action.busy,
-            enabled = !job.password || password.length in 4..256 && password == repeat) { Text("Подтвердить") } },
-            dismissButton = { ShareTextButton(::cancel,enabled = !action.busy) { Text("Отмена") } })
-    }
+    operation?.let { AdminConfirmation(it,action,{ operation=null },request::retry) }
 }
 
 @Composable
-internal fun reviewCount(): Int? {
-    val service = LocalSpace.current.administration
-    if (!service.reviewer) return null
-    val request = rememberRequest(service) { service.review().records("reports").size }
-    LaunchedEffect(request) {
-        while (true) {
-            delay(5000)
-            if (!request.loading) request.retry()
+internal fun AdminConfirmation(job: AdminOperation,action: Action,dismiss: () -> Unit,refresh: () -> Unit) {
+    var password by remember(job) { mutableStateOf("") }
+    var repeat by remember(job) { mutableStateOf("") }
+    fun cancel() { if (!action.busy) { action.error = null; dismiss() } }
+    ShareDialog(onDismissRequest = ::cancel,title = { ShareHeading(job.title) },text = {
+        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(job.detail)
+            if (job.password) {
+                ShareField(password,{ password = it.take(256) },singleLine = true,
+                    label = { Text("Новый пароль") },visualTransformation = PasswordVisualTransformation())
+                ShareField(repeat,{ repeat = it.take(256) },singleLine = true,
+                    label = { Text("Повторите пароль") },visualTransformation = PasswordVisualTransformation())
+                if (repeat.isNotEmpty() && password != repeat) ShareHint("Пароли не совпадают.")
+            }
+            Feedback(action)
         }
-    }
-    return request.value
+    },confirmButton = { ShareButton({
+        action.run {
+            job.submit(password)
+            password = ""; repeat = ""; dismiss()
+            refresh()
+        }
+    },destructive = job.destructive,busy = action.busy,
+        enabled = !job.password || password.length in 4..256 && password == repeat) { Text("Подтвердить") } },
+        dismissButton = { ShareTextButton(::cancel,enabled = !action.busy) { Text("Отмена") } })
 }

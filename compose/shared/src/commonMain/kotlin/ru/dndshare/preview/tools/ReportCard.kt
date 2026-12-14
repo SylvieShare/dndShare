@@ -7,7 +7,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
@@ -93,14 +92,9 @@ private fun ReportTiming(timing: JsonObject) {
     val labels = mapOf("analysis" to "Анализ","fix" to "Исправление","test" to "Тестирование",
         "build" to "Сборка","deploy" to "Раскатка")
     Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Canvas(Modifier.size(86.dp).padding(7.dp)) {
-            var angle = -90f
-            phases.forEachIndexed { index,phase ->
-                val span = 360f * phase.time("durationMs") / total
-                drawArc(colors[index%colors.size],angle,span,false,style=Stroke(12.dp.toPx()))
-                angle += span
-            }
-        }
+        ShareDonutChart(phases.mapIndexed { index,phase ->
+            ShareSegment(phase.time("durationMs").toDouble(),colors[index%colors.size])
+        },"Затраты времени по этапам",Modifier.size(86.dp),total.toDouble())
         Column(Modifier.weight(1f)) {
             Text("Работа · " + duration(total))
             phases.forEachIndexed { index,phase ->

@@ -14,24 +14,6 @@ import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
 private fun JsonObject.stamp(key: String) = text(key).take(16).replace('T',' ')
-private fun String.megabytes() = (((toLongOrNull() ?: 0) * 10 / 1048576) / 10.0).toString() + " МБ"
-
-@Composable
-internal fun Statistics(doc: JsonObject) {
-    for ((key, title) in mapOf("users" to "Пользователи","characters" to "Персонажи",
-        "templates" to "Шаблоны","baseItems" to "Общие записи","userItems" to "Личные записи",
-        "baseSuggests" to "Общие словари","userSuggests" to "Личные словари","logs" to "Журнал")) {
-        if (key in doc) ShareValueRow(title,doc.text(key),filled = true)
-    }
-    val storage = doc["storage"].objectValue()
-    if (storage.isNotEmpty()) {
-        ShareHeading("Хранилище")
-        ShareValueRow("Всего файлов",storage.text("fileCount"))
-        ShareValueRow("Занято",storage.text("usedBytes").megabytes())
-        for (row in storage.records("breakdown")) ShareValueRow(row.text("label"),row.text("bytes").megabytes())
-        if (storage["unknownFileCount"].number() > 0) ShareHint("Неизвестный размер · " + storage.text("unknownFileCount"))
-    }
-}
 
 @Composable
 internal fun UserCard(row: JsonObject,service: Administration,ask: (AdminOperation) -> Unit) {

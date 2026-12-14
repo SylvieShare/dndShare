@@ -32,7 +32,7 @@ internal fun appPath(input: String): String? {
     }
     if (path == "/admin") {
         val tab = argument("tab")
-        return if (tab in setOf("users","error-reports","logs","jobs","stats")) "/admin?tab=$tab" else path
+        return if (ru.dndshare.data.AdminSection.entries.any { it.route == tab }) "/admin?tab=$tab" else path
     }
     if (path == "/chars/new") {
         val system = argument("system")

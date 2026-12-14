@@ -29,6 +29,7 @@ class NavigationTest {
         assertTrue(privateRoute(diary))
         assertEquals("/sessions/campaign?view=journal",appPath("/sessions/campaign?view=schedule"))
         assertEquals("/admin?tab=error-reports",appPath("/admin?tab=error-reports"))
+        assertEquals("/admin?tab=ui-kit",appPath("/admin?tab=ui-kit"))
         assertTrue(privateRoute("/admin?tab=users"))
         assertTrue(privateRoute("/account"))
         assertFalse(privateRoute("/chars/new"))

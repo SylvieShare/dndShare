@@ -19,6 +19,7 @@ class AdministrationTest {
         assertFailsWith<IllegalArgumentException> { empty.review() }
         assertFailsWith<IllegalArgumentException> { empty.answer(1,"Текст") }
         assertEquals(listOf(AdminSection.Reports),reviewer.sections)
+        assertFailsWith<IllegalArgumentException> { reviewer.load(AdminSection.Gallery) }
         assertFailsWith<IllegalArgumentException> { reviewer.load(AdminSection.Users) }
         assertFailsWith<IllegalArgumentException> { reviewer.password(10,"test-only") }
         assertFailsWith<IllegalArgumentException> { reviewer.role(10,"ADMIN",true) }

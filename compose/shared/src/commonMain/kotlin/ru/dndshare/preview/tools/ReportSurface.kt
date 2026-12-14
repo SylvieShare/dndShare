@@ -90,12 +90,15 @@ internal fun ReportSurface(platform: String,content: @Composable () -> Unit) {
                 if (ready && !invalid && window.isWindowFocused) begin()
             }
         }) {
+        val review = reviewInbox(space.administration,path)
         Box(Modifier.fillMaxSize().drawWithContent {
             if (issue) {
                 layer.record { this@drawWithContent.drawContent() }
                 drawLayer(layer)
             } else drawContent()
-        }) { content() }
+        }) { CompositionLocalProvider(LocalReviewCount provides review?.value?.size) { content() } }
+        if (!issue && !nav.auth && !nav.picker && !nav.settings && sent==null && review!=null)
+            ReviewPanel(review,Modifier.align(Alignment.BottomStart).safeDrawingPadding())
         if (issue) {
             var target by remember { mutableStateOf<Target?>(null) }
             val hit = target
