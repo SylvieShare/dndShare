@@ -67,9 +67,9 @@ internal fun SheetHeader(
     val current = hp["current"].number()
     val temp = hp["temp"].number()
     Column(Modifier.fillMaxWidth().shareGuideAnchor("sheet-heading").background(Share.colors.header)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 78.dp).padding(horizontal = 8.dp),
+        Row(Modifier.fillMaxWidth().heightIn(min = if(dnd) 78.dp else 73.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (wide && !preview) ShareTextButton({ nav.go("/chars") }) {
+            if ((wide || LocalWindow.current==ShareWindow.Desktop) && !preview) ShareTextButton({ nav.go("/chars") }) {
                 Icon(painterResource(Res.drawable.lucide_arrow_left),null,Modifier.size(16.dp))
                 Text("Персонажи",style = MaterialTheme.typography.labelSmall)
             } else ShareIconButton(nav::back) { Icon(painterResource(Res.drawable.lucide_arrow_left),"Назад") }
@@ -79,7 +79,8 @@ internal fun SheetHeader(
                 else Modifier))
 
             Column(if (wide) Modifier.widthIn(max = 200.dp) else Modifier.weight(1f)) {
-                Text(name, style = MaterialTheme.typography.displayLarge.copy(fontSize = 21.sp, lineHeight = 25.sp),
+                Text(name, style = if(dnd) MaterialTheme.typography.displayLarge.copy(fontSize=21.sp,lineHeight=25.sp)
+                    else MaterialTheme.typography.titleLarge.copy(fontSize=20.sp,fontWeight=FontWeight.Bold),
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (dnd && hp.isNotEmpty()) {
                     val tint = if (current <= max / 3) Share.colors.danger else Share.colors.success
@@ -94,7 +95,14 @@ internal fun SheetHeader(
                         Text("/ $max", color = Share.colors.muted, fontSize = 12.sp)
                         if (temp > 0) Text("+$temp", fontSize = 12.sp, color = Share.colors.info, maxLines = 1, softWrap = false)
                     }
-                } else ShareHint(sheet.subtitle().ifBlank { sheet.sourceName })
+                } else if (sheet.templateName=="CYBERPUNK_RED") {
+                    val names = rememberRequest(Unit) { redCore().roles.associate { it.text("key") to it.text("name") } }
+                    val labels = sheet.values["roles"].arrayValue().map { row ->
+                        val role = row.objectValue()
+                        (names.value?.get(role.text("key")) ?: role.text("key"))+" · "+role.text("rank")
+                    }
+                    Text(labels.joinToString(" / "),color=Share.colors.secondary,fontSize=11.sp,lineHeight=14.sp,maxLines=2)
+                } else if (dnd) ShareHint(sheet.subtitle().ifBlank { sheet.sourceName })
             }
             if (wide && dnd) {
                 SheetMetrics(derived,editor.owner) { panel = it }
@@ -108,6 +116,7 @@ internal fun SheetHeader(
                     "Отправить изменения · ${editor.saved.draft.edits.size}", tint = Share.colors.highlight)
             }
             if (preview) ShareTextButton(nav::back) { Text("К созданию") }
+            else if (!dnd) ShareTextButton({ panel="Настройки листа" },Modifier.shareGuideAnchor("sheet-settings")) { Text("Меню") }
             else ShareIconButton({ panel = "Настройки листа" },Modifier.shareGuideAnchor("sheet-settings")) {
                 Icon(painterResource(Res.drawable.lucide_settings), "Настройки листа")
             }
@@ -138,7 +147,7 @@ internal fun SheetHeader(
                     "Хиты" -> HitTools(editor,hp,max)
                     "Кубики" -> Dice()
                     "Иниц." -> InitiativePanel(editor, derived) { panel = "" }
-                    "Состояния" -> StatusList(editor, derived) { panel="" }
+                    "Состояния" -> StatusList(editor,derived,embedded=true) { panel="" }
                     "Отдых" -> RestControls(editor, derived)
                     else -> {
                         if (editor.owner) {

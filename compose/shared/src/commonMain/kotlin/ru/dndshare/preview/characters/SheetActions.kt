@@ -17,14 +17,14 @@ import ru.sylvieshare.ui.*
 import kotlin.uuid.Uuid
 
 @Composable
-internal fun StatusList(editor: SheetEditor, derived: DndDerivedValues,close: () -> Unit = {}) {
+internal fun StatusList(editor: SheetEditor, derived: DndDerivedValues,embedded: Boolean=false,close: () -> Unit = {}) {
     val sheet = editor.sheet
     val space = LocalSpace.current
     val rows = sheet.values["states"].arrayValue().filterIsInstance<JsonObject>()
     val ids = rows.mapNotNull { it["effect_id"].referenceId() }.distinct()
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-        ShareHeading("Состояния", Modifier.weight(1f))
+        if (!embedded) ShareHeading("Состояния", Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
         if (editor.owner) ShareTextButton({ menu = true }, enabled = editor.enabled) { Text("Изменить") }
     }
     if (rows.isEmpty()) ShareHint("Нет активных состояний")

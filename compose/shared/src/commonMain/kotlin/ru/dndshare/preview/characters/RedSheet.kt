@@ -25,7 +25,6 @@ private val redTabs = listOf("База", "Навыки", "Бой", "Кибери
 internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload: (SavedSheet) -> Unit) {
     val space = LocalSpace.current
     val values = editor.sheet.values
-    val stats = values["stats"].objectValue()
     val action = rememberAction()
     val rules = rememberRequest(Unit) {
         redCore()
@@ -53,7 +52,9 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload:
             } finally { pending.retry() }
         }
     }
-    ScrollTabs(tabs, tab) { tab = it }
+    SystemSections(tabs,listOf(Res.drawable.lucide_user_round,Res.drawable.lucide_list,Res.drawable.lucide_swords,
+        Res.drawable.lucide_settings,Res.drawable.lucide_globe,Res.drawable.lucide_box,Res.drawable.lucide_backpack,
+        Res.drawable.lucide_user_round,Res.drawable.lucide_pencil),tab) { tab=it }
     Feedback(action)
     if (unconfirmed != null) ShareTextButton({ roll(null) }, enabled = !action.busy) {
         Text("Получить предыдущий бросок · " + unconfirmed.text("title"))
@@ -66,22 +67,7 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload:
                 val actor = remember(values,core,items) { RedPlay(values,core,items) }
                 val modifiers = remember(actor) { RedModifiers(actor) }
                 when (tab) {
-                    0 -> {
-                        EditableText(editor, "Псевдоним", listOf("identity","handle"))
-                        if (editor.owner) PortraitField(values["identity"].objectValue()["avatar"] as? JsonObject,
-                            false, editor.enabled) { editor.set(listOf("identity","avatar"), it ?: JsonNull) }
-                        else Artwork(editor.sheet.portrait, editor.sheet.name, Modifier.fillMaxWidth().height(166.dp))
-                        RedVitals(editor,modifiers)
-                        ShareHeading("Характеристики")
-                        for (stat in core.stats) {
-                            val code = stat.text("key")
-                            val value = stats[code].number()
-                            val label = stat.text("name") + if (value==modifiers.score(code)) "" else " · итог " + modifiers.score(code)
-                            if (editor.enabled) Counter(label, value, 0..100) {
-                                editor.set(listOf("stats", code), JsonPrimitive(it))
-                            } else ShareValueRow(label, value.toString())
-                        }
-                    }
+                    0 -> RedDashboard(editor,actor,modifiers,allowed,preview) { command=it }
                     1 -> {
                         var query by rememberSaveable { mutableStateOf("") }
                         SearchField(query, "Найти навык") { query = it }
@@ -116,11 +102,9 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload:
                         }
                     }
                     2 -> {
-                        RedVitals(editor,modifiers)
-                        for ((kind, name) in listOf("initiative" to "Инициатива", "death" to "Спасбросок от смерти")) {
-                            ShareSecondaryButton({ command = buildJsonObject { put("kind",kind); put("title",name) } },
-                                enabled = allowed) { Text(name) }
-                        }
+                        val hp = RedHealth(actor,modifiers)
+                        RedCondition(editor,hp,allowed) { command=it }
+                        RedProtection(editor,hp,preview)
                         RedGear(actor,editor,combat=true)
                     }
                     3 -> Loaded(catalogue) { RedAugments(actor,editor) }
@@ -128,6 +112,10 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload:
                     5 -> Loaded(catalogue) { RedGear(actor,editor) }
                     6 -> RedProgress(actor,editor)
                     7 -> {
+                        EditableText(editor,"Псевдоним",listOf("identity","handle"))
+                        if (editor.owner) PortraitField(values["identity"].objectValue()["avatar"] as? JsonObject,
+                            false,editor.enabled) { editor.set(listOf("identity","avatar"),it ?: JsonNull) }
+                        else Artwork(editor.sheet.portrait,editor.sheet.name,Modifier.fillMaxWidth().height(166.dp))
                         val role = values["roles"].arrayValue().firstOrNull().objectValue().text("key")
                         val specific = core.roles.firstOrNull { it.text("key") == role }
                         for ((key, fields) in listOf("general" to core.data["lifepath"], "roleSpecific" to specific?.get("life"))) {
@@ -175,16 +163,5 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload:
                     if (r["success"] is JsonPrimitive) Text(if (r["success"] == JsonPrimitive(true)) "Успех" else "Провал")
                 }
             }, confirmButton = { ShareButton({ result = null }) { Text("Готово") } })
-    }
-}
-
-@Composable
-private fun RedVitals(editor: SheetEditor,modifiers: RedModifiers) {
-    val values = editor.sheet.values
-    ShareHint(modifiers.condition + " · максимум " + modifiers.maximum)
-    for ((key,label) in listOf("health" to "Здоровье", "luck" to "Удача", "humanity" to "Человечность")) {
-        val n = values[key].objectValue()["current"].number()
-        if (editor.enabled) Counter(label, n, when(key) { "luck" -> 0..values["stats"].objectValue()["LUCK"].number().coerceAtLeast(0); "humanity" -> -1000..1000; else -> 0..1000 }) { editor.set(listOf(key,"current"),JsonPrimitive(it)) }
-        else ShareValueRow(label,n.toString())
     }
 }

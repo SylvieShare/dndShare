@@ -64,6 +64,19 @@ internal fun RedGear(actor: RedPlay,editor: SheetEditor,combat: Boolean=false) {
                     Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         record?.data?.text("description")?.takeIf { it.isNotBlank() }?.let { RichDescription(it) }
                         if (editor.owner) {
+                            if (record?.redKind in setOf("drug","pharmaceutical")) {
+                                var assisted by remember { mutableStateOf(false) }
+                                if (record?.redKind=="pharmaceutical" && actor.roles.none { it.text("key")=="medtech" })
+                                    Row(verticalAlignment=Alignment.CenterVertically) {
+                                        ShareCheckbox(assisted,{ assisted=it })
+                                        Text("Помогает медтехник")
+                                    }
+                                ShareButton({
+                                    val plan=runCatching { RedHealth(actor).consume(uid,assisted) }
+                                    plan.onFailure { error=it.message }
+                                    plan.onSuccess { editor.apply(it) { selected=null } }
+                                },enabled=editor.enabled && row["count"].number()>0) { Text("Применить предмет") }
+                            }
                             ShareLabeledField(count,{ count=it.filter(Char::isDigit).take(6) },"Количество",enabled=!linked)
                             if (spaces.isNotEmpty()) ChooseRow("Где хранится",spaces.toList(),listOf(home)) { home=it }
                             Row(verticalAlignment=Alignment.CenterVertically) {

@@ -47,8 +47,9 @@ internal fun ReviewPanel(request: Request<List<JsonObject>>,modifier: Modifier) 
     var expanded by remember(request,nav.current) { mutableStateOf(false) }
     var operation by remember(request) { mutableStateOf<AdminOperation?>(null) }
     val action = rememberAction()
+    val wide = LocalWindowInfo.current.containerSize.width / androidx.compose.ui.platform.LocalDensity.current.density >= 1050
     if (!expanded && reports.isNotEmpty()) {
-        Box(modifier.padding(start=10.dp,bottom=58.dp).size(42.dp)
+        Box(modifier.padding(start=if(wide)236.dp else 10.dp,bottom=58.dp).size(42.dp)
             .shadow(8.dp,CircleShape).clip(CircleShape).background(Share.colors.popup)
             .background(Share.colors.selection).border(1.dp,Share.colors.accent.copy(alpha=.45f),CircleShape)
             .clickable(onClickLabel="Открыть список заявок") { expanded=true }

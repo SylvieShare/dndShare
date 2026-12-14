@@ -15,6 +15,7 @@ const cases=[
   ['home','Главная',''],['heroes','Персонажи','chars'],['sheet','Лист D&D','char/hero'],
   ['index','Справочник','handbook'],['maps','Карты','maps'],['session','Мастер','sessions/table'],
   ['account','Аккаунт','account'],['admin','Администрирование','admin'],
+  ['wizard','Создание','chars/new'],['red','Cyberpunk RED','char/runner'],['v20','Vampire V20','char/night'],
   ['broadcast','Письмо','screen/DEMO'],['combat','Экран боя','screen/SHOW'],
 ]
 const sizes=[[390,915],[834,1100],[1440,980]]
