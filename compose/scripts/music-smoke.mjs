@@ -88,13 +88,13 @@ export async function musicSmoke(page,url,capture,requests) {
   const before=requests.length
   await page.goto(url+'#/screen/DEMO')
   await capture('music-broadcast')
-  await tap(70,148)
+  await tap(70,26)
   await page.waitForFunction(()=>window.channels.length>1 && window.channels.at(-1).currentTime>1 &&
      !window.channels.at(-1).paused && window.channels.at(-1).volume>0,null,{timeout:7000})
   const display=requests.slice(before)
   assert.ok(display.includes('GET /public/sessions/DEMO/presentation/music'))
   assert.ok(!display.some(r=>r.startsWith('GET /music/')||r.startsWith('GET /sessions/table/music')))
-  await tap(70,148)
+  await tap(70,26)
   assert.ok(await page.evaluate(()=>window.channels.every(a=>a.paused)))
   await page.evaluate(async state=>{await fetch('/api/sessions/table/presentation',{method:'PUT',body:JSON.stringify(state)})},original)
 }

@@ -121,6 +121,13 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
   const uploads = new Map()
   let flatMap
   let mapDisplay={visible:false,revision:1}
+  const show={...presentation,sessionName:party.session.name,mode:'combat',showHealth:true,showGraveyard:true}
+  const tabletop={active:true,round:3,currentUid:'second',sessionName:party.session.name,combatants:[
+    {uid:'first',type:'player',name:'Аделина',color:'#b9a8ff',states:[],health:{kind:'ok',label:'В порядке'}},
+    {uid:'second',type:'npc',name:'Хранитель маяка',color:'#e9954a',states:[{name:'Ускорение',color:'#9ddc9e'}],
+      health:{kind:'hurt',label:'Ранен',current:12,maximum:30}},
+    {uid:'third',type:'player',name:'Астра',color:'#64c4ed',states:[],health:{kind:'ok',label:'В порядке'}}
+  ],graveyard:[{key:'one',name:'Тень',count:2}]}
   const feeds=new Map()
   function refresh(path) {
     for(const res of feeds.get(path)||[])res.write('data: refresh\n\n')
@@ -131,7 +138,7 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     const p=url.pathname.slice(4)
     requests.push(req.method+' '+p)
     if(['/sessions/table/map-events','/sessions/table/global-map-events','/public/sessions/DEMO/map-events',
-        '/public/sessions/FLAT/map-events','/public/sessions/DEMO/presentation/events'].includes(p)){
+        '/public/sessions/FLAT/map-events','/public/sessions/DEMO/presentation/events','/public/sessions/SHOW/presentation/events'].includes(p)){
       res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store'})
       if(!feeds.has(p))feeds.set(p,new Set())
       feeds.get(p).add(res)
@@ -411,9 +418,15 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
       return reply(created)
     }
     if(p==='/sessions/table/presentation'){
+      if(req.method==='PUT')refresh('/public/sessions/DEMO/presentation/events')
       if(req.method==='PUT')presentation={...body,revision:presentation.revision+1}
       return reply(presentation)
     }
+    if(p==='/public/sessions/SHOW/presentation')return reply({...show,timers:[],serverTime:Date.now()})
+    if(p==='/public/sessions/SHOW/encounter')return reply(tabletop)
+    if(p==='/public/sessions/DEMO/presentation'&&presentation.mode==='material'&&presentation.materialId===44)
+      return reply({...presentation,sessionName:party.session.name,timers:[],serverTime:Date.now(),
+        material:{id:44,kind:'video',name:'Проверка',assetUrl:'https://storage.yandexcloud.net/dndshare/fixtures/clip.webm'}})
     if(p==='/public/sessions/DEMO/presentation')return reply({...presentation,sessionName:party.session.name,
       material:presentation.visible&&presentation.mode==='material'?materials.find(m=>m.id===presentation.materialId):null,timers:[]})
     if(p==='/sessions/table/timers')return reply({timers:[],serverTime:Date.now()})

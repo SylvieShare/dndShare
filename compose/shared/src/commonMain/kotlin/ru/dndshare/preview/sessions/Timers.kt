@@ -8,7 +8,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
@@ -23,7 +22,7 @@ internal fun Timers(id: String, repo: Sessions) {
     var broadcast by remember { mutableStateOf(false) }
     val action = rememberAction()
     var deleting by remember { mutableStateOf<String?>(null) }
-    ShareField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Таймер") })
+    ShareField(name, { name = it.take(160) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Таймер") })
     ShareField(seconds, { seconds = it.filter(Char::isDigit).take(5) }, Modifier.fillMaxWidth(),
         singleLine = true, label = { Text("Длительность в секундах") })
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -31,16 +30,17 @@ internal fun Timers(id: String, repo: Sessions) {
         ShareSwitch(broadcast, { broadcast = it })
     }
     ShareButton({ action.run { repo.createTimer(id, name, seconds.toInt(), broadcast); name = ""; request.retry() } },
-        enabled = name.isNotBlank() && (seconds.toIntOrNull() ?: 0) in 5..86400, busy = action.busy) { Text("Запустить") }
+        enabled = name.isNotBlank() && (seconds.toIntOrNull() ?: 0) in 5..86400 &&
+            (request.value?.get("timers").arrayValue().size<12), busy = action.busy) { Text("Запустить") }
     Feedback(action)
     Loaded(request) { doc ->
-        var elapsed by remember(doc) { mutableIntStateOf(0) }
-        LaunchedEffect(doc) { while (true) { delay(1000); elapsed++ } }
+        val elapsed = elapsedTimerTime(doc)
+        val server = doc.text("serverTime").toLongOrNull()
         for (row in doc["timers"].arrayValue().map { it.jsonObject }) {
             val paused = row["paused"] == JsonPrimitive(true)
-            val left = ((row["remainingMs"].number() + 999) / 1000 - if (paused) 0 else elapsed).coerceAtLeast(0)
+            val left = timerLeft(row,server,elapsed)
             ShareTile(Modifier.fillMaxWidth()) {
-                ShareValueRow(row.text("description"), "${left / 60}:" + (left % 60).toString().padStart(2, '0'))
+                ShareValueRow(row.text("description"), timerCaption(left))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     ShareTextButton({ action.run { repo.adjustTimer(id, row.text("id"), 60); request.retry() } },
                         enabled = !action.busy) { Text("+1 мин") }

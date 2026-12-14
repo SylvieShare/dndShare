@@ -1,12 +1,10 @@
 package ru.dndshare.preview.sessions
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
@@ -110,49 +108,6 @@ internal fun DisplaySettings(view: SessionView) {
                 }
             }, enabled = !action.busy) { Text("Затемнить экран") }
             ShareTextButton({ form = original; state.retry() }, enabled = !action.busy) { Text("Обновить") }
-        }
-    }
-}
-
-/** A public display can only render public projections. Never keep showing a stale page on failure. */
-@Composable
-internal fun PlayerDisplay(code: String, audio: @Composable (String) -> Unit) {
-    val repo = LocalSpace.current.sessions
-    val nav = LocalNav.current
-    val snapshot = rememberRequest(code) {
-        val presentation = repo.publicDisplay(code)
-        val combat = if (presentation["visible"] == JsonPrimitive(true) && presentation.text("mode") == "combat")
-            repo.display(code) else null
-        presentation to combat
-    }
-    ScreenUpdates(code,ScreenChannel.Players,snapshot,3000L)
-    val data = snapshot.value
-    if (snapshot.failure != null || data == null || data.first["visible"] != JsonPrimitive(true)) {
-        Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-            if (snapshot.failure != null) ShareTextButton(snapshot::retry) { Text("Подключиться снова") }
-            else if (data == null) ShareSpinner(Modifier.size(24.dp))
-        }
-        return
-    }
-    val (state, encounter) = data
-    val scale = state["displayScale"].number(100).coerceIn(75,125) / 100f
-    Page {
-        ShareTextButton(nav::back) { Text("Закрыть экран") }
-        Display(state.text("sessionName"), 34f * scale)
-        if (state["broadcastMusic"] == JsonPrimitive(true)) audio(code)
-        if (state.text("mode") == "material") state["material"]?.let { raw ->
-            val media = raw.objectValue()
-            val url = media.text("assetUrl")
-            if (url.isNotBlank() && media.text("kind") != "video")
-                Artwork(url, media.text("name"), Modifier.fillMaxWidth().height(360.dp))
-            Display(media.text("name"), 29f * scale)
-            if (media.text("content").isNotBlank()) Text(plain(media.text("content")))
-            ShareHint(media.text("caption"))
-        }
-        if (encounter != null) Encounter(encounter)
-        state["timers"].arrayValue().filterIsInstance<JsonObject>().forEach { timer ->
-            val seconds = ((timer["remainingMs"].number() + 999) / 1000).coerceAtLeast(0)
-            ShareValueRow(timer.text("description"), "${seconds / 60}:" + (seconds % 60).toString().padStart(2,'0'), filled = true)
         }
     }
 }

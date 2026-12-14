@@ -223,23 +223,3 @@ private fun SessionHistory(id: String, repo: Sessions) {
         }
     }
 }
-
-@Composable
-internal fun Encounter(data: JsonObject) {
-    ShareHeading(data.text("sessionName").ifBlank { "Бой" })
-    if (data["active"] != JsonPrimitive(true)) ShareHint("Бой пока не начался.")
-    else ShareHint("Раунд " + data.text("round"))
-    data["combatants"].arrayValue().forEachIndexed { index, raw ->
-        val row = raw.objectValue()
-        val active = data["currentUid"] == row["uid"] && row["uid"] != null || index == data["turnIndex"].number(-1)
-        ShareTile(Modifier.fillMaxWidth(), selected = active) {
-            ShareValueRow(row.label(), if (active) "Сейчас ход" else row.text("initiative"))
-            val health = row["health"].objectValue()
-            if (health.isNotEmpty()) {
-                ShareHint(if ("current" in health && "maximum" in health) health.text("current") + " / " + health.text("maximum")
-                    else health.text("label"))
-            }
-            row["states"].arrayValue().forEach { ShareHint(it.objectValue().label()) }
-        }
-    }
-}
