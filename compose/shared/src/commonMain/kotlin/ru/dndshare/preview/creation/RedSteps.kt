@@ -14,13 +14,6 @@ import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 import kotlin.random.Random
 
-private val roleLabels = mapOf(
-    "damageDeflection" to "Снижение урона", "fumbleRecovery" to "Восстановление", "initiative" to "Инициатива",
-    "precisionAttack" to "Точность", "spotWeakness" to "Слабое место", "threatDetection" to "Обнаружение угроз",
-    "field" to "Полевая работа", "upgrade" to "Улучшение", "fabrication" to "Производство", "invention" to "Изобретение",
-    "surgery" to "Хирургия", "pharmaceuticals" to "Фармацевтика", "cryosystem" to "Криосистемы",
-)
-
 @Composable
 internal fun RedRole(core: RedCore, draft: RedDraft, change: (RedDraft) -> Unit) {
     var choosing by rememberSaveable { mutableStateOf(true) }
@@ -50,7 +43,7 @@ internal fun RedRole(core: RedCore, draft: RedDraft, change: (RedDraft) -> Unit)
     for ((key, cost) in costs) {
         val n = choices[key].number()
         val maximum = (n + remaining / cost).coerceIn(0, if (key == "fumbleRecovery") 1 else 4)
-        Counter(roleLabels.getValue(key) + if (cost > 1) " · ×$cost" else "", n, 0..maximum) { points ->
+        Counter(redRoleLabels.getValue(key) + if (cost > 1) " · ×$cost" else "", n, 0..maximum) { points ->
             val updates = choices.toMutableMap()
             updates[key] = JsonPrimitive(points)
             if (key == "pharmaceuticals") updates["knownRecipes"] = JsonArray(choices["knownRecipes"].arrayValue().take(points))

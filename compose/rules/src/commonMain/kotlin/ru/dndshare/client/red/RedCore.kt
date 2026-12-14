@@ -208,3 +208,10 @@ fun roleCosts(role: String) = when (role) {
     "medtech" -> mapOf("surgery" to 1, "pharmaceuticals" to 1, "cryosystem" to 1)
     else -> emptyMap()
 }
+
+val redRoleLabels = mapOf(
+    "damageDeflection" to "Снижение урона", "fumbleRecovery" to "Восстановление", "initiative" to "Инициатива",
+    "precisionAttack" to "Точность", "spotWeakness" to "Слабое место", "threatDetection" to "Обнаружение угроз",
+    "field" to "Полевая работа", "upgrade" to "Улучшение", "fabrication" to "Производство", "invention" to "Изобретение",
+    "surgery" to "Хирургия", "pharmaceuticals" to "Фармацевтика", "cryosystem" to "Криосистемы",
+)

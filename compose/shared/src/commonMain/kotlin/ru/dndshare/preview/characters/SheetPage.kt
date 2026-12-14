@@ -173,13 +173,9 @@ internal class SheetEditor(
     suspend fun icon(png: ByteArray?) = show(repo.icon(id, saved, png))
     fun send() = action.run { show(repo.flush(id)) }
     fun history(redo: Boolean) = action.run { show(repo.undo(id, saved, redo)) }
-    fun apply(patches: List<SheetPatch>, committed: () -> Unit) {
-        if (enabled && patches.isNotEmpty()) action.run {
-            show(repo.edit(id,saved,patches))
-            committed()
-        }
-    }
-    fun edit(block: () -> List<SheetPatch>) {
+    fun apply(patches: List<SheetPatch>, committed: () -> Unit) = checked(committed) { patches }
+    fun edit(block: () -> List<SheetPatch>) = checked({},block)
+    fun checked(committed: () -> Unit,block: () -> List<SheetPatch>) {
         if (!enabled) return
         action.run {
             val patches = try {
@@ -189,7 +185,10 @@ internal class SheetEditor(
             } catch (e: IllegalStateException) {
                 throw Problem(409, e.message ?: "Действие больше недоступно.")
             }
-            if (patches.isNotEmpty()) show(repo.edit(id, saved, patches))
+            if (patches.isNotEmpty()) {
+                show(repo.edit(id,saved,patches))
+                committed()
+            }
         }
     }
     fun set(keys: List<String>, value: JsonElement) = edit {

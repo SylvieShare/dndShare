@@ -47,10 +47,15 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     data:{values:{char_name:'Агата',clan:'Тореадор',strength:2,mask:'Наблюдатель',blood_pool:{current:12,max:20},
       disciplines:[{name:'Присутствие',value:3}],notes:'Записи хроники'}}}
   const runner={id:29,uuid:'runner',templateId:3,templateName:'CYBERPUNK_RED',userId:7,version:4,
-    sourceId:3,sourceName:'Cyberpunk',sourceVersionId:4,sourceVersion:'RED',data:{values:{
+    sourceId:3,sourceName:'Cyberpunk',sourceVersionId:4,sourceVersion:'RED',data:{system:'cyberpunk-red',schemaVersion:1,values:{
       identity:{handle:'Астра'},stats:{INT:6,REF:8,DEX:6,TECH:6,COOL:6,WILL:6,LUCK:6,MOVE:6,BODY:6,EMP:6},
-      skills:[{key:'perception',rank:4,uid:'eye'}],roles:[{key:'solo',rank:4}],health:{current:40},luck:{current:6},
-      humanity:{current:60},economy:{cashEb:500},lifepath:{general:{culture:'Север'},notes:'Заметки'}
+      skills:[{key:'perception',rank:4,uid:'eye'}],roles:[{key:'solo',uid:'pilot',rank:4,choices:{}},{key:'netrunner',uid:'net',rank:4,choices:{}}],health:{current:40},luck:{current:6},
+      humanity:{current:60},economy:{cashEb:500,ledger:[],housingKey:'cargo-container',lifestyleKey:'kibble'},
+      progression:{ipAvailable:600,ipSpent:0,transactions:[],reputation:2},
+      inventory:{spaces:[{uid:'pack',name:'Рюкзак'}],entries:[
+        {uid:'deck',key:'cyberdeck-test',count:1},{uid:'soft',key:'program-armor',count:1}]},
+      cyberware:{installations:[{uid:'foundation',key:'cyberware-neural-link'},{uid:'link',key:'cyberware-interface-plugs',parentUid:'foundation'}]},
+      netrunning:{deckUid:'deck',loadedPrograms:[]},lifepath:{general:{culture:'Север'},notes:'Заметки'}
     }}}
   const glossary=[{id:24,typeId:1,value:'Общий',code:'common',desc:'Описание действия.'}]
   const heroes=new Map([[hero.uuid,hero],[vampire.uuid,vampire],[runner.uuid,runner]])
@@ -207,6 +212,11 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     if(p==='/text')return reply({texts:[]})
     if(p==='/inventory/icon-presets')return reply({presets:[]})
     if(p==='/cyberpunk-red/catalogue')return reply({items:[
+      {id:90,typeId:20,name:'Линия',data:{red_key:'cyberware-neural-link',red_kind:'cyberware',facts:{price:500,slots:5,foundation:true,cyberCategory:'neuralWare',humanity:7,humanityRoll:'2d6'}}},
+      {id:91,typeId:20,name:'Интерфейсные разъёмы',data:{red_key:'cyberware-interface-plugs',red_kind:'cyberware',facts:{price:500,size:1,cyberCategory:'neuralWare',humanity:7,humanityRoll:'2d6'}}},
+      {id:92,typeId:20,name:'Световая татуировка',data:{red_key:'cyberware-light-tattoo',red_kind:'cyberware',facts:{price:100,size:1,cyberCategory:'fashionware',humanity:0,humanityRoll:'0'}}},
+      {id:88,typeId:20,name:'Кибердека',data:{red_key:'cyberdeck-test',red_kind:'cyberdeck',facts:{price:150,slots:5}}},
+      {id:89,typeId:20,name:'Защита',data:{red_key:'program-armor',red_kind:'program',facts:{price:50,size:1,rez:7,programClass:'defender'}}},
       {id:87,typeId:20,name:'Куртка',data:{red_key:'clothing-jacket',red_kind:'clothing',facts:{price:50}}},
     ]})
     if(p==='/templates') return reply({templates:[{id:1,name:'DND5'},{id:2,name:'VTM20'},{id:3,name:'CYBERPUNK_RED'}]})

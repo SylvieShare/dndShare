@@ -65,6 +65,7 @@ class SystemContractsTest {
             assertEquals(JsonPrimitive(true),built["creation"].objectValue()["complete"])
             assertTrue(built["inventory"].objectValue()["entries"].arrayValue().isNotEmpty(), key)
             assertEquals(500.0, built["economy"].objectValue().getValue("cashEb").jsonPrimitive.double)
+            verifyRedPlay(key,generated,core,items,out)
             val runner = draft.method("edgerunner").copy(rolls = (1..10).toList())
             assertNull(core.validate(runner, 3))
             val full = draft.method("complete")
@@ -86,5 +87,84 @@ class SystemContractsTest {
                 Files.writeString(out.resolve("character-$key-${method.method}.json"), document.toString())
             }
         }
+    }
+
+    private fun verifyRedPlay(role: String,source: JsonObject,core: RedCore,items: List<CatalogueItem>,out: Path) {
+        val records = items.associateBy { it.redKey }
+        var doc = source
+        fun actor() = RedPlay(doc.getValue("values").jsonObject,core,records)
+        fun apply(changes: List<SheetPatch>) { doc = applySheetPatches(doc,changes) }
+        assertFailsWith<IllegalArgumentException> { actor().transaction(-501,"Лишнее") }
+        val hat = records.getValue("clothing-asia-pop-hat")
+        apply(actor().transaction(1000,"Задание"))
+        apply(actor().acquire(hat,true))
+        val id = actor().entries.last().text("uid")
+        assertEquals(1400,actor().cash)
+        apply(actor().adjust(id,2,true))
+        assertEquals(2,actor().entries.last()["count"].number())
+        assertEquals(JsonPrimitive(true),actor().entries.last()["equipped"])
+        apply(actor().adjust(id,0,false))
+        apply(actor().living(records.getValue("housing-cargo-container")))
+        apply(actor().living(records.getValue("lifestyle-kibble")))
+        assertEquals(1100,actor().monthly())
+        apply(actor().transaction(-actor().monthly()!!,"Жильё и образ жизни"))
+        assertEquals(300,actor().cash)
+        assertEquals(2,actor().economy["ledger"].arrayValue().size)
+        apply(actor().skill("science",null,0,"Астрономия"))
+        assertFailsWith<IllegalArgumentException> { actor().skill("science",null,2," астрономия ") }
+        val skill = actor().skills.last()
+        assertFailsWith<IllegalArgumentException> { actor().advance(skill.text("uid"),false) }
+        apply(actor().changeIp(1000))
+        val cost = actor().cost(skill,false)
+        apply(actor().advance(skill.text("uid"),false))
+        assertEquals(1000-cost,actor().ip)
+        assertEquals(1,actor().skills.last()["rank"].number())
+        apply(actor().advance(actor().roles.first().text("uid"),true))
+        assertEquals(700-cost,actor().ip)
+        if (role=="solo") {
+            val main = actor().roles.first().text("uid")
+            apply(actor().assign(main,"initiative",5))
+            assertFailsWith<IllegalArgumentException> { actor().assign(main,"damageDeflection",1) }
+        }
+        if (role=="netrunner") {
+            val deck = actor().deck
+            val program = deck.programs.first { it.text("key")=="program-armor" }
+            val uid = program.text("entryUid")
+            assertFailsWith<IllegalArgumentException> { actor().adjust(uid,0,false) }
+            apply(deck.unload(program.text("uid")))
+            apply(actor().deck.load(uid))
+            val installed = actor().deck.programs.last().text("uid")
+            apply(actor().deck.toggle())
+            assertTrue(actor().deck.connected)
+            assertFailsWith<IllegalArgumentException> { actor().deck.unload(installed) }
+            apply(actor().deck.activate(installed))
+            assertEquals(1,actor().deck.remaining)
+            apply(actor().deck.turn())
+            apply(actor().deck.activate(installed))
+            assertFailsWith<IllegalArgumentException> { actor().deck.activate(installed) }
+            apply(actor().deck.toggle())
+            assertFalse(actor().deck.connected)
+        }
+        if (role=="netrunner") {
+            val neural = RedImplants(actor()).installed.first { it.text("key")=="cyberware-neural-link" }
+            val parent = neural.text("uid")
+            val addon = records.getValue("cyberware-chipware-socket")
+            assertFailsWith<IllegalArgumentException> { RedImplants(actor()).remove(parent) }
+            assertFailsWith<IllegalArgumentException> { RedImplants(actor()).add(addon,"other","") }
+            apply(actor().transaction(1000,"Задание"))
+            val prior = RedImplants(actor()).current
+            apply(RedImplants(actor()).add(addon,parent,"") { 2 })
+            val id = RedImplants(actor()).installed.last().text("uid")
+            assertEquals(prior-4,RedImplants(actor()).current)
+            assertEquals(800,actor().cash)
+            apply(RedImplants(actor()).toggle(id,"disabled"))
+            apply(RedImplants(actor()).remove(id))
+            assertEquals(prior-4,RedImplants(actor()).current)
+            assertEquals(800,actor().cash)
+        }
+        apply(actor().startRole(if (role=="media") "tech" else "media"))
+        assertFailsWith<IllegalArgumentException> { actor().startRole("nomad") }
+        assertEquals(640-cost,actor().ip)
+        Files.writeString(out.resolve("played-$role.json"),doc.toString())
     }
 }

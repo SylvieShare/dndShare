@@ -49,7 +49,7 @@ fun redKit(draft: RedDraft, role: JsonObject): List<RedLine> {
         location = it.jsonObject.text("location")) }
 }
 
-private data class Installed(
+internal data class Installed(
     val item: CatalogueItem, val gift: Boolean, var location: String,
     val uid: String = Uuid.random().toString(), var parent: String? = null,
     var used: Int = 0,
@@ -59,7 +59,7 @@ private data class Installed(
     val size get() = item.facts["size"].number(1)
 }
 
-private fun requirement(item: CatalogueItem): String? {
+fun redFoundation(item: CatalogueItem): String? {
     if (item.facts["foundation"] == JsonPrimitive(true)) return null
     val name = item.redKey.removePrefix("cyberware-")
     if (name in setOf("chemical-analyzer","olfactory-boost","pain-editor","tactile-boost",
@@ -76,7 +76,7 @@ private fun requirement(item: CatalogueItem): String? {
     }
 }
 
-private fun linkImplants(implants: List<Installed>, base: Int): Int {
+internal fun linkImplants(implants: List<Installed>, base: Int, assign: Boolean=true): Int {
     val counts = implants.groupingBy { it.key.removePrefix("cyberware-") }.eachCount()
     fun count(name: String) = counts[name] ?: 0
     val limits = mapOf("neural-link" to 1, "cyberaudio-suite" to 1, "sensor-array" to 1, "multioptic-mount" to 1,
@@ -95,21 +95,35 @@ private fun linkImplants(implants: List<Installed>, base: Int): Int {
             require(total <= 7) { entry.item.name + " · занято больше семи слотов." }
             categories[category] = total
         }
-        val req = requirement(entry.item) ?: continue
+        val req = redFoundation(entry.item) ?: continue
         val flesh = req.startsWith("flesh-")
         val key = when (req) {
             "flesh-arm" -> "cyberware-cyberarm"
             "flesh-leg" -> "cyberware-cyberleg"
             else -> req
         }
-        val parent = implants.find { it !== entry && it.key == key && it.used + entry.size <= capacity(it) }
-        if (flesh && parent == null) {
+        val parent = implants.find { it !== entry && it.key == key && it.used + entry.size <= capacity(it) &&
+            (assign || entry.parent==it.uid) }
+        if (flesh && parent == null && (assign || entry.parent==null)) {
+            require(assign || entry.location.startsWith(req)) { "Выберите свободное место." }
             if (entry.location.isBlank()) entry.location = "$req-left"
             require(used.add(entry.location)) { "Место установки уже занято." }
         } else {
             require(parent != null) { entry.item.name + " · требуется основание со свободными слотами." }
             entry.parent = parent.uid
             parent.used += entry.size
+        }
+    }
+    if (!assign) {
+        val byId = implants.associateBy { it.uid }
+        require(byId.size==implants.size)
+        for (row in implants) {
+            var id = row.parent
+            val visited = mutableSetOf(row.uid)
+            while (id!=null) {
+                require(visited.add(id) && visited.size<64) { "Циклическая связь имплантов." }
+                id = byId[id]?.parent
+            }
         }
     }
     val lace = count("grafted-muscle-and-bone-lace")

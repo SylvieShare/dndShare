@@ -8,7 +8,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import org.jetbrains.compose.resources.painterResource
+import ru.dndshare.resources.*
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
@@ -62,21 +63,23 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload:
     Loaded(rules) { core ->
         key(tab) {
             Page {
-                val inventory = values["inventory"].objectValue()["entries"].arrayValue().filterIsInstance<JsonObject>()
+                val actor = remember(values,core,items) { RedPlay(values,core,items) }
+                val modifiers = remember(actor) { RedModifiers(actor) }
                 when (tab) {
                     0 -> {
                         EditableText(editor, "Псевдоним", listOf("identity","handle"))
                         if (editor.owner) PortraitField(values["identity"].objectValue()["avatar"] as? JsonObject,
                             false, editor.enabled) { editor.set(listOf("identity","avatar"), it ?: JsonNull) }
                         else Artwork(editor.sheet.portrait, editor.sheet.name, Modifier.fillMaxWidth().height(166.dp))
-                        RedVitals(editor)
+                        RedVitals(editor,modifiers)
                         ShareHeading("Характеристики")
                         for (stat in core.stats) {
                             val code = stat.text("key")
                             val value = stats[code].number()
-                            if (editor.enabled) Counter(stat.text("name"), value, 0..100) {
+                            val label = stat.text("name") + if (value==modifiers.score(code)) "" else " · итог " + modifiers.score(code)
+                            if (editor.enabled) Counter(label, value, 0..100) {
                                 editor.set(listOf("stats", code), JsonPrimitive(it))
-                            } else ShareValueRow(stat.text("name"), value.toString())
+                            } else ShareValueRow(label, value.toString())
                         }
                     }
                     1 -> {
@@ -85,67 +88,45 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload:
                         val known = values["skills"].arrayValue().filterIsInstance<JsonObject>()
                         for (skill in core.skills) {
                             val key = skill.text("key")
-                            val base = stats[skill.text("statKey")].number()
+                            val base = modifiers.score(skill.text("statKey"))
                             val ranks = known.filter { it.text("key") == key }.ifEmpty { listOf(JsonObject(emptyMap())) }
                             for (row in ranks) {
                                 val name = listOf(skill.text("name"), row.text("specialization")).filter(String::isNotBlank).joinToString(" · ")
                                 if (!name.contains(query, true)) continue
                                 val rank = row["rank"].number()
-                                ShareValueRow(name, "$base + $rank", filled = true, onClick = if (!allowed) null else ({
-                                    command = buildJsonObject {
-                                        put("kind", "check"); put("title", name); put("skillKey", key)
-                                        if (row.text("uid").isNotEmpty()) put("skillUid", row.text("uid"))
+                                key(key,row.text("uid")) {
+                                    var editing by remember { mutableStateOf(false) }
+                                    Row(verticalAlignment=Alignment.CenterVertically) {
+                                        Box(Modifier.weight(1f)) {
+                                            ShareValueRow(name, "$base + $rank", filled = true, onClick = if (!allowed) null else ({
+                                                command = buildJsonObject {
+                                                    put("kind", "check"); put("title", name); put("skillKey", key)
+                                                    put("statKey",skill.text("statKey"))
+                                                    if (row.text("uid").isNotEmpty()) put("skillUid", row.text("uid"))
+                                                }
+                                            }))
+                                        }
+                                        if (editor.owner) ShareIconButton({ editing=true },enabled=editor.enabled) {
+                                            Icon(painterResource(Res.drawable.lucide_pencil),"Изменить навык "+name,Modifier.size(18.dp))
+                                        }
                                     }
-                                }))
+                                    if (editing) RedSkillEditor(actor,editor,skill,row.takeIf { it.isNotEmpty() }) { editing=false }
+                                }
                             }
                         }
                     }
                     2 -> {
-                        RedVitals(editor)
+                        RedVitals(editor,modifiers)
                         for ((kind, name) in listOf("initiative" to "Инициатива", "death" to "Спасбросок от смерти")) {
                             ShareSecondaryButton({ command = buildJsonObject { put("kind",kind); put("title",name) } },
                                 enabled = allowed) { Text(name) }
                         }
-                        RedEquipment(inventory.filter { it["equipped"] == JsonPrimitive(true) }, items)
+                        RedGear(actor,editor,combat=true)
                     }
-                    3 -> {
-                        val implants = values["cyberware"].objectValue()["installations"].arrayValue().filterIsInstance<JsonObject>()
-                        SectionHeading("Киберимпланты", implants.size)
-                        for (row in implants) {
-                            val record = items[row.text("key")]
-                            ShareTile(Modifier.fillMaxWidth()) {
-                                Text(record?.name ?: row.text("key"))
-                                ShareHint(row.text("location").ifEmpty { "Установлен" })
-                                if (row["disabled"] == JsonPrimitive(true)) ShareHint("Отключён")
-                                record?.data?.text("description")?.let { RichDescription(it) }
-                            }
-                        }
-                    }
-                    4 -> {
-                        val net = values["netrunning"].objectValue()
-                        val deck = inventory.find { it.text("uid") == net.text("deckUid") }
-                        ShareHeading(deck?.let { items[it.text("key")]?.name } ?: "Кибердека не выбрана")
-                        for (program in net["loadedPrograms"].arrayValue().filterIsInstance<JsonObject>()) {
-                            val active = program["active"] == JsonPrimitive(true)
-                            ShareValueRow(items[program.text("key")]?.name ?: program.text("key"),
-                                if (active) "Активна" else "Загружена", filled = true)
-                        }
-                    }
-                    5 -> {
-                        val cash = values["economy"].objectValue().text("cashEb")
-                        ShareValueRow("На счету", "$cash €$", filled = true)
-                        Loaded(catalogue) { RedEquipment(inventory, items) }
-                    }
-                    6 -> {
-                        for (row in values["roles"].arrayValue().filterIsInstance<JsonObject>()) {
-                            val role = core.roles.firstOrNull { it.text("key") == row.text("key") }
-                            ShareValueRow(role?.text("name") ?: row.text("key"), "Ранг " + row.text("rank"), filled = true)
-                            role?.let { ShareHint(it.text("description")) }
-                        }
-                        for ((key, name) in listOf("ipAvailable" to "Очки развития", "ipSpent" to "Потрачено", "reputation" to "Репутация")) {
-                            ShareValueRow(name, values["progression"].objectValue()[key].number().toString())
-                        }
-                    }
+                    3 -> Loaded(catalogue) { RedAugments(actor,editor) }
+                    4 -> Loaded(catalogue) { RedNetwork(actor,editor,allowed) { command=it } }
+                    5 -> Loaded(catalogue) { RedGear(actor,editor) }
+                    6 -> RedProgress(actor,editor)
                     7 -> {
                         val role = values["roles"].arrayValue().firstOrNull().objectValue().text("key")
                         val specific = core.roles.firstOrNull { it.text("key") == role }
@@ -198,27 +179,12 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload:
 }
 
 @Composable
-private fun RedVitals(editor: SheetEditor) {
+private fun RedVitals(editor: SheetEditor,modifiers: RedModifiers) {
     val values = editor.sheet.values
+    ShareHint(modifiers.condition + " · максимум " + modifiers.maximum)
     for ((key,label) in listOf("health" to "Здоровье", "luck" to "Удача", "humanity" to "Человечность")) {
         val n = values[key].objectValue()["current"].number()
         if (editor.enabled) Counter(label, n, when(key) { "luck" -> 0..values["stats"].objectValue()["LUCK"].number().coerceAtLeast(0); "humanity" -> -1000..1000; else -> 0..1000 }) { editor.set(listOf(key,"current"),JsonPrimitive(it)) }
         else ShareValueRow(label,n.toString())
-    }
-}
-
-@Composable
-private fun RedEquipment(rows: List<JsonObject>, items: Map<String,CatalogueItem>) {
-    if (rows.isEmpty()) ShareHint("Нет предметов.")
-    for (row in rows) {
-        val record = items[row.text("key")]
-        ShareTile(Modifier.fillMaxWidth()) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (record?.iconImageUrl != null) Artwork(record.iconImageUrl, record.name)
-                Text(record?.name ?: row.text("key"), Modifier.weight(1f), fontWeight = FontWeight.Bold)
-                ShareHint("× " + row["count"].number(1))
-            }
-            if (row["equipped"] == JsonPrimitive(true)) ShareHint("Экипировано")
-        }
     }
 }
