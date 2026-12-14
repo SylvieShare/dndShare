@@ -1,0 +1,139 @@
+package ru.dndshare.preview.characters
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import kotlinx.serialization.json.*
+import ru.dndshare.client.character.*
+import ru.dndshare.client.model.*
+import ru.dndshare.data.*
+import ru.dndshare.preview.*
+import ru.sylvieshare.ui.*
+
+internal data class Offer(val request: SheetRollRequest,val mode: String)
+internal data class ResultCard(val roll: SheetRollResult,val session: String?)
+
+internal class RollPanelState {
+    var offer by mutableStateOf<Offer?>(null)
+    var result by mutableStateOf<ResultCard?>(null)
+    var pending by mutableStateOf(false)
+    var busy by mutableStateOf(false)
+    var chosen by mutableStateOf<String?>(null)
+    fun prompt(request: SheetRollRequest,mode: String = request.manualMode) {
+        if (!pending && !busy) offer = Offer(request,mode)
+    }
+}
+
+@Composable
+internal fun SheetRollPanel(
+    id: String, editor: SheetEditor, derived: DndDerivedValues, loaded: (SavedSheet) -> Unit,
+) {
+    val space = LocalSpace.current
+    val rolls = editor.rolls
+    val remote = space.d20Rolls
+    val pending = rememberRequest(id,space,editor.owner) {
+        if (editor.owner) remote.pending(id) ?: buildJsonObject {} else buildJsonObject {}
+    }
+    val sessions = rememberRequest(id,space,editor.owner) {
+        if (editor.owner) space.characters.sessions(id) else emptyList()
+    }
+    LaunchedEffect(pending.value) { rolls.pending = !pending.value.isNullOrEmpty() }
+    val action = rememberAction()
+    val list = sessions.value.orEmpty()
+    val selected = list.firstOrNull { it.uuid == rolls.chosen } ?: list.firstOrNull()
+    fun perform(request: SheetRollRequest?,mode: String,session: CharacterSession?) {
+        if (action.busy) return
+        action.run {
+            rolls.busy = true
+            try {
+                val rolled = if (request != null && session == null) rollSheet(request,derived,mode)
+                else {
+                    val plan = request?.let { prepareD20Roll(it,derived,mode) }
+                    val (roll,saved) = remote.d20(id,if (request == null) null else derived.sheet,session,plan)
+                    loaded(saved)
+                    roll
+                }
+                rolls.result = ResultCard(rolled,session?.name ?: if (request == null) "Сессия" else null)
+                rolls.offer = null
+            } catch (problem: Problem) {
+                if (problem.status == 409) space.characters.cached(id)?.let(loaded)
+                throw problem
+            } finally {
+                rolls.busy = false
+                val saved = remote.pending(id)
+                rolls.pending = saved != null
+                pending.value = saved ?: buildJsonObject {}
+                if (saved != null) rolls.offer = null
+            }
+        }
+    }
+
+    if (rolls.pending) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),verticalAlignment = Alignment.CenterVertically) {
+            ShareHint("Ожидаем результат броска в сессии.",Modifier.weight(1f))
+            ShareTextButton({ perform(null,"auto",null) },enabled = !action.busy) { Text("Получить") }
+        }
+        Feedback(action)
+    }
+
+    rolls.offer?.let { offer ->
+        var mode by remember(offer) { mutableStateOf(offer.mode) }
+        val request = offer.request
+        val (effects,labels) = remember(derived,request) { rollEffects(derived,request) }
+        val effective = automaticRollMode(mode,effects)
+        fun close() { if (!action.busy) { action.error = null; rolls.offer = null } }
+        ShareDialog(onDismissRequest = ::close,title = { ShareHeading(request.title) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Display("1d20 " + signed(request.bonus),31f)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        for ((key,title) in rollModes) ShareChip(key == mode,{
+                            mode = if (mode == key) "auto" else key
+                        },enabled = !action.busy) { Text(title) }
+                    }
+                    if (mode == "auto") ShareHint("По эффектам · " + rollModes.getValue(effective))
+                    for (label in labels) ShareHint(label)
+                    if (request.criticalThreshold < 20 && request.kind == "attack")
+                        ShareHint("Критическое попадание от " + request.criticalThreshold)
+                    if (editor.owner && sessions.loading) ShareHint("Проверяем участие в сессии…")
+                    if (sessions.failure != null) ShareTextButton(sessions::retry) { Text("Обновить список сессий") }
+                    if (list.size > 1) ChooseRow("Сессия",list.map { it.uuid to it.name },
+                        listOfNotNull(selected?.uuid)) { rolls.chosen = it }
+                    if (selected != null) {
+                        ShareHint("Бросок попадёт в хронику · " + selected.name)
+                        ShareTextButton({ perform(request,mode,null) },enabled = !action.busy) { Text("Бросить только на устройстве") }
+                    } else if (!sessions.loading) ShareHint("Бросок на устройстве без записи в хронику.")
+                    Feedback(action)
+                }
+            },
+            confirmButton = { ShareButton({ perform(request,mode,selected) },
+                enabled = !pending.loading && !sessions.loading && !rolls.pending &&
+                    (selected == null || editor.enabled && !editor.saved.pending),
+                busy = action.busy) { Text(if (selected == null) "Бросить" else "Бросить в сессии") } },
+            dismissButton = { ShareTextButton(::close,enabled = !action.busy) { Text("Отмена") } })
+    }
+
+    rolls.result?.let { result ->
+        val roll = result.roll
+        fun close() { rolls.result = null }
+        ShareDialog(onDismissRequest = ::close,title = { ShareHeading(roll.title) },text = {
+            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Display(roll.total.toString(),54f)
+                if (roll.mode in rollModes) ShareHint(rollModes.getValue(roll.mode))
+                if (roll.rolls.isNotEmpty()) Text("Кости · " + roll.rolls.joinToString("  /  "))
+                if (roll.selected != null && roll.rolls.size > 1) Text("Выбрано · " + roll.selected)
+                if (roll.bonus != 0) Text("Бонус · " + signed(roll.bonus))
+                if (roll.expression.isNotBlank()) ShareHint(roll.expression)
+                for (line in roll.sources.distinct()) ShareHint(line)
+                roll.karmicDice?.let { ShareHint("Кармические кубики · " + it.text("before") + " → " + it.text("after")) }
+                result.session?.let { ShareHint("Хроника · $it") }
+            }
+        },confirmButton = { ShareButton(::close) { Text("Готово") } })
+    }
+}
+
+private val rollModes = mapOf("auto" to "Авто","normal" to "Обычно","advantage" to "Преимущество","disadvantage" to "Помеха")

@@ -4,7 +4,7 @@ import kotlinx.serialization.json.*
 import ru.dndshare.client.model.CatalogueItem
 import ru.dndshare.client.model.text
 
-internal fun weaponItemMenuPatches(sheet: CharacterSheet, uid: String, operation: String, input: JsonObject,
+fun weaponItemMenuPatches(sheet: CharacterSheet, uid: String, operation: String, input: JsonObject,
     items: Map<Long, CatalogueItem>): List<SheetPatch> {
     val weapons = sheet.values["weapon"].arrayValue()
     val entry = weapons.map { it.objectValue() }.singleOrNull { it.text("uid") == uid } ?: error("Оружие недоступно.")

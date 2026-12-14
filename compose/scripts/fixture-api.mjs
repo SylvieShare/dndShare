@@ -241,6 +241,19 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
       entry.version++
       return reply(entry)
     }
+    if(entry && key==='hero' && req.method==='POST' && p==='/char/hero/dice-roll'){
+      const id=body.clientActionId
+      if(receipts.has(id))return reply(receipts.get(id))
+      if(!id||body.version!==entry.version||body.sessionUuid!=='table'||!body.prepared?.request)return reply({},409)
+      const plan=body.prepared
+      const dice=plan.mode==='normal'?[14]:[3,14]
+      const selected=plan.mode==='disadvantage'?3:14
+      const bonus=plan.flat+plan.bonusTotal
+      const result={version:entry.version,eventId:308,roll:{title:plan.request.title,mode:plan.mode,rolls:dice,selected,
+        bonus,total:selected+bonus,expression:'d20',karmicDice:{before:0,after:-0.4}}}
+      receipts.set(id,result)
+      return reply(result)
+    }
     if(entry && key==='runner' && req.method==='POST' && p==='/char/runner/red-roll'){
       if(receipts.has(body.actionId))return reply(receipts.get(body.actionId))
       if(body.version!==entry.version || !body.actionId)return reply({},409)

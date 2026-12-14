@@ -127,6 +127,11 @@ internal fun InventoryDetail(
                         if (worn || canEquipInventoryItem(item)) {
                             ShareSecondaryButton({ perform("inventory-equip") }) { Text(if (worn) "Снять" else "Экипировать") }
                         }
+                        if (entry["item_id"].referenceId() != null && resolveWeapon(entry,derived.items) != null)
+                            ShareSecondaryButton({
+                                editor.edit { editor.sheet.equipAttack(uid,derived.items) }
+                                close()
+                            }) { Text("Перенести в оружие") }
                         for (use in confirmedItemUses(editor.sheet, derived.items, uid)) {
                             ShareSecondaryButton({
                                 editor.edit { confirmItemUsePatches(editor.sheet, derived.items, uid, use.key) }

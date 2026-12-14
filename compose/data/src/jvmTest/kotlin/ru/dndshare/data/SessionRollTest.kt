@@ -1,0 +1,83 @@
+package ru.dndshare.data
+
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.*
+import kotlin.test.*
+import ru.dndshare.client.character.*
+import ru.dndshare.client.model.*
+
+class SessionRollTest {
+    private val session = CharacterSession("3645911c-c767-40b5-a3d0-77b9d796c832","Север")
+    private val sheet = CharacterSheet("DND5",7,Json.parseToJsonElement("""
+        {"values":{"name":"Ада","STR":{"value":{"base":9}},"lvl":{"level":4},"items":{"equipped":[],
+        "sections":[{"id":"bag","name":"Вещи","items":[{"uid":"first","item_id":13,"count":3}],"slots":{"first":0}}]}}}
+    """).jsonObject,8)
+    private val records = mapOf(13L to CatalogueItem(13,1,"Искра",data=Json.parseToJsonElement(
+        """{"attacks":[{"dice_id":"d8","count":1}]}"""
+    ).jsonObject))
+    private val derived = DndDerivedValues(sheet,records)
+
+    @Test fun baseActionsMatchWebRulesAndKeepNegativeBonuses() {
+        val unarmed = presetAction(derived,PresetAction.Unarmed)
+        assertEquals(1,unarmed.attack.bonus)
+        assertEquals(0,rollSheet(unarmed.damage,derived).total)
+        val improvised = presetAction(derived,PresetAction.Improvised,true)
+        assertEquals(-1,improvised.attack.bonus)
+        assertEquals("2d4-1",improvised.damage.formula)
+        assertTrue(rollSheet(improvised.damage,derived).total in 1..7)
+    }
+
+    @Test fun movingOneFromAStackNeverDuplicatesTheUid() {
+        val patches = sheet.equipAttack("first",records)
+        val active = sheet.copy(data=applySheetPatches(sheet.data,patches))
+        val row = active.values["weapon"].arrayValue().single().jsonObject
+        val id = row.text("uid")
+        assertNotEquals("first",id)
+        assertEquals(2,inventoryEntry(active.values["items"].objectValue(),"first")!!["count"].number())
+        assertEquals("1d8-1",weaponReadout(active,row,records,HandbookMetadata())?.expression())
+        val removed = weaponItemMenuPatches(active,id,"weapon-to-inventory",buildJsonObject {},records)
+        val stored = active.copy(data=applySheetPatches(active.data,removed))
+        assertTrue(stored.values["weapon"].arrayValue().isEmpty())
+        assertEquals(1,inventoryEntry(stored.values["items"].objectValue(),id)!!["count"].number())
+    }
+
+    @Test fun serverRollKeepsOriginalPreparedDiceAndRequestAcrossProcessRestart() = runTest {
+        val plan = prepareD20Roll(presetAction(derived,PresetAction.Unarmed).attack,derived,"advantage")
+        val result = resolvePreparedD20(plan,listOf(3,14))
+        val db = Memory()
+        val sent = mutableListOf<String>()
+        val network = Transport { path,_,body ->
+            when {
+                path.endsWith("checkAuth") -> alice
+                path=="/api/char/hero" -> Response(200,WireJson.encodeToString(sheet))
+                path.endsWith("/dice-roll") -> {
+                    sent += requireNotNull(body)
+                    assertEquals(body,db.rows["account:7:d20-roll:hero"])
+                    if (sent.size == 1) Response(0) else Response(200,buildJsonObject {
+                        put("version",sheet.version); put("eventId",429); put("roll",WireJson.encodeToJsonElement(result))
+                    }.toString())
+                }
+                else -> error(path)
+            }
+        }
+        val (client,space)=login(network,db)
+        space.characters.open("hero")
+        assertFailsWith<Problem> { space.d20Rolls.d20("hero",sheet,session,plan) }
+        assertEquals(409,assertFailsWith<Problem> { client.account.logout() }.status)
+        val reopened = login(network,db).second
+        assertNotNull(reopened.d20Rolls.pending("hero"))
+        assertFailsWith<Problem> { reopened.d20Rolls.d20("hero",sheet,session,plan) }
+        assertFailsWith<Problem> { reopened.characters.edit("hero",reopened.characters.cached("hero")!!,
+            listOf(sheet.manualStatPatch("STR",14))) }
+        val (roll,_) = reopened.d20Rolls.d20("hero")
+        assertEquals(15,roll.total)
+        assertEquals(14,roll.selected)
+        assertEquals(2,sent.size)
+        assertEquals(sent[0],sent[1])
+        assertNull(reopened.d20Rolls.pending("hero"))
+        Files.createDirectories(Path.of("build/test-rolls"))
+        Files.writeString(Path.of("build/test-rolls/d20.json"),sent.first())
+    }
+}

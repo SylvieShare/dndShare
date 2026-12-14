@@ -21,7 +21,7 @@ internal fun weaponMenuHit(
     return WeaponMenuHit(event, step, start)
 }
 
-internal fun WeaponDamagePlan.resultPatches(sheet: CharacterSheet, uid: String, critical: Boolean, result: SheetRollResult): List<SheetPatch> {
+fun WeaponDamagePlan.resultPatches(sheet: CharacterSheet, uid: String, critical: Boolean, result: SheetRollResult): List<SheetPatch> {
     val chosen = hit ?: return patches
     val paid = sheet.copy(data = applySheetPatches(sheet.data, patches))
     val completed = completeWeaponUseStep(chosen.event, chosen.step.text("key"), result, critical)

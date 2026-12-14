@@ -138,29 +138,14 @@ internal fun Inventory(editor: SheetEditor, derived: DndDerivedValues) {
 
 @Composable
 internal fun Actions(editor: SheetEditor, derived: DndDerivedValues) {
-    StatusList(editor, derived)
-    FeatureControls(editor, derived)
-    ActionGroups(editor, derived)
-    var result by remember { mutableStateOf("") }
-    if (result.isNotEmpty()) ShareHeading(result)
-    for (row in derived.sheet.values["weapon"].arrayValue()) {
-        val entry = row.objectValue()
-        val view = weaponReadout(derived.sheet, entry, derived.items, derived.metadata) ?: continue
-        ShareTile(Modifier.fillMaxWidth()) {
-            ShareHeading(view.item.name)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ShareSecondaryButton({
-                    val request = weaponAttackRequest(derived.sheet, entry.text("uid"), WeaponRollOptions(), derived.items, derived.metadata)
-                    result = "Атака · " + rollSheet(request, derived).total
-                }) { Text("Атака " + signed(view.attack)) }
-                ShareSecondaryButton({
-                    result = runCatching { "Урон · " + rollDice(view.expression()).total }.getOrDefault("Проверьте формулу")
-                }) { Text(view.expression()) }
-            }
-        }
+    AttackList(editor,derived)
+    if (LocalWindow.current != ShareWindow.Desktop) {
+        StatusList(editor, derived)
+        FeatureControls(editor, derived)
+        ActionGroups(editor, derived)
+        ShareHeading("Бросок кубиков")
+        Dice()
     }
-    ShareHeading("Бросок кубиков")
-    Dice()
 }
 
 @Composable

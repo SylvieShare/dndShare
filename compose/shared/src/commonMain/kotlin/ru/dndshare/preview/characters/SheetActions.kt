@@ -210,13 +210,12 @@ private fun ManualAction(editor: SheetEditor, previous: FeatureAction? = null, c
 }
 
 @Composable
-internal fun InitiativePanel(editor: SheetEditor, derived: DndDerivedValues) {
+internal fun InitiativePanel(editor: SheetEditor, derived: DndDerivedValues, close: () -> Unit) {
     val raw = editor.sheet.values["initiative"]
     val data = raw.objectValue()
     val bonus = derived.initiativeScore()
     val base = if (raw is JsonPrimitive) raw.number() else data["base"].number()
     val useDex = data["use_dex"] == JsonPrimitive(true)
-    var roll by remember { mutableStateOf<String?>(null) }
     fun update(field: String, value: JsonElement) {
         val normalized = if (raw is JsonObject) data else buildJsonObject { put("base", base) }
         editor.set(listOf("initiative"), JsonObject(normalized + (field to value)))
@@ -230,8 +229,7 @@ internal fun InitiativePanel(editor: SheetEditor, derived: DndDerivedValues) {
         }
     }
     ShareButton({
-        val result = rollSheet(SheetRollRequest("Инициатива", kind = "initiative", ability = 2, bonus = bonus), derived)
-        roll = result.rolls.joinToString(" · ") + "  " + signed(bonus) + "  →  " + result.total
-    }) { Text("Бросить инициативу") }
-    roll?.let { ShareHeading(it) }
+        close()
+        editor.rolls.prompt(SheetRollRequest("Инициатива", kind = "initiative", ability = 2, bonus = bonus))
+    },enabled = !editor.rolls.pending) { Text("Бросить инициативу") }
 }

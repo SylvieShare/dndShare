@@ -110,7 +110,7 @@ internal fun SheetHeader(
                         Counter("Базовый максимум", base, 1..9999) { editor.edit { sheet.hpPatches(current, temp, it) } }
                     }
                     "Кубики" -> Dice()
-                    "Иниц." -> InitiativePanel(editor, derived)
+                    "Иниц." -> InitiativePanel(editor, derived) { panel = "" }
                     "Состояния" -> StatusList(editor, derived)
                     "Отдых" -> RestControls(editor, derived)
                     else -> {
@@ -173,7 +173,6 @@ private fun SheetMetrics(derived: DndDerivedValues, owner: Boolean, open: (Strin
 internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
     var selected by remember { mutableStateOf("") }
     var mode by remember { mutableStateOf("auto") }
-    var result by remember { mutableStateOf<SheetRollResult?>(null) }
     val sheet = editor.sheet
     ru.dndshare.client.character.creation.creationStats.forEachIndexed { index, id ->
         val title = ru.dndshare.client.character.creation.statTitles[index]
@@ -184,7 +183,7 @@ internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
         val bonus = checks.save.bonus
         fun roll(save: Boolean) {
             val request = if (save) checks.save else checks.ability
-            result = rollSheet(request, derived, if (mode == "auto") request.manualMode else mode)
+            editor.rolls.prompt(request, if (mode == "auto") request.manualMode else mode)
         }
         ShareTile(Modifier.fillMaxWidth().padding(horizontal = 4.dp), onClick = { selected = id }, padding = PaddingValues(0.dp)) {
             Row(Modifier.fillMaxWidth().heightIn(min = 80.dp).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -217,7 +216,7 @@ internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
                         }
                         ShareValueRow(label, signed(skill.bonus), filled = true, onClick = {
                             selected = ""
-                            result = rollSheet(skill, derived, if (mode == "auto") skill.manualMode else mode)
+                            editor.rolls.prompt(skill, if (mode == "auto") skill.manualMode else mode)
                         })
                     }
                     for ((key, label) in listOf("auto" to "Автоматически", "normal" to "Обычно", "advantage" to "Преимущество", "disadvantage" to "Помеха")) {
@@ -228,10 +227,5 @@ internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
             confirmButton = { ShareButton({ selected = ""; roll(false) }) { Text("Проверка " + signed(checks.ability.bonus)) } },
             dismissButton = { ShareTextButton({ selected = ""; roll(true) }) { Text("Спас " + signed(bonus)) } },
         )
-    }
-    result?.let { roll ->
-        ShareDialog(onDismissRequest = { result = null }, title = { ShareHeading(roll.title) },
-            text = { Column { Display(roll.total.toString(), 52f); ShareHint(roll.rolls.joinToString(" · ") + "   " + signed(roll.bonus)) } },
-            confirmButton = { ShareButton({ result = null }) { Text("Готово") } })
     }
 }

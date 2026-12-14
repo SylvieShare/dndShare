@@ -33,8 +33,9 @@ internal fun SheetPage(id: String, preview: SheetPreview? = null) {
         Loaded(request) { saved ->
             val sheet = saved.displayed
             val editable = preview == null && sheet.userId == space.user?.id
+            val rolls = remember(repo,id,editable) { RollPanelState() }
             val editor = remember(repo, id, saved, editable) {
-                SheetEditor(saved, editable, action, repo, id, { request.value = it })
+                SheetEditor(saved, editable, action, repo, id, { request.value = it }, rolls)
             }
             val referenceIds = remember(sheet.data) { space.catalogue.referenceIds(sheet.data) }
             val sources = rememberRequest(id, sheet.sourceId, saved.sheet.sourceVersionId, referenceIds) {
@@ -80,6 +81,7 @@ internal fun SheetPage(id: String, preview: SheetPreview? = null) {
             }, clone = {
                 action.run { nav.go("/char/" + repo.clone(id)) }
             }, history = { selected = SheetTab.History.name })
+            if (dnd) SheetRollPanel(id,editor,derived) { request.value = it }
             if (saved.pending && saved.draft.blocked == null) {
                 ShareHint("Правки на устройстве · ${saved.draft.edits.size}", Modifier.padding(horizontal = 16.dp))
             }
@@ -147,6 +149,9 @@ internal fun SheetPage(id: String, preview: SheetPreview? = null) {
                             ShareHint(sheet.subtitle())
                             if (canAdvance) ShareTextButton({ leveling = true }) { Text("Повысить уровень") }
                         }
+                        StatusList(editor,derived)
+                        FeatureControls(editor,derived)
+                        ActionGroups(editor,derived)
                         ShareHeading("Ресурсы")
                         ResourceRows(editor, derived)
                     }
@@ -158,12 +163,18 @@ internal fun SheetPage(id: String, preview: SheetPreview? = null) {
 
 internal class SheetEditor(
     val saved: SavedSheet, val owner: Boolean, private val action: Action,
-    private val repo: Characters, private val id: String, private val show: (SavedSheet) -> Unit,
+    private val repo: Characters, private val id: String, private val show: (SavedSheet) -> Unit, val rolls: RollPanelState = RollPanelState(),
 ) {
     val sheet get() = saved.displayed
-    val enabled get() = owner && !action.busy && saved.draft.blocked == null
+    val enabled get() = owner && !action.busy && !rolls.busy && !rolls.pending && saved.draft.blocked == null
     fun send() = action.run { show(repo.flush(id)) }
     fun history(redo: Boolean) = action.run { show(repo.undo(id, saved, redo)) }
+    fun apply(patches: List<SheetPatch>, committed: () -> Unit) {
+        if (enabled && patches.isNotEmpty()) action.run {
+            show(repo.edit(id,saved,patches))
+            committed()
+        }
+    }
     fun edit(block: () -> List<SheetPatch>) {
         if (!enabled) return
         action.run {

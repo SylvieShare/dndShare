@@ -3,18 +3,41 @@ package ru.dndshare.data
 import kotlinx.coroutines.sync.*
 import kotlinx.serialization.json.*
 import ru.dndshare.client.model.*
+import ru.dndshare.client.character.*
 import kotlin.uuid.Uuid
 
 /** The server rolls and spends resources. Reuse an unacknowledged request byte for byte. */
-class RedRolls internal constructor(
+class RemoteRolls internal constructor(
     private val http: Transport, private val local: LocalStore, private val sheets: Characters,
+    private val red: Boolean,
 ) {
     private val gate = Mutex()
-    private val queue = DocumentQueue(local, "red-requests")
-    private fun key(id: String) = "red-roll:" + segment(id)
+    private val queue = DocumentQueue(local, if (red) "red-requests" else "d20-requests")
+    private val endpoint = if (red) "/red-roll" else "/dice-roll"
+    private fun key(id: String) = (if (red) "red-roll:" else "d20-roll:") + segment(id)
     suspend fun pending(id: String): JsonObject? = local.record(key(id))
 
-    suspend fun perform(id: String, input: JsonObject?): Pair<JsonObject,SavedSheet> = gate.withLock {
+    suspend fun perform(id: String, input: JsonObject?): Pair<JsonObject,SavedSheet> {
+        require(red)
+        return send(id,input,null)
+    }
+
+    suspend fun d20(
+        id: String, previous: CharacterSheet? = null, session: CharacterSession? = null, plan: PreparedD20Roll? = null,
+    ): Pair<SheetRollResult,SavedSheet> {
+        require(!red)
+        val input = if (plan != null) buildJsonObject {
+            requireNotNull(previous)
+            put("sessionUuid",segment(requireNotNull(session).uuid))
+            put("prepared",WireJson.encodeToJsonElement(plan))
+            put("patches",JsonArray(emptyList()))
+            put("before",JsonArray(emptyList()))
+        } else null
+        val (roll,updated) = send(id,input,previous)
+        return WireJson.decodeFromJsonElement<SheetRollResult>(roll) to updated
+    }
+
+    private suspend fun send(id: String,input: JsonObject?,previous: CharacterSheet?): Pair<JsonObject,SavedSheet> = gate.withLock {
         val key = key(id)
         val old = local.read(key)
         val request = if (old != null) {
@@ -24,10 +47,12 @@ class RedRolls internal constructor(
             if (input == null) throw Problem(409, "Бросок уже обработан.")
             val current = sheets.flush(id)
             if (current.pending) throw Problem(409, "Сначала разрешите конфликт сохранения.")
-            require(current.sheet.templateName == "CYBERPUNK_RED")
+            require(current.sheet.templateName == if (red) "CYBERPUNK_RED" else "DND5")
+            if (previous != null && previous.data != current.sheet.data)
+                throw Problem(409,"Перед броском изменились параметры листа. Проверьте их ещё раз.")
             val command = JsonObject(input + mapOf(
                 "version" to JsonPrimitive(current.sheet.version),
-                "actionId" to JsonPrimitive(Uuid.random().toString()),
+                (if (red) "actionId" else "clientActionId") to JsonPrimitive(Uuid.random().toString()),
             ))
             queue.mark(id, true)
             local.commit(key, null, command.toString())
@@ -38,13 +63,14 @@ class RedRolls internal constructor(
             queue.mark(id, false)
         }
         val receipt = try {
-            http.json("/char/" + segment(id) + "/red-roll", "POST", request)
+            http.json("/char/" + segment(id) + endpoint, "POST", request)
         } catch (error: Problem) {
             if (error.status in setOf(400,403,404,409,422)) clear()
             if (error.status == 409) sheets.open(id)
             throw error
         }
         val rolled = receipt.getValue("roll").jsonObject
+        if (!red) WireJson.decodeFromJsonElement<SheetRollResult>(rolled)
         val fresh = sheets.open(id)
         if (fresh.pending || fresh.sheet.version < receipt.text("version").toLong()) {
             throw Problem(409, "Лист обновляется. Повторите получение результата.")
