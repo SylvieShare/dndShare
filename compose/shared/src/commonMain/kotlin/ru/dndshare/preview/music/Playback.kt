@@ -14,6 +14,7 @@ internal class Playback(
 ) {
     private val mixer = AudioMixer(media)
     private var queue: List<Track> = emptyList()
+    val currentName get() = queue.firstOrNull { it.id==state.trackId }?.name
     private var opening: Job? = null
     private var loadedId: Long? = null
     private val updates = Channel<SoundState>(Channel.CONFLATED)
@@ -169,6 +170,14 @@ internal class Playback(
                     if (following != null && following != loadedId && state.crossfadeDurSec > 0 &&
                         duration > 0.0 && position >= duration - minOf(state.crossfadeDurSec.toDouble(),duration*.4))
                         open(following,state.albumId,0.0,manual = false)
+                }
+                AudioPhase.Paused -> {
+                    if (state.playing || transitioning) {
+                        transitioning=false
+                        mixer.pause()
+                        state=state.copy(playing=false,positionSec=mixer.seconds)
+                        publish()
+                    }
                 }
                 AudioPhase.Ended -> {
                     val following = next(true)

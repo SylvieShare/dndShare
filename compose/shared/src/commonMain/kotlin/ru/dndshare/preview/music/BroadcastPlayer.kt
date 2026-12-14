@@ -57,6 +57,11 @@ internal fun BroadcastPlayer(code: String) {
                 }
                 deck.tick()
                 val snapshot = latest
+                if (deck.phase==AudioPhase.Paused) {
+                    audible=false
+                    error="Воспроизведение приостановлено. Включите звук снова."
+                    break
+                }
                 if (deck.phase == AudioPhase.Failed ||
                     (deck.phase == AudioPhase.Loading && started.elapsedNow().inWholeSeconds > 20)) {
                     throw Problem(502,"Разрешите воспроизведение и попробуйте снова.")

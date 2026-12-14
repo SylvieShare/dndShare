@@ -125,6 +125,7 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     {id:4,name:'Гавань',color:'#2d927c',trackCount:1}]
   const tags = [{id:7,name:'Берег'}]
   let sound = {}
+  let albumOrder=[]
   const playUrl = id=>'https://audio.fixture.test/'+id+'.wav'
   let tutorials = [
     {flowId:'character',sourceKey:'edition:2',device:'mobile',revision:58,status:'completed'},
@@ -585,6 +586,12 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     }
     if(p==='/public/sessions/DEMO/presentation/music')return reply({...sound,enabled:presentation.broadcastMusic,
       trackUrl:sound.trackId?playUrl(sound.trackId):null,serverTime:Date.now()})
+    if(p==='/music/albums/4/order'&&req.method==='PUT'){
+      const ids=tunes.filter(t=>t.albumIds.includes(4)).map(t=>t.id)
+      if(!Array.isArray(body.trackIds)||ids.length!==body.trackIds.length||!ids.every(id=>body.trackIds.includes(id)))return reply({},400)
+      albumOrder=body.trackIds
+      return reply({},204)
+    }
     if(p.startsWith('/music/albums/')&&p.endsWith('/tracks')) {
       const albumId=Number(p.split('/')[3])
       if(req.method==='POST'){
@@ -594,7 +601,9 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
         albums[1].trackCount++
         return reply({},204)
       }
-      return reply({tracks:tunes.filter(t=>t.albumIds.includes(albumId))})
+      const tracks=tunes.filter(t=>t.albumIds.includes(albumId))
+      if (albumId===4&&albumOrder.length) tracks.sort((a,b)=>albumOrder.indexOf(a.id)-albumOrder.indexOf(b.id))
+      return reply({tracks})
     }
     if(p.includes('/music/tracks/')&&p.endsWith('/url'))return reply({url:playUrl(p.split('/').at(-2)),ttlSec:3600})
     reply({},404)

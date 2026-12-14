@@ -1,6 +1,5 @@
 package ru.dndshare.preview
 
-import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -9,7 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.*
 import ru.dndshare.data.*
 
-internal class AndroidChannel : AudioChannel {
+internal class AndroidChannel(private val focus: MusicFocus) : AudioChannel {
     private var player: MediaPlayer? = null
     private var level = 0f
     override var phase = AudioPhase.Idle
@@ -25,17 +24,18 @@ internal class AndroidChannel : AudioChannel {
         val audio = MediaPlayer()
         player = audio
         try {
-            audio.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
-                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+            audio.setAudioAttributes(focus.attributes)
             audio.setOnPreparedListener {
                 if (it === player && phase == AudioPhase.Loading) {
                     it.setVolume(level,level)
                     if (start > 0) it.seekTo((start * 1000).toLong(), MediaPlayer.SEEK_CLOSEST)
-                    it.start()
-                    phase = AudioPhase.Playing
+                    if (level<=0f || focus.acquire(this)) {
+                        it.start()
+                        phase = AudioPhase.Playing
+                    } else phase = AudioPhase.Paused
                 }
             }
-            audio.setOnCompletionListener { if (it === player) phase = AudioPhase.Ended }
+            audio.setOnCompletionListener { if (it === player) { focus.release(this);phase = AudioPhase.Ended } }
             audio.setOnErrorListener { source,_,_ ->
                 if (source === player) { close(); phase = AudioPhase.Failed }
                 true
@@ -47,18 +47,21 @@ internal class AndroidChannel : AudioChannel {
 
     override fun volume(level: Float) {
         this.level = level
+        if (phase==AudioPhase.Playing && level>0f && !focus.acquire(this)) pause()
         if (ready) player?.setVolume(level,level)
+        if (level<=0f) focus.release(this)
     }
     override fun pause() {
-        if (phase == AudioPhase.Playing) { player?.pause(); phase = AudioPhase.Paused }
+        if (phase == AudioPhase.Playing) { player?.pause();phase = AudioPhase.Paused;focus.release(this) }
     }
     override fun resume() {
-        if (phase == AudioPhase.Paused) { player?.start(); phase = AudioPhase.Playing }
+        if (phase==AudioPhase.Paused && (level<=0f || focus.acquire(this))) { player?.start();phase=AudioPhase.Playing }
     }
     override fun seek(seconds: Double) {
         if (ready) player?.seekTo((seconds * 1000).toLong(), MediaPlayer.SEEK_CLOSEST)
     }
     override fun close() {
+        focus.release(this)
         player?.release()
         player = null
         phase = AudioPhase.Idle

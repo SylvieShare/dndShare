@@ -119,7 +119,7 @@ internal fun JoinPage(code: String) {
 }
 
 @Composable
-internal fun SessionPage(id: String, requested: Long?, music: @Composable (SessionView, Boolean) -> Unit, maps: @Composable (SessionView, MapBook) -> Unit) {
+internal fun SessionPage(id: String, requested: Long?, music: @Composable (SessionView, Boolean, () -> Unit) -> Unit, maps: @Composable (SessionView, MapBook) -> Unit) {
     val nav = LocalNav.current
     val repo = LocalSpace.current.sessions
     val request = rememberRequest(id) { repo.get(id) }
@@ -138,7 +138,7 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
             val temporaryTab = guide.page?.tab?.takeUnless { guide.manual }
             val label = (temporaryTab ?: tab).takeIf { view.master || it in setOf("Партия","Кубики","Хроника","Общение") } ?: "Партия"
             TableHeader(view, label, { tab = it }, request::retry, guide::start)
-            if (view.master) music(view,label == "Музыка")
+            if (view.master) music(view,label == "Музыка") { tab="Музыка" }
             if (label != "Музыка") key(view.myRole, label) {
                 if (view.master && label == "Сюжет") {
                     StoryWorkspace(view,participants,canvas,request::retry) { tab = it }

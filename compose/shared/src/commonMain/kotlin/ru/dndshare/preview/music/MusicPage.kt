@@ -23,10 +23,10 @@ internal fun clock(seconds: Double): String {
 }
 
 @Composable
-internal fun MusicPage(view: SessionView? = null, active: Boolean = true) {
+internal fun MusicPage(view: SessionView? = null,active: Boolean = true,open: () -> Unit = {}) {
     if (view != null && !view.master) return
     val playback = rememberPlayback(view)
-    if (!active) return
+    if (!active) { MiniPlayer(playback,open);return }
     val music = LocalSpace.current.music
     val picker = LocalTracks.current
     val action = rememberAction()
@@ -38,6 +38,8 @@ internal fun MusicPage(view: SessionView? = null, active: Boolean = true) {
     val wide = LocalWindow.current == ShareWindow.Desktop
     var selecting by remember(albumId,tagId,tab) { mutableStateOf(false) }
     var selected by remember(albumId,tagId,tab) { mutableStateOf(emptySet<Long>()) }
+    var range by remember(selecting,albumId,tagId,tab,query) { mutableStateOf(false) }
+    var anchor by remember(selecting,albumId,tagId,tab,query) { mutableStateOf<Long?>(null) }
     var batch by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<LibraryEdit?>(null) }
     Row(Modifier.fillMaxSize()) {
@@ -61,6 +63,8 @@ internal fun MusicPage(view: SessionView? = null, active: Boolean = true) {
                 LaunchedEffect(ordered.value,album) {
                     if (album != null && ordered.value != null) playback.albumOrder(album.id,ordered.value.orEmpty())
                 }
+                val shown = tracks.filter { it.name.contains(query.trim(),true) ||
+                    it.tags.any { tag -> tag.name.contains(query.trim(),true) } }
                 val controls = tab == 0 || album != null || tag != null
                 val isReady = playback.ready && !action.busy && !library.loading
                 fun refresh() { library.retry() }
@@ -106,9 +110,12 @@ internal fun MusicPage(view: SessionView? = null, active: Boolean = true) {
                             Icon(painterResource(Res.drawable.lucide_plus),listOf("Загрузить аудио","Создать альбом","Создать метку")[tab])
                         }
                     }
-                    if (selecting) Row(verticalAlignment = Alignment.CenterVertically) {
-                        ShareTextButton({ selected = tracks.filter { it.name.contains(query.trim(),true) }.map { it.id }.toSet() }) {
+                    if (selecting) Row(Modifier.horizontalScroll(rememberScrollState()),verticalAlignment = Alignment.CenterVertically) {
+                        ShareTextButton({ selected = shown.map { it.id }.toSet();anchor=null;range=false }) {
                             Text("Все")
+                        }
+                        ShareTextButton({ range=!range;anchor=null }) {
+                            Text(if (!range) "Диапазон" else if (anchor==null) "От…" else "До…")
                         }
                         ShareTextButton({ batch = true },enabled = isReady && selected.isNotEmpty()) {
                             Text("Действия · " + selected.size)
@@ -121,15 +128,30 @@ internal fun MusicPage(view: SessionView? = null, active: Boolean = true) {
                     Feedback(action)
                 }
                 if (controls) Loaded(ordered) {
-                    val rows = tracks.filter { it.name.contains(query.trim(),true) ||
-                        it.tags.any { tag -> tag.name.contains(query.trim(),true) } }
-                    LazyColumn(Modifier.weight(1f),contentPadding = PaddingValues(12.dp),
+                    val rows = shown
+                    val listState = rememberLazyListState()
+                    val drag = remember(listState,album?.id,rows) { AlbumDrag(listState) }
+                    val canMove = album!=null && !album.isSystem && query.isBlank() && rows.size>1 &&
+                        !selecting && isReady && !ordered.loading
+                    if (canMove) ShareHint(if (drag.moving) "Позиция · " + (drag.to+1) else "Удерживайте трек, чтобы переместить его.",
+                        Modifier.padding(horizontal=12.dp))
+                    LazyColumn(Modifier.weight(1f).albumDrag(drag,canMove) { from,to ->
+                        if (album!=null && from in rows.indices && to in rows.indices) action.run {
+                            music.order(album,rows,from,to)
+                            ordered.retry()
+                        }
+                    },state=listState,contentPadding = PaddingValues(12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (rows.isEmpty()) item { ShareHint("Нет подходящих треков.") }
-                        items(rows,key = { it.id }) { row ->
+                        itemsIndexed(rows,key = { _,row -> row.id }) { index,row ->
                             val current = playback.state.trackId == row.id
-                            ShareTile(Modifier.fillMaxWidth(),selected = if (selecting) row.id in selected else current,onClick = {
-                                if (selecting) selected = if (row.id in selected) selected - row.id else selected + row.id
+                            val moving = drag.moving
+                            val highlighted = when { moving -> index==drag.to;selecting -> row.id in selected;else -> current }
+                            ShareTile(Modifier.fillMaxWidth(),selected=highlighted,onClick = {
+                                if (selecting && range) {
+                                    selected=selected + trackRange(rows,anchor,row.id)
+                                    if (anchor==null) anchor=row.id else { range=false;anchor=null }
+                                } else if (selecting) selected = if (row.id in selected) selected - row.id else selected + row.id
                                 else if (isReady) {
                                     if (current && playback.phase == AudioPhase.Loading) playback.stop()
                                     else if (current) playback.toggle()
@@ -141,6 +163,7 @@ internal fun MusicPage(view: SessionView? = null, active: Boolean = true) {
                                         Text(row.name,maxLines = 2,overflow = TextOverflow.Ellipsis)
                                         val info = buildList {
                                             if (current && playback.phase == AudioPhase.Loading) add("Загрузка…")
+                                            if (drag.from==index) add("Перемещение")
                                             if (playback.state.nextTrackId == row.id) add("Далее")
                                             if (row.isSystem) add("Общий")
                                             addAll(row.tags.map { it.name })

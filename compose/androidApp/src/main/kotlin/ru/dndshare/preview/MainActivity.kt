@@ -44,8 +44,7 @@ class MainActivity : ComponentActivity() {
 
     private fun openLink(link: Intent) {
         val uri = link.data ?: return
-        if (link.action == Intent.ACTION_VIEW && uri.scheme == "https" && uri.host == "dndshare.ru" &&
-            uri.userInfo == null && uri.port == -1) navigation.restore(uri.toString())
+        if (link.action==Intent.ACTION_VIEW && uri.userInfo==null && uri.port==-1) navigation.openLink(uri.toString())
     }
 
     override fun onNewIntent(intent: Intent) {

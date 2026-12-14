@@ -195,7 +195,7 @@ private fun ScoreLine(label: String,score: Int,limit: Int,enabled: Boolean,
         buttons()
     } else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
         val editable = rename!=null && enabled
-        val field = Modifier.weight(1f).then(if (editable) Modifier.clickable { rename?.invoke() }
+        val field = Modifier.weight(1f).then(if (editable) Modifier.clickable { rename.invoke() }
             .heightIn(min=if(wide) 28.dp else 36.dp) else Modifier)
         Box(field,contentAlignment=Alignment.CenterStart) {
             Text(label.ifBlank { "—" },fontSize=if(wide) 12.sp else 14.sp,lineHeight=16.sp,

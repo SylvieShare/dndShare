@@ -19,6 +19,22 @@ class NavigationTest {
         assertFalse(nav.canGoBack)
     }
 
+    @Test fun warmLinksPreserveStackAndIgnoreInvalidDestinations() {
+        val nav = Navigation("/chars")
+        assertTrue(nav.openLink("dndshare-preview://open/char/abc"))
+        assertTrue(nav.openLink("https://dndshare.ru/handbook?item=45"))
+        assertEquals("/handbook/item/45",nav.current)
+        for (link in listOf("https://dndshare.ru.example/char/abc","https://user@dndshare.ru/char/abc",
+            "dndshare-preview://open/api/user/logout","dndshare-preview://open/char/preview",
+            "dndshare-preview://open@user/char/a","dndshare-preview://open//invalid","/char/a"))
+            assertFalse(nav.openLink(link))
+        assertEquals("/handbook/item/45",nav.current)
+        nav.back()
+        assertEquals("/char/abc",nav.current)
+        nav.back()
+        assertEquals("/chars",nav.current)
+    }
+
     @Test fun accountEditionTakesPrecedenceOverDefault() {
         val source = GameSource(1, "DND5e", listOf(Edition(2, 1, "2024"), Edition(1, 1, "2014")))
         assertEquals("2014", listOf(source).preferred(null)?.version)

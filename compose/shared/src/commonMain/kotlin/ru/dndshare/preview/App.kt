@@ -133,7 +133,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: St
                                                         path == "/sessions" -> SessionList()
                                                         path.startsWith("/sessions/") -> SessionPage(path.substringBefore('?').substringAfterLast('/'),
                                                             requested = if (path.contains("?view=journal")) path.substringAfter("occurrence=","0").toLongOrNull() else null,
-                                                            music = { view, active -> MusicPage(view,active) }) { view, book ->
+                                                            music = { view, active, open -> MusicPage(view,active,open) }) { view, book ->
                                                             MapWorkspace(view, book)
                                                         }
                                                         path.startsWith("/join/") -> JoinPage(path.substringAfterLast('/'))

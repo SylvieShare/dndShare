@@ -171,7 +171,8 @@ internal class AndroidServices(context: Context) : Transport, Media, EventStream
         }
     }
 
-    override fun channel() = AndroidChannel()
+    private val focus = MusicFocus(context.applicationContext)
+    override fun channel() = AndroidChannel(focus)
     override fun today() = java.time.LocalDate.now().toString()
 
     suspend fun uploadTrack(filename: String, mime: String, input: java.io.InputStream): Int {

@@ -24,6 +24,16 @@
                 <data android:pathPrefix="/map-screen/" />
                 <data android:pathPrefix="/handbook" />
                 <data android:pathPrefix="/rules" />
+                <data android:pathPrefix="/account" />
+                <data android:pathPrefix="/search" />
+                <data android:pathPrefix="/admin" />
+                <data android:pathPrefix="/music" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="dndshare-preview" android:host="open" android:pathPrefix="/" />
             </intent-filter>
         </activity>
     </application>

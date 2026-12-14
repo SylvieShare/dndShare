@@ -43,6 +43,19 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
         }
     }
 
+    /** Cold and warm starts use the same path allowlist on Android and iOS. */
+    fun openLink(address: String): Boolean {
+        val url = when {
+            address.startsWith("dndshare-preview://open/") -> address.removePrefix("dndshare-preview://open")
+            address.startsWith("https://dndshare.ru/") -> address
+            else -> return false
+        }
+        val destination = appPath(url) ?: return false
+        if (destination=="/chars/preview" || destination=="/char/preview") return false
+        restore(destination)
+        return true
+    }
+
     fun go(path: String) {
         restore(path)
         publish(current)

@@ -277,6 +277,22 @@ private final class SoundChannel: NSObject, IosAudio {
     private var player: AVPlayer?
     private var paused = false
     private var invalid = false
+    private var interruption: NSObjectProtocol?
+    private var route: NSObjectProtocol?
+
+    private func observeAudio() {
+        let center = NotificationCenter.default
+        interruption = center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+            if (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? NSNumber)?.uintValue == AVAudioSession.InterruptionType.began.rawValue {
+                self?.pause()
+            }
+        }
+        route = center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
+            if (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? NSNumber)?.uintValue == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {
+                self?.pause()
+            }
+        }
+    }
 
     func state() -> String {
         if invalid { return "Failed" }
@@ -300,6 +316,7 @@ private final class SoundChannel: NSObject, IosAudio {
     func open(url: String, start: Double, volume: Float) {
         releaseAudio()
         guard let address = URL(string: url), address.scheme == "https" else { invalid = true; return }
+        observeAudio()
         player = AVPlayer(url: address)
         player?.volume = volume
         if start > 0 { seek(seconds: start) }
@@ -310,7 +327,14 @@ private final class SoundChannel: NSObject, IosAudio {
     func pause() { paused = true; player?.pause() }
     func resumeAudio() { paused = false; player?.play() }
     func seek(seconds: Double) { player?.seek(to: CMTime(seconds: seconds, preferredTimescale: 1000)) }
-    func releaseAudio() { player?.pause(); player = nil; paused = false; invalid = false }
+    func releaseAudio() {
+        if let token = interruption { NotificationCenter.default.removeObserver(token); interruption = nil }
+        if let token = route { NotificationCenter.default.removeObserver(token); route = nil }
+        player?.pause()
+        player = nil
+        paused = false
+        invalid = false
+    }
 }
 
 private final class PhotoDelegate: NSObject, URLSessionTaskDelegate {
@@ -321,20 +345,35 @@ private final class PhotoDelegate: NSObject, URLSessionTaskDelegate {
 }
 
 private struct DndView: UIViewControllerRepresentable {
+    let navigation: DndKit.Navigation
     func makeUIViewController(context: Context) -> UIViewController {
         let host = AppHost()
-        let controller = IosEntryKt.dndViewController(host: host)
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        let controller = IosEntryKt.dndViewController(host: host, navigation: navigation, versionName: version)
         host.root = controller
         return controller
     }
     func updateUIViewController(_ controller: UIViewController, context: Context) {}
 }
 
+private struct PreviewWindow: View {
+    @State private var navigation = IosEntryKt.previewNavigation()
+    var body: some View {
+        DndView(navigation: navigation).ignoresSafeArea().preferredColorScheme(.dark)
+            .onOpenURL { url in
+                _ = navigation.openLink(address: url.absoluteString)
+            }
+            .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+                if let url = activity.webpageURL { _ = navigation.openLink(address: url.absoluteString) }
+            }
+    }
+}
+
 @main
 struct DndApp: App {
     var body: some Scene {
         WindowGroup {
-            DndView().ignoresSafeArea().preferredColorScheme(.dark)
+            PreviewWindow()
         }
     }
 }

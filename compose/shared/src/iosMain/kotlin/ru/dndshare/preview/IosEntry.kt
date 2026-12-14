@@ -93,7 +93,9 @@ private class ApplePhotos(val host: IosHost) : PhotoPicker, PhotoUpload {
     }
 }
 
-fun dndViewController(host: IosHost): UIViewController {
+fun previewNavigation() = Navigation()
+
+fun dndViewController(host: IosHost, navigation: Navigation, versionName: String): UIViewController {
     val transport = Transport { path, method, body ->
         awaitResult { host.request(path, method, body, it) }
     }
@@ -121,6 +123,5 @@ fun dndViewController(host: IosHost): UIViewController {
     val photos = ApplePhotos(host)
     val tracks = TrackPicker { awaitResult(host::uploadTrack).status }
     val client = Client(transport, AppleStorage(host), events, photos)
-    val navigation = Navigation()
-    return ComposeUIViewController { DndApp(client, media, navigation, photos = photos, tracks = tracks, platform = "ios", printer = SheetPrinter(host::printPage)) }
+    return ComposeUIViewController { DndApp(client, media, navigation, versionName=versionName, photos = photos, tracks = tracks, platform = "ios", printer = SheetPrinter(host::printPage)) }
 }
