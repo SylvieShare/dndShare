@@ -90,6 +90,7 @@ class CampaignMapsTest {
         val db = Memory()
         val calls = mutableListOf<String>()
         val http = Transport { path, method, raw ->
+            if (path.endsWith("checkAuth")) return@Transport alice
             assertTrue(path.startsWith("/api/sessions/table/global-maps"))
             if (method == "GET") Response(200,"{}")
             else {
@@ -102,14 +103,17 @@ class CampaignMapsTest {
                 }.toString())
             }
         }
-        val repo = CampaignMaps(http, db)
+        val (client,workspace) = login(http,db)
+        val repo = workspace.campaignMaps
         val change = Atlas(map).rename("Море")
         val player = master.copy(myRole = "player")
         assertFailsWith<IllegalArgumentException> { repo.load(player, MapBook.World) }
         assertFailsWith<IllegalArgumentException> { repo.apply(player, MapBook.World,map,change) }
         assertTrue(calls.isEmpty())
         assertFailsWith<Problem> { repo.apply(master,MapBook.World,map,change) }
-        CampaignMaps(http,db).load(master,MapBook.World)
+        assertEquals(409,assertFailsWith<Problem> { client.account.logout() }.status)
+        login(http,db).second.campaignMaps.load(master,MapBook.World)
+        assertTrue(client.account.pendingTableCommands().isEmpty())
         assertEquals(2,calls.size)
         assertEquals(calls[0],calls[1])
         repo.load(master,MapBook.World)

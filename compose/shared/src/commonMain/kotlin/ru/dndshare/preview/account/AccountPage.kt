@@ -111,6 +111,7 @@ internal fun AccountPage(account: Account, state: AccountState, sources: List<Ga
     val space = LocalSpace.current
     val action = rememberAction()
     var logout by remember { mutableStateOf(false) }
+    var recovering by remember(space) { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var tab by rememberSaveable { mutableIntStateOf(1) }
     val name = state.user?.login.orEmpty().ifBlank { "Игрок" }
@@ -146,6 +147,7 @@ internal fun AccountPage(account: Account, state: AccountState, sources: List<Ga
                     val context = LocalEdition.current?.caption() ?: "Выбрать систему"
                     ShareMenu(menu, { menu = false }) {
                         ShareMenuItem({ Text(context) }, { menu = false; nav.picker = true })
+                        if (space.recovery.supported) ShareMenuItem({ Text("Перенос правок") }, { menu = false; recovering = true })
                         ShareMenuItem({ Text("Выйти из аккаунта") }, { menu = false; logout = true })
                     }
                 }
@@ -168,14 +170,26 @@ internal fun AccountPage(account: Account, state: AccountState, sources: List<Ga
             }
         }
     }
-    if (logout) ShareDialog(
-        onDismissRequest = { logout = false }, title = { ShareHeading("Выйти из аккаунта?") },
-        text = { Text("Локальная копия данных будет очищена. При наличии неотправленных правок выход будет остановлен.") },
-        confirmButton = {
-            ShareButton({ action.run { logout = false; account.logout(); nav.go("/") } }, busy = action.busy) { Text("Выйти") }
-        },
-        dismissButton = { ShareTextButton({ logout = false }) { Text("Отмена") } },
-    )
+    if (recovering) RecoveryPanel(space.recovery) { recovering = false }
+    if (logout) {
+        val check = rememberRequest(account) { account.pendingTableCommands() }
+        val pending = check.value.orEmpty()
+        ShareDialog(
+            onDismissRequest = { logout = false }, title = { ShareHeading("Выйти из аккаунта?") },
+            text = { Loaded(check) {
+                if (pending.isEmpty()) Text("Локальная копия данных будет очищена. Неотправленные правки листов и карт блокируют выход.")
+                else Text("Действий в сессиях без подтверждения · " + pending.size +
+                    ". Проверьте обмен и карты. При выходе клиент удалит эти запросы с устройства. Уже выполненные действия на сервере сохранятся.")
+            } },
+            confirmButton = {
+                ShareButton({ action.run { logout = false; account.logout(pending); nav.go("/") } },
+                    busy = action.busy,enabled = check.value != null,destructive = pending.isNotEmpty()) {
+                    Text(if (pending.isEmpty()) "Выйти" else "Выйти без повтора")
+                }
+            },
+            dismissButton = { ShareTextButton({ logout = false }) { Text("Отмена") } },
+        )
+    }
 }
 
 @Composable

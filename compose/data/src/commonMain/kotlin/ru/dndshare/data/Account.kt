@@ -126,7 +126,23 @@ class Account internal constructor(
         }
     }
 
-    suspend fun logout() = gate.withLock {
+    /** The warning is invalidated if a new unconfirmed command arrives before logout. */
+    suspend fun pendingTableCommands(): Set<String> {
+        val user = current.user ?: return emptySet()
+        val prefix = "account:${user.id}:"
+        val keys = store.record<Set<String>>(prefix + "table-requests").orEmpty()
+        return keys.mapNotNullTo(mutableSetOf()) { key ->
+            val raw = store.read(prefix + key) ?: return@mapNotNullTo null
+            val data = WireJson.parseToJsonElement(raw).jsonObject
+            when {
+                key.startsWith("table-maps:") -> data.getValue("packet").jsonObject.text("mutationId")
+                key.startsWith("exchange:") -> data.getValue("body").jsonObject.text("clientActionId")
+                else -> null
+            }
+        }
+    }
+
+    suspend fun logout(discardCommands: Set<String> = emptySet()) = gate.withLock {
         val user = current.user ?: return@withLock
         val prefix = "account:${user.id}:"
         val pending = store.record<Set<String>>(prefix + "pending").orEmpty()
@@ -145,6 +161,8 @@ class Account internal constructor(
         if (rolls.any { store.read(prefix + "red-roll:$it") != null }) {
             throw Problem(409, "Откройте лист RED и получите результат неподтверждённого броска перед выходом.")
         }
+        if (!discardCommands.containsAll(pendingTableCommands()))
+            throw Problem(409,"Не подтверждены действия в сессии. Проверьте отправку перед выходом.")
         http.call("/user/logout", "POST")
         invalidate(user)
     }

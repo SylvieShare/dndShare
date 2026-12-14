@@ -20,6 +20,7 @@ class SessionExchange internal constructor(
     private val http: Transport, private val local: LocalStore, private val sheets: Characters,
 ) {
     private val gate = Mutex()
+    private val index = DocumentQueue(local,"table-requests")
     private fun session(view: SessionView) = "/sessions/" + segment(view.session.uuid)
     private fun sender(view: SessionView) = segment(requireNotNull(view.myCharUuid))
     private fun key(view: SessionView) = "exchange:" + segment(view.session.uuid) + ":" +
@@ -47,10 +48,10 @@ class SessionExchange internal constructor(
         try {
             http.call(path, "POST", saved.body)
         } catch (problem: Problem) {
-            if (problem.status in setOf(400,403,404,409,422)) local.commit(key(view),raw,null)
+            if (problem.status in setOf(400,403,404,409,422)) index.clearCommand(key(view),raw)
             throw problem
         }
-        local.commit(key(view),raw,null)
+        index.clearCommand(key(view),raw)
     }
 
     private suspend fun submit(
@@ -66,7 +67,7 @@ class SessionExchange internal constructor(
             build()
         }, description)
         if (pending(view) != null) throw Problem(409, "Сначала проверьте предыдущую отправку.")
-        local.commit(key(view),null,WireJson.encodeToString(command))
+        index.putCommand(key(view),WireJson.encodeToString(command))
         send(view, command)
     }
 

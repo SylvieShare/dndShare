@@ -12,7 +12,7 @@ import ru.dndshare.data.Client
 
 class PreviewApplication : Application() {
     internal val platform by lazy { AndroidServices(this) }
-    internal val client by lazy { Client(platform, AndroidStorage(this), platform, platform) }
+    internal val client by lazy { Client(platform, AndroidStorage(this), platform, platform, AndroidPriorStorage(this)) }
 }
 
 class MainActivity : ComponentActivity() {

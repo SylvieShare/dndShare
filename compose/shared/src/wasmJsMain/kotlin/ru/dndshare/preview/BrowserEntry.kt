@@ -142,7 +142,7 @@ fun main() {
         require(path.startsWith("/api/"))
         Json.decodeFromString<Response>(fetchApi(path, method, body).await<JsString>().toString())
     }
-    val client = Client(transport, BrowserStore, browserEvents, BrowserPhotos)
+    val client = Client(transport, BrowserStore, browserEvents, BrowserPhotos, BrowserPriorStorage)
     val navigation = Navigation(route(), ::navigate)
     onChange { navigation.restore(it) }
     reportShortcut({

@@ -119,8 +119,13 @@ class CampaignEditTest {
                 else -> error("unexpected endpoint")
             }
         }
-        val repo = login(network,db).second.exchange
+        val (client,workspace) = login(network,db)
+        val repo = workspace.exchange
         assertFailsWith<Problem> { repo.message(player,"other","Привет") }
+        val guard = client.account.pendingTableCommands()
+        assertEquals(1,guard.size)
+        assertEquals(409,assertFailsWith<Problem> { client.account.logout() }.status)
+        assertEquals(409,assertFailsWith<Problem> { client.account.logout(setOf("wrong-request")) }.status)
         val again = login(network,db).second.exchange
         val pending = requireNotNull(again.pending(player))
         assertNull(again.pending(player.copy(myCharUuid = "other")))
@@ -130,6 +135,7 @@ class CampaignEditTest {
         assertEquals(2,delivered.size)
         assertEquals(delivered.first(),delivered.last())
         assertNull(again.pending(player))
+        assertTrue(client.account.pendingTableCommands().isEmpty())
         assertFalse(db.rows.values.any { it.contains("Привет") })
     }
 }

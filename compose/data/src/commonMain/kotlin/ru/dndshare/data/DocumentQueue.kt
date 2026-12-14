@@ -11,6 +11,10 @@ internal class DocumentQueue(private val store: LocalStore, private val key: Str
 
     suspend fun mark(id: String, pending: Boolean) {
         segment(id)
+        update(id,pending)
+    }
+
+    private suspend fun update(id: String,pending: Boolean) {
         repeat(8) {
             val previous = store.read(key)
             val ids = previous?.let { WireJson.decodeFromString<Set<String>>(it) }.orEmpty()
@@ -19,6 +23,17 @@ internal class DocumentQueue(private val store: LocalStore, private val key: Str
                     next.takeIf { it.isNotEmpty() }?.let { WireJson.encodeToString(it) })) return
         }
         throw Problem(409, "Не удалось обновить очередь. Повторите попытку.")
+    }
+
+    suspend fun putCommand(record: String, raw: String) {
+        require(record.startsWith("exchange:") || record.startsWith("table-maps:"))
+        update(record,true)
+        store.commit(record,null,raw)
+    }
+
+    suspend fun clearCommand(record: String, raw: String) {
+        store.commit(record,raw,null)
+        update(record,false)
     }
 
     suspend fun retry(except: String?, process: suspend (String) -> Unit) {

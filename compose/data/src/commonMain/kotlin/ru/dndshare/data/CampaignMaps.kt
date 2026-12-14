@@ -18,6 +18,7 @@ internal data class MapRequest(val id: String, val packet: SheetPacket)
 /** Serialize edits within a session. A lost response is replayed with the original mutation id. */
 class CampaignMaps internal constructor(private val http: Transport, private val local: LocalStore) {
     private val lock = Mutex()
+    private val index = DocumentQueue(local,"table-requests")
     private fun path(view: SessionView, book: MapBook): String {
         require(view.master)
         return "/sessions/" + segment(view.session.uuid) + "/" + book.endpoint
@@ -36,7 +37,7 @@ class CampaignMaps internal constructor(private val http: Transport, private val
         val version = map.text("revision").toLong()
         val packet = SheetPacket(version, Uuid.random().toString(), listOf(change))
         val pending = MapRequest(segment(map.text("id")), packet)
-        local.commit(key, null, WireJson.encodeToString(pending))
+        index.putCommand(key,WireJson.encodeToString(pending))
         deliver(view, book, pending)
         http.json(path(view, book))
     }
@@ -47,10 +48,10 @@ class CampaignMaps internal constructor(private val http: Transport, private val
         try {
             http.submit(path(view, book) + "/" + segment(request.id), request.packet)
         } catch (problem: Problem) {
-            if (problem.status in setOf(400,403,404,409,413,422)) local.commit(key, queued, null)
+            if (problem.status in setOf(400,403,404,409,413,422)) index.clearCommand(key,queued)
             throw problem
         }
-        local.commit(key, queued, null)
+        index.clearCommand(key,queued)
     }
 
     suspend fun create(view: SessionView, name: String, imageId: Long): String = lock.withLock {

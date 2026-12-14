@@ -10,6 +10,7 @@ import {creationSmoke} from './creation-smoke.mjs'
 import {sheetSmoke} from './sheet-smoke.mjs'
 import {systemSmoke} from './systems-smoke.mjs'
 import {collectionSmoke} from './collection-smoke.mjs'
+import {recoverySmoke} from './recovery-smoke.mjs'
 import {guideSmoke} from './guide-smoke.mjs'
 import {adminSmoke} from './admin-smoke.mjs'
 import {musicSmoke} from './music-smoke.mjs'
@@ -140,6 +141,8 @@ async function check(){
       await offlineMap(page, url, api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--guides'))
       await guideSmoke(page,url,capture,api.requests)
+    if (process.argv.includes('--signed-in') && process.argv.includes('--recovery'))
+      await recoverySmoke(page,url,capture,api.requests)
     const privateCache = await page.evaluate(async () => {
       const urls = await Promise.all((await caches.keys()).map(async key => (await (await caches.open(key)).keys()).map(q => q.url)))
       return urls.flat().some(url=>url.includes('/api/'))
