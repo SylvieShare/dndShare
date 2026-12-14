@@ -24,13 +24,70 @@ export async function cameraSmoke(page,url,capture,requests) {
   await tap(125,416)
   const patch=(await save).request().postDataJSON().patches[0]
   assert.deepEqual(patch.path,['document','cameras'])
-  const camera=patch.value[0]
+  let camera=patch.value[0]
   assert.equal(camera.name,'Test')
+  const distance=Math.hypot(...camera.view.position.map((v,i)=>v-camera.view.target[i]))
+  assert.ok(Math.abs(distance-Math.min(6,Math.max(1,camera.view.width/4)))<.001)
   assert.ok(camera.view.position[2]>camera.view.target[2])
   assert.ok(camera.view.aspect>0.25 && camera.view.aspect<1)
   await capture('camera-saved')
   await tap(323,368)
   await capture('camera-list')
+  const commits=()=>requests.filter(name=>name==='PATCH /sessions/table/maps/copy').length
+  const prior=commits()
+  const changed=()=>page.waitForResponse(r=>r.request().method()==='PATCH' &&
+    r.url()===url+'api/sessions/table/maps/copy',{timeout:8500})
+  async function drag(from,to,cancel=false) {
+    await page.mouse.move(...from)
+    await page.mouse.down()
+    await page.waitForTimeout(760)
+    await page.mouse.move(...to,{steps:17})
+    await page.waitForTimeout(135)
+    if(cancel) {
+      await page.keyboard.press('Escape')
+      await page.waitForTimeout(260)
+    }
+    await page.mouse.up()
+    await page.waitForTimeout(1050)
+  }
+  await tap(269,526)
+  await capture('camera-marker')
+  await drag([195,584],[225,612],true)
+  assert.equal(commits(),prior,'cancelled camera drag must not persist')
+  const move=changed()
+  await drag([195,584],[241,626])
+  const shifted=(await move).request().postDataJSON().patches[0].value[0]
+  assert.equal(shifted.id,camera.id)
+  assert.notDeepEqual(shifted.view.target,camera.view.target)
+  for(const key of [0,1,2])
+    assert.ok(Math.abs((shifted.view.target[key]-camera.view.target[key])-
+      (shifted.view.position[key]-camera.view.position[key]))<.001)
+  assert.equal(commits(),prior+1)
+  await capture('camera-moved')
+  await tap(249,348)
+  await tap(142,535)
+  await capture('camera-focus')
+  assert.equal(commits(),prior+1,'the preview is not an edit')
+  const saveSettings=changed()
+  await tap(274,686)
+  const adjusted=(await saveSettings).request().postDataJSON().patches[0].value[0]
+  assert.equal(adjusted.id,camera.id)
+  assert.notEqual(adjusted.view.position[2],shifted.view.position[2])
+  assert.deepEqual(adjusted.view.target,shifted.view.target)
+  assert.equal(commits(),prior+2)
+  await capture('camera-adjusted')
+  const aim=changed()
+  await drag([241,626],[182,620])
+  camera=(await aim).request().postDataJSON().patches[0].value[0]
+  assert.equal(camera.id,adjusted.id)
+  assert.deepEqual(camera.view.position,adjusted.view.position)
+  assert.notDeepEqual(camera.view.target,adjusted.view.target)
+  assert.equal(commits(),prior+3)
+  await tap(332,348)
+  await tap(329,369)
+  await tap(95,524)
+  await capture('camera-visited',950)
+  await tap(330,368)
   const viewer=await page.context().browser().newPage({viewport:{width:834,height:1100}})
   try {
     await viewer.goto(url+'#/map-screen/DEMO')

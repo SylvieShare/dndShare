@@ -68,5 +68,6 @@ fun JsonObject.saveCamera(label: String,view: SceneView,replacing: String? = nul
 fun JsonObject.deleteCamera(id: String): SheetPatch {
     val existing = rows("cameras")
     require(text("kind")=="tiles" && existing.any { it.text("id")==id })
+    if (existing.size==1) return SheetPatch("remove",sheetPath("document","cameras"))
     return SheetPatch(path=sheetPath("document","cameras"),value=JsonArray(existing.filterNot { it.text("id")==id }))
 }

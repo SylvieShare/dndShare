@@ -7,6 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.*
@@ -17,7 +18,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.layout.onSizeChanged
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.maps.*
@@ -37,15 +38,19 @@ internal fun MapPlan(
     val tap by rememberUpdatedState(place)
     val width = document["width"].number(1).coerceIn(1, 160)
     val height = document["height"].number(1).coerceIn(1, 160)
-    var threeD by rememberSaveable(broadcast) { mutableStateOf(broadcast != null) }
+    var threeD by rememberSaveable { mutableStateOf(broadcast != null) }
     var orbit by remember { mutableStateOf(false) }
     var angle by rememberSaveable { mutableFloatStateOf(30f) }
     var pitch by rememberSaveable { mutableFloatStateOf(42f) }
     var scale by rememberSaveable { mutableFloatStateOf(1f) }
     var translation by remember { mutableStateOf(Offset.Zero) }
-    var pose by remember(broadcast) { mutableStateOf(broadcast) }
+    var pose by remember { mutableStateOf(broadcast) }
+    var marker by remember { mutableStateOf<String?>(null) }
+    var setting by remember { mutableStateOf<String?>(null) }
+    var transition by remember { mutableStateOf<CameraTransition?>(null) }
     var cameraDialog by remember { mutableStateOf(false) }
     fun fit(view: SceneView? = null) {
+        transition=null
         pose = view
         scale=1f
         translation=Offset.Zero
@@ -54,13 +59,11 @@ internal fun MapPlan(
         orbit=false
         if (view!=null) threeD=true
     }
-    LaunchedEffect(broadcast) {
-        if (broadcast!=null) fit(broadcast)
-    }
     var focus by remember { mutableStateOf<GridCell?>(null) }
-    val meshes = sceneModels(document, models, threeD)
-    val scene = remember(document, models, meshes, threeD, area) {
-        makeScene(document, models, meshes, threeD, area)
+    val geometry=remember(document) { JsonObject(document-"cameras") }
+    val meshes = sceneModels(geometry, models, threeD)
+    val scene = remember(geometry, models, meshes, threeD, area) {
+        makeScene(geometry, models, meshes, threeD, area)
     }
     val grid = document["grid"].objectValue()["visible"] != JsonPrimitive(false)
     val missing = scene.pieces.count { it.key == "tiles" } != document.rows("tiles").size
@@ -70,6 +73,32 @@ internal fun MapPlan(
     }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     val rawCamera = buildCamera(viewport.width.toFloat(),viewport.height.toFloat())
+    fun visit(view:SceneView) {
+        val previous=if (threeD) rawCamera.capture() else null
+        marker=null
+        fit(view)
+        if (previous!=null && previous!=view) {
+            pose=previous
+            transition=CameraTransition(previous,view)
+        }
+    }
+    LaunchedEffect(broadcast) {
+        if (broadcast!=null) visit(broadcast) else if (public && pose!=null) { fit();threeD=false }
+    }
+    LaunchedEffect(transition) {
+        val path=transition ?: return@LaunchedEffect
+        val factor=currentCoroutineContext()[MotionDurationScale]?.scaleFactor ?: 1f
+        if (factor>0f) {
+            val first=withFrameNanos { it }
+            do {
+                val elapsed=withFrameNanos { it }-first
+                val progress=(elapsed/(360_000_000f*factor)).coerceIn(0f,1f)
+                if (transition!==path) return@LaunchedEffect
+                pose=path.at(progress)
+            } while (progress<1f)
+        } else pose=path.at(1f)
+        transition=null
+    }
     var settled by remember { mutableStateOf<MapCamera?>(null) }
     LaunchedEffect(rawCamera,threeD) {
         if (threeD) { delay(140); settled = rawCamera }
@@ -82,6 +111,26 @@ internal fun MapPlan(
         else null
     }
     val camera by rememberUpdatedState(rawCamera)
+    val gesture by rememberUpdatedState<(Offset,Offset,Float,Float)->Unit>({ centroid,pan,zoom,rotation ->
+        transition=null
+        val before=scale
+        scale=(scale*zoom).coerceIn(.35f,20f)
+        val turning=threeD && orbit && zoom==1f
+        val yaw=rotation+if (turning) pan.x*.38f else 0f
+        val tilt=if (turning) pan.y*.28f else 0f
+        if (threeD && (yaw!=0f || tilt!=0f)) {
+            val fixed=pose
+            if (fixed!=null) pose=fixed.orbitBy(yaw,tilt) ?: fixed
+            else {
+                angle=(angle+yaw)%360
+                pitch=(pitch+tilt).coerceIn(18f,85f)
+            }
+        }
+        if (!turning) {
+            val center=Offset(viewport.width/2f,viewport.height/2f)
+            translation+=pan+(centroid-center-translation)*(1f-scale/before)
+        }
+    })
     val pixels by rememberUpdatedState(rendered)
     val snapshot by rememberUpdatedState(scene)
     val colors = Share.colors
@@ -89,7 +138,7 @@ internal fun MapPlan(
         Canvas(Modifier.fillMaxSize().padding(bottom = 48.dp).onSizeChanged { viewport = it }.clipToBounds()
             .pointerInput(width, height) {
                 detectTapGestures { point ->
-                    if (tap == null) return@detectTapGestures
+                    if (tap == null || transition!=null || marker!=null) return@detectTapGestures
                     val projection = camera
                     val frame = pixels
                     val cell = if (frame == null) null else frame.pick(point,
@@ -98,18 +147,7 @@ internal fun MapPlan(
                     focus?.let { tap?.invoke(it.x, it.y) }
                 }
             }.pointerInput(width, height) {
-                detectTransformGestures { centroid, pan, zoom, rotation ->
-                    val before = scale
-                    scale = (scale * zoom).coerceIn(.35f, 20f)
-                    if (threeD) angle = (angle + rotation) % 360
-                    if (threeD && orbit && zoom == 1f) {
-                        angle = (angle + pan.x * .38f) % 360
-                        pitch = (pitch + pan.y * .28f).coerceIn(18f, 85f)
-                    } else {
-                        val center = Offset(size.width / 2f, size.height / 2f)
-                        translation += pan + (centroid - center - translation) * (1f - scale / before)
-                    }
-                }
+                detectTransformGestures { centroid,pan,zoom,rotation -> gesture(centroid,pan,zoom,rotation) }
             }) {
             if (size.width > 0 && size.height > 0) {
                 val frame = pose?.takeIf { threeD }
@@ -128,19 +166,37 @@ internal fun MapPlan(
             ShareHint(if (missing) "Часть моделей отсутствует в каталоге" else "Часть моделей показана упрощённо",
                 Modifier.align(Alignment.TopCenter).background(colors.header, MaterialTheme.shapes.small).padding(6.dp))
         }
-        if (cameras!=null) ShareChip(cameraDialog,{ cameraDialog=true },
-            Modifier.align(Alignment.TopEnd).padding(top=34.dp,end=6.dp)) { Text("Камеры") }
-        if (cameraDialog && cameras!=null) CameraPanel(document,rawCamera.capture(),cameras,
-            { cameraDialog=false },::fit)
+        if (cameras!=null && !public) {
+            if (marker==null) ShareChip(cameraDialog,{ cameraDialog=true },
+                Modifier.align(Alignment.TopEnd).padding(top=34.dp,end=6.dp),enabled=transition==null) { Text("Камеры") }
+            if (cameraDialog) CameraPanel(document,rawCamera.capture(),cameras,
+                { cameraDialog=false },::visit,{ id -> fit();threeD=true;marker=id },{ id -> setting=id;threeD=true })
+            val active=marker
+            if (active!=null && rawCamera.side>0f) CameraHandles(document,active,rawCamera,cameras,
+                { setting=active },{ marker=null },gesture)
+            val chosen=setting
+            if (chosen!=null) {
+                val row=document.rows("cameras").firstOrNull { it.text("id")==chosen }
+                val original=SceneView.read(row?.get("view"))
+                if (original!=null && row!=null) CameraSettings(original,row.text("name"),scene,rawCamera,grid,
+                    { setting=null }) { name,view ->
+                        if (cameras.ready) {
+                            cameras.write(document.saveCamera(name,view,chosen))
+                            setting=null
+                        }
+                    }
+                else LaunchedEffect(chosen) { setting=null }
+            }
+        }
         Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(colors.header)
             .horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp),
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            ShareChip(threeD, { if (pose!=null) fit(); threeD = !threeD; orbit = false }) { Text(if (threeD) "План" else "3D") }
-            if (threeD && pose == null) ShareChip(orbit, { orbit = !orbit }) { Text(if (orbit) "Вращение" else "Сдвиг") }
-            ShareTextButton({ scale = (scale / 1.4f).coerceAtLeast(.35f) }) { Text("−") }
+            ShareChip(threeD, { marker=null; if (pose!=null) fit(); threeD = !threeD; orbit = false }) { Text(if (threeD) "План" else "3D") }
+            if (threeD && (pose == null || !public)) ShareChip(orbit, { transition=null;orbit = !orbit }) { Text(if (orbit) "Вращение" else "Сдвиг") }
+            ShareTextButton({ transition=null;scale = (scale / 1.4f).coerceAtLeast(.35f) }) { Text("−") }
             ShareTextButton({ fit() }) { Text("Вписать") }
-            ShareTextButton({ scale = (scale * 1.4f).coerceAtMost(20f) }) { Text("+") }
-            if (broadcast!=null) ShareTextButton({ fit(broadcast) }) { Text("К мастеру") }
+            ShareTextButton({ transition=null;scale = (scale * 1.4f).coerceAtMost(20f) }) { Text("+") }
+            if (broadcast!=null) ShareTextButton({ visit(broadcast) }) { Text("К мастеру") }
         }
     }
 }

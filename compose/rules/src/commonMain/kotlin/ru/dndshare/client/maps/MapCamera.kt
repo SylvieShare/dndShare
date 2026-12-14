@@ -25,10 +25,12 @@ data class MapCamera(
 
     fun capture(): SceneView? {
         if (side<=0 || viewWidth<=0 || viewHeight<=0) return null
+        if (pose!=null && zoom==1f && panX==0f && panY==0f) return pose
         val point = world(viewWidth/2,viewHeight/2,0f)
         return runCatching {
             SceneView(point + axisZ*100f,point,axisY*(-1f),
-                (viewWidth/side).coerceIn(.25f,2000f),(viewWidth/viewHeight).coerceIn(.25f,4f))
+                (pose?.let { it.width/zoom } ?: (viewWidth/side)).coerceIn(.25f,2000f),
+                pose?.aspect ?: (viewWidth/viewHeight).coerceIn(.25f,4f))
         }.getOrNull()
     }
 

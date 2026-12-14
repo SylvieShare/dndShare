@@ -22,6 +22,7 @@ internal class CameraControls(
 @Composable
 internal fun CameraPanel(
     doc: JsonObject, current: SceneView?, controls: CameraControls, close: () -> Unit, show: (SceneView) -> Unit,
+    marker:(String)->Unit, settings:(String)->Unit,
 ) {
     var name by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<JsonObject?>(null) }
@@ -37,7 +38,7 @@ internal fun CameraPanel(
                 ShareLabeledField(name,{ name=it.take(100) },"Название ракурса")
                 if (change == null) {
                     ShareButton({
-                        controls.write(doc.saveCamera(name,current))
+                        controls.write(doc.saveCamera(name,current.editorCamera()))
                         close()
                     },enabled=controls.ready && name.isNotBlank() && rows.size<64) { Text("Сохранить ракурс") }
                     if (send != null) ShareSecondaryButton({
@@ -47,7 +48,7 @@ internal fun CameraPanel(
                 } else {
                     ShareHint("Заменить «" + change.text("name") + "» текущим видом?")
                     ShareButton({
-                        controls.write(doc.saveCamera(name,current,change.text("id")))
+                        controls.write(doc.saveCamera(name,current.editorCamera(),change.text("id")))
                         close()
                     },enabled=controls.ready && name.isNotBlank()) { Text("Заменить") }
                     ShareTextButton({ editing=null;name="" }) { Text("Отмена") }
@@ -67,6 +68,8 @@ internal fun CameraPanel(
                         send(pose,id)
                         close()
                     },enabled=controls.ready) { Text("Игрокам") }
+                    ShareTextButton({ marker(id);close() },enabled=controls.ready) { Text("На карте") }
+                    ShareTextButton({ settings(id);close() },enabled=controls.ready) { Text("Настроить") }
                     ShareTextButton({ name=row.text("name");editing=row },
                         enabled=controls.ready && current!=null) { Text("Изменить") }
                     ShareTextButton({ removing=row },enabled=controls.ready && live!=id) {
