@@ -12,7 +12,6 @@ import ru.dndshare.client.model.*
 import ru.dndshare.client.red.*
 import ru.dndshare.data.*
 import ru.dndshare.preview.*
-import ru.dndshare.resources.Res
 import ru.sylvieshare.ui.*
 
 internal val redMethods = listOf("streetrat" to "Streetrat", "edgerunner" to "Edgerunner", "complete" to "Complete Package")
@@ -23,7 +22,7 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
     val space = LocalSpace.current
     val nav = LocalNav.current
     val start = rememberRequest(context.sourceVersionId) {
-        RedCore(WireJson.parseToJsonElement(Res.readBytes("files/red.json").decodeToString()).jsonObject) to
+        redCore() to
             (nav.creatingRed ?: space.characters.redDraft(context.sourceVersionId) ?: RedDraft())
     }
     val catalogue = rememberRequest(space, cache = { space.catalogue.cachedRed() }) { space.catalogue.red() }

@@ -16,7 +16,6 @@ import ru.dndshare.client.model.*
 import ru.dndshare.client.red.*
 import ru.dndshare.data.*
 import ru.dndshare.preview.*
-import ru.dndshare.resources.Res
 import ru.sylvieshare.ui.*
 
 private val redTabs = listOf("База", "Навыки", "Бой", "Киберимпланты", "Сеть", "Предметы", "Роли и развитие", "Личность", "Дневник")
@@ -28,7 +27,7 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload:
     val stats = values["stats"].objectValue()
     val action = rememberAction()
     val rules = rememberRequest(Unit) {
-        RedCore(WireJson.parseToJsonElement(Res.readBytes("files/red.json").decodeToString()).jsonObject)
+        redCore()
     }
     val catalogue = rememberRequest(space, cache = { space.catalogue.cachedRed() }) { space.catalogue.red() }
     val items = remember(catalogue.value) { catalogue.value.orEmpty().associateBy { it.redKey } }

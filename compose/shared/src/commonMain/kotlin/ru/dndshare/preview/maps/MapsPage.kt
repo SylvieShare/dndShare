@@ -5,10 +5,8 @@ import ru.dndshare.preview.*
 import androidx.compose.foundation.background
 import ru.dndshare.client.maps.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -19,45 +17,6 @@ import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 import ru.dndshare.data.*
 import ru.sylvieshare.ui.*
-
-@Composable
-internal fun MapList(startNew: Boolean = false) {
-    val repo = LocalSpace.current.maps
-    val nav = LocalNav.current
-    var scope by rememberSaveable { mutableIntStateOf(0) }
-    var query by rememberSaveable { mutableStateOf("") }
-    var creating by rememberSaveable { mutableStateOf(startNew) }
-    if (creating) CreateMap(repo) { creating = false }
-    val group = MapGroup.entries[scope]
-    val request = rememberRequest(group, cache = { repo.cachedList(group) }) { repo.list(group) }
-    val drafts = rememberRequest(repo, request.revision) { repo.pendingIds() }
-    val action = rememberAction()
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ScrollTabs(listOf("Мои карты", "Подписки", "Каталог"), scope) { scope = it }
-        Box(Modifier.padding(horizontal = 16.dp)) { SearchField(query, "Название, автор или тег") { query = it } }
-        if (scope == 0) ShareButton({ creating = true }, Modifier.padding(horizontal = 16.dp)) { Text("Создать карту") }
-        Feedback(action)
-        Loaded(request) { result ->
-            val rows = result.filter { m -> (m.name + " " + m.author + " " + m.tags.joinToString()).contains(query, true) }
-            LazyVerticalGrid(GridCells.Adaptive(280.dp), contentPadding = PaddingValues(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (rows.isEmpty()) item { ShareHint("Здесь пока нет карт.") }
-                items(rows, key = { it.id }) { row ->
-                    ShareTile(Modifier.fillMaxWidth(), onClick = { nav.go("/maps/editor/" + row.id) }) {
-                        if (row.previewUrl != null) Artwork(row.previewUrl, row.name, Modifier.fillMaxWidth().height(148.dp))
-                        Display(row.name, 24f)
-                        if (row.id in drafts.value.orEmpty()) ShareHint("Черновик на устройстве")
-                        ShareHint("${row.width.toInt()} × ${row.height.toInt()} · ${row.tileCount} плиток · ${row.objectCount} объектов")
-                        if (row.author.isNotBlank()) Text(row.author)
-                        if (!row.owned) ShareTextButton({
-                            action.run { repo.subscribe(row.id, !row.subscribed); request.retry() }
-                        }, enabled = !action.busy) { Text(if (row.subscribed) "Отписаться" else "Подписаться") }
-                    }
-                }
-            }
-        }
-    }
-}
 
 @Composable
 internal fun MapPage(id: String, public: Boolean = false) {
@@ -92,9 +51,12 @@ internal fun MapPage(id: String, public: Boolean = false) {
             if (!public) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ShareHint("План карты", Modifier.weight(1f))
-                    ShareTextButton({
+                    if (map.flag("owned") || map.flag("subscribed")) ShareTextButton({
                         action.run { nav.go("/maps/editor/" + repo.copy(id).text("id")) }
                     }, enabled = !action.busy) { Text("Создать копию") }
+                    if (!map.flag("owned")) ShareTextButton({
+                        action.run { repo.subscribe(id,!map.flag("subscribed")); request.retry() }
+                    },enabled = !action.busy) { Text(if (map.flag("subscribed")) "Отписаться" else "Подписаться") }
                 }
             }
             if (!public && document.text("kind") == "image") {

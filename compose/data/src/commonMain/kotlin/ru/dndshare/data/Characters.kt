@@ -74,7 +74,63 @@ class Characters internal constructor(
         return segment(id)
     }
 
-    suspend fun clone(id: String): String = segment(http.json(path(id) + "/clone", "POST").text("uuid"))
+    private suspend fun synced(id: String): SavedSheet? {
+        val saved = cached(segment(id))
+        if (saved?.pending == true || local.read("red-roll:$id") != null)
+            throw Problem(409, "Сначала дождитесь сохранения листа и результата бросков.")
+        return saved
+    }
+
+    private suspend fun updateCard(id: String, fresh: CharacterSheet?) {
+        val raw = local.read("chars") ?: return
+        val list = WireJson.decodeFromString<CharactersReply>(raw)
+        val rows = list.chars.mapNotNull { item ->
+            when {
+                item.uuid != id -> item
+                fresh == null -> null
+                else -> item.copy(data = fresh.data, version = fresh.version,
+                    sourceVersion = fresh.sourceVersion, sourceVersionId = fresh.sourceVersionId,
+                    publicVisible = fresh.publicVisible,iconImageUrl = fresh.iconImageUrl)
+            }
+        }
+        val updated = list.copy(chars = rows,sessionsByChar = if (fresh == null) list.sessionsByChar - id else list.sessionsByChar)
+        if (local.replace("chars",raw,WireJson.encodeToString(updated))) account.charactersChanged(rows.isNotEmpty())
+    }
+
+    suspend fun clone(id: String): String = lock.withLock {
+        synced(id)
+        val next = segment(http.json(path(id) + "/clone", "POST").text("uuid"))
+        account.charactersChanged(true)
+        next
+    }
+
+    suspend fun delete(row: Character) = lock.withLock {
+        val id = segment(row.uuid)
+        val owner = requireNotNull(account.state.value.user).id
+        require(row.userId == owner && cachedList()?.chars?.any { it.uuid == id && it.userId == owner } == true)
+        val saved = synced(id)
+        http.call(path(id),"DELETE")
+        if (saved != null) local.commit("sheet:$id",WireJson.encodeToString(saved),null)
+        queue.mark(id,false)
+        updateCard(id,null)
+    }
+
+    suspend fun edition(id: String, before: SavedSheet, next: Edition): SavedSheet = lock.withLock {
+        val sheet = before.sheet
+        require(sheet.userId == account.state.value.user?.id && next.id > 0 && next.id != sheet.sourceVersionId)
+        require(next.sourceId == 0L || next.sourceId == sheet.sourceId)
+        if (synced(id) != before) throw Problem(409,"Лист изменился. Откройте его заново.")
+        val result = http.json(path(id) + "/edition","PUT",buildJsonObject {
+            put("version",sheet.version); put("sourceVersionId",next.id); put("confirmed",true)
+        })
+        val updated = WireJson.decodeFromJsonElement<CharacterSheet>(result)
+        if (updated.userId != sheet.userId || updated.sourceId != sheet.sourceId || updated.sourceVersionId != next.id)
+            throw Problem(502,"Не удалось подтвердить смену редакции. Обновите лист.")
+        val saved = SavedSheet(updated)
+        write(id,before,saved)
+        updateCard(id,updated)
+        saved
+    }
     suspend fun visibility(id: String, visible: Boolean) {
         http.call(path(id) + "/public", "PUT", buildJsonObject { put("publicVisible", visible) })
     }

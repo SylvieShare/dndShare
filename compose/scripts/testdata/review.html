@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DnD Share · Сравнение интерфейсов</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#eeedf6;background:#17171b;font:15px/1.5 system-ui,sans-serif}
+main{width:min(1920px,100%);margin:auto;padding:20px clamp(14px,3vw,54px) 48px}h1{font:600 clamp(28px,4vw,48px)/1.14 Georgia;margin:12px 0}
+p{margin:5px 0;color:#b9b8c5}small{font-weight:650;letter-spacing:.14em;color:#b7a4ff}nav,section{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:15px 0}
+nav{border-bottom:1px solid #39373e;padding-bottom:15px}button,select{font:inherit;color:inherit;background:#2c2b33;border:1px solid #403d49;border-radius:10px;padding:8px 13px;cursor:pointer}
+button[aria-pressed=true]{background:#6847c7;border-color:#9381e0}button:hover,select:hover{border-color:#b9a8ff}
+article{display:flex;justify-content:center;align-items:flex-start;gap:12px;position:relative;margin:0 auto;width:100%}
+figure{margin:0;min-width:0;max-width:var(--width);width:50%}img{display:block;width:100%;border:1px solid #45434c;border-radius:10px}
+figcaption{font-weight:600;margin:0 0 8px}article.over{max-width:var(--width)}.over figure{width:100%}.over figure+figure{position:absolute;inset:0;clip-path:inset(0 0 0 var(--cut))}.over figcaption{visibility:hidden}
+label{color:#c6bbec;display:flex;gap:10px;align-items:center}input{width:min(240px,28vw);accent-color:#a28bff}[hidden]{display:none}
+#notes{max-width:900px;margin-top:18px;font-size:13px;overflow-wrap:anywhere}
+</style>
+<main><small>DND SHARE · PREVIEW</small><h1>Сравнение интерфейсов</h1>
+<p>Vue и Compose в Chromium с одной тестовой партией. Размеры заданы в пикселях. На телефоне удобнее режим наложения.</p>
+<nav id="views"></nav><section><select id="size" aria-label="Размер окна"></select>
+<button id="mode" aria-pressed="false">Наложение</button>
+<label id="slider" hidden>Vue <input id="mark" type="range" min="0" max="100" value="50"> Compose</label></section>
+<article id="pair"><figure><figcaption>Vue</figcaption><img id="a" alt="Действующий веб"></figure>
+<figure><figcaption>Compose</figcaption><img id="b" alt="Предварительная версия"></figure></article>
+<p id="notes"></p></main>
+<script>
+const data=/*DATA*/
+const byId=id=>document.getElementById(id)
+const pair=byId('pair'),size=byId('size'),mode=byId('mode'),mark=byId('mark')
+let screen=data[0].key,over=innerWidth<700
+for(const [key,title] of new Map(data.map(r=>[r.key,r.title]))){
+  const button=document.createElement('button')
+  button.textContent=title
+  button.dataset.key=key
+  button.onclick=()=>{screen=key;render()}
+  byId('views').append(button)
+}
+for(const [width,height] of new Map(data.map(r=>[r.width,r.height])))size.add(new Option(width+' × '+height,width))
+function render(){
+  const [a,b]=data.filter(r=>r.key===screen&&r.width===Number(size.value))
+  for(const el of byId('views').children)el.setAttribute('aria-pressed',el.dataset.key===screen)
+  pair.classList.toggle('over',over)
+  pair.style.setProperty('--width',a.width+'px')
+  mode.setAttribute('aria-pressed',over)
+  byId('slider').hidden=!over
+  byId('a').src='data:image/png;base64,'+a.image
+  byId('b').src='data:image/png;base64,'+b.image
+  byId('notes').textContent=[a,b].flatMap(r=>r.warnings.map(x=>(r.client?'Compose':'Vue')+' · '+x)).join('  ·  ')
+}
+size.onchange=render
+mode.onclick=()=>{over=!over;render()}
+mark.oninput=()=>pair.style.setProperty('--cut',mark.value+'%')
+mark.oninput();render()
+</script></html>

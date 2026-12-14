@@ -73,6 +73,7 @@ internal fun SheetPage(id: String, preview: SheetPreview? = null) {
             val canAdvance = dnd && editor.enabled && !saved.pending && level < 20 && sheet.sourceVersionId != null
             if (leveling && canAdvance) LevelUp(editor) { leveling = false }
             SheetHeader(editor, derived, wide, preview = preview != null,
+                edition = { next -> action.run { request.value = repo.edition(id,saved,next) } },
                 teach = if (guide.profile != null) guide::start else null,
                 levelUp = if (canAdvance) ({ leveling = true }) else null, visibility = {
                 action.run { repo.visibility(id, !sheet.publicVisible); request.retry() }

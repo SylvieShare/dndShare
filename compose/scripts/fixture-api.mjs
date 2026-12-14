@@ -1,5 +1,7 @@
+import {applyDocumentPatches} from '../../frontend/src/shared/lib/documentPatch.js'
+
 // Synthetic contract data for the local Compose smoke tests. Never connects to a real account.
-export function fixtureApi(signedIn = false) {
+export function fixtureApi(signedIn = false, {thumbnail} = {}) {
   const context = {sourceId:1,sourceName:'DND5e',version:'2014',sourceVersionId:1}
   const user = {id:7,login:'Мастер',roles:['ADMIN'],hasCharacters:true,gameContext:context}
   const sources = [{id:1,name:'DND5e',versions:[{id:1,sourceId:1,version:'2014'},{id:2,sourceId:1,version:'2024'}]},
@@ -59,12 +61,14 @@ export function fixtureApi(signedIn = false) {
   const materials=[{id:22,name:'Записка',kind:'note',content:'Жду у маяка',noteStyle:'letter',relations:[]}]
   let presentation={mode:'material',visible:true,materialId:22,broadcastMusic:false,showHealth:false,
     healthDisplay:'words',showGraveyard:false,displayScale:100,effect:'none',transition:'cut',revision:1}
-  const map = {id:'library',name:'Затопленный зал',owned:true,subscribed:false,width:14,height:10,tileCount:70,objectCount:4,revision:1,
-    document:{version:2,kind:'tiles',width:14,height:10,tiles:Array.from({length:70},(_,i)=>({id:String(i),x:i%10+2,y:1+Math.floor(i/10),modelId:'arch',level:0})),grid:{visible:true},objects:[
+  const arch='00000000-0000-0000-0000-000000000022'
+  const map = {id:'library',name:'Затопленный зал',owned:true,subscribed:false,width:14,height:10,tileCount:70,objectCount:4,revision:1,publishedAt:null,tags:['Зал','Побережье'],rating:0,ratingCount:0,myRating:0,author:'Мастер',
+    document:{version:2,kind:'tiles',width:14,height:10,tags:['Зал','Побережье'],tiles:Array.from({length:70},(_,i)=>({id:String(i),x:i%10+2,y:1+Math.floor(i/10),modelId:arch,level:0})),grid:{visible:true},objects:[
         {id:'table',kind:'table',x:3.5,y:6.5,scale:1.75,rotation:90},
         {id:'chest',kind:'chest',x:7.5,y:5.5,scale:1.5,open:false},
         {id:'stairs',kind:'stairs',x:6.5,y:3.5,scale:2},{id:'torch',kind:'torch',x:10.5,y:2.5,scale:1.5,open:true}],
       lights:[],areas:[],zones:[],sun:{enabled:true,angle:225,elevation:45}}}
+  if(thumbnail)map.previewUrl='/api/maps/library/preview'
   const sessionMap = {...structuredClone(map),id:'copy',state:{fog:true,defaultVisibility:'hidden',
     zones:{},objects:{},tokens:[{id:'one',kind:'marker',name:'Аделина',x:3.5,y:2.5,size:1,color:'#b9a8ff',hidden:false}]}}
   const reports=[{id:101,userLogin:'Ирина',description:'Нет названия на карте',title:'Пропала подпись',
@@ -139,6 +143,9 @@ export function fixtureApi(signedIn = false) {
     }
     if(p==='/user/logout'){signedIn=false;return reply({},204)}
     if(p==='/sources') return reply({sources})
+    if(p==='/build-info')return reply({version:'test'})
+    if(p==='/text')return reply({texts:[]})
+    if(p==='/inventory/icon-presets')return reply({presets:[]})
     if(p==='/cyberpunk-red/catalogue')return reply({items:[
       {id:87,typeId:20,name:'Куртка',data:{red_key:'clothing-jacket',red_kind:'clothing',facts:{price:50}}},
     ]})
@@ -209,7 +216,31 @@ export function fixtureApi(signedIn = false) {
     if(p==='/chars')return reply({chars:[...heroes.values()],sessionsByChar:{hero:[{name:party.session.name,uuid:'table'}]}})
     const key=p.split('/')[2]
     const entry=heroes.get(key)
-    if(entry && p==='/char/'+key)return reply(entry)
+    if(entry && p==='/char/'+key && req.method==='DELETE' && key.startsWith('copy-')){
+      heroes.delete(key)
+      return reply({},204)
+    }
+    if(entry && p==='/char/'+key && req.method==='GET')return reply(entry)
+    if(entry && p==='/char/'+key+'/item-transfers')return reply({transfers:[]})
+    if(entry && p==='/char/'+key+'/interactions')return reply({events:[],hasMore:false})
+    if(entry && p==='/char/'+key+'/journals'&&req.method==='POST')return reply({journal:{uuid:'diary',sections:[]},sources:[]})
+    if(entry && p==='/char/'+key+'/journal')return reply({sources:[],journal:null,canSelectSource:true,canEdit:false})
+    if(entry && p==='/char/'+key+'/concentration' && req.method==='GET')return reply({concentration:null})
+    if(entry && p==='/char/'+key+'/sessions')return reply({sessions:key==='hero'?[party.session]:[]})
+    if(entry && p==='/char/'+key+'/clone' && req.method==='POST') {
+      const uuid='copy-'+key
+      heroes.set(uuid,{...structuredClone(entry),id:999,uuid})
+      return reply({uuid})
+    }
+    if(entry && p==='/char/'+key+'/edition' && req.method==='PUT'){
+      if(!body.confirmed||body.version!==entry.version||!key.startsWith('copy-'))return reply({},409)
+      const version=sources.find(s=>s.id===entry.sourceId)?.versions.find(v=>v.id===body.sourceVersionId)
+      if(!version)return reply({},400)
+      entry.sourceVersionId=version.id
+      entry.sourceVersion=version.version
+      entry.version++
+      return reply(entry)
+    }
     if(entry && key==='runner' && req.method==='POST' && p==='/char/runner/red-roll'){
       if(receipts.has(body.actionId))return reply(receipts.get(body.actionId))
       if(body.version!==entry.version || !body.actionId)return reply({},409)
@@ -226,14 +257,8 @@ export function fixtureApi(signedIn = false) {
       }
       if(!body.mutationId||!Array.isArray(body.patches))return reply({},400)
       if(body.baseVersion!==entry.version)return reply({},409)
-      const changed=structuredClone(entry.data)
-      for(const {op,path,value} of body.patches){
-        if(op!=='set'||!path.length||path.some(k=>typeof k!=='string'||['__proto__','constructor','prototype'].includes(k)))return reply({},400)
-        const parent=path.slice(0,-1).reduce((o,k)=>o?.[k],changed)
-        if(!parent||typeof parent!=='object')return reply({},400)
-        parent[path.at(-1)]=value
-      }
-      entry.data=changed
+      try { entry.data=applyDocumentPatches(structuredClone(entry.data),body.patches) }
+      catch { return reply({},400) }
       const receipt={fromVersion:entry.version,version:++entry.version,mutationId:body.mutationId,patches:body.patches}
       receipts.set(fingerprint,{receipt,raw})
       return reply(receipt)
@@ -255,12 +280,8 @@ export function fixtureApi(signedIn = false) {
       if(req.method!=='PATCH' || !body.mutationId || !Array.isArray(body.patches))return reply({},400)
       if(receipts.has(body.mutationId))return reply(receipts.get(body.mutationId))
       if(body.baseVersion!==battle.version)return reply({},409)
-      const next=structuredClone(battle.data)
-      for(const patch of body.patches){
-        if(patch.op!=='set'||patch.path.length!==1||!['active','round','turnIndex','combatants'].includes(patch.path[0]))return reply({},400)
-        next[patch.path[0]]=patch.value
-      }
-      battle.data=next
+      try { battle.data=applyDocumentPatches(structuredClone(battle.data),body.patches) }
+      catch { return reply({},400) }
       const result={fromVersion:battle.version,version:++battle.version,mutationId:body.mutationId,patches:body.patches}
       receipts.set(body.mutationId,result)
       return reply(result)
@@ -305,16 +326,8 @@ export function fixtureApi(signedIn = false) {
     if(req.method==='PATCH' && (p==='/sessions/table/maps/copy'||p.startsWith('/sessions/table/global-maps/'))){
       const target = p.endsWith('/copy')?sessionMap:worlds.find(row=>row.id===p.split('/').pop())
       if(!target||target.revision!==body.baseVersion)return reply({},409)
-      const changes = structuredClone(body.patches)
-      for(const {path,op,value} of changes){
-        let host=target
-        const last=path.pop()
-        for(const key of path)host=typeof key==='string'?host[key]:host.find(row=>row[key.idField]===key.id)
-        if(op==='set'&&typeof last==='string')host[last]=value
-        else if(op==='insert'&&Array.isArray(host))host.push(value)
-        else if(op==='set'&&Array.isArray(host))host[host.findIndex(row=>row[last.idField]===last.id)]=value
-        else return reply({},400)
-      }
+      try { Object.assign(target,applyDocumentPatches(structuredClone(target),body.patches)) }
+      catch { return reply({},400) }
       return reply({fromVersion:target.revision,version:++target.revision,mutationId:body.mutationId,patches:body.patches})
     }
     if(p==='/sessions/table/graph-nodes/positions'&&req.method==='PATCH'){
@@ -328,19 +341,21 @@ export function fixtureApi(signedIn = false) {
     }
     if(p==='/sessions/table/chapters')return reply({chapters:[chapter]})
     if(p==='/sessions/table/events')return reply({events:[]})
-    if(p==='/maps')return reply([map])
+    if(p==='/maps/library/preview'&&thumbnail){
+      res.writeHead(200,{'Content-Type':'image/png','Cache-Control':'no-store'})
+      return res.end(thumbnail)
+    }
+    if(p==='/maps')return reply(url.searchParams.get('scope')==='catalogue'
+      ? [{...map,id:'catalogue',owned:false,author:'Ирина',publishedAt:'2026-10-10',rating:4.5,ratingCount:2}] : [map])
+    if(p==='/maps/ratings/catalogue'&&req.method==='PUT')return reply({rating:body.rating})
     if(p==='/public/sessions/DEMO/map')return reply({display:{visible:true},map:{...map,owned:false,
       document:{...map.document,zones:[{id:'room',cells:[],rects:[{x:2,y:1,width:5,height:7}]}]},
       state:{fog:true,defaultVisibility:'hidden',zones:{room:'visible'},objects:{},tokens:[{x:4.5,y:5.5,color:'#48dd87',size:1}]}}})
-    if(p==='/maps/models'||p==='/public/sessions/DEMO/map-models')return reply([{id:'arch',tileType:'floor',width:1,height:1,name:'Арка',collectionName:'Зал',canStand:true,placementPoints:[{x:.5,y:.5,elevation:.12}],surfaceHeight:.12}])
+    if(p==='/maps/models'||p==='/public/sessions/DEMO/map-models')return reply([{id:'arch',uuid:arch,tileType:'floor',width:1,height:1,name:'Арка',collectionName:'Зал',canStand:true,placementPoints:[{x:.5,y:.5,elevation:.12}],surfaceHeight:.12}])
     if(p==='/maps/library' && req.method==='PATCH'){
       if(body.baseVersion!==map.revision)return reply({},409)
-      for(const change of body.patches){
-        if(change.path[0]==='name')map.name=change.value
-        else if(change.op==='insert' && change.path[0]==='document')map.document[change.path[1]].push(change.value)
-        else if(change.op==='set' && change.path.length===2 && change.path[0]==='document') map.document[change.path[1]]=change.value
-        else return reply({},400)
-      }
+      try { Object.assign(map,applyDocumentPatches(structuredClone(map),body.patches)) }
+      catch { return reply({},400) }
       return reply({fromVersion:map.revision,version:++map.revision,mutationId:body.mutationId,patches:body.patches})
     }
     if(p==='/maps/library')return reply(map)

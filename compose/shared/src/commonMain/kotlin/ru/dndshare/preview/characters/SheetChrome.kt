@@ -45,7 +45,7 @@ internal fun SheetTabs(tabs: List<SheetTab>, current: SheetTab, select: (SheetTa
 @Composable
 internal fun SheetHeader(
     editor: SheetEditor, derived: DndDerivedValues, wide: Boolean, preview: Boolean, levelUp: (() -> Unit)?, visibility: () -> Unit,
-    clone: () -> Unit, history: () -> Unit, teach: (() -> Unit)?,
+    clone: () -> Unit, history: () -> Unit, teach: (() -> Unit)?, edition: (Edition) -> Unit,
 ) {
     val nav = LocalNav.current
     val sheet = editor.sheet
@@ -60,7 +60,7 @@ internal fun SheetHeader(
         Row(Modifier.fillMaxWidth().heightIn(min = 78.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ShareIconButton(nav::back) { Icon(painterResource(Res.drawable.lucide_arrow_left), "Назад") }
-            Artwork(sheet.iconImageUrl ?: sheet.portrait, name, Modifier.size(44.dp))
+            CharacterFace(sheet.iconImageUrl ?: sheet.portrait, name, Modifier.size(48.dp))
             Column(Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.displayLarge.copy(fontSize = 21.sp, lineHeight = 25.sp),
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -89,7 +89,10 @@ internal fun SheetHeader(
                 Icon(painterResource(Res.drawable.lucide_settings), "Настройки листа")
             }
         }
-        if (!wide && dnd) SheetMetrics(derived, editor.owner) { panel = it }
+        if (!wide && dnd) {
+            HorizontalDivider(color = Share.colors.border)
+            SheetMetrics(derived, editor.owner) { panel = it }
+        }
         HorizontalDivider(color = Share.colors.border)
     }
     if (panel.isEmpty()) return
@@ -98,6 +101,8 @@ internal fun SheetHeader(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (panel) {
+                    "Редакция" -> EditionSettings(editor) { next -> panel = ""; edition(next) }
+                    "КД", "Скорость", "Маст." -> MetricSettings(panel,editor,derived)
                     "Хиты" -> {
                         val base = hp["max"].objectValue()["base"].number(hp["max"].number())
                         Counter("Текущие", current, 0..max) { editor.edit { sheet.hpPatches(it, temp, base) } }
@@ -119,6 +124,8 @@ internal fun SheetHeader(
                                 Text(if (sheet.publicVisible) "Закрыть доступ" else "Открыть доступ по ссылке")
                             }
                             ShareTextButton({ clone(); panel = "" }, enabled = editor.enabled && !editor.saved.pending) { Text("Создать копию") }
+                            if (dnd && sheet.sourceVersionId != null) ShareTextButton({ panel = "Редакция" },
+                                enabled = editor.enabled && !editor.saved.pending) { Text("Сменить редакцию") }
                             ShareTextButton({ history(); panel = "" }) { Text("История изменений") }
                         }
                         ShareTextButton({ panel = ""; nav.go(nav.current + "/print") }) { Text("Версия для печати") }
@@ -137,24 +144,28 @@ internal fun SheetHeader(
 private fun SheetMetrics(derived: DndDerivedValues, owner: Boolean, open: (String) -> Unit) {
     val sheet = derived.sheet
     val bonus = derived.initiativeScore()
-    Row(Modifier.horizontalScroll(rememberScrollState()).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        @Composable fun metric(icon: DrawableResource, title: String, value: String = "") {
-            val modifier = if (value.isBlank() || title == "Иниц.") Modifier.clickable { open(title) } else Modifier
-            Column(modifier.widthIn(min = 66.dp).heightIn(min = 54.dp).padding(horizontal = 5.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painterResource(icon), null, Modifier.size(21.dp), tint = Share.colors.muted)
-                    if (value.isNotEmpty()) Text(" $value", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+    val wide = LocalWindow.current == ShareWindow.Desktop
+    BoxWithConstraints(Modifier.widthIn(max = if (wide) 458.dp else 628.dp)) {
+        val width = (maxWidth / (if (owner) 6 else 5)).coerceAtLeast(58.dp)
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp),verticalAlignment = Alignment.CenterVertically) {
+            @Composable fun metric(icon: DrawableResource, title: String, value: String = "") {
+                val modifier = Modifier.clickable { open(title) }
+                Column(modifier.width(width).heightIn(min = 58.dp).padding(horizontal = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(painterResource(icon), null, Modifier.size(21.dp), tint = Share.colors.muted)
+                        if (value.isNotEmpty()) Text(" $value",fontSize = 19.sp,fontWeight = FontWeight.Bold,maxLines = 1)
+                    }
+                    Text(if (title == "Состояния") "Состояние" else title, fontSize = 10.sp, lineHeight = 14.sp, color = Share.colors.secondary,maxLines = 1)
                 }
-                Text(title, fontSize = 10.sp, lineHeight = 14.sp, color = Share.colors.secondary)
             }
+            metric(Res.drawable.lucide_shield, "КД", derived.armor.total.toString())
+            metric(Res.drawable.lucide_gauge, "Скорость", derived.speed().toString())
+            metric(Res.drawable.lucide_zap, "Иниц.", signed(bonus))
+            metric(Res.drawable.lucide_badge, "Маст.", signed(sheet.proficiency()))
+            metric(Res.drawable.lucide_dices, "Кубики")
+            if (owner) metric(Res.drawable.lucide_plus, "Состояния")
         }
-        metric(Res.drawable.lucide_shield, "КД", derived.armor.total.toString())
-        metric(Res.drawable.lucide_gauge, "Скорость", derived.speed().toString())
-        metric(Res.drawable.lucide_zap, "Иниц.", signed(bonus))
-        metric(Res.drawable.lucide_badge, "Маст.", signed(sheet.proficiency()))
-        metric(Res.drawable.lucide_dices, "Кубики")
-        if (owner) metric(Res.drawable.lucide_plus, "Состояния")
     }
 }
 
@@ -175,7 +186,7 @@ internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
             val request = if (save) checks.save else checks.ability
             result = rollSheet(request, derived, if (mode == "auto") request.manualMode else mode)
         }
-        ShareTile(Modifier.fillMaxWidth(), onClick = { selected = id }, padding = PaddingValues(0.dp)) {
+        ShareTile(Modifier.fillMaxWidth().padding(horizontal = 4.dp), onClick = { selected = id }, padding = PaddingValues(0.dp)) {
             Row(Modifier.fillMaxWidth().heightIn(min = 80.dp).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(3.dp).height(54.dp).background(Share.colors.muted, RoundedCornerShape(2.dp)))
                 Column(Modifier.weight(1f).padding(start = 10.dp)) {

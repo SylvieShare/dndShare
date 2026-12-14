@@ -8,6 +8,8 @@ import ru.dndshare.client.character.*
 import ru.dndshare.client.maps.*
 import ru.dndshare.client.model.*
 
+private val modelUuid = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
 @Serializable
 data class SavedMap(
     val draft: MapDraft,
@@ -45,13 +47,28 @@ class Maps internal constructor(private val http: Transport, private val local: 
         return result
     }
 
-    suspend fun cachedModels(): List<TileModel>? = local.record("maps:models")
+    // mapModelView.MarshalJSON exposes the definition as id and the persistent instance model as uuid.
+    // Normalize once at the API boundary. Only uuid may enter the map document.
+    private suspend fun catalogue(endpoint: String): List<TileModel> {
+        val entries = http.get<JsonArray>(endpoint)
+        val seen = mutableSetOf<String>()
+        return entries.map { element ->
+            val raw = element.jsonObject
+            val uuid = raw.text("uuid")
+            if (!modelUuid.matches(uuid) || !seen.add(uuid)) throw Problem(502,"Неизвестный формат каталога моделей.")
+            WireJson.decodeFromJsonElement<TileModel>(JsonObject(raw + ("id" to JsonPrimitive(uuid))))
+        }
+    }
+
+    suspend fun cachedModels(): List<TileModel>? = local.record("maps:models:v2")
     suspend fun publicModels(code: String): List<TileModel> =
-        http.get("/public/sessions/" + segment(code) + "/map-models")
+        catalogue("/public/sessions/" + segment(code) + "/map-models")
 
     suspend fun models(): List<TileModel> {
-        val models = http.get<List<TileModel>>("/maps/models")
-        local.cache("maps:models", models)
+        val models = catalogue("/maps/models")
+        local.cache("maps:models:v2", models)
+        val legacy = local.read("maps:models")
+        if (legacy != null) local.replace("maps:models", legacy, null)
         return models
     }
 
@@ -63,7 +80,41 @@ class Maps internal constructor(private val http: Transport, private val local: 
     suspend fun subscribe(id: String, follow: Boolean) {
         http.call("/maps/subscriptions/" + segment(id), if (follow) "PUT" else "DELETE")
     }
-    suspend fun copy(id: String) = http.json(path(id) + "/copy", "POST")
+    private suspend fun clean(id: String): SavedMap? {
+        val saved = cached(id)
+        if (saved?.dirty == true || saved?.sending != null || saved?.conflict == true)
+            throw Problem(409, "Сначала сохраните или сбросьте черновик карты.")
+        return saved
+    }
+    suspend fun copy(id: String) = lock.withLock {
+        clean(id)
+        http.json(path(id) + "/copy", "POST")
+    }
+    suspend fun publish(row: MapSummary) = lock.withLock {
+        require(row.owned && row.publishedAt == null && row.revision > 0)
+        val draft = clean(row.id)
+        http.call(path(row.id) + "/publish","POST",buildJsonObject { put("revision",row.revision) })
+        forget(row.id,draft)
+        val list = local.read("maps:own")
+        if (list != null) local.replace("maps:own",list,null)
+        Unit
+    }
+    suspend fun delete(row: MapSummary) = lock.withLock {
+        require(row.owned && row.publishedAt == null)
+        val saved = clean(row.id)
+        http.call(path(row.id),"DELETE")
+        forget(row.id,saved)
+        val list = local.read("maps:own") ?: return@withLock
+        val next = WireJson.decodeFromString<List<MapSummary>>(list).filterNot { it.id == row.id }
+        local.replace("maps:own",list,WireJson.encodeToString(next))
+        Unit
+    }
+    suspend fun rate(row: MapSummary, rating: Int) {
+        require(!row.owned && row.publishedAt != null && rating in 0..5)
+        val target = "/maps/ratings/" + segment(row.id)
+        if (rating == 0) http.call(target,"DELETE")
+        else http.call(target,"PUT",buildJsonObject { put("rating",rating) })
+    }
     suspend fun display(code: String) = http.json("/public/sessions/" + segment(code) + "/map")
     suspend fun cached(id: String): SavedMap? = local.record(key(id))
     suspend fun pendingIds() = queue.ids().filterTo(mutableSetOf()) { cached(it)?.dirty == true }

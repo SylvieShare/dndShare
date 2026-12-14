@@ -140,6 +140,8 @@ data class MapSummary(
     val id: String, val name: String, val tileCount: Int, val objectCount: Int,
     val width: Double, val height: Double, val owned: Boolean, val subscribed: Boolean,
     val author: String = "", val tags: List<String> = emptyList(), val previewUrl: String? = null,
+    val revision: Long = 0, val publishedAt: String? = null, val rating: Double = 0.0,
+    val ratingCount: Int = 0, val myRating: Int = 0,
 )
 
 enum class MapGroup(val key: String) { Mine("own"), Following("subscriptions"), Catalogue("catalogue") }

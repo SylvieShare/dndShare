@@ -53,16 +53,16 @@ internal fun Hero(width: Float, open: (String) -> Unit) {
 private fun Intro(layout: HomeLayout, open: (String) -> Unit) {
     Column(
         Modifier.widthIn(max = 760.dp).padding(
-            top = if (layout.compact) 16.dp else 28.dp, bottom = if (layout.compact) 22.dp else 38.dp,
+            top = if (layout.compact) 16.dp else 28.dp, bottom = if (layout.compact) 10.dp else 38.dp,
         ),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             Image(painterResource(Res.drawable.brand_mark), null, Modifier.size(26.dp))
             Kicker("DnD Share · мастерская для партии", 10)
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(if (layout.compact) 8.dp else 16.dp))
         Display("От первого героя\nдо финальной сцены.", layout.headline, .95f)
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(if (layout.compact) 14.dp else 24.dp))
         val lead = (layout.width * .015f).coerceIn(15f, 18f)
         Text(
             "Соберите персонажа, ведите лист, находите нужное в справочнике и держите кампанию связной — без десятка вкладок и бумажек.",

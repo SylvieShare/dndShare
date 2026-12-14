@@ -1,0 +1,94 @@
+// Usage from compose: node scripts/visual-review.mjs <built Vue dist directory>
+// Both applications run on loopback with isolated, identical synthetic accounts.
+import fs from 'node:fs'
+import path from 'node:path'
+import http from 'node:http'
+import {createRequire} from 'node:module'
+import {fileURLToPath} from 'node:url'
+import {fixtureApi} from './fixture-api.mjs'
+
+const root=path.join(path.dirname(fileURLToPath(import.meta.url)),'..')
+if(!process.argv[2])throw Error('Provide the existing local Vue dist directory')
+const source=[path.resolve(process.argv[2]),path.join(root,'shared/build/dist/wasmJs/productionExecutable')]
+const output=path.join(root,'build/review')
+const cases=[
+  ['home','Главная',''],['heroes','Персонажи','chars'],['sheet','Лист D&D','char/hero'],
+  ['index','Справочник','handbook'],['maps','Карты','maps'],['session','Мастер','sessions/table'],
+  ['account','Аккаунт','account'],['admin','Администрирование','admin'],
+]
+const sizes=[[390,915],[834,1100],[1440,980]]
+const contentTypes={'.js':'application/javascript','.css':'text/css','.html':'text/html','.json':'application/json',
+  '.png':'image/png','.woff':'font/woff','.woff2':'font/woff2','.svg':'image/svg+xml','.webp':'image/webp',
+  '.wasm':'application/wasm','.ttf':'font/ttf','.xml':'application/xml'}
+const {chromium}=createRequire(path.join(root,'../frontend/package.json'))('playwright')
+for(const dir of source)if(!fs.existsSync(path.join(dir,'index.html')))throw Error('Missing local bundle: '+dir)
+fs.mkdirSync(output,{recursive:true})
+const samples=[]
+const browser=await chromium.launch({executablePath:process.env.DND_TEST_CHROMIUM || undefined,
+  args:['--enable-unsafe-swiftshader']})
+try {
+  const view=await browser.newPage()
+  const thumbnail=Buffer.from(await view.evaluate(()=>{
+    const canvas=document.createElement('canvas')
+    canvas.width=560
+    canvas.height=400
+    const context=canvas.getContext('2d')
+    for(let i=0;i<140;i++){
+      const x=i%14,y=Math.floor(i/14)
+      context.fillStyle=x>=2&&x<12&&y>=1&&y<8?'#68627a':'#28272f'
+      context.fillRect(x*40,y*40,39,39)
+    }
+    context.fillStyle='#ffcb99'
+    for(const [x,y] of [[3,6],[7,5],[6,3],[10,2]]){
+      context.beginPath()
+      context.arc(x*40+20,y*40+20,14,0,Math.PI*2)
+      context.fill()
+    }
+    return canvas.toDataURL('image/png').split(',')[1]
+  }),'base64')
+  await view.close()
+  for(const [client,dir] of source.entries()) {
+    let api=fixtureApi(true,{thumbnail})
+    const server=http.createServer((req,res)=>{
+      if(req.url.startsWith('/api/'))return api.handle(req,res)
+      const route=decodeURI(req.url.split('?')[0])
+      const file=path.resolve(dir,'.'+(path.extname(route)?route:'/index.html'))
+      if (!file.startsWith(dir+path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile())
+        return res.writeHead(404).end()
+      res.setHeader('content-type',contentTypes[path.extname(file)]||'application/octet-stream')
+      fs.createReadStream(file).pipe(res)
+    })
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+    const origin='http://127.0.0.1:'+server.address().port
+    try {
+      for(const [width,height] of sizes) {
+        const page=await browser.newPage({locale:'ru-RU',viewport:{width,height},serviceWorkers:'block'})
+        await page.route('**/*',r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort())
+        let warnings=[]
+        page.on('pageerror',err=>warnings.push(err.message.slice(0,120)))
+        page.on('response',response=>{
+          const {pathname}=new URL(response.url())
+          if(response.status()>=400 && !pathname.endsWith('favicon.ico'))warnings.push(response.status()+' '+pathname)
+        })
+        try {
+          for(const [key,title,route] of cases) {
+            api=fixtureApi(true,{thumbnail})
+            warnings=[]
+            await page.goto(origin+(client?'/#/':'/')+route)
+            if(client)await page.waitForSelector('canvas',{timeout:14000})
+            await page.waitForTimeout(key==='home'||key==='session'?1900:1300)
+            const file=['vue','compose'][client]+'-'+key+'-'+width+'.png'
+            const buffer=await page.screenshot({path:path.join(output,file)})
+            samples.push({key,title,width,height,client,file,warnings:[...new Set(warnings)],image:buffer.toString('base64')})
+          }
+        }finally{await page.close()}
+      }
+    }finally{server.closeAllConnections();server.close()}
+  }
+}finally{await browser.close()}
+
+const template=fs.readFileSync(path.join(root,'scripts/testdata/review.html'),'utf8')
+const data=JSON.stringify(samples).replaceAll('<','\\u003c')
+fs.writeFileSync(path.join(output,'review.html'),template.replace('/*DATA*/',()=>data))
+fs.writeFileSync(path.join(output,'results.json'),JSON.stringify(samples.map(({image,...row})=>row),null,2))
+console.log('Captured',samples.length,'screens. Screens with diagnostic messages:',samples.filter(r=>r.warnings.length).length)

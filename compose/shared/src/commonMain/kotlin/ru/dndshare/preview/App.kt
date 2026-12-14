@@ -219,7 +219,7 @@ private fun Header(state: AccountState, openMenu: (() -> Unit)?) {
     val path = nav.current
     Row(
         Modifier.fillMaxWidth().background(Share.colors.header).heightIn(min = 64.dp)
-            .padding(horizontal = if (openMenu == null) 16.dp else 6.dp),
+            .padding(horizontal = if (openMenu == null || LocalWindow.current != ShareWindow.Phone) 16.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (openMenu != null) ShareIconButton(openMenu) {
@@ -240,9 +240,10 @@ private fun Header(state: AccountState, openMenu: (() -> Unit)?) {
             "admin" -> if (state.admin) "Админка" else "Заявки"
             "music" -> "Музыка"
             "search" -> "Поиск"
+            "" -> "Главная"
             else -> "DnD Share"
         }
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).padding(start = if (openMenu != null) 8.dp else 0.dp)) {
             ShareHeading(title)
             if (path != "/handbook" && openMenu != null) LocalEdition.current?.let {
                 Text(it.caption(), style = MaterialTheme.typography.labelSmall, color = Share.colors.secondary)
@@ -251,7 +252,25 @@ private fun Header(state: AccountState, openMenu: (() -> Unit)?) {
         if (path == "/handbook") {
             ShareTextButton({ nav.picker = true }) { Text(LocalEdition.current?.caption() ?: "Система") }
         } else if (path == "/chars") {
-            ShareButton({ nav.go("/chars/new") }) { Text("+   Новый") }
+            var open by remember { mutableStateOf(false) }
+            Box {
+                ShareButton({ open = true }) {
+                    Icon(painterResource(Res.drawable.lucide_plus),null,Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (LocalWindow.current == ShareWindow.Phone) "Новый" else "Новый персонаж")
+                }
+                DropdownMenu(open,{ open = false },containerColor = Share.colors.popup) {
+                    for ((key,name) in listOf("dnd5e" to "D&D 5e","vtm-v20" to "Vampire: TM","cyberpunk-red" to "Cyberpunk RED")) {
+                        DropdownMenuItem(text = { Text(name) },onClick = { open = false; nav.go("/chars/new/$key") })
+                    }
+                }
+            }
+        } else if (path == "/maps") {
+            ShareButton({ nav.go("/maps/editor") }) {
+                Icon(painterResource(Res.drawable.lucide_plus),null,Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Создать")
+            }
         } else if (path == "/") {
             ShareIconButton({ nav.go("/search") }) {
                 Icon(painterResource(Res.drawable.lucide_search), "Поиск")

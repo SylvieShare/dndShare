@@ -81,6 +81,7 @@ internal fun ColumnScope.EditorTools(
         ShareChip(tool is BrushTool.Area, { dialog = "areas" }, enabled = unlocked) { Text("Области") }
         val visible = draft.document["grid"].objectValue()["visible"] != JsonPrimitive(false)
         ShareChip(visible, { apply { it.grid(!visible) } }, enabled = unlocked) { Text("Сетка") }
+        ShareChip(false, { dialog = "tags" }, enabled = unlocked) { Text("Теги") }
     }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -117,6 +118,7 @@ internal fun ColumnScope.EditorTools(
                 if (tool is BrushTool.Prop) Counter("Масштаб · " + scale * 25 + "%", scale, 1..32) { scale = it }
                 if (level > 0) ShareHint("Нужна опора на нижнем ярусе.")
             } }, confirmButton = { ShareTextButton({ dialog = "" }) { Text("Готово") } })
+        "tags" -> TagsDialog(draft.document,::apply) { dialog = "" }
         "lights" -> LightSettings(draft.document, ::apply, ::activate) { dialog = "" }
         "areas" -> AreaSettings(draft.document, ::apply, ::activate) { dialog = "" }
     }

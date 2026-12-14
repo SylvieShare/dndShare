@@ -49,7 +49,7 @@ val assets = tasks.register<Sync>("prepareDndArtwork") {
             "search", "map", "dices", "chevron_right", "user_round", "plus", "minus", "copy", "list",
             "refresh_cw", "book_open_check", "shield_check", "log_out", "eye", "list_filter",
             "ellipsis", "heart", "moon", "shield", "badge", "gauge", "zap", "pencil", "download",
-            "lock_keyhole", "save", "globe", "image", "layout_grid", "box", "sparkles", "swords", "clock_3", "undo_2", "redo_2", "backpack", "info").map { "lucide_$it.xml" })
+            "lock_keyhole", "save", "globe", "image", "layout_grid", "box", "sparkles", "swords", "clock_3", "undo_2", "redo_2", "backpack", "bookmark_check", "trash", "info").map { "lucide_$it.xml" })
         into("drawable")
     }
     from(original.resolve("res/font")) { include("cormorant_garamond.ttf"); into("font") }
