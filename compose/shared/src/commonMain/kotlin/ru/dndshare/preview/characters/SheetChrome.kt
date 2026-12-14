@@ -18,18 +18,19 @@ import kotlinx.serialization.json.*
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.client.character.*
+import ru.dndshare.client.character.creation.creationStats
 import ru.dndshare.client.model.*
 import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
 
 internal enum class SheetTab(val title: String, val icon: DrawableResource) {
-    Stats("Статы", Res.drawable.lucide_list),
-    Actions("Действия", Res.drawable.lucide_swords),
+    Stats("Статы", Res.drawable.lucide_chart_no_axes_column),
+    Actions("Действия", Res.drawable.lucide_sword),
     Magic("Магия", Res.drawable.lucide_wand_sparkles),
-    Features("Способности", Res.drawable.lucide_sparkles),
+    Features("Способности", Res.drawable.lucide_star),
     Inventory("Предметы", Res.drawable.lucide_box),
     Personality("Личность", Res.drawable.lucide_user_round),
-    Diary("Дневник", Res.drawable.lucide_pencil),
+    Diary("Дневник", Res.drawable.lucide_notebook_pen),
     Reference("Памятка", Res.drawable.lucide_zap),
     History("История", Res.drawable.lucide_clock_3),
 }
@@ -37,17 +38,21 @@ internal enum class SheetTab(val title: String, val icon: DrawableResource) {
 @Composable
 internal fun SheetTabs(tabs: List<SheetTab>, current: SheetTab, select: (SheetTab) -> Unit) {
     val wide = LocalWindow.current == ShareWindow.Desktop
+    val tablet = LocalWindow.current == ShareWindow.Tablet
     val labels = tabs.map {
         when {
-            wide && it == SheetTab.Actions -> "Оружие"
+            (wide || tablet) && it == SheetTab.Actions -> "Оружие"
             wide && it == SheetTab.Inventory -> "Снаряжение"
             else -> it.title
         }
     }
-    ShareIconTabs(labels, tabs.indexOf(current), { select(tabs[it]) },
-        Modifier.shareGuideAnchor("sheet-tabs").background(Share.colors.header).padding(6.dp),
-        selectedLabelOnly = !wide) { index ->
-        Icon(painterResource(tabs[index].icon), null, Modifier.size(21.dp))
+    Box(Modifier.fillMaxWidth().background(Share.colors.header),contentAlignment=Alignment.Center) {
+        ShareIconTabs(labels, tabs.indexOf(current), { select(tabs[it]) },
+            Modifier.widthIn(max=if (tablet) 730.dp else 1600.dp).shareGuideAnchor("sheet-tabs")
+                .padding(horizontal=6.dp,vertical=if(tablet) 3.dp else 6.dp),
+            selectedLabelOnly = !wide && !tablet) { index ->
+            Icon(painterResource(tabs[index].icon), null, Modifier.size(21.dp))
+        }
     }
 }
 
@@ -55,10 +60,13 @@ internal fun SheetTabs(tabs: List<SheetTab>, current: SheetTab, select: (SheetTa
 internal fun SheetHeader(
     editor: SheetEditor, derived: DndDerivedValues, wide: Boolean, preview: Boolean, levelUp: (() -> Unit)?, visibility: () -> Unit,
     clone: () -> Unit, history: () -> Unit, teach: (() -> Unit)?, edition: (Edition) -> Unit,
+    party:@Composable ()->Unit,
 ) {
     val nav = LocalNav.current
     val sheet = editor.sheet
     val dnd = sheet.templateName == "DND5"
+    val tablet = LocalWindow.current==ShareWindow.Tablet
+    val signedIn=LocalSpace.current.user!=null
     var panel by remember { mutableStateOf("") }
     val iconAction = rememberAction()
     val hp = sheet.values["hp"].objectValue()
@@ -69,7 +77,7 @@ internal fun SheetHeader(
     Column(Modifier.fillMaxWidth().shareGuideAnchor("sheet-heading").background(Share.colors.header)) {
         Row(Modifier.fillMaxWidth().heightIn(min = if(dnd) 78.dp else 73.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if ((wide || LocalWindow.current==ShareWindow.Desktop) && !preview) ShareTextButton({ nav.go("/chars") }) {
+            if ((wide || LocalWindow.current==ShareWindow.Desktop || (tablet && dnd)) && !preview) ShareTextButton({ nav.go("/chars") }) {
                 Icon(painterResource(Res.drawable.lucide_arrow_left),null,Modifier.size(16.dp))
                 Text("Персонажи",style = MaterialTheme.typography.labelSmall)
             } else ShareIconButton(nav::back) { Icon(painterResource(Res.drawable.lucide_arrow_left),"Назад") }
@@ -107,7 +115,10 @@ internal fun SheetHeader(
             if (wide && dnd) {
                 SheetMetrics(derived,editor.owner) { panel = it }
                 Spacer(Modifier.weight(1f))
-                if (editor.owner) ShareIconButton({ panel = "Отдых" }) {
+            }
+            if (dnd && !preview) {
+                party()
+                if ((wide || tablet) && editor.owner) ShareIconButton({ panel = "Отдых" }) {
                     Icon(painterResource(Res.drawable.lucide_moon),"Отдых")
                 }
             }
@@ -164,6 +175,10 @@ internal fun SheetHeader(
                                 enabled = editor.enabled && !editor.saved.pending) { Text("Сменить редакцию") }
                             ShareTextButton({ history(); panel = "" }) { Text("История изменений") }
                         }
+                        if (!editor.owner && !preview) ShareTextButton({
+                            panel = ""
+                            if (signedIn) clone() else nav.login()
+                        },enabled=!iconAction.busy) { Text(if (signedIn) "Клонировать себе" else "Войти для копирования") }
                         ShareTextButton({ panel = ""; nav.go(nav.current + "/print") }) { Text("Версия для печати") }
                         if (teach != null) ShareTextButton({ panel = ""; teach() }) { Text("Пройти обучение снова") }
                         ShareHint(sheet.sourceName + " · " + sheet.sourceVersion)
@@ -181,7 +196,8 @@ private fun SheetMetrics(derived: DndDerivedValues, owner: Boolean, open: (Strin
     val sheet = derived.sheet
     val bonus = derived.initiativeScore()
     val wide = LocalWindow.current == ShareWindow.Desktop
-    BoxWithConstraints(Modifier.widthIn(max = if (wide) 458.dp else 628.dp)) {
+    val tablet = LocalWindow.current == ShareWindow.Tablet
+    BoxWithConstraints(Modifier.widthIn(max = if (wide) 458.dp else 492.dp)) {
         val width = (maxWidth / (if (owner) 6 else 5)).coerceAtLeast(58.dp)
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp),verticalAlignment = Alignment.CenterVertically) {
             @Composable fun metric(icon: DrawableResource, title: String, value: String = "") {
@@ -189,18 +205,25 @@ private fun SheetMetrics(derived: DndDerivedValues, owner: Boolean, open: (Strin
                 Column(modifier.width(width).heightIn(min = 58.dp).padding(horizontal = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(painterResource(icon), null, Modifier.size(21.dp), tint = Share.colors.muted)
+                        if (title=="Кубики") Icon(painterResource(icon),null,Modifier.size(27.dp),tint=Share.colors.highlight)
+                        else Icon(painterResource(icon), null, Modifier.size(21.dp), tint = Share.colors.muted)
                         if (value.isNotEmpty()) Text(" $value",fontSize = 19.sp,fontWeight = FontWeight.Bold,maxLines = 1)
+                        if (title=="Скорость" && tablet) Text(" фт",fontSize=10.sp,color=Share.colors.muted)
                     }
-                    Text(if (title == "Состояния") "Состояние" else title, fontSize = 10.sp, lineHeight = 14.sp, color = Share.colors.secondary,maxLines = 1)
+                    Text(when {
+                        title=="Состояния" -> "Состояние"
+                        tablet && title=="Иниц." -> "Инициатива"
+                        tablet && title=="Маст." -> "Мастерство"
+                        else -> title
+                    }, fontSize = 10.sp, lineHeight = 14.sp, color = Share.colors.secondary,maxLines = 1)
                 }
             }
             metric(Res.drawable.lucide_shield, "КД", derived.armor.total.toString())
-            metric(Res.drawable.lucide_gauge, "Скорость", derived.speed().toString())
+            metric(Res.drawable.lucide_footprints, "Скорость", derived.speed().toString())
             metric(Res.drawable.lucide_zap, "Иниц.", signed(bonus))
-            metric(Res.drawable.lucide_badge, "Маст.", signed(sheet.proficiency()))
-            metric(Res.drawable.lucide_dices, "Кубики")
-            if (owner) metric(Res.drawable.lucide_plus, "Состояния")
+            metric(Res.drawable.lucide_award, "Маст.", signed(sheet.proficiency()))
+            metric(Res.drawable.lucide_hexagon, "Кубики")
+            if (owner) metric(Res.drawable.lucide_activity, "Состояния")
         }
     }
 }
@@ -210,7 +233,8 @@ internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
     var selected by remember { mutableStateOf("") }
     var mode by remember { mutableStateOf("auto") }
     val sheet = editor.sheet
-    ru.dndshare.client.character.creation.creationStats.forEachIndexed { index, id ->
+    @Composable fun card(id:String) {
+        val index=creationStats.indexOf(id)
         val title = ru.dndshare.client.character.creation.statTitles[index]
         val score = derived.score(id)
         val modifier = abilityModifier(score)
@@ -264,4 +288,13 @@ internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
             dismissButton = { ShareTextButton({ selected = ""; roll(true) }) { Text("Спас " + signed(bonus)) } },
         )
     }
+    if (LocalWindow.current==ShareWindow.Tablet) {
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+            for (group in listOf(listOf("STR","DEX","INT"),listOf("CON","WIS","CHA"))) {
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                    for (id in group) key(id) { card(id) }
+                }
+            }
+        }
+    } else for (id in creationStats) key(id) { card(id) }
 }

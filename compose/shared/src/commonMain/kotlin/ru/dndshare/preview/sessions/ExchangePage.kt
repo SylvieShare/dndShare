@@ -15,28 +15,42 @@ import ru.sylvieshare.ui.*
 import ru.dndshare.preview.*
 
 @Composable
-internal fun ExchangePage(view: SessionView, participants: List<JsonObject>, live: LiveSession) {
+internal fun ExchangePage(
+    view:SessionView, participants:List<JsonObject>, live:LiveSession, initial:Int=0, initialPeer:String="",
+    allowed:Boolean=true, processing:(Boolean)->Unit={}, refresh:()->Unit={},
+) {
     val space = LocalSpace.current
     val repo = space.exchange
     val action = rememberAction()
     var revision by remember { mutableIntStateOf(0) }
-    var selected by rememberSaveable { mutableIntStateOf(0) }
-    var peer by rememberSaveable { mutableStateOf("") }
+    var selected by rememberSaveable { mutableIntStateOf(initial) }
+    var peer by rememberSaveable { mutableStateOf(initialPeer) }
     val session = view.session.uuid
     val peers = participants.filter { it.text("charUuid") != view.myCharUuid && it.text("charUuid").isNotEmpty() }
         .map { it.text("charUuid") to it.participantName() }
     val character = view.myCharUuid
     val pending = rememberRequest(session, revision) { listOfNotNull(repo.pending(view)) }
     val active = pending.value.orEmpty().firstOrNull()
-    val canSend = !action.busy && !pending.loading && pending.failure == null && active == null
+    var delivered by remember(session) { mutableStateOf<PendingExchange?>(null) }
+    val canSend = allowed && !action.busy && !pending.loading && pending.failure == null && active == null
     val send: (suspend () -> Unit) -> Unit = { block ->
-        action.run { try { block() } finally { revision++ } }
+        if (allowed && !action.busy) {
+            processing(true)
+            action.run {
+                try { block() }
+                finally {
+                    revision++
+                    processing(false)
+                    refresh()
+                }
+            }
+        }
     }
     Feedback(action)
     if (pending.failure != null) ShareTextButton(pending::retry) { Text("Проверить отправки") }
     if (active != null) {
         ShareHint("Нет подтверждения · " + active.description)
-        ShareButton({ send { repo.retry(view, active) } }, busy = action.busy) { Text("Повторить отправку") }
+        ShareButton({ send { repo.retry(view, active);delivered=active } }, busy = action.busy,enabled=allowed) { Text("Повторить отправку") }
     }
     if (view.master) {
         val stock = rememberRequest(session, revision, live.inventory) { space.sessions.inventory(session) }
@@ -44,7 +58,12 @@ internal fun ExchangePage(view: SessionView, participants: List<JsonObject>, liv
         return
     }
     if (character == null) { ShareHint("Выберите персонажа сессии."); return }
-    ScrollTabs(listOf("Сообщения","Отправить","Предложения"), selected) { selected = it }
+    ScrollTabs(listOf("Сообщения","Отправить","Предложения"), selected) {
+        if (!action.busy) {
+            if (it==0 && peer=="dm") peer=""
+            selected=it
+        }
+    }
     if (selected == 2) {
         val offers = rememberRequest(session,revision,live.events) { repo.transfers(view) }
         Loaded(offers) { doc ->
@@ -54,7 +73,7 @@ internal fun ExchangePage(view: SessionView, participants: List<JsonObject>, liv
                 ShareTile(Modifier.fillMaxWidth()) {
                     ShareHeading(row.text("itemName"))
                     ShareHint(row.text("senderName") + " → " + row.text("recipientName"))
-                    if (row.text("recipientCharUuid") == character) {
+                    if (row.text("recipientCharUuid") == character && row.text("status")=="pending") {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ShareButton({ send { repo.resolve(view,row.recordId(),true) } }, enabled = canSend) { Text("Принять") }
                             ShareSecondaryButton({ send { repo.resolve(view,row.recordId(),false) } }, enabled = canSend) { Text("Отклонить") }
@@ -67,10 +86,14 @@ internal fun ExchangePage(view: SessionView, participants: List<JsonObject>, liv
     }
     val targets = if (selected == 1) peers + ("dm" to "Мастер") else peers
     if (targets.isEmpty()) { ShareHint("В сессии пока нет других персонажей."); return }
-    val partner = targets.find { it.first == peer } ?: targets.first()
+    val partner = targets.find { it.first == peer } ?: if (peer.isBlank()) targets.first() else {
+        ShareHint("Получатель больше недоступен.")
+        ChooseRow("Выбрать получателя",targets,emptyList()) { peer=it }
+        return
+    }
     ChooseRow("Получатель",targets,listOf(partner.first)) { peer = it }
     key(partner.first) {
-        if (selected == 0) Conversation(view,partner.first,revision,live.events,canSend,send)
+        if (selected == 0) Conversation(view,partner.first,revision,live.events,canSend,send,delivered) { delivered=null }
         else OfferItem(view,partner,character,revision,canSend,send)
     }
 }
@@ -79,10 +102,20 @@ internal fun ExchangePage(view: SessionView, participants: List<JsonObject>, liv
 private fun Conversation(
     view: SessionView, peer: String, revision: Int, events: List<JsonObject>,
     enabled: Boolean, send: (suspend () -> Unit) -> Unit,
+    delivered:PendingExchange?,clear:()->Unit,
 ) {
     val repo = LocalSpace.current.exchange
     val request = rememberRequest(revision,events) { repo.chat(view,peer) }
+    var older by remember(view.session.uuid,peer) { mutableStateOf(emptyList<JsonObject>()) }
+    var more by remember(view.session.uuid,peer) { mutableStateOf<Boolean?>(null) }
+    val fetch=rememberAction()
     var text by remember { mutableStateOf("") }
+    LaunchedEffect(delivered) {
+        if (delivered!=null) {
+            if (delivered.matchesMessage(peer,text)) text=""
+            clear()
+        }
+    }
     val choices = mapOf("rock" to "Камень", "scissors" to "Ножницы", "paper" to "Бумага")
     ShareField(text,{ text = it.take(2000) }, Modifier.fillMaxWidth(), minLines = 2,
         enabled = enabled, label = { Text("Сообщение") })
@@ -93,7 +126,8 @@ private fun Conversation(
         ShareTextButton(request::retry) { Text("Обновить") }
     }
     Loaded(request) { doc ->
-        val messages = doc["events"].arrayValue().filterIsInstance<JsonObject>()
+        val messages = (doc["events"].arrayValue().filterIsInstance<JsonObject>()+older).distinctBy { it.recordId() }
+        val before=messages.minOfOrNull { it.recordId() }
         if (messages.isEmpty()) ShareHint("Сообщений пока нет.")
         val incoming = messages.filter { it.text("type") == "chat_message" &&
             it["data"].objectValue().text("recipientCharUuid") == view.myCharUuid }
@@ -131,6 +165,15 @@ private fun Conversation(
                     })
                 }
             }
+        }
+        if (before!=null && (more ?: (doc["hasMore"]==JsonPrimitive(true)))) {
+            ShareTextButton({ fetch.run {
+                val previous=repo.chat(view,peer,before)
+                val page=previous["events"].arrayValue().filterIsInstance<JsonObject>().filter { it.recordId()<before }
+                older=(older+page).distinctBy { it.recordId() }
+                more=page.isNotEmpty() && previous["hasMore"]==JsonPrimitive(true)
+            } },enabled=!fetch.busy) { Text("Загрузить предыдущие сообщения") }
+            Feedback(fetch)
         }
     }
 }

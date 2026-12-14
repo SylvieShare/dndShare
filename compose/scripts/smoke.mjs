@@ -25,6 +25,7 @@ import {dndControlsSmoke} from './dnd-controls-smoke.mjs'
 import {abilitiesSmoke} from './abilities-smoke.mjs'
 import {queueSmoke} from './queue-smoke.mjs'
 import {structureSmoke} from './structure-smoke.mjs'
+import {partySmoke} from './party-smoke.mjs'
 import {searchSmoke} from './search-smoke.mjs'
 import {redSmoke} from './red-smoke.mjs'
 import {displaySmoke} from './display-smoke.mjs'
@@ -187,6 +188,8 @@ async function check(){
       await abilitiesSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--queue'))
       await queueSmoke(page,url,capture)
+    if (process.argv.includes('--signed-in') && process.argv.includes('--party'))
+      await partySmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--search'))
       await searchSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--sheet-actions'))

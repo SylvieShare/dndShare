@@ -129,7 +129,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: St
                                                         }
                                                         path.startsWith("/char/") && path.endsWith("/print") ->
                                                             PrintSheet(path.removePrefix("/char/").substringBefore('/'))
-                                                        path.startsWith("/char/") -> SheetPage(path.removePrefix("/char/").substringBefore('/'))
+                                                        path.startsWith("/char/") -> SheetPage(path.removePrefix("/char/").substringBefore('/')) { PartyButton(it) }
                                                         path == "/sessions" -> SessionList()
                                                         path.startsWith("/sessions/") -> SessionPage(path.substringBefore('?').substringAfterLast('/'),
                                                             requested = if (path.contains("?view=journal")) path.substringAfter("occurrence=","0").toLongOrNull() else null,

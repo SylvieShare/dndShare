@@ -95,6 +95,20 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
       '<tbody><tr><td>12:00</td><td>Ясно</td></tr><tr><td>18:00</td><td><strong>Туман</strong></td></tr></tbody></table>'+
       '<ol><li>Проверить огни</li><li>Вернуться к причалу</li></ol>'
   }})
+  const courier=structuredClone(hero)
+  courier.uuid='courier'
+  courier.id=33
+  courier.data.values.name='Аврора'
+  courier.data.values.money={order:[3],amounts:{'3':10}}
+  const mailRoom={session:{uuid:'mail',name:'Караван',status:'active',systemId:1,sourceVersionId:1,systemName:'DND5e',rulesVersion:'2014'},
+    myRole:'player',myCharUuid:'courier',participants:[
+      {charUuid:'courier',charId:33,data:courier.data,canOpenSheet:true},
+      {charUuid:'peer',charId:34,data:{values:{name:'Мирра'}},canOpenSheet:false}
+    ]}
+  const letters=[{id:403,type:'chat_message',actorName:'Мирра',data:{senderCharUuid:'peer',recipientCharUuid:'courier',message:'Встретимся у ворот?'}}]
+  let unread=true
+  const offers=[{id:81,itemName:'Карта местности',senderName:'Мирра',recipientName:'Аврора',
+     status:'pending',purpose:'transfer',senderCharUuid:'peer',recipientCharUuid:'courier'}]
   const heroes=new Map([[hero.uuid,hero],[vampire.uuid,vampire],[runner.uuid,runner]])
   const receipts=new Map()
   const chapter = {arcId:5,status:'ready',positionX:20,positionY:10,imageId:0,name:'Архив',number:'1',id:1,arcName:'Холодный берег'}
@@ -374,12 +388,48 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     }
     if(p==='/chars')return reply({chars:[...heroes.values()],sessionsByChar:{hero:[{name:party.session.name,uuid:'table'}]}})
     const key=p.split('/')[2]
-    const entry=key==='challenge'?challenge:key==='concurrent'?concurrent:key==='apprentice'?apprentice:key==='lucky'?lucky:heroes.get(key)
+    const entry=key==='challenge'?challenge:key==='concurrent'?concurrent:key==='apprentice'?apprentice:key==='lucky'?lucky:key==='courier'?courier:heroes.get(key)
     if(entry && p==='/char/'+key && req.method==='DELETE' && key.startsWith('copy-')){
       heroes.delete(key)
       return reply({},204)
     }
     if(entry && p==='/char/'+key && req.method==='GET')return reply(entry)
+    if(p==='/sessions/mail')return reply(mailRoom)
+    if(p==='/sessions/mail/live'){
+      res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store'})
+      const first={roster:{sequence:1,fromSequence:0,data:mailRoom.participants,patches:[]},chronicle:{events:[],updates:[]}}
+      res.write('event: update\ndata: '+JSON.stringify(first)+'\n\n')
+      const timer=setInterval(()=>res.write(': heartbeat\n\n'),10000)
+      res.on('close',()=>clearInterval(timer))
+      return
+    }
+    if(p==='/char/courier/sessions')return reply({sessions:[mailRoom.session]})
+    if(p==='/char/courier/item-transfers' && req.method==='GET')return reply({transfers:offers})
+    if(p==='/char/courier/item-transfers/81/resolve' && req.method==='POST') {
+      if(!offers.length||!['accept','reject'].includes(body.decision))return reply({},409)
+      const transfer=offers.shift()
+      if(body.decision==='accept'){
+        courier.data.values.items.sections[0].items.push({uid:'map',item_id:null,override:{name:transfer.itemName},count:1,params:{}})
+        courier.version++
+      }
+      return reply({transfer:{...transfer,status:body.decision==='accept'?'accepted':'rejected'}})
+    }
+    if(p==='/char/courier/interactions' && req.method==='GET') {
+      if(url.searchParams.get('sessionUuid')!=='mail')return reply({},403)
+      return reply({events:url.searchParams.has('peer')?letters:unread?letters.filter(row=>row.id===403):[],hasMore:false})
+    }
+    if(p==='/char/courier/interactions/read' && req.method==='POST'){
+      if(body.sessionUuid!=='mail'||body.peerUuid!=='peer'||body.throughId!==403)return reply({},409)
+      unread=false
+      return reply({},204)
+    }
+    if(p==='/char/courier/interactions' && req.method==='POST'){
+      if(body.recipientCharUuid!=='peer'||body.sessionUuid!=='mail'||!body.clientActionId)return reply({},409)
+      if(!letters.some(row=>row.clientActionId===body.clientActionId))letters.unshift({id:410,type:body.type,
+        clientActionId:body.clientActionId,actorName:'Аврора',data:{senderCharUuid:'courier',
+        recipientCharUuid:'peer',message:body.message,status:'pending'}})
+      return reply({event:letters[0]})
+    }
     if(entry && p==='/char/'+key+'/item-transfers')return reply({transfers:[]})
     if(entry && p==='/char/'+key+'/interactions')return reply({events:[],hasMore:false})
     if(entry && p==='/char/'+key+'/journals'&&req.method==='POST')return reply({journal:{uuid:'diary',sections:[]},sources:[]})

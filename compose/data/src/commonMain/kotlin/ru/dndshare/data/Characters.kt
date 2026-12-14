@@ -90,7 +90,7 @@ class Characters internal constructor(
     private suspend fun actionPending(id: String) = local.read("red-roll:$id") != null ||
         local.read("d20-roll:$id") != null || local.read("spell-action:$id") != null
 
-    private suspend fun synced(id: String): SavedSheet? {
+    internal suspend fun synced(id: String): SavedSheet? {
         val saved = cached(segment(id))
         if (saved?.pending == true || actionPending(id))
             throw Problem(409, "Сначала дождитесь сохранения листа и завершения действий.")

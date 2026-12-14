@@ -28,7 +28,17 @@ val exportRules = tasks.register<Exec>("exportRules") {
     commandLine("node", script, ruleSource, compiledRules.get().asFile)
 }
 
+val iconFolder = layout.buildDirectory.dir("generated/sheetIcons")
+val exportSheetIcons = tasks.register<Exec>("exportSheetIcons") {
+    val script = rootProject.file("scripts/export-icons.mjs")
+    inputs.file(script)
+    inputs.file(rootProject.file("../frontend/package-lock.json"))
+    outputs.dir(iconFolder)
+    commandLine("node", script, iconFolder.get().asFile)
+}
+
 val assets = tasks.register<Sync>("prepareDndArtwork") {
+    from(exportSheetIcons) { into("drawable") }
     into(layout.buildDirectory.dir("generated/dndArtwork"))
     from(original.resolve("resources/maps/builtin")) { include("*.glb"); into("files/props") }
     from(exportRules) { into("files") }

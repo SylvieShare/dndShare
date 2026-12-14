@@ -21,7 +21,9 @@ import ru.dndshare.data.*
 import ru.sylvieshare.ui.*
 
 @Composable
-internal fun SheetPage(id: String, preview: SheetPreview? = null) {
+internal fun SheetPage(
+    id: String, preview: SheetPreview? = null, party: @Composable (PartyAccess) -> Unit = {},
+) {
     val space = LocalSpace.current
     val repo = space.characters
     val request = rememberRequest(repo, id, preview, cache = { preview?.saved ?: repo.cached(id) }) {
@@ -71,6 +73,9 @@ internal fun SheetPage(id: String, preview: SheetPreview? = null) {
             val level = sheet.values["lvl"].objectValue()["level"].number(1)
             val canAdvance = dnd && editor.enabled && !saved.pending && level < 20 && sheet.sourceVersionId != null
             if (leveling && canAdvance) LevelUp(editor) { leveling = false }
+            val memberships = rememberRequest(id,space,editable,dnd) {
+                if (dnd && editable) repo.sessions(id) else emptyList()
+            }
             SheetHeader(editor, derived, wide, preview = preview != null,
                 edition = { next -> action.run { request.value = repo.edition(id,saved,next) } },
                 teach = if (guide.profile != null) guide::start else null,
@@ -78,9 +83,12 @@ internal fun SheetPage(id: String, preview: SheetPreview? = null) {
                 action.run { repo.visibility(id, !sheet.publicVisible); request.retry() }
             }, clone = {
                 action.run { nav.go("/char/" + repo.clone(id)) }
-            }, history = { selected = SheetTab.History.name })
+            }, history = { selected = SheetTab.History.name }, party = {
+                if (editable && dnd) party(PartyAccess(id,memberships,rolls.chosen,{ rolls.chosen=it },
+                    editor.enabled && !saved.pending && !request.loading,{ request.retry() }))
+            })
             if (dnd) {
-                SheetRollPanel(id,editor,derived) { request.value = it }
+                SheetRollPanel(id,editor,derived,memberships) { request.value = it }
                 if (editor.owner) PendingSpell(id,editor) { request.value = it }
             }
             if (saved.pending && saved.draft.blocked == null) {

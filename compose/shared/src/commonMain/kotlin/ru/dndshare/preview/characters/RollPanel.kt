@@ -36,16 +36,13 @@ internal class RollPanelState {
 
 @Composable
 internal fun SheetRollPanel(
-    id: String, editor: SheetEditor, derived: DndDerivedValues, loaded: (SavedSheet) -> Unit,
+    id: String, editor: SheetEditor, derived: DndDerivedValues, sessions:Request<List<CharacterSession>>, loaded: (SavedSheet) -> Unit,
 ) {
     val space = LocalSpace.current
     val rolls = editor.rolls
     val remote = space.d20Rolls
     val pending = rememberRequest(id,space,editor.owner) {
         if (editor.owner) remote.pending(id) ?: buildJsonObject {} else buildJsonObject {}
-    }
-    val sessions = rememberRequest(id,space,editor.owner) {
-        if (editor.owner) space.characters.sessions(id) else emptyList()
     }
     LaunchedEffect(pending.value) { rolls.pending = !pending.value.isNullOrEmpty() }
     val action = rememberAction()

@@ -14,7 +14,11 @@ internal enum class ExchangeKind { Message, Item, Money, Stock, Offer }
 data class PendingExchange internal constructor(
     internal val kind: ExchangeKind, internal val sender: String?, internal val entry: String?,
     internal val body: JsonObject, val description: String,
-)
+) {
+    fun matchesMessage(peer:String,text:String) =
+        kind==ExchangeKind.Message && body.text("type")=="chat_message" &&
+            body.text("recipientCharUuid")==peer && body.text("message")==text.trim()
+}
 
 class SessionExchange internal constructor(
     private val http: Transport, private val local: LocalStore, private val sheets: Characters,
@@ -76,6 +80,8 @@ class SessionExchange internal constructor(
         send(view,expected)
     }
 
+    suspend fun inbox(id:String,session:String) = http.partyInbox(id,session)
+
     suspend fun chat(view: SessionView, peer: String, before: Long? = null) =
         http.json("/char/" + sender(view) + "/interactions?sessionUuid=" + segment(view.session.uuid) +
             "&peer=" + segment(peer) + (before?.let { "&before=$it" } ?: ""))
@@ -104,14 +110,16 @@ class SessionExchange internal constructor(
     suspend fun transfers(view: SessionView) = http.json("/char/" + sender(view) + "/item-transfers")
     suspend fun resolve(view: SessionView, id: Long, accept: Boolean) {
         require(id > 0)
+        sheets.synced(sender(view))
         http.call("/char/" + sender(view) + "/item-transfers/$id/resolve","POST",
             buildJsonObject { put("decision",if (accept) "accept" else "reject") })
     }
 
     private suspend fun verify(view: SessionView, version: Long) {
         val hero = sender(view)
-        if (sheets.cached(hero)?.pending == true) throw Problem(409,"Сначала сохраните лист.")
-        if (sheets.open(hero).sheet.version != version) throw Problem(409,"Лист изменился. Обновите список предметов.")
+        sheets.synced(hero)
+        val current = sheets.open(hero)
+        if (current.pending || current.sheet.version != version) throw Problem(409,"Лист изменился. Обновите список предметов.")
     }
 
     suspend fun give(view: SessionView, to: String, version: Long, source: String, uid: String, label: String) {
