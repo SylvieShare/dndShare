@@ -138,7 +138,6 @@ internal fun Persona(context: CreationContext, busy: Boolean, change: (CreationD
     for ((key, title) in listOf("appearance" to "Внешность", "traits" to "Черты характера", "ideals" to "Идеалы",
         "bonds" to "Привязанности", "flaws" to "Слабости", "backstory" to "Предыстория персонажа",
         "allies" to "Союзники и организации", "notes" to "Заметки")) {
-        ShareField(draft.persona[key].orEmpty(), { update(key, it) }, Modifier.fillMaxWidth(),
-            minLines = 3, label = { Text(title) }, enabled = !busy)
+        DescriptionField(draft.persona[key].orEmpty(),title,enabled = !busy) { update(key,it) }
     }
 }

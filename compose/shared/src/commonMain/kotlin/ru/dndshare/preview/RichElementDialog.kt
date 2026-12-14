@@ -1,0 +1,129 @@
+package ru.dndshare.preview
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.serialization.json.*
+import ru.dndshare.client.character.*
+import ru.dndshare.client.model.*
+import ru.sylvieshare.ui.*
+
+internal val elementNames = linkedMapOf("dice" to "Бросок","calculation" to "Расчёт",
+    "item" to "Справочник","suggest" to "Словарь","stat" to "Показатель")
+
+internal fun formulaAtom(kind: String, raw: String, title: String, original: RichAtom?): RichAtom {
+    val formula = raw.trim()
+    val payload = original?.payload.orEmpty().toMutableMap()
+    payload["formula"] = JsonPrimitive(formula)
+    val label = when (kind) {
+        "dice" -> {
+            require(formula.length in 1..80) { "Формула броска должна содержать от 1 до 80 символов." }
+            rollDice(formula) { 1 }
+            title.ifBlank { formula }
+        }
+        "calculation" -> {
+            richFormula(formula)
+            payload["label"] = JsonPrimitive(title.trim())
+            CalculationContext().label(formula)
+        }
+        else -> error("Неизвестный тип формулы.")
+    }
+    return RichAtom(kind,JsonObject(payload),label).also { it.html() }
+}
+
+@Composable
+internal fun RichElementDialog(
+    kind: String, original: RichAtom?, selection: String, close: () -> Unit, apply: (RichAtom) -> Unit,
+) {
+    var formula by remember { mutableStateOf(original?.payload?.text("formula") ?: selection.take(400)) }
+    var name by remember { mutableStateOf(when (kind) {
+        "calculation" -> original?.payload?.text("label").orEmpty()
+        "stat" -> original?.label ?: selection.take(120)
+        else -> original?.label?.takeUnless { it==formula }.orEmpty()
+    }) }
+    var stat by remember { mutableStateOf(original?.payload?.text("stat") ?: "hp") }
+    val math = kind == "dice" || kind == "calculation"
+    val candidate = remember(formula,name,stat) {
+        runCatching {
+            when {
+                math -> formulaAtom(kind,formula,name,original)
+                kind == "stat" && name.isNotBlank() -> RichAtom("stat",buildJsonObject { put("stat",stat) },name)
+                else -> null
+            }
+        }
+    }
+    ShareDialog(onDismissRequest=close,title={ ShareHeading(elementNames[kind].orEmpty()) },
+        text = {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (math || kind=="stat") {
+                    ShareLabeledField(name,{ name = it.take(120) },"Подпись")
+                    if (math) {
+                        ShareField(formula,{ formula=it.take(if(kind=="dice")80 else 400) },
+                            Modifier.fillMaxWidth(),label = { Text("Формула") },maxLines=4,
+                            placeholder = { Text(if (kind=="dice") "2d6 + 3" else "max(1, casting_mod)") })
+                        if (formula.isNotBlank()) candidate.exceptionOrNull()?.let { ShareHint(it.message ?: "Проверьте формулу.") }
+                        if (kind=="calculation") {
+                            if (candidate.isSuccess && formula.isNotEmpty()) Text(CalculationContext().equation(formula))
+                            ShareHint("Функции min, max, floor и ceil. Нажмите на показатель, чтобы добавить его.")
+                            richFormulaVariables.forEach { (key,title) ->
+                                ShareTextButton({ if (formula.length + key.length <= 400) formula += key }) { Text(title) }
+                            }
+                        }
+                    } else ChooseRow("Показатель",listOf("hp" to "Хиты","ac" to "Класс доспеха"),listOf(stat)) { stat=it }
+                } else ReferenceSearch(kind,original,selection,apply)
+            }
+        },
+        confirmButton = {
+            if (math || kind=="stat") ShareButton({ candidate.getOrNull()?.let(apply) },
+                enabled=candidate.getOrNull()!=null) { Text(if (original==null) "Вставить" else "Сохранить") }
+        },
+        dismissButton = { ShareTextButton(close) { Text("Назад") } })
+}
+
+@Composable
+private fun ReferenceSearch(kind: String, original: RichAtom?, selection: String, apply: (RichAtom) -> Unit) {
+    val catalogue = LocalSpace.current.catalogue
+    val game = LocalEdition.current ?: return
+    var query by remember { mutableStateOf(if (original == null) selection.take(80) else "") }
+    val term = query.trim()
+    val dictionary = kind=="suggest"
+    var group by remember { mutableStateOf(original?.payload?.text("typeId")?.toLongOrNull()) }
+    if (dictionary) {
+        val listing = rememberRequest(game,cache={ catalogue.cachedIndex(game.sourceVersionId) }) { catalogue.index(game) }
+        Loaded(listing) { index ->
+            val selected = index.dictionaries.firstOrNull { it.id==group }
+            if (selected == null) {
+                for (row in index.dictionaries) ShareTextButton({ group = row.id }) { Text(row.name) }
+            } else ShareValueRow("Словарь",selected.name,filled=true,onClick={ group = null })
+        }
+        if (group==null) return
+    }
+    ShareLabeledField(query,{ query=it.take(100) },"Поиск")
+    if (!dictionary && term.isBlank()) return
+    val type = group
+    val rows = rememberRequest(game,type,term) {
+        delay(300)
+        val local = catalogue.offline(game.sourceId)
+        if (type != null) {
+            val words = local?.metadata?.suggests?.get(type.toString()) ?: catalogue.cachedDictionary(type) ?: catalogue.dictionary(type)
+            words.filter { it.value.contains(term,true) }.take(30).map { it.id to it.value }
+        } else {
+            val entries = local?.filter(game.sourceVersionId,null,term) ?: catalogue.page(game,null,term,null,0,30)
+            entries.take(30).map { it.id to it.name }
+        }
+    }
+    Loaded(rows) { results ->
+        if (results.isEmpty()) ShareHint("Ничего не найдено.")
+        results.forEach { (id,title) ->
+            ShareTextButton({ apply(RichAtom(kind,buildJsonObject {
+                put("id",id)
+                if (type != null) put("typeId",type)
+            },title)) }) { Text(title) }
+        }
+    }
+}

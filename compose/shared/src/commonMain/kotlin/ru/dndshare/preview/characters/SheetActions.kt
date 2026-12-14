@@ -201,7 +201,7 @@ private fun ManualAction(editor: SheetEditor, previous: FeatureAction? = null, c
             if (removing) Text(name) else Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 ShareLabeledField(name, { name = it.take(160) }, "Название")
                 ChooseRow("Тип", featureActionTypes.toList(), listOf(kind)) { kind = it }
-                ShareField(description, { description = it }, Modifier.fillMaxWidth(), minLines = 3, label = { Text("Описание") })
+                DescriptionField(description,"Описание") { description=it }
                 if (previous != null) ShareTextButton({ removing = true }) { Text("Удалить") }
             }
         },

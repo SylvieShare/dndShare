@@ -92,8 +92,9 @@ internal fun EntryFields(scope: FormScope,schema: List<JsonObject>,data: JsonObj
                     var text by remember { mutableStateOf(data.text(name)) }
                     ShareLabeledField(text,{ text=it;put(numeric(kind,it)) },label)
                 }
-                kind in setOf("string","text","description","textarea","color","url","dice","short_text") -> {
-                    val multi = kind in setOf("description","textarea","text")
+                kind == "description" -> DescriptionField(data.text(name),label) { put(JsonPrimitive(it)) }
+                kind in setOf("string","text","textarea","color","url","dice","short_text") -> {
+                    val multi = kind in setOf("textarea","text")
                     ShareField(data.text(name),{ typed ->
                         val stored = if (kind=="dice" && typed.toLongOrNull()!=null) JsonPrimitive(typed.toLong())
                             else JsonPrimitive(typed)

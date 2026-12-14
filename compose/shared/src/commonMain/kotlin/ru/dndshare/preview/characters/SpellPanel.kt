@@ -96,8 +96,11 @@ internal fun SpellPanel(
                         } else ShareHint(intent.exceptionOrNull()?.message.orEmpty())
                     }
                 }
-                val desc = item.data.text("desc")
-                if (desc.isNotBlank()) RichDescription(desc)
+                val desc = item.data.text("description").ifBlank { item.data.text("desc") }
+                if (desc.isNotBlank()) {
+                    val context = remember(readout,page.derived) { readout.descriptionContext(page.derived) }
+                    RichDescription(desc,context)
+                }
                 ShareTextButton({ close(); nav.go("/handbook/item/" + item.id) }) { Text("Открыть в справочнике") }
                 if (editable && owner) {
                     ShareTextButton(replace,enabled = page.editor.enabled) { Text("Заменить") }

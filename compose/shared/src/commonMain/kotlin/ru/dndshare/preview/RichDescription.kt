@@ -8,14 +8,14 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import kotlinx.serialization.json.*
-import ru.dndshare.client.character.rollDice
+import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 import ru.sylvieshare.ui.*
 
-private val markup = Regex("""<[^<>]{1,8192}>""")
-private val attribute = Regex("""([a-zA-Z-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
+internal val markup = Regex("""<[^<>]{1,8192}>""")
+internal val attribute = Regex("""([a-zA-Z-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
 private val entity = Regex("""&(#\d+|#x[\da-fA-F]+|nbsp|amp|lt|gt|quot|apos);""")
-private val unsafe = Regex("""<(script|style|iframe)\b[^>]*>[\s\S]*?</\1\s*>""", RegexOption.IGNORE_CASE)
+private val unsafe = Regex("""<(script|style|iframe|embed|math|object|svg|template)\b[^>]*>[\s\S]*?</\1\s*>""", RegexOption.IGNORE_CASE)
 
 internal fun decodePayload(raw: String): JsonObject? {
     if (raw.length !in 1..4096) return null
@@ -75,9 +75,9 @@ internal fun inlineTarget(kind: String, data: JsonObject): String? {
 
 /** No HTML engine or external resource loading. Formatting is represented by bounded text spans. */
 internal fun annotatedDescription(
-    raw: String, links: TextLinkStyles, follow: (String) -> Unit,
+    raw: String, links: TextLinkStyles, context: CalculationContext = CalculationContext(), follow: (String) -> Unit,
 ): AnnotatedString = buildAnnotatedString {
-    val source = raw.replace(unsafe, "")
+    val source = expandCalculations(raw.replace(unsafe, ""),context)
     var cursor = 0
     val stack = mutableListOf<Pair<String, Int>>()
     var lastBreak = 0
@@ -107,15 +107,13 @@ internal fun annotatedDescription(
         val style = when (name) {
             "strong", "b", "th", "h1", "h2", "h3", "h4" -> SpanStyle(fontWeight = FontWeight.Bold)
             "i", "em" -> SpanStyle(fontStyle = FontStyle.Italic)
-            "s", "del" -> SpanStyle(textDecoration = TextDecoration.LineThrough)
+            "s", "strike", "del" -> SpanStyle(textDecoration = TextDecoration.LineThrough)
             "u" -> SpanStyle(textDecoration = TextDecoration.Underline)
             "span", "a" -> SpanStyle()
             else -> null
         } ?: continue
         val target = if (name == "a" || name == "span") {
-            val attrs = attribute.findAll(tag).associate {
-                it.groupValues[1].lowercase() to decodeEntities(it.groupValues[2].ifBlank { it.groupValues[3] })
-            }
+            val attrs = richAttributes(tag)
             if (name == "a") attrs["href"]?.let(::appPath)
             else decodePayload(attrs["data-rich-payload"].orEmpty())?.let {
                 inlineTarget(attrs["data-rich-node"].orEmpty(), it)
@@ -129,12 +127,12 @@ internal fun annotatedDescription(
 }
 
 @Composable
-internal fun RichDescription(raw: String) {
+internal fun RichDescription(raw: String, context: CalculationContext = CalculationContext()) {
     val nav = LocalNav.current
     val accent = Share.colors.highlight
     var result by remember(raw) { mutableStateOf<String?>(null) }
-    val text = remember(raw, nav, accent) {
-        annotatedDescription(raw, TextLinkStyles(SpanStyle(color = accent, textDecoration = TextDecoration.Underline))) { target ->
+    val text = remember(raw, nav, accent, context) {
+        annotatedDescription(raw, TextLinkStyles(SpanStyle(color = accent, textDecoration = TextDecoration.Underline)),context) { target ->
             if (target.startsWith("roll:")) {
                 val formula = target.substringAfter(':')
                 result = runCatching {

@@ -24,11 +24,12 @@ internal fun EditableText(editor: SheetEditor, label: String, keys: List<String>
     }
     var text by remember(original) { mutableStateOf(original) }
     if (editor.owner) {
-        ShareField(text, { text = it }, Modifier.fillMaxWidth(), singleLine = !multiline,
+        if (multiline && editor.sheet.templateName=="DND5") DescriptionField(text,label,minLines=6) { text=it }
+        else ShareField(text, { text = it }, Modifier.fillMaxWidth(), singleLine = !multiline,
             minLines = if (multiline) 6 else 1, label = { Text(label) })
         if (text != original) ShareButton({ editor.set(keys, JsonPrimitive(text)) },
             enabled = editor.enabled && (multiline || text.isNotBlank())) { Text("Сохранить") }
-    } else Text(plain(original))
+    } else if (multiline) RichDescription(original) else Text(plain(original))
 }
 
 @Composable

@@ -93,8 +93,7 @@ internal fun JournalEntries(
                     }
                 }
                 ShareLabeledField(title,{ title = it.take(255) },"Заголовок")
-                ShareField(body,{ body = it.take(20000) },Modifier.fillMaxWidth(),minLines = 4,maxLines = 10,
-                    label = { Text("Описание") })
+                DescriptionField(body,"Описание",minLines = 4) { body=it }
                 Feedback(action)
             } },
             confirmButton = { ShareButton({ action.run {

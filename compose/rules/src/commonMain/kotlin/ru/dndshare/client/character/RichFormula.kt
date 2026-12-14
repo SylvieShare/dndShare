@@ -1,6 +1,7 @@
 package ru.dndshare.client.character
 
 import kotlin.math.*
+import kotlinx.serialization.json.*
 
 data class RichFormulaResult(val value: Double?, val variables: Set<String>)
 
@@ -96,4 +97,51 @@ fun richFormula(formula: String, context: Map<String, Double> = emptyMap()): Ric
         "Результат не является числом."
     }
     return RichFormulaResult(if (missing) null else value, variables)
+}
+
+private val formulaKeys = Regex("[a-z_]+")
+private val operators = mapOf("min" to "мин", "max" to "макс", "floor" to "округлить вниз", "ceil" to "округлить вверх")
+
+private fun Double.formatted() = toString().removeSuffix(".0")
+
+data class CalculationContext(
+    val values: Map<String,Double> = emptyMap(), val ability: String? = null,
+) {
+    fun label(formula: String, substitute: Boolean = false): String = formulaKeys.replace(formula) { token ->
+        val key = token.value
+        val number = values[key]
+        when {
+            substitute && number != null -> if (number < 0) "(" + number.formatted() + ")" else number.formatted()
+            key == "casting_mod" && ability != null -> "Модификатор · $ability"
+            else -> richFormulaVariables[key] ?: operators[key] ?: key
+        }
+    }.replace('*','×')
+
+    fun equation(formula: String, substitute: Boolean = false): String {
+        if (formula.length !in 1..400) return "Проверьте формулу"
+        val result = runCatching { richFormula(formula,values) }.getOrNull() ?: return "Проверьте формулу"
+        return label(formula,substitute) + (result.value?.let { " = " + it.formatted() } ?: "")
+    }
+}
+
+/** Deliberately local to the open spell. No actor state is passed to linked handbook records. */
+fun SpellReadout.descriptionContext(derived: DndDerivedValues): CalculationContext {
+    val stats = listOf("STR","DEX","CON","INT","WIS","CHA")
+    val names = listOf("Сила","Ловкость","Телосложение","Интеллект","Мудрость","Харизма")
+    val casting = ability?.takeIf { it in 1..6 }?.toInt()?.minus(1)
+    val context = buildMap<String,Double> {
+        put("prof_bonus",derived.sheet.proficiency().toDouble())
+        put("char_level",characterLevel.coerceAtLeast(1).toDouble())
+        put("cast_level",(reference["cast_level"].number().takeIf { it > 0 } ?: item.data["lvl"].number()).toDouble())
+        put("spell_dc",save.toDouble())
+        put("spell_attack",attack.toDouble())
+        for ((i,stat) in stats.withIndex()) {
+            val score = derived.sheet.values[stat].objectValue()["value"]
+            if (score == null || score == JsonNull) continue
+            val mod = abilityModifier(derived.score(stat)).toDouble()
+            put(stat.lowercase() + "_mod",mod)
+            if (i == casting) put("casting_mod",mod)
+        }
+    }
+    return CalculationContext(context,casting?.let { names[it] })
 }

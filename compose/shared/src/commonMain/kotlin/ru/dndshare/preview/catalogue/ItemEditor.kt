@@ -149,7 +149,7 @@ internal fun DictionaryEditor(type: Long,word: Suggest?,close: () -> Unit,done: 
                 ShareLabeledField(form.value,{ form=form.copy(value=it) },"Значение")
                 ShareLabeledField(form.code,{ form=form.copy(code=it) },"Код")
                 ShareLabeledField(form.color,{ form=form.copy(color=it) },"Цвет")
-                ShareField(form.desc,{ form=form.copy(desc=it) },Modifier.fillMaxWidth(),label={ Text("Описание") },minLines=3)
+                DescriptionField(form.desc,"Описание") { form=form.copy(desc=it) }
                 if (word != null) {
                     if (service.canPublish(word.userId))
                         ShareTextButton({ confirm="publish" },enabled=!action.busy) { Text("Сделать общим") }

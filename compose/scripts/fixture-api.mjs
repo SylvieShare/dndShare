@@ -193,7 +193,7 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     }
     if(p==='/suggest/1')return reply({items:glossary})
     if(p==='/items'&&signedIn&&req.method==='POST'){
-      const id=117
+      const id=117+items.filter(row=>row.id>=117).length
       const row={id,name:body.name,userId:user.id,typeId:body.typeId,data:body.data,changedAt:'2026-12-01',
         compatibility:body.compatibility,contentSources:[]}
       items.push(row)
