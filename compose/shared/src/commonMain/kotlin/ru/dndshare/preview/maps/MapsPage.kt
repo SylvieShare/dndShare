@@ -11,7 +11,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
@@ -28,13 +27,12 @@ internal fun MapPage(id: String, public: Boolean = false) {
             val result = repo.display(id)
             val shown = result["display"].objectValue()
             val active = result["map"].objectValue()
-            val visible = shown.flag("visible") && (shown.text("mapId").isBlank() || shown.text("mapId")==active.text("id"))
-            SavedMap(MapDraft(if (visible) active else JsonObject(emptyMap())))
+            val visible = active.isNotEmpty() && shown.flag("visible") && (shown.text("mapId").isBlank() || shown.text("mapId")==active.text("id"))
+            val camera = shown["camera"].objectValue()
+            SavedMap(MapDraft(if (visible) JsonObject(active + ("displayCamera" to camera)) else JsonObject(emptyMap())))
         } else repo.open(id)
     }
-    LaunchedEffect(public) {
-        if (public) while (true) { delay(5000); if (!request.loading) request.retry() }
-    }
+    if (public) ScreenUpdates(id,ScreenChannel.PublicMap,request,5000L)
     if (public && (request.failure != null || request.value?.draft?.remote?.isEmpty() != false)) {
         Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
             if (request.failure != null) ShareTextButton(request::retry) { Text("Подключиться снова") }
@@ -81,7 +79,10 @@ internal fun MapPage(id: String, public: Boolean = false) {
                     if (public) playerScene(document, map["state"].objectValue(), models) else document
                 }
                 if (visible.isEmpty()) ShareHint("Ожидаем данные карты.")
-                else MapPlan(visible, Modifier.weight(1f).fillMaxWidth(), models)
+                else key(map.text("id")) {
+                    val view = SceneView.read(map["displayCamera"].objectValue()["view"])
+                    MapPlan(visible,Modifier.weight(1f).fillMaxWidth(),models,broadcast=view)
+                }
             }
         }
     }

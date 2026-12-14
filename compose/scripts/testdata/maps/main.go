@@ -54,6 +54,14 @@ func main() {
 	verifyBook("world")
 	verifyBook("tactical")
 	verifyBook("image")
+	verifyBook("camera")
+	data, err := os.ReadFile("data/build/test-maps/display.json")
+	check(err)
+	var view battlemap.Camera
+	check(json.Unmarshal(data, &view))
+	if !battlemap.ValidateCamera(view) || view.SceneID == "" || view.View == nil {
+		panic("Invalid camera sent to the player display")
+	}
 	input, err := os.ReadFile("data/build/test-maps/structure.json")
 	check(err)
 	var scene struct {

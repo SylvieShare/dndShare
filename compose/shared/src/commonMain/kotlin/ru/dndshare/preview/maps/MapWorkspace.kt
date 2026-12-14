@@ -47,6 +47,8 @@ internal fun MapWorkspace(view: SessionView, kind: MapBook) {
     val repo = LocalSpace.current.campaignMaps
     val request = rememberRequest(view.session.uuid, kind) { repo.load(view, kind) }
     val action = rememberAction()
+    ScreenUpdates(view.session.uuid,if (kind==MapBook.World) ScreenChannel.World else ScreenChannel.Map,
+        request,30000L,action)
     val book = remember(view, request, kind) { CampaignBook(view, kind, repo, request, action) }
     var selected by rememberSaveable(view.session.uuid, kind.name) { mutableStateOf("") }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {

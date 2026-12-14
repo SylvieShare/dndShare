@@ -100,6 +100,7 @@ private external fun onChange(f: (String) -> Unit)
 @JsFun("""(path, message, fail) => {
     const source = new EventSource(path)
     source.addEventListener('update', event => message(event.data))
+    source.addEventListener('message', event => message(event.data))
     source.onerror = () => { source.close(); fail() }
     return () => source.close()
 }""")

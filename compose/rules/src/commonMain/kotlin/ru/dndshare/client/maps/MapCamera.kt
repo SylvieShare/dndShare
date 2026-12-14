@@ -5,6 +5,7 @@ import kotlin.math.*
 data class MapCamera(
     val width: Int, val height: Int, val viewWidth: Float, val viewHeight: Float, val zoom: Float,
     val panX: Float, val panY: Float, val angle: Float, val pitch: Float,
+    val pose: SceneView? = null,
 ) {
     private val yaw = angle * PI.toFloat() / 180
     private val tilt = pitch.coerceIn(18f, 90f) * PI.toFloat() / 180
@@ -12,33 +13,49 @@ data class MapCamera(
     private val s = sin(yaw)
     private val up = sin(tilt)
     private val depth = cos(tilt).coerceAtLeast(0f)
-    val side = min(viewWidth / (abs(c)*width + abs(s)*height),
-        viewHeight / ((abs(s)*width + abs(c)*height) * up + depth * 2)) * .90f * zoom
+    val side = if (pose!=null) min(viewWidth,viewHeight*pose.aspect)*zoom/pose.width
+        else min(viewWidth / (abs(c)*width + abs(s)*height),
+            viewHeight / ((abs(s)*width + abs(c)*height) * up + depth * 2)) * .90f * zoom
     private val originX = viewWidth / 2 + panX
-    private val originY = viewHeight / 2 + panY + side * depth * .6f
+    private val originY = viewHeight / 2 + panY + if (pose==null) side * depth * .6f else 0f
+    private val axisX = pose?.right ?: Vertex(c,0f,-s)
+    private val axisY = pose?.down ?: Vertex(s*up,-depth,c*up)
+    private val axisZ = pose?.eye ?: Vertex(s*depth,up,c*depth)
+    private val center = pose?.target ?: Vertex(width/2f,0f,height/2f)
+
+    fun capture(): SceneView? {
+        if (side<=0 || viewWidth<=0 || viewHeight<=0) return null
+        val point = world(viewWidth/2,viewHeight/2,0f)
+        return runCatching {
+            SceneView(point + axisZ*100f,point,axisY*(-1f),
+                (viewWidth/side).coerceIn(.25f,2000f),(viewWidth/viewHeight).coerceIn(.25f,4f))
+        }.getOrNull()
+    }
 
     fun project(x: Float, y: Float, elevation: Float = 0f): Vertex {
-        val u = x - width / 2f
-        val v = y - height / 2f
-        val along = u*s + v*c
-        return Vertex(originX + (u*c - v*s) * side, originY + (along * up - elevation * depth) * side,
-            along * depth + elevation * up)
+        val u = x-center.x
+        val v = elevation-center.y
+        val w = y-center.z
+        return Vertex(originX+(u*axisX.x+v*axisX.y+w*axisX.z)*side,
+            originY+(u*axisY.x+v*axisY.y+w*axisY.z)*side,u*axisZ.x+v*axisZ.y+w*axisZ.z)
     }
 
     /** Reconstruct the model coordinate from the actual visible fragment instead of a horizontal plane. */
     fun world(x: Float,y: Float,z: Float): Vertex {
         val u = (x-originX)/side
         val v = (y-originY)/side
-        val along = v*up+z*depth
-        return Vertex(width/2f+u*c+along*s,z*up-v*depth,height/2f-u*s+along*c)
+        return Vertex(center.x + u*axisX.x + v*axisY.x + z*axisZ.x,
+            center.y + u*axisX.y + v*axisY.y + z*axisZ.y,
+            center.z + u*axisX.z + v*axisY.z + z*axisZ.z)
     }
 
     fun cell(x: Float, y: Float, elevation: Float = 0f): GridCell? {
         if (side <= 0f || !side.isFinite()) return null
-        val u = (x - originX) / side
-        val v = ((y - originY) / side + elevation * depth) / up
-        val col = floor(width / 2f + u*c + v*s).toInt()
-        val row = floor(height / 2f - u*s + v*c).toInt()
+        if (abs(axisZ.y)<.00001f) return null
+        val point = world(x,y,0f)
+        val ground = point + axisZ*((elevation-point.y)/axisZ.y)
+        val col = floor(ground.x).toInt()
+        val row = floor(ground.z).toInt()
         return if (col in 0 until width && row in 0 until height) GridCell(col, row) else null
     }
 }

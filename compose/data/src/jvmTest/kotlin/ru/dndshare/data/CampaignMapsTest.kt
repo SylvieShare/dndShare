@@ -1,6 +1,7 @@
 package ru.dndshare.data
 
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.flow.*
 import kotlinx.serialization.json.*
 import kotlin.test.*
 import java.nio.file.Files
@@ -112,6 +113,60 @@ class CampaignMapsTest {
         assertEquals(Sight.Hidden,fog().sight(2.5f,2.5f))
         assertEquals(2,scene.zones.size)
         export("image",initial,edits,scene.source)
+    }
+
+    @Test fun cameraRoundtripAndRendererPickAreStableAcrossViewportSizes() {
+        for (rotation in listOf(0f,30f,90f,150f,270f)) for (pitch in listOf(18f,42f,90f)) {
+            val camera = MapCamera(36,28,834f,540f,1.4f,30f,-20f,rotation,pitch)
+            val snapshot = camera.capture()!!
+            val restored = SceneView.read(WireJson.parseToJsonElement(snapshot.json().toString()))
+            assertEquals(snapshot,restored)
+            val target = MapCamera(36,28,834f,540f,1f,0f,0f,0f,90f,restored)
+            for (p in listOf(Vertex(0f,0f,0f),Vertex(14.5f,4f,10.5f),Vertex(33.7f,3.8f,26.2f))) {
+                val point = camera.project(p.x,p.z,p.y)
+                val image = target.project(p.x,p.z,p.y)
+                assertEquals(point.x,image.x,.002f)
+                assertEquals(point.y,image.y,.002f)
+                val back = target.world(image.x,image.y,image.z)
+                assertEquals(p.x,back.x,.001f)
+                assertEquals(p.z,back.z,.001f)
+                assertEquals(p.y,back.y,.001f)
+                if (p.x>0) assertEquals(GridCell(p.x.toInt(),p.z.toInt()),target.cell(image.x,image.y,p.y))
+            }
+            val large = target.copy(viewWidth=1668f,viewHeight=1080f)
+            assertEquals(target.side*2f,large.side,.001f)
+        }
+        val tilted = SceneView(Vertex(13f,8f,4f),Vertex(5f,0f,3f),Vertex(.4f,1f,.2f),11f,1.5f)
+        val view = MapCamera(10,8,900f,600f,1f,0f,0f,0f,90f,tilted)
+        val pick = view.project(4.5f,3.5f)
+        assertEquals(GridCell(4,3),view.cell(pick.x,pick.y))
+        assertNull(SceneView.read(JsonObject(tilted.json() + ("position" to tilted.json().getValue("target")))))
+        assertNull(SceneView.read(JsonObject(tilted.json() + ("aspect" to JsonPrimitive(-1)))))
+        assertFailsWith<IllegalArgumentException> { tilted.display("bad/id") }
+        val patch = table.getValue("document").jsonObject.saveCamera("Ракурс",tilted)
+        val next = table.next(patch)
+        val id = next.getValue("document").jsonObject.rows("cameras").single().text("id")
+        val replace = next.getValue("document").jsonObject.saveCamera("Сцена",view.capture()!!,id)
+        val after = next.next(replace)
+        assertEquals(1,after.getValue("document").jsonObject.rows("cameras").size)
+        export("camera",table,listOf(patch,replace),after)
+        val recorded = after.getValue("document").jsonObject.rows("cameras").single()
+        val display = SceneView.read(recorded["view"])!!.display(id)
+        Files.writeString(Path.of("build/test-maps/display.json"),display.toString())
+        assertTrue(after.next(after.getValue("document").jsonObject.deleteCamera(id)).getValue("document").jsonObject.rows("cameras").isEmpty())
+    }
+
+    @Test fun publicRefreshUsesOnlyNotificationsAndDedicatedPaths() = runTest {
+        val paths = mutableListOf<String>()
+        val stream = EventStream { path ->
+            paths += path
+            flowOf("{}", " refresh ", "ignored")
+        }
+        val repo = Sessions(Transport { _,_,_ -> error("event payload is not a request") },stream)
+        for (channel in ScreenChannel.entries) repo.screenEvents("DEMO",channel).first()
+        assertEquals(listOf("/api/sessions/DEMO/map-events","/api/sessions/DEMO/global-map-events",
+            "/api/public/sessions/DEMO/presentation/events","/api/public/sessions/DEMO/map-events"),paths)
+        assertFailsWith<IllegalArgumentException> { repo.screenEvents("../bad",ScreenChannel.Map).first() }
     }
 
     private fun export(name: String, start: JsonObject, patches: List<SheetPatch>, end: JsonObject) {

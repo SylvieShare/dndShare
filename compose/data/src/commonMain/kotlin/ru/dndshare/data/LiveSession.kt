@@ -78,3 +78,25 @@ internal fun sessionStream(stream: EventStream?, id: String): Flow<LiveSession> 
         pause = (pause * 2).coerceAtMost(30000)
     }
 }
+
+enum class ScreenChannel(private val suffix: String,private val public: Boolean) {
+    Map("map-events",false), World("global-map-events",false),
+    Players("presentation/events",true), PublicMap("map-events",true);
+
+    internal fun path(id: String) = (if (public) "/api/public/sessions/" else "/api/sessions/") + segment(id) + "/" + suffix
+}
+
+/** The payload is a notification only. Fetch the authorized projection on every refresh. */
+internal fun refreshEvents(stream: EventStream?, id: String, channel: ScreenChannel): Flow<Unit> = flow {
+    if (stream == null) return@flow
+    val path = channel.path(id)
+    var pause = 3000L
+    while (currentCoroutineContext().isActive) {
+        flow { emitAll(stream.open(path)) }
+            .filter { it.trim()=="refresh" }
+            .catch { if (it is CancellationException) throw it }
+            .collect { pause=3000L;emit(Unit) }
+        delay(pause)
+        pause = (pause*2).coerceAtMost(30000L)
+    }
+}.conflate()

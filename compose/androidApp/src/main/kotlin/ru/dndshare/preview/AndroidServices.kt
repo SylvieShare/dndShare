@@ -119,7 +119,7 @@ internal class AndroidServices(context: Context) : Transport, Media, EventStream
     }
 
     override fun open(path: String) = callbackFlow {
-        require(path.startsWith("/api/sessions/"))
+        require(path.startsWith("/api/sessions/") || path.startsWith("/api/public/sessions/"))
         val connection = java.util.concurrent.atomic.AtomicReference<HttpURLConnection?>()
         val job = launch(Dispatchers.IO) {
             try {

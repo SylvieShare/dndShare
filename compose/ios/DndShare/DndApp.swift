@@ -22,7 +22,8 @@ private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate, 
         let handle = Stream()
         handle.task = Task {
             defer { listener.finish(status: 0, body: "") }
-            guard path.hasPrefix("/api/sessions/"), let url = URL(string: origin + path) else { return }
+            guard path.hasPrefix("/api/sessions/") || path.hasPrefix("/api/public/sessions/"),
+                  let url = URL(string: origin + path) else { return }
             do {
                 var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 65)
                 request.setValue("text/event-stream", forHTTPHeaderField: "Accept")

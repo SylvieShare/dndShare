@@ -113,11 +113,25 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
   ]
   const uploads = new Map()
   let flatMap
+  let mapDisplay={visible:false,revision:1}
+  const feeds=new Map()
+  function refresh(path) {
+    for(const res of feeds.get(path)||[])res.write('data: refresh\n\n')
+  }
   const requests = []
   async function handle(req,res) {
     const url=new URL(req.url,'http://127.0.0.1')
     const p=url.pathname.slice(4)
     requests.push(req.method+' '+p)
+    if(['/sessions/table/map-events','/sessions/table/global-map-events','/public/sessions/DEMO/map-events',
+        '/public/sessions/FLAT/map-events','/public/sessions/DEMO/presentation/events'].includes(p)){
+      res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store'})
+      if(!feeds.has(p))feeds.set(p,new Set())
+      feeds.get(p).add(res)
+      res.write(p.endsWith('map-events')?'retry: 3000\ndata: refresh\n\n':'retry: 3000\n\n')
+      res.on('close',()=>feeds.get(p)?.delete(res))
+      return
+    }
     if(signedIn && p==='/music/tracks' && req.method==='POST') {
       const blocks=[]
       for await(const b of req)blocks.push(b)
@@ -416,7 +430,14 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
       player.document.image.url='/api/public/sessions/FLAT/map-images/flat'
       return reply({display:{visible:true,mapId:'flat'},map:player})
     }
-    if(p==='/sessions/table/maps')return reply({maps:[sessionMap,flatMap].filter(Boolean),display:{visible:false,revision:1}})
+    if(p==='/sessions/table/map-display'&&req.method==='PUT'){
+      if(body.revision!==mapDisplay.revision||body.mapId!=='copy')return reply({},409)
+      mapDisplay={...body,revision:mapDisplay.revision+1}
+      refresh('/public/sessions/DEMO/map-events')
+      refresh('/sessions/table/map-events')
+      return reply(mapDisplay)
+    }
+    if(p==='/sessions/table/maps')return reply({maps:[sessionMap,flatMap].filter(Boolean),display:mapDisplay})
     if(p==='/sessions/table/global-maps'){
       if(req.method==='GET')return reply({maps:worlds})
       const {imageId,name}=body
@@ -477,7 +498,7 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     if(p==='/maps')return reply(url.searchParams.get('scope')==='catalogue'
       ? [{...map,id:'catalogue',owned:false,author:'Ирина',publishedAt:'2026-10-10',rating:4.5,ratingCount:2}] : [map])
     if(p==='/maps/ratings/catalogue'&&req.method==='PUT')return reply({rating:body.rating})
-    if(p==='/public/sessions/DEMO/map')return reply({display:{visible:true},map:{...map,owned:false,
+    if(p==='/public/sessions/DEMO/map')return reply({display:mapDisplay.visible?mapDisplay:{visible:true},map:{...map,id:mapDisplay.mapId||map.id,owned:false,
       document:{...map.document,zones:[{id:'room',cells:[],rects:[{x:2,y:1,width:5,height:7}]}]},
       state:{fog:true,defaultVisibility:'hidden',zones:{room:'visible'},objects:{},tokens:[{x:4.5,y:5.5,color:'#48dd87',size:1}]}}})
     if(p==='/maps/models'||p==='/public/sessions/DEMO/map-models')return reply([

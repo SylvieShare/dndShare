@@ -21,6 +21,7 @@ data class SessionView(
 }
 
 class Sessions internal constructor(private val http: Transport, private val stream: EventStream?) {
+    fun screenEvents(id: String,channel: ScreenChannel) = refreshEvents(stream,id,channel)
     fun live(id: String) = sessionStream(stream, id)
     fun story(view: SessionView) = Story(http, view)
     suspend fun setting(view: SessionView, key: String, enabled: Boolean) {
@@ -100,10 +101,11 @@ class Sessions internal constructor(private val http: Transport, private val str
         require(view.master)
         http.call(path(view.session.uuid) + "/maps/" + segment(mapId), "DELETE")
     }
-    suspend fun showMap(view: SessionView, display: JsonObject, mapId: String, visible: Boolean) {
+    suspend fun showMap(view: SessionView, display: JsonObject, mapId: String, visible: Boolean,
+                        pose: ru.dndshare.client.maps.SceneView? = null, sceneId: String? = null) {
         require(view.master)
         val same = display.text("mapId") == mapId
-        val camera = if (same && display["camera"] is JsonObject) display.getValue("camera")
+        val camera = pose?.display(sceneId) ?: if (same && display["camera"] is JsonObject) display.getValue("camera")
             else buildJsonObject { put("x",0); put("y",0); put("cellPixels",40); put("rotation",0) }
         http.call(path(view.session.uuid) + "/map-display","PUT",buildJsonObject {
             put("mapId",segment(mapId)); put("visible",visible); put("camera",camera)

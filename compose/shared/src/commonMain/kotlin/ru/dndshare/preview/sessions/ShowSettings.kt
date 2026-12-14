@@ -8,7 +8,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
@@ -126,7 +125,7 @@ internal fun PlayerDisplay(code: String, audio: @Composable (String) -> Unit) {
             repo.display(code) else null
         presentation to combat
     }
-    LaunchedEffect(code) { while (true) { delay(3000); if (!snapshot.loading) snapshot.retry() } }
+    ScreenUpdates(code,ScreenChannel.Players,snapshot,3000L)
     val data = snapshot.value
     if (snapshot.failure != null || data == null || data.first["visible"] != JsonPrimitive(true)) {
         Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
