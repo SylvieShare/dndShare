@@ -95,6 +95,12 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
       '<tbody><tr><td>12:00</td><td>Ясно</td></tr><tr><td>18:00</td><td><strong>Туман</strong></td></tr></tbody></table>'+
       '<ol><li>Проверить огни</li><li>Вернуться к причалу</li></ol>'
   }})
+  const skye=structuredClone(runner)
+  skye.uuid='skye'
+  skye.id=42
+  skye.data.values.netrunning.nodes=[{uid:'entry',name:'Ворота',type:'password',dv:8},
+    {uid:'archive',name:'Архив',type:'file',dv:6,parentUid:'entry'}]
+  skye.data.values.netrunning.nodeUid='entry'
   const pupil=structuredClone(hero)
   pupil.uuid='pupil'
   pupil.id=38
@@ -454,7 +460,7 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     }
     if(p==='/chars')return reply({chars:[...heroes.values()],sessionsByChar:{hero:[{name:party.session.name,uuid:'table'}]}})
     const key=p.split('/')[2]
-    const entry=key==='pupil'?pupil:key==='elixir'?elixir:key==='challenge'?challenge:key==='concurrent'?concurrent:key==='apprentice'?apprentice:key==='lucky'?lucky:key==='courier'?courier:heroes.get(key)
+    const entry=key==='skye'?skye:key==='pupil'?pupil:key==='elixir'?elixir:key==='challenge'?challenge:key==='concurrent'?concurrent:key==='apprentice'?apprentice:key==='lucky'?lucky:key==='courier'?courier:heroes.get(key)
     if(entry && p==='/char/'+key && req.method==='DELETE' && key.startsWith('copy-')){
       heroes.delete(key)
       return reply({},204)
@@ -593,6 +599,21 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
       const result={version:entry.version,eventId:308,roll:{title:plan.request.title,mode:plan.mode,rolls:dice,selected,
         bonus,total:selected+bonus,expression:'d20',karmicDice:{before:0,after:-0.4}}}
       receipts.set(id,result)
+      return reply(result)
+    }
+    if(key==='skye' && req.method==='POST' && p==='/char/skye/red-roll'){
+      if(receipts.has(body.actionId))return reply(receipts.get(body.actionId))
+      if(body.version!==entry.version || !body.actionId)return reply({},409)
+      const net=entry.data.values.netrunning
+      if(body.kind!=='interface'||!net.connected)return reply({},400)
+      if(body.mode==='backdoor' && body.targetNodeUid==='entry' && net.actionsRemaining>0){
+        net.nodes[0].unlocked=true
+        net.actionsRemaining--
+      }else if(body.mode==='virus' && net.nodeUid==='archive' && net.virus?.spent===net.virus?.required){
+        net.virus.spent=0
+      }else return reply({},400)
+      const result={version:++entry.version,roll:{total:13,base:4,dice:[9],success:true,title:body.title,dv:body.dv}}
+      receipts.set(body.actionId,result)
       return reply(result)
     }
     if(entry && key==='runner' && req.method==='POST' && p==='/char/runner/red-roll'){

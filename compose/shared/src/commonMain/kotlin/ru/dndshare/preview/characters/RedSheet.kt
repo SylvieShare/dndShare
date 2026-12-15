@@ -133,16 +133,23 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload:
     command?.let { request ->
         var luck by remember { mutableIntStateOf(0) }
         var modifier by remember { mutableIntStateOf(0) }
+        val manualDifficulty=request.text("kind")=="interface" &&
+            request.text("mode") in setOf("zap","program") && request.text("targetNodeUid").isBlank()
         var difficulty by remember { mutableStateOf("") }
+        val threat=request.text("kind")=="net-threat"
+        val valid=(difficulty.isEmpty() && !manualDifficulty) || (difficulty.toIntOrNull() ?: -1) in 0..200
         ShareDialog(onDismissRequest = { if (!action.busy) command = null },
             title = { ShareHeading(request.text("title")) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Counter("Модификатор", modifier, -99..99) { modifier = it }
-                    if (request.text("kind") != "death") Counter("Потратить удачу", luck, 0..values["luck"].objectValue()["current"].number().coerceAtLeast(0)) { luck = it }
-                    if (request.text("kind") == "check") ShareLabeledField(difficulty, {
+                    if (threat) ShareHint("Это ход игрового противника. Персонаж не тратит удачу.")
+                    else Counter("Модификатор", modifier, -99..99) { modifier = it }
+                    if (!threat && request.text("kind") != "death") Counter("Потратить удачу", luck, 0..values["luck"].objectValue()["current"].number().coerceIn(0,20)) { luck = it }
+                    if (request["dv"]!=null) ShareValueRow("Сложность",request.text("dv"))
+                    if (request.text("kind") == "check" || manualDifficulty) ShareLabeledField(difficulty, {
                         difficulty = it.filter(Char::isDigit).take(3)
-                    }, "Сложность", hint = "необязательно")
+                    }, "Сложность", hint = if (manualDifficulty) "Результат защиты цели" else "необязательно")
+                    if (difficulty.isNotBlank() && !valid) ShareHint("Сложность должна быть от 0 до 200.")
                 }
             },
             confirmButton = { ShareButton({
@@ -151,7 +158,7 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload:
                     put("luck", luck); put("modifier", modifier)
                     difficulty.toIntOrNull()?.let { put("dv", it) }
                 })
-            }, enabled = allowed, busy = action.busy) { Text("Бросить") } },
+            }, enabled = allowed && valid, busy = action.busy) { Text("Бросить") } },
             dismissButton = { ShareTextButton({ command = null }, enabled = !action.busy) { Text("Отмена") } })
     }
     result?.let { r ->
@@ -160,6 +167,11 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload:
                 Column {
                     Display(r.text("total"), 42f)
                     ShareHint("Кубики · " + r["dice"].arrayValue().joinToString(" · ") { it.jsonPrimitive.content })
+                    if (r["opponentTotal"].number()!=0 || r["opponentDice"].arrayValue().isNotEmpty())
+                        ShareValueRow("Противник",r.text("opponentTotal"))
+                    if (r["dv"].number()>0) ShareValueRow("Сложность",r.text("dv"))
+                    if (r["damage"].number()>0) ShareValueRow("Урон",r.text("damage"))
+                    r.text("effect").takeIf { it.isNotBlank() }?.let { Text(it) }
                     if (r["success"] is JsonPrimitive) Text(if (r["success"] == JsonPrimitive(true)) "Успех" else "Провал")
                 }
             }, confirmButton = { ShareButton({ result = null }) { Text("Готово") } })

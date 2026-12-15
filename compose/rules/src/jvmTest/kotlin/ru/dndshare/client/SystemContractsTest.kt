@@ -136,6 +136,18 @@ class SystemContractsTest {
             val installed = actor().deck.programs.last().text("uid")
             apply(actor().deck.toggle())
             assertTrue(actor().deck.connected)
+            val snapshot=doc
+            fun board()=RedArchitecture(actor().deck)
+            apply(board().add(DiscoveredRoom(name="Врата",stats=mapOf("dv" to 1)),records))
+            val gate=requireNotNull(board().selected).text("uid")
+            apply(board().add(DiscoveredRoom(NetRoom.File,"Запись",gate),records))
+            val check=board().actions(gate).single()
+            Files.writeString(out.resolve("net-board.json"),buildJsonObject {
+                put("document",doc)
+                put("check",check)
+                put("target",gate)
+            }.toString())
+            doc=snapshot
             assertFailsWith<IllegalArgumentException> { actor().deck.unload(installed) }
             apply(actor().deck.activate(installed))
             assertEquals(1,actor().deck.remaining)

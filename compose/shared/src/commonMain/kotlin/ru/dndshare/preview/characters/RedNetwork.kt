@@ -17,7 +17,7 @@ import ru.sylvieshare.ui.*
 
 private val gameActions = listOf("backdoor" to "Бэкдор","cloak" to "Плащ","control" to "Контроль",
     "eyedee" to "Расшифровка","pathfinder" to "Первопроходец","slide" to "Соскользнуть",
-    "virus" to "Вирус","zap" to "Разряд")
+    "zap" to "Разряд")
 
 @Composable
 internal fun RedNetwork(actor: RedPlay,editor: SheetEditor,allowed: Boolean,roll: (JsonObject)->Unit) {
@@ -45,7 +45,8 @@ internal fun RedNetwork(actor: RedPlay,editor: SheetEditor,allowed: Boolean,roll
                 FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                     for ((mode,title) in gameActions) ShareTextButton({ roll(buildJsonObject {
                         put("kind","interface");put("mode",mode);put("title",title)
-                    }) },enabled=allowed && deck.remaining>0) { Text(title) }
+                    }) },enabled=allowed && deck.remaining>0 &&
+                        (mode!="slide" || deck.net["slideUsed"]!=JsonPrimitive(true))) { Text(title) }
                 }
             }
         }
@@ -88,4 +89,8 @@ internal fun RedNetwork(actor: RedPlay,editor: SheetEditor,allowed: Boolean,roll
             }
         }
     }
+    if (editor.owner && deck.rank>0) ShareSecondaryButton({
+        roll(buildJsonObject { put("kind","interface");put("mode","scanner");put("title","Сканер") })
+    },enabled=allowed) { Text("Сканер") }
+    KnownRooms(actor,editor,allowed,roll)
 }

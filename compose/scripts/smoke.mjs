@@ -29,6 +29,7 @@ import {queueSmoke} from './queue-smoke.mjs'
 import {structureSmoke} from './structure-smoke.mjs'
 import {partySmoke} from './party-smoke.mjs'
 import {searchSmoke} from './search-smoke.mjs'
+import {roomsSmoke} from './rooms-smoke.mjs'
 import {redSmoke} from './red-smoke.mjs'
 import {displaySmoke} from './display-smoke.mjs'
 import {cameraSmoke} from './camera-smoke.mjs'
@@ -193,6 +194,8 @@ async function check(){
       await systemSmoke(page, url, capture)
     if (process.argv.includes('--signed-in') && process.argv.includes('--red-play'))
       await redSmoke(page,url,capture,api.requests)
+    if (process.argv.includes('--signed-in') && process.argv.includes('--rooms'))
+      await roomsSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--dnd-controls'))
       await dndControlsSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--abilities'))
