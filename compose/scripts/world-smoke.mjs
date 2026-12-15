@@ -24,7 +24,17 @@ export async function worldSmoke(page,url,capture,requests) {
     await page.waitForSelector('canvas')
     await page.waitForTimeout(1750)
   }
+  // Returning from another app screen reuses the saved session key.
+  // An old story tab must not win over the requested location.
+  await page.goto(base+'?view=story')
+  await reload()
+  await page.goto(url+'#/handbook')
+  await page.waitForTimeout(1000)
+  const warm=page.waitForResponse(r=>r.url()===endpoint+'world' && r.ok(),{timeout:8000})
   await page.goto(port)
+  await warm
+  await address(port)
+  await capture('world-return-link',1000)
   await reload()
   await capture('world-port')
   const history=await page.evaluate(()=>window.history.length)
@@ -73,6 +83,14 @@ export async function worldSmoke(page,url,capture,requests) {
   await tap(650,36)
   await capture('world-discard')
   assert.equal(page.url(),port)
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(480)
+  // A new permalink (including browser Back) must also respect the
+  // unfinished in-place field. Dismissal keeps the same edit alive.
+  await page.goto(person)
+  await capture('world-link-guard',850)
+  await address(port)
+  assert.equal(writes().length,start+1)
   await page.keyboard.press('Escape')
   await page.waitForTimeout(480)
   const previous=await (await page.request.get(endpoint+'world')).json()

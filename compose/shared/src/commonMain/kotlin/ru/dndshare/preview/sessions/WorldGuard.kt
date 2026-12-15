@@ -11,9 +11,15 @@ internal class WorldGuard {
     var saving by mutableStateOf(false)
     private var target by mutableStateOf<(() -> Unit)?>(null)
 
+    fun defer(next:()->Unit):Boolean {
+        if (saving) return true
+        if (!editing) return false
+        target=next
+        return true
+    }
+
     fun leave(next:()->Unit) {
-        if (saving) return
-        if (editing) target=next else next()
+        if (!defer(next)) next()
     }
 
     @Composable

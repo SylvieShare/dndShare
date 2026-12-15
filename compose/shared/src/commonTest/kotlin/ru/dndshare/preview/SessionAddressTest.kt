@@ -1,0 +1,51 @@
+package ru.dndshare.preview
+
+import kotlin.test.*
+import ru.dndshare.data.*
+import ru.dndshare.preview.sessions.sessionTab
+
+class SessionAddressTest {
+    private val gm=SessionView(Campaign("table","Порт","active"),"gm")
+    private val player=gm.copy(myRole="player")
+    private val base="/sessions/table"
+    private val story=listOf("gm",base,"Сюжет")
+    private val mark=WorldBookmark()
+
+    @Test fun explicitSessionViewWinsWhenReturningFromAnotherPage() {
+        for (kind in worldKinds) {
+            val url=base+"?view="+kind.endpoint+"&"+kind.relationKey+"=41"
+            val position=mark.atAddress(url)
+            assertEquals(WorldRef(kind,41),position.focus)
+            assertEquals(ru.dndshare.preview.sessions.worldTabs.getValue(kind),sessionTab(gm,url,position,story))
+            assertEquals("Партия",sessionTab(player,url,position,story))
+        }
+        assertEquals("Дневник",sessionTab(gm,base+"?view=journal&occurrence=42",mark,story))
+        assertEquals("Карты",sessionTab(gm,base+"?view=maps",mark,story))
+    }
+
+    @Test fun inPlaceFieldBlocksExternalLinksUntilTheDecision() {
+        val nav=Navigation("/sessions/table?view=locations&location=41")
+        val guard=ru.dndshare.preview.sessions.WorldGuard()
+        nav.protectExit(guard::defer)
+        guard.editing=true
+        nav.restore("/sessions/table?view=npcs&npc=53")
+        assertEquals("/sessions/table?view=locations&location=41",nav.current)
+        guard.saving=true
+        nav.back()
+        assertTrue(nav.canGoBack)
+        guard.saving=false
+        guard.editing=false
+        nav.back()
+        assertFalse(nav.canGoBack)
+    }
+
+    @Test fun localTabsBelongToTheirRoleAndOriginalAddress() {
+        val chat=listOf("player",base,"Общение")
+        val battle=listOf("gm",base,"Бой")
+        assertEquals("Общение",sessionTab(player,base,mark,chat))
+        assertEquals("Бой",sessionTab(gm,base,mark,battle))
+        assertEquals("Сюжет",sessionTab(gm,base,mark,chat))
+        assertEquals("Партия",sessionTab(player,base,mark,battle))
+        assertEquals("Сюжет",sessionTab(gm,"/sessions/other",mark,battle))
+    }
+}

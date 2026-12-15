@@ -98,6 +98,8 @@ try {
             await page.goto(origin+(client?'/#/':'/')+target)
             if(client)await page.waitForSelector('canvas',{timeout:14000})
             await page.waitForTimeout(key==='home'||key==='session'?1900:1300)
+            if(client && key==='ports' && !api.requests.includes('GET /sessions/table/world'))
+              throw Error('Session did not open the requested location on return at '+width)
             if(key==='resources') {
               if(client) {
                 const [x,y]=width===390?[220,179]:width===834?[340,176]:[711,112]

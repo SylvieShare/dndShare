@@ -125,9 +125,15 @@ internal val worldTabs=mapOf(
 private val sessionModes=mapOf("story" to "Сюжет","journal" to "Дневник","maps" to "Карты","globalMaps" to "Мир",
     "events" to "Хроника","settings" to "Настройки","music" to "Музыка")
 
-internal fun sessionTab(view:SessionView,path:String,mark:WorldBookmark):String {
-    if (!view.master) return "Партия"
-    return sessionModes[path.substringAfter("?view=","").substringBefore('&')] ?: worldTabs[mark.section] ?: "Сюжет"
+private val playerTabs=setOf("Партия","Кубики","Хроника","Общение")
+
+/** The navigation stack saves one screen per session. A link to an explicit
+ * view always takes priority over an old tab restored for that same screen. */
+internal fun sessionTab(view:SessionView,path:String,mark:WorldBookmark,last:List<String> = emptyList()):String {
+    val recent=last.takeIf { it.size==3 && it[0]==view.myRole && it[1]==path && '?' !in path }?.last()
+    if (!view.master) return recent?.takeIf { it in playerTabs } ?: "Партия"
+    return sessionModes[path.substringAfter("?view=","").substringBefore('&')] ?:
+        recent ?: worldTabs[mark.section] ?: "Сюжет"
 }
 
 @Composable
@@ -148,9 +154,15 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
             val session = view.session
             val participants = live.participants ?: view.participants
             var mark by remember(id,view.myRole) { mutableStateOf(saved.atAddress(nav.current)) }
-            var tab by rememberSaveable(id,view.myRole) { mutableStateOf(sessionTab(view,nav.current,mark)) }
+            var last by rememberSaveable(id,view.myRole) { mutableStateOf(emptyList<String>()) }
+            var tab by remember(id,view.myRole) { mutableStateOf(sessionTab(view,nav.current,mark,last)) }
             var applied by remember(id,view.myRole) { mutableStateOf(nav.current) }
+            SideEffect { last=listOf(view.myRole,applied,tab) }
             val guard=remember(id,view.myRole) { WorldGuard() }
+            DisposableEffect(nav,nav.current,guard) {
+                val dispose=nav.protectExit(guard::defer)
+                onDispose { dispose() }
+            }
             guard.Dialog()
             var battleOverWorld by remember(view.myRole) { mutableStateOf(false) }
             fun show(position:WorldBookmark) {
@@ -196,9 +208,9 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
             val guide = rememberGuide(sessionProfile(view),sessionPages(view.master),!request.loading)
             // Manual replay may start over an unsaved graph layout. Leave its editor mounted.
             val temporaryTab = guide.page?.tab?.takeUnless { guide.manual }
-            val label = (temporaryTab ?: tab).takeIf { view.master || it in setOf("Партия","Кубики","Хроника","Общение") } ?: "Партия"
+            val label = (temporaryTab ?: tab).takeIf { view.master || it in playerTabs } ?: "Партия"
             LaunchedEffect(label) { if (label!="Бой") canvas.combatSource=null }
-            TableHeader(view, if (battleOverWorld) "Бой" else label, ::select, request::retry, guide::start) { guard.leave { nav.go("/sessions") } }
+            TableHeader(view, if (battleOverWorld) "Бой" else label, ::select, request::retry, guide::start) { nav.go("/sessions") }
             if (live.reconnecting) {
                 ShareHint("Восстанавливаем связь с сессией. Данные могут устареть.",
                     Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=6.dp))
