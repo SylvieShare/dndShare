@@ -48,7 +48,7 @@ internal fun MapPlan(
     val density=LocalDensity.current.density
     val initialYaw=if (standalone) 45f else 30f
     val initialPitch=if (standalone) 35.26439f else 42f
-    var threeD by rememberSaveable { mutableStateOf(standalone || broadcast!=null) }
+    var threeD by rememberSaveable { mutableStateOf(standalone || cameras!=null || broadcast!=null) }
     var orbit by remember { mutableStateOf(false) }
     var angle by rememberSaveable { mutableFloatStateOf(initialYaw) }
     var pitch by rememberSaveable { mutableFloatStateOf(initialPitch) }

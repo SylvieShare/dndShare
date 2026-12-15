@@ -87,14 +87,3 @@ internal fun Actions(editor: SheetEditor, derived: DndDerivedValues) {
         Dice()
     }
 }
-
-@Composable
-internal fun QuickRules(edition: String) {
-    val nav = LocalNav.current
-    ShareHeading("Памятка")
-    if (edition == "2024") ShareButton({ nav.go("/rules/dnd5e/2024") }) { Text("Правила 2024") }
-    else for ((slug, label) in listOf("combat-turn" to "Ход в бою", "checks" to "Проверки", "health" to "Здоровье",
-        "spellcasting" to "Заклинания", "conditions" to "Состояния")) {
-        ShareValueRow(label, "›", filled = true, onClick = { nav.go("/rules/dnd5e/2014/" + slug) })
-    }
-}

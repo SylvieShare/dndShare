@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { runInNewContext } from 'node:vm'
+import { registerHooks } from 'node:module'
 
 const [input, output] = process.argv.slice(2)
 const { PLAYER_RULE_ARTICLES } = await import(pathToFileURL(join(input, 'lib/playerRuleArticles.js')))
@@ -46,6 +47,28 @@ for (const [key, articles] of Object.entries(books)) {
   if (!articles.length || articles.some(article => !article.sections.length)) throw new Error('Missing rules ' + key)
   writeFileSync(join(output, 'rules-' + key + '.json'), JSON.stringify(articles))
 }
+
+// Resolve only the two Vite imports used by the shared editorial reference.
+// No Vue runtime or remote request is needed to read the exported cards.
+const actionsUrl=pathToFileURL(join(input,'../../character-editor/lib/basicActions.js')).href
+const rulesUrl=pathToFileURL(join(input,'../../../shared/lib/dndRules.js')).href
+const hooks=registerHooks({
+  resolve(specifier,context,next) {
+    if (context.parentURL===actionsUrl && specifier==='@/shared/lib/dndRules') return {shortCircuit:true,url:rulesUrl}
+    if (context.parentURL===rulesUrl && specifier==='./dndStats') return {shortCircuit:true,url:new URL('./dndStats.js',rulesUrl).href}
+    return next(specifier,context)
+  }
+})
+try {
+  const {basicActions,turnParts,improvisedAction,basicActionSources}=await import(actionsUrl)
+  for(const version of ['2014','2024']){
+    const entries=[...turnParts,...basicActions(version),improvisedAction]
+    if(turnParts.length!==4 || entries.length<14 || new Set(entries.map(row=>row.id)).size!==entries.length ||
+      entries.some(row=>!row.title || !row.summary || !row.details?.length || !row.cost) ||
+      !basicActionSources[version]?.startsWith('https://www.dndbeyond.com/')) throw Error('Incomplete action reference '+version)
+    writeFileSync(join(output,'turn-'+version+'.json'),JSON.stringify({entries,source:basicActionSources[version]}))
+  }
+}finally{hooks.deregister()}
 
 const settings = join(input, '../../character-editor/settings')
 const dnd = readFileSync(join(settings, 'dnd/creation/startingEquipment.js'), 'utf8')

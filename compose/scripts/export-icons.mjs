@@ -6,7 +6,8 @@ const folder=process.argv[2]
 mkdirSync(folder,{recursive:true})
 const icons=['award','activity','footprints','hexagon',
   'folder-plus','user-round-plus','map-pin','landmark','house','compass','trees','door-closed',
-  'layers','sticker','lightbulb','group','camera','rotate-3d','scan']
+  'layers','sticker','lightbulb','group','camera','rotate-3d','scan',
+  'door-open','hand-helping','eye-off','hourglass','message-circle','package-open']
 function outline([tag,attrs]) {
   if(tag==='path' && /^[a-zA-Z0-9+ ,.\-]+$/.test(attrs.d))return attrs.d
   if(tag==='circle'){

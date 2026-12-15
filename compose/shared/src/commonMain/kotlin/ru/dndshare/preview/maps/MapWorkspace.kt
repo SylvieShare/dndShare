@@ -15,6 +15,12 @@ import ru.dndshare.data.*
 import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
+/** Null means the desk was just opened. Empty means the GM explicitly returned to the library. */
+internal fun deskSelection(rows:List<JsonObject>,display:JsonObject,selection:String?):JsonObject? {
+    if (selection!=null) return rows.find { it.text("id")==selection }
+    return rows.find { it.text("id")==display.text("mapId") } ?: rows.firstOrNull()
+}
+
 internal class CampaignBook(
     val view: SessionView, val kind: MapBook, val service: CampaignMaps,
     val request: Request<JsonObject>, val action: Action,
@@ -50,7 +56,7 @@ internal fun MapWorkspace(view: SessionView, kind: MapBook) {
     ScreenUpdates(view.session.uuid,if (kind==MapBook.World) ScreenChannel.World else ScreenChannel.Map,
         request,30000L,action)
     val book = remember(view, request, kind) { CampaignBook(view, kind, repo, request, action) }
-    var selected by rememberSaveable(view.session.uuid, kind.name) { mutableStateOf("") }
+    var selected by rememberSaveable(view.session.uuid, kind.name) { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (action.busy) ShareSpinner(Modifier.size(20.dp).align(Alignment.CenterHorizontally))
         if (action.error != null) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -59,14 +65,16 @@ internal fun MapWorkspace(view: SessionView, kind: MapBook) {
         }
         Loaded(request) { data ->
             val rows = data.rows("maps")
-            val map = rows.firstOrNull { it.text("id") == selected }
+            val map=deskSelection(rows,data["display"] as? JsonObject ?: JsonObject(emptyMap()),
+                if (kind==MapBook.World) selected.orEmpty() else selected)
+            if (kind==MapBook.Table && selected==null && map!=null) SideEffect { selected=map.text("id") }
             when {
                 kind == MapBook.World -> {
                     val current = map ?: rows.firstOrNull { it["current"] == JsonPrimitive(true) } ?: rows.firstOrNull()
                     AtlasWorkspace(book, current, rows) { selected = it }
                 }
                 map == null -> Page { SessionMaps(book, data) { selected = it } }
-                else -> key(selected) { TacticalWorkspace(book, map) { selected = "" } }
+                else -> key(map.text("id")) { TacticalWorkspace(book, map) { selected = "" } }
             }
         }
     }

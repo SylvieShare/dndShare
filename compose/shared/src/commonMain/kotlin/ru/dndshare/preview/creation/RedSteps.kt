@@ -1,6 +1,11 @@
 package ru.dndshare.preview.creation
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -20,14 +25,37 @@ internal fun RedRole(core: RedCore, draft: RedDraft, change: (RedDraft) -> Unit)
     val nav = LocalNav.current
     if (choosing) {
         ShareTextButton({ nav.picker = true }) { Text("Другая система") }
-        for (role in core.roles) {
-            val key = role.text("key")
-            ShareTile(Modifier.fillMaxWidth(), selected = key == draft.role, onClick = {
-                if (draft.role != key) change(draft.role(key))
-                choosing = false
-            }) {
-                Text(role.text("name"), style = MaterialTheme.typography.titleMedium)
-                ShareHint(role.text("description"))
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val columns=when { maxWidth>=960.dp -> 4; maxWidth>=730.dp -> 3; maxWidth>=500.dp -> 2; else -> 1 }
+            Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                for (line in core.roles.chunked(columns)) {
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                        for(role in line) {
+                            val key=role.text("key")
+                            val name=role.text("name")
+                            val selected=key==draft.role
+                            ShareTile(Modifier.weight(1f).fillMaxHeight(),selected=selected,padding=PaddingValues(0.dp),
+                                onClick={
+                                    if(!selected) change(draft.role(key))
+                                    choosing=false
+                                }) {
+                                Box(Modifier.fillMaxWidth().height(100.dp).background(Brush.verticalGradient(
+                                    listOf(Share.colors.highlight.copy(alpha=.20f),Share.colors.raised.copy(alpha=.05f))
+                                )),contentAlignment=Alignment.Center) {
+                                    Text(name.take(1),color=Share.colors.highlight,style=MaterialTheme.typography.displayLarge,fontSize=46.sp)
+                                    if (selected) Text("✓ Выбрано",Modifier.align(Alignment.TopStart).padding(10.dp),
+                                        color=Share.colors.highlight,style=MaterialTheme.typography.labelSmall)
+                                }
+                                Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                                    Display(name,23f)
+                                    Text(role.text("description"),color=Share.colors.secondary,fontSize=13.sp,lineHeight=18.sp,
+                                        maxLines=3,overflow=TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                        repeat(columns-line.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
             }
         }
         return

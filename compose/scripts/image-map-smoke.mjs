@@ -31,6 +31,8 @@ export async function imageMapSmoke(page,url,capture,requests) {
     return canvas.toDataURL('image/png').split(',')[1]
   }),'base64')
   await tap(168,142)
+  await page.waitForTimeout(1100)
+  await tap(59,201)
   await tap(96,248)
   await tap(119,413)
   await capture('image-map-create')

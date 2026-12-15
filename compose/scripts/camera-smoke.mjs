@@ -13,9 +13,7 @@ export async function cameraSmoke(page,url,capture,requests) {
     await page.waitForTimeout(490)
   }
   await tap(168,142)
-  await tap(78,374)
-  await page.waitForTimeout(800)
-  await tap(96,879)
+  await page.waitForTimeout(1400)
   await tap(330,879)
   await tap(331,367)
   await tap(129,363)

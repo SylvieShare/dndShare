@@ -22,7 +22,7 @@ export async function atlasSmoke(page,url,capture,requests) {
     return result.request().postDataJSON().patches[0]
   }
   await tap(168,142)
-  await tap(78,374)
+  await page.waitForTimeout(500)
   await tap(139,259)
   const visibility=await patch('maps',()=>tap(276,479))
   assert.deepEqual(visibility.path,['state','defaultVisibility'])
