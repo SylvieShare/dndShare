@@ -17,6 +17,32 @@ def posix_path(path):
 
 
 class BlueGreenTest(unittest.TestCase):
+    def test_operator_launcher_is_executable_by_the_service(self):
+        with tempfile.TemporaryDirectory(prefix='dndshare-launcher-') as tmp:
+            directory = Path(tmp)
+            (directory / 'dndshare-deployment/tools').mkdir(parents=True)
+            (directory / 'dndshare-run.sh').write_text('new launcher', encoding='utf8')
+            script = """
+source "$CONTROLLER"
+function install() {
+    printf '%s\\n' "$@" > arguments
+    cp dndshare-run.sh "${!#}"
+}
+install_launcher
+"""
+            env = dict(os.environ, DNDSHARE_DEPLOY_HOME=posix_path(directory),
+                       CONTROLLER=posix_path(DEPLOY / 'activate-release.sh'),
+                       DNDSHARE_DEPLOY_LIBRARY_ONLY='1')
+            subprocess.run([BASH, '--noprofile', '--norc', '-c', script], cwd=directory, env=env, check=True)
+            tool = directory / 'dndshare-deployment/tools/dndshare-run-systemd.sh'
+            self.assertEqual(tool.read_text(encoding='utf8'), 'new launcher')
+            args = (directory / 'arguments').read_text(encoding='utf8').splitlines()
+            self.assertEqual(args[:2], ['-m', '750'])
+            if hasattr(os, 'geteuid') and os.geteuid() == 0:
+                self.assertEqual(args[2:6], ['-o', 'sylvieshare', '-g', 'sylvieshare'])
+            else:
+                self.assertEqual(args[2], 'dndshare-run.sh')
+
     def rollout(self, failure=None, rollback=False):
         with tempfile.TemporaryDirectory(prefix='dndshare-blue-green-') as temporary:
             home = Path(temporary)

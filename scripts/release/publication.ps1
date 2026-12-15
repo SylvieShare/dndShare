@@ -66,7 +66,14 @@ function Invoke-ReleaseOperation {
         if($Job.action -eq 'publish'){Invoke-ReleaseCommand $GitBash @('deploy/deploy.sh','--publish')}
         else{Invoke-ReleaseCommand $GitBash @('deploy/deploy.sh','--rollback',$Job.expectedBefore,$Job.expectedTarget)}
     }finally{Pop-Location}
-    $health=Invoke-RestMethod -Uri https://dndshare.ru/api/health -TimeoutSec 15
+    if ($env:DNDSHARE_RELEASE_BIND_ADDRESS) {
+        $address=[ipaddress]::Parse($env:DNDSHARE_RELEASE_BIND_ADDRESS).ToString()
+        $raw=& curl.exe --fail --silent --show-error --max-time 15 --interface $address https://dndshare.ru/api/health
+        if ($LASTEXITCODE -ne 0) {throw 'Cannot read public release health'}
+        $health=Convert-ReleaseJsonText ($raw -join "`n")
+    } else {
+        $health=Invoke-RestMethod -Uri https://dndshare.ru/api/health -TimeoutSec 15
+    }
     if($health.status -ne 'ok' -or $health.commitSha -ne $Job.expectedTarget){throw 'Public health did not confirm the activated release'}
     return @{status=$(if($Job.action -eq 'rollback'){'rolledBack'}else{'published'});actualCommit=$health.commitSha;health=$health}
 }

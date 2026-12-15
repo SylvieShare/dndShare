@@ -155,6 +155,18 @@ switch_release() {
   echo "Active slot: $target_slot ($commit). Previous: ${old_slot}."
 }
 
+install_launcher() {
+  local destination="$root/tools/dndshare-run-systemd.sh"
+  local options=(-m 750)
+  # The service must still be able to execute this file after an operator
+  # release. Never take ownership information from a staging archive.
+  if [[ "$EUID" == 0 ]]; then options+=(-o sylvieshare -g sylvieshare); fi
+  local staged
+  staged="$(mktemp "$root/tools/.launcher.XXXXXXXX")"
+  install "${options[@]}" dndshare-run.sh "$staged"
+  mv -fT -- "$staged" "$destination"
+}
+
 install_release() {
   local commit="$1" archive_hash="$3" before="$4" current directory
   stage="$2"
@@ -184,8 +196,7 @@ install_release() {
       done
     '
     mkdir -p "$root/tools"
-    install -m 750 dndshare-run.sh "$root/tools/dndshare-run-systemd.sh.next"
-    mv -f -- "$root/tools/dndshare-run-systemd.sh.next" "$root/tools/dndshare-run-systemd.sh"
+    install_launcher
   else
     ./fetch-secrets.sh "$stage/validated.env"
   fi

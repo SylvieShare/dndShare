@@ -1,11 +1,12 @@
 # Deploy and secrets
 
-Production — статический Go-бинарь с вшитым Vue frontend. Он работает на
-VM `72.56.16.183` под systemd; пользователь `sylvieshare`, ключ
-`~/.ssh/dndshare`. Docker, JAR и Maven в production path не используются.
-PostgreSQL — `rc1d-t6pv758r8anrqimo.mdb.yandexcloud.net:6432`, база
-`sylvieshare`, пользователь `sylvie`. Соединение использует `sslmode=verify-full`
-и корневой сертификат Yandex Cloud `/etc/ssl/certs/yandex-cloud-ca.pem`.
+На Selectel (`136.234.89.150`) под systemd работает статический Go-бинарь со встроенным веб-клиентом.
+Слоты и каталог ассетов расположены в `/home/sylvieshare`. Оба слота запускает сервисный пользователь
+`sylvieshare`. SSH-пользователя с правом выпуска задаёт `VM_USER`, ключ задаёт `SSH_KEY`.
+Укажите `DNDSHARE_RELEASE_KNOWN_HOSTS` для отдельного файла доверенных ключей и
+`DNDSHARE_RELEASE_BIND_ADDRESS` для локального IP нужного сетевого интерфейса.
+Адрес применяется к SSH, SCP и проверке публичного HTTPS в Windows. Проверка ключа сервера
+и сверка SHA обязательны. Сведения о БД и доступе приведены в разделе Secrets and environment.
 
 Для сборки требуется Go 1.27.4 или новее (`go.mod`). При стандартном
 `GOTOOLCHAIN=auto` Go загрузит подходящий toolchain автоматически.
@@ -273,7 +274,7 @@ HTTPS-vhost включает `http2 on`: браузер передаёт SSE с�
 
 Секреты приложения не хранятся в репозитории и не передаются с dev-машины.
 Production хранит пароль PostgreSQL, ключи S3 и MCP-токен в зашифрованном файле
-`/etc/dndshare/app.cred`. Drop-in `dndshare@.service.d/60-jino-credentials.conf`
+`/etc/dndshare/app.cred`. Drop-in `dndshare@.service.d/60-selectel.conf`
 через `LoadCredentialEncrypted` передаёт `dndshare-env` обоим слотам. Общая
 обёртка `~/dndshare-deployment/tools/dndshare-run-systemd.sh` получает путь к
 релизу и загружает секреты из каталога `$CREDENTIALS_DIRECTORY` при запуске.
@@ -282,7 +283,7 @@ Production хранит пароль PostgreSQL, ключи S3 и MCP-токен
 
 Drop-in подключает `dndshare_app` к `dndshare` по Unix-сокету
 `/run/shared-pgbouncer/.s.PGSQL.6432`. Общий `shared-pgbouncer.service` использует
-transaction pooling и подключается к PostgreSQL в «Джино» с `verify-full`.
+transaction pooling и подключается к PostgreSQL на Selectel.
 Роли приложений отдельны. Для ротации пароля dndShare нужно согласованно
 обновить PostgreSQL, `/etc/shared-pgbouncer/users.cred` и `/etc/dndshare/app.cred`.
 PgBouncer читает файл `users` из `/run/shared-pgbouncer`. При старте systemd
@@ -323,7 +324,7 @@ Go SDK подписывает запросы статическими ключа
 
 ## Подготовка новой VM
 
-1. `./deploy/bootstrap-vm.sh` подключается под `root` (можно задать `VM_USER`),
+1. Укажите адрес новой машины через `VM_HOST`. Команда `./deploy/bootstrap-vm.sh` подключается под `root` (можно задать `VM_USER`),
    создаёт `sylvieshare`, устанавливает его SSH-ключ и sudo для deploy, nginx,
    certbot, OpenSSL/Python, CA для PostgreSQL и UFW с SSH/80/443.
 2. Создать сервисный аккаунт, выдать ему `lockbox.payloadViewer` на секрете и
@@ -332,7 +333,7 @@ Go SDK подписывает запросы статическими ключа
    `/etc/dndshare/lockbox-sa-key.json`. JSON не включать в Git.
 3. Запустить `./deploy/deploy.sh`; readiness работает через localhost даже до
    переключения DNS. HTTP через nginx позволяет проверить подготовку по IP.
-4. Переключить A-записи `dndshare.ru` и `www.dndshare.ru` на `72.56.16.183`.
+4. Переключить A-записи `dndshare.ru` и `www.dndshare.ru` на проверенный адрес новой машины.
 5. На VM выполнить `sudo certbot certonly --webroot -w /var/www/dndshare-acme
    -d dndshare.ru -d www.dndshare.ru`, затем повторить deploy: он включит HTTPS.
    Certbot timer обновляет сертификат; deploy hook заставляет nginx использовать

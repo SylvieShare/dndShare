@@ -6,12 +6,21 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 cd "$ROOT_DIR"
 
 VM_USER="${VM_USER:-sylvieshare}"
-VM_HOST="${VM_HOST:-72.56.16.183}"
+VM_HOST="${VM_HOST:-136.234.89.150}"
 SSH_KEY="${SSH_KEY:-$HOME/.ssh/dndshare}"
 target="$VM_USER@$VM_HOST"
 ssh_bin="${DNDSHARE_RELEASE_SSH:-ssh}"
 scp_bin="${DNDSHARE_RELEASE_SCP:-scp}"
 ssh_options=(-i "$SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=3)
+if [[ -n "${DNDSHARE_RELEASE_BIND_ADDRESS:-}" ]]; then
+  ssh_options+=(-o "BindAddress=$DNDSHARE_RELEASE_BIND_ADDRESS")
+fi
+if [[ -n "${DNDSHARE_RELEASE_KNOWN_HOSTS:-}" ]]; then
+  ssh_options+=(-o "UserKnownHostsFile=$DNDSHARE_RELEASE_KNOWN_HOSTS")
+fi
+# The service unit always uses this deployment tree, even when the
+# authenticated operator's own home is different.
+remote_shell='env DNDSHARE_DEPLOY_HOME=/home/sylvieshare bash -s'
 frontend="$ROOT_DIR/frontend"
 output="${DNDSHARE_RELEASE_OUTPUT:-$ROOT_DIR/build/web-release}"
 frontend_dist="${DNDSHARE_FRONTEND_DIST:-$frontend/target/dist}"
@@ -113,18 +122,19 @@ publish() {
     { echo 'Frontend output changed after preparation; rebuild and recheck.' >&2; exit 1; }
 
   started="$SECONDS"
-  staging="$("$ssh_bin" "${ssh_options[@]}" "$target" 'bash -s' <<'REMOTE'
+  staging="$("$ssh_bin" "${ssh_options[@]}" "$target" "$remote_shell" <<'REMOTE'
 set -euo pipefail
-available_bytes=$(df -PB1 "$HOME" | awk 'NR==2 {print $4}')
+release_root="${DNDSHARE_DEPLOY_HOME:-$HOME}"
+available_bytes=$(df -PB1 "$release_root" | awk 'NR==2 {print $4}')
 [[ "$available_bytes" -ge 268435456 ]] || { echo 'Need at least 256 MiB free on the VM.' >&2; exit 1; }
-slot="$(cat "$HOME/dndshare-deployment/active" 2>/dev/null || true)"
+slot="$(cat "$release_root/dndshare-deployment/active" 2>/dev/null || true)"
 case "$slot" in ''|blue) port=8080 ;; green) port=8081 ;; *) echo 'Invalid active slot.' >&2; exit 1 ;; esac
 health="$(curl -fsS --max-time 2 "http://127.0.0.1:$port/api/health" 2>/dev/null || true)"
 before=''
 if [[ "$health" == *'"status":"ok"'* ]]; then
   before="$(sed -n 's/.*"commitSha":"\([0-9a-f]\{40\}\)".*/\1/p' <<< "$health")"
 fi
-printf '%s %s\n' "$(mktemp -d "$HOME/dndshare-deploy.XXXXXX")" "${before:-none}"
+printf '%s %s\n' "$(mktemp -d "$release_root/dndshare-deploy.XXXXXX")" "${before:-none}"
 REMOTE
 )"
   read -r DEPLOY_DIR before <<< "$staging"
@@ -140,7 +150,7 @@ REMOTE
   "$scp_bin" "${ssh_options[@]}" "$output/release.tar.gz" "$target:$DEPLOY_DIR/release.tar.gz"
   echo "==> Передача завершена за $((SECONDS - started)) с"
   trap - EXIT
-  "$ssh_bin" "${ssh_options[@]}" "$target" "bash -s -- install '$commit' '$DEPLOY_DIR' '$archive_hash' '$before'" \
+  "$ssh_bin" "${ssh_options[@]}" "$target" "$remote_shell -- install '$commit' '$DEPLOY_DIR' '$archive_hash' '$before'" \
     < "$ROOT_DIR/deploy/activate-release.sh"
 }
 
@@ -152,7 +162,7 @@ case "${1:-}" in
     expected_before="${2:-}"; expected_target="${3:-}"
     [[ -z "$expected_before" || "$expected_before" =~ ^[0-9a-f]{40}$ ]]
     [[ -z "$expected_target" || "$expected_target" =~ ^[0-9a-f]{40}$ ]]
-    "$ssh_bin" "${ssh_options[@]}" "$target" "bash -s -- rollback '$expected_before' '$expected_target'" < "$ROOT_DIR/deploy/activate-release.sh" ;;
-  --state) "$ssh_bin" "${ssh_options[@]}" "$target" 'bash -s -- state' < "$ROOT_DIR/deploy/activate-release.sh" ;;
+    "$ssh_bin" "${ssh_options[@]}" "$target" "$remote_shell -- rollback '$expected_before' '$expected_target'" < "$ROOT_DIR/deploy/activate-release.sh" ;;
+  --state) "$ssh_bin" "${ssh_options[@]}" "$target" "$remote_shell -- state" < "$ROOT_DIR/deploy/activate-release.sh" ;;
   *) echo "Usage: $0 [--prepare | --publish | --rollback]" >&2; exit 2 ;;
 esac
