@@ -46,6 +46,7 @@ internal fun SheetPage(
     }
     val action = rememberAction()
     val nav = LocalNav.current
+    SheetPalette(request.value?.sheet?.templateName=="CYBERPUNK_RED") {
     Column(Modifier.fillMaxSize()) {
         Loaded(request) { latest ->
             val live=remember(latest) { latest.displayed }
@@ -192,6 +193,7 @@ internal fun SheetPage(
         }
     }
 }
+}
 
 private data class SheetDisplay(val saved:SavedSheet,val derived:DndDerivedValues,val library:Library?,val vampire:VampireTotals?=null)
 
@@ -238,6 +240,7 @@ internal class SheetEditor(
     private val repo: Characters, val id: String, private val show: (SavedSheet) -> Unit, val rolls: RollPanelState = RollPanelState(),
     private val library:Library?=null,private val current:Boolean=true,
 ) {
+    fun pauseEdits()=SheetEditor(saved,owner,action,repo,id,show,rolls,library,false)
     val sheet get() = saved.displayed
     val enabled get() = current && owner && !action.busy && !rolls.busy && !rolls.pending && !rolls.applying && saved.draft.blocked == null
     fun applyToSheet(api:SheetApplications,task:Action,complete:()->Unit,job:suspend ()->ApplicationReceipt) {

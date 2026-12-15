@@ -1,87 +1,75 @@
 package ru.dndshare.client.red
 
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
-import kotlin.math.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 
-class RedModifiers(private val actor: RedPlay) {
-    private val raw = actor.values["stats"].objectValue()
-    private val health = actor.values["health"].objectValue()
-    private val gear = actor.entries.filter { it["equipped"]==JsonPrimitive(true) }
-    private val installed = actor.values["cyberware"].objectValue().records("installations")
-    private val active = installed.filterNot { it["disabled"]==JsonPrimitive(true) }
-    private val bonuses = aggregate()
-    private val penalty = gear.mapNotNull { actor.catalogue[it.text("key")] }
-        .filter { it.redKind=="armor" }.maxOfOrNull { abs(it.facts["penalty"].number()) } ?: 0
-
-    private fun aggregate(): Map<String,Int> {
-        val sources = gear + active + health.records("injuries") + health.records("conditions")
-        val highest = mutableMapOf<Triple<String,String,String>,Int>()
-        val groups = active.groupBy { it.text("key") }
-        for (row in sources) {
-            val key = row.text("key")
-            if (row["disabled"]==JsonPrimitive(true)) continue
-            if (key=="cyberware-sandevistan" && row["active"]!=JsonPrimitive(true)) continue
-            if (key=="drug-black-lace" && row.text("phase")=="secondary" &&
-                sources.any { it.text("key")==key && it.text("phase")=="primary" }) continue
-            if (key=="cyberware-chemskin" || key=="cyberware-techhair" && "cyberware-chemskin" !in groups ||
-                key=="cyberware-light-tattoo" && groups[key].orEmpty().size<3) continue
-            val facts = actor.catalogue[key]?.facts ?: JsonObject(emptyMap())
-            if (facts.text("programClass").isNotBlank()) continue
-            if (facts["paired"]==JsonPrimitive(true) &&
-                groups[key].orEmpty().map { it.text("parentUid") }.filter { it.isNotBlank() }.distinct().size<2) continue
-            for (bonus in facts.records("bonuses")+row.records("bonuses")) {
-                val phase = bonus.text("phase")
-                if (phase.isNotBlank() && phase!=row.text("phase")) continue
-                val name = bonus.text("target")
-                if (bonus["conditional"]==JsonPrimitive(true) && JsonPrimitive(name) !in row["enabledBonuses"].arrayValue()) continue
-                val id = Triple(key.ifBlank { row.text("uid") },phase,name)
-                highest[id] = maxOf(highest[id] ?: Int.MIN_VALUE,bonus["value"].number())
-            }
-        }
-        return highest.entries.groupBy { it.key.third }.mapValues { (_,lines) -> lines.sumOf { it.value } }
-    }
-
-    private fun body(maximum: Boolean): Int {
-        var result = raw["BODY"].number()
-        val lace = active.count { it.text("key")=="cyberware-grafted-muscle-and-bone-lace" }
-        if (lace>0) result=minOf(10,result+lace*2)
-        val frames = if (maximum) installed else active
-        if (frames.any { it.text("key")=="cyberware-implanted-linear-frame-sigma" }) result=maxOf(result,12)
-        if (frames.any { it.text("key")=="cyberware-implanted-linear-frame-beta" }) result=maxOf(result,14)
-        return result
-    }
-
-    fun score(key: String): Int {
-        if (key=="BODY") return body(false)
-        val modifier = bonuses["stat:$key"] ?: 0
-        val score = maxOf(if (key=="MOVE" && modifier<0) 1 else 0,raw[key].number()+modifier)
-        return when(key) {
-            "REF","DEX","MOVE" -> maxOf(0,score-penalty)
-            "EMP" -> minOf(score,actor.values["humanity"].objectValue()["current"].number(score*10)/10).coerceAtLeast(0)
-            else -> score
-        }
-    }
-
-    val maximum = 10 + 5*((maxOf(1,body(true))+maxOf(1,score("WILL"))+1)/2)
-    val wound get()=when (health["current"].number()) {
-        in Int.MIN_VALUE..0 -> "mortal"
-        in 1 until (maximum+1)/2 -> "serious"
-        in 1 until maximum -> "light"
-        else -> "healthy"
-    }
-    val penaltyForWounds get()=when {
-        wound=="mortal" -> 4
-        wound=="serious" && (bonuses["pain-suppression"] ?: 0)<=0 -> 2
-        else -> 0
-    }
+@Serializable
+class RedModifiers(
+    val stats:Map<String,Int>,val bases:Map<String,Int>,val maximum:Int,
+    val penalty:Int,val initiative:Int,val wound:String,
+) {
+    fun score(key:String)=stats[key] ?: 0
+    fun base(skill:JsonObject)=bases[skill.text("key")] ?: score(skill.text("statKey"))
+    val penaltyForWounds get()=penalty
     val condition get()=when(wound) {
         "mortal" -> "Смертельное ранение"
         "serious" -> "Тяжёлое ранение"
         "light" -> "Лёгкое ранение"
         else -> "Без ранений"
     }
+}
+
+private fun JsonObject.only(vararg names:String)=JsonObject(filterKeys { it in names })
+
+/** A read-only description of effective character values. The server independently
+ * resolves the skill by key and rolls against its own trusted document. */
+suspend fun RedPlay.modifiers(engine:SheetEngine):RedModifiers {
+    val ids=mutableSetOf<String>()
+    fun rows(raw:JsonElement?)=JsonArray(raw.arrayValue().filterIsInstance<JsonObject>().map {
+        ids+=it.text("key")
+        it.only("uid","key","disabled","equipped","parentUid","phase","active","enabledBonuses","bonuses")
+    })
+    val health=values["health"].objectValue()
+    val projection=buildJsonObject {
+        put("stats",values["stats"].objectValue())
+        put("humanity",values["humanity"].objectValue().only("current"))
+        put("health",buildJsonObject {
+            put("current",health["current"].number())
+            put("injuries",rows(health["injuries"]))
+            put("conditions",rows(health["conditions"]))
+        })
+        put("cyberware",buildJsonObject {
+            put("installations",rows(values["cyberware"].objectValue()["installations"]))
+        })
+        put("inventory",buildJsonObject {
+            put("entries",rows(inventory["entries"]))
+        })
+        put("roles",JsonArray(roles.map { role -> buildJsonObject {
+            put("key",role.text("key"))
+            put("rank",role["rank"].number())
+            put("choices",role["choices"].objectValue().only("initiative","threatDetection"))
+        }}))
+    }
+    val request=buildJsonObject {
+        put("version",1)
+        put("system","CYBERPUNK_RED")
+        put("values",projection)
+        put("red",buildJsonObject {
+            put("facts",buildJsonObject {
+                for (id in ids) catalogue[id]?.let { item ->
+                    put(id,item.facts.only("paired","bonuses","penalty","programClass"))
+                }
+            })
+            put("skills",buildJsonObject {
+                for (skill in core.skills) put(skill.text("key"),skill.text("statKey"))
+            })
+        })
+    }
+    val raw=WireJson.parseToJsonElement(engine.calculate(request.toString())).jsonObject
+    check(raw["version"].number()==1 && raw["red"] is JsonObject) { "Не удалось рассчитать показатели RED." }
+    return WireJson.decodeFromJsonElement<RedModifiers>(raw.getValue("red"))
 }
 
 fun RedPlay.bonus(uid: String,target: String,implant: Boolean): List<SheetPatch> {

@@ -20,7 +20,11 @@ export async function vampireSmoke(page,url,capture,requests) {
   await page.setViewportSize({width:390,height:915})
   await page.goto(url+'#/char/night')
   await capture('night-sheet',1550)
-  for (const mark of ['bashing','lethal','aggravated','']) {
+  const initial=(await (await page.request.get(url+'api/char/night')).json()).data.values.health?.[0] ?? ''
+  const cycle=['','bashing','lethal','aggravated']
+  assert.ok(cycle.includes(initial))
+  for (let step=1;step<=cycle.length;step++) {
+    const mark=cycle[(cycle.indexOf(initial)+step)%cycle.length]
     assert.equal((await save('health',282,499))[0],mark)
     await page.waitForTimeout(460)
   }
@@ -80,6 +84,6 @@ export async function vampireSmoke(page,url,capture,requests) {
   await page.reload()
   await page.waitForSelector('canvas')
   await capture('night-tablet',1950)
-  assert.equal((await save('health',377,542))[0],'bashing')
+  assert.equal((await save('health',377,542))[0],cycle[(cycle.indexOf(initial)+1)%cycle.length])
   await capture('night-wound')
 }

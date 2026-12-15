@@ -173,7 +173,7 @@ internal fun PrintSheet(id: String) {
                     catalogue.cachedRed() ?: throw failure
                 }
                 val actor = RedPlay(sheet.values,redCore(),entries.associateBy { it.redKey })
-                PrintModel(sheet.name,redPrintSections(actor),portraitUrl=sheet.portrait,portraitLayout=PortraitLayout.Red)
+                PrintModel(sheet.name,redPrintSections(actor,actor.modifiers(engine)),portraitUrl=sheet.portrait,portraitLayout=PortraitLayout.Red)
             }
             else -> {
                 val data = if (sheet.templateName=="DND5") sheetLibrary(catalogue,sheet)

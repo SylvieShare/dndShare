@@ -14,7 +14,7 @@ class RedHealthTest {
         "cyberware":{"installations":[{"uid":"skin","key":"cyberware-skin-weave"}]}}}""").jsonObject
     private val items=mapOf("jacket" to CatalogueItem(5,1,"Куртка",data=WireJson.parseToJsonElement(
         """{"facts":{"bodySP":11,"headSP":0},"red_kind":"armor","red_key":"jacket"}""").jsonObject))
-    private fun game(doc: JsonObject)=RedHealth(RedPlay(doc.getValue("values").jsonObject,RedCore(JsonObject(emptyMap())),items))
+    private fun game(doc: JsonObject)=testRedHealth(RedPlay(doc.getValue("values").jsonObject,RedCore(JsonObject(emptyMap())),items))
 
     @Test fun wearAndRoleStateAreCommittedWithHealthAndTurnReset() {
         val hero = game(source)
@@ -48,7 +48,7 @@ class RedHealthTest {
         assertFailsWith<IllegalArgumentException> { game(doc).condition("fire2") }
         val record=CatalogueItem(1,1,"Игровой эффект",data=WireJson.parseToJsonElement(
             """{"red_kind":"drug","red_key":"drug-black-lace","facts":{"quantity":2,"hours":1}}""").jsonObject)
-        fun play() = RedHealth(RedPlay(doc.getValue("values").jsonObject,RedCore(JsonObject(emptyMap())),items+(record.redKey to record)))
+        fun play() = testRedHealth(RedPlay(doc.getValue("values").jsonObject,RedCore(JsonObject(emptyMap())),items+(record.redKey to record)))
         apply(play().actor.acquire(record,false))
         val id=play().actor.entries.last().text("uid")
         apply(play().consume(id) { 3 })

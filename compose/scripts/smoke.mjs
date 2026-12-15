@@ -36,6 +36,7 @@ import {structureSmoke} from './structure-smoke.mjs'
 import {partySmoke} from './party-smoke.mjs'
 import {searchSmoke} from './search-smoke.mjs'
 import {roomsSmoke} from './rooms-smoke.mjs'
+import {redSurfaceSmoke} from './red-surface-smoke.mjs'
 import {redSmoke} from './red-smoke.mjs'
 import {displaySmoke} from './display-smoke.mjs'
 import {cameraSmoke} from './camera-smoke.mjs'
@@ -225,6 +226,8 @@ async function check(){
       await reconnectSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--display'))
       await displaySmoke(page,url,capture,api.requests)
+    if (process.argv.includes('--signed-in') && process.argv.includes('--red-surface'))
+      await redSurfaceSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--systems'))
       await systemSmoke(page, url, capture)
     if (process.argv.includes('--signed-in') && process.argv.includes('--red-play'))

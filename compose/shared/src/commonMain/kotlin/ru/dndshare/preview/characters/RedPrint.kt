@@ -6,10 +6,9 @@ import ru.dndshare.client.model.*
 import ru.dndshare.client.red.*
 
 /** Use the live sheet's effective values and catalogue keys, including owned specializations. */
-internal fun redPrintSections(actor: RedPlay): List<PrintSection> = buildList {
+internal fun redPrintSections(actor:RedPlay,effective:RedModifiers): List<PrintSection> = buildList {
     val values = actor.values
     val core = actor.core
-    val effective = RedModifiers(actor)
     val raw = values["stats"].objectValue()
     val health = RedHealth(actor,effective)
     val roles = core.roles.associateBy { it.text("key") }
@@ -35,6 +34,8 @@ internal fun redPrintSections(actor: RedPlay): List<PrintSection> = buildList {
         add("Репутация" to actor.progress["reputation"].number().toString())
         add("SP тела" to health.armor("body").toString())
         add("SP головы" to health.armor("head").toString())
+        add("Инициатива" to signed(effective.initiative))
+        if (effective.penaltyForWounds>0) add("Учтён штраф к проверкам" to signed(-effective.penaltyForWounds))
     }
     section("Характеристики",true) {
         for (stat in core.stats) {
@@ -48,7 +49,7 @@ internal fun redPrintSections(actor: RedPlay): List<PrintSection> = buildList {
         val known = actor.skills.groupBy { it.text("key") }
         for (skill in core.skills) {
             val key = skill.text("key")
-            val base = effective.score(skill.text("statKey"))
+            val base = effective.base(skill)
             for (record in known[key] ?: listOf(JsonObject(emptyMap()))) {
                 val name = listOf(skill.text("name"),record.text("specialization")).filter(String::isNotBlank).joinToString(" · ")
                 val rank = record["rank"].number()

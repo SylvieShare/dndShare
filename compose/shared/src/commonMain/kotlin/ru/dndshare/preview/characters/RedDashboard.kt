@@ -6,105 +6,219 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 import ru.dndshare.client.red.*
 import ru.dndshare.preview.*
+import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
-
-import androidx.compose.ui.unit.sp
 
 @Composable
 internal fun RedDashboard(
-    editor: SheetEditor,actor: RedPlay,stats: RedModifiers,allowed: Boolean,preview: Boolean,
-    roll: (JsonObject)->Unit,
+    editor:SheetEditor,hp:RedHealth,allowed:Boolean,preview:Boolean,
+    go:(Int)->Unit,roll:(JsonObject)->Unit,
 ) {
-    val hp = remember(actor,stats) { RedHealth(actor,stats) }
-    val wide = LocalWindow.current==ShareWindow.Desktop
-    val attributes: @Composable () -> Unit = {
-        ShareHeading("Характеристики")
-        for (pair in actor.core.stats.chunked(2)) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            for (stat in pair) {
-                val key = stat.text("key")
-                val label = stat.text("name")
-                val original = actor.values["stats"].objectValue()[key].number()
-                val score = stats.score(key)
-                var editing by remember { mutableStateOf(false) }
-                ShareTile(Modifier.weight(1f),gap=3.dp,padding=PaddingValues(10.dp),
-                    onClick=if(editor.owner) ({ editing=true }) else null) {
-                    Row(verticalAlignment=Alignment.CenterVertically) {
-                        ShareHint(key,Modifier.weight(1f))
-                        Text(score.toString(),fontSize=19.sp,color=if (score==original) Share.colors.text else Share.colors.highlight,
-                            fontWeight=FontWeight.Bold)
+    val actor=hp.actor
+    val wide=LocalWindow.current==ShareWindow.Desktop
+    val phone=LocalWindow.current==ShareWindow.Phone
+    var damage by remember { mutableStateOf(false) }
+    var session by remember { mutableStateOf(false) }
+    RedCondition(editor,hp)
+    val wallet:@Composable ()->Unit={
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            SummaryLink("Баланс",actor.cash.toString()+" eb",Modifier.weight(1f)) { go(5) }
+            SummaryLink("Развитие",actor.ip.toString()+" IP",Modifier.weight(1f)) { go(6) }
+        }
+    }
+    val commands:@Composable ()->Unit={
+        RedPanel {
+            RedTitle("Ход") {
+                RedIcon(Res.drawable.lucide_footprints)
+                Text((hp.stats.score("MOVE")*2).toString()+" м",fontSize=14.sp)
+            }
+            if (hp.dead && editor.owner) {
+                var confirm by remember { mutableStateOf(false) }
+                ShareSecondaryButton({ confirm=true },enabled=editor.enabled) { Text("Исправить отметку смерти") }
+                if (confirm) ShareDialog(onDismissRequest={confirm=false},title={ShareHeading("Убрать отметку смерти?")},
+                    text={ Text("Остальные значения листа сохранятся.") },
+                    confirmButton={ ShareButton({
+                        editor.set(listOf("health","dead"),JsonPrimitive(false))
+                        confirm=false
+                    },enabled=editor.enabled) { Text("Убрать отметку") } },
+                    dismissButton={ ShareTextButton({confirm=false}) { Text("Отмена") } })
+            }
+            if (hp.current<=0 && !hp.dead && editor.owner) {
+                ShareButton({ roll(buildJsonObject { put("kind","death");put("title","Проверка смерти") }) },
+                    enabled=allowed) {Text("Проверка смерти")}
+            }
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                if (editor.owner) {
+                    ShareButton({ roll(buildJsonObject { put("kind","initiative");put("title","Инициатива") }) },
+                        Modifier.weight(1.35f),enabled=allowed && !hp.dead) {
+                        Text("Инициатива "+signed(hp.stats.initiative))
                     }
-                    Text(label,fontSize=13.sp,lineHeight=17.sp,fontWeight=FontWeight.Bold)
-                    if (score!=original) ShareHint("База · $original")
-                }
-                if (editing) {
-                    var value by remember(original) { mutableIntStateOf(original) }
-                    ShareDialog(onDismissRequest={ editing=false },title={ ShareHeading(label) },
-                        text={ Counter("Базовое значение",value,0..100) { value=it } },
-                        confirmButton={ ShareButton({
-                            editor.set(listOf("stats",key),JsonPrimitive(value));editing=false
-                        },enabled=editor.enabled && value!=original) { Text("Сохранить") } },
-                        dismissButton={ ShareTextButton({ editing=false }) { Text("Отмена") } })
+                    ShareSecondaryButton({ damage=true },Modifier.weight(1f),enabled=editor.enabled) { Text("Урон") }
                 }
             }
-        }
-        if (wide) {
-            ShareHeading("Навыки")
-            var term by remember { mutableStateOf("") }
-            SearchField(term,"Название навыка") { term=it }
-            for (row in actor.skills) {
-                val item = actor.core.byKey[row.text("key")] ?: continue
-                val name = item.text("name") + row.text("specialization").takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
-                if (!name.contains(term,true)) continue
-                val total = stats.score(item.text("statKey")) + row["rank"].number()
-                ShareValueRow(name,total.toString(),filled=true,onClick=if(allowed) ({ roll(redSkillRequest(actor,row.text("key"),name,row)) }) else null)
+            Row(Modifier.fillMaxWidth().clip(redControl).background(Share.colors.raised)
+                .clickable(onClickLabel="Перейти к бою") { go(2) }.padding(horizontal=10.dp,vertical=10.dp),
+                horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
+                RedIcon(Res.drawable.lucide_shield)
+                for ((key,name) in listOf("head" to "Голова","body" to "Тело")) {
+                    Text(name,color=Share.colors.secondary,fontSize=13.sp)
+                    Text(hp.armor(key).toString()+" SP",Modifier.weight(1f),fontSize=14.sp,fontWeight=FontWeight.Bold)
+                }
+                RedIcon(Res.drawable.lucide_chevron_right)
+            }
+            if (editor.owner) {
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                    ShareTextButton({editor.edit {hp.newTurn()}},enabled=editor.enabled) {Text("Новый ход")}
+                    ShareTextButton({session=true},enabled=editor.enabled) {Text("Новая сессия")}
+                    if(!preview) {
+                        val nav=LocalNav.current
+                        ShareIconButton({ nav.go(nav.current+"/print") }) {
+                            RedIcon(Res.drawable.lucide_scroll_text,redCoral,"Печать")
+                        }
+                    }
+                }
             }
         }
     }
-    val middle: @Composable () -> Unit = {
-        RedProtection(editor,hp,preview)
-        RedActions(editor,hp,allowed,roll)
+    val effects:@Composable ()->Unit={
         RedEffects(editor,hp,allowed,roll)
     }
-    if (wide) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(16.dp)) {
-        Column(Modifier.weight(.265f),verticalArrangement=Arrangement.spacedBy(8.dp)) { attributes() }
-        Column(Modifier.weight(.485f),verticalArrangement=Arrangement.spacedBy(14.dp)) { middle() }
-        Column(Modifier.weight(.25f),verticalArrangement=Arrangement.spacedBy(12.dp)) { RedCondition(editor,hp,allowed,roll) }
-    } else {
-        RedCondition(editor,hp,allowed,roll)
-        middle()
-        attributes()
+    val actions:@Composable ()->Unit={
+        RedActions(editor,hp,allowed,roll)
+    }
+    val skills:@Composable ()->Unit={
+        RedSkills(actor,editor,hp.stats,allowed,roll,quick=true) {go(1)}
+    }
+    val gap=Arrangement.spacedBy(12.dp)
+    when {
+        wide -> Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.weight(1f),verticalArrangement=gap) { RedAttributes(editor,hp,2);wallet() }
+            Column(Modifier.weight(1.23f),verticalArrangement=gap) { commands();actions() }
+            Column(Modifier.weight(1.22f),verticalArrangement=gap) { skills();effects() }
+        }
+        !phone -> {
+            RedAttributes(editor,hp,5)
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=gap) {
+                Column(Modifier.weight(1f),verticalArrangement=gap) { commands();actions() }
+                Column(Modifier.weight(1f),verticalArrangement=gap) { wallet();skills();effects() }
+            }
+        }
+        else -> {
+            commands()
+            RedAttributes(editor,hp,5)
+            wallet()
+            if(hp.injuries.isNotEmpty() || hp.conditions.isNotEmpty()) effects()
+            skills()
+            actions()
+            if(hp.injuries.isEmpty() && hp.conditions.isEmpty()) effects()
+        }
+    }
+    if(damage) DamageDialog(hp,editor) {damage=false}
+    if(session) ShareDialog(onDismissRequest={session=false},title={ShareHeading("Новая сессия")},
+        text={ShareHint("Восстановить удачу до "+hp.actor.values["stats"].objectValue()["LUCK"].number()+"?")},
+        confirmButton={ShareButton({ editor.checked({session=false}) { hp.startSession() } },enabled=editor.enabled) {
+            Text("Восстановить")
+        }}, dismissButton={ShareTextButton({session=false}) { Text("Отмена") }})
+}
+
+@Composable
+private fun SummaryLink(label:String,value:String,modifier:Modifier,open:()->Unit) {
+    Row(modifier.clip(redControl).background(Share.colors.surface).clickable(onClick=open)
+        .heightIn(min=57.dp).padding(horizontal=12.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
+        RedIcon(if(label=="Баланс") Res.drawable.lucide_backpack else Res.drawable.lucide_award,redGold)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label,fontSize=12.sp,lineHeight=16.sp,color=Share.colors.secondary)
+            Text(value,fontSize=16.sp,lineHeight=21.sp,fontWeight=FontWeight.Bold)
+        }
+        RedIcon(Res.drawable.lucide_chevron_right)
     }
 }
 
 @Composable
-private fun RedActions(editor: SheetEditor,hp: RedHealth,allowed: Boolean,roll: (JsonObject)->Unit) {
-    val actor = hp.actor
-    ShareTile(Modifier.fillMaxWidth()) {
-        ShareHeading("Действия в бою")
-        ShareHint("В ходу одно перемещение и одно действие. Дистанция · " + hp.stats.score("MOVE")*2 + " м.")
-        if (editor.owner) FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            ShareButton({ editor.edit { hp.newTurn() } },enabled=editor.enabled) { Text("Новый ход") }
-            for ((key,title) in listOf("evasion" to "Уклонение","brawling" to "Захват",
-                "concentration" to "Против подавления","first-aid" to "Первая помощь"))
-                ShareButton({ roll(redSkillRequest(actor,key,title)) },enabled=allowed) { Text(title) }
+internal fun RedAttributes(editor:SheetEditor,hp:RedHealth,columns:Int) {
+    val actor=hp.actor
+    var selected by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(7.dp)) {
+        RedTitle("Характеристики") {
+            if(editor.owner) RedIcon(Res.drawable.lucide_pencil,Share.colors.muted,"Нажмите для изменения")
+        }
+        for(line in actor.core.stats.chunked(columns)) {
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                for(stat in line) {
+                    val key=stat.text("key")
+                    val name=stat.text("name")
+                    val raw=actor.values["stats"].objectValue()[key].number()
+                    val score=hp.stats.score(key)
+                    val ink=when {score>raw->redCyan;score<raw->redCoral;else->Share.colors.text}
+                    Column(Modifier.weight(1f).clip(redControl).background(Share.colors.surface)
+                        .clickable(role=Role.Button) { selected=key }.semantics { contentDescription=name }
+                        .padding(vertical=9.dp,horizontal=3.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                        Text(key,fontSize=11.sp,lineHeight=14.sp,color=Share.colors.muted,fontWeight=FontWeight.Bold)
+                        Text(score.toString(),fontSize=22.sp,lineHeight=26.sp,fontWeight=FontWeight.Bold,color=ink)
+                        if (columns==2 || LocalWindow.current!=ShareWindow.Phone) Text(name,fontSize=12.sp,
+                            color=Share.colors.secondary,lineHeight=15.sp)
+                    }
+                }
+                repeat(columns-line.size) {Spacer(Modifier.weight(1f))}
+            }
+        }
+    }
+    actor.core.stats.firstOrNull { it.text("key")==selected }?.let { stat ->
+        val original=remember(selected) { actor.values["stats"].objectValue()[selected].number() }
+        var value by remember(selected) { mutableIntStateOf(original) }
+        val stale=original!=actor.values["stats"].objectValue()[selected].number()
+        ShareDialog(onDismissRequest={selected=""},title={ShareHeading(stat.text("name"))},text={
+            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(7.dp)) {
+                val word=LocalRedDictionary.current.stats[selected]
+                word?.iconImageUrl?.let { HandbookArtwork(it,stat.text("name"),Modifier.size(42.dp)) }
+                ShareValueRow("С учётом эффектов",hp.stats.score(selected).toString(),filled=true)
+                word?.desc?.takeIf(String::isNotBlank)?.let { RichDescription(it) }
+                if (editor.owner && !stale) Counter("Базовое значение",value,0..100) { value=it }
+                else ShareValueRow("База",original.toString())
+                if (stale) ShareHint("Значение изменилось. Откройте поле ещё раз.")
+            }
+        },confirmButton={
+            if (editor.owner) ShareButton({
+                editor.apply(listOf(SheetPatch(path=sheetPath("values","stats",selected),value=JsonPrimitive(value)))) {selected=""}
+            },enabled=editor.enabled && !stale && value!=original) {Text("Сохранить")}
+        },dismissButton={ShareTextButton({selected=""}) {Text("Закрыть")}})
+    }
+}
+
+@Composable
+internal fun RedActions(editor:SheetEditor,hp:RedHealth,allowed:Boolean,roll:(JsonObject)->Unit) {
+    if (!editor.owner) return
+    RedPanel {
+        RedTitle("Быстрые проверки")
+        val actions=listOf("evasion" to "Уклонение","brawling" to "Захват",
+            "concentration" to "Против подавления","first-aid" to "Первая помощь")
+        for ((key,title) in actions) {
+            val row=hp.actor.skills.firstOrNull { it.text("key")==key }
+            val bonus=(hp.stats.bases[key] ?: 0)+row?.get("rank").number()
+            ShareValueRow(title,signed(bonus),filled=true,
+                onClick=if(allowed && !hp.dead) ({ roll(redSkillRequest(hp.actor,key,title)) }) else null)
         }
     }
 }
 
 @Composable
-private fun RedEffects(editor: SheetEditor,hp: RedHealth,allowed: Boolean,roll: (JsonObject)->Unit) {
+internal fun RedEffects(editor: SheetEditor,hp: RedHealth,allowed: Boolean,roll: (JsonObject)->Unit) {
     val catalogue = hp.actor.catalogue
     for ((field,title) in listOf("conditions" to "Состояния и препараты","injuries" to "Критические травмы")) {
         val rows = if(field=="conditions") hp.conditions else hp.injuries
-        ShareTile(Modifier.fillMaxWidth()) {
-            ShareHeading(title)
+        RedPanel {
+            RedTitle(title)
             if (rows.isEmpty()) ShareHint(if (field=="conditions") "Нет активных состояний." else "Нет критических травм.")
             for (row in rows) {
                 val name = catalogue[row.text("key")]?.name ?: row.text("name").ifBlank { row.text("key") }

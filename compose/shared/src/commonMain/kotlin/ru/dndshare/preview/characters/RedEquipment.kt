@@ -16,7 +16,7 @@ import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
 @Composable
-internal fun RedGear(actor: RedPlay,editor: SheetEditor,combat: Boolean=false) {
+internal fun RedGear(actor:RedPlay,editor:SheetEditor,hp:RedHealth,combat:Boolean=false) {
     var buying by remember { mutableStateOf<Boolean?>(null) }
     var selected by remember { mutableStateOf<String?>(null) }
     val rows = if (combat) actor.entries.filter { row ->
@@ -72,7 +72,7 @@ internal fun RedGear(actor: RedPlay,editor: SheetEditor,combat: Boolean=false) {
                                         Text("Помогает медтехник")
                                     }
                                 ShareButton({
-                                    val plan=runCatching { RedHealth(actor).consume(uid,assisted) }
+                                    val plan=runCatching { hp.consume(uid,assisted) }
                                     plan.onFailure { error=it.message }
                                     plan.onSuccess { editor.apply(it) { selected=null } }
                                 },enabled=editor.enabled && row["count"].number()>0) { Text("Применить предмет") }

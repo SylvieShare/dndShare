@@ -20,85 +20,23 @@ import ru.sylvieshare.ui.*
 import androidx.compose.ui.unit.sp
 
 @Composable
-internal fun RedCondition(
-    editor: SheetEditor,hp: RedHealth,allowed: Boolean,roll: (JsonObject)->Unit,
-) {
-    val resources=remember(hp) { hp.resources() }
-    val tablet=LocalWindow.current==ShareWindow.Tablet
-    ShareTile(Modifier.fillMaxWidth(),gap=if (tablet) 12.dp else 9.dp) {
-        Text("Состояние",fontSize=24.sp,lineHeight=29.sp,fontWeight=FontWeight.Bold)
-        // Keep the dialog and its tentative value mounted as the window changes width.
-        FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp),
-            verticalArrangement=Arrangement.spacedBy(9.dp)) {
-            for (resource in resources) key(resource.key) {
-                val slot=if (tablet) Modifier.weight(1f).widthIn(min=164.dp) else Modifier.fillMaxWidth()
-                ResourceInput(editor,resource,slot)
-            }
-        }
-        if (hp.dead && editor.owner) {
-            var confirm by remember { mutableStateOf(false) }
-            ShareSecondaryButton({ confirm=true },enabled=editor.enabled) { Text("Исправить отметку смерти") }
-            if (confirm) ShareDialog(onDismissRequest={confirm=false},title={ShareHeading("Убрать отметку смерти?")},
-                text={ Text("Остальные значения листа сохранятся.") },
-                confirmButton={ ShareButton({
-                    editor.set(listOf("health","dead"),JsonPrimitive(false))
-                    confirm=false
-                },enabled=editor.enabled) { Text("Убрать отметку") } },
-                dismissButton={ ShareTextButton({confirm=false}) { Text("Отмена") } })
-        }
-        if (editor.owner) FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-            ShareButton({ editor.edit { hp.startSession() } },enabled=editor.enabled) { Text("Новая сессия") }
-            for ((kind,name) in listOf("initiative" to "Инициатива","death" to "Проверка смерти")) {
-                if (kind=="death" && (hp.dead || hp.current>0)) continue
-                ShareButton({ roll(buildJsonObject { put("kind",kind);put("title",name) }) },enabled=allowed) { Text(name) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ResourceInput(editor:SheetEditor,resource:RedResource,modifier:Modifier) {
+internal fun ResourceDialog(editor:SheetEditor,resource:RedResource,original:RedResource,close:()->Unit) {
     val n=resource.current
     val range=resource.range
-    var manual by remember { mutableStateOf(false) }
-    Column(modifier,verticalArrangement=Arrangement.spacedBy(4.dp)) {
-        Text(resource.label.uppercase(),fontSize=10.sp,lineHeight=14.sp,letterSpacing=.9.sp,
-            fontWeight=FontWeight.Bold,color=Share.colors.muted)
-        if (editor.owner) {
-            fun adjust(amount:Int) {
-                val next=n+amount
-                if (next !in range) manual=true else editor.edit { listOf(resource.edit(next)) }
-            }
-            Row(Modifier.background(Share.colors.raised,MaterialTheme.shapes.small),
-                verticalAlignment=Alignment.CenterVertically) {
-                ShareIconButton({ adjust(-1) },enabled=editor.enabled && n>range.first) { Text("−") }
-                Text(n.toString(),Modifier.widthIn(min=36.dp).heightIn(min=40.dp)
-                    .clip(MaterialTheme.shapes.small).clickable(enabled=editor.enabled,
-                        onClickLabel="Ввести значение") { manual=true }.padding(7.dp),
-                    fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
-                ShareIconButton({ adjust(1) },enabled=editor.enabled && n<range.last) { Text("+") }
-            }
-        } else Text(if(resource.key=="luck") "$n / "+range.last else n.toString(),fontSize=19.sp)
-        if (resource.detail.isNotBlank()) ShareHint(resource.detail)
-        if (resource.notice.isNotBlank()) Text(resource.notice,color=Share.colors.danger)
-    }
-    if (manual) {
-        val original=remember { resource }
-        var input by remember { mutableStateOf(n.toString()) }
-        val value=input.trim().toIntOrNull()
-        val valid=original==resource && value!=null && value in range && value!=n
-        ShareDialog(onDismissRequest={manual=false},title={ShareHeading(resource.label)},text={
-            Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                ShareField(input,{input=it},Modifier.fillMaxWidth(),singleLine=true,
-                    label={Text("Текущее значение")})
-                ShareHint(if (original!=resource) "Лист изменился. Откройте поле ещё раз."
-                    else "Допустимый диапазон от "+range.first+" до "+range.last+".")
-            }
-        },confirmButton={ ShareButton({
-            if(valid) editor.apply(listOf(resource.edit(value))) { manual=false }
-        },enabled=editor.enabled && valid) {Text("Сохранить")} },
-            dismissButton={ ShareTextButton({manual=false}) { Text("Отмена") } })
-    }
+    var input by remember { mutableStateOf(n.toString()) }
+    val value=input.trim().toIntOrNull()
+    val valid=original==resource && value!=null && value in range && value!=n
+    ShareDialog(onDismissRequest={close()},title={ShareHeading(resource.label)},text={
+        Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            ShareField(input,{input=it},Modifier.fillMaxWidth(),singleLine=true,
+                label={Text("Текущее значение")})
+            ShareHint(if (original!=resource) "Лист изменился. Откройте поле ещё раз."
+                else "Допустимый диапазон от "+range.first+" до "+range.last+".")
+        }
+    },confirmButton={ ShareButton({
+        if(valid) editor.apply(listOf(resource.edit(value))) { close() }
+    },enabled=editor.enabled && valid) {Text("Сохранить")} },
+        dismissButton={ ShareTextButton({close()}) { Text("Отмена") } })
 }
 
 @Composable
@@ -132,7 +70,7 @@ internal fun RedProtection(editor: SheetEditor,hp: RedHealth,preview: Boolean) {
 }
 
 @Composable
-private fun DamageDialog(hp: RedHealth,editor: SheetEditor,close: () -> Unit) {
+internal fun DamageDialog(hp: RedHealth,editor: SheetEditor,close: () -> Unit) {
     var text by remember { mutableStateOf("") }
     var location by remember { mutableStateOf("body") }
     var mode by remember { mutableStateOf("full") }

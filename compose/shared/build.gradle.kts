@@ -163,7 +163,7 @@ kotlin {
 val engineAssets = layout.buildDirectory.dir("generated/sheetEngine/assets")
 val buildSheetWasm = tasks.register<Exec>("buildSheetWasm") {
     val root = rootProject.projectDir.parentFile
-    inputs.files(fileTree(root.resolve("internal/sheetrules")), fileTree(root.resolve("compose/engine/web")),
+    inputs.files(fileTree(root.resolve("internal/sheetrules")),fileTree(root.resolve("internal/cyberpunkred")), fileTree(root.resolve("compose/engine/web")),
         root.resolve("compose/engine/build.py"), root.resolve("go.mod"), root.resolve("go.sum"))
     outputs.dir(engineAssets)
     commandLine(if (System.getProperty("os.name").startsWith("Windows")) "python" else "python3",

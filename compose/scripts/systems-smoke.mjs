@@ -17,9 +17,13 @@ export async function systemSmoke(page, url, capture) {
   const wound = patch.request().postDataJSON().patches.find(p=>p.path.join('.')==='values.health')
   assert.equal(wound.value[0],'bashing')
   await page.goto(url + '#/char/runner')
+  // Returning from another section restores its scroll and tab. Explicitly
+  // open the overview before exercising the resource controls.
+  await page.waitForTimeout(900)
+  await page.mouse.click(43,102)
   await capture('runner')
   const life=async amount=>{
-    await page.mouse.click(114,249)
+    await page.mouse.click(194,204)
     await capture('runner-health-input',500)
     await page.mouse.click(130,432)
     await page.keyboard.press('Control+a')
@@ -40,7 +44,7 @@ export async function systemSmoke(page, url, capture) {
   await life(40)
   await page.mouse.click(123,99)
   await page.waitForTimeout(500)
-  await page.mouse.click(147,417)
+  await page.mouse.click(337,583)
   await capture('runner-check',550)
   await page.mouse.click(303,431)
   await page.waitForTimeout(340)

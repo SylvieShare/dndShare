@@ -19,7 +19,7 @@ import ru.dndshare.data.*
 import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
-private val redTabs = listOf("База", "Навыки", "Бой", "Киберимпланты", "Сеть", "Предметы", "Роли и развитие", "Личность", "Дневник")
+private val redTabs = listOf("Сводка", "Навыки", "Бой", "Киберимпланты", "Сеть", "Предметы", "Роли и развитие", "Личность", "Дневник")
 
 @Composable
 internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload: (SavedSheet) -> Unit) {
@@ -52,65 +52,54 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload:
             } finally { pending.retry() }
         }
     }
-    SystemSections(tabs,listOf(Res.drawable.sheet_tab_personality,Res.drawable.sheet_tab_stats,
-        Res.drawable.sheet_tab_weapons,Res.drawable.sheet_tab_red_cyberware,Res.drawable.sheet_tab_red_net,
-        Res.drawable.sheet_container_box,Res.drawable.sheet_tab_red_roles,Res.drawable.sheet_tab_personality,
-        Res.drawable.sheet_edit_note),tab) { tab=it }
+    RedNavigation(tabs,tab) { tab=it }
     Feedback(action)
     if (unconfirmed != null) ShareTextButton({ roll(null) }, enabled = !action.busy) {
         Text("Получить предыдущий бросок · " + unconfirmed.text("title"))
     }
     val allowed = editor.enabled && !editor.saved.pending && !action.busy && !pending.loading &&
         unconfirmed == null && pending.failure == null
+    val dictionary=redDictionary(editor.sheet)
     Loaded(rules) { core ->
+        val actor=remember(values,core,items) { RedPlay(values,core,items) }
+        val engine=LocalSheetEngine.current
+        val projection=rememberRequest(actor,engine) { actor.modifiers(engine) }
+        var previous by remember(id,engine) { mutableStateOf<Pair<RedPlay,RedModifiers>?>(null) }
+        if (projection.failure!=null) {
+            ShareHint("Не удалось пересчитать лист RED.")
+            ShareTextButton(projection::retry) { Text("Повторить") }
+            return@Loaded
+        }
+        val snapshot=projection.value?.let { actor to it } ?: previous
+        if (snapshot==null) {
+            Loaded(projection) {}
+            return@Loaded
+        }
+        SideEffect { previous=snapshot }
+        val (visible,stats)=snapshot
+        val current=if (projection.value==null) editor.pauseEdits() else editor
+        val hp=remember(visible,stats) { RedHealth(visible,stats) }
+        val ready=allowed && projection.value!=null && catalogue.value!=null
+        CompositionLocalProvider(LocalRedDictionary provides dictionary) {
         key(tab) {
-            val compact=tab==0 && LocalWindow.current==ShareWindow.Phone
-            val tablet=tab==0 && LocalWindow.current==ShareWindow.Tablet
-            Page(horizontal=when { tablet -> 40.dp;compact -> 32.dp;else -> 16.dp }) {
-                if (compact || tablet) Spacer(Modifier.height(if(tablet)10.dp else 2.dp))
-                val actor = remember(values,core,items) { RedPlay(values,core,items) }
-                val modifiers = remember(actor) { RedModifiers(actor) }
+            Page(horizontal=if(LocalWindow.current==ShareWindow.Phone)12.dp else 16.dp) {
+                if (catalogue.failure!=null && tab in listOf(0,1,2)) {
+                    ShareTextButton(catalogue::retry) { Text("Обновить справочник RED") }
+                }
                 when (tab) {
-                    0 -> RedDashboard(editor,actor,modifiers,allowed,preview) { command=it }
-                    1 -> {
-                        var query by rememberSaveable { mutableStateOf("") }
-                        SearchField(query, "Найти навык") { query = it }
-                        val known = values["skills"].arrayValue().filterIsInstance<JsonObject>()
-                        for (skill in core.skills) {
-                            val key = skill.text("key")
-                            val base = modifiers.score(skill.text("statKey"))
-                            val ranks = known.filter { it.text("key") == key }.ifEmpty { listOf(JsonObject(emptyMap())) }
-                            for (row in ranks) {
-                                val name = listOf(skill.text("name"), row.text("specialization")).filter(String::isNotBlank).joinToString(" · ")
-                                if (!name.contains(query, true)) continue
-                                val rank = row["rank"].number()
-                                key(key,row.text("uid")) {
-                                    var editing by remember { mutableStateOf(false) }
-                                    Row(verticalAlignment=Alignment.CenterVertically) {
-                                        Box(Modifier.weight(1f)) {
-                                            ShareValueRow(name, "$base + $rank", filled = true, onClick = if (!allowed) null else ({
-                                                command = redSkillRequest(actor,key,name,row)
-                                            }))
-                                        }
-                                        if (editor.owner) ShareIconButton({ editing=true },enabled=editor.enabled) {
-                                            Icon(painterResource(Res.drawable.lucide_pencil),"Изменить навык "+name,Modifier.size(18.dp))
-                                        }
-                                    }
-                                    if (editing) RedSkillEditor(actor,editor,skill,row.takeIf { it.isNotEmpty() }) { editing=false }
-                                }
-                            }
-                        }
-                    }
+                    0 -> RedDashboard(current,hp,ready,preview,{tab=it}) {command=it}
+                    1 -> RedSkills(visible,current,stats,ready && !hp.dead,{command=it})
                     2 -> {
-                        val hp = RedHealth(actor,modifiers)
-                        RedCondition(editor,hp,allowed) { command=it }
-                        RedProtection(editor,hp,preview)
-                        RedGear(actor,editor,combat=true)
+                        RedCondition(current,hp)
+                        RedProtection(current,hp,preview)
+                        RedActions(current,hp,ready) {command=it}
+                        RedEffects(current,hp,ready) {command=it}
+                        RedGear(visible,current,hp,combat=true)
                     }
-                    3 -> Loaded(catalogue) { RedAugments(actor,editor) }
-                    4 -> Loaded(catalogue) { RedNetwork(actor,editor,allowed) { command=it } }
-                    5 -> Loaded(catalogue) { RedGear(actor,editor) }
-                    6 -> RedProgress(actor,editor)
+                    3 -> Loaded(catalogue) { RedAugments(visible,current) }
+                    4 -> Loaded(catalogue) { RedNetwork(visible,current,ready) { command=it } }
+                    5 -> Loaded(catalogue) { RedGear(visible,current,hp) }
+                    6 -> RedProgress(visible,current,ready && !hp.dead) {command=it}
                     7 -> {
                         EditableText(editor,"Псевдоним",listOf("identity","handle"))
                         if (editor.owner) PortraitField(values["identity"].objectValue()["avatar"] as? JsonObject,
@@ -129,6 +118,7 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload:
                 }
             }
         }
+        }
     }
     command?.let { request ->
         var luck by remember { mutableIntStateOf(0) }
@@ -137,16 +127,22 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload:
             request.text("mode") in setOf("zap","program") && request.text("targetNodeUid").isBlank()
         var difficulty by remember { mutableStateOf("") }
         val threat=request.text("kind")=="net-threat"
-        val valid=(difficulty.isEmpty() && !manualDifficulty) || (difficulty.toIntOrNull() ?: -1) in 0..200
+        val backup=request.text("roleKey")=="lawman"
+        val publication=request.text("roleKey")=="media" && request.text("mode")=="publication"
+        val valid=luck<=values["luck"].objectValue()["current"].number().coerceIn(0,20) && ((difficulty.isEmpty() && !manualDifficulty) || (difficulty.toIntOrNull() ?: -1) in 0..200)
         ShareDialog(onDismissRequest = { if (!action.busy) command = null },
             title = { ShareHeading(request.text("title")) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (threat) ShareHint("Это ход игрового противника. Персонаж не тратит удачу.")
+                    else if (backup) ShareHint("Подкрепление · d10 без модификаторов и удачи.")
+                    else if (publication) Counter("Доказательства",modifier,0..3) {modifier=it}
                     else Counter("Модификатор", modifier, -99..99) { modifier = it }
-                    if (!threat && request.text("kind") != "death") Counter("Потратить удачу", luck, 0..values["luck"].objectValue()["current"].number().coerceIn(0,20)) { luck = it }
+                    if (request.text("kind")=="manufacture-medicine")
+                        ShareHint("Будет потрачено 200 eb независимо от результата.")
+                    if (!threat && !backup && !publication && request.text("kind") != "death") Counter("Потратить удачу", luck, 0..values["luck"].objectValue()["current"].number().coerceIn(0,20)) { luck = it }
                     if (request["dv"]!=null) ShareValueRow("Сложность",request.text("dv"))
-                    if (request.text("kind") == "check" || manualDifficulty) ShareLabeledField(difficulty, {
+                    if ((request.text("kind") == "check" && request["dv"]==null) || manualDifficulty) ShareLabeledField(difficulty, {
                         difficulty = it.filter(Char::isDigit).take(3)
                     }, "Сложность", hint = if (manualDifficulty) "Результат защиты цели" else "необязательно")
                     if (difficulty.isNotBlank() && !valid) ShareHint("Сложность должна быть от 0 до 200.")

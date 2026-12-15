@@ -22,7 +22,7 @@ class RedModifiersTest {
         val items=mapOf("armor" to armor)
         val core=RedCore(JsonObject(emptyMap()))
         val actor=RedPlay(values,core,items)
-        val mods=RedModifiers(actor)
+        val mods=actor.testedModifiers()
         assertEquals(6,mods.score("REF"))
         assertEquals(4,mods.score("DEX"))
         assertEquals(3,mods.score("EMP"))
@@ -31,7 +31,7 @@ class RedModifiersTest {
         assertEquals(60,mods.maximum)
         val patched=applySheetPatches(JsonObject(mapOf("values" to values)),actor.bonus("a","stat:MOVE",false))
         val next=RedPlay(patched.getValue("values").jsonObject,core,items)
-        assertEquals(4,RedModifiers(next).score("MOVE"))
+        assertEquals(4,next.testedModifiers().score("MOVE"))
         assertFailsWith<IllegalArgumentException> { actor.bonus("a","stat:WILL",false) }
     }
 }

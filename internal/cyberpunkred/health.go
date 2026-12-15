@@ -1,8 +1,12 @@
 package cyberpunkred
 
 func MaximumHP(v map[string]any) int {
+	return maximumHP(v, activeBonuses(v, nil, "check"))
+}
+
+func maximumHP(v map[string]any, bonuses map[string]int) int {
 	stats := object(v["stats"])
-	body, will := num(stats["BODY"]), num(stats["WILL"])
+	body, will := num(stats["BODY"]), num(stats["WILL"])+bonuses["stat:WILL"]
 	lace, frame := 0, 0
 	for _, raw := range array(object(v["cyberware"])["installations"]) {
 		e := object(raw)

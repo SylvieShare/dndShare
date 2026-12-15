@@ -39,5 +39,11 @@ export async function sheetEngineSmoke(page) {
   assert.equal(vampire.lastWound,4)
   assert.deepEqual(vampire.nextMarks.slice(0,4),['lethal','aggravated','','bashing'])
   console.log('Offline V20 totals and wounds matched Go')
+  const red=await page.evaluate(async()=>JSON.parse(await window.dndSheet(JSON.stringify({
+    version:1,system:'CYBERPUNK_RED',values:{health:{current:14},stats:{INT:6,BODY:6,WILL:6,REF:8},
+    roles:[{key:'solo',rank:4,choices:{threatDetection:2,initiative:1}}]},
+    red:{facts:{},skills:{perception:'INT'}}}))).red)
+  assert.deepEqual([red.maximum,red.penalty,red.bases.perception,red.initiative],[40,2,6,9])
+  console.log('Offline RED modifiers matched the server')
   console.log('Offline Go worker matched '+data.length+' server vectors')
 }

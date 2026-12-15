@@ -65,6 +65,8 @@ const {RED_STARTING_KITS, RED_KIT_HUMANITY, redKitRows} = await red('startingKit
 const {RED_LIFEPATH_FIELDS, RED_ROLE_LIFEPATH} = await red('lifepath')
 const {RED_BASIC_SKILLS} = await red('creationTables')
 const {RED_ROLE_DESCRIPTIONS} = await red('roleInfo')
+const {redRoleBenefits,redWorkshop}=await red('roleRules')
+const workshop=[20,50,100,500,1000,5000].map(price=>({price,...redWorkshop(price)}))
 const templates = RED_ROLES.map(({key,name}) => {
   const draft = {name:'', method:'streetrat', role:key, statRolls:[1],
       stats:redStatsFromRolls(key,'streetrat',[1]), skills:redInitialSkills(key,'streetrat',{nativeLanguage:'Русский'})}
@@ -76,10 +78,10 @@ const templates = RED_ROLES.map(({key,name}) => {
   const fixed = rows.reduce((count,row)=>count+(row.choice?row.options[0].length:1),0)
   const kit = [...defaultKit.slice(0,defaultKit.length-fixed), ...rows]
   if (!kit.length || !RED_ROLE_DESCRIPTIONS[key]) throw Error('Missing RED role data for '+key)
-  return {key,name,tables,kit,humanity:RED_KIT_HUMANITY[key],life:RED_ROLE_LIFEPATH[key],
+  return {key,name,tables,kit,benefits:Array.from({length:10},(_,i)=>redRoleBenefits({key,rank:i+1})),humanity:RED_KIT_HUMANITY[key],life:RED_ROLE_LIFEPATH[key],
     description:RED_ROLE_DESCRIPTIONS[key],doc:JSON.parse(JSON.stringify(doc,(field,value)=>field==='uid' ? '' : value))}
 })
 writeFileSync(join(output,'red.json'),JSON.stringify({
-  stats:RED_STATS,skills:RED_SKILLS,templates,groups:RED_SKILL_GROUPS,
+  stats:RED_STATS,skills:RED_SKILLS,templates,workshop,groups:RED_SKILL_GROUPS,
   lifepath:RED_LIFEPATH_FIELDS,required:RED_BASIC_SKILLS,profile:RED_CORE_PROFILE,
 }))

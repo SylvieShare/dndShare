@@ -14,7 +14,7 @@ export async function tabletSmoke(page,base,capture,requests) {
   const size=async(width,height)=>{await page.setViewportSize({width,height});await sleep(960)}
   const ep=base+'api/char/runner/data'
   const sent=()=>requests.filter(row=>row==='PATCH /char/runner/data').length
-  await tap(117,271)
+  await tap(131,205)
   await capture('tablet-number',420)
   await tap(375,530)
   await page.keyboard.press('Control+a')
@@ -35,11 +35,11 @@ export async function tabletSmoke(page,base,capture,requests) {
   await sleep(1250)
   await size(834,1100)
   await capture('tablet-saved',330)
-  await tap(365,270)
+  await tap(411,202)
   await capture('tablet-humanity',350)
   await page.keyboard.press('Escape')
   await sleep(500)
-  await tap(615,270)
+  await tap(675,202)
   await capture('tablet-luck',350)
   await page.keyboard.press('Escape')
   await sleep(500)

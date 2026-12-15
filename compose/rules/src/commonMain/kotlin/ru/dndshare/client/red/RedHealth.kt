@@ -7,7 +7,7 @@ import ru.dndshare.client.model.*
 
 data class RedHealthChange(val hpLoss: Int,val protection: Int,val wear: Int,val edits: List<SheetPatch>)
 
-class RedHealth(val actor: RedPlay,val stats: RedModifiers = RedModifiers(actor)) {
+class RedHealth(val actor: RedPlay,val stats: RedModifiers) {
     val health = actor.values["health"].objectValue()
     val current = health["current"].number()
     val dead = health["dead"]==JsonPrimitive(true)

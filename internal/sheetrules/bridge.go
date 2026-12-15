@@ -1,9 +1,13 @@
 package sheetrules
 
-import "encoding/json"
+import (
+	"dndshare/internal/cyberpunkred"
+	"encoding/json"
+)
 
 // Input is a projection. Never send a complete character to the mobile or web bridge.
 type Input struct {
+	Red         *cyberpunkred.SheetInput  `json:"red,omitempty"`
 	Advancement *AdvancementInput         `json:"advance,omitempty"`
 	System      string                    `json:"system"`
 	Profile     *Profile                  `json:"profile,omitempty"`
@@ -25,6 +29,17 @@ func Dispatch(input []byte) []byte {
 	var req Input
 	if json.Unmarshal(input, &req) != nil || req.Version != Version || req.Values == nil {
 		return []byte(`{"error":"invalid_input"}`)
+	}
+	if req.System == "CYBERPUNK_RED" && req.Red != nil {
+		sheet, ok := cyberpunkred.Project(req.Values, *req.Red)
+		if !ok {
+			return []byte(`{"error":"invalid_stats"}`)
+		}
+		data, _ := json.Marshal(struct {
+			Version int                `json:"version"`
+			Red     cyberpunkred.Sheet `json:"red"`
+		}{Version, sheet})
+		return data
 	}
 	if req.System == "DND5" && req.Advancement != nil {
 		data, _ := json.Marshal(struct {

@@ -20,8 +20,8 @@ android {
         applicationId = "ru.dndshare.preview"
         minSdk = 26
         targetSdk = 37
-        versionCode = 42
-        versionName = "0.2.40"
+        versionCode = 43
+        versionName = "0.2.41"
     }
     buildTypes {
         // Preserve the existing Preview signing identity for updates on test devices.
@@ -47,7 +47,7 @@ val sheetLibs = layout.buildDirectory.dir("generated/sheetEngine/jniLibs")
 val buildSheetEngine = tasks.register<Exec>("buildSheetEngine") {
     val root = rootProject.projectDir.parentFile
     val ndk = androidComponents.sdkComponents.ndkDirectory
-    inputs.files(fileTree(root.resolve("internal/sheetrules")), fileTree(root.resolve("compose/engine/native")),
+    inputs.files(fileTree(root.resolve("internal/sheetrules")),fileTree(root.resolve("internal/cyberpunkred")), fileTree(root.resolve("compose/engine/native")),
         root.resolve("compose/engine/build.py"), root.resolve("go.mod"), root.resolve("go.sum"))
     inputs.property("ndk",ndk.get().asFile.absolutePath)
     outputs.dir(sheetLibs)

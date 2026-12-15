@@ -14,7 +14,7 @@ class RedResourceTest {
         "cyberware":{"installations":[{"key":"sample"}]}}}""").jsonObject
     private val items=mapOf("sample" to CatalogueItem(1,1,"Модуль",data=Json.parseToJsonElement(
         """{"facts":{"humanity":2,"cyberCategory":"borgware"}}""").jsonObject))
-    private fun actor(values:JsonObject)=RedHealth(RedPlay(values,RedCore(buildJsonObject {}),items))
+    private fun actor(values:JsonObject)=testRedHealth(RedPlay(values,RedCore(buildJsonObject {}),items))
 
     @Test fun enforceOnlyAtExplicitSaveAndPreserveNeighbourFields() {
         val (health,humanity,luck)=actor(source["values"].objectValue()).resources()

@@ -3,7 +3,6 @@ package cyberpunkred
 import (
 	"encoding/json"
 	"fmt"
-	"math"
 	"strings"
 )
 
@@ -92,7 +91,6 @@ func Resolve(raw json.RawMessage, r RollRequest, facts map[string]map[string]any
 		return bad("Недопустимые параметры броска")
 	}
 	v := object(doc["values"])
-	stats := object(v["stats"])
 	health := object(v["health"])
 	luck := object(v["luck"])
 	if health["dead"] == true {
@@ -111,54 +109,9 @@ func Resolve(raw json.RawMessage, r RollRequest, facts map[string]map[string]any
 	if r.Luck > num(luck["current"]) {
 		return bad("Не хватает удачи")
 	}
-	effective := map[string]int{}
-	for k, x := range stats {
-		n := num(x)
-		if n < 0 || n > 100 {
-			return bad("Некорректная характеристика")
-		}
-		effective[k] = n
-	}
-	for key := range effective {
-		if key != "BODY" {
-			minimum := 0
-			if key == "MOVE" && bonuses["stat:"+key] < 0 {
-				minimum = 1 // Injury/NET loss precedes armor, which can immobilize at zero.
-			}
-			effective[key] = max(minimum, effective[key]+bonuses["stat:"+key])
-		}
-	}
-	lace, frame := 0, 0
-	for _, value := range array(object(v["cyberware"])["installations"]) {
-		e := object(value)
-		if e["disabled"] == true {
-			continue
-		}
-		switch str(e["key"]) {
-		case "cyberware-grafted-muscle-and-bone-lace":
-			lace++
-		case "cyberware-implanted-linear-frame-sigma":
-			frame = max(frame, 12)
-		case "cyberware-implanted-linear-frame-beta":
-			frame = max(frame, 14)
-		}
-	}
-	if lace > 0 {
-		effective["BODY"] = min(10, effective["BODY"]+lace*2)
-	}
-	effective["BODY"] = max(effective["BODY"], frame)
-	effective["EMP"] = max(0, min(effective["EMP"], int(math.Floor(float64(num(object(v["humanity"])["current"]))/10))))
-	penalty := 0
-	entries := array(object(v["inventory"])["entries"])
-	for _, entry := range entries {
-		e := object(entry)
-		if e["equipped"] == true {
-			f := facts[str(e["key"])]
-			penalty = max(penalty, int(math.Abs(float64(num(f["penalty"])))))
-		}
-	}
-	for _, key := range []string{"REF", "DEX", "MOVE"} {
-		effective[key] = max(0, effective[key]-penalty)
+	effective, valid := effectiveStats(v, facts, bonuses)
+	if !valid {
+		return bad("Некорректная характеристика")
 	}
 	roleRank := func(key string) int { entry := find(v["roles"], "key", key); return num(entry["rank"]) }
 	extraRoll := true
@@ -187,17 +140,7 @@ func Resolve(raw json.RawMessage, r RollRequest, facts map[string]map[string]any
 		if r.SkillUID != "" && (skill == nil || str(skill["key"]) != r.SkillKey) {
 			return bad("Навык не принадлежит персонажу")
 		}
-		base += effective[stat] + num(skill["rank"])
-		base += bonuses[r.SkillKey]
-		if r.SkillKey == "perception" {
-			base += num(solo["threatDetection"]) + bonuses["perception-hearing"] + bonuses["perception-sight"]
-		}
-		if r.SkillKey == "trading" {
-			base += roleRank("fixer")
-		}
-		if strings.Contains("|drive-land-vehicle|pilot-air-vehicle|pilot-sea-vehicle|air-vehicle-tech|land-vehicle-tech|sea-vehicle-tech|", "|"+r.SkillKey+"|") {
-			base += roleRank("nomad")
-		}
+		base += skillBase(v, effective, bonuses, r.SkillKey, stat) + num(skill["rank"])
 		if strings.HasPrefix(r.Mode, "tech:") {
 			choice := strings.TrimPrefix(r.Mode, "tech:")
 			if !strings.Contains("|field|upgrade|fabrication|invention|", "|"+choice+"|") || roleRank("tech") == 0 {
@@ -259,13 +202,7 @@ func Resolve(raw json.RawMessage, r RollRequest, facts map[string]map[string]any
 		return bad("Неизвестный тип броска")
 	}
 	if r.Kind != "initiative" && r.Kind != "death" && !(r.Kind == "role" && (r.RoleKey == "lawman" || r.RoleKey == "media")) {
-		base += bonuses["all-actions"]
-		maximum := MaximumHP(v)
-		if num(health["current"]) <= 0 {
-			base -= 4
-		} else if num(health["current"]) < int(math.Ceil(float64(maximum)/2)) && bonuses["pain-suppression"] <= 0 {
-			base -= 2
-		}
+		base += bonuses["all-actions"] - woundPenalty(v, bonuses)
 	}
 	first := die(10)
 	if first < 1 || first > 10 {

@@ -61,7 +61,7 @@ internal fun RedSkillEditor(actor: RedPlay,editor: SheetEditor,ref: JsonObject,i
 }
 
 @Composable
-internal fun RedProgress(actor: RedPlay,editor: SheetEditor) {
+internal fun RedProgress(actor:RedPlay,editor:SheetEditor,allowed:Boolean,roll:(JsonObject)->Unit) {
     var points by remember(actor.ip) { mutableStateOf(actor.ip.toString()) }
     val roles = actor.core.roles.associateBy { it.text("key") }
     val available = roles.filterKeys { key -> actor.roles.none { it.text("key")==key } }
@@ -89,7 +89,7 @@ internal fun RedProgress(actor: RedPlay,editor: SheetEditor) {
             purchase="new" to it
         }
     }
-    for (row in actor.roles) {
+    for (row in actor.roles) key(row.text("uid")) {
         val type = row.text("key")
         val role = roles[type]
         val rank = row["rank"].number()
@@ -115,6 +115,7 @@ internal fun RedProgress(actor: RedPlay,editor: SheetEditor) {
                 if (editor.enabled) Counter(label,value,0..maximum) { editor.edit { actor.assign(uid,key,it) } }
                 else ShareValueRow(label,value.toString())
             }
+            RoleTools(actor,editor,row,role,allowed,roll)
         }
     }
     if (actor.progress["transactions"].arrayValue().isNotEmpty()) {
