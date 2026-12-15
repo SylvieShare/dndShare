@@ -67,6 +67,7 @@ val assets = tasks.register<Sync>("prepareDndArtwork") {
         into("drawable")
     }
     from(original.resolve("res/font")) { include("cormorant_garamond.ttf"); into("font") }
+    from(rootProject.file("../frontend/node_modules/three/LICENSE")) { rename { "three.txt" }; into("files/licenses") }
     from(rootProject.file("texture/basis/LICENSE")) { rename { "basis-universal.txt" }; into("files/licenses") }
     from(rootProject.file("texture/zstd/LICENSE")) { rename { "zstandard.txt" }; into("files/licenses") }
     from(original.resolve("assets/licenses")) { include("lucide.txt", "cormorantgaramond-OFL.txt", "meshoptimizer.txt"); into("files/licenses") }

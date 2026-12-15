@@ -72,7 +72,7 @@ class Geometry private constructor(private val bytes: ByteArray) {
         require(buffers.isNotEmpty() && buffers.none { "uri" in it })
         require(buffers.first()["byteLength"].number() in 1..(bytes.size-start))
         val supported = setOf("EXT_meshopt_compression","KHR_mesh_quantization","KHR_texture_basisu",
-            "KHR_materials_unlit","KHR_texture_transform","KHR_materials_ior","KHR_materials_specular")
+            "KHR_materials_unlit","KHR_texture_transform","KHR_materials_ior","KHR_materials_specular","KHR_materials_emissive_strength")
         require(root["extensionsRequired"].arrayValue().all { it.jsonPrimitive.content in supported })
         val scene = root["scenes"]!!.jsonArray[root["scene"].number()].jsonObject
         for (n in scene["nodes"].arrayValue()) visit(n.number(-1), emptyList())
@@ -252,7 +252,15 @@ class Geometry private constructor(private val bytes: ByteArray) {
             else -> AlphaMode.Opaque
         }
         val alpha = rgba.getOrNull(3)?.jsonPrimitive?.floatOrNull?.takeIf { it.isFinite() } ?: 1f
+        val emissive=material["emissiveFactor"].arrayValue()
+        val energy=material["extensions"].objectValue()["KHR_materials_emissive_strength"].objectValue()
+            .decimal("emissiveStrength",1f).coerceIn(0f,1000f)
+        fun emission(i:Int)=((emissive.getOrNull(i) as? JsonPrimitive)?.floatOrNull
+            ?.takeIf { it.isFinite() } ?: 0f).coerceIn(0f,1f)*energy
         val plain = SurfaceMaterial(opacity=alpha.coerceIn(0f,1f),alphaMode=mode,
+            metallic=pbr.decimal("metallicFactor",if (pbr.isEmpty()) 0f else 1f).coerceIn(0f,1f),
+            roughness=pbr.decimal("roughnessFactor",1f).coerceIn(0f,1f),
+            emissive=if (emissive.isEmpty()) null else Vertex(emission(0),emission(1),emission(2)),
             cutoff=material.decimal("alphaCutoff",.5f).coerceIn(0f,1f),doubleSided=material.flag("doubleSided"),
             unlit="KHR_materials_unlit" in material["extensions"].objectValue())
         val mapping = if (textured) {
@@ -269,8 +277,12 @@ class Geometry private constructor(private val bytes: ByteArray) {
         } else null
         val coating = mapping?.first ?: plain
         val solid = if (coating==SurfaceMaterial()) null else FacePaint(coating)
-        fun channel(i: Int) = ((rgba.getOrNull(i)?.jsonPrimitive?.float ?: if (textured) 1f else .45f)
-            .coerceIn(0f,1f).pow(1f/2.2f) * (if (textured && mapping==null) 157 else 255)).roundToInt()
+        fun channel(i:Int):Int {
+            val linear=(rgba.getOrNull(i) as? JsonPrimitive)?.floatOrNull?.takeIf { it.isFinite() }
+                ?: if (textured) 1f else .45f
+            val srgb=ModelColour.encode(linear)
+            return if (textured && mapping==null) (srgb*157+127)/255 else srgb
+        }
         val rgb = (channel(0) shl 16) or (channel(1) shl 8) or channel(2)
         visitedVertices += positions.count
         require(visitedVertices <= MAX_FACES*4)

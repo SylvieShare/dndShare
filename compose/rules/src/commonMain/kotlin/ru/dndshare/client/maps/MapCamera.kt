@@ -26,6 +26,7 @@ data class MapCamera(
     private val axisX = pose?.right ?: Vertex(c,0f,-s)
     private val axisY = pose?.down ?: Vertex(s*up,-depth,c*up)
     private val axisZ = pose?.eye ?: Vertex(s*depth,up,c*depth)
+    val toEye get()=axisZ
     private val center = pose?.target ?: Vertex(width/2f,0f,height/2f)
 
     fun capture(): SceneView? {

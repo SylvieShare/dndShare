@@ -32,23 +32,31 @@ export async function decalsSmoke(page,url,capture,requests) {
   assert.equal(writes(),first)
   await tap(233,416)
   await capture('decal-rune',1200)
+  const beforeHover=(await page.screenshot()).toString('base64')
   await page.mouse.move(227,417)
   await capture('decal-hover',370)
-  const border=await page.evaluate(async encoded=>{
-    const image=new Image()
-    image.src='data:image/png;base64,'+encoded
-    await image.decode()
-    const canvas=document.createElement('canvas')
-    canvas.width=image.width
-    canvas.height=image.height
-    const ctx=canvas.getContext('2d')
-    ctx.drawImage(image,0,0)
-    const raw=ctx.getImageData(201,391,64,69).data
+  const border=await page.evaluate(async images=>{
+    const [before,after]=await Promise.all(images.map(async encoded=>{
+      const image=new Image()
+      image.src='data:image/png;base64,'+encoded
+      await image.decode()
+      const canvas=document.createElement('canvas')
+      canvas.width=image.width
+      canvas.height=image.height
+      const ctx=canvas.getContext('2d')
+      ctx.drawImage(image,0,0)
+      return ctx.getImageData(201,391,64,69).data
+    }))
+    // Check the green 55% overlay against the actual lit colour under it,
+    // independently of the albedo or the sun colour.
+    const tint=[99,214,149]
     let edge=0
-    for(let i=0;i<raw.length;i+=4)
-      if(raw[i]>145 && raw[i]<200 && raw[i+1]>95 && raw[i+1]<140 && raw[i+2]<110)edge++
+    for(let i=0;i<before.length;i+=4) {
+      if(after[i+1]-before[i+1]>24 && tint.every((v,c)=>
+        Math.abs(after[i+c]-(.55*v+.45*before[i+c]))<6))edge++
+    }
     return edge
-  },(await page.screenshot()).toString('base64'))
+  },[beforeHover,(await page.screenshot()).toString('base64')])
   assert.ok(border>20,'Missing hover outline around the rune: '+border)
   await page.mouse.down()
   await page.waitForTimeout(770)

@@ -77,7 +77,7 @@ internal fun renderScene(scene: Scene,source: MapCamera,moving: Boolean,grid: Bo
 internal data class Shadows(val camera: MapCamera,val frame: DepthFrame)
 
 internal fun shadowMap(scene: Scene,width: Int,height: Int): Shadows? {
-    if (scene.sun.y <= .001f || scene.pieces.isEmpty()) return null
+    if (!scene.lighting || scene.sun.y <= .001f || scene.pieces.isEmpty()) return null
     val n = (max(width,height)*44).coerceIn(384,850)
     val angle = atan2(scene.sun.x,scene.sun.z)*180f/PI.toFloat()
     val pitch = asin(scene.sun.y.coerceIn(0f,1f))*180f/PI.toFloat()
@@ -89,6 +89,7 @@ private fun raster(scene: Scene,camera: MapCamera,width: Int,height: Int,shadow:
                    mask:FogGrid?=null): DepthFrame {
     val frame = DepthFrame(width,height,track)
     val transparent = mutableListOf<TranslucentFace>()
+    val environment=MapSunlight(scene.sun,camera.toEye,scene.lighting)
     fun project(v: Vertex) = camera.project(v.x,v.z,v.y)
     for ((id,p) in scene.pieces.withIndex()) {
         val center = camera.project(p.centerX,p.centerY,p.base)
@@ -112,15 +113,18 @@ private fun raster(scene: Scene,camera: MapCamera,width: Int,height: Int,shadow:
                     frame.triangle(a,b,c,0,id,paint=paint?.takeIf { it.material.alphaMode==AlphaMode.Mask })
                 continue
             }
-            val normal = p.normals[faceId]
-            val litPaint=lit?.get(faceId) ?: paint
-            val power=diffusePower(normal.dot(scene.sun))
-            val base = Color(face.rgb or 0xff000000.toInt())
-            val shade = if (scene.lighting) lerp(base,tint,.24f) else base
-            val color = when {
-                material?.unlit==true -> base.toArgb()
-                litPaint?.light!=null -> shade.toArgb()
-                else -> shade.brightness(power).toArgb()
+            val normal=p.normals[faceId]
+            val prepared=lit?.get(faceId) ?: paint
+            var litPaint=prepared
+            val base=face.rgb or 0xff000000.toInt()
+            val color=if (material?.unlit==true) base else {
+                val diffuse=if (scene.lighting && scene.lamps.isNotEmpty())
+                    lerp(Color(base),tint,.24f).toArgb() else base
+                val surface=SurfaceLight(environment,normal,diffuse,material)
+                if (prepared!=null && (prepared.material.texture!=null || prepared.light!=null)) {
+                    litPaint=prepared.copy(surface=surface)
+                    diffuse
+                } else surface.colour() or 0xff000000.toInt()
             }
             val top = p.key == "tiles" && normal.y > .45f
             if (litPaint!=null && litPaint.material.alphaMode==AlphaMode.Blend)

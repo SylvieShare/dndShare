@@ -47,9 +47,9 @@ internal fun makeScene(
     val supports = runCatching { tiles.placements() }.getOrNull().orEmpty()
     val light = doc.flag("lightingEnabled")
     val sun = doc["sun"].objectValue()
-    val angle = (if (light) sun.decimal("angle", 225f) else 225f) * PI.toFloat() / 180f
-    val slope = (if (light) sun.decimal("elevation", 45f) else 55f) * PI.toFloat() / 180f
-    val direction = if (light && !sun.flag("enabled")) Vertex(0f,0f,0f)
+    val angle = sun.decimal("angle",225f) * PI.toFloat() / 180f
+    val slope = sun.decimal("elevation",45f) * PI.toFloat() / 180f
+    val direction = if (!light) defaultSunDirection else if (!sun.flag("enabled")) Vertex(0f,0f,0f)
         else Vertex(sin(angle)*cos(slope), sin(slope), cos(angle)*cos(slope))
     val group = doc.rows("areas").firstOrNull { it.text("id") == area }
     val members = group?.get("tileIds").arrayValue().toSet()

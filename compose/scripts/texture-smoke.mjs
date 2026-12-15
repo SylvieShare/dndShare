@@ -30,7 +30,17 @@ export async function textureSmoke(page,url,capture,requests) {
       if(r>75&&r>g*1.6&&r>b*1.6)count[side][0]++
       if(b>85&&b>r*1.6&&b>g*1.15)count[side][1]++
     }
-    return count
+    const sample=(x,y)=>Array.from(c.getImageData(x,y,1,1).data).slice(0,3)
+    return {count,faces:[[178,433],[211,443],[154,481],[183,488],[282,538],[310,522]]
+      .map(([x,y])=>sample(x,y))}
   },snapshot)
-  for(const side of colored)assert.ok(side.every(count=>count>160),'Missing color from KTX2 '+JSON.stringify(colored))
+  // Inside each face, away from antialiased edges and controls. Reference
+  // colours were sampled on the pinned Vue distribution with this viewport.
+  const vue=[[228,101,62],[88,171,212],[0,87,149],[136,22,13],[0,83,147],[133,20,11]]
+  let worst=0
+  for(const [i,pixel] of colored.faces.entries())
+    for(const [c,value] of pixel.entries())worst=Math.max(worst,Math.abs(value-vue[i][c]))
+  console.log('Texture samples, maximum channel difference vs Vue',worst,JSON.stringify(colored.faces))
+  assert.ok(worst<=10,'Unexpected colour on a textured face')
+  for(const side of colored.count)assert.ok(side.every(count=>count>160),'Missing color from KTX2 '+JSON.stringify(colored))
 }

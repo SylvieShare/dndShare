@@ -104,7 +104,9 @@ internal fun MapPlan(
     }
     val grid = document["grid"].objectValue()["visible"] != JsonPrimitive(false)
     val missing = scene.pieces.count { it.key == "tiles" } != document.rows("tiles").size
-    val sceneHeight=remember(scene) { scene.pieces.maxOfOrNull { it.top } ?: 1f }
+    // Match the web fit calculation: only the tile structure raises the camera.
+    // Adding a free object must not shift the board under the pointer.
+    val sceneHeight=remember(scene) { scene.pieces.maxOfOrNull { if(it.key=="tiles") it.top else 1f } ?: 1f }
     val buildCamera = { w: Float, h: Float ->
         MapCamera(width, height, w, h, scale, translation.x, translation.y, if (threeD) angle else 0f,
             if (threeD) pitch else 90f,if (threeD) pose else null,

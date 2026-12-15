@@ -97,7 +97,7 @@ export async function reliefPixels(page) {
       for(let x=105;x<w-25;x++){
         const i=(y*w+x)*4
         const r=data[i],g=data[i+1],b=data[i+2]
-        if(r<65 || Math.abs(g-r)>4 || Math.abs(b-r)>4) { prev=-1;continue }
+        if(r<65 || Math.abs(g-r)>19 || Math.abs(b-r)>19) { prev=-1;continue }
         const side=x<207?0:x>260?1:-1
         if(side>=0) {
           results[side].area++

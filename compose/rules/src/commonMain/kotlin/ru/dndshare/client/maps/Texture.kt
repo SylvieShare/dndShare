@@ -70,6 +70,7 @@ data class SurfaceMaterial(
     val source: Int? = null,val texture: TexturePixels? = null,val wrapS: Int = 10497,val wrapT: Int = 10497,
     val opacity: Float = 1f,val alphaMode: AlphaMode = AlphaMode.Opaque,val cutoff: Float = .5f,
     val doubleSided: Boolean = false,val unlit: Boolean = false,
+    val metallic:Float=0f,val roughness:Float=1f,val emissive:Vertex?=null,
 )
 
 private fun coordinate(v: Float, size: Int, wrap: Int): Int {
@@ -89,9 +90,9 @@ internal fun TexturePixels.texel(a:TexCoord,b:TexCoord,c:TexCoord,u:Float,v:Floa
 
 data class FacePaint(
     val material: SurfaceMaterial,val a: TexCoord? = null,val b: TexCoord? = null,val c: TexCoord? = null,
-    val normals:NormalTexture?=null,val light:NormalLight?=null,
+    val normals:NormalTexture?=null,val light:NormalLight?=null,val surface:SurfaceLight?=null,
 ) {
-    fun mirrored()=copy(b=c,c=b,normals=normals?.copy(b=normals.c,c=normals.b),light=null)
+    fun mirrored()=copy(b=c,c=b,normals=normals?.copy(b=normals.c,c=normals.b),light=null,surface=null)
 
     /** Barycentric interpolation is affine for orthographic projection. */
     fun sample(base: Int, u: Float,v: Float): Int {
@@ -104,6 +105,10 @@ data class FacePaint(
             AlphaMode.Opaque -> 255
             AlphaMode.Mask -> if ((pixel ushr 24)*material.opacity < 255f*material.cutoff) return 0 else 255
             AlphaMode.Blend -> ((pixel ushr 24)*material.opacity).roundToInt()
+        }
+        if (surface!=null) {
+            val value=if (light==null) surface.colour(pixel) else surface.colour(pixel,light.cosine(u,v))
+            return (alpha shl 24) or value
         }
         val brightness=light?.power(u,v) ?: 1f
         fun component(shift: Int):Int {
