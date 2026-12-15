@@ -5,6 +5,7 @@ import http from 'node:http'
 import assert from 'node:assert/strict'
 import {createRequire} from 'node:module'
 import {fileURLToPath} from 'node:url'
+import {textureSmoke} from '../../compose/scripts/texture-smoke.mjs'
 import {fixtureApi} from '../../compose/scripts/fixture-api.mjs'
 import {stageWebClient} from './web-client.mjs'
 
@@ -15,7 +16,7 @@ const compose = path.join(root,'compose/shared/build/dist/wasmJs/productionExecu
 const base = path.join(root,'build','web-switch')
 fs.mkdirSync(base,{recursive:true})
 const output = fs.mkdtempSync(path.join(base,'run-'))
-const api = fixtureApi(false)
+let api = fixtureApi(false)
 const source = fs.readFileSync(path.join(vue, 'index.html'))
 for (const client of ['vue','compose']) {
   const assets = path.join(output,client)
@@ -78,6 +79,24 @@ try {
   const rules = page.waitForResponse(r=>r.url().endsWith('/files/rules-2014.json') && r.ok())
   await check('/#/rules/dnd5e/2014/basics','#dnd-root canvas','article')
   await rules
+  // Test actual texture decoding through the staged base path. The preview
+  // index.html is not the entry point when the two clients share an origin.
+  assert.equal(await page.evaluate(()=>typeof window.dndDecodeBasis),'function','Missing Basis Universal bridge')
+  assert.equal(await page.evaluate(()=>typeof window.BASIS),'undefined','Transcoder loaded before maps')
+  api=fixtureApi(true)
+  const textureRequests=[]
+  page.on('response',response=>{
+    const route=new URL(response.url()).pathname
+    if(route.includes('/basis_transcoder.'))textureRequests.push([route,response.status()])
+  })
+  await textureSmoke(page,origin+'/',async (name,delay=850)=>{
+    await page.waitForTimeout(delay)
+    await page.screenshot({path:path.join(output,name+'.png')})
+  },api.requests)
+  assert.ok(textureRequests.some(([file,status])=>file.endsWith('/basis_transcoder.wasm') && status===200))
+  assert.ok(textureRequests.every(([file,status])=>file.startsWith('/static/compose-') && status===200))
+  assert.equal(await page.evaluate(async ()=>(await navigator.serviceWorker.getRegistrations()).length),0)
+  api=fixtureApi(false)
   active='vue'
   await check('/','.home-hero','rollback')
   assert.deepEqual(errors,[])

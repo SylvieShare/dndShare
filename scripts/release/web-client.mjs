@@ -17,6 +17,9 @@ export function useCompose({pathname, search, hash}, supported) {
   return supported && pathname === '/' && !search && (!hash || hash.startsWith('#/'))
 }
 
+const basisFiles = ['basis.js','basis_transcoder.js','basis_transcoder.wasm']
+const applicationWasm = /^[a-f0-9]+[.]wasm$/
+
 function collect(directory, prefix = '') {
   const result = []
   for (const entry of fs.readdirSync(directory, {withFileTypes: true})) {
@@ -27,7 +30,7 @@ function collect(directory, prefix = '') {
     const filename = path.join(directory, entry.name)
     if (entry.isDirectory()) result.push(...collect(filename, name + '/'))
     else if (!entry.isFile()) throw new Error('Unexpected Compose file: ' + name)
-    else if (name.startsWith('composeResources/') || /^[a-f0-9]+[.]wasm$/.test(name) ||
+    else if (name.startsWith('composeResources/') || applicationWasm.test(name) || basisFiles.includes(name) ||
       ['dndshare.js', 'dndshare.js.LICENSE.txt'].includes(name)) result.push(name)
   }
   return result.sort()
@@ -58,10 +61,20 @@ if (!useCompose(location, supportsWasm)) {
   root.style.cssText = 'position:relative;width:100%;height:100%'
   document.documentElement.style.cssText = document.body.style.cssText =
     'margin:0;width:100%;height:100%;background:#1a1a1e;overflow:hidden'
-  const script = document.createElement('script')
-  script.src = new URL('dndshare.js', base.href).href
-  script.onerror = () => location.replace('/?client=vue')
-  document.head.append(script)
+  const fallback = () => location.replace('/?client=vue')
+  // Load the small bridge before the app. It fetches the actual transcoder
+  // only on first use of a KTX2 texture, relative to the versioned base.
+  const bridge = document.createElement('script')
+  bridge.src = new URL('basis.js', base.href).href
+  bridge.onerror = fallback
+  bridge.onload = () => {
+    if (typeof window.dndDecodeBasis !== 'function') return fallback()
+    const script = document.createElement('script')
+    script.src = new URL('dndshare.js', base.href).href
+    script.onerror = fallback
+    document.head.append(script)
+  }
+  document.head.append(bridge)
 }
 `
 }
@@ -81,10 +94,17 @@ export function stageWebClient({client, assets, compose}) {
   }
   const names = collect(compose)
   const bundle = fs.readFileSync(path.join(compose, 'dndshare.js'), 'utf8')
-  const wasm = names.filter(name => !name.includes('/') && name.endsWith('.wasm'))
+  const wasm = names.filter(name => applicationWasm.test(name))
   if (!bundle || wasm.length !== 2 || !names.some(name => name.startsWith('composeResources/'))) {
     throw new Error('Incomplete Compose distribution')
   }
+  if (!basisFiles.every(name => names.includes(name))) throw new Error('Incomplete Basis Universal distribution')
+  const bridge = fs.readFileSync(path.join(compose,'basis.js'),'utf8')
+  const transcoder = fs.readFileSync(path.join(compose,'basis_transcoder.js'),'utf8')
+  if (!bridge.includes('dndDecodeBasis') || !bridge.includes('basis_transcoder.js') ||
+      !transcoder.includes('basis_transcoder.wasm') ||
+      !WebAssembly.validate(fs.readFileSync(path.join(compose,'basis_transcoder.wasm'))))
+    throw new Error('Invalid Basis Universal distribution')
   for (const file of wasm) {
     const data = fs.readFileSync(path.join(compose, file))
     if (!WebAssembly.validate(data) || !bundle.includes(file)) {

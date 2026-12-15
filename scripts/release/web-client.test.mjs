@@ -23,7 +23,9 @@ function prepare(compose) {
   fs.mkdirSync(path.join(compose,'composeResources'),{recursive:true})
   fs.writeFileSync(path.join(compose,'composeResources/logo.webp'),'stub')
   fs.writeFileSync(path.join(compose,'dndshare.js'),'// a.wasm b.wasm')
-  for (const file of ['a.wasm','b.wasm']) fs.writeFileSync(path.join(compose,file),wasm)
+  fs.writeFileSync(path.join(compose,'basis.js'),'// dndDecodeBasis basis_transcoder.js')
+  fs.writeFileSync(path.join(compose,'basis_transcoder.js'),'// basis_transcoder.wasm')
+  for (const file of ['a.wasm','b.wasm','basis_transcoder.wasm']) fs.writeFileSync(path.join(compose,file),wasm)
   for (const file of ['worker.js','register.js','index.html','dndshare.js.map']) fs.writeFileSync(path.join(compose,file),'not for the site root')
 }
 
@@ -60,7 +62,9 @@ test('rehearsal keeps Vue assets, separates Wasm by content and never ships a ro
   assert.ok(entry.includes('/'+first.prefix+'/start.js'))
   assert.ok(!entry.includes('/static/index-aa.js'))
   assert.equal(fs.readFileSync(path.join(input.assets,'static/index-aa.js'),'utf8'),'// Vue')
-  assert.deepEqual(fs.readdirSync(out).sort(),['a.wasm','b.wasm','composeResources','dndshare.js','start.js'])
+  assert.deepEqual(fs.readdirSync(out).sort(),[
+    'a.wasm','b.wasm','basis.js','basis_transcoder.js','basis_transcoder.wasm','composeResources','dndshare.js','start.js'
+  ])
   const second = fixture(t)
   fs.appendFileSync(path.join(input.compose,'composeResources/logo.webp'),'changed')
   assert.notEqual(first.prefix,stageWebClient({...second,compose:input.compose,client:'compose'}).prefix)
@@ -75,4 +79,30 @@ test('query links, direct page paths and browsers without Wasm GC keep Vue', () 
     assert.equal(useCompose({...home,pathname}, true),false)
   for (const search of ['?client=vue','?type=8&item=12']) assert.equal(useCompose({...home,search},true),false)
   assert.equal(useCompose({...home,hash:'#article'},true),false)
+})
+
+test('missing or broken KTX2 support never replaces the Vue entry', t => {
+  for (const name of ['basis.js','basis_transcoder.js','basis_transcoder.wasm']) {
+    const input=fixture(t)
+    prepare(input.compose)
+    const file=path.join(input.compose,name)
+    const stage=()=>stageWebClient({...input,client:'compose'})
+    fs.unlinkSync(file)
+    assert.throws(stage,/Incomplete Basis/)
+    fs.writeFileSync(file,'broken')
+    assert.throws(stage,/Invalid Basis/)
+    assert.equal(fs.readFileSync(path.join(input.assets,'index.html'),'utf8'),html)
+  }
+})
+
+test('the transcoder participates in the versioned asset prefix', t => {
+  const input=fixture(t)
+  prepare(input.compose)
+  const first=stageWebClient({...input,client:'compose'})
+  const start=fs.readFileSync(path.join(input.assets,first.prefix,'start.js'),'utf8')
+  assert.ok(start.includes("new URL('basis.js', base.href)"))
+  assert.ok(!start.includes("new URL('basis_transcoder.js'"))
+  fs.appendFileSync(path.join(input.compose,'basis_transcoder.js'),' changed')
+  const other=fixture(t)
+  assert.notEqual(stageWebClient({...other,compose:input.compose,client:'compose'}).prefix,first.prefix)
 })
