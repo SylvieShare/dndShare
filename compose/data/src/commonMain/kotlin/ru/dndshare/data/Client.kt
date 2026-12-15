@@ -85,6 +85,7 @@ class Workspace internal constructor(
     val sessions = Sessions(network, events)
     val worldPositions = WorldPositions(local)
     val encounters = Encounters(network, local)
+    val sequences = SequenceCommands(network,local,user,encounters)
     val exchange = SessionExchange(network, local, characters)
     val maps = Maps(network, local)
     val campaignMaps = CampaignMaps(network, local)

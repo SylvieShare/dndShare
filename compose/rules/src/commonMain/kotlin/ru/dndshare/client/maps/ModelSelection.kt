@@ -48,6 +48,12 @@ data class ModelSelection(val tiles:Set<String> = emptySet(),val objects:Set<Str
             }
         }
     }
+    internal fun includingDependents(doc:JsonObject,ids:Set<String>):ModelSelection {
+        val attached=doc.rows("objects").filter { it["placement"].objectValue().text("tileId") in ids }
+        val group=ModelSelection(ids,objects+attached.map { it.text("id") })
+        require(group==group.visible(doc)) { "Сначала покажите скрытые зависимые элементы." }
+        return group
+    }
     internal fun areas(doc:JsonObject,target:String?):JsonArray {
         val areas=doc.rows("areas")
         require(target==null || areas.count { it.text("id")==target }==1) { "Область больше недоступна." }
@@ -93,9 +99,7 @@ class GroupRemoval(private val source:JsonObject,selected:ModelSelection,models:
         val tiles=source.tileViews(models)
         require(tiles.size==source.rows("tiles").size) { "Дождитесь загрузки каталога." }
         val ids=tiles.dependentGroup(selected.tiles,tiles.placements())
-        val attached=source.rows("objects").filter { it["placement"].objectValue().text("tileId") in ids }
-        group=ModelSelection(ids,selected.objects+attached.map { it.text("id") })
-        require(group==group.visible(source)) { "Сначала покажите скрытые зависимые элементы." }
+        group=selected.includingDependents(source,ids)
         lights=source.rows("lights").count(group::owns)
         decals=source.rows("decals").count(group::owns)
         extra=group.size-selected.size

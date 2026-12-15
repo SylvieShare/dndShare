@@ -40,7 +40,7 @@ internal fun SelectionState.place(
 @Composable
 internal fun SelectionPanel(
     state:SelectionState,document:JsonObject,models:Map<String,TileModel>,unlocked:Boolean,
-    apply:((MapDraft)->MapDraft)->Unit,clearError:()->Unit,
+    apply:((MapDraft)->MapDraft)->Unit,turn:()->Unit,mirror:()->Unit,clearError:()->Unit,
 ) {
     val selected=state.chosen
     val hasItems=selected.size>0
@@ -80,6 +80,13 @@ internal fun SelectionPanel(
         ShareIconButton({ state.dialog="delete" },enabled=unlocked) {
             Icon(painterResource(Res.drawable.lucide_trash),"Удалить выделение",Modifier.size(19.dp),tint=Share.colors.danger)
         }
+    }
+    if (!place && hasItems) FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        ShareTextButton(turn,enabled=unlocked) {
+            Icon(painterResource(Res.drawable.lucide_rotate_3d),null,Modifier.size(16.dp))
+            Text(" Поворот 90°")
+        }
+        if (selected.tiles.isNotEmpty()) ShareTextButton(mirror,enabled=unlocked) { Text("Зеркало") }
     }
     when(state.dialog) {
         "area" -> SelectAreaForGroup(document,unlocked,::close) { area,name ->

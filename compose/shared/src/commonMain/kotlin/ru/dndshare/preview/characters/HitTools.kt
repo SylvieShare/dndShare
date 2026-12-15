@@ -85,15 +85,23 @@ internal fun Wallet(editor: SheetEditor,metadata: HandbookMetadata) {
     val names = metadata.suggests["17"].orEmpty().associate { it.id.toString() to it.value }
     val order = (walletCurrencyIds(money,metadata) + amounts.keys)
         .filter { it.toLongOrNull()?.let { id -> id>0 }==true }.distinct()
-    var selected by remember { mutableStateOf<String?>(null) }
     if (order.isEmpty()) return
     ShareHeading("Деньги")
+    CurrencyRows(editor,order,names)
+}
+
+@Composable
+internal fun CurrencyRows(editor:SheetEditor,order:List<String>,names:Map<String,String>) {
+    val money=editor.sheet.values["money"].objectValue()
+    val amounts=money["amounts"].objectValue()
+    var selected by remember { mutableStateOf<String?>(null) }
     for (id in order) {
         val title = names[id] ?: listOf("Медные","Серебряные","Золотые","Электрум","Платиновые").getOrNull((id.toIntOrNull() ?: 0)-1) ?: "Монеты №$id"
         val value = runCatching { walletAmount(amounts,id) }.getOrNull()
         ShareValueRow(title,value?.toString() ?: "Проверьте значение",filled=true,
             onClick=if(editor.enabled && value!=null) ({ selected=id }) else null)
-        if (selected==id && value!=null) key(id) {
+        if (selected==id && value!=null && editor.owner) key(id) {
+            val original=remember { value }
             var expression by remember { mutableStateOf("") }
             var operation by remember { mutableIntStateOf(0) }
             val sum = remember(id,expression,operation,value) { runCatching {
@@ -104,6 +112,7 @@ internal fun Wallet(editor: SheetEditor,metadata: HandbookMetadata) {
                 text={
                     Column(Modifier.verticalScroll(rememberScrollState()).imePadding(),verticalArrangement=Arrangement.spacedBy(9.dp)) {
                         ShareValueRow("Сейчас",value.toString())
+                        if (original!=value) ShareHint("Баланс изменился. Откройте кошелёк заново.")
                         ScrollTabs(listOf("Добавить","Потратить","Задать"),operation) { operation=it }
                         ShareLabeledField(expression,{ expression=it.take(200) },"Количество",hint="Например, 3 × 15")
                         if (expression.isNotBlank()) sum.fold({ ShareValueRow("Станет",it.toString(),filled=true) },{
@@ -119,7 +128,7 @@ internal fun Wallet(editor: SheetEditor,metadata: HandbookMetadata) {
                         listOf(SheetPatch(path=sheetPath("values","money"),value=JsonObject(money +
                             ("amounts" to JsonObject(mapOf(id to next))))))
                     }
-                },enabled=editor.enabled && expression.isNotBlank() && sum.isSuccess && sum.getOrNull()!=value) { Text("Применить") } },
+                },enabled=editor.enabled && original==value && expression.isNotBlank() && sum.isSuccess && sum.getOrNull()!=value) { Text("Применить") } },
                 dismissButton={ ShareTextButton({ selected=null }) { Text("Отмена") } })
         }
     }

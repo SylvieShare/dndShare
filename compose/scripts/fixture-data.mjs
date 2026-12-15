@@ -54,6 +54,8 @@ export function fixtureData(thumbnail) {
   const vampire={id:28,uuid:'night',templateId:2,templateName:'VTM20',userId:7,version:1,sourceId:2,
     sourceName:'Vampire: TM',sourceVersionId:3,sourceVersion:'V20',
     data:{values:{char_name:'Агата',clan:'Тореадор',strength:2,mask:'Наблюдатель',blood_pool:{current:12,max:20},
+      xp_total:{base:80,bonuses:[{value:4,name:'Сцена',readonly:true,source_label:'Пролог'}]},xp_spent:15,
+      money:{order:[1],amounts:{1:216}},clan_weakness:'<p>Привязанность к <b>искусству</b></p>',
       disciplines:[{name:'Присутствие',value:3}],notes:'Записи хроники'}}}
   const runner={id:29,uuid:'runner',templateId:3,templateName:'CYBERPUNK_RED',userId:7,version:4,
     sourceId:3,sourceName:'Cyberpunk',sourceVersionId:4,sourceVersion:'RED',data:{system:'cyberpunk-red',schemaVersion:1,values:{

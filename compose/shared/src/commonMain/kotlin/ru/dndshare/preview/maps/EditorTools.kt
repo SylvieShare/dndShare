@@ -112,13 +112,18 @@ internal fun ColumnScope.EditorTools(
         }
     }
     fun finish() { selected=null;group.reset();action.error=null }
-    fun turn() { rotation=(rotation+if (tool is BrushTool.Tile) 90 else 45)%360 }
-    fun mirror() { mirrored=!mirrored }
+    val selectedGroup=group.active && group.chosen.size>0 && unlocked && !group.modal
+    fun transform(mirror:Boolean) { apply { group.transform.apply(it,group.chosen,models,mirror) } }
+    fun turn() {
+        if (selectedGroup) transform(false)
+        else rotation=(rotation+if (tool is BrushTool.Tile) 90 else 45)%360
+    }
+    fun mirror() { if (selectedGroup) transform(true) else mirrored=!mirrored }
     val commands=EditorActions(studio,
         if (unlocked && studio.history.canUndo(draft)) ({ restore(false) }) else null,
         if (unlocked && studio.history.canRedo(draft)) ({ restore(true) }) else null,
-        if (tool is BrushTool.Tile || tool is BrushTool.Prop) ::turn else null,
-        if (tool is BrushTool.Tile) ::mirror else null,
+        if (selectedGroup || tool is BrushTool.Tile || tool is BrushTool.Prop) ::turn else null,
+        if (selectedGroup && group.chosen.tiles.isNotEmpty() || tool is BrushTool.Tile) ::mirror else null,
         when {
             group.active -> ({ group.cancel();action.error=null })
             tool!=null -> ::finish
@@ -216,7 +221,7 @@ internal fun ColumnScope.EditorTools(
                         .padding(8.dp).background(Share.colors.popup,MaterialTheme.shapes.medium)
                         .padding(horizontal=10.dp,vertical=4.dp)) {
                         Feedback(action)
-                        if (group.active) SelectionPanel(group,draft.document,models,unlocked,::apply) { action.error=null }
+                        if (group.active) SelectionPanel(group,draft.document,models,unlocked,::apply,::turn,::mirror) { action.error=null }
                         if (tool!=null) {
                             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                                 Text(region?.text("name") ?: tool.title,Modifier.weight(1f),maxLines=1,

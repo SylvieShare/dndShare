@@ -28,7 +28,8 @@ internal fun SpellPanel(
     var damage by remember { mutableStateOf<Long?>(null) }
     var applying by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
-    val rules=spellRuleOptions(item).filterNot { it.kind=="save" }
+    val sequence=page.inSession && hasSpellSequence(item.data["damage"].objectValue())
+    val rules=spellRuleOptions(item).filterNot { it.kind=="save" || sequence && it.key=="damage" }
     val notices=spellSaveNotices(page.sheet,readout,held)
     val hit = item.data["damage"].objectValue()
     val choices = (rules.map { it.rule }+hit).flatMap { it["type_choices"].arrayValue() }.mapNotNull { it.referenceId() }.distinct()
@@ -85,6 +86,7 @@ internal fun SpellPanel(
                         ChooseRow("Тип урона",choices.map { it.toString() to (labels[it] ?: "Тип №$it") },
                             listOfNotNull(damage?.toString())) { damage = it.toLong() }
                     }
+                    if (sequence) ShareHint("Цель и урон этой атаки определяются в хронике сессии.")
                     if (attacks) {
                         val attack = plan(null)
                         if (attack.isSuccess) ShareValueRow("Атака",signed(readout.attack),filled = true,

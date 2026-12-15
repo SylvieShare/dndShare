@@ -40,6 +40,8 @@ import {cameraSmoke} from './camera-smoke.mjs'
 import {imageMapSmoke} from './image-map-smoke.mjs'
 import {sceneProfile} from './scene-profile.mjs'
 import {mapPeers} from './map-peers-smoke.mjs'
+import {vampireSmoke} from './vampire-smoke.mjs'
+import {sequenceSmoke} from './sequence-smoke.mjs'
 import {gallerySmoke} from './gallery-smoke.mjs'
 import {tabletSmoke} from './tablet-smoke.mjs'
 import {decalsSmoke} from './decals-smoke.mjs'
@@ -255,6 +257,10 @@ async function check(){
       await guideSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--world'))
       await worldSmoke(page,url,capture,api.requests)
+    if (process.argv.includes('--signed-in') && process.argv.includes('--vampire'))
+      await vampireSmoke(page,url,capture,api.requests)
+    if (process.argv.includes('--signed-in') && process.argv.includes('--sequence'))
+      await sequenceSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--materials'))
       await materialsSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--potions'))

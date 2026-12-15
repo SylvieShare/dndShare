@@ -26,7 +26,7 @@ try {
   const {pruneDecals}=await server.ssrLoadModule(base+'lib/mapDecals.js')
   const {dependentTiles}=await server.ssrLoadModule(base+'lib/tileStructure.js')
   const file=path.join(root,'compose/data/build/test-maps/structure.json')
-  const {document,models,copied,removed,surfaceHeight}=JSON.parse(fs.readFileSync(file,'utf8'))
+  const {document,models,copied,removed,surfaceHeight,turned,mirrored}=JSON.parse(fs.readFileSync(file,'utf8'))
   const doc=structuredClone(document)
   const ref=value=>({value})
   const catalogue=Object.values(models)
@@ -38,6 +38,18 @@ try {
     setTileSelection(ids){this.selectedTiles.value=ids},
     setObjectSelection(ids){this.selectedObjects.value=ids}
   }
+  const {editorGroupRotation}=await server.ssrLoadModule(base+'composables/editorGroupRotation.js')
+  const {editorGroupMirror}=await server.ssrLoadModule(base+'composables/editorGroupMirror.js')
+  const selection={...e,draft:ref({document:structuredClone(document)}),selectedTiles:ref([doc.tiles[0].id]),
+    change(fn){fn(this.draft.value)}}
+  const rotate=editorGroupRotation(selection)
+  const mirror=editorGroupMirror(selection)
+  assert.ok(rotate())
+  assert.equal(selection.error.value,'')
+  assert.deepEqual(canonical(selection.draft.value.document),canonical(turned))
+  assert.ok(mirror())
+  for(const tile of selection.draft.value.document.tiles) if(tile.mirrored===false)delete tile.mirrored
+  assert.deepEqual(canonical(selection.draft.value.document),canonical(mirrored))
   const clipboard=editorClipboard(e)
   assert.ok(clipboard.copy())
   const pivot=groupRotationPivot(doc.tiles,doc.objects.filter(o=>o.placement),catalogue)
@@ -65,5 +77,5 @@ try {
   pruneAreas(doc)
   pruneDecals(doc)
   assert.deepEqual(canonical(doc),canonical(removed))
-  console.log('Vue and Kotlin agree on occupied cells, group copy, area membership and dependent removal')
+  console.log('Vue and Kotlin agree on rotation, reflection, occupied cells, group copy, area membership and dependent removal')
 } finally { await server.close() }

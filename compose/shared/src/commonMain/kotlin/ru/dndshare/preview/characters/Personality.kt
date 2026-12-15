@@ -78,7 +78,7 @@ private fun ShortFields(editor:SheetEditor,fields:List<Pair<String,String>>) {
 }
 
 @Composable
-private fun PersonalValue(editor:SheetEditor,field:String,title:String,rich:Boolean) {
+internal fun PersonalValue(editor:SheetEditor,field:String,title:String,rich:Boolean) {
     val raw=editor.sheet.values[field]
     val current=editor.sheet.values.text(field)
     val editable=editor.enabled && (raw==null || raw is JsonPrimitive)
@@ -91,7 +91,7 @@ private fun PersonalValue(editor:SheetEditor,field:String,title:String,rich:Bool
             if (editable) Icon(painterResource(Res.drawable.lucide_pencil),null,Modifier.size(14.dp),tint=Share.colors.muted)
         }
         if (raw is JsonArray || raw is JsonObject) ShareHint("У этого поля другой формат.")
-        else if (current.isBlank()) ShareHint("Указать")
+        else if (current.isBlank()) ShareHint(if(editable)"Указать" else "—")
         else if (rich) CompositionLocalProvider(LocalReadingStyle provides
             MaterialTheme.typography.displayLarge.copy(fontSize=17.sp,lineHeight=22.sp,letterSpacing=0.sp)) {
             RichDescription(current)

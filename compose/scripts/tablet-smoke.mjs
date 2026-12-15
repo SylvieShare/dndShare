@@ -48,7 +48,7 @@ export async function tabletSmoke(page,base,capture,requests) {
   await capture('tablet-v20',1600)
   const v20=page.waitForResponse(r=>r.request().method()==='PATCH'&&
     r.url()===base+'api/char/night/data',{timeout:8500})
-  await tap(789,746)
+  await tap(378,542)
   const changed=await v20
   assert.ok(changed.ok())
   const patch=changed.request().postDataJSON().patches

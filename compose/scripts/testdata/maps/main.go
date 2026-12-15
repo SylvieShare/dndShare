@@ -38,6 +38,10 @@ func verifyBook(name string) {
 		Name     string
 		Routes   []globalmap.Route
 		Document battlemap.Document
+		Turn     []documentpatch.Operation
+		Turned   battlemap.Document
+		Mirror   []documentpatch.Operation
+		Mirrored battlemap.Document
 		Copy     []documentpatch.Operation
 		Copied   battlemap.Document
 		Remove   []documentpatch.Operation
@@ -73,6 +77,10 @@ func main() {
 		Patches  []documentpatch.Operation
 		Models   map[string]battlemap.ModelMetadata
 		Document battlemap.Document
+		Turn     []documentpatch.Operation
+		Turned   battlemap.Document
+		Mirror   []documentpatch.Operation
+		Mirrored battlemap.Document
 		Copy     []documentpatch.Operation
 		Copied   battlemap.Document
 		Remove   []documentpatch.Operation
@@ -111,8 +119,10 @@ func main() {
 		check(err)
 		check(battlemap.ValidateObjectModels(doc, scene.Models))
 	}
+	verifyGroup(scene.Turn, scene.Turned, 1)
+	verifyGroup(scene.Mirror, scene.Mirrored, 1)
 	verifyGroup(scene.Copy, scene.Copied, 2)
 	verifyGroup(scene.Remove, scene.Removed, 1)
-	fmt.Println("Map selection, two-level copy and dependent removal accepted by Go")
+	fmt.Println("Map selection, rotation, reflection, two-level copy and dependent removal accepted by Go")
 	fmt.Printf("Map accepted by Go (%d patches, %d levels)\n", len(scene.Patches), len(planes))
 }

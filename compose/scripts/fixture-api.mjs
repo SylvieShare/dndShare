@@ -1,9 +1,11 @@
 import {fixtureData} from './fixture-data.mjs'
+import {ritualFixture} from './fixture-sequence.mjs'
 import {fixtureStreams} from './fixture-streams.mjs'
 import {applyDocumentPatches} from '../../frontend/src/shared/lib/documentPatch.js'
 
 // Synthetic contract data for the local Compose smoke tests. Never connects to a real account.
 export function fixtureApi(signedIn = false, {thumbnail} = {}) {
+  const ritual=ritualFixture()
   const data=fixtureData(thumbnail)
   let {
     context,user,sources,types,items,spark,concentration,values,hero,portrait,runner,glossary,challenge,
@@ -17,7 +19,7 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
   const requests = []
   async function handle(req,res) {
     const url=new URL(req.url,'http://127.0.0.1')
-    const p=url.pathname.slice(4)
+    const p=url.pathname.slice(4).replace(/^\/sessions\/ritual\/(music|presentation|encounter)$/,'/sessions/table/$1')
     requests.push(req.method+' '+p)
     if(await direct(p,req,res,signedIn,reply)!==false)return
     let raw=''
@@ -330,6 +332,8 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     if(p==='/handbook/sync')return reply({protocol:1,full:true,hasMore:false,serverTime:'2026-01-01',cursor:'head',
       entries:items.map(item=>({item,id:item.id,changedAt:item.changedAt,revision:1,deleted:false})),metadata:{types},visibleIds:items.map(i=>i.id)})
     if(p==='/sessions')return reply({sessions:[party]})
+    if(p==='/suggest/12')return reply({items:[{id:1,typeId:12,value:'Огонь'},{id:2,typeId:12,value:'Холод'}]})
+    if(p==='/sessions/ritual'||p.startsWith('/sessions/ritual/'))return ritual(req,res,p,body,reply,party)
     if(p==='/sessions/table')return reply(party)
     if(p==='/sessions/table/live') {
       res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store'})

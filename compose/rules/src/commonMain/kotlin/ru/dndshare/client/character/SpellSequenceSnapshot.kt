@@ -14,7 +14,7 @@ fun spellSequenceSnapshot(
     metadata: HandbookMetadata,
 ): JsonObject? {
     val rule = readout.item.data["damage"].objectValue()
-    if (rule["roll_table"] !is JsonObject && rule["attack_chain"] !is JsonObject) return null
+    if (!hasSpellSequence(rule)) return null
     val base = readout.item.data["lvl"].number()
     val steps = spellScalingSteps(rule, base, options.castLevel, readout.characterLevel)
     fun expression(critical: Boolean): String {

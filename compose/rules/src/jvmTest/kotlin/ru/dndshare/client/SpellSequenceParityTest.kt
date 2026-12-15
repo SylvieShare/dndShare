@@ -7,6 +7,15 @@ import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 
 class SpellSequenceParityTest {
+    @Test fun onlyAnExplicitTriggerOrATableLinksDamageToTheChronicle() {
+        for (value in listOf("none","","unknown","always","matching_damage","matching_dice","odd_attack")) {
+            val rule=buildJsonObject { put("attack_chain",buildJsonObject { put("trigger",value) }) }
+            assertEquals(value !in setOf("none","","unknown"),hasSpellSequence(rule))
+        }
+        assertFalse(hasSpellSequence(buildJsonObject { put("attack_chain",buildJsonObject {}) }))
+        assertTrue(hasSpellSequence(buildJsonObject { put("roll_table",buildJsonObject {}) }))
+    }
+
     @Test
     fun eventFreezesTheSameCastRulesAndProjectilesAsWeb() {
         val raw =

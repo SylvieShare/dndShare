@@ -275,7 +275,7 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
                         "Хроника" -> if (live.connected || live.events.isNotEmpty()) {
                             ShareHeading("Хроника")
                             if (live.events.isEmpty()) ShareHint("Событий пока нет.")
-                            for (event in live.events.asReversed()) key(event.text("id")) { ChronicleRow(view,event) }
+                            ChronicleEvents(view,live.events.asReversed())
                         } else SessionHistory(view,repo)
                         "Кубики" -> Dice()
                         "Таймеры" -> Timers(id, repo)
@@ -294,6 +294,6 @@ private fun SessionHistory(view:SessionView, repo: Sessions) {
     Loaded(data) { doc ->
         val rows = doc["events"].arrayValue().filterIsInstance<JsonObject>()
         ShareHeading("Хроника · " + rows.size)
-        for (row in rows) key(row.text("id")) { ChronicleRow(view,row) }
+        ChronicleEvents(view,rows)
     }
 }

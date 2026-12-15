@@ -159,7 +159,7 @@ internal fun SheetPage(
                                 SheetTab.Actions -> Actions(editor, derived)
                                 SheetTab.Features -> Abilities(editor, derived)
                                 SheetTab.Inventory -> Inventory(editor, derived)
-                                SheetTab.Magic -> Spells(id,editor,derived)
+                                SheetTab.Magic -> Spells(id,editor,derived,!memberships.value.isNullOrEmpty())
                                 SheetTab.Personality -> Personality(editor)
                                 SheetTab.Diary -> JournalPage(id, space.journal, editable)
                                 SheetTab.History -> ChangeList(id, repo)

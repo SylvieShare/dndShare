@@ -104,6 +104,7 @@ internal fun printSections(derived: DndDerivedValues): List<PrintSection> = buil
         }
     } else if (sheet.templateName == "VTM20") {
         section("Личность") {
+            add("Заметки" to plain(values.text("notes")))
             for ((key,title) in listOf("clan" to "Клан", "nature" to "Натура", "mask" to "Маска",
                 "persona" to "Амплуа", "sire" to "Сир", "clan_weakness" to "Слабость клана")) add(title to plain(values.text(key)))
         }
@@ -126,11 +127,11 @@ internal fun printSections(derived: DndDerivedValues): List<PrintSection> = buil
             }
         }
         section("Запас крови и опыт",true) {
-            add("Доллары" to values["money"].objectValue()["amounts"].objectValue()["1"].number().toString())
+            add("Доллары" to runCatching { walletAmount(values["money"].objectValue()["amounts"].objectValue(),"1").toString() }.getOrDefault("—"))
             val blood = values["blood_pool"].objectValue()
             add("Кровь" to (blood["current"].number().toString() + " / " + blood["max"].number(20)))
-            add("Всего опыта" to values.text("xp_total"))
-            add("Потрачено" to values.text("xp_spent"))
+            add("Всего опыта" to (ScoreDraft.read(values["xp_total"])?.total?.toString() ?: "—"))
+            add("Потрачено" to (ScoreDraft.read(values["xp_spent"])?.total?.toString() ?: "—"))
         }
     } else {
         section("Характеристики") {
@@ -140,7 +141,7 @@ internal fun printSections(derived: DndDerivedValues): List<PrintSection> = buil
             }
         }
     }
-    section("Личность") {
+    if (sheet.templateName!="VTM20") section("Личность") {
         listOf("age" to "Возраст", "height" to "Рост", "weight" to "Вес", "eyes" to "Глаза", "hair" to "Волосы",
             "skin" to "Кожа", "traits" to "Черты характера", "ideals" to "Идеалы", "bonds" to "Привязанности",
             "flaws" to "Слабости", "backstory" to "История", "allies" to "Союзники", "appearance" to "Внешность")

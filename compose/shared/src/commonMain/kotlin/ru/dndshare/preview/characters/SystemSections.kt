@@ -19,7 +19,8 @@ import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.resources.*
 
 @Composable
-internal fun SystemSections(labels: List<String>,icons: List<DrawableResource>,selected: Int,choose: (Int) -> Unit) {
+internal fun SystemSections(labels: List<String>,icons: List<DrawableResource>,selected: Int,
+    distribute:Boolean=labels.size<=6,choose: (Int) -> Unit) {
     val wide = LocalWindow.current == ShareWindow.Desktop
     Box(Modifier.fillMaxWidth().background(Share.colors.header).padding(horizontal=12.dp,vertical=4.dp),
         contentAlignment=Alignment.Center) {
@@ -38,7 +39,7 @@ internal fun SystemSections(labels: List<String>,icons: List<DrawableResource>,s
                 }
             }
         } else ShareIconTabs(labels,selected,choose,
-            selectedLabelOnly=LocalWindow.current==ShareWindow.Phone,distribute=labels.size<=6) { index ->
+            selectedLabelOnly=LocalWindow.current==ShareWindow.Phone,distribute=distribute) { index ->
             Icon(painterResource(icons[index]),null,Modifier.size(21.dp))
         }
     }

@@ -45,7 +45,14 @@ class MapWireTest {
         val copied=pasted.draft.groupArea(pasted.selection,create="Второй этаж")
         val removed=GroupRemoval(copied.document,ModelSelection(setOf(pasted.selection.tiles.first())),catalog).apply(copied)
         check(removed.undo().document==copied.document)
+        val transform=GroupTransform()
+        val turned=transform.apply(draft,chosen,catalog,false)
+        val mirrored=transform.apply(turned,chosen,catalog,true)
         val data = buildJsonObject {
+            put("turn",turned.packet.payload().getValue("patches"))
+            put("turned",turned.document)
+            put("mirror",mirrored.packet.payload().getValue("patches"))
+            put("mirrored",mirrored.document)
             put("copy",copied.packet.payload().getValue("patches"))
             put("copied",copied.document)
             val added=copied.document.tileViews(catalog).first { it.id in pasted.selection.tiles }

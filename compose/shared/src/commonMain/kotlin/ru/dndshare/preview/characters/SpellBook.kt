@@ -17,7 +17,7 @@ import ru.sylvieshare.ui.*
 
 internal class SpellPage(
     val id: String,val editor: SheetEditor,val derived: DndDerivedValues,val api: SheetApplications,
-    val action: Action,
+    val action: Action,val inSession:Boolean,
 ) {
     val sheet get() = editor.sheet
     val enabled get() = editor.enabled && !action.busy && !editor.saved.pending
@@ -26,10 +26,10 @@ internal class SpellPage(
 }
 
 @Composable
-internal fun Spells(id: String,editor: SheetEditor,derived: DndDerivedValues) {
+internal fun Spells(id: String,editor: SheetEditor,derived: DndDerivedValues,inSession:Boolean) {
     val api = LocalSpace.current.applications
     val action = rememberAction()
-    val page = SpellPage(id,editor,derived,api,action)
+    val page = SpellPage(id,editor,derived,api,action,inSession)
     val book = editor.sheet.values["spells"].objectValue()
     val tabs = book["tabs"].arrayValue().map { it.objectValue() }
     val grants = book["grants"].arrayValue().map { it.objectValue() }

@@ -16,7 +16,7 @@ import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
 @Composable
-internal fun ChronicleRow(view:SessionView,event:JsonObject) {
+internal fun ChronicleRow(view:SessionView,event:JsonObject,sequence:@Composable ()->Unit={}) {
     val space=LocalSpace.current
     val repo=space.exchange
     val id=event["id"].referenceId()
@@ -57,6 +57,7 @@ internal fun ChronicleRow(view:SessionView,event:JsonObject) {
             })
             data["applicationResult"] is JsonObject -> ApplicationSummary(data["applicationResult"].objectValue())
         }
+        sequence()
         if (transfer && pending && master && id!=null && id>0) {
             FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 ShareButton({ if (use && addressed) choose=true else decide(true) },enabled=!action.busy) {

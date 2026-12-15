@@ -13,6 +13,7 @@ import kotlinx.serialization.json.JsonObject
 import ru.dndshare.client.maps.*
 
 internal class SelectionState {
+    val transform=GroupTransform()
     var active by mutableStateOf(false)
     var chosen by mutableStateOf(ModelSelection())
     var box by mutableStateOf<Rect?>(null)

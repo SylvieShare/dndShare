@@ -11,7 +11,7 @@ export async function systemSmoke(page, url, capture) {
   await page.goto(url + '#/char/night')
   await capture('vampire')
   const health = page.waitForResponse(r=>r.request().method()==='PATCH' && r.url()===url+'api/char/night/data',{timeout:6000})
-  await page.mouse.click(274,747)
+  await page.mouse.click(274,499)
   const patch = await health
   assert.equal(patch.status(),200)
   const wound = patch.request().postDataJSON().patches.find(p=>p.path.join('.')==='values.health')

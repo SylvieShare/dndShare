@@ -4,7 +4,7 @@ import kotlinx.serialization.json.*
 import ru.dndshare.client.model.*
 
 val woundLevels = listOf("Царапина" to "", "Травма" to "−1", "Ранение" to "−1",
-    "Тяжёлое ранение" to "−2", "Изуродован" to "−2", "Искалечен" to "−5", "Недееспособен" to "✕")
+    "Тяжёлое ранение" to "−2", "Изуродован" to "−2", "Искалечен" to "−5", "Недееспособен" to "X")
 private val marks = listOf("", "bashing", "lethal", "aggravated")
 
 fun nextWound(values: JsonObject, index: Int): JsonArray {

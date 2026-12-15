@@ -33,7 +33,8 @@ internal fun VampireSheet(editor: SheetEditor) {
     val icons = if (wide) listOf(Res.drawable.sheet_tab_personality,Res.drawable.sheet_tab_personality,Res.drawable.sheet_edit_note)
         else listOf(Res.drawable.sheet_tab_personality,Res.drawable.sheet_tab_stats,Res.drawable.sheet_tab_skills,
             Res.drawable.sheet_tab_magic,Res.drawable.sheet_tab_personality,Res.drawable.sheet_edit_note)
-    SystemSections(sections,icons,sections.indexOf(current).coerceAtLeast(0)) { tab = sections[it] }
+    SystemSections(sections,icons,sections.indexOf(current).coerceAtLeast(0),
+        distribute=LocalWindow.current!=ShareWindow.Phone) { tab = sections[it] }
     key(current) {
         Page {
             when {
@@ -61,8 +62,8 @@ internal fun VampireSheet(editor: SheetEditor) {
                 current == "Характеристики" -> VampireGroups(editor, 0..2)
                 current == "Способности" -> VampireGroups(editor, 3..5)
                 current == "Преимущества" -> Advantages(editor)
-                current == "Личность" -> EditableText(editor, "Слабость клана", listOf("clan_weakness"), true)
-                current == "Заметки" -> EditableText(editor, "Заметки", listOf("notes"), true)
+                current == "Личность" -> ShareTile(Modifier.fillMaxWidth()) { PersonalValue(editor,"clan_weakness","Слабость клана",true) }
+                current == "Заметки" -> ShareTile(Modifier.fillMaxWidth()) { PersonalValue(editor,"notes","Заметки",true) }
             }
         }
     }
@@ -72,43 +73,74 @@ internal fun VampireSheet(editor: SheetEditor) {
 private fun VampireBase(editor: SheetEditor) {
     val values = editor.sheet.values
     val wide = LocalWindow.current==ShareWindow.Desktop
+    val tablet=LocalWindow.current==ShareWindow.Tablet
     val profile: @Composable () -> Unit = {
         StringLine("Имя персонажа",values.text("char_name"),editor.enabled,Modifier.fillMaxWidth(),true,true) {
             editor.set(listOf("char_name"),JsonPrimitive(it))
         }
-        var photo by remember { mutableStateOf(false) }
-        val url = editor.sheet.portrait
-        Box(Modifier.widthIn(max=220.dp).fillMaxWidth().height(if(wide) 360.dp else 240.dp)
-            .clip(MaterialTheme.shapes.large).background(Share.colors.selection)
-            .clickable(editor.enabled,onClickLabel="Изменить фото") { photo=true },contentAlignment=Alignment.Center) {
-            if (url!=null) Artwork(url,editor.sheet.name,Modifier.fillMaxSize())
-            else Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                Icon(painterResource(Res.drawable.lucide_image),null,Modifier.size(28.dp),tint=Share.colors.highlight)
-                Text("Фото",fontSize=12.sp,color=Share.colors.highlight)
+        val portrait: @Composable () -> Unit = {
+            var photo by remember { mutableStateOf(false) }
+            val url = editor.sheet.portrait
+            Box(Modifier.width(if(wide) 220.dp else if(tablet) 160.dp else 112.dp)
+                .height(if(wide) 360.dp else if(tablet) 228.dp else 186.dp)
+                .clip(MaterialTheme.shapes.large).background(Share.colors.selection)
+                .clickable(editor.enabled,onClickLabel="Изменить фото") { photo=true },contentAlignment=Alignment.Center) {
+                if (url!=null) Artwork(url,editor.sheet.name,Modifier.fillMaxSize())
+                else Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Icon(painterResource(Res.drawable.lucide_image),null,Modifier.size(28.dp),tint=Share.colors.highlight)
+                    Text("Фото",fontSize=12.sp,color=Share.colors.highlight)
+                }
             }
+            if (photo) ShareDialog(onDismissRequest={ photo=false },title={ ShareHeading("Фото персонажа") },
+                text={ PortraitField(values["ava"] as? JsonObject,false,editor.enabled) { image ->
+                    editor.set(listOf("ava"),image ?: JsonNull);photo=false
+                } },confirmButton={ ShareTextButton({ photo=false }) { Text("Закрыть") } })
         }
-        if (photo) ShareDialog(onDismissRequest={ photo=false },title={ ShareHeading("Фото персонажа") },
-            text={ PortraitField(values["ava"] as? JsonObject,false,editor.enabled) { image ->
-                editor.set(listOf("ava"),image ?: JsonNull);photo=false
-            } },confirmButton={ ShareTextButton({ photo=false }) { Text("Закрыть") } })
-        Column {
-            for ((key,label) in listOf("clan" to "Клан","nature" to "Натура","mask" to "Маска",
-                "persona" to "Амплуа","sire" to "Сир")) {
-                StringLine(label,values.text(key),editor.enabled,Modifier.fillMaxWidth(),prominent=key=="clan") {
-                    editor.set(listOf(key),JsonPrimitive(it))
+        val fields: @Composable () -> Unit = {
+            Column {
+                for ((key,label) in listOf("clan" to "Клан","nature" to "Натура","mask" to "Маска",
+                    "persona" to "Амплуа","sire" to "Сир")) {
+                    StringLine(label,values.text(key),editor.enabled,Modifier.fillMaxWidth(),prominent=key=="clan") {
+                        editor.set(listOf(key),JsonPrimitive(it))
+                    }
                 }
             }
         }
+        if (wide) {
+            portrait()
+            fields()
+        } else Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(14.dp),
+            verticalAlignment=Alignment.CenterVertically) {
+            portrait()
+            Box(Modifier.weight(1f)) { fields() }
+        }
     }
     if (wide) profile() else ShareTile(Modifier.fillMaxWidth(),gap=12.dp) { profile() }
+    if (tablet) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.weight(1f)) { VampireHealth(editor) }
+        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+            BloodPool(editor)
+            VampireProgress(editor)
+        }
+    } else {
+        VampireHealth(editor)
+        BloodPool(editor)
+        VampireProgress(editor)
+    }
+}
+
+@Composable
+private fun VampireHealth(editor:SheetEditor) {
+    val wide=LocalWindow.current==ShareWindow.Desktop
+    val values=editor.sheet.values
     Panel {
         HeadingLine("Здоровье")
         val health = values["health"].arrayValue()
         woundLevels.forEachIndexed { index, (name, penalty) ->
             val severity = when ((health.getOrNull(index) as? JsonPrimitive)?.contentOrNull) {
                 "bashing" -> "/"
-                "lethal" -> "Х"
-                "aggravated" -> "✳"
+                "lethal" -> "X"
+                "aggravated" -> "*"
                 else -> ""
             }
             Row(Modifier.fillMaxWidth().heightIn(min=if(wide)32.dp else 38.dp)
@@ -122,7 +154,14 @@ private fun VampireBase(editor: SheetEditor) {
                     contentAlignment=Alignment.Center) { Text(severity,color=Share.colors.danger,fontWeight=FontWeight.Bold) }
             }
         }
-        Spacer(Modifier.height(10.dp))
+        ShareHint("/ поверхностный · X смертельный · * агравированный")
+    }
+}
+
+@Composable
+private fun BloodPool(editor:SheetEditor) {
+    val values=editor.sheet.values
+    Panel {
         HeadingLine("Запас крови")
         val pool = values["blood_pool"].objectValue()
         val maximum = pool["max"].number(20).coerceAtLeast(1)
@@ -132,29 +171,37 @@ private fun VampireBase(editor: SheetEditor) {
             Counter("Осталось", current, 0..maximum) { editor.set(listOf("blood_pool"), changeBlood(pool, maximum, it)) }
         } else ShareValueRow("Осталось", "$current / $maximum")
         if (maximum <= 100) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                for (i in 1..maximum) {
-                    Box(Modifier.size(25.dp).clickable(enabled = editor.enabled, role = Role.Button) {
-                        editor.set(listOf("blood_pool"), changeBlood(pool, maximum, if (current == i) i-1 else i))
-                    }.semantics { contentDescription = "Запас крови · $i" }.padding(4.dp)
-                        .background(if (i <= current) Share.colors.danger else Share.colors.raised, MaterialTheme.shapes.small))
+            Column(Modifier.widthIn(max=360.dp).fillMaxWidth()) {
+                for (start in 1..maximum step 10) Row(Modifier.fillMaxWidth()) {
+                    for (i in start until start+10) {
+                        if (i>maximum) Spacer(Modifier.weight(1f))
+                        else Box(Modifier.weight(1f).height(32.dp)
+                            .clickable(enabled=editor.enabled,role=Role.Button) {
+                                editor.set(listOf("blood_pool"),changeBlood(pool,maximum,if (current==i) i-1 else i))
+                            }.semantics { contentDescription="Запас крови · $i";selected=i<=current },
+                            contentAlignment=Alignment.Center) {
+                            Box(Modifier.size(18.dp).background(if (i<=current) Share.colors.danger else Share.colors.raised,CircleShape))
+                        }
+                    }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun VampireProgress(editor:SheetEditor) {
+    val values=editor.sheet.values
     Panel {
         HeadingLine("Опыт")
-        for ((key,label) in listOf("xp_total" to "Всего", "xp_spent" to "Потрачено")) {
-            val amount = values[key].number().coerceAtLeast(0)
-            if (editor.enabled) Counter(label, amount, 0..Int.MAX_VALUE) { editor.set(listOf(key), JsonPrimitive(it)) }
-            else ShareValueRow(label, amount.toString())
-        }
-        val money = values["money"].objectValue()
-        val amounts = money["amounts"].objectValue()
-        val dollars = amounts["1"].number()
-        if (editor.enabled) Counter("Доллары", dollars, 0..Int.MAX_VALUE) { amount ->
-            editor.set(listOf("money"), JsonObject(money + ("amounts" to JsonObject(amounts + ("1" to JsonPrimitive(amount))))))
-        } else ShareValueRow("Доллары", dollars.toString())
+        val earned=ScoreDraft.read(values["xp_total"])?.total
+        val spent=ScoreDraft.read(values["xp_spent"])?.total
+        if (earned!=null && spent!=null) ShareValueRow("Доступно",(earned-spent).toString())
+        ScoreEditor(editor,"xp_total","Всего опыта")
+        ScoreEditor(editor,"xp_spent","Потрачено")
+        Spacer(Modifier.height(10.dp))
+        HeadingLine("Кошелёк")
+        CurrencyRows(editor,listOf("1"),mapOf("1" to "Доллары"))
     }
 }
 
