@@ -20,7 +20,21 @@ internal data class Piece(
 internal data class Scene(
     val pieces: List<Piece>, val lamps: List<JsonObject>, val sun: Vertex, val lighting: Boolean,
     val markers: List<JsonObject>, val approximate: Boolean,
-)
+) {
+    // Camera motion and shadow passes do not invalidate tangent-space lighting.
+    // Only pieces with decoded relief allocate a secondary paint table.
+    val litFaces by lazy {
+        pieces.map { piece ->
+            val mesh=piece.mesh
+            if (mesh==null || mesh.none { it.paint?.normals?.image!=null }) null
+            else mesh.mapIndexed { i,face ->
+                val paint=face.paint
+                val sampled=paint?.normals?.light(face,piece.normals[i],sun)
+                if (paint!=null && sampled!=null) paint.copy(light=sampled) else paint
+            }
+        }
+    }
+}
 
 internal fun JsonObject.tint(default: Int = 0x9c87de) =
     Color((text("color").removePrefix("#").takeIf { it.length == 6 }?.toIntOrNull(16) ?: default) or 0xff000000.toInt())
@@ -62,7 +76,7 @@ internal fun makeScene(
         budget -= mesh.faces.size
         return mesh.faces.map {
             if (mirrored) Face(project(it.a), project(it.c), project(it.b), it.rgb,it.paint?.let { paint ->
-                paint.copy(b=paint.c,c=paint.b)
+                paint.mirrored()
             })
             else Face(project(it.a), project(it.b), project(it.c), it.rgb,it.paint)
         }

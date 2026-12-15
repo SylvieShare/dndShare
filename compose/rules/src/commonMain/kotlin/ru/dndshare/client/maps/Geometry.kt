@@ -20,7 +20,14 @@ data class Mesh(
     val faces: List<Face>,val limited: Boolean = false,val embedded: Map<Int,EmbeddedTexture> = emptyMap(),
 ) {
     val approximate get() = limited || embedded.isNotEmpty()
-    val pixels by lazy { faces.mapNotNull { it.paint?.material?.texture }.distinct().sumOf { it.argb.size } }
+    val pixels by lazy {
+        val textures=mutableSetOf<TexturePixels>()
+        for (face in faces) {
+            face.paint?.material?.texture?.let { textures.add(it) }
+            face.paint?.normals?.image?.let { textures.add(it) }
+        }
+        textures.sumOf { it.argb.size }
+    }
 }
 
 // GLB is read in memory. Never follow a URI or fetch auxiliary resources from the file.
@@ -252,6 +259,14 @@ class Geometry private constructor(private val bytes: ByteArray) {
             runCatching { mapping(pbr["baseColorTexture"].objectValue(),p,positions.count,plain) }
                 .onFailure { approximate=true }.getOrNull()
         } else null
+        val normal=material["normalTexture"].objectValue()
+        val strength=normal.decimal("scale",1f)
+        val relief=if (!plain.unlit && normal.isNotEmpty() && strength!=0f) {
+            runCatching {
+                require(strength.isFinite() && abs(strength)<=1024)
+                this.mapping(normal,p,positions.count,plain)
+            }.onFailure { approximate=true }.getOrNull()
+        } else null
         val coating = mapping?.first ?: plain
         val solid = if (coating==SurfaceMaterial()) null else FacePaint(coating)
         fun channel(i: Int) = ((rgba.getOrNull(i)?.jsonPrimitive?.float ?: if (textured) 1f else .45f)
@@ -276,9 +291,21 @@ class Geometry private constructor(private val bytes: ByteArray) {
             return v
         }
         for (i in 0 until count step 3) {
-            val paint = mapping?.second?.let { coord ->
-                FacePaint(coating,coord(indices?.index(i) ?: i),coord(indices?.index(i+1) ?: i+1),coord(indices?.index(i+2) ?: i+2))
-            } ?: solid
+            val ia=indices?.index(i) ?: i
+            val ib=indices?.index(i+1) ?: i+1
+            val ic=indices?.index(i+2) ?: i+2
+            val layer=relief?.let { (params,coord) ->
+                val ta=coord(ia)
+                val tb=coord(ib)
+                val tc=coord(ic)
+                if (abs((tb.u-ta.u)*(tc.v-ta.v)-(tb.v-ta.v)*(tc.u-ta.u))<1e-10f) {
+                    approximate=true
+                    null
+                } else NormalTexture(ta,tb,tc,strength,source=params.source,wrapS=params.wrapS,wrapT=params.wrapT)
+            }
+            val paint=mapping?.second?.let { coord ->
+                FacePaint(coating,coord(ia),coord(ib),coord(ic),layer)
+            } ?: if (layer!=null) FacePaint(coating,normals=layer) else solid
             faces += Face(vertex(i),vertex(i+1),vertex(i+2),rgb,paint)
         }
     }

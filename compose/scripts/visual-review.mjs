@@ -5,6 +5,7 @@ import path from 'node:path'
 import http from 'node:http'
 import {createRequire} from 'node:module'
 import {fileURLToPath} from 'node:url'
+import {normalScene} from './normal-smoke.mjs'
 import {fixtureApi} from './fixture-api.mjs'
 
 const root=path.join(path.dirname(fileURLToPath(import.meta.url)),'..')
@@ -21,6 +22,7 @@ const cases=[
   ['contact','NPC','sessions/table?view=npcs&npc=53'],['goal','Задания','sessions/table?view=quests&quest=61'],
   ['letter','Материалы','sessions/table?view=materials&material=22'],
   ['resources','Способности и ресурсы','char/rested'],
+  ['texture3d','3D · текстуры','maps/editor/materials'],['relief','3D · рельеф','maps/editor/relief'],
   ['broadcast','Письмо','screen/DEMO'],['combat','Экран боя','screen/SHOW'],
 ]
 const sizes=[[390,915],[834,1100],[1440,980]]
@@ -78,10 +80,16 @@ try {
           if(response.status()>=400 && !pathname.endsWith('favicon.ico'))warnings.push(response.status()+' '+pathname)
         })
         try {
+          // A single catalogue per browser context. Vue can reuse the first
+          // model list when navigating from one editor sample to another.
+          const maps=await normalScene(page,origin+'/')
           for(const [key,title,route] of cases) {
             api=fixtureApi(true,{thumbnail})
             warnings=[]
-            await page.goto(origin+(client?'/#/':'/')+route)
+            const scene=key==='relief'?maps:null
+            const editor=key==='texture3d'||key==='relief'
+            const target=editor&&!client?'maps/editor?id='+route.split('/').pop():route
+            await page.goto(origin+(client?'/#/':'/')+target)
             if(client)await page.waitForSelector('canvas',{timeout:14000})
             await page.waitForTimeout(key==='home'||key==='session'?1900:1300)
             if(key==='resources') {
@@ -109,10 +117,20 @@ try {
               if(!api.requests.includes('GET /sessions/table/scenes/11/block-graph'))
                 throw Error('Could not open scene blocks at '+width+' in '+client)
             }
+            if(editor) {
+              if(client) {
+                const [x,y]=width===390?[97,878]:width===834?[320,1064]:[735,944]
+                await page.mouse.click(x,y,{delay:75})
+              }
+              await page.waitForTimeout(3000)
+              const seen=scene?scene.seen.size:api.requests.filter(row=>row.startsWith('GET /maps/models/')&&row.endsWith('/lod')).length
+              if(seen<2)throw Error('Missing 3D models at '+width+' in '+client+' '+key)
+            }
             const file=['vue','compose'][client]+'-'+key+'-'+width+'.png'
             const buffer=await page.screenshot({path:path.join(output,file)})
             samples.push({key,title,width,height,client,file,warnings:[...new Set(warnings)],image:buffer.toString('base64')})
           }
+          await maps.close()
         }finally{await page.close()}
       }
     }finally{server.closeAllConnections();server.close()}

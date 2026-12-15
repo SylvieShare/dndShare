@@ -1,18 +1,20 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import {normalScene} from './normal-smoke.mjs'
 
 // Characterize the complete Wasm editor on local synthetic scenes. No real API or account.
 export async function sceneProfile(page,url,output,requests) {
   assert.equal(new URL(url).hostname,'127.0.0.1')
   const results=[]
   await page.setViewportSize({width:390,height:915})
-  for (const [width,objects] of [[10,8],[32,128],[64,512]]) {
-    const id='perf-'+width
+  for (const [width,objects,detail=false] of [[10,8],[32,128],[64,512],[64,512,true]]) {
+    const id='perf-'+width+(detail?'-relief':'')
+    const scene=detail?await normalScene(page,url):null
     const base=await (await page.request.get(url+'api/maps/library')).json()
     const board=base.document
     const tile=board.tiles[0].modelId
-    const actor=board.objects.find(obj=>obj.modelId).modelId
+    const actor=scene?.modelId??board.objects.find(obj=>obj.modelId).modelId
     board.width=board.height=width
     board.tiles=Array.from({length:width*width},(_,i)=>({id:'m'+i,x:i%width,y:Math.floor(i/width),modelId:tile,level:0}))
     board.objects=Array.from({length:objects},(_,n)=>{
@@ -62,7 +64,7 @@ export async function sceneProfile(page,url,output,requests) {
       })
       assert.ok(intervals.length>2)
       const percentile=p=>Math.round(intervals[Math.floor((intervals.length-1)*p)])
-      const row={width,tiles:board.tiles.length,objects,trial,elapsedMs:elapsed,frames:intervals.length,
+      const row={width,tiles:board.tiles.length,objects,detail,trial,elapsedMs:elapsed,animationCallbacks:intervals.length,
         p50Ms:percentile(.5),p95Ms:percentile(.95),maxMs:percentile(1)}
       console.log(JSON.stringify(row))
       results.push(row)
@@ -71,6 +73,10 @@ export async function sceneProfile(page,url,output,requests) {
     const final=await page.screenshot({path:path.join(output,id+'-after.png')})
     assert.ok(!initial.equals(final))
     assert.ok(!requests.slice(start).some(r=>!r.startsWith('GET ')))
+    if (scene) {
+      assert.ok(scene.seen.has(1),'Detailed benchmark is missing the model with the normal texture')
+      await scene.close()
+    }
     await page.unroute(endpoint,loader)
   }
   fs.writeFileSync(path.join(output,'scene-profile.json'),JSON.stringify(results,null,2))

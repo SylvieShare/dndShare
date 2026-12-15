@@ -98,6 +98,7 @@ private fun raster(scene: Scene,camera: MapCamera,width: Int,height: Int,shadow:
             frame.drawBox(camera,p,tint,id)
             continue
         }
+        val lit=if (shadow) null else scene.litFaces[id]
         for ((faceId,face) in p.mesh.withIndex()) {
             val a = project(face.a)
             val b = project(face.b)
@@ -111,14 +112,19 @@ private fun raster(scene: Scene,camera: MapCamera,width: Int,height: Int,shadow:
                 continue
             }
             val normal = p.normals[faceId]
-            val power = .56f+max(0f,normal.dot(scene.sun))*.75f
+            val litPaint=lit?.get(faceId) ?: paint
+            val power=diffusePower(normal.dot(scene.sun))
             val base = Color(face.rgb or 0xff000000.toInt())
             val shade = if (scene.lighting) lerp(base,tint,.24f) else base
-            val color = if (material?.unlit==true) base.toArgb() else shade.brightness(power).toArgb()
+            val color = when {
+                material?.unlit==true -> base.toArgb()
+                litPaint?.light!=null -> shade.toArgb()
+                else -> shade.brightness(power).toArgb()
+            }
             val top = p.key == "tiles" && normal.y > .45f
-            if (paint!=null && paint.material.alphaMode==AlphaMode.Blend)
-                transparent += TranslucentFace(a,b,c,color,id,top,paint,faceId)
-            else frame.triangle(a,b,c,color,id,top,paint,faceId)
+            if (litPaint!=null && litPaint.material.alphaMode==AlphaMode.Blend)
+                transparent += TranslucentFace(a,b,c,color,id,top,litPaint,faceId)
+            else frame.triangle(a,b,c,color,id,top,litPaint,faceId)
         }
     }
     frame.blend(transparent,camera,mask)
