@@ -53,7 +53,8 @@ internal fun HandbookPage(context: GameContext, path: String) {
                 })
             }
     }
-    Column(Modifier.fillMaxSize().padding(horizontal = Share.sizes.page), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val side=if (path.startsWith("/handbook/item/")) 0.dp else Share.sizes.page
+    Column(Modifier.fillMaxSize().padding(horizontal = side), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Feedback(action)
         if (repo.needsRefresh(context.sourceId)) ShareHint("Изменения сохранены. Обновите загруженный справочник, когда появится связь.")
         when {

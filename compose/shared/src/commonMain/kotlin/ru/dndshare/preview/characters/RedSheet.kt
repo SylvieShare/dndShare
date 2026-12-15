@@ -64,7 +64,9 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload:
         unconfirmed == null && pending.failure == null
     Loaded(rules) { core ->
         key(tab) {
-            Page {
+            val compact=tab==0 && LocalWindow.current==ShareWindow.Phone
+            Page(horizontal=if(compact) 32.dp else 16.dp) {
+                if (compact) Spacer(Modifier.height(2.dp))
                 val actor = remember(values,core,items) { RedPlay(values,core,items) }
                 val modifiers = remember(actor) { RedModifiers(actor) }
                 when (tab) {

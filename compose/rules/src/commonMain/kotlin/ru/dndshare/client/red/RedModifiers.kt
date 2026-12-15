@@ -65,11 +65,22 @@ class RedModifiers(private val actor: RedPlay) {
     }
 
     val maximum = 10 + 5*((maxOf(1,body(true))+maxOf(1,score("WILL"))+1)/2)
-    val condition get() = when (health["current"].number()) {
-        in Int.MIN_VALUE..0 -> "Смертельное ранение"
-        in 1 until (maximum+1)/2 -> "Тяжёлое ранение"
-        in 1 until maximum -> "Лёгкое ранение"
-        else -> "В порядке"
+    val wound get()=when (health["current"].number()) {
+        in Int.MIN_VALUE..0 -> "mortal"
+        in 1 until (maximum+1)/2 -> "serious"
+        in 1 until maximum -> "light"
+        else -> "healthy"
+    }
+    val penaltyForWounds get()=when {
+        wound=="mortal" -> 4
+        wound=="serious" && (bonuses["pain-suppression"] ?: 0)<=0 -> 2
+        else -> 0
+    }
+    val condition get()=when(wound) {
+        "mortal" -> "Смертельное ранение"
+        "serious" -> "Тяжёлое ранение"
+        "light" -> "Лёгкое ранение"
+        else -> "Без ранений"
     }
 }
 

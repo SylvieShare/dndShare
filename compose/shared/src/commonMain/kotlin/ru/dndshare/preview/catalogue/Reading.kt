@@ -24,7 +24,9 @@ internal fun ItemPage(repo: Catalogue, id: Long, local: Library?, index: Index?,
         local?.takeUnless { source != null && repo.needsRefresh(source) }?.entries?.get(id) ?: repo.item(id)
     }
     Loaded(request) { item ->
-        Page {
+        val spell=item.typeId==5L && LocalEdition.current?.sourceName=="DND5e"
+        val compact=LocalWindow.current==ShareWindow.Phone
+        Page(horizontal=if (compact && spell) 12.dp else 16.dp+Share.sizes.page) {
             val artwork = item.coverImageUrl ?: item.iconImageUrl
             val category = (index?.types ?: local?.metadata?.types).orEmpty().find { it.id == item.typeId }
                 ?: ItemType(item.typeId,"Запись справочника")
@@ -32,7 +34,7 @@ internal fun ItemPage(repo: Catalogue, id: Long, local: Library?, index: Index?,
                 editing=false
                 if (saved==null) nav.back() else request.retry()
             }
-            if (item.typeId==5L && LocalEdition.current?.sourceName=="DND5e") {
+            if (spell) {
                 SpellDetails(repo,item,category,local,if (service.canEdit(item)) ({ editing=true }) else null)
                 return@Page
             }

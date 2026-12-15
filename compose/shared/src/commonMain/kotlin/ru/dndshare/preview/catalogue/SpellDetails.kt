@@ -43,6 +43,7 @@ internal fun SpellDetails(repo:Catalogue,item:CatalogueItem,category:ItemType,lo
     val nav=LocalNav.current
     val colors=Share.colors
     val image=item.coverImageUrl
+    val phone=LocalWindow.current==ShareWindow.Phone
     Box(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large)
         .background(Brush.linearGradient(listOf(colors.selection,colors.header,colors.surface)))) {
         if (image!=null) {
@@ -55,16 +56,20 @@ internal fun SpellDetails(repo:Catalogue,item:CatalogueItem,category:ItemType,lo
                 Column(Modifier.weight(1f,fill=false).background(colors.header.copy(alpha=.78f),MaterialTheme.shapes.medium)
                     .padding(horizontal=10.dp,vertical=7.dp)) {
                     if (image==null && item.iconImageUrl!=null) Artwork(requireNotNull(item.iconImageUrl),item.name,Modifier.size(40.dp))
-                    Display(item.name,23f)
+                    Display(item.name,if(phone)21f else 23f)
                     item.nameEn?.takeIf(String::isNotBlank)?.let { ShareHint(it) }
                 }
+                if (item.userId!=null && item.userId==LocalSpace.current.user?.id)
+                    Text("Ваше",color=colors.highlight,fontSize=10.sp)
                 if (item.contentSources.isNotEmpty()) Text(item.contentSources.joinToString(" · ") { it.code.ifBlank { it.name } },
-                    Modifier.widthIn(max=90.dp),fontSize=11.sp,maxLines=2,color=colors.secondary)
+                    Modifier.widthIn(max=if(phone)56.dp else 90.dp)
+                        .border(1.dp,colors.border,MaterialTheme.shapes.small).padding(horizontal=6.dp,vertical=4.dp),
+                    fontSize=11.sp,maxLines=2,color=colors.secondary)
                 if (edit!=null) ShareIconButton(edit) {
                     Icon(painterResource(Res.drawable.lucide_pencil),"Изменить заклинание",Modifier.size(18.dp))
                 }
             }
-            Row(Modifier.fillMaxWidth().heightIn(min=if(image==null) 70.dp else 110.dp),
+            Row(Modifier.fillMaxWidth().heightIn(min=if(image==null && !phone) 84.dp else 110.dp),
                 horizontalArrangement=Arrangement.SpaceBetween) {
                 Column(Modifier.weight(1f,fill=false).background(colors.header.copy(alpha=.77f),MaterialTheme.shapes.small)
                     .padding(horizontal=10.dp,vertical=7.dp)) {
@@ -83,11 +88,23 @@ internal fun SpellDetails(repo:Catalogue,item:CatalogueItem,category:ItemType,lo
                 val lines=if (pair && facts.size==3) listOf(facts.take(1),facts.drop(1)) else listOf(facts)
                 Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
                     for (group in lines) Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                        for ((title,value) in group) Column(Modifier.weight(1f)
-                            .background(colors.surface.copy(alpha=.94f),MaterialTheme.shapes.medium).padding(10.dp)) {
-                            Kicker(title)
-                            Text(value,fontWeight=FontWeight.Bold,fontSize=14.sp,lineHeight=18.sp,
-                                color=if (title=="Время") colors.highlight else colors.text)
+                        for ((title,value) in group) Row(Modifier.weight(1f)
+                            .background(colors.surface.copy(alpha=.94f),MaterialTheme.shapes.medium).padding(10.dp),
+                            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                            val time=title=="Время"
+                            val tint=if (time) colors.highlight else colors.text
+                            Column(Modifier.weight(1f)) {
+                                Text(title.uppercase(),fontSize=9.sp,lineHeight=12.sp,fontWeight=FontWeight.Bold,
+                                    letterSpacing=.6.sp,color=colors.secondary)
+                                Text(if(time) value.uppercase() else value,fontWeight=FontWeight.Bold,
+                                    fontSize=14.sp,lineHeight=18.sp,color=tint)
+                            }
+                            val icon=when(title) {
+                                "Дистанция" -> Res.drawable.lucide_scan
+                                "Время" -> Res.drawable.lucide_sparkles
+                                else -> Res.drawable.lucide_clock_3
+                            }
+                            Icon(painterResource(icon),null,Modifier.size(18.dp),tint=if(time)tint else colors.muted)
                         }
                     }
                 }
@@ -96,6 +113,14 @@ internal fun SpellDetails(repo:Catalogue,item:CatalogueItem,category:ItemType,lo
     }
     if (classes.failure!=null || schools.failure!=null) ShareTextButton({ classes.retry();schools.retry() }) {
         Text("Обновить классы и школу")
+    }
+    if (info.traits.isNotEmpty()) FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        for (trait in info.traits) {
+            val tint=if (trait=="Концентрация") colors.success else colors.highlight
+            Text(trait.uppercase(),Modifier.background(tint.copy(alpha=.12f),MaterialTheme.shapes.small)
+                .padding(horizontal=8.dp,vertical=4.dp),fontSize=10.sp,lineHeight=13.sp,letterSpacing=.65.sp,
+                color=tint,fontWeight=FontWeight.Bold)
+        }
     }
     if (info.classes.isNotEmpty()) {
         FlowRow {
@@ -114,7 +139,8 @@ internal fun SpellDetails(repo:Catalogue,item:CatalogueItem,category:ItemType,lo
         HorizontalDivider(Modifier.weight(1f),color=colors.border)
     }
     if (info.description.isNotBlank()) {
-        val style=MaterialTheme.typography.displayLarge.copy(fontSize=18.sp,lineHeight=24.sp,letterSpacing=0.sp)
+        val style=MaterialTheme.typography.displayLarge.copy(fontSize=19.sp,lineHeight=25.sp,letterSpacing=0.sp,
+            textAlign=androidx.compose.ui.text.style.TextAlign.Justify)
         CompositionLocalProvider(LocalReadingStyle provides style) { RichDescription(info.description) }
     } else ShareHint("Описание отсутствует")
     if (schema!=null && schema.isNotEmpty()) {

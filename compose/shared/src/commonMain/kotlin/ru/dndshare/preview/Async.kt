@@ -8,6 +8,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import kotlinx.coroutines.*
 import ru.dndshare.data.explanation
 import ru.sylvieshare.ui.*
@@ -94,10 +95,10 @@ internal fun <T> Loaded(request: Request<T>, content: @Composable (T) -> Unit) {
 }
 
 @Composable
-internal fun Page(content: @Composable ColumnScope.() -> Unit) {
+internal fun Page(horizontal:Dp=16.dp,content: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
-            Modifier.widthIn(max = 1320.dp).fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(16.dp),
+            Modifier.widthIn(max = 1320.dp).fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(horizontal=horizontal,vertical=16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             content = content,
         )

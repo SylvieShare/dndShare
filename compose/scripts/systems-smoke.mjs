@@ -18,6 +18,26 @@ export async function systemSmoke(page, url, capture) {
   assert.equal(wound.value[0],'bashing')
   await page.goto(url + '#/char/runner')
   await capture('runner')
+  const life=async amount=>{
+    await page.mouse.click(114,249)
+    await capture('runner-health-input',500)
+    await page.mouse.click(130,432)
+    await page.keyboard.press('Control+a')
+    await page.keyboard.type(String(amount),{delay:55})
+    await capture('runner-health-proposed',470)
+    const result=page.waitForResponse(r=>r.request().method()==='PATCH'&&r.url()===url+'api/char/runner/data',{timeout:8500})
+    await page.mouse.click(276,532)
+    const sent=await result
+    assert.ok(sent.ok())
+    const edits=sent.request().postDataJSON().patches
+    assert.equal(edits.length,1)
+    assert.deepEqual(edits[0].path,['values','health','current'])
+    assert.equal(edits[0].value,amount)
+    await page.waitForTimeout(760)
+  }
+  await life(19)
+  await capture('runner-resource')
+  await life(40)
   await page.mouse.click(123,99)
   await page.waitForTimeout(500)
   await page.mouse.click(147,417)

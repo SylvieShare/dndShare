@@ -1,4 +1,5 @@
 import java.io.File
+import java.util.zip.ZipFile
 
 plugins {
     id("com.android.application")
@@ -19,8 +20,8 @@ android {
         applicationId = "ru.dndshare.preview"
         minSdk = 26
         targetSdk = 37
-        versionCode = 35
-        versionName = "0.2.33"
+        versionCode = 36
+        versionName = "0.2.34"
     }
     buildTypes {
         // Preserve the existing Preview signing identity for updates on test devices.
@@ -42,25 +43,61 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
+val sharedModule = project(":shared")
+
 dependencies {
-    implementation(project(":shared"))
+    implementation(sharedModule)
     implementation(platform("androidx.compose:compose-bom:2026.09.00"))
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.exifinterface:exifinterface:1.4.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 }
 
+// The Compose Android copy task can retain removed files in incremental
+// builds. Check the signed archive itself against the current Sync output.
+val artwork = sharedModule.layout.buildDirectory.dir("generated/dndArtwork")
+val previewArchive = layout.buildDirectory.file("outputs/apk/preview/androidApp-preview.apk")
+val verifyPreviewResources = tasks.register("verifyPreviewResources") {
+    group = "verification"
+    description = "Compare packaged Compose artwork and data with the generated common resources"
+    dependsOn("assemblePreview", ":shared:prepareDndArtwork")
+    inputs.dir(artwork)
+    inputs.file(previewArchive)
+    doLast {
+        val root = artwork.get().asFile
+        val files = root.walkTopDown().filter { it.isFile }.associateBy { it.relativeTo(root).invariantSeparatorsPath }
+        check(files.isNotEmpty()) { "No common resources" }
+        ZipFile(previewArchive.get().asFile).use { apk ->
+            val prefix = "assets/composeResources/ru.dndshare.resources/"
+            val entries = apk.entries().asSequence().filter { !it.isDirectory && it.name.startsWith(prefix) }.toList()
+            val actual = entries.associateBy { it.name.removePrefix(prefix) }
+            check(actual.size == entries.size && actual.keys == files.keys) {
+                "Preview resource mismatch. Missing "+(files.keys - actual.keys)+
+                    ", extra "+(actual.keys - files.keys)+
+                    ". Rebuild with :shared:cleanCopyAndroidMainComposeResourcesToAndroidAssets :androidApp:verifyPreviewResources"
+            }
+            for ((path, file) in files) {
+                val entry = actual.getValue(path)
+                check(file.length() == entry.size && apk.getInputStream(entry).use { it.readBytes().contentEquals(file.readBytes()) }) {
+                    "Packaged resource differs from its source: $path"
+                }
+            }
+        }
+        logger.lifecycle("Preview APK verified: "+files.size+" shared resources")
+    }
+}
+
 // Only the explicit release task transfers APKs. Unit tests and local builds stay local.
 tasks.register<Exec>("publishAdminShare") {
     group = "publishing"
     description = "Build and verify the signed dndshare-preview APK for the private AdminShare catalogue"
-    dependsOn("assemblePreview", "lintPreview", ":shared:testAndroidHostTest")
+    dependsOn(verifyPreviewResources, "lintPreview", ":shared:testAndroidHostTest")
     val publisher = providers.environmentVariable("ADMINSHARE_PUBLISHER").orElse(
         providers.environmentVariable("LOCALAPPDATA").map {
             "$it/SylvieShare/AdminShare/Publisher/deploy/publish.py"
         }
     )
-    val apk = layout.buildDirectory.file("outputs/apk/preview/androidApp-preview.apk")
+    val apk = previewArchive
     val checkOnly = providers.gradleProperty("adminShareCheckOnly").map { it.toBooleanStrict() }.orElse(false)
     val python = providers.environmentVariable("ADMINSHARE_PYTHON").orElse("python")
     doFirst {

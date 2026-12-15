@@ -4,6 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.text.*
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -105,7 +106,9 @@ internal fun annotatedDescription(
         if (name == "li") { line(); append("•  ") }
         if (stack.size >= 48 || tag.endsWith('/')) continue
         val style = when (name) {
-            "strong", "b", "th", "h1", "h2", "h3", "h4", "h5", "h6" -> SpanStyle(fontWeight = FontWeight.Bold)
+            "strong", "b", "th" -> SpanStyle(fontWeight = FontWeight.Bold)
+            "h1", "h2", "h3", "h4", "h5", "h6" -> SpanStyle(fontWeight=FontWeight.Bold,
+                fontSize=when (name) { "h1" -> 26.sp;"h2" -> 23.sp; "h3" -> 21.sp;else -> 19.sp })
             "i", "em" -> SpanStyle(fontStyle = FontStyle.Italic)
             "s", "strike", "del" -> SpanStyle(textDecoration = TextDecoration.LineThrough)
             "u" -> SpanStyle(textDecoration = TextDecoration.Underline)
