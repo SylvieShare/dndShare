@@ -14,19 +14,13 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.serialization.Serializable
+import ru.dndshare.client.character.TurnEntry
+import ru.dndshare.client.character.TurnReference
 import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.client.model.WireJson
 import ru.dndshare.preview.*
 import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
-
-@Serializable
-internal data class TurnEntry(val id:String,val title:String,val icon:String,val tone:String,val summary:String,
-                              val cost:String,val details:List<String>,val example:String?=null)
-
-@Serializable
-internal data class TurnReference(val entries:List<TurnEntry>,val source:String)
 
 private fun turnIcon(key:String)=when(key) {
     "swords" -> Res.drawable.lucide_swords

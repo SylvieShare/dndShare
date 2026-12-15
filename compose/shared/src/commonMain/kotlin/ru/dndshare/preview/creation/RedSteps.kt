@@ -43,7 +43,7 @@ internal fun RedRole(core: RedCore, draft: RedDraft, change: (RedDraft) -> Unit)
                                     listOf(Share.colors.highlight.copy(alpha=.20f),Share.colors.raised.copy(alpha=.05f))
                                 )),contentAlignment=Alignment.Center) {
                                     Text(name.take(1),color=Share.colors.highlight,style=MaterialTheme.typography.displayLarge,fontSize=46.sp)
-                                    if (selected) Text("✓ Выбрано",Modifier.align(Alignment.TopStart).padding(10.dp),
+                                    if (selected) Text("ВЫБРАНО",Modifier.align(Alignment.TopStart).padding(10.dp),
                                         color=Share.colors.highlight,style=MaterialTheme.typography.labelSmall)
                                 }
                                 Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
