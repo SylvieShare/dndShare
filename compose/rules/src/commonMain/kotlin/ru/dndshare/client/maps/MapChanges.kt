@@ -157,7 +157,6 @@ fun MapDraft.erase(key: String, id: String, models: Map<String, TileModel>): Map
 }
 
 fun MapDraft.tags(names: List<String>): MapDraft {
-    val clean = names.map { it.trim().replace(Regex("\\s+")," ") }.filter(String::isNotEmpty).distinctBy { it.lowercase() }
-    require(clean.size <= 32 && clean.all { it.length <= 64 }) { "До 32 тегов длиной не более 64 символов." }
+    val clean=normalizeMapTags(names)
     return change(SheetPatch(path = sheetPath("document","tags"),value = JsonArray(clean.map(::JsonPrimitive))))
 }

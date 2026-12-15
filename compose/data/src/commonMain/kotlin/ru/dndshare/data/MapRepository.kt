@@ -38,6 +38,20 @@ class Maps internal constructor(private val http: Transport, private val local: 
     private fun path(id: String) = "/maps/" + segment(id)
     private fun key(id: String) = "map:" + segment(id)
 
+    private fun autoKey(id:String)="map-autosave:"+segment(id)
+    suspend fun autoSave(id:String)=local.read(autoKey(id))=="true"
+
+    /** A preference on this device for this account and personal map only.
+     * Enabling it cannot promote an existing private draft into a command. */
+    suspend fun setAutoSave(before:SavedMap,enabled:Boolean)=lock.withLock {
+        require(before.editable)
+        require(!enabled || (!before.dirty && before.sending==null && !before.conflict))
+        if (cached(before.id)!=before) throw Problem(409,"Карта изменилась в другом окне. Откройте её заново.")
+        val key=autoKey(before.id)
+        val current=local.read(key)
+        local.commit(key,current,if (enabled) "true" else null)
+    }
+
     suspend fun cachedList(group: MapGroup): List<MapSummary>? =
         if (group == MapGroup.Mine) local.record("maps:own") else null
 
@@ -134,10 +148,10 @@ class Maps internal constructor(private val http: Transport, private val local: 
     suspend fun cached(id: String): SavedMap? = local.record(key(id))
     suspend fun pendingIds() = queue.ids().filterTo(mutableSetOf()) { cached(it)?.dirty == true }
 
-    private suspend fun write(previous: SavedMap?, next: SavedMap) {
+    private suspend fun write(previous: SavedMap?, next: SavedMap, checks:Map<String,String?> = emptyMap()) {
         val id = next.id
         queue.commit(id, LocalChange(key(id), previous?.let { WireJson.encodeToString(it) },
-            WireJson.encodeToString(next)), next.dirty)
+            WireJson.encodeToString(next)), next.dirty, checks)
     }
 
     private suspend fun remote(id: String): SavedMap {
@@ -180,10 +194,14 @@ class Maps internal constructor(private val http: Transport, private val local: 
         fresh
     }
 
-    /** Drafts remain private until the owner presses Save. Persist the exact packet before any I/O. */
-    suspend fun save(before: SavedMap): SavedMap = lock.withLock {
+    /** Persist the exact packet before I/O. An automatic send must still have
+     * the owner's permission at the instant we commit the outgoing command. */
+    suspend fun save(before: SavedMap, automatic:Boolean=false): SavedMap = lock.withLock {
         if (before != cached(before.id)) throw Problem(409, "Карта изменена в другом окне. Обновите страницу.")
-        val queued = if (before.sending != null) before else before.copy(sending = before.packet()).also { write(before, it) }
+        val checks=if (automatic) mapOf(autoKey(before.id) to "true") else emptyMap()
+        val queued = if (before.sending != null) before else before.copy(sending = before.packet()).also {
+            write(before,it,checks)
+        }
         send(queued)
     }
 
@@ -201,7 +219,7 @@ class Maps internal constructor(private val http: Transport, private val local: 
         } catch (error: Problem) {
             when (error.status) {
                 409 -> return reconcile(queued)
-                400, 422 -> write(queued, queued.copy(sending = null))
+                400, 413, 422 -> write(queued, queued.copy(sending = null))
                 403, 404 -> forget(queued.id, queued)
             }
             throw error

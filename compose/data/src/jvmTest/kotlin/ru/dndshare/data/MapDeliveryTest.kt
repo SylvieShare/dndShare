@@ -125,4 +125,64 @@ class MapDeliveryTest {
             assertEquals(result, repo.cached("room"))
         }
     }
+
+    @Test fun autoSaveNeedsConsentAndDoesNotConvertExistingDrafts() = runTest {
+        val db=Memory()
+        var writes=0
+        val api=Transport { path,method,body -> when {
+            path.endsWith("checkAuth") -> alice
+            method=="PATCH" -> { writes++;receipt(requireNotNull(body)) }
+            else -> map()
+        } }
+        val repo=login(api,db).second.maps
+        val original=repo.open("room")
+        val edited=original.place()
+        repo.stage(original,edited)
+        assertFalse(repo.autoSave("room"))
+        assertFailsWith<IllegalArgumentException> { repo.setAutoSave(edited,true) }
+        assertEquals(409,assertFailsWith<Problem> { repo.save(edited,automatic=true) }.status)
+        assertEquals(edited,repo.cached("room"))
+        val clean=repo.discard(edited)
+        repo.setAutoSave(clean,true)
+        assertTrue(repo.autoSave("room"))
+        assertFalse(repo.autoSave("another"))
+        val draft=clean.place()
+        repo.stage(clean,draft)
+        val concurrent=login(api,db).second.maps
+        assertTrue(concurrent.autoSave("room"))
+        concurrent.retryPending()
+        concurrent.setAutoSave(draft,false)
+        assertEquals(409,assertFailsWith<Problem> { repo.save(draft,automatic=true) }.status)
+        assertEquals(0,writes)
+        assertEquals(draft,repo.cached("room"))
+        assertEquals(setOf("room"),repo.pendingIds())
+        val saved=repo.save(draft)
+        assertFalse(saved.dirty)
+        repo.setAutoSave(saved,true)
+        val renamed=saved.copy(title="Лагерь")
+        repo.stage(saved,renamed)
+        val result=repo.save(renamed,automatic=true)
+        assertEquals(2,writes)
+        assertEquals("Лагерь",result.title)
+        assertEquals("3",result.draft.remote.text("revision"))
+    }
+
+    @Test fun oversizedAutoSaveReturnsToPrivateDraftWithoutRetry() = runTest {
+        var writes=0
+        val api=Transport { path,method,_ -> when {
+            path.endsWith("checkAuth") -> alice
+            method=="PATCH" -> { writes++;Response(413) }
+            else -> map()
+        } }
+        val repo=login(api,Memory()).second.maps
+        val first=repo.open("room")
+        repo.setAutoSave(first,true)
+        val changed=first.place()
+        repo.stage(first,changed)
+        assertEquals(413,assertFailsWith<Problem> { repo.save(changed,automatic=true) }.status)
+        assertEquals(changed,repo.cached("room"))
+        repo.retryPending()
+        assertEquals(1,writes)
+        assertEquals(setOf("room"),repo.pendingIds())
+    }
 }

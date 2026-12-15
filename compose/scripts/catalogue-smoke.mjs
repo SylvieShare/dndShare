@@ -103,6 +103,7 @@ export async function catalogueSmoke(page,url,capture,requests) {
   await tap(288,861)
   await capture('formula-edit')
   await tap(276,735)
+  await capture('formula-confirm',700)
   const rich=await mutate('POST','items',279,631)
   assert.ok(rich.data.desc.includes('data-rich-node="calculation"'))
   const payload=rich.data.desc.match(/data-rich-payload="([^"]+)"/)[1]

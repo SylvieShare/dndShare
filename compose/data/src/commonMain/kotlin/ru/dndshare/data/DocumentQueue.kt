@@ -36,7 +36,8 @@ internal class DocumentQueue(private val store: LocalStore, private val key: Str
             val done = if (pending) store.replacePair(index,change,checks) else store.replacePair(change,index,checks)
             if (done) return
             if (checks.any { store.read(it.key)!=it.value })
-                throw Problem(409,"В другом окне изменился лист или началось действие. Обновите лист.")
+                throw Problem(409,if (key=="map-drafts") "Автосохранение отключено в другом окне. Черновик остался на устройстве."
+                    else "В другом окне изменился лист или началось действие. Обновите лист.")
             if (store.read(change.key) != change.expected) {
                 throw Problem(409, "Данные изменились в другом окне. Откройте документ заново.")
             }

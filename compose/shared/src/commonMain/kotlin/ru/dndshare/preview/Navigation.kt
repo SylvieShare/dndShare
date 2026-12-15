@@ -30,13 +30,47 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
     var search by mutableStateOf(false)
     var settings by mutableStateOf(false)
 
+    private var onLeave:((()->Unit)->Boolean)?=null
+    private var sequence=0L
+
+    /** One active screen can defer navigation until it has resolved its own
+     * unsaved work. A new destination or a disposed screen invalidates a
+     * previous confirmation, including a callback from a different account. */
+    internal fun protectExit(intercept:(()->Unit)->Boolean):()->Unit {
+        onLeave=intercept
+        return { if (onLeave===intercept) onLeave=null }
+    }
+
     init { restore(initial) }
 
-    fun restore(route: String) {
-        val safe = appPath(route) ?: "/"
+    fun restore(route:String)=move(route,external=true)
+
+    private fun move(route:String,external:Boolean=false,replaceTop:Boolean=false) {
+        val safe=appPath(route) ?: "/"
         search=false
-        if (safe == current) return
+        if (safe==current) return
+        val before=current
+        val ticket=++sequence
+        val listener=onLeave
+        if (listener!=null && listener {
+            if (sequence==ticket && before==current && listener===onLeave) {
+                accept(safe,replaceTop)
+                if (external) replaceAddress(current) else publish(current)
+            }
+        }) {
+            // The browser has changed its address already. Keep the permalink
+            // and the actual editor in sync while confirmation is pending.
+            if (external && before==current) replaceAddress(current)
+            return
+        }
+        accept(safe,replaceTop)
+        if (!external) publish(current)
+    }
+
+    private fun accept(safe:String,replaceTop:Boolean) {
+        onLeave=null
         if (current == "/chars/preview" && safe != "/chars/preview") preview = null
+        if (replaceTop && canGoBack) stack.removeAt(stack.lastIndex)
         val index = stack.lastIndexOf(safe)
         if (index >= 0) {
             while (stack.size > index + 1) stack.removeAt(stack.lastIndex)
@@ -72,16 +106,12 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
         replaceAddress(safe)
     }
 
-    fun go(path: String) {
-        restore(path)
-        publish(current)
-    }
+    fun go(path:String)=move(path)
+    internal fun replace(path:String)=move(path,replaceTop=true)
 
     fun back() {
         if (report) { report = false; return }
-        if (current == "/chars/preview") preview = null
-        if (canGoBack) stack.removeAt(stack.lastIndex)
-        publish(current)
+        if (canGoBack) move(stack[stack.lastIndex-1])
     }
 
     fun login(registration: Boolean = false) {

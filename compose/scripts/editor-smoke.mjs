@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {applyDocumentPatches} from '../../frontend/src/shared/lib/documentPatch.js'
 
 // This isolated map is never written to a real account. Inspect the persisted
 // draft instead of inferring success from a click or a canvas frame.
@@ -9,12 +10,21 @@ export async function editorSmoke(page,url,capture,requests) {
   board.id=id
   board.name='Проверка редактора'
   const endpoint=url+'api/maps/'+id
+  const sent=[]
   const serve=async route=>{
+    if(route.request().method()==='PATCH'){
+      const input=route.request().postDataJSON()
+      sent.push(input)
+      if(input.baseVersion!==board.revision) return route.fulfill({status:409,json:{}})
+      Object.assign(board,applyDocumentPatches(structuredClone(board),input.patches))
+      return route.fulfill({json:{mutationId:input.mutationId,patches:input.patches,
+        fromVersion:board.revision,version:++board.revision}})
+    }
     assert.equal(route.request().method(),'GET')
     await route.fulfill({json:board})
   }
   await page.route(endpoint,serve)
-  const read=()=>page.evaluate(async key=>new Promise((resolve,reject)=>{
+  const read=(key="map:")=>page.evaluate(async key=>new Promise((resolve,reject)=>{
     const task=indexedDB.open('dndshare-compose',1)
     task.onerror=()=>reject(task.error)
     task.onsuccess=()=>{
@@ -23,7 +33,7 @@ export async function editorSmoke(page,url,capture,requests) {
       getter.onsuccess=()=>{db.close();resolve(getter.result?JSON.parse(getter.result):null)}
       getter.onerror=()=>{db.close();reject(getter.error)}
     }
-  }),'account:7:map:'+id)
+  }),'account:7:'+key+id)
   const waitDraft=async count=>{
     for (let i=0;i<42;i++){
       const saved=await read()
@@ -114,6 +124,69 @@ export async function editorSmoke(page,url,capture,requests) {
     await capture('editor-pan',250)
     assert.equal(requests.slice(start).filter(r=>r.startsWith('PATCH /maps/')).length,0)
     await waitDraft(0)
+    assert.equal(sent.length,0)
+    await reload(390,915)
+    const revision=board.revision
+    const original=structuredClone(board.document)
+    const close=async()=>{await page.keyboard.press('Escape');await page.waitForTimeout(360)}
+    await tap(39,542)
+    await capture('editor-preferences')
+    assert.equal(await read('map-autosave:'),null)
+    await tap(300,328)
+    await capture('editor-enable')
+    assert.equal(await read('map-autosave:'),true)
+    await close()
+    await tap(352,876)
+    await drag(source,target,690,'editor-auto-place')
+    await waitDraft(1)
+    // Moving again pauses the timer even when a finger is held past its deadline.
+    await drag(target,[123,419],2240,'editor-auto-hold')
+    await waitDraft(2)
+    assert.equal(sent.length,0)
+    await capture('editor-local',50)
+    await waitDraft(0)
+    await capture('editor-saved')
+    assert.equal(sent.length,1)
+    assert.equal(sent[0].baseVersion,revision)
+    assert.equal(sent[0].patches.length,2)
+    assert.equal(board.document.tiles[0].x,1)
+    await page.keyboard.press('Control+z')
+    await waitDraft(1)
+    await waitDraft(0)
+    await capture('editor-undo-saved')
+    assert.equal(sent.length,2)
+    assert.equal(sent[1].baseVersion,revision+1)
+    assert.notEqual(sent[0].mutationId,sent[1].mutationId)
+    assert.equal(board.document.tiles[0].x,0)
+    await page.keyboard.press('Control+y')
+    await waitDraft(1)
+    await reload(390,915)
+    await waitDraft(1)
+    await capture('editor-recovered')
+    await page.waitForTimeout(2300)
+    assert.equal(sent.length,2)
+    assert.equal(board.document.tiles[0].x,0)
+    await tap(44,34)
+    await capture('editor-exit')
+    assert.equal(new URL(page.url()).hash,'#/maps/editor/'+id)
+    await close()
+    await waitDraft(1)
+    await page.keyboard.press('Control+z')
+    await waitDraft(0)
+    await tap(39,542)
+    await tap(300,328)
+    assert.equal(await read('map-autosave:'),null)
+    await close()
+    await tap(352,876)
+    await drag(target,source,690,'editor-no-auto')
+    await waitDraft(1)
+    await page.waitForTimeout(2180)
+    assert.equal(sent.length,2)
+    await tap(257,30)
+    await waitDraft(0)
+    assert.equal(sent.length,3)
+    assert.equal(sent[2].baseVersion,revision+2)
+    assert.deepEqual(board.document,original)
     await page.goto(url+'#/maps')
   } finally {await page.unroute(endpoint,serve)}
 }

@@ -96,35 +96,53 @@ private class Buffer(initial: SavedMap, private val repo: Maps, private val scop
     }
 }
 
+internal class SaveChoice(val active:Boolean,val change:((Boolean)->Unit)?,val message:String)
+
 @Composable
 internal fun ColumnScope.MapEditor(initial: SavedMap, request: Request<SavedMap>, repo: Maps) {
     val id = initial.id
     val scope = rememberCoroutineScope()
     val buffer = remember(repo, id) { Buffer(initial, repo, scope) }
     val action = rememberAction()
+    val automatic=rememberRequest(repo,id) { repo.autoSave(id) }
+    val studio=remember(repo,id) { EditorCanvasState() }
+    // A recovered draft always needs one explicit save, even if this map
+    // normally syncs automatically. Leave interrupted deliveries untouched.
+    var hold by remember(buffer) { mutableStateOf(initial.dirty && initial.sending==null) }
     LaunchedEffect(initial) {
-        if (!buffer.writing && !buffer.value.dirty && buffer.failure == null) buffer.accept(initial)
+        if (!buffer.writing && !buffer.value.dirty && buffer.failure == null && buffer.value!=initial) {
+            studio.history=MapHistory()
+            hold=initial.dirty && initial.sending==null
+            buffer.accept(initial)
+        }
     }
     val saved = buffer.value
     val draft = saved.draft
     val models = rememberRequest(id, cache = repo::cachedModels) { repo.models() }
     val byId = remember(models.value) { models.value.orEmpty().associateBy { it.id } }
     var confirm by remember { mutableStateOf(false) }
+    LaunchedEffect(saved.dirty,buffer.writing,buffer.failure) {
+        if (!saved.dirty && !buffer.writing && buffer.failure==null) hold=false
+    }
     val ready = !action.busy && !buffer.writing && buffer.failure == null
     val unlocked = !action.busy && !saved.conflict && saved.sending == null
     val valid = saved.title.isNotBlank() && (draft.edits.isNotEmpty() || saved.title.trim() != draft.remote.text("name"))
     fun accept(next: SavedMap) {
+        hold=next.dirty && next.sending==null
         buffer.accept(next)
         request.value = next
     }
-    fun save() {
+    fun save(afterPause:Boolean=false) {
+        if (action.busy || buffer.writing || buffer.failure!=null || buffer.value!=saved) return
         action.run {
             try {
-                val result = repo.save(buffer.value)
+                val result = repo.save(saved,automatic=afterPause)
                 accept(result)
                 if (result.dirty && !result.conflict) action.error = "Объединили изменения. Проверьте и сохраните карту ещё раз."
             } catch (failure: Exception) {
                 failure.explanation()
+                hold=true
+                if (afterPause) automatic.retry()
                 val cached = repo.cached(id)
                 if (cached == null) {
                     request.value = null
@@ -146,17 +164,40 @@ internal fun ColumnScope.MapEditor(initial: SavedMap, request: Request<SavedMap>
     }
     var details by remember { mutableStateOf(false) }
     var reference by remember { mutableStateOf(false) }
+    ExitMap(studio,saved.dirty && saved.sending==null,buffer.writing,buffer.failure) { buffer.stage(buffer.value) }
+    val enabled=automatic.value==true
+    val change:((Boolean)->Unit)?=if (ready && automatic.value!=null && (enabled || !saved.dirty)) {
+        { on -> action.run {
+            repo.setAutoSave(saved,on)
+            automatic.value=on
+            hold=false
+        } }
+    } else null
+    val choice=SaveChoice(enabled,change,automatic.failure ?: when {
+        !ready || automatic.loading -> "Ожидаем сохранения на устройстве."
+        else -> "Для включения автосохранения сначала сохраните или сбросьте черновик."
+    })
+    val schedule=enabled && !hold && unlocked && ready && valid && !LocalOffline.current && !automatic.loading
+    val paused=studio.interacting || details || reference || confirm
+    LaunchedEffect(saved,schedule,paused) {
+        if (schedule && !paused) {
+            delay(1800)
+            if (!studio.interacting && !details && !reference && !confirm) save(afterPause=true)
+        }
+    }
     val message=buffer.failure ?: when {
         buffer.writing -> "Сохраняем на устройстве…"
         saved.conflict -> "Карта изменена в другом окне. Локальный черновик сохранён."
         saved.sending!=null -> "Ждём подтверждения сервера. Повторим автоматически."
+        saved.dirty && hold && enabled -> "Черновик · сохраните вручную"
+        schedule -> "Сохраним после паузы"
         saved.dirty -> "Черновик на устройстве"
         else -> null
     }
-    EditorHeader(saved.title,message,unlocked,
+    EditorHeader(studio,saved.title,message,unlocked,
         rename={ buffer.stage(buffer.value.copy(title=it)) },
         canSave=valid && !saved.conflict && ready,retry=saved.sending!=null,saving=action.busy,
-        save=::save,openReference={ reference=true },
+        save={ save() },openReference={ reference=true },
         details=if (message==null) null else ({ details=true }))
     if (details && message!=null) EditorHistoryMenu(message,ready && saved.sending==null,buffer.failure!=null,
         repeatWrite={ details=false;buffer.stage(buffer.value) },reset={ details=false;confirm=true },close={ details=false })
@@ -167,12 +208,15 @@ internal fun ColumnScope.MapEditor(initial: SavedMap, request: Request<SavedMap>
         text = { Text("Локальные правки этой карты будут удалены после загрузки версии сервера.") },
         confirmButton = { ShareButton({
             confirm = false
-            action.run { accept(repo.discard(buffer.value)) }
+            action.run {
+                accept(repo.discard(buffer.value))
+                studio.history=MapHistory()
+            }
         }) { Text("Загрузить с сервера") } },
         dismissButton = { ShareTextButton({ confirm = false }) { Text("Отмена") } },
     )
     if (models.failure != null && models.value == null) ShareTextButton(models::retry) { Text("Повторить загрузку моделей") }
-    EditorTools(draft,byId,unlocked,action,reference,{ reference=false }) { change ->
+    EditorTools(draft,byId,unlocked,action,studio,choice,reference,{ reference=false }) { change ->
         action.error = try {
             val current = buffer.value
             buffer.stage(current.copy(draft = change(current.draft)))

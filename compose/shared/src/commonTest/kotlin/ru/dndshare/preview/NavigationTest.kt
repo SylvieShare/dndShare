@@ -107,4 +107,53 @@ class NavigationTest {
         assertEquals(64, restored.history().size)
         assertEquals("/", restored.history().first())
     }
+
+    @Test fun guardedNavigationDefersBackAndRejectsLateConfirmations() {
+        val published=mutableListOf<String>()
+        val replaced=mutableListOf<String>()
+        val nav=Navigation("/maps") { published+=it }
+        nav.replaceAddress={ replaced+=it }
+        nav.go("/maps/editor/hall")
+        val pending=mutableListOf<()->Unit>()
+        nav.protectExit { pending.add(it);true }
+        nav.back()
+        assertEquals("/maps/editor/hall",nav.current)
+        assertEquals(1,published.size)
+        nav.restore("/chars")
+        assertEquals(listOf("/maps/editor/hall"),replaced)
+        pending[0]()
+        assertEquals("/maps/editor/hall",nav.current)
+        pending[1]()
+        assertEquals("/chars",nav.current)
+        assertEquals(listOf("/maps/editor/hall","/chars"),replaced)
+        nav.back()
+        assertEquals("/maps/editor/hall",nav.current)
+        val dispose=nav.protectExit { pending.add(it);true }
+        nav.replace("/maps")
+        dispose()
+        pending.last()()
+        assertEquals("/maps/editor/hall",nav.current)
+        nav.replace("/maps")
+        assertEquals(listOf("/","/maps"),nav.history())
+    }
+
+    @Test fun dirtyEditorConfirmationHandlesLinksAndBackWithoutDuplicatingEntries() {
+        val nav=Navigation("/maps/editor/hall")
+        var accept:(()->Unit)?=null
+        nav.protectExit { accept=it;true }
+        assertTrue(nav.openLink("dndshare-preview://open/char/abc"))
+        assertEquals("/maps/editor/hall",nav.current)
+        accept?.invoke()
+        assertEquals("/char/abc",nav.current)
+        nav.back()
+        assertEquals("/maps/editor/hall",nav.current)
+        nav.protectExit { accept=it;true }
+        nav.back()
+        assertTrue(nav.canGoBack)
+        accept?.invoke()
+        assertEquals(listOf("/"),nav.history())
+        nav.protectExit { false }
+        nav.go("/maps")
+        assertEquals("/maps",nav.current)
+    }
 }

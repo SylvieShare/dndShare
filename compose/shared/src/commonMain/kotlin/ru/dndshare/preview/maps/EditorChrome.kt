@@ -24,7 +24,7 @@ import ru.sylvieshare.ui.*
 internal fun EditorBack() {
     val nav=LocalNav.current
     ShareTextButton({ if (nav.history().dropLast(1).lastOrNull()=="/") {
-        nav.restore("/");nav.go("/maps")
+        nav.replace("/maps")
     } else nav.back() }) {
         Icon(painterResource(Res.drawable.lucide_arrow_left),null,Modifier.size(16.dp),tint=Share.colors.muted)
         Spacer(Modifier.width(6.dp))
@@ -34,16 +34,16 @@ internal fun EditorBack() {
 
 @Composable
 internal fun EditorHeader(
-    title:String,status:String?,unlocked:Boolean,rename:(String)->Unit,
+    studio:EditorCanvasState,title:String,status:String?,unlocked:Boolean,rename:(String)->Unit,
     canSave:Boolean,retry:Boolean,saving:Boolean,save:()->Unit,
     openReference:()->Unit,details:(()->Unit)?,
 ) {
-    var editing by remember { mutableStateOf(false) }
+
     Row(Modifier.fillMaxWidth().background(Share.colors.header).heightIn(min=64.dp).padding(horizontal=10.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
         EditorBack()
         Column(Modifier.weight(1f).clickable(enabled=unlocked,onClickLabel="Изменить название карты") {
-            editing=true
+            studio.renaming=true
         }.padding(vertical=8.dp)) {
             Text(title.ifBlank { "Без названия" },fontSize=16.sp,lineHeight=19.sp,fontWeight=FontWeight.Bold,
                 maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -63,21 +63,21 @@ internal fun EditorHeader(
         }
     }
     HorizontalDivider(color=Share.colors.border)
-    if (editing) {
+    if (studio.renaming) {
         var next by remember { mutableStateOf(title) }
-        ShareDialog(onDismissRequest={ editing=false },title={ ShareHeading("Название карты") },text={
+        ShareDialog(onDismissRequest={ studio.renaming=false },title={ ShareHeading("Название карты") },text={
             ShareField(next,{ next=it.take(160) },Modifier.fillMaxWidth(),singleLine=true,label={ Text("Название") })
         },confirmButton={ ShareButton({
             if (next.trim()!=title) rename(next.trim())
-            editing=false
+            studio.renaming=false
         },enabled=unlocked && next.isNotBlank()) { Text("Готово") } },
-            dismissButton={ ShareTextButton({ editing=false }) { Text("Отмена") } })
+            dismissButton={ ShareTextButton({ studio.renaming=false }) { Text("Отмена") } })
     }
 }
 
 @Composable
 internal fun EditorChoices(
-    document:JsonObject,unlocked:Boolean,edit:((MapDraft)->MapDraft)->Unit,openTags:()->Unit,close:()->Unit,
+    document:JsonObject,unlocked:Boolean,automatic:SaveChoice,edit:((MapDraft)->MapDraft)->Unit,openTags:()->Unit,close:()->Unit,
 ) {
     val grid=document["grid"].objectValue()["visible"]!=JsonPrimitive(false)
     ShareDialog(onDismissRequest=close,title={ ShareHeading("Настройки карты") },text={
@@ -88,6 +88,10 @@ internal fun EditorChoices(
                 Option("Показывать сетку",grid) { edit { map -> map.grid(!grid) } }
                 ShareSecondaryButton(openTags) { Text("Теги карты") }
             }
+            if (automatic.change!=null) {
+                Option("Автосохранение на сервере",automatic.active,automatic.change)
+                ShareHint("Только для этой карты на устройстве. После паузы правки отправляются на сервер, пока редактор открыт.")
+            } else ShareHint(automatic.message)
             Text("Управление",fontWeight=FontWeight.Bold)
             ShareHint("Коснитесь модели для выбора. Чтобы поставить новую, выберите её в панели и коснитесь клетки.")
             ShareHint("Удерживайте элемент для переноса вместе с зависимыми плитками. Движение без удержания сдвигает карту. Shift или правая кнопка мыши вращают обзор. Два пальца меняют масштаб и поворот.")

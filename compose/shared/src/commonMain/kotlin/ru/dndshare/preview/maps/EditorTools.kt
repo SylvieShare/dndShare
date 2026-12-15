@@ -4,6 +4,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
@@ -47,7 +48,7 @@ private fun MapDraft.cellItems(models: Map<String, TileModel>, cell: GridCell): 
 @Composable
 internal fun ColumnScope.EditorTools(
     draft: MapDraft, models: Map<String, TileModel>, unlocked: Boolean, action: Action,
-    reference:Boolean,closeReference:()->Unit,
+    studio:EditorCanvasState,automatic:SaveChoice,reference:Boolean,closeReference:()->Unit,
     edit: ((MapDraft) -> MapDraft) -> Unit,
 ) {
     var dialog by remember { mutableStateOf("") }
@@ -57,14 +58,18 @@ internal fun ColumnScope.EditorTools(
     var scale by remember { mutableIntStateOf(4) }
     var level by remember { mutableIntStateOf(0) }
     var inspect by remember { mutableStateOf<GridCell?>(null) }
-    val redo = remember(draft.remote) { mutableStateListOf<SheetPatch>() }
+    SideEffect { studio.toolDialog=dialog.isNotBlank() || inspect!=null }
     val tool = selected
     val area = (tool as? BrushTool.Area)?.id
     val region = draft.document.rows("areas").firstOrNull { it.text("id") == area }
     LaunchedEffect(area, region) { if (area != null && region == null) selected = null }
     fun apply(change: (MapDraft) -> MapDraft) {
         if (!unlocked) return
-        edit { current -> change(current).also { redo.clear() } }
+        edit { current ->
+            val next=change(current)
+            studio.history=studio.history.record(current,next)
+            next
+        }
     }
     fun activate(brush: BrushTool) {
         dialog = ""
@@ -75,8 +80,7 @@ internal fun ColumnScope.EditorTools(
         scale = 4
         mirrored = false
     }
-    val decoration=remember(draft.remote) { DecalTool() }
-    val studio=remember { EditorCanvasState() }
+    val decoration=remember(studio) { DecalTool() }
     var shelf by remember { mutableStateOf("tiles") }
     val options=remember(models) { models.values.toList() }
     val id=when(tool) { is BrushTool.Tile -> tool.model.id;is BrushTool.Prop -> tool.model?.id;else -> null }
@@ -89,18 +93,20 @@ internal fun ColumnScope.EditorTools(
         if (model!=null) chooseModel(model)
         closeReference()
     }
-    fun undo() {
-        if (unlocked && draft.edits.isNotEmpty()) edit { current -> redo+=current.edits.last();current.undo() }
-    }
-    fun repeatEdit() {
-        if (unlocked && redo.isNotEmpty()) edit { it.change(redo.removeAt(redo.lastIndex)) }
+    fun restore(forward:Boolean) {
+        if (!unlocked) return
+        edit { current ->
+            val (next,history)=if (forward) studio.history.redo(current) else studio.history.undo(current)
+            studio.history=history
+            next
+        }
     }
     fun finish() { selected=null;action.error=null }
     fun turn() { rotation=(rotation+if (tool is BrushTool.Tile) 90 else 45)%360 }
     fun mirror() { mirrored=!mirrored }
     val commands=EditorActions(studio,
-        if (unlocked && draft.edits.isNotEmpty()) ::undo else null,
-        if (unlocked && redo.isNotEmpty()) ::repeatEdit else null,
+        if (unlocked && studio.history.canUndo(draft)) ({ restore(false) }) else null,
+        if (unlocked && studio.history.canRedo(draft)) ({ restore(true) }) else null,
         if (tool is BrushTool.Tile || tool is BrushTool.Prop) ::turn else null,
         if (tool is BrushTool.Tile) ::mirror else null,
         if (tool!=null) ::finish else null) { move,delta -> apply { move.apply(it,delta) } }
@@ -125,13 +131,19 @@ internal fun ColumnScope.EditorTools(
                 if (tool is BrushTool.Prop) Counter("Масштаб · " + scale * 25 + "%", scale, 1..32) { scale = it }
                 if (level > 0) ShareHint("Нужна опора на нижнем ярусе.")
             } }, confirmButton = { ShareTextButton({ dialog = "" }) { Text("Готово") } })
-        "settings" -> EditorChoices(draft.document,unlocked,::apply,{ dialog="tags" }) { dialog="" }
+        "settings" -> EditorChoices(draft.document,unlocked,automatic,::apply,{ dialog="tags" }) { dialog="" }
         "tags" -> TagsDialog(draft.document,::apply) { dialog = "" }
         "lights" -> LightSettings(draft.document, ::apply, ::activate) { dialog = "" }
         "areas" -> AreaSettings(draft.document, ::apply, ::activate) { dialog = "" }
     }
     val cameras=CameraControls(unlocked,write={ patch -> apply { it.change(patch) } })
-    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).pointerInput(studio) {
+        try {
+            awaitPointerEventScope {
+                while (true) studio.pointerDown=awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }
+            }
+        } finally { studio.pointerDown=false }
+    }) {
         val wide=maxWidth>=1100.dp
         val thin=maxWidth<370.dp
         val panel=shelf.takeIf { wide && it.isNotBlank() }

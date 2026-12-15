@@ -173,7 +173,11 @@ internal fun MapPlan(
     val moving=remember { ModelDrag() }
     val dragging=moving.preview!=null
     val shelfDrag=editor?.state?.drag
-    SideEffect { shelfDrag?.camera=rawCamera }
+    SideEffect {
+        shelfDrag?.camera=rawCamera
+        editor?.state?.sceneDialog=tool.palette || tool.editing!=null || cameraDialog || marker!=null ||
+            setting!=null || performance || dragging || tool.drag!=null
+    }
     DisposableEffect(shelfDrag) {
         onDispose { shelfDrag?.cancel();shelfDrag?.bounds=null;shelfDrag?.camera=null }
     }
@@ -220,8 +224,13 @@ internal fun MapPlan(
         scale=(scale*factor).coerceIn(.35f,20f)
     }
     fun toggleOrbit() { transition=null;orbit=!orbit }
-    LaunchedEffect(editor?.state,operation,editor?.cancel!=null,shelfDrag?.model,dragging) {
-        if (editor!=null && operation==null) { withFrameNanos {};keyboard.requestFocus() }
+    val dialogOpen=editor?.state?.let { it.leave!=null || it.toolDialog || it.renaming }==true ||
+        tool.palette || tool.editing!=null || cameraDialog || marker!=null || setting!=null || performance
+    LaunchedEffect(editor?.state,operation,editor?.cancel!=null,shelfDrag?.model,dragging,dialogOpen) {
+        if (editor!=null && operation==null && !dialogOpen) {
+            // Modal dismissal otherwise leaves Ctrl+Z focused on the Back button.
+            withFrameNanos {};keyboard.requestFocus()
+        }
     }
     Box(surface) {
         Canvas(Modifier.fillMaxSize().padding(bottom=if (standalone) 0.dp else 48.dp).onSizeChanged { viewport = it }.clipToBounds()

@@ -19,6 +19,13 @@ import ru.sylvieshare.ui.*
 
 internal class EditorCanvasState {
     val drag=ShelfDrag()
+    var leave by mutableStateOf<(() -> Unit)?>(null)
+    var history by mutableStateOf(MapHistory())
+    var pointerDown by mutableStateOf(false)
+    var sceneDialog by mutableStateOf(false)
+    var toolDialog by mutableStateOf(false)
+    var renaming by mutableStateOf(false)
+    val interacting get()=leave!=null || pointerDown || sceneDialog || toolDialog || renaming || drag.model!=null || command!=null
     var toolbarHeight by mutableIntStateOf(0)
     var command by mutableStateOf<String?>(null)
 }

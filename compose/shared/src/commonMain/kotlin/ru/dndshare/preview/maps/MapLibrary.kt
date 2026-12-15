@@ -29,7 +29,7 @@ internal fun MapList(startNew: Boolean = false) {
     var scope by rememberSaveable { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
     var grid by rememberSaveable { mutableStateOf(true) }
-    var tags by rememberSaveable(scope) { mutableStateOf(emptyList<String>()) }
+    var tags by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var creating by rememberSaveable { mutableStateOf(startNew) }
     var confirm by remember { mutableStateOf<ConfirmMap?>(null) }
     if (creating) CreateMap(repo) {
@@ -42,70 +42,36 @@ internal fun MapList(startNew: Boolean = false) {
     val action = rememberAction()
     val icons = listOf(Res.drawable.lucide_map,Res.drawable.lucide_bookmark_check,Res.drawable.lucide_layout_grid)
     val wide = LocalWindow.current == ShareWindow.Desktop
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp),verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Spacer(Modifier.height(8.dp))
-        Text("Собирайте свои карты и делитесь ими в бесплатном каталоге.",style = MaterialTheme.typography.bodyMedium)
+    Column(Modifier.fillMaxSize().padding(horizontal = if (wide) 28.dp else 16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Spacer(Modifier.height(if (wide) 24.dp else 12.dp))
+        Text("Собирайте свои карты и делитесь ими в бесплатном каталоге.",style = MaterialTheme.typography.bodyMedium,color=Share.colors.secondary)
         ShareIconTabs(listOf("Мои","Подписки","Каталог"),scope,{ scope = it },selectedLabelOnly = !wide,distribute = true) {
             Icon(painterResource(icons[it]),null,Modifier.size(20.dp))
         }
-        val choices = remember(request.value) { request.value.orEmpty().flatMap { it.tags }.distinct().sorted() }
-        val search: @Composable () -> Unit = {
-            ShareField(query,{ query = it },Modifier.fillMaxWidth(),singleLine = true,
-                placeholder = { Text("Название или тег…") })
+        val choices=remember(request.value) { availableMapTags(request.value.orEmpty().flatMap { it.tags }) }
+        LaunchedEffect(choices,request.loading) {
+            if (!request.loading && request.value!=null) tags=choices.filter { name -> tags.any { it.equals(name,true) } }
         }
-        if (!wide) search()
-        Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (wide) Box(Modifier.weight(1f)) { search() }
-            Box(Modifier.weight(1f)) {
-                if (choices.isEmpty()) ShareHint("Нет тегов")
-                else ChooseRow("Теги",choices.map { it to it },tags) { tag ->
-                    tags = if (tag in tags) tags - tag else tags + tag
-                }
-            }
-            for ((type,icon) in listOf(true to Res.drawable.lucide_layout_grid,false to Res.drawable.lucide_list)) {
-                ShareIconButton({ grid = type },Modifier.background(Share.colors.raised,MaterialTheme.shapes.small)) {
-                    Icon(painterResource(icon),if (type) "Плитка" else "Список",Modifier.size(19.dp),
-                        tint = if (grid == type) Share.colors.highlight else Share.colors.muted)
-                }
-            }
+        fun toggle(tag:String) {
+            val current=tags.firstOrNull { it.equals(tag,true) }
+            tags=if (current!=null) tags-current else tags+tag
         }
-        if (tags.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            for (tag in tags) ShareChip(true,{ tags = tags - tag }) { Text("$tag ×") }
-        }
+        key(scope) { LibraryQuery(query,{ query=it },choices,tags,::toggle,grid) { grid=it } }
         if (confirm == null) Feedback(action)
         Loaded(request) { result ->
-            val rows = result.filter { m ->
-                (m.name + " " + m.author + " " + m.tags.joinToString()).contains(query.trim(),true) &&
-                    m.tags.containsAll(tags)
-            }
-            LazyVerticalGrid(if (grid) GridCells.Adaptive(315.dp) else GridCells.Fixed(1),
-                contentPadding = PaddingValues(bottom = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (rows.isEmpty()) item { ShareHint(if (result.isEmpty()) "Здесь пока нет карт." else "Карты не найдены.") }
+            val rows=remember(result,query,tags) { result.filter { matchesMapTags(it.name,it.tags,query,tags) } }
+            LazyVerticalGrid(if (grid) GridCells.Adaptive(280.dp) else GridCells.Fixed(1),
+                contentPadding=PaddingValues(top=4.dp,bottom=16.dp),
+                horizontalArrangement=Arrangement.spacedBy(18.dp),verticalArrangement=Arrangement.spacedBy(18.dp)) {
+                if (rows.isEmpty()) item(span={ GridItemSpan(maxLineSpan) }) {
+                    MapMissing(group,query.isNotBlank() || tags.isNotEmpty()) { query="";tags=emptyList() }
+                }
                 items(rows,key = { it.id }) { row ->
                     val dirty = row.id in drafts.value.orEmpty()
                     val ready = !action.busy && !request.loading
-                    ShareTile(Modifier.fillMaxWidth(),onClick = { nav.go("/maps/editor/" + row.id) }) {
-                        if (grid && row.previewUrl != null) Artwork(row.previewUrl,row.name,Modifier.fillMaxWidth().height(148.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            if (!grid && row.previewUrl != null) Artwork(row.previewUrl,row.name,Modifier.size(86.dp))
-                            Column(Modifier.weight(1f)) {
-                                Display(row.name,24f)
-                                ShareHint(when {
-                                    dirty -> "Черновик на устройстве"
-                                    row.publishedAt == null -> "Черновик"
-                                    else -> "Опубликована"
-                                })
-                                if (row.author.isNotBlank()) Text(row.author)
-                                ShareHint("${row.width.toInt()} × ${row.height.toInt()} клеток · ${row.tileCount} плиток · ${row.objectCount} объектов")
-                            }
-                        }
-                        if (row.tags.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            for (tag in row.tags) ShareChip(tag in tags,{
-                                tags = if (tag in tags) tags - tag else tags + tag
-                            }) { Text(tag) }
-                        }
+                    ShareTile(Modifier.fillMaxWidth(),onClick = { nav.go("/maps/editor/" + row.id) },
+                        padding=PaddingValues(12.dp),gap=12.dp) {
+                        MapTileDetails(row,grid,dirty,tags,::toggle)
                         if (row.publishedAt != null) {
                             ShareHint(if (row.ratingCount == 0) "Нет оценок" else
                                 "Рейтинг · " + (row.rating * 10).roundToInt()/10.0 + " из 5 · " + row.ratingCount)
@@ -116,18 +82,22 @@ internal fun MapList(startNew: Boolean = false) {
                             }
                         }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            if (!row.owned) ShareTextButton({
+                            if (!row.owned && row.publishedAt!=null) ShareTextButton({
                                 action.run { repo.subscribe(row.id,!row.subscribed); request.retry() }
                             },enabled = ready) { Text(if (row.subscribed) "Отписаться" else "Подписаться") }
                             if (row.owned && row.publishedAt == null) ShareSecondaryButton({
                                 confirm = ConfirmMap(row,true)
-                            },enabled = ready && !dirty && row.revision > 0) { Text("Опубликовать") }
+                            },enabled = ready && !dirty && row.revision > 0) {
+                                Icon(painterResource(Res.drawable.lucide_globe),null,Modifier.size(16.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Опубликовать")
+                            }
                             if (row.owned || row.subscribed) ShareIconButton({
                                 action.run { nav.go("/maps/editor/" + repo.copy(row.id).text("id")) }
-                            },enabled = ready && !dirty) { Icon(painterResource(Res.drawable.lucide_copy),"Создать личную копию") }
+                            },enabled = ready && !dirty) { Icon(painterResource(Res.drawable.lucide_copy),"Создать личную копию",Modifier.size(17.dp)) }
                             if (row.owned && row.publishedAt == null) ShareIconButton({
                                 confirm = ConfirmMap(row,false)
-                            },enabled = ready && !dirty) { Icon(painterResource(Res.drawable.lucide_trash),"Удалить карту",tint = Share.colors.danger) }
+                            },enabled = ready && !dirty) { Icon(painterResource(Res.drawable.lucide_trash),"Удалить карту",Modifier.size(17.dp),tint = Share.colors.danger) }
                         }
                     }
                 }
@@ -157,15 +127,17 @@ internal fun MapList(startNew: Boolean = false) {
 internal fun TagsDialog(doc: JsonObject,edit: ((MapDraft) -> MapDraft) -> Unit,close: () -> Unit) {
     var current by remember { mutableStateOf(doc["tags"].arrayValue().map { it.jsonPrimitive.content }) }
     var input by remember { mutableStateOf("") }
-    val next = if (input.isBlank()) current else current + input.trim()
+    val checked=remember(input,current) { runCatching { normalizeMapTags(current+input) } }
+    val next=checked.getOrNull()
     ShareDialog(onDismissRequest = close,title = { ShareHeading("Теги карты") },text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            ShareLabeledField(input,{ input = it.take(64) },"Новый тег")
-            ShareTextButton({ current = next; input = "" },enabled = input.isNotBlank() && current.size < 32) { Text("Добавить") }
+            ShareLabeledField(input,{ input = it },"Новый тег")
+            checked.exceptionOrNull()?.let { ShareHint(it.message.orEmpty()) }
+            ShareTextButton({ next?.let { current=it;input="" } },enabled = input.isNotBlank() && next!=null) { Text("Добавить") }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (tag in current.distinct()) ShareChip(true,{ current = current.filterNot { it == tag } }) { Text("$tag ×") }
             }
         }
-    },confirmButton = { ShareButton({ edit { it.tags(next) }; close() },enabled = next.size <= 32) { Text("Применить") } },
+    },confirmButton = { ShareButton({ next?.let { clean -> edit { it.tags(clean) };close() } },enabled = next!=null) { Text("Применить") } },
         dismissButton = { ShareTextButton(close) { Text("Отмена") } })
 }
