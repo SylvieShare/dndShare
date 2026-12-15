@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -67,7 +68,7 @@ private fun GameLoop(rows: List<JsonObject>) {
     else Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         rows.indices.forEach { index ->
-            if (index > 0) Text("→", color = Share.colors.muted)
+            if (index > 0) ReadingArrow()
             card(index, Modifier.weight(1f).fillMaxHeight())
         }
     }
@@ -238,4 +239,11 @@ private fun Conditions(rows: List<JsonObject>) {
     val entry = rows.find { it.text("code") == selected } ?: return
     ShareHeading(entry.text("name"))
     entry["effects"].arrayValue().forEach { Text("•  " + it.jsonPrimitive.content) }
+}
+
+// A bundled vector stays available before any fallback font is downloaded.
+@Composable
+internal fun ReadingArrow(back:Boolean=false) {
+    Icon(painterResource(Res.drawable.lucide_arrow_left),null,Modifier.size(16.dp).rotate(if(back)0f else 180f),
+        tint=Share.colors.muted)
 }

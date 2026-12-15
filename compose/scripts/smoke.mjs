@@ -40,6 +40,7 @@ import {cameraSmoke} from './camera-smoke.mjs'
 import {imageMapSmoke} from './image-map-smoke.mjs'
 import {sceneProfile} from './scene-profile.mjs'
 import {mapPeers} from './map-peers-smoke.mjs'
+import {tabletSmoke} from './tablet-smoke.mjs'
 import {decalsSmoke} from './decals-smoke.mjs'
 import {editorSmoke} from './editor-smoke.mjs'
 import {sceneSmoke} from './scene-smoke.mjs'
@@ -93,6 +94,12 @@ async function check(){
     const capture=async (name,ms=850)=>{
       await page.waitForTimeout(ms)
       await page.screenshot({path:path.join(output,name+'.png')})
+    }
+    if (process.argv.includes('--signed-in') && process.argv.includes('--tablet')) {
+      await tabletSmoke(page,url,capture,api.requests)
+      assert.deepEqual(errors,[])
+      console.log('Tablet RED resize, single-field save and V20 health change passed')
+      return
     }
     if (process.argv.includes('--signed-in') && process.argv.includes('--map-peers')) {
       await mapPeers(page,url,capture,api.requests)
@@ -256,6 +263,9 @@ async function check(){
       return urls.flat().some(url=>url.includes('/api/'))
     })
     assert.equal(privateCache,false)
+    // The full-width game loop draws its own arrows. A cold offline reload
+    // must not depend on a previously cached symbol font.
+    if (process.argv.includes('--offline-desktop')) await page.setViewportSize({width:1440,height:980})
     await page.goto(url+'#/rules/dnd5e/2014/basics')
     await page.waitForTimeout(500)
     missing.length = 0

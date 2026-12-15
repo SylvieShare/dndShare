@@ -24,10 +24,16 @@ internal fun RedCondition(
     editor: SheetEditor,hp: RedHealth,allowed: Boolean,roll: (JsonObject)->Unit,
 ) {
     val resources=remember(hp) { hp.resources() }
-    ShareTile(Modifier.fillMaxWidth(),gap=9.dp) {
+    val tablet=LocalWindow.current==ShareWindow.Tablet
+    ShareTile(Modifier.fillMaxWidth(),gap=if (tablet) 12.dp else 9.dp) {
         Text("Состояние",fontSize=24.sp,lineHeight=29.sp,fontWeight=FontWeight.Bold)
-        for (resource in resources) key(resource.key) {
-            ResourceInput(editor,resource)
+        // Keep the dialog and its tentative value mounted as the window changes width.
+        FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp),
+            verticalArrangement=Arrangement.spacedBy(9.dp)) {
+            for (resource in resources) key(resource.key) {
+                val slot=if (tablet) Modifier.weight(1f).widthIn(min=164.dp) else Modifier.fillMaxWidth()
+                ResourceInput(editor,resource,slot)
+            }
         }
         if (hp.dead && editor.owner) {
             var confirm by remember { mutableStateOf(false) }
@@ -51,11 +57,11 @@ internal fun RedCondition(
 }
 
 @Composable
-private fun ResourceInput(editor:SheetEditor,resource:RedResource) {
+private fun ResourceInput(editor:SheetEditor,resource:RedResource,modifier:Modifier) {
     val n=resource.current
     val range=resource.range
     var manual by remember { mutableStateOf(false) }
-    Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+    Column(modifier,verticalArrangement=Arrangement.spacedBy(4.dp)) {
         Text(resource.label.uppercase(),fontSize=10.sp,lineHeight=14.sp,letterSpacing=.9.sp,
             fontWeight=FontWeight.Bold,color=Share.colors.muted)
         if (editor.owner) {
@@ -99,12 +105,14 @@ private fun ResourceInput(editor:SheetEditor,resource:RedResource) {
 internal fun RedProtection(editor: SheetEditor,hp: RedHealth,preview: Boolean) {
     var open by remember { mutableStateOf(false) }
     val nav = LocalNav.current
-    ShareTile(Modifier.fillMaxWidth()) {
+    val tablet=LocalWindow.current==ShareWindow.Tablet
+    ShareTile(Modifier.fillMaxWidth(),gap=if (tablet) 16.dp else Share.sizes.small) {
         Text("Защита и здоровье",fontSize=24.sp,lineHeight=29.sp,fontWeight=FontWeight.Bold)
         FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp),
             verticalArrangement=Arrangement.spacedBy(10.dp)) {
             for ((key,name) in listOf("body" to "Тело","head" to "Голова"))
-                Row(Modifier.widthIn(min=150.dp),verticalAlignment=Alignment.CenterVertically) {
+                Row(if(tablet) Modifier.weight(1f) else Modifier.widthIn(min=150.dp),
+                    verticalAlignment=Alignment.CenterVertically) {
                     Text(name)
                     Text(" SP " + hp.armor(key),fontSize=26.sp,lineHeight=32.sp,fontWeight=FontWeight.Bold)
                 }

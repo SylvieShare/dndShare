@@ -37,7 +37,8 @@ internal fun SystemSections(labels: List<String>,icons: List<DrawableResource>,s
                     }
                 }
             }
-        } else ShareIconTabs(labels,selected,choose,selectedLabelOnly=true,distribute=labels.size<=6) { index ->
+        } else ShareIconTabs(labels,selected,choose,
+            selectedLabelOnly=LocalWindow.current==ShareWindow.Phone,distribute=labels.size<=6) { index ->
             Icon(painterResource(icons[index]),null,Modifier.size(21.dp))
         }
     }

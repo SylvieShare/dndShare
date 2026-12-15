@@ -133,10 +133,10 @@ internal fun RuleReader(articles: List<JsonObject>, path: String) {
                     FlowRow(Modifier.widthIn(max = 1120.dp).fillMaxWidth().padding(horizontal = inset),
                         horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         articles.getOrNull(selected - 1)?.let { previous ->
-                            ShareSecondaryButton({ nav.go(previous.address()) }) { Text("←  " + previous.text("shortTitle")) }
+                            ShareSecondaryButton({ nav.go(previous.address()) }) { ReadingArrow(true);Spacer(Modifier.width(6.dp));Text(previous.text("shortTitle")) }
                         }
                         articles.getOrNull(selected + 1)?.let { next ->
-                            ShareButton({ nav.go(next.address()) }) { Text(next.text("shortTitle") + "  →") }
+                            ShareButton({ nav.go(next.address()) }) { Text(next.text("shortTitle"));Spacer(Modifier.width(6.dp));ReadingArrow() }
                         }
                     }
                 }
@@ -165,7 +165,7 @@ private fun RuleIndex(articles: List<JsonObject>, path: String, modifier: Modifi
             ShareTile(Modifier.fillMaxWidth(), onClick = { nav.go(entry.address()) }) {
                 Display(entry.text("shortTitle"), 24f)
                 ShareHint(entry.text("summary"))
-                Kicker(entry.text("readingMinutes") + " мин  →")
+                Row(verticalAlignment=Alignment.CenterVertically) { Kicker(entry.text("readingMinutes") + " мин");ReadingArrow() }
             }
         }
     }
