@@ -45,7 +45,7 @@ internal fun resourceMaximum(
     if (multiplier != null)
         return maxOf(
             rule["max_use_min"].number(),
-            floor(level * multiplier + rule["max_use_bonus"].number()).toInt(),
+            floor(level * multiplier + (rule["max_use_bonus"] as? JsonPrimitive)?.doubleOrNull.orZero()).toInt(),
         )
     if (rule["max_use_scaling"] == JsonPrimitive(true)) {
         owner.data["scaling"]

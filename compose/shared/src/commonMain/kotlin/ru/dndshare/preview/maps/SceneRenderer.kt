@@ -121,7 +121,7 @@ private fun raster(scene: Scene,camera: MapCamera,width: Int,height: Int,shadow:
                 val diffuse=if (scene.lighting && scene.lamps.isNotEmpty())
                     lerp(Color(base),tint,.24f).toArgb() else base
                 val surface=SurfaceLight(environment,normal,diffuse,material)
-                if (prepared!=null && (prepared.material.texture!=null || prepared.light!=null)) {
+                if (prepared!=null && (prepared.material.texture!=null || prepared.light!=null || prepared.channels!=null || prepared.shading!=null)) {
                     litPaint=prepared.copy(surface=surface)
                     diffuse
                 } else surface.colour() or 0xff000000.toInt()

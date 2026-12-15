@@ -6,8 +6,12 @@ import ru.dndshare.client.maps.DecalImage
 import ru.dndshare.client.maps.decalImage
 
 /** Each adapter can only post to these same-origin API routes. */
-class PhotoDestination private constructor(val path: String, val creationIcon: Boolean = false, val decalName: String? = null) {
+class PhotoDestination private constructor(val path: String, val creationIcon: Boolean = false, val decalName: String? = null,val webp:Boolean=false) {
     internal companion object {
+        fun mapPreview(id:String,signature:String):PhotoDestination {
+            require(signature.matches(Regex("[a-f0-9]{64}")))
+            return PhotoDestination("/api/maps/"+segment(id)+"/preview?signature="+signature,webp=true)
+        }
         fun decal(name:String):PhotoDestination {
             require(name.isNotBlank() && name.length<=100 && name.none { it.isISOControl() })
             return PhotoDestination("/api/maps/decals",decalName=name.trim())
@@ -45,6 +49,17 @@ class Photos internal constructor(private val sender: PhotoUpload?) {
     suspend fun upload(bytes: ByteArray, icon: Boolean): JsonObject {
         checkPortrait(bytes, icon)
         return send(bytes, icon)
+    }
+
+    suspend fun mapPreview(id:String,signature:String,webp:ByteArray):String {
+        require(webp.size in 12..1048576 && webp.decodeToString(0,4)=="RIFF" && webp.decodeToString(8,12)=="WEBP")
+        val target=PhotoDestination.mapPreview(id,signature)
+        val reply=try { post(webp,target) } catch (e:Problem) {
+            if (e.status==409) throw Problem(409,"Карта изменилась. Откройте превью заново.")
+            throw e
+        }
+        if (reply.text("previewUrl")!=target.path) throw Problem(502,"Не удалось подтвердить превью.")
+        return target.path
     }
 
     suspend fun galleryImage(bytes:ByteArray,thumbnail:Boolean):JsonObject {

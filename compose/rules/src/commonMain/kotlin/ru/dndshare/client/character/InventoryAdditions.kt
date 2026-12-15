@@ -26,8 +26,9 @@ fun inventoryShelfPatch(sheet: CharacterSheet, source: String?, name: String): S
 
 fun inventoryInsertPatch(
     sheet: CharacterSheet, space: String, slot: Int, item: CatalogueItem?, name: String, count: Int,
-    charges: Map<String,String> = emptyMap(),customized:JsonObject?=null,
+    charges: Map<String,String> = emptyMap(),customized:JsonObject?=null,manual:ManualItem?=null,
 ): SheetPatch {
+    require(manual==null || (item==null && customized==null))
     require(count in 1..1_000_000 && slot >= 0)
     require(item?.hidden != true && (item != null || name.trim().isNotEmpty())) { "Выберите или назовите предмет." }
     val model = normalizeInventorySpaces(sheet.values["items"].objectValue())
@@ -66,7 +67,11 @@ fun inventoryInsertPatch(
                     if (item!=null) newItemParams(item,charges).forEach { (key,value) -> put(key,value) }
                 })
             }
-            put("override",if (item==null) buildJsonObject { put("name",name.trim()) } else JsonNull)
+            if (item==null) {
+                val draft=manual ?: ManualItem(name)
+                put("override",draft.fields())
+                draft.icon?.let { put("icon_preset_id",it) }
+            } else put("override",JsonNull)
         }
         current+=entry
         positions[uid]=JsonPrimitive(at)

@@ -20,6 +20,7 @@ function fail(message) {
   retry.textContent='Повторить'
   retry.onclick=()=>location.reload()
   box.append(title,reason,retry,alternate)
+  document.getElementById('dnd-loading')?.remove()
   root.replaceChildren(box)
 }
 
@@ -52,6 +53,7 @@ async function start() {
     if(i===240)throw Error('Viewport unavailable')
     await new Promise(resolve=>setTimeout(resolve,250))
   }
+  document.getElementById('dnd-loading')?.remove()
   if('serviceWorker' in navigator){
     navigator.serviceWorker.register('/dnd-worker.js',{updateViaCache:'none'}).catch(error=>console.warn('Офлайн-запуск недоступен.',error))
   }

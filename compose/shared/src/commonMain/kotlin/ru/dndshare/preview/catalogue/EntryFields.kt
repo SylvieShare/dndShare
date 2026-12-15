@@ -35,6 +35,7 @@ internal fun validateForm(schema: List<JsonObject>,values: JsonObject,depth: Int
             if (field.required()) return "Заполните поле «$name»."
             continue
         }
+        if (kind=="int_by_suggest") costIssue(current.objectValue())?.let { return it }
         if (kind in numbers) {
             val n = (current as? JsonPrimitive)?.doubleOrNull
             if (n == null || !n.isFinite() || current.jsonPrimitive.isString ||
@@ -50,9 +51,9 @@ internal fun validateForm(schema: List<JsonObject>,values: JsonObject,depth: Int
             if (refs.any { ref -> runCatching { ref.referenceId() }.getOrNull()?.let { it>0 } != true })
                 return "Выберите значение поля «$name»."
         }
-        if (kind == "object" || kind == "object_array") {
+        if (kind in setOf("object","object_array","speed_opt","blocks")) {
             for (row in if (current is JsonObject) listOf(current) else current.arrayValue().filterIsInstance<JsonObject>()) {
-                validateForm(field.children(),row,depth+1)?.let { return it }
+                validateForm(catalogueSpec(field).children(),row,depth+1)?.let { return it }
             }
         }
     }
@@ -85,7 +86,10 @@ internal fun EntryFields(scope: FormScope,schema: List<JsonObject>,data: JsonObj
                     Text(label,Modifier.weight(1f))
                     ShareSwitch(value == JsonPrimitive(true) || value == JsonPrimitive(1),{ put(JsonPrimitive(it)) })
                 }
-                kind=="object" || kind=="object_array" -> CompositeField(scope,field,value,label,depth,::put)
+                kind in setOf("object","object_array","speed_opt","blocks","int_by_suggest") ->
+                    CompositeField(scope,catalogueSpec(field),value,label,depth,::put)
+                kind=="text_array" && value.arrayValue().all { it is JsonPrimitive && it.isString } ->
+                    StringsField(label,value.arrayValue().map { it.jsonPrimitive.content },::put)
                 kind in choices -> ReferenceField(scope,field,value,label,::put)
                 value is JsonObject || value is JsonArray -> ShareHint("$label · сохранится без изменений")
                 kind in numbers -> {
@@ -101,6 +105,7 @@ internal fun EntryFields(scope: FormScope,schema: List<JsonObject>,data: JsonObj
                         put(stored)
                     },Modifier.fillMaxWidth(),singleLine=!multi,minLines=if (multi) 3 else 1,maxLines=if (multi) 10 else 1,
                         label={ Text(label) })
+                    if (kind=="text") LinkedRule(scope,name,data) { put(JsonPrimitive(it)) }
                 }
                 else -> ShareHint("$label · сохранится без изменений")
             }

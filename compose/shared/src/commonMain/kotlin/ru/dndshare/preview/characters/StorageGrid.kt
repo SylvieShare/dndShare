@@ -40,6 +40,10 @@ internal fun inventoryName(entry: JsonObject, items: Map<Long, CatalogueItem>) =
 @Composable
 internal fun StorageGrid(editor: SheetEditor, derived: DndDerivedValues) {
     val sheet = editor.sheet
+    val catalogue=LocalSpace.current.catalogue
+    val icons=rememberRequest(catalogue) { catalogue.inventoryIcons() }.value.orEmpty()
+    val art=remember(icons) { icons.filter { it.text("purpose")=="item" }.associateBy { it["id"].referenceId() } }
+    val emptyCell=icons.firstOrNull { it.text("purpose")=="empty_cell" && it["itemTypeId"].number()==2 }?.text("imageUrl")
     val model = remember(sheet) { normalizeInventorySpaces(sheet.values["items"].objectValue()) }
     val sections = model["sections"].arrayValue().map { it.objectValue() }
     val worn = model["equipped"].arrayValue().map { it.objectValue().text("uid") }.toSet()
@@ -147,10 +151,13 @@ internal fun StorageGrid(editor: SheetEditor, derived: DndDerivedValues) {
                             }.semantics { contentDescription = title + if (uid in worn) " · экипировано" else "" },
                             contentAlignment = Alignment.Center) {
                             if (row == null) {
-                                if (editor.owner) Text("+", color = colors.muted)
+                                if (emptyCell!=null) Artwork(emptyCell,"Пустая ячейка",Modifier.fillMaxSize().padding(4.dp))
+                                else if (editor.owner) Text("+", color = colors.muted)
                             } else {
                                 val record = resolveInventoryItem(row, derived.items)
-                                if (record?.iconImageUrl != null) Artwork(record.iconImageUrl, title, Modifier.fillMaxSize().padding(4.dp))
+                                val url=record?.iconImageUrl ?: if (row["item_id"].referenceId()==null)
+                                    art[row["icon_preset_id"].referenceId()]?.text("imageUrl") else null
+                                if (url!=null) Artwork(url, title, Modifier.fillMaxSize().padding(4.dp))
                                 else Text(title,Modifier.padding(horizontal=3.dp,vertical=6.dp),maxLines=3,
                                     overflow=TextOverflow.Ellipsis,fontSize=labelSize,lineHeight=14.sp,letterSpacing=0.sp,
                                     textAlign=androidx.compose.ui.text.style.TextAlign.Center)

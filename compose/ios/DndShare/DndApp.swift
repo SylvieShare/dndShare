@@ -277,7 +277,12 @@ private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate, 
         body.append(Data("\r\n--\(boundary)--\r\n".utf8))
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
         request.httpMethod = "POST"
-        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        if path.contains("/preview?signature=") {
+            body = data
+            request.setValue("image/webp", forHTTPHeaderField: "Content-Type")
+        } else {
+            request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        }
         let session = URLSession(configuration: .default, delegate: PhotoDelegate(), delegateQueue: nil)
         session.uploadTask(with: request, from: body) { responseBody, response, _ in
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0

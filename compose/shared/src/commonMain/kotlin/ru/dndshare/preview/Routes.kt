@@ -84,7 +84,7 @@ internal fun appPath(input: String): String? {
     }
     if (parts.first() == "rules") return when (parts.size) {
         2 -> "/rules/dnd5e/2014/" + parts.last() + anchor
-        3 -> path
+        3 -> path + anchor
         4 -> (path + anchor).takeIf { it.startsWith("/rules/dnd5e/2014/") }
         else -> null
     }

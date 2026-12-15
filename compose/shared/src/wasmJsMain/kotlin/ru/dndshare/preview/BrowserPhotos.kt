@@ -70,7 +70,7 @@ private external fun downloadImage(encoded:String,mime:String,name:String)
         form.append('file', new Blob([buffer], {type:'image/png'}), 'portrait.png')
         if (icon) form.append('purpose','character_icon')
         const r = await fetch(path, {
-            method:'POST', body:form, credentials:'same-origin', cache:'no-store',
+            method:'POST', body:path.includes('/preview?signature=')?new Blob([buffer],{type:'image/webp'}):form, credentials:'same-origin', cache:'no-store',
             signal:AbortSignal.timeout(60000), redirect:'error'
         })
         return JSON.stringify({status:r.status,body:r.ok ? await r.text() : ''})

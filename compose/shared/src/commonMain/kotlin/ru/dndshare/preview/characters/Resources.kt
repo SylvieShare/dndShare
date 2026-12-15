@@ -88,7 +88,7 @@ internal fun ChargeRow(editor:SheetEditor,derived:DndDerivedValues,resource:Reso
 @Composable
 internal fun ResourceRows(editor:SheetEditor,derived:DndDerivedValues) {
     val sheet=editor.sheet
-    val pools=remember(derived) { resourceList(sheet,derived.items) }
+    val pools=remember(derived) { resourceList(sheet,derived.items,derived.metrics.rest.pools) }
     var manage by remember { mutableStateOf(false) }
     val wide=LocalWindow.current==ShareWindow.Desktop
     if (wide || pools.all.isNotEmpty()) {

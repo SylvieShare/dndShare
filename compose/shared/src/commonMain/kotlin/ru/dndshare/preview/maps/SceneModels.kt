@@ -21,7 +21,7 @@ internal fun TileModel.geometryKey(): String? = listOfNotNull(lodUrl, renderUrl)
 }
 
 @Composable
-internal fun sceneModels(document: JsonObject, catalogue: Map<String, TileModel>, threeD: Boolean): Map<String, Mesh> {
+internal fun sceneModels(document: JsonObject, catalogue: Map<String, TileModel>, threeD: Boolean,loaded:()->Unit={}): Map<String, Mesh> {
     val media = LocalMedia.current
     val cache = LocalSpace.current.artwork
     val resources = remember(media, catalogue, cache) { mutableStateMapOf<String, Mesh>() }
@@ -34,7 +34,7 @@ internal fun sceneModels(document: JsonObject, catalogue: Map<String, TileModel>
         }
     }
     LaunchedEffect(visible, media, catalogue, cache) {
-        if (visible.isEmpty()) return@LaunchedEffect
+        if (visible.isEmpty()) { loaded();return@LaunchedEffect }
         resources.keys.toList().filterNot { it in visible }.forEach { resources.remove(it) }
         var budget = 76000 - resources.values.sumOf { it.faces.size }
         var bytes = 36 * 1024 * 1024
@@ -62,6 +62,7 @@ internal fun sceneModels(document: JsonObject, catalogue: Map<String, TileModel>
             catch (_: Exception) { /* The footprint is available offline. Try again on the next visit. */ }
             yield()
         }
+        loaded()
     }
     return resources.toMap()
 }

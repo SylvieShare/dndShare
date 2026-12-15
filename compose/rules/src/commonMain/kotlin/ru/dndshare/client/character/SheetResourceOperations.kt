@@ -31,6 +31,7 @@ fun resourceControls(
     sheet: CharacterSheet,
     items: Map<Long, CatalogueItem>,
     includeInactive: Boolean = false,
+    limits: Map<String,PoolRecovery> = emptyMap(),
 ): List<ResourceControl> = buildList {
     for ((index, raw) in sheet.values["resources"].arrayValue().withIndex()) {
         val row = raw.objectValue()
@@ -84,11 +85,10 @@ fun resourceControls(
                     )
             )
                 continue
-            val total =
-                resourceMaximum(rule, feature.item, feature.entry, sheet)?.coerceAtLeast(0)
-                    ?: continue
-            if (total <= 0) continue
             val key = rule.text("key").ifBlank { "resource_${index + 1}" }
+            val id="abilities:${feature.key}:${feature.entry.text("uid").ifBlank { feature.entry.text("id") }}${if (definitions.isEmpty()) "" else ":$key"}"
+            val total=limits[id]?.maximum ?: resourceMaximum(rule,feature.item,feature.entry,sheet) ?: continue
+            if (total<=0) continue
             val field = if (feature.key == "magic_items") "remaining" else "count"
             val path =
                 ownerPath +
@@ -99,7 +99,7 @@ fun resourceControls(
                 else feature.entry["resource_counts"].objectValue()[key].number(total)
             add(
                 ResourceControl(
-                    "abilities:${feature.key}:${feature.entry.text("uid").ifBlank { feature.entry.text("id") }}${if (definitions.isEmpty()) "" else ":$key"}",
+                    id,
                     rule.text("title").ifBlank { feature.item.name },
                     current.coerceIn(0, total),
                     total,

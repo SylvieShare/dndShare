@@ -1,6 +1,7 @@
 package ru.dndshare.preview
 
 import ru.dndshare.data.encodeQueryValue
+import ru.dndshare.data.catalogueFilters
 
 internal val linkedSheetTabs = setOf("stats","weapons","spells","abilities","inventory","personality","journal","basic-actions")
 
@@ -27,6 +28,13 @@ internal fun linkArgument(route:String, name:String):String? {
 internal fun cataloguePath(route:String, target:String):String? {
     val fields=buildList {
         linkArgument(route,"q")?.trim()?.takeIf { it.length<=256 }?.let { add("q="+encodeQueryValue(it)) }
+        if (target.startsWith("/handbook/objects/")) {
+            linkArgument(route,"group")?.takeIf { it.matches(Regex("[a-zA-Z0-9_.]{1,120}")) }?.let { add("group="+it) }
+            val filters=catalogueFilters(linkArgument(route,"filters"))
+            if (filters.isNotEmpty()) add("filters="+encodeQueryValue(filters.toString()))
+        }
+        val books=linkArgument(route,"contentSourceIds")?.split(',')?.mapNotNull { it.toLongOrNull()?.takeIf { n->n>0 } }.orEmpty()
+        if (books.isNotEmpty()) add("contentSourceIds="+books.distinct().sorted().joinToString(","))
         for (key in listOf("sourceVersionId","book")) {
             linkArgument(route,key)?.toLongOrNull()?.takeIf { it>0 }?.let { add("$key=$it") }
         }

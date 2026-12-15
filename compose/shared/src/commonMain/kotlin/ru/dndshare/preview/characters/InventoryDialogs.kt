@@ -53,7 +53,7 @@ internal fun NewInventoryItem(editor: SheetEditor, slot: CellAddress, close: () 
     val sheet = editor.sheet
     val space = LocalSpace.current
     var manual by remember { mutableStateOf(false) }
-    var name by remember { mutableStateOf("") }
+    var custom by remember { mutableStateOf(ManualItem("")) }
     var count by remember { mutableIntStateOf(1) }
     var record by remember { mutableStateOf<CatalogueItem?>(null) }
     var charges by remember(record?.id) { mutableStateOf(mapOf<String,String>()) }
@@ -76,7 +76,7 @@ internal fun NewInventoryItem(editor: SheetEditor, slot: CellAddress, close: () 
                     manual=it==1
                     if (!manual && record?.typeId==19L) count=count.coerceAtMost(999)
                 }
-                if (manual) ShareLabeledField(name, { name = it.take(150) }, "Название")
+                if (manual) ManualFields(custom) { custom=it }
                 else {
                     val options = rememberRequest(sheet.sourceVersionId) {
                         val ctx = GameContext(sheet.sourceId, sheet.sourceName, requireNotNull(sheet.sourceVersionId), sheet.sourceVersion)
@@ -105,9 +105,9 @@ internal fun NewInventoryItem(editor: SheetEditor, slot: CellAddress, close: () 
         },
         confirmButton = { ShareButton({
             if (magic!=null) configure=true else editor.checked(close) {
-                listOf(inventoryInsertPatch(sheet,slot.section,slot.slot,record.takeUnless { manual },name,count,charges))
+                listOf(inventoryInsertPatch(sheet,slot.section,slot.slot,record.takeUnless { manual },custom.name,count,charges,manual=custom.takeIf { manual }))
             }
-        }, enabled = editor.enabled && (if (manual) name.isNotBlank() else magic!=null || record?.let {
+        }, enabled = editor.enabled && (if (manual) custom.valid else magic!=null || record?.let {
             runCatching { newItemParams(it,charges) }.isSuccess
         } == true)) { Text(if (magic!=null) "Далее" else "Добавить") } },
         dismissButton = { ShareTextButton(close) { Text("Отмена") } },
@@ -125,6 +125,11 @@ internal fun InventoryDetail(
     val economy = inventoryItemEconomy(item, entry)
     var removing by remember(uid) { mutableStateOf(false) }
     val original=magicSource(entry,derived.items)
+    var editing by remember(uid) { mutableStateOf(false) }
+    if (editing) {
+        ManualItemEditor(editor,entry) { editing=false }
+        return
+    }
     fun perform(op: String, data: JsonObject = JsonObject(emptyMap())) {
         editor.checked(close,original) { inventoryActionPatches(editor.sheet,uid,op,data,derived.items) }
     }
@@ -138,7 +143,9 @@ internal fun InventoryDetail(
                     Text("«$title» будет удалён из инвентаря вместе со всеми экземплярами в этой ячейке. Количество · $count.")
                 } else {
                     if (item?.coverImageUrl != null) Artwork(item.coverImageUrl, title, Modifier.fillMaxWidth().height(132.dp))
-                    val description = item?.data?.text("desc").orEmpty()
+                    val description = entry["override"].objectValue().text("desc").ifBlank { item?.data?.text("desc").orEmpty() }
+                    if (editor.enabled && entry["item_id"].referenceId()==null && entry["magic_item_id"].referenceId()==null)
+                        ShareTextButton({editing=true}) { Text("Изменить предмет") }
                     if (description.isNotBlank()) RichDescription(description)
                     ItemUseButton(editor,derived,"items",entry,close)
                     CreationLifetime(editor,entry,close)

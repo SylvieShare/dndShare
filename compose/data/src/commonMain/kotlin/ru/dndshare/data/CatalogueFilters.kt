@@ -1,0 +1,88 @@
+package ru.dndshare.data
+
+import kotlinx.serialization.json.*
+import ru.dndshare.client.character.*
+import ru.dndshare.client.model.*
+
+data class CatalogueFacet(val path:String,val field:JsonObject) {
+    val name=field.text("name").ifBlank { path }
+    val logical=field.text("type") in setOf("boolean","bool")
+    val dictionary=listOf("suggestTypeId","suggest_id","suggest_type_id").firstNotNullOfOrNull { field[it].referenceId() }
+    val references=field["filter_item_type"].referenceId()
+    val grouped=field.text("group")=="true"
+
+    fun options(words:List<Suggest>,entries:List<CatalogueItem>):List<Pair<JsonPrimitive,String>> {
+        val labels=field["filter_labels"].objectValue()
+        return when {
+            logical -> listOf(JsonPrimitive(true) to "Да",JsonPrimitive(false) to "Нет")
+            references!=null -> entries.filter { it.typeId==references && !it.hidden }.map { JsonPrimitive(it.id) to it.name }
+            dictionary!=null -> words.map { JsonPrimitive(it.id) to it.value }
+            field["filter_values"] is JsonArray -> field["filter_values"].arrayValue().filterIsInstance<JsonPrimitive>()
+                .map { it to labels.text(it.content).ifBlank { it.content } }
+            field["options"] is JsonArray -> field["options"].arrayValue().mapNotNull { entry->
+                val v=entry.objectValue()["value"] as? JsonPrimitive ?: return@mapNotNull null
+                v to entry.jsonObject.text("label").ifBlank { v.content }
+            }
+            field.text("type")=="int" -> (1..20).map { JsonPrimitive(it) to it.toString() }
+            else -> emptyList()
+        }
+    }
+}
+
+fun catalogueFacets(type:ItemType?):List<CatalogueFacet> {
+    val result=mutableListOf<CatalogueFacet>()
+    fun visit(fields:JsonElement?,prefix:String,depth:Int) {
+        if (depth>10) return
+        for (row in fields.arrayValue().filterIsInstance<JsonObject>()) {
+            val path=prefix+row.text("key")
+            if(row.text("filter")=="true") result.add(CatalogueFacet(row.text("filter_path").ifBlank {path},row))
+            visit(row["fields"],"$path.",depth+1)
+        }
+    }
+    visit(type?.fields,"",0)
+    return result.distinctBy { it.path }
+}
+
+private val validFacet=Regex("[a-zA-Z0-9_]+(?:[.][a-zA-Z0-9_]+){0,9}")
+
+fun catalogueFilters(raw:String?):JsonObject {
+    val input=raw?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() } as? JsonObject
+        ?: return JsonObject(emptyMap())
+    return JsonObject(input.filter { (k,v)->
+        validFacet.matches(k) && when (v) {
+            is JsonArray -> v.isNotEmpty() && v.size<=128 && v.all { it is JsonPrimitive && it!=JsonNull && it.content.length<=160 }
+            is JsonPrimitive -> !v.isString && v.booleanOrNull!=null
+            else -> false
+        }
+    })
+}
+
+fun CatalogueItem.facetValues(path:String):List<String> {
+    var nodes=listOf<JsonElement>(data)
+    for (segment in path.split('.')) nodes=nodes.flatMap { entry ->
+        when(val v=entry.objectValue()[segment]) {
+            null,JsonNull -> emptyList()
+            is JsonArray -> v
+            else -> listOf(v)
+        }
+    }
+    return nodes.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.distinct()
+}
+
+internal fun CatalogueItem.matchesFields(filters:JsonObject)=filters.all { (path,filter) ->
+    val values=facetValues(path)
+    when(filter) {
+        is JsonArray -> filter.any { it.jsonPrimitive.content in values }
+        else -> (values.firstOrNull() ?: "false")==filter.jsonPrimitive.content
+    }
+}
+
+suspend fun catalogueOptions(repo:Catalogue,ctx:GameContext,fields:List<CatalogueFacet>,local:Library?):
+    Map<String,List<Pair<JsonPrimitive,String>>> {
+    val ids=fields.mapNotNull { it.dictionary }.toSet()
+    val words=local?.metadata?.suggests ?: repo.suggestions(ids)
+    val types=fields.mapNotNull { it.references }.toSet()
+    val entries=if (types.isEmpty()) emptyList() else local?.filter(ctx.sourceVersionId,null,"")?.filter { it.typeId in types }
+        ?: repo.families(ctx,types)
+    return fields.associate { it.path to it.options(words[it.dictionary?.toString()].orEmpty(),entries) }
+}

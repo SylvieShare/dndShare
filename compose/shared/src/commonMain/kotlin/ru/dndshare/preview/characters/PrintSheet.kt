@@ -44,7 +44,7 @@ internal fun printSections(derived: DndDerivedValues,vampire:VampireTotals?=null
             }
         }
         section("Ресурсы",true) {
-            resourceControls(sheet, derived.items).forEach { add(it.title to "${it.value} / ${it.total}") }
+            resourceControls(sheet, derived.items,limits=derived.metrics.rest.pools).forEach { add(it.title to "${it.value} / ${it.total}") }
         }
         section("Действия") {
             for (row in featureActions(sheet, derived.items)) add(row.title to

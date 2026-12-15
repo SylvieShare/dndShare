@@ -70,7 +70,7 @@ fun prepareRest(
             })
         }
         if (kind=="dawn") {
-            val rows=resourceControls(sheet,items,includeInactive=true).filter { it.dawnRule().text("mode")=="roll" }
+            val rows=resourceControls(sheet,items,includeInactive=true,limits=policy.pools).filter { it.dawnRule().text("mode")=="roll" }
             require(rows.all { validDawnFormula(it.dawnRule().text("formula")) }) {
                 "В правиле рассвета указана неверная формула. Проверьте справочник."
             }

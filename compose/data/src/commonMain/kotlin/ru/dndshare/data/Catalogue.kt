@@ -14,11 +14,13 @@ data class Index(val types: List<ItemType>, val dictionaries: List<SuggestType>,
 
 @Serializable
 data class Library(val metadata: HandbookMetadata, val entries: Map<Long, CatalogueItem>) {
-    fun filter(edition: Long, type: Long?, term: String, book: Long? = null): List<CatalogueItem> {
+    fun filter(edition: Long, type: Long?, term: String, book: Long? = null,
+               books:Set<Long> = emptySet(),filters:JsonObject=JsonObject(emptyMap())): List<CatalogueItem> {
         val query = term.trim().lowercase().replace('ё', 'е')
         return entries.values.asSequence().filter { item ->
             !item.hidden && (type == null || item.typeId == type) &&
                 (book == null || item.contentSources.any { it.id == book }) &&
+                (books.isEmpty() || item.contentSources.any { it.id in books }) && item.matchesFields(filters) &&
                 item.compatibility.any { it.sourceVersionId == edition && it.status in setOf("native", "compatible") } &&
                 (query.isBlank() || (item.name + " " + item.nameEn.orEmpty()).lowercase().replace('ё', 'е').contains(query))
         }.sortedBy { it.name.lowercase() }.toList()
@@ -55,6 +57,24 @@ class Catalogue internal constructor(private val http: Transport, private val lo
 
     fun needsRefresh(source: Long) = source in stale.value
 
+
+    private val iconLock=Mutex()
+    private var loadedIcons:List<JsonObject>?=null
+
+    suspend fun inventoryIcons():List<JsonObject> = iconLock.withLock {
+        loadedIcons?.let { return@withLock it }
+        val cache="inventory-icon-presets"
+        val rows=try {
+            http.json("/inventory/icon-presets")["presets"].arrayValue().filterIsInstance<JsonObject>()
+                .filter { it.text("purpose") in setOf("item","empty_cell") && it["id"].referenceId()!=null && it.text("imageUrl").isNotBlank() }
+        } catch(e:Problem) {
+            if(e.status==0 || e.status>=500) local.record<List<JsonObject>>(cache)?.let { return@withLock it }
+            throw e
+        }
+        local.cache(cache,rows)
+        loadedIcons=rows
+        rows
+    }
 
     private fun GameContext.scope() = "sourceId=$sourceId&sourceVersionId=$sourceVersionId"
 
@@ -99,9 +119,15 @@ class Catalogue internal constructor(private val http: Transport, private val lo
 
     suspend fun cachedDictionary(type: Long): List<Suggest>? = local.record("dict:$type")
 
-    suspend fun page(context: GameContext, type: Long?, term: String, book: Long?, offset: Int, limit: Int = 40): List<CatalogueItem> {
+    suspend fun page(context: GameContext, type: Long?, term: String, book: Long?, offset: Int, limit: Int = 40,
+                     books:Set<Long> = emptySet(),filters:JsonObject=JsonObject(emptyMap())): List<CatalogueItem> {
         val q = encode(term.trim())
-        val filter = if (book == null) "" else "&contentSourceIds=$book"
+        val selected=if (book==null) books else setOf(book)
+        require(selected.all { it>0 })
+        val filter=buildString {
+            if(selected.isNotEmpty()) append("&contentSourceIds="+selected.sorted().joinToString(","))
+            if(filters.isNotEmpty()) append("&filters="+encode(filters.toString()))
+        }
         val scope = context.scope() + filter
         val path = when {
             type == null -> {
@@ -186,6 +212,12 @@ class Catalogue internal constructor(private val http: Transport, private val lo
             }
         }
         return result
+    }
+
+    suspend fun ruleReferences(kind:String,query:String,source:Long,exclude:Long,offset:Int):List<JsonObject> {
+        require(kind in setOf("status","resource_pool","choice") && source>=0 && exclude>=0 && offset>=0)
+        return http.json("/items/rule-references?kind=$kind&q="+encode(query.trim())+
+            "&excludeItemId=$exclude&itemId=$source&limit=40&offset=$offset")["references"].arrayValue().filterIsInstance<JsonObject>()
     }
 
     suspend fun item(id: Long): CatalogueItem =

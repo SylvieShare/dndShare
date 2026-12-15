@@ -53,9 +53,8 @@ class MapSunlight(val sun:Vertex,val eye:Vertex,custom:Boolean) {
     internal val fillHalf=Vertex(fillDirection.x+eye.x,fillDirection.y+eye.y,fillDirection.z+eye.z).unit()
 }
 
-/** Evaluate two GGX lobes once per face. The normal texture controls the
- * diffuse sun term per fragment. This avoids evaluating a BRDF twice per
- * pixel while keeping highlights responsive to camera movement. */
+/** Flat faces reuse both GGX lobes. Smooth normals or packed material maps
+ * opt into fragment lighting without constructing a new shader per pixel. */
 class SurfaceLight(
     private val env:MapSunlight,private val normal:Vertex,base:Int,material:SurfaceMaterial?,
 ) {
@@ -65,7 +64,6 @@ class SurfaceLight(
     private val metal=material?.metallic ?: 0f
     private val gloss=(material?.roughness ?: 1f).coerceIn(.0525f,1f).let { it*it*it*it }
     private val emission=material?.emissive
-    private val diffuse=(1f-metal)*INV_PI
     private val skyMix=((normal.y+1f)*.5f).coerceIn(0f,1f)
     private val cosEye=normal.dot(env.eye).coerceIn(0f,1f)
     private val cosSun=normal.dot(env.sun).coerceIn(0f,1f)
@@ -80,9 +78,10 @@ class SurfaceLight(
         return x*x*x*x*x
     }
 
-    private fun specular(cosLight:Float,half:Vertex):Float {
+    private fun specular(cosLight:Float,half:Vertex)=lobe(cosLight,cosEye,normal.dot(half).coerceIn(0f,1f),gloss)
+
+    private fun lobe(cosLight:Float,cosEye:Float,h:Float,gloss:Float):Float {
         if (cosLight==0f || cosEye==0f) return 0f
-        val h=normal.dot(half).coerceIn(0f,1f)
         val d=h*h*(gloss-1f)+1f
         val distribution=INV_PI*gloss/(d*d)
         val projected=cosLight*sqrt(gloss+(1f-gloss)*cosEye*cosEye)+
@@ -90,7 +89,7 @@ class SurfaceLight(
         return .5f*cosLight*distribution/projected.coerceAtLeast(.000001f)
     }
 
-    private fun ambient(shift:Int):Float {
+    private fun ambient(shift:Int,skyMix:Float=this.skyMix):Float {
         val floor=ModelColour.channel(env.ground,shift)
         val sky=ModelColour.channel(env.sky,shift)
         return (floor+(sky-floor)*skyMix)*env.diffuse
@@ -99,12 +98,47 @@ class SurfaceLight(
     private val skyG=ambient(8)
     private val skyB=ambient(0)
 
-    private fun radiance(albedo:Float,shift:Int,hemi:Float,light:Float):Float {
+    private fun radiance(albedo:Float,shift:Int,hemi:Float,light:Float,metal:Float=this.metal,
+                         cosFill:Float=this.cosFill,solar:Float=this.solar,bounce:Float=this.bounce):Float {
+        val diffuse=(1f-metal)*INV_PI
         val f0=.04f*(1f-metal)+metal*albedo
         val sun=ModelColour.channel(0xfff2df,shift)
         val fill=ModelColour.channel(env.fillColour,shift)
         val base=diffuse*albedo*(hemi+light*sun+cosFill*env.fill*fill)
         return base+solar*sun*(f0+(1f-f0)*reflectedSun)+bounce*fill*(f0+(1f-f0)*reflectedFill)
+    }
+
+    internal fun fragment(pixel:Int,smooth:VertexNormals?,packed:Int,detail:NormalLight?,u:Float,v:Float):Int {
+        val w=1f-u-v
+        var nx=normal.x
+        var ny=normal.y
+        var nz=normal.z
+        if (smooth!=null) {
+            val x=w*smooth.a.x+u*smooth.b.x+v*smooth.c.x
+            val y=w*smooth.a.y+u*smooth.b.y+v*smooth.c.y
+            val z=w*smooth.a.z+u*smooth.b.z+v*smooth.c.z
+            val length=sqrt(x*x+y*y+z*z)
+            if (length>1e-6f) {
+                nx=x/length
+                ny=y/length
+                nz=z/length
+            }
+        }
+        fun dot(d:Vertex)=(nx*d.x+ny*d.y+nz*d.z).coerceIn(0f,1f)
+        val green=((packed ushr 8) and 255)/255f
+        val rough=max(.0525f*.0525f*.0525f*.0525f,gloss*green*green*green*green)
+        val weight=metal*((packed and 255)/255f)
+        val sun=dot(env.sun)
+        val fill=dot(fillDirection)
+        val eye=dot(env.eye)
+        val sky=(ny+1f)*.5f
+        val highlight=lobe(sun,eye,dot(env.sunHalf),rough)*env.strength
+        val secondary=lobe(fill,eye,dot(env.fillHalf),rough)*env.fill
+        val light=(detail?.cosine(u,v,sun) ?: sun)*env.strength
+        fun channel(base:Float,shift:Int)=radiance(base*ModelColour.channel(pixel,shift),shift,ambient(shift,sky),
+            light,weight,fill,highlight,secondary)
+        return ModelColour.display(channel(albedoR,16)+(emission?.x ?: 0f),
+            channel(albedoG,8)+(emission?.y ?: 0f),channel(albedoB,0)+(emission?.z ?: 0f))
     }
 
     fun colour(pixel:Int=-1,sunCosine:Float=cosSun):Int {

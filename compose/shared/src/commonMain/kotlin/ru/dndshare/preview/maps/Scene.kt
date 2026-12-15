@@ -74,11 +74,11 @@ internal fun makeScene(
         }
         if (mesh.approximate) approximate = true
         budget -= mesh.faces.size
+        val matrix=NormalMatrix.from(project)
         return mesh.faces.map {
-            if (mirrored) Face(project(it.a), project(it.c), project(it.b), it.rgb,it.paint?.let { paint ->
-                paint.mirrored()
-            })
-            else Face(project(it.a), project(it.b), project(it.c), it.rgb,it.paint)
+            val paint=it.paint?.placed(matrix,mirrored)
+            if (mirrored) Face(project(it.a), project(it.c), project(it.b), it.rgb,paint)
+            else Face(project(it.a), project(it.b), project(it.c), it.rgb,paint)
         }
     }
     for (tile in tiles.sortedBy { it.level }) {

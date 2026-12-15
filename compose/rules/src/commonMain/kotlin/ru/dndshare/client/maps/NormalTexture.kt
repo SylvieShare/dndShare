@@ -45,13 +45,13 @@ class NormalLight internal constructor(
 ) {
     fun power(u:Float,v:Float)=diffusePower(cosine(u,v))
 
-    fun cosine(u:Float,v:Float):Float {
+    fun cosine(u:Float,v:Float,normalCosine:Float=tz):Float {
         val pixel=image.texel(map.a,map.b,map.c,u,v,map.wrapS,map.wrapT)
         val x=(((pixel ushr 16) and 255)*2-255)*map.strength
         val y=(((pixel ushr 8) and 255)*2-255)*map.strength
         val z=((pixel and 255)*2-255).toFloat()
         val length2=x*x*xx+y*y*yy+x*y*xy+z*z
-        val dot=if (length2>0f && length2.isFinite()) (x*tx+y*ty+z*tz)/sqrt(length2) else tz
+        val dot=if (length2>0f && length2.isFinite()) (x*tx+y*ty+z*normalCosine)/sqrt(length2) else normalCosine
         return dot.coerceIn(0f,1f)
     }
 }

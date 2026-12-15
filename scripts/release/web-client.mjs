@@ -98,7 +98,8 @@ export function stageWebClient({client, assets, compose}) {
   fs.writeFileSync(path.join(assets,'legacy.html'),original,{flag:'wx'})
   const html = original.replace(styles[0][0], '').replace('<html lang="">','<html lang="ru">')
     .replace('id="app"','id="dnd-root"').replace('class="share-app-canvas"','')
-    .replace(modules[0][0],'<style>html,body,#dnd-root{margin:0;width:100%;height:100%;background:#1a1a1e;overflow:hidden}#dnd-root{position:relative}</style>'+
+    .replace(/<body\b[^>]*>/,'$&<div id="dnd-loading" role="status">DnD Share<span>Загрузка мастерской…</span></div>')
+    .replace(modules[0][0],'<style>#dnd-loading{position:fixed;inset:0;z-index:10;pointer-events:none;display:grid;align-content:center;justify-items:center;gap:14px;color:#f1eef9;font:34px Georgia,serif}#dnd-loading span{font:15px system-ui;color:#b9a2ff}html,body,#dnd-root{margin:0;width:100%;height:100%;background:#1a1a1e;overflow:hidden}#dnd-root{position:relative}</style>'+
       '<script data-web-switch type="module" src="/' + prefix + '/start.js"></script>')
   fs.writeFileSync(index, html)
   return {client: choice, prefix}

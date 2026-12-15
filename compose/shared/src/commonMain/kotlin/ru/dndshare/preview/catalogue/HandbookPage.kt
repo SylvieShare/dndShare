@@ -210,10 +210,15 @@ private fun Collection(context: GameContext, repo: Catalogue, index: Index?, typ
             }
         }
     }
-    var book by rememberSaveable { mutableStateOf(linkArgument(nav.current,"book")?.toLongOrNull()) }
+    val selection=remember(nav.current) { ListSelection.read(nav.current) }
     var menu by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val current = index?.types?.find { it.id == type }
+    val facets=remember(current) { catalogueFacets(current) }
+    val grouping=facets.find { it.path==selection.group && it.grouped }
+    val labels=rememberRequest(context,grouping,local) {
+        if (grouping==null) emptyList() else catalogueOptions(repo,context,listOf(grouping),local)[grouping.path].orEmpty()
+    }
     var creating by remember { mutableStateOf(false) }
     if (current != null) {
         if (creating) ItemEditor(current,null,index,local,{ creating = false }) { id ->
@@ -229,27 +234,22 @@ private fun Collection(context: GameContext, repo: Catalogue, index: Index?, typ
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) { SearchField(term, "Название на русском или английском") { term = it } }
-        Box {
-            ShareIconButton({ menu = true }) { Icon(painterResource(Res.drawable.lucide_list_filter), "Книги") }
-            ShareMenu(menu, { menu = false }) {
-                ShareMenuItem({ Text("Все книги") }, { book = null; menu = false })
-                index?.books?.forEach { entry ->
-                    ShareMenuItem({ Text(entry.name) }, { book = entry.id; menu = false })
-                }
-            }
+        ShareIconButton({menu=true}) {
+            Icon(painterResource(Res.drawable.lucide_list_filter),"Фильтры и книги")
         }
     }
-    index?.books?.firstOrNull { it.id == book }?.let { label ->
-        ShareChip(true, { book = null }) { Text(label.name + " ×") }
-    }
+    if (menu) FilterDialog(context,index,type,facets,local,selection,term) { menu=false }
+    if (selection.size>0) ShareChip(true,{
+        nav.replace(ListSelection.read("").route(type,context.sourceVersionId,term))
+    }) { Text("Фильтры · "+selection.size+"  ×") }
     if (type == null && term.trim().isEmpty()) {
         ShareHint("Ищите по всем разделам выбранной системы.")
         return
     }
     val updated by repo.revision.collectAsState()
-    key(term.trim(),book,local,updated) {
+    key(term.trim(),selection,grouping,local,updated) {
         val query = term.trim()
-        val filter = book
+        val books = selection.books
         val rows = remember { mutableStateListOf<CatalogueItem>() }
         var loading by remember { mutableStateOf(true) }
         var more by remember { mutableStateOf(true) }
@@ -258,29 +258,35 @@ private fun Collection(context: GameContext, repo: Catalogue, index: Index?, typ
             loading = true
             failure = null
             try {
-                val batch = withContext(Dispatchers.Default) {
-                    local?.takeUnless { repo.needsRefresh(context.sourceId) }?.filter(context.sourceVersionId,type,query,filter)?.drop(rows.size)?.take(40)
-                        ?: repo.page(context, type, query, filter, rows.size)
-                }
-                val existing = rows.mapTo(mutableSetOf()) { it.id }
-                val extra = batch.filter { existing.add(it.id) }
-                rows.addAll(extra)
-                more = batch.size == 40 && extra.isNotEmpty()
+                do {
+                    val batch = withContext(Dispatchers.Default) {
+                        local?.takeUnless { repo.needsRefresh(context.sourceId) }?.filter(context.sourceVersionId,type,query,books=books,filters=selection.fields)?.drop(rows.size)?.take(40)
+                            ?: repo.page(context, type, query, null, rows.size,books=books,filters=selection.fields)
+                    }
+                    val existing = rows.mapTo(mutableSetOf()) { it.id }
+                    val extra = batch.filter { existing.add(it.id) }
+                    rows.addAll(extra)
+                    more = batch.size == 40 && extra.isNotEmpty()
+                } while (grouping!=null && more)
             } catch (e: Exception) { failure = e.explanation() }
             finally { loading = false }
         }
         LaunchedEffect(Unit) { if (query.isNotBlank()) delay(260); append() }
+        val groups=remember(rows.size,grouping,labels.value) { groupedRows(rows.toList(),grouping?.path.orEmpty(),labels.value.orEmpty()) }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-            items(rows, key = { it.id }) { item ->
-                ShareTile(Modifier.fillMaxWidth(), onClick = { nav.go("/handbook/item/" + item.id) }, padding = PaddingValues(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        HandbookArtwork(item.iconImageUrl ?: item.coverImageUrl, item.name)
-                        Column(Modifier.weight(1f)) {
-                            Text(item.name, fontWeight = FontWeight.SemiBold)
-                            ShareHint(listOfNotNull(item.nameEn, item.contentSources.firstOrNull()?.code)
-                                .filter { it.isNotBlank() }.joinToString(" · "))
+            for ((groupIndex,group) in groups.withIndex()) {
+                if (group.first.isNotBlank()) item { ShareHeading(group.first+" · "+group.second.size) }
+                items(group.second, key = { "$groupIndex/"+it.id }) { item ->
+                    ShareTile(Modifier.fillMaxWidth(), onClick = { nav.go("/handbook/item/" + item.id) }, padding = PaddingValues(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            HandbookArtwork(item.iconImageUrl ?: item.coverImageUrl, item.name)
+                            Column(Modifier.weight(1f)) {
+                                Text(item.name, fontWeight = FontWeight.SemiBold)
+                                ShareHint(listOfNotNull(item.nameEn, item.contentSources.firstOrNull()?.code)
+                                    .filter { it.isNotBlank() }.joinToString(" · "))
+                            }
+                            Icon(painterResource(Res.drawable.lucide_chevron_right), null, tint = Share.colors.muted)
                         }
-                        Icon(painterResource(Res.drawable.lucide_chevron_right), null, tint = Share.colors.muted)
                     }
                 }
             }

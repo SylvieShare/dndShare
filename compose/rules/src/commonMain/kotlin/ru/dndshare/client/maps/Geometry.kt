@@ -25,6 +25,7 @@ data class Mesh(
         for (face in faces) {
             face.paint?.material?.texture?.let { textures.add(it) }
             face.paint?.normals?.image?.let { textures.add(it) }
+            face.paint?.channels?.image?.let { textures.add(it) }
         }
         textures.sumOf { it.argb.size }
     }
@@ -236,6 +237,20 @@ class Geometry private constructor(private val bytes: ByteArray) {
         return prepared to ::read
     }
 
+    private fun vertexNormals(index:Int,count:Int,chain:List<FloatArray>):Array<Vertex> {
+        val raw=buffer(index,true)
+        require(raw.count==count && count<=MAX_FACES*4-visitedVertices)
+        val matrices=chain.asReversed().map { requireNotNull(NormalMatrix.from(it)) }
+        return Array(count) { i->
+            val p=raw.address(i)
+            val step=raw.component
+            var n=Vertex(raw.coordinate(p),raw.coordinate(p+step),raw.coordinate(p+2*step)).unit()
+            for (matrix in matrices) n=matrix.apply(n)
+            require(n.dot(n) in .99f..1.01f)
+            n
+        }
+    }
+
     private fun primitive(p: JsonObject, chain: List<FloatArray>) {
         require(p["mode"].number(4) == 4 && "targets" !in p && "extensions" !in p)
         val positions = buffer(p["attributes"].objectValue()["POSITION"].number(-1), true)
@@ -275,6 +290,13 @@ class Geometry private constructor(private val bytes: ByteArray) {
                 this.mapping(normal,p,positions.count,plain)
             }.onFailure { approximate=true }.getOrNull()
         } else null
+        val combined=pbr["metallicRoughnessTexture"].objectValue()
+        val factors=if (!plain.unlit && combined.isNotEmpty()) runCatching {
+            this.mapping(combined,p,positions.count,plain)
+        }.onFailure { approximate=true }.getOrNull() else null
+        val smooth=if (plain.unlit) null else p["attributes"].objectValue()["NORMAL"]?.let { ref->
+            runCatching { vertexNormals(ref.number(-1),positions.count,chain) }.onFailure { approximate=true }.getOrNull()
+        }
         val coating = mapping?.first ?: plain
         val solid = if (coating==SurfaceMaterial()) null else FacePaint(coating)
         fun channel(i:Int):Int {
@@ -318,7 +340,13 @@ class Geometry private constructor(private val bytes: ByteArray) {
             val paint=mapping?.second?.let { coord ->
                 FacePaint(coating,coord(ia),coord(ib),coord(ic),layer)
             } ?: if (layer!=null) FacePaint(coating,normals=layer) else solid
-            faces += Face(vertex(i),vertex(i+1),vertex(i+2),rgb,paint)
+            val channels=factors?.let { (params,coord)->
+                MetalRoughMap(coord(ia),coord(ib),coord(ic),params.source,params.wrapS,params.wrapT)
+            }
+            val shading=smooth?.let { VertexNormals(it[ia],it[ib],it[ic]) }
+            val ready=if (channels==null && shading==null) paint else
+                (paint ?: FacePaint(coating)).copy(channels=channels,shading=shading)
+            faces += Face(vertex(i),vertex(i+1),vertex(i+2),rgb,ready)
         }
     }
 }

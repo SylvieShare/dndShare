@@ -5,12 +5,12 @@ import ru.dndshare.client.model.*
 
 data class ResourceList(val all:List<ResourceControl>,val shown:List<ResourceControl>)
 
-fun resourceList(sheet:CharacterSheet,items:Map<Long,CatalogueItem>):ResourceList {
-    val all=resourceControls(sheet,items)
+fun resourceList(sheet:CharacterSheet,items:Map<Long,CatalogueItem>,limits:Map<String,PoolRecovery> = emptyMap()):ResourceList {
+    val all=resourceControls(sheet,items,limits=limits)
     if (all.isEmpty()) return ResourceList(all,all)
     val elsewhere=buildSet {
-        featureActions(sheet,items).mapNotNullTo(this) { it.resource?.key }
-        featureWidgets(sheet,items).mapNotNullTo(this) { it.resource?.key }
+        featureActions(sheet,items,all).mapNotNullTo(this) { it.resource?.key }
+        featureWidgets(sheet,items,all).mapNotNullTo(this) { it.resource?.key }
         val equipped=sheet.values["weapon"].arrayValue().mapTo(mutableSetOf()) { it.objectValue().text("uid") }
         all.filter { it.owner?.valueId=="magic_items" && it.owner.entryKey in equipped }.mapTo(this) { it.key }
     }

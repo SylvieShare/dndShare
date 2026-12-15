@@ -44,8 +44,14 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
     val sources = rememberRequest(space, cache = space::cachedSources) { space.sources() }
     val allSources=sources.value.orEmpty()
     val linkedVersion=linkArgument(navigation.current,"sourceVersionId")?.toLongOrNull()
+    val rule=navigation.current.substringBefore('#').takeIf { it.startsWith("/rules/") }?.split('/')
     val edition = allSources.firstNotNullOfOrNull { source ->
-        source.versions.firstOrNull { it.id==linkedVersion }?.let { source.context(it) }
+        val system=rule?.getOrNull(2)
+        val version=rule?.getOrNull(3)
+        source.versions.firstOrNull {
+            it.id==linkedVersion || (system!=null && version!=null &&
+                source.name.startsWith(system.substringBefore('-'),ignoreCase=true) && it.version.equals(version,ignoreCase=true))
+        }?.let { source.context(it) }
     } ?: allSources.preferred(state.edition)
     val uploader=remember(uploads,state.user?.id,state.revision) {
         client.bindUploads(uploads,state)
@@ -72,7 +78,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
     }
     LaunchedEffect(space, path.pageKey, state.checking) {
         if (space.user == null || state.checking) return@LaunchedEffect
-        val openedSheet = path.takeIf { it.startsWith("/char/") }?.substringAfter("/char/")?.substringBefore('/')
+        val openedSheet = path.takeIf { it.startsWith("/char/") }?.substringBefore('?')?.substringAfter("/char/")?.substringBefore('/')
         val openedMap = path.takeIf { it.startsWith("/maps/editor/") }?.substringAfterLast('/')
         while (true) {
             try { space.maps.retryPending(openedMap) } catch (problem: Exception) { problem.explanation() }

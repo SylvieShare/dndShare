@@ -25,6 +25,8 @@ private data class ConfirmMap(val map: MapSummary,val publish: Boolean)
 @Composable
 internal fun MapList(startNew: Boolean = false, copySource: String? = null) {
     val repo = LocalSpace.current.maps
+    val admin=LocalSpace.current.administration.admin
+    var editingModels by remember { mutableStateOf(false) }
     val nav = LocalNav.current
     var scope by rememberSaveable { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -32,12 +34,18 @@ internal fun MapList(startNew: Boolean = false, copySource: String? = null) {
     var tags by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var creating by rememberSaveable { mutableStateOf(startNew) }
     var confirm by remember { mutableStateOf<ConfirmMap?>(null) }
+    var snapshot by remember { mutableStateOf<MapSummary?>(null) }
+    if (admin && editingModels) {
+        ModelLibrary { editingModels=false }
+        return
+    }
     if (creating) CreateMap(repo) {
         creating = false
         if (startNew) nav.go("/maps")
     }
     val group = MapGroup.entries[scope]
     val request = rememberRequest(group,cache = { repo.cachedList(group) }) { repo.list(group) }
+    snapshot?.let { row-> MapPreviewDialog(row,{snapshot=null}) { snapshot=null;request.retry() } }
     val drafts = rememberRequest(repo,request.revision) { repo.pendingIds() }
     val action = rememberAction()
     if (copySource != null) {
@@ -57,6 +65,7 @@ internal fun MapList(startNew: Boolean = false, copySource: String? = null) {
         ShareIconTabs(listOf("Мои","Подписки","Каталог"),scope,{ scope = it },selectedLabelOnly = !wide,distribute = true) {
             Icon(painterResource(icons[it]),null,Modifier.size(20.dp))
         }
+        if (admin && scope==2) ShareTextButton({ editingModels=true }) { Text("Справочник 3D-моделей") }
         val choices=remember(request.value) { availableMapTags(request.value.orEmpty().flatMap { it.tags }) }
         LaunchedEffect(choices,request.loading) {
             if (!request.loading && request.value!=null) tags=choices.filter { name -> tags.any { it.equals(name,true) } }
@@ -94,6 +103,8 @@ internal fun MapList(startNew: Boolean = false, copySource: String? = null) {
                             if (!row.owned && row.publishedAt!=null) ShareTextButton({
                                 action.run { repo.subscribe(row.id,!row.subscribed); request.retry() }
                             },enabled = ready) { Text(if (row.subscribed) "Отписаться" else "Подписаться") }
+                            if (row.owned && row.previewUrl.isNullOrBlank()) ShareTextButton({ snapshot=row },
+                                enabled=ready && !dirty) { Text("Создать превью") }
                             if (row.owned && row.publishedAt == null) ShareSecondaryButton({
                                 confirm = ConfirmMap(row,true)
                             },enabled = ready && !dirty && row.revision > 0) {

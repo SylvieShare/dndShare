@@ -23,8 +23,8 @@ data class FeatureWidget(
         get() = definition.text("kind").ifBlank { "metric" }
 }
 
-fun featureWidgets(sheet: CharacterSheet, items: Map<Long, CatalogueItem>): List<FeatureWidget> {
-    val resources = resourceControls(sheet, items)
+fun featureWidgets(sheet: CharacterSheet, items: Map<Long, CatalogueItem>,
+                   resources:List<ResourceControl> = resourceControls(sheet,items)): List<FeatureWidget> {
     val parts = buildList {
         for (feature in ownedFeatures(sheet, items)) {
             if (

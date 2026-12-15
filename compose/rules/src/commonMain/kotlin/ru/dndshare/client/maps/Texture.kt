@@ -91,8 +91,17 @@ internal fun TexturePixels.texel(a:TexCoord,b:TexCoord,c:TexCoord,u:Float,v:Floa
 data class FacePaint(
     val material: SurfaceMaterial,val a: TexCoord? = null,val b: TexCoord? = null,val c: TexCoord? = null,
     val normals:NormalTexture?=null,val light:NormalLight?=null,val surface:SurfaceLight?=null,
+    val channels:MetalRoughMap?=null,val shading:VertexNormals?=null,
 ) {
-    fun mirrored()=copy(b=c,c=b,normals=normals?.copy(b=normals.c,c=normals.b),light=null,surface=null)
+    fun mirrored()=copy(b=c,c=b,normals=normals?.copy(b=normals.c,c=normals.b),
+        channels=channels?.copy(b=channels.c,c=channels.b),
+        shading=shading?.copy(b=shading.c,c=shading.b),light=null,surface=null)
+
+    fun placed(matrix:NormalMatrix?,mirror:Boolean):FacePaint {
+        val p=if(mirror) mirrored() else this
+        val smooth=p.shading ?: return p
+        return p.copy(shading=matrix?.let { smooth.transform(it) })
+    }
 
     /** Barycentric interpolation is affine for orthographic projection. */
     fun sample(base: Int, u: Float,v: Float): Int {
@@ -107,7 +116,9 @@ data class FacePaint(
             AlphaMode.Blend -> ((pixel ushr 24)*material.opacity).roundToInt()
         }
         if (surface!=null) {
-            val value=if (light==null) surface.colour(pixel) else surface.colour(pixel,light.cosine(u,v))
+            val value=if (shading!=null || channels?.image!=null)
+                surface.fragment(pixel,shading,channels?.texel(u,v) ?: -1,light,u,v)
+            else if (light==null) surface.colour(pixel) else surface.colour(pixel,light.cosine(u,v))
             return (alpha shl 24) or value
         }
         val brightness=light?.power(u,v) ?: 1f
@@ -136,6 +147,7 @@ suspend fun Mesh.withTextures(decode: suspend (EmbeddedTexture) -> TexturePixels
     }
     faces.forEach { load(it.paint?.material?.source) }
     faces.forEach { load(it.paint?.normals?.source) }
+    faces.forEach { load(it.paint?.channels?.source) }
     val materials = mutableMapOf<SurfaceMaterial,SurfaceMaterial>()
     val ready = faces.map { face ->
         val paint=face.paint ?: return@map face
@@ -147,7 +159,10 @@ suspend fun Mesh.withTextures(decode: suspend (EmbeddedTexture) -> TexturePixels
             if (layer.source==null) layer
             else decoded[layer.source]?.let { layer.copy(source=null,image=it) }
         }
-        face.copy(paint=paint.copy(material=replacement,normals=normal))
+        val channels=paint.channels?.let { map->
+            if(map.source==null) map else decoded[map.source]?.let { map.copy(source=null,image=it) }
+        }
+        face.copy(paint=paint.copy(material=replacement,normals=normal,channels=channels))
     }
     return Mesh(ready,limited || missing)
 }

@@ -44,6 +44,7 @@ import {imageMapSmoke} from './image-map-smoke.mjs'
 import {sceneProfile} from './scene-profile.mjs'
 import {mapPeers} from './map-peers-smoke.mjs'
 import {vampireSmoke} from './vampire-smoke.mjs'
+import {previewSmoke} from './preview-smoke.mjs'
 import {chronicleSmoke,saveEvent} from './chronicle-smoke.mjs'
 import {sequenceSmoke} from './sequence-smoke.mjs'
 import {gallerySmoke} from './gallery-smoke.mjs'
@@ -102,6 +103,11 @@ async function check(){
     const capture=async (name,ms=850)=>{
       await page.waitForTimeout(ms)
       await page.screenshot({path:path.join(output,name+'.png')})
+    }
+    if (process.argv.includes('--signed-in') && process.argv.includes('--map-preview')) {
+      await previewSmoke(page,url,capture)
+      assert.deepEqual(errors,[])
+      return
     }
     if (chronicle) {
       await chronicleSmoke(page,url,capture)

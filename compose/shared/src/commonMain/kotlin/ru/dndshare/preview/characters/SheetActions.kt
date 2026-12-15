@@ -92,7 +92,7 @@ private suspend fun statusCatalogue(space: Workspace, sheet: CharacterSheet): Ma
 @Composable
 internal fun FeatureControls(editor: SheetEditor, derived: DndDerivedValues) {
     val sheet = editor.sheet
-    val widgets = remember(sheet, derived) { featureWidgets(sheet, derived.items) }
+    val widgets = remember(sheet, derived) { featureWidgets(sheet, derived.items,resourceControls(sheet,derived.items,limits=derived.metrics.rest.pools)) }
     for (widget in widgets) {
         ShareTile(Modifier.fillMaxWidth()) {
             ShareValueRow(widget.title, widget.value, filled = widget.active)
@@ -112,7 +112,7 @@ internal fun FeatureControls(editor: SheetEditor, derived: DndDerivedValues) {
 
 @Composable
 internal fun ActionGroups(editor: SheetEditor, derived: DndDerivedValues) {
-    val actions = remember(editor.sheet, derived) { featureActions(editor.sheet, derived.items) }
+    val actions = remember(editor.sheet, derived) { featureActions(editor.sheet, derived.items,resourceControls(editor.sheet,derived.items,limits=derived.metrics.rest.pools)) }
     var manual by remember { mutableStateOf(false) }
     if (!editor.owner && actions.isEmpty()) return
     ShareTile(Modifier.fillMaxWidth(),color=Share.colors.surface,padding=PaddingValues(12.dp),gap=6.dp) {

@@ -8,6 +8,23 @@ class EquipmentInstanceTest {
     private fun obj(text:String)=Json.parseToJsonElement(text).jsonObject
     private val source=CharacterSheet("DND5",1,obj("""{"values":{"lvl":{"level":5},"items":{"equipped":[],
         "sections":[{"id":"bag","name":"Сумка","items":[{"uid":"other","count":1}],"slots":{"other":0}}]}}}"""),3)
+    @Test fun customItemRetainsPresetWeightAndOtherFields() {
+        val fields=ManualItem("Мел","Белый","0,25",true,8L)
+        val add=inventoryInsertPatch(source,"bag",1,null,fields.name,3,manual=fields)
+        val first=source.copy(data=applySheetPatches(source.data,listOf(add)))
+        val row=first.values["items"].objectValue()["sections"].arrayValue()[0].jsonObject["items"].arrayValue().last().jsonObject
+        assertEquals(8L,row["icon_preset_id"].referenceId())
+        assertEquals(0.75,inventoryItemEconomy(null,row).weight)
+        val change=first.editManualItem(row,fields.copy(name="Новый мел",icon=null))
+        val next=applySheetPatches(first.data,change)
+        val newRow=sheetValue(next,inventoryInstancePath(first,row.text("uid"))).objectValue()
+        assertNull(newRow["icon_preset_id"].referenceId())
+        assertEquals("Новый мел",newRow["override"].objectValue().text("name"))
+        assertEquals(3,newRow["count"].number())
+        assertFalse(fields.copy(weight="NaN").valid)
+        assertFalse(fields.copy(weight="-1").valid)
+    }
+
     private val base=CatalogueItem(21,12,"Кольчуга",data=obj("""{"armor":{"ac":13,"use_dex":false},"stealth_disadvantage":true,"strength_required":12}"""))
     private val cloak=CatalogueItem(22,19,"Звёздный плащ",data=obj("""{"armor_base":{"allowed_base_item_ids":[21],"magic_bonus":2},
         "attunement":"required","activation":"equipped","initial_charges":{"mode":"fixed","value":4}}"""))

@@ -53,6 +53,17 @@ class NavigationTest {
         assertFalse(privateRoute("/char/public"))
     }
 
+    @Test fun facetLinksRoundTripWithBooksAndAnchors() {
+        val filters=catalogueFilters("""{"classes.id":[12,15],"x":false}""")
+        val raw="/handbook/objects?type=5&filters="+encodeQueryValue(filters.toString())+
+            "&q=Свет&group=classes.id&sourceVersionId=2&contentSourceIds=4,3,4"
+        val safe=assertNotNull(appPath(raw))
+        assertEquals(safe,appPath(safe))
+        assertEquals(filters,catalogueFilters(linkArgument(safe,"filters")))
+        assertEquals("3,4",linkArgument(safe,"contentSourceIds"))
+        assertEquals("/rules/dnd5e/2024#origin",appPath("/rules/dnd5e/2024#origin"))
+    }
+
     @Test fun preserveSheetAndSearchIntent() {
         for (tab in linkedSheetTabs) {
             val url="/char/hero?tab=$tab&session=party"

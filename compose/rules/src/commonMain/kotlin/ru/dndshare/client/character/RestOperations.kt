@@ -107,7 +107,7 @@ fun restPatches(
             )
         update("spells", JsonObject(spells + ("slot_pools" to JsonObject(updated))))
     }
-    for (resource in resourceControls(next, items, includeInactive = true)) {
+    for (resource in resourceControls(next, items, includeInactive = true,limits=policy.pools)) {
         val row=policy.pools.getValue(resource.key)
         val amount=when (kind) {
             "short" -> row.onShort

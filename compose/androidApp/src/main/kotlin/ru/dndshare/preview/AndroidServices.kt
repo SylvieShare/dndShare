@@ -113,9 +113,15 @@ internal class AndroidServices(context: Context) : Transport, Media, EventStream
         try {
             connection.requestMethod = "POST"
             connection.doOutput = true
-            connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
-            connection.setFixedLengthStreamingMode(prefix.size + png.size + suffix.size)
-            connection.outputStream.use { it.write(prefix); it.write(png); it.write(suffix) }
+            if (target.webp) {
+                connection.setRequestProperty("Content-Type","image/webp")
+                connection.setFixedLengthStreamingMode(png.size)
+                connection.outputStream.use { it.write(png) }
+            } else {
+                connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+                connection.setFixedLengthStreamingMode(prefix.size + png.size + suffix.size)
+                connection.outputStream.use { it.write(prefix); it.write(png); it.write(suffix) }
+            }
             val status = connection.responseCode
             if (status in 200..299) cookies.accept(connection)
             Response(status, if (status in 200..299) connection.inputStream.bufferedReader().use { it.readText() } else "")

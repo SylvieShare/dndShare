@@ -24,8 +24,8 @@ data class FeatureAction(
     val manualIndex: Int? = null,
 )
 
-fun featureActions(sheet: CharacterSheet, items: Map<Long, CatalogueItem>): List<FeatureAction> {
-    val resources = resourceControls(sheet, items)
+fun featureActions(sheet: CharacterSheet, items: Map<Long, CatalogueItem>,
+                   resources:List<ResourceControl> = resourceControls(sheet,items)): List<FeatureAction> {
     val codes =
         sheet.values["states"]
             .arrayValue()

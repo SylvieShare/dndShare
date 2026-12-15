@@ -8,7 +8,9 @@ import ru.dndshare.client.character.*
 import ru.dndshare.client.maps.*
 import ru.dndshare.client.model.*
 
-private val modelUuid = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+internal val modelUuid = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+data class PreviewScene(val document:JsonObject,val models:Map<String,TileModel>,val signature:String,val stored:String)
 
 @Serializable
 data class SavedMap(
@@ -64,7 +66,19 @@ class Maps internal constructor(private val http: Transport, private val local: 
     // mapModelView.MarshalJSON exposes the definition as id and the persistent instance model as uuid.
     // Normalize once at the API boundary. Only uuid may enter the map document.
     private suspend fun catalogue(endpoint: String): List<TileModel> {
-        val entries = http.get<JsonArray>(endpoint)
+        return decodeModels(endpoint,http.get<JsonArray>(endpoint))
+    }
+
+    suspend fun preview(row:MapSummary):PreviewScene {
+        require(row.owned)
+        val data=http.json(path(row.id)+"/preview-context")
+        val signature=data.text("signature")
+        if (!signature.matches(Regex("[a-f0-9]{64}"))) throw Problem(502,"Карта не содержит подписи превью.")
+        val modelList=decodeModels("/maps/models",data.getValue("models").jsonArray)
+        return PreviewScene(data.getValue("document").jsonObject,modelList.associateBy { it.id },signature,data.text("previewUrl"))
+    }
+
+    private fun decodeModels(endpoint:String,entries:JsonArray):List<TileModel> {
         val seen = mutableSetOf<String>()
         return entries.map { element ->
             val raw = element.jsonObject

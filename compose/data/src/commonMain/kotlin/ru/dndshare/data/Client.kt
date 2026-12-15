@@ -89,6 +89,7 @@ class Workspace internal constructor(
     val chronicle = ChronicleCommands(network,local,user,encounters,catalogue)
     val exchange = SessionExchange(network, local, characters)
     val maps = Maps(network, local)
+    val modelEditor = ModelCatalogue(network,local,user)
     val campaignMaps = CampaignMaps(network, local)
     val journal = Journal(network)
     val schedule = Schedule(network,local)

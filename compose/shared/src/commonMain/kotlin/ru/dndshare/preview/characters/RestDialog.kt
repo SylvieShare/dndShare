@@ -32,7 +32,7 @@ private fun RestDialog(kind:String,editor:SheetEditor,derived:DndDerivedValues,c
     val items=derived.items
     val hp=sheet.values["hp"].objectValue()
     val pools=remember(sheet) { sheet.hitPools() }
-    val resources=remember(derived) { resourceControls(sheet,items,includeInactive=true) }
+    val resources=remember(derived) { resourceControls(sheet,items,includeInactive=true,limits=derived.metrics.rest.pools) }
     var selected by remember(sheet) { mutableStateOf(emptyMap<String,Int>()) }
     var outcome by remember { mutableStateOf<RestResult?>(null) }
     var issue by remember { mutableStateOf<String?>(null) }
