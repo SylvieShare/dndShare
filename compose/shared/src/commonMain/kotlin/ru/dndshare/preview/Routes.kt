@@ -14,6 +14,7 @@ internal fun appPath(input: String): String? {
     if (input.length > 1024) return null
     val raw = when {
         input.startsWith("https://dndshare.ru/") -> input.removePrefix("https://dndshare.ru")
+        input.startsWith("https://new.dndshare.ru/") -> input.removePrefix("https://new.dndshare.ru")
         input.startsWith("/") || input.startsWith("#/") -> input
         else -> return null
     }

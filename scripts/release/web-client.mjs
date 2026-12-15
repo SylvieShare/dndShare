@@ -8,7 +8,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url))
 
 export function webClient(value) {
   const name = value.trim()
-  if (name !== 'vue' && name !== 'compose') throw new Error('deploy/web-client must contain vue or compose')
+  if (name !== 'vue' && name !== 'split') throw new Error('deploy/web-client must contain vue or split')
   return name
 }
 
@@ -94,14 +94,12 @@ export function stageWebClient({client, assets, compose}) {
   const precache=[...names,'start.js'].map(name=>'/'+prefix+'/'+name)
   fs.writeFileSync(path.join(assets,'dnd-worker.js'),
     'self.bundle='+JSON.stringify(prefix)+'\nself.assets='+JSON.stringify(precache)+'\n'+worker,{flag:'wx'})
-  // Go selects this original entry only for the legacy host.
-  fs.writeFileSync(path.join(assets,'legacy.html'),original,{flag:'wx'})
   const html = original.replace(styles[0][0], '').replace('<html lang="">','<html lang="ru">')
     .replace('id="app"','id="dnd-root"').replace('class="share-app-canvas"','')
     .replace(/<body\b[^>]*>/,'$&<div id="dnd-loading" role="status">DnD Share<span>Загрузка мастерской…</span></div>')
     .replace(modules[0][0],'<style>#dnd-loading{position:fixed;inset:0;z-index:10;pointer-events:none;display:grid;align-content:center;justify-items:center;gap:14px;color:#f1eef9;font:34px Georgia,serif}#dnd-loading span{font:15px system-ui;color:#b9a2ff}html,body,#dnd-root{margin:0;width:100%;height:100%;background:#1a1a1e;overflow:hidden}#dnd-root{position:relative}</style>'+
       '<script data-web-switch type="module" src="/' + prefix + '/start.js"></script>')
-  fs.writeFileSync(index, html)
+  fs.writeFileSync(path.join(assets, 'compose.html'), html, {flag:'wx'})
   return {client: choice, prefix}
 }
 

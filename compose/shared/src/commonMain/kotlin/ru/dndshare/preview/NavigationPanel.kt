@@ -89,7 +89,7 @@ internal fun Sidebar(state: AccountState, expanded: Boolean, overlay: Boolean, t
             }
             if (web) {
                 val browser=androidx.compose.ui.platform.LocalUriHandler.current
-                entry("Старая версия",Res.drawable.lucide_globe,"") { browser.openUri("https://legacy.dndshare.ru/") }
+                entry("Старая версия",Res.drawable.lucide_globe,"") { browser.openUri("https://dndshare.ru/") }
             }
             entry("Сообщить об ошибке", Res.drawable.lucide_info, "") { nav.report = true }
         }

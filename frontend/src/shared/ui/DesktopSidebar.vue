@@ -15,7 +15,7 @@
     <template #brand>
       <SidebarBrand :as="RouterLink" to="/" label="DnD Share" aria-label="DnD Share">
         <template #icon>
-          <img class="brand-mark" src="/brand-mark.webp" alt="" />
+          <img class="brand-mark" :src="brandMarkUrl" alt="" />
         </template>
       </SidebarBrand>
       <button v-if="mode === 'drawer'" class="sidebar-menu-trigger" type="button" aria-label="Закрыть меню" @click="emit('close-menu')">
@@ -57,6 +57,16 @@
           @click="emit('navigate')"
         />
       </template>
+      <SidebarNavItem
+        v-if="showNewWeb"
+        as="a"
+        href="https://new.dndshare.ru/"
+        target="_blank"
+        rel="noopener"
+        label="Новая версия"
+        :icon="Globe"
+        @click="emit('navigate')"
+      />
       <SidebarNavItem as="button" label="Сообщить об ошибке" title="Сообщить об ошибке · Alt+Shift+E" :icon="Bug" @click="reportError" />
     </template>
 
@@ -74,7 +84,7 @@ import FrontendUpdateAction from '@/shared/ui/FrontendUpdateAction.vue'
 import ActiveSessionShortcuts from '@/features/sessions/components/ActiveSessionShortcuts.vue'
 import { computed, nextTick, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
-import { BookOpen, BookOpenCheck, Bug, Map, ScrollText, Search, Shield, UserRoundPlus, Users, X } from '@lucide/vue'
+import { BookOpen, BookOpenCheck, Bug, Globe, Map, ScrollText, Search, Shield, UserRoundPlus, Users, X } from '@lucide/vue'
 import { AppSidebar, SidebarBrand, SidebarNavItem } from '@sylvieshare/share-ui'
 import HeaderSearch from '@/shared/ui/HeaderSearch'
 import GameContextSelector from '@/shared/ui/GameContextSelector.vue'
@@ -90,6 +100,8 @@ const route = useRoute()
 const accountStore = useAccountStore()
 const gameContextStore = useGameContextStore()
 const searchRef = ref(null)
+const brandMarkUrl = '/brand-mark.webp'
+const showNewWeb = ['dndshare.ru', 'www.dndshare.ru', 'legacy.dndshare.ru'].includes(globalThis.location?.hostname)
 
 const icons = {
   handbook: BookOpen,

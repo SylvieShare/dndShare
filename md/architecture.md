@@ -1,12 +1,12 @@
 # Архитектура DnD Share
 
-Основной интерфейс построен на Compose Multiplatform. Сервер Go выбирает прежний интерфейс Vue для legacy.dndshare.ru. В production frontend
+Основной веб-интерфейс использует Vue 3. Сервер Go обслуживает Compose Multiplatform на new.dndshare.ru. В production frontend
 встраивается в один статический Go-бинарь; PostgreSQL хранит состояние,
 S3-compatible storage — изображения, аудио и файлы 3D-моделей карт. Стек и обязательные правила
 изменений задаёт [README репозитория](../README.md).
 
 [DnD Share Preview](../compose/README.md) — самостоятельная сборка Compose
-Multiplatform с Android-, браузерной и iOS-оболочками. Основной сайт использует общие экраны и примитивы из подмодуля android-share-ui, движок Go запускает в worker. Резервный веб на Vue и APK на Capacitor сохраняют свою архитектуру.
+Multiplatform с Android-, браузерной и iOS-оболочками. Compose использует общие экраны и примитивы из подмодуля android-share-ui и запускает движок Go в worker. Основной веб и APK на Capacitor используют Vue.
 
 ## Runtime и зависимости
 
@@ -18,8 +18,8 @@ Multiplatform с Android-, браузерной и iOS-оболочками. О�
 
 ```mermaid
 flowchart LR
-    Browser[Браузер: Compose Wasm] -->|HTTP API и SSE| Go[Go: net/http]
-    Legacy[legacy.dndshare.ru · Vue] -->|HTTP API и SSE| Go
+    Browser[new.dndshare.ru · Compose Wasm] -->|HTTP API и SSE| Go[Go: net/http]
+    Vue[dndshare.ru · Vue] -->|HTTP API и SSE| Go
     Browser -->|HTML, JS, Wasm| Assets[Frontend assets]
     Legacy --> Assets
     Assets --- Go

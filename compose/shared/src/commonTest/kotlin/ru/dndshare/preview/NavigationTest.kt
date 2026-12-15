@@ -24,6 +24,7 @@ class NavigationTest {
     @Test fun warmLinksPreserveStackAndIgnoreInvalidDestinations() {
         val nav = Navigation("/chars")
         assertTrue(nav.openLink("dndshare-preview://open/char/abc"))
+        assertTrue(nav.openLink("https://new.dndshare.ru/char/abc"))
         assertTrue(nav.openLink("https://dndshare.ru/handbook?item=45"))
         assertEquals("/handbook/item/45",nav.current)
         for (link in listOf("https://dndshare.ru.example/char/abc","https://user@dndshare.ru/char/abc",

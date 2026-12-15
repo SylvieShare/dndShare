@@ -13,7 +13,7 @@ function fail(message) {
   reason.textContent=message
   const alternate=document.createElement('a')
   alternate.style.color='#cbb3ff'
-  alternate.href='https://legacy.dndshare.ru'+location.pathname+location.search+location.hash
+  alternate.href='https://dndshare.ru'+location.pathname+location.search+location.hash
   alternate.textContent='Открыть прежнюю версию'
   const retry=document.createElement('button')
   retry.style.cssText='display:block;margin:20px 0;padding:10px 18px;font:inherit;background:#7956cd;color:white;border:0;border-radius:10px'

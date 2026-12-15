@@ -43,7 +43,7 @@ test('Vue does not require the Android SDK or Compose artifacts and stays byte-i
 test('incomplete or mismatched Compose input fails without replacing the entry', t => {
   const {assets,compose} = fixture(t)
   prepare(compose)
-  const stage = () => stageWebClient({client:'compose',assets,compose})
+  const stage = () => stageWebClient({client:'split',assets,compose})
   fs.writeFileSync(path.join(compose,'a.wasm'),'not wasm')
   assert.throws(stage, /Invalid or unreferenced/)
   fs.writeFileSync(path.join(compose,'a.wasm'),Buffer.concat([wasm,Buffer.from([1,20])]))
@@ -59,9 +59,10 @@ test('incomplete or mismatched Compose input fails without replacing the entry',
 test('rehearsal keeps Vue assets, separates Wasm by content and separates the original HTML', t => {
   const input = fixture(t)
   prepare(input.compose)
-  const first = stageWebClient({...input,client:'compose'})
+  const first = stageWebClient({...input,client:'split'})
   const out = path.join(input.assets,first.prefix)
-  const entry = fs.readFileSync(path.join(input.assets,'index.html'),'utf8')
+  assert.equal(fs.readFileSync(path.join(input.assets,'index.html'),'utf8'),html)
+  const entry = fs.readFileSync(path.join(input.assets,'compose.html'),'utf8')
   assert.ok(entry.includes('/'+first.prefix+'/start.js'))
   assert.ok(!entry.includes('/static/index-aa.js'))
   assert.equal(fs.readFileSync(path.join(input.assets,'static/index-aa.js'),'utf8'),'// Vue')
@@ -70,7 +71,7 @@ test('rehearsal keeps Vue assets, separates Wasm by content and separates the or
   ])
   const second = fixture(t)
   fs.appendFileSync(path.join(input.compose,'composeResources/logo.webp'),'changed')
-  assert.notEqual(first.prefix,stageWebClient({...second,compose:input.compose,client:'compose'}).prefix)
+  assert.notEqual(first.prefix,stageWebClient({...second,compose:input.compose,client:'split'}).prefix)
 })
 
 test('sheet engine is mandatory and immutable before the site is switched', t => {
@@ -78,7 +79,7 @@ test('sheet engine is mandatory and immutable before the site is switched', t =>
     const input=fixture(t)
     prepare(input.compose)
     const file=path.join(input.compose,name)
-    const stage=()=>stageWebClient({...input,client:'compose'})
+    const stage=()=>stageWebClient({...input,client:'split'})
     fs.unlinkSync(file)
     assert.throws(stage,/Incomplete sheet/)
     fs.writeFileSync(file,'broken')
@@ -87,11 +88,11 @@ test('sheet engine is mandatory and immutable before the site is switched', t =>
   }
   const input=fixture(t)
   prepare(input.compose)
-  const {prefix}=stageWebClient({...input,client:'compose'})
-  assert.equal(fs.readFileSync(path.join(input.assets,'legacy.html'),'utf8'),html)
+  const {prefix}=stageWebClient({...input,client:'split'})
+  assert.equal(fs.readFileSync(path.join(input.assets,'index.html'),'utf8'),html)
   const worker=fs.readFileSync(path.join(input.assets,'dnd-worker.js'),'utf8')
   assert.ok(worker.includes('/'+prefix+'/sheet.wasm'))
-  assert.ok(!worker.includes('legacy.html'))
+  assert.ok(!worker.includes('compose.html'))
 })
 
 test('missing or broken KTX2 support never replaces the Vue entry', t => {
@@ -99,7 +100,7 @@ test('missing or broken KTX2 support never replaces the Vue entry', t => {
     const input=fixture(t)
     prepare(input.compose)
     const file=path.join(input.compose,name)
-    const stage=()=>stageWebClient({...input,client:'compose'})
+    const stage=()=>stageWebClient({...input,client:'split'})
     fs.unlinkSync(file)
     assert.throws(stage,/Incomplete Basis/)
     fs.writeFileSync(file,'broken')
@@ -111,11 +112,11 @@ test('missing or broken KTX2 support never replaces the Vue entry', t => {
 test('the transcoder participates in the versioned asset prefix', t => {
   const input=fixture(t)
   prepare(input.compose)
-  const first=stageWebClient({...input,client:'compose'})
+  const first=stageWebClient({...input,client:'split'})
   const start=fs.readFileSync(path.join(input.assets,first.prefix,'start.js'),'utf8')
   assert.ok(start.includes("load('basis.js')"))
   assert.ok(!start.includes("new URL('basis_transcoder.js'"))
   fs.appendFileSync(path.join(input.compose,'basis_transcoder.js'),' changed')
   const other=fixture(t)
-  assert.notEqual(stageWebClient({...other,compose:input.compose,client:'compose'}).prefix,first.prefix)
+  assert.notEqual(stageWebClient({...other,compose:input.compose,client:'split'}).prefix,first.prefix)
 })

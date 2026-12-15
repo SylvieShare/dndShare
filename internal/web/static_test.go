@@ -89,20 +89,21 @@ func TestSPAReleaseAssets(t *testing.T) {
 }
 
 func TestHostBoundWebEntries(t *testing.T) {
-	site := fstest.MapFS{"index.html": {Data: []byte("compose")}, "legacy.html": {Data: []byte("vue")}, "dnd-worker.js": {Data: []byte("worker")}}
+	site := fstest.MapFS{"index.html": {Data: []byte("vue")}, "compose.html": {Data: []byte("compose")}, "dnd-worker.js": {Data: []byte("worker")}}
 	handle := newSPAHandler(site, nil)
 	for _, tc := range []struct {
 		host, path, body string
 		status           int
 	}{
-		{"dndshare.ru", "/handbook?type=5", "compose", 200},
-		{"www.dndshare.ru", "/index.html", "compose", 200},
-		{"legacy.dndshare.ru.evil", "/", "compose", 200},
+		{"dndshare.ru", "/handbook?type=5", "vue", 200},
+		{"www.dndshare.ru", "/index.html", "vue", 200},
 		{"legacy.dndshare.ru", "/char/a?tab=spells", "vue", 200},
-		{"LEGACY.DNDSHARE.RU:443", "/index.html", "vue", 200},
-		{"dndshare.ru", "/legacy.html", "", 404},
-		{"legacy.dndshare.ru", "/dnd-worker.js", "", 404},
-		{"dndshare.ru", "/dnd-worker.js", "worker", 200},
+		{"new.dndshare.ru", "/char/a?tab=spells", "compose", 200},
+		{"NEW.DNDSHARE.RU:443", "/index.html", "compose", 200},
+		{"new.dndshare.ru.evil", "/", "vue", 200},
+		{"dndshare.ru", "/compose.html", "", 404},
+		{"new.dndshare.ru", "/compose.html", "", 404},
+		{"new.dndshare.ru", "/dnd-worker.js", "worker", 200},
 	} {
 		req := httptest.NewRequest("GET", "https://"+tc.host+tc.path, nil)
 		w := httptest.NewRecorder()
@@ -110,5 +111,15 @@ func TestHostBoundWebEntries(t *testing.T) {
 		if w.Code != tc.status || (tc.status == 200 && w.Body.String() != tc.body) {
 			t.Fatalf("%v: %d %q", tc, w.Code, w.Body.String())
 		}
+	}
+}
+
+func TestVueRetiresComposeWorker(t *testing.T) {
+	site := fstest.MapFS{"index.html": {Data: []byte("vue")}}
+	w := httptest.NewRecorder()
+	newSPAHandler(site, nil).ServeHTTP(w, httptest.NewRequest("GET", "https://dndshare.ru/dnd-worker.js", nil))
+	if w.Code != 200 || w.Header().Get("Cache-Control") != "no-cache" ||
+		!strings.Contains(w.Body.String(), "registration.unregister()") {
+		t.Fatalf("worker retirement unavailable: %d %q", w.Code, w.Body.String())
 	}
 }

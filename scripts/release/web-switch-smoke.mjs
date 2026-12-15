@@ -1,4 +1,4 @@
-// Exercise a prepared pair on one loopback origin. No access to deployment or account credentials.
+// Exercise the two release entry points on separate loopback origins with a fixture API.
 import fs from 'node:fs'
 import path from 'node:path'
 import http from 'node:http'
@@ -18,7 +18,7 @@ fs.mkdirSync(base,{recursive:true})
 const output = fs.mkdtempSync(path.join(base,'run-'))
 let api = fixtureApi(false)
 const source = fs.readFileSync(path.join(vue, 'index.html'))
-for (const client of ['vue','compose']) {
+for (const client of ['vue','split']) {
   const assets = path.join(output,client)
   fs.cpSync(vue,assets,{recursive:true})
   console.log(stageWebClient({client,assets,compose}))
@@ -31,8 +31,10 @@ const server = http.createServer((req,res)=>{
   const {pathname} = new URL(req.url,'http://127.0.0.1')
   if (pathname.startsWith('/api/')) return api.handle(req,res)
   const dir = path.join(output,active)
-  let file = path.resolve(dir,'.'+pathname)
-  if (pathname==='/' || !path.extname(pathname)) file=path.join(dir,req.headers.host.startsWith('localhost:')&&active==='compose'?'legacy.html':'index.html')
+  const preview = active === 'split' && req.headers.host.startsWith('127.0.0.1:')
+  if (pathname === '/compose.html' || (pathname === '/dnd-worker.js' && !preview)) return res.writeHead(404).end()
+  const entry = pathname === '/index.html' || !path.extname(pathname)
+  const file = path.resolve(dir,entry ? (preview ? 'compose.html' : 'index.html') : '.'+pathname)
   if (!file.startsWith(dir+path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return res.writeHead(404).end()
   res.writeHead(200,{'Content-Type':types[path.extname(file)]||'application/octet-stream',
     'Cache-Control':pathname.startsWith('/static/')?'public,max-age=31536000,immutable':'no-cache'})
@@ -66,7 +68,7 @@ try {
     }
   }
   await check('/','.home-hero','vue')
-  active='compose'
+  active='split'
   const wasmLoad = page.waitForResponse(r=>r.url().endsWith('.wasm') && r.headers()['content-type']==='application/wasm')
   await check('/','#dnd-root canvas','compose')
   await wasmLoad
@@ -74,23 +76,24 @@ try {
   const search=page.waitForRequest(req=>{const url=new URL(req.url());return url.pathname==='/api/items/search'&&url.searchParams.get('q')==='Огонь'&&url.searchParams.get('typeId')==='5'&&url.searchParams.get('sourceVersionId')==='2'})
   await check('/handbook/objects?type=5&q='+encodeURIComponent('Огонь')+'&sourceVersionId=2','#dnd-root canvas','query')
   await search
-  assert.deepEqual(source,fs.readFileSync(path.join(output,'compose','legacy.html')))
-  const legacy=await browser.newPage()
-  await legacy.goto(origin.replace('127.0.0.1','localhost')+'/handbook')
-  await legacy.locator('.hb-landing').waitFor({state:'visible'})
-  await legacy.close()
+  assert.deepEqual(source,fs.readFileSync(path.join(output,'split','index.html')))
+  const main=await browser.newPage()
+  await main.goto(origin.replace('127.0.0.1','localhost')+'/handbook')
+  await main.locator('.hb-landing').waitFor({state:'visible'})
+  assert.equal(await main.locator('#dnd-root').count(),0)
+  await main.close()
   const fallback = await browser.newPage()
   try {
     await fallback.addInitScript(() => { window.WebAssembly.validate = () => false })
     await fallback.goto(origin+'/')
-    await fallback.locator('a[href^="https://legacy.dndshare.ru/"]').waitFor({state:'visible', timeout:15000})
+    await fallback.locator('a[href^="https://dndshare.ru/"]').waitFor({state:'visible', timeout:15000})
     assert.equal(await fallback.locator('canvas').count(),0)
   } finally { await fallback.close() }
   const rules = page.waitForResponse(r=>r.url().endsWith('/files/rules-2014.json') && r.ok())
   await check('/#/rules/dnd5e/2014/basics','#dnd-root canvas','article')
   await rules
   // Test actual texture decoding through the staged base path. The preview
-  // index.html is not the entry point when the two clients share an origin.
+  // index.html is not the entry point when Compose is served on the preview host.
   assert.equal(await page.evaluate(()=>typeof window.dndDecodeBasis),'function','Missing Basis Universal bridge')
   assert.equal(await page.evaluate(()=>typeof window.BASIS),'undefined','Transcoder loaded before maps')
   api=fixtureApi(true)
@@ -122,7 +125,7 @@ try {
   await check('/','.home-hero','rollback')
   assert.deepEqual(errors,[])
   assert.deepEqual(source,fs.readFileSync(path.join(vue,'index.html')))
-  console.log('Vue → Compose → Vue OK',output)
+  console.log('Vue on the main origin, Compose on the preview origin, Vue-only rollback OK',output)
 } finally {
   await browser.close()
   server.closeAllConnections()

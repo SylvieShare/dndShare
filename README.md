@@ -1,7 +1,7 @@
 # dndShare
 
 D&D-мастерская: персонажи, справочник, игровые сессии, карты и музыка.
-Основной веб использует Compose Multiplatform и Go. Прежний Vue 3 доступен на [legacy.dndshare.ru](https://legacy.dndshare.ru). PostgreSQL и S3 общие. Production поставляется одним Go-бинарём
+Основной веб на dndshare.ru использует Vue 3. Compose Multiplatform доступен на [new.dndshare.ru](https://new.dndshare.ru). Сервер Go, PostgreSQL и S3 общие. Production поставляется одним Go-бинарём
 с вшитым frontend. Версии зависимостей задают [go.mod](go.mod) и
 [package.json](frontend/package.json).
 

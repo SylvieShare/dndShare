@@ -74,13 +74,13 @@ prepare() {
   printf '\n' > "$assets/.gitkeep"
   cp -R "$frontend/target/dist/." "$assets/"
   # Android and signed OTA always consume the original Vue dist.
-  if [[ "$client" == compose ]]; then
+  if [[ "$client" == split ]]; then
     git submodule update --init --recursive -- compose/vendor/android-share-ui
     (cd compose && bash ./gradlew :shared:wasmJsBrowserDistribution)
   fi
   node scripts/release/web-client.mjs --stage
   site_manifest="$output"
-  if [[ "$client" == compose ]]; then
+  if [[ "$client" == split ]]; then
     # Retention needs the site's full static inventory, while publish rechecks Vue separately.
     site_manifest="$output/site"
     mkdir -p "$site_manifest"

@@ -25,7 +25,7 @@ export async function menuSmoke(page,url,capture,signedIn) {
   await visit('handbook')
   await tap(32,34)
   await capture(signedIn?'menu-account':'menu-guest')
-  const target='https://legacy.dndshare.ru/'
+  const target='https://dndshare.ru/'
   const context=page.context()
   await context.route(target+'**',route=>route.fulfill({status:200,body:'legacy'}))
   const opening=context.waitForEvent('request',{predicate:r=>r.url().startsWith(target),timeout:5000})

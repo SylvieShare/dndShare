@@ -30,13 +30,25 @@ func newSPAHandler(current, retained fs.FS) http.Handler {
 		if h, _, err := net.SplitHostPort(host); err == nil {
 			host = h
 		}
-		legacy := strings.EqualFold(strings.TrimSuffix(host, "."), "legacy.dndshare.ru")
-		if name == "legacy.html" || (legacy && name == "dnd-worker.js") {
+		previewHost := strings.EqualFold(strings.TrimSuffix(host, "."), "new.dndshare.ru")
+		entry := "index.html"
+		if previewHost && fileExists(current, "compose.html") {
+			entry = "compose.html"
+		}
+		switch name {
+		case "compose.html", "legacy.html":
 			http.NotFound(w, r)
 			return
-		}
-		if name == "index.html" {
-			serveIndex(w, current, legacy)
+		case "dnd-worker.js":
+			w.Header().Set("Cache-Control", "no-cache")
+			if entry == "compose.html" {
+				serveAsset(w, r, current, name)
+			} else {
+				serveRetiredWorker(w, r)
+			}
+			return
+		case "index.html":
+			serveIndex(w, current, entry)
 			return
 		}
 		if name != "" && fileExists(current, name) {
@@ -51,7 +63,7 @@ func newSPAHandler(current, retained fs.FS) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		serveIndex(w, current, legacy)
+		serveIndex(w, current, entry)
 	})
 }
 
@@ -104,11 +116,24 @@ func fileExists(fsys fs.FS, name string) bool {
 	return err == nil && !st.IsDir()
 }
 
-func serveIndex(w http.ResponseWriter, fsys fs.FS, legacy bool) {
-	entry := "index.html"
-	if legacy && fileExists(fsys, "legacy.html") {
-		entry = "legacy.html"
+// Replace the previous Compose worker on Vue origins. Remove only its
+// application shell caches, leaving IndexedDB and local user data intact.
+func serveRetiredWorker(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+	if r.Method != http.MethodHead {
+		_, _ = w.Write([]byte(`self.addEventListener('install', event => event.waitUntil(self.skipWaiting()))
+self.addEventListener('activate', event => event.waitUntil((async () => {
+    for (const key of await caches.keys()) {
+        if (key.startsWith('dndshare-shell-')) await caches.delete(key)
+    }
+    await self.clients.claim()
+    await self.registration.unregister()
+})()))
+`))
 	}
+}
+
+func serveIndex(w http.ResponseWriter, fsys fs.FS, entry string) {
 	data, err := fs.ReadFile(fsys, entry)
 	if err != nil {
 		apiError(w, http.StatusInternalServerError, "ServerException", "index.html not found")

@@ -33,6 +33,16 @@ describe('shared navigation across window formats', () => {
     expect(html).toContain('Сообщить об ошибке')
     expect(html).not.toContain('href="/maps"')
   })
+  it('links from the production sidebar to the new web client', async () => {
+    vi.stubGlobal('location', { hostname: 'dndshare.ru' })
+    try {
+      const html = await renderSidebar('desktop')
+      expect(html).toContain('href="https://new.dndshare.ru/"')
+      expect(html).toContain('Новая версия')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
   it('embeds the same navigation in the expanded drawer', async () => {
     const html = await renderSidebar('drawer', true)
     expect(html).toContain('share-app-sidebar--embedded')

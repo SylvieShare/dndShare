@@ -210,7 +210,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
                                         if (platform=="web") {
                                             val browser=androidx.compose.ui.platform.LocalUriHandler.current
                                             Text("Основной сайт работает на Compose. В прежней версии нужно войти отдельно, данные аккаунта общие.")
-                                            ShareTextButton({browser.openUri("https://legacy.dndshare.ru/")}) { Text("Открыть прежнюю версию") }
+                                            ShareTextButton({browser.openUri("https://dndshare.ru/")}) { Text("Открыть прежнюю версию") }
                                         } else Text("Данные аккаунта синхронизируются с dndshare.ru.")
                                         ClientIssueButton()
                                         versionName?.let { ShareHint("Версия $it") }
