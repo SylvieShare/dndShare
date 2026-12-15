@@ -19,13 +19,14 @@ import ru.sylvieshare.ui.*
 
 internal class EditorCanvasState {
     val drag=ShelfDrag()
+    val selection=SelectionState()
     var leave by mutableStateOf<(() -> Unit)?>(null)
     var history by mutableStateOf(MapHistory())
     var pointerDown by mutableStateOf(false)
     var sceneDialog by mutableStateOf(false)
     var toolDialog by mutableStateOf(false)
     var renaming by mutableStateOf(false)
-    val interacting get()=leave!=null || pointerDown || sceneDialog || toolDialog || renaming || drag.model!=null || command!=null
+    val interacting get()=selection.modal || leave!=null || pointerDown || sceneDialog || toolDialog || renaming || drag.model!=null || command!=null
     var toolbarHeight by mutableIntStateOf(0)
     var command by mutableStateOf<String?>(null)
 }
@@ -33,10 +34,16 @@ internal class EditorCanvasState {
 internal class EditorActions(
     val state:EditorCanvasState,val undo:(()->Unit)?,val redo:(()->Unit)?,
     val rotate:(()->Unit)?,val flip:(()->Unit)?,val cancel:(()->Unit)?,
+    val unlocked:Boolean,val destination:(GridCell)->Unit,
     val move:(ModelMove,GridCell)->Unit,
 ) {
     fun handle(key:KeyEvent):Boolean {
         val shortcut=key.isCtrlPressed || key.isMetaPressed
+        val group=state.selection
+        if (unlocked && group.active && group.chosen.size>0 && !group.modal) {
+            if (shortcut && key.key==Key.C) { group.operation="copy";return true }
+            if (!shortcut && key.key==Key.Delete) { group.dialog="delete";return true }
+        }
         val action=when {
             shortcut && key.key==Key.Z -> if(key.isShiftPressed) redo else undo
             shortcut && key.key==Key.Y -> redo

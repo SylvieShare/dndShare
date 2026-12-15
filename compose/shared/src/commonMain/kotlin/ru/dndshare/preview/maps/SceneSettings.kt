@@ -72,7 +72,7 @@ internal fun AreaSettings(
     var name by remember(id) { mutableStateOf(area?.text("name").orEmpty()) }
     var hidden by remember(id) { mutableStateOf(area?.flag("hidden") == true) }
     var fog by remember(id) { mutableStateOf(area?.flag("fog") == true) }
-    var color by remember(id) { mutableStateOf(area?.text("color") ?: "#a38bfc") }
+    var color by remember(id) { mutableStateOf(area?.text("color") ?: DEFAULT_AREA_COLOR) }
     var deleting by remember(id) { mutableStateOf(false) }
     ShareDialog(onDismissRequest = close, title = { ShareHeading("Области") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {

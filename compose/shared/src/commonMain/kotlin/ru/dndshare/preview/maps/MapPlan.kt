@@ -224,7 +224,7 @@ internal fun MapPlan(
         scale=(scale*factor).coerceIn(.35f,20f)
     }
     fun toggleOrbit() { transition=null;orbit=!orbit }
-    val dialogOpen=editor?.state?.let { it.leave!=null || it.toolDialog || it.renaming }==true ||
+    val dialogOpen=editor?.state?.let { it.leave!=null || it.toolDialog || it.renaming || it.selection.dialog.isNotEmpty() }==true ||
         tool.palette || tool.editing!=null || cameraDialog || marker!=null || setting!=null || performance
     LaunchedEffect(editor?.state,operation,editor?.cancel!=null,shelfDrag?.model,dragging,dialogOpen) {
         if (editor!=null && operation==null && !dialogOpen) {
@@ -244,50 +244,17 @@ internal fun MapPlan(
                 }
             }.focusable()
             .decalHover(hoverFrame) { hover=it }
+            .selectModels(editor,standalone && (editor.cancel==null || editor.state.selection.active) && editor.unlocked &&
+                !tool.placing && tool.drag==null && transition==null && marker==null && !orbit && !panKeys.moving,
+                document,rawCamera,scene,rendered)
             .moveModels(moving,standalone && editor.cancel==null && cameras?.ready==true && !tool.placing &&
                 tool.drag==null && transition==null && marker==null && !orbit && !panKeys.moving,
                 document,models,rawCamera,scene,rendered,editor)
             .cameraMouse(mouse,editor?.state,tool,moving) { point,factor ->
                 gesture(point,Offset.Zero,factor,0f)
             }
-            .pointerInput(width,height,version,decals,canDecorate) {
-                if (canDecorate && decals.isNotEmpty()) awaitEachGesture {
-                    val down=awaitFirstDown(requireUnconsumed=false)
-                    if (tool.placing || controls?.ready!=true || transition!=null || marker!=null) return@awaitEachGesture
-                    val frame=pixels ?: return@awaitEachGesture
-                    val shot=camera
-                    val x=(down.position.x*frame.frame.width/shot.viewWidth).toInt()
-                    val y=(down.position.y*frame.frame.height/shot.viewHeight).toInt()
-                    val row=activeDecals.getOrNull(frame.frame.decalAt(x,y) ?: return@awaitEachGesture) ?: return@awaitEachGesture
-                    val original=frame.surface(down.position,shot,snapshot) ?: return@awaitEachGesture
-                    val pressed=awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
-                    pressed.consume()
-                    tool.drag=row
-                    var accepted:Decal?=null
-                    try {
-                        while (true) {
-                            val event=awaitPointerEvent(PointerEventPass.Initial)
-                            val pointer=event.changes.singleOrNull() ?: break
-                            if (pointer.id!=pressed.id || pointer.isConsumed || camera!=shot) break
-                            pointer.consume()
-                            val hit=frame.surface(pointer.position,shot,snapshot)
-                            val next=hit?.let { row.dragTo(original,it) }
-                            tool.drag=next ?: row
-                            if (!pointer.pressed) {
-                                if (next!=null && (pointer.position-down.position).getDistance()>2.dp.toPx()) accepted=next
-                                break
-                            }
-                        }
-                    } finally { tool.drag=null }
-                    accepted?.let { moved ->
-                        val api=controls
-                        if (api!=null && api.ready && row in activeDecals) {
-                            val patch=runCatching { activeDocument.saveDecal(moved,true) }.getOrNull()
-                            if (patch!=null) api.write(patch)
-                        }
-                    }
-                }
-            }
+            .dragDecals(tool,decals,rawCamera,scene,rendered,cameras,document,canDecorate &&
+                editor?.state?.selection?.active!=true && transition==null && marker==null)
             .pointerInput(width, height) {
                 detectTapGestures { point ->
                     if (standalone) keyboard.requestFocus()
@@ -312,6 +279,7 @@ internal fun MapPlan(
                 val frame = pose?.takeIf { threeD }
                 fun paintMap() {
                     drawScene(scene,buildCamera(size.width,size.height),rendered,grid,shelfDrag?.cell ?: focus,overlay,ground,standalone)
+                    editor?.state?.selection?.let { drawSelection(it,scene,rawCamera) }
                     moving.preview?.let { drawMove(it,rawCamera) }
                     if (outline!=null) drawImage(outline,dstSize=viewport,filterQuality=FilterQuality.Low)
                 }

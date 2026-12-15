@@ -38,6 +38,10 @@ func verifyBook(name string) {
 		Name     string
 		Routes   []globalmap.Route
 		Document battlemap.Document
+		Copy     []documentpatch.Operation
+		Copied   battlemap.Document
+		Remove   []documentpatch.Operation
+		Removed  battlemap.Document
 		State    battlemap.State
 	}
 	check(json.Unmarshal(applied, &doc))
@@ -69,6 +73,10 @@ func main() {
 		Patches  []documentpatch.Operation
 		Models   map[string]battlemap.ModelMetadata
 		Document battlemap.Document
+		Copy     []documentpatch.Operation
+		Copied   battlemap.Document
+		Remove   []documentpatch.Operation
+		Removed  battlemap.Document
 	}
 	check(json.Unmarshal(input, &scene))
 	applied, err := documentpatch.Apply(scene.Before, scene.Patches)
@@ -89,5 +97,22 @@ func main() {
 		panic("unexpected elevation")
 	}
 	check(battlemap.ValidateObjectModels(d, scene.Models))
+	verifyGroup := func(ops []documentpatch.Operation, expected battlemap.Document, count int) {
+		bytes, err := documentpatch.Apply(scene.Before, ops)
+		check(err)
+		var value struct{ Document battlemap.Document }
+		check(json.Unmarshal(bytes, &value))
+		doc := value.Document
+		if !reflect.DeepEqual(doc, expected) || len(doc.Tiles) != count*2 || len(doc.Objects) != count+1 || len(doc.Decals) != count {
+			panic("map group copy or cleanup mismatch")
+		}
+		check(battlemap.ValidateDocument(&doc))
+		_, err = battlemap.ResolveTilePlacements(doc, scene.Models)
+		check(err)
+		check(battlemap.ValidateObjectModels(doc, scene.Models))
+	}
+	verifyGroup(scene.Copy, scene.Copied, 2)
+	verifyGroup(scene.Remove, scene.Removed, 1)
+	fmt.Println("Map selection, two-level copy and dependent removal accepted by Go")
 	fmt.Printf("Map accepted by Go (%d patches, %d levels)\n", len(scene.Patches), len(planes))
 }

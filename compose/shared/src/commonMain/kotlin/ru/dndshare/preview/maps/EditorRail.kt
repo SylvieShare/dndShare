@@ -32,6 +32,7 @@ private val tabs=listOf(
     Tab("cameras","Камеры",Res.drawable.lucide_camera),
     Tab("settings","Настройки",Res.drawable.lucide_settings,true),
     Tab("performance","Нагрузка",Res.drawable.lucide_gauge),
+    Tab("selection","Выбор",Res.drawable.lucide_scan),
 )
 
 @Composable

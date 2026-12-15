@@ -9,7 +9,7 @@ import ru.dndshare.client.model.*
  * document stays immutable until the whole placement is accepted. */
 class ModelMove(
     private val source:JsonObject,private val models:Map<String,TileModel>,
-    val group:String,val id:String,
+    val group:String,val id:String,selected:ModelSelection=ModelSelection(),
 ) {
     private val width=source["width"].number()
     private val height=source["height"].number()
@@ -32,18 +32,16 @@ class ModelMove(
             source.rows("lights").size==source["lights"].arrayValue().size)
         levels=tiles.placements()
         if (group=="tiles") {
-            val root=requireNotNull(byId[id])
-            val ids=mutableSetOf(id)
-            // Parents are always on the previous level. One ordered pass
-            // therefore includes the full transitive support group.
-            for (tile in tiles.sortedBy { it.level }) {
-                if (levels[tile.id]?.supports?.any { it in ids }==true) ids+=tile.id
-            }
+            requireNotNull(byId[id])
+            val selectedTiles=if (id in selected.tiles) selected.tiles else setOf(id)
+            require(selectedTiles.all { it in byId }) { "Выделенная плитка больше недоступна." }
+            val ids=tiles.dependentGroup(selectedTiles,levels)
             moving=ids
             attached=objects.filter { it["placement"].objectValue().text("tileId") in ids }
                 .mapTo(mutableSetOf()) { it.text("id") }
-            origin=GridCell(root.x,root.y)
-            span=GridCell(root.width,root.height)
+            val selectedRoots=selectedTiles.map(byId::getValue)
+            origin=GridCell(selectedRoots.minOf { it.x },selectedRoots.minOf { it.y })
+            span=GridCell(selectedRoots.maxOf { it.x+it.width }-origin.x,selectedRoots.maxOf { it.y+it.height }-origin.y)
             for (tile in tiles) if (tile.id !in moving) {
                 for (y in tile.y until tile.y+tile.height) for (x in tile.x until tile.x+tile.width)
                     occupants+=cellKey(tile,x,y)

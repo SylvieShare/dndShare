@@ -59,6 +59,15 @@ internal fun ColumnScope.EditorTools(
     var level by remember { mutableIntStateOf(0) }
     var inspect by remember { mutableStateOf<GridCell?>(null) }
     SideEffect { studio.toolDialog=dialog.isNotBlank() || inspect!=null }
+    val group=studio.selection
+    LaunchedEffect(draft.document) {
+        val retained=group.chosen.visible(draft.document)
+        if (group.chosen!=retained) {
+            group.operation=""
+            group.dialog=""
+            group.chosen=retained
+        }
+    }
     val tool = selected
     val area = (tool as? BrushTool.Area)?.id
     val region = draft.document.rows("areas").firstOrNull { it.text("id") == area }
@@ -73,6 +82,7 @@ internal fun ColumnScope.EditorTools(
     }
     fun activate(brush: BrushTool) {
         dialog = ""
+        group.reset()
         selected = brush
         inspect = null
         action.error = null
@@ -101,7 +111,7 @@ internal fun ColumnScope.EditorTools(
             next
         }
     }
-    fun finish() { selected=null;action.error=null }
+    fun finish() { selected=null;group.reset();action.error=null }
     fun turn() { rotation=(rotation+if (tool is BrushTool.Tile) 90 else 45)%360 }
     fun mirror() { mirrored=!mirrored }
     val commands=EditorActions(studio,
@@ -109,7 +119,11 @@ internal fun ColumnScope.EditorTools(
         if (unlocked && studio.history.canRedo(draft)) ({ restore(true) }) else null,
         if (tool is BrushTool.Tile || tool is BrushTool.Prop) ::turn else null,
         if (tool is BrushTool.Tile) ::mirror else null,
-        if (tool!=null) ::finish else null) { move,delta -> apply { move.apply(it,delta) } }
+        when {
+            group.active -> ({ group.cancel();action.error=null })
+            tool!=null -> ::finish
+            else -> null
+        },unlocked,{ target -> apply { group.place(it,models,target) } }) { move,delta -> apply { move.apply(it,delta) } }
     when (dialog) {
         "tiles", "models" -> TilePicker(options,dialog=="models",unlocked) { model ->
             if (model!=null) chooseModel(model)
@@ -150,6 +164,7 @@ internal fun ColumnScope.EditorTools(
         val highlighted=when {
             decoration.placing || decoration.palette -> "decals"
             dialog.isNotEmpty() -> dialog
+            group.active -> "selection"
             panel!=null -> panel
             tool is BrushTool.Tile -> "tiles"
             tool is BrushTool.Prop -> "props"
@@ -159,9 +174,11 @@ internal fun ColumnScope.EditorTools(
         }
         Row(Modifier.fillMaxSize()) {
             EditorRail(highlighted,unlocked,thin) { tab ->
+                val choosing=group.active
                 val inspectOnly=tab=="performance" || tab=="settings"
                 if (!inspectOnly) { decoration.cancel();finish() }
                 when {
+                    tab=="selection" -> group.active=!choosing
                     tab=="performance" || tab=="decals" || tab=="cameras" -> studio.command=tab
                     (tab=="tiles" || tab=="props") && wide -> shelf=if(shelf==tab) "" else tab
                     else -> dialog=tab
@@ -172,6 +189,7 @@ internal fun ColumnScope.EditorTools(
                     val turn=if (id==model.id) rotation else 0
                     val floor=if (id==model.id) level else 0
                     if (studio.drag.model!=model) return@ModelShelf
+                    group.reset()
                     decoration.cancel()
                     apply { current ->
                         if (model.tileType=="object") current.placeObject("crate",cell.x,cell.y,turn,
@@ -181,7 +199,7 @@ internal fun ColumnScope.EditorTools(
                 }) { shelf="" }
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 MapPlan(draft.document,Modifier.fillMaxSize(),models,area,cameras,editingTool=decoration,editor=commands) { x,y ->
-                    if (unlocked) when (tool) {
+                    if (unlocked && !group.active) when (tool) {
                         is BrushTool.Tile -> apply { it.place(tool.model, models, x, y, rotation, level, mirrored) }
                         is BrushTool.Prop -> apply { it.placeObject(tool.kind, x, y, rotation, scale / 4f, false, models, tool.model, level) }
                         is BrushTool.Light -> apply { it.light(x, y, tool.kind, tool.color, tool.radius.toFloat(), tool.power.toFloat()) }
@@ -192,12 +210,13 @@ internal fun ColumnScope.EditorTools(
                         }
                     }
                 }
-                if (action.error!=null || tool!=null && !decoration.placing) {
+                if (action.error!=null || group.active || tool!=null && !decoration.placing) {
                     DisposableEffect(studio) { onDispose { studio.toolbarHeight=0 } }
                     Column(Modifier.fillMaxWidth().onSizeChanged { studio.toolbarHeight=it.height }
                         .padding(8.dp).background(Share.colors.popup,MaterialTheme.shapes.medium)
                         .padding(horizontal=10.dp,vertical=4.dp)) {
                         Feedback(action)
+                        if (group.active) SelectionPanel(group,draft.document,models,unlocked,::apply) { action.error=null }
                         if (tool!=null) {
                             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                                 Text(region?.text("name") ?: tool.title,Modifier.weight(1f),maxLines=1,

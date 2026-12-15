@@ -39,6 +39,7 @@ import {displaySmoke} from './display-smoke.mjs'
 import {cameraSmoke} from './camera-smoke.mjs'
 import {imageMapSmoke} from './image-map-smoke.mjs'
 import {sceneProfile} from './scene-profile.mjs'
+import {mapPeers} from './map-peers-smoke.mjs'
 import {decalsSmoke} from './decals-smoke.mjs'
 import {editorSmoke} from './editor-smoke.mjs'
 import {sceneSmoke} from './scene-smoke.mjs'
@@ -92,6 +93,12 @@ async function check(){
     const capture=async (name,ms=850)=>{
       await page.waitForTimeout(ms)
       await page.screenshot({path:path.join(output,name+'.png')})
+    }
+    if (process.argv.includes('--signed-in') && process.argv.includes('--map-peers')) {
+      await mapPeers(page,url,capture,api.requests)
+      assert.deepEqual(errors,[])
+      console.log('Map editors: revoked autosave, stale save, explicit retry and reload passed')
+      return
     }
     if (process.argv.includes('--signed-in') && process.argv.includes('--profile')) {
       await sceneProfile(page,url,output,api.requests)

@@ -28,7 +28,7 @@ internal data class MovePreview(val move:ModelMove,val delta:GridCell?,val error
     }
 }
 
-private fun Scene.touched(point:Offset,frame:RenderedScene?,shot:MapCamera):Piece? {
+internal fun Scene.touched(point:Offset,frame:RenderedScene?,shot:MapCamera):Piece? {
     if (frame!=null) {
         val x=floor(point.x*frame.frame.width/shot.viewWidth).toInt()
         val y=floor(point.y*frame.frame.height/shot.viewHeight).toInt()
@@ -58,7 +58,7 @@ internal fun Modifier.moveModels(
         pointerInput(drag,drag.epoch,doc,models) {
             awaitEachGesture {
                 val down=awaitFirstDown(requireUnconsumed=false)
-                if (!available || currentEvent.buttons.isSecondaryPressed || currentEvent.buttons.isTertiaryPressed ||
+                if (currentEvent.keyboardModifiers.isCtrlPressed || currentEvent.keyboardModifiers.isMetaPressed || !available || currentEvent.buttons.isSecondaryPressed || currentEvent.buttons.isTertiaryPressed ||
                     currentEvent.keyboardModifiers.isShiftPressed) return@awaitEachGesture
                 val shot=camera
                 val hit=shown.touched(down.position,rendered,shot) ?: return@awaitEachGesture
