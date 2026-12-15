@@ -40,9 +40,19 @@ fun CharacterSheet.equipAttack(uid: String, items: Map<Long,CatalogueItem>): Lis
     val weapons = values["weapon"].arrayValue()
     val key = if (count > 1) Uuid.random().toString() else uid
     require(weapons.none { it.objectValue().text("uid") == key })
-    val active = JsonObject(entry - "count" + ("uid" to JsonPrimitive(key)))
+    val source=magicSource(entry,items)
+    val configured=if (source!=null && entry["magic_item_id"].referenceId()==null)
+        materializeMagicWeapon(entry,source,items) else entry
+    val active=JsonObject(configured-"count"+("uid" to JsonPrimitive(key)))
     val changed = inventoryActionPatches(this,uid,"inventory-count",buildJsonObject { put("delta",-1) },items)
     return changed + SheetPatch(path=sheetPath("values","weapon"),value=JsonArray(weapons+active))
+}
+
+fun CharacterSheet.addMagicAttack(configured:JsonObject,item:CatalogueItem):SheetPatch {
+    require(item.typeId==19L && !item.hidden && item.id==configured["magic_item_id"].referenceId())
+    require((configured["item_id"].referenceId() ?: 0L)>0L && "count" !in configured && "uid" !in configured)
+    val next=JsonObject(configured+("uid" to JsonPrimitive(Uuid.random().toString())))
+    return SheetPatch(path=sheetPath("values","weapon"),value=JsonArray(values["weapon"].arrayValue()+next))
 }
 
 fun CharacterSheet.addAttack(item: CatalogueItem): SheetPatch {

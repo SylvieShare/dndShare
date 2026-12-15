@@ -1,17 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import {fileURLToPath,pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
-const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..')
-const frontend=path.join(root,'frontend')
-const {createServer}=await import(pathToFileURL(path.join(frontend,'node_modules/vite/dist/node/index.js')).href)
-const server=await createServer({
-  root:frontend,configFile:false,envFile:false,appType:'custom',logLevel:'error',
-  cacheDir:path.join(root,'compose/build/vite-compare'),
-  optimizeDeps:{noDiscovery:true,include:[]},
-  server:{middlewareMode:true,hmr:false,watch:null},
-  resolve:{alias:{'@':path.join(frontend,'src')}}
-})
+import {root,openRuleServer} from './vue-rules.mjs'
+
+const server=await openRuleServer()
 try{
   const area='/src/features/character-editor/'
   const rest=await server.ssrLoadModule(area+'blocks/dnd/lib/rest.js')

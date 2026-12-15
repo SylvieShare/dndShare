@@ -17,11 +17,15 @@ import ru.sylvieshare.ui.*
 import kotlin.random.Random
 
 @Composable
-internal fun ChargeSetup(item: CatalogueItem,input: Map<String,String>,change: (String,String)->Unit) {
+internal fun ChargeSetup(
+    item:CatalogueItem,input:Map<String,String>,state:JsonObject=JsonObject(emptyMap()),change:(String,String)->Unit,
+) {
     for (stock in initialChargeStocks(item.data)) {
         val fixed = stock.rule.text("mode")=="fixed"
         val formula = stock.rule.text("formula")
-        if (fixed) ShareValueRow(stock.title,stock.rule.text("value"))
+        val maximum=initialChargeValue(state,stock.key)
+        if (maximum!=null) ShareValueRow(stock.title,maximum.toString())
+        else if (fixed) ShareValueRow(stock.title,stock.rule.text("value"))
         else {
             val text = input[stock.key].orEmpty()
             ShareLabeledField(text,{ change(stock.key,it.filter(Char::isDigit).take(3)) },stock.title,hint="От 0 до 100")

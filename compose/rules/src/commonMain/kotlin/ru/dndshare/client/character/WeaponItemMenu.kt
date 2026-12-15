@@ -8,13 +8,8 @@ fun weaponItemMenuPatches(sheet: CharacterSheet, uid: String, operation: String,
     items: Map<Long, CatalogueItem>): List<SheetPatch> {
     val weapons = sheet.values["weapon"].arrayValue()
     val entry = weapons.map { it.objectValue() }.singleOrNull { it.text("uid") == uid } ?: error("Оружие недоступно.")
-    if (operation == "weapon-attunement") {
-        val item = items[(entry["magic_item_id"] ?: entry["item_id"]).referenceId()]
-        val magic = entry["params"].objectValue()["magic"].objectValue()
-        require(item?.typeId == 19L && item.data.text("attunement") != "none" && magic["lost"] != JsonPrimitive(true))
-        return listOf(sheetFieldPatch(sheet, inventoryInstancePath(sheet, uid) + sheetPath("params", "magic", "attuned"),
-            JsonPrimitive(input["attuned"] == JsonPrimitive(true))))
-    }
+    if (operation=="weapon-attunement")
+        return listOf(attunePatch(sheet,uid,items,input["attuned"]==JsonPrimitive(true)))
     require(operation == "weapon-to-inventory" && entry["item_id"].referenceId() != null)
     val inventory = normalizeInventorySpaces(sheet.values["items"].objectValue())
     require(inventoryEntry(inventory, uid) == null) { "Экземпляр уже находится в вещах." }

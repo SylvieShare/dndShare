@@ -83,6 +83,17 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
   veiled.data.values.states=[{uid:'veil-1',effect_id:190,params:{}}]
   items.push({id:190,typeId:15,name:'Покров',data:{end_on:['attack'],on_end_effect:{id:191}}},
     {id:191,typeId:15,name:'След',data:{duration:{kind:'rounds',rounds:2}}})
+  const relic=structuredClone(hero)
+  relic.uuid='relic'
+  relic.data.values.items.sections[0].items=[]
+  relic.data.values.items.sections[0].slots={}
+  items.push(
+    {...items[3],typeId:12,id:230,name:'Броня странника',data:{armor:{ac:15,use_dex:false}}},
+    {...items[3],typeId:19,id:231,name:'Аметистовый плащ',data:{armor_base:{allowed_base_item_ids:[230],magic_bonus:2},
+      initial_charges:{mode:'fixed',value:4},attunement:'required',activation:'equipped'}},
+    {...items[3],typeId:1,id:232,name:'Клинок',data:{attacks:[{dice_id:'d8',count:1}]}},
+    {...items[3],typeId:19,id:233,name:'Светоч',data:{weapon:{base_item_id:232,magic_bonus:3},
+      weapon_bonus_transfer:{title:'Защитное сияние'},attunement:'none',activation:'equipped'}})
   const concurrent=structuredClone(challenge)
   concurrent.uuid='concurrent'
   const apprentice=structuredClone(hero)
@@ -486,7 +497,7 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     }
     if(p==='/chars')return reply({chars:[...heroes.values()],sessionsByChar:{hero:[{name:party.session.name,uuid:'table'}]}})
     const key=p.split('/')[2]
-    const entry=key==='veiled'?veiled:key==='rested'?rested:key==='skye'?skye:key==='pupil'?pupil:key==='elixir'?elixir:key==='challenge'?challenge:key==='concurrent'?concurrent:key==='apprentice'?apprentice:key==='lucky'?lucky:key==='courier'?courier:heroes.get(key)
+    const entry=key==='relic'?relic:key==='veiled'?veiled:key==='rested'?rested:key==='skye'?skye:key==='pupil'?pupil:key==='elixir'?elixir:key==='challenge'?challenge:key==='concurrent'?concurrent:key==='apprentice'?apprentice:key==='lucky'?lucky:key==='courier'?courier:heroes.get(key)
     if(entry && p==='/char/'+key && req.method==='DELETE' && key.startsWith('copy-')){
       heroes.delete(key)
       return reply({},204)

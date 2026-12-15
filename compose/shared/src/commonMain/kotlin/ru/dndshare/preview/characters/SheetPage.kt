@@ -213,13 +213,17 @@ internal class SheetEditor(
     }
     fun history(redo: Boolean) = action.run { show(repo.undo(id, saved, redo)) }
     fun apply(patches: List<SheetPatch>, committed: () -> Unit) = checked(committed) { patches }
-    fun edit(block: () -> List<SheetPatch>) = checked({},block)
-    fun checked(committed: () -> Unit,block: () -> List<SheetPatch>) {
+    fun edit(block: () -> List<SheetPatch>) = checked({},block=block)
+    fun checked(committed:()->Unit,gear:CatalogueItem?=null,block:()->List<SheetPatch>) {
         if (!enabled) return
         action.run {
             val patches = try {
                 val edits=block()
-                if (library==null) edits else reconcileFeatures(sheet,edits,library.entries,library.metadata)
+                when {
+                    library==null -> edits
+                    gear?.typeId==19L -> reconcileFeatures(sheet,edits,library.entries+(gear.id to gear),library.metadata,true)
+                    else -> reconcileFeatures(sheet,edits,library.entries,library.metadata)
+                }
             } catch (e: IllegalArgumentException) {
                 throw Problem(400, e.message ?: "Проверьте значения.")
             } catch (e: IllegalStateException) {

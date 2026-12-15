@@ -82,10 +82,7 @@ fun resolveWeapon(entry: JsonObject, items: Map<Long, CatalogueItem>): Catalogue
     val source = if (lost) null else items[magicId]
     val base =
         if (initial.typeId == 19L)
-            items[
-                (initial.data["weapon"].objectValue()["base_item_id"]
-                        ?: entry["params"].objectValue()["weapon_base_item_id"])
-                    .referenceId()]
+            items[chosenBase(initial,entry,MagicEquipmentKind.Weapon)]
         else initial
     if (base?.typeId != 1L) return null
     if (magicId != null && !lost && source == null) return null

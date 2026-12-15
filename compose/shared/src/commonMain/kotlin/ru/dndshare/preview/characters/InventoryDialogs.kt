@@ -57,12 +57,25 @@ internal fun NewInventoryItem(editor: SheetEditor, slot: CellAddress, close: () 
     var count by remember { mutableIntStateOf(1) }
     var record by remember { mutableStateOf<CatalogueItem?>(null) }
     var charges by remember(record?.id) { mutableStateOf(mapOf<String,String>()) }
+    var configure by remember(record?.id) { mutableStateOf(false) }
+    val magic=record?.takeIf { !manual && it.typeId==19L }
+    if (configure && magic!=null) {
+        MagicItemForm(editor,magic,null,{ configure=false }) { data ->
+            editor.checked(close,magic) {
+                listOf(inventoryInsertPatch(editor.sheet,slot.section,slot.slot,magic,"",count,customized=data))
+            }
+        }
+        return
+    }
     ShareDialog(
         onDismissRequest = close,
         title = { ShareHeading("Добавить предмет") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                ScrollTabs(listOf("Справочник", "Свой предмет"), if (manual) 1 else 0) { manual = it == 1 }
+                ScrollTabs(listOf("Справочник", "Свой предмет"),if (manual) 1 else 0) {
+                    manual=it==1
+                    if (!manual && record?.typeId==19L) count=count.coerceAtMost(999)
+                }
                 if (manual) ShareLabeledField(name, { name = it.take(150) }, "Название")
                 else {
                     val options = rememberRequest(sheet.sourceVersionId) {
@@ -70,7 +83,7 @@ internal fun NewInventoryItem(editor: SheetEditor, slot: CellAddress, close: () 
                         val offline = space.catalogue.offline(ctx.sourceId)
                         val types = offline?.metadata?.types ?: (space.catalogue.cachedIndex(ctx.sourceVersionId)
                             ?: space.catalogue.index(ctx)).types
-                        val allowed = inventoryTypeIds(types).toSet() + setOf(10L, 12L, 13L, 14L)
+                        val allowed = inventoryTypeIds(types).toSet() + setOf(10L, 12L, 13L, 14L, 19L)
                         val stock = offline?.filter(ctx.sourceVersionId, null, "")?.filter { it.typeId in allowed }
                             ?: space.catalogue.families(ctx, allowed)
                         stock.filter { !it.hidden && contentSourceEligible(it, sheet.data["settings"].objectValue()["contentSources"].objectValue()) }
@@ -79,22 +92,24 @@ internal fun NewInventoryItem(editor: SheetEditor, slot: CellAddress, close: () 
                     Loaded(options) { rows ->
                         ChooseRow("Предмет", rows.map { it.id.toString() to it.name }, listOfNotNull(record?.id?.toString())) { key ->
                             record = rows.firstOrNull { it.id == key.toLong() }
+                            if (record?.typeId==19L) count=count.coerceAtMost(999)
                         }
                     }
                 }
-                if (!manual) record?.let { row ->
+                if (!manual && magic==null) record?.let { row ->
                     ChargeSetup(row,charges) { key,amount -> charges=charges+(key to amount) }
                 }
-                Counter("Количество", count, 1..1_000_000) { count = it }
+                if (magic!=null) ShareHint("Каждый экземпляр займёт отдельную ячейку.")
+                Counter("Количество",count,1..(if (magic!=null) 999 else 1_000_000)) { count=it }
             }
         },
         confirmButton = { ShareButton({
-            editor.checked(close) {
+            if (magic!=null) configure=true else editor.checked(close) {
                 listOf(inventoryInsertPatch(sheet,slot.section,slot.slot,record.takeUnless { manual },name,count,charges))
             }
-        }, enabled = editor.enabled && (if (manual) name.isNotBlank() else record?.let {
+        }, enabled = editor.enabled && (if (manual) name.isNotBlank() else magic!=null || record?.let {
             runCatching { newItemParams(it,charges) }.isSuccess
-        } == true)) { Text("Добавить") } },
+        } == true)) { Text(if (magic!=null) "Далее" else "Добавить") } },
         dismissButton = { ShareTextButton(close) { Text("Отмена") } },
     )
 }
@@ -109,9 +124,9 @@ internal fun InventoryDetail(
     val title = inventoryName(entry, derived.items)
     val economy = inventoryItemEconomy(item, entry)
     var removing by remember(uid) { mutableStateOf(false) }
+    val original=magicSource(entry,derived.items)
     fun perform(op: String, data: JsonObject = JsonObject(emptyMap())) {
-        editor.edit { inventoryActionPatches(editor.sheet, uid, op, data, derived.items) }
-        close()
+        editor.checked(close,original) { inventoryActionPatches(editor.sheet,uid,op,data,derived.items) }
     }
     ShareDialog(
         onDismissRequest = close,
@@ -127,11 +142,15 @@ internal fun InventoryDetail(
                     if (description.isNotBlank()) RichDescription(description)
                     ItemUseButton(editor,derived,"items",entry,close)
                     CreationLifetime(editor,entry,close)
+                    MagicItemActions(editor,derived,entry,worn,close)
                     LastCharge(editor,uid)
                     if (item?.typeId==14L && editor.owner) ToolCheck(editor,derived,uid,close)
                     economy.weight?.let { ShareValueRow("Вес", "$it фн.") }
                     if (editor.enabled) {
-                        Counter("Количество", count, 1..1_000_000) { next ->
+                        if (original!=null || entry["magic_item_id"].referenceId()!=null) {
+                            ShareValueRow("Количество",count.toString())
+                            if (count>1) ShareHint("Ранее сохранённая стопка. Параметры относятся ко всей строке.")
+                        } else Counter("Количество", count, 1..1_000_000) { next ->
                             editor.edit { inventoryActionPatches(editor.sheet, uid, "inventory-count",
                                 buildJsonObject { put("delta", next - count) }, derived.items) }
                         }
@@ -140,8 +159,7 @@ internal fun InventoryDetail(
                         }
                         if (entry["item_id"].referenceId() != null && resolveWeapon(entry,derived.items) != null)
                             ShareSecondaryButton({
-                                editor.edit { editor.sheet.equipAttack(uid,derived.items) }
-                                close()
+                                editor.checked(close,original) { editor.sheet.equipAttack(uid,derived.items) }
                             }) { Text("Перенести в оружие") }
                         for (use in confirmedItemUses(editor.sheet, derived.items, uid)) {
                             ShareSecondaryButton({

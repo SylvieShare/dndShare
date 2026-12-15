@@ -109,18 +109,24 @@ fun chargeRange(expression: String): IntRange {
     return lo..hi
 }
 
-fun newItemParams(item: CatalogueItem,values: Map<String,String>): JsonObject {
-    val magic = mutableMapOf<String,JsonElement>()
-    val maxima = mutableMapOf<String,JsonElement>()
+fun newItemParams(item:CatalogueItem,values:Map<String,String>):JsonObject =
+    configureCharges(item,values,JsonObject(emptyMap()))
+
+internal fun configureCharges(
+    item:CatalogueItem,values:Map<String,String>,previous:JsonObject,draft:JsonObject=previous,
+):JsonObject {
+    val before=previous["magic"].objectValue()
+    val magic=draft["magic"].objectValue().toMutableMap()
+    val maxima=magic["resource_maxima"].objectValue().toMutableMap()
     for (stock in initialChargeStocks(item.data)) {
-        if (stock.rule.text("mode")=="fixed") continue
-        val count = requireNotNull(values[stock.key]?.toIntOrNull()?.takeIf { it in 0..100 }) {
+        if (stock.rule.text("mode")=="fixed" || initialChargeValue(before,stock.key)!=null) continue
+        val count=requireNotNull(values[stock.key]?.toIntOrNull()?.takeIf { it in 0..100 }) {
             "Укажите начальное число зарядов от 0 до 100."
         }
         if (stock.key.isEmpty()) magic["max_use"]=JsonPrimitive(count)
         else maxima[stock.key]=JsonPrimitive(count)
     }
     if (maxima.isNotEmpty()) magic["resource_maxima"]=JsonObject(maxima)
-    val proposal = if (magic.isEmpty()) JsonObject(emptyMap()) else JsonObject(mapOf("magic" to JsonObject(magic)))
-    return initializeMagicCharges(item,JsonObject(emptyMap()),proposal)
+    val proposal=if (magic.isEmpty()) draft else JsonObject(draft+("magic" to JsonObject(magic)))
+    return initializeMagicCharges(item,previous,proposal)
 }

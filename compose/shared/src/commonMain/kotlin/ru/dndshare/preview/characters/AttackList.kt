@@ -134,11 +134,20 @@ private fun NewAttack(editor: SheetEditor,close: () -> Unit) {
     val options = rememberRequest(sheet.sourceVersionId) {
         val ctx = GameContext(sheet.sourceId,sheet.sourceName,requireNotNull(sheet.sourceVersionId),sheet.sourceVersion)
         val offline = space.catalogue.offline(ctx.sourceId)
-        val stock = offline?.filter(ctx.sourceVersionId,1L,"") ?: space.catalogue.families(ctx,setOf(1L))
-        stock.filter { it.typeId == 1L && !it.hidden && contentSourceEligible(it,
+        val stock = offline?.filter(ctx.sourceVersionId,null,"") ?: space.catalogue.families(ctx,setOf(1L,19L))
+        stock.filter { (it.typeId==1L || MagicEquipmentKind.Weapon in magicBaseKinds(it)) &&
+            !it.hidden && contentSourceEligible(it,
             sheet.data["settings"].objectValue()["contentSources"].objectValue()) }.sortedBy { it.name }
     }
     var selected by remember { mutableStateOf<CatalogueItem?>(null) }
+    var details by remember(selected) { mutableStateOf(false) }
+    val gear=selected?.takeIf { it.typeId==19L }
+    if (details && gear!=null) {
+        MagicItemForm(editor,gear,null,{ details=false }) { configured ->
+            editor.checked(close,gear) { listOf(sheet.addMagicAttack(configured,gear)) }
+        }
+        return
+    }
     ShareDialog(onDismissRequest = close,title = { ShareHeading("Добавить оружие") },text = {
         Loaded(options) { rows ->
             if (rows.isEmpty()) ShareHint("Нет записей для этой редакции и набора книг.")
@@ -146,8 +155,7 @@ private fun NewAttack(editor: SheetEditor,close: () -> Unit) {
                 listOfNotNull(selected?.id?.toString())) { key -> selected = rows.firstOrNull { it.id.toString() == key } }
         }
     },confirmButton = { ShareButton({
-        editor.edit { listOf(sheet.addAttack(requireNotNull(selected))) }
-        close()
-    },enabled = selected != null && editor.enabled) { Text("Добавить") } },
+        if (gear!=null) details=true else editor.checked(close) { listOf(sheet.addAttack(requireNotNull(selected))) }
+    },enabled = selected != null && editor.enabled) { Text(if (gear==null) "Добавить" else "Далее") } },
         dismissButton = { ShareTextButton(close) { Text("Отмена") } })
 }

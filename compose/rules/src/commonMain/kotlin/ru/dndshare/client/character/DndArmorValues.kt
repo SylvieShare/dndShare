@@ -124,10 +124,9 @@ private fun resolveArmor(
 ): CatalogueItem? {
     if (item.typeId != 19L) return item
     val rule = item.data["armor_base"] as? JsonObject ?: return null
-    val baseId =
-        (rule["base_item_id"] ?: entry["params"].objectValue()["armor_base_item_id"]).referenceId()
-    val base = derived.items[baseId] ?: return null
-    if (base.typeId != 12L || base.data["armor"] !is JsonObject) return null
+    val baseId=chosenBase(item,entry,MagicEquipmentKind.Armor)
+    val base=derived.items[baseId] ?: return null
+    if (!eligibleMagicEquipmentBase(item,base,MagicEquipmentKind.Armor)) return null
     val params = entry["params"].objectValue()
     if (params["magic"].objectValue()["lost"] == JsonPrimitive(true)) return base
     val activeItem =
@@ -146,6 +145,9 @@ private fun resolveArmor(
     val data = item.data.toMutableMap()
     data["armor"] = JsonObject(armor)
     data["category"] = base.data["category"] ?: JsonNull
+    data["subtype"]=JsonPrimitive(base.name)
+    data["stealth_disadvantage"]=JsonPrimitive(rule["ignore_stealth_disadvantage"]!=JsonPrimitive(true) &&
+        base.data["stealth_disadvantage"]==JsonPrimitive(true))
     data["strength_required"] =
         if (rule["ignore_strength"] == JsonPrimitive(true)) JsonPrimitive(0)
         else base.data["strength_required"] ?: JsonPrimitive(0)

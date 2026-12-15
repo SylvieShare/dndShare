@@ -36,19 +36,11 @@ internal fun AttackSettings(
                             listOf((stat ?: 0L).toString())) { key -> stat = key.toLong().takeUnless { it == 0L } }
                         ShareValueRow("Владение вручную",if (prof) "Включено" else "Нет",onClick = { prof = !prof })
                         if (entry["item_id"].referenceId() != null) ShareTextButton({
-                            editor.edit { weaponItemMenuPatches(sheet,uid,"weapon-to-inventory",buildJsonObject {},derived.items) }
-                            close()
+                            editor.checked(close,magicSource(entry,derived.items)) {
+                                weaponItemMenuPatches(sheet,uid,"weapon-to-inventory",buildJsonObject {},derived.items)
+                            }
                         },enabled = editor.enabled) { Text("Перенести в снаряжение") }
-                        val magic = entry["params"].objectValue()["magic"].objectValue()
-                        val item = derived.items[(entry["magic_item_id"] ?: entry["item_id"]).referenceId()]
-                        if (item?.typeId == 19L && item.data.text("attunement") != "none" && magic["lost"] != JsonPrimitive(true)) {
-                            val active = magic["attuned"] == JsonPrimitive(true)
-                            ShareTextButton({
-                                editor.edit { weaponItemMenuPatches(sheet,uid,"weapon-attunement",
-                                    buildJsonObject { put("attuned",!active) },derived.items) }
-                                close()
-                            },enabled = editor.enabled) { Text(if (active) "Снять настройку" else "Настроиться") }
-                        }
+                        MagicItemActions(editor,derived,entry,true,close)
                         ShareTextButton({ deleting = true },enabled = editor.enabled) { Text("Удалить",color = Share.colors.danger) }
                     }
                 }
@@ -56,8 +48,9 @@ internal fun AttackSettings(
         },
         confirmButton = {
             if (editor.owner && uid.isNotBlank()) ShareButton({
-                editor.edit { if (deleting) weaponRemovalPatches(sheet,uid) else listOf(sheet.customizeAttack(uid,stat,prof)) }
-                close()
+                editor.checked(close,magicSource(entry,derived.items)) {
+                    if (deleting) weaponRemovalPatches(sheet,uid) else listOf(sheet.customizeAttack(uid,stat,prof))
+                }
             },enabled = editor.enabled,destructive = deleting) { Text(if (deleting) "Удалить" else "Сохранить") }
         },
         dismissButton = { ShareTextButton(close) { Text("Закрыть") } })

@@ -73,6 +73,10 @@ fun inventoryActionPatches(
                 val count =
                     if (operation == "inventory-delete") 0
                     else entry["count"].number(1) + input["delta"].number()
+                require(count<=entry["count"].number(1) ||
+                    entry["magic_item_id"].referenceId()==null && magicSource(entry,items)==null) {
+                    "Добавьте новый экземпляр в отдельную ячейку."
+                }
                 require(count in 0..1_000_000) { "Количество должно быть от 0 до 1000000." }
                 fun change(rows: List<JsonElement>) = rows.mapNotNull { raw ->
                     if (raw.objectValue().text("uid") != uid) raw

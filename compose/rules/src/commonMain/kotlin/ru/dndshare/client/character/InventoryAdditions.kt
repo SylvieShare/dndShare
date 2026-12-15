@@ -26,7 +26,7 @@ fun inventoryShelfPatch(sheet: CharacterSheet, source: String?, name: String): S
 
 fun inventoryInsertPatch(
     sheet: CharacterSheet, space: String, slot: Int, item: CatalogueItem?, name: String, count: Int,
-    charges: Map<String,String> = emptyMap(),
+    charges: Map<String,String> = emptyMap(),customized:JsonObject?=null,
 ): SheetPatch {
     require(count in 1..1_000_000 && slot >= 0)
     require(item?.hidden != true && (item != null || name.trim().isNotEmpty())) { "Выберите или назовите предмет." }
@@ -37,20 +37,41 @@ fun inventoryInsertPatch(
     val section = sections[index]
     val slots = section["slots"].objectValue()
     require(slots.values.none { it.number(-1) == slot }) { "Ячейка уже занята." }
-    val uid = Uuid.random().toString()
-    val entry = buildJsonObject {
-        put("uid", uid)
-        put("item_id", item?.id?.let(::JsonPrimitive) ?: JsonNull)
-        put("count", count)
-        put("params", buildJsonObject {
-            if (item?.data?.text("measurement") == "length") put("length_ft", 50)
-            if (item!=null) newItemParams(item,charges).forEach { (key,value) -> put(key,value) }
-        })
-        put("override", if (item == null) buildJsonObject { put("name", name.trim()) } else JsonNull)
+    require(item?.typeId!=19L || count<=999) { "Добавьте не более 999 экземпляров за раз." }
+    if (item?.typeId==19L) {
+        require(customized!=null && (customized["magic_item_id"].referenceId() ?: customized["item_id"].referenceId())==item.id) {
+            "Настройте магический предмет."
+        }
+    } else require(customized==null)
+    val copies=if (item?.typeId==19L) count else 1
+    val current=section["items"].arrayValue().toMutableList()
+    val positions=slots.toMutableMap()
+    val occupied=slots.values.mapTo(mutableSetOf()) { it.number(-1) }
+    var cursor=0
+    repeat(copies) { i ->
+        val uid=Uuid.random().toString()
+        val at=if (i==0) slot else {
+            while (cursor in occupied) cursor++
+            cursor
+        }
+        val entry=buildJsonObject {
+            put("uid",uid)
+            put("count",if(item?.typeId==19L) 1 else count)
+            if (customized!=null) {
+                for (field in listOf("item_id","magic_item_id","params")) customized[field]?.let { put(field,it) }
+            } else {
+                put("item_id",item?.id?.let(::JsonPrimitive) ?: JsonNull)
+                put("params",buildJsonObject {
+                    if (item?.data?.text("measurement")=="length") put("length_ft",50)
+                    if (item!=null) newItemParams(item,charges).forEach { (key,value) -> put(key,value) }
+                })
+            }
+            put("override",if (item==null) buildJsonObject { put("name",name.trim()) } else JsonNull)
+        }
+        current+=entry
+        positions[uid]=JsonPrimitive(at)
+        occupied+=at
     }
-    sections[index] = JsonObject(section + mapOf(
-        "items" to JsonArray(section["items"].arrayValue() + entry),
-        "slots" to JsonObject(slots + (uid to JsonPrimitive(slot))),
-    ))
-    return SheetPatch(path = sheetPath("values","items"), value = JsonObject(model + ("sections" to JsonArray(sections))))
+    sections[index]=JsonObject(section+mapOf("items" to JsonArray(current),"slots" to JsonObject(positions)))
+    return SheetPatch(path=sheetPath("values","items"),value=JsonObject(model+("sections" to JsonArray(sections))))
 }

@@ -155,10 +155,10 @@ fun moveInventoryCell(
 
 fun canEquipInventoryItem(item: CatalogueItem?): Boolean {
     val data = item?.data ?: JsonObject(emptyMap())
-    return item?.typeId in listOf(1L, 12L) ||
+    if (item?.typeId==1L || data["weapon"] is JsonObject) return false
+    return item?.typeId==12L ||
         data["armor"] is JsonObject ||
         data["armor_base"] is JsonObject ||
-        data["weapon"] is JsonObject ||
         item?.typeId == 19L && data.text("activation") != "carried" ||
         data.values.any { raw ->
             raw.arrayValue().any { it.objectValue().text("activation") == "equipped" }

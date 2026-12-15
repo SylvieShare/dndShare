@@ -149,8 +149,9 @@ internal fun StorageGrid(editor: SheetEditor, derived: DndDerivedValues) {
                             } else {
                                 val record = resolveInventoryItem(row, derived.items)
                                 if (record?.iconImageUrl != null) Artwork(record.iconImageUrl, title, Modifier.fillMaxSize().padding(4.dp))
-                                else Text(title, Modifier.padding(6.dp), maxLines = 3, overflow = TextOverflow.Ellipsis,
-                                    fontSize = 11.sp, lineHeight = 13.sp)
+                                else Text(title,Modifier.padding(horizontal=4.dp,vertical=6.dp),maxLines=3,
+                                    overflow=TextOverflow.Ellipsis,fontSize=11.sp,lineHeight=14.sp,letterSpacing=0.sp,
+                                    textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                                 if (row["count"].number() > 1) Text(row.text("count"), Modifier.align(Alignment.BottomEnd)
                                     .background(colors.header, shape).padding(horizontal = 5.dp), fontSize = 11.sp)
                             }

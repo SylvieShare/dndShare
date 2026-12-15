@@ -31,8 +31,10 @@ private suspend fun featureCatalogue(
         .associateBy { it.id })
 }
 
-private suspend fun choiceCatalogue(repo:Catalogue,sheet:CharacterSheet,item:CatalogueItem):Map<Long,CatalogueItem> {
-    val needed=itemChoices(item).mapNotNull { it["from_item_type_id"].referenceId() }.filter { it>0 }.toSet()
+internal suspend fun choiceCatalogue(
+    repo:Catalogue,sheet:CharacterSheet,item:CatalogueItem,extras:Set<Long> = emptySet(),
+):Map<Long,CatalogueItem> {
+    val needed=itemChoices(item).mapNotNull { it["from_item_type_id"].referenceId() }.filter { it>0 }.toSet()+extras
     if (needed.isEmpty()) return emptyMap()
     val context=GameContext(sheet.sourceId,sheet.sourceName,requireNotNull(sheet.sourceVersionId),sheet.sourceVersion)
     val settings=sheet.data["settings"].objectValue()["contentSources"].objectValue()

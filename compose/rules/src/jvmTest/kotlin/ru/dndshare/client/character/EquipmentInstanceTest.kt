@@ -1,0 +1,124 @@
+package ru.dndshare.client.character
+
+import kotlinx.serialization.json.*
+import kotlin.test.*
+import ru.dndshare.client.model.*
+
+class EquipmentInstanceTest {
+    private fun obj(text:String)=Json.parseToJsonElement(text).jsonObject
+    private val source=CharacterSheet("DND5",1,obj("""{"values":{"lvl":{"level":5},"items":{"equipped":[],
+        "sections":[{"id":"bag","name":"Сумка","items":[{"uid":"other","count":1}],"slots":{"other":0}}]}}}"""),3)
+    private val base=CatalogueItem(21,12,"Кольчуга",data=obj("""{"armor":{"ac":13,"use_dex":false},"stealth_disadvantage":true,"strength_required":12}"""))
+    private val cloak=CatalogueItem(22,19,"Звёздный плащ",data=obj("""{"armor_base":{"allowed_base_item_ids":[21],"magic_bonus":2},
+        "attunement":"required","activation":"equipped","initial_charges":{"mode":"fixed","value":4}}"""))
+    private val standard=CatalogueItem(28,1,"Клинок",data=obj("""{"attacks":[{"dice_id":"d8","count":1}]}"""))
+    private val relic=CatalogueItem(29,19,"Светоч",data=obj("""{"attunement":"none","activation":"equipped",
+        "weapon":{"base_item_id":28,"magic_bonus":3},"weapon_bonus_transfer":{"title":"Защитное сияние"}}"""))
+    private val items=listOf(base,cloak,standard,relic).associateBy { it.id }
+    private val meta=HandbookMetadata()
+    private val armor=MagicEquipmentKind.Armor
+    private val empty=buildJsonObject {}
+    private fun form(item:CatalogueItem,bases:Map<MagicEquipmentKind,Long>,before:JsonObject?=null)=
+        configureMagicItem(source,item,before,bases,empty,emptyMap(),items,meta)
+    private fun CharacterSheet.apply(patches:List<SheetPatch>)=copy(data=applySheetPatches(data,patches))
+    private fun CharacterSheet.add(item:CatalogueItem,n:Int,entry:JsonObject)=
+        apply(listOf(inventoryInsertPatch(this,"bag",3,item,"",n,customized=entry)))
+    private fun CharacterSheet.get(uid:String)=requireNotNull(inventoryEntry(values["items"].objectValue(),uid))
+
+    @Test fun missingOrIneligibleBaseNeverCreatesAReinterpretedInstance() {
+        assertFailsWith<IllegalArgumentException> { form(cloak,emptyMap()) }
+        assertFailsWith<IllegalArgumentException> { form(cloak,mapOf(armor to 28L)) }
+        val stale=obj("""{"uid":"old","item_id":22,"params":{"armor_base_item_id":21}}""")
+        assertFailsWith<IllegalArgumentException> { form(cloak,mapOf(armor to 26L),stale) }
+        assertFalse(eligibleMagicEquipmentBase(cloak,base.copy(id=64),armor))
+        assertTrue(eligibleMagicEquipmentBase(cloak,base,armor))
+        assertTrue(canEquipInventoryItem(cloak))
+        assertFalse(canEquipInventoryItem(relic))
+        assertFalse(canEquipInventoryItem(standard))
+    }
+
+    @Test fun copiesHaveSeparateSlotsAttunementAndResources() {
+        val configured=form(cloak,mapOf(armor to 21L))
+        val added=source.add(cloak,3,configured)
+        val rows=inventorySpaceEntries(added.values["items"].objectValue(),"bag").drop(1)
+        assertEquals(3,rows.size)
+        assertEquals(3,rows.map { it.text("uid") }.distinct().size)
+        val locations=added.values["items"].objectValue()["sections"].arrayValue().single().objectValue()["slots"].objectValue()
+        assertEquals(listOf(3,1,2),rows.map { locations[it.text("uid")].number() })
+        val uid=rows.first().text("uid")
+        val equipped=added.apply(inventoryActionPatches(added,uid,"inventory-equip",empty,items))
+        val next=equipped.apply(listOf(attunePatch(equipped,uid,items,true)))
+        val entry=next.get(uid)
+        assertTrue(magicActive(cloak,entry,true,next))
+        assertFalse(magicActive(cloak,next.get(rows[1].text("uid")),true,next))
+        assertEquals(4,entry["params"].objectValue()["magic"].objectValue()["remaining"].number())
+        assertEquals(3,next.values["items"].objectValue()["sections"].arrayValue().first().objectValue()["slots"].objectValue()[uid].number())
+        assertFailsWith<IllegalArgumentException> {
+            inventoryActionPatches(next,uid,"inventory-count",obj("""{"delta":1}"""),items)
+        }
+        assertEquals(1,entry["count"].number())
+        assertEquals(JsonPrimitive(true),DndDerivedValues(next,items).armor.body?.data?.get("stealth_disadvantage"))
+        assertEquals(13,DndDerivedValues(equipped,items).armor.body?.data?.get("armor").objectValue()["ac"].number())
+        assertEquals(15,DndDerivedValues(next,items).armor.body?.data?.get("armor").objectValue()["ac"].number())
+    }
+
+    @Test fun missingBaseIsFilledOnlyOnceWithoutChangingStock() {
+        val old=obj("""{"uid":"item","item_id":22,"count":1,"params":{"other":7,"magic":{
+            "max_use":4,"remaining":1,"attuned":true,"widget_states":{"k":"ok"}}}}""")
+        val next=form(cloak,mapOf(armor to 21L),old)
+        assertEquals(old["params"].objectValue()["magic"],next["params"].objectValue()["magic"])
+        assertEquals(7,next["params"].objectValue()["other"].number())
+        assertEquals(21L,chosenBase(cloak,next,armor))
+        assertEquals("item",next.text("uid"))
+    }
+
+    @Test fun gameSlotAndBackPreserveIdentityAndTransferOnlyWhileEquipped() {
+        val entry=form(relic,emptyMap())
+        assertEquals(28L,entry["item_id"].referenceId())
+        assertEquals(29L,entry["magic_item_id"].referenceId())
+        val direct=source.apply(listOf(source.addMagicAttack(entry,relic))).values["weapon"].arrayValue().single().objectValue()
+        assertEquals(29L,direct["magic_item_id"].referenceId())
+        assertTrue(direct.text("uid").isNotBlank())
+        assertFailsWith<IllegalArgumentException> { source.addMagicAttack(entry,cloak) }
+        val inventory=source.add(relic,1,entry)
+        val uid=inventorySpaceEntries(inventory.values["items"].objectValue(),"bag").last().text("uid")
+        val equipped=inventory.apply(inventory.equipAttack(uid,items))
+        assertNull(inventoryEntry(equipped.values["items"].objectValue(),uid))
+        assertEquals(uid,equipped.values["weapon"].arrayValue().single().objectValue().text("uid"))
+        val moved=equipped.apply(weaponBonusTransferPatch(equipped,items,uid,2))
+        assertEquals(2,transferArmorRules(moved,items).single().rule["value"].number())
+        val returned=moved.apply(weaponItemMenuPatches(moved,uid,"weapon-to-inventory",empty,items))
+        assertEquals(29L,returned.get(uid)["magic_item_id"].referenceId())
+        assertTrue(transferArmorRules(returned,items).isEmpty())
+        assertEquals(2,returned.get(uid)["params"].objectValue()["magic"].objectValue()["bonus_transfer"].number())
+    }
+
+    @Test fun writeInputsForBrowserRuleComparison() {
+        val configured=form(cloak,mapOf(armor to 21L))
+        val added=source.add(cloak,3,configured)
+        val uid=inventorySpaceEntries(added.values["items"].objectValue(),"bag")[1].text("uid")
+        val equipped=added.apply(inventoryActionPatches(added,uid,"inventory-equip",empty,items))
+        val active=equipped.apply(listOf(attunePatch(equipped,uid,items,true)))
+        val basic=form(relic,emptyMap())
+        val stock=source.add(relic,1,basic)
+        val selected=inventorySpaceEntries(stock.values["items"].objectValue(),"bag").last().text("uid")
+        val ready=stock.apply(stock.equipAttack(selected,items))
+        val transfer=ready.apply(weaponBonusTransferPatch(ready,items,selected,2))
+        val result=buildJsonObject {
+            put("catalogue",WireJson.encodeToJsonElement(items.values.toList()))
+            put("configured",configured)
+            put("packed",added.values)
+            put("id",uid)
+            put("equipped",equipped.values)
+            put("active",active.values)
+            put("armor",requireNotNull(DndDerivedValues(active,items).armor.body).data)
+            put("setup",basic)
+            put("ready",ready.values)
+            put("selected",selected)
+            put("transfer",transfer.values)
+        }
+        val file=java.nio.file.Path.of("build/test-equipment/client.json")
+        java.nio.file.Files.createDirectories(file.parent)
+        java.nio.file.Files.writeString(file,result.toString())
+    }
+}
