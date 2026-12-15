@@ -1,0 +1,168 @@
+package ru.dndshare.client.character
+
+import kotlinx.serialization.json.*
+import kotlin.test.*
+import ru.dndshare.client.model.*
+
+class RestAndResourceTest {
+    private fun json(raw:String)=Json.parseToJsonElement(raw).jsonObject
+    private fun sheet(fields:String)=CharacterSheet("DND5",1,buildJsonObject { put("values",json(fields)) },4)
+    private fun CharacterSheet.applyList(changes:List<SheetPatch>)=copy(data=applySheetPatches(data,changes))
+    private val base=sheet("""{
+        "lvl":{"level":4},"CON":{"value":{"base":14}},
+        "hp":{"current":7,"max":{"base":18},"temp":3,"hitDice":[{"die":"d8","total":2,"used":1},{"die":"d10","total":1,"used":0}]},
+        "resources":[{"title":"Утро","color_point":"#defabc","total":4,"value":1,"short_rest":true,"other":"keep"}],
+        "abilities_story":[{"id":11,"count":1,"resource_version":1}],
+        "spells":{"slot_pools":{"short_rest":[{"level":1,"used":1}],"long_rest":[{"level":2,"used":1}]}}
+    }""")
+    private val lamp=CatalogueItem(11,18,"Свет",data=json("""
+        {"max_use":4,"dawn_recovery":{"mode":"roll","formula":"1к4 + 1"}}
+    """))
+    private val items=mapOf(lamp.id to lamp)
+
+    @Test fun shortRestUsesOnlyChosenDiceAndNeverRollsAgainWhenReplaying() {
+        var calls=0
+        val outcome=prepareRest(base,items,"short",mapOf("d8" to 1,"d10" to 1)) { side ->
+            calls++
+            if (side==8) 6 else 3
+        }
+        assertEquals(2,calls)
+        assertEquals(11,outcome.recovered)
+        assertEquals(listOf(8,5),outcome.rolls.map { it.amount })
+        val changed=base.applyList(outcome.changes)
+        assertEquals(18,changed.values["hp"].objectValue()["current"].number())
+        assertEquals(3,changed.values["hp"].objectValue()["temp"].number())
+        assertTrue(changed.hitPools().all { it.remaining==0 })
+        assertEquals(4,changed.values["resources"].arrayValue()[0].objectValue()["value"].number())
+        val slots=changed.values["spells"].objectValue()["slot_pools"].objectValue()
+        assertEquals(0,slots["short_rest"].arrayValue()[0].objectValue()["used"].number())
+        assertEquals(1,slots["long_rest"].arrayValue()[0].objectValue()["used"].number())
+        val step=sheetHistoryStep(base.data,outcome.changes)
+        assertEquals(base.data,changed.applyList(historyEdit(step,changed.data,false).patches).data)
+        assertEquals(changed.data,base.applyList(historyEdit(step,base.data,true).patches).data)
+        assertEquals(2,calls)
+        assertFailsWith<IllegalArgumentException> { prepareRest(base,items,"short",mapOf("d8" to 2)) }
+        assertFailsWith<IllegalArgumentException> { prepareRest(base,items,"short",mapOf("d12" to 1)) }
+    }
+
+    @Test fun repeatedLegacyPoolsAreMergedBeforeSpendingAndLongRestHonorsEdition() {
+        val old=sheet("""{"hp":{"current":1,"max":30,"hitDice":[{"die":"d8","total":2,"used":1},
+            {"die":"к8","total":1,"used":1},{"die":"d6","total":2,"used":1}]},"CON":{"value":10}}""")
+        val edited=old.applyList(prepareRest(old,emptyMap(),"short",mapOf("d8" to 1)) { 5 }.changes)
+        assertEquals(2,edited.hitPools().size)
+        assertEquals(3,edited.hitPools().first().used)
+        assertEquals(2,edited.restoredHitDice())
+        assertEquals(4,edited.copy(sourceVersion="2024").restoredHitDice())
+        val fresh=edited.applyList(prepareRest(edited,emptyMap(),"long").changes)
+        assertEquals(listOf(1,1),fresh.hitPools().map { it.used })
+        val updated=edited.copy(sourceVersion="2024")
+        assertTrue(updated.applyList(prepareRest(updated,emptyMap(),"long").changes).hitPools().all { it.used==0 })
+    }
+
+    @Test fun dawnValidatesBeforeRollingAndDoesNotRerollAFullSource() {
+        for (formula in listOf("1d4 + 1","d20","2К6+4","100d1000","1")) assertTrue(validDawnFormula(formula))
+        for (formula in listOf("","0d6","3d1","d6+","101d6","1d4-2","d1001","10001","x")) assertFalse(validDawnFormula(formula))
+        val outcome=prepareRest(base,items,"dawn") { 4 }
+        assertEquals(3,outcome.rolls.single().amount)
+        val fresh=base.applyList(outcome.changes)
+        assertEquals(4,resourceControls(fresh,items).last().value)
+        val repeat=prepareRest(fresh,items,"dawn") { error("Full pool rolled again") }
+        assertTrue(repeat.changes.isEmpty() && repeat.rolls.isEmpty())
+        val invalid=lamp.copy(data=json("""{"max_use":4,"dawn_recovery":{"mode":"roll","formula":"1d4-1"}}"""))
+        assertFailsWith<IllegalArgumentException> { prepareRest(base,mapOf(11L to invalid),"dawn") { error("Invalid die") } }
+    }
+
+    @Test fun manualResourcesClampPreserveUnknownMetadataAndNeverOverwriteAnotherDraft() {
+        val first=ResourceDraft.read(base)
+        val input=first.add().update(1,"title",JsonPrimitive("Метка")).update(1,"total",JsonPrimitive(3))
+            .update(1,"color_point",JsonPrimitive("#a38bfc")).update(1,"long_rest",JsonPrimitive(true))
+            .update(0,"total",JsonPrimitive(0)).move(1,0)
+        val patches=input.changes(base)
+        val changed=base.applyList(patches)
+        val rows=changed.values["resources"].arrayValue().map { it.jsonObject }
+        assertEquals(listOf("Метка","Утро"),rows.map { it.text("title") })
+        assertEquals(0,rows[1]["value"].number())
+        assertEquals("keep",rows[1].text("other"))
+        assertEquals(1,input.remove(0).rows.size)
+        assertFailsWith<IllegalArgumentException> { input.changes(changed) }
+        assertTrue(first.changes(base).isEmpty())
+    }
+
+    @Test fun visibilityControlsDuplicationWithoutDisablingEffectsOrRest() {
+        val action=lamp.copy(data=json("""{"max_use":4,"resource_color":"#abcdef","rollback_long_rest":true,
+            "feature_actions":[{"title":"Свет","uses_resource":true,"action_type":"action"}]}"""))
+        val records=mapOf(11L to action)
+        val all=resourceList(base,records)
+        assertEquals(2,all.all.size)
+        val manual=all.all.first()
+        val spell=all.all.last()
+        assertEquals(listOf(manual),all.shown)
+        assertEquals("#defabc",resourceDisplayColor(manual,records))
+        assertEquals("#abcdef",resourceDisplayColor(spell,records))
+        val shown=ResourceDraft.read(base).show(spell,true)
+        assertEquals(all.all,resourceList(base.applyList(shown.changes(base)),records).shown)
+        val refreshed=base.applyList(prepareRest(base,records,"long").changes)
+        assertEquals(4,resourceControls(refreshed,records).last().value)
+        assertEquals(0,resourcePosition(manual,1))
+        assertEquals(4,resourcePosition(manual,4))
+        assertFailsWith<IllegalArgumentException> { resourcePosition(manual,5) }
+    }
+
+    @Test fun exportSharedRestScenariosForTheVueClient() {
+        val spent=mapOf("d8" to 1,"d10" to 1)
+        val damaged=base.applyList(prepareRest(base,items,"short",spent) { 2 }.changes)
+        val exports=buildJsonArray {
+            for ((kind,original) in listOf("short" to base,"long" to damaged,
+                "long" to damaged.copy(sourceVersion="2024"),"dawn" to base)) {
+                val sheet=original.copy(sourceVersion=original.sourceVersion.ifBlank { "2014" })
+                val result=prepareRest(sheet,items,kind,if (kind=="short") spent else emptyMap()) { 2 }
+                val next=sheet.applyList(result.changes)
+                val pools=resourceList(next,items)
+                add(buildJsonObject {
+                    put("kind",kind);put("edition",sheet.sourceVersion)
+                    put("values",sheet.values);put("after",next.values)
+                    put("items",WireJson.encodeToJsonElement(items.values.toList()))
+                    put("rolls",buildJsonArray {
+                        if (kind=="short") for ((die,roll) in spent.keys.zip(result.rolls))
+                            add(buildJsonObject { put("die",die);put("amount",roll.amount) })
+                    })
+                    put("resources",buildJsonArray {
+                        for (row in pools.all) add(buildJsonArray {
+                            add(row.key);add(resourceDisplayColor(row,items));add(row.value);add(row.total);add(row in pools.shown)
+                        })
+                    })
+                })
+            }
+        }
+        val dir=java.nio.file.Files.createDirectories(java.nio.file.Path.of("build/test-rest"))
+        java.nio.file.Files.writeString(dir.resolve("client.json"),exports.toString())
+    }
+    @Test fun trainingEditsKeepHandbookAndCustomTagsIndependent() {
+        val hero=sheet("""{"proficiencies":{"Доспехи":["Лёгкие"],"Навигация":[{"title":"У штурвала","extra":3}]}}""")
+        val draft=TrainingDraft.read(hero)
+        assertFailsWith<IllegalArgumentException> { draft.drop("Доспехи") }
+        assertFailsWith<IllegalArgumentException> { draft.section("Навигация") }
+        assertFailsWith<IllegalArgumentException> { draft.add("Доспехи"," лёгкие ") }
+        val added=draft.section("Ремёсла").add("Ремёсла","Плотник").add("Языки","Общий")
+        val next=hero.applyList(added.changes(hero))
+        assertEquals(3,next.values["proficiencies"].objectValue()["Навигация"].arrayValue()[0].jsonObject["extra"].number())
+        assertEquals(listOf("Плотник"),TrainingDraft.read(next).tags("Ремёсла"))
+        assertFailsWith<IllegalArgumentException> { draft.changes(next) }
+        assertTrue(added.remove("Ремёсла",0).drop("Ремёсла").tags("Ремёсла").isEmpty())
+    }
+
+    @Test fun defensesLeaveOtherSourcesAndUnknownMetadataAlone() {
+        val hero=sheet("""{"lvl":{"level":4},"defenses":[{"damage_type":2,"kind":"immunity","custom":7}],"abilities_story":[{"id":11}]}""")
+        val source=lamp.copy(data=json("""{"defenses":[{"kind":"resistance","damage_type":4}]}"""))
+        val records=mapOf(source.id to source)
+        val draft=DefenseDraft.read(hero)
+        val edit=draft.update(0,kind="resistance").add()
+        assertFailsWith<IllegalArgumentException> { edit.changes(hero) }
+        val next=hero.applyList(edit.update(1,damage=6).changes(hero))
+        assertEquals(7,next.values["defenses"].arrayValue().first().jsonObject["custom"].number())
+        assertEquals(2,next.values["defenses"].arrayValue().size)
+        assertEquals(3,sheetDefenses(next,records).size)
+        val emptied=next.applyList(DefenseDraft.read(next).remove(1).remove(0).changes(next))
+        assertEquals(4L,sheetDefenses(emptied,records).single()["damage_type"].referenceId())
+    }
+}

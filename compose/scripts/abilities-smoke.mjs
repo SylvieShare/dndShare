@@ -22,7 +22,7 @@ export async function abilitiesSmoke(page,url,capture,requests) {
   }
   const start=requests.length
   await tap(710,114)
-  await tap(644,446)
+  await tap(644,301)
   await capture('ability-options',1200)
   await tap(937,566)
   await capture('ability-selected')

@@ -43,11 +43,10 @@ private suspend fun choiceCatalogue(repo:Catalogue,sheet:CharacterSheet,item:Cat
 }
 
 @Composable
-internal fun FeatureManager(editor:SheetEditor,derived:DndDerivedValues) {
+internal fun FeatureManager(editor:SheetEditor,derived:DndDerivedValues,chosenGroup:FeatureSection?,close:()->Unit) {
     val sheet=editor.sheet
     if (!editor.owner || sheet.sourceVersionId==null) return
     val space=LocalSpace.current
-    var open by remember { mutableStateOf(false) }
     val sync=remember(derived) {
         if (sheet.values["abilities_feats"].arrayValue().isEmpty()) emptyList()
         else reconcileFeatures(sheet,emptyList(),derived.items,derived.metadata,true)
@@ -56,9 +55,8 @@ internal fun FeatureManager(editor:SheetEditor,derived:DndDerivedValues) {
         ShareHint("Изменились условия черт или дарованных заклинаний.")
         ShareSecondaryButton({ editor.apply(sync) {} },enabled=editor.enabled) { Text("Пересчитать черты") }
     }
-    ShareSecondaryButton({ open=true },enabled=editor.enabled) { Text("Изменить способности и черты") }
-    if (!open) return
-    var section by remember { mutableStateOf(FeatureSection.Feat) }
+    if (chosenGroup==null) return
+    var section by remember(chosenGroup) { mutableStateOf<FeatureSection>(chosenGroup) }
     var query by remember(section) { mutableStateOf("") }
     var limit by remember(section,query) { mutableIntStateOf(20) }
     val entries=sheet.values[section.field].arrayValue().filterIsInstance<JsonObject>()
@@ -81,16 +79,16 @@ internal fun FeatureManager(editor:SheetEditor,derived:DndDerivedValues) {
                 result.exceptionOrNull()?.let { ShareHint(it.message ?: "Проверьте справочник.") }
             }
         },confirmButton={
-            ShareButton({ result.getOrNull()?.let { editor.apply(it) { open=false } } },
+            ShareButton({ result.getOrNull()?.let { editor.apply(it) { close() } } },
                 enabled=editor.enabled && result.isSuccess,destructive=true) { Text("Убрать") }
         },dismissButton={ ShareTextButton({ removing=null }) { Text("Отмена") } })
         return
     }
     if (item!=null) {
-        ConfigureFeature(editor,derived,section,item,request.value ?: return,{ chosen=null },{ open=false })
+        ConfigureFeature(editor,derived,section,item,request.value ?: return,{ chosen=null },{ close() })
         return
     }
-    ShareDialog(onDismissRequest={ open=false },title={ ShareHeading("Способности и черты") },text={
+    ShareDialog(onDismissRequest={ close() },title={ ShareHeading("Способности и черты") },text={
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(9.dp)) {
             ScrollTabs(FeatureSection.entries.map { it.title },section.ordinal) { section=FeatureSection.entries[it] }
             if (entries.isNotEmpty()) SectionHeading("В листе",entries.size)
@@ -118,7 +116,7 @@ internal fun FeatureManager(editor:SheetEditor,derived:DndDerivedValues) {
                 if (options.size>limit) ShareTextButton({ limit+=20 }) { Text("Ещё") }
             }
         }
-    },confirmButton={ ShareTextButton({ open=false }) { Text("Закрыть") } })
+    },confirmButton={ ShareTextButton({ close() }) { Text("Закрыть") } })
 }
 
 internal fun featureChoiceLabels(item: CatalogueItem,entry: JsonObject,derived:DndDerivedValues):List<String> {

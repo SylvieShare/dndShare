@@ -6,6 +6,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
+import org.jetbrains.compose.resources.painterResource
+import ru.dndshare.resources.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
@@ -92,6 +97,7 @@ internal fun FeatureControls(editor: SheetEditor, derived: DndDerivedValues) {
         ShareTile(Modifier.fillMaxWidth()) {
             ShareValueRow(widget.title, widget.value, filled = widget.active)
             widget.notes.forEach { ShareHint(it.title + " · " + it.value) }
+            widget.resource?.let { ChargeRow(editor,derived,it) }
             if (widget.kind == "toggle") {
                 if (!widget.active && widget.unavailable.isNotBlank()) ShareHint(widget.unavailable)
                 if (editor.owner) ShareSecondaryButton({
@@ -108,41 +114,53 @@ internal fun FeatureControls(editor: SheetEditor, derived: DndDerivedValues) {
 internal fun ActionGroups(editor: SheetEditor, derived: DndDerivedValues) {
     val actions = remember(editor.sheet, derived) { featureActions(editor.sheet, derived.items) }
     var manual by remember { mutableStateOf(false) }
-    if (editor.owner) {
-        ShareSecondaryButton({ manual = true }, enabled = editor.enabled) { Text("Своё действие") }
-        if (manual) ManualAction(editor) { manual = false }
+    if (!editor.owner && actions.isEmpty()) return
+    ShareTile(Modifier.fillMaxWidth(),color=Share.colors.surface,padding=PaddingValues(12.dp),gap=6.dp) {
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { Kicker("Действия") }
+            if (editor.owner) ShareIconButton({ manual=true },Modifier.size(32.dp),enabled=editor.enabled) {
+                Icon(painterResource(Res.drawable.lucide_plus),"Своё действие",Modifier.size(18.dp),tint=Share.colors.highlight)
+            }
+        }
+        for ((key, title) in featureActionTypes) {
+            val group = actions.filter { it.type == key }
+            if (group.isEmpty()) continue
+            val tint=when(key) {
+                "free" -> Share.colors.success
+                "reaction" -> Share.colors.danger
+                "bonus_action" -> Color(0xffe7a951)
+                else -> Share.colors.info
+            }
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                Text(title.uppercase(),color=tint,fontSize=11.sp,fontWeight=FontWeight.Bold)
+                HorizontalDivider(Modifier.weight(1f),color=tint.copy(alpha=.32f))
+            }
+            group.forEach { action -> key(action.key) { ActionCard(editor,action,derived) } }
+        }
     }
-    for ((key, title) in featureActionTypes) {
-        val group = actions.filter { it.type == key }
-        if (group.isEmpty()) continue
-        SectionHeading(title, group.size)
-        group.forEach { action -> key(action.key) { ActionCard(editor, action, derived) } }
-    }
+    if (manual) ManualAction(editor) { manual=false }
 }
 
 @Composable
 private fun ActionCard(editor: SheetEditor, action: FeatureAction, derived: DndDerivedValues) {
     val sheet = editor.sheet
     var editing by remember { mutableStateOf(false) }
-    val desktop = LocalWindow.current == ShareWindow.Desktop
-    var expanded by remember { mutableStateOf(desktop && action.description.length in 1..96) }
+    var expanded by remember(action.description) { mutableStateOf(action.description.length in 1..96) }
     val space = LocalSpace.current
-    ShareTile(Modifier.fillMaxWidth(),gap = 4.dp,padding = PaddingValues(12.dp)) {
-        Text(action.title,fontWeight = FontWeight.Bold)
+    Column(Modifier.fillMaxWidth().padding(start=8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            Text(action.title,Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=14.sp)
+            if (action.description.isNotBlank()) ShareIconButton({ expanded=!expanded },Modifier.size(34.dp)) {
+                Icon(painterResource(if (expanded) Res.drawable.lucide_minus else Res.drawable.lucide_info),
+                    if (expanded) "Свернуть" else "Описание",Modifier.size(15.dp),tint=Share.colors.secondary)
+            }
+            if (action.manualIndex!=null && editor.owner) ShareIconButton({ editing=true },
+                Modifier.size(34.dp),enabled=editor.enabled) {
+                Icon(painterResource(Res.drawable.lucide_pencil),"Изменить "+action.title,Modifier.size(15.dp))
+            }
+        }
         if (expanded) RichDescription(action.description)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (action.manualIndex != null && editor.owner) {
-                ShareTextButton({ editing = true },enabled = editor.enabled) { Text("Изменить") }
-            }
-            if (action.description.isNotBlank()) ShareTextButton({ expanded = !expanded }) {
-                Text(if (expanded) "Свернуть" else "Описание")
-            }
-        }
-        action.resource?.let { resource ->
-            if (editor.enabled) Counter(resource.title, resource.value, 0..resource.total.coerceAtLeast(0)) {
-                editor.edit { resourceChangePatches(sheet, resource, it, derived.items) }
-            } else ShareValueRow(resource.title, "${resource.value} / ${resource.total}")
-        }
+        action.resource?.let { ChargeRow(editor,derived,it) }
         if (editor.owner) {
             action.definition["menu_effects"].arrayValue().forEachIndexed { index, raw ->
                 val effect = raw.objectValue()

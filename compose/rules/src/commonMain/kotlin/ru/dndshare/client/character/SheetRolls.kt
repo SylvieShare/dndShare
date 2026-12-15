@@ -14,24 +14,6 @@ fun automaticRollMode(manual: String, effects: List<String>): String {
     else if (advantage) "advantage" else "disadvantage"
 }
 
-internal data class SheetRollMode(
-    val mode: String,
-    val cancelled: Boolean = false,
-    val sources: List<String> = emptyList(),
-)
-
-internal fun resolveSheetRollMode(derived: DndDerivedValues, request: SheetRollRequest): SheetRollMode {
-    if (request.manualMode in manualRollModes) {
-        return SheetRollMode(request.manualMode, sources = listOf("Переопределено вручную"))
-    }
-    val (effects, sources) = rollEffects(derived, request)
-    return SheetRollMode(
-        mode = automaticRollMode(request.manualMode, effects),
-        cancelled = "advantage" in effects && "disadvantage" in effects,
-        sources = sources,
-    )
-}
-
 fun rollEffects(
     derived: DndDerivedValues,
     request: SheetRollRequest,

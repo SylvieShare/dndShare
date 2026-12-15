@@ -5,6 +5,8 @@ import ru.dndshare.preview.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import org.jetbrains.compose.resources.painterResource
+import ru.dndshare.resources.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -33,78 +35,42 @@ internal fun EditableText(editor: SheetEditor, label: String, keys: List<String>
 }
 
 @Composable
-internal fun RestControls(editor: SheetEditor, derived: DndDerivedValues) {
-    val sheet = editor.sheet
-    if (editor.owner) {
-        var rest by remember { mutableStateOf("") }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("short" to "Короткий отдых", "long" to "Длинный отдых", "dawn" to "Рассвет").forEach { (id, label) ->
-                ShareSecondaryButton({ rest = id }, enabled = editor.enabled) { Text(label) }
-            }
-        }
-        if (rest.isNotBlank()) ShareDialog(
-            onDismissRequest = { rest = "" }, text = { Text("Применить восстановление хитов и ресурсов по правилам персонажа?") },
-            confirmButton = { ShareButton({
-                val kind = rest
-                rest = ""
-                editor.edit { restPatches(sheet, buildJsonObject { put("kind", kind) }, derived.items) }
-            }) { Text("Применить") } },
-            dismissButton = { ShareTextButton({ rest = "" }) { Text("Отмена") } },
-        )
-    }
-}
-
-@Composable
-internal fun ResourceRows(editor: SheetEditor, derived: DndDerivedValues) {
-    val resources = resourceControls(editor.sheet, derived.items)
-    if (resources.isEmpty()) ShareHint("Нет активных ресурсов")
-    for ((row,_) in inventoryInstances(editor.sheet)) {
-        val uid=row.text("uid")
-        if (row["params"].objectValue()["magic"].objectValue()["last_charge_check"].objectValue().text("status")=="pending")
-            LastCharge(editor,uid)
-    }
-    resources.forEach { resource ->
-        if (editor.enabled) Counter(resource.title, resource.value, 0..resource.total.coerceAtLeast(0)) {
-            editor.edit { resourceChangePatches(editor.sheet, resource, it, derived.items) }
-        } else ShareValueRow(resource.title, "${resource.value} / ${resource.total}")
-    }
-}
-
-@Composable
 internal fun Abilities(editor: SheetEditor, derived: DndDerivedValues) {
-    if (LocalWindow.current != ShareWindow.Desktop) ResourceRows(editor, derived)
-    val groups = derived.proficiencyGroups()
-    if (groups.isNotEmpty()) {
-        ShareHeading("Владения")
-        for ((label,values) in groups) {
-            ShareValueRow(label,values.filter { it.isNotBlank() }.distinct().joinToString(" · "),filled=true)
-        }
-    }
-    for (section in FeatureSection.entries) {
-        val key=section.field
-        val title=section.title
-        val entries = editor.sheet.values[key].arrayValue()
-        if (entries.isNotEmpty()) ShareHeading(title)
-        entries.forEach { raw ->
-            val id = raw.referenceId() ?: raw.objectValue()["item_id"].referenceId()
-            val item = derived.items[id]
-            ShareTile(Modifier.fillMaxWidth()) {
-                Text(item?.name ?: raw.objectValue().label().ifBlank { "Способность №$id" })
-                item?.let {
-                    val description = it.data.text("desc").ifBlank { it.data.text("description") }
+    if (LocalWindow.current!=ShareWindow.Desktop) SheetUtilities(editor,derived)
+    var selected by remember { mutableStateOf<FeatureSection?>(null) }
+    val sections=listOf(FeatureSection.Class,FeatureSection.Race,FeatureSection.Story,FeatureSection.Feat)
+    val visible=sections.filter { it!=FeatureSection.Story || editor.owner || editor.sheet.values[it.field].arrayValue().isNotEmpty() }
+    for (section in visible) key(section) {
+        val entries=editor.sheet.values[section.field].arrayValue()
+        ShareTile(Modifier.fillMaxWidth(),color=Share.colors.surface,padding=PaddingValues(14.dp)) {
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { Kicker(section.title) }
+                if (editor.owner && editor.sheet.sourceVersionId!=null) ShareIconButton({ selected=section },enabled=editor.enabled) {
+                    Icon(painterResource(Res.drawable.lucide_plus),"Изменить · "+section.title,Modifier.size(17.dp),
+                        tint=Share.colors.highlight)
+                }
+            }
+            if (entries.isEmpty()) ShareHint("—")
+            for ((i,raw) in entries.withIndex()) {
+                if (i>0) HorizontalDivider(color=Share.colors.border)
+                val id=raw.referenceId() ?: raw.objectValue()["item_id"].referenceId()
+                val item=derived.items[id]
+                Text(item?.name ?: raw.objectValue().label().ifBlank { "Способность №$id" },style=MaterialTheme.typography.titleSmall)
+                if (item!=null) {
+                    val description=item.data.text("desc").ifBlank { item.data.text("description") }
                     if (description.isNotBlank()) RichDescription(description)
-                    if (it.data["ability_selection"] is JsonObject) AbilityPicker(editor,derived,it)
-                    for (summary in featureChoiceLabels(it,raw.objectValue(),derived)) ShareHint(summary)
+                    if (item.data["ability_selection"] is JsonObject) AbilityPicker(editor,derived,item)
+                    for (summary in featureChoiceLabels(item,raw.objectValue(),derived)) ShareHint(summary)
                     if (section==FeatureSection.Feat && raw.objectValue()["requirements_met"]==JsonPrimitive(false)) {
                         Text("Требования не выполнены",color=Share.colors.danger)
-                        val reasons=sheetFeatRequirements(editor.sheet,it,derived.items,derived.metadata)
+                        val reasons=sheetFeatRequirements(editor.sheet,item,derived.items,derived.metadata)
                         if (reasons.isNotEmpty()) ShareHint(reasons.joinToString(" · "))
                     }
                 }
             }
         }
     }
-    FeatureManager(editor,derived)
+    FeatureManager(editor,derived,selected) { selected=null }
 }
 
 @Composable
@@ -117,9 +83,6 @@ internal fun Inventory(editor: SheetEditor, derived: DndDerivedValues) {
 internal fun Actions(editor: SheetEditor, derived: DndDerivedValues) {
     AttackList(editor,derived)
     if (LocalWindow.current != ShareWindow.Desktop) {
-        StatusList(editor, derived)
-        FeatureControls(editor, derived)
-        ActionGroups(editor, derived)
         ShareHeading("Бросок кубиков")
         Dice()
     }

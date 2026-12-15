@@ -33,7 +33,7 @@ internal fun printSections(derived: DndDerivedValues): List<PrintSection> = buil
             for ((group,entries) in derived.proficiencyGroups()) add(group to entries.filter(String::isNotBlank).distinct().joinToString(", "))
         }
         section("Защиты и уязвимости",true) {
-            val kinds = mapOf("immunity" to "Иммунитет","resistance" to "Сопротивление","vulnerability" to "Уязвимость")
+            val kinds = defenseNames
             val types = derived.metadata.suggests["12"].orEmpty().associateBy { it.id }
             for (rule in sheetDefenses(sheet,derived.items).distinctBy { it.text("kind") to it["damage_type"].referenceId() }) {
                 val type = rule["damage_type"].referenceId() ?: continue

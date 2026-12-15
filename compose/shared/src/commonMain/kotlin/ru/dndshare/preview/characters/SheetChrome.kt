@@ -25,7 +25,7 @@ import ru.sylvieshare.ui.*
 
 internal enum class SheetTab(val title: String, val icon: DrawableResource) {
     Stats("Статы", Res.drawable.lucide_chart_no_axes_column),
-    Actions("Действия", Res.drawable.lucide_sword),
+    Actions("Оружие", Res.drawable.lucide_sword),
     Magic("Магия", Res.drawable.lucide_wand_sparkles),
     Features("Способности", Res.drawable.lucide_star),
     Inventory("Предметы", Res.drawable.lucide_box),
@@ -41,7 +41,6 @@ internal fun SheetTabs(tabs: List<SheetTab>, current: SheetTab, select: (SheetTa
     val tablet = LocalWindow.current == ShareWindow.Tablet
     val labels = tabs.map {
         when {
-            (wide || tablet) && it == SheetTab.Actions -> "Оружие"
             wide && it == SheetTab.Inventory -> "Снаряжение"
             else -> it.title
         }

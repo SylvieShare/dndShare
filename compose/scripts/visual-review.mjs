@@ -20,6 +20,7 @@ const cases=[
   ['ports','Локации','sessions/table?view=locations&location=41'],
   ['contact','NPC','sessions/table?view=npcs&npc=53'],['goal','Задания','sessions/table?view=quests&quest=61'],
   ['letter','Материалы','sessions/table?view=materials&material=22'],
+  ['resources','Способности и ресурсы','char/rested'],
   ['broadcast','Письмо','screen/DEMO'],['combat','Экран боя','screen/SHOW'],
 ]
 const sizes=[[390,915],[834,1100],[1440,980]]
@@ -83,6 +84,15 @@ try {
             await page.goto(origin+(client?'/#/':'/')+route)
             if(client)await page.waitForSelector('canvas',{timeout:14000})
             await page.waitForTimeout(key==='home'||key==='session'?1900:1300)
+            if(key==='resources') {
+              if(client) {
+                const [x,y]=width===390?[220,179]:width===834?[340,176]:[711,112]
+                await page.mouse.click(x,y)
+              } else {
+                await page.getByRole('button',{name:'Способности',exact:true}).filter({visible:true}).first().click({timeout:5000})
+              }
+              await page.waitForTimeout(920)
+            }
             if(key==='blocks') {
               if(client) {
                 const controls=width===390?[[141,260],[208,316]]:width===834?[[255,213],[268,417]]:[[612,210],[609,417]]

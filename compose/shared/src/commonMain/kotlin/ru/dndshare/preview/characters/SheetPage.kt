@@ -158,11 +158,8 @@ internal fun SheetPage(
                             ShareHint(sheet.subtitle())
                             if (canAdvance) ShareTextButton({ leveling = true }) { Text("Повысить уровень") }
                         }
-                        StatusList(editor,derived)
-                        FeatureControls(editor,derived)
-                        ActionGroups(editor,derived)
-                        ShareHeading("Ресурсы")
-                        ResourceRows(editor, derived)
+                        if (editor.owner && sheet.values["states"].arrayValue().isNotEmpty()) StatusList(editor,derived)
+                        SheetUtilities(editor,derived)
                     }
                 }
             }
@@ -258,7 +255,7 @@ internal suspend fun sheetLibrary(
 ): Library {
     if (sheet.sourceId > 0) catalogue.offline(sheet.sourceId)?.let { return it }
     val items = catalogue.itemsByIds(references)
-    val words = try { catalogue.suggestions(setOf(3L,4L,5L,6L,12L,15L,16L,17L)) }
+    val words = try { catalogue.suggestions(setOf(3L,4L,5L,6L,10L,12L,15L,16L,17L)) }
         catch (e: Problem) { if (e.status==401 || e.status==403) throw e else emptyMap() }
     return Library(HandbookMetadata(suggests=words),items)
 }

@@ -101,6 +101,14 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
   skye.data.values.netrunning.nodes=[{uid:'entry',name:'Ворота',type:'password',dv:8},
     {uid:'archive',name:'Архив',type:'file',dv:6,parentUid:'entry'}]
   skye.data.values.netrunning.nodeUid='entry'
+  const rested=structuredClone(hero)
+  rested.uuid='rested'
+  rested.id=45
+  rested.data.values.name='Вега'
+  rested.data.values.hp={current:4,temp:2,max:{base:29,bonuses:[]},hitDice:[{die:'d8',total:4,used:1}]}
+  rested.data.values.resources=[{title:'Печати',value:1,total:4,short_rest:true,long_rest:false,color_point:'#38bdf8'}]
+  rested.data.values.abilities_story=[{id:179,count:0,resource_version:1}]
+  items.push({...items[4],id:179,typeId:18,name:'Свет в бутылке',data:{max_use:4,dawn_recovery:{mode:'roll',formula:'1d4'}}})
   const pupil=structuredClone(hero)
   pupil.uuid='pupil'
   pupil.id=38
@@ -367,7 +375,8 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
       return reply({items:glossary.filter(r=>(r.value+' '+r.code).toLowerCase().includes(q)),types:[{id:1,name:'Языки'}]})
     }
     if(p==='/suggest/types')return reply({items:[{id:1,name:'Языки'}]})
-    if(p==='/suggest/batch')return reply({items:{1:[{id:1,typeId:1,value:'Общий'}]}})
+    if(p==='/suggest/batch')return reply({items:{1:[{id:1,typeId:1,value:'Общий'}],
+      3:[{id:3,typeId:3,value:'Лёгкие доспехи'}],12:[{id:5,typeId:12,value:'Холод'}]}})
     if(p==='/suggest/24')return reply({items:[{id:24,typeId:24,value:'Помощь',code:'help',desc:'Описание действия.'}]})
     if(p==='/suggest/1'&&req.method==='POST'&&signedIn){
       const row={...body,id:88,typeId:1,userId:7}
@@ -460,7 +469,7 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     }
     if(p==='/chars')return reply({chars:[...heroes.values()],sessionsByChar:{hero:[{name:party.session.name,uuid:'table'}]}})
     const key=p.split('/')[2]
-    const entry=key==='skye'?skye:key==='pupil'?pupil:key==='elixir'?elixir:key==='challenge'?challenge:key==='concurrent'?concurrent:key==='apprentice'?apprentice:key==='lucky'?lucky:key==='courier'?courier:heroes.get(key)
+    const entry=key==='rested'?rested:key==='skye'?skye:key==='pupil'?pupil:key==='elixir'?elixir:key==='challenge'?challenge:key==='concurrent'?concurrent:key==='apprentice'?apprentice:key==='lucky'?lucky:key==='courier'?courier:heroes.get(key)
     if(entry && p==='/char/'+key && req.method==='DELETE' && key.startsWith('copy-')){
       heroes.delete(key)
       return reply({},204)

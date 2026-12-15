@@ -23,13 +23,18 @@ fun restPatches(
     }
     val hp = sheet.values["hp"].objectValue()
     val maximum = sheet.hpMaximum() + featureHpBonus(sheet, items)
-    val pools = hp["hitDice"].arrayValue().map { it.objectValue() }
+    val originals=hp["hitDice"].arrayValue().filterIsInstance<JsonObject>()
+    val pools=sheet.hitPools().map { pool ->
+        val original=originals.firstOrNull { it.text("die")==pool.die }.orEmpty()
+        JsonObject(original+mapOf("die" to JsonPrimitive(pool.die),"total" to JsonPrimitive(pool.total),
+            "used" to JsonPrimitive(pool.used)))
+    }
     if (kind == "long") {
-        val total = pools.sumOf { it["total"].number() }
-        var remaining = if (sheet.sourceVersion == "2024") total else maxOf(1, total / 2)
+        var remaining = sheet.restoredHitDice()
         val restored = pools.map { row ->
             val used = row["used"].number()
-            val requested = input["recovery"].objectValue()[row.text("die")]?.number() ?: remaining
+            val requested = if (input["recovery"] is JsonObject)
+                input["recovery"].objectValue()[row.text("die")].number() else remaining
             val amount = minOf(remaining, used, requested.coerceAtLeast(0))
             remaining -= amount
             JsonObject(row + ("used" to JsonPrimitive(used - amount)))
@@ -57,6 +62,9 @@ fun restPatches(
             )
     } else if (kind == "short") {
         val spent = input["hitDiceSpent"].arrayValue().map { it.objectValue() }
+        require(spent.all { entry -> pools.any { it.text("die")==entry.text("die") } }) {
+            "В листе нет такой кости хитов."
+        }
         val updatedPools = pools.map { row ->
             val count = spent.count { it.text("die") == row.text("die") }
             require(count <= row["total"].number() - row["used"].number()) {
@@ -99,14 +107,8 @@ fun restPatches(
     }
     for (resource in resourceControls(next, items, includeInactive = true)) {
         val rule = resource.rule
-        val short =
-            rule["short_rest"] == JsonPrimitive(true) ||
-                rule["rollback_short_rest"] == JsonPrimitive(true) ||
-                (rule["rollback_short_rest_level"] != null &&
-                    resource.ownerLevel >= rule["rollback_short_rest_level"].number())
-        val long =
-            rule["long_rest"] == JsonPrimitive(true) ||
-                rule["rollback_long_rest"] == JsonPrimitive(true)
+        val short = resource.shortRecovery()
+        val long = resource.longRecovery()
         val partial =
             if (
                 rule["short_rest_recovery_level"] == null ||
@@ -120,6 +122,7 @@ fun restPatches(
                 kind == "long" && (long || short) -> resource.total
                 kind == "short" && short -> resource.total
                 kind == "short" -> minOf(resource.total, resource.value + partial.coerceAtLeast(0))
+                kind == "dawn" && resource.value>=resource.total -> resource.value
                 kind == "dawn" && dawn.text("mode") == "full" -> resource.total
                 kind == "dawn" && dawn.text("mode") == "roll" -> {
                     val rolled =

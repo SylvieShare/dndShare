@@ -1,0 +1,103 @@
+package ru.dndshare.client.character
+
+import kotlinx.serialization.json.*
+import kotlin.random.Random
+import ru.dndshare.client.model.*
+
+data class HitPool(val die:String,val total:Int,val used:Int) {
+    val remaining get()=total-used
+    val sides get()=die.substringAfter('d').toIntOrNull() ?: 0
+}
+
+fun CharacterSheet.hitPools():List<HitPool> {
+    val grouped=linkedMapOf<String,HitPool>()
+    for (row in values["hp"].objectValue()["hitDice"].arrayValue().filterIsInstance<JsonObject>()) {
+        val n=row["total"].number()
+        if (n<=0) continue
+        val face=Regex("[0-9]+").find(row.text("die"))?.value?.toIntOrNull() ?: 8
+        val name="d$face"
+        val previous=grouped[name] ?: HitPool(name,0,0)
+        grouped[name]=HitPool(name,previous.total+n,previous.used+row["used"].number().coerceIn(0,n))
+    }
+    return grouped.values.toList()
+}
+
+fun CharacterSheet.restoredHitDice():Int {
+    val pools=hitPools()
+    val total=pools.sumOf { it.total }
+    return minOf(pools.sumOf { it.used },if (sourceVersion=="2024") total else maxOf(1,total/2))
+}
+
+fun ResourceControl.shortRecovery():Boolean = rule["short_rest"]==JsonPrimitive(true) ||
+    rule["rollback_short_rest"]==JsonPrimitive(true) ||
+    (rule["rollback_short_rest_level"]!=null && ownerLevel>=rule["rollback_short_rest_level"].number())
+
+fun ResourceControl.longRecovery():Boolean = rule["long_rest"]==JsonPrimitive(true) ||
+    rule["rollback_long_rest"]==JsonPrimitive(true)
+
+fun ResourceControl.dawnRule()=rule["dawn_recovery"].objectValue()
+
+fun validDawnFormula(value:String):Boolean {
+    val source=value.lowercase().replace('к','d').filterNot(Char::isWhitespace)
+    if (source.isEmpty()) return false
+    val termPattern=Regex("(?:[0-9]*d[0-9]+|[0-9]+)")
+    return source.split('+').all { term ->
+        termPattern.matches(term) && if ('d' !in term) (term.toIntOrNull() ?: -1) in 0..10000
+        else (term.substringBefore('d').ifBlank { "1" }.toIntOrNull() ?: 0) in 1..100 &&
+            (term.substringAfter('d').toIntOrNull() ?: 0) in 2..1000
+    }
+}
+
+data class RestRoll(val title:String,val formula:String,val dice:List<Int>,val amount:Int)
+data class RestResult(val changes:List<SheetPatch>,val rolls:List<RestRoll>,val recovered:Int)
+
+/** Resolve only on confirmation. The generated patches, including every rolled
+ * amount, enter the same durable edit and are never rolled again on delivery. */
+fun prepareRest(
+    sheet:CharacterSheet,items:Map<Long,CatalogueItem>,kind:String,spent:Map<String,Int> = emptyMap(),
+    die:(Int)->Int={ sides -> Random.nextInt(1,sides+1) },
+):RestResult {
+    require(sheet.templateName=="DND5" && kind in listOf("short","long","dawn"))
+    require(kind=="short" || spent.isEmpty())
+    val pools=sheet.hitPools()
+    require(spent.all { (key,n)->pools.any { it.die==key && it.sides in 2..1000 && n in 0..it.remaining } }) {
+        "Проверьте доступные кости хитов."
+    }
+    require(spent.values.sumOf { it.toLong() }<=2000) { "Можно бросить до 2000 костей за один раз." }
+    val lines=mutableListOf<RestRoll>()
+    val input=buildJsonObject {
+        put("kind",kind)
+        if (kind=="short") {
+            val modifier=abilityModifier(sheet.statScore("CON"))
+            put("hitDiceSpent",buildJsonArray {
+                for (pool in pools) repeat(spent[pool.die] ?: 0) {
+                    val face=die(pool.sides)
+                    require(face in 1..pool.sides)
+                    val healing=(face+modifier).coerceAtLeast(0)
+                    add(buildJsonObject { put("die",pool.die);put("healing",healing) })
+                    lines+=RestRoll("Кость хитов","1"+pool.die+signed(modifier),listOf(face),healing)
+                }
+            })
+        }
+        if (kind=="dawn") {
+            val rows=resourceControls(sheet,items,includeInactive=true).filter { it.dawnRule().text("mode")=="roll" }
+            require(rows.all { validDawnFormula(it.dawnRule().text("formula")) }) {
+                "В правиле рассвета указана неверная формула. Проверьте справочник."
+            }
+            put("dawnRolls",buildJsonObject {
+                for (row in rows) {
+                    if (row.value>=row.total) continue
+                    val formula=row.dawnRule().text("formula").lowercase().replace('к','d').filterNot(Char::isWhitespace)
+                    val result=rollDice(formula,die)
+                    val amount=minOf(row.total-row.value,result.total)
+                    put(row.key,amount)
+                    lines+=RestRoll(row.title,formula,result.dice,amount)
+                }
+            })
+        }
+    }
+    val changes=restPatches(sheet,input,items)
+    val next=sheet.copy(data=applySheetPatches(sheet.data,changes))
+    val delta=next.values["hp"].objectValue()["current"].number()-sheet.values["hp"].objectValue()["current"].number()
+    return RestResult(changes,lines,delta)
+}

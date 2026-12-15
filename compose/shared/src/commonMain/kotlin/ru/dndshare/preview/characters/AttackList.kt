@@ -26,11 +26,14 @@ internal fun AttackList(editor: SheetEditor, derived: DndDerivedValues) {
     val sheet = editor.sheet
     val entries = sheet.values["weapon"].arrayValue().filterIsInstance<JsonObject>()
     var adding by remember { mutableStateOf(false) }
+    val sources=remember(derived) { resourceControls(sheet,derived.items).filter { it.owner?.valueId=="magic_items" }
+        .groupBy { it.owner?.entryKey } }
     if (entries.isEmpty()) ShareHint("Нет оружия")
     for (entry in entries) key(entry.text("uid")) {
         val view = remember(entry,derived) { weaponReadout(sheet,entry,derived.items,derived.metadata) }
         if (view == null) ShareHint("Не удалось загрузить запись справочника.")
         else WeaponPanel(editor,derived,view)
+        for (resource in sources[entry.text("uid")].orEmpty()) ChargeRow(editor,derived,resource)
     }
     if (editor.owner && sheet.sourceVersionId != null) ShareSecondaryButton({ adding = true },Modifier.fillMaxWidth(),
         enabled = editor.enabled) { Text("+   Добавить оружие") }

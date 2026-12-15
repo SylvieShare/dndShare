@@ -20,7 +20,7 @@ private val resourceColors =
         "#e879f9",
     )
 
-internal fun resourceDisplayColor(
+fun resourceDisplayColor(
     resource: ResourceControl,
     items: Map<Long, CatalogueItem>,
 ): String {
