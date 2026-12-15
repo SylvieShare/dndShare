@@ -59,7 +59,7 @@ class CharacterSheetContractTest {
         val character = sheet("""{"values":{"lvl":{"level":3},"hp":{"max":{"base":10}},"STR":{"value":{"base":8,"bonuses":[]}},"abilities_feats":[{"id":501}],"states":[{"uid":"buff","effect_id":601,"params":{"strength":20}}]}}""")
         val feat = CatalogueItem(501, 7, "Крепкий", data = document("""{"hp_bonuses":[{"level":1,"per_level":2}]}"""))
         val buff = CatalogueItem(601, 15, "Сила", data = document("""{"derived_effects":[{"kind":"ability_minimum","ability_ids":[1],"value_parameter":"strength"}]}"""))
-        val calculated = DndDerivedValues(character, mapOf(501L to feat, 601L to buff))
+        val calculated = DndDerivedValues(character, mapOf(501L to feat, 601L to buff)).tested()
         assertEquals(16, calculated.hpMaximum())
         assertEquals(20, calculated.score("STR"))
         assertEquals(8, character.statScore("STR"))
@@ -70,7 +70,7 @@ class CharacterSheetContractTest {
         val character = sheet("""{"values":{"DEX":{"value":{"base":14}},"items":{"equipped":[{"uid":"mail","item_id":101},{"uid":"shield","item_id":102},{"uid":"shield2","item_id":102}]}}}""")
         val mail = CatalogueItem(101, 12, "Кольчуга", data = document("""{"armor":{"ac":16,"use_dex":false}}"""))
         val shield = CatalogueItem(102, 12, "Щит", data = document("""{"armor":{"shield":true,"shield_bonus":2}}"""))
-        assertEquals(18, DndDerivedValues(character, mapOf(101L to mail, 102L to shield)).armor.total)
+        assertEquals(18, DndDerivedValues(character, mapOf(101L to mail, 102L to shield)).tested().armor.total)
     }
 
     @Test fun addedStatusKeepsDurationAndMergesWithAnotherIndependentStatus() {

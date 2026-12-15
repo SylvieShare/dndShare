@@ -4,10 +4,12 @@ import kotlinx.serialization.json.*
 import ru.dndshare.client.model.*
 
 fun restPatches(
-    sheet: CharacterSheet,
-    input: JsonObject,
-    items: Map<Long, CatalogueItem>,
-): List<SheetPatch> {
+    derived:DndDerivedValues,
+    input:JsonObject,
+):List<SheetPatch> {
+    val sheet=derived.sheet
+    val items=derived.items
+    val policy=derived.metrics.rest
     val kind = input.text("kind")
     require(kind in setOf("short", "long", "dawn"))
     var next = sheet
@@ -22,7 +24,7 @@ fun restPatches(
             )
     }
     val hp = sheet.values["hp"].objectValue()
-    val maximum = sheet.hpMaximum() + featureHpBonus(sheet, items)
+    val maximum = derived.metrics.maximum
     val originals=hp["hitDice"].arrayValue().filterIsInstance<JsonObject>()
     val pools=sheet.hitPools().map { pool ->
         val original=originals.firstOrNull { it.text("die")==pool.die }.orEmpty()
@@ -30,7 +32,7 @@ fun restPatches(
             "used" to JsonPrimitive(pool.used)))
     }
     if (kind == "long") {
-        var remaining = sheet.restoredHitDice()
+        var remaining = policy.hitDice
         val restored = pools.map { row ->
             val used = row["used"].number()
             val requested = if (input["recovery"] is JsonObject)
@@ -57,7 +59,7 @@ fun restPatches(
             update(
                 "exhaustion",
                 JsonObject(
-                    exhaustion + ("level" to JsonPrimitive(exhaustion["level"].number() - 1))
+                    exhaustion + ("level" to JsonPrimitive(policy.nextExhaustion))
                 ),
             )
     } else if (kind == "short") {
@@ -106,32 +108,16 @@ fun restPatches(
         update("spells", JsonObject(spells + ("slot_pools" to JsonObject(updated))))
     }
     for (resource in resourceControls(next, items, includeInactive = true)) {
-        val rule = resource.rule
-        val short = resource.shortRecovery()
-        val long = resource.longRecovery()
-        val partial =
-            if (
-                rule["short_rest_recovery_level"] == null ||
-                    resource.ownerLevel >= rule["short_rest_recovery_level"].number()
-            )
-                rule["short_rest_recovery"].number()
-            else 0
-        val dawn = rule["dawn_recovery"].objectValue()
-        val amount =
-            when {
-                kind == "long" && (long || short) -> resource.total
-                kind == "short" && short -> resource.total
-                kind == "short" -> minOf(resource.total, resource.value + partial.coerceAtLeast(0))
-                kind == "dawn" && resource.value>=resource.total -> resource.value
-                kind == "dawn" && dawn.text("mode") == "full" -> resource.total
-                kind == "dawn" && dawn.text("mode") == "roll" -> {
-                    val rolled =
-                        input["dawnRolls"].objectValue()[resource.key]?.number()
-                            ?: error("Бросьте кости восстановления на рассвете.")
-                    minOf(resource.total, resource.value + rolled.coerceAtLeast(0))
-                }
-                else -> resource.value
+        val row=policy.pools.getValue(resource.key)
+        val amount=when (kind) {
+            "short" -> row.onShort
+            "long" -> row.onLong
+            else -> if (row.dawnLimit==0) row.atDawn else {
+                val rolled=input["dawnRolls"].objectValue()[resource.key]?.number()
+                    ?: error("Бросьте кости восстановления на рассвете.")
+                row.atDawn+rolled.coerceIn(0,row.dawnLimit)
             }
+        }
         if (amount != resource.value)
             next =
                 next.copy(

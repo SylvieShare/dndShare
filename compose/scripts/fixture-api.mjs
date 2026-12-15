@@ -149,7 +149,7 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     }
     if(p==='/chars')return reply({chars:[...heroes.values()],sessionsByChar:{hero:[{name:party.session.name,uuid:'table'}]}})
     const key=p.split('/')[2]
-    const entry=key==='portrait'?portrait:key==='relic'?relic:key==='veiled'?veiled:key==='rested'?rested:key==='skye'?skye:key==='pupil'?pupil:key==='elixir'?elixir:key==='challenge'?challenge:key==='concurrent'?concurrent:key==='apprentice'?apprentice:key==='lucky'?lucky:key==='courier'?courier:heroes.get(key)
+    const entry=key==='training'?data.training:key==='portrait'?portrait:key==='relic'?relic:key==='veiled'?veiled:key==='rested'?rested:key==='skye'?skye:key==='pupil'?pupil:key==='elixir'?elixir:key==='challenge'?challenge:key==='concurrent'?concurrent:key==='apprentice'?apprentice:key==='lucky'?lucky:key==='courier'?courier:heroes.get(key)
     if(entry && p==='/char/'+key && req.method==='DELETE' && key.startsWith('copy-')){
       heroes.delete(key)
       return reply({},204)

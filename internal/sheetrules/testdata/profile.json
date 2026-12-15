@@ -1,0 +1,230 @@
+{
+  "version": 1,
+  "values": {
+    "lvl": {
+      "level": 5
+    },
+    "STR": {
+      "value": 12
+    },
+    "DEX": {
+      "value": {
+        "base": 14,
+        "bonuses": [
+          2
+        ]
+      },
+      "save_up": true,
+      "save_bonuses": [
+        -1
+      ],
+      "skills": {
+        "4": {
+          "up": 1,
+          "bonuses": [
+            {
+              "value": 1
+            }
+          ]
+        }
+      }
+    },
+    "WIS": {
+      "value": 13
+    },
+    "INT": {
+      "value": 12
+    },
+    "prof_bonus": {
+      "auto": true
+    },
+    "states": [
+      {
+        "effect_id": 42,
+        "params": {
+          "mind": 19
+        }
+      }
+    ],
+    "hp": {
+      "max": {
+        "base": 22,
+        "bonuses": [
+          2,
+          {
+            "value": 3
+          }
+        ]
+      }
+    },
+    "initiative": {
+      "base": 2,
+      "use_dex": true,
+      "bonuses": [
+        1
+      ]
+    },
+    "speed": {
+      "base": 35
+    },
+    "exhaustion": {
+      "level": 1
+    }
+  },
+  "effects": {
+    "42": {
+      "derived_effects": [
+        {
+          "kind": "ability_minimum",
+          "ability_ids": [
+            4
+          ],
+          "value_parameter": "mind"
+        },
+        {
+          "kind": "ability_bonus",
+          "ability_ids": [
+            2
+          ],
+          "value": 2
+        }
+      ]
+    }
+  },
+  "entries": {
+    "spark": {
+      "ability": 4,
+      "saveBonus": 1
+    }
+  },
+  "profile": {
+    "edition": "2024",
+    "stats": {
+      "DEX": {
+        "check": [
+          {
+            "value": 1
+          }
+        ],
+        "save": {
+          "granted": 2,
+          "adjustments": [
+            {
+              "untrained": true,
+              "value": 5
+            },
+            {
+              "value": 1
+            }
+          ]
+        },
+        "skills": {
+          "4": {
+            "granted": 2,
+            "adjustments": [
+              {
+                "untrained": true,
+                "value": 5
+              },
+              {
+                "modifier": 4,
+                "minimum": 2
+              }
+            ],
+            "proficientModes": [
+              "advantage",
+              "disadvantage"
+            ]
+          }
+        }
+      },
+      "WIS": {
+        "skills": {
+          "10": {
+            "adjustments": [
+              {
+                "multiplier": 0.5,
+                "untrained": true
+              }
+            ],
+            "modes": [
+              "advantage"
+            ]
+          }
+        }
+      }
+    },
+    "initiative": [
+      {
+        "modifier": 5
+      }
+    ],
+    "hp": [
+      {
+        "base": 2,
+        "perLevel": 1,
+        "level": 5
+      }
+    ],
+    "gear": {
+      "items": [
+        {
+          "base": 14,
+          "cap": 2,
+          "useDex": true,
+          "strength": 14,
+          "heavy": true
+        },
+        {
+          "base": 2,
+          "shield": true,
+          "trained": false
+        }
+      ],
+      "formulas": [
+        {
+          "base": 16,
+          "abilities": [
+            2
+          ],
+          "allowShield": true
+        }
+      ],
+      "features": [
+        {
+          "kind": "armor_bonus",
+          "armor": true,
+          "value": 1
+        },
+        {
+          "kind": "armor_bonus",
+          "noArmor": true,
+          "value": 5
+        },
+        {
+          "kind": "armor_minimum",
+          "value": 18
+        },
+        {
+          "kind": "speed_bonus",
+          "value": 5,
+          "group": "stride"
+        },
+        {
+          "kind": "speed_bonus",
+          "value": 10,
+          "group": "stride"
+        },
+        {
+          "kind": "speed_bonus",
+          "value": 5,
+          "noHeavy": true
+        },
+        {
+          "kind": "speed_multiplier",
+          "value": 2
+        }
+      ]
+    }
+  }
+}

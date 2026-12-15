@@ -32,7 +32,7 @@ private fun poolColor(value:String,fallback:Color):Color {
 @Composable
 internal fun ChargeRow(editor:SheetEditor,derived:DndDerivedValues,resource:ResourceControl) {
     val color=poolColor(resourceDisplayColor(resource,derived.items),Share.colors.highlight)
-    val recovery=resource.shortLabel()
+    val recovery=derived.metrics.rest.pools[resource.key]?.label().orEmpty()
     val dawn=resource.dawnRule()
     val amount=resource.value
     val maximum=resource.total

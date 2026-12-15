@@ -12,6 +12,7 @@ import {systemSmoke} from './systems-smoke.mjs'
 import {collectionSmoke} from './collection-smoke.mjs'
 import {recoverySmoke} from './recovery-smoke.mjs'
 import {sheetEngineSmoke} from './sheet-engine-smoke.mjs'
+import {statSmoke} from './stat-smoke.mjs'
 import {spellSmoke} from './spell-smoke.mjs'
 import {rerollSmoke} from './reroll-smoke.mjs'
 import {equipmentSmoke} from './equipment-smoke.mjs'
@@ -186,6 +187,8 @@ async function check(){
       await rerollSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--collections'))
       await collectionSmoke(page, url, capture, api.requests)
+    if (process.argv.includes('--signed-in') && process.argv.includes('--stats'))
+      await statSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--spells'))
       await spellSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--admin'))

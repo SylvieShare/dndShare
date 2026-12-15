@@ -13,5 +13,16 @@ export async function sheetEngineSmoke(page) {
     assert.equal(result.version,1)
     assert.deepEqual([modifier,attack,calculated,save],cases[index].expected,cases[index].label)
   }
+  const sheet=JSON.parse(fs.readFileSync(new URL('../../internal/sheetrules/testdata/profile.json',import.meta.url)))
+  const {metrics,spells}=await page.evaluate(async input=>JSON.parse(await window.dndSheet(JSON.stringify(input))),sheet)
+  assert.equal(metrics.stats.DEX.save.total,7)
+  assert.equal(metrics.stats.DEX.skills['4'].total,15)
+  assert.equal(metrics.stats.WIS.skills['10'].passive,17)
+  assert.equal(metrics.defense.total,18)
+  assert.equal(metrics.speed,60)
+  assert.equal(metrics.initiative,8)
+  assert.equal(metrics.maximum,34)
+  assert.equal(spells.spark.save,16)
+  console.log('Offline sheet, skills, saves, HP, armor and movement matched server')
   console.log('Offline Go worker matched '+data.length+' server vectors')
 }

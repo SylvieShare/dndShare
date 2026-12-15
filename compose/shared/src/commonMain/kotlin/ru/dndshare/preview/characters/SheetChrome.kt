@@ -217,7 +217,7 @@ private fun SheetMetrics(derived: DndDerivedValues, open: (String) -> Unit) {
             metric(Res.drawable.lucide_shield, "КД", derived.armor.total.toString())
             metric(Res.drawable.lucide_footprints, "Скорость", derived.speed().toString())
             metric(Res.drawable.lucide_zap, "Иниц.", signed(bonus))
-            metric(Res.drawable.lucide_award, "Маст.", signed(sheet.proficiency()))
+            metric(Res.drawable.lucide_award, "Маст.", signed(derived.proficiency))
             metric(Res.drawable.lucide_hexagon, "Кубики")
             metric(Res.drawable.lucide_activity, "Состояния")
         }
@@ -227,13 +227,13 @@ private fun SheetMetrics(derived: DndDerivedValues, open: (String) -> Unit) {
 @Composable
 internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
     var selected by remember { mutableStateOf("") }
-    var mode by remember { mutableStateOf("auto") }
+    var mode by remember(selected) { mutableStateOf("auto") }
     val sheet = editor.sheet
     @Composable fun card(id:String) {
         val index=creationStats.indexOf(id)
         val title = ru.dndshare.client.character.creation.statTitles[index]
         val score = derived.score(id)
-        val modifier = abilityModifier(score)
+        val modifier = derived.metrics.stats.getValue(id).modifier
         val stat = sheet.values[id].objectValue()
         val checks = remember(derived, id) { derived.checks(id) }
         val bonus = checks.save.bonus
@@ -255,8 +255,22 @@ internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
                     .background(Share.colors.raised).padding(horizontal = 10.dp, vertical = 8.dp), fontSize = 12.sp, lineHeight = 16.sp)
             }
         }
-        if (selected == id) ShareDialog(
-            onDismissRequest = { selected = "" }, title = { ShareHeading(title) },
+        var editing by remember(selected,id) { mutableStateOf<String?>(null) }
+        @Composable fun editButton(skill:String,label:String) {
+            if (editor.owner) ShareIconButton({ editing=skill },enabled=editor.enabled) {
+                Icon(painterResource(Res.drawable.lucide_pencil),"Изменить · $label",
+                    Modifier.size(16.dp),tint=Share.colors.highlight)
+            }
+        }
+        if (selected==id && editing!=null && editor.owner) {
+            StatEditor(editor,derived,id,editing?.takeIf(String::isNotBlank)) { editing=null }
+        } else if (selected == id) ShareDialog(
+            onDismissRequest = { selected = "" }, title = {
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { ShareHeading(title) }
+                    editButton("",title)
+                }
+            },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (editor.enabled) {
@@ -264,16 +278,26 @@ internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
                         Counter("База", base, 1..30) { editor.edit { listOf(sheet.manualStatPatch(id, it)) } }
                     }
                     if (checks.skills.isNotEmpty()) ShareHeading("Навыки")
-                    for (skill in checks.skills) {
+                    for ((i,skill) in checks.skills.withIndex()) {
                         val label = skill.title + when (skill.proficiencyRank) {
                             2 -> " · ×2"
                             1 -> " · ×1"
                             else -> ""
                         }
-                        ShareValueRow(label, signed(skill.bonus), filled = true, onClick = {
-                            selected = ""
-                            editor.rolls.prompt(skill, if (mode == "auto") skill.manualMode else mode)
-                        })
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f)) {
+                                ShareValueRow(label, signed(skill.bonus), filled = true, onClick = {
+                                    val selectedMode=if(mode=="auto") skill.manualMode else mode
+                                    selected = ""
+                                    editor.rolls.prompt(skill,selectedMode)
+                                })
+                            }
+                            editButton(checks.skillKeys[i],skill.title)
+                        }
+                        if (skill.skill==10L || skill.skill==9L) {
+                            val passive=derived.metrics.stats.getValue(id).skills.getValue(checks.skillKeys[i]).passive
+                            ShareHint("Пассивно · $passive")
+                        }
                     }
                     for ((key, label) in listOf("auto" to "Автоматически", "normal" to "Обычно", "advantage" to "Преимущество", "disadvantage" to "Помеха")) {
                         ShareValueRow(label, if (mode == key) "Выбрано" else "", filled = mode == key, onClick = { mode = key })

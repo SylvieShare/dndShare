@@ -11,12 +11,12 @@ class InventoryAndInitiativeTest {
     private fun CharacterSheet.apply(patch: SheetPatch) = copy(data = applySheetPatches(data, listOf(patch)))
 
     @Test fun initiativeMatchesVueWhenOldSheetsOmitDexOptIn() {
-        assertEquals(0, DndDerivedValues(first, emptyMap()).initiativeScore())
+        assertEquals(0, DndDerivedValues(first, emptyMap()).tested().initiativeScore())
         val setting = sheetPath("values", "initiative")
         val enabled = first.apply(SheetPatch(path = setting, value = buildJsonObject { put("base", 2); put("use_dex", true) }))
-        assertEquals(5, DndDerivedValues(enabled, emptyMap()).initiativeScore())
+        assertEquals(5, DndDerivedValues(enabled, emptyMap()).tested().initiativeScore())
         val old = first.apply(SheetPatch(path = setting, value = JsonPrimitive(-1)))
-        assertEquals(-1, DndDerivedValues(old, emptyMap()).initiativeScore())
+        assertEquals(-1, DndDerivedValues(old, emptyMap()).tested().initiativeScore())
     }
 
     @Test fun addMoveAcrossContainersAndPreserveQuantity() {

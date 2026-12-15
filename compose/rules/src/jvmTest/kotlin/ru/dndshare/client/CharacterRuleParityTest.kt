@@ -54,7 +54,7 @@ class CharacterRuleParityTest {
                     )
             }
             val result =
-                applySheetPatches(sheet.data, restPatches(sheet, input, emptyMap()))
+                applySheetPatches(sheet.data, restPatches(DndDerivedValues(sheet,emptyMap()).tested(),input))
                     .getValue("values")
                     .jsonObject
             assertEquals(

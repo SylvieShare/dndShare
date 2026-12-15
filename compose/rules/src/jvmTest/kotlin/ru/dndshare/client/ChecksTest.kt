@@ -10,7 +10,7 @@ class ChecksTest {
         val document = WireJson.parseToJsonElement("""{"values":{"lvl":{"level":5},"DEX":{
             "value":{"base":16},"save_up":true,"skills":{"4":{"up":2,"roll_mode":"advantage"}}
         }}}""").jsonObject
-        val derived = DndDerivedValues(CharacterSheet("DND5", 1, document, 1), emptyMap())
+        val derived = DndDerivedValues(CharacterSheet("DND5", 1, document, 1), emptyMap()).tested()
         val dex = derived.checks("DEX")
         assertEquals(3, dex.ability.bonus)
         assertEquals(6, dex.save.bonus)

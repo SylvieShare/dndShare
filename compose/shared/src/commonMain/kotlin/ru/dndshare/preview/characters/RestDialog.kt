@@ -28,6 +28,7 @@ internal fun RestControls(editor:SheetEditor,derived:DndDerivedValues) {
 @Composable
 private fun RestDialog(kind:String,editor:SheetEditor,derived:DndDerivedValues,close:()->Unit) {
     val sheet=editor.sheet
+    val policy=derived.metrics.rest
     val items=derived.items
     val hp=sheet.values["hp"].objectValue()
     val pools=remember(sheet) { sheet.hitPools() }
@@ -39,7 +40,7 @@ private fun RestDialog(kind:String,editor:SheetEditor,derived:DndDerivedValues,c
     val missing=featureOwnerIds(sheet).any { it !in items }
     fun apply() {
         issue=null
-        val prepared=try { prepareRest(sheet,items,kind,selected) }
+        val prepared=try { prepareRest(derived,kind,selected) }
         catch (e:IllegalArgumentException) { issue=e.message ?: "Проверьте формулу.";return }
         catch (e:IllegalStateException) { issue=e.message ?: "Проверьте ресурсы.";return }
         if (prepared.changes.isEmpty()) outcome=prepared
@@ -63,7 +64,7 @@ private fun RestDialog(kind:String,editor:SheetEditor,derived:DndDerivedValues,c
                 }
                 if (kind=="short") {
                     ShareHint("Выберите кости хитов. Бросок произойдёт при подтверждении. Можно отдохнуть без расхода костей.")
-                    if (pools.isNotEmpty()) ShareValueRow("Модификатор Телосложения",signed(abilityModifier(sheet.statScore("CON"))))
+                    if (pools.isNotEmpty()) ShareValueRow("Модификатор Телосложения",signed(derived.metrics.stats.getValue("CON").modifier))
                     for (pool in pools) {
                         if (pool.remaining>0) Counter(pool.die+" · доступно "+pool.remaining,
                             selected[pool.die] ?: 0,0..pool.remaining) { count -> selected=selected+(pool.die to count) }
@@ -73,14 +74,14 @@ private fun RestDialog(kind:String,editor:SheetEditor,derived:DndDerivedValues,c
                 }
                 if (kind=="long") {
                     Text("Хиты и ячейки восстановятся полностью. Временные хиты и отметки спасбросков от смерти обнулятся.")
-                    ShareValueRow("Вернётся костей хитов",sheet.restoredHitDice().toString())
+                    ShareValueRow("Вернётся костей хитов",policy.hitDice.toString())
                     val level=sheet.values["exhaustion"].objectValue()["level"].number()
-                    if (level>0) ShareValueRow("Истощение","$level → "+(level-1))
+                    if (level>0) ShareValueRow("Истощение","Было $level, станет "+policy.nextExhaustion)
                 }
                 val listed=resources.filter { row -> when (kind) {
                     "dawn" -> row.dawnRule().text("mode") in setOf("full","roll")
-                    "long" -> row.longRecovery() || row.shortRecovery()
-                    else -> row.shortRecovery() || row.rule["short_rest_recovery"].number()>0
+                    "long" -> policy.pools.getValue(row.key).fullLong
+                    else -> policy.pools.getValue(row.key).let { it.fullShort || it.onShort>row.value }
                 } }
                 for (row in listed) {
                     ShareValueRow(row.title,row.value.toString()+" / "+row.total,filled=true)
@@ -92,10 +93,10 @@ private fun RestDialog(kind:String,editor:SheetEditor,derived:DndDerivedValues,c
                 if (kind=="dawn") {
                     val cooldowns=itemUseDawnCandidates(sheet,items)
                     val targets=selectedWeaponTargets(sheet,items).filter { it.state.text("status") in setOf("active","defeated") }
-                    for (row in cooldowns) ShareValueRow(row.title,row.before.toString()+" → "+row.after)
+                    for (row in cooldowns) ShareValueRow(row.title,"Было "+row.before+", станет "+row.after)
                     for (row in targets) {
                         val left=row.state["dawns_left"].number()
-                        ShareValueRow(row.item.name,"$left → "+(left-1).coerceAtLeast(0))
+                        ShareValueRow(row.item.name,"Было $left, станет "+(left-1).coerceAtLeast(0))
                     }
                     if (listed.isEmpty() && cooldowns.isEmpty() && targets.isEmpty()) ShareHint("Нет ресурсов, зависящих от рассвета.")
                 }

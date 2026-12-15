@@ -36,10 +36,10 @@ internal fun dndFront(derived: DndDerivedValues): DndFront {
     val stats=creationStats.mapIndexed { i,stat ->
         val score=derived.score(stat)
         val save=checks.getValue(stat).save
-        PrintedStat(statTitles[i],score,signed(abilityModifier(score)),signed(save.bonus),save.proficiencyRank>0)
+        PrintedStat(statTitles[i],score,signed(derived.metrics.stats.getValue(stat).modifier),signed(save.bonus),save.proficiencyRank>0)
     }
     val rows=checks.values.flatMap { it.skills }
-    val passive=10+(rows.firstOrNull { it.skill==10L }?.bonus ?: 0)
+    val passive=derived.metrics.stats.getValue("WIS").skills.getValue("10").passive
     val skills=rows.map { PrintedSkill(it.title,signed(it.bonus),it.proficiencyRank) }
     val hp=values["hp"].objectValue()
     val dice=hp["hitDice"].arrayValue().filterIsInstance<JsonObject>().joinToString(" · ") {
@@ -57,7 +57,7 @@ internal fun dndFront(derived: DndDerivedValues): DndFront {
         }
     }
     val metrics=listOf("Класс доспеха" to derived.armor.total.toString(),"Инициатива" to signed(derived.initiativeScore()),
-        "Скорость" to (derived.speed().toString()+" фт."),"Бонус мастерства" to signed(sheet.proficiency()))
+        "Скорость" to (derived.speed().toString()+" фт."),"Бонус мастерства" to signed(derived.proficiency))
     return DndFront(identity,stats,metrics,hp["current"].number(),derived.hpMaximum(),hp["temp"].number(),dice,
         hp["ds_success"].number(),hp["ds_failure"].number(),passive,skills,attacks)
 }

@@ -57,9 +57,9 @@ class EquipmentInstanceTest {
             inventoryActionPatches(next,uid,"inventory-count",obj("""{"delta":1}"""),items)
         }
         assertEquals(1,entry["count"].number())
-        assertEquals(JsonPrimitive(true),DndDerivedValues(next,items).armor.body?.data?.get("stealth_disadvantage"))
-        assertEquals(13,DndDerivedValues(equipped,items).armor.body?.data?.get("armor").objectValue()["ac"].number())
-        assertEquals(15,DndDerivedValues(next,items).armor.body?.data?.get("armor").objectValue()["ac"].number())
+        assertEquals(JsonPrimitive(true),DndDerivedValues(next,items).tested().armor.body?.data?.get("stealth_disadvantage"))
+        assertEquals(13,DndDerivedValues(equipped,items).tested().armor.body?.data?.get("armor").objectValue()["ac"].number())
+        assertEquals(15,DndDerivedValues(next,items).tested().armor.body?.data?.get("armor").objectValue()["ac"].number())
     }
 
     @Test fun missingBaseIsFilledOnlyOnceWithoutChangingStock() {
@@ -111,7 +111,7 @@ class EquipmentInstanceTest {
             put("id",uid)
             put("equipped",equipped.values)
             put("active",active.values)
-            put("armor",requireNotNull(DndDerivedValues(active,items).armor.body).data)
+            put("armor",requireNotNull(DndDerivedValues(active,items).tested().armor.body).data)
             put("setup",basic)
             put("ready",ready.values)
             put("selected",selected)

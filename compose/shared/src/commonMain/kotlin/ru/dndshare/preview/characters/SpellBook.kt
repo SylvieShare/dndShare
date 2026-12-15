@@ -18,7 +18,7 @@ import ru.sylvieshare.ui.*
 internal class SpellPage(
     val id: String,val editor: SheetEditor,val derived: DndDerivedValues,val api: SheetApplications,
     val action: Action,val inSession:Boolean,
-    val calculations:Map<String,CastingScore>,val calculating:Boolean,
+    val calculations:Map<String,CastingScore>,
 ) {
     val sheet get() = editor.sheet
     val enabled get() = editor.enabled && !action.busy && !editor.saved.pending
@@ -30,16 +30,8 @@ internal class SpellPage(
 internal fun Spells(id: String,editor: SheetEditor,derived: DndDerivedValues,inSession:Boolean) {
     val api = LocalSpace.current.applications
     val action = rememberAction()
-    val engine=LocalSheetEngine.current
-    val calculations=rememberRequest(engine,editor.sheet.data,derived.items) {
-        SpellProjection(editor.sheet,derived.items).calculate(engine)
-    }
-    val page = SpellPage(id,editor,derived,api,action,inSession,calculations.value.orEmpty(),calculations.loading)
-    if (calculations.loading) ShareSpinner(Modifier.size(20.dp))
-    calculations.failure?.let {
-        ShareHint(it)
-        ShareTextButton(calculations::retry) { Text("Пересчитать заклинания") }
-    }
+    val scores=if (derived.missingEffects) emptyMap() else requireNotNull(derived.calculated).spells
+    val page=SpellPage(id,editor,derived,api,action,inSession,scores)
     val book = editor.sheet.values["spells"].objectValue()
     val tabs = book["tabs"].arrayValue().map { it.objectValue() }
     val grants = book["grants"].arrayValue().map { it.objectValue() }
@@ -131,7 +123,7 @@ private fun SpellRow(page: SpellPage,ref: JsonObject,tab: JsonObject?,held: Json
         }.getOrNull()
     }
     ShareTile(Modifier.fillMaxWidth(),onClick = {
-        if (readout != null || (page.calculating && item!=null)) panel = "show" else nav.go("/handbook/item/$id")
+        if (readout != null) panel = "show" else nav.go("/handbook/item/$id")
     },padding = PaddingValues(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Artwork(item?.iconImageUrl,item?.name.orEmpty(),Modifier.size(42.dp))

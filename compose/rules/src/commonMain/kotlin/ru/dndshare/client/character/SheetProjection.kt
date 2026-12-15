@@ -11,8 +11,10 @@ fun interface SheetEngine {
 @Serializable
 data class CastingScore(val modifier:Int,val attack:Int,val calculated:Int,val save:Int)
 
-/** Project only dependencies of spell attacks and saves, once for the whole book. */
-class SpellProjection(sheet:CharacterSheet,items:Map<Long,CatalogueItem>) {
+/** One request per immutable revision. Never send text, portraits or unrelated inventory. */
+class SheetProjection(private val derived:DndDerivedValues,private val partial:Boolean=false) {
+    private val sheet=derived.sheet
+    private val items=derived.items
     private val values=sheet.values
     private val book=values["spells"].objectValue()
     private val tabs=book["tabs"].arrayValue().filterIsInstance<JsonObject>()
@@ -52,16 +54,21 @@ class SpellProjection(sheet:CharacterSheet,items:Map<Long,CatalogueItem>) {
         }
         return buildJsonObject {
             put("version",1)
-            put("entries",JsonObject(this@SpellProjection.entries))
+            put("profile",derived.profile())
+            put("entries",JsonObject(this@SheetProjection.entries))
             put("effects",effects)
             put("values",buildJsonObject {
                 for (id in listOf("STR","DEX","CON","INT","WIS","CHA")) {
-                    values[id].objectValue()["value"]?.let { put(id,buildJsonObject { put("value",it) }) }
+                    put(id,values[id].objectValue().checkInputs())
                 }
                 put("lvl",buildJsonObject { put("level",values["lvl"].objectValue()["level"].number(1)) })
                 put("prof_bonus",values["prof_bonus"].objectValue())
                 put("stats",values["stats"].objectValue())
-                put("states",JsonArray(states.map { state -> buildJsonObject {
+                put("hp",buildJsonObject {
+                    values["hp"].objectValue()["max"]?.let { put("max",it) }
+                })
+                for (key in listOf("speed","initiative","exhaustion")) values[key]?.let { put(key,it) }
+                put("states",JsonArray(states.filter { !partial || it["effect_id"].referenceId().toString() in effects }.map { state -> buildJsonObject {
                     put("effect_id",requireNotNull(state["effect_id"].referenceId()))
                     put("params",state["params"].objectValue())
                 }}))
@@ -69,14 +76,15 @@ class SpellProjection(sheet:CharacterSheet,items:Map<Long,CatalogueItem>) {
         }
     }
 
-    private val request=if (entries.isEmpty()) null else input(items)
-    suspend fun calculate(engine:SheetEngine):Map<String,CastingScore> {
-        val snapshot=request ?: return emptyMap()
+    suspend fun calculate(engine:SheetEngine):SheetTotals {
+        val snapshot=input(items)
         val response=WireJson.parseToJsonElement(engine.calculate(snapshot.toString())).jsonObject
         check(response.text("error")!="missing_effect") { "Не загружены данные активного состояния. Обновите лист." }
-        check(response["version"].number()==1) { "Не удалось рассчитать заклинания." }
-        val spells=response.getValue("spells").jsonObject
-        check(spells.keys==entries.keys)
-        return spells.mapValues { WireJson.decodeFromJsonElement<CastingScore>(it.value) }
+        check(response["version"].number()==1 && response["metrics"] is JsonObject) {
+            "Не удалось рассчитать показатели листа."
+        }
+        val result=WireJson.decodeFromJsonElement<SheetTotals>(response)
+        check(result.spells.keys==entries.keys && result.metrics.stats.keys==ru.dndshare.client.character.creation.creationStats.toSet())
+        return result
     }
 }

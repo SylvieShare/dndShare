@@ -142,6 +142,7 @@ export function fixtureData(thumbnail) {
   rested.data.values.resources=[{title:'Печати',value:1,total:4,short_rest:true,long_rest:false,color_point:'#38bdf8'}]
   rested.data.values.abilities_story=[{id:179,count:0,resource_version:1}]
   items.push({...items[4],id:179,typeId:18,name:'Свет в бутылке',data:{max_use:4,dawn_recovery:{mode:'roll',formula:'1d4'}}})
+  const training={...structuredClone(hero),uuid:'training',id:116}
   const pupil=structuredClone(hero)
   pupil.uuid='pupil'
   pupil.id=38
@@ -296,7 +297,7 @@ export function fixtureData(thumbnail) {
   ],graveyard:[{key:'one',name:'Тень',count:2}]}
   return {
     context,user,sources,types,items,spark,concentration,values,hero,portrait,runner,glossary,challenge,
-    lucky,veiled,relic,concurrent,apprentice,nextItemId,skye,rested,pupil,elixir,potion,application,
+    lucky,veiled,relic,concurrent,apprentice,nextItemId,skye,rested,pupil,training,elixir,potion,application,
     doseRoll,courier,mailRoom,letters,unread,offers,heroes,formulaEvents,receipts,chapter,party,
     battle,graph,scenes,blocks,world,materials,presentation,arch,box,mesh,digest,textures,map,
     sessionMap,reports,adminUsers,runs,occurrences,journal,worlds,tunes,albums,tags,sound,albumOrder,

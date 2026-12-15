@@ -154,6 +154,7 @@ internal fun printSections(derived: DndDerivedValues): List<PrintSection> = buil
 internal fun PrintSheet(id: String) {
     val nav = LocalNav.current
     val printer = LocalPrinter.current
+    val engine=LocalSheetEngine.current
     val space = LocalSpace.current
     val request = rememberRequest(space, id) {
         val saved = try { space.characters.open(id) }
@@ -176,7 +177,8 @@ internal fun PrintSheet(id: String) {
             else -> {
                 val data = if (sheet.templateName=="DND5") sheetLibrary(catalogue,sheet)
                     else Library(HandbookMetadata(),emptyMap())
-                val derived = DndDerivedValues(sheet,data.entries,data.metadata)
+                val raw=DndDerivedValues(sheet,data.entries,data.metadata)
+                val derived=if (sheet.templateName=="DND5") raw.evaluate(engine) else raw
                 PrintModel(sheet.name,printSections(derived),if (sheet.templateName=="DND5") dndFront(derived) else null,
                     sheet.portrait,if (sheet.templateName=="VTM20") PortraitLayout.Vampire else PortraitLayout.Fantasy)
             }

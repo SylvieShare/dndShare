@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict'
+
+// Set manual expertise, change the base ability and saving throw training, then reload.
+export async function statSmoke(page,url,capture,requests) {
+  assert.equal(new URL(url).hostname,'127.0.0.1')
+  await page.setViewportSize({width:390,height:915})
+  await page.goto(url+'#/char/training')
+  await page.reload()
+  await page.waitForSelector('canvas')
+  await page.waitForTimeout(1750)
+  const tap=async(x,y)=>{await page.mouse.click(x,y,{delay:60});await page.waitForTimeout(580)}
+  const data=url+'api/char/training/data'
+  async function save(x,y){
+    const waiting=page.waitForResponse(r=>r.request().method()==='PATCH' && r.url()===data,{timeout:8500})
+    await tap(x,y)
+    const result=await waiting
+    assert.ok(result.ok())
+    const body=result.request().postDataJSON()
+    await page.waitForTimeout(540)
+    return Object.fromEntries(body.patches.map(row=>[row.path.join('.'),row.value]))
+  }
+  await tap(90,357)
+  await capture('stat-panel')
+  await tap(306,437)
+  await capture('stat-rank')
+  await tap(136,355)
+  await page.keyboard.type('Shadow',{delay:44})
+  await tap(138,495)
+  const expertise=await save(273,626)
+  assert.equal(expertise['values.DEX.skills']['4'].up,2)
+  assert.equal(expertise['values.DEX.skills']['4'].override_title,'Shadow')
+  await capture('stat-ranked')
+  await tap(306,185)
+  await capture('stat-points')
+  await tap(127,452)
+  await page.keyboard.press('Control+a')
+  await page.keyboard.type('18',{delay:70})
+  await tap(260,376)
+  await capture('stat-save')
+  await tap(305,456)
+  const stat=await save(266,586)
+  assert.equal(stat['values.DEX.value'].base,18)
+  assert.equal(stat['values.DEX.save_up'],true)
+  await capture('stat-both')
+  await page.reload()
+  await page.waitForSelector('canvas')
+  await page.waitForTimeout(1620)
+  await tap(99,355)
+  await capture('stat-reopened')
+  const persisted=await (await page.request.get(url+'api/char/training')).json()
+  assert.equal(persisted.data.values.DEX.skills['4'].up,2)
+  assert.equal(persisted.data.values.DEX.skills['4'].override_title,'Shadow')
+  assert.equal(persisted.data.values.DEX.save_up,true)
+  assert.equal(persisted.data.values.DEX.value.base,18)
+  assert.equal(requests.filter(row=>row==='PATCH /char/training/data').length,2)
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(400)
+}

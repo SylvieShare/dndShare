@@ -57,9 +57,9 @@ fun spellCastingBlocked(
 ): Boolean {
     val derived = DndDerivedValues(sheet, items, metadata)
     if (
-        derived.armor.body?.let { !armorProficient(it, derived) } == true ||
+        derived.gear.worn(false)?.let { !armorProficient(it, derived) } == true ||
             sheet.sourceVersion != "2024" &&
-                derived.armor.shield?.let { !armorProficient(it, derived) } == true
+                derived.gear.worn(true)?.let { !armorProficient(it, derived) } == true
     )
         return true
     return sheet.values["states"].arrayValue().any { raw ->

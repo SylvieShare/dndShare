@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"dndshare/internal/sheetrules"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -57,13 +58,7 @@ func applicationOwnerLevel(data, values map[string]any) int {
 // magic equipment. The cap is calculated from the locked recipient document.
 func applicationHPMaximum(ctx context.Context, tx pgx.Tx, values map[string]any) (int, error) {
 	hp := object(values["hp"])
-	maximum := number(hp["max"])
-	if m, ok := hp["max"].(map[string]any); ok {
-		maximum = number(m["base"])
-		for _, b := range array(m["bonuses"]) {
-			maximum += number(object(b)["value"])
-		}
-	}
+	var features []sheetrules.HitPointBonus
 	sources, err := applicationRuleSources(ctx, tx, values)
 	if err != nil {
 		return 0, err
@@ -73,11 +68,11 @@ func applicationHPMaximum(ctx context.Context, tx pgx.Tx, values map[string]any)
 		for _, v := range array(data["hp_bonuses"]) {
 			r := object(v)
 			if level >= max(1, number(r["level"])) {
-				maximum += number(r["base"]) + level*number(r["per_level"])
+				features = append(features, sheetrules.HitPointBonus{Base: number(r["base"]), PerLevel: number(r["per_level"]), Level: level})
 			}
 		}
 	}
-	return max(0, maximum), nil
+	return sheetrules.MaximumHP(hp["max"], features), nil
 }
 
 func applyApplicationTx(ctx context.Context, tx pgx.Tx, doc transferDocument, p ApplicationPlan, uid string) (ApplicationResult, error) {

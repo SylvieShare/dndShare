@@ -148,6 +148,7 @@ kotlin {
     sourceSets {
         commonMain.get().kotlin.srcDir(generateTokens)
         configureEach {
+            if (name == "androidHostTest") kotlin.srcDir(rootProject.file("engine/testing"))
             if (name == "iosMain" || name == "wasmJsMain") kotlin.srcDir("src/skiaMain/kotlin")
         }
         commonMain.dependencies {

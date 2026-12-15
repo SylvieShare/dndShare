@@ -16,93 +16,80 @@ data class ArmorReadout(
 
 )
 
-private data class ArmorCandidate(val item: CatalogueItem, val value: Int, val shield: Boolean)
+internal data class ArmorOption(val item:CatalogueItem,val rule:JsonObject,val shield:Boolean,val bonus:Int)
 
-fun armorReadout(derived: DndDerivedValues): ArmorReadout {
-    val sheet = derived.sheet
-    val dexterity = abilityModifier(derived.score("DEX"))
-    val candidates =
-        inventoryInstances(sheet)
-            .filter { it.second }
-            .mapNotNull { (entry, _) ->
-                val original =
-                    derived.items[(entry["magic_item_id"] ?: entry["item_id"]).referenceId()]
-                        ?: return@mapNotNull null
-                val item = resolveArmor(original, entry, derived) ?: return@mapNotNull null
-                val rule = item.data["armor"] as? JsonObject ?: return@mapNotNull null
-                if (item.typeId !in listOf(12L, 19L)) return@mapNotNull null
-                val shield =
-                    rule["shield"] == JsonPrimitive(true) || item.data.text("category") == "shield"
-                val dex =
-                    if (shield || rule["use_dex"] == JsonPrimitive(false)) 0
-                    else rule["dex_cap"]?.let { minOf(dexterity, it.number()) } ?: dexterity
-                val bonus = entry["params"].objectValue()["magic_bonus"].number()
-                val value =
-                    if (shield && sheet.sourceVersion == "2024" && !armorProficient(item, derived))
-                        0
-                    else if (shield) rule["shield_bonus"].number(2) + bonus
-                    else rule["ac"].number(10) + dex + bonus
-                ArmorCandidate(item, value, shield)
+/** Map projection-local indices back to catalogue items only in the same revision. */
+internal class ArmorSources(private val derived:DndDerivedValues) {
+    private val sheet=derived.sheet
+    private val options=inventoryInstances(sheet).filter { it.second }.mapNotNull { (entry,_) ->
+        val original=derived.items[(entry["magic_item_id"] ?: entry["item_id"]).referenceId()] ?: return@mapNotNull null
+        val item=resolveArmor(original,entry,derived) ?: return@mapNotNull null
+        val rule=item.data["armor"] as? JsonObject ?: return@mapNotNull null
+        if (item.typeId !in listOf(12L,19L)) return@mapNotNull null
+        val shield=rule["shield"]==JsonPrimitive(true) || item.data.text("category")=="shield"
+        ArmorOption(item,rule,shield,entry["params"].objectValue()["magic_bonus"].number())
+    }
+    private val deferred=RuleContext(deferEquipment=true)
+    private val formulas=derived.rules("armor_formula",deferred)
+    private val features=listOf("armor_bonus","armor_minimum","speed_bonus","speed_multiplier")
+        .flatMap { derived.rules(it,deferred.copy(kind=if(it.startsWith("speed")) "speed" else "")) }
+
+    // Some eligibility checks, e.g. before a cast, do not request the numeric AC.
+    fun worn(shield:Boolean):CatalogueItem? {
+        val defense=derived.calculated?.metrics?.defense
+        return if (defense==null) options.firstOrNull { it.shield==shield }?.item
+        else options.getOrNull(if (shield) defense.shield else defense.body)?.item
+    }
+
+    fun input()=buildJsonObject {
+        put("items",buildJsonArray {
+            for ((item,rule,shield,bonus) in options) add(buildJsonObject {
+                put("shield",shield)
+                put("trained",armorProficient(item,derived))
+                put("heavy",item.data.text("category")=="heavy")
+                put("strength",item.data["strength_required"].number())
+                put("useDex",rule["use_dex"]!=JsonPrimitive(false))
+                rule["dex_cap"]?.takeUnless { it==JsonNull }?.let { put("cap",it.number()) }
+                put("base",bonus+if(shield) rule["shield_bonus"].number(2) else rule["ac"].number(10))
+            })
+        })
+        put("formulas",buildJsonArray {
+            for (source in formulas) add(buildJsonObject {
+                put("base",source.rule["base"].number(10))
+                put("allowShield",source.rule["allow_shield"]!=JsonPrimitive(false))
+                put("abilities",JsonArray(source.rule["ability_ids"].arrayValue().mapNotNull {
+                    it.referenceId()?.let(::JsonPrimitive)
+                }))
+            })
+        })
+        put("features",buildJsonArray {
+            for (source in features) {
+                val rule=source.rule
+                add(buildJsonObject {
+                    put("kind",rule.text("kind"))
+                    put("group",rule.text("group"))
+                    val value=(rule["value"] as? JsonPrimitive)?.doubleOrNull
+                    put("value",value?.takeIf { it.isFinite() } ?: 0.0)
+                    put("armor",rule["requires_armor"]==JsonPrimitive(true))
+                    put("noArmor",rule["requires_no_armor"]==JsonPrimitive(true))
+                    put("noHeavy",rule["forbid_heavy_armor"]==JsonPrimitive(true))
+                    put("noShield",rule["allow_shield"]==JsonPrimitive(false))
+                })
             }
-    val body = candidates.filterNot { it.shield }.maxByOrNull { it.value }
-    val shield = candidates.filter { it.shield }.maxByOrNull { it.value }
-    val formula =
-        derived
-            .rules("armor_formula", RuleContext(deferEquipment = true))
-            .mapNotNull { source ->
-                val rule = source.rule
-                if (body != null || shield != null && rule["allow_shield"] == JsonPrimitive(false))
-                    null
-                else
-                    source.sourceLabel to (rule["base"].number(10) +
-                        rule["ability_ids"].arrayValue().sumOf { raw ->
-                            val index = raw.number() - 1
-                            if (index in 0..5)
-                                abilityModifier(
-                                    derived.score(
-                                        listOf("STR", "DEX", "CON", "INT", "WIS", "CHA")[index]
-                                    )
-                                )
-                            else 0
-                        })
-            }
-            .maxByOrNull { it.second }
-    val equipment =
-        RuleContext(
-            armor = body != null,
-            shield = shield != null,
-            heavyArmor = body?.item?.data?.text("category") == "heavy",
-        )
-    val manual = armorManualBonus(sheet.values["armor"].objectValue()["bonuses"])
-    val features = derived.rules("armor_bonus", equipment).map { it.sourceLabel to it.rule["value"].number() }
-    val bonus = features.sumOf { it.second }
-    val minimum =
-        derived.rules("armor_minimum", equipment).maxOfOrNull { it.rule["value"].number() } ?: 0
-    val total =
-        maxOf(
-            minimum,
-            (body?.value ?: formula?.second ?: (10 + dexterity)) + (shield?.value ?: 0) + manual + bonus,
-        )
-    val ancestry =
-        (sheet.values["race"].objectValue().label() +
-                " " +
-                sheet.values["subrace"].objectValue().label())
-            .lowercase()
-    val ignoreStrength =
-        sheet.sourceVersion != "2024" && ("дварф" in ancestry || "dwarf" in ancestry)
-    val penalty =
-        if (
-            !ignoreStrength &&
-                body != null &&
-                body.item.data["strength_required"].number() > derived.score("STR")
-        )
-            10
-        else 0
-    return ArmorReadout(total, body?.item, shield?.item, penalty,
-        body?.item?.name ?: formula?.first ?: "Без доспеха",
-        body?.value ?: formula?.second ?: (10 + dexterity), shield?.value ?: 0, features, minimum)
+        })
+        val ancestry=listOf("race","subrace").joinToString(" ") { sheet.values[it].objectValue().label() }.lowercase()
+        put("ignoreStrength",sheet.sourceVersion!="2024" && ("дварф" in ancestry || "dwarf" in ancestry))
+        put("manual",armorManualBonus(sheet.values["armor"].objectValue()["bonuses"]))
+    }
+
+    fun read(out:DefenseValue):ArmorReadout {
+        val body=options.getOrNull(out.body)?.item
+        val shield=options.getOrNull(out.shield)?.item
+        val name=body?.name ?: formulas.getOrNull(out.formula)?.sourceLabel ?: "Без доспеха"
+        return ArmorReadout(out.total,body,shield,out.penalty,name,out.base,out.shieldBonus,
+            out.bonuses.map { features[it].let { source -> source.sourceLabel to source.rule["value"].number() } },out.minimum)
+    }
 }
-
 internal fun armorProficient(item: CatalogueItem, derived: DndDerivedValues): Boolean {
     val required =
         item.data["required_armor_proficiency"]?.takeUnless { it == JsonNull } ?: return true

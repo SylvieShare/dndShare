@@ -31,23 +31,7 @@ internal fun ScoreEditor(editor:SheetEditor,field:String,label:String) {
             verticalArrangement=Arrangement.spacedBy(12.dp)) {
             if (changed) ShareHint("Значение изменилось. Откройте поле заново.")
             else {
-                ShareLabeledField(draft.base,{ draft=draft.base(it) },"Основное значение",Modifier.fillMaxWidth())
-                for ((i,bonus) in draft.rows.withIndex()) {
-                    if (bonus.locked) {
-                        ShareValueRow(bonus.name.ifBlank { "Бонус" },bonus.amount)
-                        ShareHint(bonus.origin.ifBlank { "От способности" })
-                    } else {
-                        HorizontalDivider(color=Share.colors.border)
-                        ShareLabeledField(bonus.name,{ name -> draft=draft.adjust(i) { edit(name=name) } },
-                            "Название бонуса",Modifier.fillMaxWidth())
-                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                            ShareLabeledField(bonus.amount,{ n -> draft=draft.adjust(i) { edit(amount=n) } },
-                                "Поправка",Modifier.weight(1f))
-                            ShareTextButton({ draft=draft.remove(i) }) { Text("Удалить") }
-                        }
-                    }
-                }
-                ShareSecondaryButton({ draft=draft.add() }) { Text("Добавить бонус") }
+                BonusFields(draft,true) { draft=it }
                 if (total==null) Text("Введите целые числа.",color=Share.colors.danger)
                 else ShareValueRow("Итого",total.toString(),filled=true)
             }
@@ -59,4 +43,25 @@ internal fun ScoreEditor(editor:SheetEditor,field:String,label:String) {
         }
     },enabled=editor.enabled && !changed && total!=null && draft.save()!=score?.save()) { Text("Сохранить") } },
         dismissButton={ ShareTextButton(::close) { Text("Отмена") } })
+}
+
+@Composable
+internal fun BonusFields(draft:ScoreDraft,base:Boolean,update:(ScoreDraft)->Unit) {
+    if (base) ShareLabeledField(draft.base,{ update(draft.base(it)) },"Основное значение",Modifier.fillMaxWidth())
+    for ((i,bonus) in draft.rows.withIndex()) {
+        if (bonus.locked) {
+            ShareValueRow(bonus.name.ifBlank { "Бонус" },bonus.amount)
+            ShareHint(bonus.origin.ifBlank { "От способности" })
+        } else {
+            HorizontalDivider(color=Share.colors.border)
+            ShareLabeledField(bonus.name,{ name -> update(draft.adjust(i) { edit(name=name) }) },
+                "Название бонуса",Modifier.fillMaxWidth())
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                ShareLabeledField(bonus.amount,{ n -> update(draft.adjust(i) { edit(amount=n) }) },
+                    "Поправка",Modifier.weight(1f))
+                ShareTextButton({ update(draft.remove(i)) }) { Text("Удалить") }
+            }
+        }
+    }
+    ShareSecondaryButton({ update(draft.add()) }) { Text("Добавить бонус") }
 }

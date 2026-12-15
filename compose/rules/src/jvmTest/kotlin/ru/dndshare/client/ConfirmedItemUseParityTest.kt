@@ -104,7 +104,7 @@ class ConfirmedItemUseParityTest {
                         data =
                             applySheetPatches(
                                 sheet.data,
-                                restPatches(sheet, obj("""{"kind":"dawn"}"""), items),
+                                restPatches(DndDerivedValues(sheet,items).tested(),obj("""{"kind":"dawn"}""")),
                             )
                     )
                 assertEquals(lastChargeCheck(sheet, "one"), lastChargeCheck(restored, "one"))

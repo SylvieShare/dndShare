@@ -27,7 +27,7 @@ fun rollEffects(
     val names = rules.map { it.sourceLabel.ifBlank { "Эффект" } }.toMutableList()
     if (
         request.skill == 4L &&
-            derived.armor.body?.data?.get("stealth_disadvantage") == JsonPrimitive(true)
+            derived.gear.worn(false)?.data?.get("stealth_disadvantage") == JsonPrimitive(true)
     ) {
         modes.add("disadvantage")
         names.add("Доспех: помеха Скрытности")
@@ -35,8 +35,8 @@ fun rollEffects(
     if (request.ability in listOf(1L, 2L)) {
         val armor =
             listOfNotNull(
-                derived.armor.body,
-                derived.armor.shield.takeIf { derived.sheet.sourceVersion != "2024" },
+                derived.gear.worn(false),
+                derived.gear.worn(true).takeIf { derived.sheet.sourceVersion != "2024" },
             )
         if (armor.any { !armorProficient(it, derived) }) {
             modes.add("disadvantage")

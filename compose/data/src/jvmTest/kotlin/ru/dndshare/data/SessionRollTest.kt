@@ -87,7 +87,7 @@ class SessionRollTest {
         val items=mapOf(effect.id to effect)
         val affected=sheet.copy(data=applySheetPatches(sheet.data,listOf(SheetPatch(
             path=sheetPath("values","states"),value=Json.parseToJsonElement("""[{"uid":"state","effect_id":82,"params":{}}]""")))))
-        val context=DndDerivedValues(affected,items)
+        val context=DndDerivedValues(affected,items).tested()
         val state=statusMechanic(affected,items,"state")!!
         assertFailsWith<IllegalArgumentException> { state.bind("repeat") }
         val binding=state.bind("repeat",true)

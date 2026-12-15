@@ -26,12 +26,6 @@ fun resourcePosition(resource:ResourceControl,point:Int):Int {
     return if (point<=resource.value) point-1 else point
 }
 
-fun ResourceControl.shortLabel()=when {
-    shortRecovery() -> "Короткий отдых"
-    longRecovery() -> "Длинный отдых"
-    else -> ""
-}
-
 fun newPool()=buildJsonObject {
     put("title","");put("color_point","#c084fc");put("value",0);put("total",0)
     put("short_rest",false);put("long_rest",false)

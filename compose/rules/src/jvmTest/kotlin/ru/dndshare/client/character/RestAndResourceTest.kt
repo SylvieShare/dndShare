@@ -22,7 +22,7 @@ class RestAndResourceTest {
 
     @Test fun shortRestUsesOnlyChosenDiceAndNeverRollsAgainWhenReplaying() {
         var calls=0
-        val outcome=prepareRest(base,items,"short",mapOf("d8" to 1,"d10" to 1)) { side ->
+        val outcome=prepareRest(DndDerivedValues(base,items).tested(),"short",mapOf("d8" to 1,"d10" to 1)) { side ->
             calls++
             if (side==8) 6 else 3
         }
@@ -41,35 +41,35 @@ class RestAndResourceTest {
         assertEquals(base.data,changed.applyList(historyEdit(step,changed.data,false).patches).data)
         assertEquals(changed.data,base.applyList(historyEdit(step,base.data,true).patches).data)
         assertEquals(2,calls)
-        assertFailsWith<IllegalArgumentException> { prepareRest(base,items,"short",mapOf("d8" to 2)) }
-        assertFailsWith<IllegalArgumentException> { prepareRest(base,items,"short",mapOf("d12" to 1)) }
+        assertFailsWith<IllegalArgumentException> { prepareRest(DndDerivedValues(base,items).tested(),"short",mapOf("d8" to 2)) }
+        assertFailsWith<IllegalArgumentException> { prepareRest(DndDerivedValues(base,items).tested(),"short",mapOf("d12" to 1)) }
     }
 
     @Test fun repeatedLegacyPoolsAreMergedBeforeSpendingAndLongRestHonorsEdition() {
         val old=sheet("""{"hp":{"current":1,"max":30,"hitDice":[{"die":"d8","total":2,"used":1},
             {"die":"к8","total":1,"used":1},{"die":"d6","total":2,"used":1}]},"CON":{"value":10}}""")
-        val edited=old.applyList(prepareRest(old,emptyMap(),"short",mapOf("d8" to 1)) { 5 }.changes)
+        val edited=old.applyList(prepareRest(DndDerivedValues(old,emptyMap()).tested(),"short",mapOf("d8" to 1)) { 5 }.changes)
         assertEquals(2,edited.hitPools().size)
         assertEquals(3,edited.hitPools().first().used)
-        assertEquals(2,edited.restoredHitDice())
-        assertEquals(4,edited.copy(sourceVersion="2024").restoredHitDice())
-        val fresh=edited.applyList(prepareRest(edited,emptyMap(),"long").changes)
+        assertEquals(2,DndDerivedValues(edited,emptyMap()).tested().metrics.rest.hitDice)
+        assertEquals(4,DndDerivedValues(edited.copy(sourceVersion="2024"),emptyMap()).tested().metrics.rest.hitDice)
+        val fresh=edited.applyList(prepareRest(DndDerivedValues(edited,emptyMap()).tested(),"long").changes)
         assertEquals(listOf(1,1),fresh.hitPools().map { it.used })
         val updated=edited.copy(sourceVersion="2024")
-        assertTrue(updated.applyList(prepareRest(updated,emptyMap(),"long").changes).hitPools().all { it.used==0 })
+        assertTrue(updated.applyList(prepareRest(DndDerivedValues(updated,emptyMap()).tested(),"long").changes).hitPools().all { it.used==0 })
     }
 
     @Test fun dawnValidatesBeforeRollingAndDoesNotRerollAFullSource() {
         for (formula in listOf("1d4 + 1","d20","2К6+4","100d1000","1")) assertTrue(validDawnFormula(formula))
         for (formula in listOf("","0d6","3d1","d6+","101d6","1d4-2","d1001","10001","x")) assertFalse(validDawnFormula(formula))
-        val outcome=prepareRest(base,items,"dawn") { 4 }
+        val outcome=prepareRest(DndDerivedValues(base,items).tested(),"dawn") { 4 }
         assertEquals(3,outcome.rolls.single().amount)
         val fresh=base.applyList(outcome.changes)
         assertEquals(4,resourceControls(fresh,items).last().value)
-        val repeat=prepareRest(fresh,items,"dawn") { error("Full pool rolled again") }
+        val repeat=prepareRest(DndDerivedValues(fresh,items).tested(),"dawn") { error("Full pool rolled again") }
         assertTrue(repeat.changes.isEmpty() && repeat.rolls.isEmpty())
         val invalid=lamp.copy(data=json("""{"max_use":4,"dawn_recovery":{"mode":"roll","formula":"1d4-1"}}"""))
-        assertFailsWith<IllegalArgumentException> { prepareRest(base,mapOf(11L to invalid),"dawn") { error("Invalid die") } }
+        assertFailsWith<IllegalArgumentException> { prepareRest(DndDerivedValues(base,mapOf(11L to invalid)).tested(),"dawn") { error("Invalid die") } }
     }
 
     @Test fun manualResourcesClampPreserveUnknownMetadataAndNeverOverwriteAnotherDraft() {
@@ -101,7 +101,7 @@ class RestAndResourceTest {
         assertEquals("#abcdef",resourceDisplayColor(spell,records))
         val shown=ResourceDraft.read(base).show(spell,true)
         assertEquals(all.all,resourceList(base.applyList(shown.changes(base)),records).shown)
-        val refreshed=base.applyList(prepareRest(base,records,"long").changes)
+        val refreshed=base.applyList(prepareRest(DndDerivedValues(base,records).tested(),"long").changes)
         assertEquals(4,resourceControls(refreshed,records).last().value)
         assertEquals(0,resourcePosition(manual,1))
         assertEquals(4,resourcePosition(manual,4))
@@ -110,12 +110,12 @@ class RestAndResourceTest {
 
     @Test fun exportSharedRestScenariosForTheVueClient() {
         val spent=mapOf("d8" to 1,"d10" to 1)
-        val damaged=base.applyList(prepareRest(base,items,"short",spent) { 2 }.changes)
+        val damaged=base.applyList(prepareRest(DndDerivedValues(base,items).tested(),"short",spent) { 2 }.changes)
         val exports=buildJsonArray {
             for ((kind,original) in listOf("short" to base,"long" to damaged,
                 "long" to damaged.copy(sourceVersion="2024"),"dawn" to base)) {
                 val sheet=original.copy(sourceVersion=original.sourceVersion.ifBlank { "2014" })
-                val result=prepareRest(sheet,items,kind,if (kind=="short") spent else emptyMap()) { 2 }
+                val result=prepareRest(DndDerivedValues(sheet,items).tested(),kind,if (kind=="short") spent else emptyMap()) { 2 }
                 val next=sheet.applyList(result.changes)
                 val pools=resourceList(next,items)
                 add(buildJsonObject {

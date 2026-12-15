@@ -13,12 +13,15 @@ private val binary by lazy {
     file
 }
 
-internal fun testBook(sheet:CharacterSheet,items:Map<Long,CatalogueItem>)=runBlocking {
-    SpellProjection(sheet,items).calculate { input ->
+internal fun testBook(sheet:CharacterSheet,items:Map<Long,CatalogueItem>)=
+    requireNotNull(DndDerivedValues(sheet,items).tested().calculated).spells
+
+internal fun DndDerivedValues.tested()=runBlocking {
+    evaluate(SheetEngine { input ->
         val process=ProcessBuilder(binary.absolutePath).redirectError(ProcessBuilder.Redirect.INHERIT).start()
         process.outputStream.bufferedWriter().use { it.write(input) }
         val raw=process.inputStream.bufferedReader().use { it.readText() }
         check(process.waitFor()==0)
         raw
-    }
+    })
 }

@@ -11,8 +11,11 @@ import (
 
 const Version = 1
 
+var statKeys = [...]string{"STR", "DEX", "CON", "INT", "WIS", "CHA"}
+
 // Input is a projection. Never send a complete character to the mobile or web bridge.
 type Input struct {
+	Profile *Profile                  `json:"profile,omitempty"`
 	Version int                       `json:"version"`
 	Values  map[string]any            `json:"values"`
 	Effects map[string]map[string]any `json:"effects"`
@@ -47,6 +50,7 @@ type Spell struct {
 }
 
 type Result struct {
+	Metrics *Metrics         `json:"metrics,omitempty"`
 	Version int              `json:"version"`
 	Caster  Caster           `json:"caster"`
 	Spells  map[string]Spell `json:"spells"`
@@ -109,7 +113,7 @@ func Evaluate(values map[string]any, effects map[string]map[string]any) (Caster,
 		c.Proficiency = integer(prof["v"], 2)
 	}
 	c.Proficiency += bonuses(prof["bonuses"])
-	for i, key := range []string{"STR", "DEX", "CON", "INT", "WIS", "CHA"} {
+	for i, key := range statKeys {
 		raw := object(values[key])["value"]
 		base := integer(raw, 10)
 		if row := object(raw); row != nil {
@@ -189,6 +193,10 @@ func Dispatch(input []byte) []byte {
 		return []byte(`{"error":"missing_effect"}`)
 	}
 	result := Result{Version: Version, Caster: caster, Spells: make(map[string]Spell, len(req.Entries))}
+	if req.Profile != nil {
+		metrics := caster.Metrics(req.Values, *req.Profile)
+		result.Metrics = &metrics
+	}
 	for key, entry := range req.Entries {
 		result.Spells[key] = caster.Spell(entry)
 	}

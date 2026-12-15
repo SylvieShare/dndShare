@@ -47,30 +47,38 @@ internal fun SheetPage(
     val action = rememberAction()
     val nav = LocalNav.current
     Column(Modifier.fillMaxSize()) {
-        Loaded(request) { saved ->
-            val sheet = saved.displayed
-            val editable = preview == null && sheet.userId == space.user?.id
-            val rolls = remember(repo,id,editable) { RollPanelState() }
-            val referenceIds = remember(sheet.data) { space.catalogue.referenceIds(sheet.data) }
-            val sources = rememberRequest(id, sheet.sourceId, saved.sheet.sourceVersionId, referenceIds) {
-                if (preview != null) return@rememberRequest preview.library
-                if (sheet.templateName != "DND5") return@rememberRequest Library(HandbookMetadata(), emptyMap())
-                sheetLibrary(space.catalogue,sheet,referenceIds)
+        Loaded(request) { latest ->
+            val live=remember(latest) { latest.displayed }
+            val editable=preview==null && live.userId==space.user?.id
+            val rolls=remember(repo,id,editable) { RollPanelState() }
+            val referenceIds=remember(live.data) { space.catalogue.referenceIds(live.data) }
+            val sources=rememberRequest(id,live.sourceId,latest.sheet.sourceVersionId,referenceIds) {
+                if (preview!=null) return@rememberRequest preview.library
+                if (live.templateName!="DND5") return@rememberRequest Library(HandbookMetadata(),emptyMap())
+                sheetLibrary(space.catalogue,live,referenceIds)
             }
-            val data = sources.value
-            val editor = remember(repo,id,saved,editable,data) {
-                SheetEditor(saved,editable,action,repo,id,{ request.value=it },rolls,data)
-            }
-            val derived = remember(sheet, data) {
-                DndDerivedValues(sheet, data?.entries.orEmpty(), data?.metadata ?: HandbookMetadata())
-            }
-            LaunchedEffect(saved.pending, saved.draft.blocked) {
-                if (saved.pending && saved.draft.blocked == null) {
+            // Sync follows the durable outbox, never a transient projection.
+            // Recomputing values must not replay a different tab's pending packet.
+            LaunchedEffect(repo,id,latest.pending,latest.draft.blocked) {
+                if (latest.pending && latest.draft.blocked==null) {
                     while (true) {
-                        if (!action.busy) editor.send()
+                        if (!action.busy) action.run {
+                            request.value=repo.syncSnapshot(id,request.value)
+                        }
                         delay(30000)
                     }
                 }
+            }
+            val display=sheetDisplay(id,latest,live,sources,editable) ?: return@Loaded
+            val (saved,derived,data)=display
+            val sheet=derived.sheet
+            val current=latest==saved && sources.value==data
+            val editor=remember(repo,id,saved,editable,data,current) {
+                SheetEditor(saved,editable,action,repo,id,{ request.value=it },rolls,data,current)
+            }
+            if (derived.missingEffects) {
+                ShareHint("Не все состояния загружены. Показатели неполные, сотворение недоступно.")
+                ShareTextButton(sources::retry) { Text("Обновить справочник") }
             }
             var selected by rememberSaveable { mutableStateOf(SheetTab.Stats.name) }
             val dnd = sheet.templateName == "DND5"
@@ -185,13 +193,52 @@ internal fun SheetPage(
     }
 }
 
+private data class SheetDisplay(val saved:SavedSheet,val derived:DndDerivedValues,val library:Library?)
+
+/** The old revision stays mounted during a recalculation. A response for a
+ * superseded document can only update its own request and never the new one. */
+@Composable
+private fun sheetDisplay(id:String,saved:SavedSheet,sheet:CharacterSheet,sources:Request<Library>,
+                         editable:Boolean):SheetDisplay? {
+    val data=sources.value
+    val raw=remember(sheet,data) { DndDerivedValues(sheet,data?.entries.orEmpty(),data?.metadata ?: HandbookMetadata()) }
+    if (sheet.templateName!="DND5") return SheetDisplay(saved,raw,data)
+    val engine=LocalSheetEngine.current
+    var previous by remember(id,sheet.userId,editable,engine) { mutableStateOf<SheetDisplay?>(null) }
+    val calculated=rememberRequest(engine,raw) {
+        raw.evaluate(engine,partial=true)
+    }
+    if (calculated.failure!=null) {
+        ShareHint("Не удалось обновить расчёты персонажа.")
+        ShareTextButton(calculated::retry) { Text("Повторить расчёт") }
+        return null
+    }
+    val value=calculated.value
+    if (value==null) {
+        if (previous==null) Loaded(calculated) {}
+        return previous
+    }
+    val next=remember(saved,value,data) { SheetDisplay(saved,value,data) }
+    SideEffect { previous=next }
+    return next
+}
+
+private suspend fun Characters.syncSnapshot(id:String,before:SavedSheet?):SavedSheet = try {
+    flush(id)
+} catch (failure:Problem) {
+    if (failure.status!=409) throw failure
+    val updated=cached(id)
+    if (updated==null || updated==before) throw failure
+    updated
+}
+
 internal class SheetEditor(
     val saved: SavedSheet, val owner: Boolean, private val action: Action,
     private val repo: Characters, val id: String, private val show: (SavedSheet) -> Unit, val rolls: RollPanelState = RollPanelState(),
-    private val library:Library?=null,
+    private val library:Library?=null,private val current:Boolean=true,
 ) {
     val sheet get() = saved.displayed
-    val enabled get() = owner && !action.busy && !rolls.busy && !rolls.pending && !rolls.applying && saved.draft.blocked == null
+    val enabled get() = current && owner && !action.busy && !rolls.busy && !rolls.pending && !rolls.applying && saved.draft.blocked == null
     fun applyToSheet(api:SheetApplications,task:Action,complete:()->Unit,job:suspend ()->ApplicationReceipt) {
         if (!enabled || saved.pending || task.busy) return
         task.run {
@@ -218,17 +265,7 @@ internal class SheetEditor(
         if (next!=outcome.before) show(repo.edit(id,saved,listOf(
             SheetPatch(path=sheetPath("values","states"),value=next))))
     }
-    fun send() = action.run {
-        try {
-            show(repo.flush(id))
-        } catch (failure: Problem) {
-            if (failure.status != 409) throw failure
-            // A second tab may have delivered the very same packet while we waited.
-            val latest = repo.cached(id)
-            if (latest == null || latest == saved) throw failure
-            show(latest)
-        }
-    }
+    fun send() = action.run { show(repo.syncSnapshot(id,saved)) }
     fun history(redo: Boolean) = action.run { show(repo.undo(id, saved, redo)) }
     fun apply(patches: List<SheetPatch>, committed: () -> Unit) = checked(committed) { patches }
     fun edit(block: () -> List<SheetPatch>) = checked({},block=block)

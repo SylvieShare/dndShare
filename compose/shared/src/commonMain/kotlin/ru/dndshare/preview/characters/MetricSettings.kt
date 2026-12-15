@@ -65,7 +65,7 @@ internal fun MetricSettings(title: String, editor: SheetEditor, derived: DndDeri
         }
         else -> {
             val auto = current["auto"] != JsonPrimitive(false)
-            ShareHeading("Бонус мастерства · " + signed(sheet.proficiency()))
+            ShareHeading("Бонус мастерства · " + signed(derived.proficiency))
             if (editable) {
                 ShareValueRow("По уровню",if (auto) "Да" else "Нет",onClick = { field("auto",JsonPrimitive(!auto)) })
                 if (!auto) Counter("Базовый бонус",current["v"].number(2),0..99) { field("v",JsonPrimitive(it)) }

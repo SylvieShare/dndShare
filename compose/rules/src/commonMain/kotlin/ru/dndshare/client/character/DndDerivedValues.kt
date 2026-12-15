@@ -73,8 +73,22 @@ class DndDerivedValues(
     val sheet: CharacterSheet,
     val items: Map<Long, CatalogueItem>,
     val metadata: HandbookMetadata = HandbookMetadata(),
+    val calculated:SheetTotals?=null,
 ) {
     val effects = collectDerivedRules(sheet, items)
+    internal val gear by lazy { ArmorSources(this) }
+    val metrics get()=checkNotNull(calculated).metrics
+    val proficiency get()=calculated?.metrics?.proficiency ?: sheet.proficiency()
+    val missingEffects by lazy {
+        sheet.values["states"].arrayValue().any { row ->
+            val state=row.objectValue()
+            state["external_only"]!=JsonPrimitive(true) && state["effect_id"].referenceId()?.let { it !in items }==true
+        }
+    }
+    suspend fun evaluate(engine:SheetEngine,partial:Boolean=false):DndDerivedValues {
+        val result=SheetProjection(this,partial).calculate(engine)
+        return DndDerivedValues(sheet,items,metadata,result)
+    }
 
     fun rules(kind: String, context: RuleContext = RuleContext()) = effects.filter { source ->
         val rule = source.rule
@@ -82,20 +96,22 @@ class DndDerivedValues(
         val needsEquipment = kind in setOf("weapon_attack_bonus", "weapon_damage_bonus", "roll_mode") &&
             (rule["requires_armor"] == JsonPrimitive(true) || rule["requires_no_armor"] == JsonPrimitive(true) ||
                 rule["forbid_heavy_armor"] == JsonPrimitive(true) || rule["allow_shield"] == JsonPrimitive(false))
-        val actual = if (needsEquipment) context.copy(armor = armor.body != null, shield = armor.shield != null,
-            heavyArmor = armor.body?.data?.text("category") == "heavy") else context
+        val actual = if (needsEquipment) context.copy(armor = gear.worn(false) != null, shield = gear.worn(true) != null,
+            heavyArmor = gear.worn(false)?.data?.text("category") == "heavy") else context
         matches(source, actual)
     }
 
     fun score(id: String, baseScore: Int = sheet.statScore(id)): Int {
+        val current=calculated?.metrics?.stats?.get(id)
+        if (current!=null && baseScore==sheet.statScore(id)) return current.total
+        // Draft previews can ask about a proposed base before the document changes.
         val ability = listOf("STR", "DEX", "CON", "INT", "WIS", "CHA").indexOf(id) + 1L
-        return effects
-            .filter {
-                it.status &&
-                    it.rule.text("kind") == "ability_minimum" &&
-                    it.rule["ability_ids"].arrayValue().any { raw -> raw.referenceId() == ability }
-            }
-            .fold(baseScore) { best, rule -> maxOf(best, rule.rule["value"].number()) }
+        val active=effects.filter { source ->
+            source.status && source.rule["ability_ids"].arrayValue().any { it.referenceId()==ability }
+        }
+        val bonus=active.filter { it.rule.text("kind")=="ability_bonus" }.sumOf { it.rule["value"].number() }
+        val floor=active.filter { it.rule.text("kind")=="ability_minimum" }.maxOfOrNull { it.rule["value"].number() }
+        return maxOf(baseScore+bonus,floor ?: Int.MIN_VALUE)
     }
 
     fun criticalThreshold(context: RuleContext): Int =
@@ -127,57 +143,20 @@ class DndDerivedValues(
                     score(listOf("STR", "DEX", "CON", "INT", "WIS", "CHA")[ability - 1])
                 )
         (rule["proficiency_multiplier"] as? JsonPrimitive)?.doubleOrNull?.let {
-            value += floor(sheet.proficiency() * it).toInt()
+            value += floor(proficiency * it).toInt()
         }
         if (rule["minimum"] != null) value = maxOf(value, rule["minimum"].number())
         return value
     }
 
-    fun hpMaximum(): Int = (sheet.hpMaximum() + featureHpBonus(sheet, items)).coerceAtLeast(0)
-
-    val armor by lazy { armorReadout(this) }
-
-    fun speed(): Int {
-        val context =
-            RuleContext(
-                kind = "speed",
-                armor = armor.body != null,
-                heavyArmor = armor.body?.data?.text("category") == "heavy",
-                shield = armor.shield != null,
-            )
-        val active = rules("speed_bonus", context)
-        val ungrouped =
-            active.filter { it.rule.text("group").isBlank() }.sumOf { it.rule["value"].number() }
-        val grouped =
-            active
-                .filter { it.rule.text("group").isNotBlank() }
-                .groupBy { it.rule.text("group") }
-                .values
-                .sumOf { group -> maxOf(0, group.maxOf { it.rule["value"].number() }) }
-        val multiplier =
-            maxOf(
-                1.0,
-                rules("speed_multiplier", context).maxOfOrNull {
-                    (it.rule["value"] as? JsonPrimitive)?.doubleOrNull ?: 1.0
-                } ?: 1.0,
-            )
-        val speed = sheet.values["speed"].objectValue()
-        val exhaustion =
-            if (sheet.sourceVersion == "2024")
-                sheet.values["exhaustion"].objectValue()["level"].number() * 5
-            else 0
-        return (maxOf(
-                0,
-                speed["base"].number() + speed["bonuses"].bonusTotal() + ungrouped + grouped -
-                    armor.speedPenalty -
-                    exhaustion,
-            ) * multiplier)
-            .toInt()
-    }
+    fun hpMaximum():Int=calculated?.metrics?.maximum ?: (sheet.hpMaximum()+featureHpBonus(sheet,items)).coerceAtLeast(0)
+    val armor by lazy { gear.read(metrics.defense) }
+    fun speed():Int=metrics.speed
 }
 
 /** Match the active web sheet, including legacy sheets without a use_dex flag. */
 fun DndDerivedValues.initiativeScore(): Int {
+    calculated?.let { return it.metrics.initiative }
     val raw = sheet.values["initiative"]
     val data = raw.objectValue()
     val base = if (raw is JsonPrimitive) raw.number() else data["base"].number()

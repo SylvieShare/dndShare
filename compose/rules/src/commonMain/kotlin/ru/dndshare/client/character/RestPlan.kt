@@ -22,19 +22,6 @@ fun CharacterSheet.hitPools():List<HitPool> {
     return grouped.values.toList()
 }
 
-fun CharacterSheet.restoredHitDice():Int {
-    val pools=hitPools()
-    val total=pools.sumOf { it.total }
-    return minOf(pools.sumOf { it.used },if (sourceVersion=="2024") total else maxOf(1,total/2))
-}
-
-fun ResourceControl.shortRecovery():Boolean = rule["short_rest"]==JsonPrimitive(true) ||
-    rule["rollback_short_rest"]==JsonPrimitive(true) ||
-    (rule["rollback_short_rest_level"]!=null && ownerLevel>=rule["rollback_short_rest_level"].number())
-
-fun ResourceControl.longRecovery():Boolean = rule["long_rest"]==JsonPrimitive(true) ||
-    rule["rollback_long_rest"]==JsonPrimitive(true)
-
 fun ResourceControl.dawnRule()=rule["dawn_recovery"].objectValue()
 
 fun validDawnFormula(value:String):Boolean {
@@ -54,9 +41,12 @@ data class RestResult(val changes:List<SheetPatch>,val rolls:List<RestRoll>,val 
 /** Resolve only on confirmation. The generated patches, including every rolled
  * amount, enter the same durable edit and are never rolled again on delivery. */
 fun prepareRest(
-    sheet:CharacterSheet,items:Map<Long,CatalogueItem>,kind:String,spent:Map<String,Int> = emptyMap(),
+    derived:DndDerivedValues,kind:String,spent:Map<String,Int> = emptyMap(),
     die:(Int)->Int={ sides -> Random.nextInt(1,sides+1) },
 ):RestResult {
+    val sheet=derived.sheet
+    val items=derived.items
+    val policy=derived.metrics.rest
     require(sheet.templateName=="DND5" && kind in listOf("short","long","dawn"))
     require(kind=="short" || spent.isEmpty())
     val pools=sheet.hitPools()
@@ -68,7 +58,7 @@ fun prepareRest(
     val input=buildJsonObject {
         put("kind",kind)
         if (kind=="short") {
-            val modifier=abilityModifier(sheet.statScore("CON"))
+            val modifier=derived.metrics.stats.getValue("CON").modifier
             put("hitDiceSpent",buildJsonArray {
                 for (pool in pools) repeat(spent[pool.die] ?: 0) {
                     val face=die(pool.sides)
@@ -86,17 +76,18 @@ fun prepareRest(
             }
             put("dawnRolls",buildJsonObject {
                 for (row in rows) {
-                    if (row.value>=row.total) continue
+                    val limit=policy.pools.getValue(row.key).dawnLimit
+                    if (limit<=0) continue
                     val formula=row.dawnRule().text("formula").lowercase().replace('к','d').filterNot(Char::isWhitespace)
                     val result=rollDice(formula,die)
-                    val amount=minOf(row.total-row.value,result.total)
+                    val amount=minOf(limit,result.total)
                     put(row.key,amount)
                     lines+=RestRoll(row.title,formula,result.dice,amount)
                 }
             })
         }
     }
-    val changes=restPatches(sheet,input,items)
+    val changes=restPatches(derived,input)
     val next=sheet.copy(data=applySheetPatches(sheet.data,changes))
     val delta=next.values["hp"].objectValue()["current"].number()-sheet.values["hp"].objectValue()["current"].number()
     return RestResult(changes,lines,delta)

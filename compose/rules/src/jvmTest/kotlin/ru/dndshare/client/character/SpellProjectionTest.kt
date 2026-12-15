@@ -36,7 +36,7 @@ class SpellProjectionTest {
         assertFailsWith<IllegalStateException> { testBook(sheet,items-601L) }
         var sent=""
         assertFailsWith<IllegalStateException> {
-            runBlocking { SpellProjection(sheet,items).calculate { input ->
+            runBlocking { SheetProjection(DndDerivedValues(sheet,items)).calculate { input ->
                 sent=input
                 """{"version":1,"spells":{}}"""
             } }

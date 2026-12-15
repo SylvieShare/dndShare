@@ -1,0 +1,75 @@
+package sheetrules
+
+import (
+	"encoding/json"
+	"os"
+	"testing"
+)
+
+func profileInput(t *testing.T) Input {
+	t.Helper()
+	buf, err := os.ReadFile("testdata/profile.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var input Input
+	if err = json.Unmarshal(buf, &input); err != nil {
+		t.Fatal(err)
+	}
+	return input
+}
+
+func TestProfileSharesAbilitiesWithBook(t *testing.T) {
+	input := profileInput(t)
+	raw, _ := json.Marshal(input)
+	var out Result
+	if err := json.Unmarshal(Dispatch(raw), &out); err != nil || out.Metrics == nil {
+		t.Fatalf("bad profile result %v", err)
+	}
+	m := out.Metrics
+	dex := m.Stats["DEX"]
+	if dex.Total != 18 || dex.Modifier != 4 || dex.Save.Total != 7 || dex.Check != 5 || dex.Save.Rank != 1 {
+		t.Fatalf("bad dex %+v", dex)
+	}
+	if s := dex.Skills["4"]; s.Rank != 2 || s.Total != 15 || s.Passive != 25 || s.Effects != 4 {
+		t.Fatalf("expertise, modes and condition %+v", s)
+	}
+	if s := m.Stats["WIS"].Skills["10"]; s.Rank != 0 || s.Total != 2 || s.Passive != 17 {
+		t.Fatalf("passive %+v", s)
+	}
+	if m.Initiative != 8 || m.Maximum != 34 || m.Speed != 60 {
+		t.Fatalf("movement=%d hp=%d init=%d", m.Speed, m.Maximum, m.Initiative)
+	}
+	if ac := m.Defense; ac.Total != 18 || ac.Base != 16 || ac.ShieldBonus != 0 || ac.Penalty != 10 || ac.Formula != -1 {
+		t.Fatalf("armor %+v", ac)
+	}
+	if out.Spells["spark"].Save != 16 || m.Stats["INT"].Modifier != 4 {
+		t.Fatal("different spell and sheet")
+	}
+}
+
+func TestProfileRemovalAndEdition(t *testing.T) {
+	input := profileInput(t)
+	delete(input.Values, "states")
+	profile := *input.Profile
+	profile.Edition = "2014"
+	caster, err := Evaluate(input.Values, input.Effects)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := caster.Metrics(input.Values, profile)
+	if old.Defense.ShieldBonus != 2 || old.Defense.Total != 19 || old.Speed != 70 || old.Initiative != 7 {
+		t.Fatalf("%+v", old)
+	}
+	if old.Stats["INT"].Total != 12 || old.Stats["DEX"].Total != 16 || old.Stats["DEX"].Skills["4"].Total != 12 {
+		t.Fatal("status survived removal")
+	}
+	profile.Gear.Items = nil
+	plain := caster.Metrics(input.Values, profile)
+	if plain.Defense.Base != 19 || plain.Defense.Total != 24 || plain.Speed != 100 || plain.Defense.Formula != 0 {
+		t.Fatalf("unarmored %+v speed %d", plain.Defense, plain.Speed)
+	}
+	if MaximumHP(map[string]any{"base": -50}, profile.HP) != 0 || MaximumHP(31, nil) != 31 {
+		t.Fatal("invalid max hp")
+	}
+}
