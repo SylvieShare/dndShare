@@ -114,6 +114,13 @@ class Catalogue internal constructor(private val http: Transport, private val lo
             .items<Suggest>().take(8)
     }
 
+    /** A copied link may refer to a section from another game system. */
+    suspend fun sourceForType(type:Long):Long? {
+        require(type>0)
+        return http.json("/item-types")["types"].arrayValue().filterIsInstance<JsonObject>()
+            .firstOrNull { it["id"].referenceId()==type }?.get("sourceId").referenceId()
+    }
+
     suspend fun dictionary(type: Long): List<Suggest> =
         http.json("/suggest/$type").items<Suggest>().also { local.cache("dict:$type", it) }
 

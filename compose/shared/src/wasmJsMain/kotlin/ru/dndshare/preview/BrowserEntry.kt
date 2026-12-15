@@ -185,6 +185,27 @@ private external fun printPage(title: String, markup: String)
 }""")
 private external fun reportShortcut(select: () -> Unit, cancel: () -> Boolean)
 
+@JsFun("""report => {
+    const error=e=>report(e.target===window?1:3,e.lineno|0,e.colno|0)
+    const rejection=()=>report(2,0,0)
+    window.addEventListener('error',error,true)
+    window.addEventListener('unhandledrejection',rejection)
+    return {remove:()=>{
+        window.removeEventListener('error',error,true)
+        window.removeEventListener('unhandledrejection',rejection)
+    }}
+}""")
+private external fun browserIssues(report:(Int,Int,Int)->Unit):JsAny
+
+@JsFun("handle=>handle.remove()")
+private external fun stopBrowserIssues(handle:JsAny)
+
+private val issueListener=IssueSource { report->
+    val handle=browserIssues(report)
+    val remove:()->Unit={stopBrowserIssues(handle)}
+    remove
+}
+
 fun main() {
     val transport = Transport { path, method, body ->
         require(path.startsWith("/api/"))
@@ -201,5 +222,5 @@ fun main() {
         if (active) navigation.report = false
         active
     })
-    ComposeViewport(viewportContainerId = "dnd-root") { DndApp(client, BrowserMedia, navigation, browserSheetEngine, photos = BrowserPhotos, uploads = BrowserUploads, platform = "web", printer = SheetPrinter(::printPage)) }
+    ComposeViewport(viewportContainerId = "dnd-root") { DndApp(client, BrowserMedia, navigation, browserSheetEngine, photos = BrowserPhotos, uploads = BrowserUploads, platform = "web", issueSource=issueListener, printer = SheetPrinter(::printPage)) }
 }

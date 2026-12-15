@@ -76,6 +76,7 @@ class Workspace internal constructor(
     val artwork = ArtworkCache(if (user == null) null else local)
     val photos = Photos(upload)
     val catalogue = Catalogue(network, local)
+    val sheetLibraries=SheetLibraries(catalogue,local,user)
     val catalogueEdits = CatalogueEdits(network,catalogue,user,photos)
     val characters = Characters(network, local, account, photos)
     val applications = SheetApplications(network,local,characters)

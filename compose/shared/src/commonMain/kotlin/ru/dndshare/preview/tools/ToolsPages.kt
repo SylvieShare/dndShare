@@ -31,6 +31,7 @@ internal fun AdminPage() {
     val service = LocalSpace.current.administration
     val sections = service.sections
     if (sections.isEmpty()) return
+    if (service.admin) ClientIssueButton()
     val navState = LocalNav.current
     val requested = navState.current.substringAfter("?tab=","stats")
     val index = sections.indexOfFirst { it.route == requested }.coerceAtLeast(0)

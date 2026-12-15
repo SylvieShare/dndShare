@@ -30,6 +30,7 @@ internal fun <T> rememberRequest(
     load: suspend () -> T,
 ): Request<T> {
     val result = remember(*keys) { Request<T>() }
+    val issues=LocalIssues.current
     val offline = LocalOffline.current
     LaunchedEffect(result, result.revision, offline) {
         result.loading = true
@@ -42,13 +43,14 @@ internal fun <T> rememberRequest(
             result.value = withContext(Dispatchers.Default) { load() }
         } catch (e: Exception) {
             if (e is ru.dndshare.data.Problem && e.status in setOf(401, 403, 404)) result.value = null
+            issues?.error("Загрузка",e)
             result.failure = e.explanation()
         } finally { result.loading = false }
     }
     return result
 }
 
-internal class Action(private val scope: CoroutineScope) {
+internal class Action(private val scope: CoroutineScope,private val issues:ClientIssues?=null) {
     var busy by mutableStateOf(false)
         private set
     var error by mutableStateOf<String?>(null)
@@ -58,7 +60,7 @@ internal class Action(private val scope: CoroutineScope) {
         error = null
         scope.launch {
             try { job() }
-            catch (e: Exception) { error = e.explanation() }
+            catch (e: Exception) { issues?.error("Действие",e);error = e.explanation() }
             finally { busy = false }
         }
     }
@@ -67,7 +69,8 @@ internal class Action(private val scope: CoroutineScope) {
 @Composable
 internal fun rememberAction(): Action {
     val scope = rememberCoroutineScope()
-    return remember(scope) { Action(scope) }
+    val issues=LocalIssues.current
+    return remember(scope,issues) { Action(scope,issues) }
 }
 
 @Composable

@@ -43,7 +43,9 @@ internal fun Spells(id: String,editor: SheetEditor,derived: DndDerivedValues,inS
         Text("Сотворение заклинаний · 2024",color = Share.colors.info)
         ShareHint("За ход можно потратить только одну ячейку на сотворение заклинаний.")
     }
-    if (editor.owner) Loaded(held) { active ->
+    if (editor.owner && LocalOffline.current && held.value==null) {
+        ShareHint("Текущая концентрация доступна после подключения к серверу.")
+    } else if (editor.owner) Loaded(held) { active ->
         if (active.isNotEmpty()) ShareTile(Modifier.fillMaxWidth(),selected = true) {
             ShareHint("Концентрация")
             Text(active.text("name"),style = MaterialTheme.typography.titleMedium)

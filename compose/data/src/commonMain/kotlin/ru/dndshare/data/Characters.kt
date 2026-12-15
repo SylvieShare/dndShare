@@ -127,6 +127,7 @@ class Characters internal constructor(
         val saved = synced(id)
         http.call(path(id),"DELETE")
         queue.commit(id, LocalChange("sheet:$id", saved?.let { WireJson.encodeToString(it) }, null), false)
+        local.forgetSheetLibrary(id)
         updateCard(id,null)
     }
 
@@ -175,12 +176,13 @@ class Characters internal constructor(
         val saved = prev?.let { WireJson.decodeFromString<SavedSheet>(it) }
         if (saved?.pending == true) return@withLock saved
         val remote = try { http.get<CharacterSheet>(path(id)) } catch (e: Problem) {
-            if (e.status == 403 || e.status == 404) local.replace(key, prev, null)
+            if ((e.status == 403 || e.status == 404) && local.replace(key, prev, null)) local.forgetSheetLibrary(id)
             throw e
         }
         val fresh = SavedSheet(remote, saved?.draft ?: SheetDraft())
         // Only owned sheets are available persistently. Guests and guests of a session retain no foreign copy.
         if (remote.userId == account.state.value.user?.id) local.commit(key, prev, WireJson.encodeToString(fresh))
+        else if (prev!=null && local.replace(key,prev,null)) local.forgetSheetLibrary(id)
         fresh
     }
 

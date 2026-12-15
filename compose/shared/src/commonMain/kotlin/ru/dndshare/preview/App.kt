@@ -31,7 +31,7 @@ internal val LocalSheetEngine=staticCompositionLocalOf<ru.dndshare.client.charac
 internal val LocalWindow = staticCompositionLocalOf { ShareWindow.Phone }
 
 @Composable
-fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dndshare.client.character.SheetEngine, versionName: String? = null, photos: PhotoPicker? = null, printer: SheetPrinter? = null, uploads: UploadPicker? = null, platform: String = "android") {
+fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dndshare.client.character.SheetEngine, versionName: String? = null, photos: PhotoPicker? = null, printer: SheetPrinter? = null, uploads: UploadPicker? = null, platform: String = "android", issueSource:IssueSource?=null) {
     val display = FontFamily(Font(Res.font.cormorant_garamond, weight = FontWeight.SemiBold))
     val typography = ShareTypography.copy(
         displayLarge = ShareTypography.displayLarge.copy(fontFamily = display, fontWeight = FontWeight.SemiBold),
@@ -39,6 +39,11 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
     val account = client.account
     val state by account.state.collectAsState()
     val space = remember(client, state.revision) { client.workspace(state) }
+    val issues=remember(space) { if (space.administration.admin) ClientIssues { navigation.current } else null }
+    DisposableEffect(issues,issueSource) {
+        val clear=if (issues==null) null else issueSource?.observe(issues::browser)
+        onDispose { clear?.invoke() }
+    }
     val start = rememberAction()
     LaunchedEffect(client) { start.run { account.restore() } }
     val sources = rememberRequest(space, cache = space::cachedSources) { space.sources() }
@@ -99,7 +104,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
     ShareTheme(DndColors, DndSizes, typography) {
         CompositionLocalProvider(
             LocalSheetEngine provides engine, LocalSpace provides space, LocalMedia provides media, LocalUploads provides uploader, LocalPhotos provides photos, LocalNav provides navigation, LocalEdition provides edition,
-            LocalOffline provides state.offline, LocalPrinter provides printer,
+            LocalOffline provides state.offline, LocalPrinter provides printer, LocalIssues provides issues,
         ) {
             val targets = remember(space,path.pageKey) { ShareGuideTargets() }
             CompositionLocalProvider(LocalGuideTargets provides targets) {
@@ -196,10 +201,15 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
                             if (navigation.picker) EditionDialog(account, sources)
                             if (navigation.settings) ShareDialog(
                                 onDismissRequest = { navigation.settings = false },
-                                title = { ShareHeading("DnD Share · Preview") },
+                                title = { ShareHeading(if(platform=="web") "DnD Share" else "DnD Share · Preview") },
                                 text = {
                                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        Text("Предварительная версия общего клиента. Данные аккаунта синхронизируются с dndshare.ru.")
+                                        if (platform=="web") {
+                                            val browser=androidx.compose.ui.platform.LocalUriHandler.current
+                                            Text("Основной сайт работает на Compose. В прежней версии нужно войти отдельно, данные аккаунта общие.")
+                                            ShareTextButton({browser.openUri("https://legacy.dndshare.ru/")}) { Text("Открыть прежнюю версию") }
+                                        } else Text("Данные аккаунта синхронизируются с dndshare.ru.")
+                                        ClientIssueButton()
                                         versionName?.let { ShareHint("Версия $it") }
                                     }
                                 },

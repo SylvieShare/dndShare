@@ -176,7 +176,7 @@ internal fun PrintSheet(id: String) {
                 PrintModel(sheet.name,redPrintSections(actor,actor.modifiers(engine)),portraitUrl=sheet.portrait,portraitLayout=PortraitLayout.Red)
             }
             else -> {
-                val data = if (sheet.templateName=="DND5") sheetLibrary(catalogue,sheet)
+                val data = if (sheet.templateName=="DND5") space.sheetLibraries.load(id,sheet)
                     else Library(HandbookMetadata(),emptyMap())
                 val raw=DndDerivedValues(sheet,data.entries,data.metadata)
                 val derived=if (sheet.templateName=="DND5") raw.evaluate(engine) else raw

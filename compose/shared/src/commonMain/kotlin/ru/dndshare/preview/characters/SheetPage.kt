@@ -53,10 +53,10 @@ internal fun SheetPage(
             val editable=preview==null && live.userId==space.user?.id
             val rolls=remember(repo,id,editable) { RollPanelState() }
             val referenceIds=remember(live.data) { space.catalogue.referenceIds(live.data) }
-            val sources=rememberRequest(id,live.sourceId,latest.sheet.sourceVersionId,referenceIds) {
+            val sources=rememberRequest(id,live.userId,live.sourceId,latest.sheet.sourceVersionId,referenceIds) {
                 if (preview!=null) return@rememberRequest preview.library
                 if (live.templateName!="DND5") return@rememberRequest Library(HandbookMetadata(),emptyMap())
-                sheetLibrary(space.catalogue,live,referenceIds)
+                space.sheetLibraries.load(id,live,referenceIds)
             }
             // Sync follows the durable outbox, never a transient projection.
             // Recomputing values must not replay a different tab's pending packet.
@@ -315,15 +315,4 @@ private fun ChangeList(id: String, repo: Characters) {
             ShareValueRow("Версия " + row.text("version"), row.text("createdAt").take(16).replace('T', ' '))
         }
     }
-}
-
-/** A printout and the live sheet must resolve the same sources and dictionary labels. */
-internal suspend fun sheetLibrary(
-    catalogue: Catalogue, sheet: CharacterSheet, references: Set<Long> = catalogue.referenceIds(sheet.data),
-): Library {
-    if (sheet.sourceId > 0) catalogue.offline(sheet.sourceId)?.let { return it }
-    val items = catalogue.sheetItems(references)
-    val words = try { catalogue.suggestions(setOf(3L,4L,5L,6L,10L,12L,15L,16L,17L)) }
-        catch (e: Problem) { if (e.status==401 || e.status==403) throw e else emptyMap() }
-    return Library(HandbookMetadata(suggests=words),items)
 }

@@ -73,6 +73,8 @@ internal fun HandbookPage(context: GameContext, path: String) {
                 }
             }
             path.startsWith("/handbook/item/") && id != null -> ItemPage(repo, id, offline, index.value,updated)
+            path.startsWith("/handbook/objects/") && id!=null && index.value?.types?.none { it.id==id }==true ->
+                ForeignCollection(context,id,repo)
             path == "/search" || path.startsWith("/handbook/objects/") ->
                 Collection(context, repo, index.value, id, offline)
             else -> Loaded(index) { data -> Landing(data, download) }

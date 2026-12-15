@@ -1,6 +1,7 @@
 package ru.dndshare.preview
 
 import kotlin.test.*
+import ru.dndshare.preview.catalogue.collectionEdition
 import ru.dndshare.data.*
 import ru.dndshare.client.model.*
 
@@ -51,6 +52,15 @@ class NavigationTest {
         assertTrue(privateRoute("/account"))
         assertFalse(privateRoute("/chars/new"))
         assertFalse(privateRoute("/char/public"))
+    }
+
+    @Test fun aLinkCannotApplyAnotherSystemsEditionToASpellList() {
+        val game=GameSource(1,"DND5e",listOf(Edition(1,1,"2014"),Edition(1799,1,"2024")))
+        val active=GameContext(2,"Vampire: TM",2,"V20")
+        assertEquals(1L,collectionEdition(1,active,listOf(game),null))
+        assertEquals(1799L,collectionEdition(1,active,listOf(game),game.context(game.versions.last())))
+        assertNull(collectionEdition(2,active,listOf(game),null))
+        assertNull(collectionEdition(22,active,listOf(game),null))
     }
 
     @Test fun facetLinksRoundTripWithBooksAndAnchors() {
