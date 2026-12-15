@@ -1,7 +1,7 @@
 # dndShare
 
 D&D-мастерская: персонажи, справочник, игровые сессии, карты и музыка.
-Runtime — Go, Vue 3, PostgreSQL и S3; production поставляется одним Go-бинарём
+Основной веб использует Compose Multiplatform и Go. Прежний Vue 3 доступен на [legacy.dndshare.ru](https://legacy.dndshare.ru). PostgreSQL и S3 общие. Production поставляется одним Go-бинарём
 с вшитым frontend. Версии зависимостей задают [go.mod](go.mod) и
 [package.json](frontend/package.json).
 
@@ -39,7 +39,7 @@ AGENTS.md и CLAUDE.md только направляют сюда. Темати�
   aliases, fallback-ветки и временные jobs удаляются.
 - Startup SQL содержит только DDL. Справочник, медиа и преобразования данных
   меняют через MCP или отдельно запускаемые операции; правила — [БД](md/database.md).
-- Общий веб-UI принадлежит `@sylvieshare/share-ui`. Перед локальным компонентом
+- Общий UI Compose принадлежит android-share-ui. Общий UI прежнего веба принадлежит `@sylvieshare/share-ui`. Перед локальным компонентом
   сверить [каталог](md/frontend/components.md). Не копировать примитивы и не
   обходить недостаток API базовым CSS. Разрешённый межрепозиторный процесс —
   [сопровождение share-ui](md/frontend/share-ui.md). Android использует тот же frontend внутри Capacitor;
@@ -73,12 +73,12 @@ AGENTS.md и CLAUDE.md только направляют сюда. Темати�
 
 ## Структура проекта
 
-Новый [DnD Share Preview](compose/README.md) находится в `compose/`.
+[Основной веб и DnD Share Preview](compose/README.md) находятся в `compose/`.
 Общие экраны Kotlin и библиотека android-share-ui собираются для Android,
-браузера и iOS. За визуальный образец берётся действующий веб. Сборка Preview
+браузера и iOS. Визуальным образцом при переносе остаётся Vue на поддомене. Сборка Preview
 отделена от выпуска сайта, основного APK и OTA.
 
-Действующая Android-оболочка находится в [native/](native/README.md).
+Прежняя Android-оболочка находится в [native/](native/README.md).
 Она упаковывает общую сборку Vue/share-ui: отдельного UI Compose и игровых
 расчётов Kotlin нет. Данные хранятся в SQLite на Android и IndexedDB в браузере;
 синхронизация принадлежит общему frontend. Только тёмная тема.
@@ -94,7 +94,7 @@ AGENTS.md и CLAUDE.md только направляют сюда. Темати�
 
 `main.go` запускает приложение; `internal/config`, `internal/store`,
 `internal/storage`, `internal/web` владеют конфигурацией, БД, S3 и HTTP/MCP.
-`frontend/` содержит Vue-приложение, `internal/assets/` — встроенную сборку.
+`frontend/` содержит прежнее Vue-приложение, `internal/assets/` — встроенную сборку.
 `deploy/` отвечает за выпуск, `scripts/` — за проверки и операции сопровождения.
 Подробности — [архитектура](md/architecture.md).
 
