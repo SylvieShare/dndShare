@@ -3,7 +3,6 @@
 package sheetrules
 
 import (
-	"encoding/json"
 	"fmt"
 	"math"
 	"strconv"
@@ -12,15 +11,6 @@ import (
 const Version = 1
 
 var statKeys = [...]string{"STR", "DEX", "CON", "INT", "WIS", "CHA"}
-
-// Input is a projection. Never send a complete character to the mobile or web bridge.
-type Input struct {
-	Profile *Profile                  `json:"profile,omitempty"`
-	Version int                       `json:"version"`
-	Values  map[string]any            `json:"values"`
-	Effects map[string]map[string]any `json:"effects"`
-	Entries map[string]Entry          `json:"entries"`
-}
 
 type Entry struct {
 	Ability     int `json:"ability"`
@@ -47,13 +37,6 @@ type Spell struct {
 	Attack     int `json:"attack"`
 	Calculated int `json:"calculated"`
 	Save       int `json:"save"`
-}
-
-type Result struct {
-	Metrics *Metrics         `json:"metrics,omitempty"`
-	Version int              `json:"version"`
-	Caster  Caster           `json:"caster"`
-	Spells  map[string]Spell `json:"spells"`
 }
 
 func object(v any) map[string]any { m, _ := v.(map[string]any); return m }
@@ -180,26 +163,4 @@ func Evaluate(values map[string]any, effects map[string]map[string]any) (Caster,
 		s.Modifier = int(math.Floor(float64(s.Total-10) / 2))
 	}
 	return c, nil
-}
-
-// Dispatch is the only byte boundary. The server calls Evaluate directly.
-func Dispatch(input []byte) []byte {
-	var req Input
-	if json.Unmarshal(input, &req) != nil || req.Version != Version || req.Values == nil || req.Entries == nil {
-		return []byte(`{"error":"invalid_input"}`)
-	}
-	caster, err := Evaluate(req.Values, req.Effects)
-	if err != nil {
-		return []byte(`{"error":"missing_effect"}`)
-	}
-	result := Result{Version: Version, Caster: caster, Spells: make(map[string]Spell, len(req.Entries))}
-	if req.Profile != nil {
-		metrics := caster.Metrics(req.Values, *req.Profile)
-		result.Metrics = &metrics
-	}
-	for key, entry := range req.Entries {
-		result.Spells[key] = caster.Spell(entry)
-	}
-	data, _ := json.Marshal(result)
-	return data
 }

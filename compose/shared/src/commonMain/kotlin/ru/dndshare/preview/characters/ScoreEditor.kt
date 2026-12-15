@@ -13,12 +13,12 @@ import ru.dndshare.client.character.*
 import ru.sylvieshare.ui.*
 
 @Composable
-internal fun ScoreEditor(editor:SheetEditor,field:String,label:String) {
+internal fun ScoreEditor(editor:SheetEditor,field:String,label:String,amount:Long?) {
     val raw=editor.sheet.values[field]
     val score=remember(raw) { ScoreDraft.read(raw) }
     var editing by remember(field) { mutableStateOf(false) }
     val clickable=editor.enabled && score!=null
-    ShareValueRow(label,score?.total?.toString() ?: "Проверьте значение",filled=true,
+    ShareValueRow(label,amount?.toString() ?: "Проверьте значение",filled=true,
         onClick=if (clickable) ({ editing=true }) else null)
     if (!editing || !editor.owner) return
     val original=remember { raw }

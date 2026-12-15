@@ -24,7 +24,7 @@ import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
 @Composable
-internal fun VampireSheet(editor: SheetEditor) {
+internal fun VampireSheet(editor: SheetEditor,totals:VampireTotals) {
     val wide = LocalWindow.current == ShareWindow.Desktop
     val sections = if (wide) listOf("База", "Личность", "Заметки")
         else listOf("База", "Характеристики", "Способности", "Преимущества", "Личность", "Заметки")
@@ -40,7 +40,7 @@ internal fun VampireSheet(editor: SheetEditor) {
             when {
                 current == "База" && wide -> Row(horizontalArrangement=Arrangement.spacedBy(20.dp)) {
                     Column(Modifier.fillMaxWidth(.285f),verticalArrangement=Arrangement.spacedBy(15.dp)) {
-                        VampireBase(editor)
+                        VampireBase(editor,totals)
                     }
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(20.dp)) {
                         for ((title,range) in listOf("Характеристики" to 0..2,"Способности" to 3..5)) {
@@ -58,7 +58,7 @@ internal fun VampireSheet(editor: SheetEditor) {
                         VampireGroups(editor,7..7)
                     }
                 }
-                current == "База" -> VampireBase(editor)
+                current == "База" -> VampireBase(editor,totals)
                 current == "Характеристики" -> VampireGroups(editor, 0..2)
                 current == "Способности" -> VampireGroups(editor, 3..5)
                 current == "Преимущества" -> Advantages(editor)
@@ -70,7 +70,7 @@ internal fun VampireSheet(editor: SheetEditor) {
 }
 
 @Composable
-private fun VampireBase(editor: SheetEditor) {
+private fun VampireBase(editor: SheetEditor,totals:VampireTotals) {
     val values = editor.sheet.values
     val wide = LocalWindow.current==ShareWindow.Desktop
     val tablet=LocalWindow.current==ShareWindow.Tablet
@@ -117,24 +117,25 @@ private fun VampireBase(editor: SheetEditor) {
     }
     if (wide) profile() else ShareTile(Modifier.fillMaxWidth(),gap=12.dp) { profile() }
     if (tablet) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(14.dp)) {
-        Column(Modifier.weight(1f)) { VampireHealth(editor) }
+        Column(Modifier.weight(1f)) { VampireHealth(editor,totals) }
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(14.dp)) {
-            BloodPool(editor)
-            VampireProgress(editor)
+            BloodPool(editor,totals)
+            VampireProgress(editor,totals)
         }
     } else {
-        VampireHealth(editor)
-        BloodPool(editor)
-        VampireProgress(editor)
+        VampireHealth(editor,totals)
+        BloodPool(editor,totals)
+        VampireProgress(editor,totals)
     }
 }
 
 @Composable
-private fun VampireHealth(editor:SheetEditor) {
+private fun VampireHealth(editor:SheetEditor,totals:VampireTotals) {
     val wide=LocalWindow.current==ShareWindow.Desktop
     val values=editor.sheet.values
     Panel {
-        HeadingLine("Здоровье")
+        val wound=woundLevels.getOrNull(totals.lastWound)
+        HeadingLine(if(wound==null) "Здоровье" else "Здоровье · "+wound.first+" "+wound.second)
         val health = values["health"].arrayValue()
         woundLevels.forEachIndexed { index, (name, penalty) ->
             val severity = when ((health.getOrNull(index) as? JsonPrimitive)?.contentOrNull) {
@@ -145,7 +146,7 @@ private fun VampireHealth(editor:SheetEditor) {
             }
             Row(Modifier.fillMaxWidth().heightIn(min=if(wide)32.dp else 38.dp)
                 .clickable(enabled=editor.enabled,role=Role.Checkbox) {
-                    editor.set(listOf("health"),nextWound(values,index))
+                    editor.set(listOf("health"),totals.nextWound(values,index))
                 }.semantics { contentDescription = name+" · "+severity.ifEmpty { "Нет ранения" } },
                 verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                 Text(penalty,Modifier.width(30.dp),color=Share.colors.danger,fontSize=13.sp)
@@ -159,13 +160,13 @@ private fun VampireHealth(editor:SheetEditor) {
 }
 
 @Composable
-private fun BloodPool(editor:SheetEditor) {
+private fun BloodPool(editor:SheetEditor,totals:VampireTotals) {
     val values=editor.sheet.values
     Panel {
         HeadingLine("Запас крови")
         val pool = values["blood_pool"].objectValue()
-        val maximum = pool["max"].number(20).coerceAtLeast(1)
-        val current = pool["current"].number().coerceIn(0, maximum)
+        val maximum=totals.maximum
+        val current=totals.current
         if (editor.enabled) {
             Counter("Максимум", maximum, 1..Int.MAX_VALUE) { editor.set(listOf("blood_pool"), changeBlood(pool, it, current)) }
             Counter("Осталось", current, 0..maximum) { editor.set(listOf("blood_pool"), changeBlood(pool, maximum, it)) }
@@ -190,15 +191,12 @@ private fun BloodPool(editor:SheetEditor) {
 }
 
 @Composable
-private fun VampireProgress(editor:SheetEditor) {
-    val values=editor.sheet.values
+private fun VampireProgress(editor:SheetEditor,totals:VampireTotals) {
     Panel {
         HeadingLine("Опыт")
-        val earned=ScoreDraft.read(values["xp_total"])?.total
-        val spent=ScoreDraft.read(values["xp_spent"])?.total
-        if (earned!=null && spent!=null) ShareValueRow("Доступно",(earned-spent).toString())
-        ScoreEditor(editor,"xp_total","Всего опыта")
-        ScoreEditor(editor,"xp_spent","Потрачено")
+        totals.available?.let { ShareValueRow("Доступно",it.toString()) }
+        ScoreEditor(editor,"xp_total","Всего опыта",totals.earned)
+        ScoreEditor(editor,"xp_spent","Потрачено",totals.spent)
         Spacer(Modifier.height(10.dp))
         HeadingLine("Кошелёк")
         CurrencyRows(editor,listOf("1"),mapOf("1" to "Доллары"))

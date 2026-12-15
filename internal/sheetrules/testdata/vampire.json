@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "system": "VTM20",
+  "values": {
+    "health": [
+      "bashing",
+      "lethal",
+      "aggravated",
+      "",
+      "bashing"
+    ],
+    "blood_pool": {
+      "current": 12,
+      "max": 5
+    },
+    "xp_total": {
+      "base": 128,
+      "bonuses": [
+        {
+          "value": 4
+        },
+        -3
+      ]
+    },
+    "xp_spent": 15
+  }
+}

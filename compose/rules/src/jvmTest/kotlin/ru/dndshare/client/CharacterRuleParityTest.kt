@@ -95,7 +95,7 @@ class CharacterRuleParityTest {
                 )
             val patches =
                 levelAdvancementPatches(
-                    LevelAdvancement(sheet, case.getValue("input").jsonObject, items)
+                    LevelAdvancement(sheet,case.getValue("input").jsonObject,items,testPolicy(sheet,items))
                 )
             val actual = applySheetPatches(sheet.data, patches)["values"].objectValue()
             for ((key, expected) in case.getValue("expected").jsonObject) {

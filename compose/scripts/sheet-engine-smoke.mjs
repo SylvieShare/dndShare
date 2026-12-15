@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 export async function sheetEngineSmoke(page) {
   const cases=JSON.parse(fs.readFileSync(new URL('../../internal/sheetrules/testdata/casting.json',import.meta.url)))
   const data=await page.evaluate(async rows=>Promise.all(rows.map(async ({values,effects,entry})=>{
-    const response=await window.dndSheet(JSON.stringify({version:1,values,effects,entries:{spell:entry}}))
+    const response=await window.dndSheet(JSON.stringify({version:1,system:"DND5",values,effects,entries:{spell:entry}}))
     return JSON.parse(response)
   })),cases)
   for(const [index,result] of data.entries()){
@@ -24,5 +24,20 @@ export async function sheetEngineSmoke(page) {
   assert.equal(metrics.maximum,34)
   assert.equal(spells.spark.save,16)
   console.log('Offline sheet, skills, saves, HP, armor and movement matched server')
+  const input=JSON.parse(fs.readFileSync(new URL('../../internal/sheetrules/testdata/advance.json',import.meta.url)))
+  const {advance}=await page.evaluate(async data=>JSON.parse(await window.dndSheet(JSON.stringify(data))),input)
+  assert.equal(advance.classes['11'].level,6)
+  assert.equal(advance.classes['11'].improvement,true)
+  assert.deepEqual(advance.classes['12'].missing,[['STR'],['CHA']])
+  assert.equal(advance.health['10'][0],4)
+  assert.equal(advance.health['10'][1],1)
+  console.log('Offline multiclass and level health matched Go')
+  const night=JSON.parse(fs.readFileSync(new URL('../../internal/sheetrules/testdata/vampire.json',import.meta.url)))
+  const {vampire}=await page.evaluate(async input=>JSON.parse(await window.dndSheet(JSON.stringify(input))),night)
+  assert.equal(vampire.available,114)
+  assert.equal(vampire.current,5)
+  assert.equal(vampire.lastWound,4)
+  assert.deepEqual(vampire.nextMarks.slice(0,4),['lethal','aggravated','','bashing'])
+  console.log('Offline V20 totals and wounds matched Go')
   console.log('Offline Go worker matched '+data.length+' server vectors')
 }

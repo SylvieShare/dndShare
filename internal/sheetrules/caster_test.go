@@ -36,7 +36,7 @@ func TestCastingContract(t *testing.T) {
 				if [4]int{got.Modifier, got.Attack, got.Calculated, got.Save} != test.Expected {
 					t.Fatalf("got %+v, want %v", got, test.Expected)
 				}
-				req := Input{Version: Version, Values: test.Values, Effects: test.Effects, Entries: map[string]Entry{"one": test.Entry, "two": {Ability: test.Entry.Ability, Fixed: 9}}}
+				req := Input{Version: Version, System: "DND5", Values: test.Values, Effects: test.Effects, Entries: map[string]Entry{"one": test.Entry, "two": {Ability: test.Entry.Ability, Fixed: 9}}}
 				input, _ := json.Marshal(req)
 				var res Result
 				if err := json.Unmarshal(Dispatch(input), &res); err != nil || res.Spells["one"] != got || res.Spells["two"].Save != 9 || res.Version != Version {
@@ -48,7 +48,7 @@ func TestCastingContract(t *testing.T) {
 }
 
 func TestIncompleteInputNeverReturnsAValidDC(t *testing.T) {
-	for _, raw := range []string{"{", `{"version":2,"values":{},"entries":{}}`, `{"version":1,"values":{"states":[{"effect_id":6}]},"entries":{"one":{"ability":1}}}`} {
+	for _, raw := range []string{"{", `{"version":2,"values":{},"entries":{}}`, `{"version":1,"system":"DND5","values":{"states":[{"effect_id":6}]},"entries":{"one":{"ability":1}}}`} {
 		var response map[string]any
 		if err := json.Unmarshal(Dispatch([]byte(raw)), &response); err != nil || response["error"] == nil || response["spells"] != nil {
 			t.Fatalf("invalid input %s resulted in %v", raw, response)

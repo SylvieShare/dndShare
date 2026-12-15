@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "system": "DND5",
+  "values": {
+    "lvl": {
+      "level": 5
+    },
+    "DEX": {
+      "value": 13
+    },
+    "CON": {
+      "value": 6
+    },
+    "STR": {
+      "value": 12
+    }
+  },
+  "advance": {
+    "classes": {
+      "11": {
+        "name": "fighter",
+        "die": 10,
+        "levels": "4,6,8"
+      },
+      "12": {
+        "name": "paladin",
+        "die": 10
+      }
+    },
+    "existing": {
+      "11": 1
+    }
+  }
+}

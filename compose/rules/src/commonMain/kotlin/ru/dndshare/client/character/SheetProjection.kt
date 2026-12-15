@@ -54,6 +54,7 @@ class SheetProjection(private val derived:DndDerivedValues,private val partial:B
         }
         return buildJsonObject {
             put("version",1)
+            put("system","DND5")
             put("profile",derived.profile())
             put("entries",JsonObject(this@SheetProjection.entries))
             put("effects",effects)

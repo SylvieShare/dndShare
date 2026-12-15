@@ -20,7 +20,7 @@ class SystemContractsTest {
     @Test fun v20TracksEachHealthPositionAndPreservesRowProperties() {
         var doc = Json.parseToJsonElement("""{"health":["bashing","lethal"],"disciplines":[{"name":"Влияние","custom":true}]}""").jsonObject
         for (next in listOf("lethal","aggravated","","bashing")) {
-            val health = nextWound(doc, 0)
+            val health = testVampire(doc).nextWound(doc,0)
             assertEquals(7, health.size)
             assertEquals(next, health[0].jsonPrimitive.content)
             assertEquals("lethal", health[1].jsonPrimitive.content)

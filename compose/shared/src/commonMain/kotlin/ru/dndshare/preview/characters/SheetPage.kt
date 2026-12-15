@@ -76,7 +76,7 @@ internal fun SheetPage(
             val editor=remember(repo,id,saved,editable,data,current) {
                 SheetEditor(saved,editable,action,repo,id,{ request.value=it },rolls,data,current)
             }
-            if (derived.missingEffects) {
+            if (sheet.templateName=="DND5" && derived.missingEffects) {
                 ShareHint("Не все состояния загружены. Показатели неполные, сотворение недоступно.")
                 ShareTextButton(sources::retry) { Text("Обновить справочник") }
             }
@@ -148,7 +148,7 @@ internal fun SheetPage(
                     ShareTextButton({ selected = SheetTab.Stats.name }) { Text("Вернуться к листу") }
                     Page { ChangeList(id, repo) }
                 } else if (red) RedSheet(id, editor, preview != null) { request.value = it }
-                else VampireSheet(editor)
+                else VampireSheet(editor,requireNotNull(display.vampire))
                 return@Loaded
             }
             Row(Modifier.fillMaxSize()) {
@@ -193,7 +193,7 @@ internal fun SheetPage(
     }
 }
 
-private data class SheetDisplay(val saved:SavedSheet,val derived:DndDerivedValues,val library:Library?)
+private data class SheetDisplay(val saved:SavedSheet,val derived:DndDerivedValues,val library:Library?,val vampire:VampireTotals?=null)
 
 /** The old revision stays mounted during a recalculation. A response for a
  * superseded document can only update its own request and never the new one. */
@@ -202,11 +202,12 @@ private fun sheetDisplay(id:String,saved:SavedSheet,sheet:CharacterSheet,sources
                          editable:Boolean):SheetDisplay? {
     val data=sources.value
     val raw=remember(sheet,data) { DndDerivedValues(sheet,data?.entries.orEmpty(),data?.metadata ?: HandbookMetadata()) }
-    if (sheet.templateName!="DND5") return SheetDisplay(saved,raw,data)
+    if (sheet.templateName !in listOf("DND5","VTM20")) return SheetDisplay(saved,raw,data)
     val engine=LocalSheetEngine.current
     var previous by remember(id,sheet.userId,editable,engine) { mutableStateOf<SheetDisplay?>(null) }
     val calculated=rememberRequest(engine,raw) {
-        raw.evaluate(engine,partial=true)
+        if (sheet.templateName=="VTM20") raw to vampireTotals(sheet.values,engine)
+        else raw.evaluate(engine,partial=true) to null
     }
     if (calculated.failure!=null) {
         ShareHint("Не удалось обновить расчёты персонажа.")
@@ -218,7 +219,7 @@ private fun sheetDisplay(id:String,saved:SavedSheet,sheet:CharacterSheet,sources
         if (previous==null) Loaded(calculated) {}
         return previous
     }
-    val next=remember(saved,value,data) { SheetDisplay(saved,value,data) }
+    val next=remember(saved,value,data) { SheetDisplay(saved,value.first,data,value.second) }
     SideEffect { previous=next }
     return next
 }

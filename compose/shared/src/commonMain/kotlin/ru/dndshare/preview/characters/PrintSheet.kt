@@ -12,7 +12,7 @@ internal data class PrintSection(
     val name:String,val values:List<Pair<String,String>>,val compact:Boolean=false,val portrait:PrintPortrait?=null,
 )
 
-internal fun printSections(derived: DndDerivedValues): List<PrintSection> = buildList {
+internal fun printSections(derived: DndDerivedValues,vampire:VampireTotals?=null): List<PrintSection> = buildList {
     val sheet = derived.sheet
     val values = sheet.values
     val dnd = sheet.templateName == "DND5"
@@ -128,10 +128,11 @@ internal fun printSections(derived: DndDerivedValues): List<PrintSection> = buil
         }
         section("Запас крови и опыт",true) {
             add("Доллары" to runCatching { walletAmount(values["money"].objectValue()["amounts"].objectValue(),"1").toString() }.getOrDefault("—"))
-            val blood = values["blood_pool"].objectValue()
-            add("Кровь" to (blood["current"].number().toString() + " / " + blood["max"].number(20)))
-            add("Всего опыта" to (ScoreDraft.read(values["xp_total"])?.total?.toString() ?: "—"))
-            add("Потрачено" to (ScoreDraft.read(values["xp_spent"])?.total?.toString() ?: "—"))
+            val totals=requireNotNull(vampire)
+            add("Кровь" to (totals.current.toString() + " / " + totals.maximum))
+            add("Всего опыта" to (totals.earned?.toString() ?: "—"))
+            add("Потрачено" to (totals.spent?.toString() ?: "—"))
+            add("Доступно" to (totals.available?.toString() ?: "—"))
         }
     } else {
         section("Характеристики") {
@@ -179,7 +180,8 @@ internal fun PrintSheet(id: String) {
                     else Library(HandbookMetadata(),emptyMap())
                 val raw=DndDerivedValues(sheet,data.entries,data.metadata)
                 val derived=if (sheet.templateName=="DND5") raw.evaluate(engine) else raw
-                PrintModel(sheet.name,printSections(derived),if (sheet.templateName=="DND5") dndFront(derived) else null,
+                val vampire=if (sheet.templateName=="VTM20") vampireTotals(sheet.values,engine) else null
+                PrintModel(sheet.name,printSections(derived,vampire),if (sheet.templateName=="DND5") dndFront(derived) else null,
                     sheet.portrait,if (sheet.templateName=="VTM20") PortraitLayout.Vampire else PortraitLayout.Fantasy)
             }
         }

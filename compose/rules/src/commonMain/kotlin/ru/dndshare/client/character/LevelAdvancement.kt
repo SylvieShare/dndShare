@@ -8,6 +8,7 @@ data class LevelAdvancement(
     val sheet: CharacterSheet,
     val input: JsonObject,
     val items: Map<Long, CatalogueItem>,
+    val policy:AdvancementPolicy,
     val metadata: HandbookMetadata = HandbookMetadata(),
 ) {
     val oldClasses =
@@ -23,34 +24,27 @@ data class LevelAdvancement(
                     )
                 else row
             }
-    val total = sheet.values["lvl"].objectValue()["level"].number(1)
+    val total=policy.level
     val classId =
         input["classId"].referenceId() ?: oldClasses.firstOrNull()?.get("id").referenceId()
     val charClass = items[classId]
     val oldClass = oldClasses.firstOrNull { it["id"].referenceId() == classId }
-    val classLevel = oldClass?.get("level").number() + 1
+    private val option=classId?.let { policy.classes[it.toString()] }
+    val classLevel=option?.level ?: 1
     val subclassId = input["subclassId"].referenceId() ?: oldClass?.get("subclass").referenceId()
     val subclass = items[subclassId]
-    val face =
-        (subclass?.data?.text("hit_die")?.ifBlank { null } ?: charClass?.data?.text("hit_die"))
-            .orEmpty()
-            .filter(Char::isDigit)
-            .toIntOrNull() ?: 8
-    val hpGain =
-        maxOf(
-            1,
-            (if (input.text("hpMethod") == "roll") (input["hpRoll"] as? JsonPrimitive)?.intOrNull
-            else null) ?: (face / 2 + 1),
-        ) + abilityModifier(sheet.statScore("CON"))
-    val asiLevels =
-        (charClass
-            ?.data
-            ?.text("asi_levels")
-            .orEmpty()
-            .split(Regex("[,;\\s]+"))
-            .mapNotNull(String::toIntOrNull)
-            .ifEmpty { listOf(4, 8, 12, 16, 19) })
-    val hasAsi = classLevel in asiLevels
+    val face=subclassId?.let { policy.classes[it.toString()]?.die }?.takeIf { it>0 } ?: option?.die ?: 8
+    val hpGain=policy.gain(face,if(input.text("hpMethod")=="roll") input["hpRoll"].number() else null)
+    val hasAsi=option?.improvement==true
+    val missingRequirements:List<String> get() {
+        val target=charClass ?: return emptyList()
+        if (oldClass!=null || oldClasses.isEmpty()) return emptyList()
+        return (oldClasses.mapNotNull { items[it.referenceId()] }+target).mapNotNull { entry ->
+            val missing=policy.classes[entry.id.toString()]?.missing.orEmpty()
+            if (missing.isEmpty()) null else entry.name+" · нужно "+
+                missing.joinToString(" и ") { it.joinToString(" или ")+" 13" }
+        }
+    }
     val feat = items[input["featId"].referenceId()]
     val newFeatures
         get() =
@@ -132,18 +126,7 @@ fun levelAdvancementPatches(plan: LevelAdvancement): List<SheetPatch> {
         )
     }
     require(plan.classLevel <= 20)
-    if (plan.oldClass == null && plan.oldClasses.isNotEmpty()) {
-        val scores = creationStats.associateWith(sheet::statScore)
-        for (candidate in plan.oldClasses.mapNotNull { plan.items[it.referenceId()] } + item) {
-            val failed =
-                multiclassRequirements[candidate.nameEn.orEmpty().trim().lowercase()]
-                    .orEmpty()
-                    .filter { alternatives -> alternatives.none { (scores[it] ?: 10) >= 13 } }
-            require(failed.isEmpty()) {
-                "${candidate.name}: требуется ${failed.joinToString(" и ") { it.joinToString(" или ")+" 13" }}."
-            }
-        }
-    }
+    require(plan.missingRequirements.isEmpty()) { plan.missingRequirements.joinToString(". ") }
     require(
         plan.subclass == null ||
             plan.subclass.data["class"].referenceId() == item.id ||
@@ -371,20 +354,3 @@ fun levelAdvancementPatches(plan: LevelAdvancement): List<SheetPatch> {
         else SheetPatch(path = sheetPath("values", key), value = value)
     }
 }
-
-internal val multiclassRequirements =
-    mapOf(
-        "barbarian" to listOf(listOf("STR")),
-        "bard" to listOf(listOf("CHA")),
-        "cleric" to listOf(listOf("WIS")),
-        "druid" to listOf(listOf("WIS")),
-        "fighter" to listOf(listOf("STR", "DEX")),
-        "monk" to listOf(listOf("DEX"), listOf("WIS")),
-        "paladin" to listOf(listOf("STR"), listOf("CHA")),
-        "ranger" to listOf(listOf("DEX"), listOf("WIS")),
-        "rogue" to listOf(listOf("DEX")),
-        "sorcerer" to listOf(listOf("CHA")),
-        "warlock" to listOf(listOf("CHA")),
-        "wizard" to listOf(listOf("INT")),
-        "artificer" to listOf(listOf("INT")),
-    )

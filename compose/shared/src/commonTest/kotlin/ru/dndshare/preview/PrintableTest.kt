@@ -70,15 +70,4 @@ class PrintableTest {
         assertFalse("<script>" in html)
         assertContains(html,"&lt;script&gt;")
     }
-
-    @Test fun v20InjuriesKeepTheirSlots() {
-        val sheet=CharacterSheet("VTM20",4,Json.parseToJsonElement("""{"values":{
-            "health":["bashing","","aggravated"],"money":{"amounts":{"1":30}}
-        }}""").jsonObject,2)
-        val fields=printSections(DndDerivedValues(sheet,emptyMap(),HandbookMetadata())).flatMap { it.values }.toMap()
-        assertEquals("Ушиб",fields["Царапина"])
-        assertEquals("—",fields["Травма −1"])
-        assertEquals("Тяжёлое ранение",fields["Ранение −1"])
-        assertEquals("30",fields["Доллары"])
-    }
 }

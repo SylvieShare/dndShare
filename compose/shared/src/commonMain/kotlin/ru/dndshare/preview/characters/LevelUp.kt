@@ -61,12 +61,16 @@ internal suspend fun availableLevels(space: Workspace, sheet: CharacterSheet): L
 internal fun LevelUp(editor: SheetEditor, dismiss: () -> Unit) {
     val space = LocalSpace.current
     val sheet = editor.sheet
-    val request = rememberRequest(space, sheet.sourceVersionId) { availableLevels(space, sheet) }
+    val engine=LocalSheetEngine.current
+    val request=rememberRequest(space,sheet.sourceVersionId,sheet.data,engine) {
+        val content=availableLevels(space,sheet)
+        content to advancementPolicy(sheet,content.entries,engine)
+    }
     var input by remember(sheet) { mutableStateOf(initialLevelInput(sheet)) }
     var issue by remember { mutableStateOf<String?>(null) }
-    val library = request.value
+    val library = request.value?.first
     val plan = remember(sheet, input, library) {
-        library?.let { LevelAdvancement(sheet, input, it.entries, it.metadata) }
+        library?.let { LevelAdvancement(sheet,input,it.entries,requireNotNull(request.value).second,it.metadata) }
     }
     val change: (String, JsonElement) -> Unit = { key, value ->
         input = nextLevelInput(sheet, input, key, value)
@@ -81,6 +85,7 @@ internal fun LevelUp(editor: SheetEditor, dismiss: () -> Unit) {
                 Loaded(request) {
                     if (plan != null) {
                         LevelClass(plan, change)
+                        for (message in plan.missingRequirements) Text(message,color=Share.colors.danger)
                         if (plan.charClass != null) {
                             LevelHealth(plan, change)
                             if (plan.hasAsi) LevelImprovement(plan, change)
@@ -107,7 +112,7 @@ internal fun LevelUp(editor: SheetEditor, dismiss: () -> Unit) {
                     editor.edit { patches }
                     dismiss()
                 }
-            }, enabled = editor.enabled && plan?.charClass != null) { Text("Повысить уровень") }
+            }, enabled = editor.enabled && plan?.charClass != null && plan.missingRequirements.isEmpty()) { Text("Повысить уровень") }
         },
         dismissButton = { ShareTextButton(dismiss) { Text("Отмена") } },
     )
