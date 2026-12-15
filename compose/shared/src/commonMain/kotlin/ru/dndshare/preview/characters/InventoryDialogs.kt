@@ -125,6 +125,7 @@ internal fun InventoryDetail(
                     if (item?.coverImageUrl != null) Artwork(item.coverImageUrl, title, Modifier.fillMaxWidth().height(132.dp))
                     val description = item?.data?.text("desc").orEmpty()
                     if (description.isNotBlank()) RichDescription(description)
+                    ItemUseButton(editor,derived,"items",entry,close)
                     CreationLifetime(editor,entry,close)
                     LastCharge(editor,uid)
                     if (item?.typeId==14L && editor.owner) ToolCheck(editor,derived,uid,close)

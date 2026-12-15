@@ -30,10 +30,10 @@ class Client(
                 checkActive()
                 return storage.replace(accountPrefix + key, expected, value).also { checkActive() }
             }
-            override suspend fun replacePair(first: LocalChange, second: LocalChange): Boolean {
+            override suspend fun replacePair(first: LocalChange, second: LocalChange, checks: Map<String,String?>): Boolean {
                 checkActive()
                 fun owned(change: LocalChange) = change.copy(key = accountPrefix + change.key)
-                return storage.replacePair(owned(first), owned(second)).also { checkActive() }
+                return storage.replacePair(owned(first),owned(second),checks.mapKeys { accountPrefix+it.key }).also { checkActive() }
             }
             override suspend fun clear(prefix: String) {
                 checkActive()
@@ -63,7 +63,7 @@ class Workspace internal constructor(
     val catalogue = Catalogue(network, local)
     val catalogueEdits = CatalogueEdits(network,catalogue,user,photos)
     val characters = Characters(network, local, account, photos)
-    val spells = SpellCommands(network,local,characters)
+    val applications = SheetApplications(network,local,characters)
     val redRolls = RemoteRolls(network,local,characters,red = true)
     val d20Rolls = RemoteRolls(network,local,characters,red = false)
     val sessions = Sessions(network, events)

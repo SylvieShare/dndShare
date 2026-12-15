@@ -89,7 +89,7 @@ internal fun SheetPage(
             })
             if (dnd) {
                 SheetRollPanel(id,editor,derived,memberships) { request.value = it }
-                if (editor.owner) PendingSpell(id,editor) { request.value = it }
+                if (editor.owner) PendingApplication(id,editor) { request.value = it }
             }
             if (saved.pending && saved.draft.blocked == null) {
                 ShareHint("Правки на устройстве · ${saved.draft.edits.size}", Modifier.padding(horizontal = 16.dp))
@@ -141,7 +141,7 @@ internal fun SheetPage(
                                 SheetTab.Actions -> Actions(editor, derived)
                                 SheetTab.Features -> Abilities(editor, derived)
                                 SheetTab.Inventory -> Inventory(editor, derived)
-                                SheetTab.Magic -> Spells(id,editor,derived) { request.value = it }
+                                SheetTab.Magic -> Spells(id,editor,derived)
                                 SheetTab.Personality -> Personality(editor)
                                 SheetTab.Diary -> JournalPage(id, space.journal, editable)
                                 SheetTab.History -> ChangeList(id, repo)
@@ -172,10 +172,29 @@ internal fun SheetPage(
 
 internal class SheetEditor(
     val saved: SavedSheet, val owner: Boolean, private val action: Action,
-    private val repo: Characters, private val id: String, private val show: (SavedSheet) -> Unit, val rolls: RollPanelState = RollPanelState(),
+    private val repo: Characters, val id: String, private val show: (SavedSheet) -> Unit, val rolls: RollPanelState = RollPanelState(),
 ) {
     val sheet get() = saved.displayed
-    val enabled get() = owner && !action.busy && !rolls.busy && !rolls.pending && !rolls.casting && saved.draft.blocked == null
+    val enabled get() = owner && !action.busy && !rolls.busy && !rolls.pending && !rolls.applying && saved.draft.blocked == null
+    fun applyToSheet(api:SheetApplications,task:Action,complete:()->Unit,job:suspend ()->ApplicationReceipt) {
+        if (!enabled || saved.pending || task.busy) return
+        task.run {
+            rolls.applying=true
+            try {
+                val receipt=job()
+                show(receipt.sheet)
+                rolls.applicationResult=receipt.response
+                complete()
+            } catch (e:IllegalArgumentException) {
+                throw Problem(400,e.message ?: "Проверьте параметры применения.")
+            } finally {
+                withContext(NonCancellable) {
+                    try { rolls.applying=api.pending(id) } finally { rolls.applicationUpdate++ }
+                }
+            }
+        }
+    }
+
     suspend fun icon(png: ByteArray?) = show(repo.icon(id, saved, png))
     suspend fun recordSave(outcome: StatusSaveOutcomes,total: Int) {
         require(owner && sheet.values["states"]==outcome.before)

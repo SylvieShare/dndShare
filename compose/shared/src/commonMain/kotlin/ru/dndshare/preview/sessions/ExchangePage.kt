@@ -32,6 +32,7 @@ internal fun ExchangePage(
     val pending = rememberRequest(session, revision) { listOfNotNull(repo.pending(view)) }
     val active = pending.value.orEmpty().firstOrNull()
     var delivered by remember(session) { mutableStateOf<PendingExchange?>(null) }
+    var applied by remember(session,character) { mutableStateOf<JsonObject?>(null) }
     val canSend = allowed && !action.busy && !pending.loading && pending.failure == null && active == null
     val send: (suspend () -> Unit) -> Unit = { block ->
         if (allowed && !action.busy) {
@@ -64,6 +65,11 @@ internal fun ExchangePage(
             selected=it
         }
     }
+    applied?.let { receipt ->
+        ShareDialog(onDismissRequest={ applied=null },title={ ShareHeading(receipt.text("itemName")) },
+            text={ ApplicationDecision(receipt) },
+            confirmButton={ ShareButton({ applied=null }) { Text("Готово") } })
+    }
     if (selected == 2) {
         val offers = rememberRequest(session,revision,live.events) { repo.transfers(view) }
         Loaded(offers) { doc ->
@@ -73,10 +79,20 @@ internal fun ExchangePage(
                 ShareTile(Modifier.fillMaxWidth()) {
                     ShareHeading(row.text("itemName"))
                     ShareHint(row.text("senderName") + " → " + row.text("recipientName"))
+                    val use=row.text("purpose")=="use"
+                    if (use) ApplicationDecision(row)
+                    fun decide(accept:Boolean) = send {
+                        val response=repo.resolve(view,row.recordId(),accept)
+                        if (use) applied=response
+                    }
                     if (row.text("recipientCharUuid") == character && row.text("status")=="pending") {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ShareButton({ send { repo.resolve(view,row.recordId(),true) } }, enabled = canSend) { Text("Принять") }
-                            ShareSecondaryButton({ send { repo.resolve(view,row.recordId(),false) } }, enabled = canSend) { Text("Отклонить") }
+                            ShareButton({ decide(true) }, enabled = canSend) { Text("Принять") }
+                            ShareSecondaryButton({ decide(false) }, enabled = canSend) { Text("Отклонить") }
+                        }
+                    } else if (row.text("senderCharUuid")==character && row.text("status")=="pending") {
+                        ShareSecondaryButton({ decide(false) },enabled=canSend) {
+                            Text(if (use) "Отменить применение" else "Отозвать передачу")
                         }
                     }
                 }
@@ -217,7 +233,8 @@ private fun OfferItem(view: SessionView, peer: Pair<String,String>, id: String, 
         for ((key,rows) in listOf("items" to stock,"weapon" to sheet.values["weapon"].arrayValue())) {
             for (entry in rows.filterIsInstance<JsonObject>()) {
                 val uid = entry.text("uid").takeIf { it.isNotBlank() } ?: continue
-                val item = sources[(entry["magic_item_id"] ?: entry["item_id"]).referenceId()]
+                if (!entry.activeUnit()) continue
+                val item = sources[entry.inventoryReference()]
                 val name = entry["override"].objectValue().text("name").ifBlank { item?.name ?: entry.label().ifBlank { "Предмет" } }
                 val label = name + " × " + entry["count"].number(1)
                 ShareValueRow(label, "Передать", filled = true, onClick = if (!enabled) null else ({

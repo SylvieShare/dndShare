@@ -16,85 +16,24 @@ import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
 internal class SpellPage(
-    val id: String,val editor: SheetEditor,val derived: DndDerivedValues,val api: SpellCommands,
-    val action: Action,private val reload: (SavedSheet) -> Unit,
+    val id: String,val editor: SheetEditor,val derived: DndDerivedValues,val api: SheetApplications,
+    val action: Action,
 ) {
     val sheet get() = editor.sheet
     val enabled get() = editor.enabled && !action.busy && !editor.saved.pending
-    fun perform(complete: () -> Unit = {}, job: suspend () -> CastReceipt) {
-        if (!enabled) return
-        action.run {
-            editor.rolls.casting = true
-            try {
-                val receipt = job()
-                reload(receipt.sheet)
-                editor.rolls.spellResult = receipt.response
-                complete()
-            } catch (e: IllegalArgumentException) {
-                throw Problem(400,e.message ?: "Проверьте параметры заклинания.")
-            } finally {
-                editor.rolls.casting = api.pending(id)
-                editor.rolls.spellUpdate++
-            }
-        }
-    }
+    fun perform(complete: () -> Unit = {}, job: suspend () -> ApplicationReceipt) =
+        editor.applyToSheet(api,action,complete,job)
 }
 
 @Composable
-internal fun PendingSpell(id: String,editor: SheetEditor,reload: (SavedSheet) -> Unit) {
-    val api = LocalSpace.current.spells
-    val state = editor.rolls
+internal fun Spells(id: String,editor: SheetEditor,derived: DndDerivedValues) {
+    val api = LocalSpace.current.applications
     val action = rememberAction()
-    val pending = rememberRequest(id,api,state.spellUpdate) { api.pending(id) }
-    LaunchedEffect(pending.value) { pending.value?.let { state.casting = it } }
-    if (pending.value == true) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),verticalAlignment = Alignment.CenterVertically) {
-            ShareHint("Ожидаем результат применения.",Modifier.weight(1f))
-            ShareTextButton({ action.run {
-                try {
-                    val receipt = api.retry(id)
-                    reload(receipt.sheet)
-                    state.spellResult = receipt.response
-                } finally { state.casting = api.pending(id); state.spellUpdate++ }
-            } },enabled = !action.busy) { Text("Получить") }
-        }
-        Feedback(action)
-    }
-    state.spellResult?.let { result ->
-        fun close() { state.spellResult = null }
-        val self = result["self"].objectValue()
-        val transfers = result["transfers"].arrayValue().size
-        ShareDialog(onDismissRequest = ::close,title = { ShareHeading("Результат применения") },text = {
-            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if ("concentration" in result) {
-                    val name = result["concentration"].objectValue().text("name")
-                    Text(if (name.isBlank()) "Концентрация прекращена." else "Концентрация · $name")
-                } else if (self.isEmpty() && transfers == 0) Text("Применение отмечено на листе.")
-                if (transfers > 0) Text("Передано запросов · $transfers")
-                for ((key,name) in listOf("healing" to "Лечение","temporaryHp" to "Временные хиты")) {
-                    val roll = self[key].objectValue()
-                    if (roll.isNotEmpty()) ShareValueRow(name,roll.text("applied").ifBlank { roll.text("total") })
-                }
-                for (raw in self["effects"].arrayValue()) Text(raw.objectValue().text("name"))
-                for (raw in self["createdItems"].arrayValue()) {
-                    val item = raw.objectValue()
-                    ShareValueRow(item.text("name"),item.text("count"))
-                }
-                self.text("note").takeIf { it.isNotBlank() }?.let { ShareHint(it) }
-            }
-        },confirmButton = { ShareButton(::close) { Text("Готово") } })
-    }
-}
-
-@Composable
-internal fun Spells(id: String,editor: SheetEditor,derived: DndDerivedValues,reload: (SavedSheet) -> Unit) {
-    val api = LocalSpace.current.spells
-    val action = rememberAction()
-    val page = SpellPage(id,editor,derived,api,action,reload)
+    val page = SpellPage(id,editor,derived,api,action)
     val book = editor.sheet.values["spells"].objectValue()
     val tabs = book["tabs"].arrayValue().map { it.objectValue() }
     val grants = book["grants"].arrayValue().map { it.objectValue() }
-    val held = rememberRequest(id,editor.owner,editor.rolls.spellUpdate) {
+    val held = rememberRequest(id,editor.owner,editor.rolls.applicationUpdate) {
         if (editor.owner) api.concentration(id) else buildJsonObject {}
     }
     var end by remember { mutableStateOf(false) }

@@ -263,16 +263,8 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
                         "Хроника" -> if (live.connected || live.events.isNotEmpty()) {
                             ShareHeading("Хроника")
                             if (live.events.isEmpty()) ShareHint("Событий пока нет.")
-                            for (event in live.events.asReversed()) {
-                                ShareTile(Modifier.fillMaxWidth()) {
-                                    Text(event.text("actorName").ifBlank { event.text("authorName") })
-                                    ShareHint(event.text("action"))
-                                    val data = event["data"].objectValue()
-                                    if (data.label().isNotBlank()) Text(data.label())
-                                    if (event.text("type") == "chat_message") Text(data.text("message"))
-                                }
-                            }
-                        } else SessionHistory(id, repo)
+                            for (event in live.events.asReversed()) key(event.text("id")) { ChronicleRow(view,event) }
+                        } else SessionHistory(view,repo)
                         "Кубики" -> Dice()
                         "Таймеры" -> Timers(id, repo)
                         "Общение", "Инвентарь" -> ExchangePage(view, participants, live)
@@ -284,18 +276,12 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
 }
 
 @Composable
-private fun SessionHistory(id: String, repo: Sessions) {
+private fun SessionHistory(view:SessionView, repo: Sessions) {
+    val id=view.session.uuid
     val data = rememberRequest(id) { repo.events(id) }
     Loaded(data) { doc ->
         val rows = doc["events"].arrayValue().filterIsInstance<JsonObject>()
         ShareHeading("Хроника · " + rows.size)
-        for (row in rows) {
-            ShareTile(Modifier.fillMaxWidth()) {
-                Text(row.text("actorName").ifBlank { row.text("authorName") })
-                ShareHint(row.text("action"))
-                val details = row["data"].objectValue()
-                if (details.text("message").isNotBlank()) Text(details.text("message"))
-            }
-        }
+        for (row in rows) key(row.text("id")) { ChronicleRow(view,row) }
     }
 }

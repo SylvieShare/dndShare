@@ -59,7 +59,7 @@ class RemoteRolls internal constructor(
         } else {
             if (input == null) throw Problem(409, "Бросок уже обработан.")
             if (local.read("spell-action:$id") != null)
-                throw Problem(409,"Сначала получите результат применения заклинания.")
+                throw Problem(409,"Сначала получите результат применения предмета или заклинания.")
             val current = sheets.flush(id)
             if (current.pending) throw Problem(409, "Сначала разрешите конфликт сохранения.")
             require(current.sheet.templateName == if (red) "CYBERPUNK_RED" else "DND5")
@@ -69,7 +69,7 @@ class RemoteRolls internal constructor(
                 "version" to JsonPrimitive(current.sheet.version),
                 (if (red) "actionId" else "clientActionId") to JsonPrimitive(Uuid.random().toString()),
             ))
-            queue.commit(id, LocalChange(key, null, command.toString()), true)
+            queue.commit(id,LocalChange(key,null,command.toString()),true,sheetConditions(id,current,key))
             command
         }
         suspend fun clear() {

@@ -18,8 +18,8 @@ data class LocalChange(val key: String, val expected: String?, val value: String
 interface LocalStore {
     suspend fun read(key: String): String?
     suspend fun replace(key: String, expected: String?, value: String?): Boolean
-    /** Compare both before writing either. Ordered stores commit first before second for crash safety. */
-    suspend fun replacePair(first: LocalChange, second: LocalChange): Boolean
+    /** Compare both changes and all read-only preconditions before writing either. Ordered stores commit first before second for crash safety. */
+    suspend fun replacePair(first: LocalChange, second: LocalChange, checks: Map<String,String?> = emptyMap()): Boolean
     suspend fun clear(prefix: String)
 }
 

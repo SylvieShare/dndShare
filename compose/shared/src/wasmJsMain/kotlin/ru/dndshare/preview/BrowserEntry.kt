@@ -22,7 +22,7 @@ import ru.dndshare.data.*
 }""")
 private external fun fetchApi(path: String, method: String, body: String?): Promise<JsString>
 
-@JsFun("""(op,key,expected,value,other,prior,next) => new Promise((resolve,reject) => {
+@JsFun("""(op,key,expected,value,other,prior,next,guards) => new Promise((resolve,reject) => {
     const open = indexedDB.open('dndshare-compose',1)
     open.onerror = () => reject(open.error)
     open.onupgradeneeded = () => open.result.createObjectStore('records')
@@ -51,9 +51,19 @@ private external fun fetchApi(path: String, method: String, body: String?): Prom
                 const check = store.get(other)
                 check.onsuccess = () => {
                     if ((check.result ?? null)!==prior) return
-                    write(key,expected,value)
-                    write(other,prior,next)
-                    output='ok'
+                    const rows=guards===null?[]:Object.entries(JSON.parse(guards))
+                    const checkNext=i=>{
+                        if(i===rows.length){
+                            write(key,expected,value)
+                            write(other,prior,next)
+                            output='ok'
+                            return
+                        }
+                        const [name,old]=rows[i]
+                        const guard=store.get(name)
+                        guard.onsuccess=()=>{if((guard.result??null)===old)checkNext(i+1)}
+                    }
+                    checkNext(0)
                 }
             }
         }
@@ -62,12 +72,13 @@ private external fun fetchApi(path: String, method: String, body: String?): Prom
     }
 }).catch(()=>'error')""")
 private external fun transact(op: String, key: String, expected: String?, value: String?,
-    other: String?, prior: String?, next: String?): Promise<JsString>
+    other: String?, prior: String?, next: String?, guards:String?): Promise<JsString>
 
 private object BrowserStore : LocalStore {
     private suspend fun access(op: String, key: String, expected: String? = null, value: String? = null,
-        second: LocalChange? = null): String? {
-        val raw = transact(op, key, expected, value, second?.key, second?.expected, second?.value).await<JsString>().toString()
+        second: LocalChange? = null,checks:Map<String,String?> = emptyMap()): String? {
+        val guards=if (checks.isEmpty()) null else Json.encodeToString(checks)
+        val raw = transact(op, key, expected, value, second?.key, second?.expected, second?.value,guards).await<JsString>().toString()
         if (raw == "error") throw Problem(0, "Недоступно хранилище браузера.")
         return Json.decodeFromString<String?>(raw)
     }
@@ -75,9 +86,9 @@ private object BrowserStore : LocalStore {
     override suspend fun read(key: String) = access("read", key)
     override suspend fun replace(key: String, expected: String?, value: String?) =
         access("write", key, expected, value) == "ok"
-    override suspend fun replacePair(first: LocalChange, second: LocalChange): Boolean {
+    override suspend fun replacePair(first: LocalChange, second: LocalChange, checks: Map<String,String?>): Boolean {
         require(first.key != second.key)
-        return access("write", first.key, first.expected, first.value, second) == "ok"
+        return access("write", first.key, first.expected, first.value, second,checks) == "ok"
     }
     override suspend fun clear(prefix: String) { access("clear", prefix) }
 }

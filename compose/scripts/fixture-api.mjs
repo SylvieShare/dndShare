@@ -95,6 +95,17 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
       '<tbody><tr><td>12:00</td><td>Ясно</td></tr><tr><td>18:00</td><td><strong>Туман</strong></td></tr></tbody></table>'+
       '<ol><li>Проверить огни</li><li>Вернуться к причалу</li></ol>'
   }})
+  const elixir=structuredClone(hero)
+  elixir.uuid='elixir'
+  elixir.id=37
+  elixir.data.values.name='Веста'
+  elixir.data.values.items.sections[0].items[0]={uid:'tonic',item_id:175,count:3,params:{}}
+  const potion={...items[0],id:175,typeId:10,name:'Настой прилива',nameEn:'Tide tonic',data:{
+    usable:{note:'Хранить в тени.',choices:[{key:'heal',name:'Исцеление',healing:'2d4+1'},
+      {key:'shield',name:'Временные хиты',temporary_hp:'1d6'}]}}}
+  items.push(potion)
+  let application=null
+  const doseRoll={formula:'2d4+1',dice:[2,3],total:6,applied:6}
   const courier=structuredClone(hero)
   courier.uuid='courier'
   courier.id=33
@@ -434,12 +445,52 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     }
     if(p==='/chars')return reply({chars:[...heroes.values()],sessionsByChar:{hero:[{name:party.session.name,uuid:'table'}]}})
     const key=p.split('/')[2]
-    const entry=key==='challenge'?challenge:key==='concurrent'?concurrent:key==='apprentice'?apprentice:key==='lucky'?lucky:key==='courier'?courier:heroes.get(key)
+    const entry=key==='elixir'?elixir:key==='challenge'?challenge:key==='concurrent'?concurrent:key==='apprentice'?apprentice:key==='lucky'?lucky:key==='courier'?courier:heroes.get(key)
     if(entry && p==='/char/'+key && req.method==='DELETE' && key.startsWith('copy-')){
       heroes.delete(key)
       return reply({},204)
     }
     if(entry && p==='/char/'+key && req.method==='GET')return reply(entry)
+    if(p==='/char/elixir/sessions')return reply({sessions:[party.session]})
+    if(p==='/char/elixir/item-transfers' && req.method==='GET')
+      return reply({transfers:application?.status==='pending'?[application]:[]})
+    if(req.method==='POST' && ['/char/elixir/usable-use','/char/elixir/item-transfers'].includes(p)){
+      const id=body.clientActionId
+      if(!id)return reply({},400)
+      if(receipts.has(id))return reply(receipts.get(id))
+      if(body.version!==entry.version||body.entryUid!=='tonic'||body.source!=='items')return reply({},409)
+      const bottle=entry.data.values.items.sections[0].items.find(r=>r.uid==='tonic')
+      if(!bottle||bottle.count<1)return reply({},409)
+      const own=p.endsWith('/usable-use')
+      if(own&&body.optionKey!=='heal')return reply({},400)
+      if(!own && (body.purpose!=='use'||body.sessionUuid!=='table'||body.recipientCharUuid!=='dm'||body.optionKey!=='shield'))
+        return reply({},400)
+      bottle.count--
+      if(!bottle.count)entry.data.values.items.sections[0].items=entry.data.values.items.sections[0].items.slice(1)
+      entry.version++
+      if(own)entry.data.values.hp.current+=doseRoll.applied
+      else application={id:501,eventId:610,itemName:potion.name,source:'items',status:'pending',
+        senderName:'Веста',senderCharUuid:'elixir',addressedToDm:true,recipientCharUuid:'',recipientName:'Мастер',
+        purpose:'use',application:{name:potion.name,option:'shield',temporaryHp:'1d6',effects:[],note:'До отдыха'}}
+      const receipt=own?{result:{healing:doseRoll,effects:[],note:'Хранить в тени.'}}:{transfer:structuredClone(application)}
+      receipts.set(id,receipt)
+      return reply(receipt)
+    }
+    if(p==='/sessions/table/application-targets')return reply({targets:[
+      {kind:'character',charUuid:'hero',name:'Аделина',hp:{current:21,max:29,temp:2}},
+      {kind:'npc',npcUid:'npc-1',encounterId:72,name:'Страж',letter:'А',hp:{current:12,max:12,temp:2}}]})
+    if(p==='/sessions/table/events/610/application' && req.method==='POST'){
+      if(!application||body.decision!=='accept'||body.target.kind!=='npc'||body.target.npcUid!=='npc-1'||body.target.encounterId!==72)
+        return reply({},409)
+      if(application.status==='pending'){
+        application.status='accepted'
+        application.resolvedTarget={...body.target,name:'Страж'}
+        application.applicationResult={temporaryHp:{formula:'1d6',dice:[5],total:5,applied:3},effects:[],note:'До отдыха'}
+        const npc=battle.data.combatants.find(row=>row.uid==='npc-1')
+        if(npc)npc.hpTemp=5
+      }
+      return reply({transfer:application})
+    }
     if(p==='/sessions/mail')return reply(mailRoom)
     if(p==='/sessions/mail/occurrences'&&req.method==='GET')return reply({occurrences:[]})
     if(p==='/sessions/mail/live'){
@@ -563,7 +614,9 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     if(p==='/sessions/table')return reply(party)
     if(p==='/sessions/table/live') {
       res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store'})
-      const first={roster:{sequence:1,fromSequence:0,data:party.participants,patches:[]},connectedScreens:2,chronicle:{baseline:[],events:[],updates:[]}}
+      const first={roster:{sequence:1,fromSequence:0,data:party.participants,patches:[]},connectedScreens:2,
+        chronicle:{baseline:application?[{id:610,type:'item_transfer',actorName:'Веста',
+          sessionOwnerUserId:7,action:'Применение · Настой прилива',data:application}]:[],events:[],updates:[]}}
       res.write('event: update\ndata: '+JSON.stringify(first)+'\n\n')
       const timer=setInterval(()=>res.write(': heartbeat\n\n'),10000)
       res.on('close',()=>clearInterval(timer))

@@ -25,12 +25,12 @@ internal class RollPanelState {
     var result by mutableStateOf<ResultCard?>(null)
     var pending by mutableStateOf(false)
     var busy by mutableStateOf(false)
-    var casting by mutableStateOf(false)
-    var spellUpdate by mutableIntStateOf(0)
-    var spellResult by mutableStateOf<JsonObject?>(null)
+    var applying by mutableStateOf(false)
+    var applicationUpdate by mutableIntStateOf(0)
+    var applicationResult by mutableStateOf<JsonObject?>(null)
     var chosen by mutableStateOf<String?>(null)
     fun prompt(request: SheetRollRequest,mode: String = request.manualMode) {
-        if (!pending && !busy && !casting) offer = Offer(request,mode)
+        if (!pending && !busy && !applying) offer = Offer(request,mode)
     }
 }
 
@@ -176,7 +176,7 @@ internal fun SheetRollPanel(
                     for (item in record.actions()) {
                         val paid = item.useKey.isNotEmpty()
                         val checked = item.key==confirm
-                        val disabled = unavailable || action.busy || rolls.pending || rolls.casting ||
+                        val disabled = unavailable || action.busy || rolls.pending || rolls.applying ||
                             ((paid || original!=null) && (!editor.enabled || editor.saved.pending))
                         if (checked && paid) ShareHint("На переброс будет потрачен ресурс предмета.")
                         ShareSecondaryButton({

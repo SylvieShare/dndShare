@@ -5,6 +5,13 @@ import ru.dndshare.client.character.SheetChange
 import ru.dndshare.client.character.SheetPacket
 import ru.dndshare.client.model.WireJson
 
+/** The snapshot, a pending roll, and a pending application share one sheet.
+ * Reserve one action only while all other action slots are empty. */
+internal fun sheetConditions(id:String,document:SavedSheet?=null,except:String?=null):Map<String,String?> = buildMap {
+    if (document!=null) put("sheet:$id",WireJson.encodeToString(document))
+    for (name in listOf("spell-action:$id","d20-roll:$id","red-roll:$id")) if (name!=except) put(name,null)
+}
+
 /** Account-scoped index. Each document owns its payload and its conflict policy. */
 internal class DocumentQueue(private val store: LocalStore, private val key: String) {
     suspend fun ids(): Set<String> = store.record<Set<String>>(key).orEmpty()
@@ -14,7 +21,7 @@ internal class DocumentQueue(private val store: LocalStore, private val key: Str
      * Also check the marker when id is already present: a concurrent acknowledgement
      * could otherwise clear it while this tab appends an edit.
      */
-    suspend fun commit(id: String, change: LocalChange, pending: Boolean) {
+    suspend fun commit(id: String, change: LocalChange, pending: Boolean, checks:Map<String,String?> = emptyMap()) {
         if (key == "table-requests") {
             require(change.key == id && (id.startsWith("exchange:") || id.startsWith("table-maps:")))
         } else segment(id)
@@ -25,8 +32,10 @@ internal class DocumentQueue(private val store: LocalStore, private val key: Str
             val next = if (pending) ids + id else ids - id
             val index = LocalChange(key, previous, next.takeIf { it.isNotEmpty() }?.let { WireJson.encodeToString(it) })
             // A crash between file writes may leave an extra index entry, never an unindexed draft.
-            val done = if (pending) store.replacePair(index, change) else store.replacePair(change, index)
+            val done = if (pending) store.replacePair(index,change,checks) else store.replacePair(change,index,checks)
             if (done) return
+            if (checks.any { store.read(it.key)!=it.value })
+                throw Problem(409,"В другом окне изменился лист или началось действие. Обновите лист.")
             if (store.read(change.key) != change.expected) {
                 throw Problem(409, "Данные изменились в другом окне. Откройте документ заново.")
             }

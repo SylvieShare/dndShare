@@ -43,7 +43,7 @@ class SpellCommandTest {
 
     @Test fun targetsRespectLimitsBeforeSending() = runTest {
         val api = Transport { path,_,_ -> if (path.endsWith("checkAuth")) alice else error(path) }
-        val spells = login(api,Memory()).second.spells
+        val spells = login(api,Memory()).second.applications
         assertFailsWith<IllegalArgumentException> { spells.cast("hero",derived,cast("self","other"),null) }
         assertFailsWith<IllegalArgumentException> { spells.cast("hero",derived,cast("other"),null) }
         assertFailsWith<IllegalArgumentException> { spells.concentrate("hero",sheet,35,"token") }
@@ -74,17 +74,17 @@ class SpellCommandTest {
         }
         val (client,space)=login(network,db)
         space.characters.open("hero")
-        assertFailsWith<Problem> { space.spells.cast("hero",derived,cast("self"),null) }
-        assertTrue(space.spells.pending("hero"))
+        assertFailsWith<Problem> { space.applications.cast("hero",derived,cast("self"),null) }
+        assertTrue(space.applications.pending("hero"))
         assertFailsWith<Problem> { client.account.logout() }
         val restored=login(network,db).second
-        assertFailsWith<Problem> { restored.spells.cast("hero",derived,cast("self"),null) }
-        val receipt=restored.spells.retry("hero")
+        assertFailsWith<Problem> { restored.applications.cast("hero",derived,cast("self"),null) }
+        val receipt=restored.applications.retry("hero")
         assertEquals(commands.first(),commands.last())
         assertEquals(2,commands.size)
         assertEquals(4,receipt.sheet.sheet.version)
         assertEquals("Свет",receipt.response["self"].objectValue().text("note"))
-        assertFalse(restored.spells.pending("hero"))
+        assertFalse(restored.applications.pending("hero"))
         val available=spellSlotOptions(receipt.sheet.sheet,spell,findSpellReference(sheet,"spark")!!)
         assertEquals("long_rest",available.single().text("pool"))
     }

@@ -72,12 +72,12 @@ class QueueRaceTest {
         val db = Memory()
         var race = true
         val store = object : LocalStore by db {
-            override suspend fun replacePair(first: LocalChange, second: LocalChange): Boolean {
+            override suspend fun replacePair(first: LocalChange, second: LocalChange, checks: Map<String,String?>): Boolean {
                 if (race) {
                     race=false
                     DocumentQueue(db,"pending").commit("beta",LocalChange("sheet:beta",null,"other"),true)
                 }
-                return db.replacePair(first,second)
+                return db.replacePair(first,second,checks)
             }
         }
         val queue = DocumentQueue(store,"pending")
@@ -95,7 +95,7 @@ class QueueRaceTest {
         assertFailsWith<Problem> { queue.commit("abc",LocalChange("map:abc","v1","v3"),true) }
         assertTrue(queue.ids().isEmpty())
         val full = object : LocalStore by db {
-            override suspend fun replacePair(first: LocalChange, second: LocalChange): Boolean = error("Quota")
+            override suspend fun replacePair(first: LocalChange, second: LocalChange, checks: Map<String,String?>): Boolean = error("Quota")
         }
         assertFailsWith<IllegalStateException> {
             DocumentQueue(full,"map-drafts").commit("abc",LocalChange("map:abc","v2","v3"),true)
@@ -168,5 +168,36 @@ class QueueRaceTest {
         assertEquals("Алла",next.displayed.name)
         assertEquals("Новая запись",next.displayed.values.text("notes"))
         assertEquals(1,next.draft.edits.size)
+    }
+
+    @Test fun anEditAndRollCannotPassAStaleApplicationCheck()=runTest {
+        val db=Memory()
+        val snapshot=SavedSheet(saved)
+        val raw=WireJson.encodeToString(snapshot)
+        db.rows["sheet:hero"]=raw
+        val sheet=DocumentQueue(db,"pending")
+        val casting=DocumentQueue(db,"spell-requests")
+        val roll=DocumentQueue(db,"d20-requests")
+        val use=LocalChange("spell-action:hero",null,"potion")
+        val hit=LocalChange("d20-roll:hero",null,"dice")
+        val edit=LocalChange("sheet:hero",raw,"edited")
+        val beforeUse=sheetConditions("hero",snapshot,use.key)
+        val beforeRoll=sheetConditions("hero",snapshot,hit.key)
+        val beforeEdit=sheetConditions("hero")
+        casting.commit("hero",use,true,beforeUse)
+        assertFailsWith<Problem> { roll.commit("hero",hit,true,beforeRoll) }
+        assertFailsWith<Problem> { sheet.commit("hero",edit,true,beforeEdit) }
+        assertEquals(raw,db.read("sheet:hero"))
+        assertNull(db.read(hit.key))
+        assertTrue(sheet.ids().isEmpty() && roll.ids().isEmpty())
+        casting.commit("hero",LocalChange(use.key,"potion",null),false)
+        roll.commit("hero",hit,true,beforeRoll)
+        assertFailsWith<Problem> { casting.commit("hero",use,true,beforeUse) }
+        roll.commit("hero",LocalChange(hit.key,"dice",null),false)
+        sheet.commit("hero",edit,true,beforeEdit)
+        assertFailsWith<Problem> { casting.commit("hero",use,true,beforeUse) }
+        assertFailsWith<Problem> { roll.commit("hero",hit,true,beforeRoll) }
+        assertEquals("edited",db.read("sheet:hero"))
+        assertTrue(casting.ids().isEmpty() && roll.ids().isEmpty())
     }
 }

@@ -181,8 +181,7 @@ private fun CastPanel(
                         for (row in rows) {
                             val uuid = row.text("charUuid")
                             if (uuid == page.id || uuid.isBlank()) continue
-                            val values = row["data"].objectValue()["values"].objectValue()
-                            val title = values.text("name").ifBlank { row.text("name").ifBlank { "Участник" } }
+                            val title = row.participantName()
                             ShareValueRow(title,if (uuid in recipients) "Выбрано" else "Выбрать",onClick = { recipient(uuid) })
                         }
                     }

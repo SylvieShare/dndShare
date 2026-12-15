@@ -93,7 +93,11 @@ internal fun PartyButton(access:PartyAccess) {
                                 for (person in others) {
                                     val uuid=person.text("charUuid")
                                     ShareTile(Modifier.fillMaxWidth(),gap=4.dp,padding=PaddingValues(10.dp)) {
-                                        Text(person.participantName())
+                                        Row(verticalAlignment=Alignment.CenterVertically,
+                                            horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                            Artwork(person.participantImage(),person.participantName(),Modifier.size(30.dp))
+                                            Text(person.participantName(),Modifier.weight(1f))
+                                        }
                                         FlowRow {
                                             ShareTextButton({ openExchange(uuid,0) }) { Text("Написать") }
                                             ShareTextButton({ openExchange(uuid,1) }) { Text("Передать") }

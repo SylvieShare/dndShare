@@ -33,9 +33,9 @@ internal class AndroidStorage(context: Context) :
     override suspend fun replace(key: String, expected: String?, value: String?) =
         transaction(listOf(LocalChange(key, expected, value)))
 
-    override suspend fun replacePair(first: LocalChange, second: LocalChange): Boolean {
+    override suspend fun replacePair(first: LocalChange, second: LocalChange, checks: Map<String,String?>): Boolean {
         require(first.key != second.key)
-        return transaction(listOf(first, second))
+        return transaction(listOf(first,second)+checks.map { LocalChange(it.key,it.value,it.value) })
     }
 
     private suspend fun transaction(changes: List<LocalChange>) = withContext(Dispatchers.IO) {

@@ -76,8 +76,9 @@ private class AppleStorage(val host: IosHost) : LocalStore {
         withContext(NonCancellable) { access("set", key, expected, value).status == 200 }
     }
 
-    override suspend fun replacePair(first: LocalChange, second: LocalChange) = fileGate.withLock {
+    override suspend fun replacePair(first: LocalChange, second: LocalChange, checks: Map<String,String?>) = fileGate.withLock {
         require(first.key != second.key)
+        for ((key,expected) in checks) if (get(key)!=expected) return@withLock false
         if (get(first.key) != first.expected || get(second.key) != second.expected) return@withLock false
         // Every file replacement is atomic. DocumentQueue orders writes so a crash
         // can only leave a stale marker, never a pending document without one.

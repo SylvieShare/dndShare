@@ -15,8 +15,9 @@ internal class Memory : LocalStore {
         if (value == null) rows.remove(key) else rows[key] = value
         return true
     }
-    override suspend fun replacePair(first: LocalChange, second: LocalChange): Boolean {
+    override suspend fun replacePair(first: LocalChange, second: LocalChange, checks: Map<String,String?>): Boolean {
         require(first.key != second.key)
+        if (checks.any { rows[it.key]!=it.value }) return false
         if (rows[first.key] != first.expected || rows[second.key] != second.expected) return false
         for (change in listOf(first,second)) {
             if (change.value == null) rows.remove(change.key) else rows[change.key] = requireNotNull(change.value)

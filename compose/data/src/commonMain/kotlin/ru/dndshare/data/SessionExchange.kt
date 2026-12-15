@@ -4,6 +4,7 @@ import kotlinx.coroutines.sync.*
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import ru.dndshare.client.model.*
+import ru.dndshare.client.character.*
 import kotlin.uuid.Uuid
 
 @Serializable
@@ -108,11 +109,26 @@ class SessionExchange internal constructor(
     }
 
     suspend fun transfers(view: SessionView) = http.json("/char/" + sender(view) + "/item-transfers")
-    suspend fun resolve(view: SessionView, id: Long, accept: Boolean) {
+    suspend fun resolve(view: SessionView, id: Long, accept: Boolean):JsonObject {
         require(id > 0)
         sheets.synced(sender(view))
-        http.call("/char/" + sender(view) + "/item-transfers/$id/resolve","POST",
-            buildJsonObject { put("decision",if (accept) "accept" else "reject") })
+        return http.json("/char/" + sender(view) + "/item-transfers/$id/resolve","POST",
+            buildJsonObject { put("decision",if (accept) "accept" else "reject") })["transfer"].objectValue()
+    }
+
+    suspend fun applicationTargets(view:SessionView):List<JsonObject> {
+        require(view.master)
+        return http.json(session(view)+"/application-targets")["targets"].arrayValue()
+            .filterIsInstance<JsonObject>().filter { applicationTarget(it)!=null }
+    }
+
+    suspend fun resolveApplication(view:SessionView,event:Long,target:JsonObject?):JsonObject {
+        require(view.master && event>0)
+        val who=if (target==null) buildJsonObject {} else requireNotNull(applicationTarget(target))
+        return http.json(session(view)+"/events/$event/application","POST",buildJsonObject {
+            put("decision",if (target==null) "reject" else "accept")
+            put("target",who)
+        })["transfer"].objectValue()
     }
 
     private suspend fun verify(view: SessionView, version: Long) {
@@ -159,8 +175,19 @@ class SessionExchange internal constructor(
         http.call(session(view) + "/inventory/" + segment(entry),"DELETE")
     }
 
-    suspend fun approve(view: SessionView, event: Long) {
+    suspend fun approve(view: SessionView, event: Long):JsonObject {
         require(view.master && event > 0)
-        http.call(session(view) + "/events/$event/approve", "POST")
+        return http.json(session(view) + "/events/$event/approve","POST")["transfer"].objectValue()
     }
+}
+
+internal fun applicationTarget(row: JsonObject):JsonObject? {
+    val kind=row.text("kind")
+    if (kind=="character" && row.text("charUuid").matches(Regex("[a-zA-Z0-9_-]{1,128}")))
+        return buildJsonObject { put("kind",kind);put("charUuid",row.text("charUuid")) }
+    val encounter=row["encounterId"].referenceId()
+    val uid=row.text("npcUid")
+    if (kind=="npc" && encounter!=null && encounter>0 && uid.isNotBlank() && uid.length<=200)
+        return buildJsonObject { put("kind",kind);put("npcUid",uid);put("encounterId",encounter) }
+    return null
 }

@@ -17,12 +17,6 @@ import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 import kotlin.random.Random
 
-internal fun JsonObject.participantName(): String {
-    val fields = this["data"].objectValue()["values"].objectValue()
-    return fields.text("name").ifBlank { fields.text("char_name") }
-        .ifBlank { fields["identity"].objectValue().text("handle") }.ifBlank { text("name") }.ifBlank { "Персонаж" }
-}
-
 internal fun JsonObject.initiativeBonus(red: Boolean, player: JsonObject?, item: CatalogueItem?): Int {
     val values = player?.get("data").objectValue()["values"].objectValue()
     if (red) {

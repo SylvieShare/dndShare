@@ -212,7 +212,8 @@ class Characters internal constructor(
         }
 
     private suspend fun write(id: String, before: SavedSheet, after: SavedSheet) =
-        queue.commit(id, LocalChange("sheet:$id", WireJson.encodeToString(before), WireJson.encodeToString(after)), after.pending)
+        queue.commit(id, LocalChange("sheet:$id", WireJson.encodeToString(before), WireJson.encodeToString(after)), after.pending,
+            if (after.pending) sheetConditions(id) else emptyMap())
 
     private suspend fun owned(id: String): CharacterSheet {
         val fresh = http.get<CharacterSheet>(path(id))

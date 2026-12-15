@@ -167,7 +167,7 @@ class Account internal constructor(
         }
         val casting = store.record<Set<String>>(prefix + "spell-requests").orEmpty()
         if (casting.any { store.read(prefix + "spell-action:$it") != null }) {
-            throw Problem(409, "Откройте лист D&D и получите результат применения заклинания перед выходом.")
+            throw Problem(409, "Откройте лист D&D и получите результат применения предмета или заклинания перед выходом.")
         }
         if (!discardCommands.containsAll(pendingTableCommands()))
             throw Problem(409,"Не подтверждены действия в сессии. Проверьте отправку перед выходом.")
