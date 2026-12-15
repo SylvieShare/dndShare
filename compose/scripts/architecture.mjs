@@ -35,3 +35,33 @@ for (const [module, expected] of Object.entries(graph)) {
 }
 if(problems.length) throw Error(problems.join('\n'))
 console.log('Architecture OK. Checked '+count+' Kotlin files in '+Object.keys(graph).length+' modules.')
+
+// Informational audit. A name with no other textual occurrence is a prompt
+// for manual review, never a build failure or a reason to delete an API.
+if(process.argv.includes('--report')) {
+  const modules={},sizes=[],definitions=[],production=new Map(),tests=new Map()
+  for (const module of Object.keys(graph)) {
+    const dir=path.join(root,module,'src')
+    const entry=modules[module]={files:0,lines:0}
+    for(const relative of fs.readdirSync(dir,{recursive:true}).filter(file=>file.endsWith('.kt'))) {
+      const area=relative.split(path.sep)[0]
+      const text=fs.readFileSync(path.join(dir,relative),'utf8')
+      const test=/test/i.test(area)
+      const names=test?tests:production
+      for(const token of text.match(/[A-Za-z_][A-Za-z_0-9]*/g)||[]) names.set(token,(names.get(token)||0)+1)
+      if(test)continue
+      const file=module+'/'+relative.split(path.sep).join('/')
+      const lines=text.trimEnd().split('\n').length
+      entry.files++
+      entry.lines+=lines
+      sizes.push({file,lines})
+      if(area!=='commonMain')continue
+      const signature=/^(?:(?:private|internal|public|inline|tailrec|operator|suspend|infix) )*fun (?:<[^>]+> )?(?:[A-Za-z0-9_<>?, ]+\.)?([A-Za-z0-9_]+)\s*\(/gm
+      for(const [,name] of text.matchAll(signature)) definitions.push({file,name})
+    }
+  }
+  const implicit=new Set(['main','invoke','iterator','get','set','compareTo','component1','component2','component3'])
+  const review=definitions.filter(({name})=>!implicit.has(name) && production.get(name)===1)
+    .map(row=>({...row,testMentions:tests.get(row.name)||0}))
+  console.log(JSON.stringify({modules,largest:sizes.sort((a,b)=>b.lines-a.lines).slice(0,12),review},null,2))
+}

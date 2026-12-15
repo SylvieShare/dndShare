@@ -1,0 +1,59 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import http from 'node:http'
+import fs from 'node:fs'
+import {fixtureApi} from './fixture-api.mjs'
+
+async function localApi(t) {
+  const api=fixtureApi(true)
+  const server=http.createServer((req,res)=>api.handle(req,res))
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+  t.after(()=>{server.closeAllConnections();server.close()})
+  const origin='http://127.0.0.1:'+server.address().port
+  return (path,options={})=>fetch(origin+'/api/'+path,{signal:AbortSignal.timeout(6000),...options})
+}
+
+test('map writes, uploads and logout are scoped to one fixture instance',async t=>{
+  const first=await localApi(t),other=await localApi(t)
+  const map=await (await first('maps/library')).json()
+  const changed=await first('maps/library',{method:'PATCH',body:JSON.stringify({
+    mutationId:'unit-test-map',baseVersion:map.revision,patches:[{op:'set',path:['name'],value:'Архив'}]
+  })})
+  assert.equal(changed.status,200)
+  assert.equal((await (await first('maps/library')).json()).name,'Архив')
+  assert.deepEqual(await (await other('maps/library')).json(),map)
+  const png=fs.readFileSync(new URL('../decals/rune.png',import.meta.url))
+  const form=new FormData()
+  form.append('name','Печать')
+  form.append('category','custom')
+  form.append('image',new Blob([png],{type:'image/png'}),'seal.png')
+  const uploaded=await first('maps/decals',{method:'POST',body:form})
+  assert.equal(uploaded.status,201)
+  const image=await uploaded.json()
+  assert.equal(image.name,'Печать')
+  assert.deepEqual(await (await first('maps/decals')).json(),[image])
+  assert.deepEqual(await (await other('maps/decals')).json(),[])
+  const asset=await first('map-decal-images/'+image.id)
+  assert.deepEqual(Buffer.from(await asset.arrayBuffer()),png)
+  assert.equal((await first('user/logout',{method:'POST'})).status,204)
+  assert.equal((await (await first('user/checkAuth')).json()).auth,false)
+  assert.equal((await (await other('user/checkAuth')).json()).auth,true)
+})
+
+test('the public screen stream receives the next display change',async t=>{
+  const call=await localApi(t)
+  const response=await call('public/sessions/DEMO/map-events')
+  assert.equal(response.headers.get('content-type'),'text/event-stream')
+  const reader=response.body.getReader()
+  try {
+    const next=async()=>new TextDecoder().decode((await reader.read()).value)
+    assert.match(await next(),/data: refresh/)
+    const {display}=await (await call('sessions/table/maps')).json()
+    const result=await call('sessions/table/map-display',{method:'PUT',body:JSON.stringify({
+      revision:display.revision,mapId:'copy',visible:true
+    })})
+    assert.equal(result.status,200)
+    assert.equal((await result.json()).revision,display.revision+1)
+    assert.match(await next(),/data: refresh/)
+  } finally {await reader.cancel()}
+})
