@@ -1,5 +1,7 @@
 package ru.dndshare.preview
 
+import ru.dndshare.data.presentationAsset
+
 import kotlin.test.*
 import kotlinx.serialization.json.*
 import ru.dndshare.client.model.*

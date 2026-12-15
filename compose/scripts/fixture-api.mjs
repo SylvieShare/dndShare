@@ -702,8 +702,8 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
       if(!record || body.type)return reply({},400)
       if(body.dataChanged)record.data=body.data
       if(body.materialChanged)record.materialId=body.materialId
-      record.title=body.title
-      record.width=body.width
+      if(body.title!=null)record.title=body.title
+      if(body.width!=null)record.width=Math.min(640,Math.max(220,body.width))
       return reply(record)
     }
     if(p==='/sessions/table/world')return reply(world)

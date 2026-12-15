@@ -68,9 +68,9 @@ internal fun blockReferences(story:Story,rows:List<JsonObject>):BlockReferences 
     return BlockReferences(items.value.orEmpty(),media.value.orEmpty(),world.value ?: JsonObject(emptyMap()))
 }
 
-internal fun blockHalfSize(row:JsonObject):Offset {
+internal fun blockHalfSize(row:JsonObject,preview:Int?=null):Offset {
     val type=row.text("type")
-    val width=(row.text("width").toFloatOrNull() ?: sceneBlockWidths[type]?.toFloat() ?: 300f).coerceIn(220f,640f)
+    val width=(preview ?: row.sceneBlockWidth()).toFloat()
     val entries=row.blockEntries().size.coerceIn(1,6)
     val body=when (type) {
         "image" -> 164

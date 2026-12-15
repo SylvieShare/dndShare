@@ -32,6 +32,18 @@ class SessionMediaTest {
         assertEquals(413,assertFailsWith<Problem> { UploadPicker { Response(413) }.attachment(UploadKind.Image) }.status)
     }
 
+    @Test fun storageLinksHaveDistinctPurposes() {
+        val root="https://dndshare.ru/api/storage/"
+        assertEquals(root+"images/3",presentationAsset(root+"images/3"))
+        assertEquals(root+"videos/8",presentationAsset(root+"videos/8"))
+        assertNull(presentationAsset("/api/storage/videos/8"))
+        assertNull(presentationAsset(root+"images/3/%2e%2e/account"))
+        assertNull(printImageAddress(root+"videos/8"))
+        assertFalse(bucketAsset("https://storage.yandexcloud.net/dndshare/"))
+        assertFalse(bucketAsset("https://storage.yandexcloud.net/dndshare/images/%2e%2e/test"))
+        assertTrue(bucketAsset("https://storage.yandexcloud.net/dndshare/images/id.png?signature=abc%2Fdef"))
+    }
+
     @Test fun attachmentAndNoteEditsRemoveIncompatibleFieldsAndKeepRelations() {
         val fields=json("""{"assetId":41,"content":"Записка","noteStyle":"parchment","kind":"video","relations":[{"id":12,"type":"npc"}]}""")
         val media=materialBody(fields)

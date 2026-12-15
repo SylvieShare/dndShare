@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
-import {testPattern,checkVideo} from './display-smoke.mjs'
+import {testPattern,checkVideo,checkVideoBack} from './display-smoke.mjs'
 
 // A GM can stage files, preview and cancel a broadcast without exposing a draft.
 // The same pattern is decoded in two independent players, both on loopback.
@@ -83,8 +83,11 @@ export async function materialsSmoke(page,url,capture,requests) {
     await page.goto(url+'#/screen/DEMO')
     await checkVideo(page)
     await capture('materials-player',150)
-    await page.goto(url+'#/sessions')
-    await page.waitForFunction(()=>!document.querySelector('video'),null,{timeout:2500})
+    await page.waitForTimeout(750)
+    await checkVideoBack(page)
+    await tap(366,24)
+    await page.waitForFunction(()=>!document.querySelector('video'),null,{timeout:3000})
+    assert.ok(!page.url().endsWith('#/screen/DEMO'))
   } finally {
     await page.request.put(endpoint+'presentation',{data:original})
     await page.unroute(clip,serve)

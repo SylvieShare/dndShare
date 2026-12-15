@@ -50,6 +50,10 @@ export async function sheetSmoke(page, url) {
   await page.setViewportSize({width:390,height:915})
   const narrow = await printedSheet(page,url,'hero')
   assert.equal(narrow,html)
+  await portraitSmoke(page,url)
+  // The portrait cases use transient character endpoints. Leave the final
+  // stub before the reload that resets the browser print interception.
+  await page.goto(url+'#/char/hero/print')
   await page.reload()
   await page.waitForSelector('canvas')
 }
@@ -76,4 +80,78 @@ async function printedSheet(page,url,key) {
   const html = await page.evaluate(()=>window.printMarkup)
   assert.ok(!html.includes('<script') && html.includes("default-src 'none'"))
   return html
+}
+
+// Exercise a local print job with a known colour patch and a broken file.
+// New keys keep the ordinary fixture sheets and offline queue independent.
+export async function portraitSmoke(page,url) {
+  assert.equal(new URL(url).hostname,'127.0.0.1')
+  const png=Buffer.from(await page.evaluate(()=>{
+    const patch=document.createElement('canvas')
+    patch.width=160;patch.height=200
+    const ctx=patch.getContext('2d')
+    ctx.fillStyle='#ca2545'
+    ctx.fillRect(0,0,160,200)
+    ctx.fillStyle='#7edfad'
+    ctx.fillRect(0,0,160,20)
+    return patch.toDataURL('image/png').split(',')[1]
+  }),'base64')
+  const print=await page.context().newPage()
+  const network=[]
+  await print.route('**/*',route=>{network.push(route.request().url());return route.abort()})
+  try {
+    for(const [index,source] of ['hero','runner','night','hero'].entries()) {
+      const bad=index===3
+      const key='paper'+index
+      const link='/api/storage/images/'+(9800+index)
+      const endpoint=url+'api/char/'+key
+      const record=await (await page.request.get(url+'api/char/'+source)).json()
+      record.uuid=key
+      record.id=900+index
+      const values=record.data.values
+      if (source==='runner') values.identity.avatar={url:link}
+      else values.ava={url:link}
+      const get=route=>route.fulfill({json:record})
+      let requests=0
+      const photo=route=>{
+        requests++
+        return route.fulfill({contentType:'image/png',body:bad ? Buffer.from('unsupported') : png,
+          headers:{'cache-control':'no-store'}})
+      }
+      const path=url.slice(0,-1)+link
+      await page.route(endpoint,get)
+      await page.route(path,photo)
+      try {
+        const html=await printedSheet(page,url,key)
+        assert.equal(requests,1)
+        assert.ok(!html.includes(link))
+        if (bad) {
+          assert.ok(!html.includes('<img')&&html.includes('Аделина'))
+          continue
+        }
+        assert.ok(html.includes('src=\'data:image/png;base64,'))
+        await print.setContent(html)
+        const picture=await print.locator('img').evaluate(async image=>{
+          await image.decode()
+          const target=document.createElement('canvas')
+          const ctx=target.getContext('2d')
+          ctx.drawImage(image,0,0)
+          return [image.naturalWidth,image.naturalHeight,image.parentElement.querySelector('h2').textContent,
+            Array.from(ctx.getImageData(80,90,1,1).data)]
+        })
+        assert.deepEqual(picture.slice(0,3),[160,200,source==='runner'?'Жизненный путь':'Личность'])
+        const [r,g,b,a]=picture[3]
+        assert.equal(a,255)
+        if(source==='hero') assert.ok(Math.max(r,g,b)-Math.min(r,g,b)<=1,'D&D portrait should print in greyscale')
+        else assert.deepEqual([r,g,b],[202,37,69])
+        const pdf=await print.pdf({format:'A4',preferCSSPageSize:true,printBackground:true})
+        assert.equal(pdf.subarray(0,5).toString(),'%PDF-')
+        assert.ok(pdf.includes(Buffer.from('/Subtype /Image')))
+        assert.deepEqual(network,[])
+      } finally {
+        await page.unroute(endpoint,get)
+        await page.unroute(path,photo)
+      }
+    }
+  } finally { await print.close() }
 }

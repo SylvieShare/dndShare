@@ -6,7 +6,7 @@ private fun safe(text: String) = text.replace("&","&amp;").replace("<","&lt;").r
 /** Self-contained printer input. User values are only ever escaped text. */
 internal fun printDocument(name:String,sections:List<PrintSection>,front:DndFront?=null):String = buildString {
     append("""<!doctype html><html lang="ru"><head><meta charset="UTF-8">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
     <style>
     @page{size:A4;margin:11mm}
     *{box-sizing:border-box}
@@ -36,6 +36,11 @@ internal fun printDocument(name:String,sections:List<PrintSection>,front:DndFron
     .line{display:flex;justify-content:space-between;gap:3mm;break-inside:avoid;border-bottom:1px dotted #aaa;
         padding:1.2mm 0;white-space:pre-wrap;min-height:5mm}
     .line b{flex-shrink:0;max-width:60%;text-align:right}
+    .portrait{float:left;display:block;width:52mm;height:65mm;object-fit:cover;margin:0 6mm 4mm 0;
+        border:1px solid #baaa8d;break-inside:avoid}
+    .portrait.red{float:right;width:45mm;height:56.25mm;margin:0 0 4mm 6mm}
+    section{display:flow-root}
+    h2{clear:both}
     .pairs{columns:2;column-gap:7mm}
     .entry{display:grid;grid-template-columns:32% 1fr;gap:4mm;border-bottom:1px solid #ccc;padding:1.5mm 0;
         white-space:pre-wrap;break-inside:avoid}
@@ -94,7 +99,12 @@ internal fun printDocument(name:String,sections:List<PrintSection>,front:DndFron
         append("</header>")
     }
     for (section in sections) {
-        append("<h2>").append(safe(section.name)).append("</h2>")
+        append("<section><h2>").append(safe(section.name)).append("</h2>")
+        section.portrait?.let { photo ->
+            val css=if (photo.layout==PortraitLayout.Red) "portrait red" else "portrait"
+            append("<img class='").append(css).append("' alt='Портрет персонажа' src='data:image/png;base64,")
+            append(photo.base64).append("'>")
+        }
         if (section.compact) append("<div class='pairs'>")
         for ((key,value) in section.values) {
             if (section.compact) line(key,value) else {
@@ -103,6 +113,7 @@ internal fun printDocument(name:String,sections:List<PrintSection>,front:DndFron
             }
         }
         if (section.compact) append("</div>")
+        append("</section>")
     }
     append("</body></html>")
 }

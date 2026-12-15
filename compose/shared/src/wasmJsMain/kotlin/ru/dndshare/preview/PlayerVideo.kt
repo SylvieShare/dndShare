@@ -13,7 +13,9 @@ import androidx.compose.ui.layout.*
     video.autoplay=true
     video.preload='metadata'
     video.referrerPolicy='no-referrer'
-    video.style.cssText='position:fixed;object-fit:contain;display:none;background:black;z-index:1'
+    // The canvas already paints the letterbox. An opaque fixed overlay
+    // can hide controls outside its own rectangle in Chromium with WebGL.
+    video.style.cssText='position:fixed;object-fit:contain;display:none;background:transparent;z-index:1'
     video.onerror=onError
     document.body.appendChild(video)
     video.src=url

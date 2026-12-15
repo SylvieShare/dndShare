@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import kotlinx.serialization.json.*
 import ru.dndshare.client.model.*
+import ru.dndshare.client.session.sceneBlockWidth
 import ru.dndshare.data.*
 import ru.sylvieshare.ui.*
 import kotlin.math.roundToInt
@@ -73,14 +74,20 @@ private val standardHalf = Offset(nodeWidth/2,nodeHeight/2)
 internal fun StoryGraph(
     kind: StoryKind, rows: List<JsonObject>, edges: List<JsonObject>, layout: StoryLayout, busy: Boolean,
     inspect: (JsonObject) -> Unit, refs:BlockReferences, enter: (JsonObject) -> Unit, applySelection: (Set<Long>,String?) -> Unit,
-    save: (Map<Long,Pair<Float,Float>>) -> Unit,
+    resize:(Long,Int)->Unit,save: (Map<Long,Pair<Float,Float>>) -> Unit,
 ) {
     val density = LocalDensity.current.density
     val colors = Share.colors
     var box by remember(layout) { mutableStateOf<Rect?>(null) }
     val nodes = remember(rows) { rows.associate { it.recordId() to it.graphPoint() } }
-    val sizes = remember(rows,kind) { rows.associate { it.recordId() to
+    var drag by remember(layout,rows) { mutableStateOf<BlockSizePreview?>(null) }
+    var epoch by remember(layout) { mutableIntStateOf(0) }
+    val baseSizes = remember(rows,kind) { rows.associate { it.recordId() to
         if (kind==StoryKind.Block) blockHalfSize(it) else standardHalf } }
+    val sizes=drag?.let { active ->
+        val row=rows.firstOrNull { it.recordId()==active.id } ?: return@let null
+        baseSizes+(active.id to blockHalfSize(row,active.width))
+    } ?: baseSizes
     val positions = layout.positions
     val selection = layout.selected
     val pending = positions.filter { (id, point) -> id in nodes && nodes[id] != point }
@@ -129,6 +136,8 @@ internal fun StoryGraph(
             ctrl = event.isCtrlPressed || event.isMetaPressed
             when {
                 event.type != KeyEventType.KeyDown -> false
+                event.key==Key.Escape && drag!=null -> { drag=null;epoch++;true }
+                drag!=null -> false
                 (event.key == Key.Delete || event.key == Key.Backspace) && chosen.size in 1..200 && !busy -> {
                     deleting = true
                     true
@@ -160,6 +169,7 @@ internal fun StoryGraph(
         val pan = if (layout.scale > 0) layout.translation else initial.second
         fun project(point: Offset) = (point * zoom + pan) * density
         fun transform(center: Offset, change: Offset, factor: Float) {
+            if (drag!=null) return
             val old = layout.scale.takeIf { it > 0 } ?: initial.first
             val offset = if (layout.scale > 0) layout.translation else initial.second
             val next = (old*factor).coerceIn(.15f,3.2f)
@@ -259,6 +269,7 @@ internal fun StoryGraph(
                         onClick { layout.choose(id); if (!layout.multiple) inspect(row); true }
                     }.offset { IntOffset((center.x-middle.x*density).roundToInt(),
                         (center.y-middle.y*density).roundToInt()) }
+                        .wrapContentSize(Alignment.TopStart,unbounded=true)
                         .requiredSize((middle.x*2).dp,(middle.y*2).dp)
                         .graphicsLayer { scaleX = zoom; scaleY = zoom }
                         .pointerInput(id,busy,nodes) {
@@ -281,10 +292,32 @@ internal fun StoryGraph(
                                 onDoubleTap = { enter(row) },
                             )
                         }
-                    if (kind==StoryKind.Block) BlockCard(row,refs,id in selection,control)
-                    else StoryNode(row,kind,id in selection,control,zoom)
+                    if (kind==StoryKind.Block) {
+                        BlockCard(row,refs,id in selection,control)
+                        if (!busy && !layout.multiple && !ctrl) {
+                            val edge=center+Offset(middle.x*density*zoom,0f)
+                            BlockWidthHandle(id,row.recordTitle(),edge,middle.y*2*density*zoom,zoom,
+                                row.sceneBlockWidth(),(middle.x*2).roundToInt(),drag?.id==id,epoch,
+                                preview={ value ->
+                                    if (value==null) {
+                                        if (drag?.id==id) drag=null
+                                    } else {
+                                        if (drag==null) {
+                                            focus.requestFocus()
+                                            layout.scale=zoom
+                                            layout.translation=pan
+                                        }
+                                        drag=BlockSizePreview(id,value)
+                                    }
+                                },save={ resize(id,it) })
+                        }
+                    } else StoryNode(row,kind,id in selection,control,zoom)
                 }
             }
+        }
+        drag?.let {
+            Text("Ширина · "+it.width,Modifier.align(Alignment.TopCenter).padding(10.dp)
+                .background(colors.popup,MaterialTheme.shapes.small).padding(8.dp),color=colors.highlight)
         }
         box?.let { area ->
             Canvas(Modifier.fillMaxSize()) {

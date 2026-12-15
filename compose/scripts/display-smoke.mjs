@@ -82,6 +82,7 @@ export async function displaySmoke(page,url,capture,requests) {
     const box=await page.locator('video').boundingBox()
     assert.ok(box.width<=390&&box.height<=915&&box.width>310&&box.y>=40)
     await page.waitForTimeout(2600)
+    await checkVideoBack(page)
     assert.equal(videoRequests,1,'A refresh restarted the same video')
     await update({mode:'material',materialId:44,visible:false})
     await page.waitForFunction(()=>!document.querySelector('video'),null,{timeout:2750})
@@ -90,4 +91,23 @@ export async function displaySmoke(page,url,capture,requests) {
     await update({})
     await page.unroute(clip,serve)
   }
+}
+
+// The rectangle alone cannot catch a compositor that obscures the canvas
+// above the video. The back arrow must remain visible and operable.
+export async function checkVideoBack(page) {
+  const edge=page.viewportSize().width
+  const shot=await page.screenshot({clip:{x:edge-50,y:0,width:50,height:48}})
+  const white=await page.evaluate(async encoded=>{
+    const image=new Image()
+    image.src='data:image/png;base64,'+encoded
+    await image.decode()
+    const ctx=document.createElement('canvas').getContext('2d')
+    ctx.drawImage(image,0,0)
+    const rgba=ctx.getImageData(0,0,image.width,image.height).data
+    let bright=0
+    for(let i=0;i<rgba.length;i+=4) if(Math.min(rgba[i],rgba[i+1],rgba[i+2])>200) bright++
+    return bright
+  },shot.toString('base64'))
+  assert.ok(white>=12,'Video layer covered the back arrow: '+white+' light pixels')
 }

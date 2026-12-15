@@ -36,11 +36,49 @@ export async function storyBlocksSmoke(page,url,capture,requests) {
     await enter(268,417)
     await capture('story-blocks')
     assert.ok(requests.slice(start).includes('GET /sessions/table/scenes/11/block-graph'))
+    // The tablet fits this graph at 1:1, with the first card at (136,346).
+    // Only the right edge is draggable. A cancelled drag must not mutate
+    // either the server document or pending positions.
+    const writes=()=>requests.slice(start).filter(r=>r.startsWith('PATCH /sessions/table/'))
+    const card=url+'api/sessions/table/scenes/11/items/71'
+    const graph=url+'api/sessions/table/scenes/11/block-graph'
+    const item=async()=>(await (await page.request.get(graph)).json()).items.find(row=>row.id===71)
+    const original=await item()
+    const drag=async(x,end,y=400)=>{
+      await page.mouse.move(x,y)
+      await page.mouse.down()
+      await page.mouse.move(end,y,{steps:10})
+      await page.waitForTimeout(300)
+    }
+    const finish=async(width)=>{
+      const response=page.waitForResponse(r=>r.request().method()==='PATCH'&&r.url()===card,{timeout:8500})
+      await page.mouse.up()
+      const saved=await response
+      assert.ok(saved.ok())
+      assert.deepEqual(saved.request().postDataJSON(),{width})
+      assert.deepEqual(await item(),{...original,width})
+      await page.waitForTimeout(700)
+    }
+    await drag(435,394)
+    await capture('story-width-preview',120)
+    assert.deepEqual(writes(),[])
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(250)
+    await page.mouse.up()
+    await page.waitForTimeout(300)
+    assert.deepEqual(writes(),[])
+    await drag(435,316)
+    await finish(220)
+    await capture('story-width-min')
+    await drag(355,435)
+    await finish(300)
+    assert.deepEqual(writes(),Array(2).fill('PATCH /sessions/table/scenes/11/items/71'))
     await enter(583,400)
     await page.mouse.click(269,436)
     await capture('story-lines')
     const edited=await mutate('scenes/11/items/72',614,928)
     assert.equal(edited.dataChanged,true)
+    assert.ok(!('title' in edited || 'width' in edited || 'materialId' in edited))
     assert.equal(edited.materialChanged,false)
     assert.deepEqual(edited.data.rows.map(r=>r.left),['Страж','Мирра'])
     assert.equal(edited.data.rows[1].color,'#5cb0e8')

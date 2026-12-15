@@ -11,7 +11,7 @@ import ru.dndshare.client.model.*
 import ru.dndshare.data.*
 import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
-import ru.dndshare.client.session.sceneBlockWidths
+import ru.dndshare.client.session.*
 
 internal typealias SetStoryField = (String, JsonElement) -> Unit
 
@@ -115,7 +115,7 @@ internal fun BlockFields(story: Story, values: JsonObject, creating: Boolean, se
                 Modifier.fillMaxWidth(),minLines=3,label={ Text("Заметка") })
         }
     }
-    val width=values.text("width").toDoubleOrNull()?.toInt() ?: sceneBlockWidths[type] ?: 300
-    ChooseRow("Ширина блока", (listOf(220,260,300,320,360,380,400,480,560,640)+width).distinct().sorted()
+    val width=values.sceneBlockWidth()
+    ChooseRow("Ширина блока", (listOf(blockWidthRange.first,260,300,320,360,380,400,480,560,blockWidthRange.last)+width).distinct().sorted()
         .map { it.toString() to it.toString() },listOf(width.toString())) { set("width",JsonPrimitive(it.toInt())) }
 }

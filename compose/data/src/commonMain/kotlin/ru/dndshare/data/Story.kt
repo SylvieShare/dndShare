@@ -3,6 +3,7 @@ package ru.dndshare.data
 import kotlinx.serialization.json.*
 import ru.dndshare.client.model.*
 import ru.dndshare.client.session.sceneBlockWidths
+import ru.dndshare.client.session.blockWidthRange
 import ru.dndshare.client.character.*
 
 @kotlinx.serialization.Serializable
@@ -35,7 +36,13 @@ internal fun storyPayload(kind: StoryKind, previous: JsonObject?, fields: JsonOb
     val source = previous.orEmpty() + fields
     val editing = previous != null
     return buildJsonObject {
-        for (key in storyFields.getValue(kind)) source[key]?.let { put(key, it) }
+        for (key in storyFields.getValue(kind)) {
+            val value=source[key] ?: continue
+            // The scene endpoint is a partial update. A title edit must never
+            // restore a different editor's older width, body or attachment.
+            if (kind==StoryKind.Block && editing && value==previous[key]) continue
+            put(key,value)
+        }
         if ("relations" in storyFields.getValue(kind)) {
             val rows = source["relations"].arrayValue().filterIsInstance<JsonObject>()
             put("relations", JsonArray(rows.map { row -> JsonObject(row.filterKeys { it in setOf("type","id","note") }) }))
@@ -119,6 +126,14 @@ class Story internal constructor(private val http: Transport, view: SessionView)
         val result=http.call(endpoint(kind,parent,id), if (id==null) "POST" else "PATCH",body)
         if (id!=null || kind !in worldKinds) return id
         return runCatching { WireJson.parseToJsonElement(result).jsonObject["id"].referenceId() }.getOrNull()
+    }
+
+    suspend fun resizeBlock(scene:Long,id:Long,width:Int): JsonObject {
+        require(width in blockWidthRange)
+        val saved=http.json(endpoint(StoryKind.Block,scene,id),"PATCH",buildJsonObject { put("width",width) })
+        if (saved["id"].referenceId()!=id || saved["sceneId"].referenceId()!=scene ||
+            saved["width"].number()!=width) throw Problem(502,"Не удалось проверить сохранённую ширину блока.")
+        return saved
     }
 
     suspend fun deleteRecord(kind:StoryKind,previous:JsonObject) {

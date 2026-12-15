@@ -8,7 +8,9 @@ import ru.dndshare.data.*
 import ru.dndshare.client.red.*
 import ru.dndshare.preview.*
 
-internal data class PrintSection(val name: String, val values: List<Pair<String, String>>, val compact: Boolean = false)
+internal data class PrintSection(
+    val name:String,val values:List<Pair<String,String>>,val compact:Boolean=false,val portrait:PrintPortrait?=null,
+)
 
 internal fun printSections(derived: DndDerivedValues): List<PrintSection> = buildList {
     val sheet = derived.sheet
@@ -168,18 +170,27 @@ internal fun PrintSheet(id: String) {
                     catalogue.cachedRed() ?: throw failure
                 }
                 val actor = RedPlay(sheet.values,redCore(),entries.associateBy { it.redKey })
-                PrintModel(sheet.name,redPrintSections(actor))
+                PrintModel(sheet.name,redPrintSections(actor),portraitUrl=sheet.portrait,portraitLayout=PortraitLayout.Red)
             }
             else -> {
                 val data = if (sheet.templateName=="DND5") sheetLibrary(catalogue,sheet)
                     else Library(HandbookMetadata(),emptyMap())
                 val derived = DndDerivedValues(sheet,data.entries,data.metadata)
-                PrintModel(sheet.name,printSections(derived),if (sheet.templateName=="DND5") dndFront(derived) else null)
+                PrintModel(sheet.name,printSections(derived),if (sheet.templateName=="DND5") dndFront(derived) else null,
+                    sheet.portrait,if (sheet.templateName=="VTM20") PortraitLayout.Vampire else PortraitLayout.Fantasy)
             }
         }
     }
-    var error by remember { mutableStateOf(false) }
-    PaperPreview(request,nav::back,printer!=null,error) { model ->
+    val media=LocalMedia.current
+    val codec=LocalPhotos.current
+    val sheet=request.value
+    val portrait=sheet?.portraitUrl?.let { url ->
+        rememberRequest(space,id,media,codec,url,sheet.portraitLayout) {
+            PrintPortrait.prepare(url,sheet.portraitLayout,media,requireNotNull(codec))
+        }
+    }
+    var error by remember(id) { mutableStateOf(false) }
+    PaperPreview(request,nav::back,printer!=null,error,portrait) { model ->
         error = runCatching {
             requireNotNull(printer).print(model.name,printDocument(model.name,model.sections,model.front))
         }.isFailure

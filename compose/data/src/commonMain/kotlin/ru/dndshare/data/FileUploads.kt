@@ -40,9 +40,7 @@ suspend fun UploadPicker.attachment(kind:UploadKind):Attachment? {
         UploadKind.Image -> "/api/storage/images/$id"
         UploadKind.Video -> "/api/storage/videos/$id"
     }
-    if (id==null || link.length !in 1..4096 || link.any { it.isWhitespace() || it.isISOControl() || it=='\\' } ||
-        ".." in link || '#' in link ||
-        link!=local && link!="https://dndshare.ru"+local && !link.startsWith("https://storage.yandexcloud.net/dndshare/"))
+    if (id==null || link!=local && link!="https://dndshare.ru"+local && !bucketAsset(link))
         throw Problem(502,"Не удалось проверить ссылку на файл.")
     return Attachment(id,link)
 }

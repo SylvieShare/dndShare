@@ -84,12 +84,31 @@ internal fun StoryPage(view: SessionView, state: StoryCanvasState, refresh: () -
                         ShareHeading(if (parent == null) "Создайте первую арку" else title)
                         ShareButton(::create) { Text(if (parent == null) "Новая арка" else addLabel) }
                     }
-                } else StoryGraph(kind,rows,edges,state.board(kind,parent),action.busy,::inspect,refs,
+                } else StoryGraph(kind,rows,edges,state.board(kind,parent),action.busy || request.loading,::inspect,refs,
                     enter = { row ->
                         when (kind) {
                             StoryKind.Chapter -> state.chapter = row
                             StoryKind.Scene -> state.scene = row
                             else -> edit=Editing(kind,row,parent)
+                        }
+                    },
+                    resize = { id,width ->
+                        action.run {
+                            val original=graph
+                            fun replace(row:JsonObject):JsonObject = JsonObject(original+("items" to JsonArray(
+                                rows.map { if(it.recordId()==id) row else it })))
+                            val before=rows.first { it.recordId()==id }
+                            val pending=replace(JsonObject(before+("width" to JsonPrimitive(width))))
+                            request.value=pending
+                            try {
+                                val saved=repo.resizeBlock(parent,id,width)
+                                if (request.value===pending) request.value=replace(saved) else request.retry()
+                            } catch (e:Exception) {
+                                if (request.value===pending) request.value=original
+                                // A lost response can mean a committed edit. Read before any further changes.
+                                request.retry()
+                                throw e
+                            }
                         }
                     },
                     applySelection = { ids,status ->

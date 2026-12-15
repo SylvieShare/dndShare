@@ -5,7 +5,10 @@ import ru.dndshare.client.character.*
 import ru.dndshare.client.character.creation.*
 import ru.dndshare.client.model.*
 
-internal data class PrintModel(val name: String, val sections: List<PrintSection>, val front: DndFront? = null)
+internal data class PrintModel(
+    val name:String,val sections:List<PrintSection>,val front:DndFront?=null,
+    val portraitUrl:String?=null,val portraitLayout:PortraitLayout=PortraitLayout.Fantasy,
+)
 internal data class PrintedStat(val title:String,val score:Int,val modifier:String,val save:String,val trained:Boolean)
 internal data class PrintedSkill(val name:String,val bonus:String,val rank:Int)
 internal data class DndFront(

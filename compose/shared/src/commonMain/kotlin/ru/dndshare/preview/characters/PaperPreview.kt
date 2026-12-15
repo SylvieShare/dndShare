@@ -30,8 +30,8 @@ private val desk = Color(0xffe9e5dc)
 
 @Composable
 internal fun PaperPreview(request: Request<PrintModel>,back: () -> Unit,available:Boolean,
-                          failed:Boolean,print:(PrintModel) -> Unit) {
-    val result = request.value
+                          failed:Boolean,portrait:Request<PrintPortrait>?,print:(PrintModel) -> Unit) {
+    val result=remember(request.value,portrait?.value) { request.value?.withPortrait(portrait?.value) }
     if (result==null) {
         Column(Modifier.fillMaxSize().padding(16.dp)) {
             ShareTextButton(back) { Text("К персонажу") }
@@ -51,11 +51,17 @@ internal fun PaperPreview(request: Request<PrintModel>,back: () -> Unit,availabl
                     Spacer(Modifier.width(6.dp))
                     Text("К персонажу",color=ink,fontSize=13.sp)
                 }
-                ShareTextButton({ print(result) },Modifier.background(ink,RoundedCornerShape(8.dp)),enabled=available) {
-                    Text("Печать / PDF",color=paper,fontSize=13.sp)
+                ShareTextButton({ print(result) },Modifier.background(ink,RoundedCornerShape(8.dp)),enabled=available && portrait?.loading!=true) {
+                    Text(if (portrait?.loading==true) "Готовим портрет…" else "Печать / PDF",color=paper,fontSize=13.sp)
                 }
             }
             if (failed || !available) Text("Не удалось открыть системный диалог печати.",color=ink)
+            if (portrait?.failure!=null && !portrait.loading) {
+                Row(Modifier.widthIn(max=794.dp).fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                    Text("Портрет недоступен. Можно напечатать лист без него.",Modifier.weight(1f),fontSize=13.sp,color=ink)
+                    ShareTextButton(portrait::retry) { Text("Повторить",color=ink) }
+                }
+            }
             Spacer(Modifier.height(14.dp))
             LazyColumn(Modifier.widthIn(max=794.dp).fillMaxWidth().weight(1f)
                 .shadow(10.dp).background(paper).padding(horizontal=if(compact) 8.dp else 20.dp)
@@ -72,7 +78,25 @@ internal fun PaperPreview(request: Request<PrintModel>,back: () -> Unit,availabl
                             modifier=Modifier.padding(top=20.dp,bottom=5.dp))
                         HorizontalDivider(color=rule)
                     }
-                    val chunks=section.values.chunked(if (compact || !section.compact) 1 else 2)
+                    val photo=section.portrait
+                    val beside=if (photo==null) emptyList() else section.values.take(if (compact) 3 else 6)
+                        .takeWhile { it.first.length<=34 && it.second.length<=60 }
+                    if (photo!=null) item {
+                        Row(Modifier.fillMaxWidth().padding(top=8.dp),horizontalArrangement=Arrangement.spacedBy(14.dp)) {
+                            val right=photo.layout==PortraitLayout.Red
+                            @Composable fun portraitImage() {
+                                Image(photo.bitmap,"Портрет персонажа",
+                                    Modifier.width(if (compact) 102.dp else if (right) 165.dp else 190.dp)
+                                        .aspectRatio(.8f).border(1.dp,faint))
+                            }
+                            if (!right) portraitImage()
+                            Column(Modifier.weight(1f)) {
+                                for ((key,value) in beside) PaperLine(key,value)
+                            }
+                            if (right) portraitImage()
+                        }
+                    }
+                    val chunks=section.values.drop(beside.size).chunked(if (compact || !section.compact) 1 else 2)
                     items(chunks) { group ->
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(14.dp)) {
                             for ((label,value) in group) Column(Modifier.weight(1f)) {

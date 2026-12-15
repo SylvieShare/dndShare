@@ -42,13 +42,18 @@ internal data class Crop(val zoom: Float = 1f, val cx: Float = .5f, val cy: Floa
     }
 }
 
-private fun render(source: ImageBitmap, rect: IntRect, icon: Boolean): ImageBitmap {
-    val height = min(rect.height, if (icon) 256 else 1280)
+internal fun renderPortrait(
+    source:ImageBitmap,rect:IntRect,icon:Boolean,monochrome:Boolean=false,heightLimit:Int=if (icon) 256 else 1280,
+):ImageBitmap {
+    val height = min(rect.height,heightLimit)
     val width = if (icon) height else (height * .8f).roundToInt().coerceAtLeast(1)
     val image = ImageBitmap(width, height)
     val canvas = Canvas(image)
     canvas.drawImageRect(source, rect.topLeft, rect.size, IntOffset.Zero, IntSize(width, height),
-        Paint().apply { filterQuality = FilterQuality.High })
+        Paint().apply {
+            filterQuality=FilterQuality.High
+            if (monochrome) colorFilter=ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+        })
     return image
 }
 
@@ -144,7 +149,7 @@ internal fun EditablePhoto(
             confirmButton = {
                 ShareButton({
                     action.run {
-                        val png = withContext(Dispatchers.Default) { picker.encode(render(bitmap, bounds, icon)) }
+                        val png = withContext(Dispatchers.Default) { picker.encode(renderPortrait(bitmap, bounds, icon)) }
                         save(png)
                         input = null
                     }

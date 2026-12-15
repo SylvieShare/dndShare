@@ -5,7 +5,6 @@ import kotlinx.coroutines.sync.*
 import kotlin.io.encoding.Base64
 
 private const val prefix = "art:v1:"
-private val storageId = Regex("""/api/storage/images/[1-9][0-9]{0,18}""")
 private val systemImage = Regex("""https://storage\.yandexcloud\.net/dndshare/(system-item-media/[A-Za-z0-9_./-]+|images/[a-fA-F0-9-]{36}\.(png|webp|jpe?g))""")
 private val privateAsset = Regex("""/api/maps/models/[a-fA-F0-9-]{36}/(lod|render)\?sha=[a-fA-F0-9]{64}""")
 
@@ -28,7 +27,7 @@ class ArtworkCache internal constructor(private val local: LocalStore?) {
     }
 
     suspend fun <T> handbook(url: String, fetch: suspend () -> ByteArray, decode: (ByteArray) -> T): T {
-        val safe = url.length <= 640 && ".." !in url && (storageId.matches(url) || systemImage.matches(url))
+        val safe = url.length <= 640 && ".." !in url && (ownedImagePath(url) || systemImage.matches(url))
         return if (safe) load(Kind.Image,url,fetch,decode) else decode(fetch())
     }
 

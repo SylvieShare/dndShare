@@ -2,11 +2,26 @@ package ru.dndshare.client.session
 
 import kotlinx.serialization.json.*
 import kotlin.uuid.Uuid
+import kotlin.math.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 
 val sceneBlockWidths = mapOf("text" to 300, "list" to 300, "combat" to 360, "reward" to 320,
     "image" to 360, "material" to 400, "location" to 380, "npc" to 380, "quest" to 400)
+
+val blockWidthRange=220..640
+
+fun JsonObject.sceneBlockWidth():Int {
+    val width=text("width").toFloatOrNull()?.takeIf { it.isFinite() && it>0f }
+    return width?.roundToInt()?.coerceIn(blockWidthRange) ?: sceneBlockWidths[text("type")] ?: 300
+}
+
+/** Like NarrativeGraphCanvas, measure from pointer-down, then snap once in
+ * document coordinates. Reversing past a limit must not move the origin. */
+fun draggedBlockWidth(start:Int,deltaDp:Float,zoom:Float):Int {
+    require(start in blockWidthRange && deltaDp.isFinite() && zoom.isFinite() && zoom>0f)
+    return (start+deltaDp/zoom).roundToInt().coerceIn(blockWidthRange)
+}
 
 val speakerPalette = listOf(
     "#e85c5c","#e85c8a","#e0508a","#c25fb0","#a06ce8","#7c5cff","#5c7ce8","#5cb0e8",
