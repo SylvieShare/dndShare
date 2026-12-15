@@ -3,7 +3,7 @@ import {test} from 'node:test'
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
-import {stageWebClient, useCompose, webClient} from './web-client.mjs'
+import {stageWebClient, webClient} from './web-client.mjs'
 
 const html = '<script type="module" crossorigin src="/static/index-aa.js"></script>' +
   '<link rel="stylesheet" crossorigin href="/static/style-bb.css"><div id="app"></div>'
@@ -25,7 +25,10 @@ function prepare(compose) {
   fs.writeFileSync(path.join(compose,'dndshare.js'),'// a.wasm b.wasm')
   fs.writeFileSync(path.join(compose,'basis.js'),'// dndDecodeBasis basis_transcoder.js')
   fs.writeFileSync(path.join(compose,'basis_transcoder.js'),'// basis_transcoder.wasm')
-  for (const file of ['a.wasm','b.wasm','basis_transcoder.wasm']) fs.writeFileSync(path.join(compose,file),wasm)
+  fs.writeFileSync(path.join(compose,'sheet-go.js'),'globalThis.Go = class {}')
+  fs.writeFileSync(path.join(compose,'sheet-loader.js'),'// sheet-worker.js')
+  fs.writeFileSync(path.join(compose,'sheet-worker.js'),'// sheet-go.js sheet.wasm')
+  for (const file of ['sheet.wasm','a.wasm','b.wasm','basis_transcoder.wasm']) fs.writeFileSync(path.join(compose,file),wasm)
   for (const file of ['worker.js','register.js','index.html','dndshare.js.map']) fs.writeFileSync(path.join(compose,file),'not for the site root')
 }
 
@@ -53,7 +56,7 @@ test('incomplete or mismatched Compose input fails without replacing the entry',
   assert.equal(fs.readFileSync(path.join(assets,'index.html'),'utf8'),html)
 })
 
-test('rehearsal keeps Vue assets, separates Wasm by content and never ships a root worker', t => {
+test('rehearsal keeps Vue assets, separates Wasm by content and separates the original HTML', t => {
   const input = fixture(t)
   prepare(input.compose)
   const first = stageWebClient({...input,client:'compose'})
@@ -63,22 +66,32 @@ test('rehearsal keeps Vue assets, separates Wasm by content and never ships a ro
   assert.ok(!entry.includes('/static/index-aa.js'))
   assert.equal(fs.readFileSync(path.join(input.assets,'static/index-aa.js'),'utf8'),'// Vue')
   assert.deepEqual(fs.readdirSync(out).sort(),[
-    'a.wasm','b.wasm','basis.js','basis_transcoder.js','basis_transcoder.wasm','composeResources','dndshare.js','start.js'
+    'a.wasm','b.wasm','basis.js','basis_transcoder.js','basis_transcoder.wasm','composeResources','dndshare.js','sheet-go.js','sheet-loader.js','sheet-worker.js','sheet.wasm','start.js'
   ])
   const second = fixture(t)
   fs.appendFileSync(path.join(input.compose,'composeResources/logo.webp'),'changed')
   assert.notEqual(first.prefix,stageWebClient({...second,compose:input.compose,client:'compose'}).prefix)
 })
 
-test('query links, direct page paths and browsers without Wasm GC keep Vue', () => {
-  const home = {pathname:'/',search:'',hash:''}
-  assert.equal(useCompose(home,true),true)
-  assert.equal(useCompose({...home,hash:'#/char/abc'},true),true)
-  assert.equal(useCompose(home,false),false)
-  for (const pathname of ['/account','/join/code','/char/abc/print','/maps/editor','/api/health'])
-    assert.equal(useCompose({...home,pathname}, true),false)
-  for (const search of ['?client=vue','?type=8&item=12']) assert.equal(useCompose({...home,search},true),false)
-  assert.equal(useCompose({...home,hash:'#article'},true),false)
+test('sheet engine is mandatory and immutable before the site is switched', t => {
+  for(const name of ['sheet-go.js','sheet-loader.js','sheet-worker.js','sheet.wasm']){
+    const input=fixture(t)
+    prepare(input.compose)
+    const file=path.join(input.compose,name)
+    const stage=()=>stageWebClient({...input,client:'compose'})
+    fs.unlinkSync(file)
+    assert.throws(stage,/Incomplete sheet/)
+    fs.writeFileSync(file,'broken')
+    assert.throws(stage,/Invalid sheet/)
+    assert.equal(fs.readFileSync(path.join(input.assets,'index.html'),'utf8'),html)
+  }
+  const input=fixture(t)
+  prepare(input.compose)
+  const {prefix}=stageWebClient({...input,client:'compose'})
+  assert.equal(fs.readFileSync(path.join(input.assets,'legacy.html'),'utf8'),html)
+  const worker=fs.readFileSync(path.join(input.assets,'dnd-worker.js'),'utf8')
+  assert.ok(worker.includes('/'+prefix+'/sheet.wasm'))
+  assert.ok(!worker.includes('legacy.html'))
 })
 
 test('missing or broken KTX2 support never replaces the Vue entry', t => {
@@ -100,7 +113,7 @@ test('the transcoder participates in the versioned asset prefix', t => {
   prepare(input.compose)
   const first=stageWebClient({...input,client:'compose'})
   const start=fs.readFileSync(path.join(input.assets,first.prefix,'start.js'),'utf8')
-  assert.ok(start.includes("new URL('basis.js', base.href)"))
+  assert.ok(start.includes("load('basis.js')"))
   assert.ok(!start.includes("new URL('basis_transcoder.js'"))
   fs.appendFileSync(path.join(input.compose,'basis_transcoder.js'),' changed')
   const other=fixture(t)

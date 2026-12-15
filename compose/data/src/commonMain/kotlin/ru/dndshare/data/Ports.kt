@@ -36,7 +36,9 @@ internal fun segment(value: String): String {
     return value
 }
 
-internal fun encode(s: String) = buildString {
+internal fun encode(s: String) = encodeQueryValue(s)
+
+fun encodeQueryValue(s: String) = buildString {
     val digits = "0123456789ABCDEF"
     for (byte in s.encodeToByteArray()) {
         val n = byte.toInt() and 255

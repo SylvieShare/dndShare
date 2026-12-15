@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict'
+
+export const saveEvent={id:9902,sessionUuid:'table',sessionOwnerUserId:7,authorUserId:7,type:'spell_used',actorName:'Аделина',
+    action:'Учебное заклинание',createdAt:'2026-12-15T10:01:00Z',visibility:'public',
+    data:{savingThrow:{ability:2,dc:15,onSuccess:'half',results:[]}}}
+
+export async function chronicleSmoke(page,url,capture){
+  assert.equal(new URL(url).hostname,'127.0.0.1')
+  const base=url+'api/sessions/table'
+  const event=structuredClone(saveEvent)
+  const target={kind:'character',charUuid:'hero',name:'Аделина',snapshot:{rulesVersion:'2014',
+    values:{DEX:{value:{base:16}},lvl:{level:5},prof_bonus:{auto:true}}}}
+  const sent=[]
+  await page.route(base+'/events',async route=>{
+    if(route.request().method()!=='GET')return route.continue()
+    return route.fulfill({json:{events:[event]}})
+  })
+  await page.route(base+'/save-targets',route=>route.fulfill({json:{targets:[target]}}))
+  await page.route(base+'/d20',route=>{
+    const command=route.request().postDataJSON()
+    sent.push(command)
+    return route.fulfill({json:{rolls:[12],karmic:false}})
+  })
+  await page.route(base+'/events/9902/saves',route=>{
+    const data=route.request().postDataJSON().results[0]
+    sent.push(data)
+    event.data.savingThrow.results.push({key:'char:hero',target:{...data.target,name:'Аделина'},result:data.result,success:true})
+    return route.fulfill({json:{event}})
+  })
+  await page.setViewportSize({width:390,height:915})
+  await page.goto(url+'#/sessions/table?view=events')
+  await page.reload()
+  await page.waitForSelector('canvas')
+  await capture('ordinary-start',2600)
+  async function tap(x,y){await page.mouse.click(x,y);await page.waitForTimeout(600)}
+  await tap(70,429)
+  await capture('ordinary-choose',1300)
+  await tap(115,471)
+  await tap(278,540)
+  await capture('ordinary-result',1250)
+  assert.equal(sent.length,2)
+  assert.equal(sent[0].kind,'saving_throw')
+  assert.equal(sent[1].result.total,15)
+  assert.equal(sent[1].target.charUuid,'hero')
+  assert.equal(sent[1].target.snapshot,undefined)
+  console.log('Save OK')
+}

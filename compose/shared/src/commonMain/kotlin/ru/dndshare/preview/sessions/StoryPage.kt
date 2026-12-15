@@ -131,6 +131,23 @@ internal fun StoryPage(view: SessionView, state: StoryCanvasState, refresh: () -
                     if (kind == StoryKind.Chapter) {
                         if (arcs.isNotEmpty()) ChooseRow("Арка",arcs.map { it.text("id") to it.recordTitle() },
                             listOfNotNull(arc?.text("id"))) { state.arcId = it.toLong(); actions = false }
+                        if (arcs.size>1 && arc!=null) {
+                            val index=arcs.indexOf(arc)
+                            fun moveArc(delta:Int) {
+                                val ids=arcs.map { requireNotNull(it.recordId()) }.toMutableList()
+                                ids.add(index+delta,ids.removeAt(index))
+                                action.run {
+                                    repo.reorderArcs(ids)
+                                    state.arcId=arc.recordId()
+                                    request.retry()
+                                    actions=false
+                                }
+                            }
+                            Row {
+                                ShareTextButton({ moveArc(-1) },enabled=index>0 && !action.busy) { Text("Арку выше") }
+                                ShareTextButton({ moveArc(1) },enabled=index<arcs.lastIndex && !action.busy) { Text("Арку ниже") }
+                            }
+                        }
                         ShareTextButton({ actions = false; edit = Editing(StoryKind.Arc) }) { Text("Новая арка") }
                         if (arc != null) ShareTextButton({ actions = false; edit = Editing(StoryKind.Arc,arc) }) {
                             Text("Изменить арку")

@@ -125,16 +125,16 @@ private object BrowserMedia : Media {
     override fun channel() = BrowserChannel()
 }
 
-@JsFun("() => location.hash.startsWith('#/') ? location.hash.slice(1) : location.pathname + location.search")
+@JsFun("() => location.hash.startsWith('#/') ? location.hash.slice(1) : location.pathname + location.search + location.hash")
 private external fun route(): String
 
 @JsFun("(path) => { if(location.hash!=='#'+path) location.hash=path }")
 private external fun navigate(path: String)
 
-@JsFun("(path) => { if(location.hash!=='#'+path) history.replaceState(history.state,'','#'+path) }")
+@JsFun("(path) => { if(location.hash!=='#'+path) history.replaceState(history.state,'','/#'+path) }")
 private external fun replaceAddress(path:String)
 
-@JsFun("(f) => { window.onhashchange=()=>f(window.location.hash.slice(1)) }")
+@JsFun("(f) => { window.onhashchange=()=>f(location.hash.startsWith('#/')?location.hash.slice(1):location.pathname+location.search+location.hash) }")
 private external fun onChange(f: (String) -> Unit)
 
 @JsFun("""(path, message, fail) => {

@@ -28,7 +28,7 @@ data class SheetMetrics(
 )
 
 @Serializable
-data class SheetTotals(val metrics:SheetMetrics,val spells:Map<String,CastingScore>)
+data class SheetTotals(val metrics:SheetMetrics,val spells:Map<String,CastingScore>,val tabs:Map<String,CastingScore> = emptyMap())
 
 internal fun statSkills(id:String,stat:JsonObject):List<String> =
     ((1L..18L).filter { skillStat(it)==id }.map(Long::toString)+stat["skills"].objectValue().keys).distinct()

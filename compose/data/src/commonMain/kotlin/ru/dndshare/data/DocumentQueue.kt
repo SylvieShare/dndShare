@@ -24,7 +24,7 @@ internal class DocumentQueue(private val store: LocalStore, private val key: Str
     suspend fun commit(id: String, change: LocalChange, pending: Boolean, checks:Map<String,String?> = emptyMap()) {
         if (key == "table-requests") {
             require(change.key == id && (id.startsWith("exchange:") || id.startsWith("formula:") || id.startsWith("sequence:") ||
-                id.startsWith("table-maps:")))
+                id.startsWith("chronicle:") || id.startsWith("table-maps:")))
         } else segment(id)
         require(key != change.key && (!pending || change.value != null))
         repeat(8) {

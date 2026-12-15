@@ -42,7 +42,11 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
     val start = rememberAction()
     LaunchedEffect(client) { start.run { account.restore() } }
     val sources = rememberRequest(space, cache = space::cachedSources) { space.sources() }
-    val edition = sources.value.orEmpty().preferred(state.edition)
+    val allSources=sources.value.orEmpty()
+    val linkedVersion=linkArgument(navigation.current,"sourceVersionId")?.toLongOrNull()
+    val edition = allSources.firstNotNullOfOrNull { source ->
+        source.versions.firstOrNull { it.id==linkedVersion }?.let { source.context(it) }
+    } ?: allSources.preferred(state.edition)
     val uploader=remember(uploads,state.user?.id,state.revision) {
         client.bindUploads(uploads,state)
     }
@@ -133,7 +137,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
                                                         }
                                                         path.startsWith("/char/") && path.endsWith("/print") ->
                                                             PrintSheet(path.removePrefix("/char/").substringBefore('/'))
-                                                        path.startsWith("/char/") -> SheetPage(path.removePrefix("/char/").substringBefore('/')) { PartyButton(it) }
+                                                        path.startsWith("/char/") -> SheetPage(path.substringBefore('?').removePrefix("/char/")) { PartyButton(it) }
                                                         path == "/sessions" -> SessionList()
                                                         path.startsWith("/sessions/") -> SessionPage(path.substringBefore('?').substringAfterLast('/'),
                                                             requested = if (path.contains("?view=journal")) path.substringAfter("occurrence=","0").toLongOrNull() else null,
@@ -141,12 +145,13 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
                                                             MapWorkspace(view, book)
                                                         }
                                                         path.startsWith("/join/") -> JoinPage(path.substringAfterLast('/'))
-                                                        path == "/maps" || path == "/maps/editor" -> MapList(startNew = path == "/maps/editor")
+                                                        path == "/maps" || path.substringBefore('?') == "/maps/editor" ->
+                                                            MapList(startNew = path == "/maps/editor",copySource=linkArgument(path,"copy"))
                                                         path.startsWith("/maps/editor/") -> MapPage(path.substringAfterLast('/'))
                                                         path == "/music" -> MusicPage()
                                                         path.substringBefore('?') == "/admin" && space.administration.reviewer -> AdminPage()
                                                         path.startsWith("/rules") -> RulesPage(path)
-                                                        creation || path.startsWith("/handbook") || path == "/search" -> {
+                                                        creation || path.startsWith("/handbook") || path.substringBefore('?') == "/search" -> {
                                                             if (edition == null) Loaded(sources) {
                                                                 if (it.isEmpty()) ShareHint("Нет доступных игровых систем.")
                                                             } else key(edition.sourceVersionId) {
@@ -164,7 +169,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
                                                                     if (chosen != null) CreationPage(chosen, all)
                                                                     else ShareHint("Эта игровая система недоступна.")
                                                                 }
-                                                                else HandbookPage(edition, path)
+                                                                else HandbookPage(edition, path.substringBefore('?'))
                                                             }
                                                         }
                                                         else -> Page { ShareHint("Страница недоступна.") }

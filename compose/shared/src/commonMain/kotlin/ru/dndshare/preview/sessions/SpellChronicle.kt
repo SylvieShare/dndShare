@@ -48,18 +48,54 @@ internal fun ChronicleEvents(view:SessionView,rows:List<JsonObject>) {
     if (pending.failure!=null) ShareTextButton(pending::retry) { Text("Проверить очередь хроники") }
     Feedback(task)
     val enabled=waiting==null && !pending.loading && pending.failure==null && !task.busy
-    for (event in rows) key(event.text("id")) {
-        val live=remember(event) { SpellSequence.read(event) }
-        val cast=live?.newer(replies[live.id])
-        ChronicleRow(view,event) {
-            if (cast!=null) key(cast.id,cast.revision) {
-                CastPanel(view,cast,repo,enabled,::run)
+    val ordinary=space.chronicle
+    val durable=rememberRequest(ordinary,id) { listOfNotNull(ordinary.pending(view)) }
+    val actions=rememberAction()
+    val updates=remember(ordinary,id) { mutableStateMapOf<String,Pair<JsonObject?,JsonObject>>() }
+    fun perform(job:suspend ()->JsonObject) {
+        actions.run {
+            try {
+                val result=job()
+                val eventId=result.text("id")
+                updates[eventId]=rows.firstOrNull { it.text("id")==eventId } to result
+            } finally { durable.retry() }
+        }
+    }
+    val receipt=durable.value?.singleOrNull()
+    if (receipt!=null) ShareSecondaryButton({ perform { ordinary.retry(view,receipt) } },
+        enabled=!actions.busy && !durable.loading) { Text("Проверить результат · №"+receipt.eventId) }
+    if (durable.failure!=null) ShareTextButton(durable::retry) { Text("Проверить действия мастера") }
+    Feedback(actions)
+    val ready=enabled && !actions.busy && receipt==null && !durable.loading && durable.failure==null
+    var filter by remember(id) { mutableStateOf("Все") }
+    var filters by remember { mutableStateOf(false) }
+    ShareTextButton({filters=!filters}) { Text(if(filter=="Все") "Фильтры" else "Фильтры · $filter") }
+    if (filters) FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        for (label in listOf("Все","Броски","Магия","Обмен","Чат")) ShareChip(label==filter,{filter=label}) { Text(label) }
+    }
+    for (original in rows) key(original.text("id")) {
+        val event=updates[original.text("id")]?.takeIf { it.first==original }?.second ?: original
+        val data=event["data"].objectValue()
+        val visible=when(filter) {
+            "Броски" -> data["result"] is JsonObject || data["savingThrow"] is JsonObject
+            "Магия" -> event.text("type")=="spell_used" || data["savingThrow"] is JsonObject || data["sequence"] is JsonObject
+            "Обмен" -> event.text("type")=="item_transfer"
+            "Чат" -> event.text("type")=="chat_message"
+            else -> true
+        }
+        if (visible) {
+            val live=remember(event) { SpellSequence.read(event) }
+            val cast=live?.newer(replies[live.id])
+            ChronicleRow(view,event) {
+                if (cast!=null) key(cast.id,cast.revision) {
+                    CastPanel(view,cast,repo,ready,::run)
+                } else EventActions(view,event,ready,::perform)
             }
         }
     }
 }
 
-private fun JsonObject.totalLabel():String {
+internal fun JsonObject.totalLabel():String {
     val all=get("parts").arrayValue().flatMap { part ->
         val row=part.objectValue()
         val rolls=row["rolls"].arrayValue().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }

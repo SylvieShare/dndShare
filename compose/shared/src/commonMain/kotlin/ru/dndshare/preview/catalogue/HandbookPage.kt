@@ -200,7 +200,7 @@ private fun Dictionary(repo: Catalogue, id: Long, selected: Long?) {
 @Composable
 private fun Collection(context: GameContext, repo: Catalogue, index: Index?, type: Long?, local: Library?) {
     val nav = LocalNav.current
-    var term by rememberSaveable { mutableStateOf("") }
+    var term by rememberSaveable { mutableStateOf(linkArgument(nav.current,"q").orEmpty()) }
     if (type == null) {
         val requested = nav.catalogueQuery
         LaunchedEffect(requested) {
@@ -210,7 +210,7 @@ private fun Collection(context: GameContext, repo: Catalogue, index: Index?, typ
             }
         }
     }
-    var book by rememberSaveable { mutableStateOf<Long?>(null) }
+    var book by rememberSaveable { mutableStateOf(linkArgument(nav.current,"book")?.toLongOrNull()) }
     var menu by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val current = index?.types?.find { it.id == type }

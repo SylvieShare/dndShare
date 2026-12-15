@@ -41,7 +41,7 @@ func activeBonuses(values map[string]any, facts map[string]map[string]any, kind 
 		if f["paired"] == true {
 			parents := map[string]bool{}
 			for _, e := range array(object(values["cyberware"])["installations"]) {
-				if str(object(e)["key"]) == key {
+				if str(object(e)["key"]) == key && object(e)["disabled"] != true {
 					if parent := str(object(e)["parentUid"]); parent != "" {
 						parents[parent] = true
 					}

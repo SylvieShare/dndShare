@@ -135,6 +135,7 @@ class Account internal constructor(
             val raw = store.read(prefix + key) ?: return@mapNotNullTo null
             val data = WireJson.parseToJsonElement(raw).jsonObject
             when {
+                key.startsWith("chronicle:") -> data.text("id")
                 key.startsWith("table-maps:") -> data.getValue("packet").jsonObject.text("mutationId")
                 key.startsWith("exchange:") || key.startsWith("formula:") || key.startsWith("sequence:") -> data.getValue("body").jsonObject.text("clientActionId")
                 else -> null

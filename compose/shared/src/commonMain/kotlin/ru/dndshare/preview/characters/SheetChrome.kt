@@ -24,6 +24,17 @@ import ru.dndshare.client.red.redRoleSummary
 import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
 
+internal fun sheetLinkTab(name:String?):SheetTab = when(name) {
+    "weapons" -> SheetTab.Actions
+    "spells" -> SheetTab.Magic
+    "abilities" -> SheetTab.Features
+    "inventory" -> SheetTab.Inventory
+    "personality" -> SheetTab.Personality
+    "journal" -> SheetTab.Diary
+    "basic-actions" -> SheetTab.Reference
+    else -> SheetTab.Stats
+}
+
 internal enum class SheetTab(val title: String, val icon: DrawableResource) {
     Stats("Статы", Res.drawable.sheet_tab_stats),
     Actions("Оружие", Res.drawable.sheet_tab_weapons),

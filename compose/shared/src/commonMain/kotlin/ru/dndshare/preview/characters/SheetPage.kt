@@ -81,7 +81,7 @@ internal fun SheetPage(
                 ShareHint("Не все состояния загружены. Показатели неполные, сотворение недоступно.")
                 ShareTextButton(sources::retry) { Text("Обновить справочник") }
             }
-            var selected by rememberSaveable { mutableStateOf(SheetTab.Stats.name) }
+            var selected by rememberSaveable { mutableStateOf(sheetLinkTab(linkArgument(nav.current,"tab")).name) }
             val dnd = sheet.templateName == "DND5"
             val red = sheet.templateName == "CYBERPUNK_RED"
             val window = LocalWindow.current
@@ -99,6 +99,11 @@ internal fun SheetPage(
             if (leveling && canAdvance) LevelUp(editor) { leveling = false }
             val memberships = rememberRequest(id,space,editable,dnd) {
                 if (dnd && editable) repo.sessions(id) else emptyList()
+            }
+            val session=linkArgument(nav.current,"session")
+            LaunchedEffect(session,memberships.value) {
+                if (session!=null && rolls.chosen==null && memberships.value.orEmpty().any { it.uuid==session })
+                    rolls.chosen=session
             }
             SheetHeader(editor, derived, wide, preview = preview != null,
                 edition = { next -> action.run { request.value = repo.edition(id,saved,next) } },

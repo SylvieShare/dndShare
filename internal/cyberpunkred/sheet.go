@@ -40,26 +40,10 @@ func effectiveStats(v map[string]any, facts map[string]map[string]any, bonuses m
 			effective[key] = max(minimum, effective[key]+bonuses["stat:"+key])
 		}
 	}
-	lace, frame := 0, 0
-	for _, value := range array(object(v["cyberware"])["installations"]) {
-		e := object(value)
-		if e["disabled"] == true {
-			continue
-		}
-		switch str(e["key"]) {
-		case "cyberware-grafted-muscle-and-bone-lace":
-			lace++
-		case "cyberware-implanted-linear-frame-sigma":
-			frame = max(frame, 12)
-		case "cyberware-implanted-linear-frame-beta":
-			frame = max(frame, 14)
-		}
+	effective["BODY"] = augmentedBody(v, effective["BODY"], false)
+	if current := object(v["humanity"])["current"]; current != nil {
+		effective["EMP"] = max(0, min(effective["EMP"], num(current)/10))
 	}
-	if lace > 0 {
-		effective["BODY"] = min(10, effective["BODY"]+lace*2)
-	}
-	effective["BODY"] = max(effective["BODY"], frame)
-	effective["EMP"] = max(0, min(effective["EMP"], int(math.Floor(float64(num(object(v["humanity"])["current"]))/10))))
 	penalty := 0
 	entries := array(object(v["inventory"])["entries"])
 	for _, entry := range entries {

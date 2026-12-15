@@ -48,7 +48,16 @@ internal fun appPath(input: String): String? {
         if (system in setOf("dnd5e", "cyberpunk-red", "vtm-v20")) return "/chars/new/$system"
     }
     if (path in setOf("/chars/new/dnd5e", "/chars/new/cyberpunk-red", "/chars/new/vtm-v20")) return path
-    if (path == "/maps/editor") return argument("id")?.let { "/maps/editor/$it" } ?: path
+    if (path == "/maps/editor") return argument("id")?.let { "/maps/editor/$it" }
+        ?: argument("copy")?.let { "/maps/editor?copy=$it" } ?: path
+    if (parts.size==2 && parts.first()=="char" && id.matches(parts.last())) {
+        val fields=buildList {
+            argument("tab")?.takeIf { it in linkedSheetTabs }?.let { add("tab=$it") }
+            argument("session")?.let { add("session=$it") }
+        }
+        return path+if (fields.isEmpty()) "" else "?"+fields.joinToString("&")
+    }
+    if (path=="/search") return cataloguePath(link,path)
     if (path == "/handbook/rules") return "/rules/dnd5e/2014"
     if (path == "/handbook" || path == "/handbook/objects" || path == "/handbook/dictionary") {
         val type = positive("type")
@@ -58,7 +67,8 @@ internal fun appPath(input: String): String? {
             return "/handbook/dictionary/$type" + (item?.let { "/$it" } ?: "")
         }
         if (item != null) return "/handbook/item/$item"
-        if (type != null) return "/handbook/objects/$type"
+        if (type != null) return cataloguePath(link,"/handbook/objects/$type")
+        if (linkArgument(link,"q")!=null) return cataloguePath(link,"/search")
     }
     if (path in pages) return path
     if (!parts.all { id.matches(it) }) return null
@@ -69,7 +79,8 @@ internal fun appPath(input: String): String? {
     if (parts.first() == "handbook" && parts.size in 3..4) {
         if (parts[1] !in setOf("item", "objects", "dictionary")) return null
         if (parts.size == 4 && parts[1] != "dictionary") return null
-        return path.takeIf { parts.drop(2).all { (it.toLongOrNull() ?: 0) > 0 } }
+        if (!parts.drop(2).all { (it.toLongOrNull() ?: 0)>0 }) return null
+        return if (parts[1]=="objects") cataloguePath(link,path) else path
     }
     if (parts.first() == "rules") return when (parts.size) {
         2 -> "/rules/dnd5e/2014/" + parts.last() + anchor

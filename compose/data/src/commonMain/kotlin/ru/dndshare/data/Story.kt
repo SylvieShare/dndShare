@@ -71,6 +71,10 @@ class Story internal constructor(private val http: Transport, view: SessionView)
     val session = view.session
     private val base = "/sessions/" + segment(view.session.uuid)
     private fun valid(id: Long?) = requireNotNull(id).also { require(it > 0) }
+    suspend fun reorderArcs(ids:List<Long>) {
+        require(ids.size>1 && ids.all { it>0 } && ids.distinct().size==ids.size)
+        http.call("$base/arcs-order","PATCH",buildJsonObject { put("ids",JsonArray(ids.map(::JsonPrimitive))) })
+    }
     suspend fun chapters() = http.json("$base/chapter-graph")
     suspend fun scenes(chapter: Long) = http.json("$base/chapters/${valid(chapter)}/scene-graph")
     suspend fun blocks(scene: Long) = http.json("$base/scenes/${valid(scene)}/block-graph")

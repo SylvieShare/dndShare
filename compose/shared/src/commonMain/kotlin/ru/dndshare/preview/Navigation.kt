@@ -88,7 +88,7 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
             else -> return false
         }
         val destination = appPath(url) ?: return false
-        if (destination=="/chars/preview" || destination=="/char/preview") return false
+        if (destination=="/chars/preview" || destination.substringBefore('?')=="/char/preview") return false
         restore(destination)
         return true
     }

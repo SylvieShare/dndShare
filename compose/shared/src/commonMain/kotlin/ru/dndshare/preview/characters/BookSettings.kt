@@ -14,22 +14,6 @@ import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
 @Composable
-internal fun BookSettings(page: SpellPage,tab: JsonObject,close: () -> Unit) {
-    var attack by remember { mutableIntStateOf(tab["attack_bonus"].number()) }
-    var save by remember { mutableIntStateOf(tab["save_bonus"].number()) }
-    ShareDialog(onDismissRequest = close,title = { ShareHeading("Бонусы · " + tab.label()) },
-        text = { Column {
-            Counter("Атака",attack,-99..99) { attack = it }
-            Counter("Сложность",save,-99..99) { save = it }
-        } },
-        confirmButton = { ShareButton({
-            page.editor.edit { page.sheet.castingBonuses(tab.text("key"),attack,save) }
-            close()
-        },enabled = page.editor.enabled) { Text("Сохранить") } },
-        dismissButton = { ShareTextButton(close) { Text("Отмена") } })
-}
-
-@Composable
 internal fun BookSearch(page: SpellPage,tab: JsonObject,replace: String? = null,close: () -> Unit) {
     val space = LocalSpace.current
     val sheet = page.sheet

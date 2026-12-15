@@ -1,0 +1,29 @@
+// Precache the public application only. A navigation always prefers the current server,
+// including on rollback. Private API requests never enter Cache Storage.
+const group='dndshare-shell-'
+const cacheId=group+self.bundle
+const files=new Set(self.assets)
+self.addEventListener('install',event=>{
+  event.waitUntil((async()=>{
+    const cache=await caches.open(cacheId)
+    await cache.addAll(self.assets)
+    const page=await fetch('/index.html',{cache:'no-store'})
+    if(!page.ok || !((await page.clone().text()).includes('/'+self.bundle+'/start.js')))throw Error('Release changed')
+    await cache.put('/index.html',page)
+  })())
+})
+self.addEventListener('activate',event=>{
+  event.waitUntil((async()=>{
+    for(const key of await caches.keys())if(key.startsWith(group)&&key!==cacheId)await caches.delete(key)
+    await self.clients.claim()
+  })())
+})
+self.addEventListener('fetch',event=>{
+  const r=event.request,u=new URL(r.url)
+  if(r.method!=='GET'||u.origin!==location.origin||r.headers.has('range'))return
+  if(files.has(u.pathname)&&!u.search){
+    event.respondWith(caches.open(cacheId).then(async c=>await c.match(r)||fetch(r)))
+  }else if(r.mode==='navigate'&&/^\/(?:$|index\.html$|(?:char|chars|sessions|join|screen|map-screen|maps|music|account|admin|search|handbook|rules)(?:\/|$))/.test(u.pathname)){
+    event.respondWith(fetch(r).catch(async()=>await (await caches.open(cacheId)).match('/index.html')||Response.error()))
+  }
+})

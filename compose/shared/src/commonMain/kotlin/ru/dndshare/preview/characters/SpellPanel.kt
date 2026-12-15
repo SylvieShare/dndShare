@@ -148,7 +148,7 @@ private fun CastPanel(
     val selfOnly = target["self_only"] == JsonPrimitive(true)
     val sessions = rememberRequest(page.id) { space.characters.sessions(page.id) }
     val list = sessions.value.orEmpty()
-    var chosen by remember { mutableStateOf<String?>(null) }
+    var chosen by remember { mutableStateOf(page.editor.rolls.chosen) }
     val session = list.firstOrNull { it.uuid == chosen } ?: list.firstOrNull()
     val party = rememberRequest(session?.uuid) {
         if (session == null || selfOnly) emptyList() else space.sessions.get(session.uuid).participants

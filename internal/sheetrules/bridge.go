@@ -14,6 +14,7 @@ type Input struct {
 	Version     int                       `json:"version"`
 	Values      map[string]any            `json:"values"`
 	Effects     map[string]map[string]any `json:"effects"`
+	Tabs        map[string]Entry          `json:"tabs,omitempty"`
 	Entries     map[string]Entry          `json:"entries"`
 }
 
@@ -21,6 +22,7 @@ type Result struct {
 	Metrics *Metrics         `json:"metrics,omitempty"`
 	Version int              `json:"version"`
 	Caster  Caster           `json:"caster"`
+	Tabs    map[string]Spell `json:"tabs,omitempty"`
 	Spells  map[string]Spell `json:"spells"`
 }
 
@@ -66,6 +68,13 @@ func Dispatch(input []byte) []byte {
 	if req.Profile != nil {
 		metrics := caster.Metrics(req.Values, *req.Profile)
 		result.Metrics = &metrics
+	}
+	if len(req.Tabs) > 0 {
+		result.Tabs = make(map[string]Spell, len(req.Tabs))
+		for key, entry := range req.Tabs {
+			entry.Fixed = 0
+			result.Tabs[key] = caster.Spell(entry)
+		}
 	}
 	for key, entry := range req.Entries {
 		result.Spells[key] = caster.Spell(entry)

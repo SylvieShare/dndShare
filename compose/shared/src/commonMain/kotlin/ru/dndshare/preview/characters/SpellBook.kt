@@ -63,6 +63,7 @@ internal fun Spells(id: String,editor: SheetEditor,derived: DndDerivedValues,inS
     }
     if (action.busy) ShareSpinner(Modifier.size(24.dp))
     Feedback(action)
+    BookTools(page)
     if (book.isEmpty()) ShareHint("У персонажа нет книги заклинаний.")
     for ((pool, entries) in book["slot_pools"].objectValue()) {
         val rows = entries.arrayValue().filterIsInstance<JsonObject>()
@@ -86,15 +87,16 @@ internal fun Spells(id: String,editor: SheetEditor,derived: DndDerivedValues,inS
         val rules = spellBookRules(editor.sheet,tab,derived.items)
         var panel by remember { mutableStateOf("") }
         ShareHeading(tab.label().ifBlank { "Книга заклинаний" })
+        CasterSummary(page,tab)
         rules?.preparedLimit?.let { limit -> ShareHint("Подготовлено · " + preparedSpellCount(own,derived.items) + " / $limit") }
         if (editor.owner && key.isNotBlank()) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             ShareSecondaryButton({ panel = "add" },enabled = editor.enabled && editor.sheet.sourceVersionId != null) {
                 Text("+ Заклинание")
             }
-            ShareTextButton({ panel = "adjust" },enabled = editor.enabled) { Text("Бонусы") }
+            ShareTextButton({ panel = "adjust" },enabled = editor.enabled) { Text("Настройки вкладки") }
         }
         if (panel == "add") BookSearch(page,tab) { panel = "" }
-        if (panel == "adjust") BookSettings(page,tab) { panel = "" }
+        if (panel == "adjust") BookEditor(page,tab) { panel = "" }
         for (ref in own + extra) key(ref.text("key")) {
             SpellRow(page,ref,tab.takeIf { ref in own },held.value)
         }

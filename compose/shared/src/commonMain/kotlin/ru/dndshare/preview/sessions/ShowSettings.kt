@@ -19,6 +19,22 @@ internal fun SessionPreferences(view: SessionView, refresh: () -> Unit, teach: (
     val sessions = LocalSpace.current.sessions
     val action = rememberAction()
     val settings = view.session.settings
+    if (view.master && settings["karmicDice"].objectValue()["enabled"]==JsonPrimitive(true)) {
+        val repo=LocalSpace.current.chronicle
+        val scales=rememberRequest(view.session.uuid,settings) { repo.scales(view) }
+        ShareTile(Modifier.fillMaxWidth()) {
+            ShareHeading("Кармические кубики")
+            Loaded(scales) { rows ->
+                for(row in rows) {
+                    val value=(row["balance"] as? JsonPrimitive)?.floatOrNull ?: 0f
+                    Text(row.text("name")+" · "+value)
+                    LinearProgressIndicator(progress={((value+6f)/12f).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth())
+                }
+                if(rows.isEmpty()) ShareHint("История бросков пока пуста.")
+            }
+            ShareTextButton(scales::retry) { Text("Обновить шкалы") }
+        }
+    }
     val groups = listOf(
         "Игроки" to mapOf("players.seeClass" to "Показывать класс", "players.seeRace" to "Показывать расу",
             "players.seeHp" to "Показывать хиты", "players.openSheets" to "Открывать листы друг друга"),

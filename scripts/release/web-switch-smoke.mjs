@@ -32,7 +32,7 @@ const server = http.createServer((req,res)=>{
   if (pathname.startsWith('/api/')) return api.handle(req,res)
   const dir = path.join(output,active)
   let file = path.resolve(dir,'.'+pathname)
-  if (pathname==='/' || !path.extname(pathname)) file=path.join(dir,'index.html')
+  if (pathname==='/' || !path.extname(pathname)) file=path.join(dir,req.headers.host.startsWith('localhost:')&&active==='compose'?'legacy.html':'index.html')
   if (!file.startsWith(dir+path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return res.writeHead(404).end()
   res.writeHead(200,{'Content-Type':types[path.extname(file)]||'application/octet-stream',
     'Cache-Control':pathname.startsWith('/static/')?'public,max-age=31536000,immutable':'no-cache'})
@@ -52,10 +52,13 @@ try {
   })
   async function check(url, selector, name) {
     await page.goto(origin+url)
-    await page.locator(selector).first().waitFor({state:'visible'})
+    try { await page.locator(selector).first().waitFor({state:'visible'}) }
+    catch (failure) {
+      console.error(errors,await page.evaluate(()=>[document.body.innerText,location.href,document.baseURI,typeof window.dndSheet,typeof window.dndDecodeBasis]))
+      throw failure
+    }
     await page.waitForTimeout(1000)
     await page.screenshot({path:path.join(output,name+'.png')})
-    assert.equal(await page.evaluate(async ()=>(await navigator.serviceWorker.getRegistrations()).length),0)
     if (selector === '#dnd-root canvas') {
       assert.equal(await page.locator('#app').count(),0)
     } else {
@@ -67,14 +70,21 @@ try {
   const wasmLoad = page.waitForResponse(r=>r.url().endsWith('.wasm') && r.headers()['content-type']==='application/wasm')
   await check('/','#dnd-root canvas','compose')
   await wasmLoad
-  await check('/handbook','.hb-landing','direct')
-  await check('/?client=vue','.home-hero','opt-out')
+  await check('/handbook','#dnd-root canvas','direct')
+  const search=page.waitForRequest(req=>{const url=new URL(req.url());return url.pathname==='/api/items/search'&&url.searchParams.get('q')==='Огонь'&&url.searchParams.get('typeId')==='5'&&url.searchParams.get('sourceVersionId')==='2'})
+  await check('/handbook/objects?type=5&q='+encodeURIComponent('Огонь')+'&sourceVersionId=2','#dnd-root canvas','query')
+  await search
+  assert.deepEqual(source,fs.readFileSync(path.join(output,'compose','legacy.html')))
+  const legacy=await browser.newPage()
+  await legacy.goto(origin.replace('127.0.0.1','localhost')+'/handbook')
+  await legacy.locator('.hb-landing').waitFor({state:'visible'})
+  await legacy.close()
   const fallback = await browser.newPage()
   try {
     await fallback.addInitScript(() => { window.WebAssembly.validate = () => false })
     await fallback.goto(origin+'/')
-    await fallback.locator('.home-hero').waitFor({state:'visible', timeout:15000})
-    assert.equal(await fallback.locator('#dnd-root').count(),0)
+    await fallback.locator('a[href^="https://legacy.dndshare.ru/"]').waitFor({state:'visible', timeout:15000})
+    assert.equal(await fallback.locator('canvas').count(),0)
   } finally { await fallback.close() }
   const rules = page.waitForResponse(r=>r.url().endsWith('/files/rules-2014.json') && r.ok())
   await check('/#/rules/dnd5e/2014/basics','#dnd-root canvas','article')
@@ -95,7 +105,18 @@ try {
   },api.requests)
   assert.ok(textureRequests.some(([file,status])=>file.endsWith('/basis_transcoder.wasm') && status===200))
   assert.ok(textureRequests.every(([file,status])=>file.startsWith('/static/compose-') && status===200))
-  assert.equal(await page.evaluate(async ()=>(await navigator.serviceWorker.getRegistrations()).length),0)
+  await page.waitForFunction(()=>navigator.serviceWorker.controller!==null,undefined,{timeout:45000})
+  async function checkEngine(){
+    const result=await page.evaluate(async()=>JSON.parse(await window.dndSheet(JSON.stringify({version:1,system:'DND5',values:{},entries:{}}))))
+    assert.equal(result.version,1,JSON.stringify(result))
+  }
+  await checkEngine()
+  await page.context().setOffline(true)
+  try {
+    await page.goto(origin+'/char/example')
+    await page.waitForFunction(()=>typeof window.dndSheet==='function')
+    await checkEngine()
+  } finally { await page.context().setOffline(false) }
   api=fixtureApi(false)
   active='vue'
   await check('/','.home-hero','rollback')

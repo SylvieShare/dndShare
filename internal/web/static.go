@@ -3,6 +3,7 @@ package web
 import (
 	"io/fs"
 	"mime"
+	"net"
 	"net/http"
 	"os"
 	"path"
@@ -25,8 +26,17 @@ func spaHandler(assetCacheDir string) http.Handler {
 func newSPAHandler(current, retained fs.FS) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
+		host := r.Host
+		if h, _, err := net.SplitHostPort(host); err == nil {
+			host = h
+		}
+		legacy := strings.EqualFold(strings.TrimSuffix(host, "."), "legacy.dndshare.ru")
+		if name == "legacy.html" || (legacy && name == "dnd-worker.js") {
+			http.NotFound(w, r)
+			return
+		}
 		if name == "index.html" {
-			serveIndex(w, current)
+			serveIndex(w, current, legacy)
 			return
 		}
 		if name != "" && fileExists(current, name) {
@@ -41,7 +51,7 @@ func newSPAHandler(current, retained fs.FS) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		serveIndex(w, current)
+		serveIndex(w, current, legacy)
 	})
 }
 
@@ -49,7 +59,7 @@ func serveAsset(w http.ResponseWriter, r *http.Request, files fs.FS, name string
 	if strings.HasPrefix(name, "static/") {
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	}
-	if ext := path.Ext(name); ext == ".js" || ext == ".css" {
+	if ext := path.Ext(name); ext == ".js" || ext == ".css" || ext == ".wasm" {
 		w.Header().Set("Vary", "Accept-Encoding")
 		if acceptsGzip(r.Header.Get("Accept-Encoding")) && fileExists(files, name+".gz") {
 			w.Header().Set("Content-Encoding", "gzip")
@@ -94,8 +104,12 @@ func fileExists(fsys fs.FS, name string) bool {
 	return err == nil && !st.IsDir()
 }
 
-func serveIndex(w http.ResponseWriter, fsys fs.FS) {
-	data, err := fs.ReadFile(fsys, "index.html")
+func serveIndex(w http.ResponseWriter, fsys fs.FS, legacy bool) {
+	entry := "index.html"
+	if legacy && fileExists(fsys, "legacy.html") {
+		entry = "legacy.html"
+	}
+	data, err := fs.ReadFile(fsys, entry)
 	if err != nil {
 		apiError(w, http.StatusInternalServerError, "ServerException", "index.html not found")
 		return

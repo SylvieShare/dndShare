@@ -23,6 +23,31 @@ class SpellCommandTest {
         put("targets",JsonArray(targets.map(::JsonPrimitive)))
     }
 
+    @Test fun bookChangesPreserveGrantsAndSpend() {
+        val config=BookConfig("Ритуалы",null,"spellbook",5,2,-1)
+        val add=sheet.configureBook(null,config)
+        val changed=sheet.copy(data=applySheetPatches(raw,add))
+        val newBook=changed.values["spells"].objectValue()
+        val second=newBook["tabs"].arrayValue().last().jsonObject
+        assertEquals(config,BookConfig.from(second))
+        val grant=buildJsonObject { put("key","gift");put("id",501);put("tab_key",second.text("key")) }
+        val attached=changed.copy(data=applySheetPatches(changed.data,listOf(SheetPatch(
+            path=sheetPath("values","spells","grants"),value=JsonArray(listOf(grant))
+        ))))
+        val removed=attached.copy(data=applySheetPatches(attached.data,attached.removeBook(second.text("key"))))
+        assertEquals(1,removed.values["spells"].objectValue()["tabs"].arrayValue().size)
+        val detached=removed.values["spells"].objectValue()["grants"].arrayValue().single().jsonObject
+        assertNull(detached["tab_key"])
+        assertEquals(501,detached["id"].number())
+        val spent=sheet.copy(data=applySheetPatches(raw,listOf(spellSlotUsedPatch(sheet,"long_rest",1,2))))
+        val slots=spent.configurePools(mapOf("long_rest" to List(9) { if (it==0) 1 else 0 }))
+        val updated=spent.copy(data=applySheetPatches(spent.data,slots))
+        val pools=updated.values["spells"].objectValue()["slot_pools"].objectValue()
+        assertEquals(1,pools["long_rest"].arrayValue().single().jsonObject["used"].number())
+        assertEquals(1,pools["short_rest"].arrayValue().size)
+        assertFailsWith<IllegalArgumentException>{ sheet.configureBook("book",config.copy(mode="oops")) }
+    }
+
     @Test fun orderSlotsAndBookChanges() {
         val options = spellSlotOptions(sheet,spell,findSpellReference(sheet,"spark")!!)
         assertEquals(listOf("short_rest","long_rest"),options.map { it.text("pool") })

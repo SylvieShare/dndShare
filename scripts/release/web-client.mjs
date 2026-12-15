@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import {gzipSync} from 'node:zlib'
 import {createHash} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
 
@@ -11,12 +12,7 @@ export function webClient(value) {
   return name
 }
 
-// Preserve established deep links and query parameters in Vue until their
-// equivalents are verified. The preview uses hash routing from the site root.
-export function useCompose({pathname, search, hash}, supported) {
-  return supported && pathname === '/' && !search && (!hash || hash.startsWith('#/'))
-}
-
+const sheetFiles = ['sheet-go.js','sheet-loader.js','sheet-worker.js','sheet.wasm']
 const basisFiles = ['basis.js','basis_transcoder.js','basis_transcoder.wasm']
 const applicationWasm = /^[a-f0-9]+[.]wasm$/
 
@@ -30,53 +26,10 @@ function collect(directory, prefix = '') {
     const filename = path.join(directory, entry.name)
     if (entry.isDirectory()) result.push(...collect(filename, name + '/'))
     else if (!entry.isFile()) throw new Error('Unexpected Compose file: ' + name)
-    else if (name.startsWith('composeResources/') || applicationWasm.test(name) || basisFiles.includes(name) ||
+    else if (name.startsWith('composeResources/') || applicationWasm.test(name) || basisFiles.includes(name) || sheetFiles.includes(name) ||
       ['dndshare.js', 'dndshare.js.LICENSE.txt'].includes(name)) result.push(name)
   }
   return result.sort()
-}
-
-function webLoader(vueScript, vueStyle) {
-  return `const useCompose = ${useCompose.toString()}
-const root = document.getElementById('app')
-const vue = () => {
-  const link = document.createElement('link')
-  link.rel = 'stylesheet'
-  link.href = ${JSON.stringify(vueStyle)}
-  document.head.append(link)
-  return import(${JSON.stringify(vueScript)})
-}
-// Minimal module containing a GC struct type. Mere presence of WebAssembly is insufficient.
-const supportsWasm = typeof WebAssembly !== 'undefined' &&
-  WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,3,1,95,0]))
-if (!useCompose(location, supportsWasm)) {
-  vue()
-} else {
-  const base = document.createElement('base')
-  base.href = new URL('./', import.meta.url).href
-  document.head.prepend(base)
-  document.documentElement.lang = 'ru'
-  document.body.className = ''
-  root.id = 'dnd-root'
-  root.style.cssText = 'position:relative;width:100%;height:100%'
-  document.documentElement.style.cssText = document.body.style.cssText =
-    'margin:0;width:100%;height:100%;background:#1a1a1e;overflow:hidden'
-  const fallback = () => location.replace('/?client=vue')
-  // Load the small bridge before the app. It fetches the actual transcoder
-  // only on first use of a KTX2 texture, relative to the versioned base.
-  const bridge = document.createElement('script')
-  bridge.src = new URL('basis.js', base.href).href
-  bridge.onerror = fallback
-  bridge.onload = () => {
-    if (typeof window.dndDecodeBasis !== 'function') return fallback()
-    const script = document.createElement('script')
-    script.src = new URL('dndshare.js', base.href).href
-    script.onerror = fallback
-    document.head.append(script)
-  }
-  document.head.append(bridge)
-}
-`
 }
 
 export function stageWebClient({client, assets, compose}) {
@@ -111,8 +64,15 @@ export function stageWebClient({client, assets, compose}) {
       throw new Error('Invalid or unreferenced Wasm: ' + file)
     }
   }
-  const loader = webLoader(modules[0][1], styles[0][1])
-  const digest = createHash('sha256').update(loader)
+  if (!sheetFiles.every(name=>names.includes(name))) throw new Error('Incomplete sheet engine')
+  const sheetJS = name => fs.readFileSync(path.join(compose,name),'utf8')
+  if (!WebAssembly.validate(fs.readFileSync(path.join(compose,'sheet.wasm'))) ||
+      !sheetJS('sheet-worker.js').includes('sheet.wasm') || !sheetJS('sheet-worker.js').includes('sheet-go.js') ||
+      !sheetJS('sheet-loader.js').includes('sheet-worker.js') || !sheetJS('sheet-go.js').includes('Go = class'))
+    throw new Error('Invalid sheet engine')
+  const loader = fs.readFileSync(new URL('./compose-bootstrap.mjs',import.meta.url),'utf8')
+  const worker = fs.readFileSync(new URL('./compose-worker.js',import.meta.url),'utf8')
+  const digest = createHash('sha256').update(loader).update(worker).update(original)
   for (const file of names) {
     const bytes = fs.readFileSync(path.join(compose, file))
     if (!bytes.length) throw new Error('Empty Compose file: ' + file)
@@ -125,11 +85,21 @@ export function stageWebClient({client, assets, compose}) {
     const destination = path.join(target, file)
     fs.mkdirSync(path.dirname(destination), {recursive: true})
     fs.copyFileSync(path.join(compose, file), destination, fs.constants.COPYFILE_EXCL)
+    if (file.endsWith('.wasm') || file.endsWith('.js')) {
+      const bytes=fs.readFileSync(destination)
+      if (bytes.length>4096) fs.writeFileSync(destination+'.gz',gzipSync(bytes,{level:9}),{flag:'wx'})
+    }
   }
   fs.writeFileSync(path.join(target, 'start.js'), loader, {flag: 'wx'})
-  // No service worker at /. Already opened tabs retain their versioned files.
-  const html = original.replace(styles[0][0], '').replace(modules[0][0],
-    '<script data-web-switch type="module" src="/' + prefix + '/start.js"></script>')
+  const precache=[...names,'start.js'].map(name=>'/'+prefix+'/'+name)
+  fs.writeFileSync(path.join(assets,'dnd-worker.js'),
+    'self.bundle='+JSON.stringify(prefix)+'\nself.assets='+JSON.stringify(precache)+'\n'+worker,{flag:'wx'})
+  // Go selects this original entry only for the legacy host.
+  fs.writeFileSync(path.join(assets,'legacy.html'),original,{flag:'wx'})
+  const html = original.replace(styles[0][0], '').replace('<html lang="">','<html lang="ru">')
+    .replace('id="app"','id="dnd-root"').replace('class="share-app-canvas"','')
+    .replace(modules[0][0],'<style>html,body,#dnd-root{margin:0;width:100%;height:100%;background:#1a1a1e;overflow:hidden}#dnd-root{position:relative}</style>'+
+      '<script data-web-switch type="module" src="/' + prefix + '/start.js"></script>')
   fs.writeFileSync(index, html)
   return {client: choice, prefix}
 }

@@ -23,7 +23,7 @@ import kotlin.math.roundToInt
 private data class ConfirmMap(val map: MapSummary,val publish: Boolean)
 
 @Composable
-internal fun MapList(startNew: Boolean = false) {
+internal fun MapList(startNew: Boolean = false, copySource: String? = null) {
     val repo = LocalSpace.current.maps
     val nav = LocalNav.current
     var scope by rememberSaveable { mutableIntStateOf(0) }
@@ -40,6 +40,15 @@ internal fun MapList(startNew: Boolean = false) {
     val request = rememberRequest(group,cache = { repo.cachedList(group) }) { repo.list(group) }
     val drafts = rememberRequest(repo,request.revision) { repo.pendingIds() }
     val action = rememberAction()
+    if (copySource != null) {
+        val cancel = { if (!action.busy) nav.replace("/maps") }
+        ShareDialog(onDismissRequest = cancel, title = { ShareHeading("Создать копию карты?") },
+            text = { Column { Text("Копия появится в ваших картах и откроется в редакторе."); Feedback(action) } },
+            confirmButton = { ShareButton({
+                action.run { nav.replace("/maps/editor/"+repo.copy(copySource).text("id")) }
+            },enabled=!action.busy) { Text("Создать копию") } },
+            dismissButton = { ShareTextButton(cancel) { Text("Отмена") } })
+    }
     val icons = listOf(Res.drawable.lucide_map,Res.drawable.lucide_bookmark_check,Res.drawable.lucide_layout_grid)
     val wide = LocalWindow.current == ShareWindow.Desktop
     Column(Modifier.fillMaxSize().padding(horizontal = if (wide) 28.dp else 16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {

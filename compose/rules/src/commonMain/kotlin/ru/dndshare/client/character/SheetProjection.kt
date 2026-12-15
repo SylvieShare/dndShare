@@ -57,6 +57,17 @@ class SheetProjection(private val derived:DndDerivedValues,private val partial:B
             put("system","DND5")
             put("profile",derived.profile())
             put("entries",JsonObject(this@SheetProjection.entries))
+            put("tabs",buildJsonObject {
+                for (tab in tabs) {
+                    val key=tab.text("key")
+                    if (key.isBlank()) continue
+                    put(key,buildJsonObject {
+                        put("ability",tab["casting_ability"].referenceId() ?: 0L)
+                        put("attackBonus",tab["attack_bonus"].number())
+                        put("saveBonus",tab["save_bonus"].number())
+                    })
+                }
+            })
             put("effects",effects)
             put("values",buildJsonObject {
                 for (id in listOf("STR","DEX","CON","INT","WIS","CHA")) {

@@ -19,6 +19,8 @@ func TestSPAReleaseAssets(t *testing.T) {
 	retained := fstest.MapFS{
 		"static/previous-def.js":    {Data: []byte("old chunk")},
 		"static/previous-def.js.gz": {Data: encoded.Bytes()},
+		"static/engine.wasm":        {Data: []byte("old chunk")},
+		"static/engine.wasm.gz":     {Data: encoded.Bytes()},
 		"static/current-abc.js":     {Data: []byte("incorrect archive copy")},
 		"index.html":                {Data: []byte("old HTML")}, "private.txt": {Data: []byte("not an asset")},
 	}
@@ -34,6 +36,7 @@ func TestSPAReleaseAssets(t *testing.T) {
 		{"/static/current-abc.js", "gzip", "new chunk", 200, false},
 		{"/static/previous-def.js", "", "old chunk", 200, false},
 		{"/static/previous-def.js", "br, gzip", "old chunk", 200, true},
+		{"/static/engine.wasm", "gzip", "old chunk", 200, true},
 		{"/static/previous-def.js", "gzip;q=0.0", "old chunk", 200, false},
 		{"/static/missing.js", "", "", 404, false},
 		{"/private.txt", "", "", 404, false},
@@ -61,7 +64,11 @@ func TestSPAReleaseAssets(t *testing.T) {
 				}
 				body, _ = io.ReadAll(reader)
 				_ = reader.Close()
-				if !strings.Contains(response.Header().Get("Content-Type"), "javascript") {
+				want := "javascript"
+				if strings.HasSuffix(test.url, ".wasm") {
+					want = "application/wasm"
+				}
+				if !strings.Contains(response.Header().Get("Content-Type"), want) {
 					t.Fatal("wrong compressed MIME")
 				}
 			} else if response.Header().Get("Content-Encoding") != "" {
@@ -78,5 +85,30 @@ func TestSPAReleaseAssets(t *testing.T) {
 				t.Fatal("HTML may be stale")
 			}
 		})
+	}
+}
+
+func TestHostBoundWebEntries(t *testing.T) {
+	site := fstest.MapFS{"index.html": {Data: []byte("compose")}, "legacy.html": {Data: []byte("vue")}, "dnd-worker.js": {Data: []byte("worker")}}
+	handle := newSPAHandler(site, nil)
+	for _, tc := range []struct {
+		host, path, body string
+		status           int
+	}{
+		{"dndshare.ru", "/handbook?type=5", "compose", 200},
+		{"www.dndshare.ru", "/index.html", "compose", 200},
+		{"legacy.dndshare.ru.evil", "/", "compose", 200},
+		{"legacy.dndshare.ru", "/char/a?tab=spells", "vue", 200},
+		{"LEGACY.DNDSHARE.RU:443", "/index.html", "vue", 200},
+		{"dndshare.ru", "/legacy.html", "", 404},
+		{"legacy.dndshare.ru", "/dnd-worker.js", "", 404},
+		{"dndshare.ru", "/dnd-worker.js", "worker", 200},
+	} {
+		req := httptest.NewRequest("GET", "https://"+tc.host+tc.path, nil)
+		w := httptest.NewRecorder()
+		handle.ServeHTTP(w, req)
+		if w.Code != tc.status || (tc.status == 200 && w.Body.String() != tc.body) {
+			t.Fatalf("%v: %d %q", tc, w.Code, w.Body.String())
+		}
 	}
 }

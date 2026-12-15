@@ -44,6 +44,7 @@ import {imageMapSmoke} from './image-map-smoke.mjs'
 import {sceneProfile} from './scene-profile.mjs'
 import {mapPeers} from './map-peers-smoke.mjs'
 import {vampireSmoke} from './vampire-smoke.mjs'
+import {chronicleSmoke,saveEvent} from './chronicle-smoke.mjs'
 import {sequenceSmoke} from './sequence-smoke.mjs'
 import {gallerySmoke} from './gallery-smoke.mjs'
 import {tabletSmoke} from './tablet-smoke.mjs'
@@ -62,7 +63,8 @@ const dist = path.join(root,'shared/build/dist/wasmJs/productionExecutable')
 const output = path.join(root,'build/smoke')
 const types = {'.js':'application/javascript','.html':'text/html','.wasm':'application/wasm','.xml':'application/xml',
   '.ttf':'font/ttf','.webp':'image/webp','.json':'application/json'}
-const api = fixtureApi(process.argv.includes('--signed-in'))
+const chronicle=process.argv.includes('--signed-in') && process.argv.includes('--chronicle')
+const api = fixtureApi(process.argv.includes('--signed-in'),{chronicle:chronicle?[saveEvent]:[]})
 const server = http.createServer((req,res)=>{
   if(req.url.startsWith('/api/')) return api.handle(req,res)
   const filename=path.resolve(dist,'.'+(req.url==='/'?'/index.html':req.url.split('?')[0]))
@@ -100,6 +102,11 @@ async function check(){
     const capture=async (name,ms=850)=>{
       await page.waitForTimeout(ms)
       await page.screenshot({path:path.join(output,name+'.png')})
+    }
+    if (chronicle) {
+      await chronicleSmoke(page,url,capture)
+      assert.deepEqual(errors,[])
+      return
     }
     if (process.argv.includes('--signed-in') && process.argv.includes('--tablet')) {
       await tabletSmoke(page,url,capture,api.requests)

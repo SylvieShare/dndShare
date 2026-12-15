@@ -43,7 +43,16 @@ function Assert-ReleaseArtifact {
 function Get-ReleaseSource {
     param([string]$RepositoryRoot,[string]$Directory,[string]$Commit)
     $source=Join-Path $Directory 'source'
-    if(!(Test-Path -LiteralPath $source)){
+    if($env:DNDSHARE_RELEASE_WORKTREE){
+        $source=(Resolve-Path -LiteralPath $env:DNDSHARE_RELEASE_WORKTREE).Path
+        $expected=(& git -C $RepositoryRoot rev-parse --path-format=absolute --git-common-dir).Trim()
+        $actual=(& git -C $source rev-parse --path-format=absolute --git-common-dir).Trim()
+        if(!$actual -or $actual -ne $expected -or !(Test-Path -LiteralPath (Join-Path $source '.git') -PathType Leaf)){
+            throw 'Release worktree must be a linked checkout of this repository'
+        }
+        & git -C $source symbolic-ref -q HEAD | Out-Null
+        if($LASTEXITCODE -ne 1){throw 'Use a detached release worktree'}
+    }elseif(!(Test-Path -LiteralPath $source)){
         Invoke-ReleaseCommand git @('-C',$RepositoryRoot,'-c','core.autocrlf=false','worktree','add','--detach',$source,$Commit)
         Invoke-ReleaseCommand git @('-C',$RepositoryRoot,'worktree','lock','--reason','Immutable release source',$source)
     }

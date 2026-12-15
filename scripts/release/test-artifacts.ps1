@@ -32,6 +32,14 @@ exit 0
     [IO.File]::WriteAllText($mock,$body)
     $first=Prepare-ReleaseArtifact $repo $directory $sha $mock
     $source=$first.sourceCheckout
+    try {
+        $env:DNDSHARE_RELEASE_WORKTREE=$source
+        if((Get-ReleaseSource $repo $directory $sha) -ne $source){throw 'Worktree selection failed'}
+        $env:DNDSHARE_RELEASE_WORKTREE=$repo
+        $rejected=$false
+        try{$null=Get-ReleaseSource $repo $directory $sha}catch{$rejected=$true}
+        if(!$rejected){throw 'Main checkout accepted as a release worktree'}
+    }finally{$env:DNDSHARE_RELEASE_WORKTREE=$null}
     [IO.File]::WriteAllText("$source/frontend/target/dist/index.html",'mutable build output')
     $second=Prepare-ReleaseArtifact $repo $directory $sha $mock
     if(@(Get-Content -LiteralPath $counter).Count -ne 1){throw 'Same commit was rebuilt'}

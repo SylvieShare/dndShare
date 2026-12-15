@@ -53,6 +53,23 @@ class NavigationTest {
         assertFalse(privateRoute("/char/public"))
     }
 
+    @Test fun preserveSheetAndSearchIntent() {
+        for (tab in linkedSheetTabs) {
+            val url="/char/hero?tab=$tab&session=party"
+            assertEquals(url,appPath(url))
+            assertEquals(url,Navigation("/#$url").current)
+        }
+        assertEquals("/char/hero",appPath("/char/hero?tab=stats&tab=spells&session=../bad"))
+        assertEquals("/maps/editor?copy=hall",appPath("/maps/editor?copy=hall"))
+        val url=appPath("/handbook/objects?type=5&q=Огонь+%26+лёд%23&sourceVersionId=2")
+        assertNotNull(url)
+        assertEquals(url,appPath(url))
+        assertEquals("Огонь & лёд#",linkArgument(url,"q"))
+        assertEquals("2",linkArgument(url,"sourceVersionId"))
+        assertEquals("/handbook/objects/5",appPath("/handbook/objects/5?q=%FF"))
+        assertEquals("/handbook/objects/5",appPath("/handbook/objects/5?q=%00"))
+    }
+
     @Test fun vueLinksBecomeSafeLocalPaths() {
         assertEquals("/maps/editor/hall", appPath("https://dndshare.ru/maps/editor?id=hall"))
         assertEquals("/handbook/item/48", appPath("/handbook?type=5&item=48"))

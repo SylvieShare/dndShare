@@ -23,7 +23,7 @@ export async function spellSmoke(page,url,capture,requests) {
   const first=requests.length
   await tap(172,174)
   await capture('spell-book')
-  await tap(114,539)
+  await tap(114,704)
   await capture('spell-options')
   await tap(157,285)
   await tap(285,443)

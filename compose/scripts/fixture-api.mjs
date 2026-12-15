@@ -4,7 +4,7 @@ import {fixtureStreams} from './fixture-streams.mjs'
 import {applyDocumentPatches} from '../../frontend/src/shared/lib/documentPatch.js'
 
 // Synthetic contract data for the local Compose smoke tests. Never connects to a real account.
-export function fixtureApi(signedIn = false, {thumbnail} = {}) {
+export function fixtureApi(signedIn = false, {thumbnail,chronicle=[]} = {}) {
   const ritual=ritualFixture()
   const data=fixtureData(thumbnail)
   let {
@@ -339,7 +339,7 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
       res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store'})
       const first={roster:{sequence:1,fromSequence:0,data:party.participants,patches:[]},connectedScreens:2,
         chronicle:{baseline:application?[{id:610,type:'item_transfer',actorName:'Веста',
-          sessionOwnerUserId:7,action:'Применение · Настой прилива',data:application}]:[],events:[],updates:[]}}
+          sessionOwnerUserId:7,action:'Применение · Настой прилива',data:application}]:chronicle,events:[],updates:[]}}
       res.write('event: update\ndata: '+JSON.stringify(first)+'\n\n')
       const timer=setInterval(()=>res.write(': heartbeat\n\n'),10000)
       res.on('close',()=>clearInterval(timer))
