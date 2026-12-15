@@ -39,7 +39,7 @@ internal fun LibraryDialog(
             }
         }
     }
-    ShareDialog(onDismissRequest = { if (!action.busy) close() },
+    ActionMenu(asMenu=edit is LibraryEdit.EditTrack && !confirm,onDismissRequest = { if (!action.busy) close() },
         title = { ShareHeading(if (confirm) "Удалить запись?" else edit.heading) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {

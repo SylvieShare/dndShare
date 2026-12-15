@@ -76,6 +76,7 @@ private fun FactTile(fact:Fact,modifier:Modifier=Modifier,wide:Boolean=false,rai
                 letterSpacing=.2.sp,color=ink)
             val font=when {
                 fact.strong && fact.value.length<=6 -> if(wide) 25 else 21
+                !wide && !rail && fact.value.length>=12 -> 13
                 fact.value.length>17 -> 13
                 else -> if (rail) 14 else 15
             }

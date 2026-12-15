@@ -74,10 +74,14 @@ internal fun PartyMembers(view: SessionView, players: List<JsonObject>, refresh:
     players.forEachIndexed { index, player ->
         val id = player["charId"].referenceId() ?: return@forEachIndexed
         var expanded by remember(id) { mutableStateOf(false) }
-        ShareTile(Modifier.fillMaxWidth(), onClick = { expanded = !expanded }) {
-            ShareValueRow(player.participantName(), player.text("role"))
-            if (expanded) {
-                if (player["canOpenSheet"] == JsonPrimitive(true)) ShareTextButton({
+        val canOpen=player["canOpenSheet"] == JsonPrimitive(true)
+        ShareTile(Modifier.fillMaxWidth(), onClick = if(view.master || canOpen) ({ expanded=true }) else null) {
+            ShareValueRow(player.participantName(), player.text("role") + if (view.master || canOpen) "   …" else "")
+        }
+        if (expanded) ActionMenu({ expanded=false },title={ ShareHeading(player.participantName()) }) {
+            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                if (canOpen) ShareTextButton({
+                    expanded=false
                     nav.go("/char/" + player.text("charUuid"))
                 }) { Text("Открыть лист") }
                 if (view.master) {
@@ -86,11 +90,12 @@ internal fun PartyMembers(view: SessionView, players: List<JsonObject>, refresh:
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         for ((delta,title) in listOf(-1 to "Выше", 1 to "Ниже")) ShareTextButton({
+                            expanded=false
                             val next = ids.toMutableList()
                             next.add(index + delta, next.removeAt(index))
                             action.run { repo.reorder(view,next); refresh() }
                         }, enabled = !action.busy && ids.size == players.size && index + delta in ids.indices) { Text(title) }
-                        ShareTextButton({ confirming = player }, enabled = !action.busy) { Text("Исключить") }
+                        ShareTextButton({ expanded=false; confirming = player }, enabled = !action.busy) { Text("Исключить") }
                     }
                 }
             }

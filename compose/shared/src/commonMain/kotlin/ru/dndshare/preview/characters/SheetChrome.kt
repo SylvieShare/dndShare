@@ -4,9 +4,13 @@ import ru.dndshare.preview.*
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,6 +80,7 @@ internal fun SheetHeader(
     val sheet = editor.sheet
     val dnd = sheet.templateName == "DND5"
     val tablet = LocalWindow.current==ShareWindow.Tablet
+    val compact=dnd && with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp()<380.dp }
     val signedIn=LocalSpace.current.user!=null
     var panel by remember { mutableStateOf("") }
     val iconAction = rememberAction()
@@ -86,8 +91,8 @@ internal fun SheetHeader(
     val current = hp["current"].number()
     val temp = hp["temp"].number()
     Column(Modifier.fillMaxWidth().shareGuideAnchor("sheet-heading").background(Share.colors.header)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = if(dnd) 78.dp else 73.dp).padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = if(dnd) 78.dp else 73.dp).padding(horizontal = if(compact) 2.dp else 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if(compact) 3.dp else 8.dp)) {
             if ((wide || LocalWindow.current==ShareWindow.Desktop || (tablet && dnd)) && !preview) ShareTextButton({ nav.go("/chars") }) {
                 Icon(painterResource(Res.drawable.lucide_arrow_left),null,Modifier.size(16.dp))
                 Text("Персонажи",style = MaterialTheme.typography.labelSmall)
@@ -95,23 +100,34 @@ internal fun SheetHeader(
             val identity=Modifier.clickable(enabled=dnd || canChangeIcon,onClickLabel="Меню персонажа") {
                 panel=if(dnd) "Персонаж" else "Иконка персонажа"
             }
-            CharacterFace(sheet.iconImageUrl ?: sheet.portrait, name, Modifier.size(48.dp).then(identity))
+            CharacterFace(sheet.iconImageUrl ?: sheet.portrait, name, Modifier.size(if(compact) 38.dp else 48.dp).then(identity))
             Column((if (wide) Modifier.widthIn(max = 200.dp) else Modifier.weight(1f)).then(identity)) {
                 Text(name, style = if(dnd) MaterialTheme.typography.displayLarge.copy(fontSize=21.sp,lineHeight=25.sp)
                     else MaterialTheme.typography.titleLarge.copy(fontSize=20.sp,fontWeight=FontWeight.Bold),
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (dnd && hp.isNotEmpty()) {
                     val tint = if (current <= max / 3) Share.colors.danger else Share.colors.success
-                    Row(Modifier.shareGuideAnchor("sheet-health").clip(MaterialTheme.shapes.small).background(tint.copy(alpha = .14f))
+                    BoxWithConstraints(Modifier.shareGuideAnchor("sheet-health").clip(MaterialTheme.shapes.small)
+                        .background(tint.copy(alpha = .14f))
                         .border(1.dp, tint.copy(alpha = .45f), MaterialTheme.shapes.small)
-                        .clickable(enabled = editor.enabled) { panel = "Хиты" }
-                        .padding(horizontal = 12.dp, vertical = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Icon(painterResource(Res.drawable.lucide_heart), "Хиты", Modifier.size(18.dp), tint = tint)
-                        Text(current.toString(), style = MaterialTheme.typography.displayLarge.copy(
-                            fontSize = 26.sp, lineHeight = 29.sp, color = tint))
-                        Text("/ $max", color = Share.colors.muted, fontSize = 12.sp)
-                        if (temp > 0) Text("+$temp", fontSize = 12.sp, color = Share.colors.info, maxLines = 1, softWrap = false)
+                        .clickable(enabled = editor.enabled) { panel = "Хиты" }) {
+                        val narrow=maxWidth<126.dp || current>=100 || max>=100 || temp>=100
+                        val label="$current/$max"+if (temp>0) " +$temp" else ""
+                        Row(Modifier.padding(horizontal=if(narrow) 6.dp else 12.dp,vertical=3.dp),
+                            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                            if(!narrow || this@BoxWithConstraints.maxWidth>=110.dp) Icon(painterResource(Res.drawable.lucide_heart),
+                                "Хиты",Modifier.size(if(narrow) 15.dp else 18.dp),tint=tint)
+                            if(narrow) {
+                                BasicText(label, maxLines=1,softWrap=false,
+                                    style=MaterialTheme.typography.titleMedium.copy(color=tint),
+                                    autoSize=TextAutoSize.StepBased(8.sp,16.sp))
+                            } else {
+                                Text(current.toString(), style = MaterialTheme.typography.displayLarge.copy(
+                                    fontSize = 26.sp, lineHeight = 29.sp, color = tint))
+                                Text("/ $max", color = Share.colors.muted, fontSize = 12.sp,maxLines=1)
+                                if (temp > 0) Text("+$temp", fontSize = 12.sp, color = Share.colors.info, maxLines = 1, softWrap = false)
+                            }
+                        }
                     }
                 } else if (sheet.templateName=="CYBERPUNK_RED") {
                     val names = rememberRequest(Unit) { redCore().roles.associate { it.text("key") to it.text("name") } }
@@ -227,7 +243,7 @@ private fun SheetMetrics(derived: DndDerivedValues, open: (String) -> Unit) {
     val wide = LocalWindow.current == ShareWindow.Desktop
     val tablet = LocalWindow.current == ShareWindow.Tablet
     BoxWithConstraints(Modifier.widthIn(max = if (wide) 458.dp else 492.dp)) {
-        val width = (maxWidth / 6).coerceAtLeast(58.dp)
+        val width = (maxWidth / 6).coerceAtLeast(52.dp)
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp),verticalAlignment = Alignment.CenterVertically) {
             @Composable fun metric(icon: DrawableResource, title: String, value: String = "") {
                 val modifier = Modifier.clickable { open(title) }
@@ -237,12 +253,14 @@ private fun SheetMetrics(derived: DndDerivedValues, open: (String) -> Unit) {
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (title=="Кубики") Icon(painterResource(icon),null,Modifier.size(27.dp),tint=Share.colors.highlight)
-                            else Icon(painterResource(icon), null, Modifier.size(21.dp), tint = Share.colors.muted)
-                            if (value.isNotEmpty()) Text(" $value",fontSize = 19.sp,fontWeight = FontWeight.Bold,maxLines = 1)
+                            else Icon(painterResource(icon), null, Modifier.size(if(width<60.dp) 16.dp else 21.dp), tint = Share.colors.muted)
+                            if (value.isNotEmpty()) BasicText(value,Modifier.padding(start=2.dp),maxLines=1,softWrap=false,
+                                style=LocalTextStyle.current.copy(color=Share.colors.text,fontWeight=FontWeight.Bold),
+                                autoSize=TextAutoSize.StepBased(10.sp,if(width<60.dp) 16.sp else 19.sp))
                             if (title=="Скорость" && tablet) Text(" фт",fontSize=10.sp,color=Share.colors.muted)
                         }
                         Text(when {
-                            title=="Состояния" -> "Состояние"
+                            title=="Состояния" -> if(width<58.dp) "Сост." else "Состояние"
                             tablet && title=="Иниц." -> "Инициатива"
                             tablet && title=="Маст." -> "Мастерство"
                             else -> title

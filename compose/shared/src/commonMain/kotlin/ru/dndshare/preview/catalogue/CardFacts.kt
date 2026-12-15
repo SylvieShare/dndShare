@@ -58,6 +58,13 @@ internal fun mutableFacts(block:MutableList<Fact>.()->Unit)=buildList(block).fil
 internal fun MutableList<Fact>.fact(label:String,value:String,mark:Mark,note:String="",strong:Boolean=false) {
     if (value.isNotBlank()) add(Fact(label,value,mark,note,strong))
 }
+internal fun choiceCaption(value:JsonElement):String {
+    val option=value.objectValue()
+    return option.text("label").ifBlank { option.text("title") }.ifBlank {
+        option.text("name")
+    }.ifBlank { option.label() }.ifBlank { value.scalar() }
+}
+
 internal fun String.unit(suffix:String)=if(isBlank()) "" else "$this $suffix"
 internal fun JsonObject.on(key:String)=this[key]==JsonPrimitive(true) || this[key]==JsonPrimitive(1)
 internal fun shortAbilities(value:JsonElement?)=value.parts().mapNotNull {

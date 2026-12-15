@@ -23,6 +23,11 @@ class CardPresentationTest {
         assertEquals(listOf("Именной"),summary.tags)
     }
 
+    @Test fun talentPresentsTheOptionLabelBeforeItsValue() {
+        assertEquals("Кислота",choiceCaption(Json.parseToJsonElement("""{"label":"Кислота","value":8}""")))
+        assertEquals("Гром",choiceCaption(JsonPrimitive("Гром")))
+    }
+
     @Test fun fixedAndRangedPricesAndEmptyGroups() {
         assertEquals("0 зм",card(12,"""{"cost":{"value":0,"suggest_id":3}}""").price())
         assertEquals("1–3 см",card(1,"""{"cost":{"min":1,"max":3,"suggest_id":2}}""").price())

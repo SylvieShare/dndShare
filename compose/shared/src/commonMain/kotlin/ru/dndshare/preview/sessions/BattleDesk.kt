@@ -1,6 +1,8 @@
 package ru.dndshare.preview.sessions
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -119,16 +121,18 @@ internal fun BattleDesk(view: SessionView, participants: List<JsonObject>,source
                     Display((index + 1).toString(), 22f)
                     Text(label(row), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     if (npc) ShareHint("Хиты " + row.text("hpCurrent"))
-                    ShareHint("Иниц. " + row.text("initiative").ifBlank { "—" })
+                    ShareHint("Иниц. " + row.text("initiative").ifBlank { "—" } + "   …")
                 }
-                if (expanded) {
+            }
+            if (expanded) ActionMenu({ expanded=false },title={ ShareHeading(label(row)) }) {
+                Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                     if (npc) {
                         val points = row["hpCurrent"].number()
                         Counter("Хиты",points,0..1_000_000) { n -> apply { board.adjustHp(uid,n - points) } }
                         ShareHint("Временные хиты · " + row["hpTemp"].number())
                     } else if (player != null && player["canOpenSheet"] == JsonPrimitive(true)) {
                         val nav = LocalNav.current
-                        ShareTextButton({ nav.go("/char/" + player.text("charUuid")) }) { Text("Открыть лист") }
+                        ShareTextButton({ expanded=false;nav.go("/char/" + player.text("charUuid")) }) { Text("Открыть лист") }
                     }
                     if (position != "dead") {
                         Counter("Инициатива",row["initiative"].number(),-1000..1000) { n ->
@@ -145,7 +149,7 @@ internal fun BattleDesk(view: SessionView, participants: List<JsonObject>,source
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         for ((target,name) in listOf("combat" to "На сцену", "reserve" to "В запас", "dead" to "Выбыл")) {
-                            if (target != position) ShareTextButton({ apply { board.move(setOf(uid), target, ::roll) } },
+                            if (target != position) ShareTextButton({ expanded=false;apply { board.move(setOf(uid), target, ::roll) } },
                                 enabled = canChange) { Text(name) }
                         }
                     }

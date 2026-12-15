@@ -202,7 +202,7 @@ private fun CardReader.TalentIntro() {
             ShareHint("Выбрать · $n")
             FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
                 for (value in choice["options"].parts()) {
-                    val label=value.objectValue().label().ifBlank { value.scalar() }
+                    val label=choiceCaption(value)
                     if(label.isNotBlank()) DetailBadge(label,Share.colors.secondary)
                 }
             }

@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -121,7 +122,9 @@ private fun CheckButton(request:SheetRollRequest,label:String,tint:Color,roll:()
             MaterialTheme.shapes.small).padding(horizontal=10.dp,vertical=6.dp),
             horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
             if (label.isNotEmpty()) Text("$label  |  ",fontSize=11.sp,lineHeight=16.sp,color=Share.colors.secondary)
-            if (trained) Text(if(request.proficiencyRank==2) "◆◆ " else "◆ ",fontSize=9.sp,lineHeight=15.sp,color=tint)
+            if (trained) repeat(request.proficiencyRank.coerceAtMost(2)) {
+                Box(Modifier.padding(end=5.dp).size(6.dp).rotate(45f).background(tint))
+            }
             Text(signed(request.bonus),fontSize=14.sp,lineHeight=17.sp,fontWeight=FontWeight.Bold,
                 color=if(trained) tint else Share.colors.text)
         }

@@ -42,8 +42,10 @@ internal fun ChooseRow(label: String, rows: List<Pair<String, String>>, selected
                 if (filtered.isEmpty()) ShareHint(if (rows.isEmpty()) "Нет доступных вариантов" else "Ничего не найдено")
                 LazyColumn {
                     items(filtered) { (key,title) ->
-                        ShareValueRow(title,if(key in selected) "✓" else "",filled=key in selected,
-                            onClick={ open=false; choose(key) })
+                        ShareValueRow(title,"",filled=key in selected,onClick={ open=false; choose(key) }) {
+                            if (key in selected) Icon(painterResource(Res.drawable.lucide_circle_check),
+                                "Выбрано",Modifier.size(18.dp),tint=Share.colors.highlight)
+                        }
                     }
                 }
             }

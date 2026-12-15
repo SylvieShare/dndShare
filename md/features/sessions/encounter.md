@@ -490,6 +490,13 @@ its independent collapsed-state preference are removed; one sidebar owns collaps
 `ArmorClassChip` and `SessionHpBar` remain the compact AC/HP presentations for
 chronicle result rows and target pickers. Sidebar/scene summaries use `SheetHealth`.
 
+## Меню участника в Compose
+
+Нажатие на строку открывает меню рядом с участником. В нём доступны
+настройка инициативы, изменение хитов NPC и переходы между сценой,
+запасом и выбывшими. Для доступного персонажа можно открыть лист.
+После перемещения участника меню закрывается.
+
 ## Связанные страницы
 
 [Оглавление wiki](../../README.md) · [Игровые сессии](../sessions.md) · [API: магия и действия хроники](../../api/session-actions.md)

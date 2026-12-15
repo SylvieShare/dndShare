@@ -61,7 +61,7 @@ internal fun Abilities(editor: SheetEditor, derived: DndDerivedValues) {
                     val nav=LocalNav.current
                     Box {
                         var menu by remember(item.id) { mutableStateOf(false) }
-                        ShareValueRow(title,"⋯",onClick={ menu=true })
+                        ShareValueRow(title,"…",onClick={ menu=true })
                         ShareMenu(menu,{menu=false}) {
                             ShareMenuItem({ Text("Открыть в справочнике") },{
                                 menu=false
