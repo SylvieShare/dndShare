@@ -16,24 +16,6 @@ import ru.dndshare.client.session.sceneBlockWidths
 internal typealias SetStoryField = (String, JsonElement) -> Unit
 
 @Composable
-internal fun SessionImagePicker(story: Story, npc: Boolean, values: JsonObject, set: SetStoryField, clearable:Boolean=false) {
-    val request = rememberRequest(story, npc) { story.images(npc) }
-    val image = values.text("imageId")
-    Loaded(request) { rows ->
-        val selected = rows.find { it.text("id") == image }
-        val url = selected?.text("url") ?: values.text("imageUrl").takeIf { it.isNotBlank() && image.isNotEmpty() }
-        if (url != null) Artwork(url, "Обложка", Modifier.fillMaxWidth().height(130.dp))
-        if (clearable && image.isNotBlank()) ShareTextButton({ set("imageId",JsonNull) }) { Text("Убрать изображение") }
-        ChooseRow("Обложка", rows.map { it.text("id") to listOf(it.text("categoryLabel"), it.text("label"))
-            .filter { s -> s.isNotBlank() }.joinToString(" · ") }, listOf(image)) { value ->
-            set("imageId", JsonPrimitive(value.toLong()))
-            set("imageFocalX", JsonPrimitive(.5))
-            set("imageFocalY", JsonPrimitive(.5))
-        }
-    }
-}
-
-@Composable
 internal fun EntityPicker(title: String, rows: List<JsonElement>, current: JsonElement?, select: (JsonElement) -> Unit) {
     val options = rows.filterIsInstance<JsonObject>().map { it.text("id") to it.recordTitle() }
     ChooseRow(title, listOf("" to "Без привязки") + options, listOf(current.referenceId()?.toString().orEmpty())) { next ->

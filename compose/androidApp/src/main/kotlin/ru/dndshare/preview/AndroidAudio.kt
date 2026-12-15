@@ -1,10 +1,6 @@
 package ru.dndshare.preview
 
 import android.media.MediaPlayer
-import android.net.Uri
-import android.provider.OpenableColumns
-import androidx.activity.ComponentActivity
-import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.*
 import ru.dndshare.data.*
 
@@ -65,35 +61,5 @@ internal class AndroidChannel(private val focus: MusicFocus) : AudioChannel {
         player?.release()
         player = null
         phase = AudioPhase.Idle
-    }
-}
-
-internal class AndroidTracks(private val activity: ComponentActivity) : TrackPicker {
-    private var result: CompletableDeferred<Uri?>? = null
-    private val choose = activity.registerForActivityResult(ActivityResultContracts.GetContent()) { result?.complete(it) }
-
-    override suspend fun upload(): Int {
-        if (result != null) return 409
-        val deferred = CompletableDeferred<Uri?>()
-        result = deferred
-        val uri = try {
-            choose.launch("audio/*")
-            deferred.await()
-        } finally { result = null } ?: return 204
-        if (uri.scheme != "content") return 400
-        val platform = (activity.application as PreviewApplication).platform
-        return withContext(Dispatchers.IO) {
-            val resolver = activity.contentResolver
-            val mime = resolver.getType(uri) ?: return@withContext 400
-            if (!mime.matches(Regex("audio/[a-zA-Z0-9.+_-]+"))) return@withContext 400
-            val fields = arrayOf(OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE)
-            val name = resolver.query(uri,fields,null,null,null)?.use { cursor ->
-                if (!cursor.moveToFirst()) null else {
-                    if (cursor.getLong(1) > 50L*1024*1024) return@withContext 413
-                    cursor.getString(0)?.replace(Regex("[\\p{Cntrl}\\\\/\";]"),"_")?.take(160)
-                }
-            } ?: "audio"
-            resolver.openInputStream(uri)?.use { platform.uploadTrack(name,mime,it) } ?: 400
-        }
     }
 }

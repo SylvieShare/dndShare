@@ -179,9 +179,10 @@ internal class AndroidServices(context: Context) : Transport, Media, EventStream
     override fun channel() = AndroidChannel(focus)
     override fun today() = java.time.LocalDate.now().toString()
 
-    suspend fun uploadTrack(filename: String, mime: String, input: java.io.InputStream): Int {
+    suspend fun uploadFile(kind:UploadKind,filename: String, mime: String, input: java.io.InputStream): Response {
+        require(kind.accepts(mime))
         val boundary = "dndshare-" + java.util.UUID.randomUUID()
-        val connection = connect(origin + "/api/music/tracks")
+        val connection = connect(origin+kind.path).apply { readTimeout=180000 }
         return try {
             connection.requestMethod = "POST"
             connection.doOutput = true
@@ -197,12 +198,17 @@ internal class AndroidServices(context: Context) : Transport, Media, EventStream
                     val count = input.read(bytes)
                     if (count < 0) break
                     total += count
-                    if (total > 50 * 1024 * 1024) return 413
+                    if (total>kind.limitBytes) return Response(413)
                     out.write(bytes,0,count)
                 }
+                if (total==0) return Response(400)
                 out.write("\r\n--$boundary--\r\n".encodeToByteArray())
             }
-            connection.responseCode.also { if (it in 200..299) cookies.accept(connection) }
-        } catch (_: java.io.IOException) { 0 } finally { connection.disconnect() }
+            val status=connection.responseCode
+            if (status in 200..299) cookies.accept(connection)
+            val payload=if (status in 200..299 && kind!=UploadKind.Audio)
+                connection.inputStream.bufferedReader().use { it.readText() } else ""
+            Response(status,payload)
+        } catch (_: java.io.IOException) { Response(0) } finally { connection.disconnect() }
     }
 }

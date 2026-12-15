@@ -30,7 +30,7 @@ import ru.sylvieshare.ui.*
 internal val LocalWindow = staticCompositionLocalOf { ShareWindow.Phone }
 
 @Composable
-fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: String? = null, photos: PhotoPicker? = null, printer: SheetPrinter? = null, tracks: TrackPicker? = null, platform: String = "android") {
+fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: String? = null, photos: PhotoPicker? = null, printer: SheetPrinter? = null, uploads: UploadPicker? = null, platform: String = "android") {
     val display = FontFamily(Font(Res.font.cormorant_garamond, weight = FontWeight.SemiBold))
     val typography = ShareTypography.copy(
         displayLarge = ShareTypography.displayLarge.copy(fontFamily = display, fontWeight = FontWeight.SemiBold),
@@ -42,6 +42,9 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: St
     LaunchedEffect(client) { start.run { account.restore() } }
     val sources = rememberRequest(space, cache = space::cachedSources) { space.sources() }
     val edition = sources.value.orEmpty().preferred(state.edition)
+    val uploader=remember(uploads,state.user?.id,state.revision) {
+        client.bindUploads(uploads,state)
+    }
     val path = navigation.current
     val creation = path == "/chars/new" || path.startsWith("/chars/new/")
     val history = navigation.history()
@@ -84,7 +87,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: St
     }
     ShareTheme(DndColors, DndSizes, typography) {
         CompositionLocalProvider(
-            LocalSpace provides space, LocalMedia provides media, LocalTracks provides tracks, LocalPhotos provides photos, LocalNav provides navigation, LocalEdition provides edition,
+            LocalSpace provides space, LocalMedia provides media, LocalUploads provides uploader, LocalPhotos provides photos, LocalNav provides navigation, LocalEdition provides edition,
             LocalOffline provides state.offline, LocalPrinter provides printer,
         ) {
             val targets = remember(space,path.pageKey) { ShareGuideTargets() }

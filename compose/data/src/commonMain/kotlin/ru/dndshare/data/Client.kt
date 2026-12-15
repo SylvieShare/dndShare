@@ -8,6 +8,21 @@ class Client(
     private val photos: PhotoUpload? = null, private val prior: PriorStorage? = null,
 ) {
     val account = Account(transport, storage)
+    fun bindUploads(picker:UploadPicker?,state:AccountState):UploadPicker? {
+        if (picker==null || state.user==null) return null
+        val revision=state.revision
+        return UploadPicker { kind ->
+            fun active() {
+                if (account.state.value.revision!=revision) throw CancellationException("Сменился аккаунт")
+            }
+            active()
+            val result=picker.upload(kind)
+            active()
+            if (result.status==401) account.rejected(revision)
+            result
+        }
+    }
+
     fun workspace(state: AccountState): Workspace {
         val revision = state.revision
         fun checkActive() {

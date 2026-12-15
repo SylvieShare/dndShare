@@ -3,7 +3,6 @@
 package ru.dndshare.preview
 
 import kotlin.js.*
-import kotlinx.coroutines.await
 import ru.dndshare.data.*
 
 @JsFun("""(url, start, volume) => {
@@ -48,30 +47,4 @@ internal class BrowserChannel : AudioChannel {
     override fun resume() = send("resume")
     override fun seek(seconds: Double) = send("currentTime",seconds)
     override fun close() { send("close"); player = null }
-}
-
-@JsFun("""() => new Promise(resolve => {
-    const input = document.createElement('input')
-    input.type='file'
-    input.accept='audio/*'
-    input.oncancel=()=>resolve('204')
-    input.onchange=async()=>{
-        const file=input.files[0]
-        if(!file) return resolve('204')
-        if(!file.type.startsWith('audio/')) return resolve('400')
-        if(file.size>50*1024*1024) return resolve('413')
-        try {
-            const form=new FormData()
-            form.append('file',file)
-            const response=await fetch('/api/music/tracks',{method:'POST',body:form,credentials:'same-origin',
-                cache:'no-store',redirect:'error',signal:AbortSignal.timeout(180000)})
-            resolve(String(response.status))
-        } catch { resolve('0') }
-    }
-    input.click()
-})""")
-private external fun uploadAudio(): Promise<JsString>
-
-internal object BrowserTracks : TrackPicker {
-    override suspend fun upload() = uploadAudio().await<JsString>().toString().toInt()
 }

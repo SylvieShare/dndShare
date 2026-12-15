@@ -95,7 +95,7 @@ class Story internal constructor(private val http: Transport, view: SessionView)
      * The server has no conditional update between this read and the PATCH. */
     suspend fun save(kind: StoryKind, parent: Long?, previous: JsonObject?, fields: JsonObject): Long? {
         val id = previous?.let { valid(it.text("id").toLongOrNull()) }
-        val payload = if (previous!=null && id!=null && kind in worldKinds) {
+        val body = if (previous!=null && id!=null && kind in worldKinds) {
             val fresh = current(kind,id)
             val before = storyPayload(kind,previous,previous)
             val next = storyPayload(kind,previous,fields)
@@ -106,13 +106,17 @@ class Story internal constructor(private val http: Transport, view: SessionView)
                 throw Problem(409,"Это поле изменилось в другом окне. Скопируйте свою правку и обновите запись.")
             // Changing material kind also determines which content and asset survive.
             if (kind==StoryKind.Material) {
-                val group=setOf("kind","content","noteStyle","assetId")
+                val group=setOf("kind","content","noteStyle","assetId","caption")
                 if (changes.keys.any { it in group } && group.any { before[it]!=remote[it] && remote[it]!=next[it] })
                     throw Problem(409,"Содержимое материала изменилось. Обновите запись.")
             }
-            JsonObject(remote+changes)
-        } else storyPayload(kind,previous,fields)
-        val result=http.call(endpoint(kind,parent,id), if (id==null) "POST" else "PATCH",payload)
+            val merged=JsonObject(remote+changes)
+            if (kind==StoryKind.Material) materialBody(merged,fresh) else merged
+        } else {
+            val payload=storyPayload(kind,previous,fields)
+            if (kind==StoryKind.Material) materialBody(payload,previous) else payload
+        }
+        val result=http.call(endpoint(kind,parent,id), if (id==null) "POST" else "PATCH",body)
         if (id!=null || kind !in worldKinds) return id
         return runCatching { WireJson.parseToJsonElement(result).jsonObject["id"].referenceId() }.getOrNull()
     }
@@ -183,4 +187,27 @@ class Story internal constructor(private val http: Transport, view: SessionView)
             })
         })
     }
+}
+
+internal fun materialBody(payload:JsonObject,previous:JsonObject?=null):JsonObject {
+    val kind=payload.text("kind")
+    val fields=payload.toMutableMap()
+    when (kind) {
+        "text","note" -> {
+            if (payload.text("content").isBlank()) throw Problem(400,"Заполните текст материала.")
+            fields["assetId"]=JsonNull
+            if (previous?.text("kind") !in setOf("note","text")) fields["caption"]=JsonNull
+            if (kind=="text") fields["noteStyle"]=JsonNull
+            else if (payload.text("noteStyle") !in setOf("parchment","letter","arcane","dossier"))
+                throw Problem(400,"Выберите стиль записки.")
+        }
+        "image","map","video" -> {
+            if ((payload["assetId"].referenceId() ?: 0L)<=0L)
+                throw Problem(400,if (kind=="video") "Выберите видео." else "Выберите изображение.")
+            fields["content"]=JsonNull
+            fields["noteStyle"]=JsonNull
+        }
+        else -> throw Problem(400,"Выберите тип материала.")
+    }
+    return JsonObject(fields)
 }

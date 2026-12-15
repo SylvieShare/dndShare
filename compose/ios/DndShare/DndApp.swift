@@ -16,7 +16,31 @@ private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate, 
     private var photoLimit = 0
     private let origin = "https://dndshare.ru"
     private let database = DispatchQueue(label: "ru.dndshare.preview.storage")
-    private var trackReply: IosReply?
+    private enum FileKind: String {
+        case audio, image, video
+        var type: UTType {
+            switch self {
+            case .audio: return .audio
+            case .image: return .image
+            case .video: return .movie
+            }
+        }
+        var endpoint: String {
+            switch self {
+            case .audio: return "/api/music/tracks"
+            case .image: return "/api/storage/images"
+            case .video: return "/api/storage/videos"
+            }
+        }
+        var limit: Int {
+            switch self {
+            case .audio: return 50 * 1024 * 1024
+            case .image: return 15 * 1024 * 1024
+            case .video: return 100 * 1024 * 1024
+            }
+        }
+    }
+    private var picking: (kind: FileKind, reply: IosReply)?
 
     func subscribe(path: String, listener: IosReply) -> IosStream {
         let handle = Stream()
@@ -216,14 +240,18 @@ private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate, 
         return String(format: "%04d-%02d-%02d", date.year ?? 1970, date.month ?? 1, date.day ?? 1)
     }
 
-    func uploadTrack(result: IosReply) {
+    func uploadFile(family: String, result: IosReply) {
         DispatchQueue.main.async {
-            guard self.trackReply == nil, let root = self.root, root.presentedViewController == nil else {
+            guard let kind = FileKind(rawValue: family) else {
+                result.finish(status: 400, body: "")
+                return
+            }
+            guard self.picking == nil, let root = self.root, root.presentedViewController == nil else {
                 result.finish(status: 409, body: "")
                 return
             }
-            self.trackReply = result
-            let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.audio], asCopy: false)
+            self.picking = (kind, result)
+            let picker = UIDocumentPickerViewController(forOpeningContentTypes: [kind.type], asCopy: false)
             picker.delegate = self
             picker.allowsMultipleSelection = false
             root.present(picker, animated: true)
@@ -231,45 +259,69 @@ private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate, 
     }
 
     func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-        trackReply?.finish(status: 204, body: "")
-        trackReply = nil
+        let reply = picking?.reply
+        picking = nil
+        reply?.finish(status: 204, body: "")
     }
 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-        guard let result = trackReply else { return }
-        trackReply = nil
-        guard let source = urls.first, let url = URL(string: origin + "/api/music/tracks") else {
+        guard let (kind, result) = picking else { return }
+        picking = nil
+        guard let source = urls.first, let url = URL(string: origin + kind.endpoint) else {
             result.finish(status: 400, body: "")
             return
         }
         DispatchQueue.global(qos: .userInitiated).async {
             let security = source.startAccessingSecurityScopedResource()
             defer { if security { source.stopAccessingSecurityScopedResource() } }
+            let manager = FileManager.default
+            let body = manager.temporaryDirectory.appendingPathComponent("upload-" + UUID().uuidString)
+            var submitted = false
+            defer { if !submitted { try? manager.removeItem(at: body) } }
             do {
-                let info = try source.resourceValues(forKeys: [.fileSizeKey, .contentTypeKey])
-                let limit = 50 * 1024 * 1024
-                guard let mime = info.contentType?.preferredMIMEType, mime.hasPrefix("audio/") else {
+                let info = try source.resourceValues(forKeys: [.fileSizeKey, .contentTypeKey, .isRegularFileKey])
+                guard info.isRegularFile == true, let mime = info.contentType?.preferredMIMEType,
+                      mime.hasPrefix(kind.rawValue + "/"), !mime.contains("\r"), !mime.contains("\n") else {
                     result.finish(status: 400, body: "")
                     return
                 }
-                guard let length = info.fileSize, length <= limit else {
+                guard let length = info.fileSize, length > 0, length <= kind.limit else {
                     result.finish(status: 413, body: "")
                     return
                 }
                 let boundary = "dndshare-" + UUID().uuidString
                 let name = source.lastPathComponent.components(separatedBy:
                     CharacterSet.controlCharacters.union(CharacterSet(charactersIn: "\"\\/;"))).joined(separator: "_")
-                let file = try Data(contentsOf: source, options: .mappedIfSafe)
-                guard file.count <= limit else { result.finish(status: 413, body: ""); return }
-                var body = Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"\(name)\"\r\nContent-Type: \(mime)\r\n\r\n".utf8)
-                body.append(file)
-                body.append(Data("\r\n--\(boundary)--\r\n".utf8))
+                let header = "--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"\(name)\"\r\nContent-Type: \(mime)\r\n\r\n"
+                guard manager.createFile(atPath: body.path, contents: Data(header.utf8)) else {
+                    result.finish(status: 0, body: "")
+                    return
+                }
+                do {
+                    let stream = try FileHandle(forReadingFrom: source)
+                    defer { try? stream.close() }
+                    let out = try FileHandle(forWritingTo: body)
+                    defer { try? out.close() }
+                    try out.seekToEnd()
+                    var total = 0
+                    while let chunk = try stream.read(upToCount: 65536), !chunk.isEmpty {
+                        total += chunk.count
+                        if total > kind.limit { result.finish(status: 413, body: ""); return }
+                        try out.write(contentsOf: chunk)
+                    }
+                    guard total == length else { result.finish(status: 400, body: ""); return }
+                    try out.write(contentsOf: Data("\r\n--\(boundary)--\r\n".utf8))
+                }
                 var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 180)
                 request.httpMethod = "POST"
                 request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
                 let session = URLSession(configuration: .default, delegate: PhotoDelegate(), delegateQueue: nil)
-                session.uploadTask(with: request, from: body) { _, response, _ in
-                    result.finish(status: Int32((response as? HTTPURLResponse)?.statusCode ?? 0), body: "")
+                submitted = true
+                session.uploadTask(with: request, fromFile: body) { data, response, _ in
+                    try? manager.removeItem(at: body)
+                    let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+                    let text = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+                    result.finish(status: Int32(code), body: kind == .audio ? "" : text)
                 }.resume()
                 session.finishTasksAndInvalidate()
             } catch { result.finish(status: 0, body: "") }

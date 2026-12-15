@@ -28,7 +28,7 @@ internal fun MusicPage(view: SessionView? = null,active: Boolean = true,open: ()
     val playback = rememberPlayback(view)
     if (!active) { MiniPlayer(playback,open);return }
     val music = LocalSpace.current.music
-    val picker = LocalTracks.current
+    val picker = LocalUploads.current
     val action = rememberAction()
     val library = rememberRequest(music) { music.library() }
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -97,7 +97,7 @@ internal fun MusicPage(view: SessionView? = null,active: Boolean = true,open: ()
                                 1 -> editing = LibraryEdit.EditAlbum(null)
                                 2 -> editing = LibraryEdit.EditTag(null)
                                 else -> if (picker != null) action.run {
-                                    when (val status = picker.upload()) {
+                                    when (val status = picker.upload(UploadKind.Audio).status) {
                                         204 -> Unit
                                         in 200..299 -> refresh()
                                         413 -> throw Problem(status,"Максимальный размер файла — 50 МБ.")

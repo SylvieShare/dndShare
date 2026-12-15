@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 
 // Playback uses a temporary test-pattern stream. No remote asset or production account is contacted.
-async function testPattern(page) {
+export async function testPattern(page) {
   const values=await page.evaluate(async()=>{
     const canvas=document.createElement('canvas')
     canvas.width=320
@@ -29,6 +29,16 @@ async function testPattern(page) {
     return Array.from(new Uint8Array(await new Blob(chunks).arrayBuffer()))
   })
   return Buffer.from(values)
+}
+
+export async function checkVideo(page) {
+  await page.waitForFunction(()=>document.querySelector('video')?.readyState>=2,null,{timeout:8500})
+  const meta=await page.locator('video').evaluate(async el=>{
+    el.muted=true
+    await el.play()
+    return [el.videoWidth,el.videoHeight,el.controls,el.playsInline]
+  })
+  assert.deepEqual(meta,[320,180,true,true])
 }
 
 export async function displaySmoke(page,url,capture,requests) {
@@ -64,13 +74,7 @@ export async function displaySmoke(page,url,capture,requests) {
     await page.goto(url+'#/screen/DEMO')
     await capture('display-weather',1500)
     await update({mode:'material',materialId:44,visible:true})
-    await page.waitForFunction(()=>document.querySelector('video')?.readyState>=2,null,{timeout:8500})
-    const meta=await page.locator('video').evaluate(async el=>{
-      el.muted=true
-      await el.play()
-      return [el.videoWidth,el.videoHeight,el.controls,el.playsInline]
-    })
-    assert.deepEqual(meta,[320,180,true,true])
+    await checkVideo(page)
     await page.waitForFunction(()=>document.querySelector('video')?.currentTime>.08,null,{timeout:5000})
     await capture('display-video',150)
     await page.setViewportSize({width:390,height:915})

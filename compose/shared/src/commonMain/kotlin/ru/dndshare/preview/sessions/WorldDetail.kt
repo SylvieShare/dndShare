@@ -26,7 +26,7 @@ private val questFields=linkedMapOf("goal" to "Цель","condition" to "Усл�
 
 @Composable
 internal fun WorldDetail(
-    record:WorldRow,all:WorldCatalogue,repo:Story,modifier:Modifier,position:WorldBookmark,
+    view:SessionView,record:WorldRow,all:WorldCatalogue,repo:Story,modifier:Modifier,position:WorldBookmark,
     show:(WorldBookmark)->Unit,scene:(Long)->Unit,edit:(Editing)->Unit,refresh:()->Unit,disabled:Boolean,guard:WorldGuard,
 ) {
     val ref=record.ref
@@ -137,6 +137,7 @@ internal fun WorldDetail(
                         if (destructive) Share.colors.danger else Share.colors.text)
                 }
             }
+            if (kind==StoryKind.Material) BroadcastMaterial(view,item,!busy && active==null)
             if (kind==StoryKind.Location) {
                 command(Res.drawable.lucide_folder_plus,"Вложить место") { edit(Editing(kind,parent=ref.id)) }
                 command(Res.drawable.lucide_user_round_plus,"Добавить NPC") { edit(Editing(StoryKind.Npc,relation=ref)) }
@@ -149,7 +150,7 @@ internal fun WorldDetail(
 
     BoxWithConstraints(modifier.clip(MaterialTheme.shapes.medium).background(Share.colors.surface)) {
         val compact=maxWidth<480.dp
-        val stackButtons=maxWidth<380.dp || active!=null
+        val stackButtons=maxWidth<380.dp || active!=null || kind==StoryKind.Material && maxWidth<570.dp
         val scrolling=if (constraints.hasBoundedHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier
         val inset=if (compact) 16.dp else 24.dp
         Column(Modifier.fillMaxWidth().then(scrolling).imePadding()) {
@@ -207,11 +208,13 @@ internal fun WorldDetail(
                     }
                     StoryKind.Quest -> questFields.forEach { (key,title) -> field(key,title,5000,card=true) }
                     StoryKind.Material -> {
-                        Box(Modifier.fillMaxWidth().height(if (compact) 205.dp else 310.dp).clip(MaterialTheme.shapes.medium)) {
+                        if (item.text("kind")=="video") VideoPreview(item,!busy && active==null)
+                        else Box(Modifier.fillMaxWidth().height(if (compact) 205.dp else 310.dp).clip(MaterialTheme.shapes.medium)) {
                             PresentationMaterial(item,.8f,0.dp,false)
                         }
                         if (item.text("kind") in setOf("note","text")) field("content","Содержание",20000,card=true)
-                        field("caption","Подпись",2000,card=true)
+                        if (item.text("kind") !in setOf("text","note") || item.text("caption").isNotBlank())
+                            field("caption","Подпись",2000,card=true)
                     }
                     else -> Unit
                 }

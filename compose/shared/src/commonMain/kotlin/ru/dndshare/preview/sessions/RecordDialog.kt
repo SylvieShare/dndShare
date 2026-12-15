@@ -112,13 +112,13 @@ internal fun RecordDialog(
                                     }
                                 }
                             }
-                            SessionImagePicker(story, false, values, ::set)
+                            AttachmentField(story,values,::set,action)
                         }
                         StoryKind.Arc -> field("description", "Описание", 1000, true)
                         StoryKind.Location -> {
                             select("kind", "Тип", locationKinds)
                             field("description","Описание",5000,true)
-                            SessionImagePicker(story, false, values, ::set,clearable=true)
+                            AttachmentField(story,values,::set,action,clearable=true)
                         }
                         StoryKind.Npc -> {
                             var link by remember { mutableStateOf<String?>(null) }
@@ -137,7 +137,7 @@ internal fun RecordDialog(
                             field("description","Описание",5000,true)
                             field("color","Цвет #RRGGBB",7)
                             Tint(values.text("color")) { set("color",JsonPrimitive(it)) }
-                            SessionImagePicker(story, true, values, ::set,clearable=true)
+                            AttachmentField(story,values,::set,action,npc=true,clearable=true)
                         }
                         StoryKind.Quest -> {
                             select("status","Статус",questLabels)
@@ -147,13 +147,8 @@ internal fun RecordDialog(
                             }
                         }
                         StoryKind.Material -> {
-                            if (current == null || current.text("kind") in setOf("text","note")) {
-                                select("kind", "Тип", mapOf("text" to "Текст", "note" to "Записка"))
-                                if (values.text("kind") == "note") select("noteStyle","Стиль",mapOf(
-                                    "parchment" to "Пергамент","letter" to "Письмо","dossier" to "Досье","arcane" to "Тайна"))
-                                field("content","Содержание",20000,true)
-                            }
-                            field("caption","Подпись",2000,true)
+                            MaterialFields(story,values,::set,action)
+                            if (current!=null) ShareHint("Если этот материал сейчас на экране игроков, после сохранения они увидят изменения.")
                         }
                         StoryKind.Block -> BlockFields(story, values, current == null, ::set)
                     }

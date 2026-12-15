@@ -2,6 +2,7 @@ package ru.dndshare.preview
 
 import androidx.compose.runtime.staticCompositionLocalOf
 import ru.dndshare.data.AudioFactory
+import ru.dndshare.data.UploadPicker
 
 interface Media : AudioFactory {
     suspend fun image(address: String): ByteArray
@@ -11,9 +12,4 @@ interface Media : AudioFactory {
 
 internal val LocalMedia = staticCompositionLocalOf<Media> { error("Отсутствует поставщик медиа") }
 
-fun interface TrackPicker {
-    /** Select and upload one audio file using the platform's authenticated transport. */
-    suspend fun upload(): Int
-}
-
-internal val LocalTracks = staticCompositionLocalOf<TrackPicker?> { null }
+internal val LocalUploads = staticCompositionLocalOf<UploadPicker?> { null }

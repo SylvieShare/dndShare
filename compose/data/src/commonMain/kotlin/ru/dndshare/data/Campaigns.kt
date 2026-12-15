@@ -93,6 +93,19 @@ class Sessions internal constructor(private val http: Transport, private val str
         val payload = JsonObject(state.filterKeys { it in keys })
         return http.json(path(view.session.uuid) + "/presentation", "PUT", payload)
     }
+    /** Recheck the disclosed content and preserve every other display setting. */
+    suspend fun showMaterial(view:SessionView,selected:JsonObject) {
+        require(view.master)
+        val id=selected.text("id").toLongOrNull()?.takeIf { it>0 } ?: throw Problem(400,"Не выбран материал.")
+        val state=presentation(view)
+        val available=materials(view.session.uuid)["materials"] as? JsonArray
+        val current=available?.filterIsInstance<JsonObject>()?.singleOrNull { it.text("id")==id.toString() }
+            ?: throw Problem(404,"Материал больше недоступен.")
+        if (listOf("name","kind","assetId","assetUrl","content","caption","noteStyle").any { selected[it]!=current[it] })
+            throw Problem(409,"Содержимое изменилось. Обновите карточку и проверьте её перед показом.")
+        present(view,JsonObject(state+mapOf("visible" to JsonPrimitive(true),"mode" to JsonPrimitive("material"),
+            "materialId" to JsonPrimitive(id))))
+    }
     suspend fun addMap(view: SessionView, mapId: String) {
         require(view.master)
         http.call(path(view.session.uuid) + "/maps","POST",buildJsonObject { put("mapId", segment(mapId)) })

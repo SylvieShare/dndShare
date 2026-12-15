@@ -126,18 +126,21 @@ internal fun PresentationMaterial(material: JsonObject,scale: Float,bottom: Dp,a
                 Image(bitmap,name,Modifier.fillMaxSize().padding(bottom=bottom),contentScale=ContentScale.Fit)
             }
         }
-        "video" -> {
-            val link = presentationAsset(src)
-            var failed by remember(link) { mutableStateOf(false) }
-            if (link!=null && !failed) PlayerVideo(link,Modifier.fillMaxSize().padding(top=52.dp,bottom=bottom)) { failed=true }
-            else Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
-                Column(horizontalAlignment=Alignment.CenterHorizontally) {
-                    ShareHint("Не удалось воспроизвести видео.")
-                    if (link!=null) ShareTextButton({ failed=false }) { Text("Повторить") }
-                }
-            }
-        }
+        "video" -> MaterialVideo(src,Modifier.fillMaxSize().padding(top=52.dp,bottom=bottom))
         else -> ShareHint("Материал недоступен.")
+    }
+}
+
+@Composable
+internal fun MaterialVideo(src:String,modifier:Modifier) {
+    val link = presentationAsset(src)
+    var failed by remember(link) { mutableStateOf(false) }
+    if (link!=null && !failed) PlayerVideo(link,modifier) { failed=true }
+    else Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
+        Column(horizontalAlignment=Alignment.CenterHorizontally) {
+            ShareHint("Не удалось воспроизвести видео.")
+            if (link!=null) ShareTextButton({ failed=false }) { Text("Повторить") }
+        }
     }
 }
 

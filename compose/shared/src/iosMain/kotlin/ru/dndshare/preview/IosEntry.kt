@@ -49,7 +49,7 @@ interface IosHost {
     fun storage(operation: String, key: String, expected: String?, value: String?, result: IosReply)
     fun audioChannel(): IosAudio
     fun localDate(): String
-    fun uploadTrack(result: IosReply)
+    fun uploadFile(family:String,result:IosReply)
     fun printPage(title: String, document: String)
     fun pickPhoto(limit: Int, result: IosReply)
     fun decodeBasis(encoded: String,level: Int,width: Int,height: Int): String?
@@ -146,7 +146,7 @@ fun dndViewController(host: IosHost, navigation: Navigation, versionName: String
         }
     }
     val photos = ApplePhotos(host)
-    val tracks = TrackPicker { awaitResult(host::uploadTrack).status }
+    val uploads = UploadPicker { kind -> awaitResult { host.uploadFile(kind.family,it) } }
     val client = Client(transport, AppleStorage(host), events, photos)
-    return ComposeUIViewController { DndApp(client, media, navigation, versionName=versionName, photos = photos, tracks = tracks, platform = "ios", printer = SheetPrinter(host::printPage)) }
+    return ComposeUIViewController { DndApp(client, media, navigation, versionName=versionName, photos = photos, uploads = uploads, platform = "ios", printer = SheetPrinter(host::printPage)) }
 }

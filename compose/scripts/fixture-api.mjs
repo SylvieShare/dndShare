@@ -277,6 +277,13 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
       res.on('close',()=>feeds.get(p)?.delete(res))
       return
     }
+    if(signedIn && p==='/storage/videos' && req.method==='POST') {
+      const blocks=[]
+      for await(const b of req)blocks.push(b)
+      const binary=Buffer.concat(blocks)
+      if(!binary.includes('video/webm') || !binary.includes(Buffer.from([26,69,223,163])))return reply({},400)
+      return reply({upload_id:1071,url:'https://storage.yandexcloud.net/dndshare/fixtures/clip.webm'})
+    }
     if(signedIn && p==='/music/tracks' && req.method==='POST') {
       const blocks=[]
       for await(const b of req)blocks.push(b)
@@ -722,6 +729,10 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
         }
         if(req.method==='DELETE')list.splice(list.indexOf(row),1)
         else Object.assign(row,body)
+        if(section==='materials'){
+          row.assetUrl=row.kind==='video'?'https://storage.yandexcloud.net/dndshare/fixtures/clip.webm':
+            row.assetId?'https://dndshare.ru/api/storage/images/'+row.assetId:''
+        }
         for(const [key,items] of Object.entries(catalog)){
           if(key==='scenes')continue
           for(const other of items){

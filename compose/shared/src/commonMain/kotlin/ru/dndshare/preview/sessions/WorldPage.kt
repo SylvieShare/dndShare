@@ -150,7 +150,7 @@ internal fun WorldPage(
                 }
                 val detail:@Composable (Modifier)->Unit={ modifier ->
                     if (row!=null) key(row.ref) {
-                        WorldDetail(row,catalogue,repo,modifier,mark,::change,::openScene,
+                        WorldDetail(view,row,catalogue,repo,modifier,mark,::change,::openScene,
                             { edit=it },request::retry,busy,guard)
                     } else if (chosen!=null && !request.loading) {
                         Column(modifier.padding(12.dp)) {
