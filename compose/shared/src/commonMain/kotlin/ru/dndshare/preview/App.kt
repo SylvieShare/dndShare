@@ -27,10 +27,11 @@ import ru.dndshare.resources.*
 import ru.dndshare.data.*
 import ru.sylvieshare.ui.*
 
+internal val LocalSheetEngine=staticCompositionLocalOf<ru.dndshare.client.character.SheetEngine> { error("Sheet engine missing") }
 internal val LocalWindow = staticCompositionLocalOf { ShareWindow.Phone }
 
 @Composable
-fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: String? = null, photos: PhotoPicker? = null, printer: SheetPrinter? = null, uploads: UploadPicker? = null, platform: String = "android") {
+fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dndshare.client.character.SheetEngine, versionName: String? = null, photos: PhotoPicker? = null, printer: SheetPrinter? = null, uploads: UploadPicker? = null, platform: String = "android") {
     val display = FontFamily(Font(Res.font.cormorant_garamond, weight = FontWeight.SemiBold))
     val typography = ShareTypography.copy(
         displayLarge = ShareTypography.displayLarge.copy(fontFamily = display, fontWeight = FontWeight.SemiBold),
@@ -87,7 +88,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: St
     }
     ShareTheme(DndColors, DndSizes, typography) {
         CompositionLocalProvider(
-            LocalSpace provides space, LocalMedia provides media, LocalUploads provides uploader, LocalPhotos provides photos, LocalNav provides navigation, LocalEdition provides edition,
+            LocalSheetEngine provides engine, LocalSpace provides space, LocalMedia provides media, LocalUploads provides uploader, LocalPhotos provides photos, LocalNav provides navigation, LocalEdition provides edition,
             LocalOffline provides state.offline, LocalPrinter provides printer,
         ) {
             val targets = remember(space,path.pageKey) { ShareGuideTargets() }

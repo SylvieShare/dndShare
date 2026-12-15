@@ -44,6 +44,16 @@ private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate, 
     }
     private var picking: (kind: FileKind, reply: IosReply)?
 
+    func calculateBook(input: String) -> String {
+        let bytes = Data(input.utf8)
+        guard let count = Int32(exactly: bytes.count) else { return "{}" }
+        return bytes.withUnsafeBytes { (buffer: UnsafeRawBufferPointer) -> String in
+            guard let value = DndSheetRules(buffer.baseAddress, count) else { return "{}" }
+            defer { free(value) }
+            return String(cString: value)
+        }
+    }
+
     func subscribe(path: String, listener: IosReply) -> IosStream {
         let handle = Stream()
         handle.task = Task {

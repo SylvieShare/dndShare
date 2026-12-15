@@ -26,6 +26,7 @@ data class SpellReadout(
     val save: Int,
     val characterLevel: Int,
     val spellModifiers: SpellModifiers,
+    val calculatedSave:Int=save,
 )
 
 fun spellReadout(
@@ -33,6 +34,7 @@ fun spellReadout(
     key: String,
     items: Map<Long, CatalogueItem>,
     metadata: HandbookMetadata,
+    casting:CastingScore,
 ): SpellReadout {
     val ref = findSpellReference(sheet, key) ?: error("Заклинания больше нет в книге.")
     val item = items[ref.referenceId()] ?: error("Дождитесь загрузки описания заклинания.")
@@ -44,26 +46,19 @@ fun spellReadout(
                 tab["spells"].arrayValue().any { it.objectValue().text("key") == key }
             }
     val ability =
-        (ref["casting_ability"] ?: tab?.get("casting_ability")).referenceId()?.takeIf { it in 1..6 }
+        (ref["casting_ability"].referenceId()?.takeIf { it>0 } ?: tab?.get("casting_ability").referenceId())?.takeIf { it in 1..6 }
     val derived = DndDerivedValues(sheet, items, metadata)
-    val modifier =
-        ability?.let {
-            abilityModifier(
-                derived.score(listOf("STR", "DEX", "CON", "INT", "WIS", "CHA")[it.toInt() - 1])
-            )
-        } ?: 0
-    val calculated = 8 + sheet.proficiency() + modifier + (tab?.get("save_bonus")).number()
-    val fixed = item.data["damage"].objectValue()["save_dc"].number().takeIf { it in 1..100 }
     return SpellReadout(
         item,
         ref,
         tab,
         ability,
-        modifier,
-        sheet.proficiency() + modifier + (tab?.get("attack_bonus")).number(),
-        fixed ?: calculated,
+        casting.modifier,
+        casting.attack,
+        casting.save,
         sheet.values["lvl"].objectValue()["level"].number(1),
         derived.spellModifiers(item.id),
+        casting.calculated,
     )
 }
 

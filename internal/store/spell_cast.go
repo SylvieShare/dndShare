@@ -94,13 +94,10 @@ func (s *Store) CastSpell(ctx context.Context, userID, charID int64, r SpellCast
 		return result, ErrApplication
 	}
 	base := number(data["lvl"])
-	reference, ability := spellCastingReference(doc.values(), r.SpellID, r.EntryKey)
+	reference, entry := spellCastingReference(doc.values(), r.SpellID, r.EntryKey)
 	if reference == nil && grant != nil {
 		reference = grant
-		ability = number(grant["ability"])
-		if ability == 0 {
-			ability = number(object(grant["ability"])["id"])
-		}
+		entry.Ability = castingAbility(grant["ability"])
 	}
 	if reference == nil {
 		return result, ErrApplication
@@ -177,11 +174,16 @@ func (s *Store) CastSpell(ctx context.Context, userID, charID int64, r SpellCast
 	}
 	plan.CastID = r.ClientActionID
 	plan.CastLevel = r.CastLevel
-	if err = prepareSpellEffectBindings(&plan, data, doc.values(), r.CastLevel, ability, r.EntryKey); err != nil {
+	entry.Fixed = number(object(data["damage"])["save_dc"])
+	rating, err := calculateCasting(ctx, tx, doc.values(), entry)
+	if err != nil {
+		return result, err
+	}
+	if err = prepareSpellEffectBindings(&plan, data, r.CastLevel, rating); err != nil {
 		return result, err
 	}
 	if !creating && !r.Manual && object(data["heal"])["apply"] != false && len(array(object(data["heal"])["dices"])) > 0 {
-		plan.Healing = spellHealFormula(data, doc.values(), r.CastLevel, ability)
+		plan.Healing = spellHealFormula(data, doc.values(), r.CastLevel, rating.Modifier)
 		if _, err = rollApplication(plan.Healing, func(int) (int, error) { return 1, nil }); err != nil {
 			return result, err
 		}
@@ -263,7 +265,7 @@ func (s *Store) CastSpell(ctx context.Context, userID, charID int64, r SpellCast
 		result.Transfers = append(result.Transfers, offer)
 	}
 	event := map[string]any{"source": map[string]any{"itemId": r.SpellID, "name": name}, "castId": r.ClientActionID, "slotLevel": r.CastLevel, "targetCount": len(r.Targets) + r.DMCount}
-	if save := spellSaveEvent(data, doc.values(), ability, r.SpellID, r.EntryKey); save != nil {
+	if save := spellSaveEvent(data, rating.Save); save != nil {
 		event["savingThrow"] = save
 	}
 	if result.Self != nil {

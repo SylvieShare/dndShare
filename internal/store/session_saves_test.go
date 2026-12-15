@@ -80,14 +80,25 @@ func testSessionSaves(t *testing.T, s *Store, pool *pgxpool.Pool) {
 
 func TestSpellSaveEvent(t *testing.T) {
 	values := map[string]any{"stats": map[string]any{"4": 4}, "lvl": map[string]any{"level": 5}, "spells": map[string]any{"tabs": []any{map[string]any{"save_bonus": 1, "spells": []any{map[string]any{"id": 924, "key": "fireball"}}}}}}
-	save := spellSaveEvent(map[string]any{"damage": map[string]any{"save_ability": "dex", "save_effect": "half"}}, values, 4, 924, "fireball")
+	_, entry := spellCastingReference(values, 924, "fireball")
+	entry.Ability = 4
+	rating, err := calculateCasting(context.Background(), nil, values, entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	save := spellSaveEvent(map[string]any{"damage": map[string]any{"save_ability": "dex", "save_effect": "half"}}, rating.Save)
 	if save["ability"] != 2 || save["dc"] != 16 || save["onSuccess"] != "half" {
 		t.Fatalf("%+v", save)
 	}
-	if spellSaveEvent(map[string]any{}, values, 4, 924, "") != nil {
+	if spellSaveEvent(map[string]any{}, rating.Save) != nil {
 		t.Fatal("non-save spell")
 	}
-	save = spellSaveEvent(map[string]any{"damage": map[string]any{"save_ability": "int", "save_dc": 12}}, values, 4, 924, "fireball")
+	entry.Fixed = 12
+	rating, err = calculateCasting(context.Background(), nil, values, entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	save = spellSaveEvent(map[string]any{"damage": map[string]any{"save_ability": "int", "save_dc": 12}}, rating.Save)
 	if save["ability"] != 4 || save["dc"] != 12 {
 		t.Fatalf("fixed save used caster modifiers: %+v", save)
 	}

@@ -159,9 +159,20 @@ kotlin {
     }
 }
 
+val engineAssets = layout.buildDirectory.dir("generated/sheetEngine/assets")
+val buildSheetWasm = tasks.register<Exec>("buildSheetWasm") {
+    val root = rootProject.projectDir.parentFile
+    inputs.files(fileTree(root.resolve("internal/sheetrules")), fileTree(root.resolve("compose/engine/web")),
+        root.resolve("compose/engine/build.py"), root.resolve("go.mod"), root.resolve("go.sum"))
+    outputs.dir(engineAssets)
+    commandLine(if (System.getProperty("os.name").startsWith("Windows")) "python" else "python3",
+        root.resolve("compose/engine/build.py"), "web", engineAssets.get().asFile)
+}
+
 // Standalone Apache-2.0 Basis Universal web decoder supplied with the pinned frontend dependencies.
 // Copy only the decoder. The viewer itself runs entirely in the shared Kotlin renderer.
 tasks.named<Copy>("wasmJsProcessResources") {
+    from(buildSheetWasm)
     val codec = rootProject.file("../frontend/node_modules/three/examples/jsm/libs/basis")
     from(codec) { include("basis_transcoder.js","basis_transcoder.wasm") }
     doFirst {

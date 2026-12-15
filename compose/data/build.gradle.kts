@@ -13,6 +13,7 @@ kotlin {
     iosSimulatorArm64()
 
     sourceSets {
+        jvmTest.get().kotlin.srcDir(rootProject.file("engine/testing"))
         commonMain.dependencies {
             api(project(":rules"))
             api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")

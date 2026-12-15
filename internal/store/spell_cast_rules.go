@@ -5,55 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/jackc/pgx/v5"
-	"math"
+
 	"strings"
 )
 
-func spellCastingReference(values map[string]any, id int64, key string) (map[string]any, int) {
-	book := object(values["spells"])
-	for _, raw := range array(book["tabs"]) {
-		tab := object(raw)
-		for _, v := range array(tab["spells"]) {
-			entry := object(v)
-			if number(entry["id"]) == int(id) && (key == "" || textValue(entry["key"]) == key) {
-				ability := number(entry["casting_ability"])
-				if ability == 0 {
-					ability = number(tab["casting_ability"])
-				}
-				return entry, ability
-			}
-		}
-	}
-	for _, raw := range array(book["grants"]) {
-		entry := object(raw)
-		if number(entry["id"]) == int(id) && (key == "" || textValue(entry["key"]) == key) {
-			return entry, number(entry["casting_ability"])
-		}
-	}
-	return nil, 0
-}
-func spellAbilityModifier(values map[string]any, ability int) int {
-	if ability < 1 || ability > 6 {
-		return 0
-	}
-	if v, ok := object(values["stats"])[fmt.Sprint(ability)]; ok {
-		return number(v)
-	}
-	key := []string{"STR", "DEX", "CON", "INT", "WIS", "CHA"}[ability-1]
-	raw := object(values[key])["value"]
-	score := number(raw)
-	if data, ok := raw.(map[string]any); ok {
-		score = number(data["base"])
-		for _, b := range array(data["bonuses"]) {
-			score += number(object(b)["value"])
-		}
-	}
-	if raw == nil {
-		score = 10
-	}
-	return int(math.Floor(float64(score-10) / 2))
-}
-func spellHealFormula(data, values map[string]any, level, ability int) string {
+func spellHealFormula(data, values map[string]any, level, modifier int) string {
 	heal := object(data["heal"])
 	steps := 0
 	base := number(data["lvl"])
@@ -95,7 +51,7 @@ func spellHealFormula(data, values map[string]any, level, ability int) string {
 	add(array(heal["dices"]), 1)
 	add(array(heal["addon"]), steps)
 	if heal["add_mod"] == true {
-		bonus += spellAbilityModifier(values, ability)
+		bonus += modifier
 	}
 	formula := strings.Join(parts, "+")
 	if bonus > 0 {

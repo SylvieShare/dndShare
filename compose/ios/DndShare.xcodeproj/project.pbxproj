@@ -65,7 +65,7 @@
             outputPaths = ();
             runOnlyForDeploymentPostprocessing = 0;
             shellPath = /bin/sh;
-            shellScript = "set -eu\ncd \"$SRCROOT/..\"\nif [ \"${OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED:-NO}\" != YES ]; then\n    sh gradlew :shared:embedAndSignAppleFrameworkForXcode\nfi\n";
+            shellScript = "set -eu\ncd \"$SRCROOT/..\"\nexport PATH=\"/opt/homebrew/bin:/usr/local/go/bin:/usr/local/bin:$PATH\"\npython3 engine/build.py ios \"build/ios-engine/$PLATFORM_NAME\" \"$PLATFORM_NAME\" \"$IPHONEOS_DEPLOYMENT_TARGET\"\nif [ \"${OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED:-NO}\" != YES ]; then\n    sh gradlew :shared:embedAndSignAppleFrameworkForXcode\nfi\n";
         };
         110000000000000000000031 = {
             isa = PBXSourcesBuildPhase;

@@ -243,8 +243,9 @@ func (s *Store) createItemTransferTx(ctx context.Context, tx pgx.Tx, userID, ses
 			return ItemTransfer{}, err
 		}
 		if expectedType == 5 {
-			_, ability := spellCastingReference(doc.values(), plan.ItemID, "")
-			freezeRepeatSaveDC(&plan, doc.values(), ability, "")
+			if err := bindRepeatSave(ctx, tx, &plan, doc.values()); err != nil {
+				return ItemTransfer{}, err
+			}
 		}
 	}
 	if frozen != nil {

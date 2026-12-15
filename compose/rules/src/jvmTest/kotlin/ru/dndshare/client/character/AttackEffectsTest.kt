@@ -56,9 +56,9 @@ class AttackEffectsTest {
             "save_dc":12,"save_condition":"На выходе"}]}"""))
         val source=sheet.copy(data=obj("""{"values":{"lvl":{"level":4},"spells":{"tabs":[
             {"casting_ability":6,"spells":[{"key":"read","id":56}]}]}}}"""))
-        val readout=spellReadout(source,"read",mapOf(56L to spell),HandbookMetadata())
+        val readout=spellReadout(source,"read",mapOf(56L to spell),HandbookMetadata(),testBook(source,mapOf(56L to spell)).getValue("read"))
         val held=obj("""{"id":"cast","spellId":56}""")
-        val notices=spellSaveNotices(source,readout,held)
+        val notices=spellSaveNotices(readout,held)
         assertEquals(listOf(2,4),notices.map { it.ability })
         assertEquals("Выход",notices.last().label)
         assertEquals(12,notices.last().dc)
@@ -66,7 +66,7 @@ class AttackEffectsTest {
         assertTrue(notices.all { it.data.text("castId")=="cast" && "result" !in it.data && "damageRoll" !in it.data })
         val auto=readout.copy(item=spell.copy(data=JsonObject(spell.data+
             ("damage" to JsonObject(spell.data["damage"].objectValue()-"save_manual")))))
-        val separate=spellSaveNotices(source,auto,JsonObject(held+("spellId" to JsonPrimitive(57)))).single()
+        val separate=spellSaveNotices(auto,JsonObject(held+("spellId" to JsonPrimitive(57)))).single()
         assertEquals("Выход",separate.label)
         assertNull(separate.data["castId"])
     }

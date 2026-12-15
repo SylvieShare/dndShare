@@ -44,6 +44,7 @@ private class AppleChannel(private val audio: IosAudio) : AudioChannel {
 }
 
 interface IosHost {
+    fun calculateBook(input:String):String
     fun subscribe(path: String, listener: IosReply): IosStream
     fun request(path: String, method: String, body: String?, result: IosReply)
     fun storage(operation: String, key: String, expected: String?, value: String?, result: IosReply)
@@ -173,5 +174,6 @@ fun dndViewController(host: IosHost, navigation: Navigation, versionName: String
     val photos = ApplePhotos(host)
     val uploads = UploadPicker { kind -> awaitResult { host.uploadFile(kind.family,it) } }
     val client = Client(transport, AppleStorage(host), events, photos)
-    return ComposeUIViewController { DndApp(client, media, navigation, versionName=versionName, photos = photos, uploads = uploads, platform = "ios", printer = SheetPrinter(host::printPage)) }
+    val engine=ru.dndshare.client.character.SheetEngine { host.calculateBook(it) }
+    return ComposeUIViewController { DndApp(client, media, navigation, engine, versionName=versionName, photos = photos, uploads = uploads, platform = "ios", printer = SheetPrinter(host::printPage)) }
 }

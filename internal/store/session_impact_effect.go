@@ -55,8 +55,12 @@ func impactEffectPlan(ctx context.Context, tx pgx.Tx, userID, actorID int64, dat
 		if level > 9 {
 			return plan, ErrApplication
 		}
-		_, ability := spellCastingReference(doc.values(), id, textValue(data["entryKey"]))
-		if err = prepareSpellEffectBindings(&plan, source, doc.values(), level, ability, textValue(data["entryKey"])); err != nil {
+		_, entry := spellCastingReference(doc.values(), id, textValue(data["entryKey"]))
+		rating, err := calculateCasting(ctx, tx, doc.values(), entry)
+		if err != nil {
+			return plan, err
+		}
+		if err = prepareSpellEffectBindings(&plan, source, level, rating); err != nil {
 			return plan, err
 		}
 		if applyEffects && applicationNeedsConcentration(plan) {

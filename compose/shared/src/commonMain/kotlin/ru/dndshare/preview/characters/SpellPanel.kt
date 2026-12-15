@@ -30,7 +30,7 @@ internal fun SpellPanel(
     var confirm by remember { mutableStateOf(false) }
     val sequence=page.inSession && hasSpellSequence(item.data["damage"].objectValue())
     val rules=spellRuleOptions(item).filterNot { it.kind=="save" || sequence && it.key=="damage" }
-    val notices=spellSaveNotices(page.sheet,readout,held)
+    val notices=spellSaveNotices(readout,held)
     val hit = item.data["damage"].objectValue()
     val choices = (rules.map { it.rule }+hit).flatMap { it["type_choices"].arrayValue() }.mapNotNull { it.referenceId() }.distinct()
     val attacks = hit["range_attack"] == JsonPrimitive(true)
@@ -44,7 +44,7 @@ internal fun SpellPanel(
     fun plan(option: SpellRuleOption?) = runCatching {
         val options = SpellRollOptions(kind = option?.kind ?: "attack",optionKey = option?.key ?: "damage",
             castLevel = circle,critical = critical,damageType = damage)
-        spellRollRequest(page.sheet,key,options,page.derived.items,page.derived.metadata)
+        spellRollRequest(page.sheet,readout,options,page.derived.items,page.derived.metadata)
     }
     fun roll(request: SheetRollRequest) {
         if (request.formula == null) page.editor.rolls.prompt(request)

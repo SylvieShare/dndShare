@@ -11,6 +11,7 @@ import {sheetSmoke} from './sheet-smoke.mjs'
 import {systemSmoke} from './systems-smoke.mjs'
 import {collectionSmoke} from './collection-smoke.mjs'
 import {recoverySmoke} from './recovery-smoke.mjs'
+import {sheetEngineSmoke} from './sheet-engine-smoke.mjs'
 import {spellSmoke} from './spell-smoke.mjs'
 import {rerollSmoke} from './reroll-smoke.mjs'
 import {equipmentSmoke} from './equipment-smoke.mjs'
@@ -284,6 +285,7 @@ async function check(){
     await page.waitForSelector('canvas',{timeout:15000})
     await asset
     await capture('offline-rules',2000)
+    await sheetEngineSmoke(page)
     console.log('Offline requests failed',missing.slice(0,12))
     assert.deepEqual(missing,[])
     await page.context().setOffline(false)

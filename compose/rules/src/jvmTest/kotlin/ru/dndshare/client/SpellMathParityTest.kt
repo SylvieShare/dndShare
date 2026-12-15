@@ -36,7 +36,7 @@ class SpellMathParityTest {
                     buildJsonObject { put("values", case.getValue("values")) },
                     1,
                 )
-            val readout = spellReadout(sheet, "spell", items, metadata)
+            val readout = spellReadout(sheet, "spell", items, metadata, testBook(sheet,items).getValue("spell"))
             val options = WireJson.decodeFromJsonElement<SpellRollOptions>(case.getValue("options"))
             val rule = spellRuleOptions(readout.item).first { it.key == options.optionKey }
             val terms = spellRollTerms(readout, rule, options, metadata)

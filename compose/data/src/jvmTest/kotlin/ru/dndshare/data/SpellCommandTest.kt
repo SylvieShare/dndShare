@@ -36,7 +36,7 @@ class SpellCommandTest {
         assertEquals(raw,cleared)
         val bonuses = sheet.castingBonuses("book",1,2)
         val boosted = sheet.copy(data=applySheetPatches(raw,bonuses))
-        val stats = spellReadout(boosted,"spark",derived.items,derived.metadata)
+        val stats = spellReadout(boosted,"spark",derived.items,derived.metadata,testBook(boosted,derived.items).getValue("spark"))
         assertEquals(3,stats.attack)
         assertEquals(12,stats.save)
     }

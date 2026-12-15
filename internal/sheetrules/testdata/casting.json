@@ -1,0 +1,9 @@
+[
+  {"label":"level-5","values":{"lvl":{"level":5},"INT":{"value":{"base":12}}},"entry":{"ability":4},"expected":[1,4,12,12]},
+  {"label":"status-floor","values":{"lvl":{"level":5},"INT":{"value":{"base":12}},"states":[{"effect_id":601,"params":{"mind":19}}]},"effects":{"601":{"derived_effects":[{"kind":"ability_minimum","ability_ids":[4],"value_parameter":"mind"}]}},"entry":{"ability":4},"expected":[4,7,15,15]},
+  {"label":"granted-fixed","values":{"lvl":{"level":5},"INT":{"value":{"base":12,"bonuses":[2]}},"prof_bonus":{"bonuses":[2]}},"entry":{"ability":4,"attackBonus":1,"saveBonus":2,"fixed":18},"expected":[2,8,17,18]},
+  {"label":"negative-modifier","values":{"CHA":{"value":9},"prof_bonus":{"auto":false,"v":3,"bonuses":[{"value":-1}]}},"entry":{"ability":6,"saveBonus":1},"expected":[-1,1,10,10]},
+  {"label":"minimum-after-bonus","values":{"WIS":{"value":12},"states":[{"effect_id":1},{"effect_id":2},{"effect_id":3,"external_only":true}]},"effects":{"1":{"derived_effects":[{"kind":"ability_minimum","ability_ids":[5],"value":18}]},"2":{"derived_effects":[{"kind":"ability_bonus","ability_ids":[5,5],"value":4}]}},"entry":{"ability":5},"expected":[4,6,14,14]},
+  {"label":"bonus-above-minimum","values":{"WIS":{"value":17},"states":[{"effect_id":1},{"effect_id":2}]},"effects":{"1":{"derived_effects":[{"kind":"ability_minimum","ability_ids":[5],"value":18}]},"2":{"derived_effects":[{"kind":"ability_bonus","ability_ids":[5],"value":4}]}},"entry":{"ability":5},"expected":[5,7,15,15]},
+  {"label":"inactive-damage","values":{"DEX":{"value":11},"states":[{"effect_id":9,"params":{"damage_phase":"idle"}}]},"effects":{"9":{"ongoing_damage":true,"derived_effects":[{"kind":"ability_bonus","ability_ids":[2],"value":6}]}},"entry":{"ability":2},"expected":[0,2,10,10]}
+]

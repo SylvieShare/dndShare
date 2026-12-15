@@ -186,4 +186,33 @@ func testSpellCast(t *testing.T, s *Store, pool *pgxpool.Pool, npc ApplicationTa
 		}
 	})
 
+	t.Run("save DC uses the locked caster and the catalogue once", func(t *testing.T) {
+		exec(`INSERT INTO dndshare.item(id,type_id,name,data) VALUES(9017,15,'Разум','{"derived_effects":[{"kind":"ability_minimum","ability_ids":[4],"value_parameter":"mind"}]}');
+        UPDATE dndshare.item SET data='{"lvl":1,"damage":{"save_ability":"dex"}}' WHERE id=802;
+        UPDATE dndshare."char" SET data=jsonb_set(data,'{values}',(data->'values')||'{
+            "lvl":{"level":5},"INT":{"value":{"base":12}},"prof_bonus":{"auto":true},
+            "states":[{"uid":"focus","effect_id":9017,"params":{"mind":19}}]
+        }'::jsonb) WHERE id=10;`)
+		cast := SpellCastRequest{Manual: true, SpellID: 802, EntryKey: "spell", Version: version(), ClientActionID: id(), SessionUUID: sessionUUID, CastLevel: 1}
+		verify := func(req SpellCastRequest, want int) {
+			t.Helper()
+			if _, err := s.CastSpell(ctx, 1, 10, req); err != nil {
+				t.Fatal(err)
+			}
+			var dc int
+			if err := pool.QueryRow(ctx, `SELECT (data#>>'{savingThrow,dc}')::int FROM dndshare.session_event WHERE client_action_id=$1::uuid`, req.ClientActionID).Scan(&dc); err != nil || dc != want {
+				t.Fatalf("save DC %d, want %d, err=%v", dc, want, err)
+			}
+		}
+		verify(cast, 15)
+		exec(`UPDATE dndshare."char" SET data=jsonb_set(data,'{values,states}','[]'),version=version+1 WHERE id=10`)
+		verify(cast, 15)
+		cast.ClientActionID = id()
+		cast.Version = version()
+		verify(cast, 12)
+		exec(`UPDATE dndshare.item SET data=jsonb_set(data,'{damage,save_dc}','16') WHERE id=802`)
+		cast.ClientActionID = id()
+		cast.Version = version()
+		verify(cast, 16)
+	})
 }

@@ -33,7 +33,7 @@ class MainActivity : ComponentActivity() {
         val app = application as PreviewApplication
         setContent {
             BackHandler(navigation.canGoBack || navigation.report) { navigation.back() }
-            DndApp(app.client, app.platform, navigation, versionName = BuildConfig.VERSION_NAME, photos = photos, printer = printer, uploads = uploads)
+            DndApp(app.client, app.platform, navigation, engine = SheetEngine, versionName = BuildConfig.VERSION_NAME, photos = photos, printer = printer, uploads = uploads)
         }
     }
 

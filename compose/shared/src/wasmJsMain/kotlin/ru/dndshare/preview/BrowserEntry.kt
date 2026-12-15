@@ -201,5 +201,5 @@ fun main() {
         if (active) navigation.report = false
         active
     })
-    ComposeViewport(viewportContainerId = "dnd-root") { DndApp(client, BrowserMedia, navigation, photos = BrowserPhotos, uploads = BrowserUploads, platform = "web", printer = SheetPrinter(::printPage)) }
+    ComposeViewport(viewportContainerId = "dnd-root") { DndApp(client, BrowserMedia, navigation, browserSheetEngine, photos = BrowserPhotos, uploads = BrowserUploads, platform = "web", printer = SheetPrinter(::printPage)) }
 }

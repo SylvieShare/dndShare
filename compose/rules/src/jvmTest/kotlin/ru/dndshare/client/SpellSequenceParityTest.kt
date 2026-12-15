@@ -46,7 +46,8 @@ class SpellSequenceParityTest {
             val metadata =
                 WireJson.decodeFromJsonElement<HandbookMetadata>(case.getValue("metadata"))
             val options = WireJson.decodeFromJsonElement<SpellRollOptions>(case.getValue("options"))
-            val request = spellRollRequest(sheet, "spell", options, items, metadata)
+            val readout=spellReadout(sheet,"spell",items,metadata,testBook(sheet,items).getValue("spell"))
+            val request = spellRollRequest(sheet, readout, options, items, metadata)
             val result =
                 rollSheet(request, DndDerivedValues(sheet, items, metadata), natural = listOf(12))
             assertEquals(

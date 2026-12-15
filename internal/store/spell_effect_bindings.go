@@ -1,11 +1,14 @@
 package store
 
-import "math"
+import (
+	"dndshare/internal/sheetrules"
+	"math"
+)
 
 // Freeze caster- and slot-dependent parameters on the accepted effect instance.
 // Recipients never derive these values from their own level or ability score.
-func prepareSpellEffectBindings(plan *ApplicationPlan, data, values map[string]any, level, ability int, entryKey string) error {
-	freezeRepeatSaveDC(plan, values, ability, entryKey)
+func prepareSpellEffectBindings(plan *ApplicationPlan, data map[string]any, level int, rating sheetrules.Spell) error {
+	freezeRepeatSaveDC(plan, rating.Calculated)
 	for i := range plan.Effects {
 		effect := &plan.Effects[i]
 		for _, raw := range array(data["status_effects"]) {
@@ -20,7 +23,7 @@ func prepareSpellEffectBindings(plan *ApplicationPlan, data, values map[string]a
 				case "slot_increase":
 					source = max(0, level-number(data["lvl"]))
 				case "casting_modifier":
-					source = spellAbilityModifier(values, ability)
+					source = rating.Modifier
 				case "cast_level":
 					source = level
 				default:
@@ -60,14 +63,14 @@ func prepareSpellEffectBindings(plan *ApplicationPlan, data, values map[string]a
 	return nil
 }
 
-func freezeRepeatSaveDC(plan *ApplicationPlan, values map[string]any, ability int, entryKey string) {
+func freezeRepeatSaveDC(plan *ApplicationPlan, dc int) {
 	for i := range plan.Effects {
 		effect := &plan.Effects[i]
 		if repeat := object(effect.Data["repeat_save"]); len(repeat) > 0 && number(repeat["dc"]) == 0 {
 			if effect.Params == nil {
 				effect.Params = map[string]any{}
 			}
-			effect.Params["save_dc"] = calculatedSpellSaveDC(values, ability, plan.ItemID, entryKey)
+			effect.Params["save_dc"] = dc
 		}
 	}
 }

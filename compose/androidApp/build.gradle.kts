@@ -20,8 +20,8 @@ android {
         applicationId = "ru.dndshare.preview"
         minSdk = 26
         targetSdk = 37
-        versionCode = 39
-        versionName = "0.2.37"
+        versionCode = 40
+        versionName = "0.2.38"
     }
     buildTypes {
         // Preserve the existing Preview signing identity for updates on test devices.
@@ -43,6 +43,20 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
+val sheetLibs = layout.buildDirectory.dir("generated/sheetEngine/jniLibs")
+val buildSheetEngine = tasks.register<Exec>("buildSheetEngine") {
+    val root = rootProject.projectDir.parentFile
+    val ndk = androidComponents.sdkComponents.ndkDirectory
+    inputs.files(fileTree(root.resolve("internal/sheetrules")), fileTree(root.resolve("compose/engine/native")),
+        root.resolve("compose/engine/build.py"), root.resolve("go.mod"), root.resolve("go.sum"))
+    inputs.property("ndk",ndk.get().asFile.absolutePath)
+    outputs.dir(sheetLibs)
+    commandLine(if (System.getProperty("os.name").startsWith("Windows")) "python" else "python3",
+        root.resolve("compose/engine/build.py"), "android", sheetLibs.get().asFile, ndk.get().asFile)
+}
+android.sourceSets["main"].jniLibs.srcDir(sheetLibs.get().asFile)
+tasks.named("preBuild").configure { dependsOn(buildSheetEngine) }
+
 val sharedModule = project(":shared")
 
 dependencies {
@@ -70,6 +84,9 @@ val verifyPreviewResources = tasks.register("verifyPreviewResources") {
         ZipFile(previewArchive.get().asFile).use { apk ->
             val prefix = "assets/composeResources/ru.dndshare.resources/"
             val entries = apk.entries().asSequence().filter { !it.isDirectory && it.name.startsWith(prefix) }.toList()
+            for (abi in listOf("arm64-v8a","armeabi-v7a","x86","x86_64")) {
+                check(apk.getEntry("lib/$abi/libdndsheet.so") != null) { "Missing sheet engine for $abi" }
+            }
             val actual = entries.associateBy { it.name.removePrefix(prefix) }
             check(actual.size == entries.size && actual.keys == files.keys) {
                 "Preview resource mismatch. Missing "+(files.keys - actual.keys)+

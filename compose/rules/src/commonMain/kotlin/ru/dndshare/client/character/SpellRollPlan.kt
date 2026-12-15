@@ -4,17 +4,12 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.*
 import ru.dndshare.client.model.*
 
-fun spellSavingThrow(rule: JsonObject, readout: SpellReadout, sheet: CharacterSheet): JsonObject? {
+fun spellSavingThrow(rule: JsonObject, readout: SpellReadout): JsonObject? {
     val ability =
         listOf("str", "dex", "con", "int", "wis", "cha").indexOf(rule.text("save_ability")) + 1
     if (ability == 0) return null
     val fixed = rule["save_dc"].number().takeIf { it in 1..100 }
-    val dc =
-        fixed
-            ?: (8 +
-                sheet.proficiency() +
-                readout.modifier +
-                (readout.tab?.get("save_bonus")).number())
+    val dc = fixed ?: readout.calculatedSave
     return buildJsonObject {
         put("ability", ability)
         put("dc", dc)
@@ -26,12 +21,13 @@ fun spellSavingThrow(rule: JsonObject, readout: SpellReadout, sheet: CharacterSh
 
 fun spellRollRequest(
     sheet: CharacterSheet,
-    key: String,
+    readout: SpellReadout,
     options: SpellRollOptions,
     items: Map<Long, CatalogueItem>,
     metadata: HandbookMetadata,
 ): SheetRollRequest {
-    val readout = spellReadout(sheet, key, items, metadata)
+    val key = readout.reference.text("key")
+    require(findSpellReference(sheet,key)==readout.reference)
     require(!spellCastingBlocked(sheet, items, metadata)) {
         "Активный эффект или отсутствие владения доспехом запрещает сотворение заклинаний."
     }
@@ -107,7 +103,7 @@ fun spellRollRequest(
         put("castLevel", options.castLevel)
         if (option.kind != "heal") {
             if (option.rule["save_manual"] != JsonPrimitive(true))
-                spellSavingThrow(option.rule, readout, sheet)?.let { put("savingThrow", it) }
+                spellSavingThrow(option.rule, readout)?.let { put("savingThrow", it) }
             val type =
                 options.damageType
                     ?: option.rule["type_choices"].arrayValue().singleOrNull()?.referenceId()
@@ -147,14 +143,14 @@ data class SpellSaveNotice(val label:String,val title:String,val data:JsonObject
 
 /** saves on an additional stage belong only to that stage. The primary
  * save is announced separately for manual prompts or a spell without damage. */
-fun spellSaveNotices(sheet:CharacterSheet,readout:SpellReadout,held:JsonObject?):List<SpellSaveNotice> {
+fun spellSaveNotices(readout:SpellReadout,held:JsonObject?):List<SpellSaveNotice> {
     val item=readout.item
     val options=spellRuleOptions(item)
     val hit=item.data["damage"].objectValue()
     val key=readout.reference.text("key")
     return buildList {
         fun addSave(label:String,rule:JsonObject) {
-            val check=spellSavingThrow(rule,readout,sheet) ?: return
+            val check=spellSavingThrow(rule,readout) ?: return
             val title="Спасбросок: "+item.name+if (label.isBlank()) "" else " — "+label
             val context=SheetRollRequest(title,"save",sourceItemId=item.id,spellKey=key)
             val fields=buildJsonObject {
