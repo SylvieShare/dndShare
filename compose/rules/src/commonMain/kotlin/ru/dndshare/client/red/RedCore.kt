@@ -48,13 +48,27 @@ data class RedDraft(
     }
 }
 
-data class RedCheck(val first: Int, val extra: Int?, val total: Int, val success: Boolean?)
-fun redCheck(stat: Int, rank: Int, luck: Int, available: Int, modifier: Int, difficulty: Int?, roll: () -> Int): RedCheck {
-    require(luck in 0..available && stat in 0..100 && rank in 0..10 && modifier in -1000..1000)
-    val natural = roll().also { require(it in 1..10) }
-    val extra = if (natural == 1 || natural == 10) roll().also { require(it in 1..10) } else null
-    val total = stat + rank + luck + modifier + natural + (extra ?: 0) * if (natural == 1) -1 else 1
-    return RedCheck(natural, extra, total, difficulty?.let { total > it })
+/** Quick actions and the skill list request the same server roll.
+ * The server derives the rank, effects, dice and total from its saved copy. */
+fun redSkillRequest(actor:RedPlay,key:String,title:String,
+                    row:JsonObject?=actor.skills.firstOrNull { it.text("key")==key })=buildJsonObject {
+    require(key.isNotBlank() && (row.isNullOrEmpty() || row.text("key")==key))
+    put("kind","check")
+    put("title",title)
+    put("skillKey",key)
+    row?.text("uid")?.takeIf { it.isNotBlank() }?.let { put("skillUid",it) }
+    actor.core.byKey[key]?.let { put("statKey",it.text("statKey")) }
+}
+
+fun redRollOptions(request:JsonObject,luck:Int,available:Int,modifier:Int,difficulty:Int?):JsonObject {
+    require(luck in 0..available.coerceIn(0,20) && modifier in -99..99)
+    require(difficulty==null || difficulty in 0..200)
+    return buildJsonObject {
+        request.forEach { (key,value) -> put(key,value) }
+        put("luck",luck)
+        put("modifier",modifier)
+        if (difficulty!=null) put("dv",difficulty)
+    }
 }
 
 class RedCore(val data: JsonObject) {

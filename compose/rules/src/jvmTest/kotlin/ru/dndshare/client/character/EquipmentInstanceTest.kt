@@ -87,7 +87,7 @@ class EquipmentInstanceTest {
         assertEquals(uid,equipped.values["weapon"].arrayValue().single().objectValue().text("uid"))
         val moved=equipped.apply(weaponBonusTransferPatch(equipped,items,uid,2))
         assertEquals(2,transferArmorRules(moved,items).single().rule["value"].number())
-        val returned=moved.apply(weaponItemMenuPatches(moved,uid,"weapon-to-inventory",empty,items))
+        val returned=moved.apply(moved.returnAttackToBag(uid))
         assertEquals(29L,returned.get(uid)["magic_item_id"].referenceId())
         assertTrue(transferArmorRules(returned,items).isEmpty())
         assertEquals(2,returned.get(uid)["params"].objectValue()["magic"].objectValue()["bonus_transfer"].number())

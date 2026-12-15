@@ -1,17 +1,14 @@
 package ru.dndshare.client.character
 
 import kotlinx.serialization.json.*
-import ru.dndshare.client.model.CatalogueItem
 import ru.dndshare.client.model.text
 
-fun weaponItemMenuPatches(sheet: CharacterSheet, uid: String, operation: String, input: JsonObject,
-    items: Map<Long, CatalogueItem>): List<SheetPatch> {
-    val weapons = sheet.values["weapon"].arrayValue()
+fun CharacterSheet.returnAttackToBag(uid:String):List<SheetPatch> {
+    require(uid.isNotBlank())
+    val weapons = values["weapon"].arrayValue()
     val entry = weapons.map { it.objectValue() }.singleOrNull { it.text("uid") == uid } ?: error("Оружие недоступно.")
-    if (operation=="weapon-attunement")
-        return listOf(attunePatch(sheet,uid,items,input["attuned"]==JsonPrimitive(true)))
-    require(operation == "weapon-to-inventory" && entry["item_id"].referenceId() != null)
-    val inventory = normalizeInventorySpaces(sheet.values["items"].objectValue())
+    require(entry["item_id"].referenceId()!=null)
+    val inventory = normalizeInventorySpaces(values["items"].objectValue())
     require(inventoryEntry(inventory, uid) == null) { "Экземпляр уже находится в вещах." }
     val sections = inventory["sections"].arrayValue().toMutableList()
     val bag = sections.first().objectValue()

@@ -37,7 +37,7 @@ internal fun AttackSettings(
                         ShareValueRow("Владение вручную",if (prof) "Включено" else "Нет",onClick = { prof = !prof })
                         if (entry["item_id"].referenceId() != null) ShareTextButton({
                             editor.checked(close,magicSource(entry,derived.items)) {
-                                weaponItemMenuPatches(sheet,uid,"weapon-to-inventory",buildJsonObject {},derived.items)
+                                sheet.returnAttackToBag(uid)
                             }
                         },enabled = editor.enabled) { Text("Перенести в снаряжение") }
                         MagicItemActions(editor,derived,entry,true,close)

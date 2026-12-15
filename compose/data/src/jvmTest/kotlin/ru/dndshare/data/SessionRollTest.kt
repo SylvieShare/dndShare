@@ -37,7 +37,7 @@ class SessionRollTest {
         assertNotEquals("first",id)
         assertEquals(2,inventoryEntry(active.values["items"].objectValue(),"first")!!["count"].number())
         assertEquals("1d8-1",weaponReadout(active,row,records,HandbookMetadata())?.expression())
-        val removed = weaponItemMenuPatches(active,id,"weapon-to-inventory",buildJsonObject {},records)
+        val removed = active.returnAttackToBag(id)
         val stored = active.copy(data=applySheetPatches(active.data,removed))
         assertTrue(stored.values["weapon"].arrayValue().isEmpty())
         assertEquals(1,inventoryEntry(stored.values["items"].objectValue(),id)!!["count"].number())

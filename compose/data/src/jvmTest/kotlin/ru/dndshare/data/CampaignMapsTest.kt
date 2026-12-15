@@ -64,7 +64,7 @@ class CampaignMapsTest {
         }
         change(scene.place("Колонна", "#76c534", 3.5f, 4.5f, 1f, false))
         val id = scene.tokens.single().text("id")
-        fun visible() = playerScene(scene.document,scene.state,emptyMap()).rows("tokens")
+        fun visible() = playerMap(scene.document,scene.state,emptyMap()).scene.rows("tokens")
         assertTrue(visible().isEmpty())
         change(scene.visibility(null,"visible"))
         assertEquals(id,visible().single().text("id"))

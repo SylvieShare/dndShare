@@ -32,12 +32,12 @@ class ProjectionTest {
     """).jsonObject
 
     @Test fun hidesAreasObjectsTokensAndPartiallyExposedTilesBeforeRendering() {
-        val result = playerScene(scene, state, models)
+        val result = playerMap(scene, state, models).scene
         assertEquals(listOf(JsonPrimitive("a"),JsonPrimitive("c")), result.rows("tiles").map { it["id"] })
         assertTrue(result.rows("objects").single().flag("open"))
         assertEquals(1, result.rows("tokens").size)
         assertTrue("areas" !in result && "zones" !in result && "lights" !in result)
-        assertEquals(3, playerScene(scene, buildJsonObject { put("fog", false) }, models).rows("tiles").size)
+        assertEquals(3, playerMap(scene, buildJsonObject { put("fog", false) }, models).scene.rows("tiles").size)
     }
 
     @Test fun partialLargeTilesRevealOnlyAnonymousClippedGround() {
@@ -70,9 +70,9 @@ class ProjectionTest {
     }
 
     @Test fun missingVisibilityAndIncompleteCatalogueFailClosed() {
-        assertTrue(playerScene(scene, state, emptyMap()).isEmpty())
-        assertTrue(playerScene(scene, buildJsonObject {}, models).isEmpty())
-        assertTrue(playerScene(scene, buildJsonObject { put("fog", true) }, models).rows("tiles").isEmpty())
+        assertTrue(playerMap(scene, state, emptyMap()).scene.isEmpty())
+        assertTrue(playerMap(scene, buildJsonObject {}, models).scene.isEmpty())
+        assertTrue(playerMap(scene, buildJsonObject { put("fog", true) }, models).scene.rows("tiles").isEmpty())
     }
 
     @Test fun explorationShowsGroundButNeverReenablesMarkersOrHiddenObjects() {

@@ -13,12 +13,27 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import org.jetbrains.compose.resources.painterResource
+import ru.dndshare.resources.*
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 import ru.dndshare.data.*
 import ru.sylvieshare.ui.*
+
+@Composable
+private fun ViewerNote() {
+    Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=9.dp),
+        horizontalArrangement=Arrangement.spacedBy(9.dp),verticalAlignment=Alignment.CenterVertically) {
+        Icon(painterResource(Res.drawable.lucide_eye),null,Modifier.size(16.dp),tint=Share.colors.muted)
+        Text("Режим просмотра",fontSize=11.sp,lineHeight=14.sp,color=Share.colors.secondary,fontWeight=FontWeight.Bold)
+        Text("Персонаж другого игрока.",Modifier.weight(1f),fontSize=11.sp,lineHeight=14.sp,
+            color=Share.colors.muted)
+    }
+}
 
 @Composable
 internal fun SheetPage(
@@ -118,6 +133,8 @@ internal fun SheetPage(
                 }
             }
             if (sources.failure != null && !saved.pending) ShareTextButton(sources::retry) { Text("Обновить данные справочника для расчётов") }
+            val viewer=preview==null && !editable
+            if (viewer && (!dnd || wide)) ViewerNote()
             if (red || sheet.templateName == "VTM20") {
                 if (tab == SheetTab.History) {
                     ShareTextButton({ selected = SheetTab.Stats.name }) { Text("Вернуться к листу") }
@@ -133,6 +150,7 @@ internal fun SheetPage(
                 }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     SheetTabs(tabs, tab) { selected = it.name }
+                    if (viewer && dnd && !wide) ViewerNote()
                     val tabStates = rememberSaveableStateHolder()
                     tabStates.SaveableStateProvider(tab.name) {
                         Page {
@@ -158,7 +176,7 @@ internal fun SheetPage(
                             ShareHint(sheet.subtitle())
                             if (canAdvance) ShareTextButton({ leveling = true }) { Text("Повысить уровень") }
                         }
-                        if (editor.owner && sheet.values["states"].arrayValue().isNotEmpty()) StatusList(editor,derived)
+                        if (sheet.values["states"].arrayValue().isNotEmpty()) StatusList(editor,derived)
                         SheetUtilities(editor,derived)
                     }
                 }

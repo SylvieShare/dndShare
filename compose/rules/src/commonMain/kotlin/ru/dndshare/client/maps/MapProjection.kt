@@ -52,9 +52,6 @@ private fun revealedGround(tiles: List<TileView>,visible: Set<String>,mask: FogG
     return if (result.size>16000) emptyList() else result
 }
 
-fun playerScene(document: JsonObject,state: JsonObject,models: Map<String,TileModel>) =
-    playerMap(document,state,models).scene
-
 // Filter before any asset lookup. Exploring a cell reveals terrain, never a marker or interactive object.
 fun playerMap(document: JsonObject, state: JsonObject, models: Map<String, TileModel>): PlayerMap {
     fun blank() = PlayerMap(JsonObject(emptyMap()),null)

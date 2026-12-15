@@ -28,6 +28,7 @@ func main() {
 		}
 	}
 	checkKnownRooms()
+	checkSkill()
 	fmt.Printf("%d generated and %d edited RED sheets accepted by Go\n", len(paths), len(played))
 }
 
@@ -79,4 +80,56 @@ func checkKnownRooms() {
 		panic("incorrect RED node or action cost")
 	}
 	fmt.Println("RED game board: selected node passed, one action spent")
+}
+
+// Exercise the resolver used by real sessions instead of a second client
+// implementation of critical rolls. The same saved document is used each time.
+func checkSkill() {
+	doc, err := os.ReadFile("rules/build/test-red/character-netrunner-streetrat.json")
+	if err != nil {
+		panic(err)
+	}
+	payload, err := os.ReadFile("rules/build/test-red/skill-request.json")
+	if err != nil {
+		panic(err)
+	}
+	var request cyberpunkred.RollRequest
+	if err = json.Unmarshal(payload, &request); err != nil {
+		panic(err)
+	}
+	if request.SkillKey != "perception" || request.SkillUID == "" || request.Luck != 1 || request.Kind != "check" {
+		panic("missing RED skill or luck")
+	}
+	roll := func(face int) cyberpunkred.RollResult {
+		n := 0
+		updated, result, err := cyberpunkred.Resolve(doc, request, nil, func(sides int) int {
+			if sides != 10 {
+				panic("expected d10")
+			}
+			n++
+			return face
+		})
+		if err != nil {
+			panic(err)
+		}
+		if err = cyberpunkred.ValidateDocument(updated); err != nil {
+			panic(err)
+		}
+		if len(result.Dice) != n || result.LuckSpent != 1 {
+			panic("incorrect roll or luck cost")
+		}
+		return result
+	}
+	normal := roll(5)
+	if len(normal.Dice) != 1 || normal.Total != normal.Base+5 || normal.Success != nil {
+		panic("incorrect normal roll")
+	}
+	target := normal.Base
+	request.DV = &target
+	high, low := roll(10), roll(1)
+	if len(high.Dice) != 2 || high.Total != target+20 || high.Success == nil || !*high.Success ||
+		len(low.Dice) != 2 || low.Total != target || low.Success == nil || *low.Success {
+		panic("incorrect extra die or tie")
+	}
+	fmt.Println("RED skill: normal, critical success and tie verified")
 }

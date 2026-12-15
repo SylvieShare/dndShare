@@ -92,6 +92,8 @@ internal fun StorageGrid(editor: SheetEditor, derived: DndDerivedValues) {
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val columns = inventoryColumns(maxWidth.value).coerceIn(1, 16)
+            val cellWidth=(maxWidth-8.dp*(columns-1))/columns
+            val labelSize=if (cellWidth<84.dp) 10.5.sp else 11.sp
             val cells = remember(entries, columns) { inventoryCells(entries, section["slots"].objectValue(), columns) }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (line in cells.indices step columns) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -149,8 +151,8 @@ internal fun StorageGrid(editor: SheetEditor, derived: DndDerivedValues) {
                             } else {
                                 val record = resolveInventoryItem(row, derived.items)
                                 if (record?.iconImageUrl != null) Artwork(record.iconImageUrl, title, Modifier.fillMaxSize().padding(4.dp))
-                                else Text(title,Modifier.padding(horizontal=4.dp,vertical=6.dp),maxLines=3,
-                                    overflow=TextOverflow.Ellipsis,fontSize=11.sp,lineHeight=14.sp,letterSpacing=0.sp,
+                                else Text(title,Modifier.padding(horizontal=3.dp,vertical=6.dp),maxLines=3,
+                                    overflow=TextOverflow.Ellipsis,fontSize=labelSize,lineHeight=14.sp,letterSpacing=0.sp,
                                     textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                                 if (row["count"].number() > 1) Text(row.text("count"), Modifier.align(Alignment.BottomEnd)
                                     .background(colors.header, shape).padding(horizontal = 5.dp), fontSize = 11.sp)

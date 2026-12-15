@@ -83,13 +83,6 @@ internal fun RedDashboard(
     }
 }
 
-private fun redSkillRequest(actor: RedPlay,key: String,title: String,
-                            row: JsonObject?=actor.skills.firstOrNull { it.text("key")==key }) = buildJsonObject {
-    put("kind","check");put("title",title);put("skillKey",key)
-    row?.let { put("skillUid",it.text("uid")) }
-    actor.core.byKey[key]?.let { put("statKey",it.text("statKey")) }
-}
-
 @Composable
 private fun RedActions(editor: SheetEditor,hp: RedHealth,allowed: Boolean,roll: (JsonObject)->Unit) {
     val actor = hp.actor

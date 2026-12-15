@@ -33,16 +33,20 @@ class SystemContractsTest {
         assertEquals(3, changeBlood(JsonObject(emptyMap()), 3, 5)["current"].number())
     }
 
-    @Test fun redChecksRollExactlyOneExtraDieAndRequireMoreThanTheDifficulty() {
-        val dice = ArrayDeque(listOf(10,10,1,1))
-        val success = redCheck(8,3,1,2,0,31) { dice.removeFirst() }
-        val equal = redCheck(8,3,1,2,0,12) { dice.removeFirst() }
-        assertEquals(true, success.success)
-        assertEquals(32, success.total)
-        assertEquals(false, equal.success)
-        assertEquals(12, equal.total)
-        assertTrue(dice.isEmpty())
-        assertFailsWith<IllegalArgumentException> { redCheck(8,3,2,1,0,10) { 4 } }
+    @Test fun redChecksUseTheSelectedSkillWithoutSendingClientTotals() {
+        val values=Json.parseToJsonElement("""{"skills":[{"uid":"one","key":"science","rank":2},
+            {"uid":"two","key":"science","rank":5}]}""").jsonObject
+        val actor=RedPlay(values,RedCore(buildJsonObject {}),emptyMap())
+        val req=redSkillRequest(actor,"science","Наука",actor.skills.last())
+        val options=redRollOptions(req,1,2,-2,14)
+        assertEquals("two",options.text("skillUid"))
+        assertEquals("14",options.text("dv"))
+        assertFalse("rank" in options || "total" in options)
+        assertEquals("one",redSkillRequest(actor,"science","Наука").text("skillUid"))
+        assertFalse("skillUid" in redSkillRequest(actor,"other","Знания"))
+        assertFailsWith<IllegalArgumentException> { redSkillRequest(actor,"other","Знания",actor.skills.first()) }
+        assertFailsWith<IllegalArgumentException> { redRollOptions(req,2,1,0,10) }
+        assertFailsWith<IllegalArgumentException> { redRollOptions(req,0,2,0,201) }
     }
 
     @Test fun generatedRulesAndAllStartingKitsUseTheActualCoreCatalogue() {
@@ -101,6 +105,11 @@ class SystemContractsTest {
         val records = items.associateBy { it.redKey }
         var doc = source
         fun actor() = RedPlay(doc.getValue("values").jsonObject,core,records)
+        if (role=="netrunner") {
+            val check=redSkillRequest(actor(),"perception","Внимание")
+            val luck=actor().values["luck"].objectValue()["current"].number()
+            Files.writeString(out.resolve("skill-request.json"),redRollOptions(check,1,luck,0,null).toString())
+        }
         fun apply(changes: List<SheetPatch>) { doc = applySheetPatches(doc,changes) }
         assertFailsWith<IllegalArgumentException> { actor().transaction(-501,"Лишнее") }
         val hat = records.getValue("clothing-asia-pop-hat")

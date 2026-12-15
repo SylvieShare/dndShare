@@ -8,6 +8,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
@@ -41,6 +43,37 @@ private fun Character.changed(): String {
 }
 
 @Composable
+private fun CharacterListSkeleton() {
+    LazyVerticalGrid(columns=GridCells.Adaptive(440.dp),
+        modifier=Modifier.fillMaxWidth().padding(top=if(LocalWindow.current==ShareWindow.Phone)16.dp else 20.dp).semantics { contentDescription="Загружаем персонажей" },
+        horizontalArrangement=Arrangement.spacedBy(16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+        items(3) {
+            ShareTile(padding=PaddingValues(12.dp)) {
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(14.dp)) {
+                    ShareSkeleton(Modifier.size(84.dp,100.dp))
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                        ShareSkeleton(Modifier.fillMaxWidth(.7f).height(18.dp))
+                        ShareSkeleton(Modifier.height(12.dp))
+                        ShareSkeleton(Modifier.fillMaxWidth(.5f).height(12.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CharacterListNotice(title:String,detail:String,button:String,click:()->Unit) {
+    Box(Modifier.fillMaxWidth().padding(top=24.dp),contentAlignment=Alignment.TopCenter) {
+        ShareTile(Modifier.widthIn(max=460.dp).fillMaxWidth(),padding=PaddingValues(20.dp)) {
+            Text(title,fontWeight=FontWeight.Bold,fontSize=18.sp)
+            ShareHint(detail)
+            ShareButton(click,Modifier.align(Alignment.End)) { Text(button) }
+        }
+    }
+}
+
+@Composable
 internal fun CharactersPage() {
     val space = LocalSpace.current
     val nav = LocalNav.current
@@ -51,16 +84,25 @@ internal fun CharactersPage() {
     val mobile = LocalWindow.current == ShareWindow.Phone
     val padding = if (mobile) 12.dp else 20.dp
     Column(Modifier.fillMaxSize().padding(horizontal = padding)) {
-        if ((list.value?.chars?.size ?: 0) > 8) SearchField(query,"Найти персонажа") { query = it }
+        if ((list.value?.chars?.size ?: 0) > 8 || query.isNotBlank()) SearchField(query,"Найти персонажа") { query = it }
         Feedback(action)
-        Loaded(list) { result ->
+        if (list.value==null && list.loading) CharacterListSkeleton()
+        else if (list.value==null && list.failure!=null) {
+            CharacterListNotice("Не удалось загрузить персонажей",list.failure.orEmpty(),"Повторить",list::retry)
+        } else Loaded(list) { result ->
             val withRoles = result.chars.any { "roles" in it.data["values"].objectValue() }
             val roles = if (!withRoles) emptyMap() else rememberRequest(Unit) {
                 redCore().roles.associate { it.text("key") to it.text("name") }
             }.value.orEmpty()
             val groups = result.chars.filter { it.name.contains(query.trim(), true) }.groupBy { it.sourceId }
                 .values.sortedWith(compareBy({ it.first().sourceId == null },{ it.first().sourceName.orEmpty().lowercase() }))
-            if (groups.isEmpty()) ShareHint(if (query.isBlank()) "У вас пока нет персонажей." else "Ничего не найдено")
+            if (groups.isEmpty()) {
+                if (result.chars.isEmpty()) CharacterListNotice("У вас пока нет персонажей",
+                    "Создайте первый лист. Его можно будет открыть с любого устройства.","Создать персонажа") {
+                    nav.go("/chars/new")
+                } else CharacterListNotice("Ничего не найдено","Попробуйте другое имя.","Сбросить поиск") { query="" }
+                return@Loaded
+            }
             LazyVerticalGrid(columns = GridCells.Adaptive(440.dp),contentPadding = PaddingValues(bottom = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 groups.forEachIndexed { index,characters ->

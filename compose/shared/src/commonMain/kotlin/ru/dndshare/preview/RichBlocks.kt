@@ -1,10 +1,12 @@
 package ru.dndshare.preview
 
-/** Safe edits are limited to complete, balanced top-level blocks without layout attributes.
+/** Safe edits are limited to complete, balanced top-level blocks with known layout attributes.
  * Inline markup is retained verbatim until its own editor is applied. */
 internal data class RichBlock(
-    val tag:String, val rows:List<List<String>>, val heading:Boolean=false,
+    val tag:String,val rows:List<List<String>>,val heading:Boolean=false,
+    val spans:List<RichSpan> = emptyList(),val levels:List<ListLevel> = emptyList(),
 ) {
+    val structured get()=spans.isNotEmpty() || levels.isNotEmpty()
     val table get()=tag=="table"
     val list get()=tag=="ol" || tag=="ul"
     val columns get()=rows.firstOrNull()?.size ?: 1
@@ -18,28 +20,32 @@ internal data class RichBlock(
     }
     fun withCell(y:Int,x:Int,value:String):RichBlock {
         require(y in rows.indices && x in rows[y].indices)
+        val owner=spanAt(y,x)
+        require(owner.x==x && owner.y==y)
         return copy(rows=rows.mapIndexed { i,row ->
             if (i!=y) row else row.mapIndexed { j,old -> if (x==j) value else old }
         })
     }
     fun insertRow(index:Int):RichBlock {
         require((table || list) && index in 0..rows.size && rows.size<100)
-        return copy(rows=rows.toMutableList().apply { add(index,List(columns) { "" }) })
+        require(!structured || index==rows.size)
+        return copy(rows=rows.toMutableList().apply { add(index,List(columns) { "" }) },
+            levels=if (levels.isEmpty()) levels else levels+ListLevel(tag,0))
     }
     fun insertColumn(index:Int):RichBlock {
-        require(table && index in 0..columns && columns<16)
+        require(table && index in 0..columns && columns<16 && (!structured || index==columns))
         return copy(rows=rows.map { it.toMutableList().apply { add(index,"") } })
     }
     fun dropRow(index:Int):RichBlock {
-        require(rows.size>1 && index in rows.indices)
+        require(!structured && rows.size>1 && index in rows.indices)
         return copy(rows=rows.filterIndexed { i,_ -> i!=index },heading=heading && index!=0)
     }
     fun dropColumn(index:Int):RichBlock {
-        require(table && columns>1 && index in 0 until columns)
+        require(!structured && table && columns>1 && index in 0 until columns)
         return copy(rows=rows.map { row -> row.filterIndexed { i,_ -> i!=index } })
     }
     fun moveRow(index:Int,destination:Int):RichBlock {
-        require(index in rows.indices && destination in rows.indices)
+        require(!structured && index in rows.indices && destination in rows.indices)
         require(!heading || (index!=0 && destination!=0))
         val next=rows.toMutableList()
         next.add(destination,next.removeAt(index))
@@ -50,14 +56,20 @@ internal data class RichBlock(
         require(tag in supportedBlockTags && rows.size in 1..100 && columns in 1..16 && rows.all { it.size==columns })
         append("<$tag>")
         when {
-            list -> for (row in rows) append("<li>").append(row.single()).append("</li>")
+            list -> append(listBody())
             table -> {
                 if (heading) append("<thead>") else append("<tbody>")
+                val cells=anchors().groupBy { it.y }
                 for ((i,row) in rows.withIndex()) {
                     val th=i==0 && heading
                     val cell=if (th) "th" else "td"
                     append("<tr>")
-                    for (value in row) append("<$cell>").append(value).append("</$cell>")
+                    for (area in cells[i].orEmpty()) {
+                        append("<").append(cell)
+                        if (area.width>1) append(" colspan=\"").append(area.width).append("\"")
+                        if (area.height>1) append(" rowspan=\"").append(area.height).append("\"")
+                        append(">").append(row[area.x]).append("</").append(cell).append(">")
+                    }
                     append("</tr>")
                     if (th) append("</thead><tbody>")
                 }
@@ -69,13 +81,14 @@ internal data class RichBlock(
     }
 }
 
-internal data class BlockSlice(val range:IntRange,val block:RichBlock)
+internal data class CellSource(val y:Int,val x:Int,val range:IntRange)
+internal data class BlockSlice(val range:IntRange,val block:RichBlock,val cells:List<CellSource> = emptyList())
 
 private val supportedBlockTags=setOf("table","ul","ol","p","blockquote","h1","h2","h3","h4","h5","h6")
 private val structural=setOf("thead","tbody","tr","td","th","li")+supportedBlockTags
 private val allowedInline=setOf("b","strong","i","em","s","strike","u","code","span","a")
 
-private data class Mark(val name:String,val open:Int,val start:Int,val end:Int,val close:Int)
+private data class Mark(val name:String,val open:Int,val start:Int,val end:Int,val close:Int,val parent:Int?)
 
 /** Walk the input once. Malformed markup and nested grids stay read-only. */
 internal fun richBlocks(html:String):List<BlockSlice> {
@@ -94,18 +107,23 @@ internal fun richBlocks(html:String):List<BlockSlice> {
         val name=tag.removePrefix("/").takeWhile { it.isLetterOrDigit() }.lowercase()
         if (between.contains('<') || between.contains('>')) return emptyList()
         if (stack.lastOrNull()?.first in setOf("table","thead","tbody","tr","ol","ul") && between.isNotBlank()) valid=false
-        if (name=="br") continue
+        if (name=="br") {
+            if (tag.removeSuffix("/").trimEnd().lowercase()!="br" ||
+                stack.lastOrNull()?.first in setOf("table","thead","tbody","tr","ol","ul")) valid=false
+            continue
+        }
         if (name.isBlank()) return emptyList()
         if (!tag.startsWith('/')) {
             if (stack.isEmpty()) { valid=name in supportedBlockTags;cells.clear() }
             val parent=stack.lastOrNull()?.first
             if (name in structural) {
-                if (!tag.equals(name,true)) valid=false
+                if (!tag.equals(name,true) && (name !in setOf("td","th") || spans(tag)==null)) valid=false
                 if (parent!=null) when (name) {
                     "thead","tbody" -> if (parent!="table") valid=false
                     "tr" -> if (parent !in setOf("table","thead","tbody")) valid=false
                     "th","td" -> if (parent!="tr") valid=false
                     "li" -> if (parent!="ol" && parent!="ul") valid=false
+                    "ul","ol" -> if (parent!="li") valid=false
                     else -> valid=false
                 }
             } else if (name !in allowedInline || parent in setOf("table","thead","tbody","tr","ol","ul")) valid=false
@@ -115,46 +133,121 @@ internal fun richBlocks(html:String):List<BlockSlice> {
         }
         val open=stack.removeLastOrNull() ?: return emptyList()
         if (open.first!=name || !tag.equals("/$name",true)) return emptyList()
-        val mark=Mark(name,open.second,open.third,match.range.first,cursor)
+        val mark=Mark(name,open.second,open.third,match.range.first,cursor,stack.lastOrNull()?.second)
         if (!valid) continue
         if (stack.isNotEmpty()) {
-            if (name in setOf("td","th","tr","li")) cells.add(mark)
+            if (name in setOf("td","th","tr","li","ol","ul","thead","tbody")) cells.add(mark)
             continue
         }
         val block=parseBlock(mark,cells,html) ?: continue
-        result.add(BlockSlice(mark.open until mark.close,block))
+        result.add(block)
     }
     return if (stack.isEmpty()) result else emptyList()
 }
 
-private fun parseBlock(root:Mark,cells:List<Mark>,html:String):RichBlock? {
-    fun inner(mark:Mark)=html.substring(mark.start,mark.end)
-    if (root.name=="ol" || root.name=="ul") {
-        if (cells.size !in 1..100 || cells.any { it.name!="li" }) return null
-        return RichBlock(root.name,cells.map { listOf(inner(it)) })
+private val spanAttribute=Regex("""\s+(colspan|rowspan)\s*=\s*(?:"((?:100|[1-9]\d?))"|'((?:100|[1-9]\d?))'|((?:100|[1-9]\d?)))""",RegexOption.IGNORE_CASE)
+
+private fun spans(tag:String):Pair<Int,Int>? {
+    var cursor=2
+    val values=mutableMapOf<String,Int>()
+    while (cursor<tag.length) {
+        val match=spanAttribute.matchAt(tag,cursor) ?: return null
+        val name=match.groupValues[1].lowercase()
+        val number=match.groupValues.drop(2).first { it.isNotBlank() }.toInt()
+        if (values.put(name,number)!=null) return null
+        cursor=match.range.last+1
     }
-    if (root.name!="table") return RichBlock(root.name,listOf(listOf(inner(root))))
-    val rows=mutableListOf<List<String>>()
-    var row=mutableListOf<String>()
+    return (values["colspan"] ?: 1) to (values["rowspan"] ?: 1)
+}
+
+private fun parseBlock(root:Mark,cells:List<Mark>,html:String):BlockSlice? {
+    val ranges=mutableListOf<CellSource>()
+    fun inner(mark:Mark,y:Int,x:Int,until:Int=mark.end):String {
+        ranges+=CellSource(y,x,mark.start until until)
+        return html.substring(mark.start,until)
+    }
+    fun slice(block:RichBlock)=BlockSlice(root.open until root.close,block,ranges)
+    if (root.name=="ol" || root.name=="ul") {
+        val children=cells.groupBy { it.parent }
+        val rows=mutableListOf<List<String>>()
+        val levels=mutableListOf<ListLevel>()
+        fun walk(group:Mark,depth:Int):Boolean {
+            if (depth>8) return false
+            val entries=children[group.open].orEmpty()
+            if (entries.isEmpty()) return false
+            for (item in entries) {
+                if (rows.size>=100 || item.name!="li") return false
+                val nested=children[item.open].orEmpty()
+                if (nested.size>1) return false
+                val sub=nested.firstOrNull()
+                if (sub!=null && (sub.name !in listOf("ol","ul") || html.substring(sub.close,item.end).isNotBlank())) return false
+                levels+=ListLevel(group.name,depth)
+                rows+=listOf(inner(item,rows.size,0,sub?.open ?: item.end))
+                if (sub!=null && !walk(sub,depth+1)) return false
+            }
+            return true
+        }
+        if (!walk(root,0)) return null
+        return slice(RichBlock(root.name,rows,levels=levels.takeIf { it.any { level -> level.depth>0 } }.orEmpty()))
+    }
+    if (root.name!="table") return slice(RichBlock(root.name,listOf(listOf(inner(root,0,0)))))
+    val lines=cells.filter { it.name=="tr" }
+    if (lines.size !in 1..100) return null
+    val sections=cells.filter { it.name=="thead" || it.name=="tbody" }
+    val head=sections.firstOrNull { it.name=="thead" }
+    if (sections.isNotEmpty()) {
+        // Do not collapse independent row groups or rewrite a header as body cells.
+        if (sections.map { it.name } !in listOf(listOf("thead"),listOf("tbody"),listOf("thead","tbody"))) return null
+        if (lines.any { it.parent==root.open }) return null
+        if (head!=null && (lines.first().parent!=head.open || lines.count { it.parent==head.open }!=1)) return null
+    }
+    val contents=cells.filter { it.name=="td" || it.name=="th" }.groupBy { it.parent }
+    val rows=Array(lines.size) { arrayOfNulls<String>(16) }
+    val merged=mutableListOf<RichSpan>()
     var heading=false
-    for (cell in cells) {
-        if (cell.name=="tr") {
-            if (row.isEmpty() || row.size>16 || (rows.isNotEmpty() && row.size!=rows.first().size)) return null
-            rows.add(row)
-            row=mutableListOf()
-        } else {
-            if (cell.name=="th" && rows.isEmpty() && row.isEmpty()) heading=true
-            if ((cell.name=="th")!=(heading && rows.isEmpty())) return null
-            row.add(inner(cell))
+    var columns=0
+    for ((y,line) in lines.withIndex()) {
+        var x=0
+        for (cell in contents[line.open].orEmpty()) {
+            while (x<16 && rows[y][x]!=null) x++
+            if (cell.name=="th" && y==0 && x==0) heading=true
+            if ((cell.name=="th")!=(heading && y==0)) return null
+            val attrs=html.substring(cell.open+1,cell.start-1).trim()
+            val (w,h)=spans(attrs) ?: return null
+            if (x+w>16 || y+h>lines.size || heading && y==0 && h!=1) return null
+            for (i in y until y+h) for (j in x until x+w) {
+                if (rows[i][j]!=null) return null
+                rows[i][j]=""
+            }
+            rows[y][x]=inner(cell,y,x)
+            if (w!=1 || h!=1) merged+=RichSpan(y,x,w,h)
+            x+=w
+            columns=maxOf(columns,x)
         }
     }
-    if (rows.size !in 1..100 || row.isNotEmpty()) return null
-    return RichBlock(root.name,rows,heading)
+    if (head!=null && !heading) return null
+    if (columns==0 || rows.any { row -> (0 until columns).any { row[it]==null } }) return null
+    return slice(RichBlock("table",rows.map { row -> List(columns) { requireNotNull(row[it]) } },heading,merged))
 }
 
 internal fun changeBlock(source:String,old:BlockSlice?,updated:RichBlock?):String {
-    val content=updated?.html().orEmpty()
-    if (old==null) return source+content
+    if (old==null) return source+updated?.html().orEmpty()
     require(richBlocks(source).any { it==old }) { "Структура текста изменилась." }
-    return source.replaceRange(old.range,content)
+    // A content edit never rewrites table sections, list nesting, span
+    // attribute spelling or whitespace belonging to a different cell.
+    if (updated!=null && old.block.copy(rows=updated.rows)==updated &&
+        old.block.rows.size==updated.rows.size && old.block.columns==updated.columns) {
+        val edits=old.cells.filter { cell-> old.block.rows[cell.y][cell.x]!=updated.rows[cell.y][cell.x] }
+        if (edits.isEmpty()) return source
+        return buildString {
+            var next=0
+            for (change in edits.sortedBy { it.range.first }) {
+                append(source,next,change.range.first)
+                append(updated.rows[change.y][change.x])
+                next=change.range.last+1
+            }
+            append(source,next,source.length)
+        }
+    }
+    return source.replaceRange(old.range,updated?.html().orEmpty())
 }

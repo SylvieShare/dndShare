@@ -6,6 +6,7 @@ import http from 'node:http'
 import {createRequire} from 'node:module'
 import {fileURLToPath} from 'node:url'
 import {normalScene} from './normal-smoke.mjs'
+import {characterStates} from './character-states.mjs'
 import {fixtureApi} from './fixture-api.mjs'
 
 const root=path.join(path.dirname(fileURLToPath(import.meta.url)),'..')
@@ -71,6 +72,11 @@ try {
     const origin='http://127.0.0.1:'+server.address().port
     try {
       for(const [width,height] of sizes) {
+        const save=async(page,key,title,warnings)=>{
+          const file=['vue','compose'][client]+'-'+key+'-'+width+'.png'
+          const buffer=await page.screenshot({path:path.join(output,file)})
+          samples.push({key,title,width,height,client,file,warnings:[...new Set(warnings)],image:buffer.toString('base64')})
+        }
         const page=await browser.newPage({locale:'ru-RU',viewport:{width,height},serviceWorkers:'block'})
         await page.route('**/*',r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort())
         let warnings=[]
@@ -122,11 +128,11 @@ try {
               const seen=scene?scene.seen.size:api.requests.filter(row=>row.startsWith('GET /maps/models/')&&row.endsWith('/lod')).length
               if(seen<2)throw Error('Missing 3D models at '+width+' in '+client+' '+key)
             }
-            const file=['vue','compose'][client]+'-'+key+'-'+width+'.png'
-            const buffer=await page.screenshot({path:path.join(output,file)})
-            samples.push({key,title,width,height,client,file,warnings:[...new Set(warnings)],image:buffer.toString('base64')})
+            await save(page,key,title,warnings)
           }
           await maps.close()
+          api=fixtureApi(true,{thumbnail})
+          await characterStates({browser,origin,client,width,height,save})
         }finally{await page.close()}
       }
     }finally{server.closeAllConnections();server.close()}

@@ -43,7 +43,13 @@ function render(){
   byId('slider').hidden=!over
   byId('a').src='data:image/png;base64,'+a.image
   byId('b').src='data:image/png;base64,'+b.image
-  byId('notes').textContent=[a,b].flatMap(r=>r.warnings.map(x=>(r.client?'Compose':'Vue')+' · '+x)).join('  ·  ')
+  const context={
+    loading:'Загрузка первого списка в новом профиле. Оба приложения ждут ответ одного и того же метода.',
+    problem:'Стенд вернул HTTP 503. В текущем Vue видна общая ошибка синхронизации, в Compose можно повторить загрузку списка.',
+    empty:'После ошибки сервер вернул пустой список. В браузере с Vue страница перезагружена, в Compose нажата кнопка повтора.',
+    visitor:'Открыт общедоступный лист другого игрока. Проверка отклоняет любые запросы на запись.',
+  }
+  byId('notes').textContent=[context[screen],...[a,b].flatMap(r=>r.warnings.map(x=>(r.client?'Compose':'Vue')+' · '+x))].filter(Boolean).join('  ·  ')
 }
 size.onchange=render
 mode.onclick=()=>{over=!over;render()}

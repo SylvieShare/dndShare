@@ -109,7 +109,7 @@ internal fun SheetHeader(
                 } else if (dnd) ShareHint(sheet.subtitle().ifBlank { sheet.sourceName })
             }
             if (wide && dnd) {
-                SheetMetrics(derived,editor.owner) { panel = it }
+                SheetMetrics(derived) { panel = it }
                 Spacer(Modifier.weight(1f))
             }
             if (dnd && !preview) {
@@ -130,7 +130,7 @@ internal fun SheetHeader(
         }
         if (!wide && dnd) {
             HorizontalDivider(color = Share.colors.border)
-            SheetMetrics(derived, editor.owner) { panel = it }
+            SheetMetrics(derived) { panel = it }
         }
         HorizontalDivider(color = Share.colors.border)
     }
@@ -188,13 +188,13 @@ internal fun SheetHeader(
 }
 
 @Composable
-private fun SheetMetrics(derived: DndDerivedValues, owner: Boolean, open: (String) -> Unit) {
+private fun SheetMetrics(derived: DndDerivedValues, open: (String) -> Unit) {
     val sheet = derived.sheet
     val bonus = derived.initiativeScore()
     val wide = LocalWindow.current == ShareWindow.Desktop
     val tablet = LocalWindow.current == ShareWindow.Tablet
     BoxWithConstraints(Modifier.widthIn(max = if (wide) 458.dp else 492.dp)) {
-        val width = (maxWidth / (if (owner) 6 else 5)).coerceAtLeast(58.dp)
+        val width = (maxWidth / 6).coerceAtLeast(58.dp)
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp),verticalAlignment = Alignment.CenterVertically) {
             @Composable fun metric(icon: DrawableResource, title: String, value: String = "") {
                 val modifier = Modifier.clickable { open(title) }
@@ -219,7 +219,7 @@ private fun SheetMetrics(derived: DndDerivedValues, owner: Boolean, open: (Strin
             metric(Res.drawable.lucide_zap, "Иниц.", signed(bonus))
             metric(Res.drawable.lucide_award, "Маст.", signed(sheet.proficiency()))
             metric(Res.drawable.lucide_hexagon, "Кубики")
-            if (owner) metric(Res.drawable.lucide_activity, "Состояния")
+            metric(Res.drawable.lucide_activity, "Состояния")
         }
     }
 }

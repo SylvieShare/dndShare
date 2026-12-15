@@ -5,7 +5,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clip
+import org.jetbrains.compose.resources.painterResource
+import ru.dndshare.resources.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -15,31 +16,18 @@ import ru.sylvieshare.ui.*
 /** Render cells independently so references, rolls and formula context still work. */
 @Composable
 internal fun RichGroupView(block:RichBlock,context:CalculationContext) {
-    if (block.table) {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val widths=remember(block,maxWidth) {
-                List(block.columns) { col ->
-                    val n=block.rows.maxOf { plain(it[col]).length }
-                    (n.coerceIn(5,35)*8+28).dp.coerceAtMost(maxWidth.coerceAtLeast(92.dp))
-                }
-            }
-            Column(Modifier.clip(MaterialTheme.shapes.medium).horizontalScroll(rememberScrollState())) {
-                for ((i,row) in block.rows.withIndex()) {
-                    val heading=block.heading && i==0
-                    Row(Modifier.height(IntrinsicSize.Min).background(if(heading) Share.colors.raised else Share.colors.surface)) {
-                        for ((x,body) in row.withIndex()) Box(Modifier.width(widths[x]).fillMaxHeight().border(.5.dp,Share.colors.border)
-                            .padding(9.dp)) {
-                            if (heading) CompositionLocalProvider(LocalReadingStyle provides MaterialTheme.typography.labelLarge) {
-                                RichParagraph("<strong>$body</strong>",context)
-                            } else RichParagraph(body,context)
-                        }
-                    }
-                }
-            }
-        }
-    } else for ((i,row) in block.rows.withIndex()) Row(Modifier.fillMaxWidth().padding(vertical=2.dp),
+    if (block.table) RichTable(block,context)
+    else for ((i,row) in block.rows.withIndex()) Row(Modifier.fillMaxWidth()
+        .padding(start=(block.level(i).depth*14).dp,top=2.dp,bottom=2.dp),
         horizontalArrangement=Arrangement.spacedBy(7.dp)) {
-        Text(if (block.tag=="ol") "${i+1}." else "•",color=Share.colors.highlight,fontWeight=FontWeight.Bold)
+        val level=block.level(i)
+        if (level.tag=="ul") {
+            val tint=Share.colors.secondary
+            Canvas(Modifier.width(10.dp).height(24.dp)) {
+                if (level.depth%2==0) drawCircle(tint,radius=2.6.dp.toPx())
+                else drawCircle(tint,radius=2.8.dp.toPx(),style=androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+            }
+        } else Text(block.listLabel(i),color=Share.colors.highlight,fontWeight=FontWeight.Bold)
         Column(Modifier.weight(1f)) { RichParagraph(row.single(),context) }
     }
 }
@@ -95,6 +83,7 @@ internal fun RichStructure(original:String,limit:Int,edit:(String)->Unit) {
 private fun EditGroupDialog(job:EditBlock,limit:Int,source:String,close:()->Unit,apply:(String)->Unit) {
     var block by remember(job) { mutableStateOf(job.block) }
     var cell by remember { mutableStateOf<Pair<Int,Int>?>(null) }
+    var options by remember { mutableStateOf<Pair<Int,Int>?>(null) }
     var pending by remember { mutableStateOf<RichBlock?>(null) }
     var discard by remember { mutableStateOf(false) }
     var column by remember { mutableIntStateOf(0) }
@@ -108,15 +97,17 @@ private fun EditGroupDialog(job:EditBlock,limit:Int,source:String,close:()->Unit
             if (table) {
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Text("Строка заголовков",Modifier.weight(1f))
-                    ShareSwitch(block.heading,{ block=block.copy(heading=it) })
+                    ShareSwitch(block.heading,{ block=block.copy(heading=it) },
+                        enabled=block.spans.none { it.y==0 && it.height>1 })
                 }
                 ChooseRow("Столбец",(0 until block.columns).map { it.toString() to (it+1).toString() },
                     listOf(column.toString())) { column=it.toInt() }
                 FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                    ShareTextButton({ block=block.insertColumn(column+1);column++ },enabled=block.columns<16) {
+                    ShareTextButton({ block=block.insertColumn(column+1);column++ },
+                        enabled=block.columns<16 && (!block.structured || column==block.columns-1)) {
                         Text("+ Справа")
                     }
-                    ShareTextButton({ pending=block.dropColumn(column) },enabled=block.columns>1) {
+                    ShareTextButton({ pending=block.dropColumn(column) },enabled=block.columns>1 && !block.structured) {
                         Text("Убрать столбец",color=Share.colors.danger)
                     }
                 }
@@ -126,25 +117,35 @@ private fun EditGroupDialog(job:EditBlock,limit:Int,source:String,close:()->Unit
                 }
             } else if (block.list) {
                 ShareValueRow("Нумерация",if(block.tag=="ol")"Включена" else "Выключена",onClick={
-                    block=block.copy(tag=if(block.tag=="ol")"ul" else "ol")
+                    block=block.numbered(block.tag!="ol")
                 })
             }
+            if (block.structured) ShareHint(if (table) "Для удаления и перестановки сначала разделите ячейки."
+                else "Для перестановки или удаления сначала уберите вложенность.")
             for ((i,row) in block.rows.withIndex()) {
-                val x=if (table) column else 0
+                val area=block.spanAt(i,if (table) column else 0)
+                if (area.y!=i) continue
+                val x=area.x
                 val value=row[x]
                 val title=when {
+                    table && area.merged -> (if (block.heading && i==0) "Заголовок" else "Строка "+(i+1))+
+                        " · "+area.width+"×"+area.height
                     table -> if (i==0 && block.heading) "Заголовок" else "Строка ${i+1}"
-                    block.list -> "Пункт ${i+1}"
+                    block.list -> "Пункт ${i+1}"+if (block.level(i).depth>0) " · уровень "+(block.level(i).depth+1) else ""
                     else -> block.title
                 }
                 key(i,x,value) {
                     ShareTile(Modifier.fillMaxWidth(),color=Share.colors.raised,gap=5.dp,padding=PaddingValues(10.dp)) {
                         Row(verticalAlignment=Alignment.CenterVertically) {
                             Text(title,Modifier.weight(1f),fontWeight=FontWeight.Bold)
+                            if (table || block.list) ShareIconButton({ options=i to x },Modifier.size(34.dp)) {
+                                Icon(painterResource(Res.drawable.lucide_ellipsis),
+                                    if (table) "Объединить или разделить" else "Изменить отступ",Modifier.size(18.dp))
+                            }
                             ShareTextButton({ cell=i to x }) { Text(if (value.isBlank()) "Заполнить" else "Изменить") }
                         }
                         if (value.isNotEmpty()) RichParagraph(value,CalculationContext())
-                        if ((block.list || table) && block.rows.size>1) {
+                        if (!block.structured && (block.list || table) && block.rows.size>1) {
                             val start=if (block.heading) 1 else 0
                             Row {
                                 ShareTextButton({ block=block.moveRow(i,i-1) },enabled=i>start) { Text("Выше") }
@@ -161,6 +162,12 @@ private fun EditGroupDialog(job:EditBlock,limit:Int,source:String,close:()->Unit
         }
     },confirmButton={ ShareButton({ apply(result) },enabled=changed && result.length<=limit) { Text("Готово") } },
         dismissButton={ ShareTextButton(::leave) { Text("Назад") } })
+    options?.let { (y,x) ->
+        StructureOperations(block,y,x,{ options=null }) { changedBlock ->
+            block=changedBlock
+            options=null
+        }
+    }
     cell?.let { (y,x) ->
         val value=block.rows[y][x]
         RichEditor(value,if(table)"Ячейка ${y+1} × ${x+1}" else "Текст",limit,{cell=null},inline=true) {

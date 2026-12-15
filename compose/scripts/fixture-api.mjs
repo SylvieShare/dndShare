@@ -112,8 +112,10 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     concentration:true,components:{v:true,s:true},classes:[{id:51}],
     description:'<h2>Старый маяк</h2><p>На столе лежит журнал с записями дежурных.</p>'+
       '<table><thead><tr><th>Время</th><th>Наблюдение</th></tr></thead>'+
-      '<tbody><tr><td>12:00</td><td>Ясно</td></tr><tr><td>18:00</td><td><strong>Туман</strong></td></tr></tbody></table>'+
-      '<ol><li>Проверить огни</li><li>Вернуться к причалу</li></ol>'
+      '<tbody><tr><td rowspan="2">12:00</td><td>Ясно</td></tr><tr><td>Небольшая волна</td></tr>'+
+      '<tr><td>18:00</td><td><strong>Туман</strong></td></tr>'+
+      '<tr><td colspan="2">Следующая смена в полночь</td></tr></tbody></table>'+
+      '<ol><li>Проверить огни<ul><li>Запас масла</li><li>Фитиль</li></ul></li><li>Вернуться к причалу</li></ol>'
   }})
   const skye=structuredClone(runner)
   skye.uuid='skye'

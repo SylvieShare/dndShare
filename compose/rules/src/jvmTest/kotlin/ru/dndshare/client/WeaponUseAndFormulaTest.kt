@@ -81,12 +81,12 @@ class WeaponUseAndFormulaTest {
                         "12" to listOf(Suggest(1, 12, "Колющий"), Suggest(2, 12, "Электричество"))
                     )
             )
-        val attuned = weaponItemMenuPatches(sheet, "spear", "weapon-attunement", obj("""{"attuned":true}"""),
-            items + (2L to magic.copy(data = JsonObject(magic.data + ("attunement" to JsonPrimitive("required"))))))
+        val attunement = magic.copy(data = JsonObject(magic.data + ("attunement" to JsonPrimitive("required"))))
+        val attuned = listOf(attunePatch(sheet, "spear", items + (2L to attunement), true))
         val tuned = sheet.copy(data = applySheetPatches(sheet.data, attuned))
         assertEquals(JsonPrimitive(true), inventoryInstances(tuned).first().first["params"].objectValue()["magic"].objectValue()["attuned"])
         val moved = tuned.copy(data = applySheetPatches(tuned.data,
-            weaponItemMenuPatches(tuned, "spear", "weapon-to-inventory", JsonObject(emptyMap()), items)))
+            tuned.returnAttackToBag("spear")))
         assertTrue(moved.values["weapon"].arrayValue().isEmpty())
         val carried = requireNotNull(inventoryEntry(moved.values["items"].objectValue(), "spear"))
         assertEquals(tuned.values["weapon"].arrayValue().first().objectValue()["params"], carried["params"])

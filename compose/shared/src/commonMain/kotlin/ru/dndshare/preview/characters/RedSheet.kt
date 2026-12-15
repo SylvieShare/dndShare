@@ -86,11 +86,7 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload:
                                     Row(verticalAlignment=Alignment.CenterVertically) {
                                         Box(Modifier.weight(1f)) {
                                             ShareValueRow(name, "$base + $rank", filled = true, onClick = if (!allowed) null else ({
-                                                command = buildJsonObject {
-                                                    put("kind", "check"); put("title", name); put("skillKey", key)
-                                                    put("statKey",skill.text("statKey"))
-                                                    if (row.text("uid").isNotEmpty()) put("skillUid", row.text("uid"))
-                                                }
+                                                command = redSkillRequest(actor,key,name,row)
                                             }))
                                         }
                                         if (editor.owner) ShareIconButton({ editing=true },enabled=editor.enabled) {
@@ -154,11 +150,8 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload:
                 }
             },
             confirmButton = { ShareButton({
-                roll(buildJsonObject {
-                    request.forEach { (key,value) -> put(key,value) }
-                    put("luck", luck); put("modifier", modifier)
-                    difficulty.toIntOrNull()?.let { put("dv", it) }
-                })
+                roll(redRollOptions(request,luck,values["luck"].objectValue()["current"].number(),
+                    modifier,difficulty.toIntOrNull()))
             }, enabled = allowed && valid, busy = action.busy) { Text("Бросить") } },
             dismissButton = { ShareTextButton({ command = null }, enabled = !action.busy) { Text("Отмена") } })
     }
