@@ -52,9 +52,10 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload:
             } finally { pending.retry() }
         }
     }
-    SystemSections(tabs,listOf(Res.drawable.lucide_user_round,Res.drawable.lucide_list,Res.drawable.lucide_swords,
-        Res.drawable.lucide_settings,Res.drawable.lucide_globe,Res.drawable.lucide_box,Res.drawable.lucide_backpack,
-        Res.drawable.lucide_user_round,Res.drawable.lucide_pencil),tab) { tab=it }
+    SystemSections(tabs,listOf(Res.drawable.sheet_tab_personality,Res.drawable.sheet_tab_stats,
+        Res.drawable.sheet_tab_weapons,Res.drawable.sheet_tab_red_cyberware,Res.drawable.sheet_tab_red_net,
+        Res.drawable.sheet_container_box,Res.drawable.sheet_tab_red_roles,Res.drawable.sheet_tab_personality,
+        Res.drawable.sheet_edit_note),tab) { tab=it }
     Feedback(action)
     if (unconfirmed != null) ShareTextButton({ roll(null) }, enabled = !action.busy) {
         Text("Получить предыдущий бросок · " + unconfirmed.text("title"))

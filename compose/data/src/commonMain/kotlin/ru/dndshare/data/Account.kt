@@ -136,7 +136,7 @@ class Account internal constructor(
             val data = WireJson.parseToJsonElement(raw).jsonObject
             when {
                 key.startsWith("table-maps:") -> data.getValue("packet").jsonObject.text("mutationId")
-                key.startsWith("exchange:") -> data.getValue("body").jsonObject.text("clientActionId")
+                key.startsWith("exchange:") || key.startsWith("formula:") -> data.getValue("body").jsonObject.text("clientActionId")
                 else -> null
             }
         }

@@ -134,8 +134,8 @@ internal fun AttackOptions(
                     try {
                         val result = rollSheet(plan.request,derived)
                         val patches = plan.resultPatches(sheet,uid,options.critical,result)
-                        if (patches.isEmpty()) editor.rolls.result = ResultCard(result,null)
-                        else editor.apply(patches) { editor.rolls.result = ResultCard(result,null) }
+                        if (patches.isEmpty()) editor.rolls.result = formulaCard(plan.request,result)
+                        else editor.apply(patches) { editor.rolls.result = formulaCard(plan.request,result) }
                         close()
                     } catch (e: IllegalArgumentException) { error = e.message ?: "Проверьте формулу." }
                 } else if (attack != null) {

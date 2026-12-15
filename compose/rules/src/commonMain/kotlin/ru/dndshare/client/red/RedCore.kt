@@ -6,6 +6,13 @@ import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 import kotlin.uuid.Uuid
 
+fun redRoleSummary(values:JsonObject,names:Map<String,String>):String =
+    values["roles"].arrayValue().filterIsInstance<JsonObject>().mapNotNull { row ->
+        val key=row.text("key").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+        val title=names[key]?.takeIf { it.isNotBlank() } ?: key
+        listOf(title,row.text("rank")).filter(String::isNotBlank).joinToString(" · ")
+    }.joinToString(" / ")
+
 @Serializable
 data class RedLine(val key: String, val count: Int, val pool: String = "general", val location: String = "")
 

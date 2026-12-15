@@ -139,23 +139,33 @@ fun spellRollRequest(
     )
 }
 
-fun endingStatusPatches(
-    sheet: CharacterSheet,
-    items: Map<Long, CatalogueItem>,
-    trigger: String,
-): List<SheetPatch> {
-    val before = sheet.values["states"].arrayValue()
-    val next = before.filterNot { row ->
-        items[row.objectValue()["effect_id"].referenceId()]?.data?.get("end_on").arrayValue().any {
-            it.jsonPrimitive.content == trigger
+data class SpellSaveNotice(val label:String,val title:String,val data:JsonObject) {
+    val save get()=data["savingThrow"].objectValue()
+    val dc get()=save["dc"].number()
+    val ability get()=save["ability"].number()
+}
+
+/** saves on an additional stage belong only to that stage. The primary
+ * save is announced separately for manual prompts or a spell without damage. */
+fun spellSaveNotices(sheet:CharacterSheet,readout:SpellReadout,held:JsonObject?):List<SpellSaveNotice> {
+    val item=readout.item
+    val options=spellRuleOptions(item)
+    val hit=item.data["damage"].objectValue()
+    val key=readout.reference.text("key")
+    return buildList {
+        fun addSave(label:String,rule:JsonObject) {
+            val check=spellSavingThrow(rule,readout,sheet) ?: return
+            val title="Спасбросок: "+item.name+if (label.isBlank()) "" else " — "+label
+            val context=SheetRollRequest(title,"save",sourceItemId=item.id,spellKey=key)
+            val fields=buildJsonObject {
+                put("source",buildJsonObject { put("itemId",item.id);put("name",item.name) })
+                put("entryKey",key)
+                put("savingThrow",check)
+            }
+            add(SpellSaveNotice(label.ifBlank { "Спасбросок" },title,spellConcentrationData(context,fields,held)))
         }
+        if (hit["save_manual"]==JsonPrimitive(true) || options.none { it.key=="damage" })
+            addSave("",hit)
+        for (row in options) if (row.kind=="save") addSave(row.label,row.rule)
     }
-    return if (before == next) emptyList()
-    else
-        listOf(
-            SheetPatch(
-                path = sheetPath("values", "states"),
-                value = JsonArray(withStatusEndEffects(before, next, items)),
-            )
-        )
 }

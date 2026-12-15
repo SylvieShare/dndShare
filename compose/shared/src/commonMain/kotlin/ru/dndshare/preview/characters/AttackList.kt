@@ -64,7 +64,7 @@ internal fun AttackList(editor: SheetEditor, derived: DndDerivedValues) {
                     ShareHint("Бросок на устройстве")
                 } },confirmButton = { ShareButton({
                     options = false
-                    editor.rolls.result = ResultCard(rollSheet(detail.damage,derived),null)
+                    editor.rolls.result = formulaCard(detail.damage,rollSheet(detail.damage,derived))
                 }) { Text("Бросить") } },
                 dismissButton = { ShareTextButton({ options = false }) { Text("Отмена") } })
         }

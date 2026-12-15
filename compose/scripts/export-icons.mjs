@@ -1,10 +1,10 @@
 // The same pinned Lucide icons as Vue. The existing artwork task includes the ISC licence.
-import {mkdirSync,writeFileSync} from 'node:fs'
+import {mkdirSync,writeFileSync,readFileSync} from 'node:fs'
 import {join} from 'node:path'
 
 const folder=process.argv[2]
 mkdirSync(folder,{recursive:true})
-const icons=['award','activity','footprints','star','sword','chart-no-axes-column','notebook-pen','hexagon',
+const icons=['award','activity','footprints','hexagon',
   'folder-plus','user-round-plus','map-pin','landmark','house','compass','trees','door-closed',
   'layers','sticker','lightbulb','group','camera','rotate-3d','scan']
 function outline([tag,attrs]) {
@@ -16,6 +16,7 @@ function outline([tag,attrs]) {
   }
   if(tag==='rect'){
     const [x,y,w,h,r]=[attrs.x,attrs.y,attrs.width,attrs.height,attrs.rx??0].map(Number)
+    if([x,y,w,h,r].every(Number.isFinite)&&w>0&&h>0&&r===0)return 'M'+x+' '+y+'h'+w+'v'+h+'h'+(-w)+'Z'
     if([x,y,w,h,r].every(Number.isFinite)&&w>0&&h>0&&r>0&&r*2<=Math.min(w,h)){
       const corner=(dx,dy)=>'a'+r+' '+r+' 0 0 1 '+dx+' '+dy
       return 'M'+(x+r)+' '+y+'h'+(w-r*2)+corner(r,r)+'v'+(h-r*2)+corner(-r,r)+
@@ -33,4 +34,35 @@ for(const name of icons){
     '<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">',
     ...paths,'</vector>',''].join('\n')
   writeFileSync(join(folder,'lucide_'+name.replaceAll('-','_')+'.xml'),xml)
+}
+
+// Pinned local assets used by the same tabs in the Vue character editor.
+// This narrow importer refuses unsupported geometry instead of dropping a stroke.
+const tabs=['tab-stats','tab-skills','tab-personality','tab-magic','tab-weapons','tab-actions',
+  'tab-red-net','tab-red-roles','tab-red-cyberware','edit-note','container-box']
+function attributes(text) {
+  return Object.fromEntries([...text.matchAll(/([A-Za-z-]+)="([^"]*)"/g)].map(([,name,value])=>[name,value]))
+}
+for (const name of tabs) {
+  const text=readFileSync(new URL('../../frontend/public/static/'+name+'.svg',import.meta.url),'utf8')
+  const root=attributes(text.match(/<svg\b[^>]*>/)?.[0]??'')
+  const size=root.viewBox==='0 0 24 24'?24:root.viewBox==='0 0 18 18'?18:null
+  if (!size || /transform=|<(?![\/!?]|(?:svg|g|circle|path|rect)\b)/.test(text))
+    throw Error('Unsupported sheet icon '+name)
+  const paths=Array.from(text.matchAll(/<(circle|rect|path)\b([^>]+)\/>/g),([,tag,raw])=>{
+    const attrs=attributes(raw)
+    const width=Number(attrs['stroke-width']??root['stroke-width'])
+    const opacity=Number(attrs.opacity??1)
+    const fill=Number(attrs.fill?.match(/,([.0-9]+)\)$/)?.[1]??0)
+    if (!(width>0&&width<=5&&opacity>=0&&opacity<=1&&fill>=0&&fill<=1))throw Error('Invalid stroke '+name)
+    return '  <path android:fillColor="#FFFFFFFF" android:fillAlpha="'+fill+'" android:strokeColor="#FFFFFFFF" '+
+      'android:strokeWidth="'+width+'" android:strokeAlpha="'+opacity+'" android:strokeLineCap="round" '+
+      'android:strokeLineJoin="round" android:pathData="'+outline([tag,attrs])+'"/>'
+  })
+  if (!paths.length) throw Error('Empty sheet icon '+name)
+  const xml=['<!-- Source: frontend/public/static/'+name+'.svg -->',
+    '<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" '+
+      'android:viewportWidth="'+size+'" android:viewportHeight="'+size+'">',
+    ...paths,'</vector>',''].join('\n')
+  writeFileSync(join(folder,'sheet_'+name.replaceAll('-','_')+'.xml'),xml)
 }

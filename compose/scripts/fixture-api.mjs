@@ -74,6 +74,15 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
   items.push({...items[4],id:136,typeId:18,name:'Второй шанс',data:{roll_triggers:[
     {key:'fortune',event:'any',action:'reroll',label:'Второй шанс',scopes:['attack']}
   ]}})
+  const veiled=structuredClone(hero)
+  veiled.uuid='veiled'
+  const maze={...spark,id:192,name:'Малый лабиринт',nameEn:'Maze',
+    data:{lvl:0,level:0,rolls:[{kind:'save',label:'Выход',save_ability:'int',save_dc:12,save_condition:'У двери'}]}}
+  items.push(maze)
+  veiled.data.values.spells.tabs[0].spells.push({id:192,key:'maze'})
+  veiled.data.values.states=[{uid:'veil-1',effect_id:190,params:{}}]
+  items.push({id:190,typeId:15,name:'Покров',data:{end_on:['attack'],on_end_effect:{id:191}}},
+    {id:191,typeId:15,name:'След',data:{duration:{kind:'rounds',rounds:2}}})
   const concurrent=structuredClone(challenge)
   concurrent.uuid='concurrent'
   const apprentice=structuredClone(hero)
@@ -144,6 +153,7 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
   const offers=[{id:81,itemName:'Карта местности',senderName:'Мирра',recipientName:'Аврора',
      status:'pending',purpose:'transfer',senderCharUuid:'peer',recipientCharUuid:'courier'}]
   const heroes=new Map([[hero.uuid,hero],[vampire.uuid,vampire],[runner.uuid,runner]])
+  const formulaEvents=new Map()
   const receipts=new Map()
   const chapter = {arcId:5,status:'ready',positionX:20,positionY:10,imageId:0,name:'Архив',number:'1',id:1,arcName:'Холодный берег'}
   const party = {session:{uuid:'table',name:'Маяк на скалах',status:'active',inviteCode:'TEST',displayCode:'DEMO',systemId:1,systemName:'DND5e',rulesVersion:'2014'},
@@ -476,7 +486,7 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     }
     if(p==='/chars')return reply({chars:[...heroes.values()],sessionsByChar:{hero:[{name:party.session.name,uuid:'table'}]}})
     const key=p.split('/')[2]
-    const entry=key==='rested'?rested:key==='skye'?skye:key==='pupil'?pupil:key==='elixir'?elixir:key==='challenge'?challenge:key==='concurrent'?concurrent:key==='apprentice'?apprentice:key==='lucky'?lucky:key==='courier'?courier:heroes.get(key)
+    const entry=key==='veiled'?veiled:key==='rested'?rested:key==='skye'?skye:key==='pupil'?pupil:key==='elixir'?elixir:key==='challenge'?challenge:key==='concurrent'?concurrent:key==='apprentice'?apprentice:key==='lucky'?lucky:key==='courier'?courier:heroes.get(key)
     if(entry && p==='/char/'+key && req.method==='DELETE' && key.startsWith('copy-')){
       heroes.delete(key)
       return reply({},204)
@@ -563,6 +573,8 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     if(entry && p==='/char/'+key+'/interactions')return reply({events:[],hasMore:false})
     if(entry && p==='/char/'+key+'/journals'&&req.method==='POST')return reply({journal:{uuid:'diary',sections:[]},sources:[]})
     if(entry && p==='/char/'+key+'/journal')return reply({sources:[],journal:null,canSelectSource:true,canEdit:false})
+    if(key==='veiled' && p==='/char/veiled/concentration' && req.method==='GET')
+      return reply({concentration:{id:'b941ba17-b445-4fee-ad36-c815ea7832db',name:spark.name,spellId:96,effects:[]}})
     if(entry && p==='/char/'+key+'/concentration' && req.method==='GET')return reply({concentration})
     if(entry && req.method==='POST' && (p==='/char/'+key+'/spell-cast'||p==='/char/'+key+'/concentration')){
       if(receipts.has(body.clientActionId))return reply(receipts.get(body.clientActionId))
@@ -578,7 +590,7 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
       receipts.set(body.clientActionId,result)
       return reply(result)
     }
-    if(entry && p==='/char/'+key+'/sessions')return reply({sessions:['hero','challenge','lucky'].includes(key)?[party.session]:[]})
+    if(entry && p==='/char/'+key+'/sessions')return reply({sessions:['hero','challenge','lucky','veiled'].includes(key)?[party.session]:[]})
     if(entry && p==='/char/'+key+'/clone' && req.method==='POST') {
       const uuid='copy-'+key
       heroes.set(uuid,{...structuredClone(entry),id:999,uuid})
@@ -593,7 +605,7 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
       entry.version++
       return reply(entry)
     }
-    if(entry && ['hero','challenge','lucky'].includes(key) && req.method==='POST' && p==='/char/'+key+'/dice-roll'){
+    if(entry && ['hero','challenge','lucky','veiled'].includes(key) && req.method==='POST' && p==='/char/'+key+'/dice-roll'){
       const id=body.clientActionId
       if(receipts.has(id))return reply(receipts.get(id))
       if(!id||body.version!==entry.version||body.sessionUuid!=='table'||!body.prepared?.request)return reply({},409)
@@ -838,7 +850,16 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
       return reply({},204)
     }
     if(p==='/sessions/table/chapters')return reply({chapters:[chapter]})
-    if(p==='/sessions/table/events')return reply({events:[]})
+    if(p==='/sessions/table/events' && req.method==='POST') {
+      if (!body.clientActionId || !['dice_roll','spell_used'].includes(body.type) || body.actorCharUuid!=='veiled' ||
+          body.visibility!=='public')return reply({},400)
+      if(body.type==='dice_roll' && !Number.isFinite(body.data?.result?.total))return reply({},400)
+      if(body.type==='spell_used' && (!body.data?.savingThrow || body.data?.result))return reply({},400)
+      if(!formulaEvents.has(body.clientActionId))formulaEvents.set(body.clientActionId,
+        {...body,id:985+formulaEvents.size,authorUserId:7})
+      return reply({event:formulaEvents.get(body.clientActionId)},201)
+    }
+    if(p==='/sessions/table/events')return reply({events:Array.from(formulaEvents.values())})
     if(p==='/maps/library/preview'&&thumbnail){
       res.writeHead(200,{'Content-Type':'image/png','Cache-Control':'no-store'})
       return res.end(thumbnail)

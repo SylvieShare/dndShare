@@ -30,9 +30,9 @@ internal fun VampireSheet(editor: SheetEditor) {
         else listOf("База", "Характеристики", "Способности", "Преимущества", "Личность", "Заметки")
     var tab by rememberSaveable { mutableStateOf("База") }
     val current = tab.takeIf { it in sections } ?: "База"
-    val icons = if (wide) listOf(Res.drawable.lucide_user_round,Res.drawable.lucide_user_round,Res.drawable.lucide_pencil)
-        else listOf(Res.drawable.lucide_user_round,Res.drawable.lucide_list,Res.drawable.lucide_sparkles,
-            Res.drawable.lucide_wand_sparkles,Res.drawable.lucide_user_round,Res.drawable.lucide_pencil)
+    val icons = if (wide) listOf(Res.drawable.sheet_tab_personality,Res.drawable.sheet_tab_personality,Res.drawable.sheet_edit_note)
+        else listOf(Res.drawable.sheet_tab_personality,Res.drawable.sheet_tab_stats,Res.drawable.sheet_tab_skills,
+            Res.drawable.sheet_tab_magic,Res.drawable.sheet_tab_personality,Res.drawable.sheet_edit_note)
     SystemSections(sections,icons,sections.indexOf(current).coerceAtLeast(0)) { tab = sections[it] }
     key(current) {
         Page {

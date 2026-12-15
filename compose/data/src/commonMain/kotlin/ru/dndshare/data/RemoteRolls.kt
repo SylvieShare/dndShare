@@ -40,7 +40,7 @@ class RemoteRolls internal constructor(
             if (cost != null) {
                 require(cost.metadata.isEmpty() && cost.patches.size in 1..100)
                 require(createSheetEdit(previous.data,cost.patches).before == cost.before) {
-                    "Перед перебросом изменились ресурсы. Проверьте лист."
+                    "Перед броском изменились ресурсы или состояния. Проверьте лист."
                 }
             }
             put("patches",cost?.patches.orEmpty().wireOperations())

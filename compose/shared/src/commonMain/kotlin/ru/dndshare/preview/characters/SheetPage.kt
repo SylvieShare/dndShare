@@ -254,7 +254,7 @@ internal suspend fun sheetLibrary(
     catalogue: Catalogue, sheet: CharacterSheet, references: Set<Long> = catalogue.referenceIds(sheet.data),
 ): Library {
     if (sheet.sourceId > 0) catalogue.offline(sheet.sourceId)?.let { return it }
-    val items = catalogue.itemsByIds(references)
+    val items = catalogue.sheetItems(references)
     val words = try { catalogue.suggestions(setOf(3L,4L,5L,6L,10L,12L,15L,16L,17L)) }
         catch (e: Problem) { if (e.status==401 || e.status==403) throw e else emptyMap() }
     return Library(HandbookMetadata(suggests=words),items)

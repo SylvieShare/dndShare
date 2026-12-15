@@ -1,0 +1,148 @@
+package ru.dndshare.preview.characters
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import kotlinx.serialization.json.*
+import kotlin.uuid.Uuid
+import ru.dndshare.client.character.*
+import ru.dndshare.client.character.creation.statTitles
+import ru.dndshare.client.model.*
+import ru.dndshare.data.*
+import ru.dndshare.preview.*
+import ru.sylvieshare.ui.*
+
+/** Only an explicit click may share this local result, and only with the
+ * selected party. The request keeps the cast active at the instant of rolling. */
+internal fun formulaCard(request:SheetRollRequest,roll:SheetRollResult,held:JsonObject?=null):ResultCard {
+    val event=spellConcentrationData(request,request.eventData,held)
+    return ResultCard(roll,null,formula=request.copy(eventData=event),actionId=Uuid.random().toString())
+}
+
+internal class FormulaSharing(
+    val actor:String,private val repo:FormulaEvents,val action:Action,
+) {
+    var waiting by mutableStateOf<PendingFormula?>(null)
+        private set
+    var loading by mutableStateOf(true)
+        private set
+    var sent by mutableStateOf<Pair<String,String>?>(null)
+        private set
+    suspend fun refresh() {
+        try { waiting=repo.pending(actor) }
+        finally { loading=false }
+    }
+    fun share(card:ResultCard,session:CharacterSession) {
+        if (shared(card) || action.busy || loading || waiting!=null) return
+        action.run {
+            try {
+                repo.publish(actor,session,requireNotNull(card.formula),card.roll,card.actionId)
+                sent=card.actionId to session.name
+            } finally { refresh() }
+        }
+    }
+    fun announce(item:SaveAnnouncement,session:CharacterSession) {
+        if (sent?.first==item.id || action.busy || loading || waiting!=null) return
+        action.run {
+            try {
+                repo.announce(actor,session,item.notice,item.id)
+                sent=item.id to session.name
+            } finally { refresh() }
+        }
+    }
+    fun retry(expected:PendingFormula) {
+        if (waiting!=expected || action.busy) return
+        action.run {
+            try {
+                repo.retry(actor,expected)
+                sent=expected.actionId to expected.session.name
+            } finally { refresh() }
+        }
+    }
+    fun shared(card:ResultCard)=sent?.first==card.actionId
+}
+
+@Composable
+internal fun rememberFormulaSharing(id:String,owner:Boolean):FormulaSharing? {
+    if (!owner) return null
+    val space=LocalSpace.current
+    val action=rememberAction()
+    val state=remember(space,id) { FormulaSharing(id,space.formulaEvents,action) }
+    LaunchedEffect(state) {
+        try { state.refresh() } catch (e:Exception) { action.error=e.explanation() }
+    }
+    return state
+}
+
+@Composable
+internal fun PendingFormulaNotice(state:FormulaSharing) {
+    val event=state.waiting ?: return
+    Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+        ShareHint("Нет подтверждения записи в хронике · "+event.session.name)
+        Text(listOf(event.title,event.total).filter { it.isNotBlank() }.joinToString(" · "))
+        ShareSecondaryButton({ state.retry(event) },enabled=!state.action.busy) { Text("Проверить отправку") }
+        Feedback(state.action)
+    }
+}
+
+@Composable
+internal fun ShareFormula(
+    state:FormulaSharing,card:ResultCard,sessions:List<CharacterSession>,session:CharacterSession?,select:(String)->Unit,
+) {
+    LaunchedEffect(card.actionId) { if (state.waiting==null) state.action.error=null }
+    when {
+        state.shared(card) -> ShareHint("Записано в хронику · "+state.sent?.second.orEmpty())
+        state.waiting!=null -> PendingFormulaNotice(state)
+        session!=null -> {
+            if (sessions.size>1) ChooseRow("Сессия",sessions.map { it.uuid to it.name },
+                listOf(session.uuid),select)
+            ShareHint("Бросок на устройстве. После отправки результат появится в хронике «"+session.name+"».")
+            ShareSecondaryButton({ state.share(card,session) },enabled=!state.loading && !state.action.busy) {
+                Text("Отправить в хронику")
+            }
+            Feedback(state.action)
+        }
+    }
+}
+
+internal class SaveAnnouncement(val notice:SpellSaveNotice,val id:String=Uuid.random().toString())
+
+@Composable
+internal fun SpellSaveDialog(
+    item:SaveAnnouncement,sharing:FormulaSharing,sessions:Request<List<CharacterSession>>,
+    session:CharacterSession?,select:(String)->Unit,close:()->Unit,
+) {
+    val event=item.notice
+    val action=sharing.action
+    val ready=sharing.sent?.first==item.id
+    LaunchedEffect(item) { if (!action.busy) action.error=null }
+    ShareDialog(onDismissRequest={ if (!action.busy) close() },
+        title={ ShareHeading(event.title) },
+        text={ Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+            Text(statTitles.getOrNull(event.ability-1).orEmpty()+" · Сл "+event.dc)
+            event.save.text("condition").takeIf { it.isNotBlank() }?.let { Text(it) }
+            when {
+                ready -> ShareHint("Запрос передан в хронику · "+sharing.sent?.second.orEmpty())
+                sharing.waiting!=null -> PendingFormulaNotice(sharing)
+                else -> {
+                    ShareHint("Мастер увидит запрос в хронике. Заклинание не израсходует ячейку.")
+                    Loaded(sessions) { choices ->
+                        if (choices.isEmpty()) ShareHint("Нет доступной партии.")
+                        else if (choices.size==1) Text(choices.first().name)
+                        else ChooseRow("Сессия",choices.map { it.uuid to it.name },listOfNotNull(session?.uuid),select)
+                    }
+                    Feedback(action)
+                }
+            }
+        } },
+        confirmButton={
+            if (ready || session==null || sharing.waiting!=null)
+                ShareTextButton(close,enabled=!action.busy) { Text("Закрыть") }
+            else ShareButton({ sharing.announce(item,session) },enabled=!sharing.loading && !sessions.loading,
+                busy=action.busy) { Text("Объявить") }
+        },
+        dismissButton={ if (!ready && session!=null && sharing.waiting==null)
+            ShareTextButton(close,enabled=!action.busy) { Text("Отмена") } })
+}

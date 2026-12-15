@@ -170,4 +170,79 @@ class SessionRollTest {
         Files.createDirectories(Path.of("build/test-rolls"))
         Files.writeString(Path.of("build/test-rolls/reroll.json"),sent.first())
     }
+
+    @Test fun holdTheOriginalStatusTransitionAcrossLostAttackResponse()=runTest {
+        val affected=sheet.copy(data=applySheetPatches(sheet.data,listOf(SheetPatch(
+            path=sheetPath("values","states"),value=Json.parseToJsonElement("""[{"effect_id":81,"uid":"a"}]""")))))
+        val items=mapOf(
+            81L to CatalogueItem(81,15,"Покров",data=Json.parseToJsonElement(
+                """{"end_on":["attack"],"on_end_effect":{"id":82}}""").jsonObject),
+            82L to CatalogueItem(82,15,"След"),
+        )
+        val intent=SheetRollRequest("Проверка","attack",ability=1)
+        val edit=assertNotNull(attackCompletion(affected,items,intent,true,false))
+        val plan=prepareD20Roll(intent,DndDerivedValues(affected,items),"normal")
+        val roll=resolvePreparedD20(plan,listOf(14))
+        val db=Memory()
+        var fresh=affected
+        val sends=mutableListOf<String>()
+        val network=Transport { path,_,body ->
+            when {
+                path.endsWith("checkAuth") -> alice
+                path=="/api/char/hero" -> Response(200,WireJson.encodeToString(fresh))
+                path.endsWith("/dice-roll") -> {
+                    sends+=requireNotNull(body)
+                    val doc=WireJson.parseToJsonElement(body).jsonObject
+                    assertEquals(edit.patches.wireOperations(),doc["patches"])
+                    assertEquals(edit.before,WireJson.decodeFromJsonElement<List<SheetPrecondition>>(doc.getValue("before")))
+                    if (sends.size==1) {
+                        fresh=affected.copy(version=9,data=applySheetPatches(affected.data,edit.patches))
+                        Response(0)
+                    } else Response(200,buildJsonObject {
+                        put("version",fresh.version);put("roll",WireJson.encodeToJsonElement(roll))
+                    }.toString())
+                }
+                else -> error(path)
+            }
+        }
+        val access=login(network,db).second
+        access.characters.open("hero")
+        assertFailsWith<Problem> { access.d20Rolls.d20("hero",affected,session,plan,cost=edit) }
+        val restored=login(network,db).second
+        val (result,saved)=restored.d20Rolls.d20("hero")
+        assertEquals(roll,result)
+        assertEquals(2,sends.size)
+        assertEquals(sends.first(),sends.last())
+        assertNull(restored.d20Rolls.pending("hero"))
+        assertEquals(edit.patches.single().value,saved.displayed.values["states"])
+        Files.createDirectories(Path.of("build/test-rolls"))
+        Files.writeString(Path.of("build/test-rolls/attack.json"),sends.first())
+    }
+
+    @Test fun effectDefinitionsFollowOnlyRelevantReferencesAndStopAtCycles()=runTest {
+        val batches=mutableListOf<Set<Long>>()
+        val entries=mapOf(
+            81L to CatalogueItem(81,15,"Покров",data=Json.parseToJsonElement(
+                """{"on_end_effect":{"id":82},"dictionary":{"id":900}}""").jsonObject),
+            82L to CatalogueItem(82,15,"След",data=Json.parseToJsonElement("""{"on_end_effect":{"id":81}}""").jsonObject),
+            90L to CatalogueItem(90,19,"Плащ",data=Json.parseToJsonElement(
+                """{"armor_base":{"base_item_id":91},"status_effects":[{"effect_id":81}]}""").jsonObject),
+            91L to CatalogueItem(91,12,"Основа")
+        )
+        val client=login(Transport { path,_,_ ->
+            when {
+                path.endsWith("checkAuth") -> alice
+                path.startsWith("/api/items/by-ids?ids=") -> {
+                    val ids=path.substringAfter("ids=").split(",").map { it.toLong() }.toSet()
+                    batches+=ids
+                    Response(200,buildJsonObject { put("items",WireJson.encodeToJsonElement(ids.mapNotNull(entries::get))) }.toString())
+                }
+                else -> error(path)
+            }
+        },Memory()).second
+        assertEquals(entries,client.catalogue.sheetItems(setOf(90L)))
+        assertEquals(listOf(setOf(90L),setOf(81L,91L),setOf(82L)),batches)
+        assertEquals(setOf(91L),client.catalogue.referenceIds(Json.parseToJsonElement(
+            """{"params":{"armor_base_item_id":91}}""").jsonObject))
+    }
 }

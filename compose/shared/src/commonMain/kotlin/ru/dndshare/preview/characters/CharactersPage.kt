@@ -15,15 +15,15 @@ import kotlin.time.*
 import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
+import ru.dndshare.client.red.redRoleSummary
 import ru.dndshare.preview.*
 import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
 
 private fun Character.who(roles: Map<String,String>): String {
     val values = data["values"].objectValue()
-    val career = values["roles"].arrayValue().firstOrNull().objectValue()
-    if (career.isNotEmpty()) return listOf(roles[career.text("key")] ?: career.text("key"),career.text("rank"))
-        .filter(String::isNotBlank).joinToString(" · ")
+    val career=redRoleSummary(values,roles)
+    if (career.isNotBlank()) return career
     val classes = values["classes"].arrayValue().joinToString(" / ") { it.objectValue().label() }
     return listOf(values["race"].objectValue().label(),classes).filter(String::isNotBlank).joinToString(" · ")
 }

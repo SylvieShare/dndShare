@@ -28,10 +28,13 @@ val exportRules = tasks.register<Exec>("exportRules") {
     commandLine("node", script, ruleSource, compiledRules.get().asFile)
 }
 
-val iconFolder = layout.buildDirectory.dir("generated/sheetIcons")
+val iconFolder = layout.buildDirectory.dir("generated/dndWorkspaceIcons")
 val exportSheetIcons = tasks.register<Exec>("exportSheetIcons") {
     val script = rootProject.file("scripts/export-icons.mjs")
     inputs.file(script)
+    inputs.files(rootProject.fileTree("../frontend/public/static") {
+        include("tab-*.svg","edit-note.svg","container-box.svg")
+    })
     inputs.file(rootProject.file("../frontend/package-lock.json"))
     outputs.dir(iconFolder)
     commandLine("node", script, iconFolder.get().asFile)

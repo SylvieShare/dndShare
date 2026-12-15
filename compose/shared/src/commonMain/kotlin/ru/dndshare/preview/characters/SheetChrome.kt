@@ -20,18 +20,19 @@ import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.client.character.*
 import ru.dndshare.client.character.creation.creationStats
 import ru.dndshare.client.model.*
+import ru.dndshare.client.red.redRoleSummary
 import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
 
 internal enum class SheetTab(val title: String, val icon: DrawableResource) {
-    Stats("Статы", Res.drawable.lucide_chart_no_axes_column),
-    Actions("Оружие", Res.drawable.lucide_sword),
-    Magic("Магия", Res.drawable.lucide_wand_sparkles),
-    Features("Способности", Res.drawable.lucide_star),
-    Inventory("Предметы", Res.drawable.lucide_box),
-    Personality("Личность", Res.drawable.lucide_user_round),
-    Diary("Дневник", Res.drawable.lucide_notebook_pen),
-    Reference("Памятка", Res.drawable.lucide_zap),
+    Stats("Статы", Res.drawable.sheet_tab_stats),
+    Actions("Оружие", Res.drawable.sheet_tab_weapons),
+    Magic("Магия", Res.drawable.sheet_tab_magic),
+    Features("Способности", Res.drawable.sheet_tab_skills),
+    Inventory("Предметы", Res.drawable.sheet_container_box),
+    Personality("Личность", Res.drawable.sheet_tab_personality),
+    Diary("Дневник", Res.drawable.sheet_edit_note),
+    Reference("Памятка", Res.drawable.sheet_tab_actions),
     History("История", Res.drawable.lucide_clock_3),
 }
 
@@ -104,11 +105,7 @@ internal fun SheetHeader(
                     }
                 } else if (sheet.templateName=="CYBERPUNK_RED") {
                     val names = rememberRequest(Unit) { redCore().roles.associate { it.text("key") to it.text("name") } }
-                    val labels = sheet.values["roles"].arrayValue().map { row ->
-                        val role = row.objectValue()
-                        (names.value?.get(role.text("key")) ?: role.text("key"))+" · "+role.text("rank")
-                    }
-                    Text(labels.joinToString(" / "),color=Share.colors.secondary,fontSize=11.sp,lineHeight=14.sp,maxLines=2)
+                    Text(redRoleSummary(sheet.values,names.value.orEmpty()),color=Share.colors.secondary,fontSize=11.sp,lineHeight=14.sp,maxLines=2)
                 } else if (dnd) ShareHint(sheet.subtitle().ifBlank { sheet.sourceName })
             }
             if (wide && dnd) {

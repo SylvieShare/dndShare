@@ -80,6 +80,7 @@ class Workspace internal constructor(
     val characters = Characters(network, local, account, photos)
     val applications = SheetApplications(network,local,characters)
     val redRolls = RemoteRolls(network,local,characters,red = true)
+    val formulaEvents=FormulaEvents(network,local)
     val d20Rolls = RemoteRolls(network,local,characters,red = false)
     val sessions = Sessions(network, events)
     val worldPositions = WorldPositions(local)

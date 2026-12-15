@@ -9,6 +9,14 @@ import ru.dndshare.client.model.*
 import ru.dndshare.client.red.*
 
 class SystemContractsTest {
+    @Test fun listAndSheetNameEveryRedRoleInOrder() {
+        val values=Json.parseToJsonElement("""{"roles":[{"key":"solo","rank":4},{"key":"netrunner","rank":3},
+            {},{"key":"custom"}]}""").jsonObject
+        assertEquals("Соло · 4 / Нетраннер · 3 / custom",redRoleSummary(values,
+            mapOf("solo" to "Соло","netrunner" to "Нетраннер")))
+        assertEquals("",redRoleSummary(buildJsonObject {},emptyMap()))
+    }
+
     @Test fun v20TracksEachHealthPositionAndPreservesRowProperties() {
         var doc = Json.parseToJsonElement("""{"health":["bashing","lethal"],"disciplines":[{"name":"Влияние","custom":true}]}""").jsonObject
         for (next in listOf("lethal","aggravated","","bashing")) {

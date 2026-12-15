@@ -18,10 +18,12 @@ internal data class Offer(val request: SheetRollRequest,val mode: String)
 internal data class ResultCard(
     val roll: SheetRollResult, val session: String?, val dc: Int? = null,
     val record: SheetRollRecord? = null, val previousTotal: Int? = null,
+    val formula:SheetRollRequest?=null,val actionId:String="",
 )
 
 internal class RollPanelState {
     var offer by mutableStateOf<Offer?>(null)
+    var notice by mutableStateOf<SaveAnnouncement?>(null)
     var result by mutableStateOf<ResultCard?>(null)
     var pending by mutableStateOf(false)
     var busy by mutableStateOf(false)
@@ -40,6 +42,7 @@ internal fun SheetRollPanel(
 ) {
     val space = LocalSpace.current
     val rolls = editor.rolls
+    val sharing=rememberFormulaSharing(id,editor.owner)
     val remote = space.d20Rolls
     val pending = rememberRequest(id,space,editor.owner) {
         if (editor.owner) remote.pending(id) ?: buildJsonObject {} else buildJsonObject {}
@@ -61,18 +64,18 @@ internal fun SheetRollPanel(
                     repeatD20(derived.sheet,derived.items,it,trigger,editor.owner)
                 }
                 val plan = retry?.plan ?: request?.takeIf { it.formula == null }?.let { prepareD20Roll(it,derived,mode) }
+                val changes=retry?.cost ?: plan?.let {
+                    attackCompletion(derived.sheet,derived.items,it.request,editor.owner,repeat!=null)
+                }
                 val candidates = if (plan != null && repeat==null && status==null && plan.request.repeatable)
                     rollTriggerCandidates(derived.sheet,derived.items,plan.request,editor.owner) else emptyList()
                 val rolled = if (request != null && session == null) {
                     val roll = if (plan==null) rollSheet(request,derived,mode) else drawPreparedD20(plan)
                     if (status!=null) editor.recordSave(status,roll.total)
-                    if (retry?.cost != null) {
-                        val cost = requireNotNull(retry.cost)
-                        loaded(space.characters.edit(id,editor.saved,cost.patches))
-                    }
+                    if (changes!=null) loaded(space.characters.edit(id,editor.saved,changes.patches))
                     roll
                 } else {
-                    val (roll,saved) = remote.d20(id,if (request == null) null else derived.sheet,session,plan,status,retry?.cost)
+                    val (roll,saved) = remote.d20(id,if (request == null) null else derived.sheet,session,plan,status,changes)
                     loaded(saved)
                     roll
                 }
@@ -105,6 +108,11 @@ internal fun SheetRollPanel(
         }
     }
 
+    if (sharing!=null) {
+        val notice=rolls.notice
+        if (notice!=null) SpellSaveDialog(notice,sharing,sessions,selected,{ rolls.chosen=it }) { rolls.notice=null }
+        else if (rolls.result?.formula==null) PendingFormulaNotice(sharing)
+    }
     if (rolls.pending) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),verticalAlignment = Alignment.CenterVertically) {
             ShareHint("Ожидаем результат броска в сессии.",Modifier.weight(1f))
@@ -130,6 +138,18 @@ internal fun SheetRollPanel(
                     }
                     if (mode == "auto") ShareHint("По эффектам · " + rollModes.getValue(effective))
                     for (label in labels) ShareHint(label)
+                    if (editor.owner && request.kind=="attack") {
+                        val ending=derived.sheet.values["states"].arrayValue().mapNotNull {
+                            derived.items[it.objectValue()["effect_id"].referenceId()]?.takeIf { effect ->
+                                effect.endsOnAttack()
+                            }?.name
+                        }.distinct()
+                        if (ending.isNotEmpty()) {
+                            ShareHint(if (ending.size==1) "После атаки закончится эффект «"+ending.first()+"»."
+                                else "После атаки закончатся эффекты "+ending.joinToString { "«"+it+"»" }+".")
+                            ShareHint("Состояния изменятся и при броске на устройстве.")
+                        }
+                    }
                     if (request.criticalThreshold < 20 && request.kind == "attack")
                         ShareHint("Критическое попадание от " + request.criticalThreshold)
                     if (editor.owner && sessions.loading) ShareHint("Проверяем участие в сессии…")
@@ -152,7 +172,7 @@ internal fun SheetRollPanel(
 
     rolls.result?.let { result ->
         val roll = result.roll
-        fun close() { if (!action.busy) { rolls.result = null;action.error=null } }
+        fun close() { if (!action.busy && sharing?.action?.busy!=true) { rolls.result=null;action.error=null } }
         ShareDialog(onDismissRequest = ::close,title = { ShareHeading(roll.title) },text = {
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Display(roll.total.toString(),54f)
@@ -168,6 +188,9 @@ internal fun SheetRollPanel(
                 for (line in roll.sources.distinct()) ShareHint(line)
                 roll.karmicDice?.let { ShareHint("Кармические кубики · " + it.text("before") + " → " + it.text("after")) }
                 result.session?.let { ShareHint("Хроника · $it") }
+                if (sharing!=null && result.formula!=null) {
+                    ShareFormula(sharing,result,list,selected) { rolls.chosen=it }
+                }
                 result.previousTotal?.let { ShareHint("До переброса · $it") }
                 result.record?.let { record ->
                     val original = list.firstOrNull { it.uuid==record.sessionUuid }
@@ -190,7 +213,7 @@ internal fun SheetRollPanel(
                     Feedback(action)
                 }
             }
-        },confirmButton = { ShareButton(::close,enabled=!action.busy) { Text("Готово") } })
+        },confirmButton = { ShareButton(::close,enabled=!action.busy && sharing?.action?.busy!=true) { Text("Готово") } })
     }
 }
 

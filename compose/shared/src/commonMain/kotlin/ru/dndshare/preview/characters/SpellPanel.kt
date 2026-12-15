@@ -28,7 +28,8 @@ internal fun SpellPanel(
     var damage by remember { mutableStateOf<Long?>(null) }
     var applying by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
-    val rules = spellRuleOptions(item)
+    val rules=spellRuleOptions(item).filterNot { it.kind=="save" }
+    val notices=spellSaveNotices(page.sheet,readout,held)
     val hit = item.data["damage"].objectValue()
     val choices = (rules.map { it.rule }+hit).flatMap { it["type_choices"].arrayValue() }.mapNotNull { it.referenceId() }.distinct()
     val attacks = hit["range_attack"] == JsonPrimitive(true)
@@ -46,7 +47,7 @@ internal fun SpellPanel(
     }
     fun roll(request: SheetRollRequest) {
         if (request.formula == null) page.editor.rolls.prompt(request)
-        else page.editor.rolls.result = ResultCard(rollSheet(request,page.derived),null)
+        else page.editor.rolls.result = formulaCard(request,rollSheet(request,page.derived),held)
         close()
     }
     ShareDialog(onDismissRequest = { if (!busy) close() },title = { ShareHeading(item.name) },
@@ -69,6 +70,13 @@ internal fun SpellPanel(
                     if (concentrate && !active) ShareSecondaryButton({ confirm = true },enabled = page.enabled) { Text("Начать концентрацию") }
                     if (active) ShareHint("Поддерживается концентрация.")
                 }
+                if (available && notices.isNotEmpty()) {
+                    for (notice in notices) ShareValueRow(notice.label,"Сл "+notice.dc,filled=true,
+                        onClick=if (!owner || !page.enabled) null else ({
+                            page.editor.rolls.notice=SaveAnnouncement(notice)
+                            close()
+                        }))
+                }
                 if (available && (attacks || rules.isNotEmpty())) {
                     HorizontalDivider(color = Share.colors.border)
                     ShareHint("Эти броски сами по себе не расходуют ячейку.")
@@ -90,7 +98,7 @@ internal fun SpellPanel(
                         val request = intent.getOrNull()
                         if (request != null) {
                             ShareValueRow(rule.label,request.formula.orEmpty(),filled = true,onClick = { roll(request) })
-                            spellSavingThrow(rule.rule,readout,page.sheet)?.let { save ->
+                            request.eventData["savingThrow"]?.objectValue()?.let { save ->
                                 ShareHint("Сложность спасброска · " + save.text("dc"))
                             }
                         } else ShareHint(intent.exceptionOrNull()?.message.orEmpty())

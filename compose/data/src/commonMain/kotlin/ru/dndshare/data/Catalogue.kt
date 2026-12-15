@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import ru.dndshare.client.model.*
+import ru.dndshare.client.character.*
 import kotlin.uuid.Uuid
 
 @Serializable
@@ -115,13 +116,16 @@ class Catalogue internal constructor(private val http: Transport, private val lo
         return if (type == null) result.drop(offset).take(limit) else result
     }
 
+    private val sheetReferenceKeys=setOf("id","item_id","class_item_id","effect_id","magic_item_id",
+        "armor_base_item_id","weapon_base_item_id","base_item_id")
+
     fun referenceIds(document: JsonObject): Set<Long> {
         val ids = mutableSetOf<Long>()
         fun walk(value: JsonElement) {
             when (value) {
                 is JsonArray -> value.forEach(::walk)
                 is JsonObject -> value.forEach { (key, child) ->
-                    if (key == "id" || key == "item_id" || key == "class_item_id" || key == "effect_id" || key == "magic_item_id") {
+                    if (key in sheetReferenceKeys) {
                         (child as? JsonPrimitive)?.longOrNull?.takeIf { it > 0 }?.let(ids::add)
                     }
                     walk(child)
@@ -134,6 +138,34 @@ class Catalogue internal constructor(private val http: Transport, private val lo
     }
 
     suspend fun references(document: JsonObject) = itemsByIds(referenceIds(document))
+
+    /** A sheet without a local handbook still needs the definitions behind
+     * its selected equipment and linked effects. Do not follow arbitrary IDs
+     * from dictionary values or traverse an unbounded chain of effects. */
+    suspend fun sheetItems(ids:Set<Long>):Map<Long,CatalogueItem> {
+        val result=itemsByIds(ids).toMutableMap()
+        val seen=ids.toMutableSet()
+        var layer=result.values.toList()
+        repeat(2) {
+            val next=buildSet<Long> {
+                fun include(raw:JsonElement?) {
+                    raw.referenceId()?.takeIf { it>0 && it !in seen }?.let { add(it) }
+                }
+                for (item in layer) {
+                    if (item.typeId==15L) include(item.data["on_end_effect"])
+                    if (item.typeId==19L) for (kind in MagicEquipmentKind.entries)
+                        include(item.data[kind.field].objectValue()["base_item_id"])
+                    for (link in statusEffectLinks(item)) include(link["effect_id"])
+                }
+            }
+            if (next.isEmpty()) return result
+            seen+=next
+            val loaded=itemsByIds(next)
+            result+=loaded
+            layer=loaded.values.toList()
+        }
+        return result
+    }
 
     suspend fun itemsByIds(ids: Set<Long>): Map<Long, CatalogueItem> {
         require(ids.all { it > 0 })

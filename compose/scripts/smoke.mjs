@@ -13,6 +13,7 @@ import {collectionSmoke} from './collection-smoke.mjs'
 import {recoverySmoke} from './recovery-smoke.mjs'
 import {spellSmoke} from './spell-smoke.mjs'
 import {rerollSmoke} from './reroll-smoke.mjs'
+import {effectsSmoke} from './effects-smoke.mjs'
 import {rollSmoke} from './roll-smoke.mjs'
 import {diarySmoke} from './diary-smoke.mjs'
 import {catalogueSmoke} from './catalogue-smoke.mjs'
@@ -158,6 +159,8 @@ async function check(){
     })
     if (process.argv.includes('--signed-in') && process.argv.includes('--rolls'))
       await rollSmoke(page,url,capture,api.requests)
+    if (process.argv.includes('--signed-in') && process.argv.includes('--effects'))
+      await effectsSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--reroll'))
       await rerollSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--collections'))

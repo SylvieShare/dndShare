@@ -114,3 +114,25 @@ fun setStatusParameter(sheet: CharacterSheet, items: Map<Long, CatalogueItem>, u
     }
     return SheetPatch(path = sheetPath("values", "states"), value = status.after(sheet, items, JsonObject(status.params + (key to value))))
 }
+
+fun CatalogueItem.endsOnAttack()=JsonPrimitive("attack") in data["end_on"].arrayValue()
+
+/** Resolve end_on against the same snapshot used to prepare the original
+ * d20. A reroll changes that result and must not end any more statuses. */
+fun attackCompletion(
+    sheet:CharacterSheet,items:Map<Long,CatalogueItem>,request:SheetRollRequest,owner:Boolean,reroll:Boolean,
+):SheetEdit? {
+    if (!owner || reroll || request.kind!="attack" || request.formula!=null || request.statusAction!=null) return null
+    val before=sheet.values["states"].arrayValue()
+    val next=before.filterNot { value ->
+        val effect=items[value.objectValue()["effect_id"].referenceId()] ?: return@filterNot false
+        val ends=effect.endsOnAttack()
+        if (ends) effect.data["on_end_effect"].referenceId()?.let {
+            require(items[it]?.typeId==15L) { "Дождитесь загрузки следующего эффекта из справочника." }
+        }
+        ends
+    }
+    if (before.size==next.size) return null
+    val patch=SheetPatch(path=sheetPath("values","states"),value=JsonArray(withStatusEndEffects(before,next,items)))
+    return createSheetEdit(sheet.data,listOf(patch))
+}

@@ -111,7 +111,15 @@ fun withStatusEndEffects(
     next: List<JsonElement>,
     items: Map<Long, CatalogueItem>,
 ): List<JsonElement> {
-    var result = next
+    // A separate effect can temporarily hide the owner's concentration.
+    // Once its replacement is removed the retained instance becomes active.
+    val active=next.mapNotNull { it as? JsonObject }.filterNot { it["external_only"]==JsonPrimitive(true) }
+        .mapNotNull { it["effect_id"].referenceId() }.toSet()
+    var result=next.map { raw ->
+        val row=raw.objectValue()
+        if (row["external_only"]==JsonPrimitive(true) && row["effect_id"].referenceId() !in active)
+            JsonObject(row-"external_only") else raw
+    }
     for (raw in previous) {
         val row = raw.objectValue()
         if (next.any { it.objectValue().text("uid") == row.text("uid") }) continue
