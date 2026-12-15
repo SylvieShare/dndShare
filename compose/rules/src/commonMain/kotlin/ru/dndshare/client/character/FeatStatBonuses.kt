@@ -51,7 +51,8 @@ fun featStatBonusPatches(
                 it.objectValue().text("sourceFeatKey") == previousKey
             }
         val total = value["base"].number(10) + JsonArray(next).bonusTotal()
-        val bonus = (bonuses[stat] ?: 0).coerceAtMost((20 - total).coerceAtLeast(0))
+        val maximum=if (item?.data?.text("category")=="epic_boon") 30 else 20
+        val bonus = (bonuses[stat] ?: 0).coerceAtMost((maximum - total).coerceAtLeast(0))
         if (bonus > 0 && item != null)
             next =
                 next +

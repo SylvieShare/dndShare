@@ -106,7 +106,7 @@ internal fun LevelSpells(plan: LevelAdvancement, set: (String, JsonElement) -> U
 @Composable
 internal fun FeatureChoices(
     feature: CatalogueItem, chosen: JsonObject, items: Map<Long,CatalogueItem>,
-    metadata: HandbookMetadata, update: (JsonObject) -> Unit,
+    metadata: HandbookMetadata, sheet:CharacterSheet?=null, update: (JsonObject) -> Unit,
 ) {
     fun select(key: String, selected: List<String>, count: Int, id: String, numeric: Boolean) {
         val keys = when {
@@ -126,8 +126,9 @@ internal fun FeatureChoices(
         val key = choice.text("key")
         val count = choice["count"].number(1).coerceAtLeast(1)
         val values = chosen[key].arrayValue().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        val unavailable=if (sheet==null) emptySet() else occupiedCharacterChoices(feature,choice,sheet)
         val rows = characterChoiceOptions(choice, chosen, items, metadata)
-            .filter { it.first in values || count == 1 || values.size < count }
+            .filter { it.first in values || (it.first !in unavailable && (count == 1 || values.size < count)) }
         val label = choice.text("label").ifBlank { "Выбор" }
         if (rows.isEmpty()) ShareHint("$label · нет доступных вариантов")
         else ChooseRow("$label · ${values.size}/$count", rows, values) {

@@ -23,6 +23,7 @@ import {atlasSmoke} from './atlas-smoke.mjs'
 import {glassSmoke,groundSmoke} from './glass-smoke.mjs'
 import {textureSmoke} from './texture-smoke.mjs'
 import {dndControlsSmoke} from './dnd-controls-smoke.mjs'
+import {featsSmoke} from './feats-smoke.mjs'
 import {abilitiesSmoke} from './abilities-smoke.mjs'
 import {queueSmoke} from './queue-smoke.mjs'
 import {structureSmoke} from './structure-smoke.mjs'
@@ -196,6 +197,8 @@ async function check(){
       await dndControlsSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--abilities'))
       await abilitiesSmoke(page,url,capture,api.requests)
+    if (process.argv.includes('--signed-in') && process.argv.includes('--feats'))
+      await featsSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--queue'))
       await queueSmoke(page,url,capture)
     if (process.argv.includes('--signed-in') && process.argv.includes('--party'))

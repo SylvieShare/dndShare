@@ -7,8 +7,9 @@ internal fun advancementFeatureEntry(
     item: CatalogueItem,
     plan: LevelAdvancement,
     sheet: CharacterSheet,
-): JsonObject {
-    val choices = plan.choices(item)
+): JsonObject = featureEntry(item,plan.choices(item),sheet)
+
+internal fun featureEntry(item:CatalogueItem,choices:JsonObject,sheet:CharacterSheet):JsonObject {
     validateEntryChoices(item, choices)
     val asi = item.data["asi_choice"].objectValue()
     if (asi.isNotEmpty()) {

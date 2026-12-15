@@ -36,9 +36,6 @@ internal fun SheetPage(
             val sheet = saved.displayed
             val editable = preview == null && sheet.userId == space.user?.id
             val rolls = remember(repo,id,editable) { RollPanelState() }
-            val editor = remember(repo, id, saved, editable) {
-                SheetEditor(saved, editable, action, repo, id, { request.value = it }, rolls)
-            }
             val referenceIds = remember(sheet.data) { space.catalogue.referenceIds(sheet.data) }
             val sources = rememberRequest(id, sheet.sourceId, saved.sheet.sourceVersionId, referenceIds) {
                 if (preview != null) return@rememberRequest preview.library
@@ -46,6 +43,9 @@ internal fun SheetPage(
                 sheetLibrary(space.catalogue,sheet,referenceIds)
             }
             val data = sources.value
+            val editor = remember(repo,id,saved,editable,data) {
+                SheetEditor(saved,editable,action,repo,id,{ request.value=it },rolls,data)
+            }
             val derived = remember(sheet, data) {
                 DndDerivedValues(sheet, data?.entries.orEmpty(), data?.metadata ?: HandbookMetadata())
             }
@@ -173,6 +173,7 @@ internal fun SheetPage(
 internal class SheetEditor(
     val saved: SavedSheet, val owner: Boolean, private val action: Action,
     private val repo: Characters, val id: String, private val show: (SavedSheet) -> Unit, val rolls: RollPanelState = RollPanelState(),
+    private val library:Library?=null,
 ) {
     val sheet get() = saved.displayed
     val enabled get() = owner && !action.busy && !rolls.busy && !rolls.pending && !rolls.applying && saved.draft.blocked == null
@@ -220,7 +221,8 @@ internal class SheetEditor(
         if (!enabled) return
         action.run {
             val patches = try {
-                block()
+                val edits=block()
+                if (library==null) edits else reconcileFeatures(sheet,edits,library.entries,library.metadata)
             } catch (e: IllegalArgumentException) {
                 throw Problem(400, e.message ?: "Проверьте значения.")
             } catch (e: IllegalStateException) {

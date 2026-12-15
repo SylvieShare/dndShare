@@ -69,7 +69,8 @@ internal fun applyAdvancementFeat(
             sheet
                 .copy(data = JsonObject(sheet.data + ("values" to JsonObject(values))))
                 .statScore(stat)
-        val delta = bonus["bonus"].number().coerceIn(0, (20 - current).coerceAtLeast(0))
+        val maximum = if (feat.data.text("category")=="epic_boon") 30 else 20
+        val delta = bonus["bonus"].number().coerceIn(0, (maximum - current).coerceAtLeast(0))
         if (delta > 0) appendAdvancementBonus(values, stat, delta, feat.name, sourceKey)
     }
     val grants = featGrants(feat, choices)

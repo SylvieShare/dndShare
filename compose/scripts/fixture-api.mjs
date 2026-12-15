@@ -95,6 +95,15 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
       '<tbody><tr><td>12:00</td><td>Ясно</td></tr><tr><td>18:00</td><td><strong>Туман</strong></td></tr></tbody></table>'+
       '<ol><li>Проверить огни</li><li>Вернуться к причалу</li></ol>'
   }})
+  const pupil=structuredClone(hero)
+  pupil.uuid='pupil'
+  pupil.id=38
+  pupil.data.values.name='Тайна'
+  pupil.data.values.abilities_race=[]
+  items.push({...items[5],id:178,typeId:7,name:'Знак прилива',nameEn:'Tide mark',data:{
+    desc:'После пробуждения дарует свет.',max_use:3,prereq:{min_stats:[{ability:1,value:10}]},
+    asi:[{ability:2,bonus:1}],granted_spells:[{spell:96,ability:6}]
+  }})
   const elixir=structuredClone(hero)
   elixir.uuid='elixir'
   elixir.id=37
@@ -445,7 +454,7 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     }
     if(p==='/chars')return reply({chars:[...heroes.values()],sessionsByChar:{hero:[{name:party.session.name,uuid:'table'}]}})
     const key=p.split('/')[2]
-    const entry=key==='elixir'?elixir:key==='challenge'?challenge:key==='concurrent'?concurrent:key==='apprentice'?apprentice:key==='lucky'?lucky:key==='courier'?courier:heroes.get(key)
+    const entry=key==='pupil'?pupil:key==='elixir'?elixir:key==='challenge'?challenge:key==='concurrent'?concurrent:key==='apprentice'?apprentice:key==='lucky'?lucky:key==='courier'?courier:heroes.get(key)
     if(entry && p==='/char/'+key && req.method==='DELETE' && key.startsWith('copy-')){
       heroes.delete(key)
       return reply({},204)

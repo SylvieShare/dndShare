@@ -80,8 +80,9 @@ internal fun Abilities(editor: SheetEditor, derived: DndDerivedValues) {
             ShareValueRow(label,values.filter { it.isNotBlank() }.distinct().joinToString(" · "),filled=true)
         }
     }
-    for ((key, title) in listOf("abilities_race" to "Происхождение", "abilities_class" to "Класс",
-        "abilities_feats" to "Черты", "abilities_story" to "Сюжет")) {
+    for (section in FeatureSection.entries) {
+        val key=section.field
+        val title=section.title
         val entries = editor.sheet.values[key].arrayValue()
         if (entries.isNotEmpty()) ShareHeading(title)
         entries.forEach { raw ->
@@ -93,13 +94,17 @@ internal fun Abilities(editor: SheetEditor, derived: DndDerivedValues) {
                     val description = it.data.text("desc").ifBlank { it.data.text("description") }
                     if (description.isNotBlank()) RichDescription(description)
                     if (it.data["ability_selection"] is JsonObject) AbilityPicker(editor,derived,it)
-                    if (key=="abilities_feats" && raw.objectValue()["requirements_met"]==JsonPrimitive(false)) {
-                        ShareHint("Не выполнены требования черты")
+                    for (summary in featureChoiceLabels(it,raw.objectValue(),derived)) ShareHint(summary)
+                    if (section==FeatureSection.Feat && raw.objectValue()["requirements_met"]==JsonPrimitive(false)) {
+                        Text("Требования не выполнены",color=Share.colors.danger)
+                        val reasons=sheetFeatRequirements(editor.sheet,it,derived.items,derived.metadata)
+                        if (reasons.isNotEmpty()) ShareHint(reasons.joinToString(" · "))
                     }
                 }
             }
         }
     }
+    FeatureManager(editor,derived)
 }
 
 @Composable
