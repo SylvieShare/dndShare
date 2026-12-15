@@ -126,7 +126,7 @@ internal fun StoryPage(view: SessionView, state: StoryCanvasState, refresh: () -
                     ShareIconButton(::create) { Icon(painterResource(Res.drawable.lucide_plus),addLabel,tint=Share.colors.highlight) }
                 }
             }
-            if (actions) ShareDialog(onDismissRequest = { actions = false },title = { ShareHeading(title) },text = {
+            if (actions) ActionMenu(onDismissRequest = { actions = false },title = { ShareHeading(title) },text = {
                 Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     if (kind == StoryKind.Chapter) {
                         if (arcs.isNotEmpty()) ChooseRow("Арка",arcs.map { it.text("id") to it.recordTitle() },

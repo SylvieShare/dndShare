@@ -90,7 +90,7 @@ internal fun RedNavigation(tabs:List<String>,selected:Int,choose:(Int)->Unit) {
             RedIcon(Res.drawable.lucide_chevron_right)
         }
     }
-    if (more) ShareDialog(onDismissRequest={ more=false },title={ ShareHeading("Разделы персонажа") },
+    if (more) ActionMenu(onDismissRequest={ more=false },title={ ShareHeading("Разделы персонажа") },
         text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)) {
             for ((i,label) in tabs.withIndex()) {
                 Row(Modifier.fillMaxWidth().clip(redControl)

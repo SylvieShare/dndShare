@@ -13,6 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.clickable
 import org.jetbrains.compose.resources.Font
 import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.preview.account.*
@@ -106,19 +108,20 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
             LocalSheetEngine provides engine, LocalSpace provides space, LocalMedia provides media, LocalUploads provides uploader, LocalPhotos provides photos, LocalNav provides navigation, LocalEdition provides edition,
             LocalOffline provides state.offline, LocalPrinter provides printer, LocalIssues provides issues,
         ) {
+            val origin = remember(space,path.pageKey) { MenuOrigin() }
             val targets = remember(space,path.pageKey) { ShareGuideTargets() }
-            CompositionLocalProvider(LocalGuideTargets provides targets) {
+            CompositionLocalProvider(LocalGuideTargets provides targets, LocalMenuOrigin provides origin) {
                 ShareGuideScope(targets) {
                     ReportSurface(platform) {
                         ShareCanvas {
-                            BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+                            BoxWithConstraints(Modifier.fillMaxSize().menuEvents(origin).safeDrawingPadding()) {
                                 val width = maxWidth.value
                                 CompositionLocalProvider(LocalWindow provides DndSizes.window(maxWidth)) {
                                     if (path.startsWith("/screen/")) {
                                         key(space, path) { PlayerDisplay(path.substringAfterLast('/')) { code -> BroadcastPlayer(code) } }
                                     } else if (path.startsWith("/map-screen/")) {
                                         key(space, path) { MapPage(path.substringAfterLast('/'), public = true) }
-                                    } else PageFrame(state,path,creation) {
+                                    } else PageFrame(state,path,creation,platform=="web") {
                                         key(space, path.pageKey) {
                                             pages.SaveableStateProvider(path.pageKey) {
                                                 Column(Modifier.fillMaxSize()) {
@@ -224,14 +227,14 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
 }
 
 @Composable
-private fun PageFrame(state: AccountState,path: String,creation: Boolean,content: @Composable () -> Unit) {
+private fun PageFrame(state: AccountState,path: String,creation: Boolean,web:Boolean,content: @Composable () -> Unit) {
     if (((path.startsWith("/sessions/") || path.startsWith("/maps/editor/")) && state.user != null) ||
         (path.startsWith("/char/") && path.endsWith("/print"))) {
         content()
         return
     }
     ShareWorkspace(
-        sidebar = { expanded,overlay,toggle -> Sidebar(state,expanded,overlay,toggle,LocalReviewCount.current) },
+        sidebar = { expanded,overlay,toggle -> Sidebar(state,expanded,overlay,toggle,LocalReviewCount.current,web) },
         header = { openMenu ->
             if (!path.startsWith("/char/") && !creation && path != "/chars/preview") Header(state,openMenu)
         },
@@ -288,7 +291,15 @@ private fun Header(state: AccountState, openMenu: (() -> Unit)?) {
             else -> "DnD Share"
         }
         Column(Modifier.weight(1f).padding(start = if (openMenu != null) 8.dp else 0.dp)) {
-            ShareHeading(title)
+            val collection=nav.collectionTitle?.takeIf { path.startsWith("/handbook/") }
+            if (collection==null) ShareHeading(title) else Row(verticalAlignment=Alignment.CenterVertically,
+                horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                Text("Справочник",Modifier.clickable { nav.go("/handbook") },fontWeight=FontWeight.Bold,
+                    fontSize=18.sp,maxLines=1)
+                Text("·",color=Share.colors.muted)
+                if (collection.iconImageUrl!=null) HandbookArtwork(collection.iconImageUrl,collection.name,Modifier.size(21.dp))
+                Text(collection.name,fontSize=17.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
             if (path != "/handbook" && openMenu != null) LocalEdition.current?.let {
                 Text(it.caption(), style = MaterialTheme.typography.labelSmall, color = Share.colors.secondary)
             }

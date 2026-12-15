@@ -26,6 +26,7 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
     var register by mutableStateOf(false)
     var picker by mutableStateOf(false)
     var report by mutableStateOf(false)
+    internal var collectionTitle by mutableStateOf<ItemType?>(null)
     internal var catalogueQuery by mutableStateOf<Pair<Long,String>?>(null)
     var search by mutableStateOf(false)
     var settings by mutableStateOf(false)

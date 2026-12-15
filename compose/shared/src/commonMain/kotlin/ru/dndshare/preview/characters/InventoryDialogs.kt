@@ -133,7 +133,7 @@ internal fun InventoryDetail(
     fun perform(op: String, data: JsonObject = JsonObject(emptyMap())) {
         editor.checked(close,original) { inventoryActionPatches(editor.sheet,uid,op,data,derived.items) }
     }
-    ShareDialog(
+    ActionMenu(asMenu=!removing,
         onDismissRequest = close,
         title = { ShareHeading(if (removing) "Удалить предмет?" else title) },
         text = {
@@ -142,7 +142,13 @@ internal fun InventoryDetail(
                 if (removing) {
                     Text("«$title» будет удалён из инвентаря вместе со всеми экземплярами в этой ячейке. Количество · $count.")
                 } else {
-                    if (item?.coverImageUrl != null) Artwork(item.coverImageUrl, title, Modifier.fillMaxWidth().height(132.dp))
+                    if (item!=null && item.id>0) {
+                        val nav=LocalNav.current
+                        ShareValueRow("Открыть в справочнике","↗",onClick={
+                            close()
+                            nav.go(itemAddress(item.id,editor.sheet.sourceVersionId))
+                        })
+                    }
                     val description = entry["override"].objectValue().text("desc").ifBlank { item?.data?.text("desc").orEmpty() }
                     if (editor.enabled && entry["item_id"].referenceId()==null && entry["magic_item_id"].referenceId()==null)
                         ShareTextButton({editing=true}) { Text("Изменить предмет") }

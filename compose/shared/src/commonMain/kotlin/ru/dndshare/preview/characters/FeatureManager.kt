@@ -156,6 +156,11 @@ private fun ConfigureFeature(
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(9.dp)) {
             val description=item.data.text("desc").ifBlank { item.data.text("description") }
             if (description.isNotBlank()) RichDescription(description)
+            val nav=LocalNav.current
+            ShareValueRow("Открыть в справочнике","↗",onClick={
+                dismiss()
+                nav.go(itemAddress(item.id,sheet.sourceVersionId))
+            })
             Loaded(loaded) { options ->
                 if (section==FeatureSection.Feat) {
                     val reasons=sheetFeatRequirements(sheet,item,items,metadata)

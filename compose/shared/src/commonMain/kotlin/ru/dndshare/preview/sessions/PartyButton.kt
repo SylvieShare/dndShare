@@ -57,7 +57,7 @@ internal fun PartyButton(access:PartyAccess) {
         revision++
         access.refresh()
     }
-    ShareDialog(onDismissRequest=::finish,title={ ShareHeading("Игроки и события") },text={
+    ActionMenu(onDismissRequest=::finish,title={ ShareHeading("Игроки и события") },text={
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding(),
             verticalArrangement=Arrangement.spacedBy(9.dp)) {
             if (current==null) {

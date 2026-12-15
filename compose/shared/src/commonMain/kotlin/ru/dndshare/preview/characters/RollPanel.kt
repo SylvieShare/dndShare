@@ -127,7 +127,7 @@ internal fun SheetRollPanel(
         val (effects,labels) = remember(derived,request) { rollEffects(derived,request) }
         val effective = automaticRollMode(mode,effects)
         fun close() { if (!action.busy) { action.error = null; rolls.offer = null } }
-        ShareDialog(onDismissRequest = ::close,title = { ShareHeading(request.title) },
+        ActionMenu(onDismissRequest = ::close,title = { ShareHeading(request.title) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Display("1d20 " + signed(request.bonus),31f)

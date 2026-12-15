@@ -55,7 +55,27 @@ internal fun Abilities(editor: SheetEditor, derived: DndDerivedValues) {
                 if (i>0) HorizontalDivider(color=Share.colors.border)
                 val id=raw.referenceId() ?: raw.objectValue()["item_id"].referenceId()
                 val item=derived.items[id]
-                Text(item?.name ?: raw.objectValue().label().ifBlank { "Способность №$id" },style=MaterialTheme.typography.titleSmall)
+                val title=item?.name ?: raw.objectValue().label().ifBlank { "Способность №$id" }
+                if(item==null) Text(title,style=MaterialTheme.typography.titleSmall)
+                else {
+                    val nav=LocalNav.current
+                    Box {
+                        var menu by remember(item.id) { mutableStateOf(false) }
+                        ShareValueRow(title,"⋯",onClick={ menu=true })
+                        ShareMenu(menu,{menu=false}) {
+                            ShareMenuItem({ Text("Открыть в справочнике") },{
+                                menu=false
+                                nav.go(itemAddress(item.id,editor.sheet.sourceVersionId))
+                            })
+                            if(editor.owner && editor.sheet.sourceVersionId!=null) {
+                                ShareMenuItem({ Text("Управление способностями") },{
+                                    menu=false
+                                    selected=section
+                                },enabled=editor.enabled)
+                            }
+                        }
+                    }
+                }
                 if (item!=null) {
                     val description=item.data.text("desc").ifBlank { item.data.text("description") }
                     if (description.isNotBlank()) RichDescription(description)

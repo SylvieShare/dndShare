@@ -1,0 +1,78 @@
+package ru.dndshare.preview.catalogue
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.serialization.json.*
+import org.jetbrains.compose.resources.painterResource
+import ru.dndshare.client.character.*
+import ru.dndshare.client.model.*
+import ru.dndshare.data.*
+import ru.dndshare.preview.*
+import ru.dndshare.resources.*
+import ru.sylvieshare.ui.*
+
+internal data class RowCaption(val badge:String="",val hint:String="",val tail:String="",val danger:Boolean=false)
+
+internal fun CardData.caption():RowCaption {
+    fun join(vararg values:String)=values.filter(String::isNotBlank).joinToString(" · ")
+    val identity=data["identity"].objectValue()
+    val combat=data["combat"].objectValue()
+    val book=item.contentSources.firstOrNull()?.code.orEmpty()
+    val extra=data["facts"].objectValue()
+    return when {
+        red->RowCaption("",join(redDisplay(extra.text("cyberCategory")),redDisplay(extra.text("quality")),book),
+            extra.text("price").unit("€$"))
+        kind==6L->RowCaption(combat.text("cr"),join(names("creature_type",19,identity),names("size",18,identity),
+            identity.text("alignment")),combat.text("hp"),true)
+        spell!=null->RowCaption(data.text("lvl"),join(word(7,data["schoolId"].referenceId()),
+            spell.traits.joinToString(" · "),book))
+        kind in equipmentTypes -> RowCaption("",join(option("category"),option("type"),
+            data.text("weight").unit("фн."),book),price())
+        kind in setOf(8L,9L,16L,17L,11L)->RowCaption("",data.text("short_description").ifBlank {
+            join(data.text("feature"),data.text("size"),data.text("speed").unit("фт."),book)
+        })
+        kind==15L -> RowCaption("",join(option("polarity"),if(data.on("concentration")) "Концентрация" else "",book))
+        else->RowCaption("",join(data.text("level").unit("ур."),book))
+    }
+}
+
+@Composable
+internal fun CatalogueRow(item:CatalogueItem,type:ItemType?,selected:Boolean,
+                          words:Map<String,List<Suggest>> = emptyMap(),open:()->Unit) {
+    val info=remember(item,type,words) { CardData(item,type ?: ItemType(item.typeId,""),words).caption() }
+    val photo=item.iconImageUrl?.takeIf(String::isNotBlank) ?: type?.iconImageUrl ?: item.coverImageUrl
+    ShareTile(Modifier.fillMaxWidth(),onClick=open,selected=selected,padding=PaddingValues(horizontal=10.dp,vertical=8.dp),
+        color=if(selected) Share.colors.selection else Share.colors.surface) {
+        Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,
+            horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+            HandbookArtwork(photo,item.name,Modifier.size(46.dp))
+            if(info.badge.isNotEmpty()) Text(info.badge,color=if(info.danger)Share.colors.danger else Share.colors.highlight,
+                fontSize=17.sp,fontWeight=FontWeight.Bold,maxLines=1)
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                Text(item.name,style=MaterialTheme.typography.displayLarge.copy(fontSize=18.sp,lineHeight=20.sp,
+                    letterSpacing=0.sp),maxLines=2,overflow=TextOverflow.Ellipsis)
+                val details=listOfNotNull(item.nameEn?.takeIf { it!=item.name },info.hint).filter(String::isNotBlank).joinToString(" · ")
+                if(details.isNotBlank()) Text(details,color=Share.colors.secondary,fontSize=12.sp,lineHeight=15.sp,
+                    maxLines=2,overflow=TextOverflow.Ellipsis)
+            }
+            if(info.tail.isNotBlank()) {
+                if (info.danger) Icon(painterResource(Res.drawable.lucide_heart),"Хиты",Modifier.size(13.dp),tint=Share.colors.danger)
+                Text(info.tail,Modifier.widthIn(max=73.dp),fontWeight=FontWeight.SemiBold,fontSize=13.sp,lineHeight=16.sp,
+                    maxLines=2,overflow=TextOverflow.Ellipsis,color=if (info.danger) Share.colors.text else Share.colors.warning)
+            }
+            Icon(painterResource(Res.drawable.lucide_chevron_right),null,Modifier.size(15.dp),tint=Share.colors.muted)
+        }
+    }
+}

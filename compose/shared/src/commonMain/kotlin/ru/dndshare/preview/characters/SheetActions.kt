@@ -50,7 +50,7 @@ internal fun StatusList(editor: SheetEditor, derived: DndDerivedValues,embedded:
     var selected by remember(ids) { mutableStateOf(ids) }
     var search by remember { mutableStateOf("") }
     val request = rememberRequest(sheet.sourceVersionId) { statusCatalogue(space, sheet) }
-    ShareDialog(
+    ActionMenu(
         onDismissRequest = { menu = false },
         title = { ShareHeading("Состояния и эффекты") },
         text = {

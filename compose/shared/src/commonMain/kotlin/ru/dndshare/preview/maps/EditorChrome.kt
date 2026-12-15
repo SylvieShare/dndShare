@@ -80,7 +80,7 @@ internal fun EditorChoices(
     document:JsonObject,unlocked:Boolean,automatic:SaveChoice,edit:((MapDraft)->MapDraft)->Unit,openTags:()->Unit,close:()->Unit,
 ) {
     val grid=document["grid"].objectValue()["visible"]!=JsonPrimitive(false)
-    ShareDialog(onDismissRequest=close,title={ ShareHeading("Настройки карты") },text={
+    ActionMenu(onDismissRequest=close,title={ ShareHeading("Настройки карты") },text={
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
             verticalArrangement=Arrangement.spacedBy(10.dp)) {
             ShareHint("Размер · "+document.text("width")+" × "+document.text("height"))
@@ -104,7 +104,7 @@ internal fun EditorChoices(
 internal fun EditorHistoryMenu(
     message:String,canReset:Boolean,failed:Boolean,repeatWrite:()->Unit,reset:()->Unit,close:()->Unit,
 ) {
-    ShareDialog(onDismissRequest=close,title={ ShareHeading("Черновик карты") },text={
+    ActionMenu(onDismissRequest=close,title={ ShareHeading("Черновик карты") },text={
         Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
             Text(message)
             if (failed) ShareButton(repeatWrite) { Text("Повторить запись на устройство") }

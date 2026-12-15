@@ -70,10 +70,9 @@ internal fun ItemEditor(
                     if (form == ItemForm.from(item)) ItemArt(item,action) { complete(item.id) }
                     else ShareHint("Сохраните изменения полей перед заменой изображений.")
                 } else if (tab == 1) {
-                    Display(form.name,26f)
-                    if (form.english.isNotBlank()) ShareHint(form.english)
-                    val display = (item ?: CatalogueItem(0,type.id,form.name)).copy(data=form.data,name=form.name)
-                    EntryDetails(space.catalogue,library,display,JsonArray(schema))
+                    val display=(item ?: CatalogueItem(0,type.id,form.name)).copy(
+                        data=form.data,name=form.name.ifBlank { "Новая запись" },nameEn=form.english)
+                    EntryCard(space.catalogue,library,display,type,{},preview=true)
                 } else {
                     ShareLabeledField(form.name,{ form=form.copy(name=it.take(255)) },"Название")
                     if (item != null) ShareLabeledField(form.english,{ form=form.copy(english=it.take(255)) },"На английском")

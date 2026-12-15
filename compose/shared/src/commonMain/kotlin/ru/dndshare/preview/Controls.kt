@@ -1,6 +1,8 @@
 package ru.dndshare.preview
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.*
 import androidx.compose.foundation.shape.CircleShape
@@ -22,9 +24,32 @@ internal fun Counter(label: String, value: Int, limits: IntRange, update: (Int) 
     ShareCounter(label, value, limits, onChange = update)
 
 @Composable
-internal fun ChooseRow(label: String, rows: List<Pair<String, String>>, selected: List<String>, choose: (String) -> Unit) =
-    SharePicker(label, rows, { it.second }, { it.first in selected }, "Выбрать", "Выбрано",
-        "Нет доступных вариантов", "Закрыть", "Поиск") { choose(it.first) }
+internal fun ChooseRow(label: String, rows: List<Pair<String, String>>, selected: List<String>, choose: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        val chosen = rows.filter { it.first in selected }
+        val value = when (chosen.size) {
+            0 -> "Выбрать"
+            1 -> chosen.first().second
+            else -> "Выбрано · " + chosen.size
+        }
+        ShareValueRow(label, value, filled=true, onClick={ open=true })
+        if (open) ActionMenu({ open=false }, anchored=true, title={ ShareHeading(label) }) {
+            var query by remember { mutableStateOf("") }
+            val filtered = rows.filter { it.second.contains(query.trim(),ignoreCase=true) }
+            Column {
+                if (rows.size>7) SearchField(query) { query=it }
+                if (filtered.isEmpty()) ShareHint(if (rows.isEmpty()) "Нет доступных вариантов" else "Ничего не найдено")
+                LazyColumn {
+                    items(filtered) { (key,title) ->
+                        ShareValueRow(title,if(key in selected) "✓" else "",filled=key in selected,
+                            onClick={ open=false; choose(key) })
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 internal fun ScrollTabs(tabs: List<String>, selected: Int, onSelect: (Int) -> Unit) =
@@ -33,7 +58,7 @@ internal fun ScrollTabs(tabs: List<String>, selected: Int, onSelect: (Int) -> Un
 @Composable
 internal fun SearchField(value: String, hint: String = "Поиск", change: (String) -> Unit) {
     ShareField(value, change, Modifier.fillMaxWidth(), singleLine = true,
-        placeholder = { Text(hint) }, leadingIcon = { Icon(painterResource(Res.drawable.lucide_search), null) },
+        placeholder = { Text(hint,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis) }, leadingIcon = { Icon(painterResource(Res.drawable.lucide_search), null) },
         trailingIcon = if (value.isBlank()) null else {
             { ShareIconButton({ change("") }) { Icon(painterResource(Res.drawable.lucide_x), "Очистить") } }
         })

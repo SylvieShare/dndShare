@@ -1,5 +1,6 @@
 package ru.dndshare.preview.maps
 
+import ru.dndshare.preview.ActionMenu
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -92,7 +93,7 @@ internal fun SelectionPanel(
         "area" -> SelectAreaForGroup(document,unlocked,::close) { area,name ->
             apply { draft -> draft.groupArea(selected,area,name).also { state.reset() } }
         }
-        "list" -> ShareDialog(onDismissRequest=::close,title={ ShareHeading(title) },text={
+        "list" -> ActionMenu(onDismissRequest=::close,title={ ShareHeading(title) },text={
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                 for ((name,count) in names) ShareValueRow(name,count.toString())
                 ShareHint("Со смещением плиток переносятся опирающиеся на них ярусы, закреплённые предметы и свет.")

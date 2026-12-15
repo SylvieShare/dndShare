@@ -18,7 +18,6 @@ import kotlinx.serialization.json.*
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.client.character.*
-import ru.dndshare.client.character.creation.creationStats
 import ru.dndshare.client.model.*
 import ru.dndshare.client.red.redRoleSummary
 import ru.dndshare.resources.*
@@ -80,6 +79,7 @@ internal fun SheetHeader(
     val signedIn=LocalSpace.current.user!=null
     var panel by remember { mutableStateOf("") }
     val iconAction = rememberAction()
+    val canChangeIcon = editor.owner && LocalPhotos.current != null
     val hp = sheet.values["hp"].objectValue()
     val name = sheet.name
     val max = derived.hpMaximum()
@@ -92,12 +92,11 @@ internal fun SheetHeader(
                 Icon(painterResource(Res.drawable.lucide_arrow_left),null,Modifier.size(16.dp))
                 Text("Персонажи",style = MaterialTheme.typography.labelSmall)
             } else ShareIconButton(nav::back) { Icon(painterResource(Res.drawable.lucide_arrow_left),"Назад") }
-            val changeIcon = editor.owner && LocalPhotos.current != null
-            CharacterFace(sheet.iconImageUrl ?: sheet.portrait, name, Modifier.size(48.dp).then(
-                if (changeIcon) Modifier.clickable(onClickLabel = "Изменить иконку персонажа") { panel = "Иконка персонажа" }
-                else Modifier))
-
-            Column(if (wide) Modifier.widthIn(max = 200.dp) else Modifier.weight(1f)) {
+            val identity=Modifier.clickable(enabled=dnd || canChangeIcon,onClickLabel="Меню персонажа") {
+                panel=if(dnd) "Персонаж" else "Иконка персонажа"
+            }
+            CharacterFace(sheet.iconImageUrl ?: sheet.portrait, name, Modifier.size(48.dp).then(identity))
+            Column((if (wide) Modifier.widthIn(max = 200.dp) else Modifier.weight(1f)).then(identity)) {
                 Text(name, style = if(dnd) MaterialTheme.typography.displayLarge.copy(fontSize=21.sp,lineHeight=25.sp)
                     else MaterialTheme.typography.titleLarge.copy(fontSize=20.sp,fontWeight=FontWeight.Bold),
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -140,17 +139,31 @@ internal fun SheetHeader(
             }
         }
         if (!wide && dnd) {
-            HorizontalDivider(color = Share.colors.border)
+            WorkspaceDivider()
             SheetMetrics(derived) { panel = it }
         }
-        HorizontalDivider(color = Share.colors.border)
+        WorkspaceDivider()
     }
     if (panel.isEmpty()) return
-    ShareDialog(
-        onDismissRequest = { if (!iconAction.busy) panel = "" }, title = { ShareHeading(panel) },
+    ActionMenu(asMenu=panel in setOf("Настройки листа","Кубики","Отдых","Персонаж","Редакция"),
+        onDismissRequest = { if (!iconAction.busy) panel = "" }, title = { ShareHeading(if(panel=="Персонаж") name else panel) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (panel) {
+                    "Персонаж" -> {
+                        ShareHint(sheet.subtitle().ifBlank { sheet.sourceName })
+                        val xp=sheet.values["lvl"].objectValue().text("exp")
+                        if(xp.isNotBlank()) ShareValueRow("Опыт",xp)
+                        if (canChangeIcon) ShareValueRow("Изменить иконку","›",onClick={ panel="Иконка персонажа" })
+                        if (editor.owner) {
+                            ShareValueRow("Изменить имя","›",onClick={ panel="Имя" })
+                            if (levelUp!=null) ShareValueRow("Повысить уровень","›",onClick={ panel="";levelUp() })
+                        }
+                        if (hp.isNotEmpty() && editor.enabled)
+                            ShareValueRow("Изменить хиты","$current / $max",onClick={ panel="Хиты" })
+                        ShareValueRow("Состояния и эффекты","›",onClick={ panel="Состояния" })
+                    }
+                    "Имя" -> EditableText(editor,"Имя",listOf("name"))
                     "Иконка персонажа" -> {
                         val value = sheet.iconImageUrl?.let { buildJsonObject { put("url",it) } }
                         EditablePhoto(value, true, editor.enabled && !editor.saved.pending, iconAction, true) {
@@ -163,13 +176,22 @@ internal fun SheetHeader(
                     "Редакция" -> EditionSettings(editor) { next -> panel = ""; edition(next) }
                     "КД", "Скорость", "Маст." -> MetricSettings(panel,editor,derived)
                     "Хиты" -> HitTools(editor,hp,max)
-                    "Кубики" -> Dice()
+                    "Кубики" -> {
+                        var rolled by remember { mutableStateOf("") }
+                        FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                            for (sides in listOf(4,6,8,10,12,20,100)) ShareTextButton({
+                                rolled="d$sides   →   "+rollDice("1d$sides").total
+                            }) { Text("d$sides") }
+                        }
+                        if(rolled.isNotEmpty()) ShareHeading(rolled)
+                        Dice()
+                    }
                     "Иниц." -> InitiativePanel(editor, derived) { panel = "" }
                     "Состояния" -> StatusList(editor,derived,embedded=true) { panel="" }
                     "Отдых" -> RestControls(editor, derived)
                     else -> {
                         if (editor.owner) {
-                            if (dnd) EditableText(editor, "Имя", listOf("name"))
+                            if (dnd) ShareValueRow("Изменить имя","›",onClick={ panel="Имя" })
                             ShareTextButton({ editor.history(false) }, enabled = editor.enabled && editor.saved.draft.undo.isNotEmpty()) { Text("Отменить правку") }
                             ShareTextButton({ editor.history(true) }, enabled = editor.enabled && editor.saved.draft.redo.isNotEmpty()) { Text("Повторить правку") }
                             if (levelUp != null) ShareTextButton({ panel = ""; levelUp() }) { Text("Повысить уровень") }
@@ -186,7 +208,7 @@ internal fun SheetHeader(
                             panel = ""
                             if (signedIn) clone() else nav.login()
                         },enabled=!iconAction.busy) { Text(if (signedIn) "Клонировать себе" else "Войти для копирования") }
-                        ShareTextButton({ panel = ""; nav.go(nav.current + "/print") }) { Text("Версия для печати") }
+                        ShareTextButton({ panel = ""; nav.go(nav.current.substringBefore('?') + "/print") }) { Text("Версия для печати") }
                         if (teach != null) ShareTextButton({ panel = ""; teach() }) { Text("Пройти обучение снова") }
                         ShareHint(sheet.sourceName + " · " + sheet.sourceVersion)
                         ShareTextButton({ panel = ""; nav.go("/chars") }) { Text("Персонажи") }
@@ -209,20 +231,23 @@ private fun SheetMetrics(derived: DndDerivedValues, open: (String) -> Unit) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp),verticalAlignment = Alignment.CenterVertically) {
             @Composable fun metric(icon: DrawableResource, title: String, value: String = "") {
                 val modifier = Modifier.clickable { open(title) }
-                Column(modifier.width(width).heightIn(min = 58.dp).padding(horizontal = 2.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (title=="Кубики") Icon(painterResource(icon),null,Modifier.size(27.dp),tint=Share.colors.highlight)
-                        else Icon(painterResource(icon), null, Modifier.size(21.dp), tint = Share.colors.muted)
-                        if (value.isNotEmpty()) Text(" $value",fontSize = 19.sp,fontWeight = FontWeight.Bold,maxLines = 1)
-                        if (title=="Скорость" && tablet) Text(" фт",fontSize=10.sp,color=Share.colors.muted)
+                Box(modifier.width(width),contentAlignment = Alignment.Center) {
+                    if (title!="КД") WorkspaceDivider(Modifier.align(Alignment.CenterStart).height(54.dp),vertical=true)
+                    Column(Modifier.heightIn(min = 58.dp).padding(horizontal = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (title=="Кубики") Icon(painterResource(icon),null,Modifier.size(27.dp),tint=Share.colors.highlight)
+                            else Icon(painterResource(icon), null, Modifier.size(21.dp), tint = Share.colors.muted)
+                            if (value.isNotEmpty()) Text(" $value",fontSize = 19.sp,fontWeight = FontWeight.Bold,maxLines = 1)
+                            if (title=="Скорость" && tablet) Text(" фт",fontSize=10.sp,color=Share.colors.muted)
+                        }
+                        Text(when {
+                            title=="Состояния" -> "Состояние"
+                            tablet && title=="Иниц." -> "Инициатива"
+                            tablet && title=="Маст." -> "Мастерство"
+                            else -> title
+                        }, fontSize = 10.sp, lineHeight = 14.sp, color = Share.colors.secondary,maxLines = 1)
                     }
-                    Text(when {
-                        title=="Состояния" -> "Состояние"
-                        tablet && title=="Иниц." -> "Инициатива"
-                        tablet && title=="Маст." -> "Мастерство"
-                        else -> title
-                    }, fontSize = 10.sp, lineHeight = 14.sp, color = Share.colors.secondary,maxLines = 1)
                 }
             }
             metric(Res.drawable.lucide_shield, "КД", derived.armor.total.toString())
@@ -233,99 +258,4 @@ private fun SheetMetrics(derived: DndDerivedValues, open: (String) -> Unit) {
             metric(Res.drawable.lucide_activity, "Состояния")
         }
     }
-}
-
-@Composable
-internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
-    var selected by remember { mutableStateOf("") }
-    var mode by remember(selected) { mutableStateOf("auto") }
-    val sheet = editor.sheet
-    @Composable fun card(id:String) {
-        val index=creationStats.indexOf(id)
-        val title = ru.dndshare.client.character.creation.statTitles[index]
-        val score = derived.score(id)
-        val modifier = derived.metrics.stats.getValue(id).modifier
-        val stat = sheet.values[id].objectValue()
-        val checks = remember(derived, id) { derived.checks(id) }
-        val bonus = checks.save.bonus
-        fun roll(save: Boolean) {
-            val request = if (save) checks.save else checks.ability
-            editor.rolls.prompt(request, if (mode == "auto") request.manualMode else mode)
-        }
-        ShareTile(Modifier.fillMaxWidth().padding(horizontal = 4.dp), onClick = { selected = id }, padding = PaddingValues(0.dp)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 80.dp).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(3.dp).height(54.dp).background(Share.colors.muted, RoundedCornerShape(2.dp)))
-                Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                    Text(id, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Share.colors.muted)
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text(signed(modifier), fontSize = 32.sp, lineHeight = 37.sp, fontWeight = FontWeight.Bold, color = Share.colors.secondary)
-                        Text("  ($score)", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-                Text("СПАС  |  " + signed(bonus), Modifier.clip(MaterialTheme.shapes.medium).clickable { roll(true) }
-                    .background(Share.colors.raised).padding(horizontal = 10.dp, vertical = 8.dp), fontSize = 12.sp, lineHeight = 16.sp)
-            }
-        }
-        var editing by remember(selected,id) { mutableStateOf<String?>(null) }
-        @Composable fun editButton(skill:String,label:String) {
-            if (editor.owner) ShareIconButton({ editing=skill },enabled=editor.enabled) {
-                Icon(painterResource(Res.drawable.lucide_pencil),"Изменить · $label",
-                    Modifier.size(16.dp),tint=Share.colors.highlight)
-            }
-        }
-        if (selected==id && editing!=null && editor.owner) {
-            StatEditor(editor,derived,id,editing?.takeIf(String::isNotBlank)) { editing=null }
-        } else if (selected == id) ShareDialog(
-            onDismissRequest = { selected = "" }, title = {
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { ShareHeading(title) }
-                    editButton("",title)
-                }
-            },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (editor.enabled) {
-                        val base = stat["value"].objectValue()["base"].number(stat["value"].number(10))
-                        Counter("База", base, 1..30) { editor.edit { listOf(sheet.manualStatPatch(id, it)) } }
-                    }
-                    if (checks.skills.isNotEmpty()) ShareHeading("Навыки")
-                    for ((i,skill) in checks.skills.withIndex()) {
-                        val label = skill.title + when (skill.proficiencyRank) {
-                            2 -> " · ×2"
-                            1 -> " · ×1"
-                            else -> ""
-                        }
-                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                            Box(Modifier.weight(1f)) {
-                                ShareValueRow(label, signed(skill.bonus), filled = true, onClick = {
-                                    val selectedMode=if(mode=="auto") skill.manualMode else mode
-                                    selected = ""
-                                    editor.rolls.prompt(skill,selectedMode)
-                                })
-                            }
-                            editButton(checks.skillKeys[i],skill.title)
-                        }
-                        if (skill.skill==10L || skill.skill==9L) {
-                            val passive=derived.metrics.stats.getValue(id).skills.getValue(checks.skillKeys[i]).passive
-                            ShareHint("Пассивно · $passive")
-                        }
-                    }
-                    for ((key, label) in listOf("auto" to "Автоматически", "normal" to "Обычно", "advantage" to "Преимущество", "disadvantage" to "Помеха")) {
-                        ShareValueRow(label, if (mode == key) "Выбрано" else "", filled = mode == key, onClick = { mode = key })
-                    }
-                }
-            },
-            confirmButton = { ShareButton({ selected = ""; roll(false) }) { Text("Проверка " + signed(checks.ability.bonus)) } },
-            dismissButton = { ShareTextButton({ selected = ""; roll(true) }) { Text("Спас " + signed(bonus)) } },
-        )
-    }
-    if (LocalWindow.current==ShareWindow.Tablet) {
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-            for (group in listOf(listOf("STR","DEX","INT"),listOf("CON","WIS","CHA"))) {
-                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                    for (id in group) key(id) { card(id) }
-                }
-            }
-        }
-    } else for (id in creationStats) key(id) { card(id) }
 }

@@ -53,7 +53,8 @@ internal fun HandbookPage(context: GameContext, path: String) {
                 })
             }
     }
-    val side=if (path.startsWith("/handbook/item/")) 0.dp else Share.sizes.page
+    val collection=path.startsWith("/handbook/objects/") || path.startsWith("/handbook/item/") || path=="/search"
+    val side=if (collection) 0.dp else Share.sizes.page
     Column(Modifier.fillMaxSize().padding(horizontal = side), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Feedback(action)
         if (repo.needsRefresh(context.sourceId)) ShareHint("Изменения сохранены. Обновите загруженный справочник, когда появится связь.")
@@ -72,11 +73,11 @@ internal fun HandbookPage(context: GameContext, path: String) {
                     if (data.dictionaries.isEmpty()) ShareHint("Для этой системы нет словарей.")
                 }
             }
-            path.startsWith("/handbook/item/") && id != null -> ItemPage(repo, id, offline, index.value,updated)
+            path.startsWith("/handbook/item/") && id != null -> ItemPage(repo,id,offline,index.value,updated)
             path.startsWith("/handbook/objects/") && id!=null && index.value?.types?.none { it.id==id }==true ->
                 ForeignCollection(context,id,repo)
             path == "/search" || path.startsWith("/handbook/objects/") ->
-                Collection(context, repo, index.value, id, offline)
+                CatalogueWorkspace(context,repo,index.value,id,offline,updated)
             else -> Loaded(index) { data -> Landing(data, download) }
         }
     }
@@ -187,7 +188,16 @@ private fun Dictionary(repo: Catalogue, id: Long, selected: Long?) {
             items(rows, key = { it.id }) { row ->
                 ShareTile(Modifier.fillMaxWidth(), selected = row.id == selected) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(row.value, Modifier.weight(1f),fontWeight = FontWeight.Bold)
+                        val accent=row.color?.removePrefix("#")?.takeIf { it.length==6 }?.toIntOrNull(16)
+                            ?.let { Color(it or 0xff000000.toInt()) } ?: Share.colors.highlight
+                        Box(Modifier.width(3.dp).height(32.dp).background(accent,MaterialTheme.shapes.small))
+                        if (!row.iconImageUrl.isNullOrBlank()) {
+                            Artwork(row.iconImageUrl,row.value,Modifier.padding(start=10.dp).size(34.dp),handbook=true,fit=true)
+                        }
+                        Column(Modifier.weight(1f).padding(start=10.dp)) {
+                            Text(row.value,fontWeight=FontWeight.Bold)
+                            row.code?.takeIf { it.isNotBlank() && it!=row.value }?.let { SmallLabel(it,accent) }
+                        }
                         if (edits.canEdit(row)) ShareIconButton({ editing = row }) {
                             Icon(painterResource(Res.drawable.lucide_pencil),"Изменить значение")
                         }
@@ -200,7 +210,8 @@ private fun Dictionary(repo: Catalogue, id: Long, selected: Long?) {
 }
 
 @Composable
-private fun Collection(context: GameContext, repo: Catalogue, index: Index?, type: Long?, local: Library?) {
+internal fun Collection(context: GameContext, repo: Catalogue, index: Index?, type: Long?, local: Library?,
+                        selected:Long?,open:(Long,String)->Unit) {
     val nav = LocalNav.current
     var term by rememberSaveable { mutableStateOf(linkArgument(nav.current,"q").orEmpty()) }
     if (type == null) {
@@ -216,6 +227,14 @@ private fun Collection(context: GameContext, repo: Catalogue, index: Index?, typ
     var menu by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val current = index?.types?.find { it.id == type }
+    val words=rememberRequest(repo,type,local) {
+        val wanted=when(type) {
+            6L->setOf(18L,19L)
+            5L->setOf(7L)
+            else->emptySet()
+        }
+        local?.metadata?.suggests ?: repo.suggestions(wanted)
+    }
     val facets=remember(current) { catalogueFacets(current) }
     val grouping=facets.find { it.path==selection.group && it.grouped }
     val labels=rememberRequest(context,grouping,local) {
@@ -225,7 +244,7 @@ private fun Collection(context: GameContext, repo: Catalogue, index: Index?, typ
     if (current != null) {
         if (creating) ItemEditor(current,null,index,local,{ creating = false }) { id ->
             creating = false
-            if (id!=null) nav.go("/handbook/item/$id")
+            if (id!=null) open(id,term)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             ShareHeading(current.name,Modifier.weight(1f))
@@ -235,7 +254,7 @@ private fun Collection(context: GameContext, repo: Catalogue, index: Index?, typ
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) { SearchField(term, "Название на русском или английском") { term = it } }
+        Box(Modifier.weight(1f)) { SearchField(term, "Поиск по названию") { term = it } }
         ShareIconButton({menu=true}) {
             Icon(painterResource(Res.drawable.lucide_list_filter),"Фильтры и книги")
         }
@@ -279,16 +298,8 @@ private fun Collection(context: GameContext, repo: Catalogue, index: Index?, typ
             for ((groupIndex,group) in groups.withIndex()) {
                 if (group.first.isNotBlank()) item { ShareHeading(group.first+" · "+group.second.size) }
                 items(group.second, key = { "$groupIndex/"+it.id }) { item ->
-                    ShareTile(Modifier.fillMaxWidth(), onClick = { nav.go("/handbook/item/" + item.id) }, padding = PaddingValues(10.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            HandbookArtwork(item.iconImageUrl ?: item.coverImageUrl, item.name)
-                            Column(Modifier.weight(1f)) {
-                                Text(item.name, fontWeight = FontWeight.SemiBold)
-                                ShareHint(listOfNotNull(item.nameEn, item.contentSources.firstOrNull()?.code)
-                                    .filter { it.isNotBlank() }.joinToString(" · "))
-                            }
-                            Icon(painterResource(Res.drawable.lucide_chevron_right), null, tint = Share.colors.muted)
-                        }
+                    CatalogueRow(item,current ?: index?.types?.find { it.id==item.typeId },selected==item.id,words.value.orEmpty()) {
+                        open(item.id,term)
                     }
                 }
             }

@@ -249,7 +249,7 @@ private fun Player(playback: Playback,shelf: MusicShelf) {
             ShareTextButton(playback::stop) { Text("Стоп") }
         }
     }
-    if (expanded) ShareDialog(onDismissRequest = { expanded = false },title = { ShareHeading("Настройки звука") },
+    if (expanded) ActionMenu(onDismissRequest = { expanded = false },title = { ShareHeading("Настройки звука") },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
             ShareHint("Громкость · " + (state.volume*100).toInt() + "%")
             Slider(state.volume,{ playback.level(it,false) },onValueChangeFinished = { playback.level(playback.state.volume) })

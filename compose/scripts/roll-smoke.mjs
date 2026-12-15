@@ -16,12 +16,12 @@ export async function rollSmoke(page,url,capture,requests) {
   await tap(111,178)
   await capture('sheet-base-actions')
   await tap(99,484)
-  await tap(116,423)
+  await tap(224,598)
   await capture('sheet-roll-options')
   assert.ok(!requests.slice(first).some(r=>r.startsWith('POST ')))
   const pending=page.waitForResponse(r=>r.request().method()==='POST' &&
     r.url()===url+'api/char/hero/dice-roll',{timeout:8500})
-  await tap(262,616)
+  await tap(262,781)
   const response=await pending
   assert.ok(response.ok())
   const body=response.request().postDataJSON()
@@ -34,7 +34,7 @@ export async function rollSmoke(page,url,capture,requests) {
   await capture('sheet-roll-result')
   await tap(271,610)
   await tap(99,484)
-  await tap(157,551)
+  await tap(142,747)
   await capture('sheet-local-roll')
   assert.deepEqual(requests.slice(first).filter(row=>!row.startsWith('GET ')),['POST /char/hero/dice-roll'])
   await page.reload()

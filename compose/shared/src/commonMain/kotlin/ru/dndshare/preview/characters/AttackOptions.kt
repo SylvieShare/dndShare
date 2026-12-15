@@ -77,7 +77,7 @@ internal fun AttackOptions(
     }
     val costs = plan?.costs.orEmpty()
     val changes = plan?.patches?.isNotEmpty() == true
-    ShareDialog(onDismissRequest = close,
+    ActionMenu(onDismissRequest = close,
         title = { ShareHeading((if (damage) "Урон · " else "Атака · ") + view.item.name) },
         text = { Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (damage) {

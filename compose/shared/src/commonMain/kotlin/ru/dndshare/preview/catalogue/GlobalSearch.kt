@@ -81,11 +81,11 @@ internal fun GlobalSearch(context: GameContext,close: () -> Unit) {
             ?.take(8)?.toList() ?: repo.searchWords(context,query)
     }
     val rows=remember(articles,found.value,words.value,index.value,library) {
-        val categories=(index.value?.types ?: library?.metadata?.types).orEmpty().associate { it.id to it.name }
+        val categories=(index.value?.types ?: library?.metadata?.types).orEmpty().associateBy { it.id }
         val names=(index.value?.dictionaries ?: library?.metadata?.suggestTypes).orEmpty().associate { it.id to it.name }
         val items=found.value.orEmpty().filterNot { it.hidden }.map {
-            SearchOption(it.name,categories[it.typeId] ?: "Справочник","/handbook/item/"+it.id,
-                it.nameEn.orEmpty(),it.iconImageUrl ?: it.coverImageUrl)
+            SearchOption(it.name,categories[it.typeId]?.name ?: "Справочник",itemAddress(it.id,context.sourceVersionId),
+                it.nameEn.orEmpty(),it.iconImageUrl ?: categories[it.typeId]?.iconImageUrl ?: it.coverImageUrl)
         }
         val suggestions=words.value.orEmpty().map {
             SearchOption(it.value,names[it.typeId] ?: "Словари","/handbook/dictionary/"+it.typeId+"/"+it.id,

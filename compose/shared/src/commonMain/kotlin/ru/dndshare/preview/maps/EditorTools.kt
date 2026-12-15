@@ -134,7 +134,7 @@ internal fun ColumnScope.EditorTools(
             if (model!=null) chooseModel(model)
             dialog = ""
         }
-        "props" -> ShareDialog(onDismissRequest = { dialog = "" }, title = { ShareHeading("Объекты") },
+        "props" -> ActionMenu(onDismissRequest = { dialog = "" }, title = { ShareHeading("Объекты") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     if (models.values.any { it.tileType == "object" && !it.hidden })
@@ -244,7 +244,7 @@ internal fun ColumnScope.EditorTools(
         }
     }
     inspect?.let { cell ->
-        ShareDialog(onDismissRequest = { inspect = null }, title = { ShareHeading("Клетка ${cell.x+1} × ${cell.y+1}") },
+        ActionMenu(onDismissRequest = { inspect = null }, title = { ShareHeading("Клетка ${cell.x+1} × ${cell.y+1}") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     for (entry in draft.cellItems(models, cell)) {

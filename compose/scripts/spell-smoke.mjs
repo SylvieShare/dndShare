@@ -25,7 +25,7 @@ export async function spellSmoke(page,url,capture,requests) {
   await capture('spell-book')
   await tap(114,704)
   await capture('spell-options')
-  await tap(157,285)
+  await tap(120,452)
   await tap(285,443)
   await capture('spell-targets')
   assert.ok(requests.slice(first).every(r=>r.startsWith('GET ')))

@@ -77,7 +77,7 @@ internal fun EditionDialog(account: Account, sources: Request<List<GameSource>>)
     val nav = LocalNav.current
     val selected = LocalEdition.current
     val action = rememberAction()
-    ShareDialog(
+    ActionMenu(
         onDismissRequest = { nav.picker = false },
         title = { ShareHeading("Игровая система") },
         text = {

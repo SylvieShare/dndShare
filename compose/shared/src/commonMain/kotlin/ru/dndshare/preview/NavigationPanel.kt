@@ -16,7 +16,7 @@ import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
 
 @Composable
-internal fun Sidebar(state: AccountState, expanded: Boolean, overlay: Boolean, toggle: () -> Unit,count: Int?) {
+internal fun Sidebar(state: AccountState, expanded: Boolean, overlay: Boolean, toggle: () -> Unit,count: Int?,web:Boolean) {
     val nav = LocalNav.current
     val edition = LocalEdition.current
     val user = state.user
@@ -86,6 +86,10 @@ internal fun Sidebar(state: AccountState, expanded: Boolean, overlay: Boolean, t
                             "/admin?tab=error-reports")
                     }
                 }
+            }
+            if (web) {
+                val browser=androidx.compose.ui.platform.LocalUriHandler.current
+                entry("Старая версия",Res.drawable.lucide_globe,"") { browser.openUri("https://legacy.dndshare.ru/") }
             }
             entry("Сообщить об ошибке", Res.drawable.lucide_info, "") { nav.report = true }
         }

@@ -127,7 +127,7 @@ private fun SpellRow(page: SpellPage,ref: JsonObject,tab: JsonObject?,held: Json
         }.getOrNull()
     }
     ShareTile(Modifier.fillMaxWidth(),onClick = {
-        if (readout != null) panel = "show" else nav.go("/handbook/item/$id")
+        if (readout != null) panel = "show" else nav.go(itemAddress(id,page.sheet.sourceVersionId))
     },padding = PaddingValues(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Artwork(item?.iconImageUrl,item?.name.orEmpty(),Modifier.size(42.dp))

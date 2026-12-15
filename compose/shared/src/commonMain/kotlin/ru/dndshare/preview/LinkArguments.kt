@@ -29,6 +29,7 @@ internal fun cataloguePath(route:String, target:String):String? {
     val fields=buildList {
         linkArgument(route,"q")?.trim()?.takeIf { it.length<=256 }?.let { add("q="+encodeQueryValue(it)) }
         if (target.startsWith("/handbook/objects/")) {
+            linkArgument(route,"item")?.toLongOrNull()?.takeIf { it>0 }?.let { add("item=$it") }
             linkArgument(route,"group")?.takeIf { it.matches(Regex("[a-zA-Z0-9_.]{1,120}")) }?.let { add("group="+it) }
             val filters=catalogueFilters(linkArgument(route,"filters"))
             if (filters.isNotEmpty()) add("filters="+encodeQueryValue(filters.toString()))
@@ -41,3 +42,5 @@ internal fun cataloguePath(route:String, target:String):String? {
     }
     return (target+if(fields.isEmpty()) "" else "?"+fields.joinToString("&")).takeIf { it.length<=1024 }
 }
+
+internal fun itemAddress(id:Long,version:Long?)="/handbook/item/$id"+(version?.let { "?sourceVersionId=$it" } ?: "")

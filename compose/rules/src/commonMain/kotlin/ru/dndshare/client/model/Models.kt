@@ -72,7 +72,8 @@ data class SuggestType(
 
 @Serializable data class Book(val id: Long, val name: String, val code: String = "")
 
-@Serializable data class Compatibility(val sourceVersionId: Long, val status: String)
+@Serializable data class Compatibility(val sourceVersionId: Long, val status: String, val version:String?=null,
+    val note:String?=null, val replacedByItemId:Long?=null)
 
 @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable
@@ -90,6 +91,9 @@ data class CatalogueItem(
     val contentSources: List<Book> = emptyList(),
     val compatibility: List<Compatibility> = emptyList(),
     @kotlinx.serialization.EncodeDefault val svg: String? = null,
+    val automationStatus:String?=null,
+    val automationNote:String?=null,
+    val requiresPlayerInteraction:Boolean=false,
 ) {
     fun editionKeys(): String =
         compatibility

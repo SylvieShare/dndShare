@@ -96,7 +96,7 @@ internal fun StoryGraph(
     var deleting by remember(layout) { mutableStateOf(false) }
     var ctrl by remember { mutableStateOf(false) }
     val chosen = selection.filterTo(mutableSetOf()) { it in nodes }
-    if (selecting) ShareDialog(onDismissRequest = { selecting = false },
+    if (selecting) ActionMenu(onDismissRequest = { selecting = false },
         title = { ShareHeading("Выбрано · " + chosen.size) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {

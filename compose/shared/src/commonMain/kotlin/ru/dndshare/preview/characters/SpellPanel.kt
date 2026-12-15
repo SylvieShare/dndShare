@@ -51,7 +51,7 @@ internal fun SpellPanel(
         else page.editor.rolls.result = formulaCard(request,rollSheet(request,page.derived),held)
         close()
     }
-    ShareDialog(onDismissRequest = { if (!busy) close() },title = { ShareHeading(item.name) },
+    ActionMenu(onDismissRequest = { if (!busy) close() },title = { ShareHeading(item.name) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (item.nameEn != null) ShareHint(item.nameEn.orEmpty())
@@ -115,7 +115,7 @@ internal fun SpellPanel(
                     val context = remember(readout,page.derived) { readout.descriptionContext(page.derived) }
                     RichDescription(desc,context)
                 }
-                ShareTextButton({ close(); nav.go("/handbook/item/" + item.id) }) { Text("Открыть в справочнике") }
+                ShareTextButton({ close(); nav.go(itemAddress(item.id,page.sheet.sourceVersionId)) }) { Text("Открыть в справочнике") }
                 if (editable && owner) {
                     ShareTextButton(replace,enabled = page.editor.enabled) { Text("Заменить") }
                     ShareTextButton(remove,enabled = page.editor.enabled) { Text("Убрать из книги",color = Share.colors.danger) }

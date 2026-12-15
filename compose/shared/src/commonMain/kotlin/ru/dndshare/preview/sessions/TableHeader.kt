@@ -99,9 +99,9 @@ internal fun TableHeader(view: SessionView, active: String, select: (String) -> 
             controls()
         }
         if (!wide) {
-            HorizontalDivider(color = Share.colors.border)
+            WorkspaceDivider()
             rail()
         }
-        HorizontalDivider(color = Share.colors.border)
+        WorkspaceDivider()
     }
 }

@@ -54,7 +54,7 @@ internal fun AttackList(editor: SheetEditor, derived: DndDerivedValues) {
         if (options) {
             var critical by remember { mutableStateOf(false) }
             val detail = presetAction(derived,kind,critical)
-            ShareDialog(onDismissRequest = { options = false },title = { ShareHeading("Урон · " + kind.title) },
+            ActionMenu(onDismissRequest = { options = false },title = { ShareHeading("Урон · " + kind.title) },
                 text = { Column {
                     Display(detail.damage.formula.orEmpty(),30f)
                     ShareValueRow("Основа",detail.die)

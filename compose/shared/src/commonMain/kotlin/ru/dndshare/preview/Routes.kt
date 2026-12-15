@@ -66,7 +66,9 @@ internal fun appPath(input: String): String? {
             if (type == null) return path
             return "/handbook/dictionary/$type" + (item?.let { "/$it" } ?: "")
         }
-        if (item != null) return "/handbook/item/$item"
+        if (type!=null && item!=null && path=="/handbook/objects")
+            return cataloguePath(link,"/handbook/objects/$type")
+        if (item != null) return itemAddress(item,positive("sourceVersionId"))
         if (type != null) return cataloguePath(link,"/handbook/objects/$type")
         if (linkArgument(link,"q")!=null) return cataloguePath(link,"/search")
     }
@@ -80,6 +82,7 @@ internal fun appPath(input: String): String? {
         if (parts[1] !in setOf("item", "objects", "dictionary")) return null
         if (parts.size == 4 && parts[1] != "dictionary") return null
         if (!parts.drop(2).all { (it.toLongOrNull() ?: 0)>0 }) return null
+        if(parts[1]=="item") return itemAddress(parts.last().toLong(),positive("sourceVersionId"))
         return if (parts[1]=="objects") cataloguePath(link,path) else path
     }
     if (parts.first() == "rules") return when (parts.size) {
@@ -91,7 +94,11 @@ internal fun appPath(input: String): String? {
     return null
 }
 
-internal val String.pageKey get()=if (startsWith("/sessions/")) substringBefore('?') else this
+internal val String.pageKey get()=when {
+    startsWith("/sessions/") -> substringBefore('?')
+    startsWith("/handbook/objects/") -> withoutSelection()
+    else -> this
+}
 
 internal fun WorldBookmark.atAddress(path:String):WorldBookmark {
     val view=path.substringAfter("?view=","").substringBefore('&')
@@ -105,4 +112,9 @@ internal fun WorldBookmark.atAddress(path:String):WorldBookmark {
 internal fun WorldBookmark.query():String {
     val kind=section ?: return ""
     return "?view="+kind.endpoint+(focus?.let { "&"+kind.relationKey+"="+it.id } ?: "")
+}
+
+internal fun String.withoutSelection():String {
+    val rest=substringAfter('?',"").split('&').filter { it.isNotBlank() && !it.startsWith("item=") }
+    return substringBefore('?')+if(rest.isEmpty()) "" else "?"+rest.joinToString("&")
 }

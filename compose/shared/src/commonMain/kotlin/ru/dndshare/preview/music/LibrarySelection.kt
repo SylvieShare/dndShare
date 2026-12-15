@@ -54,7 +54,7 @@ internal fun BatchDialog(shelf: MusicShelf, tracks: List<Track>,close: () -> Uni
         if (requested > 0) refresh() else close()
     }
     val ready = !action.busy && requested == 0
-    ShareDialog(onDismissRequest = ::dismiss,title = { ShareHeading("Выбрано треков · " + tracks.size) },text = {
+    ActionMenu(onDismissRequest = ::dismiss,title = { ShareHeading("Выбрано треков · " + tracks.size) },text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             if (requested > 0) {
                 ShareHint("Изменено · $done из $requested")
