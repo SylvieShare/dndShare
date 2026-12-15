@@ -89,22 +89,6 @@ internal fun Actions(editor: SheetEditor, derived: DndDerivedValues) {
 }
 
 @Composable
-internal fun Personality(editor: SheetEditor) {
-    if (editor.owner) PortraitField(editor.sheet.values["ava"] as? JsonObject, false, editor.enabled) { image ->
-        editor.set(listOf("ava"), image ?: JsonNull)
-    }
-    for ((field, title) in listOf("name" to "Имя", "person_age" to "Возраст", "person_eyes" to "Глаза",
-        "person_hair" to "Волосы", "person_skin" to "Кожа", "person_bonds" to "Привязанности",
-        "person_height" to "Рост", "person_weight" to "Вес", "person_alignment" to "Мировоззрение",
-        "person_traits" to "Черты характера", "person_ideals" to "Идеалы", "person_flaws" to "Слабости",
-        "person_backstory" to "Предыстория", "person_allies" to "Союзники и организации",
-        "person_appearance" to "Внешность", "notes" to "Заметки")) {
-        EditableText(editor, title, listOf(field), multiline = field in listOf("person_bonds","person_flaws","notes",
-            "person_traits","person_ideals","person_backstory","person_allies","person_appearance"))
-    }
-}
-
-@Composable
 internal fun QuickRules(edition: String) {
     val nav = LocalNav.current
     ShareHeading("Памятка")

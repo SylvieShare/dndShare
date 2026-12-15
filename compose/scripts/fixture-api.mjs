@@ -6,7 +6,7 @@ import {applyDocumentPatches} from '../../frontend/src/shared/lib/documentPatch.
 export function fixtureApi(signedIn = false, {thumbnail} = {}) {
   const data=fixtureData(thumbnail)
   let {
-    context,user,sources,types,items,spark,concentration,values,hero,runner,glossary,challenge,
+    context,user,sources,types,items,spark,concentration,values,hero,portrait,runner,glossary,challenge,
     lucky,veiled,relic,concurrent,apprentice,nextItemId,skye,rested,pupil,elixir,potion,application,
     doseRoll,courier,mailRoom,letters,unread,offers,heroes,formulaEvents,receipts,chapter,party,
     battle,graph,scenes,blocks,world,materials,presentation,arch,box,mesh,digest,textures,map,
@@ -147,7 +147,7 @@ export function fixtureApi(signedIn = false, {thumbnail} = {}) {
     }
     if(p==='/chars')return reply({chars:[...heroes.values()],sessionsByChar:{hero:[{name:party.session.name,uuid:'table'}]}})
     const key=p.split('/')[2]
-    const entry=key==='relic'?relic:key==='veiled'?veiled:key==='rested'?rested:key==='skye'?skye:key==='pupil'?pupil:key==='elixir'?elixir:key==='challenge'?challenge:key==='concurrent'?concurrent:key==='apprentice'?apprentice:key==='lucky'?lucky:key==='courier'?courier:heroes.get(key)
+    const entry=key==='portrait'?portrait:key==='relic'?relic:key==='veiled'?veiled:key==='rested'?rested:key==='skye'?skye:key==='pupil'?pupil:key==='elixir'?elixir:key==='challenge'?challenge:key==='concurrent'?concurrent:key==='apprentice'?apprentice:key==='lucky'?lucky:key==='courier'?courier:heroes.get(key)
     if(entry && p==='/char/'+key && req.method==='DELETE' && key.startsWith('copy-')){
       heroes.delete(key)
       return reply({},204)

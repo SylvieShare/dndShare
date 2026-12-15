@@ -5,6 +5,9 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import androidx.exifinterface.media.ExifInterface
 import android.net.Uri
+import android.app.Activity
+import android.content.Intent
+import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.graphics.ImageBitmap
@@ -21,6 +24,56 @@ internal class AndroidPhotos(private val activity: ComponentActivity) : PhotoPic
         waiting?.complete(uri)
     }
 
+    private var multiple:CompletableDeferred<List<Uri>>?=null
+    private val photos=activity.registerForActivityResult(ActivityResultContracts.GetMultipleContents()) {
+        multiple?.complete(it)
+    }
+    private var destination:CompletableDeferred<Uri?>?=null
+    private val save=activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        destination?.complete(result.data?.data?.takeIf { result.resultCode==Activity.RESULT_OK })
+    }
+
+    override suspend fun selectGallery(consume:suspend (PhotoInput)->Unit) {
+        check(multiple==null)
+        val deferred=CompletableDeferred<List<Uri>>()
+        multiple=deferred
+        val selected=try {
+            photos.launch("image/*")
+            deferred.await()
+        } finally { multiple=null }
+        for (uri in selected) {
+            if (uri.scheme!="content") continue
+            val name=withContext(Dispatchers.IO) {
+                try {
+                    activity.contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use {
+                        if (it.moveToFirst()) it.getString(0) else null
+                    }
+                } catch (_:Exception) { null }
+            }
+            consume(PhotoInput(name ?: "Фото") { load(uri,32*1024*1024,4096) })
+        }
+    }
+
+    override suspend fun saveImage(file:PhotoExport) {
+        check(destination==null)
+        val selected=CompletableDeferred<Uri?>()
+        destination=selected
+        val uri=try {
+            save.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type=file.mime
+                putExtra(Intent.EXTRA_TITLE,file.name)
+            })
+            selected.await()
+        } finally { destination=null }
+        if (uri==null) return
+        withContext(Dispatchers.IO) {
+            require(uri.scheme=="content")
+            val stream=activity.contentResolver.openOutputStream(uri,"wt") ?: throw Problem(400,"Не удалось создать файл.")
+            stream.use { it.write(file.bytes) }
+        }
+    }
+
     override suspend fun pick(limit: Int): ByteArray? {
         check(waiting == null)
         val result = CompletableDeferred<Uri?>()
@@ -29,7 +82,10 @@ internal class AndroidPhotos(private val activity: ComponentActivity) : PhotoPic
             open.launch("image/*")
             result.await()
         } finally { waiting = null }
-        if (uri == null) return null
+        return uri?.let { load(it,limit,2048) }
+    }
+
+    private suspend fun load(uri:Uri,limit:Int,edge:Int):ByteArray {
         return withContext(Dispatchers.IO) {
             require(uri.scheme == "content")
             val input = activity.contentResolver.openInputStream(uri) ?: throw Problem(400, "Не удалось открыть изображение.")
@@ -48,7 +104,7 @@ internal class AndroidPhotos(private val activity: ComponentActivity) : PhotoPic
             val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(raw, 0, raw.size, options)
             if (options.outWidth <= 0 || options.outHeight <= 0) throw Problem(400, "Неподдерживаемое изображение.")
-            while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize.coerceAtLeast(1) > 2048) {
+            while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize.coerceAtLeast(1) > edge) {
                 options.inSampleSize = options.inSampleSize.coerceAtLeast(1) * 2
             }
             options.inJustDecodeBounds = false

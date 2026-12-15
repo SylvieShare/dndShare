@@ -10,10 +10,11 @@ private val privateAsset = Regex("""/api/maps/models/[a-fA-F0-9-]{36}/(lod|rende
 
 /** One atomic row per slot. A collision replaces an image, but can never serve the other URL.
  * Fixed slots bound the cache across crashes and simultaneous tabs, without an eviction log.
- * Only explicitly selected images from the handbook and revisioned private map geometry qualify.
+ * Account images and revisioned private map geometry use different budgets.
  */
 class ArtworkCache internal constructor(private val local: LocalStore?) {
     private enum class Kind(val key: String, val slots: Int, val limit: Int) {
+        Photo("p",8,3 * 1024 * 1024), Thumb("t",64,448 * 1024),
         Image("i",192,128 * 1024), Model("m",16,2 * 1024 * 1024)
     }
 
@@ -29,6 +30,11 @@ class ArtworkCache internal constructor(private val local: LocalStore?) {
     suspend fun <T> handbook(url: String, fetch: suspend () -> ByteArray, decode: (ByteArray) -> T): T {
         val safe = url.length <= 640 && ".." !in url && (ownedImagePath(url) || systemImage.matches(url))
         return if (safe) load(Kind.Image,url,fetch,decode) else decode(fetch())
+    }
+
+    suspend fun <T> photo(url:String,small:Boolean,fetch:suspend ()->ByteArray,decode:(ByteArray)->T):T {
+        val safe=requireNotNull(printImageAddress(url))
+        return load(if (small) Kind.Thumb else Kind.Photo,safe,fetch,decode)
     }
 
     suspend fun <T> model(url: String, fetch: suspend () -> ByteArray, decode: (ByteArray) -> T): T =

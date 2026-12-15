@@ -40,6 +40,7 @@ import {cameraSmoke} from './camera-smoke.mjs'
 import {imageMapSmoke} from './image-map-smoke.mjs'
 import {sceneProfile} from './scene-profile.mjs'
 import {mapPeers} from './map-peers-smoke.mjs'
+import {gallerySmoke} from './gallery-smoke.mjs'
 import {tabletSmoke} from './tablet-smoke.mjs'
 import {decalsSmoke} from './decals-smoke.mjs'
 import {editorSmoke} from './editor-smoke.mjs'
@@ -246,6 +247,8 @@ async function check(){
       await offlineMap(page, url, api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--catalogue'))
       await catalogueSmoke(page,url,capture,api.requests)
+    if (process.argv.includes('--signed-in') && process.argv.includes('--gallery'))
+      await gallerySmoke(page,url,capture,api.requests,output)
     if (process.argv.includes('--signed-in') && process.argv.includes('--structure'))
       await structureSmoke(page,url,capture,api.requests)
     if (process.argv.includes('--signed-in') && process.argv.includes('--guides'))

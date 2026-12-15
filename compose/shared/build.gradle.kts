@@ -96,6 +96,8 @@ val generateTokens = tasks.register("generateDesignTokens") {
             appendLine("import androidx.compose.ui.unit.dp")
             appendLine("import ru.sylvieshare.ui.*")
             appendLine("internal const val DndGuideRevision = $guideRevision")
+            appendLine("internal val GalleryHeight = ${value("layout","sheet-gallery-height")}.dp")
+            appendLine("internal val GalleryAddWidth = ${value("layout","sheet-gallery-add-width")}.dp")
             appendLine("internal val DndColors = ShareColors(")
             for ((role, key) in mapOf("background" to "bg", "surface" to "surface", "raised" to "surface-raised",
                 "active" to "surface-active", "header" to "subheader", "popup" to "popover-bg",

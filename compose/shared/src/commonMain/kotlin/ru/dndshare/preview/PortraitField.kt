@@ -25,6 +25,8 @@ interface PhotoPicker {
     /** Returns a downsampled, oriented image. Null means the user cancelled the picker. */
     suspend fun pick(limit: Int): ByteArray?
     fun encode(image: ImageBitmap): ByteArray
+    suspend fun selectGallery(consume:suspend (PhotoInput)->Unit)
+    suspend fun saveImage(file:PhotoExport)
 }
 
 internal val LocalPhotos = staticCompositionLocalOf<PhotoPicker?> { null }

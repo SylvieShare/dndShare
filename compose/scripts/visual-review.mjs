@@ -22,6 +22,7 @@ const cases=[
   ['ports','Локации','sessions/table?view=locations&location=41'],
   ['contact','NPC','sessions/table?view=npcs&npc=53'],['goal','Задания','sessions/table?view=quests&quest=61'],
   ['letter','Материалы','sessions/table?view=materials&material=22'],
+  ['personality','Личность','char/portrait'],
   ['resources','Способности и ресурсы','char/rested'],
   ['texture3d','3D · текстуры','maps/editor/materials'],['relief','3D · рельеф','maps/editor/relief'],
   ['broadcast','Письмо','screen/DEMO'],['combat','Экран боя','screen/SHOW'],
@@ -100,6 +101,13 @@ try {
             await page.waitForTimeout(key==='home'||key==='session'?1900:1300)
             if(client && key==='ports' && !api.requests.includes('GET /sessions/table/world'))
               throw Error('Session did not open the requested location on return at '+width)
+            if(key==='personality') {
+              if(client) {
+                const [x,y]=width===390?[326,179]:width===834?[499,177]:[935,112]
+                await page.mouse.click(x,y)
+              } else await page.getByRole('button',{name:'Личность',exact:true}).filter({visible:true}).first().click({timeout:5000})
+              await page.waitForTimeout(1000)
+            }
             if(key==='resources') {
               if(client) {
                 const [x,y]=width===390?[220,179]:width===834?[340,176]:[711,112]

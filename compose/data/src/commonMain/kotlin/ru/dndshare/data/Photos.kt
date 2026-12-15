@@ -47,6 +47,16 @@ class Photos internal constructor(private val sender: PhotoUpload?) {
         return send(bytes, icon)
     }
 
+    suspend fun galleryImage(bytes:ByteArray,thumbnail:Boolean):JsonObject {
+        checkPng(bytes,8,if (thumbnail) 320 else 4096,false)
+        val data=send(bytes,false)
+        val id=data.text("upload_id")
+        val url=printImageAddress(data.text("url"))
+        if (url==null || ownedImagePath(url) && url!="/api/storage/images/$id")
+            throw Problem(502,"Ссылка на фотографию не соответствует загруженному файлу.")
+        return data
+    }
+
     suspend fun map(bytes: ByteArray): Long {
         checkPng(bytes, 8, 2048, false)
         return send(bytes, false).text("upload_id").toLong()

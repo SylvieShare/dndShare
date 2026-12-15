@@ -51,7 +51,10 @@ interface IosHost {
     fun localDate(): String
     fun uploadFile(family:String,result:IosReply)
     fun printPage(title: String, document: String)
-    fun pickPhoto(limit: Int, result: IosReply)
+    fun pickPhoto(limit: Int, multiple:Boolean, result: IosReply)
+    fun galleryPhoto(index:Int,result:IosReply)
+    fun releaseGallery()
+    fun saveImage(name:String,encoded:String,result:IosReply)
     fun decodeBasis(encoded: String,level: Int,width: Int,height: Int): String?
     fun postPhoto(encoded: String, path: String, icon: Boolean, decalName: String?, result: IosReply)
 }
@@ -96,13 +99,35 @@ private class AppleStorage(val host: IosHost) : LocalStore {
 
 private class ApplePhotos(val host: IosHost) : PhotoPicker, PhotoUpload {
     override suspend fun pick(limit: Int): ByteArray? {
-        val result = awaitResult { host.pickPhoto(limit, it) }
+        val result = awaitResult { host.pickPhoto(limit,false,it) }
         return when (result.status) {
             204 -> null
             413 -> throw Problem(413, "Файл слишком большой.")
             200 -> Base64.decode(result.body)
             else -> throw Problem(400, "Не удалось открыть изображение.")
         }
+    }
+
+    override suspend fun selectGallery(consume:suspend (PhotoInput)->Unit) {
+        try {
+            val result=awaitResult { host.pickPhoto(32*1024*1024,true,it) }
+            if (result.status==204) return
+            if (result.status!=200) throw Problem(400,"Не удалось выбрать изображения.")
+            val names=kotlinx.serialization.json.Json.decodeFromString<List<String>>(result.body)
+            for ((i,name) in names.withIndex()) consume(PhotoInput(name) {
+                val image=awaitResult { host.galleryPhoto(i,it) }
+                when(image.status) {
+                    413 -> throw Problem(413,"Файл слишком большой.")
+                    200 -> Base64.decode(image.body)
+                    else -> throw Problem(400,"Не удалось открыть изображение.")
+                }
+            })
+        } finally { host.releaseGallery() }
+    }
+
+    override suspend fun saveImage(file:PhotoExport) {
+        val result=awaitResult { host.saveImage(file.name,Base64.encode(file.bytes),it) }
+        if (result.status !in 200..299) throw Problem(400,"Не удалось сохранить фотографию.")
     }
 
     override fun encode(image: ImageBitmap): ByteArray {

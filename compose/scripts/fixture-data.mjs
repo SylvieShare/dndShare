@@ -42,6 +42,15 @@ export function fixtureData(thumbnail) {
   values.actions=[{uid:'journal',title:'Сделать запись',description:'Отметить находку в дневнике.',action_type:'free'}]
   for(const [i,name] of ['STR','DEX','CON','INT','WIS','CHA'].entries()) values[name]={value:{base:[9,16,14,12,10,18][i],bonuses:[]}}
   const hero = {id:27,uuid:'hero',templateId:1,templateName:'DND5',userId:7,version:4,data:{values},sourceId:1,sourceName:'DND5e',sourceVersionId:1,sourceVersion:'2014'}
+  const portrait=structuredClone(hero)
+  portrait.uuid='portrait'
+  portrait.id=105
+  delete portrait.data.values.notes
+  Object.assign(portrait.data.values,{person_origin:'Моряк',person_alignment:'Хаотично-добрый',
+    person_age:'29 лет',person_height:'170 см',person_eyes:'Серые',person_hair:'Тёмные',
+    person_appearance:'Шрам на правой брови. Всегда носит старый компас.',
+    person_traits:'Не оставляет друзей в беде.',person_ideals:'Свобода',
+    person_backstory:'Выросла в портовом городе.',person_photos:[]})
   const vampire={id:28,uuid:'night',templateId:2,templateName:'VTM20',userId:7,version:1,sourceId:2,
     sourceName:'Vampire: TM',sourceVersionId:3,sourceVersion:'V20',
     data:{values:{char_name:'Агата',clan:'Тореадор',strength:2,mask:'Наблюдатель',blood_pool:{current:12,max:20},
@@ -270,6 +279,10 @@ export function fixtureData(thumbnail) {
       revision:55,status:'completed'})))
   ]
   const uploads = new Map()
+  if(thumbnail){
+    uploads.set(9001,thumbnail)
+    portrait.data.values.person_photos.push({uid:'harbour',imageId:9001,url:'/api/storage/images/9001',name:'Порт.png'})
+  }
   let flatMap
   let mapDisplay={visible:false,revision:1}
   const show={...presentation,sessionName:party.session.name,mode:'combat',showHealth:true,showGraveyard:true}
@@ -280,7 +293,7 @@ export function fixtureData(thumbnail) {
     {uid:'third',type:'player',name:'Астра',color:'#64c4ed',states:[],health:{kind:'ok',label:'В порядке'}}
   ],graveyard:[{key:'one',name:'Тень',count:2}]}
   return {
-    context,user,sources,types,items,spark,concentration,values,hero,runner,glossary,challenge,
+    context,user,sources,types,items,spark,concentration,values,hero,portrait,runner,glossary,challenge,
     lucky,veiled,relic,concurrent,apprentice,nextItemId,skye,rested,pupil,elixir,potion,application,
     doseRoll,courier,mailRoom,letters,unread,offers,heroes,formulaEvents,receipts,chapter,party,
     battle,graph,scenes,blocks,world,materials,presentation,arch,box,mesh,digest,textures,map,

@@ -14,6 +14,8 @@ private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate, 
     weak var root: UIViewController?
     private var photoReply: IosReply?
     private var photoLimit = 0
+    private var multiplePhotos = false
+    private var galleryProviders: [NSItemProvider] = []
     private let origin = "https://dndshare.ru"
     private let database = DispatchQueue(label: "ru.dndshare.preview.storage")
     private enum FileKind: String {
@@ -124,7 +126,7 @@ private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate, 
         }
     }
 
-    func pickPhoto(limit: Int32, result: IosReply) {
+    func pickPhoto(limit: Int32, multiple: Bool, result: IosReply) {
         DispatchQueue.main.async {
             guard self.photoReply == nil, var presenter = self.root else {
                 result.finish(status: 0, body: "")
@@ -133,7 +135,9 @@ private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate, 
             while let next = presenter.presentedViewController { presenter = next }
             var configuration = PHPickerConfiguration()
             configuration.filter = .images
-            configuration.selectionLimit = 1
+            configuration.selectionLimit = multiple ? 0 : 1
+            if #available(iOS 15, *), multiple { configuration.selection = .ordered }
+            self.multiplePhotos = multiple
             let picker = PHPickerViewController(configuration: configuration)
             self.photoReply = result
             self.photoLimit = Int(limit)
@@ -151,6 +155,64 @@ private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate, 
             reply.finish(status: 204, body: "")
             return
         }
+        if multiplePhotos {
+            galleryProviders = results.map { $0.itemProvider }
+            let names = galleryProviders.map { $0.suggestedName ?? "Фото" }
+            guard let data = try? JSONEncoder().encode(names) else {
+                galleryProviders = []
+                reply.finish(status: 0, body: "")
+                return
+            }
+            reply.finish(status: 200, body: String(decoding: data, as: UTF8.self))
+        } else {
+            readPhoto(provider, limit: limit, edge: 2048, reply: reply)
+        }
+    }
+
+    func galleryPhoto(index: Int32, result: IosReply) {
+        DispatchQueue.main.async {
+            guard self.galleryProviders.indices.contains(Int(index)) else {
+                result.finish(status: 404, body: "")
+                return
+            }
+            self.readPhoto(self.galleryProviders[Int(index)], limit: 32 * 1024 * 1024, edge: 4096, reply: result)
+        }
+    }
+
+    func releaseGallery() {
+        DispatchQueue.main.async { self.galleryProviders = [] }
+    }
+
+    func saveImage(name: String, encoded: String, result: IosReply) {
+        DispatchQueue.main.async {
+            guard var presenter = self.root, !name.contains("/"), name != ".", name != "..",
+                  let data = Data(base64Encoded: encoded) else {
+                result.finish(status: 400, body: "")
+                return
+            }
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            do {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+                let file = directory.appendingPathComponent(name)
+                try data.write(to: file)
+                while let next = presenter.presentedViewController { presenter = next }
+                let panel = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+                panel.popoverPresentationController?.sourceView = presenter.view
+                panel.popoverPresentationController?.sourceRect = CGRect(x: presenter.view.bounds.midX,
+                    y: presenter.view.bounds.midY, width: 1, height: 1)
+                panel.completionWithItemsHandler = { _,_,_,error in
+                    try? FileManager.default.removeItem(at: directory)
+                    result.finish(status: error == nil ? 204 : 400, body: "")
+                }
+                presenter.present(panel, animated: true)
+            } catch {
+                try? FileManager.default.removeItem(at: directory)
+                result.finish(status: 400, body: "")
+            }
+        }
+    }
+
+    private func readPhoto(_ provider: NSItemProvider, limit: Int, edge: Int, reply: IosReply) {
         provider.loadFileRepresentation(forTypeIdentifier: UTType.image.identifier) { url, _ in
             guard let url, let info = try? url.resourceValues(forKeys: [.fileSizeKey]), let bytes = info.fileSize else {
                 reply.finish(status: 0, body: "")
@@ -160,7 +222,7 @@ private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate, 
             let options: [CFString: Any] = [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: 2048
+                kCGImageSourceThumbnailMaxPixelSize: edge
             ]
             guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
                   let image = CGImageSourceCreateThumbnailAtIndex(src, 0, options as CFDictionary),
