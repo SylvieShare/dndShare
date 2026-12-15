@@ -14,12 +14,15 @@ import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.clipRect
 import kotlin.math.min
+import kotlin.time.measureTimedValue
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
@@ -32,7 +35,7 @@ internal fun MapPlan(
     document: JsonObject, modifier: Modifier, models: Map<String, TileModel>,
     area: String? = null, cameras: CameraControls? = null, broadcast: SceneView? = null,
     fog: FogGrid? = null, public: Boolean = false, ground:List<GroundRun> = emptyList(),
-    editingTool:DecalTool?=null, place: ((Int, Int) -> Unit)? = null,
+    editingTool:DecalTool?=null,editor:EditorActions?=null,place: ((Int, Int) -> Unit)? = null,
 ) {
     if (document.text("kind") != "tiles") {
         ShareHint("Здесь доступен просмотр клеточных карт. Для карты на изображении откройте сайт.")
@@ -41,10 +44,14 @@ internal fun MapPlan(
     val tap by rememberUpdatedState(place)
     val width = document["width"].number(1).coerceIn(1, 160)
     val height = document["height"].number(1).coerceIn(1, 160)
-    var threeD by rememberSaveable { mutableStateOf(broadcast != null) }
+    val standalone=editor!=null
+    val density=LocalDensity.current.density
+    val initialYaw=if (standalone) 45f else 30f
+    val initialPitch=if (standalone) 35.26439f else 42f
+    var threeD by rememberSaveable { mutableStateOf(standalone || broadcast!=null) }
     var orbit by remember { mutableStateOf(false) }
-    var angle by rememberSaveable { mutableFloatStateOf(30f) }
-    var pitch by rememberSaveable { mutableFloatStateOf(42f) }
+    var angle by rememberSaveable { mutableFloatStateOf(initialYaw) }
+    var pitch by rememberSaveable { mutableFloatStateOf(initialPitch) }
     var scale by rememberSaveable { mutableFloatStateOf(1f) }
     var translation by remember { mutableStateOf(Offset.Zero) }
     var pose by remember { mutableStateOf(broadcast) }
@@ -64,13 +71,28 @@ internal fun MapPlan(
     var setting by remember { mutableStateOf<String?>(null) }
     var transition by remember { mutableStateOf<CameraTransition?>(null) }
     var cameraDialog by remember { mutableStateOf(false) }
+    var performance by remember { mutableStateOf(false) }
+    val operation=editor?.state?.command
+    LaunchedEffect(operation) {
+        if (operation==null) return@LaunchedEffect
+        if (operation!="performance") {
+            transition=null
+            marker=null
+        }
+        when (operation) {
+            "decals" -> if(cameras?.ready==true) { threeD=true;tool.palette=true }
+            "cameras" -> cameraDialog=true
+            "performance" -> performance=true
+        }
+        editor.state.command=null
+    }
     fun fit(view: SceneView? = null) {
         transition=null
         pose = view
         scale=1f
         translation=Offset.Zero
-        angle=30f
-        pitch=42f
+        angle=initialYaw
+        pitch=initialPitch
         orbit=false
         if (view!=null) threeD=true
     }
@@ -82,9 +104,11 @@ internal fun MapPlan(
     }
     val grid = document["grid"].objectValue()["visible"] != JsonPrimitive(false)
     val missing = scene.pieces.count { it.key == "tiles" } != document.rows("tiles").size
+    val sceneHeight=remember(scene) { scene.pieces.maxOfOrNull { it.top } ?: 1f }
     val buildCamera = { w: Float, h: Float ->
         MapCamera(width, height, w, h, scale, translation.x, translation.y, if (threeD) angle else 0f,
-            if (threeD) pitch else 90f,if (threeD) pose else null)
+            if (threeD) pitch else 90f,if (threeD) pose else null,
+            fitMargin=if (standalone) 40f*density else 0f,sceneHeight=sceneHeight)
     }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     val rawCamera = buildCamera(viewport.width.toFloat(),viewport.height.toFloat())
@@ -126,11 +150,14 @@ internal fun MapPlan(
         if (drag==null) decals else decals.map { if(it.id==drag.id) drag else it }
     }
     val layers=remember(scene,placed,textures) { decalLayers(scene,placed,textures) }
-    val rendered = remember(scene,rawCamera,settled,threeD,grid,shadows,fog,public,layers,canDecorate) {
+    val measured = remember(scene,rawCamera,settled,threeD,grid,shadows,fog,public,layers,canDecorate) {
         if (threeD && viewport.width > 0 && viewport.height > 0)
-            renderScene(scene,rawCamera,rawCamera != settled || tool.drag!=null,grid,shadows,fog,public,layers,canDecorate)
+            measureTimedValue { renderScene(scene,rawCamera,rawCamera != settled || tool.drag!=null,
+                grid,shadows,fog,public,layers,canDecorate) }
         else null
     }
+    val rendered=measured?.value
+    if (performance) MapWorkload(scene,meshes,rendered,measured?.duration?.inWholeMilliseconds ?: 0L) { performance=false }
     val hoverFrame=rendered?.takeIf { canDecorate && !tool.placing && marker==null &&
         transition==null && layers.isNotEmpty() && tool.drag==null }
     var hover by remember(hoverFrame) { mutableStateOf<Int?>(null) }
@@ -140,11 +167,21 @@ internal fun MapPlan(
         if (highlight==null) null else rendered?.frame?.decalBorder(highlight,selection!=null)
     }
     val camera by rememberUpdatedState(rawCamera)
+    val panKeys=remember { PanKeys() }
+    val moving=remember { ModelDrag() }
+    val dragging=moving.preview!=null
+    val shelfDrag=editor?.state?.drag
+    SideEffect { shelfDrag?.camera=rawCamera }
+    DisposableEffect(shelfDrag) {
+        onDispose { shelfDrag?.cancel();shelfDrag?.bounds=null;shelfDrag?.camera=null }
+    }
+    if (standalone) PanMotion(panKeys) { transition=null;translation+=it }
+    val mouse=remember { CameraMouse() }
     val gesture by rememberUpdatedState<(Offset,Offset,Float,Float)->Unit>({ centroid,pan,zoom,rotation ->
         transition=null
         val before=scale
         scale=(scale*zoom).coerceIn(.35f,20f)
-        val turning=threeD && orbit && zoom==1f
+        val turning=threeD && (orbit || mouse.orbit) && !mouse.pan && zoom==1f
         val yaw=rotation+if (turning) pan.x*.38f else 0f
         val tilt=if (turning) pan.y*.28f else 0f
         if (threeD && (yaw!=0f || tilt!=0f)) {
@@ -167,17 +204,41 @@ internal fun MapPlan(
     val activeDocument by rememberUpdatedState(document)
     val activeDecals by rememberUpdatedState(decals)
     val colors = Share.colors
-    Box(modifier.clip(MaterialTheme.shapes.medium).background(Brush.radialGradient(listOf(colors.raised, colors.header)))) {
-        Canvas(Modifier.fillMaxSize().padding(bottom = 48.dp).onSizeChanged { viewport = it }.clipToBounds()
-            .focusRequester(keyboard).onPreviewKeyEvent {
+    val surface=if (standalone) modifier.clipToBounds().background(Color(0xff171b22))
+        else modifier.clip(MaterialTheme.shapes.medium).background(Brush.radialGradient(listOf(colors.raised, colors.header)))
+    fun toggleView() {
+        tool.cancel()
+        marker=null
+        if (pose!=null) fit()
+        threeD=!threeD
+        orbit=false
+    }
+    fun zoomBy(factor:Float) {
+        transition=null
+        scale=(scale*factor).coerceIn(.35f,20f)
+    }
+    fun toggleOrbit() { transition=null;orbit=!orbit }
+    LaunchedEffect(editor?.state,operation,editor?.cancel!=null,shelfDrag?.model,dragging) {
+        if (editor!=null && operation==null) { withFrameNanos {};keyboard.requestFocus() }
+    }
+    Box(surface) {
+        Canvas(Modifier.fillMaxSize().padding(bottom=if (standalone) 0.dp else 48.dp).onSizeChanged { viewport = it }.clipToBounds()
+            .onGloballyPositioned { shelfDrag?.bounds=it }
+            .focusRequester(keyboard)
+            .cameraKeys(panKeys,editor,moving,tool) {
                 when {
-                    it.type!=KeyEventType.KeyDown -> false
-                    it.key==Key.Escape && (tool.drag!=null || tool.placing) -> { tool.cancel();true }
-                    it.key==Key.R && tool.placing -> { tool.rotation=(tool.rotation+15)%360;true }
+                    marker!=null -> { marker=null;true }
+                    orbit -> { orbit=false;true }
                     else -> false
                 }
             }.focusable()
             .decalHover(hoverFrame) { hover=it }
+            .moveModels(moving,standalone && editor.cancel==null && cameras?.ready==true && !tool.placing &&
+                tool.drag==null && transition==null && marker==null && !orbit && !panKeys.moving,
+                document,models,rawCamera,scene,rendered,editor)
+            .cameraMouse(mouse,editor?.state,tool,moving) { point,factor ->
+                gesture(point,Offset.Zero,factor,0f)
+            }
             .pointerInput(width,height,version,decals,canDecorate) {
                 if (canDecorate && decals.isNotEmpty()) awaitEachGesture {
                     val down=awaitFirstDown(requireUnconsumed=false)
@@ -218,6 +279,7 @@ internal fun MapPlan(
             }
             .pointerInput(width, height) {
                 detectTapGestures { point ->
+                    if (standalone) keyboard.requestFocus()
                     if (transition!=null || marker!=null) return@detectTapGestures
                     val projection = camera
                     val frame = pixels
@@ -238,7 +300,8 @@ internal fun MapPlan(
             if (size.width > 0 && size.height > 0) {
                 val frame = pose?.takeIf { threeD }
                 fun paintMap() {
-                    drawScene(scene,buildCamera(size.width,size.height),rendered,grid,focus,overlay,ground)
+                    drawScene(scene,buildCamera(size.width,size.height),rendered,grid,shelfDrag?.cell ?: focus,overlay,ground,standalone)
+                    moving.preview?.let { drawMove(it,rawCamera) }
                     if (outline!=null) drawImage(outline,dstSize=viewport,filterQuality=FilterQuality.Low)
                 }
                 if (frame == null) paintMap()
@@ -259,10 +322,11 @@ internal fun MapPlan(
                 scene.approximate -> "Часть моделей показана упрощённо"
                 else -> "Упрощено наложение прозрачных поверхностей"
             },
-                Modifier.align(Alignment.TopCenter).background(colors.header, MaterialTheme.shapes.small).padding(6.dp))
+                Modifier.align(Alignment.TopCenter).padding(top=((editor?.state?.toolbarHeight ?: 0)/density).dp)
+                    .background(colors.header, MaterialTheme.shapes.small).padding(6.dp))
         }
         if (cameras!=null && !public) {
-            if (marker==null) Row(Modifier.align(Alignment.TopEnd).padding(top=34.dp,end=6.dp),
+            if (marker==null && (!standalone || tool.placing)) Row(Modifier.align(Alignment.TopEnd).padding(top=34.dp,end=6.dp),
                 horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically) {
                 if (tool.placing) {
                     ShareTextButton({ tool.rotation=(tool.rotation+15)%360 },
@@ -279,7 +343,7 @@ internal fun MapPlan(
             }
             if (tool.placing || assets.missing) {
                 ShareHint(tool.error ?: if (tool.placing) "Укажите место на модели" else "Часть декалей недоступна",
-                    Modifier.align(Alignment.BottomCenter).padding(bottom=55.dp).background(colors.popup,
+                    Modifier.align(Alignment.BottomCenter).padding(bottom=if (standalone) 146.dp else 55.dp).background(colors.popup,
                         MaterialTheme.shapes.small).padding(7.dp))
             }
             if (tool.palette) DecalPicker(tool,decals,cameras.ready)
@@ -303,14 +367,27 @@ internal fun MapPlan(
                 else LaunchedEffect(chosen) { setting=null }
             }
         }
-        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(colors.header)
+        moving.preview?.let { preview ->
+            ShareHint(preview.hint,Modifier.align(Alignment.TopCenter).padding(10.dp)
+                .background(colors.popup,MaterialTheme.shapes.small).padding(10.dp))
+        }
+        shelfDrag?.model?.let { model ->
+            val where=shelfDrag.cell
+            ShareHint(if (where==null) "Перенесите на карту" else model.name+" · "+(where.x+1)+" × "+(where.y+1),
+                Modifier.align(Alignment.TopCenter).padding(top=54.dp)
+                    .background(colors.popup,MaterialTheme.shapes.small).padding(10.dp))
+        }
+        if (editor!=null) {
+            if (marker==null && tool.drag==null && !dragging) EditorViewControls(editor,threeD,orbit,::toggleView,::toggleOrbit,
+                ::zoomBy,{ fit() },viewport.height/density<670 || tool.placing || editor.cancel!=null)
+        } else Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(colors.header)
             .horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp),
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            ShareChip(threeD, { tool.cancel();marker=null; if (pose!=null) fit(); threeD = !threeD; orbit = false }) { Text(if (threeD) "План" else "3D") }
-            if (threeD && (pose == null || !public)) ShareChip(orbit, { transition=null;orbit = !orbit }) { Text(if (orbit) "Вращение" else "Сдвиг") }
-            ShareTextButton({ transition=null;scale = (scale / 1.4f).coerceAtLeast(.35f) }) { Text("−") }
+            ShareChip(threeD,::toggleView) { Text(if (threeD) "План" else "3D") }
+            if (threeD && (pose == null || !public)) ShareChip(orbit,::toggleOrbit) { Text(if (orbit) "Вращение" else "Сдвиг") }
+            ShareTextButton({ zoomBy(1f/1.4f) }) { Text("−") }
             ShareTextButton({ fit() }) { Text("Вписать") }
-            ShareTextButton({ transition=null;scale = (scale * 1.4f).coerceAtMost(20f) }) { Text("+") }
+            ShareTextButton({ zoomBy(1.4f) }) { Text("+") }
             if (broadcast!=null) ShareTextButton({ visit(broadcast) }) { Text("К мастеру") }
         }
     }

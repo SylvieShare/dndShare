@@ -6,6 +6,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
 import kotlin.math.*
@@ -46,6 +47,7 @@ private fun MapDraft.cellItems(models: Map<String, TileModel>, cell: GridCell): 
 @Composable
 internal fun ColumnScope.EditorTools(
     draft: MapDraft, models: Map<String, TileModel>, unlocked: Boolean, action: Action,
+    reference:Boolean,closeReference:()->Unit,
     edit: ((MapDraft) -> MapDraft) -> Unit,
 ) {
     var dialog by remember { mutableStateOf("") }
@@ -73,33 +75,38 @@ internal fun ColumnScope.EditorTools(
         scale = 4
         mirrored = false
     }
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        ShareChip(tool is BrushTool.Tile, { dialog = "tiles" }, enabled = models.isNotEmpty() && unlocked) { Text("Плитки") }
-        ShareChip(tool is BrushTool.Prop, { dialog = "props" }, enabled = unlocked) { Text("Объекты") }
-        ShareChip(tool is BrushTool.Light, { dialog = "lights" }, enabled = unlocked) { Text("Свет") }
-        ShareChip(tool is BrushTool.Area, { dialog = "areas" }, enabled = unlocked) { Text("Области") }
-        val visible = draft.document["grid"].objectValue()["visible"] != JsonPrimitive(false)
-        ShareChip(visible, { apply { it.grid(!visible) } }, enabled = unlocked) { Text("Сетка") }
-        ShareChip(false, { dialog = "tags" }, enabled = unlocked) { Text("Теги") }
+    val decoration=remember(draft.remote) { DecalTool() }
+    val studio=remember { EditorCanvasState() }
+    var shelf by remember { mutableStateOf("tiles") }
+    val options=remember(models) { models.values.toList() }
+    val id=when(tool) { is BrushTool.Tile -> tool.model.id;is BrushTool.Prop -> tool.model?.id;else -> null }
+    fun chooseModel(model:TileModel) {
+        if (!unlocked) return
+        decoration.cancel()
+        activate(if (model.tileType=="object") BrushTool.Prop("crate",model) else BrushTool.Tile(model))
     }
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (tool != null) ShareTextButton({ selected = null; action.error = null }) { Text("Готово") }
-        if (tool is BrushTool.Tile || tool is BrushTool.Prop) {
-            ShareChip(false, { rotation = (rotation + (if (tool is BrushTool.Tile) 90 else 45)) % 360 }) { Text("$rotation°") }
-            if (tool is BrushTool.Tile) ShareChip(mirrored, { mirrored = !mirrored }) { Text("Зеркало") }
-            ShareChip(level > 0, { dialog = "level" }) { Text("Ярус $level") }
-            if (tool is BrushTool.Prop) ShareChip(scale != 4, { dialog = "level" }) { Text("×" + (scale / 4f)) }
-        }
-        ShareTextButton({ edit { current -> redo += current.edits.last(); current.undo() } },
-            enabled = draft.edits.isNotEmpty() && unlocked) { Text("Отменить") }
-        ShareTextButton({ edit { it.change(redo.removeAt(redo.lastIndex)) } },
-            enabled = redo.isNotEmpty() && unlocked) { Text("Вернуть") }
+    if (reference) TilePicker(options,null,unlocked) { model ->
+        if (model!=null) chooseModel(model)
+        closeReference()
     }
+    fun undo() {
+        if (unlocked && draft.edits.isNotEmpty()) edit { current -> redo+=current.edits.last();current.undo() }
+    }
+    fun repeatEdit() {
+        if (unlocked && redo.isNotEmpty()) edit { it.change(redo.removeAt(redo.lastIndex)) }
+    }
+    fun finish() { selected=null;action.error=null }
+    fun turn() { rotation=(rotation+if (tool is BrushTool.Tile) 90 else 45)%360 }
+    fun mirror() { mirrored=!mirrored }
+    val commands=EditorActions(studio,
+        if (unlocked && draft.edits.isNotEmpty()) ::undo else null,
+        if (unlocked && redo.isNotEmpty()) ::repeatEdit else null,
+        if (tool is BrushTool.Tile || tool is BrushTool.Prop) ::turn else null,
+        if (tool is BrushTool.Tile) ::mirror else null,
+        if (tool!=null) ::finish else null) { move,delta -> apply { move.apply(it,delta) } }
     when (dialog) {
-        "tiles", "models" -> TilePicker(models.values.toList(), dialog == "models") { model ->
-            if (model != null) activate(if (model.tileType == "object") BrushTool.Prop("crate", model) else BrushTool.Tile(model))
+        "tiles", "models" -> TilePicker(options,dialog=="models",unlocked) { model ->
+            if (model!=null) chooseModel(model)
             dialog = ""
         }
         "props" -> ShareDialog(onDismissRequest = { dialog = "" }, title = { ShareHeading("Объекты") },
@@ -118,27 +125,85 @@ internal fun ColumnScope.EditorTools(
                 if (tool is BrushTool.Prop) Counter("Масштаб · " + scale * 25 + "%", scale, 1..32) { scale = it }
                 if (level > 0) ShareHint("Нужна опора на нижнем ярусе.")
             } }, confirmButton = { ShareTextButton({ dialog = "" }) { Text("Готово") } })
+        "settings" -> EditorChoices(draft.document,unlocked,::apply,{ dialog="tags" }) { dialog="" }
         "tags" -> TagsDialog(draft.document,::apply) { dialog = "" }
         "lights" -> LightSettings(draft.document, ::apply, ::activate) { dialog = "" }
         "areas" -> AreaSettings(draft.document, ::apply, ::activate) { dialog = "" }
     }
-    Feedback(action)
-    ShareHint(when {
-        tool == null -> "${draft.document.rows("tiles").size} плиток · ${draft.document.rows("objects").size} объектов · выберите клетку"
-        region != null -> region.text("name") + " · выберите элемент для добавления или исключения"
-        else -> tool.title + " · выберите клетку"
-    })
-    val decoration = remember(draft.remote) { DecalTool() }
-    val cameras = CameraControls(unlocked,write={ patch -> apply { it.change(patch) } })
-    MapPlan(draft.document, Modifier.weight(1f).fillMaxWidth(), models, area,cameras,editingTool=decoration) { x, y ->
-        if (unlocked) when (tool) {
-            is BrushTool.Tile -> apply { it.place(tool.model, models, x, y, rotation, level, mirrored) }
-            is BrushTool.Prop -> apply { it.placeObject(tool.kind, x, y, rotation, scale / 4f, false, models, tool.model, level) }
-            is BrushTool.Light -> apply { it.light(x, y, tool.kind, tool.color, tool.radius.toFloat(), tool.power.toFloat()) }
-            else -> {
-                val cell = GridCell(x, y)
-                if (draft.cellItems(models, cell).isEmpty()) action.error = "В этой клетке нет элементов."
-                else { action.error = null; inspect = cell }
+    val cameras=CameraControls(unlocked,write={ patch -> apply { it.change(patch) } })
+    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+        val wide=maxWidth>=1100.dp
+        val thin=maxWidth<370.dp
+        val panel=shelf.takeIf { wide && it.isNotBlank() }
+        val highlighted=when {
+            decoration.placing || decoration.palette -> "decals"
+            dialog.isNotEmpty() -> dialog
+            panel!=null -> panel
+            tool is BrushTool.Tile -> "tiles"
+            tool is BrushTool.Prop -> "props"
+            tool is BrushTool.Area -> "areas"
+            tool is BrushTool.Light -> "lights"
+            else -> null
+        }
+        Row(Modifier.fillMaxSize()) {
+            EditorRail(highlighted,unlocked,thin) { tab ->
+                val inspectOnly=tab=="performance" || tab=="settings"
+                if (!inspectOnly) { decoration.cancel();finish() }
+                when {
+                    tab=="performance" || tab=="decals" || tab=="cameras" -> studio.command=tab
+                    (tab=="tiles" || tab=="props") && wide -> shelf=if(shelf==tab) "" else tab
+                    else -> dialog=tab
+                }
+            }
+            if (panel!=null) ModelShelf(options,panel=="props",id,unlocked,::chooseModel,
+                { dialog="props" },studio.drag,{ model,cell ->
+                    val turn=if (id==model.id) rotation else 0
+                    val floor=if (id==model.id) level else 0
+                    if (studio.drag.model!=model) return@ModelShelf
+                    decoration.cancel()
+                    apply { current ->
+                        if (model.tileType=="object") current.placeObject("crate",cell.x,cell.y,turn,
+                            if (id==model.id) scale/4f else 1f,false,models,model,floor)
+                        else current.place(model,models,cell.x,cell.y,turn,floor,id==model.id && mirrored)
+                    }
+                }) { shelf="" }
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                MapPlan(draft.document,Modifier.fillMaxSize(),models,area,cameras,editingTool=decoration,editor=commands) { x,y ->
+                    if (unlocked) when (tool) {
+                        is BrushTool.Tile -> apply { it.place(tool.model, models, x, y, rotation, level, mirrored) }
+                        is BrushTool.Prop -> apply { it.placeObject(tool.kind, x, y, rotation, scale / 4f, false, models, tool.model, level) }
+                        is BrushTool.Light -> apply { it.light(x, y, tool.kind, tool.color, tool.radius.toFloat(), tool.power.toFloat()) }
+                        else -> {
+                            val cell = GridCell(x, y)
+                            if (draft.cellItems(models, cell).isEmpty()) action.error = "В этой клетке нет элементов."
+                            else { action.error = null; inspect = cell }
+                        }
+                    }
+                }
+                if (action.error!=null || tool!=null && !decoration.placing) {
+                    DisposableEffect(studio) { onDispose { studio.toolbarHeight=0 } }
+                    Column(Modifier.fillMaxWidth().onSizeChanged { studio.toolbarHeight=it.height }
+                        .padding(8.dp).background(Share.colors.popup,MaterialTheme.shapes.medium)
+                        .padding(horizontal=10.dp,vertical=4.dp)) {
+                        Feedback(action)
+                        if (tool!=null) {
+                            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                                Text(region?.text("name") ?: tool.title,Modifier.weight(1f),maxLines=1,
+                                    overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                ShareTextButton(::finish) { Text("Готово") }
+                            }
+                            if (tool is BrushTool.Tile || tool is BrushTool.Prop) {
+                                Row(Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                    ShareChip(false,::turn) { Text(rotation.toString()+"°") }
+                                    if (tool is BrushTool.Tile) ShareChip(mirrored,::mirror) { Text("Зеркало") }
+                                    ShareChip(level>0,{ dialog="level" }) { Text("Ярус "+level) }
+                                    if (tool is BrushTool.Prop) ShareChip(scale!=4,{ dialog="level" }) { Text("×"+(scale/4f)) }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

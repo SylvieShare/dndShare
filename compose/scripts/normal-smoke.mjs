@@ -94,11 +94,11 @@ export async function reliefPixels(page) {
     const results=[{area:0,edges:0},{area:0,edges:0}]
     for(let y=340;y<760;y++) {
       let prev=-1
-      for(let x=45;x<w-35;x++){
+      for(let x=105;x<w-25;x++){
         const i=(y*w+x)*4
         const r=data[i],g=data[i+1],b=data[i+2]
         if(r<65 || Math.abs(g-r)>4 || Math.abs(b-r)>4) { prev=-1;continue }
-        const side=x<170?0:x>215?1:-1
+        const side=x<207?0:x>260?1:-1
         if(side>=0) {
           results[side].area++
           if(prev>=0 && Math.abs(r-prev)>22)results[side].edges++
@@ -118,7 +118,6 @@ export async function normalSmoke(page,url,capture) {
     await page.reload()
     await page.waitForSelector('canvas')
     await page.waitForTimeout(1700)
-    await page.mouse.click(97,878,{delay:75})
     await capture('normal-3d',2600)
     assert.equal(scene.seen.size,2)
     const [flat,detail]=await reliefPixels(page)

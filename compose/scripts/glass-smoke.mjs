@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto'
 // halfway across. Sorting faces by average depth loses half the mixture.
 function panes() {
   const values=[]
-  const a=Math.PI/6, b=Math.PI*42/180
+  const a=Math.PI/4, b=Math.PI*35.26439/180
   const right=[Math.cos(a),0,-Math.sin(a)]
   const down=[Math.sin(a)*Math.sin(b),-Math.cos(b),Math.cos(a)*Math.sin(b)]
   const eye=[Math.sin(a)*Math.cos(b),Math.sin(b),Math.cos(a)*Math.cos(b)]
@@ -60,7 +60,6 @@ export async function glassSmoke(page,url,capture) {
     await page.reload()
     await page.waitForSelector('canvas')
     await page.waitForTimeout(1700)
-    await page.mouse.click(97,878,{delay:75})
     await capture('glass-crossing',2000)
     const result=await page.evaluate(async encoded=>{
       const image=new Image()
@@ -73,12 +72,12 @@ export async function glassSmoke(page,url,capture) {
       ctx.drawImage(image,0,0)
       const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data
       const counts=[0,0]
-      for(let y=370;y<790;y++) for(let x=45;x<345;x++) {
+      for(let y=298;y<709;y++) for(let x=103;x<362;x++) {
         const i=(y*canvas.width+x)*4
         const r=pixels[i],g=pixels[i+1],b=pixels[i+2]
         if(g>22)continue
-        if(x<192 && r>120 && b>58 && b<92)counts[0]++
-        if(x>198 && b>120 && r>58 && r<92)counts[1]++
+        if(x<230 && r>120 && b>58 && b<92)counts[0]++
+        if(x>236 && b>120 && r>58 && r<92)counts[1]++
       }
       return counts
     },(await page.screenshot()).toString('base64'))

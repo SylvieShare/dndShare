@@ -118,10 +118,6 @@ try {
                 throw Error('Could not open scene blocks at '+width+' in '+client)
             }
             if(editor) {
-              if(client) {
-                const [x,y]=width===390?[97,878]:width===834?[320,1064]:[735,944]
-                await page.mouse.click(x,y,{delay:75})
-              }
               await page.waitForTimeout(3000)
               const seen=scene?scene.seen.size:api.requests.filter(row=>row.startsWith('GET /maps/models/')&&row.endsWith('/lod')).length
               if(seen<2)throw Error('Missing 3D models at '+width+' in '+client+' '+key)

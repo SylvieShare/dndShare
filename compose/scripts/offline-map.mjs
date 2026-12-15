@@ -32,9 +32,12 @@ export async function offlineMap(page, url, requests) {
   await page.waitForTimeout(1800)
   const patches = () => requests.filter(r => r === 'PATCH /maps/library').length
   const before = patches()
-  await page.mouse.click(100,109)
+  await page.mouse.click(144,31)
+  await page.waitForTimeout(540)
+  await page.mouse.click(135,445)
   await page.keyboard.press('Control+a')
   await page.keyboard.type('Hall 55', {delay:45})
+  await page.mouse.click(304,517)
   await until(saved => saved.title === 'Hall 55')
   assert.equal(patches(), before)
   try {
@@ -42,7 +45,7 @@ export async function offlineMap(page, url, requests) {
     await page.reload()
     await page.waitForSelector('canvas')
     await page.waitForTimeout(1800)
-    await page.mouse.click(355,152)
+    await page.mouse.click(276,82)
     const queued = await until(saved => saved.sending?.mutationId)
     assert.equal(queued.title, 'Hall 55')
   } finally { await page.context().setOffline(false) }

@@ -36,7 +36,9 @@ class MapWireTest {
             Vertex(0f,.5f,0f),Vertex(0f,1f,0f))
         val rune = Decal.create(builtinDecals.first { it.name=="Руна" },target)
         val marked = placed.change(placed.document.saveDecal(rune))
-        val draft = marked.change(marked.document.saveDecal(rune.copy(rotation=35f,opacity=.75f),true))
+        val decorated = marked.change(marked.document.saveDecal(rune.copy(rotation=35f,opacity=.75f),true))
+        val move=ModelMove(decorated.document,catalog,"tiles",decorated.document.tileViews(catalog).first().id)
+        val draft=move.apply(decorated,GridCell(1,-1))
         val data = buildJsonObject {
             put("before", draft.remote)
             put("patches", draft.packet.payload().getValue("patches"))

@@ -40,13 +40,18 @@ internal fun MapPage(id: String, public: Boolean = false) {
         }
         return
     }
-    Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val open=request.value?.draft?.remote
+    val editing=!public && open!=null && open["document"].objectValue().text("kind")=="tiles" &&
+        open["owned"]==JsonPrimitive(true) && open["publishedAt"] in listOf(null,JsonNull)
+    Column(Modifier.fillMaxSize().padding(if (editing) 0.dp else 12.dp),
+        verticalArrangement=Arrangement.spacedBy(if (editing) 0.dp else 10.dp)) {
+        if (!public && !editing) EditorBack()
         Loaded(request) { saved ->
             val map = saved.draft.remote
             if (map.isEmpty()) { ShareHint("Мастер пока не показывает карту."); return@Loaded }
             val document = map["document"].objectValue()
             val name = map.text("name")
-            if (!public && document.text("kind") == "tiles" && map["owned"] == JsonPrimitive(true) && map["publishedAt"] in listOf(null, JsonNull)) {
+            if (editing) {
                 MapEditor(saved, request, repo)
                 return@Loaded
             }

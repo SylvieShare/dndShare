@@ -30,14 +30,12 @@ export async function sceneProfile(page,url,output,requests) {
     await page.goto(url+'#/maps/editor/'+id)
     await page.reload()
     await page.waitForSelector('canvas')
-    await page.waitForTimeout(2300)
-    await page.mouse.click(97,878,{delay:75})
-    await page.waitForTimeout(2100)
+    await page.waitForTimeout(3100)
     const initial=await page.screenshot({path:path.join(output,id+'-before.png')})
-    await page.mouse.click(126,878,{delay:75})
+    await page.mouse.click(215,814,{delay:75})
     await page.waitForTimeout(600)
     for (let trial=1;trial<=2;trial++) {
-      await page.mouse.move(90,525)
+      await page.mouse.move(110,525)
       await page.mouse.down()
       await page.evaluate(()=>{
         window.sample=[]
@@ -53,7 +51,7 @@ export async function sceneProfile(page,url,output,requests) {
       })
       const before=performance.now()
       for (let i=1;i<=28;i++) {
-        await page.mouse.move(90+i*7,525+Math.round(28*Math.sin(i/9)))
+        await page.mouse.move(110+i*7,525+Math.round(28*Math.sin(i/9)))
         await page.waitForTimeout(12)
       }
       await page.mouse.up()

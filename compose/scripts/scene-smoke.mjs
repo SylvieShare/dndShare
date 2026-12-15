@@ -14,15 +14,14 @@ export async function sceneSmoke(page,url,capture,requests) {
   }
   const writes = () => requests.filter(s => s === 'PATCH /maps/library').length
   const before = writes()
-  await tap(135,166)
+  await tap(39,171)
   await tap(200,418)
-  await tap(230,540)
-  await capture('map-props')
   const prop = page.waitForResponse(r => r.url().endsWith('/files/props/barrel-closed.glb'),{timeout:8000})
-  await tap(97,879)
+  await tap(256,510)
+  await capture('map-props')
   assert.ok((await prop).ok())
-  await tap(331,879)
-  await tap(331,879)
+  await tap(300,876)
+  await tap(300,876)
   await capture('map-scene')
   assert.ok(requests.some(r=>r.endsWith('00000000-0000-0000-0000-000000000023/lod')))
   // Only the quantized, meshopt-compressed GLB has a bright red material in this fixture.
@@ -44,7 +43,7 @@ export async function sceneSmoke(page,url,capture,requests) {
     },snapshot)
   }
   assert.ok(await renderedPixels()>150,'Compressed GLB was not rendered')
-  await tap(130,879)
+  await tap(216,814)
   await page.mouse.move(150,580)
   await page.mouse.down()
   await page.mouse.move(282,552,{steps:10})
@@ -52,7 +51,7 @@ export async function sceneSmoke(page,url,capture,requests) {
   await capture('map-orbit')
   assert.equal(writes(),before)
   const result=page.waitForResponse(r=>r.request().method()==='PATCH'&&r.url()===url+'api/maps/library',{timeout:8000})
-  await tap(331,105)
+  await tap(253,32)
   const response=await result
   assert.ok(response.ok())
   const changes = response.request().postDataJSON().patches
@@ -68,7 +67,6 @@ export async function sceneSmoke(page,url,capture,requests) {
   // Reload in a fresh Wasm process. Reading the same private GLB must not require another download.
   const geometry = () => requests.filter(r=>r.startsWith('GET /maps/models/')&&r.endsWith('/lod')).length
   const loaded = geometry()
-  await tap(97,879)
   await capture('map-cached-3d',1100)
   assert.equal(geometry(),loaded)
   assert.ok(await renderedPixels()>150,'Reloaded private GLB was not rendered')

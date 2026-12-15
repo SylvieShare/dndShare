@@ -41,7 +41,7 @@ internal fun Scene.lit(piece: Piece): Color {
 }
 
 internal fun DrawScope.drawScene(scene: Scene, camera: MapCamera, rendered: RenderedScene?, grid: Boolean, focus: GridCell?, fog: ImageBitmap? = null,
-                                 ground:List<GroundRun> = emptyList()) {
+                                 ground:List<GroundRun> = emptyList(),editor:Boolean=false) {
     val threeD = rendered != null
     val path = Path()
     val scale = camera.side
@@ -51,7 +51,7 @@ internal fun DrawScope.drawScene(scene: Scene, camera: MapCamera, rendered: Rend
     val b = camera.project(w, 0f)
     val c = camera.project(w, h)
     val d = camera.project(0f, h)
-    polygon(path, Color(0xff28272f), a, b, c, d, Color(0xff625d73))
+    if (!editor || !threeD) polygon(path, Color(0xff28272f), a, b, c, d, Color(0xff625d73))
     if (ground.isNotEmpty()) {
         val surface = Color(0xff716889)
         val dim = surface.brightness(.52f)

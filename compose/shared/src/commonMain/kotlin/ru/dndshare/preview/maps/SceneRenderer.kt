@@ -66,7 +66,8 @@ internal fun renderScene(scene: Scene,source: MapCamera,moving: Boolean,grid: Bo
         sqrt(limit/(source.viewWidth*source.viewHeight)))
     val width = (source.viewWidth*ratio).roundToInt().coerceAtLeast(1)
     val height = (source.viewHeight*ratio).roundToInt().coerceAtLeast(1)
-    val camera = source.copy(viewWidth=width.toFloat(),viewHeight=height.toFloat(),panX=source.panX*ratio,panY=source.panY*ratio)
+    val camera = source.copy(viewWidth=width.toFloat(),viewHeight=height.toFloat(),panX=source.panX*ratio,panY=source.panY*ratio,
+        fitMargin=source.fitMargin*ratio)
     val frame = raster(scene,camera,width,height,false,picking || layers.isNotEmpty(),if (public) fog else null)
     frame.applyDecals(camera,layers)
     frame.finish(camera,grid,shadow?.camera,shadow?.frame,fog,public)

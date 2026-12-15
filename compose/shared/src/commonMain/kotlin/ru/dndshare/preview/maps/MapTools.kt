@@ -3,8 +3,6 @@ package ru.dndshare.preview.maps
 import ru.dndshare.preview.*
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -52,32 +50,13 @@ internal fun CreateMap(repo: Maps, close: () -> Unit) {
 }
 
 @Composable
-internal fun TilePicker(models: List<TileModel>, objects: Boolean, select: (TileModel?) -> Unit) {
-    var search by remember { mutableStateOf("") }
-    val filtered = remember(search, models) {
-        models.filter { !it.hidden && (it.tileType == "object") == objects && (it.name + " " + it.collectionName).contains(search.trim(), true) }
-    }
-    ShareDialog(onDismissRequest = { select(null) }, title = { ShareHeading(if (objects) "Модели предметов" else "Плитки") },
-        text = {
-            Column {
-                SearchField(search, "Название или набор") { search = it }
-                if (filtered.isEmpty()) ShareHint("Нет доступных моделей.")
-                LazyColumn(Modifier.heightIn(max = 400.dp)) {
-                    items(filtered, key = { it.id }) { row ->
-                        ShareTile(Modifier.fillMaxWidth(), onClick = { select(row) },
-                            color = Share.colors.popup, padding = PaddingValues(8.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Artwork(row.previewUrl, row.name, Modifier.size(48.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(row.name)
-                                    ShareHint(row.collectionName + " · ${row.width} × ${row.height}")
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }, confirmButton = { ShareTextButton({ select(null) }) { Text("Закрыть") } })
+internal fun TilePicker(models:List<TileModel>,objects:Boolean?,unlocked:Boolean,select:(TileModel?)->Unit) {
+    val title=when (objects) { true -> "Модели предметов";false -> "Плитки";null -> "Справочник моделей" }
+    ShareDialog(onDismissRequest={ select(null) },title={ ShareHeading(title) },text={
+        Column(Modifier.fillMaxWidth().heightIn(max=530.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            ModelList(models,objects,null,unlocked,select)
+        }
+    },confirmButton={ ShareTextButton({ select(null) }) { Text("Закрыть") } })
 }
 
 /** Local writes are serialized and coalesced. Leaving the screen does not cancel the last local commit. */
@@ -165,28 +144,23 @@ internal fun ColumnScope.MapEditor(initial: SavedMap, request: Request<SavedMap>
             }
         }
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        ShareField(saved.title, { buffer.stage(buffer.value.copy(title = it.take(160))) },
-            Modifier.weight(1f), enabled = unlocked, singleLine = true, label = { Text("Название карты") })
-        ShareTextButton(::save, enabled = valid && !saved.conflict && ready) {
-            Text(if (saved.sending != null) "Повторить" else "Сохранить")
-        }
+    var details by remember { mutableStateOf(false) }
+    var reference by remember { mutableStateOf(false) }
+    val message=buffer.failure ?: when {
+        buffer.writing -> "Сохраняем на устройстве…"
+        saved.conflict -> "Карта изменена в другом окне. Локальный черновик сохранён."
+        saved.sending!=null -> "Ждём подтверждения сервера. Повторим автоматически."
+        saved.dirty -> "Черновик на устройстве"
+        else -> null
     }
-    if (saved.dirty || buffer.writing || buffer.failure != null) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            ShareHint(buffer.failure ?: when {
-                buffer.writing -> "Сохраняем на устройстве…"
-                saved.conflict -> "Карта изменена в другом окне. Локальный черновик сохранён."
-                saved.sending != null -> "Ждём подтверждения сервера. Повторим автоматически."
-                else -> "Черновик на устройстве"
-            }, Modifier.weight(1f))
-            if (buffer.failure != null) {
-                ShareTextButton({ buffer.stage(buffer.value) }) { Text("Повторить") }
-            } else if (saved.sending == null) {
-                ShareTextButton({ confirm = true }, enabled = ready) { Text("Сбросить") }
-            }
-        }
-    }
+    EditorHeader(saved.title,message,unlocked,
+        rename={ buffer.stage(buffer.value.copy(title=it)) },
+        canSave=valid && !saved.conflict && ready,retry=saved.sending!=null,saving=action.busy,
+        save=::save,openReference={ reference=true },
+        details=if (message==null) null else ({ details=true }))
+    if (details && message!=null) EditorHistoryMenu(message,ready && saved.sending==null,buffer.failure!=null,
+        repeatWrite={ details=false;buffer.stage(buffer.value) },reset={ details=false;confirm=true },close={ details=false })
+    LaunchedEffect(message) { if (message==null) details=false }
     if (confirm) ShareDialog(
         onDismissRequest = { confirm = false },
         title = { ShareHeading("Сбросить черновик?") },
@@ -198,7 +172,7 @@ internal fun ColumnScope.MapEditor(initial: SavedMap, request: Request<SavedMap>
         dismissButton = { ShareTextButton({ confirm = false }) { Text("Отмена") } },
     )
     if (models.failure != null && models.value == null) ShareTextButton(models::retry) { Text("Повторить загрузку моделей") }
-    EditorTools(draft, byId, unlocked, action) { change ->
+    EditorTools(draft,byId,unlocked,action,reference,{ reference=false }) { change ->
         action.error = try {
             val current = buffer.value
             buffer.stage(current.copy(draft = change(current.draft)))

@@ -6,6 +6,7 @@ data class MapCamera(
     val width: Int, val height: Int, val viewWidth: Float, val viewHeight: Float, val zoom: Float,
     val panX: Float, val panY: Float, val angle: Float, val pitch: Float,
     val pose: SceneView? = null,
+    val fitMargin: Float=0f,val sceneHeight: Float=1f,
 ) {
     private val yaw = angle * PI.toFloat() / 180
     private val tilt = pitch.coerceIn(18f, 90f) * PI.toFloat() / 180
@@ -14,10 +15,14 @@ data class MapCamera(
     private val up = sin(tilt)
     private val depth = cos(tilt).coerceAtLeast(0f)
     val side = if (pose!=null) min(viewWidth,viewHeight*pose.aspect)*zoom/pose.width
+        else if (fitMargin>0f) min(
+            (viewWidth-fitMargin).coerceAtLeast(0f)/(abs(c)*width+abs(s)*height),
+            (viewHeight-fitMargin).coerceAtLeast(0f)/((abs(s)*width+abs(c)*height)*up+depth*2*max(1f,sceneHeight))
+        ).coerceAtLeast(if(viewWidth>0f && viewHeight>0f) .5f else 0f)*zoom
         else min(viewWidth / (abs(c)*width + abs(s)*height),
             viewHeight / ((abs(s)*width + abs(c)*height) * up + depth * 2)) * .90f * zoom
     private val originX = viewWidth / 2 + panX
-    private val originY = viewHeight / 2 + panY + if (pose==null) side * depth * .6f else 0f
+    private val originY = viewHeight / 2 + panY + if (pose==null && fitMargin==0f) side * depth * .6f else 0f
     private val axisX = pose?.right ?: Vertex(c,0f,-s)
     private val axisY = pose?.down ?: Vertex(s*up,-depth,c*up)
     private val axisZ = pose?.eye ?: Vertex(s*depth,up,c*depth)

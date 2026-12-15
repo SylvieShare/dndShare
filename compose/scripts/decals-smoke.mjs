@@ -15,25 +15,24 @@ export async function decalsSmoke(page,url,capture,requests) {
   }
   async function save() {
     const done=page.waitForResponse(r=>r.request().method()==='PATCH'&&r.url()===url+'api/maps/library',{timeout:8500})
-    await tap(331,105)
+    await tap(253,32)
     const result=await done
     assert.ok(result.ok())
     return result.request().postDataJSON().patches
   }
   const writes=()=>requests.filter(s=>s==='PATCH /maps/library').length
   const first=writes()
-  await tap(98,881)
   await page.waitForTimeout(1100)
-  await tap(331,879)
-  await tap(331,879)
-  await tap(250,342)
+  await tap(300,876)
+  await tap(300,876)
+  await tap(38,239)
   await capture('decal-palette')
   await tap(124,545)
   await tap(52,740)
   assert.equal(writes(),first)
-  await tap(159,475)
+  await tap(233,416)
   await capture('decal-rune',1200)
-  await page.mouse.move(158,504)
+  await page.mouse.move(227,417)
   await capture('decal-hover',370)
   const border=await page.evaluate(async encoded=>{
     const image=new Image()
@@ -44,7 +43,7 @@ export async function decalsSmoke(page,url,capture,requests) {
     canvas.height=image.height
     const ctx=canvas.getContext('2d')
     ctx.drawImage(image,0,0)
-    const raw=ctx.getImageData(128,484,60,45).data
+    const raw=ctx.getImageData(201,391,64,69).data
     let edge=0
     for(let i=0;i<raw.length;i+=4)
       if(raw[i]>145 && raw[i]<200 && raw[i+1]>95 && raw[i+1]<140 && raw[i+2]<110)edge++
@@ -59,7 +58,7 @@ export async function decalsSmoke(page,url,capture,requests) {
   await page.waitForTimeout(300)
   await page.mouse.up()
   await page.waitForTimeout(700)
-  await tap(158,504)
+  await tap(227,417)
   await capture('decal-settings')
   await tap(250,355)
   await tap(276,844)
@@ -74,7 +73,7 @@ export async function decalsSmoke(page,url,capture,requests) {
   assert.equal(patches[1].value.id,decal.id)
   assert.notEqual(patches[1].value.rotation,0)
   await page.waitForTimeout(750)
-  await tap(250,342)
+  await tap(38,239)
   await tap(126,157)
   await tap(125,391)
   await page.keyboard.type('Seal',{delay:40})

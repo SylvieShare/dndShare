@@ -203,7 +203,8 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, versionName: St
 
 @Composable
 private fun PageFrame(state: AccountState,path: String,creation: Boolean,content: @Composable () -> Unit) {
-    if ((path.startsWith("/sessions/") && state.user != null) || (path.startsWith("/char/") && path.endsWith("/print"))) {
+    if (((path.startsWith("/sessions/") || path.startsWith("/maps/editor/")) && state.user != null) ||
+        (path.startsWith("/char/") && path.endsWith("/print"))) {
         content()
         return
     }
