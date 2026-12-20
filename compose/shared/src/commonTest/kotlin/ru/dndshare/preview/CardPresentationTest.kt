@@ -1,6 +1,5 @@
 package ru.dndshare.preview
 
-import androidx.compose.ui.unit.*
 import kotlin.test.*
 import kotlinx.serialization.json.*
 import ru.dndshare.preview.catalogue.*
@@ -49,14 +48,5 @@ class CardPresentationTest {
         assertEquals("/handbook/objects/6?q=A%26B&sourceVersionId=1799",path.pageKey)
         assertEquals(path.pageKey,appPath(path.withoutSelection()))
         assertEquals("/handbook/item/12?sourceVersionId=1799",appPath(itemAddress(12,1799)))
-    }
-
-    @Test fun menuStaysWithinScreenAndFlipsAboveLowerButtons() {
-        val bounds=IntRect(40,700,400,760)
-        fun position(point:IntOffset?)=ActionPosition(point,8).calculatePosition(
-            bounds,IntSize(390,800),LayoutDirection.Ltr,IntSize(320,400))
-        assertEquals(IntOffset(40,292),position(null))
-        assertEquals(IntOffset(8,38),position(IntOffset(0,30)))
-        assertEquals(IntOffset(62,381),position(IntOffset(388,789)))
     }
 }

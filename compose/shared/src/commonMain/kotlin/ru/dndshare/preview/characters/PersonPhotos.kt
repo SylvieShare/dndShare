@@ -139,14 +139,15 @@ private fun PhotoTile(
             else if (request.loading) ShareSkeleton(Modifier.fillMaxSize())
             else Icon(painterResource(Res.drawable.lucide_image),title,tint=Share.colors.muted)
         }
-        DropdownMenu(expanded=menu,onDismissRequest={menu=false}) {
-            DropdownMenuItem(text={ Text("Посмотреть") },onClick={ menu=false;view() })
-            if (image==null && !request.loading) DropdownMenuItem(text={Text("Обновить превью")},
-                onClick={menu=false;request.retry()})
+        if (menu) ShareActionMenu({ menu = false }, width = 224.dp) {
+            ShareActionItem("Посмотреть") { menu=false; view() }
+            if (image==null && !request.loading) {
+                ShareActionItem("Обновить превью") { menu=false; request.retry() }
+            }
             if (owner) {
-                DropdownMenuItem(text={ Text("Скачать изображение") },onClick={ menu=false;download() })
-                DropdownMenuItem(text={ Text("Удалить",color=Share.colors.danger) },enabled=enabled,
-                    onClick={ menu=false;remove() })
+                ShareActionItem("Скачать изображение") { menu=false; download() }
+                ShareMenuDivider()
+                ShareActionItem("Удалить", enabled=enabled, danger=true) { menu=false; remove() }
             }
         }
     }

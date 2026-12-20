@@ -162,24 +162,67 @@ internal fun SheetHeader(
         WorkspaceDivider()
     }
     if (panel.isEmpty()) return
-    ActionMenu(asMenu=panel in setOf("Настройки листа","Кубики","Отдых","Персонаж","Редакция"),
-        onDismissRequest = { if (!iconAction.busy) panel = "" }, title = { ShareHeading(if(panel=="Персонаж") name else panel) },
+    if (panel == "Настройки листа" || panel == "Персонаж") {
+        val settings = panel == "Настройки листа"
+        val close = { panel = "" }
+        val ready = editor.enabled && !editor.saved.pending
+        ShareActionMenu(close, anchor = ShareMenuAnchor.Pointer, width = 280.dp) {
+            ShareMenuLabel(if (settings) sheet.sourceName + " · " + sheet.sourceVersion else name)
+            if (!settings) {
+                val xp = sheet.values["lvl"].objectValue().text("exp")
+                ShareHint(sheet.subtitle().ifBlank { sheet.sourceName }, Modifier.padding(horizontal = 10.dp))
+                if (xp.isNotBlank()) ShareValueRow("Опыт", xp)
+                ShareMenuDivider()
+                if (canChangeIcon) SheetAction("Изменить иконку", Res.drawable.lucide_image) { panel = "Иконка персонажа" }
+            }
+            if (editor.owner && dnd) SheetAction("Изменить имя", Res.drawable.lucide_pencil) { panel = "Имя" }
+            if (levelUp != null) SheetAction("Повысить уровень", Res.drawable.lucide_plus) { close(); levelUp() }
+            if (!settings) {
+                if (hp.isNotEmpty() && editor.enabled) {
+                    SheetAction("Изменить хиты · $current / $max", Res.drawable.lucide_heart) { panel = "Хиты" }
+                }
+                SheetAction("Состояния и эффекты", Res.drawable.lucide_activity) { panel = "Состояния" }
+            } else {
+                if (editor.owner) {
+                    if (dnd) SheetAction("Отдых", Res.drawable.lucide_moon) { panel = "Отдых" }
+                    if (dnd && sheet.sourceVersionId != null) {
+                        SheetAction("Сменить редакцию", Res.drawable.lucide_book_open, ready) { panel = "Редакция" }
+                    }
+                    ShareMenuDivider()
+                    ShareSubmenu("История и правки", close, icon = {
+                        Icon(painterResource(Res.drawable.lucide_clock_3), null)
+                    }) { done ->
+                        SheetAction("Отменить правку", Res.drawable.lucide_undo_2,
+                            editor.enabled && editor.saved.draft.undo.isNotEmpty()) { done(); editor.history(false) }
+                        SheetAction("Повторить правку", Res.drawable.lucide_redo_2,
+                            editor.enabled && editor.saved.draft.redo.isNotEmpty()) { done(); editor.history(true) }
+                        SheetAction("История изменений", Res.drawable.lucide_clock_3) { done(); history() }
+                    }
+                    SheetAction(if (sheet.publicVisible) "Закрыть доступ" else "Открыть доступ по ссылке",
+                        Res.drawable.lucide_link, ready) { close(); visibility() }
+                    SheetAction("Создать копию", Res.drawable.lucide_copy, ready) { close(); clone() }
+                } else if (!preview) {
+                    SheetAction(if (signedIn) "Клонировать себе" else "Войти для копирования", Res.drawable.lucide_copy) {
+                        close()
+                        if (signedIn) clone() else nav.login()
+                    }
+                }
+                SheetAction("Версия для печати", Res.drawable.lucide_book_open) {
+                    close()
+                    nav.go(nav.current.substringBefore('?') + "/print")
+                }
+                ShareMenuDivider()
+                if (teach != null) SheetAction("Пройти обучение снова", Res.drawable.lucide_info) { close(); teach() }
+                SheetAction("Персонажи", Res.drawable.lucide_users) { close(); nav.go("/chars") }
+            }
+        }
+        return
+    }
+    ActionMenu(asMenu=panel in setOf("Кубики","Отдых","Редакция"),
+        onDismissRequest = { if (!iconAction.busy) panel = "" }, title = { ShareHeading(panel) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (panel) {
-                    "Персонаж" -> {
-                        ShareHint(sheet.subtitle().ifBlank { sheet.sourceName })
-                        val xp=sheet.values["lvl"].objectValue().text("exp")
-                        if(xp.isNotBlank()) ShareValueRow("Опыт",xp)
-                        if (canChangeIcon) ShareValueRow("Изменить иконку","›",onClick={ panel="Иконка персонажа" })
-                        if (editor.owner) {
-                            ShareValueRow("Изменить имя","›",onClick={ panel="Имя" })
-                            if (levelUp!=null) ShareValueRow("Повысить уровень","›",onClick={ panel="";levelUp() })
-                        }
-                        if (hp.isNotEmpty() && editor.enabled)
-                            ShareValueRow("Изменить хиты","$current / $max",onClick={ panel="Хиты" })
-                        ShareValueRow("Состояния и эффекты","›",onClick={ panel="Состояния" })
-                    }
                     "Имя" -> EditableText(editor,"Имя",listOf("name"))
                     "Иконка персонажа" -> {
                         val value = sheet.iconImageUrl?.let { buildJsonObject { put("url",it) } }
@@ -206,30 +249,7 @@ internal fun SheetHeader(
                     "Иниц." -> InitiativePanel(editor, derived) { panel = "" }
                     "Состояния" -> StatusList(editor,derived,embedded=true) { panel="" }
                     "Отдых" -> RestControls(editor, derived)
-                    else -> {
-                        if (editor.owner) {
-                            if (dnd) ShareValueRow("Изменить имя","›",onClick={ panel="Имя" })
-                            ShareTextButton({ editor.history(false) }, enabled = editor.enabled && editor.saved.draft.undo.isNotEmpty()) { Text("Отменить правку") }
-                            ShareTextButton({ editor.history(true) }, enabled = editor.enabled && editor.saved.draft.redo.isNotEmpty()) { Text("Повторить правку") }
-                            if (levelUp != null) ShareTextButton({ panel = ""; levelUp() }) { Text("Повысить уровень") }
-                            if (dnd) ShareTextButton({ panel = "Отдых" }) { Text("Отдых") }
-                            ShareTextButton({ visibility(); panel = "" }, enabled = editor.enabled && !editor.saved.pending) {
-                                Text(if (sheet.publicVisible) "Закрыть доступ" else "Открыть доступ по ссылке")
-                            }
-                            ShareTextButton({ clone(); panel = "" }, enabled = editor.enabled && !editor.saved.pending) { Text("Создать копию") }
-                            if (dnd && sheet.sourceVersionId != null) ShareTextButton({ panel = "Редакция" },
-                                enabled = editor.enabled && !editor.saved.pending) { Text("Сменить редакцию") }
-                            ShareTextButton({ history(); panel = "" }) { Text("История изменений") }
-                        }
-                        if (!editor.owner && !preview) ShareTextButton({
-                            panel = ""
-                            if (signedIn) clone() else nav.login()
-                        },enabled=!iconAction.busy) { Text(if (signedIn) "Клонировать себе" else "Войти для копирования") }
-                        ShareTextButton({ panel = ""; nav.go(nav.current.substringBefore('?') + "/print") }) { Text("Версия для печати") }
-                        if (teach != null) ShareTextButton({ panel = ""; teach() }) { Text("Пройти обучение снова") }
-                        ShareHint(sheet.sourceName + " · " + sheet.sourceVersion)
-                        ShareTextButton({ panel = ""; nav.go("/chars") }) { Text("Персонажи") }
-                    }
+
                 }
             }
         },
@@ -277,4 +297,11 @@ private fun SheetMetrics(derived: DndDerivedValues, open: (String) -> Unit) {
             metric(Res.drawable.lucide_activity, "Состояния")
         }
     }
+}
+
+@Composable
+private fun SheetAction(label: String, icon: DrawableResource, enabled: Boolean = true, onClick: () -> Unit) {
+    ShareActionItem(label, enabled = enabled, icon = {
+        Icon(painterResource(icon), null)
+    }, onClick = onClick)
 }

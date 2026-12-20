@@ -191,9 +191,10 @@ private fun CharacterCard(
                 ShareIconButton({ menu = true },enabled = enabled) {
                     Icon(painterResource(Res.drawable.lucide_ellipsis),"Действия с персонажем",Modifier.size(18.dp),tint = Share.colors.muted)
                 }
-                DropdownMenu(menu,{ menu = false },containerColor = Share.colors.popup) {
-                    DropdownMenuItem(text = { Text("Клонировать") },onClick = { menu = false; clone() })
-                    DropdownMenuItem(text = { Text("Удалить",color = Share.colors.danger) },onClick = { menu = false; remove() })
+                if (menu) ShareActionMenu({ menu = false }, anchor = ShareMenuAnchor.End, width = 168.dp) {
+                    ShareActionItem("Клонировать", enabled = enabled) { menu = false; clone() }
+                    ShareMenuDivider()
+                    ShareActionItem("Удалить", enabled = enabled, danger = true) { menu = false; remove() }
                 }
             }
         }
