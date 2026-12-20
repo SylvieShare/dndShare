@@ -62,13 +62,13 @@ internal fun RedIcon(icon:DrawableResource,tint:Color=Share.colors.secondary,lab
 }
 
 @Composable
-internal fun RedNavigation(tabs:List<String>,selected:Int,choose:(Int)->Unit) {
+internal fun RedNavigation(tabs:List<String>,selected:Int,motion:ShareTabMotion,choose:(Int)->Unit) {
     val icons=listOf(Res.drawable.lucide_layout_grid,Res.drawable.sheet_tab_stats,
         Res.drawable.sheet_tab_weapons,Res.drawable.sheet_tab_red_cyberware,Res.drawable.sheet_tab_red_net,
         Res.drawable.sheet_container_box,Res.drawable.sheet_tab_red_roles,Res.drawable.lucide_user_round,
         Res.drawable.sheet_edit_note)
     if (LocalWindow.current!=ShareWindow.Phone) {
-        SystemSections(tabs,icons,selected,choose=choose)
+        SystemSections(tabs,icons,selected,motion=motion,choose=choose)
         return
     }
     val visible=listOf(0,1,2,5)

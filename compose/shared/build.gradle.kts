@@ -45,6 +45,11 @@ val exportSheetIcons = tasks.register<Exec>("exportSheetIcons") {
 
 val assets = tasks.register<Sync>("prepareDndArtwork") {
     from(exportSheetIcons) { into("drawable") }
+    from(rootProject.file("../frontend/src/assets/ui")) {
+        include("roll-mode-advantage.webp", "roll-mode-disadvantage.webp")
+        rename { it.replace('-', '_') }
+        into("drawable")
+    }
     from(rootProject.file("decals")) { include("*.png"); into("files/decals") }
     into(layout.buildDirectory.dir("generated/dndArtwork"))
     from(original.resolve("resources/maps/builtin")) { include("*.glb"); into("files/props") }

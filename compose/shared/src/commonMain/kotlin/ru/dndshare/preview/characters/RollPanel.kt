@@ -14,7 +14,8 @@ import ru.dndshare.data.*
 import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
-internal data class Offer(val request: SheetRollRequest,val mode: String)
+internal data class StatTarget(val id: String, val skill: String? = null, val save: Boolean = false, val bounds: androidx.compose.ui.unit.IntRect? = null)
+internal data class Offer(val request: SheetRollRequest, val mode: String, val stat: StatTarget? = null)
 internal data class ResultCard(
     val roll: SheetRollResult, val session: String?, val dc: Int? = null,
     val record: SheetRollRecord? = null, val previousTotal: Int? = null,
@@ -31,8 +32,8 @@ internal class RollPanelState {
     var applicationUpdate by mutableIntStateOf(0)
     var applicationResult by mutableStateOf<JsonObject?>(null)
     var chosen by mutableStateOf<String?>(null)
-    fun prompt(request: SheetRollRequest,mode: String = request.manualMode) {
-        if (!pending && !busy && !applying) offer = Offer(request,mode)
+    fun prompt(request: SheetRollRequest, mode: String = request.manualMode, stat: StatTarget? = null) {
+        if (!pending && !busy && !applying) offer = Offer(request, mode, stat)
     }
 }
 
@@ -121,12 +122,36 @@ internal fun SheetRollPanel(
         Feedback(action)
     }
 
+    var editing by remember(id) { mutableStateOf<StatTarget?>(null) }
+    editing?.let { target ->
+        if (editor.owner) StatEditor(editor, derived, target.id, target.skill, target.save) { editing = null }
+    }
+
     rolls.offer?.let { offer ->
         var mode by remember(offer) { mutableStateOf(offer.mode) }
         val request = offer.request
         val (effects,labels) = remember(derived,request) { rollEffects(derived,request) }
         val effective = automaticRollMode(mode,effects)
         fun close() { if (!action.busy) { action.error = null; rolls.offer = null } }
+        if (offer.stat != null) {
+            StatRollMenu(
+                derived, offer, effective, labels, action.busy,
+                canRoll = !pending.loading && !sessions.loading && !rolls.pending &&
+                    (selected == null || editor.enabled && !editor.saved.pending),
+                edit = if (editor.owner && editor.enabled) ({ close(); editing = offer.stat }) else null,
+                changeMode = { mode = it }, close = ::close,
+                sessionName = selected?.name,
+                extra = {
+                    if (sessions.loading) ShareHint("Проверяем участие в сессии…")
+                    if (sessions.failure != null) ShareTextButton(sessions::retry) { Text("Обновить список сессий") }
+                    if (list.size > 1) ChooseRow("Сессия", list.map { it.uuid to it.name },
+                        listOfNotNull(selected?.uuid)) { rolls.chosen = it }
+                    Feedback(action)
+                },
+                roll = { chosen, local -> perform(chosen, mode, if (local) null else selected) },
+            )
+            return@let
+        }
         ActionMenu(onDismissRequest = ::close,title = { ShareHeading(request.title) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {

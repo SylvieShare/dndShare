@@ -33,9 +33,10 @@ internal fun VampireSheet(editor: SheetEditor,totals:VampireTotals) {
     val icons = if (wide) listOf(Res.drawable.sheet_tab_personality,Res.drawable.sheet_tab_personality,Res.drawable.sheet_edit_note)
         else listOf(Res.drawable.sheet_tab_personality,Res.drawable.sheet_tab_stats,Res.drawable.sheet_tab_skills,
             Res.drawable.sheet_tab_magic,Res.drawable.sheet_tab_personality,Res.drawable.sheet_edit_note)
+    val tabMotion = remember { ShareTabMotion() }
     SystemSections(sections,icons,sections.indexOf(current).coerceAtLeast(0),
-        distribute=LocalWindow.current!=ShareWindow.Phone) { tab = sections[it] }
-    ShareTabPager(sections, current, { tab = it }, swipeEnabled = !wide) { page ->
+        distribute=LocalWindow.current!=ShareWindow.Phone, motion=tabMotion) { tab = sections[it] }
+    ShareTabPager(sections, current, { tab = it }, swipeEnabled = !wide, tabMotion = tabMotion) { page ->
         Page {
             when {
                 page == "База" && wide -> Row(horizontalArrangement=Arrangement.spacedBy(20.dp)) {

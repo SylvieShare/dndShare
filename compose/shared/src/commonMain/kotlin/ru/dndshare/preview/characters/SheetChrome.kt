@@ -51,7 +51,7 @@ internal enum class SheetTab(val title: String, val icon: DrawableResource) {
 }
 
 @Composable
-internal fun SheetTabs(tabs: List<SheetTab>, current: SheetTab, select: (SheetTab) -> Unit) {
+internal fun SheetTabs(tabs: List<SheetTab>, current: SheetTab, motion: ShareTabMotion, select: (SheetTab) -> Unit) {
     val wide = LocalWindow.current == ShareWindow.Desktop
     val tablet = LocalWindow.current == ShareWindow.Tablet
     val labels = tabs.map {
@@ -64,7 +64,7 @@ internal fun SheetTabs(tabs: List<SheetTab>, current: SheetTab, select: (SheetTa
         ShareIconTabs(labels, tabs.indexOf(current), { select(tabs[it]) },
             Modifier.widthIn(max=if (tablet) 730.dp else 1600.dp).shareGuideAnchor("sheet-tabs")
                 .padding(horizontal=6.dp,vertical=3.dp),
-            selectedLabelOnly = !wide && !tablet) { index ->
+            selectedLabelOnly = !wide && !tablet, position = motion.position) { index ->
             Icon(painterResource(tabs[index].icon), null, Modifier.size(21.dp))
         }
     }
@@ -249,7 +249,6 @@ internal fun SheetHeader(
                     "Иниц." -> InitiativePanel(editor, derived) { panel = "" }
                     "Состояния" -> StatusList(editor,derived,embedded=true) { panel="" }
                     "Отдых" -> RestControls(editor, derived)
-
                 }
             }
         },
@@ -273,7 +272,7 @@ private fun SheetMetrics(derived: DndDerivedValues, open: (String) -> Unit) {
                     Column(Modifier.heightIn(min = 58.dp).padding(horizontal = 2.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (title=="Кубики") Icon(painterResource(icon),null,Modifier.size(27.dp),tint=Share.colors.highlight)
+                            if (title=="Кубики") StatDie(Share.colors.highlight, Modifier.size(32.dp))
                             else Icon(painterResource(icon), null, Modifier.size(if(width<60.dp) 16.dp else 21.dp), tint = Share.colors.muted)
                             if (value.isNotEmpty()) BasicText(value,Modifier.padding(start=2.dp),maxLines=1,softWrap=false,
                                 style=LocalTextStyle.current.copy(color=Share.colors.text,fontWeight=FontWeight.Bold),

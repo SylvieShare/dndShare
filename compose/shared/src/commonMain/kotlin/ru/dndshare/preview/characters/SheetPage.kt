@@ -162,9 +162,10 @@ internal fun SheetPage(
                         verticalArrangement = Arrangement.spacedBy(12.dp)) { StatCards(editor, derived) }
                 }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    SheetTabs(tabs, tab) { selected = it.name }
+                    val tabMotion = remember { ShareTabMotion() }
+                    SheetTabs(tabs, tab, tabMotion) { selected = it.name }
                     if (viewer && dnd && !wide) ViewerNote()
-                    ShareTabPager(tabs, tab, { selected = it.name }, swipeEnabled = !wide && guide.page == null) { page ->
+                    ShareTabPager(tabs, tab, { selected = it.name }, swipeEnabled = !wide && guide.page == null, tabMotion = tabMotion) { page ->
                         Page {
                             when (page) {
                                 SheetTab.Stats -> if (dnd) StatCards(editor, derived) else ShareHint("Шаблон недоступен.")

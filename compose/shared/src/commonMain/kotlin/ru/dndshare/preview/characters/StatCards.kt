@@ -17,6 +17,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.roundToIntRect
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.client.character.*
@@ -64,8 +68,10 @@ internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
                             lineHeight = 16.sp, fontWeight = FontWeight.Bold),
                         autoSize = TextAutoSize.StepBased(8.sp, if (compact) 14.sp else 12.sp),
                         maxLines = 1, softWrap = false)
-                    Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Проверка · $title") {
-                        editor.rolls.prompt(checks.ability)
+                    var anchor by remember { mutableStateOf<IntRect?>(null) }
+                    Row(Modifier.onGloballyPositioned { anchor = it.boundsInWindow().roundToIntRect() }
+                        .clickable(onClickLabel = "Проверка · $title") {
+                        editor.rolls.prompt(checks.ability, stat = StatTarget(id, bounds = anchor))
                     }, verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(signed(values.modifier), fontSize = if (compact) 36.sp else 30.sp,
                             lineHeight = 36.sp, fontWeight = FontWeight.Bold, color = tint)
@@ -73,7 +79,7 @@ internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
                             lineHeight = 17.sp, color = Share.colors.secondary, fontWeight = FontWeight.SemiBold)
                     }
                 }
-                CheckButton(checks.save, save = true) { editor.rolls.prompt(checks.save) }
+                CheckButton(checks.save, save = true) { editor.rolls.prompt(checks.save, stat = StatTarget(id, save = true, bounds = it)) }
             }
             if (checks.skills.isNotEmpty()) Spacer(Modifier.height(2.dp))
             for ((i,skill) in checks.skills.withIndex()) key(checks.skillKeys[i]) {
@@ -96,20 +102,16 @@ internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
                                 if(editor.owner) ShareTextButton({ showing=false; editing=code },enabled=editor.enabled) {
                                     Text("Редактировать")
                                 }
-                                ShareButton({ showing=false; editor.rolls.prompt(skill) }) { Text("Проверка") }
+                                ShareButton({ showing=false; editor.rolls.prompt(skill, stat = StatTarget(id, code)) }) { Text("Проверка") }
                             }) {
                             Column(Modifier.verticalScroll(rememberScrollState())) {
                                 if (passive != null) ShareHint("Пассивно · $passive")
                                 if(desc.isNotBlank()) RichDescription(desc)
-                                ShareHint("$title · "+signed(skill.bonus)+when(skill.proficiencyRank) {
-                                    2 -> " · Экспертиза"
-                                    1 -> " · Владение"
-                                    else -> ""
-                                })
+                                StatBreakdown(derived, id, skill, total = true)
                             }
                         }
                     }
-                    CheckButton(skill, save = false) { editor.rolls.prompt(skill) }
+                    CheckButton(skill, save = false) { editor.rolls.prompt(skill, stat = StatTarget(id, code, bounds = it)) }
                 }
             }
         }
@@ -125,7 +127,7 @@ internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
     } else for (id in creationStats) key(id) { card(id) }
 }
 
-private val statPalette = listOf(Color(0xffed9186),Color(0xff79d3ac),Color(0xffffb578),
+internal val statPalette = listOf(Color(0xffed9186),Color(0xff79d3ac),Color(0xffffb578),
     Color(0xff91bcfa),Color(0xffccb3ff),Color(0xfff099c1))
 
 @Composable
@@ -137,11 +139,12 @@ private fun ProficiencyIcon(rank: Int) {
 }
 
 @Composable
-private fun CheckButton(request: SheetRollRequest, save: Boolean, roll: () -> Unit) {
+private fun CheckButton(request: SheetRollRequest, save: Boolean, roll: (IntRect?) -> Unit) {
     val compact = LocalWindow.current != ShareWindow.Desktop
     val width = if (compact) 64.dp else 52.dp
-    Box(Modifier.heightIn(min = if (save) 48.dp else 38.dp).clip(MaterialTheme.shapes.small)
-        .clickable(onClickLabel = request.title, onClick = roll), contentAlignment = Alignment.Center) {
+    var bounds by remember { mutableStateOf<IntRect?>(null) }
+    Box(Modifier.onGloballyPositioned { bounds = it.boundsInWindow().roundToIntRect() }.heightIn(min = if (save) 48.dp else 38.dp).clip(MaterialTheme.shapes.small)
+        .clickable(onClickLabel = request.title, onClick = { roll(bounds) }), contentAlignment = Alignment.Center) {
         Row(Modifier.widthIn(min = if (save) width + 12.dp else width)
             .heightIn(min = if (compact) 32.dp else 28.dp)
             .background(Share.colors.raised, MaterialTheme.shapes.small)

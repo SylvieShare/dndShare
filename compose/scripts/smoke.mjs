@@ -104,6 +104,12 @@ async function check(){
       await page.waitForTimeout(ms)
       await page.screenshot({path:path.join(output,name+'.png')})
     }
+    if (process.argv.includes('--signed-in') && process.argv.includes('--sheet-motion')) {
+      const {sheetMotionSmoke}=await import('./sheet-motion-smoke.mjs')
+      await sheetMotionSmoke(page,url,capture,api.requests)
+      assert.deepEqual(errors,[])
+      return
+    }
     if (process.argv.includes('--menus')) {
       const {menuSmoke}=await import('./menu-smoke.mjs')
       await menuSmoke(page,url,capture,process.argv.includes('--signed-in'))

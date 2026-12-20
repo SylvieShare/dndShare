@@ -20,7 +20,7 @@ import ru.dndshare.resources.*
 
 @Composable
 internal fun SystemSections(labels: List<String>,icons: List<DrawableResource>,selected: Int,
-    distribute:Boolean=labels.size<=6,choose: (Int) -> Unit) {
+    distribute:Boolean=labels.size<=6, motion: ShareTabMotion? = null, choose: (Int) -> Unit) {
     val wide = LocalWindow.current == ShareWindow.Desktop
     Box(Modifier.fillMaxWidth().background(Share.colors.header).padding(horizontal=12.dp,vertical=4.dp),
         contentAlignment=Alignment.Center) {
@@ -39,7 +39,7 @@ internal fun SystemSections(labels: List<String>,icons: List<DrawableResource>,s
                 }
             }
         } else ShareIconTabs(labels,selected,choose,
-            selectedLabelOnly=LocalWindow.current==ShareWindow.Phone,distribute=distribute) { index ->
+            selectedLabelOnly=LocalWindow.current==ShareWindow.Phone,distribute=distribute, position=motion?.position) { index ->
             Icon(painterResource(icons[index]),null,Modifier.size(21.dp))
         }
     }

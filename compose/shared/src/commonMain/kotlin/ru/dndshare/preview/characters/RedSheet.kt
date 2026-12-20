@@ -52,7 +52,8 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload:
             } finally { pending.retry() }
         }
     }
-    RedNavigation(tabs,tab) { tab=it }
+    val tabMotion = remember { ShareTabMotion() }
+    RedNavigation(tabs,tab,tabMotion) { tab=it }
     Feedback(action)
     if (unconfirmed != null) ShareTextButton({ roll(null) }, enabled = !action.busy) {
         Text("Получить предыдущий бросок · " + unconfirmed.text("title"))
@@ -81,7 +82,7 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload:
         val hp=remember(visible,stats) { RedHealth(visible,stats) }
         val ready=allowed && projection.value!=null && catalogue.value!=null
         CompositionLocalProvider(LocalRedDictionary provides dictionary) {
-        ShareTabPager(tabs.indices.toList(), tab, { tab = it }, swipeEnabled = LocalWindow.current != ShareWindow.Desktop) { page ->
+        ShareTabPager(tabs.indices.toList(), tab, { tab = it }, swipeEnabled = LocalWindow.current != ShareWindow.Desktop, tabMotion = tabMotion) { page ->
             Page(horizontal = if (LocalWindow.current == ShareWindow.Phone) 12.dp else 16.dp) {
                 if (catalogue.failure!=null && page in listOf(0,1,2)) {
                     ShareTextButton(catalogue::retry) { Text("Обновить справочник RED") }
