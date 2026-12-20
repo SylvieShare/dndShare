@@ -13,7 +13,7 @@ export async function equipmentSmoke(page,url,capture,requests) {
     await page.reload()
     await page.waitForSelector('canvas')
     await page.waitForTimeout(1750)
-    await tap(276,178)
+    await tap(238,176)
   }
   async function save(x,y) {
     const next=page.waitForResponse(r=>r.request().method()==='PATCH'&&r.url()===actor+'/data',{timeout:8500})

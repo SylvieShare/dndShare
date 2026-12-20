@@ -21,7 +21,7 @@ export async function spellSmoke(page,url,capture,requests) {
     return result.request().postDataJSON()
   }
   const first=requests.length
-  await tap(172,174)
+  await tap(150,176)
   await capture('spell-book')
   await tap(114,704)
   await capture('spell-options')
