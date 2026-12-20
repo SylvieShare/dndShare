@@ -167,7 +167,10 @@ internal fun SheetPage(
                     if (viewer && dnd && !wide) ViewerNote()
                     val tabStates = rememberSaveableStateHolder()
                     tabStates.SaveableStateProvider(tab.name) {
-                        Page {
+                        val swipe = Modifier.sharePageSwipe(!wide && guide.page == null) { step ->
+                            tabs.getOrNull(tabs.indexOf(tab) + step)?.let { selected = it.name }
+                        }
+                        Page(modifier = swipe) {
                             when (tab) {
                                 SheetTab.Stats -> if (dnd) StatCards(editor, derived) else ShareHint("Шаблон недоступен.")
                                 SheetTab.Actions -> Actions(editor, derived)

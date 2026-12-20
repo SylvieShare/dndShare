@@ -1,7 +1,6 @@
 package ru.dndshare.preview
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -37,7 +36,7 @@ internal fun Artwork(url: String?, name: String, modifier: Modifier = Modifier.s
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { value = null }
     }
-    Box(modifier.clip(MaterialTheme.shapes.medium).background(Share.colors.raised), contentAlignment = Alignment.Center) {
+    Box(if (fit) modifier else modifier.clip(MaterialTheme.shapes.medium), contentAlignment = Alignment.Center) {
         val image = picture
         if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = if (fit) ContentScale.Fit else ContentScale.Crop)
         else Text(name.take(1).uppercase(), color = Share.colors.highlight, fontWeight = FontWeight.Bold)

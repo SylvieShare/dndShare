@@ -139,7 +139,7 @@ internal fun CharactersPage() {
 
 @Composable
 internal fun CharacterFace(url: String?,name: String,modifier: Modifier) {
-    if (!url.isNullOrBlank()) Artwork(url,name,modifier)
+    if (!url.isNullOrBlank()) Artwork(url,name,modifier,fit=true)
     else Box(modifier,contentAlignment = Alignment.Center) {
         Text(name.take(1).uppercase(),fontWeight = FontWeight.Bold,fontSize = 19.sp,color = Share.colors.highlight)
     }

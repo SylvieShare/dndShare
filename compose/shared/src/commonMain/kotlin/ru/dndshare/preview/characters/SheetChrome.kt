@@ -63,7 +63,7 @@ internal fun SheetTabs(tabs: List<SheetTab>, current: SheetTab, select: (SheetTa
     Box(Modifier.fillMaxWidth().background(Share.colors.header),contentAlignment=Alignment.Center) {
         ShareIconTabs(labels, tabs.indexOf(current), { select(tabs[it]) },
             Modifier.widthIn(max=if (tablet) 730.dp else 1600.dp).shareGuideAnchor("sheet-tabs")
-                .padding(horizontal=6.dp,vertical=if(tablet) 3.dp else 6.dp),
+                .padding(horizontal=6.dp,vertical=3.dp),
             selectedLabelOnly = !wide && !tablet) { index ->
             Icon(painterResource(tabs[index].icon), null, Modifier.size(21.dp))
         }
@@ -91,7 +91,7 @@ internal fun SheetHeader(
     val current = hp["current"].number()
     val temp = hp["temp"].number()
     Column(Modifier.fillMaxWidth().shareGuideAnchor("sheet-heading").background(Share.colors.header)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = if(dnd) 78.dp else 73.dp).padding(horizontal = if(compact) 2.dp else 8.dp),
+        Row(Modifier.fillMaxWidth().heightIn(min = if(dnd) 73.dp else 73.dp).padding(horizontal = if(compact) 2.dp else 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if(compact) 3.dp else 8.dp)) {
             if ((wide || LocalWindow.current==ShareWindow.Desktop || (tablet && dnd)) && !preview) ShareTextButton({ nav.go("/chars") }) {
                 Icon(painterResource(Res.drawable.lucide_arrow_left),null,Modifier.size(16.dp))
@@ -100,7 +100,7 @@ internal fun SheetHeader(
             val identity=Modifier.clickable(enabled=dnd || canChangeIcon,onClickLabel="Меню персонажа") {
                 panel=if(dnd) "Персонаж" else "Иконка персонажа"
             }
-            CharacterFace(sheet.iconImageUrl ?: sheet.portrait, name, Modifier.size(if(compact) 38.dp else 48.dp).then(identity))
+            CharacterFace(sheet.iconImageUrl ?: sheet.portrait, name, Modifier.size(if(compact) 38.dp else 52.dp).then(identity))
             Column((if (wide) Modifier.widthIn(max = 200.dp) else Modifier.weight(1f)).then(identity)) {
                 Text(name, style = if(dnd) MaterialTheme.typography.displayLarge.copy(fontSize=21.sp,lineHeight=25.sp)
                     else MaterialTheme.typography.titleLarge.copy(fontSize=20.sp,fontWeight=FontWeight.Bold),
@@ -113,8 +113,9 @@ internal fun SheetHeader(
                         .clickable(enabled = editor.enabled) { panel = "Хиты" }) {
                         val narrow=maxWidth<126.dp || current>=100 || max>=100 || temp>=100
                         val label="$current/$max"+if (temp>0) " +$temp" else ""
-                        Row(Modifier.padding(horizontal=if(narrow) 6.dp else 12.dp,vertical=3.dp),
-                            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                        Row(Modifier.widthIn(min = if (narrow) 0.dp else 112.dp)
+                            .padding(horizontal=if(narrow) 6.dp else 12.dp,vertical=3.dp),
+                            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
                             if(!narrow || this@BoxWithConstraints.maxWidth>=110.dp) Icon(painterResource(Res.drawable.lucide_heart),
                                 "Хиты",Modifier.size(if(narrow) 15.dp else 18.dp),tint=tint)
                             if(narrow) {
@@ -123,7 +124,7 @@ internal fun SheetHeader(
                                     autoSize=TextAutoSize.StepBased(8.sp,16.sp))
                             } else {
                                 Text(current.toString(), style = MaterialTheme.typography.displayLarge.copy(
-                                    fontSize = 26.sp, lineHeight = 29.sp, color = tint))
+                                    fontSize = 29.sp, lineHeight = 30.sp, color = tint))
                                 Text("/ $max", color = Share.colors.muted, fontSize = 12.sp,maxLines=1)
                                 if (temp > 0) Text("+$temp", fontSize = 12.sp, color = Share.colors.info, maxLines = 1, softWrap = false)
                             }
@@ -260,11 +261,11 @@ private fun SheetMetrics(derived: DndDerivedValues, open: (String) -> Unit) {
                             if (title=="Скорость" && tablet) Text(" фт",fontSize=10.sp,color=Share.colors.muted)
                         }
                         Text(when {
-                            title=="Состояния" -> if(width<58.dp) "Сост." else "Состояние"
+                            title=="Состояния" -> if(width<58.dp) "Сост." else "+ состояние"
                             tablet && title=="Иниц." -> "Инициатива"
                             tablet && title=="Маст." -> "Мастерство"
                             else -> title
-                        }, fontSize = 10.sp, lineHeight = 14.sp, color = Share.colors.secondary,maxLines = 1)
+                        }, fontSize = if(width < 70.dp && title=="Состояния") 9.sp else 10.sp, fontWeight = FontWeight.SemiBold, lineHeight = 14.sp, color = Share.colors.secondary,maxLines = 1)
                     }
                 }
             }

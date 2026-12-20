@@ -5,8 +5,8 @@
     "build": 23
   },
   "frontend": {
-    "version": "0.3.263",
-    "build": 264
+    "version": "0.3.264",
+    "build": 265
   },
   "android": {
     "version": "0.3.8",
@@ -18,7 +18,7 @@
   },
   "fingerprints": {
     "backend": "03c7b1bea68e64486fb75316d78aa74d76d0d8eefc943ee982209f77fd198549",
-    "frontend": "f5ba2b4da388325845320c97603d9287e8fef8197bbfce4ba1fb124c37854e20",
+    "frontend": "880b551812020b87fb24d37efa74442c4bac396f7b4b61b8dabdf3c4581574c9",
     "android": "5b1f6135ccccba076cc16844d21b2774fdb93030936e8529d4fd3f946b95131e"
   }
 }

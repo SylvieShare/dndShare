@@ -82,7 +82,10 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload:
         val ready=allowed && projection.value!=null && catalogue.value!=null
         CompositionLocalProvider(LocalRedDictionary provides dictionary) {
         key(tab) {
-            Page(horizontal=if(LocalWindow.current==ShareWindow.Phone)12.dp else 16.dp) {
+            val swipe = Modifier.sharePageSwipe(LocalWindow.current != ShareWindow.Desktop) { step ->
+                if (tab + step in tabs.indices) tab += step
+            }
+            Page(horizontal=if(LocalWindow.current==ShareWindow.Phone)12.dp else 16.dp, modifier=swipe) {
                 if (catalogue.failure!=null && tab in listOf(0,1,2)) {
                     ShareTextButton(catalogue::retry) { Text("Обновить справочник RED") }
                 }

@@ -98,8 +98,8 @@ internal fun <T> Loaded(request: Request<T>, content: @Composable (T) -> Unit) {
 }
 
 @Composable
-internal fun Page(horizontal:Dp=16.dp,content: @Composable ColumnScope.() -> Unit) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+internal fun Page(horizontal:Dp=16.dp, modifier:Modifier=Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier.widthIn(max = 1320.dp).fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(horizontal=horizontal,vertical=16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

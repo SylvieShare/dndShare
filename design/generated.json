@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "source": "design/tokens.json",
-  "sourceSha256": "6e724557f5c2463bd2b6bab0b3cdfbb844a1aab9409403bd2c580c18c4846305",
+  "sourceSha256": "4e2f74b2bc126badc238396686073ef2fed1b38f1fa8cc06009174ef18034d5d",
   "outputs": {
-    "frontend/src/app/design-tokens.css": "be55965f6a848eff5790748fc1ef00a68b3028229969a875d60a22690313e181",
-    "frontend/src/app/design-tokens.js": "c5fe9b359e4b900d64095bcb4aac93110cf78775522109e8b1a93848e87b5a30"
+    "frontend/src/app/design-tokens.css": "727e624c6f928ad63f3c4a353cc9bd1946c5ea9b583c2629b8191f753e57c14c",
+    "frontend/src/app/design-tokens.js": "b47a20fa5f135a9728b776a472c438c727b75dc61e22e49cdf51c3adf832b5be"
   }
 }

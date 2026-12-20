@@ -4,10 +4,11 @@ import kotlinx.serialization.json.*
 import ru.dndshare.client.character.creation.*
 import ru.dndshare.client.model.text
 
+// Fallbacks follow the stable IDs of dictionary 15, including offline sheets.
 private val names = listOf(
-    "Атлетика", "Акробатика", "Ловкость рук", "Скрытность", "Анализ", "История", "Магия", "Природа",
-    "Религия", "Внимательность", "Выживание", "Медицина", "Проницательность", "Уход за животными",
-    "Выступление", "Запугивание", "Обман", "Убеждение",
+    "Атлетика", "Акробатика", "Скрытность", "Ловкость рук", "Магия", "История", "Природа",
+    "Религия", "Расследование", "Внимание", "Медицина", "Выживание", "Дрессировка",
+    "Проницательность", "Обман", "Убеждение", "Исполнение", "Запугивание",
 )
 
 private fun JsonObject.mode(key: String) = text(key).takeIf { it in setOf("normal", "advantage", "disadvantage") } ?: "auto"

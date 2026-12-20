@@ -4,25 +4,24 @@ import ru.dndshare.preview.*
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.serialization.json.*
-import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.client.character.*
 import ru.dndshare.client.character.creation.creationStats
 import ru.dndshare.client.model.*
-import ru.dndshare.client.red.redRoleSummary
 import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
 
@@ -39,42 +38,58 @@ internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
         if (editing!=null && editor.owner) {
             StatEditor(editor,derived,id,editing?.takeIf(String::isNotBlank)) { editing=null }
         }
-        ShareTile(Modifier.fillMaxWidth().padding(horizontal=4.dp), padding=PaddingValues(0.dp), gap=0.dp) {
-            Row(Modifier.fillMaxWidth().padding(end=12.dp).heightIn(min=82.dp),
-                verticalAlignment=Alignment.CenterVertically) {
-                Box(Modifier.width(3.dp).height(54.dp).background(tint,RoundedCornerShape(2.dp)))
+        val compact = LocalWindow.current != ShareWindow.Desktop
+        val inset = 12.dp
+        val strip = Modifier.drawWithContent {
+            drawContent()
+            val stroke = 3.dp.toPx()
+            val margin = 14.dp.toPx()
+            drawLine(tint, Offset(stroke / 2, margin), Offset(stroke / 2, size.height - margin),
+                strokeWidth = stroke, cap = StrokeCap.Round)
+        }
+        ShareTile(Modifier.fillMaxWidth().padding(horizontal = 4.dp).then(strip),
+            padding = PaddingValues(start = inset, end = inset, top = 8.dp, bottom = 10.dp), gap = 0.dp) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
                 if (!meta?.iconImageUrl.isNullOrBlank()) {
-                    Artwork(meta.iconImageUrl,title,Modifier.padding(start=10.dp).size(28.dp),handbook=true,fit=true)
+                    Artwork(meta.iconImageUrl, title, Modifier.size(if (compact) 48.dp else 40.dp),
+                        handbook = true, fit = true)
                 }
-                Column(Modifier.weight(1f).padding(start=10.dp)) {
-                    Row(Modifier.clickable(enabled=editor.enabled && editor.owner,onClickLabel="Изменить · $title") {
-                        editing=""
-                    }.padding(top=6.dp,bottom=3.dp),verticalAlignment=Alignment.CenterVertically) {
-                        Text(if(title==id) title else "$title · $id",Modifier.weight(1f,fill=false),
-                            fontSize=14.sp,lineHeight=17.sp,fontWeight=FontWeight.Bold,color=Share.colors.secondary)
-                        if(editor.owner) Icon(painterResource(Res.drawable.lucide_pencil),null,
-                            Modifier.padding(start=5.dp).size(13.dp),tint=Share.colors.muted)
-                    }
-                    Row(Modifier.fillMaxWidth().clickable(onClickLabel="Проверка · $title") {
+                Column(Modifier.weight(1f)) {
+                    BasicText(title.uppercase(), Modifier.fillMaxWidth().clickable(
+                        enabled = editor.enabled && editor.owner, onClickLabel = "Изменить · $title"
+                    ) { editing = "" },
+                        style = LocalTextStyle.current.copy(color = Share.colors.muted,
+                            lineHeight = 16.sp, fontWeight = FontWeight.Bold),
+                        autoSize = TextAutoSize.StepBased(8.sp, if (compact) 14.sp else 12.sp),
+                        maxLines = 1, softWrap = false)
+                    Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Проверка · $title") {
                         editor.rolls.prompt(checks.ability)
-                    }.padding(bottom=6.dp),verticalAlignment=Alignment.CenterVertically) {
-                        Text(signed(values.modifier),fontSize=30.sp,lineHeight=36.sp,fontWeight=FontWeight.Bold,color=tint)
-                        Text("  (${derived.score(id)})",fontSize=14.sp,fontWeight=FontWeight.SemiBold)
+                    }, verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(signed(values.modifier), fontSize = if (compact) 36.sp else 30.sp,
+                            lineHeight = 36.sp, fontWeight = FontWeight.Bold, color = tint)
+                        Text("(${derived.score(id)})", Modifier.padding(bottom = 3.dp), fontSize = 14.sp,
+                            lineHeight = 17.sp, color = Share.colors.secondary, fontWeight = FontWeight.SemiBold)
                     }
                 }
-                CheckButton(checks.save,"СПАС",tint) { editor.rolls.prompt(checks.save) }
+                CheckButton(checks.save, save = true) { editor.rolls.prompt(checks.save) }
             }
-            if (checks.skills.isNotEmpty()) WorkspaceDivider()
+            if (checks.skills.isNotEmpty()) Spacer(Modifier.height(2.dp))
             for ((i,skill) in checks.skills.withIndex()) key(checks.skillKeys[i]) {
                 val code=checks.skillKeys[i]
                 val desc=derived.metadata.suggests["15"]?.firstOrNull { it.id==skill.skill }?.desc.orEmpty()
                 val passive=if(skill.skill==10L || skill.skill==9L) values.skills[code]?.passive else null
                 var showing by remember { mutableStateOf(false) }
-                Row(Modifier.fillMaxWidth().padding(start=14.dp,end=12.dp),verticalAlignment=Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 38.dp),verticalAlignment=Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) {
-                        Column(Modifier.fillMaxWidth().clickable { showing=true }.padding(vertical=9.dp)) {
-                            Text(skill.title,fontSize=14.sp,lineHeight=18.sp)
-                            if (passive!=null) Text("Пассивно · $passive",fontSize=11.sp,lineHeight=15.sp,color=Share.colors.muted)
+                        Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Описание · ${skill.title}") {
+                            showing = true
+                        }.padding(vertical = 8.dp, horizontal = 1.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(skill.title, Modifier.weight(1f, fill = false), fontSize = 15.sp, lineHeight = 20.sp)
+                            ProficiencyIcon(skill.proficiencyRank)
                         }
                         if (showing) ActionMenu({ showing=false },anchored=true,title={ ShareHeading(skill.title) },
                             confirmButton={
@@ -84,6 +99,7 @@ internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
                                 ShareButton({ showing=false; editor.rolls.prompt(skill) }) { Text("Проверка") }
                             }) {
                             Column(Modifier.verticalScroll(rememberScrollState())) {
+                                if (passive != null) ShareHint("Пассивно · $passive")
                                 if(desc.isNotBlank()) RichDescription(desc)
                                 ShareHint("$title · "+signed(skill.bonus)+when(skill.proficiencyRank) {
                                     2 -> " · Экспертиза"
@@ -93,10 +109,9 @@ internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
                             }
                         }
                     }
-                    CheckButton(skill,"",tint) { editor.rolls.prompt(skill) }
+                    CheckButton(skill, save = false) { editor.rolls.prompt(skill) }
                 }
             }
-            if (checks.skills.isNotEmpty()) Spacer(Modifier.height(6.dp))
         }
     }
     if (LocalWindow.current==ShareWindow.Tablet) {
@@ -114,19 +129,31 @@ private val statPalette = listOf(Color(0xffed9186),Color(0xff79d3ac),Color(0xfff
     Color(0xff91bcfa),Color(0xffccb3ff),Color(0xfff099c1))
 
 @Composable
-private fun CheckButton(request:SheetRollRequest,label:String,tint:Color,roll:()->Unit) {
-    val trained=request.proficiencyRank>0
-    Box(Modifier.heightIn(min=42.dp).clip(MaterialTheme.shapes.small)
-        .clickable(onClickLabel=request.title,onClick=roll),contentAlignment=Alignment.Center) {
-        Row(Modifier.widthIn(min=54.dp).background(if(trained) tint.copy(alpha=.12f) else Share.colors.raised,
-            MaterialTheme.shapes.small).padding(horizontal=10.dp,vertical=6.dp),
-            horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
-            if (label.isNotEmpty()) Text("$label  |  ",fontSize=11.sp,lineHeight=16.sp,color=Share.colors.secondary)
-            if (trained) repeat(request.proficiencyRank.coerceAtMost(2)) {
-                Box(Modifier.padding(end=5.dp).size(6.dp).rotate(45f).background(tint))
+private fun ProficiencyIcon(rank: Int) {
+    if (rank <= 0) return
+    val expert = rank >= 2
+    Icon(painterResource(if (expert) Res.drawable.lucide_gem else Res.drawable.lucide_circle_check),
+        if (expert) "Экспертиза" else "Владение", Modifier.size(14.dp), tint = Share.colors.secondary)
+}
+
+@Composable
+private fun CheckButton(request: SheetRollRequest, save: Boolean, roll: () -> Unit) {
+    val compact = LocalWindow.current != ShareWindow.Desktop
+    val width = if (compact) 64.dp else 52.dp
+    Box(Modifier.heightIn(min = if (save) 48.dp else 38.dp).clip(MaterialTheme.shapes.small)
+        .clickable(onClickLabel = request.title, onClick = roll), contentAlignment = Alignment.Center) {
+        Row(Modifier.widthIn(min = if (save) width + 12.dp else width)
+            .heightIn(min = if (compact) 32.dp else 28.dp)
+            .background(Share.colors.raised, MaterialTheme.shapes.small)
+            .padding(horizontal = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically) {
+            if (save) {
+                Text("СПАС", fontSize = 11.sp, color = Share.colors.secondary)
+                VerticalDivider(Modifier.height(11.dp), color = Share.colors.muted)
+                ProficiencyIcon(request.proficiencyRank)
             }
-            Text(signed(request.bonus),fontSize=14.sp,lineHeight=17.sp,fontWeight=FontWeight.Bold,
-                color=if(trained) tint else Share.colors.text)
+            Text(signed(request.bonus), fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold)
         }
     }
 }

@@ -102,7 +102,7 @@ val generateTokens = tasks.register("generateDesignTokens") {
             appendLine("internal val GalleryHeight = ${value("layout","sheet-gallery-height")}.dp")
             appendLine("internal val GalleryAddWidth = ${value("layout","sheet-gallery-add-width")}.dp")
             appendLine("internal val DndColors = ShareColors(")
-            for ((role, key) in mapOf("background" to "bg", "surface" to "surface", "raised" to "surface-raised",
+            for ((role, key) in mapOf("background" to "app-bg", "surface" to "surface", "raised" to "surface-raised",
                 "active" to "surface-active", "header" to "subheader", "popup" to "popover-bg",
                 "border" to "border", "outline" to "border-strong", "text" to "text-1",
                 "secondary" to "text-2", "muted" to "text-muted", "accent" to "accent", "highlight" to "accent-soft")) {

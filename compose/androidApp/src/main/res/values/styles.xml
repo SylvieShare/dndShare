@@ -1,6 +1,6 @@
 <resources>
     <style name="PreviewTheme" parent="android:style/Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#1a1a1e</item>
+        <item name="android:windowBackground">#151519</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:colorAccent">#b9a8ff</item>
     </style>

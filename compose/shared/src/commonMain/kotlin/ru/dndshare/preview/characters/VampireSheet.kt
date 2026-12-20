@@ -36,7 +36,10 @@ internal fun VampireSheet(editor: SheetEditor,totals:VampireTotals) {
     SystemSections(sections,icons,sections.indexOf(current).coerceAtLeast(0),
         distribute=LocalWindow.current!=ShareWindow.Phone) { tab = sections[it] }
     key(current) {
-        Page {
+        val swipe = Modifier.sharePageSwipe(!wide) { step ->
+            sections.getOrNull(sections.indexOf(current) + step)?.let { tab = it }
+        }
+        Page(modifier = swipe) {
             when {
                 current == "База" && wide -> Row(horizontalArrangement=Arrangement.spacedBy(20.dp)) {
                     Column(Modifier.fillMaxWidth(.285f),verticalArrangement=Arrangement.spacedBy(15.dp)) {

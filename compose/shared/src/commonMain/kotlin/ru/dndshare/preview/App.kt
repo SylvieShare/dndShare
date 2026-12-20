@@ -234,6 +234,7 @@ private fun PageFrame(state: AccountState,path: String,creation: Boolean,web:Boo
         return
     }
     ShareWorkspace(
+        edgeSwipeOnly = true,
         sidebar = { expanded,overlay,toggle -> Sidebar(state,expanded,overlay,toggle,LocalReviewCount.current,web) },
         header = { openMenu ->
             if (!path.startsWith("/char/") && !creation && path != "/chars/preview") Header(state,openMenu)
