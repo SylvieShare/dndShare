@@ -35,13 +35,10 @@ internal fun VampireSheet(editor: SheetEditor,totals:VampireTotals) {
             Res.drawable.sheet_tab_magic,Res.drawable.sheet_tab_personality,Res.drawable.sheet_edit_note)
     SystemSections(sections,icons,sections.indexOf(current).coerceAtLeast(0),
         distribute=LocalWindow.current!=ShareWindow.Phone) { tab = sections[it] }
-    key(current) {
-        val swipe = Modifier.sharePageSwipe(!wide) { step ->
-            sections.getOrNull(sections.indexOf(current) + step)?.let { tab = it }
-        }
-        Page(modifier = swipe) {
+    ShareTabPager(sections, current, { tab = it }, swipeEnabled = !wide) { page ->
+        Page {
             when {
-                current == "База" && wide -> Row(horizontalArrangement=Arrangement.spacedBy(20.dp)) {
+                page == "База" && wide -> Row(horizontalArrangement=Arrangement.spacedBy(20.dp)) {
                     Column(Modifier.fillMaxWidth(.285f),verticalArrangement=Arrangement.spacedBy(15.dp)) {
                         VampireBase(editor,totals)
                     }
@@ -61,12 +58,12 @@ internal fun VampireSheet(editor: SheetEditor,totals:VampireTotals) {
                         VampireGroups(editor,7..7)
                     }
                 }
-                current == "База" -> VampireBase(editor,totals)
-                current == "Характеристики" -> VampireGroups(editor, 0..2)
-                current == "Способности" -> VampireGroups(editor, 3..5)
-                current == "Преимущества" -> Advantages(editor)
-                current == "Личность" -> ShareTile(Modifier.fillMaxWidth()) { PersonalValue(editor,"clan_weakness","Слабость клана",true) }
-                current == "Заметки" -> ShareTile(Modifier.fillMaxWidth()) { PersonalValue(editor,"notes","Заметки",true) }
+                page == "База" -> VampireBase(editor,totals)
+                page == "Характеристики" -> VampireGroups(editor, 0..2)
+                page == "Способности" -> VampireGroups(editor, 3..5)
+                page == "Преимущества" -> Advantages(editor)
+                page == "Личность" -> ShareTile(Modifier.fillMaxWidth()) { PersonalValue(editor,"clan_weakness","Слабость клана",true) }
+                page == "Заметки" -> ShareTile(Modifier.fillMaxWidth()) { PersonalValue(editor,"notes","Заметки",true) }
             }
         }
     }

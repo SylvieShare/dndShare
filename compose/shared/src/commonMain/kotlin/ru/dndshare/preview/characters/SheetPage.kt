@@ -9,7 +9,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -165,13 +164,9 @@ internal fun SheetPage(
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     SheetTabs(tabs, tab) { selected = it.name }
                     if (viewer && dnd && !wide) ViewerNote()
-                    val tabStates = rememberSaveableStateHolder()
-                    tabStates.SaveableStateProvider(tab.name) {
-                        val swipe = Modifier.sharePageSwipe(!wide && guide.page == null) { step ->
-                            tabs.getOrNull(tabs.indexOf(tab) + step)?.let { selected = it.name }
-                        }
-                        Page(modifier = swipe) {
-                            when (tab) {
+                    ShareTabPager(tabs, tab, { selected = it.name }, swipeEnabled = !wide && guide.page == null) { page ->
+                        Page {
+                            when (page) {
                                 SheetTab.Stats -> if (dnd) StatCards(editor, derived) else ShareHint("Шаблон недоступен.")
                                 SheetTab.Actions -> Actions(editor, derived)
                                 SheetTab.Features -> Abilities(editor, derived)

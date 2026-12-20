@@ -81,15 +81,12 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload:
         val hp=remember(visible,stats) { RedHealth(visible,stats) }
         val ready=allowed && projection.value!=null && catalogue.value!=null
         CompositionLocalProvider(LocalRedDictionary provides dictionary) {
-        key(tab) {
-            val swipe = Modifier.sharePageSwipe(LocalWindow.current != ShareWindow.Desktop) { step ->
-                if (tab + step in tabs.indices) tab += step
-            }
-            Page(horizontal=if(LocalWindow.current==ShareWindow.Phone)12.dp else 16.dp, modifier=swipe) {
-                if (catalogue.failure!=null && tab in listOf(0,1,2)) {
+        ShareTabPager(tabs.indices.toList(), tab, { tab = it }, swipeEnabled = LocalWindow.current != ShareWindow.Desktop) { page ->
+            Page(horizontal = if (LocalWindow.current == ShareWindow.Phone) 12.dp else 16.dp) {
+                if (catalogue.failure!=null && page in listOf(0,1,2)) {
                     ShareTextButton(catalogue::retry) { Text("Обновить справочник RED") }
                 }
-                when (tab) {
+                when (page) {
                     0 -> RedDashboard(current,hp,ready,preview,{tab=it}) {command=it}
                     1 -> RedSkills(visible,current,stats,ready && !hp.dead,{command=it})
                     2 -> {
