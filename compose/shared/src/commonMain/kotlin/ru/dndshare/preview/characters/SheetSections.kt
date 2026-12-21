@@ -67,15 +67,15 @@ internal fun Abilities(editor: SheetEditor, derived: DndDerivedValues) {
                         var menu by remember(item.id) { mutableStateOf(false) }
                         ShareValueRow(title,"…",onClick={ menu=true })
                         ShareMenu(menu,{menu=false}) {
-                            ShareActionItem("Открыть в справочнике") {
+                            ShareActionItem("Открыть в справочнике", onClick = shareMenuExitAction {
                                 menu=false
                                 nav.go(itemAddress(item.id,editor.sheet.sourceVersionId))
-                            }
+                            })
                             if(editor.owner && editor.sheet.sourceVersionId!=null) {
-                                ShareActionItem("Управление способностями", enabled=editor.enabled) {
+                                ShareActionItem("Управление способностями", enabled=editor.enabled, onClick = shareMenuExitAction {
                                     menu=false
                                     selected=section
-                                }
+                                })
                             }
                         }
                     }

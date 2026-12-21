@@ -14,46 +14,9 @@ fun automaticRollMode(manual: String, effects: List<String>): String {
     else if (advantage) "advantage" else "disadvantage"
 }
 
-fun rollEffects(
-    derived: DndDerivedValues,
-    request: SheetRollRequest,
-): Pair<List<String>, List<String>> {
-    val tool = derived.items[request.sourceItemId]?.typeId == 14L && request.kind == "ability_check"
-    val context =
-        if (tool) request.ruleContext().copy(kind = "tool", target = null)
-        else request.ruleContext()
-    val rules = derived.rules("roll_mode", context)
-    val modes = rules.map { it.rule.text("mode") }.toMutableList()
-    val names = rules.map { it.sourceLabel.ifBlank { "Эффект" } }.toMutableList()
-    if (
-        request.skill == 4L &&
-            derived.gear.worn(false)?.data?.get("stealth_disadvantage") == JsonPrimitive(true)
-    ) {
-        modes.add("disadvantage")
-        names.add("Доспех: помеха Скрытности")
-    }
-    if (request.ability in listOf(1L, 2L)) {
-        val armor =
-            listOfNotNull(
-                derived.gear.worn(false),
-                derived.gear.worn(true).takeIf { derived.sheet.sourceVersion != "2024" },
-            )
-        if (armor.any { !armorProficient(it, derived) }) {
-            modes.add("disadvantage")
-            names.add("Нет владения доспехом")
-        }
-    }
-    val exhaustion = derived.sheet.values["exhaustion"].objectValue()["level"].number()
-    if (
-        derived.sheet.sourceVersion != "2024" &&
-            ((exhaustion >= 1 &&
-                request.kind in setOf("ability_check", "skill_check", "initiative")) ||
-                exhaustion >= 3 && request.kind in setOf("saving_throw", "attack"))
-    ) {
-        modes.add("disadvantage")
-        names.add("Истощение")
-    }
-    return modes to names.distinct()
+fun rollEffects(derived: DndDerivedValues, request: SheetRollRequest): Pair<List<String>, List<String>> {
+    val sources = derived.modeSources(request)
+    return sources.map { it.mode } to sources.map { it.label }.distinct()
 }
 
 fun rollSheet(

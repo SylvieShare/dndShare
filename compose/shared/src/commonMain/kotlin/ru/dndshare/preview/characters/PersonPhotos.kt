@@ -140,14 +140,14 @@ private fun PhotoTile(
             else Icon(painterResource(Res.drawable.lucide_image),title,tint=Share.colors.muted)
         }
         if (menu) ShareActionMenu({ menu = false }, width = 224.dp) {
-            ShareActionItem("Посмотреть") { menu=false; view() }
+            ShareActionItem("Посмотреть", onClick = shareMenuExitAction { menu=false; view() })
             if (image==null && !request.loading) {
-                ShareActionItem("Обновить превью") { menu=false; request.retry() }
+                ShareActionItem("Обновить превью", onClick = shareMenuExitAction { menu=false; request.retry() })
             }
             if (owner) {
                 ShareActionItem("Скачать изображение") { menu=false; download() }
                 ShareMenuDivider()
-                ShareActionItem("Удалить", enabled=enabled, danger=true) { menu=false; remove() }
+                ShareActionItem("Удалить", enabled=enabled, danger=true, onClick = shareMenuExitAction { menu=false; remove() })
             }
         }
     }

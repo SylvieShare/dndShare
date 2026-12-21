@@ -134,13 +134,15 @@ internal fun SheetRollPanel(
         val effective = automaticRollMode(mode,effects)
         fun close() { if (!action.busy) { action.error = null; rolls.offer = null } }
         if (offer.stat != null) {
+            // The close animation already ran before submission. A failure reopens the offer.
+            if (action.busy) return@let
             StatRollMenu(
-                derived, offer, effective, labels, action.busy,
+                derived, offer, effective, action.busy,
                 canRoll = !pending.loading && !sessions.loading && !rolls.pending &&
                     (selected == null || editor.enabled && !editor.saved.pending),
                 edit = if (editor.owner && editor.enabled) ({ close(); editing = offer.stat }) else null,
                 changeMode = { mode = it }, close = ::close,
-                sessionName = selected?.name,
+                inSession = selected != null,
                 extra = {
                     if (sessions.loading) ShareHint("Проверяем участие в сессии…")
                     if (sessions.failure != null) ShareTextButton(sessions::retry) { Text("Обновить список сессий") }
@@ -148,7 +150,7 @@ internal fun SheetRollPanel(
                         listOfNotNull(selected?.uuid)) { rolls.chosen = it }
                     Feedback(action)
                 },
-                roll = { chosen, local -> perform(chosen, mode, if (local) null else selected) },
+                roll = { chosen -> perform(chosen, mode, selected) },
             )
             return@let
         }
@@ -181,10 +183,6 @@ internal fun SheetRollPanel(
                     if (sessions.failure != null) ShareTextButton(sessions::retry) { Text("Обновить список сессий") }
                     if (list.size > 1) ChooseRow("Сессия",list.map { it.uuid to it.name },
                         listOfNotNull(selected?.uuid)) { rolls.chosen = it }
-                    if (selected != null) {
-                        ShareHint("Бросок попадёт в хронику · " + selected.name)
-                        ShareTextButton({ perform(request,mode,null) },enabled = !action.busy) { Text("Бросить только на устройстве") }
-                    } else if (!sessions.loading) ShareHint("Бросок на устройстве без записи в хронику.")
                     Feedback(action)
                 }
             },

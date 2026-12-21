@@ -326,7 +326,7 @@ private fun Header(state: AccountState, openMenu: (() -> Unit)?) {
                 }
                 ShareMenu(open,{ open = false }) {
                     for ((key,name) in listOf("dnd5e" to "D&D 5e","vtm-v20" to "Vampire: TM","cyberpunk-red" to "Cyberpunk RED")) {
-                        ShareActionItem(name) { open = false; nav.go("/chars/new/$key") }
+                        ShareActionItem(name, onClick = shareMenuExitAction { open = false; nav.go("/chars/new/$key") })
                     }
                 }
             }

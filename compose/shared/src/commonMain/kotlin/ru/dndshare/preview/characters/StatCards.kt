@@ -73,13 +73,14 @@ internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
                         .clickable(onClickLabel = "Проверка · $title") {
                         editor.rolls.prompt(checks.ability, stat = StatTarget(id, bounds = anchor))
                     }, verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        ModeIcon(derived, checks.ability, Modifier.align(Alignment.CenterVertically))
                         Text(signed(values.modifier), fontSize = if (compact) 36.sp else 30.sp,
                             lineHeight = 36.sp, fontWeight = FontWeight.Bold, color = tint)
                         Text("(${derived.score(id)})", Modifier.padding(bottom = 3.dp), fontSize = 14.sp,
                             lineHeight = 17.sp, color = Share.colors.secondary, fontWeight = FontWeight.SemiBold)
                     }
                 }
-                CheckButton(checks.save, save = true) { editor.rolls.prompt(checks.save, stat = StatTarget(id, save = true, bounds = it)) }
+                CheckButton(derived, checks.save, save = true) { editor.rolls.prompt(checks.save, stat = StatTarget(id, save = true, bounds = it)) }
             }
             if (checks.skills.isNotEmpty()) Spacer(Modifier.height(2.dp))
             for ((i,skill) in checks.skills.withIndex()) key(checks.skillKeys[i]) {
@@ -111,7 +112,7 @@ internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
                             }
                         }
                     }
-                    CheckButton(skill, save = false) { editor.rolls.prompt(skill, stat = StatTarget(id, code, bounds = it)) }
+                    CheckButton(derived, skill, save = false) { editor.rolls.prompt(skill, stat = StatTarget(id, code, bounds = it)) }
                 }
             }
         }
@@ -139,10 +140,20 @@ private fun ProficiencyIcon(rank: Int) {
 }
 
 @Composable
-private fun CheckButton(request: SheetRollRequest, save: Boolean, roll: (IntRect?) -> Unit) {
+private fun ModeIcon(derived: DndDerivedValues, request: SheetRollRequest, modifier: Modifier = Modifier) {
+    val mode = remember(derived, request) { derived.rollMode(request) }
+    if (mode == "normal") return
+    val advantage = mode == "advantage"
+    Image(painterResource(if (advantage) Res.drawable.roll_mode_advantage else Res.drawable.roll_mode_disadvantage),
+        if (advantage) "Преимущество" else "Помеха", modifier.size(22.dp))
+}
+
+@Composable
+private fun CheckButton(derived: DndDerivedValues, request: SheetRollRequest, save: Boolean, roll: (IntRect?) -> Unit) {
     val compact = LocalWindow.current != ShareWindow.Desktop
     val width = if (compact) 64.dp else 52.dp
     var bounds by remember { mutableStateOf<IntRect?>(null) }
+    ModeIcon(derived, request)
     Box(Modifier.onGloballyPositioned { bounds = it.boundsInWindow().roundToIntRect() }.heightIn(min = if (save) 48.dp else 38.dp).clip(MaterialTheme.shapes.small)
         .clickable(onClickLabel = request.title, onClick = { roll(bounds) }), contentAlignment = Alignment.Center) {
         Row(Modifier.widthIn(min = if (save) width + 12.dp else width)

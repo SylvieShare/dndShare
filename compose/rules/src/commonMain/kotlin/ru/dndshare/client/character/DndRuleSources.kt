@@ -17,6 +17,7 @@ data class OwnedDerivedRule(
     val entry: JsonObject,
     val status: Boolean = false,
     val sourceLabel: String = "",
+    val sourceItem: CatalogueItem? = null,
 )
 
 fun JsonElement?.referenceId(): Long? =
@@ -138,7 +139,7 @@ fun collectDerivedRules(
             )
                 JsonObject(rule + ("weapon_uid" to (feature.entry["uid"] ?: JsonPrimitive(""))))
             else rule
-        add(OwnedDerivedRule(scoped, feature.entry, sourceLabel = feature.item.name))
+        add(OwnedDerivedRule(scoped, feature.entry, sourceLabel = feature.item.name, sourceItem = feature.item))
     }
     for (raw in sheet.values["states"].arrayValue()) {
         val state = raw.objectValue()
@@ -164,6 +165,7 @@ fun collectDerivedRules(
                     JsonObject(emptyMap()),
                     status = true,
                     sourceLabel = item.name,
+                    sourceItem = item,
                 )
             )
         }

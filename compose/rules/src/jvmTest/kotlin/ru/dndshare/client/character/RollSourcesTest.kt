@@ -1,0 +1,53 @@
+package ru.dndshare.client.character
+
+import kotlin.test.*
+import kotlinx.serialization.json.*
+import ru.dndshare.client.model.*
+
+class RollSourcesTest {
+    private fun json(raw: String) = Json.parseToJsonElement(raw).jsonObject
+    private val armor = CatalogueItem(51, 12, "Кольчуга", data = json("""{"armor":{"base":16},"stealth_disadvantage":true}"""),
+        iconImageUrl = "/api/storage/images/51")
+    private val focus = CatalogueItem(42, 15, "Грация", data = json("""{"derived_effects":[
+        {"kind":"ability_bonus","ability_ids":[2],"value":2},
+        {"kind":"skill_bonus","skill_ids":[4],"value":3},
+        {"kind":"skill_bonus","only_without_proficiency":true,"value":7},
+        {"kind":"roll_mode","skill_ids":[4],"mode":"advantage"},
+        {"kind":"roll_bonus","scopes":["ability_check"],"formula":"1d4"}
+    ]}"""))
+    private val sheet = CharacterSheet("DND5",1,json("""{"values":{
+        "items":{"equipped":[{"item_id":51}]},
+        "states":[{"uid":"focus","effect_id":42}],
+        "DEX":{"value":{"base":12,"bonuses":[{"title":"Опыт","value":1}]},
+            "skills":{"4":{"bonuses":[{"name":"Тренировка","value":1}]}}}
+    }}"""),1)
+    private fun skill(id: Long) = SheetRollRequest("Своё название","skill_check",2,skill=id,proficiencyRank=1)
+
+    @Test fun stealthFollowsTheDictionaryEvenForRenamedSkills() {
+        for (stealth in listOf(4L, 3L)) {
+            val meta = if (stealth == 4L) HandbookMetadata() else HandbookMetadata(suggests = mapOf(
+                "15" to listOf(Suggest(3,15,"Скрытность"), Suggest(4,15,"Ловкость рук"))))
+            val d = DndDerivedValues(sheet, mapOf(51L to armor), meta)
+            assertEquals("disadvantage", d.rollMode(skill(stealth)))
+            assertEquals("normal", d.rollMode(skill(7L - stealth)))
+            assertEquals("advantage", d.rollMode(skill(stealth).copy(manualMode="advantage")))
+            assertEquals(armor, d.modeSources(skill(stealth)).single().item)
+        }
+    }
+
+    @Test fun includeBothOpposingModesAndOnlyApplicableModifiers() {
+        val d = DndDerivedValues(sheet, mapOf(51L to armor, 42L to focus))
+        val request = skill(4)
+        val rows = d.statSources(request,"DEX","4")
+        assertEquals("normal", d.rollMode(request))
+        assertEquals(setOf("advantage", "disadvantage"), rows.map { it.mode }.filter { it.isNotBlank() }.toSet())
+        assertEquals(setOf("+2 к характеристике", "+3 к навыку", "Преимущество", "+ 1d4 к броску"),
+            rows.filter { it.item == focus }.map { it.mechanic }.toSet())
+        assertTrue(rows.any { it.label == "Тренировка" && it.mechanic == "+1 к навыку" })
+        assertTrue(rows.any { it.label == "Опыт" && it.mechanic == "+1 к характеристике" })
+        val key = assertNotNull(rows.single { it.formula == "1d4" }.bonusKey)
+        assertEquals(1, prepareD20Roll(request, d).bonusDice.size)
+        assertTrue(prepareD20Roll(request.copy(excludedBonuses=listOf(key)), d).bonusDice.isEmpty())
+        assertFalse(d.statSources(skill(3),"DEX","3").any { it.mechanic.contains("к навыку") })
+    }
+}

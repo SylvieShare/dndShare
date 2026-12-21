@@ -40,11 +40,7 @@ fun prepareD20Roll(
                     request.proficiencyRank >= rule["minimum_proficiency_rank"].number()
             }
             .maxByOrNull { it["value"].number() }
-    val context = request.ruleContext().copy(kind = scope)
-    val bonuses =
-        derived.rules("roll_bonus", context).filter {
-            it.rule.text("key") !in request.excludedBonuses && it.rule.text("formula").isNotBlank()
-        }
+    val bonuses = derived.diceBonuses(request).filter { it.rule.text("key") !in request.excludedBonuses }
     val rolls = bonuses.map { rollDice(it.rule.text("formula"), random) }
     val exhaustion =
         if (derived.sheet.sourceVersion == "2024")

@@ -272,7 +272,7 @@ private fun SheetMetrics(derived: DndDerivedValues, open: (String) -> Unit) {
                     Column(Modifier.heightIn(min = 58.dp).padding(horizontal = 2.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (title=="Кубики") StatDie(Share.colors.highlight, Modifier.size(32.dp))
+                            if (title=="Кубики") StatDie(Share.colors.highlight, 32.dp)
                             else Icon(painterResource(icon), null, Modifier.size(if(width<60.dp) 16.dp else 21.dp), tint = Share.colors.muted)
                             if (value.isNotEmpty()) BasicText(value,Modifier.padding(start=2.dp),maxLines=1,softWrap=false,
                                 style=LocalTextStyle.current.copy(color=Share.colors.text,fontWeight=FontWeight.Bold),
@@ -302,5 +302,5 @@ private fun SheetMetrics(derived: DndDerivedValues, open: (String) -> Unit) {
 private fun SheetAction(label: String, icon: DrawableResource, enabled: Boolean = true, onClick: () -> Unit) {
     ShareActionItem(label, enabled = enabled, icon = {
         Icon(painterResource(icon), null)
-    }, onClick = onClick)
+    }, onClick = shareMenuExitAction(onClick))
 }

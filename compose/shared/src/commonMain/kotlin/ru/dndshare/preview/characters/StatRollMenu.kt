@@ -15,6 +15,9 @@ import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.client.character.*
@@ -47,11 +50,19 @@ internal fun StatBreakdown(derived: DndDerivedValues, id: String, request: Sheet
 }
 
 @Composable
-internal fun StatDie(tint: Color, modifier: Modifier, numbered: Boolean = false) {
-    Box(modifier, contentAlignment = Alignment.Center) {
+internal fun StatDie(tint: Color, size: Dp, numbered: Boolean = false) {
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         DieFace(tint, Modifier.fillMaxSize())
-        if (numbered) Text("20", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp,
-            style = LocalTextStyle.current.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black, blurRadius = 4f)))
+        if (numbered) {
+            // SystemDie.vue uses a 56-unit viewBox, 20-unit type and a 3-unit outline.
+            val density = LocalDensity.current
+            val font = with(density) { (size * (20f / 56f)).toSp() }
+            val stroke = with(density) { (size * (3f / 56f)).toPx() }
+            val style = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace,
+                fontSize = font, lineHeight = font, fontWeight = FontWeight.Bold)
+            Text("20", color = Color(0xff0a0b12), style = style.copy(drawStyle = Stroke(stroke)))
+            Text("20", color = Color.White, style = style)
+        }
     }
 }
 
@@ -82,10 +93,10 @@ private fun DieFace(tint: Color, modifier: Modifier) {
 
 @Composable
 internal fun StatRollMenu(
-    derived: DndDerivedValues, offer: Offer, effective: String, labels: List<String>,
+    derived: DndDerivedValues, offer: Offer, effective: String,
     busy: Boolean, canRoll: Boolean, edit: (() -> Unit)?, changeMode: (String) -> Unit,
-    close: () -> Unit, sessionName: String?, extra: @Composable () -> Unit,
-    roll: (SheetRollRequest, Boolean) -> Unit,
+    close: () -> Unit, inSession: Boolean, extra: @Composable () -> Unit,
+    roll: (SheetRollRequest) -> Unit,
 ) {
     val target = requireNotNull(offer.stat)
     val request = offer.request
@@ -95,10 +106,8 @@ internal fun StatRollMenu(
         ?.let { Color(it or 0xff000000.toInt()) } ?: statPalette[index]
     val title = if (target.skill != null) request.title else
         (meta?.value ?: statTitles[index]) + if (target.save) " — спасбросок" else " — проверка"
-    val scope = if (target.save) "saving_throw" else "ability_check"
-    val bonuses = remember(derived, request) {
-        derived.rules("roll_bonus", request.ruleContext().copy(kind = scope))
-            .filter { it.rule.text("formula").isNotBlank() }
+    val sources = remember(derived, request, target.id, target.skill) {
+        derived.statSources(request, target.id, target.skill)
     }
     var excluded by remember(offer) { mutableStateOf(request.excludedBonuses) }
     val chosen = request.copy(excludedBonuses = excluded)
@@ -112,12 +121,12 @@ internal fun StatRollMenu(
             else -> "1d20"
         })
         if (flat != 0) add(signed(flat))
-        bonuses.filter { it.rule.text("key") !in excluded }.forEach { add("+ " + it.rule.text("formula")) }
+        sources.filter { it.bonusKey != null && it.bonusKey !in excluded }.forEach { add("+ " + it.formula) }
     }.joinToString(" ")
     ShareActionMenu(close, anchor = ShareMenuAnchor.Pointer, target = target.bounds, width = 342.dp) {
         Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            StatDie(tint, Modifier.size(46.dp), numbered = true)
+            StatDie(tint, 46.dp, numbered = true)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(title, Modifier.weight(1f), fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold)
@@ -128,7 +137,7 @@ internal fun StatRollMenu(
             }
             if (edit != null) {
                 VerticalDivider(Modifier.height(46.dp), color = Share.colors.outline)
-                Column(Modifier.clip(MaterialTheme.shapes.small).background(Share.colors.raised).clickable(enabled = !busy, onClick = edit)
+                Column(Modifier.clip(MaterialTheme.shapes.small).background(Share.colors.raised).clickable(enabled = !busy, onClick = shareMenuExitAction(edit))
                     .padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(painterResource(Res.drawable.lucide_pencil), null, Modifier.size(24.dp), tint = Share.colors.warning)
                     Text("Изменить", fontSize = 11.sp)
@@ -157,28 +166,39 @@ internal fun StatRollMenu(
             }
         }
         Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            for (label in labels) ShareHint(label)
-            if (labels.isNotEmpty()) ShareTextButton({ changeMode("auto") }, enabled = !busy) { Text("По эффектам") }
-            for (bonus in bonuses) {
-                val key = bonus.rule.text("key")
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(bonus.sourceLabel + " · " + bonus.rule.text("formula"), Modifier.weight(1f))
-                    ShareSwitch(key !in excluded, {
+            if (sources.isNotEmpty()) Spacer(Modifier.height(4.dp))
+            for (source in sources) {
+                val key = source.bonusKey
+                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val item = source.item
+                    val name = item?.name ?: source.label
+                    val icon = item?.iconImageUrl ?: item?.coverImageUrl
+                    if (!icon.isNullOrBlank()) Artwork(icon, name, Modifier.size(34.dp), handbook = true, fit = true)
+                    else Icon(painterResource(if (item?.typeId == 12L) Res.drawable.lucide_shield else Res.drawable.lucide_sparkles),
+                        null, Modifier.size(30.dp), tint = Share.colors.highlight)
+                    Column(Modifier.weight(1f)) {
+                        Text(name, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
+                        Text(source.mechanic, fontSize = 12.sp, lineHeight = 16.sp, color = when (source.mode) {
+                            "advantage" -> Share.colors.success
+                            "disadvantage" -> Share.colors.danger
+                            else -> Share.colors.secondary
+                        })
+                    }
+                    if (key != null) ShareSwitch(key !in excluded, {
                         excluded = if (key in excluded) excluded - key else excluded + key
                     })
                 }
             }
             extra()
-            if (sessionName != null) ShareHint("В хронику · $sessionName", Modifier.padding(vertical = 5.dp))
         }
         ShareMenuDivider()
-        ShareActionItem(if (sessionName == null) "Бросить" else "Бросить в сессии",
+        ShareActionItem(if (inSession) "Бросить в сессии" else "Бросить",
             enabled = canRoll && !busy, icon = { Icon(painterResource(Res.drawable.lucide_dices), null) }, trailing = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    StatDie(tint, Modifier.size(34.dp), numbered = true)
+                    StatDie(tint, 34.dp, numbered = true)
                     Text(formula.removePrefix("1d20"), Modifier.widthIn(max = 94.dp), fontSize = 14.sp, color = tint)
                 }
-            }) { roll(chosen, false) }
-        if (sessionName != null) ShareActionItem("Бросить только на устройстве", enabled = !busy) { roll(chosen, true) }
+            }, onClick = shareMenuExitAction { roll(chosen) })
     }
 }
