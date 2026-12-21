@@ -46,7 +46,7 @@ defineOptions({ inheritAttrs: false })
 import { computed, inject, onMounted, ref, watch } from 'vue'
 import { layoutTokens } from '@/app/design-tokens'
 import { formatBonus as signed, abilityModifier, sumBonuses, resolveNumValue } from '@/shared/lib/dnd'
-import { armorAbilityRollEffects, resolveRollMode } from '@/features/character-editor/blocks/dnd/lib/rollMode'
+import { armorAbilityRollEffects, armorSkillRollEffects, resolveRollMode } from '@/features/character-editor/blocks/dnd/lib/rollMode'
 import DndStatEditor from '@/features/character-editor/blocks/dnd/components/DndStatEditor'
 import DndStatSkillEditor from '@/features/character-editor/blocks/dnd/components/DndStatSkillEditor'
 import DndStatView from '@/features/character-editor/blocks/dnd/components/DndStatView'
@@ -271,8 +271,8 @@ function skillRollEffects(id) {
   const effects = charCtx.characterRolls?.effects
     ? [...charCtx.characterRolls.effects({ kind: 'skill_check', abilitySuggestId: titleSuggestId.value, skillId: id })]
     : [...checkRollEffects.value]
-  if (String(id) === '4' && armorState.value.stealthDisadvantage && armorState.value.body?.name) {
-    effects.push({ mode: 'disadvantage', source: `${armorState.value.body.name}: помеха Скрытности` })
+  if (Number(props.block.content.suggest_type_id) === 15) {
+    effects.push(...armorSkillRollEffects(armorState.value, id, suggestItems.value))
   }
   return effects
 }

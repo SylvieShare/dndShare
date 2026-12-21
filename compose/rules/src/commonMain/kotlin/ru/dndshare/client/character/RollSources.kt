@@ -17,8 +17,10 @@ private fun modeTitle(mode: String) = if (mode == "advantage") "Преимуще
 private fun DndDerivedValues.stealthId(): Long {
     // Character-specific labels never change the underlying skill.
     return metadata.suggests["15"]?.firstOrNull {
-        it.value.trim().lowercase() in setOf("скрытность", "stealth")
-    }?.id ?: 4L
+        it.userId == null && it.value.trim().let { name ->
+            name.equals("Скрытность", ignoreCase = true) || name.equals("Stealth", ignoreCase = true)
+        }
+    }?.id ?: DEFAULT_STEALTH_SKILL_ID
 }
 
 internal fun DndDerivedValues.modeSources(request: SheetRollRequest): List<RollSource> = buildList {

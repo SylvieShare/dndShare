@@ -30,3 +30,14 @@ export function armorAbilityRollEffects(armorState, abilitySuggestId) {
     source: names ? `Нет владения: ${names}` : 'Нет владения экипированным доспехом',
   }]
 }
+
+// The base D&D skill catalogue uses ID 3. Older catalogues can supply their own base entry.
+export function armorSkillRollEffects(armorState, skillId, skills) {
+  if (!armorState?.stealthDisadvantage) return []
+  const stealth = skills.find(row =>
+    row.userId == null && ['скрытность', 'stealth'].includes(row.value?.trim().toLowerCase()),
+  )
+  if (String(skillId) !== String(stealth?.id ?? 3)) return []
+  const name = armorState.body?.name || 'Доспех'
+  return [{ mode: 'disadvantage', source: `${name}: помеха Скрытности` }]
+}

@@ -121,6 +121,10 @@ spell-slot sphere previews the continuous range affected by a click: a charged
 sphere and the charged spheres to its right, or a spent sphere and the spent
 spheres to its left. Read-only spheres do not show this interaction preview.
 
+В D&D помеха от доспеха применяется к проверке Скрытности по базовой записи
+справочника навыков. Для работы без справочника используется ID 3 из основного
+каталога. Название навыка, изменённое в листе, не меняет его механику.
+
 ## Формулы оружия
 
 Weapon handbook attacks use canonical `{dice_id,type,count}`. Character-added

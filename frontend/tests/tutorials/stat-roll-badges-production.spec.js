@@ -88,3 +88,37 @@ for (const width of [390, 834, 1440]) test(`stat dice badges, dictionary raster 
   await expect(page.getByRole('dialog', { name: 'Сила', exact: true })).toBeVisible()
   expect(errors).toEqual([])
 })
+
+test('equipped armor gives disadvantage only to Stealth on the character sheet', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 1000 })
+  const api = await fixture(page)
+  const values = api.document().values
+  values.DEX.skills = { 3: { up: 2, override_title: 'Тихий шаг' }, 4: { up: 0 } }
+  values.items.equipped = [{ uid: 'chain-mail', item_id: 778, count: 1 }]
+  const armor = { id: 778, typeId: 12, name: 'Кольчуга',
+    data: { armor: { ac: 16, use_dex: false }, stealth_disadvantage: true } }
+  await page.route('**/api/items/by-ids?**', route => route.fulfill({ json: { items: [armor] } }))
+  const suggests = {
+    16: ['Сила', 'Ловкость', 'Телосложение', 'Интеллект', 'Мудрость', 'Харизма']
+      .map((value, i) => ({ id: i + 1, typeId: 16, value })),
+    15: [{ id: 3, typeId: 15, value: 'Скрытность' }, { id: 4, typeId: 15, value: 'Ловкость рук' }],
+  }
+  await page.route('**/api/suggest/batch?**', route => route.fulfill({ json: { items: suggests } }))
+  await page.route('**/api/handbook/sync?**', route => route.fulfill({
+    json: { protocol: 1, entries: [], hasMore: false, cursor: 'empty', visibleIds: [],
+      metadata: { types: [], suggests, suggestTypes: [], books: [] } },
+  }))
+  await page.goto('/char/test')
+  const stealth = page.getByRole('button', { name: 'Тихий шаг — проверка', exact: true })
+  const sleight = page.getByRole('button', { name: 'Ловкость рук — проверка', exact: true })
+  await expect(stealth.locator('.roll-badge--disadvantage')).toBeVisible()
+  await expect(sleight).toBeVisible()
+  await expect(sleight.locator('.roll-badge--disadvantage')).toHaveCount(0)
+  await stealth.click()
+  await expect(page.getByRole('menu').getByRole('button', { name: 'Помеха', exact: true }))
+    .toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Escape')
+  await sleight.click()
+  await expect(page.getByRole('menu').getByRole('button', { name: 'Помеха', exact: true }))
+    .toHaveAttribute('aria-pressed', 'false')
+})

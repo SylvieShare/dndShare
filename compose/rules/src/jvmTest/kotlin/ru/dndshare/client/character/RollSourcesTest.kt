@@ -10,35 +10,37 @@ class RollSourcesTest {
         iconImageUrl = "/api/storage/images/51")
     private val focus = CatalogueItem(42, 15, "Грация", data = json("""{"derived_effects":[
         {"kind":"ability_bonus","ability_ids":[2],"value":2},
-        {"kind":"skill_bonus","skill_ids":[4],"value":3},
+        {"kind":"skill_bonus","skill_ids":[3],"value":3},
         {"kind":"skill_bonus","only_without_proficiency":true,"value":7},
-        {"kind":"roll_mode","skill_ids":[4],"mode":"advantage"},
+        {"kind":"roll_mode","skill_ids":[3],"mode":"advantage"},
         {"kind":"roll_bonus","scopes":["ability_check"],"formula":"1d4"}
     ]}"""))
     private val sheet = CharacterSheet("DND5",1,json("""{"values":{
         "items":{"equipped":[{"item_id":51}]},
         "states":[{"uid":"focus","effect_id":42}],
         "DEX":{"value":{"base":12,"bonuses":[{"title":"Опыт","value":1}]},
-            "skills":{"4":{"bonuses":[{"name":"Тренировка","value":1}]}}}
+            "skills":{"3":{"bonuses":[{"name":"Тренировка","value":1}]}}}
     }}"""),1)
     private fun skill(id: Long) = SheetRollRequest("Своё название","skill_check",2,skill=id,proficiencyRank=1)
 
     @Test fun stealthFollowsTheDictionaryEvenForRenamedSkills() {
-        for (stealth in listOf(4L, 3L)) {
-            val meta = if (stealth == 4L) HandbookMetadata() else HandbookMetadata(suggests = mapOf(
-                "15" to listOf(Suggest(3,15,"Скрытность"), Suggest(4,15,"Ловкость рук"))))
+        for (stealth in listOf(3L, 4L)) {
+            val meta = if (stealth == 3L) HandbookMetadata() else HandbookMetadata(suggests = mapOf(
+                "15" to listOf(Suggest(52,15,"Скрытность",userId=1), Suggest(3,15,"Ловкость рук"), Suggest(4,15,"Скрытность"))))
             val d = DndDerivedValues(sheet, mapOf(51L to armor), meta)
             assertEquals("disadvantage", d.rollMode(skill(stealth)))
             assertEquals("normal", d.rollMode(skill(7L - stealth)))
             assertEquals("advantage", d.rollMode(skill(stealth).copy(manualMode="advantage")))
             assertEquals(armor, d.modeSources(skill(stealth)).single().item)
+            assertEquals("disadvantage", prepareD20Roll(skill(stealth), d).mode)
+            assertEquals("normal", prepareD20Roll(skill(7L - stealth), d).mode)
         }
     }
 
     @Test fun includeBothOpposingModesAndOnlyApplicableModifiers() {
         val d = DndDerivedValues(sheet, mapOf(51L to armor, 42L to focus))
-        val request = skill(4)
-        val rows = d.statSources(request,"DEX","4")
+        val request = skill(3)
+        val rows = d.statSources(request,"DEX","3")
         assertEquals("normal", d.rollMode(request))
         assertEquals(setOf("advantage", "disadvantage"), rows.map { it.mode }.filter { it.isNotBlank() }.toSet())
         assertEquals(setOf("+2 к характеристике", "+3 к навыку", "Преимущество", "+ 1d4 к броску"),
@@ -48,6 +50,6 @@ class RollSourcesTest {
         val key = assertNotNull(rows.single { it.formula == "1d4" }.bonusKey)
         assertEquals(1, prepareD20Roll(request, d).bonusDice.size)
         assertTrue(prepareD20Roll(request.copy(excludedBonuses=listOf(key)), d).bonusDice.isEmpty())
-        assertFalse(d.statSources(skill(3),"DEX","3").any { it.mechanic.contains("к навыку") })
+        assertFalse(d.statSources(skill(4),"DEX","4").any { it.mechanic.contains("к навыку") })
     }
 }

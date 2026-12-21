@@ -4,9 +4,11 @@ import kotlinx.serialization.json.*
 import ru.dndshare.client.character.creation.*
 import ru.dndshare.client.model.text
 
-// Fallbacks follow the stable IDs of dictionary 15, including offline sheets.
+internal const val DEFAULT_STEALTH_SKILL_ID = 3L
+
+// Fallbacks follow the base D&D skill catalogue, including offline sheets.
 private val names = listOf(
-    "Атлетика", "Акробатика", "Ловкость рук", "Скрытность", "Магия", "История", "Природа",
+    "Атлетика", "Акробатика", "Скрытность", "Ловкость рук", "Магия", "История", "Природа",
     "Религия", "Расследование", "Внимание", "Медицина", "Выживание", "Дрессировка",
     "Проницательность", "Обман", "Убеждение", "Исполнение", "Запугивание",
 )
