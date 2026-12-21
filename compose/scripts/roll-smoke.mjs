@@ -12,6 +12,12 @@ export async function rollSmoke(page,url,capture,requests) {
     await page.mouse.click(x,y)
     await page.waitForTimeout(450)
   }
+  let offline=false, preflights=0
+  const memberships=url+'api/char/hero/sessions'
+  await page.route(memberships, route => {
+    preflights++
+    return offline ? route.abort('internetdisconnected') : route.continue()
+  })
   const first=requests.length
   await tap(111,178)
   await capture('sheet-base-actions')
@@ -21,7 +27,7 @@ export async function rollSmoke(page,url,capture,requests) {
   assert.ok(!requests.slice(first).some(r=>r.startsWith('POST ')))
   const pending=page.waitForResponse(r=>r.request().method()==='POST' &&
     r.url()===url+'api/char/hero/dice-roll',{timeout:8500})
-  await tap(262,781)
+  await tap(289,703)
   const response=await pending
   assert.ok(response.ok())
   const body=response.request().postDataJSON()
@@ -32,10 +38,14 @@ export async function rollSmoke(page,url,capture,requests) {
   assert.ok(body.clientActionId)
   assert.equal((await response.json()).roll.total,15)
   await capture('sheet-roll-result')
-  await tap(271,610)
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(500)
   await tap(99,484)
-  await tap(142,747)
+  offline=true
+  await tap(289,703)
   await capture('sheet-local-roll')
+  assert.equal(preflights,2)
+  await page.unroute(memberships)
   assert.deepEqual(requests.slice(first).filter(row=>!row.startsWith('GET ')),['POST /char/hero/dice-roll'])
   await page.reload()
   await page.waitForSelector('canvas')

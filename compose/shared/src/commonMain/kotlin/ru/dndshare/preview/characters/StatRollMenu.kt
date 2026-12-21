@@ -163,7 +163,7 @@ private fun DieFace(tint: Color, modifier: Modifier) {
 internal fun StatRollMenu(
     derived: DndDerivedValues, offer: Offer, effective: String,
     busy: Boolean, canRoll: Boolean, edit: (() -> Unit)?, changeMode: (String) -> Unit,
-    close: () -> Unit, inSession: Boolean, extra: @Composable () -> Unit,
+    close: () -> Unit, extra: @Composable () -> Unit,
     roll: (SheetRollRequest) -> Unit,
 ) {
     val target = requireNotNull(offer.stat)
@@ -182,15 +182,6 @@ internal fun StatRollMenu(
     val penalty = if (derived.sheet.sourceVersion == "2024")
         2 * derived.sheet.values["exhaustion"].objectValue()["level"].number() else 0
     val flat = request.bonus - penalty
-    val formula = buildList {
-        add(when (effective) {
-            "advantage" -> "2d20↑"
-            "disadvantage" -> "2d20↓"
-            else -> "1d20"
-        })
-        if (flat != 0) add(signed(flat))
-        sources.filter { it.bonusKey != null && it.bonusKey !in excluded }.forEach { add("+ " + it.formula) }
-    }.joinToString(" ")
     ShareActionMenu(close, anchor = ShareMenuAnchor.Pointer, target = target.bounds, width = 342.dp) {
         Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically) {
@@ -260,12 +251,8 @@ internal fun StatRollMenu(
             extra()
         }
         ShareMenuDivider()
-        ShareActionItem(if (inSession) "Бросить в сессии" else "Бросить",
-            enabled = canRoll && !busy, icon = { Icon(painterResource(Res.drawable.lucide_dices), null) }, trailing = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    StatDie(tint, 34.dp, numbered = true)
-                    Text(formula.removePrefix("1d20"), Modifier.widthIn(max = 94.dp), fontSize = 14.sp, color = tint)
-                }
-            }, onClick = shareMenuExitAction { roll(chosen) })
+        ShareActionItem("Бросить", enabled = canRoll && !busy,
+            icon = { Icon(painterResource(Res.drawable.lucide_dices), null) },
+            onClick = shareMenuExitAction { roll(chosen) })
     }
 }

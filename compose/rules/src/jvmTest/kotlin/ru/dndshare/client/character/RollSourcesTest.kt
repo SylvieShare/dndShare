@@ -49,7 +49,7 @@ class RollSourcesTest {
         assertEquals(3, rows.single { it.item == focus && it.mechanic == "+3 к навыку" }.adjustment)
         assertEquals(4, rows.sumOf { it.adjustment ?: 0 })
         assertTrue(rows.any { it.label == "Опыт" && it.mechanic == "+1 к характеристике" })
-        val key = assertNotNull(rows.single { it.formula == "1d4" }.bonusKey)
+        val key = assertNotNull(rows.single { it.mechanic == "+ 1d4 к броску" }.bonusKey)
         assertEquals(1, prepareD20Roll(request, d).bonusDice.size)
         assertTrue(prepareD20Roll(request.copy(excludedBonuses=listOf(key)), d).bonusDice.isEmpty())
         assertFalse(d.statSources(skill(4),"DEX","4").any { it.mechanic.contains("к навыку") })

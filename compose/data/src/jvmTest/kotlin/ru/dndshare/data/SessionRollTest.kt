@@ -2,6 +2,7 @@ package ru.dndshare.data
 
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.*
 import kotlin.test.*
@@ -41,6 +42,38 @@ class SessionRollTest {
         val stored = active.copy(data=applySheetPatches(active.data,removed))
         assertTrue(stored.values["weapon"].arrayValue().isEmpty())
         assertEquals(1,inventoryEntry(stored.values["items"].objectValue(),id)!!["count"].number())
+    }
+
+    @Test fun sessionLookupSelectsAutomaticallyAndFallsBackBeforeSending() = runTest {
+        val second = CharacterSession("second", "Юг")
+        val response = buildJsonObject { put("sessions", WireJson.encodeToJsonElement(listOf(session, second))) }
+        var status = 200
+        var available = response.toString()
+        var unresponsive = false
+        val requests = mutableListOf<String>()
+        val (_, workspace) = login(Transport { path, method, _ ->
+            when (path) {
+                "/api/user/checkAuth" -> alice
+                "/api/char/hero/sessions" -> {
+                    requests += method
+                    if (unresponsive) awaitCancellation()
+                    Response(status, available)
+                }
+                else -> error(path)
+            }
+        }, Memory())
+        assertEquals(second, workspace.characters.rollSession("hero", second.uuid))
+        assertEquals(session, workspace.characters.rollSession("hero", "left-session"))
+        available = """{"sessions":[]}"""
+        assertNull(workspace.characters.rollSession("hero", null))
+        status = 0
+        assertNull(workspace.characters.rollSession("hero", second.uuid))
+        assertNull(workspace.d20Rolls.pending("hero"))
+        status = 503
+        assertEquals(503, assertFailsWith<Problem> { workspace.characters.rollSession("hero", null) }.status)
+        unresponsive = true
+        assertNull(workspace.characters.rollSession("hero", second.uuid))
+        assertEquals(List(6) { "GET" }, requests)
     }
 
     @Test fun serverRollKeepsOriginalPreparedDiceAndRequestAcrossProcessRestart() = runTest {

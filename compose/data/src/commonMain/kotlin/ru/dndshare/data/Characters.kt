@@ -1,6 +1,7 @@
 package ru.dndshare.data
 
 import kotlinx.coroutines.sync.*
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -86,6 +87,17 @@ class Characters internal constructor(
 
     suspend fun sessions(id: String): List<CharacterSession> =
         WireJson.decodeFromJsonElement(http.json(path(id) + "/sessions").getValue("sessions"))
+
+    /** Check membership and connectivity before creating any server roll command. */
+    suspend fun rollSession(id: String, preferred: String?): CharacterSession? = withTimeoutOrNull(3500) {
+        try {
+            val available = sessions(id)
+            available.firstOrNull { it.uuid == preferred } ?: available.firstOrNull()
+        } catch (problem: Problem) {
+            if (problem.status != 0) throw problem
+            null
+        }
+    }
 
     private suspend fun actionPending(id: String) = local.read("red-roll:$id") != null ||
         local.read("d20-roll:$id") != null || local.read("spell-action:$id") != null

@@ -39,7 +39,8 @@ internal class RollPanelState {
 
 @Composable
 internal fun SheetRollPanel(
-    id: String, editor: SheetEditor, derived: DndDerivedValues, sessions:Request<List<CharacterSession>>, loaded: (SavedSheet) -> Unit,
+    id: String, editor: SheetEditor, derived: DndDerivedValues, sessions: Request<List<CharacterSession>>,
+    linkedSession: String?, loaded: (SavedSheet) -> Unit,
 ) {
     val space = LocalSpace.current
     val rolls = editor.rolls
@@ -52,12 +53,15 @@ internal fun SheetRollPanel(
     val action = rememberAction()
     val list = sessions.value.orEmpty()
     val selected = list.firstOrNull { it.uuid == rolls.chosen } ?: list.firstOrNull()
-    fun perform(request: SheetRollRequest?,mode: String,session: CharacterSession?,
+    fun perform(request: SheetRollRequest?,mode: String,originalSession: CharacterSession? = null,
                 repeat: SheetRollRecord? = null, trigger: String = "") {
         if (action.busy) return
         action.run {
             rolls.busy = true
             try {
+                val session = if (request != null && request.formula == null && repeat == null && editor.owner) {
+                    space.characters.rollSession(id, rolls.chosen ?: linkedSession)
+                } else originalSession
                 val status = request?.statusAction?.let { statusSaveOutcomes(derived.sheet,derived.items,it) }
                 val dc = status?.dc ?: if (request==null) remote.pending(id)?.get("statusSave").objectValue()["dc"].number().takeIf { it>0 } else null
                 val retry = repeat?.let {
@@ -132,25 +136,22 @@ internal fun SheetRollPanel(
         val request = offer.request
         val (effects,labels) = remember(derived,request) { rollEffects(derived,request) }
         val effective = automaticRollMode(mode,effects)
+        val canRoll = !pending.loading && pending.failure == null && !rolls.pending &&
+            (!editor.owner || editor.enabled)
         fun close() { if (!action.busy) { action.error = null; rolls.offer = null } }
         if (offer.stat != null) {
             // The close animation already ran before submission. A failure reopens the offer.
             if (action.busy) return@let
             StatRollMenu(
                 derived, offer, effective, action.busy,
-                canRoll = !pending.loading && !sessions.loading && !rolls.pending &&
-                    (selected == null || editor.enabled && !editor.saved.pending),
+                canRoll = canRoll,
                 edit = if (editor.owner && editor.enabled) ({ close(); editing = offer.stat }) else null,
                 changeMode = { mode = it }, close = ::close,
-                inSession = selected != null,
                 extra = {
-                    if (sessions.loading) ShareHint("Проверяем участие в сессии…")
-                    if (sessions.failure != null) ShareTextButton(sessions::retry) { Text("Обновить список сессий") }
-                    if (list.size > 1) ChooseRow("Сессия", list.map { it.uuid to it.name },
-                        listOfNotNull(selected?.uuid)) { rolls.chosen = it }
+                    pending.failure?.let { ShareTextButton(pending::retry) { Text("Проверить предыдущий бросок") } }
                     Feedback(action)
                 },
-                roll = { chosen -> perform(chosen, mode, selected) },
+                roll = { chosen -> perform(chosen, mode) },
             )
             return@let
         }
@@ -179,17 +180,13 @@ internal fun SheetRollPanel(
                     }
                     if (request.criticalThreshold < 20 && request.kind == "attack")
                         ShareHint("Критическое попадание от " + request.criticalThreshold)
-                    if (editor.owner && sessions.loading) ShareHint("Проверяем участие в сессии…")
-                    if (sessions.failure != null) ShareTextButton(sessions::retry) { Text("Обновить список сессий") }
-                    if (list.size > 1) ChooseRow("Сессия",list.map { it.uuid to it.name },
-                        listOfNotNull(selected?.uuid)) { rolls.chosen = it }
+                    pending.failure?.let { ShareTextButton(pending::retry) { Text("Проверить предыдущий бросок") } }
                     Feedback(action)
                 }
             },
-            confirmButton = { ShareButton({ perform(request,mode,selected) },
-                enabled = !pending.loading && !sessions.loading && !rolls.pending &&
-                    (selected == null || editor.enabled && !editor.saved.pending),
-                busy = action.busy) { Text(if (selected == null) "Бросить" else "Бросить в сессии") } },
+            confirmButton = { ShareButton({ perform(request, mode) }, enabled = canRoll, busy = action.busy) {
+                Text("Бросить")
+            } },
             dismissButton = { ShareTextButton(::close,enabled = !action.busy) { Text("Отмена") } })
     }
 

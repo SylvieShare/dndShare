@@ -9,7 +9,6 @@ data class RollSource(
     val item: CatalogueItem? = null,
     val mode: String = "",
     val bonusKey: String? = null,
-    val formula: String = "",
     val adjustment: Int? = null,
 )
 
@@ -119,6 +118,6 @@ fun DndDerivedValues.statSources(request: SheetRollRequest, id: String, skillKey
     }
     for (source in diceBonuses(request)) {
         add(RollSource(source.sourceLabel, "+ " + source.rule.text("formula") + " к броску",
-            source.sourceItem, bonusKey = source.rule.text("key"), formula = source.rule.text("formula")))
+            source.sourceItem, bonusKey = source.rule.text("key")))
     }
 }

@@ -122,7 +122,7 @@ internal fun SheetPage(
                     editor.enabled && !saved.pending && !request.loading,{ request.retry() }))
             })
             if (dnd) {
-                SheetRollPanel(id,editor,derived,memberships) { request.value = it }
+                SheetRollPanel(id,editor,derived,memberships,session) { request.value = it }
                 if (editor.owner) PendingApplication(id,editor) { request.value = it }
             }
             if (saved.pending && saved.draft.blocked == null) {
