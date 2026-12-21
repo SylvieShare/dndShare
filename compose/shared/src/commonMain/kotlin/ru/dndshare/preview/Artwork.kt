@@ -15,26 +15,34 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import org.jetbrains.compose.resources.decodeToImageBitmap
 import ru.sylvieshare.ui.*
+import ru.dndshare.data.printImageAddress
 
 @Composable
 internal fun HandbookArtwork(url: String?, name: String, modifier: Modifier = Modifier.size(56.dp)) =
     Artwork(url, name, modifier, handbook = true)
 
 @Composable
-internal fun Artwork(url: String?, name: String, modifier: Modifier = Modifier.size(56.dp), handbook: Boolean = false,fit:Boolean=false) {
+internal fun Artwork(url: String?, name: String, modifier: Modifier = Modifier.size(56.dp), handbook: Boolean = false, fit: Boolean = false, character: Boolean = false) {
     val media = LocalMedia.current
     val cache = if (handbook) LocalSpace.current.artwork else null
-    val picture by produceState<ImageBitmap?>(null, url, media, cache) {
-        value = null
-        if (url == null || !(url.startsWith("/api/") || url.startsWith("https://storage.yandexcloud.net/") ||
-                url.startsWith("https://dndshare.ru/"))) return@produceState
-        try {
-            value = withContext(Dispatchers.Default) {
+    val memory = LocalArtworkMemory.current
+    val address = url?.let(::printImageAddress)
+    val picture by key(memory, url, cache) {
+        produceState(address?.let(memory::peek)) {
+            if (value != null || url == null) return@produceState
+            suspend fun load(): ImageBitmap = withContext(Dispatchers.Default) {
                 if (cache == null) media.image(url).decodeToImageBitmap()
                 else cache.handbook(url, { media.image(url) }) { it.decodeToImageBitmap() }
             }
-        } catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { value = null }
+            if (address != null) {
+                value = memory.load(address, character, ::load)
+            } else if (url.startsWith("/api/") || url.startsWith("https://dndshare.ru/") ||
+                url.startsWith("https://storage.yandexcloud.net/")) {
+                try { value = load() }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { value = null }
+            }
+        }
     }
     Box(if (fit) modifier else modifier.clip(MaterialTheme.shapes.medium), contentAlignment = Alignment.Center) {
         val image = picture

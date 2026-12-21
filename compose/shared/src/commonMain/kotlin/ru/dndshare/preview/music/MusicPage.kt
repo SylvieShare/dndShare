@@ -47,6 +47,7 @@ internal fun MusicPage(view: SessionView? = null,active: Boolean = true,open: ()
             SidebarAlbums(shelf,albumId,{ albumId = it; tagId = null; tab = 0; query = "" },
                 { editing = LibraryEdit.EditAlbum(null) })
         }
+        val motion = Modifier.sharePageTransition(Triple(tab, albumId, tagId), tab)
         Column(Modifier.weight(1f).fillMaxHeight(),verticalArrangement = Arrangement.spacedBy(6.dp)) {
             ScrollTabs(listOf("Мои треки","Альбомы","Метки"),tab) {
                 tab = it; albumId = null; tagId = null; query = ""
@@ -135,7 +136,7 @@ internal fun MusicPage(view: SessionView? = null,active: Boolean = true,open: ()
                         !selecting && isReady && !ordered.loading
                     if (canMove) ShareHint(if (drag.moving) "Позиция · " + (drag.to+1) else "Удерживайте трек, чтобы переместить его.",
                         Modifier.padding(horizontal=12.dp))
-                    LazyColumn(Modifier.weight(1f).albumDrag(drag,canMove) { from,to ->
+                    LazyColumn(Modifier.weight(1f).then(motion).albumDrag(drag,canMove) { from,to ->
                         if (album!=null && from in rows.indices && to in rows.indices) action.run {
                             music.order(album,rows,from,to)
                             ordered.retry()
@@ -180,7 +181,7 @@ internal fun MusicPage(view: SessionView? = null,active: Boolean = true,open: ()
                     }
                 } else if (tab == 1) {
                     val rows = shelf.albums.filter { it.name.contains(query.trim(),true) }
-                    LazyColumn(Modifier.weight(1f),contentPadding = PaddingValues(12.dp),
+                    LazyColumn(Modifier.weight(1f).then(motion),contentPadding = PaddingValues(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (rows.isEmpty()) item { ShareHint("Здесь пока нет альбомов.") }
                         items(rows,key = { it.id }) { row ->
@@ -201,7 +202,7 @@ internal fun MusicPage(view: SessionView? = null,active: Boolean = true,open: ()
                     }
                 } else {
                     val rows = shelf.tags.filter { it.name.contains(query.trim(),true) }
-                    LazyColumn(Modifier.weight(1f),contentPadding = PaddingValues(12.dp)) {
+                    LazyColumn(Modifier.weight(1f).then(motion),contentPadding = PaddingValues(12.dp)) {
                         if (rows.isEmpty()) item { ShareHint("Добавьте метку кнопкой «+».") }
                         items(rows,key = { it.id }) { row ->
                             ShareValueRow(row.name,shelf.tracks.count { row in it.tags }.toString(),filled = true,

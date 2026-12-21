@@ -49,7 +49,7 @@ internal fun CatalogueWorkspace(context:GameContext,repo:Catalogue,index:Index?,
             }
             if(selected!=null) {
                 if(split) VerticalDivider(color=Share.colors.border)
-                Box(Modifier.weight(1f).fillMaxHeight()) {
+                Box(Modifier.weight(1f).fillMaxHeight().sharePageTransition(selected)) {
                     key(selected) {
                         ItemPage(repo,selected,local,index,revision) {
                             nav.replace(current.withoutSelection())

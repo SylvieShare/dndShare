@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -41,6 +42,11 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
     val account = client.account
     val state by account.state.collectAsState()
     val space = remember(client, state.revision) { client.workspace(state) }
+    val artworkScope = rememberCoroutineScope()
+    val artworkMemory = remember(space, media) {
+        ArtworkMemory<ImageBitmap>(artworkScope) { image -> image.width.toLong() * image.height * 4 }
+    }
+    DisposableEffect(artworkMemory) { onDispose { artworkMemory.clear() } }
     val issues=remember(space) { if (space.administration.admin) ClientIssues { navigation.current } else null }
     DisposableEffect(issues,issueSource) {
         val clear=if (issues==null) null else issueSource?.observe(issues::browser)
@@ -105,6 +111,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
     }
     ShareTheme(DndColors, DndSizes, typography) {
         CompositionLocalProvider(
+            LocalArtworkMemory provides artworkMemory,
             LocalSheetEngine provides engine, LocalSpace provides space, LocalMedia provides media, LocalUploads provides uploader, LocalPhotos provides photos, LocalNav provides navigation, LocalEdition provides edition,
             LocalOffline provides state.offline, LocalPrinter provides printer, LocalIssues provides issues,
         ) {
@@ -117,6 +124,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
                                 BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
                                     val width = maxWidth.value
                                     CompositionLocalProvider(LocalWindow provides DndSizes.window(maxWidth)) {
+                                        val pageMotion = Modifier.sharePageTransition(path.pageKey, history.size)
                                         if (path.startsWith("/screen/")) {
                                             key(space, path) { PlayerDisplay(path.substringAfterLast('/')) { code -> BroadcastPlayer(code) } }
                                         } else if (path.startsWith("/map-screen/")) {
@@ -124,7 +132,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
                                         } else PageFrame(state,path,creation,platform=="web") {
                                             key(space, path.pageKey) {
                                                 pages.SaveableStateProvider(path.pageKey) {
-                                                    Column(Modifier.fillMaxSize()) {
+                                                    Column(Modifier.fillMaxSize().then(pageMotion)) {
                                                         Feedback(start)
                                                         if (state.offline) Row(
                                                             Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,

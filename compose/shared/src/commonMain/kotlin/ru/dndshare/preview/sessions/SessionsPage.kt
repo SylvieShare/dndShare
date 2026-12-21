@@ -265,69 +265,71 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
             }
             if (view.master) music(view,label == "Музыка") { select("Музыка") }
             val kind=worldTabs.entries.find { it.value==label }?.key
-            if (label != "Музыка") key(view.myRole, if (kind==null) label else "world") {
-                if (view.master && kind!=null) {
-                    Box(Modifier.fillMaxSize()) {
-                        StoryWorkspace(view,participants,canvas,request::retry,::select) {
-                            WorldPage(view,kind,mark,request.revision,guard,::show) { chapter,scene ->
-                                canvas.chapter=chapter
-                                canvas.arcId=chapter["arcId"].referenceId()
-                                canvas.scene=scene
-                                select("Сюжет")
+            if (label != "Музыка") Box(Modifier.fillMaxSize().sharePageTransition(label to battleOverWorld)) {
+                key(view.myRole, if (kind==null) label else "world") {
+                    if (view.master && kind!=null) {
+                        Box(Modifier.fillMaxSize()) {
+                            StoryWorkspace(view,participants,canvas,request::retry,::select) {
+                                WorldPage(view,kind,mark,request.revision,guard,::show) { chapter,scene ->
+                                    canvas.chapter=chapter
+                                    canvas.arcId=chapter["arcId"].referenceId()
+                                    canvas.scene=scene
+                                    select("Сюжет")
+                                }
+                            }
+                            if (battleOverWorld) Column(Modifier.fillMaxSize().background(Share.colors.background)) {
+                                ShareTextButton({ battleOverWorld=false }) { Text("Вернуться · "+label) }
+                                Page { BattleDesk(view,participants,null) }
                             }
                         }
-                        if (battleOverWorld) Column(Modifier.fillMaxSize().background(Share.colors.background)) {
-                            ShareTextButton({ battleOverWorld=false }) { Text("Вернуться · "+label) }
-                            Page { BattleDesk(view,participants,null) }
-                        }
-                    }
-                } else if (view.master && label == "Сюжет") {
-                    StoryWorkspace(view,participants,canvas,request::retry,::select)
-                } else if (view.master && label == "Дневник") {
-                    SessionDiary(view,requested)
-                } else if (view.master && label in setOf("Карты", "Мир")) {
-                    maps(view, if (label == "Карты") MapBook.Table else MapBook.World)
-                } else Page {
-                    when (label) {
-                        "Экран" -> DisplaySettings(view)
-                        "Настройки" -> SessionPreferences(view, request::retry, guide::start)
-                        "Партия" -> {
-                            if (view.master) {
-                                ShareHint("Приглашение · " + session.inviteCode)
-                                live.screens?.let { ShareHint("Подключено экранов · $it") }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    ShareTextButton({ nav.go("/screen/" + session.displayCode) }) { Text("Экран игроков") }
-                                    ShareTextButton({ nav.go("/map-screen/" + session.displayCode) }) { Text("Карта") }
-                                }
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    statuses.forEach { (value, title) ->
-                                        ShareChip(session.status == value, {
-                                            action.run { repo.status(id, value); request.retry() }
-                                        }, enabled = !action.busy) { Text(title) }
+                    } else if (view.master && label == "Сюжет") {
+                        StoryWorkspace(view,participants,canvas,request::retry,::select)
+                    } else if (view.master && label == "Дневник") {
+                        SessionDiary(view,requested)
+                    } else if (view.master && label in setOf("Карты", "Мир")) {
+                        maps(view, if (label == "Карты") MapBook.Table else MapBook.World)
+                    } else Page {
+                        when (label) {
+                            "Экран" -> DisplaySettings(view)
+                            "Настройки" -> SessionPreferences(view, request::retry, guide::start)
+                            "Партия" -> {
+                                if (view.master) {
+                                    ShareHint("Приглашение · " + session.inviteCode)
+                                    live.screens?.let { ShareHint("Подключено экранов · $it") }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        ShareTextButton({ nav.go("/screen/" + session.displayCode) }) { Text("Экран игроков") }
+                                        ShareTextButton({ nav.go("/map-screen/" + session.displayCode) }) { Text("Карта") }
+                                    }
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        statuses.forEach { (value, title) ->
+                                            ShareChip(session.status == value, {
+                                                action.run { repo.status(id, value); request.retry() }
+                                            }, enabled = !action.busy) { Text(title) }
+                                        }
+                                    }
+                                } else ShareHint(statuses[session.status].orEmpty())
+                                Feedback(action)
+                                session.description?.let { Text(plain(it)) }
+                                view.currentChapter?.let { chapter ->
+                                    ShareTile(Modifier.fillMaxWidth()) {
+                                        Kicker(chapter.text("arcName"))
+                                        ShareHeading(chapter.label())
+                                        ShareHint(plain(chapter.text("description")))
                                     }
                                 }
-                            } else ShareHint(statuses[session.status].orEmpty())
-                            Feedback(action)
-                            session.description?.let { Text(plain(it)) }
-                            view.currentChapter?.let { chapter ->
-                                ShareTile(Modifier.fillMaxWidth()) {
-                                    Kicker(chapter.text("arcName"))
-                                    ShareHeading(chapter.label())
-                                    ShareHint(plain(chapter.text("description")))
-                                }
+                                PartyMembers(view, participants, request::retry)
+                                if (!view.master) MeetingSchedule(view)
                             }
-                            PartyMembers(view, participants, request::retry)
-                            if (!view.master) MeetingSchedule(view)
+                            "Бой" -> BattleDesk(view, participants,canvas.combatSource)
+                            "Хроника" -> if (live.connected || live.events.isNotEmpty()) {
+                                ShareHeading("Хроника")
+                                if (live.events.isEmpty()) ShareHint("Событий пока нет.")
+                                ChronicleEvents(view,live.events.asReversed())
+                            } else SessionHistory(view,repo)
+                            "Кубики" -> Dice()
+                            "Таймеры" -> Timers(id, repo)
+                            "Общение", "Инвентарь" -> ExchangePage(view, participants, live)
                         }
-                        "Бой" -> BattleDesk(view, participants,canvas.combatSource)
-                        "Хроника" -> if (live.connected || live.events.isNotEmpty()) {
-                            ShareHeading("Хроника")
-                            if (live.events.isEmpty()) ShareHint("Событий пока нет.")
-                            ChronicleEvents(view,live.events.asReversed())
-                        } else SessionHistory(view,repo)
-                        "Кубики" -> Dice()
-                        "Таймеры" -> Timers(id, repo)
-                        "Общение", "Инвентарь" -> ExchangePage(view, participants, live)
                     }
                 }
             }

@@ -108,8 +108,9 @@ internal fun AdminPage() {
                     matches && (query.isBlank() || listOf("login","name","id","title","userLogin","description","path","desc",
                         "status","code","message","pageUrl","type").any { row.text(it).contains(query.trim(),true) })
                 }
+                val sectionMotion = Modifier.sharePageTransition(section, section.ordinal)
                 key(section,offset,query,filter) {
-                    LazyColumn(Modifier.fillMaxSize(),contentPadding = PaddingValues(12.dp),
+                    LazyColumn(Modifier.fillMaxSize().then(sectionMotion),contentPadding = PaddingValues(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (section == AdminSection.Stats) item { Statistics(doc,request::retry) }
                         else if (section == AdminSection.Gallery) item { ComponentGallery() }

@@ -46,7 +46,11 @@ internal fun SheetPage(
     val action = rememberAction()
     val nav = LocalNav.current
     SheetPalette(request.value?.sheet?.templateName=="CYBERPUNK_RED") {
-    Column(Modifier.fillMaxSize()) {
+    // A cold open can outlast the route transition. Animate only the first reveal,
+    // keeping the sheet still on background sync and edits.
+    val coldOpen = remember(id) { request.value == null }
+    val reveal = if (coldOpen && request.value != null) Modifier.sharePageTransition(id) else Modifier
+    Column(Modifier.fillMaxSize().then(reveal)) {
         Loaded(request) { latest ->
             val live=remember(latest) { latest.displayed }
             val editable=preview==null && live.userId==space.user?.id

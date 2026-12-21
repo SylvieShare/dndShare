@@ -133,27 +133,30 @@ internal fun Spells(id: String,editor: SheetEditor,derived: DndDerivedValues,inS
             Icon(painterResource(Res.drawable.lucide_plus), "Добавить вкладку")
         }
     }
-    tabs.getOrNull(active)?.let { tab ->
-        key(tab.text("key")) {
-            val key = tab.text("key")
-            val own = tab["spells"].arrayValue().map { it.objectValue() }
-            val extra = grants.filter { it.text("tab_key") == key }
-            val rules = spellBookRules(editor.sheet,tab,derived.items)
-            var panel by remember { mutableStateOf("") }
-            CasterSummary(page, tab) { panel = "adjust" }
-            rules?.preparedLimit?.let { limit -> ShareHint("Подготовлено · " + preparedSpellCount(own,derived.items) + " / $limit") }
-            if (panel == "add") BookSearch(page,tab) { panel = "" }
-            if (panel == "adjust") BookEditor(page,tab) { panel = "" }
-            val byLevel = (own + extra).groupBy { derived.items[it.referenceId()]?.data?.get("lvl").number() }
-            for (level in byLevel.keys.sorted()) {
-                val rows = byLevel.getValue(level)
-                SectionHeading(if (level == 0) "БЕЗ УРОВНЯ" else "$level КРУГ", rows.size)
-                for (ref in rows) key(ref.text("key")) {
-                    SpellRow(page,ref,tab.takeIf { ref in own },held.value)
+    val bookMotion = Modifier.sharePageTransition(tabs.getOrNull(active)?.text("key"), active)
+    Column(Modifier.fillMaxWidth().then(bookMotion), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        tabs.getOrNull(active)?.let { tab ->
+            key(tab.text("key")) {
+                val key = tab.text("key")
+                val own = tab["spells"].arrayValue().map { it.objectValue() }
+                val extra = grants.filter { it.text("tab_key") == key }
+                val rules = spellBookRules(editor.sheet,tab,derived.items)
+                var panel by remember { mutableStateOf("") }
+                CasterSummary(page, tab) { panel = "adjust" }
+                rules?.preparedLimit?.let { limit -> ShareHint("Подготовлено · " + preparedSpellCount(own,derived.items) + " / $limit") }
+                if (panel == "add") BookSearch(page,tab) { panel = "" }
+                if (panel == "adjust") BookEditor(page,tab) { panel = "" }
+                val byLevel = (own + extra).groupBy { derived.items[it.referenceId()]?.data?.get("lvl").number() }
+                for (level in byLevel.keys.sorted()) {
+                    val rows = byLevel.getValue(level)
+                    SectionHeading(if (level == 0) "БЕЗ УРОВНЯ" else "$level КРУГ", rows.size)
+                    for (ref in rows) key(ref.text("key")) {
+                        SpellRow(page,ref,tab.takeIf { ref in own },held.value)
+                    }
                 }
+                if (editor.owner && key.isNotBlank()) ShareSecondaryButton({ panel = "add" }, Modifier.fillMaxWidth(),
+                    enabled = editor.enabled && editor.sheet.sourceVersionId != null) { Text("+   Найти заклинание") }
             }
-            if (editor.owner && key.isNotBlank()) ShareSecondaryButton({ panel = "add" }, Modifier.fillMaxWidth(),
-                enabled = editor.enabled && editor.sheet.sourceVersionId != null) { Text("+   Найти заклинание") }
         }
     }
     val other = grants.filterNot { it.text("tab_key") in assigned }

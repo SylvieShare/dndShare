@@ -79,6 +79,7 @@ internal fun MapList(startNew: Boolean = false, copySource: String? = null) {
         Loaded(request) { result ->
             val rows=remember(result,query,tags) { result.filter { matchesMapTags(it.name,it.tags,query,tags) } }
             LazyVerticalGrid(if (grid) GridCells.Adaptive(280.dp) else GridCells.Fixed(1),
+                modifier = Modifier.sharePageTransition(scope to grid, scope),
                 contentPadding=PaddingValues(top=4.dp,bottom=16.dp),
                 horizontalArrangement=Arrangement.spacedBy(18.dp),verticalArrangement=Arrangement.spacedBy(18.dp)) {
                 if (rows.isEmpty()) item(span={ GridItemSpan(maxLineSpan) }) {

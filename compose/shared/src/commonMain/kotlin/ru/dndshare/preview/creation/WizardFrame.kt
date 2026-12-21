@@ -120,7 +120,7 @@ internal fun ColumnScope.WizardFrame(
             Column(Modifier.weight(1f).fillMaxHeight().imePadding()) {
                 if (!rail && stages.size > 1) {
                     val state = rememberLazyListState()
-                    LaunchedEffect(position) { state.scrollToItem(position.coerceAtLeast(0)) }
+                    LaunchedEffect(position) { state.animateScrollToItem(position.coerceAtLeast(0)) }
                     LazyRow(state = state, horizontalArrangement = Arrangement.spacedBy(6.dp),
                         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)) {
                         items(stages.size) { i ->
@@ -128,8 +128,9 @@ internal fun ColumnScope.WizardFrame(
                         }
                     }
                 }
+                val motion = Modifier.sharePageTransition(stages[position].id, position)
                 key(stages[position].id) {
-                    Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                    Column(Modifier.fillMaxWidth().weight(1f).then(motion).verticalScroll(rememberScrollState())
                         .padding(horizontal = 20.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
                 }

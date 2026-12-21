@@ -95,7 +95,7 @@ internal fun PartyButton(access:PartyAccess) {
                                     ShareTile(Modifier.fillMaxWidth(),gap=4.dp,padding=PaddingValues(10.dp)) {
                                         Row(verticalAlignment=Alignment.CenterVertically,
                                             horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                            Artwork(person.participantImage(),person.participantName(),Modifier.size(30.dp))
+                                            Artwork(person.participantImage(), person.participantName(), Modifier.size(30.dp), fit = true, character = true)
                                             Text(person.participantName(),Modifier.weight(1f))
                                         }
                                         FlowRow {

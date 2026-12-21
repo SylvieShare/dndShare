@@ -116,13 +116,14 @@ internal fun StoragePanel(library: AccountLibrary, compact: Boolean) {
         if (files.size > limit) ShareTextButton({ limit += 30 }) { Text("Показать ещё") }
     }
     val cache = LocalSpace.current.artwork
+    val memory = LocalArtworkMemory.current
     val clear = rememberAction()
     var cleared by remember(cache) { mutableStateOf(false) }
     HorizontalDivider(color = Share.colors.border)
     Text("На этом устройстве",style = MaterialTheme.typography.titleMedium)
-    ShareHint("Здесь сохраняются небольшие иллюстрации открытых записей и модели карт. Загруженные справочники и черновики останутся после очистки.")
+    ShareHint("В памяти хранятся открытые иконки и портреты. На устройстве также сохраняются иллюстрации справочника и модели карт. Загруженные справочники и черновики останутся после очистки.")
     if (cleared) ShareHint("Кэш изображений и моделей очищен.")
-    else ShareTextButton({ clear.run { cache.clear(); cleared = true } }, enabled = !clear.busy) {
+    else ShareTextButton({ clear.run { memory.clear(); cache.clear(); cleared = true } }, enabled = !clear.busy) {
         Text("Очистить кэш изображений и моделей")
     }
     Feedback(clear)

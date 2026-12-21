@@ -159,7 +159,7 @@ internal fun AccountPage(account: Account, state: AccountState, sources: List<Ga
                     tab, { tab = it }, selectedLabelOnly = compact, distribute = compact) { index ->
                     Icon(painterResource(icons[index]), null, Modifier.size(21.dp))
                 }
-                Column(Modifier.fillMaxWidth().heightIn(min = if (compact) 360.dp else 430.dp)
+                Column(Modifier.fillMaxWidth().sharePageTransition(tab, tab).heightIn(min = if (compact) 360.dp else 430.dp)
                     .padding(horizontal = if (compact) 6.dp else 30.dp, vertical = if (compact) 22.dp else 40.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     when (tab) {
                         0 -> Guides(space.library, sources)
