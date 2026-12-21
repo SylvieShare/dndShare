@@ -2,6 +2,7 @@ package ru.dndshare.preview.characters
 
 import ru.dndshare.preview.*
 
+import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
@@ -37,7 +38,8 @@ private fun ViewerNote() {
 @Composable
 internal fun SheetPage(
     id: String, preview: SheetPreview? = null, party: @Composable (PartyAccess) -> Unit = {},
-) {
+) = CompositionLocalProvider(LocalOverscrollFactory provides null) {
+    // At a scroll boundary the sheet stops after its fling, without a second stretch animation.
     val space = LocalSpace.current
     val repo = space.characters
     val request = rememberRequest(repo, id, preview, cache = { preview?.saved ?: repo.cached(id) }) {
