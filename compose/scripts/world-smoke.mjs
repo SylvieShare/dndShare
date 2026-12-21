@@ -64,7 +64,7 @@ export async function worldSmoke(page,url,capture,requests) {
   await page.mouse.move(544,293)
   await page.mouse.down()
   await page.waitForTimeout(760)
-  await page.mouse.move(543,245,{steps:16})
+  await page.mouse.move(543,232,{steps:16})
   await page.mouse.up()
   assert.deepEqual((await move).request().postDataJSON(),{parentLocationId:41,beforeLocationId:null})
   await address(base+'?view=locations&location=44')

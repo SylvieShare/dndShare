@@ -49,7 +49,7 @@ export async function musicSmoke(page,url,capture,requests) {
   await tap(342,297)
   await capture('music-system-track')
   const link=expectResponse('music/albums/4/tracks','POST')
-  await tap(278,452)
+  await tap(326,502)
   const result=await link
   assert.ok(result.ok())
   assert.equal(result.request().postDataJSON().trackId,11)
