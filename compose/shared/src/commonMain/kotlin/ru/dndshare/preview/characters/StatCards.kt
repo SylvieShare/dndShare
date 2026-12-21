@@ -73,7 +73,8 @@ internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
                         .clickable(onClickLabel = "Проверка · $title") {
                         editor.rolls.prompt(checks.ability, stat = StatTarget(id, bounds = anchor))
                     }, verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        ModeIcon(derived, checks.ability, Modifier.align(Alignment.CenterVertically))
+                        val mode = remember(derived, checks.ability) { derived.rollMode(checks.ability) }
+                        ModeIcon(mode, compact, Modifier.align(Alignment.CenterVertically))
                         Text(signed(values.modifier), fontSize = if (compact) 36.sp else 30.sp,
                             lineHeight = 36.sp, fontWeight = FontWeight.Bold, color = tint)
                         Text("(${derived.score(id)})", Modifier.padding(bottom = 3.dp), fontSize = 14.sp,
@@ -108,7 +109,8 @@ internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
                             Column(Modifier.verticalScroll(rememberScrollState())) {
                                 if (passive != null) ShareHint("Пассивно · $passive")
                                 if(desc.isNotBlank()) RichDescription(desc)
-                                StatBreakdown(derived, id, skill, total = true)
+                                val sources = remember(derived, id, code, skill) { derived.statSources(skill, id, code) }
+                                StatBreakdown(derived, id, skill, sources, showTotal = true)
                             }
                         }
                     }
@@ -140,12 +142,11 @@ private fun ProficiencyIcon(rank: Int) {
 }
 
 @Composable
-private fun ModeIcon(derived: DndDerivedValues, request: SheetRollRequest, modifier: Modifier = Modifier) {
-    val mode = remember(derived, request) { derived.rollMode(request) }
+private fun ModeIcon(mode: String, compact: Boolean, modifier: Modifier = Modifier) {
     if (mode == "normal") return
     val advantage = mode == "advantage"
     Image(painterResource(if (advantage) Res.drawable.roll_mode_advantage else Res.drawable.roll_mode_disadvantage),
-        if (advantage) "Преимущество" else "Помеха", modifier.size(22.dp))
+        if (advantage) "Преимущество" else "Помеха", modifier.size(if (compact) 32.dp else 28.dp))
 }
 
 @Composable
@@ -153,12 +154,21 @@ private fun CheckButton(derived: DndDerivedValues, request: SheetRollRequest, sa
     val compact = LocalWindow.current != ShareWindow.Desktop
     val width = if (compact) 64.dp else 52.dp
     var bounds by remember { mutableStateOf<IntRect?>(null) }
-    ModeIcon(derived, request)
+    val mode = remember(derived, request) { derived.rollMode(request) }
+    val background = when (mode) {
+        "advantage" -> Share.colors.success.copy(alpha = .12f)
+        "disadvantage" -> Share.colors.danger.copy(alpha = .12f)
+        else -> Share.colors.raised
+    }
+    if (mode != "normal") {
+        ModeIcon(mode, compact)
+        Spacer(Modifier.width(6.dp))
+    }
     Box(Modifier.onGloballyPositioned { bounds = it.boundsInWindow().roundToIntRect() }.heightIn(min = if (save) 48.dp else 38.dp).clip(MaterialTheme.shapes.small)
         .clickable(onClickLabel = request.title, onClick = { roll(bounds) }), contentAlignment = Alignment.Center) {
         Row(Modifier.widthIn(min = if (save) width + 12.dp else width)
             .heightIn(min = if (compact) 32.dp else 28.dp)
-            .background(Share.colors.raised, MaterialTheme.shapes.small)
+            .background(background, MaterialTheme.shapes.small)
             .padding(horizontal = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically) {

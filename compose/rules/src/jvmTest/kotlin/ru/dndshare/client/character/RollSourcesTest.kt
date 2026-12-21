@@ -45,7 +45,9 @@ class RollSourcesTest {
         assertEquals(setOf("advantage", "disadvantage"), rows.map { it.mode }.filter { it.isNotBlank() }.toSet())
         assertEquals(setOf("+2 к характеристике", "+3 к навыку", "Преимущество", "+ 1d4 к броску"),
             rows.filter { it.item == focus }.map { it.mechanic }.toSet())
-        assertTrue(rows.any { it.label == "Тренировка" && it.mechanic == "+1 к навыку" })
+        assertEquals(1, rows.single { it.label == "Тренировка" }.adjustment)
+        assertEquals(3, rows.single { it.item == focus && it.mechanic == "+3 к навыку" }.adjustment)
+        assertEquals(4, rows.sumOf { it.adjustment ?: 0 })
         assertTrue(rows.any { it.label == "Опыт" && it.mechanic == "+1 к характеристике" })
         val key = assertNotNull(rows.single { it.formula == "1d4" }.bonusKey)
         assertEquals(1, prepareD20Roll(request, d).bonusDice.size)

@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
+import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.client.character.*
 import ru.dndshare.client.character.creation.*
@@ -27,25 +28,92 @@ import ru.dndshare.preview.*
 import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
 
+private val RollSource.isValueSource get() = mode.isEmpty() && bonusKey == null
+
 @Composable
-internal fun StatBreakdown(derived: DndDerivedValues, id: String, request: SheetRollRequest, total: Boolean = false) {
+private fun SourceIcon(url: String?, label: String, fallback: DrawableResource, size: Dp) {
+    if (!url.isNullOrBlank()) {
+        Artwork(url, label, Modifier.size(size), handbook = true, fit = true)
+    } else {
+        Icon(painterResource(fallback), null, Modifier.size(size), tint = Share.colors.secondary)
+    }
+}
+
+@Composable
+private fun RollSourceIcon(source: RollSource, size: Dp) {
+    val item = source.item
+    val fallback = when {
+        item?.typeId == 12L -> Res.drawable.lucide_shield
+        source.bonusKey != null -> Res.drawable.lucide_dices
+        item == null && source.adjustment != null -> Res.drawable.lucide_pencil
+        else -> Res.drawable.lucide_sparkles
+    }
+    SourceIcon(item?.iconImageUrl?.takeIf(String::isNotBlank) ?: item?.coverImageUrl,
+        item?.name ?: source.label, fallback, size)
+}
+
+@Composable
+private fun StatBreakdownLine(label: String, value: String, icon: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        icon()
+        Text(label, Modifier.weight(1f), color = Share.colors.secondary, fontSize = 12.sp, lineHeight = 16.sp)
+        Text(value, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, lineHeight = 16.sp)
+    }
+}
+
+@Composable
+internal fun StatBreakdown(
+    derived: DndDerivedValues,
+    id: String,
+    request: SheetRollRequest,
+    sources: List<RollSource>,
+    penalty: Int = 0,
+    showTotal: Boolean = false,
+) {
     val index = creationStats.indexOf(id)
-    val title = derived.metadata.suggests["16"]?.find { it.id == index + 1L }?.value ?: statTitles[index]
+    val ability = derived.metadata.suggests["16"]?.find { it.id == index + 1L }
+    val title = ability?.value ?: statTitles[index]
     val modifier = derived.metrics.stats.getValue(id).modifier
     val training = request.proficiencyRank * derived.proficiency
-    val extra = request.bonus - modifier - training
-    @Composable fun line(label: String, amount: Int) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, Modifier.weight(1f), color = Share.colors.secondary, fontSize = 12.sp, lineHeight = 16.sp)
-            Text(signed(amount), Modifier.padding(start = 4.dp), fontWeight = FontWeight.SemiBold, fontSize = 12.sp, lineHeight = 16.sp)
+    val valueSources = sources.filter(RollSource::isValueSource)
+    val extra = request.bonus - modifier - training - valueSources.sumOf { it.adjustment ?: 0 }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        StatBreakdownLine("Модификатор · $title", signed(modifier)) {
+            SourceIcon(ability?.iconImageUrl, title, Res.drawable.lucide_activity, 20.dp)
         }
-    }
-    line("Модификатор · $title", modifier)
-    if (training != 0) line(if (request.proficiencyRank == 2) "Компетентность" else "Владение", training)
-    if (extra != 0) line("Дополнительные бонусы", extra)
-    if (total) {
-        ShareMenuDivider()
-        line("Итого", request.bonus)
+        if (training != 0) {
+            val expert = request.proficiencyRank >= 2
+            StatBreakdownLine(if (expert) "Компетентность" else "Владение", signed(training)) {
+                SourceIcon(null, "", if (expert) Res.drawable.lucide_gem else Res.drawable.lucide_circle_check, 20.dp)
+            }
+        }
+        for (source in valueSources) {
+            val name = source.item?.name ?: source.label
+            val amount = source.adjustment
+            if (amount != null) {
+                StatBreakdownLine(name, signed(amount)) { RollSourceIcon(source, 20.dp) }
+            } else {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    RollSourceIcon(source, 20.dp)
+                    Text("$name · ${source.mechanic}", Modifier.weight(1f), color = Share.colors.secondary,
+                        fontSize = 12.sp, lineHeight = 16.sp)
+                }
+            }
+        }
+        if (extra != 0) StatBreakdownLine("Прочие поправки", signed(extra)) {
+            SourceIcon(null, "", Res.drawable.lucide_sparkles, 20.dp)
+        }
+        if (penalty > 0) StatBreakdownLine("Истощение", signed(-penalty)) {
+            SourceIcon(null, "", Res.drawable.lucide_activity, 20.dp)
+        }
+        if (showTotal) {
+            ShareMenuDivider()
+            StatBreakdownLine("Итого", signed(request.bonus - penalty)) {
+                Spacer(Modifier.size(20.dp))
+            }
+        }
     }
 }
 
@@ -132,8 +200,6 @@ internal fun StatRollMenu(
                     Text(title, Modifier.weight(1f), fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold)
                     Text(signed(flat), Modifier.padding(start = 4.dp), fontWeight = FontWeight.Bold)
                 }
-                StatBreakdown(derived, target.id, request)
-                if (penalty > 0) ShareHint("Истощение · −$penalty")
             }
             if (edit != null) {
                 VerticalDivider(Modifier.height(46.dp), color = Share.colors.outline)
@@ -143,6 +209,9 @@ internal fun StatRollMenu(
                     Text("Изменить", fontSize = 11.sp)
                 }
             }
+        }
+        Box(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 7.dp)) {
+            StatBreakdown(derived, target.id, request, sources, penalty = penalty)
         }
         ShareMenuDivider()
         ShareMenuLabel("Режим броска")
@@ -166,17 +235,15 @@ internal fun StatRollMenu(
             }
         }
         Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (sources.isNotEmpty()) Spacer(Modifier.height(4.dp))
-            for (source in sources) {
+            val rollSources = sources.filterNot(RollSource::isValueSource)
+            if (rollSources.isNotEmpty()) Spacer(Modifier.height(4.dp))
+            for (source in rollSources) {
                 val key = source.bonusKey
                 Row(Modifier.fillMaxWidth().padding(vertical = 3.dp),
                     horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
                     val item = source.item
                     val name = item?.name ?: source.label
-                    val icon = item?.iconImageUrl ?: item?.coverImageUrl
-                    if (!icon.isNullOrBlank()) Artwork(icon, name, Modifier.size(34.dp), handbook = true, fit = true)
-                    else Icon(painterResource(if (item?.typeId == 12L) Res.drawable.lucide_shield else Res.drawable.lucide_sparkles),
-                        null, Modifier.size(30.dp), tint = Share.colors.highlight)
+                    RollSourceIcon(source, 34.dp)
                     Column(Modifier.weight(1f)) {
                         Text(name, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
                         Text(source.mechanic, fontSize = 12.sp, lineHeight = 16.sp, color = when (source.mode) {

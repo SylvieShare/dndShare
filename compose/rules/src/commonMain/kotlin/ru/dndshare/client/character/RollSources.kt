@@ -10,6 +10,7 @@ data class RollSource(
     val mode: String = "",
     val bonusKey: String? = null,
     val formula: String = "",
+    val adjustment: Int? = null,
 )
 
 private fun modeTitle(mode: String) = if (mode == "advantage") "Преимущество" else "Помеха"
@@ -86,7 +87,7 @@ fun DndDerivedValues.statSources(request: SheetRollRequest, id: String, skillKey
     }
     for (source in rules(kind + "_bonus", context)) {
         val amount = numericValue(source.rule)
-        if (amount != 0) add(RollSource(source.sourceLabel, signed(amount) + " $target", source.sourceItem))
+        if (amount != 0) add(RollSource(source.sourceLabel, signed(amount) + " $target", source.sourceItem, adjustment = amount))
     }
     for (source in rules(kind + "_proficiency", context.copy(proficient = false))) {
         val rank = source.rule["rank"].number(1)
@@ -114,10 +115,8 @@ fun DndDerivedValues.statSources(request: SheetRollRequest, id: String, skillKey
         val row = raw.bonusRow()
         val amount = row["value"].number()
         if (amount != 0) add(RollSource(row.text("name").ifBlank { row.text("title").ifBlank { "Вручную" } },
-            signed(amount) + " $target"))
+            signed(amount) + " $target", adjustment = amount))
     }
-    val level = sheet.values["exhaustion"].objectValue()["level"].number()
-    if (sheet.sourceVersion == "2024" && level > 0) add(RollSource("Истощение", "−${level * 2} к броску"))
     for (source in diceBonuses(request)) {
         add(RollSource(source.sourceLabel, "+ " + source.rule.text("formula") + " к броску",
             source.sourceItem, bonusKey = source.rule.text("key"), formula = source.rule.text("formula")))
