@@ -4,6 +4,9 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import org.jetbrains.compose.resources.painterResource
+import ru.dndshare.resources.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -65,42 +68,92 @@ internal fun Spells(id: String,editor: SheetEditor,derived: DndDerivedValues,inS
     }
     if (action.busy) ShareSpinner(Modifier.size(24.dp))
     Feedback(action)
-    BookTools(page)
+    if (editor.sheet.sourceVersion == "2014") {
+        ShareTile(Modifier.fillMaxWidth(), color = Share.colors.active, padding = PaddingValues(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(painterResource(Res.drawable.lucide_book_open), null, Modifier.size(24.dp), tint = Share.colors.info)
+                ShareHint("После заклинания бонусным действием в этот же ход можно сотворить только заговор со временем сотворения 1 действие.")
+            }
+        }
+    }
     if (book.isEmpty()) ShareHint("У персонажа нет книги заклинаний.")
-    for ((pool, entries) in book["slot_pools"].objectValue()) {
-        val rows = entries.arrayValue().filterIsInstance<JsonObject>()
-        if (rows.isEmpty()) continue
-        ShareHint(if (pool == "short_rest") "Ячейки короткого отдыха" else "Ячейки длительного отдыха")
-        for (row in rows) {
-            val level = row["level"].number()
-            val total = row["total"].number().coerceAtLeast(0)
-            val left = (total-row["used"].number()).coerceIn(0,total)
-            val label = "Круг $level · из $total"
-            if (editor.enabled && pool in setOf("short_rest","long_rest")) Counter(label,left,0..total) {
-                editor.edit { listOf(spellSlotUsedPatch(editor.sheet,pool,level,total-it)) }
-            } else ShareValueRow(label,left.toString())
+    val pools = book["slot_pools"].objectValue()
+    var editSlots by remember { mutableStateOf(false) }
+    var addTab by remember { mutableStateOf(false) }
+    if (editSlots) PoolEditor(page) { editSlots = false }
+    if (addTab) BookEditor(page, null) { addTab = false }
+    if (editor.owner || pools.isNotEmpty()) {
+        ShareTile(Modifier.fillMaxWidth(), padding = PaddingValues(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Kicker("Ячейки заклинаний", 11)
+                if (editor.owner) ShareIconButton({ editSlots = true }, enabled = editor.enabled) {
+                    Icon(painterResource(Res.drawable.lucide_pencil), "Изменить ячейки", Modifier.size(16.dp))
+                }
+            }
+            for ((pool, entries) in pools) {
+                val rows = entries.arrayValue().filterIsInstance<JsonObject>()
+                if (rows.isEmpty()) continue
+                if (pools.size > 1 || pool == "short_rest")
+                    ShareHint(if (pool == "short_rest") "Короткий отдых" else "Длительный отдых")
+                for (row in rows) {
+                    val level = row["level"].number()
+                    val total = row["total"].number().coerceAtLeast(0)
+                    val left = (total - row["used"].number()).coerceIn(0, total)
+                    val editable = editor.enabled && pool in setOf("short_rest","long_rest")
+                    fun change(next: Int) {
+                        editor.edit { listOf(spellSlotUsedPatch(editor.sheet, pool, level, total - next)) }
+                    }
+                    if (total in 1..30) Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.width(46.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(level.toString(), fontWeight = FontWeight.Bold)
+                            ShareHint("круг")
+                        }
+                        FlowRow(Modifier.weight(1f)) {
+                            for (position in 1..total) {
+                                ChargeOrb("Круг $level", Share.colors.accent, position <= left,
+                                    if (position == left) position - 1 else position, total, editable, ::change)
+                            }
+                        }
+                    } else if (editable) Counter("Круг $level", left, 0..total, ::change)
+                    else ShareValueRow("Круг $level", "$left / $total")
+                }
+            }
         }
     }
     val assigned = tabs.map { it.text("key") }.toSet()
-    for (tab in tabs) key(tab.text("key")) {
-        val key = tab.text("key")
-        val own = tab["spells"].arrayValue().map { it.objectValue() }
-        val extra = grants.filter { it.text("tab_key") == key }
-        val rules = spellBookRules(editor.sheet,tab,derived.items)
-        var panel by remember { mutableStateOf("") }
-        ShareHeading(tab.label().ifBlank { "Книга заклинаний" })
-        CasterSummary(page,tab)
-        rules?.preparedLimit?.let { limit -> ShareHint("Подготовлено · " + preparedSpellCount(own,derived.items) + " / $limit") }
-        if (editor.owner && key.isNotBlank()) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            ShareSecondaryButton({ panel = "add" },enabled = editor.enabled && editor.sheet.sourceVersionId != null) {
-                Text("+ Заклинание")
+    var selected by rememberSaveable(id) { mutableStateOf("") }
+    val active = tabs.indexOfFirst { it.text("key") == selected }.coerceAtLeast(0)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (tabs.isNotEmpty()) Box(Modifier.weight(1f)) {
+            ScrollTabs(tabs.map { it.label().ifBlank { "Книга заклинаний" } }, active) {
+                selected = tabs[it].text("key")
             }
-            ShareTextButton({ panel = "adjust" },enabled = editor.enabled) { Text("Настройки вкладки") }
         }
-        if (panel == "add") BookSearch(page,tab) { panel = "" }
-        if (panel == "adjust") BookEditor(page,tab) { panel = "" }
-        for (ref in own + extra) key(ref.text("key")) {
-            SpellRow(page,ref,tab.takeIf { ref in own },held.value)
+        if (editor.owner) ShareIconButton({ addTab = true }, enabled = editor.enabled) {
+            Icon(painterResource(Res.drawable.lucide_plus), "Добавить вкладку")
+        }
+    }
+    tabs.getOrNull(active)?.let { tab ->
+        key(tab.text("key")) {
+            val key = tab.text("key")
+            val own = tab["spells"].arrayValue().map { it.objectValue() }
+            val extra = grants.filter { it.text("tab_key") == key }
+            val rules = spellBookRules(editor.sheet,tab,derived.items)
+            var panel by remember { mutableStateOf("") }
+            CasterSummary(page, tab) { panel = "adjust" }
+            rules?.preparedLimit?.let { limit -> ShareHint("Подготовлено · " + preparedSpellCount(own,derived.items) + " / $limit") }
+            if (panel == "add") BookSearch(page,tab) { panel = "" }
+            if (panel == "adjust") BookEditor(page,tab) { panel = "" }
+            val byLevel = (own + extra).groupBy { derived.items[it.referenceId()]?.data?.get("lvl").number() }
+            for (level in byLevel.keys.sorted()) {
+                val rows = byLevel.getValue(level)
+                SectionHeading(if (level == 0) "БЕЗ УРОВНЯ" else "$level КРУГ", rows.size)
+                for (ref in rows) key(ref.text("key")) {
+                    SpellRow(page,ref,tab.takeIf { ref in own },held.value)
+                }
+            }
+            if (editor.owner && key.isNotBlank()) ShareSecondaryButton({ panel = "add" }, Modifier.fillMaxWidth(),
+                enabled = editor.enabled && editor.sheet.sourceVersionId != null) { Text("+   Найти заклинание") }
         }
     }
     val other = grants.filterNot { it.text("tab_key") in assigned }
@@ -132,7 +185,7 @@ private fun SpellRow(page: SpellPage,ref: JsonObject,tab: JsonObject?,held: Json
         Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Artwork(item?.iconImageUrl,item?.name.orEmpty(),Modifier.size(42.dp))
             Column(Modifier.weight(1f)) {
-                Text(item?.name ?: "Заклинание №$id",fontWeight = FontWeight.SemiBold)
+                Display(item?.name ?: "Заклинание №$id", 20f)
                 item?.nameEn?.takeIf { it.isNotBlank() }?.let { ShareHint(it) }
                 if (item != null) ShareHint(listOfNotNull(if (level == 0) "Заговор" else "$level круг",
                     if (item.data["concentration"] == JsonPrimitive(true)) "Концентрация" else null,
@@ -144,7 +197,9 @@ private fun SpellRow(page: SpellPage,ref: JsonObject,tab: JsonObject?,held: Json
         }
         if (readout != null) {
             val damage = item?.data?.get("damage").objectValue()
-            if (damage["range_attack"] == JsonPrimitive(true)) ShareHint("Атака · " + signed(readout.attack))
+            if (damage["range_attack"] == JsonPrimitive(true)) {
+                ShareValueRow("Атака", signed(readout.attack), filled = true, onClick = { panel = "show" })
+            }
             if (damage.text("save_ability").isNotBlank()) ShareHint("Сложность · " + readout.save)
         }
     }

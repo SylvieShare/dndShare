@@ -159,7 +159,7 @@ internal fun StoryPage(view: SessionView, state: StoryCanvasState, refresh: () -
                     ShareHint("Нажмите на карточку, чтобы открыть подробности. Для переноса удерживайте её и перетаскивайте. Кнопка выбора позволяет переместить сразу несколько записей.")
                 }
             },confirmButton = { ShareTextButton({ actions = false }) { Text("Закрыть") } })
-            if (list) ShareDialog(onDismissRequest = { list = false },title = { ShareHeading(title) },text = {
+            if (list) FormDialog(onDismissRequest = { list = false },title = { ShareHeading(title) },text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     for (row in rows) ShareValueRow(row.recordTitle(),row.text("number"),onClick = { inspect(row) })
                 }
@@ -168,7 +168,7 @@ internal fun StoryPage(view: SessionView, state: StoryCanvasState, refresh: () -
             if (node != null && parent != null) {
                 val nodeId = node.recordId()
                 val active = view.currentChapter?.text("id") == nodeId.toString()
-                ShareDialog(onDismissRequest = { if(!action.busy) inspected = null },title = { ShareHeading(node.recordTitle()) },text = {
+                FormDialog(onDismissRequest = { if(!action.busy) inspected = null },title = { ShareHeading(node.recordTitle()) },text = {
                     Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         node.text("imageUrl").takeIf(String::isNotBlank)?.let {
                             Artwork(it,node.recordTitle(),Modifier.fillMaxWidth().height(150.dp))

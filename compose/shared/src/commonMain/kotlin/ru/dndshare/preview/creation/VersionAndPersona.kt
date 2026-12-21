@@ -1,6 +1,7 @@
 package ru.dndshare.preview.creation
 
 import androidx.compose.foundation.*
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -33,8 +34,9 @@ internal fun VersionAndBooks(
     val version: @Composable (GameContext, Modifier) -> Unit = { edition, modifier ->
         val active = edition.sourceVersionId == draft.editionId
         val colors = Share.colors
+        val background by animateColorAsState(if (active) lerp(colors.surface, colors.accent, .17f) else colors.surface)
         ShareTile(modifier, onClick = { if (!active) select(edition) },
-            color = if (active) lerp(colors.surface, colors.accent, .17f) else colors.surface, gap = 4.dp,
+            color = background, gap = 4.dp,
             padding = PaddingValues(start = 18.dp, top = 14.dp, end = 16.dp, bottom = 14.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(edition.version, Modifier.weight(1f), fontSize = 29.sp, lineHeight = 32.sp,
@@ -62,11 +64,13 @@ internal fun VersionAndBooks(
     val restricted = draft.contentSources.text("mode") == "selected"
     val label = if (!restricted) "Все источники"
         else books.filter { it.id in selected }.joinToString { it.code.ifBlank { it.name } }
-    ShareValueRow("Источник", label.ifBlank { "Выбрать книги" }, onClick = { chooseBooks = true })
+    ShareValueRow("Источник", label.ifBlank { "Выбрать книги" }, onClick = { chooseBooks = true }) {
+        Icon(painterResource(Res.drawable.lucide_pencil), "Изменить книги", Modifier.padding(start = 8.dp).size(16.dp))
+    }
     ShareTextButton({ nav.picker = true }) { Text("Другая система") }
     if (chooseBooks) {
         var ids by remember { mutableStateOf(if (restricted) selected else emptySet()) }
-        ShareDialog(
+        FormDialog(
             onDismissRequest = { chooseBooks = false },
             title = { ShareHeading("Источники персонажа") },
             text = {

@@ -57,29 +57,7 @@ internal fun ChargeRow(editor:SheetEditor,derived:DndDerivedValues,resource:Reso
             for (p in 1..maximum) key(p) {
                 val filled=p<=amount
                 val next=resourcePosition(resource,p)
-                val fraction by animateFloatAsState(if (filled) 1f else 0f,tween(340))
-                Canvas(Modifier.size(37.dp).semantics {
-                    contentDescription=resource.title+" · оставить "+next+" из "+maximum
-                    stateDescription=if (filled) "Доступно" else "Потрачено"
-                }.clickable(enabled=editor.enabled,role=Role.Button) { adjust(next) }.padding(3.dp)) {
-                    val radius=size.minDimension*.47f
-                    val glass=Color(0xff171822)
-                    val rim=lerp(Color(0xff474958),color,fraction*.82f)
-                    drawCircle(glass,radius)
-                    drawCircle(rim,radius,style=Stroke(1.35.dp.toPx()))
-                    val r=radius-2.dp.toPx()
-                    if (fraction>0f) {
-                        val bowl=Path().apply { addOval(Rect(center,r)) }
-                        val line=center.y+r-2*r*fraction
-                        clipPath(bowl) {
-                            drawRect(Brush.verticalGradient(listOf(lerp(color,Color.White,.45f),color,lerp(color,glass,.35f)),
-                                startY=line,endY=center.y+r+1f),Offset(0f,line),Size(size.width,size.height))
-                            drawLine(Color.White.copy(alpha=.6f),Offset(0f,line),Offset(size.width,line),1.dp.toPx())
-                            if (fraction>.7f) drawCircle(Color.White.copy(alpha=.44f),r*.09f,center+Offset(.29f*r,.26f*r))
-                        }
-                    }
-                    drawCircle(Color.White.copy(alpha=.5f),r*.2f,center-Offset(.35f*r,.38f*r))
-                }
+                ChargeOrb(resource.title, color, filled, next, maximum, editor.enabled, ::adjust)
             }
         } else if (editor.owner && maximum>30) Counter("Осталось",amount,0..maximum,::adjust)
     }
@@ -178,5 +156,35 @@ private fun ResourceSettings(editor:SheetEditor,pools:ResourceList,close:()->Uni
             text={ Text(draft.rows[i].text("title").ifBlank { "Без названия" }) },
             confirmButton={ ShareButton({ draft=draft.remove(i);focus=-1;removing=null },destructive=true) { Text("Удалить") } },
             dismissButton={ ShareTextButton({ removing=null }) { Text("Отмена") } })
+    }
+}
+
+@Composable
+internal fun ChargeOrb(
+    label: String, color: Color, filled: Boolean, next: Int, maximum: Int,
+    enabled: Boolean, select: (Int) -> Unit,
+) {
+    val fraction by animateFloatAsState(if (filled) 1f else 0f,tween(340))
+    Canvas(Modifier.size(37.dp).semantics {
+        contentDescription=label+" · оставить "+next+" из "+maximum
+        stateDescription=if (filled) "Доступно" else "Потрачено"
+    }.clickable(enabled=enabled,role=Role.Button) { select(next) }.padding(3.dp)) {
+        val radius=size.minDimension*.47f
+        val glass=Color(0xff171822)
+        val rim=lerp(Color(0xff474958),color,fraction*.82f)
+        drawCircle(glass,radius)
+        drawCircle(rim,radius,style=Stroke(1.35.dp.toPx()))
+        val r=radius-2.dp.toPx()
+        if (fraction>0f) {
+            val bowl=Path().apply { addOval(Rect(center,r)) }
+            val line=center.y+r-2*r*fraction
+            clipPath(bowl) {
+                drawRect(Brush.verticalGradient(listOf(lerp(color,Color.White,.45f),color,lerp(color,glass,.35f)),
+                    startY=line,endY=center.y+r+1f),Offset(0f,line),Size(size.width,size.height))
+                drawLine(Color.White.copy(alpha=.6f),Offset(0f,line),Offset(size.width,line),1.dp.toPx())
+                if (fraction>.7f) drawCircle(Color.White.copy(alpha=.44f),r*.09f,center+Offset(.29f*r,.26f*r))
+            }
+        }
+        drawCircle(Color.White.copy(alpha=.5f),r*.2f,center-Offset(.35f*r,.38f*r))
     }
 }

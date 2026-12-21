@@ -81,7 +81,7 @@ internal fun RedAugments(actor: RedPlay,editor: SheetEditor) {
         var parent by remember(item) { mutableStateOf(bases.singleOrNull()?.text("uid")) }
         var location by remember(item) { mutableStateOf("") }
         var error by remember(item) { mutableStateOf<String?>(null) }
-        ShareDialog(onDismissRequest={ selected=null },title={ ShareHeading(item.name) },
+        FormDialog(onDismissRequest={ selected=null },title={ ShareHeading(item.name) },
             text={ Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(9.dp)) {
                 ShareValueRow("Стоимость",cost?.let { "$it €$" } ?: "Не указана")
                 ShareValueRow("На счету",actor.cash.toString()+" €$")

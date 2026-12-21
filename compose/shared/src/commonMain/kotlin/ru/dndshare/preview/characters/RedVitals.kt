@@ -1,6 +1,8 @@
 package ru.dndshare.preview.characters
 
 import androidx.compose.foundation.*
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -110,9 +112,10 @@ private fun Step(mark:String,title:String,active:Boolean,click:()->Unit) {
 @Composable
 private fun Segments(color:Color,current:Int,cap:Int) {
     val inactive=Share.colors.active
+    val fill by animateFloatAsState(if (cap > 0) (current.toFloat() / cap).coerceIn(0f, 1f) else 0f, tween(240))
     Canvas(Modifier.fillMaxWidth().height(6.dp)) {
         val n=if(cap in 1..12) cap else 12
-        val ratio=if(cap>0) (current.toFloat()/cap).coerceIn(0f,1f) else 0f
+        val ratio=fill
         val cut=2.dp.toPx()
         val step=(size.width-cut)/n
         fun cell(x:Float,w:Float,tint:Color) {

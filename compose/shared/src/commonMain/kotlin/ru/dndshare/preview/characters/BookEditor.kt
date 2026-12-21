@@ -5,6 +5,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import org.jetbrains.compose.resources.painterResource
+import ru.dndshare.resources.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
@@ -30,7 +32,7 @@ internal fun BookEditor(page:SpellPage, tab:JsonObject?,close:()->Unit) {
     val start=BookConfig.from(tab.objectValue())
     var config by remember(tab) { mutableStateOf(start) }
     var removing by remember { mutableStateOf(false) }
-    ShareDialog(onDismissRequest=close,title={ ShareHeading(when {
+    FormDialog(onDismissRequest=close,title={ ShareHeading(when {
         removing -> "Удалить вкладку?"
         key==null -> "Новая вкладка"
         else -> "Настройки вкладки"
@@ -65,7 +67,7 @@ internal fun BookEditor(page:SpellPage, tab:JsonObject?,close:()->Unit) {
 }
 
 @Composable
-private fun PoolEditor(page:SpellPage,close:()->Unit) {
+internal fun PoolEditor(page:SpellPage,close:()->Unit) {
     val sheet=page.sheet
     val pools=sheet.values["spells"].objectValue()["slot_pools"].objectValue()
     val choices=listOf("long_rest","short_rest")
@@ -77,7 +79,7 @@ private fun PoolEditor(page:SpellPage,close:()->Unit) {
     val before=remember(pools) { choices.associateWith(::read) }
     var updated by remember(pools) { mutableStateOf(before) }
     val current=choices[selected]
-    ShareDialog(onDismissRequest=close,title={ ShareHeading("Ячейки заклинаний") },text={
+    FormDialog(onDismissRequest=close,title={ ShareHeading("Ячейки заклинаний") },text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)) {
             ScrollTabs(listOf("Долгий отдых","Короткий отдых"),selected) { selected=it }
             ShareHint("Задайте общее число ячеек. При уменьшении расход ограничится новым пределом. Ноль убирает круг.")
@@ -99,27 +101,23 @@ private fun PoolEditor(page:SpellPage,close:()->Unit) {
 }
 
 @Composable
-internal fun BookTools(page:SpellPage) {
-    if (!page.editor.owner) return
-    var panel by remember { mutableStateOf("") }
-    FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        ShareTextButton({ panel="tab" },enabled=page.editor.enabled) { Text("+ Вкладка") }
-        ShareTextButton({ panel="slots" },enabled=page.editor.enabled) { Text("Ячейки заклинаний") }
-    }
-    if (panel=="tab") BookEditor(page,null) { panel="" }
-    if (panel=="slots") PoolEditor(page) { panel="" }
-}
-
-@Composable
-internal fun CasterSummary(page:SpellPage,tab:JsonObject) {
-    if (page.derived.missingEffects) return
-    val score=page.derived.calculated?.tabs?.get(tab.text("key")) ?: return
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        listOf("Основа" to stats.getOrNull(tab["casting_ability"].number()).orEmpty(),
-            "Атака" to signed(score.attack),"Сл спасброска" to score.save.toString()).forEach { (name,value)->
-            ShareTile(Modifier.weight(1f)) {
-                ShareHint(name)
-                Text(value,style=MaterialTheme.typography.titleMedium)
+internal fun CasterSummary(page: SpellPage, tab: JsonObject, adjust: () -> Unit) {
+    val score = page.derived.calculated?.tabs?.get(tab.text("key"))?.takeUnless { page.derived.missingEffects }
+    val entries = listOf(
+        "Базовая хар-ка" to stats.getOrNull(tab["casting_ability"].number()).orEmpty(),
+        "Атака заклинанием" to (score?.let { signed(it.attack) } ?: "—"),
+        "СЛ спасброска" to (score?.save?.toString() ?: "—"),
+    )
+    val count = if (LocalWindow.current == ShareWindow.Phone) 2 else 4
+    val slots = if (page.editor.owner && tab.text("key").isNotBlank()) entries + ("Настройки вкладки" to "") else entries
+    for (row in slots.chunked(count)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for ((title, value) in row) {
+            val settings = title == "Настройки вкладки"
+            ShareTile(Modifier.weight(1f).heightIn(min = 80.dp), padding = PaddingValues(12.dp),
+                onClick = if (settings) adjust else null, enabled = !settings || page.editor.enabled) {
+                ShareHint(title)
+                if (settings) Icon(painterResource(Res.drawable.lucide_settings), null, Modifier.size(20.dp))
+                else Text(value.ifBlank { "—" }, style = MaterialTheme.typography.titleMedium)
             }
         }
     }

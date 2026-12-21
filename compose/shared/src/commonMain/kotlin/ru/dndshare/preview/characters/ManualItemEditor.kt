@@ -47,7 +47,7 @@ internal fun ManualFields(value:ManualItem,update:(ManualItem)->Unit) {
 internal fun ManualItemEditor(editor:SheetEditor,entry:JsonObject,close:()->Unit) {
     val initial=remember(entry) { ManualItem.read(entry) }
     var value by remember { mutableStateOf(initial) }
-    ShareDialog(onDismissRequest=close,title={ ShareHeading("Свой предмет") },text={
+    FormDialog(onDismissRequest=close,title={ ShareHeading("Свой предмет") },text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             ManualFields(value) { value=it }
         }

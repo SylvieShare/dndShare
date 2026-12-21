@@ -18,7 +18,7 @@ internal fun StorageName(editor: SheetEditor, previous: JsonObject?, model: Json
     var name by remember { mutableStateOf(previous?.text("name").orEmpty()) }
     val id = previous?.text("id")
     var removing by remember { mutableStateOf(false) }
-    ShareDialog(
+    FormDialog(
         onDismissRequest = close,
         title = { ShareHeading(if (removing) "Удалить хранилище?" else if (previous == null) "Новая сумка" else "Хранилище") },
         text = {
@@ -67,7 +67,7 @@ internal fun NewInventoryItem(editor: SheetEditor, slot: CellAddress, close: () 
         }
         return
     }
-    ShareDialog(
+    FormDialog(
         onDismissRequest = close,
         title = { ShareHeading("Добавить предмет") },
         text = {

@@ -90,7 +90,7 @@ internal fun FeatureManager(editor:SheetEditor,derived:DndDerivedValues,chosenGr
         ConfigureFeature(editor,derived,section,item,request.value ?: return,{ chosen=null },{ close() })
         return
     }
-    ShareDialog(onDismissRequest={ close() },title={ ShareHeading("Способности и черты") },text={
+    FormDialog(onDismissRequest={ close() },title={ ShareHeading("Способности и черты") },text={
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(9.dp)) {
             ScrollTabs(FeatureSection.entries.map { it.title },section.ordinal) { section=FeatureSection.entries[it] }
             if (entries.isNotEmpty()) SectionHeading("В листе",entries.size)
@@ -152,7 +152,7 @@ private fun ConfigureFeature(
     val attempt=remember(sheet,choices,items,metadata,loaded.value) {
         if (loaded.value==null) null else runCatching { addOwnedFeature(sheet,section,item,choices,items,metadata) }
     }
-    ShareDialog(onDismissRequest=back,title={ ShareHeading(item.name) },text={
+    FormDialog(onDismissRequest=back,title={ ShareHeading(item.name) },text={
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(9.dp)) {
             val description=item.data.text("desc").ifBlank { item.data.text("description") }
             if (description.isNotBlank()) RichDescription(description)

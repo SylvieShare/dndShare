@@ -4,13 +4,17 @@ import {join} from 'node:path'
 
 const folder=process.argv[2]
 mkdirSync(folder,{recursive:true})
-const icons=['award','activity','footprints','hexagon',
+const icons=['crosshair','award','activity','footprints','hexagon',
   'folder-plus','user-round-plus','map-pin','landmark','house','compass','trees','door-closed',
   'layers','sticker','lightbulb','group','camera','rotate-3d','scan',
   'door-open','hand-helping','eye-off','hourglass','message-circle','package-open',
   'coins','weight','link','dumbbell','gem','languages','badge-check','flask-round','chevrons-up']
 function outline([tag,attrs]) {
   if(tag==='path' && /^[a-zA-Z0-9+ ,.\-]+$/.test(attrs.d))return attrs.d
+  if(tag==='line'){
+    const [x1,y1,x2,y2]=[attrs.x1,attrs.y1,attrs.x2,attrs.y2].map(Number)
+    if([x1,y1,x2,y2].every(Number.isFinite))return 'M'+x1+' '+y1+'L'+x2+' '+y2
+  }
   if(tag==='circle'){
     const [x,y,r]=[attrs.cx,attrs.cy,attrs.r].map(Number)
     if([x,y,r].every(Number.isFinite)&&r>0)

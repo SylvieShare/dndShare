@@ -4,6 +4,8 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
+import org.jetbrains.compose.resources.painterResource
+import ru.dndshare.resources.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,10 +65,6 @@ internal fun StorageGrid(editor: SheetEditor, derived: DndDerivedValues) {
             }, derived.items)
         }
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        ShareHeading("Снаряжение", Modifier.weight(1f))
-        if (editor.owner) ShareTextButton({ editing = "" }, enabled = editor.enabled) { Text("Добавить сумку") }
-    }
     move.selected?.let { pending ->
         val label = inventoryEntry(model, pending.uid)?.let { inventoryName(it, derived.items) }.orEmpty()
         ShareHint("Выберите ячейку для «$label»")
@@ -91,8 +89,10 @@ internal fun StorageGrid(editor: SheetEditor, derived: DndDerivedValues) {
         val weight = inventoryEntriesWeight(entries, derived.items)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(section.text("name").ifBlank { "Рюкзак" }, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            if (weight > 0) ShareHint("$weight фн.")
-            if (editor.owner) ShareTextButton({ editing = id }, enabled = editor.enabled) { Text("Изменить") }
+            ShareHint(weight.toString().removeSuffix(".0") + " фн.")
+            if (editor.owner) ShareIconButton({ editing = id }, enabled = editor.enabled) {
+                Icon(painterResource(Res.drawable.lucide_pencil), "Изменить хранилище", Modifier.size(16.dp))
+            }
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val columns = inventoryColumns(maxWidth.value).coerceIn(1, 16)
@@ -152,16 +152,22 @@ internal fun StorageGrid(editor: SheetEditor, derived: DndDerivedValues) {
                             contentAlignment = Alignment.Center) {
                             if (row == null) {
                                 if (emptyCell!=null) Artwork(emptyCell,"Пустая ячейка",Modifier.fillMaxSize().padding(4.dp))
-                                else if (editor.owner) Text("+", color = colors.muted)
+                                else Icon(painterResource(Res.drawable.lucide_backpack), null,
+                                    Modifier.size(32.dp), tint = colors.muted.copy(alpha = .17f))
                             } else {
                                 val record = resolveInventoryItem(row, derived.items)
                                 val url=record?.iconImageUrl ?: if (row["item_id"].referenceId()==null)
                                     art[row["icon_preset_id"].referenceId()]?.text("imageUrl") else null
-                                if (url!=null) Artwork(url, title, Modifier.fillMaxSize().padding(4.dp))
-                                else Text(title,Modifier.padding(horizontal=3.dp,vertical=6.dp),maxLines=3,
-                                    overflow=TextOverflow.Ellipsis,fontSize=labelSize,lineHeight=14.sp,letterSpacing=0.sp,
-                                    textAlign=androidx.compose.ui.text.style.TextAlign.Center)
-                                if (row["count"].number() > 1) Text(row.text("count"), Modifier.align(Alignment.BottomEnd)
+                                Column(Modifier.fillMaxSize().padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.SpaceEvenly) {
+                                    if (url!=null) Artwork(url, title, Modifier.weight(1f).fillMaxWidth(), fit = true)
+                                    else Icon(painterResource(Res.drawable.sheet_container_box), null,
+                                        Modifier.size(26.dp), tint = colors.secondary)
+                                    Text(title,Modifier.padding(horizontal=2.dp),maxLines=2,
+                                        overflow=TextOverflow.Ellipsis,fontSize=labelSize,lineHeight=14.sp,letterSpacing=0.sp,
+                                        textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                                }
+                                if (row["count"].number() > 1) Text(row.text("count"), Modifier.align(Alignment.TopEnd)
                                     .background(colors.header, shape).padding(horizontal = 5.dp), fontSize = 11.sp)
                             }
                         }
@@ -169,6 +175,9 @@ internal fun StorageGrid(editor: SheetEditor, derived: DndDerivedValues) {
                 }
             }
         }
+    }
+    if (editor.owner) ShareSecondaryButton({ editing = "" }, Modifier.fillMaxWidth(), enabled = editor.enabled) {
+        Text("+   Добавить секцию")
     }
     editing?.let { id ->
         StorageName(editor, sections.find { it.text("id") == id }, model) { editing = null }

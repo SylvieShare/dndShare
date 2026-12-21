@@ -68,7 +68,7 @@ private fun TurnRows(rows:List<TurnEntry>,compact:Boolean,open:(String)->Unit) {
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                     for(entry in group) {
                         val tone=entry.tint()
-                        ShareTile(Modifier.weight(1f).fillMaxHeight(),color=if (compact) tone.copy(alpha=.12f) else Share.colors.raised,
+                        ShareTile(Modifier.weight(1f).fillMaxHeight().heightIn(min = if (compact) 135.dp else 64.dp),color=if (compact) tone.copy(alpha=.12f) else Share.colors.raised,
                             onClick={open(entry.id)},padding=PaddingValues(12.dp),gap=5.dp) {
                             if (compact) {
                                 Icon(painterResource(turnIcon(entry.icon)),null,Modifier.size(21.dp),tint=tone)

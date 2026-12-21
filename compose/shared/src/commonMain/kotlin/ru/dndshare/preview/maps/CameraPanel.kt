@@ -1,5 +1,6 @@
 package ru.dndshare.preview.maps
 
+import ru.dndshare.preview.FormDialog
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -31,7 +32,7 @@ internal fun CameraPanel(
     val send = controls.broadcast
     val change = editing
     val live = controls.liveId
-    ShareDialog(onDismissRequest=close,title={ ShareHeading("Камеры") },text={
+    FormDialog(onDismissRequest=close,title={ ShareHeading("Камеры") },text={
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding(),
             verticalArrangement=Arrangement.spacedBy(8.dp)) {
             if (current != null) {

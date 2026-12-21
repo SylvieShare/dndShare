@@ -43,7 +43,7 @@ internal fun AuthDialog(account: Account, nav: Navigation) {
     val register = nav.register
     val ready = login.isNotBlank() && password.isNotEmpty() &&
         (!register || login.trim().length in 3..64 && password.length in 4..256 && password == confirm)
-    ShareDialog(
+    FormDialog(
         onDismissRequest = { if (!action.busy) nav.auth = false },
         title = { ShareHeading(if (register) "Регистрация" else "Вход в аккаунт") },
         text = {

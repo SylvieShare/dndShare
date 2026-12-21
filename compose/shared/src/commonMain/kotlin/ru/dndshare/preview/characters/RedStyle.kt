@@ -82,7 +82,7 @@ internal fun RedNavigation(tabs:List<String>,selected:Int,motion:ShareTabMotion,
         }
         HorizontalDivider(color=Share.colors.border)
     }
-    if (index==4) {
+    androidx.compose.animation.AnimatedVisibility(index == 4) {
         Row(Modifier.fillMaxWidth().clickable { more=true }.padding(horizontal=16.dp,vertical=8.dp),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             RedIcon(icons[selected],redCoral)

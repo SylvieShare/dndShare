@@ -91,21 +91,34 @@ private fun RollTile(
                     color = if (proficient) Share.colors.success else Share.colors.muted)
             }
         }
-        Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (check in listOf(true,false)) {
-                val name = if (check) "Атака" else "Урон"
-                val value = if (check) attack else damage
-                Box(Modifier.weight(1f).clip(MaterialTheme.shapes.medium).background(Share.colors.raised)
-                    .clickable(enabled = enabled,onClick = if (check) hit else damageRoll)
-                    .heightIn(min = 88.dp).padding(horizontal = 8.dp,vertical = 10.dp),contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(name,color = Share.colors.muted,style = MaterialTheme.typography.labelMedium)
-                        Text(value,color = if (check) Share.colors.highlight else Color(0xffffc45c),
-                            fontSize = if (value.length < 10) 23.sp else 16.sp,fontWeight = FontWeight.Bold)
-                        if (!check && type.isNotBlank()) Text(type,style = MaterialTheme.typography.labelSmall,color = Share.colors.secondary)
-                    }
+        val compact = LocalWindow.current == ShareWindow.Phone
+        @Composable fun rollAction(check: Boolean, modifier: Modifier) {
+            val value = if (check) attack else damage
+            val name = if (check) "Атака" else "Урон"
+            Row(modifier.clip(MaterialTheme.shapes.medium).background(Share.colors.raised)
+                .clickable(enabled = enabled, onClick = if (check) hit else damageRoll)
+                .heightIn(min = if (check) 84.dp else 96.dp).padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.width(44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(painterResource(if (check) Res.drawable.lucide_crosshair else Res.drawable.lucide_swords),
+                        null, Modifier.size(26.dp), tint = Share.colors.muted)
+                    Text(name, color = Share.colors.secondary, fontSize = 11.sp)
+                }
+                VerticalDivider(Modifier.height(46.dp), color = Share.colors.outline)
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(value, color = if (check) Share.colors.highlight else Share.colors.warning,
+                        fontSize = if (value.length < 10) 23.sp else 16.sp, fontWeight = FontWeight.Bold)
+                    val hint = if (check) subtitle.substringBefore(" · ") else type
+                    if (hint.isNotBlank()) ShareHint(hint)
                 }
             }
+        }
+        if (compact) {
+            rollAction(true, Modifier.fillMaxWidth())
+            rollAction(false, Modifier.fillMaxWidth())
+        } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            rollAction(true, Modifier.weight(1f))
+            rollAction(false, Modifier.weight(1f))
         }
     }
 }
@@ -148,7 +161,7 @@ private fun NewAttack(editor: SheetEditor,close: () -> Unit) {
         }
         return
     }
-    ShareDialog(onDismissRequest = close,title = { ShareHeading("Добавить оружие") },text = {
+    FormDialog(onDismissRequest = close,title = { ShareHeading("Добавить оружие") },text = {
         Loaded(options) { rows ->
             if (rows.isEmpty()) ShareHint("Нет записей для этой редакции и набора книг.")
             else ChooseRow("Из справочника",rows.map { it.id.toString() to it.name },

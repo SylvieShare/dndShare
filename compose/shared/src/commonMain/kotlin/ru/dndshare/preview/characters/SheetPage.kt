@@ -174,7 +174,12 @@ internal fun SheetPage(
                                 SheetTab.Inventory -> Inventory(editor, derived)
                                 SheetTab.Magic -> Spells(id,editor,derived,!memberships.value.isNullOrEmpty())
                                 SheetTab.Personality -> Personality(editor)
-                                SheetTab.Diary -> JournalPage(id, space.journal, editable)
+                                SheetTab.Diary -> {
+                                    if (dnd && (editor.owner || sheet.values.text("notes").isNotBlank())) {
+                                        ShareTile(Modifier.fillMaxWidth()) { PersonalValue(editor, "notes", "Заметки", true) }
+                                    }
+                                    JournalPage(id, space.journal, editable)
+                                }
                                 SheetTab.History -> ChangeList(id, repo)
                                 SheetTab.Reference -> QuickRules(sheet.sourceVersion)
                             }

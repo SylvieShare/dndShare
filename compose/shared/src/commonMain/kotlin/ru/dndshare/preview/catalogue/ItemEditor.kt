@@ -58,7 +58,7 @@ internal fun ItemEditor(
         done(id)
     }
     fun save() { action.run { complete(service.save(context,type,item,form)) } }
-    ShareDialog(onDismissRequest = ::cancel,title = { ShareHeading(if (item == null) "Новая запись" else "Изменить запись") },
+    FormDialog(onDismissRequest = ::cancel,title = { ShareHeading(if (item == null) "Новая запись" else "Изменить запись") },
         text = {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -143,7 +143,7 @@ internal fun DictionaryEditor(type: Long,word: Suggest?,close: () -> Unit,done: 
     var confirm by remember { mutableStateOf("") }
     suspend fun complete() { space.catalogue.refreshAfterEdit(source);done() }
     fun save() { action.run { service.word(type,word,form);complete() } }
-    ShareDialog(onDismissRequest={ if (!action.busy) close() },
+    FormDialog(onDismissRequest={ if (!action.busy) close() },
         title={ ShareHeading(if (word == null) "Новое значение" else "Изменить значение") },text={
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 ShareLabeledField(form.value,{ form=form.copy(value=it) },"Значение")

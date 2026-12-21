@@ -1,6 +1,9 @@
 package ru.dndshare.preview.characters
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -135,19 +138,22 @@ internal fun ActionGroups(editor: SheetEditor, derived: DndDerivedValues) {
                 Text(title.uppercase(),color=tint,fontSize=11.sp,fontWeight=FontWeight.Bold)
                 HorizontalDivider(Modifier.weight(1f),color=tint.copy(alpha=.32f))
             }
-            group.forEach { action -> key(action.key) { ActionCard(editor,action,derived) } }
+            group.forEach { action -> key(action.key) { ActionCard(editor,action,derived,tint) } }
         }
     }
     if (manual) ManualAction(editor) { manual=false }
 }
 
 @Composable
-private fun ActionCard(editor: SheetEditor, action: FeatureAction, derived: DndDerivedValues) {
+private fun ActionCard(editor: SheetEditor, action: FeatureAction, derived: DndDerivedValues, tint: Color) {
     val sheet = editor.sheet
     var editing by remember { mutableStateOf(false) }
     var expanded by remember(action.description) { mutableStateOf(action.description.length in 1..96) }
     val space = LocalSpace.current
-    Column(Modifier.fillMaxWidth().padding(start=8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxWidth().drawBehind {
+        val x = 1.dp.toPx()
+        drawLine(tint, Offset(x, 6.dp.toPx()), Offset(x, size.height - 6.dp.toPx()), 2.dp.toPx())
+    }.padding(start=12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically) {
             Text(action.title,Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=14.sp)
             if (action.description.isNotBlank()) ShareIconButton({ expanded=!expanded },Modifier.size(34.dp)) {
@@ -159,7 +165,7 @@ private fun ActionCard(editor: SheetEditor, action: FeatureAction, derived: DndD
                 Icon(painterResource(Res.drawable.lucide_pencil),"Изменить "+action.title,Modifier.size(15.dp))
             }
         }
-        if (expanded) RichDescription(action.description)
+        AnimatedVisibility(expanded) { RichDescription(action.description) }
         action.resource?.let { ChargeRow(editor,derived,it) }
         if (editor.owner) {
             action.definition["menu_effects"].arrayValue().forEachIndexed { index, raw ->

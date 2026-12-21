@@ -1,7 +1,10 @@
 package ru.dndshare.preview.characters
 
 import androidx.compose.foundation.*
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
+import org.jetbrains.compose.resources.painterResource
+import ru.dndshare.resources.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -85,9 +88,22 @@ internal fun Wallet(editor: SheetEditor,metadata: HandbookMetadata) {
     val names = metadata.suggests["17"].orEmpty().associate { it.id.toString() to it.value }
     val order = (walletCurrencyIds(money,metadata) + amounts.keys)
         .filter { it.toLongOrNull()?.let { id -> id>0 }==true }.distinct()
-    if (order.isEmpty()) return
-    ShareHeading("Деньги")
-    CurrencyRows(editor,order,names)
+    var expanded by remember { mutableStateOf(false) }
+    val summary = order.mapNotNull { id ->
+        val value = runCatching { walletAmount(amounts, id) }.getOrNull()
+        if (value == null || value == 0L) null
+        else "$value " + (names[id] ?: "№$id")
+    }.joinToString(" · ")
+    ShareTile(Modifier.fillMaxWidth(), padding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
+        onClick = if (order.isEmpty()) null else ({ expanded = !expanded })) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.material3.Icon(painterResource(Res.drawable.lucide_coins), "Кошелёк",
+                Modifier.size(20.dp), tint = Share.colors.muted)
+            Text(summary.ifBlank { "Денег нет" }, Modifier.weight(1f))
+            if (order.isNotEmpty()) Text(if (expanded) "−" else "+", color = Share.colors.muted)
+        }
+        AnimatedVisibility(expanded) { Column { CurrencyRows(editor, order, names) } }
+    }
 }
 
 @Composable

@@ -218,7 +218,7 @@ internal fun SheetHeader(
         }
         return
     }
-    ActionMenu(asMenu=panel in setOf("Кубики","Отдых","Редакция"),
+    ActionMenu(editor=true, asMenu=panel in setOf("Кубики","Отдых","Редакция"),
         onDismissRequest = { if (!iconAction.busy) panel = "" }, title = { ShareHeading(panel) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {

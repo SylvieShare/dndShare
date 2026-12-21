@@ -15,10 +15,12 @@ internal fun ActionMenu(
     title: (@Composable () -> Unit)? = null,
     anchored: Boolean = false,
     asMenu: Boolean = true,
+    editor: Boolean = false,
     text: @Composable () -> Unit,
 ) {
     if (!asMenu) {
-        ShareDialog(onDismissRequest, confirmButton ?: {}, modifier, dismissButton, title, text)
+        if (editor) FormDialog(onDismissRequest, confirmButton ?: {}, modifier, dismissButton, title, text)
+        else ShareDialog(onDismissRequest, confirmButton ?: {}, modifier, dismissButton, title, text)
         return
     }
     ShareActionMenu(

@@ -64,13 +64,19 @@ internal fun HandbookPage(context: GameContext, path: String) {
                 Dictionary(repo, type, id.takeIf { path.count { ch -> ch == '/' } == 4 })
             }
             path == "/handbook/dictionary" -> Loaded(index) { data ->
-                Page {
+                Page(horizontal = 0.dp) {
                     val nav = LocalNav.current
-                    ShareHeading("Словари")
-                    data.dictionaries.forEach { dict ->
-                        ShareValueRow(dict.name, "›", filled = true, onClick = { nav.go("/handbook/dictionary/" + dict.id) })
+                    var filter by rememberSaveable { mutableStateOf("") }
+                    val entries = data.dictionaries.filter { it.name.contains(filter.trim(), ignoreCase = true) }
+                    ShareTextButton({ nav.go("/handbook") }) { Text("‹  К коллекциям") }
+                    ShareTile(Modifier.fillMaxWidth()) {
+                        ShareHeading("Словари")
+                        SearchField(filter, "Найти словарь…") { filter = it }
+                        entries.forEach { dict ->
+                            ShareValueRow(dict.name, "›", onClick = { nav.go("/handbook/dictionary/" + dict.id) })
+                        }
+                        if (entries.isEmpty()) ShareHint(if (filter.isBlank()) "Для этой системы нет словарей." else "Ничего не найдено")
                     }
-                    if (data.dictionaries.isEmpty()) ShareHint("Для этой системы нет словарей.")
                 }
             }
             path.startsWith("/handbook/item/") && id != null -> ItemPage(repo,id,offline,index.value,updated)

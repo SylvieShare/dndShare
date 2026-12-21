@@ -75,7 +75,7 @@ private fun coins(value: Int): String {
 @Composable
 private fun ShopProducts(items: List<CatalogueItem>, onSelect: (CatalogueItem) -> Unit, close: () -> Unit) {
     var search by remember { mutableStateOf("") }
-    ShareDialog(onDismissRequest = close, title = { ShareHeading("Покупка") },
+    FormDialog(onDismissRequest = close, title = { ShareHeading("Покупка") },
         text = {
             Column {
                 SearchField(search) { search = it }

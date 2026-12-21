@@ -76,7 +76,7 @@ internal fun LevelUp(editor: SheetEditor, dismiss: () -> Unit) {
         input = nextLevelInput(sheet, input, key, value)
         issue = null
     }
-    ShareDialog(
+    FormDialog(
         onDismissRequest = dismiss,
         title = { ShareHeading("Повышение уровня · " + (sheet.values["lvl"].objectValue()["level"].number(1) + 1)) },
         text = {

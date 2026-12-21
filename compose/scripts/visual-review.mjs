@@ -17,7 +17,7 @@ const cases=[
   ['home','Главная',''],['heroes','Персонажи','chars'],['sheet','Лист D&D','char/hero'],
   ['index','Справочник','handbook'],['maps','Карты','maps'],['session','Мастер','sessions/table'],
   ['blocks','Блоки сцены','sessions/table'],['account','Аккаунт','account'],['admin','Администрирование','admin'],
-  ['wizard','Создание','chars/new'],['red','Cyberpunk RED','char/runner'],['v20','Vampire V20','char/night'],
+  ['wizard','Создание','chars/new'],['v20','Vampire V20','char/night'],
   ['print','Печать D&D','char/hero/print'],['rich','Описание','handbook/objects?type=5&item=151'],
   ['ports','Локации','sessions/table?view=locations&location=41'],
   ['contact','NPC','sessions/table?view=npcs&npc=53'],['goal','Задания','sessions/table?view=quests&quest=61'],
@@ -26,6 +26,11 @@ const cases=[
   ['resources','Способности и ресурсы','char/rested'],
   ['texture3d','3D · текстуры','maps/editor/materials'],['relief','3D · рельеф','maps/editor/relief'],
   ['broadcast','Письмо','screen/DEMO'],['combat','Экран боя','screen/SHOW'],
+  ['sessions','Сессии','sessions'],['rules','Правила','rules'],['dict','Словари','handbook/dictionary'],
+  ['abilities','Способности','char/hero?tab=abilities'],['inventory','Инвентарь','char/hero?tab=inventory'],
+  ['magic','Магия','char/hero?tab=spells'],['attacks','Атаки','char/hero?tab=weapons'],
+  ['notes','Дневник','char/hero?tab=journal'],['actions','Памятка','char/hero?tab=basic-actions'],
+  ['red','Cyberpunk RED','char/runner'],
 ]
 const sizes=[[390,915],[834,1100],[1440,980]]
 const contentTypes={'.js':'application/javascript','.css':'text/css','.html':'text/html','.json':'application/json',
@@ -103,14 +108,14 @@ try {
               throw Error('Session did not open the requested location on return at '+width)
             if(key==='personality') {
               if(client) {
-                const [x,y]=width===390?[326,179]:width===834?[499,177]:[935,112]
+                const [x,y]=width===390?[282,179]:width===834?[499,177]:[935,112]
                 await page.mouse.click(x,y)
               } else await page.getByRole('button',{name:'Личность',exact:true}).filter({visible:true}).first().click({timeout:5000})
               await page.waitForTimeout(1000)
             }
             if(key==='resources') {
               if(client) {
-                const [x,y]=width===390?[220,179]:width===834?[340,176]:[711,112]
+                const [x,y]=width===390?[194,179]:width===834?[340,176]:[711,112]
                 await page.mouse.click(x,y)
               } else {
                 await page.getByRole('button',{name:'Способности',exact:true}).filter({visible:true}).first().click({timeout:5000})

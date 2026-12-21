@@ -34,7 +34,7 @@ internal fun LightSettings(
     var color by remember { mutableStateOf("#ffb05b") }
     var radius by remember { mutableIntStateOf(4) }
     var power by remember { mutableIntStateOf(3) }
-    ShareDialog(onDismissRequest = close, title = { ShareHeading("Свет") }, text = {
+    FormDialog(onDismissRequest = close, title = { ShareHeading("Свет") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Option("Освещение карты", doc.flag("lightingEnabled")) { value -> edit { it.lighting(value) } }
             Option("Солнце", enabled) { enabled = it }
@@ -74,7 +74,7 @@ internal fun AreaSettings(
     var fog by remember(id) { mutableStateOf(area?.flag("fog") == true) }
     var color by remember(id) { mutableStateOf(area?.text("color") ?: DEFAULT_AREA_COLOR) }
     var deleting by remember(id) { mutableStateOf(false) }
-    ShareDialog(onDismissRequest = close, title = { ShareHeading("Области") }, text = {
+    FormDialog(onDismissRequest = close, title = { ShareHeading("Области") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (areas.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 ShareChip(id == null, { id = null }) { Text("Новая") }

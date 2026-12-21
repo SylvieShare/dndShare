@@ -180,7 +180,7 @@ private fun MeetingEditor(
     var showDate by remember { mutableStateOf(false) }
     val n = number.toIntOrNull() ?: 0
     val duplicate = rows.any { it.number == n && it.id != original?.id }
-    ShareDialog(onDismissRequest = { if (!action.busy) close() },
+    FormDialog(onDismissRequest = { if (!action.busy) close() },
         title = { ShareHeading(if (original == null) "Новая встреча" else "Изменить встречу") },
         text = { Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             ShareField(number,{ number = it.filter(Char::isDigit).take(7) },singleLine=true,
@@ -214,7 +214,7 @@ internal fun AppendToDiary(view: SessionView,item: JsonObject,close: () -> Unit,
     val request = rememberRequest(view.session.uuid) { schedule.list(view) }
     val action = rememberAction()
     var target by remember { mutableStateOf<Long?>(null) }
-    ShareDialog(onDismissRequest = { if (!action.busy) close() },title = { ShareHeading("Добавить в дневник") },
+    FormDialog(onDismissRequest = { if (!action.busy) close() },title = { ShareHeading("Добавить в дневник") },
         text = { Column {
             Text(item.recordTitle())
             Loaded(request) { rows ->

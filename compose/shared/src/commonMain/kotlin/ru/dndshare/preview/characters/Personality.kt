@@ -34,7 +34,7 @@ internal fun Personality(editor:SheetEditor) {
     val main=fields(origin)
     val details=fields(appearance)
     val character=fields(traits)
-    val biography=fields(story)+listOf("notes" to "Заметки").filter { values.text("notes").isNotBlank() }
+    val biography=fields(story)
     val showPhoto=editor.owner || portrait!=null
     if (main.isNotEmpty()) ShareTile(Modifier.fillMaxWidth()) { ShortFields(editor,main) }
     if (showPhoto || visible("person_appearance") || details.isNotEmpty()) ShareTile(Modifier.fillMaxWidth()) {
@@ -48,7 +48,7 @@ internal fun Personality(editor:SheetEditor) {
                     if (portrait!=null) Artwork(portrait,editor.sheet.name,Modifier.fillMaxSize())
                     else Icon(painterResource(Res.drawable.lucide_image),"Фото",Modifier.size(28.dp),tint=Share.colors.highlight)
                 }
-                if (open) ShareDialog(onDismissRequest={ open=false },title={ ShareHeading("Портрет персонажа") },
+                if (open) FormDialog(onDismissRequest={ open=false },title={ ShareHeading("Портрет персонажа") },
                     text={
                         if (editor.owner) PortraitField(values["ava"] as? JsonObject,false,editor.enabled) {
                             editor.set(listOf("ava"),it ?: JsonNull);open=false
@@ -112,7 +112,7 @@ internal fun PersonalValue(editor:SheetEditor,field:String,title:String,rich:Boo
             text={ ShareHint("Поле уже изменилось. Откройте его заново.") },
             confirmButton={ ShareButton(::close) { Text("Закрыть") } })
     } else if (rich) RichEditor(original,title,20000,::close,apply=::save)
-    else if (field=="person_alignment") ShareDialog(onDismissRequest=::close,title={ShareHeading(title)},text={
+    else if (field=="person_alignment") FormDialog(onDismissRequest=::close,title={ShareHeading(title)},text={
         Column(Modifier.verticalScroll(rememberScrollState())) {
             for (name in dndAlignments) ShareValueRow(name,if(name==current)"Выбрано" else "",filled=name==current,
                 onClick={save(name)})
@@ -120,7 +120,7 @@ internal fun PersonalValue(editor:SheetEditor,field:String,title:String,rich:Boo
     },confirmButton={ ShareTextButton(::close) { Text("Отмена") } })
     else {
         var next by remember { mutableStateOf(original) }
-        ShareDialog(onDismissRequest=::close,title={ ShareHeading(title) },
+        FormDialog(onDismissRequest=::close,title={ ShareHeading(title) },
             text={ ShareField(next,{next=it},Modifier.fillMaxWidth(),singleLine=true) },
             confirmButton={ ShareButton({save(next.trim())},enabled=editable && original!=next.trim()) { Text("Сохранить") } },
             dismissButton={ ShareTextButton(::close) { Text("Отмена") } })

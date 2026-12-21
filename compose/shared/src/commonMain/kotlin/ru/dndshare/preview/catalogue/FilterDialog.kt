@@ -46,7 +46,7 @@ internal fun FilterDialog(context:GameContext,index:Index?,type:Long?,facets:Lis
     var selected by remember { mutableStateOf(original) }
     val link=selected.route(type,context.sourceVersionId,term)
     val grouped=facets.filter { it.grouped }
-    ShareDialog(onDismissRequest=close,title={ ShareHeading("Фильтры") },text={
+    FormDialog(onDismissRequest=close,title={ ShareHeading("Фильтры") },text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             if (grouped.isNotEmpty()) ChooseRow("Группировать",listOf("" to "Без группировки")+grouped.map { it.path to it.name },
                 listOf(selected.group)) { selected=selected.copy(group=it) }

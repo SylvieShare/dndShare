@@ -53,7 +53,7 @@ internal fun MagicItemForm(
             configureMagicItem(editor.sheet,item,original,selected,choices,charges,it.entries,it.metadata)
         } }
     }
-    ShareDialog(onDismissRequest=close,title={ ShareHeading(item.name) },text={
+    FormDialog(onDismissRequest=close,title={ ShareHeading(item.name) },text={
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
             verticalArrangement=Arrangement.spacedBy(10.dp)) {
             Loaded(request) { available ->

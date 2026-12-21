@@ -26,7 +26,7 @@ internal fun RoutePanel(
     var deleting by remember(id) { mutableStateOf<String?>(null) }
     val points = route?.rows("points").orEmpty()
     val ready = book.ready
-    ShareDialog(onDismissRequest = close, title = { ShareHeading(if (creating) "Новый маршрут" else "Маршруты") }, text = {
+    FormDialog(onDismissRequest = close, title = { ShareHeading(if (creating) "Новый маршрут" else "Маршруты") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(6.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (atlas.routes.size < 64) ShareChip(creating, { creating = true }) { Text("+ Новый") }
@@ -93,7 +93,7 @@ internal fun StopPanel(book: CampaignBook, atlas: Atlas, editor: StopEditor, clo
     val story = remember(book.view) { sessions.story(book.view) }
     val chapters = rememberRequest(story) { story.chapters().rows("chapters") }
     val locations = rememberRequest(story) { story.world().rows("locations") }
-    ShareDialog(onDismissRequest = close, title = { ShareHeading(if (editor.id == null) "Новая остановка" else "Остановка") },
+    FormDialog(onDismissRequest = close, title = { ShareHeading(if (editor.id == null) "Новая остановка" else "Остановка") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ShareLabeledField(draft.name,{ draft = draft.copy(name = it.take(100)) },"Название")

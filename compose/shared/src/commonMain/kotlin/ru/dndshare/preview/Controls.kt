@@ -59,11 +59,13 @@ internal fun ScrollTabs(tabs: List<String>, selected: Int, onSelect: (Int) -> Un
 
 @Composable
 internal fun SearchField(value: String, hint: String = "Поиск", change: (String) -> Unit) {
-    ShareField(value, change, Modifier.fillMaxWidth(), singleLine = true,
-        placeholder = { Text(hint,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis) }, leadingIcon = { Icon(painterResource(Res.drawable.lucide_search), null) },
-        trailingIcon = if (value.isBlank()) null else {
-            { ShareIconButton({ change("") }) { Icon(painterResource(Res.drawable.lucide_x), "Очистить") } }
-        })
+    ShareSearchField(value, change, hint, Modifier.fillMaxWidth(),
+        leading = { Icon(painterResource(Res.drawable.lucide_search), null, tint = Share.colors.muted) },
+        trailing = if (value.isBlank()) null else ({
+            ShareIconButton({ change("") }, Modifier.size(36.dp)) {
+                Icon(painterResource(Res.drawable.lucide_x), "Очистить", Modifier.size(16.dp))
+            }
+        }))
 }
 
 @Composable

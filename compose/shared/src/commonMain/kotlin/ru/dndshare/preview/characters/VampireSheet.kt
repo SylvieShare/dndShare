@@ -92,7 +92,7 @@ private fun VampireBase(editor: SheetEditor,totals:VampireTotals) {
                     Text("Фото",fontSize=12.sp,color=Share.colors.highlight)
                 }
             }
-            if (photo) ShareDialog(onDismissRequest={ photo=false },title={ ShareHeading("Фото персонажа") },
+            if (photo) FormDialog(onDismissRequest={ photo=false },title={ ShareHeading("Фото персонажа") },
                 text={ PortraitField(values["ava"] as? JsonObject,false,editor.enabled) { image ->
                     editor.set(listOf("ava"),image ?: JsonNull);photo=false
                 } },confirmButton={ ShareTextButton({ photo=false }) { Text("Закрыть") } })
@@ -282,7 +282,7 @@ private fun NamedRanks(editor: SheetEditor,key: String,label: String) {
             }
             if (editing) {
                 var name by remember(original) { mutableStateOf(original) }
-                ShareDialog(onDismissRequest={ editing=false },title={ ShareHeading(label) },
+                FormDialog(onDismissRequest={ editing=false },title={ ShareHeading(label) },
                     text={ ShareLabeledField(name,{name=it.take(160)},"Название") },
                     confirmButton={ ShareButton({
                         editor.set(listOf(key),editVampireRow(values,key,index,name=name.trim()))

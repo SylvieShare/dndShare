@@ -1,6 +1,9 @@
 package ru.dndshare.preview.sessions
 
 import androidx.compose.foundation.*
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -64,7 +67,9 @@ internal fun RecordIcon(row:WorldRow,modifier:Modifier,large:Boolean=false) {
         else -> row.value.text("imageUrl")
     }
     val shape=if (large) MaterialTheme.shapes.large else MaterialTheme.shapes.small
-    Box(modifier.background(tint.copy(alpha=.1f),shape).border(1.dp,tint.copy(alpha=.4f),shape),
+    val frame = if (asset.isNullOrBlank()) modifier.background(tint.copy(alpha=.1f),shape)
+        .border(1.dp,tint.copy(alpha=.4f),shape) else modifier
+    Box(frame,
         contentAlignment=Alignment.Center) {
         if (!asset.isNullOrBlank()) Artwork(asset,row.name,Modifier.fillMaxSize())
         else Icon(painterResource(when (row.ref.kind) {
@@ -78,6 +83,8 @@ internal fun RecordIcon(row:WorldRow,modifier:Modifier,large:Boolean=false) {
             }
             StoryKind.Npc -> Res.drawable.lucide_user_round
             StoryKind.Quest -> Res.drawable.lucide_scroll_text
+            StoryKind.Material -> if (row.value.text("kind") in setOf("note","text"))
+                Res.drawable.lucide_scroll_text else Res.drawable.lucide_image
             else -> Res.drawable.lucide_image
         }),null,Modifier.size(if (large) 32.dp else 17.dp),tint=tint)
     }
@@ -253,7 +260,8 @@ private fun WorldList(
             items(rows,key={ it.row.ref.id }) { line ->
                 val row=line.row
                 val id=row.ref.id
-                val linked=if (row.ref==current) Share.colors.selection else Color.Transparent
+                val linked by animateColorAsState(
+                    if (row.ref == current) row.accent().copy(alpha = .16f) else Color.Transparent, tween(150))
                 val target=drop?.takeIf { it.target==id }
                 val marker=if (target==null) linked else row.accent().copy(alpha=.35f)
                 Row(Modifier.fillMaxWidth().background(marker,MaterialTheme.shapes.small)
@@ -262,9 +270,12 @@ private fun WorldList(
                     horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                     if (place) {
                         if (all.children(id).isEmpty()) Spacer(Modifier.width(20.dp))
-                        else Icon(painterResource(Res.drawable.lucide_chevron_right),"Вложенные локации",
+                        else {
+                            val angle by animateFloatAsState(if (id in mark.expanded || search.isNotBlank()) 90f else 0f, tween(180))
+                            Icon(painterResource(Res.drawable.lucide_chevron_right),"Вложенные локации",
                             Modifier.size(24.dp,42.dp).clickable(enabled=search.isBlank() && !busy) { toggle(id) }
-                                .rotate(if (id in mark.expanded || search.isNotBlank()) 90f else 0f),Share.colors.muted)
+                                .rotate(angle),Share.colors.muted)
+                        }
                     }
                     RecordIcon(row,Modifier.size(if (place) 28.dp else 36.dp))
                     Column(Modifier.weight(1f)) {

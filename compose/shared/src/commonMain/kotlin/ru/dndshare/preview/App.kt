@@ -322,6 +322,12 @@ private fun Header(state: AccountState, openMenu: (() -> Unit)?) {
                     }
                 }
             }
+        } else if (path == "/sessions") {
+            ShareButton({ nav.creatingSession = true }) {
+                Icon(painterResource(Res.drawable.lucide_plus), null, Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (LocalWindow.current == ShareWindow.Phone) "Создать" else "Создать сессию")
+            }
         } else if (path == "/maps") {
             ShareButton({ nav.go("/maps/editor") }) {
                 Icon(painterResource(Res.drawable.lucide_plus),null,Modifier.size(18.dp))

@@ -44,7 +44,11 @@ internal fun Abilities(editor: SheetEditor, derived: DndDerivedValues) {
         val entries=editor.sheet.values[section.field].arrayValue()
         ShareTile(Modifier.fillMaxWidth(),color=Share.colors.surface,padding=PaddingValues(14.dp)) {
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { Kicker(section.title) }
+                Box(Modifier.weight(1f)) { Kicker(when (section) {
+                        FeatureSection.Class -> "Классовые"
+                        FeatureSection.Race -> "Расовые"
+                        else -> section.title
+                    }, 11) }
                 if (editor.owner && editor.sheet.sourceVersionId!=null) ShareIconButton({ selected=section },enabled=editor.enabled) {
                     Icon(painterResource(Res.drawable.lucide_plus),"Изменить · "+section.title,Modifier.size(17.dp),
                         tint=Share.colors.highlight)
@@ -95,8 +99,8 @@ internal fun Abilities(editor: SheetEditor, derived: DndDerivedValues) {
 
 @Composable
 internal fun Inventory(editor: SheetEditor, derived: DndDerivedValues) {
-    StorageGrid(editor, derived)
     Wallet(editor,derived.metadata)
+    StorageGrid(editor, derived)
 }
 
 @Composable

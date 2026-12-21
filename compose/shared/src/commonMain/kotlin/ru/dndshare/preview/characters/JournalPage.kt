@@ -32,8 +32,12 @@ internal fun JournalPage(character: String,repo: Journal,owner: Boolean) {
             }
         }
         if (journal.isEmpty()) {
-            if (owner) ShareButton({ action.run { repo.create(character);request.retry() } },busy = action.busy) {
-                Text("Создать личный дневник")
+            if (owner) ShareTile(Modifier.fillMaxWidth(), enabled = !action.busy, onClick = {
+                action.run { repo.create(character); request.retry() }
+            }) {
+                Kicker("Личный дневник")
+                Display("Начало вашей истории", 23f)
+                ShareHint(if (action.busy) "Создание…" else "Создать личный дневник")
             } else ShareHint("Нет доступного дневника.")
             return@Loaded
         }
@@ -61,7 +65,7 @@ private fun JournalDialog(row: JsonObject,journal: JsonObject,repo: Journal,clos
     var date by remember { mutableStateOf(row.text("date")) }
     var removing by remember { mutableStateOf(false) }
     val requestId = remember(row,title,date) { Uuid.random().toString() }
-    ShareDialog(onDismissRequest = { if (!action.busy) close() },
+    FormDialog(onDismissRequest = { if (!action.busy) close() },
         title = { ShareHeading(if (removing) "Удалить раздел?" else if (id==null) "Новый раздел" else "Изменить раздел") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()).imePadding(),verticalArrangement=Arrangement.spacedBy(12.dp)) {

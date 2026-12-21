@@ -158,14 +158,46 @@ private fun RuleIndex(articles: List<JsonObject>, path: String, modifier: Modifi
         if (path.startsWith("$base/")) ShareHint("Такой раздел не найден. Ниже — все доступные правила редакции 2014.")
         Kicker("Помощник игрока")
         Display("Как играть в D&D", 38f)
-        ReadingText("Начните с основ или найдите правило для ситуации за столом.")
-        SearchField(query, "Найти правило") { query = it }
+        ReadingText("Короткие ответы на частые вопросы за столом. Начните с основ или найдите правило для ситуации в игре.")
+        SearchField(query, "Например, что можно сделать в свой ход") { query = it }
         if (rows.isEmpty()) ShareHint("Ничего не найдено. Попробуйте «ход», «хиты» или «концентрация».")
-        rows.forEach { entry ->
-            ShareTile(Modifier.fillMaxWidth(), onClick = { nav.go(entry.address()) }) {
-                Display(entry.text("shortTitle"), 24f)
-                ShareHint(entry.text("summary"))
-                Row(verticalAlignment=Alignment.CenterVertically) { Kicker(entry.text("readingMinutes") + " мин");ReadingArrow() }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val columns = when {
+                maxWidth >= 860.dp -> 3
+                maxWidth >= 570.dp -> 2
+                else -> 1
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                for (line in rows.chunked(columns)) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    for (entry in line) {
+                        val number = articles.indexOf(entry) + 1
+                        val symbol = when (number) {
+                            2 -> Res.drawable.lucide_users
+                            3 -> Res.drawable.lucide_dices
+                            4 -> Res.drawable.lucide_footprints
+                            5 -> Res.drawable.lucide_swords
+                            6 -> Res.drawable.lucide_heart
+                            else -> Res.drawable.lucide_book_open
+                        }
+                        ShareTile(Modifier.weight(1f).fillMaxHeight().heightIn(min = 194.dp),
+                            onClick = { nav.go(entry.address()) }, padding = PaddingValues(18.dp), gap = 12.dp) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Icon(painterResource(symbol), null, Modifier.size(40.dp)
+                                    .background(Share.colors.selection, MaterialTheme.shapes.medium).padding(10.dp),
+                                    tint = Share.colors.highlight)
+                                Kicker(number.toString().padStart(2, '0'), 11)
+                            }
+                            Display(entry.text("shortTitle"), 24f)
+                            ShareHint(entry.text("summary"))
+                            Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                                Kicker(entry.text("readingMinutes") + " мин", 10)
+                                ReadingArrow()
+                            }
+                        }
+                    }
+                    repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
+                }
             }
         }
     }

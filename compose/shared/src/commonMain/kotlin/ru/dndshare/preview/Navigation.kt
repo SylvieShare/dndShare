@@ -24,6 +24,7 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
     internal var preview by mutableStateOf<SheetPreview?>(null)
     var auth by mutableStateOf(false)
     var register by mutableStateOf(false)
+    var creatingSession by mutableStateOf(false)
     var picker by mutableStateOf(false)
     var report by mutableStateOf(false)
     internal var collectionTitle by mutableStateOf<ItemType?>(null)

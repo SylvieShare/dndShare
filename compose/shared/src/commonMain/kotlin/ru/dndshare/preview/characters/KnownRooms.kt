@@ -88,7 +88,7 @@ internal fun KnownRooms(actor:RedPlay,editor:SheetEditor,allowed:Boolean,roll:(J
 private fun RoomDialog(actor:RedPlay,board:RedArchitecture,editor:SheetEditor,close:()->Unit) {
     var draft by remember { mutableStateOf(DiscoveredRoom(parent=board.selected?.text("uid").orEmpty())) }
     val presets=actor.catalogue.values.filter { !it.hidden && it.redKind in setOf("blackIce","demon") }
-    ShareDialog(onDismissRequest=close,title={ ShareHeading("Обнаруженный узел") },text={
+    FormDialog(onDismissRequest=close,title={ ShareHeading("Обнаруженный узел") },text={
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             ShareLabeledField(draft.name,{ draft=draft.copy(name=it) },"Название",hint=draft.type.title)
             if (presets.isNotEmpty()) ChooseRow("Из справочника",listOf("" to "Свой узел")+
@@ -135,7 +135,7 @@ private fun NetProject(board:RedArchitecture,editor:SheetEditor,allowed:Boolean,
     var description by remember { mutableStateOf(project.text("description")) }
     var dv by remember { mutableIntStateOf(board.difficulty) }
     var required by remember { mutableStateOf(board.cost.toString()) }
-    ShareDialog(onDismissRequest={ editing=false },title={ ShareHeading("Параметры проекта") },text={
+    FormDialog(onDismissRequest={ editing=false },title={ ShareHeading("Параметры проекта") },text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             ShareField(description,{ description=it },Modifier.fillMaxWidth(),minLines=2,label={ Text("Игровой эффект") })
             ShareLabeledField(required,{ required=it.filter(Char::isDigit).take(4) },"Нужно NET-действий")

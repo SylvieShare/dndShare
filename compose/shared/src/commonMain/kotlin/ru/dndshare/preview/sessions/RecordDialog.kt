@@ -87,7 +87,7 @@ internal fun RecordDialog(
     }
     val kind = edit.kind
     val current = edit.previous
-    ShareDialog(
+    FormDialog(
         onDismissRequest = { if (!action.busy) close() },
         title = { ShareHeading(if (removing) "Удалить запись?" else kind.title()) },
         text = {

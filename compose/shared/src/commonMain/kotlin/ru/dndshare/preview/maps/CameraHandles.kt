@@ -1,5 +1,6 @@
 package ru.dndshare.preview.maps
 
+import ru.dndshare.preview.FormDialog
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
@@ -139,7 +140,7 @@ internal fun CameraSettings(
     var label by remember(name) { mutableStateOf(name) }
     val view=remember(original,height,width) { original.adjusted(height,width) }
     fun rounded(value:Float)=round(value*10f)/10f
-    ShareDialog(onDismissRequest=close,title={ ShareHeading("Настройка камеры") },text={
+    FormDialog(onDismissRequest=close,title={ ShareHeading("Настройка камеры") },text={
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding(),
             verticalArrangement=Arrangement.spacedBy(7.dp)) {
             ShareLabeledField(label,{ label=it.take(100) },"Название ракурса")

@@ -26,7 +26,7 @@ internal fun WorldRelationDialog(
     var note by remember { mutableStateOf(before.links.firstOrNull { it.first==original }?.second.orEmpty()) }
     var search by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf<StoryKind?>(null) }
-    ShareDialog(onDismissRequest={ if (!action.busy) close() },title={
+    FormDialog(onDismissRequest={ if (!action.busy) close() },title={
         ShareHeading(when { remove -> "Убрать связь?";original==null -> "Добавить связь";else -> "Заметка к связи" })
     },text={
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -94,7 +94,7 @@ internal fun WorldItemPicker(
     val context=sessionContext(session)
     var term by remember { mutableStateOf("") }
     var limit by remember(term) { mutableIntStateOf(30) }
-    ShareDialog(onDismissRequest={ if (!action.busy) close() },title={ ShareHeading(if (race) "Раса" else "Бестиарий") },
+    FormDialog(onDismissRequest={ if (!action.busy) close() },title={ ShareHeading(if (race) "Раса" else "Бестиарий") },
         text={
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 SearchField(term,"Название") { term=it }

@@ -4,6 +4,9 @@ import ru.dndshare.preview.*
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -27,48 +30,93 @@ internal fun SessionList() {
     val edition = LocalEdition.current
     val action = rememberAction()
     val sessions = rememberRequest(space) { repo.list() }
-    var creating by remember { mutableStateOf(false) }
+    DisposableEffect(nav) { onDispose { nav.creatingSession = false } }
     var name by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }
     var invite by rememberSaveable { mutableStateOf("") }
     Page {
-        if (creating) {
-            ShareHeading("Новая сессия")
-            ShareValueRow("Редакция", edition?.caption() ?: "Выбрать", onClick = { nav.picker = true })
-            ShareField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Название") })
-            ShareField(description, { description = it }, Modifier.fillMaxWidth(), minLines = 3, label = { Text("Описание") })
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ShareSecondaryButton({ creating = false }) { Text("Отмена") }
-                ShareButton({
-                    action.run {
-                        val id = repo.create(name, description, requireNotNull(edition))
-                        nav.go("/sessions/$id")
+        if (nav.creatingSession) {
+            fun dismiss() { if (!action.busy) nav.creatingSession = false }
+            FormDialog(onDismissRequest = ::dismiss, scrollable = true,
+                title = { ShareHeading("Новая сессия") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        ShareValueRow("Редакция", edition?.caption() ?: "Выбрать", onClick = { nav.picker = true })
+                        ShareLabeledField(name, { name = it }, "Название", Modifier.fillMaxWidth())
+                        ShareField(description, { description = it }, Modifier.fillMaxWidth(), minLines = 3,
+                            label = { Text("Описание") })
+                        Feedback(action)
                     }
-                }, enabled = name.isNotBlank() && edition != null, busy = action.busy) { Text("Создать") }
-            }
-        } else {
-            ShareButton({ creating = true }) { Text("Создать сессию") }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ShareField(invite, { invite = it.trim().take(80) }, Modifier.weight(1f), singleLine = true,
-                    label = { Text("Код приглашения") })
-                val code = invite.substringAfterLast('/')
-                ShareSecondaryButton({ nav.go("/join/$code") }, enabled = code.matches(Regex("[a-zA-Z0-9_-]+"))) { Text("Войти") }
-            }
+                }, dismissButton = { ShareTextButton(::dismiss, enabled = !action.busy) { Text("Отмена") } },
+                confirmButton = {
+                    ShareButton({
+                        action.run {
+                            val id = repo.create(name, description, requireNotNull(edition))
+                            nav.go("/sessions/$id")
+                        }
+                    }, enabled = name.isNotBlank() && edition != null, busy = action.busy) { Text("Создать") }
+                })
         }
-        Feedback(action)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ShareField(invite, { invite = it.trim().take(80) }, Modifier.weight(1f), singleLine = true,
+                    label = { Text("Код приглашения") })
+            val code = invite.substringAfterLast('/')
+            ShareSecondaryButton({ nav.go("/join/$code") }, enabled = code.matches(Regex("[a-zA-Z0-9_-]+"))) { Text("Войти") }
+        }
+        if (!nav.creatingSession) Feedback(action)
         Loaded(sessions) { list ->
             if (list.isEmpty()) ShareHint("Здесь появятся созданные сессии и партии, в которых вы участвуете.")
-            for ((gm, entries) in list.groupBy { it.master }) {
-                ShareHeading(if (gm) "Я веду" else "Я играю")
+            val groups = list.groupBy { it.master }
+            for ((gm, entries) in groups) {
+                if (groups.size > 1) ShareHeading(if (gm) "Я веду" else "Я играю")
                 for (entry in entries) {
                     val session = entry.session
-                    ShareTile(Modifier.fillMaxWidth(), onClick = { nav.go("/sessions/" + session.uuid) }) {
-                        Kicker(statuses[session.status].orEmpty() + " · ${entry.participants.size} участников")
-                        Display(session.name, 26f)
-                        ShareHint(listOfNotNull(session.systemName, session.rulesVersion, entry.currentChapter?.label()).joinToString(" · "))
-                    }
+                    SessionCard(entry) { nav.go("/sessions/" + session.uuid) }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SessionCard(entry: SessionView, open: () -> Unit) {
+    val session = entry.session
+    val wide = LocalWindow.current != ShareWindow.Phone
+    val chapter = entry.currentChapter
+    val title = listOfNotNull(chapter?.text("arcName"), chapter?.label()).filter(String::isNotBlank).joinToString(" · ")
+    val cover: @Composable (Modifier) -> Unit = { modifier ->
+        Box(modifier.background(Brush.linearGradient(listOf(Share.colors.selection, Share.colors.header)))) {
+            Text(session.name.take(1).uppercase(), Modifier.align(Alignment.Center), fontSize = 84.sp,
+                fontWeight = FontWeight.Bold, color = Share.colors.highlight.copy(alpha = .14f))
+            if (title.isNotEmpty()) Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
+                Kicker("Текущая глава", 10)
+                Display(title, 19f)
+            }
+        }
+    }
+    val info: @Composable (Modifier) -> Unit = { modifier ->
+        Column(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(statuses[session.status].orEmpty().uppercase(), Modifier.background(Share.colors.selection,
+                    MaterialTheme.shapes.small).padding(horizontal = 8.dp, vertical = 4.dp),
+                    fontSize = 11.sp, color = Share.colors.highlight, fontWeight = FontWeight.Bold)
+                ShareHint(listOfNotNull(session.systemName, session.rulesVersion).joinToString(" · "))
+            }
+            Display(session.name, 26f)
+            ShareHint(session.description.orEmpty().ifBlank { "Без описания" })
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                ShareHint("Игроков · " + entry.participants.size)
+                Text("Открыть сессию  ›", color = Share.colors.highlight, fontSize = 13.sp)
+            }
+        }
+    }
+    ShareTile(Modifier.fillMaxWidth(), onClick = open, padding = PaddingValues(0.dp), gap = 0.dp) {
+        if (wide) Row(Modifier.height(IntrinsicSize.Min)) {
+            cover(Modifier.weight(.36f).fillMaxHeight())
+            info(Modifier.weight(.64f))
+        } else {
+            cover(Modifier.fillMaxWidth().heightIn(min = 130.dp))
+            info(Modifier.fillMaxWidth())
         }
     }
 }
