@@ -176,7 +176,7 @@ private fun FormulaGroup(caption: @Composable () -> Unit, formula: @Composable (
         val measuredLabel = label.measure(Constraints.fixedWidth(width))
         val gap = if (measuredLabel.height == 0) 0 else 3.dp.roundToPx()
         layout(width, constraints.constrainHeight(measuredTerms.height + gap + measuredLabel.height)) {
-            measuredTerms.placeRelative(0, 0)
+            measuredTerms.placeRelative((width - measuredTerms.width) / 2, 0)
             measuredLabel.placeRelative(0, measuredTerms.height + gap)
         }
     }
@@ -207,59 +207,36 @@ internal fun attackLines(
 }
 
 @Composable
-internal fun AttackBonusChoices(
-    bonuses: List<OwnedDerivedRule>, excluded: List<String>, update: (List<String>) -> Unit,
-) {
-    if (bonuses.isEmpty()) return
-    ShareMenuLabel("Дополнительные эффекты")
-    for (bonus in bonuses) {
-        val key = bonus.rule.text("key")
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(bonus.sourceLabel.ifBlank { "Дополнительный эффект" }, Modifier.weight(1f))
-            Box(Modifier.widthIn(max = 110.dp).horizontalScroll(rememberScrollState())) {
-                DiceExpression(bonus.rule.text("formula"))
-            }
-            ShareSwitch(key !in excluded, { update(if (it) excluded - key else excluded + key) })
-        }
-    }
-}
-
-@Composable
-internal fun WeaponChoice(label: String, selected: Boolean, enabled: Boolean = true, change: () -> Unit) {
-    val shape = MaterialTheme.shapes.medium
-    Column(Modifier.width(100.dp).heightIn(min = 70.dp).clip(shape)
-        .background(if (selected) Share.colors.selection else Share.colors.raised)
-        .border(1.dp, if (selected) Share.colors.highlight else Share.colors.border, shape)
-        .clickable(enabled = enabled, onClick = change).padding(7.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        val icon = when (label) {
-            "Критическое" -> Res.drawable.lucide_zap
-            "Двумя руками" -> Res.drawable.lucide_swords
-            else -> Res.drawable.lucide_crosshair
-        }
-        Icon(painterResource(icon), null, Modifier.size(21.dp),
-            tint = if (selected) Share.colors.highlight else Share.colors.muted)
-        Text(label, fontSize = 12.sp, lineHeight = 15.sp,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            color = if (enabled) Share.colors.text else Share.colors.muted)
-    }
-}
-
-@Composable
 internal fun AttackPreview(
     derived: DndDerivedValues, request: SheetRollRequest, sources: List<FormulaSource>, mode: String,
     changeMode: (String) -> Unit, exclude: (List<String>) -> Unit,
+    options: @Composable FlowRowScope.() -> Unit = {},
 ) {
     val (effects, labels) = rollEffects(derived, request)
     val effective = automaticRollMode(mode, effects)
     val bonuses = derived.attackDice(request)
     WeaponFormula(attackLines(request, sources, bonuses, effective), Share.colors.highlight)
     ShareMenuDivider()
-    RollModeChoices(effective, false, changeMode)
+    RollOptionRow {
+        for ((key, label) in listOf("disadvantage" to "Помеха", "advantage" to "Преимущество")) {
+            val selected = key == effective
+            val color = if (key == "advantage") Share.colors.success else Share.colors.danger
+            RollOption(label, selected, icon = {
+                SystemDie(20, 23.dp, tint = color, mode = key)
+            }) { changeMode(if (selected) "normal" else key) }
+        }
+        options()
+        for (bonus in bonuses) {
+            val key = bonus.rule.text("key")
+            val selected = key !in request.excludedBonuses
+            val label = bonus.sourceLabel.ifBlank { "Дополнительный эффект" }
+            RollOption(label, selected, Res.drawable.lucide_sparkles, image = bonus.sourceItem?.iconImageUrl) {
+                exclude(if (selected) request.excludedBonuses + key else request.excludedBonuses - key)
+            }
+        }
+    }
     for (name in labels) ShareHint(name)
     if (request.criticalThreshold < 20) ShareHint("Критическое попадание от ${request.criticalThreshold}")
-    AttackBonusChoices(bonuses, request.excludedBonuses, exclude)
     val ending = derived.sheet.values["states"].arrayValue().mapNotNull {
         derived.items[it.objectValue()["effect_id"].referenceId()]?.takeIf { item -> item.endsOnAttack() }?.name
     }.distinct()

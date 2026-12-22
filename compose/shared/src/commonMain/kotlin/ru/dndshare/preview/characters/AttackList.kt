@@ -107,7 +107,7 @@ internal fun AttackList(editor: SheetEditor, derived: DndDerivedValues) {
             FormDialog(onDismissRequest = { options = false },title = { ShareHeading("Урон · " + kind.title) },
                 scrollable = true, text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     WeaponFormula(presetDamageSources(detail), Share.colors.warning)
-                    if (!simple) WeaponChoice("Критическое", critical) { critical = !critical }
+                    if (!simple) RollOption("Критическое", critical, Res.drawable.lucide_zap) { critical = !critical }
                     else ShareValueRow("Итого", detail.damage.formula.orEmpty())
                 } },confirmButton = { ShareButton({
                     options = false

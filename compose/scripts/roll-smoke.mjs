@@ -22,7 +22,7 @@ export async function rollSmoke(page,url,capture,requests) {
   await tap(111,178)
   await capture('sheet-base-actions')
   await tap(150,430)
-  await tap(270,813)
+  await tap(175,807)
   await capture('sheet-roll-options')
   assert.ok(!requests.slice(first).some(r=>r.startsWith('POST ')))
   const pending=page.waitForResponse(r=>r.request().method()==='POST' &&

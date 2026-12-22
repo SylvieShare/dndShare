@@ -1,12 +1,12 @@
 package ru.dndshare.preview.characters
 
-import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
+import ru.dndshare.resources.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 import ru.dndshare.preview.*
@@ -40,6 +40,47 @@ internal fun AttackOptions(
     val attack = remember(derived,options) {
         runCatching { weaponAttackRequest(sheet,uid,options,derived.items,derived.metadata) }.getOrNull()
     }
+    val visible = actions.filter { rule ->
+        val changesAttack = rule.text("attack_mode").isNotBlank()
+        val required = rule.text("requires_damage_key")
+        (damage || changesAttack) &&
+            (!changesAttack || plan?.hit == null && special == null) &&
+            (required.isBlank() || required in options.actionKeys)
+    }
+    fun toggle(rule: JsonObject) {
+        val key = rule.text("key")
+        val selected = key in options.actionKeys
+        val keys = if (selected) options.actionKeys - key else options.actionKeys + key
+        val thrown = rule.text("attack_mode") == "thrown"
+        options = options.copy(
+            actionKeys = selectedWeaponDamageRules(actions, keys).map { it.text("key") },
+            amounts = if (selected) options.amounts - key else options.amounts + (key to 1),
+            bonusAction = options.bonusAction && !thrown,
+            twoHanded = options.twoHanded && !thrown,
+        )
+    }
+    val actionButtons: @Composable FlowRowScope.() -> Unit = {
+        if (!damage && editor.owner) for (choice in uses) {
+            val rule = choice.rule
+            val key = rule.text("key")
+            val selected = key == options.useKey
+            RollOption(rule.text("title"), selected, Res.drawable.lucide_zap, choice.error == null || selected) {
+                options = options.copy(useKey = if (selected) "" else key, actionKeys = emptyList(), amounts = emptyMap())
+            }
+        }
+        for (rule in visible) {
+            val key = rule.text("key")
+            val label = rule.text("label").ifBlank { rule.text("source_label") }.ifBlank { "Дополнительный эффект" }
+            val icon = when {
+                rule.text("attack_mode") == "thrown" -> Res.drawable.lucide_crosshair
+                label.equals("Скрытая атака", ignoreCase = true) ||
+                    key.substringAfterLast(':') in setOf("sneak", "sneak_attack") -> Res.drawable.lucide_eye_off
+                else -> Res.drawable.lucide_sparkles
+            }
+            RollOption(label, key in options.actionKeys, icon,
+                image = derived.items[rule["source_item_id"].referenceId()]?.iconImageUrl) { toggle(rule) }
+        }
+    }
     val costs = plan?.costs.orEmpty()
     val changes = plan?.patches?.isNotEmpty() == true
     FormDialog(onDismissRequest = close, scrollable = true,
@@ -50,75 +91,48 @@ internal fun AttackOptions(
                     WeaponFormula(it.preview.ifEmpty { listOf(FormulaSource("Урон", it.request.formula.orEmpty())) },
                         Share.colors.warning)
                 }
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WeaponChoice("Критическое", options.critical) { options = options.copy(critical = !options.critical) }
+                RollOptionRow {
+                    RollOption("Критическое", options.critical, Res.drawable.lucide_zap) {
+                        options = options.copy(critical = !options.critical)
+                    }
                     if (plan?.hit == null && view.twoHanded.isNotEmpty())
-                        WeaponChoice("Двумя руками", options.twoHanded, !throwing && !options.bonusAction) {
+                        RollOption("Двумя руками", options.twoHanded, Res.drawable.lucide_swords,
+                            !throwing && !options.bonusAction) {
                             options = options.copy(twoHanded = !options.twoHanded)
                         }
-                    if (plan?.hit == null && second != null) WeaponChoice("Бонусное действие", options.bonusAction, !throwing) {
-                        options = options.copy(bonusAction = !options.bonusAction, twoHanded = false)
-                    }
+                    if (plan?.hit == null && second != null)
+                        RollOption("Бонусное действие", options.bonusAction, Res.drawable.lucide_zap, !throwing) {
+                            options = options.copy(bonusAction = !options.bonusAction, twoHanded = false)
+                        }
+                    actionButtons()
                 }
             } else if (attack != null) {
                 val current = weaponReadout(sheet, entry, derived.items, derived.metadata, throwing) ?: view
                 AttackPreview(derived, attack, current.attackSources, options.mode,
-                    { options = options.copy(mode = it) }, { options = options.copy(excludedBonuses = it) })
+                    { options = options.copy(mode = it) }, { options = options.copy(excludedBonuses = it) }, actionButtons)
+            } else {
+                RollOptionRow(actionButtons)
             }
-            if (!damage && editor.owner && uses.isNotEmpty()) {
-                ShareMenuLabel("Особое применение")
-                for (choice in uses) {
-                    val rule = choice.rule
-                    val key = rule.text("key")
-                    val checked = key == options.useKey
-                    val cost = rule["resource_cost"].number()
-                    val label = rule.text("title") + if (cost > 0) " · расход $cost" else ""
-                    ShareActionItem(label, selected = checked, enabled = choice.error == null || checked,
-                        trailing = { ShareCheckbox(checked, null) }) {
-                        options = options.copy(useKey = if (checked) "" else key, actionKeys = emptyList(), amounts = emptyMap())
-                    }
-                    choice.error?.let { ShareHint(it) }
+            if (!damage && editor.owner) {
+                val cost = special?.rule?.get("resource_cost").number()
+                if (cost > 0) ShareHint("Будет потрачено · $cost")
+                for (choice in uses) choice.error?.let { problem ->
+                    ShareHint(choice.rule.text("title") + " · " + problem)
                 }
             }
-            for (row in actions) {
-                val key = row.text("key")
-                if (!damage && row.text("attack_mode").isBlank()) continue
-                if ((plan?.hit != null || special != null) && row.text("attack_mode").isNotBlank()) continue
-                val requires = row.text("requires_damage_key")
-                if (requires.isNotBlank() && requires !in options.actionKeys) continue
-                val checked = key in options.actionKeys
-                val name = row.text("label").ifBlank { row.text("source_label") }.ifBlank { "Дополнительный эффект" }
-                val limit = row["resource_units_max"].number()
-                fun toggle() {
-                    val keys = if (checked) options.actionKeys - key else options.actionKeys + key
-                    options = options.copy(
-                        actionKeys = selectedWeaponDamageRules(actions,keys).map { it.text("key") },
-                        amounts = if (checked) options.amounts - key else options.amounts + (key to 1),
-                        bonusAction = options.bonusAction && row.text("attack_mode") != "thrown",
-                        twoHanded = options.twoHanded && row.text("attack_mode") != "thrown",
-                    )
+            for (rule in visible.filter { it.text("key") in options.actionKeys }) {
+                if (rule.text("attack_mode") == "thrown") {
+                    val condition = rule.text("attack_condition").ifBlank { rule.text("condition") }
+                    if (condition.isNotBlank()) ShareHint(condition)
                 }
-                if (row.text("attack_mode") == "thrown") {
-                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        WeaponChoice(name, checked, change = ::toggle)
-                        Box(Modifier.weight(1f)) {
-                            ShareHint(row.text("attack_condition").ifBlank { row.text("condition") })
-                        }
-                    }
-                } else {
-                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        Text(name, Modifier.weight(1f))
-                        ShareSwitch(checked, { toggle() })
-                    }
-                }
-                if (checked && limit in 2..20) Counter("Заряды",options.amounts[key] ?: 1,1..limit) {
+                val key = rule.text("key")
+                val limit = rule["resource_units_max"].number()
+                if (limit in 2..20) Counter("Заряды", options.amounts[key] ?: 1, 1..limit) {
                     options = options.copy(amounts = options.amounts + (key to it))
                 }
             }
             if (damage) {
                 for (cost in costs) ShareHint("Будет потрачено · " + cost.resource.title + " × " + cost.amount)
-                ShareHint("Урон рассчитывается на устройстве.")
                 if (plan == null) ShareHint(details.exceptionOrNull()?.message ?: "Не удалось рассчитать урон.")
             }
             feedback()

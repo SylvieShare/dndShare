@@ -126,8 +126,9 @@ internal fun SpellPanel(
                             onClick = { roll(attack.getOrThrow()) })
                         else ShareHint(attack.exceptionOrNull()?.message.orEmpty())
                     }
-                    if (rules.any { it.kind == "damage" }) ShareValueRow("Критическое попадание",if (critical) "Да" else "Нет",
-                        onClick = { critical = !critical })
+                    if (rules.any { it.kind == "damage" }) RollOptionRow {
+                        RollOption("Критическое", critical, Res.drawable.lucide_zap) { critical = !critical }
+                    }
                     for (rule in rules) {
                         val intent = plan(rule)
                         val request = intent.getOrNull()

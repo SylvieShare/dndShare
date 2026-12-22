@@ -53,29 +53,27 @@ internal fun SpellPools(page: SpellPage, pools: JsonObject, edit: () -> Unit) {
         for ((pool, entries) in active) {
             if (active.size > 1)
                 ShareHint(if (pool == "short_rest") "Короткий отдых" else "Долгий отдых")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                for (row in entries.arrayValue().filterIsInstance<JsonObject>().sortedBy { it["level"].number() }) {
-                    val level = row["level"].number()
-                    val total = row["total"].number()
-                    if (total <= 0) continue
-                    val left = (total - row["used"].number()).coerceIn(0, total)
-                    val editable = editor.owner && editor.enabled && pool in setOf("short_rest", "long_rest")
-                    fun change(next: Int) {
-                        editor.edit { listOf(spellSlotUsedPatch(editor.sheet, pool, level, total - next)) }
-                    }
-                    if (total <= 100) Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.width(40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(level.toString(), fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 19.sp)
-                            Text("КРУГ", color = Share.colors.muted, fontSize = 10.sp, lineHeight = 12.sp)
-                        }
-                        FlowRow {
-                            for (position in 1..total) ChargeOrb("Круг $level", Share.colors.accent,
-                                position <= left, if (position <= left) position - 1 else position,
-                                total, editable, SpellSlotTouchHitSize, ::change)
-                        }
-                    } else if (editable) Counter("Круг $level", left, 0..total, ::change)
-                    else ShareValueRow("Круг $level", "$left / $total")
+            for (row in entries.arrayValue().filterIsInstance<JsonObject>().sortedBy { it["level"].number() }) {
+                val level = row["level"].number()
+                val total = row["total"].number()
+                if (total <= 0) continue
+                val left = (total - row["used"].number()).coerceIn(0, total)
+                val editable = editor.owner && editor.enabled && pool in setOf("short_rest", "long_rest")
+                fun change(next: Int) {
+                    editor.edit { listOf(spellSlotUsedPatch(editor.sheet, pool, level, total - next)) }
                 }
+                if (total <= 100) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.width(40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(level.toString(), fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 19.sp)
+                        Text("КРУГ", color = Share.colors.muted, fontSize = 10.sp, lineHeight = 12.sp)
+                    }
+                    FlowRow(Modifier.weight(1f)) {
+                        for (position in 1..total) ChargeOrb("Круг $level", Share.colors.accent,
+                            position <= left, if (position <= left) position - 1 else position,
+                            total, editable, SpellSlotTouchHitSize, ::change)
+                    }
+                } else if (editable) Counter("Круг $level", left, 0..total, ::change)
+                else ShareValueRow("Круг $level", "$left / $total")
             }
         }
         if (active.isEmpty()) ShareHint("Ячейки не заданы", Modifier.padding(bottom = 6.dp))
