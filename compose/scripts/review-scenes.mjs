@@ -17,6 +17,19 @@ export function reviewCharacter(data) {
         'Обман','Запугивание','Выступление','Убеждение'].map((value,i)=>({id:i+1,value,typeId:15})),
     16:['Сила','Ловкость','Телосложение','Интеллект','Мудрость','Харизма'].map((value,i)=>({id:i+1,value,typeId:16})),
   }
+  const book = values.spells.tabs[0]
+  book.mode = 'prepared'
+  book.spells[1].prepared = true
+  const cantrip = data.items.find(item => item.id === 53)
+  Object.assign(cantrip.data, {lvl:0,time:{kind:'action'},range:{kind:'ranged',distance:30},
+    duration:'1 минута',components:{v:true,s:true}})
+  Object.assign(data.spark.data,{time:{kind:'action'},range:{kind:'ranged',distance:120},
+    duration:'1 раунд',components:{v:true,s:true,m:'Серебряная нить стоимостью 5 зм'}})
+  Object.assign(data.spark.data.damage,{scaling:'slot',addon:[{dice_id:'d6',count:1}]})
+  data.items.push({...data.spark,id:9101,name:'Исцеляющее слово',nameEn:'Healing Word',
+    data:{lvl:1,time:{kind:'bonus_action'},range:{kind:'ranged',distance:60},components:{v:true},
+      heal:{dices:[{count:1,dice_id:'d4'}],add_mod:true}}})
+  book.spells.push({key:'healing',id:9101})
   const blade = data.items.find(item => item.id === 232)
   blade.name = 'Длинный меч'
   blade.data = {attacks:[{count:1,dice_id:'d8',type:1}],universe_attacks:[{count:1,dice_id:'d10',type:1}],tags:[6]}

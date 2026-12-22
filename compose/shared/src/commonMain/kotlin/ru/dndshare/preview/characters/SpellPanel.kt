@@ -6,6 +6,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.painterResource
+import ru.dndshare.resources.*
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
@@ -16,7 +18,7 @@ import ru.sylvieshare.ui.*
 @Composable
 internal fun SpellPanel(
     page: SpellPage,readout: SpellReadout,held: JsonObject?,unprepared: Boolean,editable: Boolean,
-    remove: () -> Unit,replace: () -> Unit,close: () -> Unit,
+    remove: () -> Unit,replace: () -> Unit,canPrepare: Boolean,metric: String,close: () -> Unit,
 ) {
     val item = readout.item
     val level = item.data["lvl"].number()
@@ -29,12 +31,13 @@ internal fun SpellPanel(
     var applying by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     val sequence=page.inSession && hasSpellSequence(item.data["damage"].objectValue())
-    val rules=spellRuleOptions(item).filterNot { it.kind=="save" || sequence && it.key=="damage" }
+    val general = metric == "show"
+    val rules = spellRuleOptions(item).filter { (general || metric == it.key) && it.kind != "save" && !(sequence && it.key == "damage") }
     val notices=spellSaveNotices(readout,held)
     val hit = item.data["damage"].objectValue()
     val choices = (rules.map { it.rule }+hit).flatMap { it["type_choices"].arrayValue() }.mapNotNull { it.referenceId() }.distinct()
-    val attacks = hit["range_attack"] == JsonPrimitive(true)
-    val blocked = spellCastingBlocked(page.sheet,page.derived.items,page.derived.metadata)
+    val attacks = (general || metric == "attack") && hit["range_attack"] == JsonPrimitive(true)
+    val blocked = remember(page.derived) { spellCastingBlocked(page.sheet,page.derived.items,page.derived.metadata) }
     val active = held?.text("spellId") == item.id.toString()
     val concentrate = item.data["concentration"] == JsonPrimitive(true)
     val owner = page.editor.owner
@@ -55,30 +58,60 @@ internal fun SpellPanel(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (item.nameEn != null) ShareHint(item.nameEn.orEmpty())
+                if (general) ShareActionItem("Описание", icon = {
+                    Icon(painterResource(Res.drawable.lucide_book_open), null, Modifier.size(19.dp))
+                }, onClick = shareMenuExitAction {
+                    close()
+                    nav.go(itemAddress(item.id, page.sheet.sourceVersionId))
+                })
+                if (owner && canPrepare && (general || unprepared)) {
+                    ShareActionItem(if (unprepared) "Подготовить" else "Снять подготовку",
+                        icon = { Icon(painterResource(Res.drawable.lucide_bookmark_check), null, Modifier.size(19.dp)) },
+                        enabled = page.editor.enabled, onClick = shareMenuExitAction {
+                            page.editor.checked(close) {
+                                listOf(spellPreparationPatch(page.sheet, key, unprepared, page.derived.items))
+                            }
+                        })
+                }
                 if (unprepared) ShareHint("Подготовьте заклинание в книге, чтобы применить его.")
                 if (blocked) ShareHint("Действующий эффект или доспех препятствует сотворению.")
-                if (managed) {
-                    SectionHeading("Круг применения",circle)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val levels = slots.map { it["level"].number() }.distinct()
-                        for (n in level..9) ShareChip(n == circle,{ circle = n },enabled = n == level || n in levels) { Text(n.toString()) }
+                if (managed && available) {
+                    val levels = (listOf(level) + slots.map { it["level"].number() }).distinct().sorted()
+                    if (levels.size > 1) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for (n in levels) ShareChip(n == circle, { circle = n }) { Text("$n круг") }
                     }
                     val remaining = slots.filter { it["level"].number() == circle }.sumOf { it["total"].number()-it["used"].number() }
-                    ShareHint("Свободных ячеек · $remaining")
+                    ShareHint("$circle круг · свободно ячеек · $remaining")
+                }
+                if (general && owner && available && managed) {
+                    for (slot in slots.filter { it["level"].number() == circle }) {
+                        val pool = slot.text("pool")
+                        val rest = if (pool == "short_rest") "короткий отдых" else "долгий отдых"
+                        ShareActionItem(if (slots.count { it["level"].number() == circle } > 1)
+                            "Потратить · $rest" else "Потратить ячейку", enabled = page.enabled,
+                            icon = { Icon(painterResource(Res.drawable.lucide_sparkles), null, Modifier.size(19.dp)) },
+                            onClick = shareMenuExitAction {
+                                page.editor.checked(close) {
+                                    listOf(spellSlotUsedPatch(page.sheet, pool, circle, slot["used"].number() + 1))
+                                }
+                            })
+                    }
                 }
                 if (owner && available) {
-                    ShareButton({ applying = true },enabled = page.enabled) { Text("Использовать на…") }
-                    if (concentrate && !active) ShareSecondaryButton({ confirm = true },enabled = page.enabled) { Text("Начать концентрацию") }
+                    ShareActionItem("Использовать на…", enabled = page.enabled,
+                        icon = { Icon(painterResource(Res.drawable.lucide_crosshair), null, Modifier.size(19.dp)) }) { applying = true }
+                    if (general && concentrate && !active) ShareActionItem("Начать концентрацию", enabled = page.enabled,
+                        icon = { Icon(painterResource(Res.drawable.lucide_wand_sparkles), null, Modifier.size(19.dp)) }) { confirm = true }
                     if (active) ShareHint("Поддерживается концентрация.")
                 }
-                if (available && notices.isNotEmpty()) {
+                if (general && available && notices.isNotEmpty()) {
                     for (notice in notices) ShareValueRow(notice.label,"Сл "+notice.dc,filled=true,
                         onClick=if (!owner || !page.enabled) null else ({
                             page.editor.rolls.notice=SaveAnnouncement(notice)
                             close()
                         }))
                 }
-                if (available && (attacks || rules.isNotEmpty())) {
+                if (available && (attacks || sequence || rules.isNotEmpty())) {
                     HorizontalDivider(color = Share.colors.border)
                     ShareHint("Эти броски сами по себе не расходуют ячейку.")
                     if (choices.size > 1) {
@@ -99,24 +132,31 @@ internal fun SpellPanel(
                         val intent = plan(rule)
                         val request = intent.getOrNull()
                         if (request != null) {
-                            ShareValueRow(rule.label,request.formula.orEmpty(),filled = true,onClick = { roll(request) })
+                            ShareTile(Modifier.fillMaxWidth(), color = Share.colors.raised, padding = PaddingValues(8.dp),
+                                onClick = { roll(request) }) {
+                                ShareHint("Бросить · " + rule.label)
+                                Box(Modifier.horizontalScroll(rememberScrollState())) {
+                                    DiceExpression(request.formula.orEmpty(), if (rule.kind == "heal") Share.colors.success else Share.colors.warning)
+                                }
+                            }
                             request.eventData["savingThrow"]?.objectValue()?.let { save ->
                                 ShareHint("Сложность спасброска · " + save.text("dc"))
                             }
                         } else ShareHint(intent.exceptionOrNull()?.message.orEmpty())
                     }
                 }
-                val info=remember(item) { spellPresentation(item.data) }
-                for ((title,value) in info.parameters) ShareValueRow(title,value)
-                if (info.condition.isNotBlank()) ShareHint(info.condition)
-                if (info.material.isNotBlank()) ShareHint("Материальный компонент · "+info.material)
-                val desc=info.description
-                if (desc.isNotBlank()) {
-                    val context = remember(readout,page.derived) { readout.descriptionContext(page.derived) }
-                    RichDescription(desc,context)
+                if (general) {
+                    val info = remember(item) { spellPresentation(item.data) }
+                    for ((title,value) in info.parameters) ShareValueRow(title,value)
+                    if (info.condition.isNotBlank()) ShareHint(info.condition)
+                    if (info.material.isNotBlank()) ShareHint("Материальный компонент · "+info.material)
+                    val desc=info.description
+                    if (desc.isNotBlank()) {
+                        val context = remember(readout,page.derived) { readout.descriptionContext(page.derived) }
+                        RichDescription(desc,context)
+                    }
                 }
-                ShareTextButton({ close(); nav.go(itemAddress(item.id,page.sheet.sourceVersionId)) }) { Text("Открыть в справочнике") }
-                if (editable && owner) {
+                if (general && editable && owner) {
                     ShareTextButton(replace,enabled = page.editor.enabled) { Text("Заменить") }
                     ShareTextButton(remove,enabled = page.editor.enabled) { Text("Убрать из книги",color = Share.colors.danger) }
                 }
@@ -142,7 +182,9 @@ private fun CastPanel(
     val space = LocalSpace.current
     val item = readout.item
     val source = readout.reference
-    val cost = slots.firstOrNull { it["level"].number() == level }
+    val eligible = slots.filter { it["level"].number() == level }
+    var selectedPool by remember(level) { mutableStateOf("") }
+    val cost = eligible.firstOrNull { it.text("pool") == selectedPool } ?: eligible.firstOrNull()
     val target = item.data["application_targets"].objectValue()
     val manualLevel = item.data["lvl"].number() > 0 && source["slotless"] != JsonPrimitive(true)
     val selfOnly = target["self_only"] == JsonPrimitive(true)
@@ -174,7 +216,11 @@ private fun CastPanel(
     ShareDialog(onDismissRequest = { if (!busy) back() },title = { ShareHeading("Применить · " + item.name) },
         text = { Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (manualLevel) ShareValueRow("Потратить ячейку · $level",if (spend) "Да" else "Нет",onClick = { spend = !spend })
-            if (spend && cost != null) ShareHint(if (cost.text("pool") == "short_rest") "Короткий отдых" else "Длительный отдых")
+            if (spend && eligible.size > 1) ChooseRow("Источник ячейки", eligible.map {
+                val pool = it.text("pool")
+                pool to if (pool == "short_rest") "Короткий отдых" else "Долгий отдых"
+            }, listOfNotNull(cost?.text("pool"))) { selectedPool = it }
+            else if (spend && cost != null) ShareHint(if (cost.text("pool") == "short_rest") "Короткий отдых" else "Длительный отдых")
             if (item.data["concentration"] == JsonPrimitive(true) && !held.isNullOrEmpty())
                 ShareHint("При новой концентрации прежние эффекты будут прекращены.")
             if (list.size > 1) ChooseRow("Сессия",list.map { it.uuid to it.name },listOfNotNull(session?.uuid)) { chosen = it }

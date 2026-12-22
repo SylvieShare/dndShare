@@ -151,7 +151,7 @@ private fun FormulaBreakdown(columns: List<FormulaColumn>, fallback: Color, defa
                                         DiceExpression(it, poolColor(term.types.getOrNull(1)?.color.orEmpty(), tint))
                                     }
                                 }
-                                Text(term.source, color = Share.colors.secondary,
+                                if (term.source.isNotBlank()) Text(term.source, color = Share.colors.secondary,
                                     fontSize = 11.sp, lineHeight = 14.sp, textAlign = TextAlign.Center)
                             }
                         }

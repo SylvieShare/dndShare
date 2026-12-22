@@ -105,7 +105,9 @@ async function check(){
       await page.screenshot({path:path.join(output,name+'.png')})
     }
     if (process.argv.includes('--dev') && process.argv.includes('--signed-in')) {
-      const probe = process.argv.includes('--rolls') ? rollSmoke : process.argv.includes('--reroll') ? rerollSmoke : null
+      const probe = process.argv.includes('--rolls') ? rollSmoke
+        : process.argv.includes('--reroll') ? rerollSmoke
+        : process.argv.includes('--spells') ? spellSmoke : null
       if (probe) {
         await probe(page,url,capture,api.requests)
         assert.deepEqual(errors,[])

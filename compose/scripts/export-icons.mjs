@@ -4,7 +4,7 @@ import {join} from 'node:path'
 
 const folder=process.argv[2]
 mkdirSync(folder,{recursive:true})
-const icons=['crosshair','award','activity','footprints','hexagon',
+const icons=['audio-lines','hand','heart-plus','shield-plus','circle-off','crosshair','award','activity','footprints','hexagon',
   'folder-plus','user-round-plus','map-pin','landmark','house','compass','trees','door-closed',
   'layers','sticker','lightbulb','group','camera','rotate-3d','scan',
   'door-open','hand-helping','eye-off','hourglass','message-circle','package-open',

@@ -20,15 +20,25 @@ export async function spellSmoke(page,url,capture,requests) {
     assert.ok(result.ok())
     return result.request().postDataJSON()
   }
-  const first=requests.length
   await tap(150,176)
   await capture('spell-book')
+  // Fill and restore via the actual orbs, then verify the cast separately.
+  async function setSlots(x,used) {
+    const saved=page.waitForResponse(r=>r.request().method()==='PATCH' && r.url()===url+'api/char/hero/data')
+    await tap(x,375)
+    assert.ok((await saved).ok())
+    const sheet=await (await page.request.get(url+'api/char/hero')).json()
+    assert.equal(sheet.data.values.spells.slot_pools.long_rest[0].used,used)
+  }
+  await setSlots(133,3)
+  await setSlots(178,1)
+  const first=requests.length
   await page.mouse.move(120,600)
   await page.mouse.wheel(0,530)
   await page.waitForTimeout(600)
-  await tap(114,710)
+  await tap(114,615)
   await capture('spell-options')
-  await tap(120,452)
+  await tap(120,294)
   await tap(285,443)
   await capture('spell-targets')
   assert.ok(requests.slice(first).every(r=>r.startsWith('GET ')))
@@ -40,12 +50,11 @@ export async function spellSmoke(page,url,capture,requests) {
   assert.deepEqual(cast.targets,['self'])
   assert.ok(cast.clientActionId)
   await page.waitForTimeout(600)
-  await tap(271,506)
   await page.mouse.move(150,520)
   await page.mouse.wheel(0,-1200)
   await page.waitForTimeout(600)
   await capture('spell-concentration')
-  await tap(79,317)
+  await tap(292,343)
   const ended=await perform('concentration',270,504)
   assert.equal(ended.endId,'90cb50e9-38d4-40ab-812a-1e4ffb2b364d')
   assert.equal(ended.version,cast.version+1)

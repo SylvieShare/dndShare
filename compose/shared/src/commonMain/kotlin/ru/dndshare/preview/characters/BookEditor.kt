@@ -15,7 +15,7 @@ import ru.dndshare.client.model.*
 import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
-private val stats=listOf("Не задана","Сила","Ловкость","Выносливость","Интеллект","Мудрость","Харизма")
+internal val spellAbilityNames=listOf("Не задана","Сила","Ловкость","Выносливость","Интеллект","Мудрость","Харизма")
 private val modes=listOf("known" to "Известные","prepared" to "Подготавливаемые","spellbook" to "Книга заклинаний")
 
 @Composable
@@ -48,7 +48,7 @@ internal fun BookEditor(page:SpellPage, tab:JsonObject?,close:()->Unit) {
                     ability=rule?.ability ?: config.ability,mode=rule?.mode ?: config.mode)
             }
             ChooseRow("Режим",modes,listOf(config.mode)) { config=config.copy(mode=it) }
-            ChooseRow("Базовая характеристика",stats.mapIndexed { i,name->i.toString() to name },listOf(config.ability.toString())) {
+            ChooseRow("Базовая характеристика",spellAbilityNames.mapIndexed { i,name->i.toString() to name },listOf(config.ability.toString())) {
                 config=config.copy(ability=it.toInt())
             }
             Counter("Бонус атаки",config.attack,-99..99) { config=config.copy(attack=it) }
@@ -98,27 +98,4 @@ internal fun PoolEditor(page:SpellPage,close:()->Unit) {
             }
         },enabled=page.editor.enabled && updated!=before) { Text("Сохранить") }
     },dismissButton={ShareTextButton(close) { Text("Отмена") } })
-}
-
-@Composable
-internal fun CasterSummary(page: SpellPage, tab: JsonObject, adjust: () -> Unit) {
-    val score = page.derived.calculated?.tabs?.get(tab.text("key"))?.takeUnless { page.derived.missingEffects }
-    val entries = listOf(
-        "Базовая хар-ка" to stats.getOrNull(tab["casting_ability"].number()).orEmpty(),
-        "Атака заклинанием" to (score?.let { signed(it.attack) } ?: "—"),
-        "СЛ спасброска" to (score?.save?.toString() ?: "—"),
-    )
-    val count = if (LocalWindow.current == ShareWindow.Phone) 2 else 4
-    val slots = if (page.editor.owner && tab.text("key").isNotBlank()) entries + ("Настройки вкладки" to "") else entries
-    for (row in slots.chunked(count)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for ((title, value) in row) {
-            val settings = title == "Настройки вкладки"
-            ShareTile(Modifier.weight(1f).heightIn(min = 80.dp), padding = PaddingValues(12.dp),
-                onClick = if (settings) adjust else null, enabled = !settings || page.editor.enabled) {
-                ShareHint(title)
-                if (settings) Icon(painterResource(Res.drawable.lucide_settings), null, Modifier.size(20.dp))
-                else Text(value.ifBlank { "—" }, style = MaterialTheme.typography.titleMedium)
-            }
-        }
-    }
 }

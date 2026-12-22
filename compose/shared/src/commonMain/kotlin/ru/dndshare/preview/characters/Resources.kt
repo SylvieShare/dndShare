@@ -57,7 +57,7 @@ internal fun ChargeRow(editor:SheetEditor,derived:DndDerivedValues,resource:Reso
             for (p in 1..maximum) key(p) {
                 val filled=p<=amount
                 val next=resourcePosition(resource,p)
-                ChargeOrb(resource.title, color, filled, next, maximum, editor.enabled, ::adjust)
+                ChargeOrb(resource.title, color, filled, next, maximum, editor.enabled, select = ::adjust)
             }
         } else if (editor.owner && maximum>30) Counter("Осталось",amount,0..maximum,::adjust)
     }
@@ -162,10 +162,10 @@ private fun ResourceSettings(editor:SheetEditor,pools:ResourceList,close:()->Uni
 @Composable
 internal fun ChargeOrb(
     label: String, color: Color, filled: Boolean, next: Int, maximum: Int,
-    enabled: Boolean, select: (Int) -> Unit,
+    enabled: Boolean, hitSize: androidx.compose.ui.unit.Dp = 37.dp, select: (Int) -> Unit,
 ) {
     val fraction by animateFloatAsState(if (filled) 1f else 0f,tween(340))
-    Canvas(Modifier.size(37.dp).semantics {
+    Canvas(Modifier.size(hitSize).semantics {
         contentDescription=label+" · оставить "+next+" из "+maximum
         stateDescription=if (filled) "Доступно" else "Потрачено"
     }.clickable(enabled=enabled,role=Role.Button) { select(next) }.padding(3.dp)) {

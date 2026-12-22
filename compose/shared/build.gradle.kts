@@ -45,6 +45,11 @@ val exportSheetIcons = tasks.register<Exec>("exportSheetIcons") {
 
 val assets = tasks.register<Sync>("prepareDndArtwork") {
     from(exportSheetIcons) { into("drawable") }
+    from(rootProject.file("../frontend/src/assets/ui")) {
+        include("spell-stat-base.webp", "spell-stat-attack.webp", "spell-stat-save.webp")
+        rename { it.replace('-', '_') }
+        into("drawable")
+    }
     from(rootProject.file("decals")) { include("*.png"); into("files/decals") }
     into(layout.buildDirectory.dir("generated/dndArtwork"))
     from(original.resolve("resources/maps/builtin")) { include("*.glb"); into("files/props") }
@@ -100,6 +105,11 @@ val generateTokens = tasks.register("generateDesignTokens") {
             appendLine("import androidx.compose.ui.unit.sp")
             appendLine("import ru.sylvieshare.ui.*")
             val weaponValue = (theme["typography"] as Map<*, *>)["weapon-damage-value"] as Map<*, *>
+            for (key in listOf("spell-stat-tile-height", "spell-stat-compact-height", "spell-card-min-height",
+                "spell-card-min-width", "spell-metric-height", "spell-slot-touch-hit-size")) {
+                val name = key.split("-").joinToString("") { it.replaceFirstChar(Char::uppercase) }
+                appendLine("internal val $name = ${value("layout", key)}.dp")
+            }
             appendLine("internal val WeaponValueSize = ${weaponValue["size"]}.sp")
             appendLine("internal const val DndGuideRevision = $guideRevision")
             appendLine("internal val GalleryHeight = ${value("layout","sheet-gallery-height")}.dp")

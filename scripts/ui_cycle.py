@@ -74,7 +74,7 @@ def main():
     parser.add_argument("profile", choices=["quick", "device", "release", "catalog", "watch"])
     parser.add_argument("--cases", default="sheet,attacks")
     parser.add_argument("--sizes", default="phone")
-    parser.add_argument("--smoke", choices=["weapons", "metrics", "rolls", "reroll", "sheet-motion"], default="weapons")
+    parser.add_argument("--smoke", choices=["weapons", "metrics", "rolls", "reroll", "sheet-motion", "spells"], default="weapons")
     options = parser.parse_args()
     if options.profile == "watch":
         run(GRADLE, ":shared:uiDev", "--continuous", "--build-cache")
