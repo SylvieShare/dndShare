@@ -8,6 +8,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -117,8 +122,9 @@ private fun FormulaBreakdown(columns: List<FormulaColumn>, fallback: Color, defa
         for ((groupIndex, group) in groups.entries.withIndex()) {
             val (damageTypes, terms) = group
             val tint = poolColor(damageTypes.firstOrNull()?.color.orEmpty(), fallback)
-            Column(Modifier.width(IntrinsicSize.Max), horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            FormulaGroup(caption = {
+                for (type in damageTypes) DamageTypeLabel(type.label, poolColor(type.color, tint))
+            }) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     terms.forEachIndexed { index, term ->
@@ -142,13 +148,33 @@ private fun FormulaBreakdown(columns: List<FormulaColumn>, fallback: Color, defa
                                         DiceExpression(it, poolColor(term.types.getOrNull(1)?.color.orEmpty(), tint))
                                     }
                                 }
-                                Text(term.source, color = Share.colors.secondary, fontSize = 11.sp, lineHeight = 14.sp)
+                                Text(term.source, color = Share.colors.secondary,
+                                    fontSize = 11.sp, lineHeight = 14.sp, textAlign = TextAlign.Center)
                             }
                         }
                     }
                 }
-                for (type in damageTypes) DamageTypeLabel(type.label, poolColor(type.color, tint))
             }
+        }
+    }
+}
+
+@Composable
+private fun FormulaGroup(caption: @Composable () -> Unit, formula: @Composable () -> Unit) {
+    Layout(content = {
+        formula()
+        Column(horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp), content = { caption() })
+    }) { (terms, label), constraints ->
+        // Give the terms the real available width. FlowRow's intrinsic width
+        // can omit space needed by the sign and the gaps between addends.
+        val measuredTerms = terms.measure(constraints.copy(minWidth = 0, minHeight = 0))
+        val width = constraints.constrainWidth(maxOf(measuredTerms.width, label.maxIntrinsicWidth(Constraints.Infinity)))
+        val measuredLabel = label.measure(Constraints.fixedWidth(width))
+        val gap = if (measuredLabel.height == 0) 0 else 3.dp.roundToPx()
+        layout(width, constraints.constrainHeight(measuredTerms.height + gap + measuredLabel.height)) {
+            measuredTerms.placeRelative((width - measuredTerms.width) / 2, 0)
+            measuredLabel.placeRelative(0, measuredTerms.height + gap)
         }
     }
 }
