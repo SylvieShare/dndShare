@@ -79,14 +79,15 @@ internal fun WeaponUseBlock(
             .padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             Column(Modifier.width(44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(painterResource(Res.drawable.lucide_sparkles), null, Modifier.size(22.dp), tint = color)
+                Icon(painterResource(Res.drawable.lucide_sparkles), null, Modifier.size(30.dp), tint = Share.colors.secondary)
                 Text("Урон", fontSize = 11.sp, color = Share.colors.secondary)
             }
             VerticalDivider(Modifier.height(48.dp), color = Share.colors.outline)
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(step.text("title"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                DiceExpression(expression, color)
-                ShareHint(if (pending) title else "Выпало · " + step["result"].objectValue().text("total"))
+                WeaponFormula(listOf(FormulaSource(
+                    if (pending) title else "Выпало · " + step["result"].objectValue().text("total"), expression,
+                )), color, type?.value.orEmpty())
             }
         }
     }

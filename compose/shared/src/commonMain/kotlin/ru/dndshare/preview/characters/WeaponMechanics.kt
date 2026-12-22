@@ -28,21 +28,23 @@ internal fun WeaponProperties(view: WeaponReadout, derived: DndDerivedValues) {
     val tags = derived.metadata.suggests["14"].orEmpty()
     val properties = view.properties.filterNot { it.isBlank() || it.toLongOrNull() != null }
     if (properties.isEmpty()) return
-    var description by remember { mutableStateOf<Suggest?>(null) }
-    FlowRow(Modifier.padding(top = 6.dp).fillMaxWidth().background(Share.colors.raised, MaterialTheme.shapes.medium)
-        .padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    var description by remember { mutableStateOf<String?>(null) }
+    FlowRow(Modifier.padding(top = 5.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for (name in properties) {
-            val tag = tags.find { it.value == name }
-            val interactive = tag != null && !tag.desc.isNullOrBlank()
-            Text(name, Modifier.clip(MaterialTheme.shapes.small).clickable(enabled = interactive) { description = tag }
-                .padding(vertical = 10.dp, horizontal = 3.dp), fontSize = 12.sp,
-                color = if (interactive) Share.colors.highlight else Share.colors.secondary)
+            ShareChip(selected = description == name, onClick = { description = name }) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(name, fontSize = 12.sp)
+                    Icon(painterResource(Res.drawable.lucide_chevron_right), null, Modifier.size(14.dp),
+                        tint = Share.colors.secondary)
+                }
+            }
         }
     }
-    description?.let { tag ->
+    description?.let { name ->
+        val text = tags.find { it.value == name }?.desc.orEmpty()
         ShareActionMenu({ description = null }, anchor = ShareMenuAnchor.Pointer, width = 300.dp) {
-            ShareMenuLabel(tag.value)
-            Box(Modifier.padding(10.dp)) { RichDescription(tag.desc.orEmpty()) }
+            ShareMenuLabel(name)
+            Box(Modifier.padding(10.dp)) { RichDescription(text.ifBlank { "Описание свойства пока недоступно." }) }
         }
     }
 }

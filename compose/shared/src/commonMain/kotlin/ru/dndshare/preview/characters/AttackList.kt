@@ -96,8 +96,8 @@ internal fun AttackList(editor: SheetEditor, derived: DndDerivedValues) {
             title = kind.title, image = derived.items[kind.art]?.iconImageUrl, proficient = simple,
             subtitle = "",
             attack = attackLines(info.attack, presetAttackSources(info), derived.attackDice(info.attack)),
-            damage = presetDamageSources(info),
-            type = "Дробящий", enabled = !editor.rolls.pending && !editor.rolls.busy,
+            damage = { WeaponFormula(presetDamageSources(info), Share.colors.warning, "Дробящий") },
+            enabled = !editor.rolls.pending && !editor.rolls.busy,
             menu = { editor.rolls.prompt(info.attack) },
             hit = { editor.rolls.prompt(info.attack) }, damageRoll = { options = true },
         )
@@ -149,9 +149,8 @@ private fun <T> WeaponGrid(rows: List<T>, identity: (T) -> String, content: @Com
 @Composable
 private fun RollTile(
     title: String, image: String?, proficient: Boolean, subtitle: String,
-    attack: List<FormulaSource>, damage: List<FormulaSource>, type: String, enabled: Boolean,
+    attack: List<FormulaSource>, damage: @Composable () -> Unit, enabled: Boolean,
     menu: () -> Unit, hit: () -> Unit, damageRoll: () -> Unit,
-    alternate: List<FormulaSource> = emptyList(),
     drag: Modifier = Modifier, folded: Boolean? = null, toggle: ((Boolean) -> Unit)? = null, note: String = "",
     magicBonus: Int = 0, status: String = "", inactive: Boolean = false,
     mechanics: @Composable ColumnScope.() -> Unit = {},
@@ -190,25 +189,18 @@ private fun RollTile(
             Column {
                 BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 10.dp)) {
                     @Composable fun cell(check: Boolean, modifier: Modifier) {
-                        val tint = if (check) Share.colors.highlight else Share.colors.warning
                         Row(modifier.clip(MaterialTheme.shapes.medium).background(Share.colors.raised)
                             .clickable(enabled = enabled, onClick = if (check) hit else damageRoll)
                             .heightIn(min = 80.dp).padding(horizontal = 8.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                             Column(Modifier.width(44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Icon(painterResource(if (check) Res.drawable.lucide_crosshair else Res.drawable.lucide_swords),
-                                    null, Modifier.size(22.dp), tint = tint)
+                                    null, Modifier.size(30.dp), tint = Share.colors.secondary)
                                 Text(if (check) "Атака" else "Урон", fontSize = 11.sp, color = Share.colors.secondary)
                             }
                             VerticalDivider(Modifier.height(42.dp), color = Share.colors.outline)
                             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                WeaponFormula(if (check) attack else damage, tint)
-                                if (!check && alternate.isNotEmpty()) {
-                                    HorizontalDivider(Modifier.padding(vertical = 6.dp), color = Share.colors.outline)
-                                    Text("Двумя руками", fontSize = 11.sp, color = Share.colors.secondary)
-                                    WeaponFormula(alternate, tint)
-                                }
-                                if (!check && type.isNotBlank()) ShareHint(type)
+                                if (check) WeaponFormula(attack, Share.colors.highlight) else damage()
                             }
                         }
                     }
@@ -262,18 +254,14 @@ private fun WeaponPanel(editor: SheetEditor, derived: DndDerivedValues, view: We
         attuned -> "Настроено"
         else -> "Магическое"
     }
-    fun damageLines(parts: List<WeaponDamagePart>) =
-        parts.map { FormulaSource(it.type.ifBlank { "Оружие" }, it.formula) } + view.damageSources
     RollTile(
         view.item.name, view.item.iconImageUrl ?: derived.items[view.entry["item_id"].referenceId()]?.iconImageUrl, view.proficient,
         listOfNotNull(view.item.data.text("subtype").takeIf { it.isNotBlank() && it != view.item.name },
             view.range.takeIf { it.isNotBlank() }?.let { "$it фт" }).joinToString(" · "),
         request?.let { attackLines(it, view.attackSources, derived.attackDice(it)) } ?: view.attackSources,
-        damageLines(view.parts).ifEmpty { listOf(FormulaSource("Оружие", view.expression())) },
-        "",
+        { WeaponDamageFormula(view) },
         !expired && !editor.rolls.pending && !editor.rolls.busy && uid.isNotBlank(),
         { panel = "details" },{ request?.let { editor.rolls.prompt(it) } },{ panel = "damage" },
-        alternate = if (view.twoHanded.isEmpty()) emptyList() else damageLines(view.twoHanded),
         drag = if (expired) Modifier else drag, folded = folded, toggle = toggle, note = view.entry.text("desc"),
         magicBonus = view.magicBonus, status = status, inactive = !active,
         mechanics = {
