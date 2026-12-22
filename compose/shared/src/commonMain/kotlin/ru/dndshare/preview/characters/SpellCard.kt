@@ -56,6 +56,7 @@ private fun SpellMetrics(page: SpellPage, spell: SpellReadout, held: JsonObject?
     val damage = item.data["damage"].objectValue()
     val base = item.data["lvl"].number()
     val circle = spell.reference["cast_level"].number(base).coerceAtLeast(base)
+    val maxCircle = remember(page.sheet) { page.sheet.highestSpellSlot() }
     val notices = spellSaveNotices(spell, held)
     if (damage["range_attack"] == JsonPrimitive(true))
         Metric("Атака", Res.drawable.lucide_crosshair, { open("attack") }) {
@@ -93,25 +94,9 @@ private fun SpellMetrics(page: SpellPage, spell: SpellReadout, held: JsonObject?
             else -> "Эффект"
         }, icon, { open(option.key) }) {
             if (option.key.startsWith("effect:")) ShareHint(option.label)
-            val color = if (healing) Share.colors.success else Share.colors.warning
-            val preview = terms.map { term ->
-                FormulaSource("", if (choices.size > 1) term.expression else term.typedExpression())
-            }
-            WeaponFormula(preview, color)
+            SpellFormula(terms, spell, option, circle, maxCircle, page.derived.metadata,
+                damageType = choices.singleOrNull(), hideType = choices.size > 1)
             if (choices.size > 1) ShareHint("Тип урона на выбор")
-            if (option.rule.text("scaling") == "slot" && circle < 9 && spell.reference["slotless"] != JsonPrimitive(true)) {
-                val next = (circle + 1..9).firstOrNull {
-                    spellScalingSteps(option.rule, base, it, spell.characterLevel) >
-                        spellScalingSteps(option.rule, base, circle, spell.characterLevel)
-                }
-                if (next != null) {
-                    val higher = runCatching { spellRollTerms(spell, option, SpellRollOptions(kind = option.kind,
-                        optionKey = option.key, castLevel = next, damageType = choices.firstOrNull()), page.derived.metadata) }.getOrNull()
-                    if (!higher.isNullOrEmpty() && higher != terms) {
-                        ShareHint("На $next круге · " + higher.joinToString(" + ") { it.expression }.replace("+ -", "− "))
-                    }
-                }
-            }
         }
     }
 }

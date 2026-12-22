@@ -52,10 +52,14 @@ internal fun SpellRollDialog(
                 if (kind == "attack" && request != null) {
                     AttackPreview(derived, request, listOf(FormulaSource("Бонус атаки", signed(spell.attack))),
                         mode, { mode = it }, { excluded = it })
+                    val instances = spellInstances(spec, base, circle, spell.characterLevel)
+                    if (instances > 1) ShareHint("Снарядов или лучей · $instances")
                 } else if (request != null) {
-                    val tint = if (kind == "heal") Share.colors.success else Share.colors.warning
-                    val terms = request.damageTerms.map { FormulaSource("", it.typedExpression()) }
-                    WeaponFormula(terms.ifEmpty { listOf(FormulaSource("", request.formula.orEmpty())) }, tint)
+                    if (rule != null) {
+                        val terms = request.damageTerms.ifEmpty { listOf(SheetDamageTerm(request.formula.orEmpty())) }
+                        SpellFormula(terms, spell, rule, circle, derived.sheet.highestSpellSlot(), derived.metadata,
+                            damageType = damageType ?: choices.singleOrNull())
+                    }
                     val save = request.eventData["savingThrow"].objectValue()
                     if (save.isNotEmpty()) ShareHint("Сложность спасброска · " + save.text("dc"))
                 }

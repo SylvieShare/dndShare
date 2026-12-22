@@ -62,29 +62,34 @@ fun spellReadout(
     )
 }
 
-fun spellScalingSteps(rule: JsonObject, base: Int, castLevel: Int, charLevel: Int): Int =
-    when (rule.text("scaling")) {
-        "slot" -> {
-            val cast = castLevel.takeIf { it > 0 } ?: base
-            val explicit = rule["scaling_levels"].arrayValue()
-            if (explicit.isNotEmpty()) explicit.count { it.objectValue()["level"].number() <= cast }
-            else {
-                val steps =
-                    (cast - base).coerceAtLeast(0) / rule["scaling_step"].number(1).coerceAtLeast(1)
-                if (rule["scaling_max_steps"] != null && rule["scaling_max_steps"] != JsonNull)
-                    minOf(steps, rule["scaling_max_steps"].number().coerceAtLeast(0))
-                else steps
-            }
-        }
-        "cantrip" ->
-            when {
-                charLevel >= 17 -> 3
-                charLevel >= 11 -> 2
-                charLevel >= 5 -> 1
-                else -> 0
-            }
-        else -> 0
+data class SpellScaling(
+    val byCharacterLevel: Boolean,
+    val levels: List<Int>,
+    val slotStep: Int,
+    val limit: Int?,
+) {
+    fun steps(base: Int, castLevel: Int, charLevel: Int): Int {
+        val level = if (byCharacterLevel) charLevel else castLevel.takeIf { it > 0 } ?: base
+        if (levels.isNotEmpty()) return levels.count { it <= level }
+        val count = (level - base).coerceAtLeast(0) / slotStep
+        return limit?.let { minOf(it, count) } ?: count
     }
+}
+
+fun spellScaling(rule: JsonObject): SpellScaling? = when (rule.text("scaling")) {
+    "slot" -> SpellScaling(false, rule["scaling_levels"].arrayValue().map { it.objectValue()["level"].number() },
+        rule["scaling_step"].number(1).coerceAtLeast(1),
+        rule["scaling_max_steps"]?.takeUnless { it == JsonNull }?.number()?.coerceAtLeast(0))
+    "cantrip" -> SpellScaling(true, listOf(5, 11, 17), 1, null)
+    else -> null
+}
+
+fun spellScalingSteps(rule: JsonObject, base: Int, castLevel: Int, charLevel: Int): Int =
+    spellScaling(rule)?.steps(base, castLevel, charLevel) ?: 0
+
+fun spellInstances(rule: JsonObject, base: Int, castLevel: Int, charLevel: Int): Int =
+    (rule["instances"].number(1) + rule["addon_instances"].number() * spellScalingSteps(rule, base, castLevel, charLevel))
+        .coerceAtLeast(1)
 
 data class SpellRuleOption(
     val key: String,
@@ -181,29 +186,33 @@ fun spellRollTerms(
     val modifier = (if (rule["add_mod"] == JsonPrimitive(true)) readout.modifier else 0) +
         (if (option.kind == "heal") 0 else readout.spellModifiers.damageBonus)
     return rows.flatMapIndexed { index, row ->
-        val rawDie = row.text("dice_id")
-        val die =
-            metadata.suggests["1"].orEmpty().firstOrNull { it.id.toString() == rawDie }?.value
-                ?: rawDie
-        val sides = die.filter(Char::isDigit).toIntOrNull()
-        val damageType =
-            (row["type"].referenceId() ?: type)?.let { id ->
-                metadata.suggests["12"].orEmpty().firstOrNull { it.id == id }
-            }
-        val label = if (option.kind == "heal") "" else damageType?.value.orEmpty()
-        val color = if (option.kind == "heal") "" else damageType?.color.orEmpty()
-        val count = row["count"].number(1).takeIf { it != 0 } ?: 1
-        val bonus = row["bonus"].number() + if (index == 0) modifier else 0
-        buildList {
-            if (sides != null)
-                add(
-                    SheetDamageTerm(
-                        "${count*if(options.critical && option.kind!="heal")2 else 1}d$sides",
-                        label,
-                        color,
-                    )
-                )
-            if (bonus != 0) add(SheetDamageTerm(bonus.toString(), label, color))
-        }
+        spellDiceTerms(row, metadata, option.kind, type, if (index == 0) modifier else 0, options.critical)
     }
+}
+
+/** Adds only the terms from one scaling step. The ability modifier belongs to the base formula. */
+fun spellScalingTerms(option: SpellRuleOption, metadata: HandbookMetadata, damageType: Long? = null): List<SheetDamageTerm> =
+    option.rule["addon"].arrayValue().map { it.objectValue() }.flatMap { row ->
+        spellDiceTerms(row, metadata, option.kind, damageType, bonus = 0, critical = false, defaultCount = 0)
+    }
+
+private fun spellDiceTerms(
+    row: JsonObject, metadata: HandbookMetadata, kind: String, type: Long?,
+    bonus: Int, critical: Boolean, defaultCount: Int = 1,
+): List<SheetDamageTerm> = buildList {
+    val rawDie = row.text("dice_id")
+    val die = metadata.suggests["1"].orEmpty().firstOrNull { it.id.toString() == rawDie }?.value ?: rawDie
+    val sides = die.filter(Char::isDigit).toIntOrNull()
+    val damageType = if (kind == "heal") null else (row["type"].referenceId() ?: type)?.let { id ->
+        metadata.suggests["12"].orEmpty().firstOrNull { it.id == id }
+    }
+    val label = damageType?.value.orEmpty()
+    val color = damageType?.color.orEmpty()
+    val count = row["count"].number(defaultCount).takeIf { it != 0 } ?: defaultCount
+    if (sides != null && count > 0) {
+        val total = if (critical && kind != "heal") count * 2 else count
+        add(SheetDamageTerm("${total}d$sides", label, color))
+    }
+    val flat = row["bonus"].number() + bonus
+    if (flat != 0) add(SheetDamageTerm(flat.toString(), label, color))
 }

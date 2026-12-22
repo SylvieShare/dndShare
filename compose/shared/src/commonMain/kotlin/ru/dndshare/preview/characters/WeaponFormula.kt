@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.text.font.FontWeight
@@ -37,19 +38,22 @@ private data class FormulaColumn(
 )
 
 @Composable
-private fun FormulaOperator(symbol: String) {
-    Text(symbol, fontSize = 18.sp, lineHeight = 22.sp, color = Share.colors.secondary,
+internal fun FormulaOperator(symbol: String, compact: Boolean = false) {
+    Text(symbol, fontSize = if (compact) 14.sp else 18.sp, lineHeight = if (compact) 17.sp else 22.sp, color = Share.colors.secondary,
         fontWeight = FontWeight.SemiBold)
 }
 
 /** Operators get their own space, including inside formulas with several dice. */
 @Composable
-internal fun DiceExpression(expression: String, tint: Color = Share.colors.text, dieTint: Color = Color.Unspecified) {
+internal fun DiceExpression(
+    expression: String, tint: Color = Share.colors.text, dieTint: Color = Color.Unspecified, compact: Boolean = false,
+) {
+    val dieSize = if (compact) 24.dp else 37.dp
     val formula = expression.replace(Regex("""\s+"""), "")
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         @Composable fun number(text: String, count: Boolean = false) {
-            Text(text, fontSize = if (count) 18.sp else WeaponValueSize,
-                lineHeight = if (count) 22.sp else 34.sp, color = tint, fontWeight = FontWeight.Bold)
+            Text(text, fontSize = if (compact) 16.sp else if (count) 18.sp else WeaponValueSize,
+                lineHeight = if (compact) 19.sp else if (count) 22.sp else 34.sp, color = tint, fontWeight = FontWeight.Bold)
         }
         for (match in expressionToken.findAll(formula)) {
             val token = match.value
@@ -57,9 +61,9 @@ internal fun DiceExpression(expression: String, tint: Color = Share.colors.text,
             val die = diePattern.matchEntire(token.substringBefore('{'))
             val sides = die?.groupValues?.get(2)?.toIntOrNull()
             when {
-                token == "+" -> FormulaOperator("+")
-                token == "-" || token == "−" -> FormulaOperator("−")
-                token == "*" || token == "×" -> FormulaOperator("×")
+                token == "+" -> FormulaOperator("+", compact)
+                token == "-" || token == "−" -> FormulaOperator("−", compact)
+                token == "*" || token == "×" -> FormulaOperator("×", compact)
                 sides != null -> {
                     val count = die.groupValues[1].toIntOrNull() ?: 1
                     if (count != 1) {
@@ -67,7 +71,7 @@ internal fun DiceExpression(expression: String, tint: Color = Share.colors.text,
                         FormulaOperator("×")
                     }
                     val color = poolColor(type?.groupValues?.get(2).orEmpty(), dieTint)
-                    if (color == Color.Unspecified) SystemDie(sides, 37.dp) else SystemDie(sides, 37.dp, tint = color)
+                    if (color == Color.Unspecified) SystemDie(sides, dieSize) else SystemDie(sides, dieSize, tint = color)
                 }
                 type == null -> number(token)
             }
@@ -86,12 +90,13 @@ private fun DamageTypeLabel(label: String, tint: Color) {
 @Composable
 fun WeaponFormula(
     lines: List<FormulaSource>, tint: Color = Share.colors.text, damageType: String = "", damageColor: String = "",
+    modifier: Modifier = Modifier.fillMaxWidth(), compact: Boolean = false,
 ) {
     FormulaBreakdown(lines.filter { it.expression.isNotBlank() }.map { line ->
         FormulaColumn(line.source, line.expression, types = damageTag.findAll(line.expression).map {
             DamageType(it.groupValues[1], it.groupValues[2])
         }.filter { it.label.isNotBlank() }.distinctBy { it.label }.toList())
-    }, tint, damageType, damageColor)
+    }, tint, damageType, damageColor, modifier, compact)
 }
 
 @Composable
@@ -122,11 +127,13 @@ internal fun WeaponDamageFormula(view: WeaponReadout) {
 @Composable
 private fun FormulaBreakdown(
     columns: List<FormulaColumn>, fallback: Color, defaultType: String = "", defaultColor: String = "",
+    modifier: Modifier = Modifier.fillMaxWidth(), compact: Boolean = false,
 ) {
+    val termHeight: Dp = if (compact) 24.dp else 38.dp
     val types = columns.firstOrNull { it.types.isNotEmpty() }?.types
         ?: listOfNotNull(defaultType.takeIf(String::isNotBlank)?.let { DamageType(it, defaultColor) })
     val groups = columns.groupBy { it.types.ifEmpty { types } }
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for ((groupIndex, group) in groups.entries.withIndex()) {
             val (damageTypes, terms) = group
@@ -145,17 +152,17 @@ private fun FormulaBreakdown(
                         }
                         val value = expression.trimStart('+', '-', '−')
                         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            if (sign.isNotEmpty()) Box(Modifier.height(38.dp), contentAlignment = Alignment.Center) {
-                                FormulaOperator(sign)
+                            if (sign.isNotEmpty()) Box(Modifier.height(termHeight), contentAlignment = Alignment.Center) {
+                                FormulaOperator(sign, compact)
                             }
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Row(Modifier.heightIn(min = 38.dp).horizontalScroll(rememberScrollState()),
+                                Row(Modifier.heightIn(min = termHeight).horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                                     verticalAlignment = Alignment.CenterVertically) {
-                                    DiceExpression(value, tint, dieTint)
+                                    DiceExpression(value, tint, dieTint, compact)
                                     term.alternative?.let {
-                                        FormulaOperator("/")
-                                        DiceExpression(it, tint, dieTint)
+                                        FormulaOperator("/", compact)
+                                        DiceExpression(it, tint, dieTint, compact)
                                     }
                                 }
                                 if (term.source.isNotBlank()) Text(term.source, color = Share.colors.secondary,

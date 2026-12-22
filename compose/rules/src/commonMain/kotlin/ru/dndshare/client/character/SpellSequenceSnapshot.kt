@@ -16,7 +16,6 @@ fun spellSequenceSnapshot(
     val rule = readout.item.data["damage"].objectValue()
     if (!hasSpellSequence(rule)) return null
     val base = readout.item.data["lvl"].number()
-    val steps = spellScalingSteps(rule, base, options.castLevel, readout.characterLevel)
     fun expression(critical: Boolean): String {
         val damage = spellRuleOptions(readout.item).first { it.key == "damage" }
         return spellRollTerms(
@@ -54,9 +53,7 @@ fun spellSequenceSnapshot(
         put("criticalExpression", expression(true))
         put(
             "instances",
-            (rule["instances"].number(1) + rule["addon_instances"].number() * steps).coerceAtLeast(
-                1
-            ),
+            spellInstances(rule, base, options.castLevel, readout.characterLevel),
         )
         put("projectile", 1)
         put("revision", 0)
