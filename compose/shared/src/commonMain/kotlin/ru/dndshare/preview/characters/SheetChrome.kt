@@ -64,7 +64,7 @@ internal fun SheetTabs(tabs: List<SheetTab>, current: SheetTab, motion: ShareTab
         ShareIconTabs(labels, tabs.indexOf(current), { select(tabs[it]) },
             Modifier.widthIn(max=if (tablet) 730.dp else 1600.dp).shareGuideAnchor("sheet-tabs")
                 .padding(horizontal=6.dp,vertical=3.dp),
-            selectedLabelOnly = !wide && !tablet, position = motion.position) { index ->
+            selectedLabelOnly = !wide && !tablet, position = motion.position, centered = true) { index ->
             Icon(painterResource(tabs[index].icon), null, Modifier.size(21.dp))
         }
     }

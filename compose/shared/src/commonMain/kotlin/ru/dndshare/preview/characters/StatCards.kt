@@ -4,6 +4,7 @@ import ru.dndshare.preview.*
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -164,11 +165,17 @@ private fun CheckButton(derived: DndDerivedValues, request: SheetRollRequest, sa
         ModeIcon(mode, compact)
         Spacer(Modifier.width(6.dp))
     }
-    Box(Modifier.onGloballyPositioned { bounds = it.boundsInWindow().roundToIntRect() }.heightIn(min = if (save) 48.dp else 38.dp).clip(MaterialTheme.shapes.small)
-        .clickable(onClickLabel = request.title, onClick = { roll(bounds) }), contentAlignment = Alignment.Center) {
+    val interactions = remember { MutableInteractionSource() }
+    // Keep the larger hit target while drawing all feedback inside the visible value.
+    Box(Modifier.onGloballyPositioned { bounds = it.boundsInWindow().roundToIntRect() }
+        .heightIn(min = if (save) 48.dp else 38.dp)
+        .clickable(interactionSource = interactions, indication = null,
+            onClickLabel = request.title, onClick = { roll(bounds) }), contentAlignment = Alignment.Center) {
         Row(Modifier.widthIn(min = if (save) width + 12.dp else width)
             .heightIn(min = if (compact) 32.dp else 28.dp)
-            .background(background, MaterialTheme.shapes.small)
+            .clip(MaterialTheme.shapes.small)
+            .background(background)
+            .indication(interactions, LocalIndication.current)
             .padding(horizontal = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically) {

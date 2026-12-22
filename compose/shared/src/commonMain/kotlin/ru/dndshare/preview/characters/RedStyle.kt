@@ -77,7 +77,7 @@ internal fun RedNavigation(tabs:List<String>,selected:Int,motion:ShareTabMotion,
     Column(Modifier.fillMaxWidth().background(Share.colors.header)) {
         ShareIconTabs(listOf("Сводка","Навыки","Бой","Вещи","Ещё"),if(index==4)-1 else index,
             { if(it==4)more=true else choose(visible[it]) },Modifier.padding(horizontal=7.dp,vertical=4.dp),
-            selectedLabelOnly=false,distribute=true) { i ->
+            selectedLabelOnly=false,distribute=true,centered=true) { i ->
             Icon(painterResource(if (i==4) Res.drawable.lucide_ellipsis else icons[visible[i]]),null,Modifier.size(19.dp))
         }
         HorizontalDivider(color=Share.colors.border)
