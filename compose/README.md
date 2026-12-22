@@ -1,5 +1,9 @@
 # DnD Share Preview
 
+[Каталог, парные снимки и принятые решения по дизайну](UI.md) ·
+быстрая проверка из корня проекта через `python scripts/ui_cycle.py quick`.
+
+
 Отдельное приложение на Compose Multiplatform. Android, Wasm и iOS запускают одну функцию `DndApp` из `shared/src/commonMain`. Android-пакет `ru.dndshare.preview` устанавливается рядом с действующим клиентом, не читает его cookies, базу или очередь изменений. Сайт new.dndshare.ru запускает эту же реализацию через WebAssembly. Основной домен, legacy.dndshare.ru и APK на Capacitor используют Vue.
 
 ## Состояние переноса

@@ -60,7 +60,7 @@ import {worldSmoke} from './world-smoke.mjs'
 import {sessionSmoke} from './session-smoke.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const dist = path.join(root,'shared/build/dist/wasmJs/productionExecutable')
+const dist = path.join(root, process.argv.includes('--dev') ? 'build/ui-dev' : 'shared/build/dist/wasmJs/productionExecutable')
 const output = path.join(root,'build/smoke')
 const types = {'.js':'application/javascript','.html':'text/html','.wasm':'application/wasm','.xml':'application/xml',
   '.ttf':'font/ttf','.webp':'image/webp','.json':'application/json'}
@@ -103,6 +103,14 @@ async function check(){
     const capture=async (name,ms=850)=>{
       await page.waitForTimeout(ms)
       await page.screenshot({path:path.join(output,name+'.png')})
+    }
+    if (process.argv.includes('--dev') && process.argv.includes('--signed-in')) {
+      const probe = process.argv.includes('--rolls') ? rollSmoke : process.argv.includes('--reroll') ? rerollSmoke : null
+      if (probe) {
+        await probe(page,url,capture,api.requests)
+        assert.deepEqual(errors,[])
+        return
+      }
     }
     if (process.argv.includes('--signed-in') && process.argv.includes('--weapons')) {
       const {weaponSmoke}=await import('./weapon-smoke.mjs')

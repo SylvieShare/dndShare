@@ -4,15 +4,19 @@ import fs from 'node:fs'
 import path from 'node:path'
 import http from 'node:http'
 import {createRequire} from 'node:module'
-import {fileURLToPath} from 'node:url'
+import {fileURLToPath,pathToFileURL} from 'node:url'
 import {normalScene} from './normal-smoke.mjs'
 import {characterStates} from './character-states.mjs'
 import {fixtureApi} from './fixture-api.mjs'
+import {reviewCharacter,swipeFrames} from './review-scenes.mjs'
 
 const root=path.join(path.dirname(fileURLToPath(import.meta.url)),'..')
 if(!process.argv[2])throw Error('Provide the existing local Vue dist directory')
-const source=[path.resolve(process.argv[2]),path.join(root,'shared/build/dist/wasmJs/productionExecutable')]
-const output=path.join(root,'build/review')
+const option = key => process.argv.find(arg=>arg.startsWith('--'+key+'='))?.split('=').slice(1).join('=')
+const source=[path.resolve(process.argv[2]),path.resolve(option('compose') || path.join(root,'shared/build/dist/wasmJs/productionExecutable'))]
+const output=path.resolve(option('out') || path.join(root,'build/review'))
+const selected=option('cases')?.split(',')
+const selectedCase = key => !selected || selected.includes(key)
 const cases=[
   ['home','Главная',''],['heroes','Персонажи','chars'],['sheet','Лист D&D','char/hero'],
   ['index','Справочник','handbook'],['maps','Карты','maps'],['session','Мастер','sessions/table'],
@@ -32,7 +36,19 @@ const cases=[
   ['notes','Дневник','char/hero?tab=journal'],['actions','Памятка','char/hero?tab=basic-actions'],
   ['red','Cyberpunk RED','char/runner'],
 ]
-const sizes=[[390,915],[834,1100],[1440,980]]
+const formats = {phone:[390,915],fold:[690,820],tablet:[834,1100],desktop:[1440,980],large:[312,732]}
+const sizes = (option('sizes') || 'phone,tablet,desktop').split(',').map(name => {
+  if(!Object.hasOwn(formats,name))throw Error('Unknown size '+name)
+  return formats[name]
+})
+const valid = [...cases.map(row=>row[0]),'states','swipe']
+for(const key of selected || [])if(!valid.includes(key))throw Error('Unknown scene '+key)
+if(selected?.includes('swipe') && sizes.some(([width])=>width>=600))throw Error('Swipe requires phone or large')
+if((!selected || selected.includes('states')) && sizes.some(([width])=>![390,834,1440].includes(width)))
+  throw Error('List recovery needs phone, tablet or desktop')
+if(new Set(sizes).size!==sizes.length)throw Error('Repeated viewport')
+const scenes = cases.filter(([key])=>selectedCase(key))
+const mapsNeeded = scenes.some(([key])=>['texture3d','relief'].includes(key))
 const contentTypes={'.js':'application/javascript','.css':'text/css','.html':'text/html','.json':'application/json',
   '.png':'image/png','.woff':'font/woff','.woff2':'font/woff2','.svg':'image/svg+xml','.webp':'image/webp',
   '.wasm':'application/wasm','.ttf':'font/ttf','.xml':'application/xml'}
@@ -78,12 +94,13 @@ try {
     const origin='http://127.0.0.1:'+server.address().port
     try {
       for(const [width,height] of sizes) {
+        const scale = width===312 ? 1.25 : 1
         const save=async(page,key,title,warnings)=>{
           const file=['vue','compose'][client]+'-'+key+'-'+width+'.png'
-          const buffer=await page.screenshot({path:path.join(output,file)})
-          samples.push({key,title,width,height,client,file,warnings:[...new Set(warnings)],image:buffer.toString('base64')})
+          const buffer=await page.screenshot({path:path.join(output,file),scale:"css"})
+          samples.push({key,title,width,height,scale,client,file,warnings:[...new Set(warnings)],image:buffer.toString('base64')})
         }
-        const page=await browser.newPage({locale:'ru-RU',viewport:{width,height},serviceWorkers:'block'})
+        const page=await browser.newPage({locale:'ru-RU',viewport:{width,height},deviceScaleFactor:scale,serviceWorkers:'block'})
         await page.route('**/*',r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort())
         let warnings=[]
         page.on('pageerror',err=>warnings.push(err.message.slice(0,120)))
@@ -94,16 +111,19 @@ try {
         try {
           // A single catalogue per browser context. Vue can reuse the first
           // model list when navigating from one editor sample to another.
-          const maps=await normalScene(page,origin+'/')
-          for(const [key,title,route] of cases) {
-            api=fixtureApi(true,{thumbnail})
+          const maps=mapsNeeded ? await normalScene(page,origin+'/') : null
+          for(const [key,title,route] of scenes) {
+            api=fixtureApi(true,{thumbnail,configure:selected ? reviewCharacter : undefined})
             warnings=[]
             const scene=key==='relief'?maps:null
             const editor=key==='texture3d'||key==='relief'
             const target=editor&&!client?'maps/editor?id='+route.split('/').pop():route
             await page.goto(origin+(client?'/#/':'/')+target)
+            if(selected && client)await page.reload()
             if(client)await page.waitForSelector('canvas',{timeout:14000})
-            await page.waitForTimeout(key==='home'||key==='session'?1900:1300)
+            await page.waitForTimeout(selected ? 2300 : key==='home'||key==='session'?1900:1300)
+            if(selected && ['sheet','attacks'].includes(key) && !api.requests.includes('GET /char/hero'))
+              throw Error('Missing hero on '+target+' in '+client)
             if(client && key==='ports' && !api.requests.includes('GET /sessions/table/world'))
               throw Error('Session did not open the requested location on return at '+width)
             if(key==='personality') {
@@ -145,17 +165,62 @@ try {
             }
             await save(page,key,title,warnings)
           }
-          await maps.close()
-          api=fixtureApi(true,{thumbnail})
-          await characterStates({browser,origin,client,width,height,save})
+          await maps?.close()
+          if(selected?.includes('swipe')) {
+            api=fixtureApi(true,{thumbnail,configure:reviewCharacter})
+            warnings=[]
+            await page.goto(origin+(client?'/#/':'/')+'char/hero')
+            await page.reload()
+            if(client)await page.waitForSelector('canvas')
+            await page.waitForTimeout(2200)
+            await swipeFrames(page,save,warnings)
+          }
+          if(selectedCase('states')) {
+            api=fixtureApi(true,{thumbnail})
+            await characterStates({browser,origin,client,width,height,save})
+          }
         }finally{await page.close()}
       }
     }finally{server.closeAllConnections();server.close()}
   }
+  await writeReport()
 }finally{await browser.close()}
 
-const template=fs.readFileSync(path.join(root,'scripts/testdata/review.html'),'utf8')
-const data=JSON.stringify(samples).replaceAll('<','\\u003c')
-fs.writeFileSync(path.join(output,'review.html'),template.replace('/*DATA*/',()=>data))
-fs.writeFileSync(path.join(output,'results.json'),JSON.stringify(samples.map(({image,...row})=>row),null,2))
-console.log('Captured',samples.length,'screens. Screens with diagnostic messages:',samples.filter(r=>r.warnings.length).length)
+async function writeReport(){
+  for(const row of samples) {
+    if(samples.filter(other=>other.key===row.key && other.width===row.width).length!==2)
+      throw Error('Unpaired capture '+row.key)
+  }
+  const template=fs.readFileSync(path.join(root,'scripts/testdata/review.html'),'utf8')
+  const data=JSON.stringify(samples).replaceAll('<','\\u003c')
+  fs.writeFileSync(path.join(output,'review.html'),template.replace('/*DATA*/',()=>data))
+  fs.writeFileSync(path.join(output,'results.json'),JSON.stringify(samples.map(({image,...row})=>row),null,2))
+  console.log('Captured',samples.length,'screens. Screens with diagnostic messages:',samples.filter(r=>r.warnings.length).length)
+  if(!selected)return
+  // Exercise the standalone viewer and collect its own pixel measurements.
+  const viewer=await browser.newPage()
+  await viewer.goto(pathToFileURL(path.join(output,'review.html')).href)
+  const metrics=await viewer.evaluate(async()=>{
+    const result=[]
+    const compare=document.getElementById('compare')
+    compare.click()
+    for(const button of document.querySelectorAll('#views button')){
+      button.click()
+      const size=document.getElementById('size')
+      for(const option of size.options){
+        size.value=option.value
+        size.dispatchEvent(new Event('change'))
+        const start=performance.now()
+        while(!document.getElementById('delta').dataset.mean){
+          if(performance.now()-start>5000)throw Error('Missing difference map: '+button.dataset.key)
+          await new Promise(resolve=>requestAnimationFrame(resolve))
+        }
+        result.push({scene:button.dataset.key,width:Number(size.value),
+          mean:Number(document.getElementById('delta').dataset.mean)})
+      }
+    }
+    return result
+  })
+  fs.writeFileSync(path.join(output,'differences.json'),JSON.stringify(metrics,null,2))
+  await viewer.close()
+}

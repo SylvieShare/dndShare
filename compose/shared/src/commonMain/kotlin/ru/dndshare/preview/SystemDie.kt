@@ -88,7 +88,18 @@ private val arrow = polygon(28f,12f, 42f,29f, 33f,29f, 33f,42f, 23f,42f, 23f,29f
 private val ink = Color(0xff10111d)
 
 @Composable
-internal fun SystemDie(
+fun DiceSurface(content: @Composable ((String, DiceResult) -> Unit) -> Unit) {
+    val notices = remember { NoticeCenter() }
+    CompositionLocalProvider(LocalDieClock provides rememberDieClock(), LocalNotices provides notices) {
+        Box(Modifier.fillMaxSize()) {
+            content(notices::roll)
+            NoticeStack()
+        }
+    }
+}
+
+@Composable
+fun SystemDie(
     sides: Int, size: Dp, face: Int? = sides, tint: Color = dieColor(sides),
     modifier: Modifier = Modifier, mode: String? = null,
 ) {

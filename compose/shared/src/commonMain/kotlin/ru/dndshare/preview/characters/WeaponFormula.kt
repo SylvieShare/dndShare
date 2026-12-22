@@ -83,7 +83,7 @@ private fun DamageTypeLabel(label: String, tint: Color) {
 }
 
 @Composable
-internal fun WeaponFormula(lines: List<FormulaSource>, tint: Color = Share.colors.text, damageType: String = "") {
+fun WeaponFormula(lines: List<FormulaSource>, tint: Color = Share.colors.text, damageType: String = "") {
     FormulaBreakdown(lines.filter { it.expression.isNotBlank() }.map { line ->
         FormulaColumn(line.source, line.expression, types = damageTag.findAll(line.expression).map {
             DamageType(it.groupValues[1], it.groupValues[2])

@@ -4,9 +4,10 @@ import {fixtureStreams} from './fixture-streams.mjs'
 import {applyDocumentPatches} from '../../frontend/src/shared/lib/documentPatch.js'
 
 // Synthetic contract data for the local Compose smoke tests. Never connects to a real account.
-export function fixtureApi(signedIn = false, {thumbnail,chronicle=[]} = {}) {
+export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure} = {}) {
   const ritual=ritualFixture()
   const data=fixtureData(thumbnail)
+  configure?.(data)
   let {
     context,user,sources,types,items,spark,concentration,values,hero,portrait,runner,glossary,challenge,
     lucky,veiled,relic,concurrent,apprentice,nextItemId,skye,rested,pupil,elixir,potion,application,
@@ -54,9 +55,11 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[]} = {}) {
       const q=url.searchParams.get('q').toLowerCase()
       return reply({items:glossary.filter(r=>(r.value+' '+r.code).toLowerCase().includes(q)),types:[{id:1,name:'Языки'}]})
     }
+    const reviewType = p.match(/^\/suggest\/(\d+)(?:\/items)?$/)?.[1]
+    if(data.reviewSuggests?.[reviewType])return reply({items:data.reviewSuggests[reviewType]})
     if(p==='/suggest/types')return reply({items:[{id:1,name:'Языки'}]})
     if(p==='/suggest/batch')return reply({items:{1:[{id:1,typeId:1,value:'Общий'}],
-      3:[{id:3,typeId:3,value:'Лёгкие доспехи'}],12:[{id:5,typeId:12,value:'Холод'}]}})
+      3:[{id:3,typeId:3,value:'Лёгкие доспехи'}],12:[{id:5,typeId:12,value:'Холод'}],...data.reviewSuggests}})
     if(p==='/suggest/24')return reply({items:[{id:24,typeId:24,value:'Помощь',code:'help',desc:'Описание действия.'}]})
     if(p==='/suggest/1'&&req.method==='POST'&&signedIn){
       const row={...body,id:88,typeId:1,userId:7}
@@ -330,7 +333,7 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[]} = {}) {
       return reply(receipt)
     }
     if(p==='/handbook/sync')return reply({protocol:1,full:true,hasMore:false,serverTime:'2026-01-01',cursor:'head',
-      entries:items.map(item=>({item,id:item.id,changedAt:item.changedAt,revision:1,deleted:false})),metadata:{types},visibleIds:items.map(i=>i.id)})
+      entries:items.map(item=>({item,id:item.id,changedAt:item.changedAt,revision:1,deleted:false})),metadata:{types,suggests:data.reviewSuggests},visibleIds:items.map(i=>i.id)})
     if(p==='/sessions')return reply({sessions:[party]})
     if(p==='/suggest/12')return reply({items:[{id:1,typeId:12,value:'Огонь'},{id:2,typeId:12,value:'Холод'}]})
     if(p==='/sessions/ritual'||p.startsWith('/sessions/ritual/'))return ritual(req,res,p,body,reply,party)

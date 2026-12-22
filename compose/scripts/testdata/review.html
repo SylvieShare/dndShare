@@ -75,7 +75,7 @@ for(const [key,title] of new Map(data.map(r=>[r.key,r.title]))){
   button.onclick=()=>{screen=key;render()}
   byId('views').append(button)
 }
-for(const [width,height] of new Map(data.map(r=>[r.width,r.height])))size.add(new Option(width+' × '+height,width))
+for(const [width,height] of new Map(data.map(r=>[r.width,r.height])))size.add(new Option(width+' × '+height+(width===312?' · масштаб 125%':width===690?' · Fold':''),width))
 function render(){
   const [a,b]=data.filter(r=>r.key===screen&&r.width===Number(size.value))
   for(const el of byId('views').children)el.setAttribute('aria-pressed',el.dataset.key===screen)

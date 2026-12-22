@@ -104,7 +104,7 @@ val generateTokens = tasks.register("generateDesignTokens") {
             appendLine("internal const val DndGuideRevision = $guideRevision")
             appendLine("internal val GalleryHeight = ${value("layout","sheet-gallery-height")}.dp")
             appendLine("internal val GalleryAddWidth = ${value("layout","sheet-gallery-add-width")}.dp")
-            appendLine("internal val DndColors = ShareColors(")
+            appendLine("val DndColors = ShareColors(")
             for ((role, key) in mapOf("background" to "app-bg", "surface" to "surface", "raised" to "surface-raised",
                 "active" to "surface-active", "header" to "subheader", "popup" to "popover-bg",
                 "border" to "border", "outline" to "border-strong", "text" to "text-1",
@@ -114,7 +114,7 @@ val generateTokens = tasks.register("generateDesignTokens") {
                 appendLine("    $role = Color(0xff$hex),")
             }
             appendLine(")")
-            appendLine("internal val DndSizes = ShareSizes(")
+            appendLine("val DndSizes = ShareSizes(")
             for (key in listOf("small", "xs", "medium", "large", "page", "section")) {
                 appendLine("    $key = ${value("spacing", key)}.dp,")
             }
@@ -207,4 +207,12 @@ tasks.named("wasmJsBrowserDistribution") {
             "self.version = '$release'\nself.files = ${JsonOutput.toJson(files)}\n" + offlineWorker.readText()
         )
     }
+}
+
+// Sync removes obsolete chunks after a Kotlin or resource rename.
+tasks.register<Sync>("uiDev") {
+    dependsOn("wasmJsBrowserDevelopmentWebpack")
+    from(layout.buildDirectory.dir("processedResources/wasmJs/main"))
+    from(layout.buildDirectory.dir("kotlin-webpack/wasmJs/developmentExecutable"))
+    into(rootProject.layout.buildDirectory.dir("ui-dev"))
 }
