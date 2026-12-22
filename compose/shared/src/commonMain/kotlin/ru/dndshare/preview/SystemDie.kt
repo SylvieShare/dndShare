@@ -164,7 +164,7 @@ internal fun SystemDie(
 }
 
 @Composable
-internal fun RolledDice(parts: List<JsonObject>, limit: Int = 8) {
+internal fun RolledDice(parts: List<JsonObject>, limit: Int = 8, motion: RollMotion? = null) {
     if (parts.isEmpty()) return
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         var visible = 0
@@ -178,7 +178,7 @@ internal fun RolledDice(parts: List<JsonObject>, limit: Int = 8) {
                     if (visible++ >= limit) { Text("…"); break }
                     val discarded = i in dropped
                     val color = Share.colors.secondary
-                    Box(Modifier.alpha(if (discarded) .55f else 1f).drawWithContent {
+                    Box(Modifier.rollTumble(motion).alpha(if (discarded) .42f else 1f).drawWithContent {
                         drawContent()
                         if (discarded) drawLine(color, androidx.compose.ui.geometry.Offset(0f, size.height),
                             androidx.compose.ui.geometry.Offset(size.width, 0f), 1.5.dp.toPx())

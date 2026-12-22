@@ -20,6 +20,7 @@ internal class ResultCard(
     val roll: SheetRollResult, val session: String?, val dc: Int? = null,
     val record: SheetRollRecord? = null, val previousTotal: Int? = null,
     val formula:SheetRollRequest?=null,val actionId:String="",
+    val threshold: Int = 20, val waiting: AppNotice? = null,
 )
 
 internal class RollPanelState {
@@ -52,6 +53,9 @@ internal fun SheetRollPanel(
     }
     LaunchedEffect(pending.value) { rolls.pending = !pending.value.isNullOrEmpty() }
     val action = rememberAction()
+    val notices = LocalNotices.current
+    var waiting by remember(rolls) { mutableStateOf<AppNotice?>(null) }
+    DisposableEffect(rolls) { onDispose { waiting?.let(notices::dismiss) } }
     val list = sessions.value.orEmpty()
     val selected = list.firstOrNull { it.uuid == rolls.chosen } ?: list.firstOrNull()
     fun perform(request: SheetRollRequest?,mode: String,originalSession: CharacterSession? = null,
@@ -60,6 +64,13 @@ internal fun SheetRollPanel(
         action.run {
             rolls.busy = true
             try {
+                if (request != null && request.formula == null) {
+                    val modeNow = automaticRollMode(mode, rollEffects(derived, request).first)
+                    val faces = List(if (modeNow == "normal") 1 else 2) { 1 }
+                    waiting = AppNotice(request.title, "", "…", pendingRoll = true,
+                        parts = d20Parts(faces, null, request.bonus))
+                    notices.post(requireNotNull(waiting))
+                }
                 val session = if (request != null && request.formula == null && repeat == null && editor.owner) {
                     space.characters.rollSession(id, rolls.chosen ?: linkedSession)
                 } else originalSession
@@ -91,7 +102,9 @@ internal fun SheetRollPanel(
                     sessionUuid=session?.uuid,
                 ) else null
                 rolls.result = ResultCard(rolled,session?.name ?: if (request == null) "Сессия" else null,
-                    dc,record,repeat?.result?.total)
+                    dc, record, repeat?.result?.total, threshold = request?.criticalThreshold ?: 20,
+                    waiting = waiting)
+                waiting = null
                 rolls.offer = null
             } catch (problem: Problem) {
                 if (problem.status == 409) space.characters.cached(id)?.let(loaded)
@@ -102,6 +115,8 @@ internal fun SheetRollPanel(
                 if (problem is kotlinx.coroutines.CancellationException) throw problem
                 throw Problem(409,problem.message ?: "Действие больше недоступно.")
             } finally {
+                waiting?.let(notices::dismiss)
+                waiting = null
                 rolls.busy = false
                 val saved = remote.pending(id)
                 rolls.pending = saved != null
@@ -141,6 +156,7 @@ internal fun SheetRollPanel(
         val canRoll = !pending.loading && pending.failure == null && !rolls.pending &&
             (!editor.owner || editor.enabled)
         fun close() { if (!action.busy) { action.error = null; rolls.offer = null } }
+        if (action.busy) return@let
         if (request.kind == "attack" && request.weaponOptions != null && request.targetUid.isNotBlank()) {
             val entry = derived.sheet.values["weapon"].arrayValue().firstOrNull {
                 it.objectValue().text("uid") == request.targetUid
@@ -175,8 +191,6 @@ internal fun SheetRollPanel(
             return@let
         }
         if (offer.stat != null) {
-            // The close animation already ran before submission. A failure reopens the offer.
-            if (action.busy) return@let
             StatRollMenu(
                 derived, offer, effective, action.busy,
                 canRoll = canRoll,
@@ -226,7 +240,6 @@ internal fun SheetRollPanel(
             dismissButton = { ShareTextButton(::close,enabled = !action.busy) { Text("Отмена") } })
     }
 
-    val notices = LocalNotices.current
     val history = remember(rolls) { mutableListOf<AppNotice>() }
     DisposableEffect(rolls) { onDispose { notices.entries.removeAll(history.toSet()) } }
     rolls.result?.let { result ->
@@ -243,14 +256,18 @@ internal fun SheetRollPanel(
                     result.record != null -> "Открыть переброс"
                     result.formula != null && sharing != null -> "Открыть отправку в хронику"
                     else -> "Открыть результат"
-                }, open = { rolls.details = result }, body = {
-                    if (roll.parts.isNotEmpty()) RolledDice(roll.parts)
-                    else if (roll.rolls.isNotEmpty()) FallbackRollDice(roll)
-                })
+                }, open = { rolls.details = result }, parts = roll.displayParts(),
+                outcome = if (result.formula == null) sheetOutcome(roll, result.threshold) else null)
             rolls.details = null
             history.removeAll { it !in notices.entries }
-            history.add(entry)
-            notices.post(entry)
+            val slot = result.waiting
+            if (slot != null && slot in notices.entries) {
+                slot.resolved = entry
+                history.add(slot)
+            } else {
+                history.add(entry)
+                notices.post(entry)
+            }
         }
     }
     rolls.details?.let { result ->

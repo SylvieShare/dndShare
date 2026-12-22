@@ -125,9 +125,6 @@ internal fun SheetPage(
                 SheetRollPanel(id,editor,derived,memberships,session) { request.value = it }
                 if (editor.owner) PendingApplication(id,editor) { request.value = it }
             }
-            if (saved.pending && saved.draft.blocked == null) {
-                ShareHint("Правки на устройстве · ${saved.draft.edits.size}", Modifier.padding(horizontal = 16.dp))
-            }
             if (!saved.pending || action.error != "Нет связи с сервером.") Feedback(action)
             if (saved.draft.blocked != null) {
                 ShareHint(saved.draft.blocked.orEmpty())

@@ -145,10 +145,6 @@ internal fun SheetHeader(
                     Icon(painterResource(Res.drawable.lucide_moon),"Отдых")
                 }
             }
-            if (editor.saved.pending) ShareIconButton(editor::send, enabled = editor.enabled) {
-                Icon(painterResource(Res.drawable.lucide_refresh_cw),
-                    "Отправить изменения · ${editor.saved.draft.edits.size}", tint = Share.colors.highlight)
-            }
             if (preview) ShareTextButton(nav::back) { Text("К созданию") }
             else if (!dnd) ShareTextButton({ panel="Настройки листа" },Modifier.shareGuideAnchor("sheet-settings")) { Text("Меню") }
             else ShareIconButton({ panel = "Настройки листа" },Modifier.shareGuideAnchor("sheet-settings")) {
@@ -166,7 +162,23 @@ internal fun SheetHeader(
         val settings = panel == "Настройки листа"
         val close = { panel = "" }
         val ready = editor.enabled && !editor.saved.pending
-        ShareActionMenu(close, anchor = ShareMenuAnchor.Pointer, width = 280.dp) {
+        ShareActionMenu(close, anchor = ShareMenuAnchor.Pointer, width = 280.dp, maxHeight = 620.dp,
+            footer = {
+                if (settings && editor.owner && editor.saved.pending) {
+                    ShareMenuDivider()
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Есть несинхронизированные данные", fontSize = 13.sp,
+                            lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, color = Share.colors.warning)
+                        ShareHint("Правок в очереди · ${editor.saved.draft.edits.size}")
+                    }
+                    if (editor.saved.draft.blocked == null) {
+                        ShareActionItem("Синхронизировать", enabled = editor.enabled,
+                            icon = { Icon(painterResource(Res.drawable.lucide_refresh_cw), null) },
+                            onClick = editor::send)
+                    }
+                }
+            }) {
             ShareMenuLabel(if (settings) sheet.sourceName + " · " + sheet.sourceVersion else name)
             if (!settings) {
                 val xp = sheet.values["lvl"].objectValue().text("exp")
@@ -214,6 +226,7 @@ internal fun SheetHeader(
                 ShareMenuDivider()
                 if (teach != null) SheetAction("Пройти обучение снова", Res.drawable.lucide_info) { close(); teach() }
                 SheetAction("Персонажи", Res.drawable.lucide_users) { close(); nav.go("/chars") }
+
             }
         }
         return

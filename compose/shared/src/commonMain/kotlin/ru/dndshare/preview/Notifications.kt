@@ -26,8 +26,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.resources.*
+import kotlinx.serialization.json.JsonObject
 import ru.dndshare.client.character.DiceResult
 import ru.dndshare.client.character.number
+import ru.dndshare.client.character.arrayValue
 import ru.sylvieshare.ui.*
 import kotlin.math.abs
 
@@ -35,9 +37,13 @@ internal class AppNotice(
     val title: String, val message: String, val total: String? = null,
     val key: String? = null, val duration: Int = 6000,
     val action: String? = null, val open: (() -> Unit)? = null,
-    val body: (@Composable () -> Unit)? = null,
+    val parts: List<JsonObject> = emptyList(),
     val singleDie: Int? = null,
-)
+    val pendingRoll: Boolean = false,
+    val outcome: String? = null,
+) {
+    var resolved by mutableStateOf<AppNotice?>(null)
+}
 
 internal class NoticeCenter {
     val entries = mutableStateListOf<AppNotice>()
@@ -46,8 +52,14 @@ internal class NoticeCenter {
         val single = result.parts.singleOrNull()?.get("sides").number().takeIf {
             it > 0 && result.dice.singleOrNull() == result.total
         }
+        val outcome = when {
+            single != 20 -> null
+            result.total == 20 -> "Крит"
+            result.total == 1 -> "Провал"
+            else -> null
+        }
         post(AppNotice("Бросок · $formula", "", result.total.toString(), singleDie = single,
-            body = { RolledDice(result.parts) }))
+            parts = result.parts, outcome = outcome))
     }
 
     fun post(entry: AppNotice) {
@@ -89,7 +101,7 @@ internal fun BoxScope.NoticeStack() {
                     expandVertically(tween(270), expandFrom = Alignment.Bottom, clip = false),
                 exit = exit + shrinkVertically(tween(205, delayMillis = 55), shrinkTowards = Alignment.Bottom, clip = false),
             ) {
-                NoticeCard(entry, active, onSwipe = { swiped = true }) { center.dismiss(entry) }
+                NoticeCard(entry.resolved ?: entry, active, onSwipe = { swiped = true }) { center.dismiss(entry) }
             }
         }
     }
@@ -110,7 +122,7 @@ private fun NoticeCard(entry: AppNotice, active: Boolean, onSwipe: () -> Unit, d
         else -> spring(dampingRatio = .82f, stiffness = 520f)
     })
     val progress = remember { mutableFloatStateOf(1f) }
-    val paused = hovered || focused || dragging || pressed
+    val paused = entry.pendingRoll || hovered || focused || dragging || pressed
     // Lifetime uses wall time independently of the platform animation duration scale.
     LaunchedEffect(paused, active) {
         if (active && !paused) {
@@ -154,8 +166,7 @@ private fun NoticeCard(entry: AppNotice, active: Boolean, onSwipe: () -> Unit, d
                 Row(Modifier.fillMaxWidth().padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(entry.title, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        entry.body?.invoke()
-                        if (entry.message.isNotBlank()) Text(entry.message, fontSize = 13.sp, lineHeight = 17.sp,
+                            if (entry.message.isNotBlank()) Text(entry.message, fontSize = 13.sp, lineHeight = 17.sp,
                             maxLines = 4, overflow = TextOverflow.Ellipsis, color = Share.colors.secondary)
                         entry.action?.let { Text(it, color = Share.colors.highlight, fontSize = 12.sp) }
                     }
@@ -181,21 +192,42 @@ private fun CloseNotice(active: Boolean, dismiss: () -> Unit) {
 
 @Composable
 private fun RollNoticeContent(entry: AppNotice, active: Boolean, dismiss: () -> Unit) {
-    val total = requireNotNull(entry.total)
-    val reveal = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { reveal.animateTo(1f, tween(245, delayMillis = 80, easing = LinearOutSlowInEasing)) }
+    val actual = requireNotNull(entry.total)
+    val motion = rememberRollMotion(entry.pendingRoll)
+    val frame by remember(entry) { derivedStateOf { rollFrame(entry.parts, actual, motion.tick, entry.pendingRoll) } }
+    val total = frame.total
+    val showingOutcome = frame.settled && entry.outcome != null
+    val accent = when {
+        !showingOutcome -> Share.colors.highlight
+        entry.outcome == "Крит" -> Share.colors.warning
+        else -> Share.colors.danger
+    }
+    val flash = remember(entry) { Animatable(0f) }
+    LaunchedEffect(showingOutcome) {
+        if (showingOutcome) {
+            flash.animateTo(1f, tween(145))
+            flash.animateTo(0f, tween(390))
+        }
+    }
+    val reveal = remember(entry) { Animatable(0f) }
+    LaunchedEffect(entry) {
+        reveal.animateTo(1f, tween(190, delayMillis = if (entry.parts.isEmpty()) 80 else 310,
+            easing = LinearOutSlowInEasing))
+    }
     val resultMotion = Modifier.graphicsLayer {
-        val factor = .78f + .22f * reveal.value
+        val factor = .86f + .14f * reveal.value + .09f * flash.value
         scaleX = factor
         scaleY = factor
-        alpha = reveal.value
+        alpha = .56f + .44f * reveal.value
     }
     if (entry.singleDie != null) {
         Row(Modifier.fillMaxWidth().padding(start = 14.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Text(entry.title, Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Bold,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
-            SystemDie(entry.singleDie, 52.dp, total.toInt(), modifier = resultMotion)
+            if (showingOutcome) Text(entry.outcome.orEmpty(), color = accent, fontWeight = FontWeight.Bold)
+            val face = frame.parts.first()["rolls"].arrayValue().first()
+            SystemDie(entry.singleDie, 52.dp, face.number(), modifier = resultMotion.rollTumble(motion))
             CloseNotice(active, dismiss)
         }
         return
@@ -209,17 +241,22 @@ private fun RollNoticeContent(entry: AppNotice, active: Boolean, dismiss: () -> 
     Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            entry.body?.invoke()
+            if (frame.parts.isNotEmpty()) RolledDice(frame.parts, motion = motion)
             if (entry.message.isNotBlank()) Text(entry.message, fontSize = 12.sp, lineHeight = 16.sp,
                 maxLines = 3, overflow = TextOverflow.Ellipsis, color = Share.colors.secondary)
         }
         Box(resultMotion.width(if (total.length > 3) 86.dp else 60.dp).height(48.dp)
-            .clip(MaterialTheme.shapes.medium).background(Share.colors.selection),
+            .clip(MaterialTheme.shapes.medium).background(accent.copy(alpha = .15f))
+            .border(1.dp, accent.copy(alpha = flash.value), MaterialTheme.shapes.medium),
             contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (showingOutcome) Text(entry.outcome.orEmpty(), fontSize = 10.sp, lineHeight = 12.sp,
+                color = accent, fontWeight = FontWeight.Bold)
             BasicText(total, Modifier.fillMaxWidth().padding(horizontal = 4.dp), maxLines = 1, softWrap = false,
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center, color = Share.colors.highlight, lineHeight = 32.sp),
+                    textAlign = TextAlign.Center, color = accent, lineHeight = 30.sp),
                 autoSize = TextAutoSize.StepBased(10.sp, 28.sp))
+            }
         }
     }
 }
