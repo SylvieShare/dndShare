@@ -21,7 +21,7 @@ internal fun HeaderDice(rolls: RollPanelState, close: () -> Unit) {
         val value = runCatching { rollDice(formula.lowercase().replace('к', 'd')) }.getOrNull()
         invalid = value == null
         if (value != null) {
-            notices.post(AppNotice("Бросок · $formula", "", value.total.toString(), body = { RolledDice(value.parts) }))
+            notices.roll(formula, value)
             close()
         }
     }

@@ -50,7 +50,7 @@ export async function weaponSmoke(page, url, capture, requests) {
   assert.equal(plan.request.targetUid, blade.uid)
   assert.equal(plan.flat, 2)
   await capture('weapon-notice')
-  await tap(354,785)
+  await tap(354,810)
   await tap(202,420)
   await capture('weapon-damage')
   await tap(325,882)

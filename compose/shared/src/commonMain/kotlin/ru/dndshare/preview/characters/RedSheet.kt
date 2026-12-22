@@ -164,7 +164,7 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload:
                 r.text("effect").takeIf(String::isNotBlank),
                 (r["success"] as? JsonPrimitive)?.booleanOrNull?.let { if (it) "Успех" else "Провал" },
             ).joinToString(" · ")
-            val card = AppNotice(r.text("title"), message, r.text("total"), action = "Подробнее",
+            val card = AppNotice(r.text("title"), message, r.text("total"), action = "Открыть результат",
                 open = { expanded = true })
             notices.post(card)
             onDispose { notices.dismiss(card) }

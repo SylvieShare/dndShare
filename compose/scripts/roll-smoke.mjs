@@ -38,7 +38,7 @@ export async function rollSmoke(page,url,capture,requests) {
   assert.ok(body.clientActionId)
   assert.equal((await response.json()).roll.total,15)
   await capture('sheet-roll-result')
-  await tap(354,786)
+  await tap(354,810)
   await tap(150,430)
   offline=true
   await tap(330,883)

@@ -35,7 +35,7 @@ export async function rerollSmoke(page,url,capture,requests) {
   assert.deepEqual(next.patches,[])
   assert.notEqual(next.clientActionId,first.clientActionId)
   await capture('reroll-used')
-  await tap(354,785)
+  await tap(354,810)
   await page.route(url+'api/char/lucky/sessions', route => route.abort('internetdisconnected'))
   await tap(150,430)
   await tap(330,883)

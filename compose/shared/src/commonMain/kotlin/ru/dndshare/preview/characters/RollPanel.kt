@@ -240,9 +240,9 @@ internal fun SheetRollPanel(
             ).joinToString(" · ")
             val entry = AppNotice(roll.title, message, roll.total.toString(),
                 action = when {
-                    result.record != null -> "Подробности и переброс"
-                    result.formula != null && sharing != null -> "Подробности и отправка"
-                    else -> "Подробнее"
+                    result.record != null -> "Открыть переброс"
+                    result.formula != null && sharing != null -> "Открыть отправку в хронику"
+                    else -> "Открыть результат"
                 }, open = { rolls.details = result }, body = {
                     if (roll.parts.isNotEmpty()) RolledDice(roll.parts)
                     else if (roll.rolls.isNotEmpty()) FallbackRollDice(roll)
