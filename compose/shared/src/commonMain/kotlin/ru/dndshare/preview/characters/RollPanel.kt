@@ -16,6 +16,7 @@ import ru.sylvieshare.ui.*
 
 internal data class StatTarget(val id: String, val skill: String? = null, val save: Boolean = false, val bounds: androidx.compose.ui.unit.IntRect? = null)
 internal data class Offer(val request: SheetRollRequest, val mode: String, val stat: StatTarget? = null)
+internal data class SpellAttackOffer(val readout: SpellReadout, val unprepared: Boolean, val circle: Int? = null)
 internal class ResultCard(
     val roll: SheetRollResult, val session: String?, val dc: Int? = null,
     val record: SheetRollRecord? = null, val previousTotal: Int? = null,
@@ -25,6 +26,7 @@ internal class ResultCard(
 
 internal class RollPanelState {
     var offer by mutableStateOf<Offer?>(null)
+    var spellAttack by mutableStateOf<SpellAttackOffer?>(null)
     var notice by mutableStateOf<SaveAnnouncement?>(null)
     var result by mutableStateOf<ResultCard?>(null)
     var details by mutableStateOf<ResultCard?>(null)
@@ -35,7 +37,16 @@ internal class RollPanelState {
     var applicationResult by mutableStateOf<JsonObject?>(null)
     var chosen by mutableStateOf<String?>(null)
     fun prompt(request: SheetRollRequest, mode: String = request.manualMode, stat: StatTarget? = null) {
-        if (!pending && !busy && !applying) offer = Offer(request, mode, stat)
+        if (!pending && !busy && !applying) {
+            spellAttack = null
+            offer = Offer(request, mode, stat)
+        }
+    }
+    fun promptSpellAttack(readout: SpellReadout, unprepared: Boolean, circle: Int? = null) {
+        if (!pending && !busy && !applying) {
+            offer = null
+            spellAttack = SpellAttackOffer(readout, unprepared, circle)
+        }
     }
 }
 
@@ -124,6 +135,7 @@ internal fun SheetRollPanel(
                     waiting = waiting)
                 waiting = null
                 rolls.offer = null
+                rolls.spellAttack = null
             } catch (problem: Problem) {
                 if (problem.status == 409) space.characters.cached(id)?.let(loaded)
                 throw problem
@@ -141,6 +153,7 @@ internal fun SheetRollPanel(
                 pending.value = saved ?: buildJsonObject {}
                 if (saved != null) {
                     rolls.offer = null
+                    rolls.spellAttack = null
                     rolls.result = null
                     rolls.details = null
                 }
@@ -164,6 +177,18 @@ internal fun SheetRollPanel(
     var editing by remember(id) { mutableStateOf<StatTarget?>(null) }
     editing?.let { target ->
         if (editor.owner) StatEditor(editor, derived, target.id, target.skill, target.save) { editing = null }
+    }
+
+    rolls.spellAttack?.let { spell ->
+        if (!action.busy) key(spell) {
+            val canRoll = !pending.loading && pending.failure == null && !rolls.pending &&
+                (!editor.owner || editor.enabled)
+            SpellRollDialog(derived, spell.readout, null, spell.unprepared, canRoll, spell.circle,
+                close = { action.error = null; rolls.spellAttack = null },
+                feedback = { Feedback(action) }) { request ->
+                perform(request, request.manualMode)
+            }
+        }
     }
 
     rolls.offer?.let { offer ->

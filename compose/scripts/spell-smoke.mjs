@@ -62,6 +62,20 @@ export async function spellSmoke(page,url,capture,requests) {
   assert.equal(slots.long_rest[0].used,2)
   assert.deepEqual(requests.slice(first).filter(row=>!row.startsWith('GET ')),
     ['POST /char/hero/spell-cast','POST /char/hero/concentration'])
+  // The attack metric opens the full roll editor in one tap.
+  await page.goto(url+'#/char/hero?tab=spells')
   await page.reload()
   await page.waitForSelector('canvas')
+  await page.waitForTimeout(1700)
+  await page.mouse.move(120,600)
+  await page.mouse.wheel(0,530)
+  await page.waitForTimeout(600)
+  await tap(120,710)
+  await tap(175,807)
+  await capture('spell-attack-editor')
+  const attack = await perform('dice-roll',330,883)
+  assert.equal(attack.prepared.request.spellKey,'spark')
+  assert.equal(attack.prepared.mode,'advantage')
+  assert.equal(attack.prepared.flat,6)
+  await capture('spell-attack-result')
 }

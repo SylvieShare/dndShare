@@ -201,7 +201,12 @@ internal fun WeaponMechanics(
                         rule.text("title").ifBlank { rule.text("label").ifBlank { source.name } },
                         Res.drawable.lucide_zap, bindings[key]) {
                         for (field in listOf("description","condition")) rule.text(field).takeIf(String::isNotBlank)?.let { RichDescription(it) }
-                        if (rule.text("dice").isNotBlank()) DiceExpression(rule["dice_count"].number(1).toString() + rule.text("dice"))
+                        if (rule.text("dice").isNotBlank()) {
+                            val damageType = derived.metadata.suggests["12"]?.find { it.id == rule["damage_type"].referenceId() }
+                            val term = SheetDamageTerm(rule["dice_count"].number(1).toString() + rule.text("dice"),
+                                damageType?.value.orEmpty(), damageType?.color.orEmpty())
+                            DiceExpression(term.typedExpression())
+                        }
                         if (rule["resource_cost"].number() > 0) ShareHint("Расход · " + rule["resource_cost"].number())
                     }
                 }

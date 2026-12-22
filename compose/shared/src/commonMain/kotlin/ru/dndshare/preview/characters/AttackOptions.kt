@@ -71,12 +71,8 @@ internal fun AttackOptions(
         for (rule in visible) {
             val key = rule.text("key")
             val label = rule.text("label").ifBlank { rule.text("source_label") }.ifBlank { "Дополнительный эффект" }
-            val icon = when {
-                rule.text("attack_mode") == "thrown" -> Res.drawable.lucide_crosshair
-                label.equals("Скрытая атака", ignoreCase = true) ||
-                    key.substringAfterLast(':') in setOf("sneak", "sneak_attack") -> Res.drawable.lucide_eye_off
-                else -> Res.drawable.lucide_sparkles
-            }
+            val icon = if (rule.text("attack_mode") == "thrown") Res.drawable.lucide_crosshair
+                else Res.drawable.lucide_sparkles
             RollOption(label, key in options.actionKeys, icon,
                 image = derived.items[rule["source_item_id"].referenceId()]?.iconImageUrl) { toggle(rule) }
         }

@@ -242,7 +242,11 @@ private fun SpellRow(page: SpellPage,ref: JsonObject,tab: JsonObject?,held: Json
     }
     val prepared = prepare && ref["prepared"] == JsonPrimitive(true)
     SpellCard(page, item, id, readout, prepared, held) { metric ->
-        if (readout != null) panel = metric else nav.go(itemAddress(id, page.sheet.sourceVersionId))
+        when {
+            readout == null -> nav.go(itemAddress(id, page.sheet.sourceVersionId))
+            metric == "attack" -> editor.rolls.promptSpellAttack(readout, prepare && !prepared)
+            else -> panel = metric
+        }
     }
     if (readout != null && panel !in listOf("", "replace", "remove")) SpellPanel(page,readout,held,
         prepare && !prepared,tab!=null,{ panel = "remove" },{ panel = "replace" },canPrepare = prepare, metric = panel) { panel = "" }

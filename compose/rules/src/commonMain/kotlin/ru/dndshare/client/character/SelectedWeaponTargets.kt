@@ -167,6 +167,7 @@ fun selectedWeaponTargetDamage(
                         put("key", "target:${source.uid}:${source.state.text("id")}")
                         put("label", "По выбранной цели: ${source.state.text("name")}")
                         put("source_label", source.item.name)
+                        put("source_item_id", source.item.id)
                         put("owner_level", 1)
                         put("weapon_uid", source.uid)
                         if (source.rule["ranged_only"] == JsonPrimitive(true))

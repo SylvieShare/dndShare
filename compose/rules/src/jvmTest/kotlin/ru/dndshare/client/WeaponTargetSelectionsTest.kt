@@ -42,10 +42,10 @@ class WeaponTargetSelectionsTest {
             )
         val items = mapOf(1L to bow, 2L to magic)
         val metadata = HandbookMetadata(suggests = mapOf("12" to listOf(Suggest(1, 12, "Колющий"))))
-        val key =
-            weaponDamageActions(sheet, inventoryInstances(sheet).single().first, items, metadata)
-                .single { it["target_choice"] is JsonObject }
-                .text("key")
+        val action = weaponDamageActions(sheet, inventoryInstances(sheet).single().first, items, metadata)
+            .single { it["target_choice"] is JsonObject }
+        assertEquals(magic.id, action["source_item_id"].referenceId())
+        val key = action.text("key")
         val options = WeaponRollOptions(actionKeys = listOf(key))
         val next =
             sheet.copy(
@@ -93,5 +93,19 @@ class WeaponTargetSelectionsTest {
             ),
         )
         assertEquals(sheet.data, restored.data)
+    }
+
+    @Test
+    fun damageOptionsKeepTheCatalogueIdOfTheirSource() {
+        val sheet = CharacterSheet("DND5", 1, obj("""
+            {"values":{"lvl":{"level":5},"abilities_class":[{"id":91,"uid":"feature"}],"states":[{"effect_id":92,"uid":"state"}]}}
+        """), 1)
+        val rule = obj("""{"weapon_damage":[{"key":"extra","dice":"d6","dice_count":1}]}""")
+        val features = mapOf(
+            91L to CatalogueItem(91, 4, "Способность", data = rule),
+            92L to CatalogueItem(92, 15, "Состояние", data = rule),
+        )
+        val options = combatRules(sheet, features, "weapon_damage")
+        assertEquals(setOf(91L, 92L), options.map { it["source_item_id"].referenceId() }.toSet())
     }
 }

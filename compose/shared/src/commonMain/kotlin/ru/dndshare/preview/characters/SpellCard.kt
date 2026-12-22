@@ -95,8 +95,7 @@ private fun SpellMetrics(page: SpellPage, spell: SpellReadout, held: JsonObject?
             if (option.key.startsWith("effect:")) ShareHint(option.label)
             val color = if (healing) Share.colors.success else Share.colors.warning
             val preview = terms.map { term ->
-                val mark = if (term.label.isBlank() || choices.size > 1) "" else "{${term.label}|${term.color}}"
-                FormulaSource("", term.expression + mark)
+                FormulaSource("", if (choices.size > 1) term.expression else term.typedExpression())
             }
             WeaponFormula(preview, color)
             if (choices.size > 1) ShareHint("Тип урона на выбор")

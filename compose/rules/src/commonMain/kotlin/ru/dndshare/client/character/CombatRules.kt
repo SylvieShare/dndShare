@@ -32,6 +32,7 @@ fun combatRules(
                             )
                         put("owner_level", level)
                         put("source_label", feature.item.name)
+                        if (field == "weapon_damage") put("source_item_id", feature.item.id)
                         put(
                             "resource_owner",
                             buildJsonObject {
@@ -69,6 +70,7 @@ fun combatRules(
                             buildJsonObject {
                                 put("key", "status:${state.text("uid")}:damage:$index")
                                 put("source_label", item.name)
+                                put("source_item_id", item.id)
                                 put("owner_level", 1)
                                 if (rule.text("dice_count_parameter").isNotBlank())
                                     put(

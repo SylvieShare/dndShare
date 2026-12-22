@@ -120,7 +120,7 @@ private fun WeaponEditor(editor: SheetEditor, derived: DndDerivedValues, view: W
             }
             ShareMenuDivider()
             ShareHeading("Дополнительный урон")
-            if (preview != null) WeaponFormula(preview.parts.map { FormulaSource(it.type.ifBlank { "Урон" }, it.formula) }
+            if (preview != null) WeaponFormula(preview.parts.map { FormulaSource("Оружие", SheetDamageTerm(it.formula, it.type, it.color).typedExpression()) }
                 + preview.damageSources, Share.colors.warning)
             for ((index, raw) in extra.withIndex()) {
                 val row = raw.objectValue()

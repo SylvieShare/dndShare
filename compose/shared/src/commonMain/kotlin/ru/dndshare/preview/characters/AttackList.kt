@@ -87,6 +87,7 @@ internal fun AttackList(editor: SheetEditor, derived: DndDerivedValues) {
         Text("Добавить оружие")
     }
     if (adding) NewAttack(editor) { adding = false }
+    val bludgeoning = derived.metadata.suggests["12"].orEmpty().find { it.value.equals("Дробящий", ignoreCase = true) }
     SectionHeading("БАЗОВЫЕ АТАКИ",PresetAction.entries.size)
     WeaponGrid(PresetAction.entries, { it.name }) { kind ->
         val info = remember(derived,kind) { presetAction(derived,kind) }
@@ -96,7 +97,7 @@ internal fun AttackList(editor: SheetEditor, derived: DndDerivedValues) {
             title = kind.title, image = derived.items[kind.art]?.iconImageUrl, proficient = simple,
             subtitle = "",
             attack = attackLines(info.attack, presetAttackSources(info), derived.attackDice(info.attack)),
-            damage = { WeaponFormula(presetDamageSources(info), Share.colors.warning, "Дробящий") },
+            damage = { WeaponFormula(presetDamageSources(info), Share.colors.warning, "Дробящий", bludgeoning?.color.orEmpty()) },
             enabled = !editor.rolls.pending && !editor.rolls.busy,
             menu = { editor.rolls.prompt(info.attack) },
             hit = { editor.rolls.prompt(info.attack) }, damageRoll = { options = true },
@@ -106,7 +107,7 @@ internal fun AttackList(editor: SheetEditor, derived: DndDerivedValues) {
             val detail = presetAction(derived,kind,critical)
             FormDialog(onDismissRequest = { options = false },title = { ShareHeading("Урон · " + kind.title) },
                 scrollable = true, text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    WeaponFormula(presetDamageSources(detail), Share.colors.warning)
+                    WeaponFormula(presetDamageSources(detail), Share.colors.warning, "Дробящий", bludgeoning?.color.orEmpty())
                     if (!simple) RollOption("Критическое", critical, Res.drawable.lucide_zap) { critical = !critical }
                     else ShareValueRow("Итого", detail.damage.formula.orEmpty())
                 } },confirmButton = { ShareButton({

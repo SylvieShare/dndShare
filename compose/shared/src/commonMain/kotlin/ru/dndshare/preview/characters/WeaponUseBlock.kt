@@ -87,7 +87,7 @@ internal fun WeaponUseBlock(
                 Text(step.text("title"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 WeaponFormula(listOf(FormulaSource(
                     if (pending) title else "Выпало · " + step["result"].objectValue().text("total"), expression,
-                )), color, type?.value.orEmpty())
+                )), color, type?.value.orEmpty(), type?.color.orEmpty())
             }
         }
     }
@@ -112,9 +112,15 @@ internal fun WeaponUseBlock(
             val hit = step.text("kind") == "weapon_damage"
             val pending = !started || step.text("status") == "pending"
             val expressionKey = if (step["critical"] == JsonPrimitive(true)) "critical_expression" else "expression"
-            val formula = step.text(expressionKey).ifBlank {
-                (if (hit) view.expression() + " + " else "") + step["dice_count"].number(1) + step.text("dice")
-            }
+            val type = derived.metadata.suggests["12"]?.find { it.id == step["damage_type"].referenceId() }
+            val sourcesKey = if (step["critical"] == JsonPrimitive(true)) "critical_sources" else "sources"
+            val sources = step[sourcesKey].arrayValue().map { it.objectValue().text("expression") }
+            val formula = sources.takeIf { it.isNotEmpty() }?.joinToString("+")?.replace("+-", "-")
+                ?: step.text(expressionKey).ifBlank {
+                    val extra = SheetDamageTerm(step["dice_count"].number(1).toString() + step.text("dice"),
+                        type?.value.orEmpty(), type?.color.orEmpty())
+                    ((if (hit) view.baseTerms(false, false) else emptyList()) + extra).typedFormula()
+                }
             HorizontalDivider(color = Share.colors.border)
             Text(step.text("title"), fontWeight = FontWeight.SemiBold)
             Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) { DiceExpression(formula, Share.colors.info) }
@@ -207,7 +213,10 @@ internal fun WeaponTarget(editor: SheetEditor, derived: DndDerivedValues, target
         if (damage.text("dice").isNotBlank()) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ShareHint("При попадании")
-                DiceExpression(damage["dice_count"].number(1).toString() + damage.text("dice"), Share.colors.warning)
+                val type = derived.metadata.suggests["12"]?.find { it.id == damage["damage_type"].referenceId() }
+                val term = SheetDamageTerm(damage["dice_count"].number(1).toString() + damage.text("dice"),
+                    type?.value.orEmpty(), type?.color.orEmpty())
+                DiceExpression(term.typedExpression(), Share.colors.warning)
             }
         }
         if (target.rule["attack_advantage"] == JsonPrimitive(true)) ShareHint("Преимущество против цели")
