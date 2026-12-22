@@ -13,12 +13,13 @@ class ScoreDraft private constructor(
         private val raw:JsonElement,
         val name:String=raw.bonusRow().text("name").ifBlank { raw.bonusRow().text("title") },
         val amount:String=raw.bonusRow().text("value").ifBlank { "0" },
+        val rowKey: Any = Any(),
     ) {
         val locked=raw.bonusRow()["readonly"]==JsonPrimitive(true)
         val origin=raw.bonusRow().text("source_label")
         fun edit(name:String=this.name,amount:String=this.amount):Adjustment {
             require(!locked)
-            return Adjustment(raw,name,amount)
+            return Adjustment(raw,name,amount,rowKey)
         }
         internal fun save():JsonElement {
             val before=Adjustment(raw)

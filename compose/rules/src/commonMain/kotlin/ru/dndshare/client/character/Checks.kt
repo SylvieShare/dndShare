@@ -13,6 +13,10 @@ private val names = listOf(
     "Проницательность", "Обман", "Убеждение", "Исполнение", "Запугивание",
 )
 
+fun DndDerivedValues.baseSkillTitle(code: String): String? =
+    metadata.suggests["15"]?.firstOrNull { it.id == code.toLongOrNull() }?.value
+        ?: names.getOrNull((code.toIntOrNull() ?: 0) - 1)
+
 private fun JsonObject.mode(key: String) = text(key).takeIf { it in setOf("normal", "advantage", "disadvantage") } ?: "auto"
 
 data class Checks(val ability: SheetRollRequest, val save: SheetRollRequest, val skills: List<SheetRollRequest>, val skillKeys:List<String>)
@@ -31,8 +35,7 @@ fun DndDerivedValues.checks(id: String): Checks {
         val number=code.toLongOrNull()
         val rating=calculated.skills.getValue(code)
         val label = data.text("override_title").ifBlank {
-            metadata.suggests["15"]?.firstOrNull { it.id == number }?.value
-                ?: names.getOrNull((code.toIntOrNull() ?: 0) - 1) ?: "Навык $code"
+            baseSkillTitle(code) ?: "Навык $code"
         }
         SheetRollRequest(label, "skill_check", key, skill = number, proficiencyRank = rating.rank,
             manualMode = data.mode("roll_mode"), bonus = rating.total)
