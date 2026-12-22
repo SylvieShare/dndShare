@@ -7,8 +7,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -18,6 +16,7 @@ import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 import ru.dndshare.resources.*
+import ru.dndshare.preview.SystemDie
 import ru.sylvieshare.ui.*
 
 private val diePattern = Regex("""(\d*)d(\d+)""", RegexOption.IGNORE_CASE)
@@ -38,7 +37,7 @@ internal fun DiceExpression(expression: String, tint: Color = Share.colors.text)
             val count = match.groupValues[1].toIntOrNull() ?: 1
             if (count != 1) number("$count ×")
             val sides = match.groupValues[2].toIntOrNull()
-            if (sides == null) number(match.value) else DieSymbol(sides, number = true)
+            if (sides == null) number(match.value) else SystemDie(sides, 37.dp)
             start = match.range.last + 1
         }
         number(formula.substring(start))
@@ -149,45 +148,4 @@ internal fun AttackPreview(
         derived.items[it.objectValue()["effect_id"].referenceId()]?.takeIf { item -> item.endsOnAttack() }?.name
     }.distinct()
     if (ending.isNotEmpty()) ShareHint("После атаки закончится · " + ending.joinToString())
-}
-
-@Composable
-internal fun RolledDice(parts: List<JsonObject>) {
-    if (parts.isEmpty()) return
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        var visible = 0
-        for ((index, part) in parts.withIndex()) {
-            if (visible >= 8) { Text("…"); break }
-            val sign = part.text("sign")
-            if (index > 0 || sign == "-") Text(sign, Modifier.padding(top = 8.dp))
-            if (part.text("kind") == "dice") {
-                val dropped = part["dropped"].arrayValue().map { it.number() }
-                for ((i, roll) in part["rolls"].arrayValue().withIndex()) {
-                    if (visible++ >= 8) { Text("…"); break }
-                    val discarded = i in dropped
-                    val color = Share.colors.secondary
-                    Box(Modifier.alpha(if (discarded) .55f else 1f).drawWithContent {
-                        drawContent()
-                        if (discarded) drawLine(color, androidx.compose.ui.geometry.Offset(0f, size.height),
-                            androidx.compose.ui.geometry.Offset(size.width, 0f), 1.5.dp.toPx())
-                    }) { DieSymbol(part["sides"].number(20), true, roll.number()) }
-                }
-            } else {
-                visible++
-                Text(part["value"].number().toString(), Modifier.padding(top = 8.dp), fontWeight = FontWeight.Bold)
-            }
-        }
-    }
-}
-
-@Composable
-internal fun FallbackRollDice(roll: SheetRollResult) {
-    val kept = roll.selected?.let { roll.rolls.indexOf(it) } ?: -1
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        for ((i, face) in roll.rolls.take(3).withIndex()) {
-            val rejected = kept >= 0 && i != kept
-            Box(Modifier.alpha(if (rejected) .42f else 1f)) { DieSymbol(20, true, face) }
-        }
-        if (roll.bonus != 0) Text(signed(roll.bonus), fontWeight = FontWeight.Bold)
-    }
 }

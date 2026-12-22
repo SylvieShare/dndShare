@@ -70,7 +70,8 @@ internal fun TableHeader(view: SessionView, active: String, select: (String) -> 
     val rail: @Composable () -> Unit = {
         ShareIconTabs(tabs.map { it.title },tabs.indexOfFirst { it.title == active },{ select(tabs[it].title) },
             Modifier.shareGuideAnchor("session-tabs").padding(4.dp),selectedLabelOnly = phone) { i ->
-            Icon(painterResource(tabs[i].icon),null,Modifier.size(20.dp))
+            if (tabs[i].title == "Кубики") ru.dndshare.preview.SystemDie(20, 21.dp, face = null, tint = Share.colors.highlight)
+            else Icon(painterResource(tabs[i].icon),null,Modifier.size(20.dp))
         }
     }
     Column(Modifier.fillMaxWidth().background(Share.colors.header)) {

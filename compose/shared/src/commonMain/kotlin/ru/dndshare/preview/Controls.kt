@@ -97,7 +97,7 @@ internal fun Dice() {
         ShareButton({
             result = runCatching {
                 val roll = rollDice(expression.replace("к", "d"))
-                notices.post(AppNotice("Бросок · $expression", roll.dice.joinToString(" + "), roll.total.toString()))
+                notices.post(AppNotice("Бросок · $expression", "", roll.total.toString(), body = { RolledDice(roll.parts) }))
                 ""
             }.getOrElse { "Проверьте формулу броска" }
         }) { Text("Бросить") }

@@ -8,15 +8,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.DrawableResource
@@ -118,48 +113,6 @@ internal fun StatBreakdown(
 }
 
 @Composable
-internal fun StatDie(tint: Color, size: Dp, numbered: Boolean = false) {
-    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-        DieFace(tint, Modifier.fillMaxSize())
-        if (numbered) {
-            // SystemDie.vue uses a 56-unit viewBox, 20-unit type and a 3-unit outline.
-            val density = LocalDensity.current
-            val font = with(density) { (size * (20f / 56f)).toSp() }
-            val stroke = with(density) { (size * (3f / 56f)).toPx() }
-            val style = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace,
-                fontSize = font, lineHeight = font, fontWeight = FontWeight.Bold)
-            Text("20", color = Color(0xff0a0b12), style = style.copy(drawStyle = Stroke(stroke)))
-            Text("20", color = Color.White, style = style)
-        }
-    }
-}
-
-@Composable
-private fun DieFace(tint: Color, modifier: Modifier) {
-    Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        val path = Path().apply {
-            moveTo(w * .5f, h * .07f)
-            lineTo(w * .87f, h * .285f)
-            lineTo(w * .87f, h * .715f)
-            lineTo(w * .5f, h * .93f)
-            lineTo(w * .13f, h * .715f)
-            lineTo(w * .13f, h * .285f)
-            close()
-        }
-        drawPath(path, tint.copy(alpha = .2f))
-        drawPath(path, tint, style = Stroke(1.3.dp.toPx()))
-        inset(2.dp.toPx()) {
-            val ratio = size.width / w
-            scale(ratio, ratio, Offset.Zero) { drawPath(path, tint) }
-        }
-        drawCircle(Color.White.copy(alpha = .32f), w * .045f, Offset(w * .35f, h * .72f))
-        drawCircle(Color.White.copy(alpha = .24f), w * .03f, Offset(w * .60f, h * .80f))
-    }
-}
-
-@Composable
 internal fun StatRollMenu(
     derived: DndDerivedValues, offer: Offer, effective: String,
     busy: Boolean, canRoll: Boolean, edit: (() -> Unit)?, changeMode: (String) -> Unit,
@@ -185,7 +138,7 @@ internal fun StatRollMenu(
     ShareActionMenu(close, anchor = ShareMenuAnchor.Pointer, target = target.bounds, width = 342.dp) {
         Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            StatDie(tint, 46.dp, numbered = true)
+            SystemDie(20, 46.dp, tint = tint)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(title, Modifier.weight(1f), fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold)
@@ -234,7 +187,7 @@ internal fun StatRollMenu(
         }
         ShareMenuDivider()
         ShareActionItem("Бросить", enabled = canRoll && !busy,
-            icon = { Icon(painterResource(Res.drawable.lucide_dices), null) },
+            icon = { SystemDie(20, 20.dp, face = null, tint = tint) },
             onClick = shareMenuExitAction { roll(chosen) })
     }
 }
@@ -254,9 +207,7 @@ internal fun RollModeChoices(effective: String, busy: Boolean, changeMode: (Stri
                     changeMode(if (selected) "normal" else mode)
                 }.padding(4.dp), horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically) {
-                val marker = if (mode == "advantage") Res.drawable.roll_mode_advantage
-                    else Res.drawable.roll_mode_disadvantage
-                Image(painterResource(marker), null, Modifier.size(26.dp))
+                SystemDie(20, 26.dp, tint = accent, mode = mode)
                 Text(" $caption", fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
             }
         }

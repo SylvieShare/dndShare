@@ -152,7 +152,7 @@ private fun WeaponEditor(editor: SheetEditor, derived: DndDerivedValues, view: W
                                 change(JsonObject(row + ("dice_id" to if (sides == 0) JsonNull else JsonPrimitive(key))))
                             }, padding = PaddingValues(0.dp)) {
                                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    if (sides == 0) Text("+", fontSize = 20.sp) else DieSymbol(sides, true)
+                                    if (sides == 0) Text("+", fontSize = 20.sp) else SystemDie(sides, 37.dp)
                                 }
                             }
                         }

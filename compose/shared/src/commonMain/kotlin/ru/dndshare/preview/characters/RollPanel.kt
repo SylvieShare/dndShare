@@ -193,7 +193,8 @@ internal fun SheetRollPanel(
         ActionMenu(onDismissRequest = ::close,title = { ShareHeading(request.title) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Display("1d20 " + signed(request.bonus),31f)
+                    val dice = if (effective == "normal") "1d20" else "2d20"
+                    DiceExpression(dice + signed(request.bonus), Share.colors.highlight)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         for ((key,title) in rollModes) ShareChip(key == mode,{
                             mode = if (mode == key) "auto" else key
@@ -263,7 +264,9 @@ internal fun SheetRollPanel(
                     Text((if (passed) "Успех" else "Провал")+" · Сл $dc",color=if (passed) Share.colors.success else Share.colors.danger)
                 }
                 if (roll.mode in rollModes) ShareHint(rollModes.getValue(roll.mode))
-                if (roll.rolls.isNotEmpty()) Text("Кости · " + roll.rolls.joinToString("  /  "))
+                if (roll.parts.isNotEmpty()) RolledDice(roll.parts, limit = 32)
+                else if (roll.rolls.isNotEmpty()) FallbackRollDice(roll)
+                if (roll.rolls.size > 32) Text("Кости · " + roll.rolls.joinToString("  /  "))
                 if (roll.selected != null && roll.rolls.size > 1) Text("Выбрано · " + roll.selected)
                 if (roll.bonus != 0) Text("Бонус · " + signed(roll.bonus))
                 if (roll.expression.isNotBlank()) ShareHint(roll.expression)

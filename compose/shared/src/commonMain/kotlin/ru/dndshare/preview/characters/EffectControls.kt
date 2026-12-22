@@ -76,7 +76,10 @@ internal fun ToolCheck(editor: SheetEditor,derived: DndDerivedValues,uid: String
         ability=it.toInt()
     }
     ShareButton({ editor.rolls.prompt(request);close() },enabled = editor.enabled) {
-        Text("Проверка · 1d20 " + signed(request.bonus))
+        Text("Проверка")
+        Spacer(Modifier.width(6.dp))
+        SystemDie(20, 30.dp)
+        Text(signed(request.bonus))
     }
 }
 

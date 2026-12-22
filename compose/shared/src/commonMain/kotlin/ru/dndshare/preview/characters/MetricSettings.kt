@@ -163,7 +163,7 @@ internal fun MetricSettings(metric: HeaderMetric, editor: SheetEditor, derived: 
                     editor.rolls.prompt(SheetRollRequest("Инициатива", kind = "initiative", ability = 2,
                         bonus = derived.initiativeScore()))
                 }, Modifier.fillMaxWidth(), enabled = !editor.rolls.pending && patches.isEmpty() && !changed && valid) {
-                    Icon(painterResource(Res.drawable.lucide_dices), null, Modifier.size(18.dp))
+                    SystemDie(20, 22.dp, face = null, tint = Share.colors.highlight)
                     Spacer(Modifier.width(8.dp))
                     Text("Бросить инициативу")
                 }

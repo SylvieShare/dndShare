@@ -300,7 +300,7 @@ private fun SheetMetrics(derived: DndDerivedValues, panel: String, open: (String
                         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
                         Row(Modifier.height(29.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                            if (metric == HeaderMetric.Dice) StatDie(Share.colors.highlight, 29.dp)
+                            if (metric == HeaderMetric.Dice) SystemDie(20, 30.dp, face = null, tint = Share.colors.highlight)
                             else Icon(painterResource(metric.icon), null, Modifier.size(if (compact) 16.dp else 20.dp), tint = color)
                             if (value.isNotEmpty()) BasicText(value, maxLines = 1, softWrap = false,
                                 style = LocalTextStyle.current.copy(color = if (accent) color else Share.colors.text,

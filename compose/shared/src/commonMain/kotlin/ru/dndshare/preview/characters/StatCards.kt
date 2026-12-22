@@ -146,8 +146,8 @@ private fun ProficiencyIcon(rank: Int) {
 private fun ModeIcon(mode: String, compact: Boolean, modifier: Modifier = Modifier) {
     if (mode == "normal") return
     val advantage = mode == "advantage"
-    Image(painterResource(if (advantage) Res.drawable.roll_mode_advantage else Res.drawable.roll_mode_disadvantage),
-        if (advantage) "Преимущество" else "Помеха", modifier.size(if (compact) 32.dp else 28.dp))
+    SystemDie(20, if (compact) 32.dp else 28.dp, tint = if (advantage) Share.colors.success else Share.colors.danger,
+        modifier = modifier, mode = mode)
 }
 
 @Composable
