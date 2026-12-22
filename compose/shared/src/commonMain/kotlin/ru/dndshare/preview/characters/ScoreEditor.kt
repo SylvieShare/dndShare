@@ -46,7 +46,7 @@ internal fun ScoreEditor(editor:SheetEditor,field:String,label:String,amount:Lon
 }
 
 @Composable
-internal fun BonusFields(draft:ScoreDraft,base:Boolean,compact:Boolean=false,update:(ScoreDraft)->Unit) {
+internal fun BonusFields(draft:ScoreDraft,base:Boolean,update:(ScoreDraft)->Unit) {
     if (base) ShareLabeledField(draft.base,{ update(draft.base(it)) },"Основное значение",Modifier.fillMaxWidth())
     for ((i,bonus) in draft.rows.withIndex()) {
         if (bonus.locked) {
@@ -63,6 +63,5 @@ internal fun BonusFields(draft:ScoreDraft,base:Boolean,compact:Boolean=false,upd
             }
         }
     }
-    if (compact) ShareSecondaryButton({ update(draft.add()) }, Modifier.fillMaxWidth()) { Text("+  Добавить бонус") }
-    else ShareSecondaryButton({ update(draft.add()) }) { Text("Добавить бонус") }
+    ShareSecondaryButton({ update(draft.add()) }) { Text("Добавить бонус") }
 }
