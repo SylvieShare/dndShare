@@ -22,6 +22,7 @@ import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 import ru.dndshare.resources.*
 import ru.dndshare.preview.SystemDie
+import ru.dndshare.preview.WeaponValueSize
 import ru.sylvieshare.ui.*
 
 private val diePattern = Regex("""(\d*)d(\d+)""", RegexOption.IGNORE_CASE)
@@ -38,7 +39,7 @@ private data class FormulaColumn(
 
 @Composable
 private fun FormulaOperator(symbol: String) {
-    Text(symbol, fontSize = 17.sp, lineHeight = 21.sp, color = Share.colors.secondary,
+    Text(symbol, fontSize = 18.sp, lineHeight = 22.sp, color = Share.colors.secondary,
         fontWeight = FontWeight.SemiBold)
 }
 
@@ -47,8 +48,9 @@ private fun FormulaOperator(symbol: String) {
 internal fun DiceExpression(expression: String, tint: Color = Share.colors.text) {
     val formula = expression.replace(damageTag, "").replace(Regex("""\s+"""), "")
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        @Composable fun number(text: String) {
-            Text(text, fontSize = 17.sp, lineHeight = 21.sp, color = tint, fontWeight = FontWeight.Bold)
+        @Composable fun number(text: String, count: Boolean = false) {
+            Text(text, fontSize = if (count) 18.sp else WeaponValueSize,
+                lineHeight = if (count) 22.sp else 34.sp, color = tint, fontWeight = FontWeight.Bold)
         }
         for (match in expressionToken.findAll(formula)) {
             val token = match.value
@@ -61,7 +63,7 @@ internal fun DiceExpression(expression: String, tint: Color = Share.colors.text)
                 sides != null -> {
                     val count = die.groupValues[1].toIntOrNull() ?: 1
                     if (count != 1) {
-                        number(count.toString())
+                        number(count.toString(), count = true)
                         FormulaOperator("×")
                     }
                     SystemDie(sides, 37.dp)
@@ -117,7 +119,7 @@ private fun FormulaBreakdown(columns: List<FormulaColumn>, fallback: Color, defa
     val types = columns.firstOrNull { it.types.isNotEmpty() }?.types
         ?: listOfNotNull(defaultType.takeIf(String::isNotBlank)?.let { DamageType(it, "") })
     val groups = columns.groupBy { it.types.ifEmpty { types } }
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for ((groupIndex, group) in groups.entries.withIndex()) {
             val (damageTypes, terms) = group
@@ -125,7 +127,7 @@ private fun FormulaBreakdown(columns: List<FormulaColumn>, fallback: Color, defa
             FormulaGroup(caption = {
                 for (type in damageTypes) DamageTypeLabel(type.label, poolColor(type.color, tint))
             }) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     terms.forEachIndexed { index, term ->
                         val expression = term.expression.trim()
@@ -163,8 +165,7 @@ private fun FormulaBreakdown(columns: List<FormulaColumn>, fallback: Color, defa
 private fun FormulaGroup(caption: @Composable () -> Unit, formula: @Composable () -> Unit) {
     Layout(content = {
         formula()
-        Column(horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(3.dp), content = { caption() })
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) { caption() }
     }) { (terms, label), constraints ->
         // Give the terms the real available width. FlowRow's intrinsic width
         // can omit space needed by the sign and the gaps between addends.
@@ -173,7 +174,7 @@ private fun FormulaGroup(caption: @Composable () -> Unit, formula: @Composable (
         val measuredLabel = label.measure(Constraints.fixedWidth(width))
         val gap = if (measuredLabel.height == 0) 0 else 3.dp.roundToPx()
         layout(width, constraints.constrainHeight(measuredTerms.height + gap + measuredLabel.height)) {
-            measuredTerms.placeRelative((width - measuredTerms.width) / 2, 0)
+            measuredTerms.placeRelative(0, 0)
             measuredLabel.placeRelative(0, measuredTerms.height + gap)
         }
     }

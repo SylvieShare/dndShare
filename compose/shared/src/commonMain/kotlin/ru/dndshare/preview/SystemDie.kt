@@ -12,7 +12,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
@@ -23,50 +22,15 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.*
-import kotlin.math.sin
-
-/** One clock per client, running only while dice are mounted. Only drawing reads the phase. */
-internal class DieClock {
-    var users by mutableIntStateOf(0)
-    var seconds by mutableFloatStateOf(0f)
-}
-
-internal val LocalDieClock = staticCompositionLocalOf<DieClock?> { null }
-
-@Composable
-internal fun rememberDieClock(): DieClock {
-    val clock = remember { DieClock() }
-    val active by remember { derivedStateOf { clock.users > 0 } }
-    LaunchedEffect(active) {
-        if (!active) return@LaunchedEffect
-        val motion = currentCoroutineContext()[MotionDurationScale]
-        var last = withFrameNanos { it }
-        while (isActive) {
-            val scale = motion?.scaleFactor ?: 1f
-            if (scale <= 0f) {
-                delay(500)
-                last = withFrameNanos { it }
-            } else {
-                withFrameNanos { now ->
-                    clock.seconds += ((now - last) / 1_000_000_000f).coerceIn(0f, .1f) / scale
-                    last = now
-                }
-                delay(25)
-            }
-        }
-    }
-    return clock
-}
 
 private fun dieColor(sides: Int) = when (sides) {
-    4 -> Color(0xffe07b54)
-    6 -> Color(0xffe0c454)
-    8 -> Color(0xff7ab8e8)
-    10 -> Color(0xffa07ae8)
-    12 -> Color(0xff7ae8a0)
-    100 -> Color(0xff55c9c2)
-    else -> Color(0xffe87a9f)
+    4 -> Color(0xffef744b)
+    6 -> Color(0xfff0b52d)
+    8 -> Color(0xff4fa9ed)
+    10 -> Color(0xff9361ee)
+    12 -> Color(0xff45cf87)
+    100 -> Color(0xff2bc5bc)
+    else -> Color(0xffed619c)
 }
 
 private fun polygon(vararg xy: Float) = Path().apply {
@@ -92,11 +56,6 @@ internal fun SystemDie(
     sides: Int, size: Dp, face: Int? = sides, tint: Color = dieColor(sides),
     modifier: Modifier = Modifier, mode: String? = null,
 ) {
-    val clock = LocalDieClock.current
-    DisposableEffect(clock) {
-        if (clock != null) clock.users++
-        onDispose { if (clock != null) clock.users-- }
-    }
     val text = face?.toString().orEmpty()
     val spoken = when (mode) {
         "advantage" -> "Преимущество"
@@ -105,36 +64,12 @@ internal fun SystemDie(
     }
     Box(modifier.size(size).clearAndSetSemantics { contentDescription = spoken }.drawWithCache {
         val path = silhouette(sides)
-        val rim = Stroke(5f, join = StrokeJoin.Round)
-        val edge = Stroke(2.4f, join = StrokeJoin.Round)
-        val fill = Brush.linearGradient(listOf(lerp(tint, Color.White, .18f), tint, lerp(tint, ink, .4f)),
-            Offset(14f, 7f), Offset(36f, 51f))
-        val reflection = polygon(0f,0f, 49f,0f, 9f,45f, 0f,48f)
-        val facet = polygon(0f,56f, 56f,34f, 56f,56f)
+        val edge = Stroke(1.7f, join = StrokeJoin.Round)
         val unit = this.size.minDimension / 56f
-        val seed = (sides * .23f + (face ?: 0) * .17f) % 4f
         onDrawBehind {
-            val time = (clock?.seconds ?: 0f) + seed
             scale(unit, unit, Offset.Zero) {
-                drawPath(path, tint.copy(alpha = .92f), style = rim)
-                drawPath(path, ink)
-                clipPath(path) {
-                    val water = (if (sides == 6) 10f else 8f) + 1.15f * sin(time * 1.7f)
-                    drawRect(fill, topLeft = Offset(0f,water), size = Size(56f,56f))
-                    drawPath(reflection, Color.White.copy(alpha = .11f))
-                    drawPath(facet, ink.copy(alpha = .14f))
-                    drawLine(Color.White.copy(alpha = .62f), Offset(0f,water), Offset(56f,water), 1.25f)
-                    for (i in 0..2) {
-                        val phase = (time / (3.15f + i * .35f) + .36f * i) % 1f
-                        val x = 16f + i * 12f + sin(time * 2f + i) * 1.7f
-                        val y = 49f - 38f * phase
-                        val alpha = sin(phase * 3.14159f).coerceIn(0f,1f)
-                        val radius = (1.45f + .38f * i) * (.8f + phase * .3f)
-                        drawCircle(Color.White.copy(alpha = .46f * alpha), radius, Offset(x,y))
-                        drawCircle(Color.White.copy(alpha = .54f * alpha), radius, Offset(x,y), style = Stroke(.6f))
-                    }
-                }
-                drawPath(path, ink.copy(alpha = .89f), style = edge)
+                drawPath(path, tint)
+                drawPath(path, lerp(tint, ink, .55f), style = edge)
                 if (mode != null) rotate(if (mode == "advantage") 0f else 180f, Offset(28f,28f)) {
                     drawPath(arrow, ink, style = Stroke(3f, join = StrokeJoin.Round))
                     drawPath(arrow, Color.White)
@@ -147,17 +82,16 @@ internal fun SystemDie(
             val units = when {
                 sides == 4 -> 20f
                 text.length >= 3 -> 15f
-                text.length == 2 -> 20f
-                else -> 25f
+                text.length == 2 -> 22f
+                else -> 28f
             }
             val font = with(density) { (size * (units / 56f)).toSp() }
-            val stroke = with(density) { (size * (if (text.length >= 3) .044f else .055f)).toPx() }
             val offset = when (sides) { 4 -> .145f; 12 -> .045f; else -> 0f }
             val style = MaterialTheme.typography.bodyMedium.copy(fontSize = font, lineHeight = font,
                 letterSpacing = with(density) { 0.dp.toSp() }, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
             Box(Modifier.offset(y = size * offset), contentAlignment = Alignment.Center) {
-                Text(text, color = ink, style = style.copy(drawStyle = Stroke(stroke)), maxLines = 1, softWrap = false)
-                Text(text, color = Color.White, style = style, maxLines = 1, softWrap = false)
+                Text(text, color = if (tint.luminance() >= .20f) ink else Color.White,
+                    style = style, maxLines = 1, softWrap = false)
             }
         }
     }

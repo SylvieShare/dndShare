@@ -112,7 +112,6 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
     ShareTheme(DndColors, DndSizes, typography) {
         CompositionLocalProvider(
             LocalNotices provides remember(space) { NoticeCenter() },
-            LocalDieClock provides rememberDieClock(),
             LocalArtworkMemory provides artworkMemory,
             LocalSheetEngine provides engine, LocalSpace provides space, LocalMedia provides media, LocalUploads provides uploader, LocalPhotos provides photos, LocalNav provides navigation, LocalEdition provides edition,
             LocalOffline provides state.offline, LocalPrinter provides printer, LocalIssues provides issues,

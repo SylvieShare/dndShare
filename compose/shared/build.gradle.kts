@@ -97,7 +97,10 @@ val generateTokens = tasks.register("generateDesignTokens") {
             appendLine("package ru.dndshare.preview")
             appendLine("import androidx.compose.ui.graphics.Color")
             appendLine("import androidx.compose.ui.unit.dp")
+            appendLine("import androidx.compose.ui.unit.sp")
             appendLine("import ru.sylvieshare.ui.*")
+            val weaponValue = (theme["typography"] as Map<*, *>)["weapon-damage-value"] as Map<*, *>
+            appendLine("internal val WeaponValueSize = ${weaponValue["size"]}.sp")
             appendLine("internal const val DndGuideRevision = $guideRevision")
             appendLine("internal val GalleryHeight = ${value("layout","sheet-gallery-height")}.dp")
             appendLine("internal val GalleryAddWidth = ${value("layout","sheet-gallery-add-width")}.dp")

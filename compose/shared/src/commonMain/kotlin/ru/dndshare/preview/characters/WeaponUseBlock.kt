@@ -83,7 +83,7 @@ internal fun WeaponUseBlock(
                 Text("Урон", fontSize = 11.sp, color = Share.colors.secondary)
             }
             VerticalDivider(Modifier.height(48.dp), color = Share.colors.outline)
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.weight(1f)) {
                 Text(step.text("title"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 WeaponFormula(listOf(FormulaSource(
                     if (pending) title else "Выпало · " + step["result"].objectValue().text("total"), expression,

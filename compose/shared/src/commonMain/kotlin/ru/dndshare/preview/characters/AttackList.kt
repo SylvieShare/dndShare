@@ -199,7 +199,7 @@ private fun RollTile(
                                 Text(if (check) "Атака" else "Урон", fontSize = 11.sp, color = Share.colors.secondary)
                             }
                             VerticalDivider(Modifier.height(42.dp), color = Share.colors.outline)
-                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.weight(1f)) {
                                 if (check) WeaponFormula(attack, Share.colors.highlight) else damage()
                             }
                         }
