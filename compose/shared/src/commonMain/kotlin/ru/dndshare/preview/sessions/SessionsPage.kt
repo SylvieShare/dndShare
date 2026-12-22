@@ -239,6 +239,7 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
             fun select(next:String) {
                 if (next=="Бой" || next==tab) switch(next) else guard.leave { switch(next) }
             }
+            SessionNotices(id, live, tab == "Хроника") { select("Хроника") }
             LaunchedEffect(nav.current,view.myRole) {
                 if (view.master && nav.current!=applied) {
                     applied=nav.current

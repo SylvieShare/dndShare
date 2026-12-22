@@ -110,26 +110,9 @@ internal fun MetricSettings(metric: HeaderMetric, editor: SheetEditor, derived: 
             }
         }
     }
-    val engine = LocalSheetEngine.current
-    val preview = rememberRequest(derived, patches, engine) {
-        if (patches.isEmpty()) derived else {
-            val next = sheet.copy(data = applySheetPatches(sheet.data, patches))
-            DndDerivedValues(next, derived.items, derived.metadata).evaluate(engine, partial = true)
-        }
-    }
-    val resolved = if (patches.isEmpty()) derived else preview.value
-    val total = when {
-        changed || editable && !valid || preview.failure != null -> "—"
-        resolved == null -> "…"
-        else -> metric.value(resolved) + if (speed) " фт" else ""
-    }
-    val canSave = enabled && patches.isNotEmpty() && resolved != null && preview.failure == null
-    ShareEditorPanel(compact = LocalWindow.current == ShareWindow.Phone, close = close,
-        title = { MetricTitle(metric, close, total) },
-        actions = {
-            if (editable) ShareEditorActions("Отмена", "Сохранить", canSave, close) { editor.apply(patches, close) }
-            else ShareTextButton(close) { Text("Закрыть") }
-        },
+    NumericEditor(editor, derived, patches, changed, valid || !editable, close, editable,
+        value = { metric.value(it) + if (speed) " фт" else "" },
+        title = { MetricTitle(metric, close, it) },
     ) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (metric) {
@@ -172,11 +155,7 @@ internal fun MetricSettings(metric: HeaderMetric, editor: SheetEditor, derived: 
             if (editable) StatBonusFields(draft, enabled) { score = it }
             else for (row in data["bonuses"].arrayValue().map { it.bonusRow() })
                 ShareValueRow(row.label().ifBlank { "Бонус" }, signed(row["value"].number()))
-            when {
-                changed -> ShareHint("Показатель изменился. Откройте его заново.")
-                editable && !valid -> ShareHint("Проверьте поправки и базовое значение.")
-                preview.failure != null -> ShareHint(preview.failure.orEmpty())
-            }
+            if (editable && !valid) ShareHint("Проверьте поправки и базовое значение.")
             if (initiative) {
                 ShareMenuDivider()
                 ShareSecondaryButton({

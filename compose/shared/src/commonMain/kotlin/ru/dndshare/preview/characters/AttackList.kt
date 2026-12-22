@@ -2,13 +2,19 @@ package ru.dndshare.preview.characters
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -28,25 +34,66 @@ internal fun AttackList(editor: SheetEditor, derived: DndDerivedValues) {
     var adding by remember { mutableStateOf(false) }
     val sources=remember(derived) { resourceControls(sheet,derived.items).filter { it.owner?.valueId=="magic_items" }
         .groupBy { it.owner?.entryKey } }
-    if (entries.isEmpty()) ShareHint("Нет оружия")
-    for (entry in entries) key(entry.text("uid")) {
+    val order = entries.map { it.text("uid") }
+    val sortable = editor.enabled && entries.size > 1 && order.none(String::isBlank) && order.distinct().size == entries.size
+    val slots = remember(order) { mutableMapOf<String, Rect>() }
+    var moving by remember(order) { mutableStateOf<String?>(null) }
+    var delta by remember(order) { mutableStateOf(Offset.Zero) }
+    var target by remember(order) { mutableStateOf<String?>(null) }
+    val collapsed = remember(editor.id) { mutableStateMapOf<String, Boolean>() }
+    val currentEditor by rememberUpdatedState(editor)
+    WeaponGrid(entries, { it.text("uid") }) { entry ->
+        val uid = entry.text("uid")
         val view = remember(entry,derived) { weaponReadout(sheet,entry,derived.items,derived.metadata) }
         if (view == null) ShareHint("Не удалось загрузить запись справочника.")
-        else WeaponPanel(editor,derived,view)
-        for (resource in sources[entry.text("uid")].orEmpty()) ChargeRow(editor,derived,resource)
+        else {
+            val drag = if (!sortable) Modifier else Modifier.pointerInput(order, uid) {
+                fun reset() { moving = null; target = null; delta = Offset.Zero }
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { moving = uid },
+                    onDragCancel = ::reset,
+                    onDragEnd = {
+                        val destination = target
+                        reset()
+                        if (destination != null && destination != uid) {
+                            currentEditor.edit { listOf(weaponOrderPatch(order, uid, order.indexOf(destination))) }
+                        }
+                    },
+                ) { change, distance ->
+                    change.consume()
+                    delta += distance
+                    val point = slots[uid]?.center?.plus(delta)
+                    target = slots.entries.firstOrNull { point != null && it.value.contains(point) }?.key
+                }
+            }
+            val lifted = moving == uid
+            val frame = if (!lifted && target == uid) Modifier.border(2.dp, Share.colors.highlight, MaterialTheme.shapes.large) else Modifier
+            Column(Modifier.fillMaxWidth().onGloballyPositioned { slots[uid] = it.boundsInRoot() }
+                .zIndex(if (lifted) 1f else 0f).graphicsLayer {
+                    if (lifted) { translationX = delta.x; translationY = delta.y; alpha = .85f }
+                }.then(frame)) {
+                WeaponPanel(editor, derived, view, drag, collapsed[uid] == true) { collapsed[uid] = it }
+                if (collapsed[uid] != true) for (resource in sources[uid].orEmpty()) ChargeRow(editor,derived,resource)
+            }
+        }
     }
-    if (editor.owner && sheet.sourceVersionId != null) ShareSecondaryButton({ adding = true },Modifier.fillMaxWidth(),
-        enabled = editor.enabled) { Text("+   Добавить оружие") }
+    if (editor.owner && sheet.sourceVersionId != null) ShareSecondaryButton({ adding = true }, Modifier.fillMaxWidth(),
+        enabled = editor.enabled) {
+        Icon(painterResource(Res.drawable.lucide_plus), null, Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text("Добавить оружие")
+    }
     if (adding) NewAttack(editor) { adding = false }
     SectionHeading("БАЗОВЫЕ АТАКИ",PresetAction.entries.size)
-    for (kind in PresetAction.entries) key(kind) {
+    WeaponGrid(PresetAction.entries, { it.name }) { kind ->
         val info = remember(derived,kind) { presetAction(derived,kind) }
         var options by remember { mutableStateOf(false) }
         val simple = kind == PresetAction.Unarmed
         RollTile(
             title = kind.title, image = derived.items[kind.art]?.iconImageUrl, proficient = simple,
-            subtitle = if (simple) "Сила · 1 + модификатор" else "Сила",
-            attack = signed(info.attack.bonus), damage = info.damage.formula.orEmpty(),
+            subtitle = "",
+            attack = attackLines(info.attack, presetAttackSources(info), derived.attackDice(info.attack)),
+            damage = presetDamageSources(info),
             type = "Дробящий", enabled = !editor.rolls.pending && !editor.rolls.busy,
             menu = { editor.rolls.prompt(info.attack) },
             hit = { editor.rolls.prompt(info.attack) }, damageRoll = { options = true },
@@ -54,14 +101,11 @@ internal fun AttackList(editor: SheetEditor, derived: DndDerivedValues) {
         if (options) {
             var critical by remember { mutableStateOf(false) }
             val detail = presetAction(derived,kind,critical)
-            ActionMenu(onDismissRequest = { options = false },title = { ShareHeading("Урон · " + kind.title) },
-                text = { Column {
-                    Display(detail.damage.formula.orEmpty(),30f)
-                    ShareValueRow("Основа",detail.die)
-                    ShareValueRow("Сила",signed(detail.strength))
-                    if (detail.effect != 0) ShareValueRow("Эффекты",signed(detail.effect))
-                    if (!simple) ShareValueRow("Критическое попадание", if (critical) "Да" else "Нет",onClick = { critical = !critical })
-                    ShareHint("Бросок на устройстве")
+            FormDialog(onDismissRequest = { options = false },title = { ShareHeading("Урон · " + kind.title) },
+                scrollable = true, text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    WeaponFormula(presetDamageSources(detail), Share.colors.warning)
+                    if (!simple) WeaponChoice("Критическое", critical) { critical = !critical }
+                    else ShareValueRow("Итого", detail.damage.formula.orEmpty())
                 } },confirmButton = { ShareButton({
                     options = false
                     editor.rolls.result = formulaCard(detail.damage,rollSheet(detail.damage,derived))
@@ -71,72 +115,138 @@ internal fun AttackList(editor: SheetEditor, derived: DndDerivedValues) {
     }
 }
 
+internal fun presetAttackSources(info: PresetRolls) = buildList {
+    add(FormulaSource("Сила", signed(info.strength)))
+    if (info.proficiency != 0) add(FormulaSource("Владение", signed(info.proficiency)))
+}
+
+private fun presetDamageSources(info: PresetRolls) = buildList {
+    add(FormulaSource("Основа", info.die))
+    if (info.strength != 0) add(FormulaSource("Сила", signed(info.strength)))
+    if (info.effect != 0) add(FormulaSource("Эффекты", signed(info.effect)))
+}
+
 @Composable
-private fun RollTile(
-    title: String, image: String?, proficient: Boolean, subtitle: String,
-    attack: String, damage: String, type: String, enabled: Boolean,
-    menu: () -> Unit, hit: () -> Unit, damageRoll: () -> Unit,
-) {
-    ShareTile(Modifier.fillMaxWidth(),padding = PaddingValues(14.dp),gap = 10.dp) {
-        Row(Modifier.fillMaxWidth().clickable(onClick = menu),
-            verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(62.dp).clip(CircleShape).background(Share.colors.raised),contentAlignment = Alignment.Center) {
-                if (!image.isNullOrBlank()) Artwork(image,title,Modifier.fillMaxSize())
-                else Icon(painterResource(Res.drawable.lucide_swords),null,Modifier.size(28.dp),tint = Share.colors.muted)
-            }
-            Column(Modifier.weight(1f)) {
-                Text(title,fontSize = 14.sp,lineHeight = 18.sp,fontWeight = FontWeight.Bold)
-                ShareHint(subtitle)
-                Text(if (proficient) "Владение" else "Без владения",style = MaterialTheme.typography.labelSmall,
-                    color = if (proficient) Share.colors.success else Share.colors.muted)
-            }
-        }
-        val compact = LocalWindow.current == ShareWindow.Phone
-        @Composable fun rollAction(check: Boolean, modifier: Modifier) {
-            val value = if (check) attack else damage
-            val name = if (check) "Атака" else "Урон"
-            Row(modifier.clip(MaterialTheme.shapes.medium).background(Share.colors.raised)
-                .clickable(enabled = enabled, onClick = if (check) hit else damageRoll)
-                .heightIn(min = if (check) 84.dp else 96.dp).padding(10.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Column(Modifier.width(44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(painterResource(if (check) Res.drawable.lucide_crosshair else Res.drawable.lucide_swords),
-                        null, Modifier.size(26.dp), tint = Share.colors.muted)
-                    Text(name, color = Share.colors.secondary, fontSize = 11.sp)
+private fun <T> WeaponGrid(rows: List<T>, identity: (T) -> String, content: @Composable (T) -> Unit) {
+    if (rows.isEmpty()) return
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = if (maxWidth >= 860.dp) 2 else 1
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            for (group in rows.chunked(columns)) Row(Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                for ((index, entry) in group.withIndex()) key(identity(entry).ifBlank { "slot-$index" }) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { content(entry) }
                 }
-                VerticalDivider(Modifier.height(46.dp), color = Share.colors.outline)
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(value, color = if (check) Share.colors.highlight else Share.colors.warning,
-                        fontSize = if (value.length < 10) 23.sp else 16.sp, fontWeight = FontWeight.Bold)
-                    val hint = if (check) subtitle.substringBefore(" · ") else type
-                    if (hint.isNotBlank()) ShareHint(hint)
-                }
+                if (group.size < columns) Spacer(Modifier.weight(1f))
             }
-        }
-        if (compact) {
-            rollAction(true, Modifier.fillMaxWidth())
-            rollAction(false, Modifier.fillMaxWidth())
-        } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            rollAction(true, Modifier.weight(1f))
-            rollAction(false, Modifier.weight(1f))
         }
     }
 }
 
 @Composable
-private fun WeaponPanel(editor: SheetEditor,derived: DndDerivedValues,view: WeaponReadout) {
+private fun RollTile(
+    title: String, image: String?, proficient: Boolean, subtitle: String,
+    attack: List<FormulaSource>, damage: List<FormulaSource>, type: String, enabled: Boolean,
+    menu: () -> Unit, hit: () -> Unit, damageRoll: () -> Unit,
+    alternate: List<FormulaSource> = emptyList(),
+    drag: Modifier = Modifier, folded: Boolean? = null, toggle: ((Boolean) -> Unit)? = null, note: String = "",
+) {
+    var localFold by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val collapsed = folded ?: localFold
+    ShareTile(Modifier.fillMaxWidth(), padding = PaddingValues(12.dp), gap = 0.dp) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).then(drag).clip(MaterialTheme.shapes.small).clickable(onClick = menu),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (!image.isNullOrBlank()) Artwork(image, title, Modifier.size(50.dp), handbook = true, fit = true)
+                else Icon(painterResource(Res.drawable.lucide_swords), null, Modifier.size(34.dp), tint = Share.colors.highlight)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(title, fontSize = 16.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold)
+                    if (!collapsed && subtitle.isNotBlank()) ShareHint(subtitle)
+                    Text(if (proficient) "Владение" else "Без владения", fontSize = 12.sp,
+                        color = if (proficient) Share.colors.success else Share.colors.muted)
+                }
+            }
+            ShareIconButton({ if (toggle == null) localFold = !collapsed else toggle(!collapsed) }) {
+                Icon(painterResource(if (collapsed) Res.drawable.lucide_plus else Res.drawable.lucide_minus),
+                    if (collapsed) "Развернуть" else "Свернуть", Modifier.size(17.dp), tint = Share.colors.secondary)
+            }
+        }
+        androidx.compose.animation.AnimatedVisibility(!collapsed) {
+            Column {
+                BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                    @Composable fun cell(check: Boolean, modifier: Modifier) {
+                        val tint = if (check) Share.colors.highlight else Share.colors.warning
+                        Row(modifier.clip(MaterialTheme.shapes.medium).background(Share.colors.raised)
+                            .clickable(enabled = enabled, onClick = if (check) hit else damageRoll)
+                            .heightIn(min = 80.dp).padding(horizontal = 8.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                            Column(Modifier.width(44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(painterResource(if (check) Res.drawable.lucide_crosshair else Res.drawable.lucide_swords),
+                                    null, Modifier.size(22.dp), tint = tint)
+                                Text(if (check) "Атака" else "Урон", fontSize = 11.sp, color = Share.colors.secondary)
+                            }
+                            VerticalDivider(Modifier.height(42.dp), color = Share.colors.outline)
+                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                WeaponFormula(if (check) attack else damage, tint)
+                                if (!check && alternate.isNotEmpty()) {
+                                    HorizontalDivider(Modifier.padding(vertical = 6.dp), color = Share.colors.outline)
+                                    Text("Двумя руками", fontSize = 11.sp, color = Share.colors.secondary)
+                                    WeaponFormula(alternate, tint)
+                                }
+                                if (!check && type.isNotBlank()) ShareHint(type)
+                            }
+                        }
+                    }
+                    if (maxWidth >= 448.dp) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        cell(true, Modifier.weight(1f).fillMaxHeight())
+                        cell(false, Modifier.weight(1f).fillMaxHeight())
+                    } else Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        cell(true, Modifier.fillMaxWidth())
+                        cell(false, Modifier.fillMaxWidth())
+                    }
+                }
+                if (note.isNotBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    RichDescription(note)
+                }
+            }
+        }
+    }
+}
+
+internal fun weaponOrderPatch(order: List<String>, uid: String, destination: Int): SheetPatch {
+    require(destination in order.indices && uid in order)
+    val next = order.toMutableList()
+    next.remove(uid)
+    next.add(destination, uid)
+    return SheetPatch("order", sheetPath("values", "weapon"), JsonArray(next.map(::JsonPrimitive)), idField = "uid")
+}
+
+@Composable
+private fun WeaponPanel(editor: SheetEditor, derived: DndDerivedValues, view: WeaponReadout,
+    drag: Modifier, folded: Boolean, toggle: (Boolean) -> Unit) {
     val uid = view.entry.text("uid")
     var panel by remember { mutableStateOf("") }
+    val request = remember(derived, view) {
+        runCatching { weaponAttackRequest(editor.sheet, uid, WeaponRollOptions(), derived.items, derived.metadata) }.getOrNull()
+    }
+    fun damageLines(parts: List<WeaponDamagePart>) =
+        parts.map { FormulaSource(it.type.ifBlank { "Оружие" }, it.formula) } + view.damageSources
     RollTile(
         view.item.name,view.item.iconImageUrl,view.proficient,
-        view.properties.joinToString(" · ").ifEmpty { "Атака персонажа" },
-        signed(view.attack),view.expression(),view.parts.map { it.type }.filter(String::isNotBlank).distinct().joinToString(", "),
+        (view.properties + listOfNotNull(view.range.takeIf { it.isNotBlank() }?.let { "$it фт" })).joinToString(" · "),
+        request?.let { attackLines(it, view.attackSources, derived.attackDice(it)) } ?: view.attackSources,
+        damageLines(view.parts).ifEmpty { listOf(FormulaSource("Оружие", view.expression())) },
+        "",
         !editor.rolls.pending && !editor.rolls.busy && uid.isNotBlank(),
-        { panel = "details" },{ panel = "attack" },{ panel = "damage" },
+        { panel = "details" },{ request?.let { editor.rolls.prompt(it) } },{ panel = "damage" },
+        alternate = if (view.twoHanded.isEmpty()) emptyList() else damageLines(view.twoHanded),
+        drag = drag, folded = folded, toggle = toggle, note = view.entry.text("desc"),
     )
     when (panel) {
         "details" -> AttackSettings(editor,derived,view) { panel = "" }
-        "attack","damage" -> AttackOptions(editor,derived,view,panel == "damage") { panel = "" }
+        "damage" -> AttackOptions(editor, derived, view, true, close = { panel = "" })
     }
 }
 
@@ -152,6 +262,7 @@ private fun NewAttack(editor: SheetEditor,close: () -> Unit) {
             !it.hidden && contentSourceEligible(it,
             sheet.data["settings"].objectValue()["contentSources"].objectValue()) }.sortedBy { it.name }
     }
+    var search by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<CatalogueItem?>(null) }
     var details by remember(selected) { mutableStateOf(false) }
     val gear=selected?.takeIf { it.typeId==19L }
@@ -164,8 +275,26 @@ private fun NewAttack(editor: SheetEditor,close: () -> Unit) {
     FormDialog(onDismissRequest = close,title = { ShareHeading("Добавить оружие") },text = {
         Loaded(options) { rows ->
             if (rows.isEmpty()) ShareHint("Нет записей для этой редакции и набора книг.")
-            else ChooseRow("Из справочника",rows.map { it.id.toString() to it.name },
-                listOfNotNull(selected?.id?.toString())) { key -> selected = rows.firstOrNull { it.id.toString() == key } }
+            else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SearchField(search, "Найти оружие") { search = it }
+                val filtered = rows.filter { it.name.contains(search.trim(), true) || it.nameEn.orEmpty().contains(search.trim(), true) }
+                if (filtered.isEmpty()) ShareHint("Ничего не найдено")
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(filtered.size, key = { filtered[it].id }) { index ->
+                        val item = filtered[index]
+                        ShareTile(Modifier.fillMaxWidth(), selected = selected?.id == item.id,
+                            color = Share.colors.raised, onClick = { selected = item }, padding = PaddingValues(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Artwork(item.iconImageUrl, item.name, Modifier.size(38.dp), handbook = true, fit = true)
+                                Text(item.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                                if (item.id == selected?.id) Icon(painterResource(Res.drawable.lucide_circle_check), "Выбрано",
+                                    Modifier.size(19.dp), tint = Share.colors.highlight)
+                            }
+                        }
+                    }
+                }
+            }
         }
     },confirmButton = { ShareButton({
         if (gear!=null) details=true else editor.checked(close) { listOf(sheet.addAttack(requireNotNull(selected))) }

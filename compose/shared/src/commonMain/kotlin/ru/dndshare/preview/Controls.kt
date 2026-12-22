@@ -89,6 +89,7 @@ internal fun plain(raw: String): String = raw
 @Composable
 internal fun Dice() {
     var expression by remember { mutableStateOf("1d20") }
+    val notices = LocalNotices.current
     var result by remember { mutableStateOf("") }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ShareField(expression, { expression = it.take(80) }, Modifier.weight(1f), singleLine = true,
@@ -96,7 +97,8 @@ internal fun Dice() {
         ShareButton({
             result = runCatching {
                 val roll = rollDice(expression.replace("к", "d"))
-                roll.dice.joinToString(" + ") + "   →   " + roll.total
+                notices.post(AppNotice("Бросок · $expression", roll.dice.joinToString(" + "), roll.total.toString()))
+                ""
             }.getOrElse { "Проверьте формулу броска" }
         }) { Text("Бросить") }
     }

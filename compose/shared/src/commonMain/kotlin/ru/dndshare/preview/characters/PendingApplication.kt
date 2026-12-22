@@ -36,10 +36,24 @@ internal fun PendingApplication(id: String,editor: SheetEditor,reload: (SavedShe
         Feedback(action)
     }
     state.applicationResult?.let { result ->
+        val notices = LocalNotices.current
+        var expanded by remember(result) { mutableStateOf(false) }
         fun close() { state.applicationResult = null }
         val self = (result["self"] ?: result["result"]).objectValue()
         val transfer = result["transfer"].objectValue()
         val transfers = result["transfers"].arrayValue().size
+        DisposableEffect(result) {
+            val message = when {
+                transfer.isNotEmpty() -> transfer.text("recipientName").ifBlank { "Передача предмета" }
+                transfers > 0 -> "Передано запросов · $transfers"
+                "concentration" in result -> result["concentration"].objectValue().text("name").ifBlank { "Концентрация прекращена" }
+                else -> self.label().ifBlank { "Применение отмечено на листе" }
+            }
+            val notice = AppNotice("Результат применения", message, action = "Подробнее", open = { expanded = true })
+            notices.post(notice)
+            onDispose { notices.dismiss(notice) }
+        }
+        if (!expanded) return@let
         ShareDialog(onDismissRequest = ::close,title = { ShareHeading("Результат применения") },text = {
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (transfer.isNotEmpty()) ApplicationDecision(transfer)

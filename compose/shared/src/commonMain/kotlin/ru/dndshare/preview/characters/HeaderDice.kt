@@ -1,6 +1,5 @@
 package ru.dndshare.preview.characters
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.graphics.Color
@@ -15,20 +14,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.painterResource
-import ru.dndshare.client.character.DiceResult
 import ru.dndshare.client.character.rollDice
 import ru.dndshare.resources.*
+import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
 @Composable
-internal fun HeaderDice(close: () -> Unit) {
+internal fun HeaderDice(rolls: RollPanelState, close: () -> Unit) {
+    val notices = LocalNotices.current
     var expression by remember { mutableStateOf("1d20") }
-    var result by remember { mutableStateOf<DiceResult?>(null) }
     var invalid by remember { mutableStateOf(false) }
     fun roll(formula: String) {
         val value = runCatching { rollDice(formula.lowercase().replace('к', 'd')) }.getOrNull()
         invalid = value == null
-        result = value
+        if (value != null) {
+            notices.post(AppNotice("Бросок · $formula", "", value.total.toString(), body = { RolledDice(value.parts) }))
+            close()
+        }
     }
     ShareActionMenu(close, anchor = ShareMenuAnchor.Pointer, width = 338.dp,
         header = {
@@ -46,7 +48,7 @@ internal fun HeaderDice(close: () -> Unit) {
                     group.forEach { sides ->
                         val label = "d$sides"
                         ShareTile(Modifier.weight(1f), onClick = { roll(label) },
-                            selected = result?.formula == label, color = Share.colors.raised,
+                            color = Share.colors.raised,
                             padding = PaddingValues(0.dp)) {
                             Row(Modifier.fillMaxWidth().height(50.dp), verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.Center) {
@@ -66,19 +68,20 @@ internal fun HeaderDice(close: () -> Unit) {
                 ShareButton({ roll(expression) }, enabled = expression.isNotBlank()) { Text("Бросить") }
             }
             if (invalid) ShareHint("Проверьте формулу броска")
-            AnimatedContent(result, label = "Dice result") { shown ->
-                if (shown != null) Column(Modifier.fillMaxWidth()) {
-                    ShareValueRow(shown.formula, shown.total.toString(), filled = true)
-                    if (shown.dice.size > 1) ShareHint(shown.dice.joinToString(" + "))
-                }
+            rolls.result?.let { last ->
+                ShareActionItem("Последний бросок · " + last.roll.title, onClick = shareMenuExitAction {
+                    close()
+                    rolls.details = last
+                })
             }
+
         }
     }
 }
 
 // Silhouettes and colours follow the system dice in the sheet.
 @Composable
-private fun DieSymbol(sides: Int) {
+internal fun DieSymbol(sides: Int, number: Boolean = false, face: Int = sides) {
     val tint = when (sides) {
         4 -> Color(0xffe07b54)
         6 -> Color(0xffe0c454)
@@ -88,44 +91,49 @@ private fun DieSymbol(sides: Int) {
         20 -> Color(0xffe87a9f)
         else -> Color(0xff55c9c2)
     }
-    Canvas(Modifier.size(21.dp).padding(2.dp)) {
-        val w = size.width
-        val h = size.height
-        val stroke = Stroke(1.4.dp.toPx())
-        val fill = tint.copy(alpha = .28f)
-        if (sides == 6) {
-            val radius = CornerRadius(w * .16f)
-            drawRoundRect(fill, cornerRadius = radius)
-            drawRoundRect(tint, cornerRadius = radius, style = stroke)
-        } else {
-            val shape = Path().apply {
-                moveTo(w * .5f, 0f)
-                when (sides) {
-                    4 -> { lineTo(w, h); lineTo(0f, h) }
-                    12 -> {
-                        lineTo(w, h * .38f)
-                        lineTo(w * .81f, h)
-                        lineTo(w * .19f, h)
-                        lineTo(0f, h * .38f)
+    Box(Modifier.size(if (number) 37.dp else 21.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize().padding(2.dp)) {
+            val w = size.width
+            val h = size.height
+            val stroke = Stroke(1.4.dp.toPx())
+            val fill = tint.copy(alpha = .28f)
+            if (sides == 6) {
+                val radius = CornerRadius(w * .16f)
+                drawRoundRect(fill, cornerRadius = radius)
+                drawRoundRect(tint, cornerRadius = radius, style = stroke)
+            } else {
+                val shape = Path().apply {
+                    moveTo(w * .5f, 0f)
+                    when (sides) {
+                        4 -> { lineTo(w, h); lineTo(0f, h) }
+                        12 -> {
+                            lineTo(w, h * .38f)
+                            lineTo(w * .81f, h)
+                            lineTo(w * .19f, h)
+                            lineTo(0f, h * .38f)
+                        }
+                        20 -> {
+                            lineTo(w * .94f, h * .25f)
+                            lineTo(w * .94f, h * .75f)
+                            lineTo(w * .5f, h)
+                            lineTo(w * .06f, h * .75f)
+                            lineTo(w * .06f, h * .25f)
+                        }
+                        else -> {
+                            val mid = if (sides == 8) h * .5f else h * .39f
+                            lineTo(w, mid)
+                            lineTo(w * .5f, h)
+                            lineTo(0f, mid)
+                        }
                     }
-                    20 -> {
-                        lineTo(w * .94f, h * .25f)
-                        lineTo(w * .94f, h * .75f)
-                        lineTo(w * .5f, h)
-                        lineTo(w * .06f, h * .75f)
-                        lineTo(w * .06f, h * .25f)
-                    }
-                    else -> {
-                        val mid = if (sides == 8) h * .5f else h * .39f
-                        lineTo(w, mid)
-                        lineTo(w * .5f, h)
-                        lineTo(0f, mid)
-                    }
+                    close()
                 }
-                close()
+                drawPath(shape, fill)
+                drawPath(shape, tint, style = stroke)
             }
-            drawPath(shape, fill)
-            drawPath(shape, tint, style = stroke)
         }
+        if (number) Text(face.toString(), Modifier.offset(y = if (sides == 4) 5.dp else 0.dp),
+            fontWeight = FontWeight.Bold, fontSize = if (sides >= 100) 11.sp else 14.sp,
+            color = Share.colors.text)
     }
 }

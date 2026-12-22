@@ -43,6 +43,11 @@ internal fun PartyButton(access:PartyAccess) {
     }
     val waiting=inbox.value?.count ?: 0
     var startTab by remember(id,session) { mutableIntStateOf(0) }
+    SessionNotices(session, live, open) {
+        startTab = 1
+        open = true
+        revision++
+    }
     ShareIconButton({ startTab=if (waiting>0) 1 else 0;open=true;revision++ }) {
         BadgedBox(badge={ if (waiting>0) Badge { Text(if (waiting>99) "99+" else "$waiting") } }) {
             Icon(painterResource(Res.drawable.lucide_users),"Игроки и события · $waiting")

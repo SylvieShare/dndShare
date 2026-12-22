@@ -206,25 +206,7 @@ internal fun StatRollMenu(
         }
         ShareMenuDivider()
         ShareMenuLabel("Режим броска")
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((mode, caption) in listOf("disadvantage" to "Помеха", "advantage" to "Преимущество")) {
-                val selected = mode == effective
-                val accent = if (mode == "advantage") Share.colors.success else Share.colors.danger
-                val shape = MaterialTheme.shapes.medium
-                Row(Modifier.weight(1f).heightIn(min = 48.dp).clip(shape)
-                    .background(if (selected) accent.copy(alpha = .14f) else Share.colors.header)
-                    .border(1.dp, if (selected) accent else Share.colors.outline, shape)
-                    .selectable(selected, enabled = !busy, role = Role.Checkbox) {
-                        changeMode(if (selected) "normal" else mode)
-                    }.padding(4.dp), horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically) {
-                    val marker = if (mode == "advantage") Res.drawable.roll_mode_advantage
-                        else Res.drawable.roll_mode_disadvantage
-                    Image(painterResource(marker), null, Modifier.size(26.dp))
-                    Text(" $caption", fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
+        RollModeChoices(effective, busy, changeMode)
         Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             val rollSources = sources.filterNot(RollSource::isValueSource)
             if (rollSources.isNotEmpty()) Spacer(Modifier.height(4.dp))
@@ -254,5 +236,29 @@ internal fun StatRollMenu(
         ShareActionItem("Бросить", enabled = canRoll && !busy,
             icon = { Icon(painterResource(Res.drawable.lucide_dices), null) },
             onClick = shareMenuExitAction { roll(chosen) })
+    }
+}
+
+
+@Composable
+internal fun RollModeChoices(effective: String, busy: Boolean, changeMode: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for ((mode, caption) in listOf("disadvantage" to "Помеха", "advantage" to "Преимущество")) {
+            val selected = mode == effective
+            val accent = if (mode == "advantage") Share.colors.success else Share.colors.danger
+            val shape = MaterialTheme.shapes.medium
+            Row(Modifier.weight(1f).heightIn(min = 48.dp).clip(shape)
+                .background(if (selected) accent.copy(alpha = .14f) else Share.colors.header)
+                .border(1.dp, if (selected) accent else Share.colors.outline, shape)
+                .selectable(selected, enabled = !busy, role = Role.Checkbox) {
+                    changeMode(if (selected) "normal" else mode)
+                }.padding(4.dp), horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically) {
+                val marker = if (mode == "advantage") Res.drawable.roll_mode_advantage
+                    else Res.drawable.roll_mode_disadvantage
+                Image(painterResource(marker), null, Modifier.size(26.dp))
+                Text(" $caption", fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
     }
 }

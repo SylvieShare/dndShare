@@ -13,52 +13,10 @@ import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
 @Composable
-internal fun AttackSettings(
-    editor: SheetEditor, derived: DndDerivedValues, view: WeaponReadout, close: () -> Unit,
-) {
-    val entry = view.entry
-    val uid = entry.text("uid")
-    val sheet = editor.sheet
-    var stat by remember { mutableStateOf(entry["stat_suggest_id"].referenceId()) }
-    var prof by remember { mutableStateOf(entry["proficient"] == JsonPrimitive(true)) }
-    var deleting by remember { mutableStateOf(false) }
-    ShareDialog(onDismissRequest = close,title = { ShareHeading(if (deleting) "Удалить запись?" else view.item.name) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (deleting) Text(view.item.name) else {
-                    if (view.item.data.text("desc").isNotBlank()) RichDescription(view.item.data.text("desc"))
-                    ItemUseButton(editor,derived,"weapon",entry,close)
-                    CreationLifetime(editor,entry,close)
-                    for (line in view.attackSources) ShareValueRow(line.source,line.expression)
-                    if (editor.owner && uid.isNotBlank()) {
-                        val abilities = listOf("Автоматически","Сила","Ловкость","Телосложение","Интеллект","Мудрость","Харизма")
-                        ChooseRow("Характеристика",abilities.mapIndexed { i,name -> i.toString() to name },
-                            listOf((stat ?: 0L).toString())) { key -> stat = key.toLong().takeUnless { it == 0L } }
-                        ShareValueRow("Владение вручную",if (prof) "Включено" else "Нет",onClick = { prof = !prof })
-                        if (entry["item_id"].referenceId() != null) ShareTextButton({
-                            editor.checked(close,magicSource(entry,derived.items)) {
-                                sheet.returnAttackToBag(uid)
-                            }
-                        },enabled = editor.enabled) { Text("Перенести в снаряжение") }
-                        MagicItemActions(editor,derived,entry,true,close)
-                        ShareTextButton({ deleting = true },enabled = editor.enabled) { Text("Удалить",color = Share.colors.danger) }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            if (editor.owner && uid.isNotBlank()) ShareButton({
-                editor.checked(close,magicSource(entry,derived.items)) {
-                    if (deleting) weaponRemovalPatches(sheet,uid) else listOf(sheet.customizeAttack(uid,stat,prof))
-                }
-            },enabled = editor.enabled,destructive = deleting) { Text(if (deleting) "Удалить" else "Сохранить") }
-        },
-        dismissButton = { ShareTextButton(close) { Text("Закрыть") } })
-}
-
-@Composable
 internal fun AttackOptions(
     editor: SheetEditor, derived: DndDerivedValues, view: WeaponReadout, damage: Boolean, close: () -> Unit,
+    canRoll: Boolean = true, feedback: @Composable () -> Unit = {},
+    submit: ((SheetRollRequest) -> Unit)? = null,
 ) {
     val entry = view.entry
     val uid = entry.text("uid")
@@ -77,22 +35,28 @@ internal fun AttackOptions(
     }
     val costs = plan?.costs.orEmpty()
     val changes = plan?.patches?.isNotEmpty() == true
-    ActionMenu(onDismissRequest = close,
+    FormDialog(onDismissRequest = close, scrollable = true,
         title = { ShareHeading((if (damage) "Урон · " else "Атака · ") + view.item.name) },
-        text = { Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (damage) {
-                plan?.request?.formula?.let { Display(it,27f) }
-                for (line in plan?.preview.orEmpty()) ShareValueRow(line.source,line.expression)
-                ShareValueRow("Критическое попадание",if (options.critical) "Да" else "Нет",
-                    onClick = { options = options.copy(critical = !options.critical) })
-                if (!throwing && !options.bonusAction && view.twoHanded.isNotEmpty())
-                    ShareValueRow("Двумя руками",if (options.twoHanded) "Да" else "Нет",
-                        onClick = { options = options.copy(twoHanded = !options.twoHanded) })
-                if (second != null) ShareValueRow("Урон бонусным действием",if (options.bonusAction) "Да" else "Нет",
-                    onClick = { options = options.copy(bonusAction = !options.bonusAction,twoHanded = false) })
+                plan?.let {
+                    WeaponFormula(it.preview.ifEmpty { listOf(FormulaSource("Урон", it.request.formula.orEmpty())) },
+                        Share.colors.warning)
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WeaponChoice("Критическое", options.critical) { options = options.copy(critical = !options.critical) }
+                    if (view.twoHanded.isNotEmpty())
+                        WeaponChoice("Двумя руками", options.twoHanded, !throwing && !options.bonusAction) {
+                            options = options.copy(twoHanded = !options.twoHanded)
+                        }
+                    if (second != null) WeaponChoice("Бонусное действие", options.bonusAction, !throwing) {
+                        options = options.copy(bonusAction = !options.bonusAction, twoHanded = false)
+                    }
+                }
             } else if (attack != null) {
-                Display("1d20 " + signed(attack.bonus),27f)
-                for (line in view.attackSources) ShareValueRow(line.source,line.expression)
+                val current = weaponReadout(sheet, entry, derived.items, derived.metadata, throwing) ?: view
+                AttackPreview(derived, attack, current.attackSources, options.mode,
+                    { options = options.copy(mode = it) }, { options = options.copy(excludedBonuses = it) })
             }
             for (row in actions) {
                 val key = row.text("key")
@@ -102,14 +66,29 @@ internal fun AttackOptions(
                 val checked = key in options.actionKeys
                 val name = row.text("label").ifBlank { row.text("source_label") }.ifBlank { "Дополнительный эффект" }
                 val limit = row["resource_units_max"].number()
-                ShareValueRow(name,if (checked) "Да" else "Нет",onClick = {
+                fun toggle() {
                     val keys = if (checked) options.actionKeys - key else options.actionKeys + key
                     options = options.copy(
                         actionKeys = selectedWeaponDamageRules(actions,keys).map { it.text("key") },
                         amounts = if (checked) options.amounts - key else options.amounts + (key to 1),
                         bonusAction = options.bonusAction && row.text("attack_mode") != "thrown",
+                        twoHanded = options.twoHanded && row.text("attack_mode") != "thrown",
                     )
-                })
+                }
+                if (row.text("attack_mode") == "thrown") {
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        WeaponChoice(name, checked, change = ::toggle)
+                        Box(Modifier.weight(1f)) {
+                            ShareHint(row.text("attack_condition").ifBlank { row.text("condition") })
+                        }
+                    }
+                } else {
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Text(name, Modifier.weight(1f))
+                        ShareSwitch(checked, { toggle() })
+                    }
+                }
                 if (checked && limit in 2..20) Counter("Заряды",options.amounts[key] ?: 1,1..limit) {
                     options = options.copy(amounts = options.amounts + (key to it))
                 }
@@ -119,6 +98,7 @@ internal fun AttackOptions(
                 ShareHint("Урон рассчитывается на устройстве.")
                 if (plan == null) ShareHint(details.exceptionOrNull()?.message ?: "Не удалось рассчитать урон.")
             }
+            feedback()
             error?.let { Text(it,color = Share.colors.danger) }
         } },
         confirmButton = {
@@ -132,11 +112,10 @@ internal fun AttackOptions(
                         close()
                     } catch (e: IllegalArgumentException) { error = e.message ?: "Проверьте формулу." }
                 } else if (attack != null) {
-                    editor.rolls.prompt(attack)
-                    close()
+                    submit?.invoke(attack)
                 }
-            },enabled = if (damage) plan != null && (!changes || editor.enabled) else attack != null) {
-                Text(if (damage) "Бросить" else "К броску")
+            },enabled = canRoll && if (damage) plan != null && (!changes || editor.enabled) else attack != null && submit != null) {
+                Text("Бросить")
             }
         },dismissButton = { ShareTextButton(close) { Text("Отмена") } })
 }

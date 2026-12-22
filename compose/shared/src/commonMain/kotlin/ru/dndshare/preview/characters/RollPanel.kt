@@ -16,7 +16,7 @@ import ru.sylvieshare.ui.*
 
 internal data class StatTarget(val id: String, val skill: String? = null, val save: Boolean = false, val bounds: androidx.compose.ui.unit.IntRect? = null)
 internal data class Offer(val request: SheetRollRequest, val mode: String, val stat: StatTarget? = null)
-internal data class ResultCard(
+internal class ResultCard(
     val roll: SheetRollResult, val session: String?, val dc: Int? = null,
     val record: SheetRollRecord? = null, val previousTotal: Int? = null,
     val formula:SheetRollRequest?=null,val actionId:String="",
@@ -26,6 +26,7 @@ internal class RollPanelState {
     var offer by mutableStateOf<Offer?>(null)
     var notice by mutableStateOf<SaveAnnouncement?>(null)
     var result by mutableStateOf<ResultCard?>(null)
+    var details by mutableStateOf<ResultCard?>(null)
     var pending by mutableStateOf(false)
     var busy by mutableStateOf(false)
     var applying by mutableStateOf(false)
@@ -108,6 +109,7 @@ internal fun SheetRollPanel(
                 if (saved != null) {
                     rolls.offer = null
                     rolls.result = null
+                    rolls.details = null
                 }
             }
         }
@@ -116,7 +118,7 @@ internal fun SheetRollPanel(
     if (sharing!=null) {
         val notice=rolls.notice
         if (notice!=null) SpellSaveDialog(notice,sharing,sessions,selected,{ rolls.chosen=it }) { rolls.notice=null }
-        else if (rolls.result?.formula==null) PendingFormulaNotice(sharing)
+        else if (rolls.details?.formula==null) PendingFormulaNotice(sharing)
     }
     if (rolls.pending) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),verticalAlignment = Alignment.CenterVertically) {
@@ -139,6 +141,39 @@ internal fun SheetRollPanel(
         val canRoll = !pending.loading && pending.failure == null && !rolls.pending &&
             (!editor.owner || editor.enabled)
         fun close() { if (!action.busy) { action.error = null; rolls.offer = null } }
+        if (request.kind == "attack" && request.weaponOptions != null && request.targetUid.isNotBlank()) {
+            val entry = derived.sheet.values["weapon"].arrayValue().firstOrNull {
+                it.objectValue().text("uid") == request.targetUid
+            }?.objectValue()
+            val weapon = entry?.let { weaponReadout(derived.sheet, it, derived.items, derived.metadata) }
+            if (weapon == null) {
+                ActionMenu(onDismissRequest = ::close, title = { ShareHeading("Оружие недоступно") },
+                    text = { ShareHint("Откройте актуальную карточку оружия.") },
+                    confirmButton = { ShareTextButton(::close) { Text("Закрыть") } })
+                return@let
+            } else {
+                AttackOptions(editor, derived, weapon, false, ::close, canRoll && !action.busy,
+                    feedback = { Feedback(action) }, submit = { perform(it, it.manualMode) })
+                return@let
+            }
+        }
+        val preset = PresetAction.entries.firstOrNull { it.title == request.title && request.kind == "attack" }
+        if (preset != null) {
+            var excluded by remember(offer) { mutableStateOf(request.excludedBonuses) }
+            val chosen = request.copy(excludedBonuses = excluded)
+            FormDialog(onDismissRequest = ::close, scrollable = true,
+                title = { ShareHeading("Атака · " + request.title) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        AttackPreview(derived, chosen, presetAttackSources(presetAction(derived, preset)), mode,
+                            { mode = it }, { excluded = it })
+                        Feedback(action)
+                    }
+                },
+                confirmButton = { ShareButton({ perform(chosen, mode) }, enabled = canRoll, busy = action.busy) { Text("Бросить") } },
+                dismissButton = { ShareTextButton(::close) { Text("Отмена") } })
+            return@let
+        }
         if (offer.stat != null) {
             // The close animation already ran before submission. A failure reopens the offer.
             if (action.busy) return@let
@@ -190,9 +225,36 @@ internal fun SheetRollPanel(
             dismissButton = { ShareTextButton(::close,enabled = !action.busy) { Text("Отмена") } })
     }
 
+    val notices = LocalNotices.current
+    val history = remember(rolls) { mutableListOf<AppNotice>() }
+    DisposableEffect(rolls) { onDispose { notices.entries.removeAll(history.toSet()) } }
     rolls.result?.let { result ->
         val roll = result.roll
-        fun close() { if (!action.busy && sharing?.action?.busy!=true) { rolls.result=null;action.error=null } }
+        LaunchedEffect(result) {
+            val message = listOfNotNull(
+                rollModes[roll.mode]?.takeIf { roll.mode != "normal" },
+                roll.expression.takeIf { roll.parts.isEmpty() && roll.rolls.isEmpty() && it.isNotBlank() },
+                result.dc?.let { if (roll.total >= it) "Успех · Сл $it" else "Провал · Сл $it" },
+                result.session,
+            ).joinToString(" · ")
+            val entry = AppNotice(roll.title, message, roll.total.toString(),
+                action = when {
+                    result.record != null -> "Подробности и переброс"
+                    result.formula != null && sharing != null -> "Подробности и отправка"
+                    else -> "Подробнее"
+                }, open = { rolls.details = result }, body = {
+                    if (roll.parts.isNotEmpty()) RolledDice(roll.parts)
+                    else if (roll.rolls.isNotEmpty()) FallbackRollDice(roll)
+                })
+            rolls.details = null
+            history.removeAll { it !in notices.entries }
+            history.add(entry)
+            notices.post(entry)
+        }
+    }
+    rolls.details?.let { result ->
+        val roll = result.roll
+        fun close() { if (!action.busy && sharing?.action?.busy!=true) { rolls.details=null;action.error=null } }
         ShareDialog(onDismissRequest = ::close,title = { ShareHeading(roll.title) },text = {
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Display(roll.total.toString(),54f)
@@ -212,7 +274,7 @@ internal fun SheetRollPanel(
                     ShareFormula(sharing,result,list,selected) { rolls.chosen=it }
                 }
                 result.previousTotal?.let { ShareHint("До переброса · $it") }
-                result.record?.let { record ->
+                result.record?.takeIf { result === rolls.result }?.let { record ->
                     val original = list.firstOrNull { it.uuid==record.sessionUuid }
                     val unavailable = record.sessionUuid!=null && original==null
                     var confirm by remember(record.id) { mutableStateOf<String?>(null) }

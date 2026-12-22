@@ -156,6 +156,20 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload:
             dismissButton = { ShareTextButton({ command = null }, enabled = !action.busy) { Text("Отмена") } })
     }
     result?.let { r ->
+        val notices = LocalNotices.current
+        var expanded by remember(r) { mutableStateOf(false) }
+        DisposableEffect(r) {
+            val message = listOfNotNull(
+                r["dice"].arrayValue().joinToString(" + ") { it.jsonPrimitive.content }.takeIf(String::isNotBlank),
+                r.text("effect").takeIf(String::isNotBlank),
+                (r["success"] as? JsonPrimitive)?.booleanOrNull?.let { if (it) "Успех" else "Провал" },
+            ).joinToString(" · ")
+            val card = AppNotice(r.text("title"), message, r.text("total"), action = "Подробнее",
+                open = { expanded = true })
+            notices.post(card)
+            onDispose { notices.dismiss(card) }
+        }
+        if (!expanded) return@let
         ShareDialog(onDismissRequest = { result = null }, title = { ShareHeading(r.text("title")) },
             text = {
                 Column {

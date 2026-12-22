@@ -43,21 +43,6 @@ internal fun StatEditor(editor:SheetEditor,derived:DndDerivedValues,id:String,sk
     val current = draft
     val changed = current != null && !current.current(sheet)
     val patches = if (!changed && current?.valid == true) current.changes(sheet) else emptyList()
-    val engine = LocalSheetEngine.current
-    val preview = rememberRequest(derived, patches, engine) {
-        if (patches.isEmpty()) derived else {
-            val next = sheet.copy(data = applySheetPatches(sheet.data, patches))
-            DndDerivedValues(next, derived.items, derived.metadata).evaluate(engine, partial = true)
-        }
-    }
-    val total = (if (patches.isEmpty()) derived else preview.value)?.let { result ->
-        val stats = result.metrics.stats.getValue(id)
-        when (section) {
-            StatSection.Ability -> result.score(id).toString()
-            StatSection.Save -> signed(stats.save.total)
-            StatSection.Skill -> stats.skills[skill]?.total?.let(::signed)
-        }
-    }
     var removing by remember { mutableStateOf(false) }
     if (removing && current!=null) {
         ShareDialog(onDismissRequest={ removing=false },title={ ShareHeading("Удалить навык?") },
@@ -68,12 +53,16 @@ internal fun StatEditor(editor:SheetEditor,derived:DndDerivedValues,id:String,sk
         return
     }
     val enabled = editor.enabled && !changed
-    val canSave = enabled && patches.isNotEmpty()
-    ShareEditorPanel(
-        compact = LocalWindow.current == ShareWindow.Phone,
-        close = close,
-        width = 460.dp,
-        title = {
+    NumericEditor(editor, derived, patches, changed, current?.valid == true, close,
+        value = { result ->
+            val stats = result.metrics.stats.getValue(id)
+            when (section) {
+                StatSection.Ability -> result.score(id).toString()
+                StatSection.Save -> signed(stats.save.total)
+                StatSection.Skill -> stats.skills[skill]?.total?.let(::signed) ?: "—"
+            }
+        },
+        title = { result ->
             Row(Modifier.weight(1f).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (!ability?.iconImageUrl.isNullOrBlank()) {
@@ -89,17 +78,12 @@ internal fun StatEditor(editor:SheetEditor,derived:DndDerivedValues,id:String,sk
                     Text(title, style = MaterialTheme.typography.displayLarge, fontSize = 23.sp,
                         lineHeight = 25.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                val result = if (current?.valid == true && !changed) total ?: "…" else "—"
                 ShareEditorTotal("Итого", result, tint)
             }
             ShareIconButton(close) { Icon(painterResource(Res.drawable.lucide_x), "Закрыть", Modifier.size(18.dp)) }
         },
-        actions = {
-            ShareEditorActions("Отмена", "Сохранить", canSave, close) { editor.apply(patches, close) }
-        },
     ) {
         when {
-            changed -> ShareHint("Характеристика изменилась. Откройте её заново.")
             current == null -> ShareHint("У поля другой формат. Проверьте данные листа.")
             else -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 if (section == StatSection.Ability) {

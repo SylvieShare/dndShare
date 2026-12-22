@@ -222,7 +222,7 @@ internal fun SheetHeader(
     if (metric != null) {
         val close = { panel = "" }
         when (metric) {
-            HeaderMetric.Dice -> HeaderDice(close)
+            HeaderMetric.Dice -> HeaderDice(editor.rolls, close)
             HeaderMetric.States -> HeaderStates(editor, derived, close)
             else -> MetricSettings(metric, editor, derived, close)
         }

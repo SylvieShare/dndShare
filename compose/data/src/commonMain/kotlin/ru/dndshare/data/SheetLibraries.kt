@@ -3,6 +3,7 @@ package ru.dndshare.data
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import ru.dndshare.client.character.CharacterSheet
+import ru.dndshare.client.character.PresetAction
 import ru.dndshare.client.model.*
 
 /** A small, replaceable dependency snapshot, separate from the durable document queue.
@@ -33,11 +34,12 @@ class SheetLibraries internal constructor(private val repo:Catalogue,private val
             return record.library
         }
         try {
-            val items=try { repo.sheetItems(refs) } catch (e:Problem) {
+            val references = if (sheet.templateName == "DND5") refs + PresetAction.entries.map { it.art } else refs
+            val items=try { repo.sheetItems(references) } catch (e:Problem) {
                 if (e.status==0 || e.status>=500) cached()?.let { return it }
                 throw e
             }
-            val words=try { repo.suggestions(setOf(3L,4L,5L,6L,10L,12L,15L,16L,17L)) }
+            val words=try { repo.suggestions(setOf(3L,4L,5L,6L,10L,12L,14L,15L,16L,17L)) }
                 catch (e:Problem) {
                     if (e.status in listOf(401,403,404)) throw e
                     cached()?.metadata?.suggests.orEmpty()
