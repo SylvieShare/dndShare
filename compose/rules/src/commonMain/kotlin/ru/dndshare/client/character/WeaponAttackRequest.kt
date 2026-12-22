@@ -16,7 +16,11 @@ fun weaponAttackRequest(
         inventoryInstances(sheet).firstOrNull { it.first.text("uid") == uid }?.first
             ?: error("Оружие больше не существует.")
     val actions = weaponDamageActions(sheet, entry, items, metadata)
-    val thrown =
+    val use = options.useKey.takeIf { it.isNotBlank() }?.let { key ->
+        weaponUseRules(sheet, uid, items).singleOrNull { it.rule.text("key") == key && it.error == null }
+            ?: error("Особое применение недоступно.")
+    }
+    val thrown = use?.rule?.let { it.text("attack_mode") == "thrown" } ?:
         selectedWeaponDamageRules(actions, options.actionKeys).any {
             it.text("attack_mode") == "thrown"
         }
@@ -24,7 +28,7 @@ fun weaponAttackRequest(
         weaponReadout(sheet, entry, items, metadata, thrown) ?: error("Дождитесь загрузки оружия.")
     val improvised = thrown && !naturalThrownWeapon(weapon.item, weapon.properties)
     return SheetRollRequest(
-        "Атака: ${weapon.item.name}",
+        (use?.rule?.text("title") ?: "Атака") + ": " + weapon.item.name,
         "attack",
         weapon.ability,
         bonus = weapon.attack,

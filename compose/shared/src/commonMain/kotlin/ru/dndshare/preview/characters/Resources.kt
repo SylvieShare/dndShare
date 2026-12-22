@@ -22,7 +22,7 @@ import ru.dndshare.preview.*
 import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
 
-private fun poolColor(value:String,fallback:Color):Color {
+internal fun poolColor(value:String,fallback:Color):Color {
     val code=value.removePrefix("#").takeIf { it.length==6 }?.toIntOrNull(16)
     return if (code==null) fallback else Color(code or 0xff000000.toInt())
 }

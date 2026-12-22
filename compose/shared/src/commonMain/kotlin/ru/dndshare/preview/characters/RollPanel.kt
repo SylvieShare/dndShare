@@ -80,19 +80,37 @@ internal fun SheetRollPanel(
                     require(it == rolls.result?.record && it.sessionUuid == session?.uuid) { "Откройте последний бросок." }
                     repeatD20(derived.sheet,derived.items,it,trigger,editor.owner)
                 }
-                val plan = retry?.plan ?: request?.takeIf { it.formula == null }?.let { prepareD20Roll(it,derived,mode) }
-                val changes=retry?.cost ?: plan?.let {
-                    attackCompletion(derived.sheet,derived.items,it.request,editor.owner,repeat!=null)
+                val useKey = request?.weaponOptions?.text("useKey").orEmpty()
+                val start = if (request != null && useKey.isNotBlank() && repeat == null) {
+                    require(editor.owner && request.kind == "attack")
+                    startWeaponUse(derived.sheet, request.targetUid, useKey, derived.items, derived.metadata)
+                } else null
+                val plan = retry?.plan ?: request?.takeIf { it.formula == null }?.let {
+                    val actual = if (start == null) it else it.copy(eventData = JsonObject(it.eventData + buildJsonObject {
+                        put("weaponUseId", start.event.text("id"))
+                        put("resourceSpent", start.cost)
+                    }))
+                    prepareD20Roll(actual, derived, mode)
+                }
+                val changes = retry?.cost ?: plan?.let {
+                    val ending = attackCompletion(derived.sheet, derived.items, it.request, editor.owner, repeat != null)
+                    val patches = start?.patches.orEmpty() + ending?.patches.orEmpty()
+                    if (patches.isNotEmpty()) createSheetEdit(derived.sheet.data, patches) else null
                 }
                 val candidates = if (plan != null && repeat==null && status==null && plan.request.repeatable)
                     rollTriggerCandidates(derived.sheet,derived.items,plan.request,editor.owner) else emptyList()
                 val rolled = if (request != null && session == null) {
                     val roll = if (plan==null) rollSheet(request,derived,mode) else drawPreparedD20(plan)
                     if (status!=null) editor.recordSave(status,roll.total)
-                    if (changes!=null) loaded(space.characters.edit(id,editor.saved,changes.patches))
+                    val patches = changes?.patches.orEmpty().toMutableList()
+                    if (plan != null && plan.request.eventData.text("weaponUseId").isNotBlank()) {
+                        val paid = derived.sheet.copy(data = applySheetPatches(derived.sheet.data, patches))
+                        patches.add(weaponAttackReceipt(paid, plan.request, start, roll))
+                    }
+                    if (patches.isNotEmpty()) loaded(space.characters.edit(id, editor.saved, patches))
                     roll
                 } else {
-                    val (roll,saved) = remote.d20(id,if (request == null) null else derived.sheet,session,plan,status,changes)
+                    val (roll,saved) = remote.d20(id,if (request == null) null else derived.sheet,session,plan,status,changes,start)
                     loaded(saved)
                     roll
                 }
@@ -169,7 +187,8 @@ internal fun SheetRollPanel(
                 return@let
             } else {
                 AttackOptions(editor, derived, weapon, false, ::close, canRoll && !action.busy,
-                    feedback = { Feedback(action) }, submit = { perform(it, it.manualMode) })
+                    feedback = { Feedback(action) }, submit = { perform(it, it.manualMode) },
+                    initial = WeaponRollOptions(useKey = request.weaponOptions?.text("useKey").orEmpty()))
                 return@let
             }
         }

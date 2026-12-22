@@ -1,0 +1,210 @@
+package ru.dndshare.preview.characters
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.serialization.json.*
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
+import ru.dndshare.client.character.*
+import ru.dndshare.client.model.*
+import ru.dndshare.preview.*
+import ru.dndshare.resources.*
+import ru.sylvieshare.ui.*
+
+@Composable
+internal fun WeaponProperties(view: WeaponReadout, derived: DndDerivedValues) {
+    val tags = derived.metadata.suggests["14"].orEmpty()
+    val properties = view.properties.filterNot { it.isBlank() || it.toLongOrNull() != null }
+    if (properties.isEmpty()) return
+    var description by remember { mutableStateOf<Suggest?>(null) }
+    FlowRow(Modifier.padding(top = 6.dp).fillMaxWidth().background(Share.colors.raised, MaterialTheme.shapes.medium)
+        .padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (name in properties) {
+            val tag = tags.find { it.value == name }
+            val interactive = tag != null && !tag.desc.isNullOrBlank()
+            Text(name, Modifier.clip(MaterialTheme.shapes.small).clickable(enabled = interactive) { description = tag }
+                .padding(vertical = 10.dp, horizontal = 3.dp), fontSize = 12.sp,
+                color = if (interactive) Share.colors.highlight else Share.colors.secondary)
+        }
+    }
+    description?.let { tag ->
+        ShareActionMenu({ description = null }, anchor = ShareMenuAnchor.Pointer, width = 300.dp) {
+            ShareMenuLabel(tag.value)
+            Box(Modifier.padding(10.dp)) { RichDescription(tag.desc.orEmpty()) }
+        }
+    }
+}
+
+@Composable
+internal fun WeaponMechanic(
+    editor: SheetEditor, derived: DndDerivedValues, kind: String, title: String, icon: DrawableResource,
+    pools: List<ResourceControl> = emptyList(), expanded: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    var open by remember(expanded) { mutableStateOf(expanded) }
+    val color = Share.colors.highlight
+    val inline = pools.singleOrNull()?.takeIf { it.total in 1..3 }
+    val angle by animateFloatAsState(if (open) -90f else 90f)
+    Column(Modifier.padding(top = 6.dp).fillMaxWidth().clip(MaterialTheme.shapes.medium)
+        .background(Share.colors.raised).background(Share.colors.accent.copy(alpha = .075f))) {
+        Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(painterResource(icon), null, Modifier.size(20.dp), tint = color)
+            Column(Modifier.weight(1f)) {
+                Text(kind, color = color, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(title, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold)
+            }
+            if (inline != null) {
+                val tint = poolColor(resourceDisplayColor(inline, derived.items), color)
+                Row {
+                    for (i in 1..inline.total) ChargeOrb(inline.title, tint, i <= inline.value,
+                        resourcePosition(inline, i), inline.total, editor.enabled) { next ->
+                        editor.edit { resourceChangePatches(editor.sheet, inline, next, derived.items) }
+                    }
+                }
+            } else if (pools.size == 1) ShareHint("${pools[0].value} / ${pools[0].total}")
+            Icon(painterResource(Res.drawable.lucide_chevron_right), if (open) "Свернуть" else "Развернуть",
+                Modifier.size(16.dp).rotate(angle), tint = Share.colors.secondary)
+        }
+        AnimatedVisibility(open) {
+            Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                HorizontalDivider(color = Share.colors.outline)
+                for (resource in pools) {
+                    if (resource != inline) ChargeRow(editor, derived, resource)
+                    else {
+                        val reset = derived.metrics.rest.pools[resource.key]?.label().orEmpty()
+                        ShareHint(listOf("${resource.value} из ${resource.total}", reset).filter(String::isNotBlank).joinToString(" · "))
+                    }
+                }
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+internal fun WeaponMechanics(
+    editor: SheetEditor, derived: DndDerivedValues, view: WeaponReadout, source: CatalogueItem,
+    resources: List<ResourceControl>, active: Boolean,
+) {
+    val uid = view.entry.text("uid")
+    if (uid.isBlank()) return
+    val magic = view.entry["params"].objectValue()["magic"].objectValue()
+    val lost = magic["lost"] == JsonPrimitive(true)
+    val bindings = remember(source, resources) { WeaponPanelResources(source, resources) }
+    val sheet = editor.sheet
+    val uses = remember(derived, uid) { weaponUseRules(sheet, uid, derived.items) }
+    val event = weaponUseState(sheet, uid).takeIf { it.text("status") == "active" }
+    val rules = if (event == null) uses else listOf(WeaponUseRule(event, null, null)) +
+        uses.filterNot { it.rule.text("key") == event.text("key") }
+    for (use in rules) key("use:" + use.rule.text("key")) {
+        WeaponUseBlock(editor, derived, view, use, bindings["use:" + use.rule.text("key")])
+    }
+    if (!lost && view.entry["count"].number(1) > 0) {
+        for (raw in source.data["weapon_notes"].arrayValue()) {
+            val note = raw.objectValue()
+            val show = when (note.text("when")) {
+                "always" -> true
+                "attuned" -> magic["attuned"] == JsonPrimitive(true)
+                "active" -> active || source.typeId != 19L
+                else -> false
+            }
+            if (show && note.text("description").isNotBlank()) key("note:" + note.text("key")) {
+                WeaponMechanic(editor, derived, "Свойство", note.text("title"), Res.drawable.lucide_book_open,
+                    bindings["note:" + note.text("key")]) { RichDescription(note.text("description")) }
+            }
+        }
+    }
+    for (use in confirmedItemUses(sheet, derived.items, uid)) key("confirm:" + use.key) {
+        val title = use.rule.text("title").ifBlank { "Применить" }
+        WeaponMechanic(editor, derived, "Применение", title, Res.drawable.lucide_zap, bindings["confirmed:" + use.key]) {
+            use.rule.text("description").takeIf(String::isNotBlank)?.let { RichDescription(it) }
+            if (use.error.isNotBlank()) ShareHint(use.error)
+            if (editor.owner) {
+                var confirm by remember { mutableStateOf(false) }
+                ShareButton({ confirm = true }, enabled = editor.enabled && use.error.isBlank()) {
+                    Text(use.rule.text("confirm_label").ifBlank { "Применить" })
+                }
+                if (confirm) ShareDialog(onDismissRequest = { confirm = false },
+                    title = { ShareHeading(title) }, text = { Text("Будет потрачено · " + use.cost) },
+                    confirmButton = { ShareButton({
+                        editor.checked({ confirm = false }) { confirmItemUsePatches(editor.sheet, derived.items, uid, use.key) }
+                    }, enabled = editor.enabled && use.error.isBlank()) { Text("Подтвердить") } },
+                    dismissButton = { ShareTextButton({ confirm = false }) { Text("Отмена") } })
+            }
+        }
+    }
+    if (source.data["selected_target"] is JsonObject) {
+        selectedWeaponTargets(sheet, derived.items).find { it.uid == uid }?.let {
+            if (it.active || it.state.isNotEmpty()) WeaponTarget(editor, derived, it)
+        }
+    }
+    weaponBonusTransfer(sheet, view.entry, source)?.let { transfer ->
+        WeaponMechanic(editor, derived, "Бонус к КД · " + signed(transfer.value),
+            transfer.title, Res.drawable.lucide_shield) {
+            if (transfer.condition.isNotBlank()) ShareHint(transfer.condition)
+            ShareHint("Оружие " + signed(view.magicBonus) + "   ·   КД " + signed(transfer.value))
+            if (!transfer.active) ShareHint("Перенос недоступен, пока свойства оружия неактивны.")
+            if (editor.owner && transfer.active) ShareEditorSegments((0..transfer.max).map { signed(it) }, transfer.selected, editor.enabled,
+                { amount ->
+                    if (amount != transfer.selected)
+                        editor.edit { weaponBonusTransferPatch(sheet, derived.items, uid, amount) }
+                }) { _, color -> Icon(painterResource(Res.drawable.lucide_shield), null, Modifier.size(16.dp), tint = color) }
+        }
+    }
+    if (magic["last_charge_check"] is JsonObject) LastCharge(editor, uid)
+    if (active) {
+        val links = statusEffectLinks(source)
+        if (links.isNotEmpty()) WeaponMechanic(editor, derived, "Связанные состояния", "Эффекты оружия",
+            Res.drawable.lucide_sparkles, bindings["effects"]) {
+            for (link in links) {
+                val effect = derived.items[statusEffectId(link)]
+                val target = when (link.text("target")) {
+                    "self" -> "На себя"
+                    "other" -> "На цель"
+                    else -> "Эффект"
+                }
+                Text(target, color = Share.colors.highlight, fontWeight = FontWeight.SemiBold)
+                if (link.text("condition").isNotBlank()) RichDescription(link.text("condition"))
+                ShareTile(Modifier.fillMaxWidth(), padding = PaddingValues(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (effect?.iconImageUrl != null) Artwork(effect.iconImageUrl, effect.name,
+                            Modifier.size(32.dp), handbook = true, fit = true)
+                        Text(effect?.name ?: link["effect"].objectValue().label().ifBlank { "Состояние" }, fontWeight = FontWeight.Bold)
+                    }
+                    effect?.data?.text("desc")?.takeIf(String::isNotBlank)?.let { RichDescription(it) }
+                }
+            }
+        }
+        for ((group, type) in listOf("weapon_damage" to "damage", "feature_actions" to "action")) {
+            for (raw in source.data[group].arrayValue()) {
+                val rule = raw.objectValue()
+                val key = type + ":" + rule.text("key")
+                if (bindings[key].isEmpty()) continue
+                key(key) {
+                    WeaponMechanic(editor, derived, if (type == "damage") "Урон" else "Действие",
+                        rule.text("title").ifBlank { rule.text("label").ifBlank { source.name } },
+                        Res.drawable.lucide_zap, bindings[key]) {
+                        for (field in listOf("description","condition")) rule.text(field).takeIf(String::isNotBlank)?.let { RichDescription(it) }
+                        if (rule.text("dice").isNotBlank()) DiceExpression(rule["dice_count"].number(1).toString() + rule.text("dice"))
+                        if (rule["resource_cost"].number() > 0) ShareHint("Расход · " + rule["resource_cost"].number())
+                    }
+                }
+            }
+        }
+    }
+    for (pool in bindings.unassigned) ChargeRow(editor, derived, pool)
+}

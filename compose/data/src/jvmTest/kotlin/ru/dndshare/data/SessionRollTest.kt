@@ -76,6 +76,52 @@ class SessionRollTest {
         assertEquals(List(6) { "GET" }, requests)
     }
 
+    @Test fun specialWeaponAttackKeepsItsEventAndCostOnRetry() = runTest {
+        val db = Memory()
+        val sent = mutableListOf<JsonObject>()
+        val uid = "spear"
+        val event = buildJsonObject {
+            put("id", "storm")
+            put("status", "active")
+            put("steps", buildJsonArray { add(buildJsonObject { put("key", "line") }) })
+        }
+        val weapon = buildJsonObject {
+            put("uid", uid)
+            put("item_id", 13)
+            put("params", buildJsonObject { put("magic", buildJsonObject { put("remaining", 2) }) })
+        }
+        val original = sheet.copy(data = buildJsonObject {
+            put("values", buildJsonObject { put("weapon", JsonArray(listOf(weapon))) })
+        })
+        val request = SheetRollRequest("Молния", "attack", targetUid = uid,
+            eventData = buildJsonObject { put("weaponUseId", "storm") })
+        val plan = prepareD20Roll(request, DndDerivedValues(original, records))
+        val cost = SheetPatch(path = inventoryInstancePath(original, uid) + sheetPath("params", "magic", "remaining"),
+            value = JsonPrimitive(1))
+        val change = createSheetEdit(original.data, listOf(cost))
+        val start = WeaponUsePlan(event, listOf(cost), null, 1)
+        val network = Transport { path, _, body ->
+            when {
+                path.endsWith("checkAuth") -> alice
+                path == "/api/char/hero" -> Response(200, WireJson.encodeToString(original))
+                path.endsWith("/dice-roll") -> {
+                    sent.add(Json.parseToJsonElement(requireNotNull(body)).jsonObject)
+                    Response(0)
+                }
+                else -> error(path)
+            }
+        }
+        val space = login(network, db).second
+        space.characters.open("hero")
+        assertFailsWith<Problem> { space.d20Rolls.d20("hero", original, session, plan, cost = change, weaponStart = start) }
+        assertFailsWith<Problem> { space.d20Rolls.d20("hero") }
+        assertEquals(2, sent.size)
+        assertEquals(sent.first(), sent.last())
+        assertEquals(event, sent.first()["weaponUse"].objectValue()["start"])
+        assertEquals(uid, sent.first()["weaponUse"].objectValue().text("uid"))
+        assertEquals(1, sent.first()["patches"].arrayValue().size)
+    }
+
     @Test fun serverRollKeepsOriginalPreparedDiceAndRequestAcrossProcessRestart() = runTest {
         val plan = prepareD20Roll(presetAction(derived,PresetAction.Unarmed).attack,derived,"advantage")
         val result = resolvePreparedD20(plan,listOf(3,14))

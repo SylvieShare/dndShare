@@ -16,7 +16,7 @@ internal fun weaponMenuHit(
     }
     val step = event["steps"].arrayValue().map { it.objectValue() }.singleOrNull {
         it.text("kind") == "weapon_damage" && it.text("status") == "pending" &&
-            (start != null || it.text("key") == options.hitStep)
+            (options.hitStep.isBlank() && start != null || it.text("key") == options.hitStep)
     } ?: error("Выберите один доступный шаг урона оружием.")
     return WeaponMenuHit(event, step, start)
 }

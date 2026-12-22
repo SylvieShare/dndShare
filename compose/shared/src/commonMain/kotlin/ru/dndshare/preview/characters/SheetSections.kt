@@ -106,8 +106,4 @@ internal fun Inventory(editor: SheetEditor, derived: DndDerivedValues) {
 @Composable
 internal fun Actions(editor: SheetEditor, derived: DndDerivedValues) {
     AttackList(editor,derived)
-    if (LocalWindow.current != ShareWindow.Desktop) {
-        ShareHeading("Бросок кубиков")
-        Dice()
-    }
 }

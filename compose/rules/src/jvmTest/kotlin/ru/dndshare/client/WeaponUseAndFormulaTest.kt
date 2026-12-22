@@ -81,6 +81,50 @@ class WeaponUseAndFormulaTest {
                         "12" to listOf(Suggest(1, 12, "Колющий"), Suggest(2, 12, "Электричество"))
                     )
             )
+        // An area roll and a hit share one paid weapon use, regardless of which is resolved first.
+        for (areaFirst in listOf(true, false)) {
+            var current = sheet
+            fun resolveArea() {
+                val derived = DndDerivedValues(current, items, metadata)
+                val event = weaponUseState(current, "spear")
+                val step = derived.weaponStepPlan("spear", "lightning", "line", event.text("id"))
+                assertEquals(if (areaFirst) 1 else 0, step.cost)
+                val result = rollSheet(step.request, derived)
+                val patches = step.resolve(current, result)
+                current = current.copy(data = applySheetPatches(current.data, patches))
+                assertFails { step.resolve(current, result) }
+                val updated = weaponUseState(current, "spear")
+                assertEquals(result.total / 2, updated["steps"].arrayValue()[0].objectValue()["half_result"].number())
+            }
+            fun resolveHit() {
+                val id = weaponUseState(current, "spear").text("id")
+                val options = WeaponRollOptions(useKey = if (id.isEmpty()) "lightning" else "", useEventId = id,
+                    hitStep = "hit", critical = true)
+                val hit = weaponDamagePlan(current, "spear", options, items, metadata)
+                val result = rollSheet(hit.request, DndDerivedValues(current, items, metadata))
+                current = current.copy(data = applySheetPatches(current.data, hit.resultPatches(current, "spear", true, result)))
+            }
+            if (areaFirst) resolveArea() else resolveHit()
+            assertEquals(1, resourceControls(current, items).single().value)
+            if (areaFirst) resolveHit() else resolveArea()
+            assertEquals(1, resourceControls(current, items).single().value)
+            val event = weaponUseState(current, "spear")
+            assertTrue(event["steps"].arrayValue().all { it.objectValue().text("status") == "rolled" })
+            val completed = current.finishWeaponUse("spear", event.text("id"))
+            current = current.copy(data = applySheetPatches(current.data, listOf(completed)))
+            assertFails { current.finishWeaponUse("spear", event.text("id")) }
+            assertEquals(null, weaponUseRules(current, "spear", items).single().error)
+        }
+        val resources = resourceControls(sheet, items)
+        val bound = WeaponPanelResources(magic, resources)
+        assertEquals(resources, bound["use:lightning"])
+        assertTrue(bound.unassigned.isEmpty())
+        val source = magic.copy(data = obj("""{"status_effects":[{"key":"terror","effect":{"id":4615}}],
+            "feature_actions":[{"key":"terror","uses_resource":true,"resource_cost":1}]}"""))
+        val links = WeaponPanelResources(source, resources)
+        assertEquals(resources, links["effects"])
+        assertTrue(links["action:terror"].isEmpty())
+        assertTrue(links.unassigned.isEmpty())
         val attunement = magic.copy(data = JsonObject(magic.data + ("attunement" to JsonPrimitive("required"))))
         val attuned = listOf(attunePatch(sheet, "spear", items + (2L to attunement), true))
         val tuned = sheet.copy(data = applySheetPatches(sheet.data, attuned))

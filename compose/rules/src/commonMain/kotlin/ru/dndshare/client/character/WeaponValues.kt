@@ -34,6 +34,7 @@ data class WeaponReadout(
     val attackSources: List<FormulaSource> = emptyList(),
     val damageSources: List<FormulaSource> = emptyList(),
     val criticalDiceRules: List<JsonObject> = emptyList(),
+    val magicBonus: Int = 0,
 ) {
     fun baseTerms(versatile: Boolean, critical: Boolean, extraDice: Int = extraCriticalDice): List<SheetDamageTerm> {
         val useVersatile = versatile && twoHanded.isNotEmpty()
@@ -272,6 +273,7 @@ fun weaponReadout(
         attackSources,
         damageSources,
         criticalRules,
+        magicBonus = magic,
     )
 }
 

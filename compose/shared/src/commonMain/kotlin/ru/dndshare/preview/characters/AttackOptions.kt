@@ -16,15 +16,22 @@ import ru.sylvieshare.ui.*
 internal fun AttackOptions(
     editor: SheetEditor, derived: DndDerivedValues, view: WeaponReadout, damage: Boolean, close: () -> Unit,
     canRoll: Boolean = true, feedback: @Composable () -> Unit = {},
-    submit: ((SheetRollRequest) -> Unit)? = null,
+    submit: ((SheetRollRequest) -> Unit)? = null, initial: WeaponRollOptions = WeaponRollOptions(),
 ) {
     val entry = view.entry
     val uid = entry.text("uid")
     val sheet = editor.sheet
     val actions = remember(derived,entry) { weaponDamageActions(sheet,entry,derived.items,derived.metadata) }
-    var options by remember { mutableStateOf(WeaponRollOptions()) }
+    var options by remember(uid, initial) {
+        val selected = actions.filter { it["target_choice"].objectValue()["selected"] == JsonPrimitive(true) }
+            .map { it.text("key") }
+        mutableStateOf(if (damage) initial.copy(actionKeys = (initial.actionKeys + selected).distinct()) else initial)
+    }
     var error by remember { mutableStateOf<String?>(null) }
-    val throwing = selectedWeaponDamageRules(actions,options.actionKeys).any { it.text("attack_mode") == "thrown" }
+    val uses = remember(derived, uid) { weaponUseRules(sheet, uid, derived.items) }
+    val special = uses.find { it.rule.text("key") == options.useKey }
+    val throwing = special?.rule?.let { it.text("attack_mode") == "thrown" }
+        ?: selectedWeaponDamageRules(actions,options.actionKeys).any { it.text("attack_mode") == "thrown" }
     val second = twoWeaponAbilityModifier(sheet,view,derived.items,derived.metadata,throwing)
     val details = remember(derived,options) {
         runCatching { weaponDamagePlan(sheet,uid,options,derived.items,derived.metadata) }
@@ -45,11 +52,11 @@ internal fun AttackOptions(
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     WeaponChoice("Критическое", options.critical) { options = options.copy(critical = !options.critical) }
-                    if (view.twoHanded.isNotEmpty())
+                    if (plan?.hit == null && view.twoHanded.isNotEmpty())
                         WeaponChoice("Двумя руками", options.twoHanded, !throwing && !options.bonusAction) {
                             options = options.copy(twoHanded = !options.twoHanded)
                         }
-                    if (second != null) WeaponChoice("Бонусное действие", options.bonusAction, !throwing) {
+                    if (plan?.hit == null && second != null) WeaponChoice("Бонусное действие", options.bonusAction, !throwing) {
                         options = options.copy(bonusAction = !options.bonusAction, twoHanded = false)
                     }
                 }
@@ -58,9 +65,25 @@ internal fun AttackOptions(
                 AttackPreview(derived, attack, current.attackSources, options.mode,
                     { options = options.copy(mode = it) }, { options = options.copy(excludedBonuses = it) })
             }
+            if (!damage && editor.owner && uses.isNotEmpty()) {
+                ShareMenuLabel("Особое применение")
+                for (choice in uses) {
+                    val rule = choice.rule
+                    val key = rule.text("key")
+                    val checked = key == options.useKey
+                    val cost = rule["resource_cost"].number()
+                    val label = rule.text("title") + if (cost > 0) " · расход $cost" else ""
+                    ShareActionItem(label, selected = checked, enabled = choice.error == null || checked,
+                        trailing = { ShareCheckbox(checked, null) }) {
+                        options = options.copy(useKey = if (checked) "" else key, actionKeys = emptyList(), amounts = emptyMap())
+                    }
+                    choice.error?.let { ShareHint(it) }
+                }
+            }
             for (row in actions) {
                 val key = row.text("key")
                 if (!damage && row.text("attack_mode").isBlank()) continue
+                if ((plan?.hit != null || special != null) && row.text("attack_mode").isNotBlank()) continue
                 val requires = row.text("requires_damage_key")
                 if (requires.isNotBlank() && requires !in options.actionKeys) continue
                 val checked = key in options.actionKeys
@@ -107,14 +130,16 @@ internal fun AttackOptions(
                     try {
                         val result = rollSheet(plan.request,derived)
                         val patches = plan.resultPatches(sheet,uid,options.critical,result)
-                        if (patches.isEmpty()) editor.rolls.result = formulaCard(plan.request,result)
-                        else editor.apply(patches) { editor.rolls.result = formulaCard(plan.request,result) }
-                        close()
+                        fun complete() {
+                            editor.rolls.result = formulaCard(plan.request, result)
+                            close()
+                        }
+                        if (patches.isEmpty()) complete() else editor.apply(patches, ::complete)
                     } catch (e: IllegalArgumentException) { error = e.message ?: "Проверьте формулу." }
                 } else if (attack != null) {
                     submit?.invoke(attack)
                 }
-            },enabled = canRoll && if (damage) plan != null && (!changes || editor.enabled) else attack != null && submit != null) {
+            },enabled = canRoll && if (damage) plan != null && (!(changes || plan.hit != null) || editor.enabled) else attack != null && submit != null) {
                 Text("Бросить")
             }
         },dismissButton = { ShareTextButton(close) { Text("Отмена") } })

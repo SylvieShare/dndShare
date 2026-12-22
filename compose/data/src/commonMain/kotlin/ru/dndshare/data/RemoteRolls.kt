@@ -24,7 +24,7 @@ class RemoteRolls internal constructor(
 
     suspend fun d20(
         id: String, previous: CharacterSheet? = null, session: CharacterSession? = null, plan: PreparedD20Roll? = null,
-        status: StatusSaveOutcomes? = null, cost: SheetEdit? = null,
+        status: StatusSaveOutcomes? = null, cost: SheetEdit? = null, weaponStart: WeaponUsePlan? = null,
     ): Pair<SheetRollResult,SavedSheet> {
         require(!red)
         require(cost == null || (plan != null && previous != null && status == null))
@@ -37,6 +37,21 @@ class RemoteRolls internal constructor(
             }
             put("sessionUuid",segment(requireNotNull(session).uuid))
             put("prepared",WireJson.encodeToJsonElement(plan))
+            val useId = plan.request.eventData.text("weaponUseId")
+            if (useId.isNotBlank()) {
+                val uid = plan.request.targetUid
+                require(uid.isNotBlank() && plan.request.kind == "attack")
+                put("weaponUse", buildJsonObject {
+                    put("uid", uid)
+                    if (weaponStart == null) put("id", useId)
+                    else {
+                        require(weaponStart.event.text("id") == useId)
+                        put("start", weaponStart.event)
+                        val before = weaponUseState(previous, uid)
+                        if (before.isNotEmpty()) put("previous", before)
+                    }
+                })
+            }
             if (cost != null) {
                 require(cost.metadata.isEmpty() && cost.patches.size in 1..100)
                 require(createSheetEdit(previous.data,cost.patches).before == cost.before) {

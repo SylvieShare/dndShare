@@ -1,6 +1,8 @@
 package ru.dndshare.preview.characters
 
 import androidx.compose.foundation.*
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.ui.geometry.Offset
@@ -72,8 +74,9 @@ internal fun AttackList(editor: SheetEditor, derived: DndDerivedValues) {
                 .zIndex(if (lifted) 1f else 0f).graphicsLayer {
                     if (lifted) { translationX = delta.x; translationY = delta.y; alpha = .85f }
                 }.then(frame)) {
-                WeaponPanel(editor, derived, view, drag, collapsed[uid] == true) { collapsed[uid] = it }
-                if (collapsed[uid] != true) for (resource in sources[uid].orEmpty()) ChargeRow(editor,derived,resource)
+                WeaponPanel(editor, derived, view, drag, collapsed[uid] == true, sources[uid].orEmpty()) {
+                    collapsed[uid] = it
+                }
             }
         }
     }
@@ -150,6 +153,8 @@ private fun RollTile(
     menu: () -> Unit, hit: () -> Unit, damageRoll: () -> Unit,
     alternate: List<FormulaSource> = emptyList(),
     drag: Modifier = Modifier, folded: Boolean? = null, toggle: ((Boolean) -> Unit)? = null, note: String = "",
+    magicBonus: Int = 0, status: String = "", inactive: Boolean = false,
+    mechanics: @Composable ColumnScope.() -> Unit = {},
 ) {
     var localFold by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val collapsed = folded ?: localFold
@@ -157,18 +162,28 @@ private fun RollTile(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).then(drag).clip(MaterialTheme.shapes.small).clickable(onClick = menu),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (!image.isNullOrBlank()) Artwork(image, title, Modifier.size(50.dp), handbook = true, fit = true)
-                else Icon(painterResource(Res.drawable.lucide_swords), null, Modifier.size(34.dp), tint = Share.colors.highlight)
+                if (!image.isNullOrBlank()) Artwork(image, title, Modifier.size(58.dp), handbook = true, fit = true)
+                else Icon(painterResource(if (status.isNotBlank() || magicBonus != 0) Res.drawable.lucide_sparkles
+                    else Res.drawable.lucide_swords), null, Modifier.size(38.dp), tint = Share.colors.highlight)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(title, fontSize = 16.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(title, Modifier.weight(1f, fill = false), fontSize = 16.sp, lineHeight = 20.sp,
+                            fontWeight = FontWeight.Bold)
+                        if (magicBonus != 0) Text(signed(magicBonus), fontWeight = FontWeight.Bold, color = Share.colors.highlight)
+                    }
                     if (!collapsed && subtitle.isNotBlank()) ShareHint(subtitle)
-                    Text(if (proficient) "Владение" else "Без владения", fontSize = 12.sp,
-                        color = if (proficient) Share.colors.success else Share.colors.muted)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (status.isNotBlank()) Text(status, fontSize = 12.sp,
+                            color = if (inactive) Share.colors.warning else Share.colors.highlight)
+                        if (proficient) Text("Владение", fontSize = 12.sp, color = Share.colors.success)
+                        else if (status.isBlank()) Text("Без владения", fontSize = 12.sp, color = Share.colors.muted)
+                    }
                 }
             }
             ShareIconButton({ if (toggle == null) localFold = !collapsed else toggle(!collapsed) }) {
-                Icon(painterResource(if (collapsed) Res.drawable.lucide_plus else Res.drawable.lucide_minus),
-                    if (collapsed) "Развернуть" else "Свернуть", Modifier.size(17.dp), tint = Share.colors.secondary)
+                val angle by animateFloatAsState(if (collapsed) 90f else -90f)
+                Icon(painterResource(Res.drawable.lucide_chevron_right),
+                    if (collapsed) "Развернуть" else "Свернуть", Modifier.size(20.dp).rotate(angle), tint = Share.colors.secondary)
             }
         }
         androidx.compose.animation.AnimatedVisibility(!collapsed) {
@@ -206,6 +221,7 @@ private fun RollTile(
                         cell(false, Modifier.fillMaxWidth())
                     }
                 }
+                mechanics()
                 if (note.isNotBlank()) {
                     Spacer(Modifier.height(8.dp))
                     RichDescription(note)
@@ -225,24 +241,45 @@ internal fun weaponOrderPatch(order: List<String>, uid: String, destination: Int
 
 @Composable
 private fun WeaponPanel(editor: SheetEditor, derived: DndDerivedValues, view: WeaponReadout,
-    drag: Modifier, folded: Boolean, toggle: (Boolean) -> Unit) {
+    drag: Modifier, folded: Boolean, resources: List<ResourceControl>, toggle: (Boolean) -> Unit) {
     val uid = view.entry.text("uid")
     var panel by remember { mutableStateOf("") }
     val request = remember(derived, view) {
         runCatching { weaponAttackRequest(editor.sheet, uid, WeaponRollOptions(), derived.items, derived.metadata) }.getOrNull()
     }
+    val magic = magicSource(view.entry, derived.items)
+    val params = view.entry["params"].objectValue()
+    val lost = params["magic"].objectValue()["lost"] == JsonPrimitive(true)
+    val expired = params["creation"].objectValue()["expired"] == JsonPrimitive(true)
+    val attuned = params["magic"].objectValue()["attuned"] == JsonPrimitive(true)
+    val active = magic != null && magicActive(magic, view.entry, true, editor.sheet)
+    val status = when {
+        expired -> "Срок истёк"
+        lost -> "Магия утрачена"
+        magic == null -> ""
+        magic.data.text("attunement") != "none" && !attuned -> "Требуется настройка"
+        !active -> "Свойства неактивны"
+        attuned -> "Настроено"
+        else -> "Магическое"
+    }
     fun damageLines(parts: List<WeaponDamagePart>) =
         parts.map { FormulaSource(it.type.ifBlank { "Оружие" }, it.formula) } + view.damageSources
     RollTile(
-        view.item.name,view.item.iconImageUrl,view.proficient,
-        (view.properties + listOfNotNull(view.range.takeIf { it.isNotBlank() }?.let { "$it фт" })).joinToString(" · "),
+        view.item.name, view.item.iconImageUrl ?: derived.items[view.entry["item_id"].referenceId()]?.iconImageUrl, view.proficient,
+        listOfNotNull(view.item.data.text("subtype").takeIf { it.isNotBlank() && it != view.item.name },
+            view.range.takeIf { it.isNotBlank() }?.let { "$it фт" }).joinToString(" · "),
         request?.let { attackLines(it, view.attackSources, derived.attackDice(it)) } ?: view.attackSources,
         damageLines(view.parts).ifEmpty { listOf(FormulaSource("Оружие", view.expression())) },
         "",
-        !editor.rolls.pending && !editor.rolls.busy && uid.isNotBlank(),
+        !expired && !editor.rolls.pending && !editor.rolls.busy && uid.isNotBlank(),
         { panel = "details" },{ request?.let { editor.rolls.prompt(it) } },{ panel = "damage" },
         alternate = if (view.twoHanded.isEmpty()) emptyList() else damageLines(view.twoHanded),
-        drag = drag, folded = folded, toggle = toggle, note = view.entry.text("desc"),
+        drag = if (expired) Modifier else drag, folded = folded, toggle = toggle, note = view.entry.text("desc"),
+        magicBonus = view.magicBonus, status = status, inactive = !active,
+        mechanics = {
+            WeaponProperties(view, derived)
+            if (!expired) WeaponMechanics(editor, derived, view, magic ?: view.item, resources, active)
+        },
     )
     when (panel) {
         "details" -> AttackSettings(editor,derived,view) { panel = "" }
