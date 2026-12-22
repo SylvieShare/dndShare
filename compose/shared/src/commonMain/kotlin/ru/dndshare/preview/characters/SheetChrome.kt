@@ -136,7 +136,7 @@ internal fun SheetHeader(
                 } else if (dnd) ShareHint(sheet.subtitle().ifBlank { sheet.sourceName })
             }
             if (wide && dnd) {
-                SheetMetrics(derived) { panel = it }
+                SheetMetrics(derived, panel) { panel = it }
                 Spacer(Modifier.weight(1f))
             }
             if (dnd && !preview) {
@@ -157,7 +157,7 @@ internal fun SheetHeader(
         }
         if (!wide && dnd) {
             WorkspaceDivider()
-            SheetMetrics(derived) { panel = it }
+            SheetMetrics(derived, panel) { panel = it }
         }
         WorkspaceDivider()
     }
@@ -218,7 +218,17 @@ internal fun SheetHeader(
         }
         return
     }
-    ActionMenu(editor=true, asMenu=panel in setOf("Кубики","Отдых","Редакция"),
+    val metric = HeaderMetric.entries.find { it.label == panel }
+    if (metric != null) {
+        val close = { panel = "" }
+        when (metric) {
+            HeaderMetric.Dice -> HeaderDice(close)
+            HeaderMetric.States -> HeaderStates(editor, derived, close)
+            else -> MetricSettings(metric, editor, derived, close)
+        }
+        return
+    }
+    ActionMenu(editor=true, asMenu=panel in setOf("Отдых","Редакция"),
         onDismissRequest = { if (!iconAction.busy) panel = "" }, title = { ShareHeading(panel) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -234,20 +244,7 @@ internal fun SheetHeader(
                         else ShareHint("Иконка видна в списках персонажей и участников сессии.")
                     }
                     "Редакция" -> EditionSettings(editor) { next -> panel = ""; edition(next) }
-                    "КД", "Скорость", "Маст." -> MetricSettings(panel,editor,derived)
                     "Хиты" -> HitTools(editor,hp,max)
-                    "Кубики" -> {
-                        var rolled by remember { mutableStateOf("") }
-                        FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                            for (sides in listOf(4,6,8,10,12,20,100)) ShareTextButton({
-                                rolled="d$sides   →   "+rollDice("1d$sides").total
-                            }) { Text("d$sides") }
-                        }
-                        if(rolled.isNotEmpty()) ShareHeading(rolled)
-                        Dice()
-                    }
-                    "Иниц." -> InitiativePanel(editor, derived) { panel = "" }
-                    "Состояния" -> StatusList(editor,derived,embedded=true) { panel="" }
                     "Отдых" -> RestControls(editor, derived)
                 }
             }
@@ -256,44 +253,69 @@ internal fun SheetHeader(
     )
 }
 
+internal enum class HeaderMetric(val label: String, val title: String, val icon: DrawableResource, val field: String = "") {
+    Armor("КД", "Класс доспеха", Res.drawable.lucide_shield, "armor"),
+    Speed("Скорость", "Скорость", Res.drawable.lucide_footprints, "speed"),
+    Initiative("Иниц.", "Инициатива", Res.drawable.lucide_zap, "initiative"),
+    Proficiency("Маст.", "Мастерство", Res.drawable.lucide_award, "prof_bonus"),
+    Dice("Кубики", "Кубики", Res.drawable.lucide_hexagon),
+    States("Состояния", "Состояния", Res.drawable.lucide_activity);
+
+    fun value(derived: DndDerivedValues): String = when (this) {
+        Armor -> derived.armor.total.toString()
+        Speed -> derived.speed().toString()
+        Initiative -> signed(derived.initiativeScore())
+        Proficiency -> signed(derived.proficiency)
+        States -> derived.sheet.values["states"].arrayValue().size.takeIf { it > 0 }?.toString().orEmpty()
+        Dice -> ""
+    }
+}
+
 @Composable
-private fun SheetMetrics(derived: DndDerivedValues, open: (String) -> Unit) {
-    val sheet = derived.sheet
-    val bonus = derived.initiativeScore()
+private fun SheetMetrics(derived: DndDerivedValues, panel: String, open: (String) -> Unit) {
     val wide = LocalWindow.current == ShareWindow.Desktop
-    val tablet = LocalWindow.current == ShareWindow.Tablet
-    BoxWithConstraints(Modifier.widthIn(max = if (wide) 458.dp else 492.dp)) {
-        val width = (maxWidth / 6).coerceAtLeast(52.dp)
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp),verticalAlignment = Alignment.CenterVertically) {
-            @Composable fun metric(icon: DrawableResource, title: String, value: String = "") {
-                val modifier = Modifier.clickable { open(title) }
-                Box(modifier.width(width),contentAlignment = Alignment.Center) {
-                    if (title!="КД") WorkspaceDivider(Modifier.align(Alignment.CenterStart).height(54.dp),vertical=true)
-                    Column(Modifier.heightIn(min = 58.dp).padding(horizontal = 2.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (title=="Кубики") StatDie(Share.colors.highlight, 32.dp)
-                            else Icon(painterResource(icon), null, Modifier.size(if(width<60.dp) 16.dp else 21.dp), tint = Share.colors.muted)
-                            if (value.isNotEmpty()) BasicText(value,Modifier.padding(start=2.dp),maxLines=1,softWrap=false,
-                                style=LocalTextStyle.current.copy(color=Share.colors.text,fontWeight=FontWeight.Bold),
-                                autoSize=TextAutoSize.StepBased(10.sp,if(width<60.dp) 16.sp else 19.sp))
-                            if (title=="Скорость" && tablet) Text(" фт",fontSize=10.sp,color=Share.colors.muted)
+    BoxWithConstraints(Modifier.widthIn(max = if (wide) 480.dp else 520.dp)) {
+        val width = (maxWidth / HeaderMetric.entries.size).coerceAtLeast(48.dp)
+        val compact = width < 61.dp
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            for (metric in HeaderMetric.entries) {
+                val value = metric.value(derived)
+                val selected = panel == metric.label
+                val accent = selected || metric == HeaderMetric.States && value.isNotEmpty()
+                val color = if (accent) Share.colors.highlight else Share.colors.muted
+                val label = when {
+                    metric == HeaderMetric.States && compact -> "Сост."
+                    metric == HeaderMetric.States && value.isEmpty() -> "+ состояние"
+                    width >= 76.dp && metric != HeaderMetric.Armor -> metric.title
+                    else -> metric.label
+                }
+                Box(Modifier.width(width), contentAlignment = Alignment.Center) {
+                    if (metric != HeaderMetric.Armor)
+                        WorkspaceDivider(Modifier.align(Alignment.CenterStart).height(52.dp), vertical = true)
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 2.dp).clip(MaterialTheme.shapes.small)
+                        .background(if (selected) Share.colors.selection else androidx.compose.ui.graphics.Color.Transparent)
+                        .clickable(onClickLabel = metric.title) { open(metric.label) }
+                        .heightIn(min = 58.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
+                        Row(Modifier.height(29.dp), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            if (metric == HeaderMetric.Dice) StatDie(Share.colors.highlight, 29.dp)
+                            else Icon(painterResource(metric.icon), null, Modifier.size(if (compact) 16.dp else 20.dp), tint = color)
+                            if (value.isNotEmpty()) BasicText(value, maxLines = 1, softWrap = false,
+                                style = LocalTextStyle.current.copy(color = if (accent) color else Share.colors.text,
+                                    fontWeight = FontWeight.Bold),
+                                autoSize = TextAutoSize.StepBased(10.sp, if (compact) 16.sp else 19.sp))
+                            if (metric == HeaderMetric.Speed && width >= 79.dp)
+                                Text("фт", fontSize = 10.sp, color = Share.colors.secondary)
                         }
-                        Text(when {
-                            title=="Состояния" -> if(width<58.dp) "Сост." else "+ состояние"
-                            tablet && title=="Иниц." -> "Инициатива"
-                            tablet && title=="Маст." -> "Мастерство"
-                            else -> title
-                        }, fontSize = if(width < 70.dp && title=="Состояния") 9.sp else 10.sp, fontWeight = FontWeight.SemiBold, lineHeight = 14.sp, color = Share.colors.secondary,maxLines = 1)
+                        BasicText(label, maxLines = 1, softWrap = false,
+                            style = LocalTextStyle.current.copy(color = if (accent) color else Share.colors.secondary,
+                                fontWeight = FontWeight.SemiBold, lineHeight = 14.sp, letterSpacing = 0.sp),
+                            autoSize = TextAutoSize.StepBased(8.sp, 11.sp))
                     }
                 }
             }
-            metric(Res.drawable.lucide_shield, "КД", derived.armor.total.toString())
-            metric(Res.drawable.lucide_footprints, "Скорость", derived.speed().toString())
-            metric(Res.drawable.lucide_zap, "Иниц.", signed(bonus))
-            metric(Res.drawable.lucide_award, "Маст.", signed(derived.proficiency))
-            metric(Res.drawable.lucide_hexagon, "Кубики")
-            metric(Res.drawable.lucide_activity, "Состояния")
         }
     }
 }

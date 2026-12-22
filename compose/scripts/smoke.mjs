@@ -104,6 +104,12 @@ async function check(){
       await page.waitForTimeout(ms)
       await page.screenshot({path:path.join(output,name+'.png')})
     }
+    if (process.argv.includes('--signed-in') && process.argv.includes('--metrics')) {
+      const {metricsSmoke}=await import('./metrics-smoke.mjs')
+      await metricsSmoke(page,url,capture,api.requests)
+      assert.deepEqual(errors,[])
+      return
+    }
     if (process.argv.includes('--signed-in') && process.argv.includes('--icon-cache')) {
       const {iconCacheSmoke}=await import('./icon-cache-smoke.mjs')
       await iconCacheSmoke(page,url,capture)

@@ -1,6 +1,12 @@
 package ru.dndshare.preview.characters
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import org.jetbrains.compose.resources.painterResource
+import ru.dndshare.resources.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -37,65 +43,153 @@ internal fun EditionSettings(editor: SheetEditor, change: (Edition) -> Unit) {
 }
 
 @Composable
-internal fun MetricSettings(title: String, editor: SheetEditor, derived: DndDerivedValues) {
+internal fun RowScope.MetricTitle(metric: HeaderMetric, close: () -> Unit, value: String, caption: String = "Итого") {
+    Icon(painterResource(metric.icon), null, Modifier.size(22.dp), tint = Share.colors.highlight)
+    Text(metric.title, Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 13.dp),
+        style = MaterialTheme.typography.displayLarge, fontSize = 22.sp, lineHeight = 24.sp)
+    ShareEditorTotal(caption, value, Share.colors.highlight)
+    ShareIconButton(close) { Icon(painterResource(Res.drawable.lucide_x), "Закрыть", Modifier.size(18.dp)) }
+}
+
+@Composable
+private fun MetricSwitch(label: String, checked: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().background(Share.colors.raised, MaterialTheme.shapes.small)
+        .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), fontSize = 14.sp)
+        ShareSwitch(checked, change, enabled = enabled)
+    }
+}
+
+@Composable
+internal fun MetricSettings(metric: HeaderMetric, editor: SheetEditor, derived: DndDerivedValues, close: () -> Unit) {
     val sheet = editor.sheet
-    val key = when (title) { "КД" -> "armor"; "Скорость" -> "speed"; else -> "prof_bonus" }
-    val raw = sheet.values[key]
-    val current = raw.objectValue()
-    val bonuses = current["bonuses"].arrayValue()
-    val editable = editor.enabled && (raw == null || raw is JsonObject || raw == JsonNull)
-    fun field(name: String, value: JsonElement) {
-        editor.edit { listOf(SheetPatch(path = sheetPath("values",key),value = JsonObject(current + (name to value)))) }
+    val field = metric.field
+    val raw = sheet.values[field]
+    val original = remember(editor.id, metric) { raw }
+    val changed = original != raw
+    val data = original.objectValue()
+    val initiative = metric == HeaderMetric.Initiative
+    val proficiency = metric == HeaderMetric.Proficiency
+    val speed = metric == HeaderMetric.Speed
+    val baseField = if (proficiency) "v" else "base"
+    val initialBase = if (initiative && original is JsonPrimitive) original.number()
+        else data[baseField].number(if (proficiency) 2 else 0)
+    val flag = if (proficiency) "auto" else "use_dex"
+    val initialFlag = if (proficiency) data[flag] != JsonPrimitive(false) else data[flag] == JsonPrimitive(true)
+    var checked by remember { mutableStateOf(initialFlag) }
+    val initial = remember(original) {
+        ScoreDraft.read(buildJsonObject {
+            put("base", initialBase)
+            data["bonuses"]?.let { put("bonuses", it) }
+        })
     }
-    when (title) {
-        "КД" -> {
-            val armor = derived.armor
-            ShareHeading("Класс доспеха · " + armor.total)
-            ShareValueRow(armor.baseName,armor.baseValue.toString())
-            armor.shield?.let { ShareValueRow(it.name,signed(armor.shieldValue)) }
-            for ((label,bonus) in armor.features) ShareValueRow(label,signed(bonus))
-            if (armor.minimum > 0) ShareValueRow("Минимум",armor.minimum.toString())
-        }
-        "Скорость" -> {
-            ShareHeading("Скорость · ${derived.speed()} фт.")
-            val base = current["base"].number()
-            if (editable) Counter("Базовая",base,0..999) { field("base",JsonPrimitive(it)) }
-            else ShareValueRow("Базовая",base.toString())
-            if (derived.armor.speedPenalty > 0) ShareValueRow("Штраф за доспех",signed(-derived.armor.speedPenalty))
-        }
-        else -> {
-            val auto = current["auto"] != JsonPrimitive(false)
-            ShareHeading("Бонус мастерства · " + signed(derived.proficiency))
-            if (editable) {
-                ShareValueRow("По уровню",if (auto) "Да" else "Нет",onClick = { field("auto",JsonPrimitive(!auto)) })
-                if (!auto) Counter("Базовый бонус",current["v"].number(2),0..99) { field("v",JsonPrimitive(it)) }
+    var score by remember { mutableStateOf(initial) }
+    val draft = score
+    val editable = editor.owner && draft != null && (original == null || original == JsonNull ||
+        original is JsonObject || initiative && (original as? JsonPrimitive)?.intOrNull != null)
+    val enabled = editor.enabled && !changed
+    val limits = when (metric) {
+        HeaderMetric.Speed -> 0..999
+        HeaderMetric.Proficiency -> 0..99
+        else -> -99..99
+    }
+    val usingBase = initiative || speed || proficiency && !checked
+    val valid = draft != null && draft.total != null &&
+        (!usingBase || draft.base.toIntOrNull() == initialBase || draft.base.toIntOrNull() in limits)
+    val patches = remember(draft, checked, valid, changed) {
+        if (!valid || changed || initial == null) emptyList()
+        else {
+            val next = data.toMutableMap()
+            val bonuses = draft.save().getValue("bonuses")
+            if (bonuses != initial.save()["bonuses"]) next["bonuses"] = bonuses
+            if (usingBase && draft.base.toInt() != initialBase) next[baseField] = JsonPrimitive(draft.base.toInt())
+            if ((proficiency || initiative) && initialFlag != checked) next[flag] = JsonPrimitive(checked)
+            if (next == data) emptyList() else {
+                if (initiative && original is JsonPrimitive && "base" !in next) next["base"] = JsonPrimitive(initialBase)
+                listOf(SheetPatch(path = sheetPath("values",field), value = JsonObject(next)))
             }
         }
     }
-    if (bonuses.isNotEmpty()) ShareHint("Поправки")
-    for ((i,bonus) in bonuses.withIndex()) {
-        val row = bonus.bonusRow()
-        val mutable = editable && row["readonly"] != JsonPrimitive(true)
-        val label = row.label().ifBlank { "Поправка №" + (i+1) }
-        if (mutable) {
-            Counter(label,row["value"].number(),-99..99) { n ->
-                val updated = JsonObject(row + ("value" to JsonPrimitive(n)))
-                field("bonuses",JsonArray(bonuses.toMutableList().apply { set(i,updated) }))
-            }
-            ShareTextButton({ field("bonuses",JsonArray(bonuses.filterIndexed { index,_ -> i != index })) }) {
-                Text("Убрать поправку")
-            }
-        } else ShareValueRow(label,signed(row["value"].number()))
+    val engine = LocalSheetEngine.current
+    val preview = rememberRequest(derived, patches, engine) {
+        if (patches.isEmpty()) derived else {
+            val next = sheet.copy(data = applySheetPatches(sheet.data, patches))
+            DndDerivedValues(next, derived.items, derived.metadata).evaluate(engine, partial = true)
+        }
     }
-    if (editable) {
-        var name by remember { mutableStateOf("") }
-        var amount by remember { mutableIntStateOf(1) }
-        ShareLabeledField(name,{ name = it.take(100) },"Название поправки")
-        Counter("Значение",amount,-99..99) { amount = it }
-        ShareSecondaryButton({
-            val row = buildJsonObject { put("name",name.trim()); put("value",amount) }
-            field("bonuses",JsonArray(bonuses + row))
-            name = ""; amount = 1
-        },enabled = name.isNotBlank()) { Text("Добавить поправку") }
+    val resolved = if (patches.isEmpty()) derived else preview.value
+    val total = when {
+        changed || editable && !valid || preview.failure != null -> "—"
+        resolved == null -> "…"
+        else -> metric.value(resolved) + if (speed) " фт" else ""
+    }
+    val canSave = enabled && patches.isNotEmpty() && resolved != null && preview.failure == null
+    ShareEditorPanel(compact = LocalWindow.current == ShareWindow.Phone, close = close,
+        title = { MetricTitle(metric, close, total) },
+        actions = {
+            if (editable) ShareEditorActions("Отмена", "Сохранить", canSave, close) { editor.apply(patches, close) }
+            else ShareTextButton(close) { Text("Закрыть") }
+        },
+    ) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            when (metric) {
+                HeaderMetric.Armor -> {
+                    val armor = derived.armor
+                    ShareValueRow(armor.baseName, armor.baseValue.toString(), filled = true)
+                    armor.shield?.let { ShareValueRow(it.name, signed(armor.shieldValue), filled = true) }
+                    for ((name, value) in armor.features) ShareValueRow(name, signed(value))
+                    if (armor.minimum > 0) ShareValueRow("Минимум", armor.minimum.toString())
+                }
+                HeaderMetric.Speed -> {
+                    if (editable) StatBaseField(draft, enabled, limits, "Базовая скорость, фт") { score = it }
+                    else ShareValueRow("Базовая скорость", "$initialBase фт")
+                    val penalty = derived.armor.speedPenalty
+                    if (penalty > 0) ShareValueRow("Штраф за доспех", "−$penalty фт")
+                }
+                HeaderMetric.Proficiency -> {
+                    val level = sheet.values["lvl"].objectValue()["level"].number(1)
+                    if (editable) MetricSwitch("По уровню персонажа", checked, enabled) { checked = it }
+                    if (checked) ShareValueRow("Уровень $level", signed((level.coerceIn(1,20) + 3) / 4 + 1))
+                    else if (editable) StatBaseField(draft, enabled, limits, "Базовый бонус") { score = it }
+                    else ShareValueRow("Базовый бонус", signed(initialBase))
+                }
+                HeaderMetric.Initiative -> {
+                    val dex = derived.metrics.stats.getValue("DEX").modifier
+                    if (editable) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Базовый бонус", Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            ShareEditorInput(draft.base, { score = draft.base(it) }, "Базовый бонус",
+                                Modifier.width(110.dp), enabled, signLabel = "Сменить знак")
+                        }
+                        MetricSwitch("Ловкость · " + signed(dex), checked, enabled) { checked = it }
+                    } else {
+                        ShareValueRow("Базовый бонус", signed(initialBase))
+                        if (checked) ShareValueRow("Ловкость", signed(dex))
+                    }
+                }
+                else -> error("Unsupported metric")
+            }
+            if (editable) StatBonusFields(draft, enabled) { score = it }
+            else for (row in data["bonuses"].arrayValue().map { it.bonusRow() })
+                ShareValueRow(row.label().ifBlank { "Бонус" }, signed(row["value"].number()))
+            when {
+                changed -> ShareHint("Показатель изменился. Откройте его заново.")
+                editable && !valid -> ShareHint("Проверьте поправки и базовое значение.")
+                preview.failure != null -> ShareHint(preview.failure.orEmpty())
+            }
+            if (initiative) {
+                ShareMenuDivider()
+                ShareSecondaryButton({
+                    close()
+                    editor.rolls.prompt(SheetRollRequest("Инициатива", kind = "initiative", ability = 2,
+                        bonus = derived.initiativeScore()))
+                }, Modifier.fillMaxWidth(), enabled = !editor.rolls.pending && patches.isEmpty() && !changed && valid) {
+                    Icon(painterResource(Res.drawable.lucide_dices), null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Бросить инициативу")
+                }
+                if (patches.isNotEmpty()) ShareHint("Сохраните изменения перед броском.")
+            }
+        }
     }
 }

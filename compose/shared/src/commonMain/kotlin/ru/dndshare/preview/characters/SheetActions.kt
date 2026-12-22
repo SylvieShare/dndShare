@@ -27,13 +27,17 @@ import kotlin.uuid.Uuid
 @Composable
 internal fun StatusList(editor: SheetEditor, derived: DndDerivedValues,embedded: Boolean=false,close: () -> Unit = {}) {
     val sheet = editor.sheet
-    val space = LocalSpace.current
     val rows = sheet.values["states"].arrayValue().filterIsInstance<JsonObject>()
-    val ids = rows.mapNotNull { it["effect_id"].referenceId() }.distinct()
     var menu by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-        if (!embedded) ShareHeading("Состояния", Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
-        if (editor.owner) ShareTextButton({ menu = true }, enabled = editor.enabled) { Text("Изменить") }
+    if (!embedded || editor.owner) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (!embedded) ShareHeading("Состояния", Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
+            if (editor.owner) ShareTextButton({ menu = true }, enabled = editor.enabled) {
+                Icon(painterResource(if (rows.isEmpty()) Res.drawable.lucide_plus else Res.drawable.lucide_pencil),
+                    null, Modifier.size(16.dp))
+                Text(if (rows.isEmpty()) " Добавить" else " Изменить список")
+            }
+        }
     }
     if (rows.isEmpty()) ShareHint("Нет активных состояний")
     for ((index,row) in rows.withIndex()) {
@@ -42,47 +46,83 @@ internal fun StatusList(editor: SheetEditor, derived: DndDerivedValues,embedded:
         val origin = row["source"].objectValue().text("label")
         val concentration = row["concentration"] == JsonPrimitive(true)
         val lifetime = (row["duration"] as? JsonObject)?.let(::statusDurationLabel)
-        ShareValueRow(name, listOfNotNull(origin.takeIf { it.isNotBlank() }, "Концентрация".takeIf { concentration },lifetime)
-            .joinToString(" · "), filled = true)
+        val detail = listOfNotNull(origin.takeIf { it.isNotBlank() }, "Концентрация".takeIf { concentration }, lifetime)
+            .joinToString(" · ")
+        StateLine(name, derived.items[id]?.iconImageUrl, detail)
         val uid = row.text("uid").ifBlank { "status-$id-$index" }
         key(uid) {
             statusMechanic(sheet,derived.items,uid)?.let { EffectPanel(editor,derived,it,close) }
         }
     }
-    if (!menu) return
+    if (menu) StatePicker(editor, derived) { menu = false }
+}
+
+@Composable
+internal fun HeaderStates(editor: SheetEditor, derived: DndDerivedValues, close: () -> Unit) {
+    val count = editor.sheet.values["states"].arrayValue().size
+    val startWithPicker = remember { editor.owner && count == 0 }
+    if (startWithPicker && editor.owner) {
+        StatePicker(editor, derived, close)
+        return
+    }
+    ShareEditorPanel(compact = LocalWindow.current == ShareWindow.Phone, close = close,
+        title = { MetricTitle(HeaderMetric.States, close, count.toString(), "Активно") }) {
+        StatusList(editor, derived, embedded = true, close = close)
+    }
+}
+
+@Composable
+private fun StateLine(name: String, image: String?, detail: String = "", selected: Boolean = false,
+    onClick: (() -> Unit)? = null) {
+    ShareTile(Modifier.fillMaxWidth(), onClick = onClick, selected = selected,
+        color = Share.colors.raised, padding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 38.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!image.isNullOrBlank()) Artwork(image, name, Modifier.size(32.dp), handbook = true, fit = true)
+            else Icon(painterResource(Res.drawable.lucide_activity), null, Modifier.size(24.dp), tint = Share.colors.highlight)
+            Column(Modifier.weight(1f)) {
+                Text(name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                if (detail.isNotEmpty()) ShareHint(detail)
+            }
+            if (onClick != null) ShareCheckbox(selected, null)
+        }
+    }
+}
+
+@Composable
+private fun StatePicker(editor: SheetEditor, derived: DndDerivedValues, close: () -> Unit) {
+    val space = LocalSpace.current
+    val sheet = editor.sheet
+    val ids = sheet.values["states"].arrayValue().mapNotNull { it.objectValue()["effect_id"].referenceId() }.distinct()
     var selected by remember(ids) { mutableStateOf(ids) }
     var search by remember { mutableStateOf("") }
     val request = rememberRequest(sheet.sourceVersionId) { statusCatalogue(space, sheet) }
-    ActionMenu(
-        onDismissRequest = { menu = false },
-        title = { ShareHeading("Состояния и эффекты") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SearchField(search, "Найти состояние") { search = it }
-                Loaded(request) { effects ->
-                    Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val filtered = effects.values.filter { it.name.contains(search.trim(), true) }
-                        if (filtered.isEmpty()) ShareHint("Ничего не найдено")
-                        for (effect in filtered) {
-                            val active = effect.id in selected
-                            ShareValueRow(effect.name, if (active) "Выбрано" else "Добавить", filled = active, onClick = {
-                                selected = if (active) selected - effect.id else selected + effect.id
-                            })
-                        }
+    ShareEditorPanel(compact = LocalWindow.current == ShareWindow.Phone, close = close, scrollable = false,
+        title = { MetricTitle(HeaderMetric.States, close, selected.size.toString(), "Выбрано") },
+        actions = {
+            ShareEditorActions("Отмена", "Применить", request.value != null &&
+                selected.toSet() != ids.toSet() && editor.enabled, close) {
+                val effects = request.value ?: return@ShareEditorActions
+                editor.checked(close) { selectedStatusPatches(sheet, selected, derived.items + effects) }
+            }
+        }) {
+        SearchField(search, "Найти состояние") { search = it }
+        Loaded(request) { effects ->
+            val filtered = effects.values.filter { it.name.contains(search.trim(), true) }
+                .sortedByDescending { it.id in ids }
+            if (filtered.isEmpty()) ShareHint(if (search.isBlank()) "В справочнике нет состояний" else "Ничего не найдено")
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 420.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(filtered.size, key = { filtered[it].id }) { index ->
+                    val effect = filtered[index]
+                    val active = effect.id in selected
+                    StateLine(effect.name, effect.iconImageUrl, selected = active) {
+                        selected = if (active) selected - effect.id else selected + effect.id
                     }
                 }
             }
-        },
-        confirmButton = {
-            ShareButton({
-                val effects = request.value ?: return@ShareButton
-                editor.edit { selectedStatusPatches(sheet, selected, derived.items + effects) }
-                menu = false
-            }, enabled = request.value != null && selected != ids && editor.enabled) { Text("Применить") }
-        },
-        dismissButton = { ShareTextButton({ menu = false }) { Text("Отмена") } },
-    )
+        }
+    }
 }
 
 private suspend fun statusCatalogue(space: Workspace, sheet: CharacterSheet): Map<Long, CatalogueItem> {
@@ -237,29 +277,4 @@ private fun ManualAction(editor: SheetEditor, previous: FeatureAction? = null, c
         confirmButton = { ShareButton({ commit(removing) }, enabled = editor.enabled && (removing || name.isNotBlank()),
             destructive = removing) { Text(if (removing) "Удалить" else "Сохранить") } },
         dismissButton = { ShareTextButton(close) { Text("Отмена") } })
-}
-
-@Composable
-internal fun InitiativePanel(editor: SheetEditor, derived: DndDerivedValues, close: () -> Unit) {
-    val raw = editor.sheet.values["initiative"]
-    val data = raw.objectValue()
-    val bonus = derived.initiativeScore()
-    val base = if (raw is JsonPrimitive) raw.number() else data["base"].number()
-    val useDex = data["use_dex"] == JsonPrimitive(true)
-    fun update(field: String, value: JsonElement) {
-        val normalized = if (raw is JsonObject) data else buildJsonObject { put("base", base) }
-        editor.set(listOf("initiative"), JsonObject(normalized + (field to value)))
-    }
-    ShareValueRow("Бонус инициативы", signed(bonus))
-    if (editor.owner) {
-        Counter("Базовое значение", base, -99..99) { update("base", JsonPrimitive(it)) }
-        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text("Прибавлять Ловкость", Modifier.weight(1f))
-            ShareSwitch(useDex, { update("use_dex", JsonPrimitive(it)) }, enabled = editor.enabled)
-        }
-    }
-    ShareButton({
-        close()
-        editor.rolls.prompt(SheetRollRequest("Инициатива", kind = "initiative", ability = 2, bonus = bonus))
-    },enabled = !editor.rolls.pending) { Text("Бросить инициативу") }
 }

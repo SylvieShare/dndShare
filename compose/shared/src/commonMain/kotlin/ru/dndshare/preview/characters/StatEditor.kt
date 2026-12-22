@@ -170,23 +170,23 @@ private fun StatRankChoices(rank: Int, enabled: Boolean, change: (Int) -> Unit) 
 }
 
 @Composable
-private fun StatBaseField(score: ScoreDraft, enabled: Boolean, update: (ScoreDraft) -> Unit) {
+internal fun StatBaseField(score: ScoreDraft, enabled: Boolean, limits: IntRange = 1..30, label: String = "Основное значение", update: (ScoreDraft) -> Unit) {
     val current = score.base.toIntOrNull()
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.weight(1f)) { StatSectionLabel("Основное значение") }
+        Box(Modifier.weight(1f)) { StatSectionLabel(label) }
         Row(Modifier.clip(MaterialTheme.shapes.small).background(Share.colors.raised),
             verticalAlignment = Alignment.CenterVertically) {
             ShareIconButton({ update(score.base(((current ?: 10) - 1).toString())) },
-                enabled = enabled && current != null && current > 1) {
+                enabled = enabled && current != null && current > limits.first) {
                 Icon(painterResource(Res.drawable.lucide_minus), "Уменьшить значение", Modifier.size(16.dp))
             }
-            ShareField(score.base, { if (it.length <= 2 && it.all(Char::isDigit)) update(score.base(it)) },
-                Modifier.width(64.dp).semantics { contentDescription = "Основное значение" },
+            ShareField(score.base, { if (it.length <= limits.last.toString().length && it.all(Char::isDigit)) update(score.base(it)) },
+                Modifier.width(64.dp).semantics { contentDescription = label },
                 enabled = enabled, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done))
             ShareIconButton({ update(score.base(((current ?: 10) + 1).toString())) },
-                enabled = enabled && current != null && current < 30) {
+                enabled = enabled && current != null && current < limits.last) {
                 Icon(painterResource(Res.drawable.lucide_plus), "Увеличить значение", Modifier.size(16.dp))
             }
         }
