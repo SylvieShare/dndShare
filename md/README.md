@@ -13,8 +13,8 @@
 | Общий UI веба/Android | [Адаптивный дизайн](frontend/responsive-design.md), [UI-процесс](frontend/ui-workflow.md), [исходники оформления](../design/README.md) | Узкие проверки, полный набор, парный отчёт; намеренные различия согласуются отдельно. |
 | Запуск и окружение | [Локальная разработка](../README.md#локальная-разработка), [матрица](testing.md#матрица-проверок) | Профили из testing; конфигурация и deploy при изменении запуска. |
 | Интерфейс | [Frontend](frontend.md), [компоненты](frontend/components.md), [Composition API](composition-api.md), контракт фичи | Frontend; поведение фичи и каталог общего UI при изменении композиции. |
-| Compose Preview | [Клиент и сборка](../compose/README.md), [адаптивность](frontend/responsive-design.md) | Проверки общих исходников, APK, веб-сборка, компиляция Kotlin для iOS. |
-| Нативный Android | [Клиент](features/native-client.md), [сборка](../native/README.md), [синхронизация](api/handbook.md#синхронизация-локального-справочника) | Unit/instrumentation tests, APK; DB при изменении протокола. |
+| Compose Preview | [Клиент и сборка](../compose/README.md), [каталог и парные снимки](../compose/UI.md), [адаптивность](frontend/responsive-design.md) | Проверки общих исходников, APK, веб-сборка, компиляция Kotlin для iOS. |
+| Android на Capacitor | [Клиент](features/native-client.md), [сборка](../native/README.md), [синхронизация](api/handbook.md#синхронизация-локального-справочника) | Unit/instrumentation tests, APK; DB при изменении протокола. |
 | Создание персонажа | [Создание](features/character-list.md), [стартовый магазин](features/starting-shop.md) | Frontend; восстановление черновика, обе редакции, страница создания и её API. |
 | Лист персонажа | [Лист](features/character-editor.md), [данные](features/character-editor/data.md), [обучение](features/tutorials.md) | Frontend; права desktop/mobile, контракт листа, затронутые цели обучения. |
 | Патчи, сохранение и SSE | [Синхронизация](document-sync.md), данные затронутой фичи, её API/БД | Строка синхронизации в матрице: reload, две вкладки, поздний ответ, повтор и конфликт. |

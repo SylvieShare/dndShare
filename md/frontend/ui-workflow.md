@@ -1,6 +1,7 @@
 # Процесс разработки общего UI
 
-Веб и Android используют один Vue/share-ui frontend. Правила — [README](../../README.md),
+Этот процесс относится к основному сайту на Vue и Android-оболочке Capacitor.
+Для Android Preview и new.dndshare.ru начните с [проверок Compose](../../compose/UI.md). Правила — [README](../../README.md),
 адаптивность — [общий дизайн](responsive-design.md), оболочка — [Android](../features/native-client.md).
 Полный набор запускается только по прямой команде пользователя.
 

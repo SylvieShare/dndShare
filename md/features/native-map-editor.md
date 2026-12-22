@@ -1,6 +1,6 @@
 # Карты и 3D в Android
 
-Android использует тот же Vue/Three.js/WebGL2 редактор, что и сайт.
+Android на Capacitor использует тот же Vue/Three.js/WebGL2 редактор, что и сайт.
 Отдельные экраны Compose, Filament-рендерер и дублирующая игровая логика удалены
 при переходе на общий frontend 11 ноября 2026 года.
 

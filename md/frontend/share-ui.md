@@ -1,6 +1,9 @@
 # Сопровождение share-ui
 
-Разрешённый межрепозиторный workflow и обновление фиксированного release tag.
+Эта страница описывает обновление пакета Vue `@sylvieshare/share-ui` по
+фиксированному тегу. Для Compose используется отдельный подмодуль
+[android-share-ui](../../compose/vendor/android-share-ui/README.md)
+и [каталог SylvieShare UI](../../compose/UI.md).
 
 ← [Frontend: архитектура и разработка](../frontend.md)
 

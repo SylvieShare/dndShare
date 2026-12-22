@@ -6,7 +6,10 @@ S3-compatible storage — изображения, аудио и файлы 3D-м
 изменений задаёт [README репозитория](../README.md).
 
 [DnD Share Preview](../compose/README.md) — самостоятельная сборка Compose
-Multiplatform с Android-, браузерной и iOS-оболочками. Compose использует общие экраны и примитивы из подмодуля android-share-ui и запускает движок Go в worker. Основной веб и APK на Capacitor используют Vue.
+Multiplatform с Android-, браузерной и iOS-оболочками. Общие экраны используют
+подмодуль android-share-ui. Браузер запускает движок правил Go в Web Worker.
+Для сравнения с Vue используется [локальный стенд](../compose/UI.md).
+Каталог компонентов собирается отдельным приложением.
 
 ## Runtime и зависимости
 
@@ -21,7 +24,12 @@ flowchart LR
     Browser[new.dndshare.ru · Compose Wasm] -->|HTTP API и SSE| Go[Go: net/http]
     Vue[dndshare.ru · Vue] -->|HTTP API и SSE| Go
     Browser -->|HTML, JS, Wasm| Assets[Frontend assets]
-    Legacy --> Assets
+    Vue --> Assets
+    Preview[Android Preview · Compose] -->|HTTP API и SSE| Go
+    Preview --> Shared[Общие экраны Kotlin]
+    Browser --> Shared
+    Shared --> UI[android-share-ui]
+    Catalog[SylvieShare UI · каталог] --> UI
     Assets --- Go
     Client[MCP-клиент] -->|JSON-RPC /mcp| Go
     Native[Android: Capacitor + общий Vue] -->|HTTP API и handbook sync| Go
