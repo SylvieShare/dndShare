@@ -78,7 +78,8 @@ internal fun DiceExpression(expression: String, tint: Color = Share.colors.text)
 private fun DamageTypeLabel(label: String, tint: Color) {
     if (label.isBlank()) return
     HorizontalDivider(color = tint.copy(alpha = .65f))
-    Text(label, color = tint, fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold)
+    Text(label, color = tint, fontSize = 11.sp, lineHeight = 15.sp,
+        fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
 }
 
 @Composable
@@ -165,7 +166,8 @@ private fun FormulaBreakdown(columns: List<FormulaColumn>, fallback: Color, defa
 private fun FormulaGroup(caption: @Composable () -> Unit, formula: @Composable () -> Unit) {
     Layout(content = {
         formula()
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) { caption() }
+        Column(horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp)) { caption() }
     }) { (terms, label), constraints ->
         // Give the terms the real available width. FlowRow's intrinsic width
         // can omit space needed by the sign and the gaps between addends.
