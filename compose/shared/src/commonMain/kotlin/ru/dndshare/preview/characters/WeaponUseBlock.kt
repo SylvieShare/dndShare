@@ -73,7 +73,7 @@ internal fun WeaponUseBlock(
         val pending = !started || step.text("status") == "pending"
         val expression = step.text("expression").ifBlank { step["dice_count"].number(1).toString() + step.text("dice") }
         val type = derived.metadata.suggests["12"]?.find { it.id == step["damage_type"].referenceId() }
-        val color = poolColor(type?.color.orEmpty(), Share.colors.info)
+        val color = colorFromHex(type?.color.orEmpty(), Share.colors.info)
         Row(Modifier.padding(top = 6.dp).fillMaxWidth().clip(MaterialTheme.shapes.medium)
             .background(Share.colors.raised).clickable(enabled = allowed && pending) { selected = step }
             .padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,

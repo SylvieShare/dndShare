@@ -22,12 +22,11 @@ import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 import ru.dndshare.resources.*
 import ru.dndshare.preview.SystemDie
-import ru.dndshare.preview.WeaponValueSize
+import ru.dndshare.preview.DiceExpression
+import ru.dndshare.preview.FormulaOperator
+import ru.dndshare.preview.colorFromHex
+import ru.dndshare.preview.formulaDamageTag
 import ru.sylvieshare.ui.*
-
-private val diePattern = Regex("""(\d*)d(\d+)""", RegexOption.IGNORE_CASE)
-private val damageTag = Regex("""\{([^|}]*)(?:\|([^}]*))?\}""")
-private val expressionToken = Regex("""\d*d\d+(?:\{[^}]*\})?|\{[^}]*\}|[+\-−*×]|[^+\-−*×{}]+""", RegexOption.IGNORE_CASE)
 
 private data class DamageType(val label: String, val color: String)
 private data class FormulaColumn(
@@ -36,48 +35,6 @@ private data class FormulaColumn(
     val alternative: String? = null,
     val types: List<DamageType> = emptyList(),
 )
-
-@Composable
-internal fun FormulaOperator(symbol: String, compact: Boolean = false) {
-    Text(symbol, fontSize = if (compact) 14.sp else 18.sp, lineHeight = if (compact) 17.sp else 22.sp, color = Share.colors.secondary,
-        fontWeight = FontWeight.SemiBold)
-}
-
-/** Operators get their own space, including inside formulas with several dice. */
-@Composable
-internal fun DiceExpression(
-    expression: String, tint: Color = Share.colors.text, dieTint: Color = Color.Unspecified, compact: Boolean = false,
-) {
-    val dieSize = if (compact) 24.dp else 37.dp
-    val formula = expression.replace(Regex("""\s+"""), "")
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        @Composable fun number(text: String, count: Boolean = false) {
-            Text(text, fontSize = if (compact) 16.sp else if (count) 18.sp else WeaponValueSize,
-                lineHeight = if (compact) 19.sp else if (count) 22.sp else 34.sp, color = tint, fontWeight = FontWeight.Bold)
-        }
-        for (match in expressionToken.findAll(formula)) {
-            val token = match.value
-            val type = damageTag.find(token)
-            val die = diePattern.matchEntire(token.substringBefore('{'))
-            val sides = die?.groupValues?.get(2)?.toIntOrNull()
-            when {
-                token == "+" -> FormulaOperator("+", compact)
-                token == "-" || token == "−" -> FormulaOperator("−", compact)
-                token == "*" || token == "×" -> FormulaOperator("×", compact)
-                sides != null -> {
-                    val count = die.groupValues[1].toIntOrNull() ?: 1
-                    if (count != 1) {
-                        number(count.toString(), count = true)
-                        FormulaOperator("×")
-                    }
-                    val color = poolColor(type?.groupValues?.get(2).orEmpty(), dieTint)
-                    if (color == Color.Unspecified) SystemDie(sides, dieSize) else SystemDie(sides, dieSize, tint = color)
-                }
-                type == null -> number(token)
-            }
-        }
-    }
-}
 
 @Composable
 private fun DamageTypeLabel(label: String, tint: Color) {
@@ -91,12 +48,13 @@ private fun DamageTypeLabel(label: String, tint: Color) {
 fun WeaponFormula(
     lines: List<FormulaSource>, tint: Color = Share.colors.text, damageType: String = "", damageColor: String = "",
     modifier: Modifier = Modifier.fillMaxWidth(), compact: Boolean = false,
+    defaultDieTint: Color = Color.Unspecified,
 ) {
     FormulaBreakdown(lines.filter { it.expression.isNotBlank() }.map { line ->
-        FormulaColumn(line.source, line.expression, types = damageTag.findAll(line.expression).map {
+        FormulaColumn(line.source, line.expression, types = formulaDamageTag.findAll(line.expression).map {
             DamageType(it.groupValues[1], it.groupValues[2])
         }.filter { it.label.isNotBlank() }.distinctBy { it.label }.toList())
-    }, tint, damageType, damageColor, modifier, compact)
+    }, tint, damageType, damageColor, modifier, compact, defaultDieTint)
 }
 
 @Composable
@@ -128,6 +86,7 @@ internal fun WeaponDamageFormula(view: WeaponReadout) {
 private fun FormulaBreakdown(
     columns: List<FormulaColumn>, fallback: Color, defaultType: String = "", defaultColor: String = "",
     modifier: Modifier = Modifier.fillMaxWidth(), compact: Boolean = false,
+    defaultDieTint: Color = Color.Unspecified,
 ) {
     val termHeight: Dp = if (compact) 24.dp else 38.dp
     val types = columns.firstOrNull { it.types.isNotEmpty() }?.types
@@ -137,10 +96,11 @@ private fun FormulaBreakdown(
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for ((groupIndex, group) in groups.entries.withIndex()) {
             val (damageTypes, terms) = group
-            val dieTint = poolColor(damageTypes.firstOrNull()?.color.orEmpty(), Color.Unspecified)
-            val tint = if (dieTint == Color.Unspecified) fallback else dieTint
+            val typeTint = colorFromHex(damageTypes.firstOrNull()?.color.orEmpty(), Color.Unspecified)
+            val tint = if (typeTint == Color.Unspecified) fallback else typeTint
+            val dieTint = if (typeTint == Color.Unspecified) defaultDieTint else typeTint
             FormulaGroup(caption = {
-                for (type in damageTypes) DamageTypeLabel(type.label, poolColor(type.color, tint))
+                for (type in damageTypes) DamageTypeLabel(type.label, colorFromHex(type.color, tint))
             }) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)) {

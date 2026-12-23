@@ -28,7 +28,8 @@ internal fun Sidebar(state: AccountState, expanded: Boolean, overlay: Boolean, t
         if (expanded) {
             Row(Modifier.fillMaxWidth().heightIn(min=64.dp), verticalAlignment = Alignment.CenterVertically) {
                 ShareIconButton({ if (overlay) toggle(); nav.go("/") }) {
-                    Image(painterResource(Res.drawable.brand_mark), "Главная", Modifier.size(38.dp))
+                    Image(painterResource(Res.drawable.brand_mark), if (user == null) "Справочник" else "Персонажи",
+                        Modifier.size(38.dp))
                 }
                 Text("DnD Share", Modifier.weight(1f).clickable { if(overlay)toggle();nav.go("/") }.padding(8.dp),
                     fontWeight=FontWeight.Bold,color=Share.colors.highlight,fontSize=15.sp)
@@ -71,7 +72,7 @@ internal fun Sidebar(state: AccountState, expanded: Boolean, overlay: Boolean, t
             entry("Справочник", Res.drawable.lucide_book_open, "/handbook")
             if (expanded) SidebarLabel("Для игрока")
             entry("Правила игрока", Res.drawable.lucide_book_open_check, "/rules")
-            if (user?.hasCharacters == true) entry("Персонажи", Res.drawable.lucide_users, "/chars")
+            if (user != null) entry("Персонажи", Res.drawable.lucide_users, "/chars")
             else entry("Создать персонажа", Res.drawable.lucide_wand_sparkles, "/chars/new")
             if (user != null) {
                 if (expanded) SidebarLabel("Для мастера")

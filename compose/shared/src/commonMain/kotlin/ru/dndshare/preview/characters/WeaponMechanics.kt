@@ -69,7 +69,7 @@ internal fun WeaponMechanic(
                 Text(title, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold)
             }
             if (inline != null) {
-                val tint = poolColor(resourceDisplayColor(inline, derived.items), color)
+                val tint = colorFromHex(resourceDisplayColor(inline, derived.items), color)
                 Row {
                     for (i in 1..inline.total) ChargeOrb(inline.title, tint, i <= inline.value,
                         resourcePosition(inline, i), inline.total, editor.enabled) { next ->

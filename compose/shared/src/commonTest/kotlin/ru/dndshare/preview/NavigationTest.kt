@@ -6,6 +6,29 @@ import ru.dndshare.data.*
 import ru.dndshare.client.model.*
 
 class NavigationTest {
+    @Test fun startupResolvesAccountAndPreservesDeepLinks() {
+        val nav = Navigation()
+        val replaced = mutableListOf<String>()
+        nav.replaceAddress = { replaced += it }
+        nav.setStartPage(signedIn = false)
+        assertEquals(listOf("/handbook"), nav.history())
+        nav.setStartPage(signedIn = true)
+        assertEquals(listOf("/chars"), nav.history())
+        assertEquals(listOf("/handbook", "/chars"), replaced)
+        assertFalse(nav.canGoBack)
+
+        val linked = Navigation("/char/hero?tab=spells")
+        linked.setStartPage(signedIn = true)
+        assertEquals("/char/hero?tab=spells", linked.current)
+        linked.back()
+        assertEquals(listOf("/chars"), linked.history())
+
+        val restored = Navigation()
+        restored.restoreHistory(listOf("/", "/chars", "/handbook/item/48"))
+        restored.setStartPage(signedIn = true)
+        assertEquals(listOf("/chars", "/handbook/item/48"), restored.history())
+    }
+
     @Test fun historyRejectsUntrustedRoutesAndPreservesBack() {
         val rendered = mutableListOf<String>()
         val nav = Navigation("/handbook") { rendered += it }

@@ -9,6 +9,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
@@ -18,6 +19,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
+import ru.dndshare.preview.FormulaOperator
 import ru.sylvieshare.ui.*
 
 internal fun CharacterSheet.highestSpellSlot(): Int = values["spells"].objectValue()["slot_pools"].objectValue()
@@ -34,11 +36,13 @@ internal fun SpellFormula(
     val scale = remember(rule) { spellScaling(rule) }
     val applied = scale?.steps(base, circle, spell.characterLevel) ?: 0
     val instances = spellInstances(rule, base, circle, spell.characterLevel)
+    val healing = option.kind == "heal"
     val color = when {
         rule.text("kind") == "temporary_hp" -> Share.colors.info
-        option.kind == "heal" -> Share.colors.success
+        healing -> Share.colors.success
         else -> Share.colors.warning
     }
+    val dieTint = if (healing) color else Color.Unspecified
     val showGrowth = scale != null && spell.reference["slotless"] != JsonPrimitive(true) &&
         (scale.byCharacterLevel || maxCircle > base && (scale.levels.isNotEmpty() || scale.limit != 0))
     val addon = remember(option, metadata, damageType, showGrowth) {
@@ -48,8 +52,8 @@ internal fun SpellFormula(
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             WeaponFormula(terms.map { FormulaSource("", if (hideType) it.expression else it.typedExpression()) },
-                color, modifier = Modifier)
-            if (showGrowth && scale != null && (addon.isNotEmpty() || extraInstances > 0)) {
+                color, modifier = Modifier, defaultDieTint = dieTint)
+            if (showGrowth && (addon.isNotEmpty() || extraInstances > 0)) {
                 Column(Modifier.widthIn(max = 126.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     val stroke = Share.colors.muted
@@ -66,7 +70,7 @@ internal fun SpellFormula(
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             if (addon.isNotEmpty()) {
                                 WeaponFormula(addon.map { FormulaSource("", if (hideType) it.expression else it.typedExpression()) },
-                                    color, modifier = Modifier, compact = true)
+                                    color, modifier = Modifier, compact = true, defaultDieTint = dieTint)
                             }
                             if (extraInstances > 0) Text("+$extraInstances " + projectileLabel(extraInstances), color = color,
                                 fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold)

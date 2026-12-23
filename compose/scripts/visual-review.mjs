@@ -18,7 +18,7 @@ const output=path.resolve(option('out') || path.join(root,'build/review'))
 const selected=option('cases')?.split(',')
 const selectedCase = key => !selected || selected.includes(key)
 const cases=[
-  ['home','Главная',''],['heroes','Персонажи','chars'],['sheet','Лист D&D','char/hero'],
+  ['home','Стартовый экран',''],['heroes','Персонажи','chars'],['sheet','Лист D&D','char/hero'],
   ['index','Справочник','handbook'],['maps','Карты','maps'],['session','Мастер','sessions/table'],
   ['blocks','Блоки сцены','sessions/table'],['account','Аккаунт','account'],['admin','Администрирование','admin'],
   ['wizard','Создание','chars/new'],['v20','Vampire V20','char/night'],

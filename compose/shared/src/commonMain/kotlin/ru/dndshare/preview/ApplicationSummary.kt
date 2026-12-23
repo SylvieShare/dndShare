@@ -10,20 +10,36 @@ import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 import ru.sylvieshare.ui.*
 
+private val simpleHealingFormula = Regex("""[+-]?(?:\d*d\d+|\d+)(?:[+-](?:\d*d\d+|\d+))*""")
+private val healingDice = Regex("""d\d+""")
+
+private fun String.healingDiceFormula(): String? = lowercase().replace('к', 'd').replace('−', '-')
+    .filterNot(Char::isWhitespace).takeIf { simpleHealingFormula.matches(it) && healingDice.containsMatchIn(it) }
+
 /** A plan shows formulas; only a server receipt contains an actual roll. */
 @Composable
 internal fun ApplicationSummary(data:JsonObject) {
     for ((key,name) in listOf("healing" to "Лечение","temporaryHp" to "Временные хиты")) {
         val raw=data[key] ?: if (key=="temporaryHp") data["temporary_hp"] else null
         val roll=raw.objectValue()
+        val tint = if (key == "healing") Share.colors.success else Share.colors.info
         if (roll.isNotEmpty()) {
             val applied=roll.text("applied").ifBlank { roll.text("total") }
             ShareValueRow(name,applied)
             val dice=roll["dice"].arrayValue().mapNotNull { (it as? JsonPrimitive)?.intOrNull }.joinToString(", ")
-            val detail=listOf(roll.text("formula"),if (dice.isNotBlank()) "Кости · $dice" else "",
+            val formula = roll.text("formula")
+            val visual = formula.healingDiceFormula()
+            if (visual != null) ShareValueRow("Формула", "", trailing = {
+                DiceExpression(visual, tint, tint, compact = true)
+            })
+            val detail=listOf(if (visual == null) formula else "",if (dice.isNotBlank()) "Кости · $dice" else "",
                 roll.text("total").takeIf { it.isNotBlank() }?.let { "Выпало · $it" }.orEmpty()).filter { it.isNotBlank() }
             if (detail.isNotEmpty()) ShareHint(detail.joinToString("   "))
-        } else (raw as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }?.let { ShareValueRow(name,it) }
+        } else (raw as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }?.let { formula ->
+            val visual = formula.healingDiceFormula()
+            if (visual == null) ShareValueRow(name, formula)
+            else ShareValueRow(name, "", trailing = { DiceExpression(visual, tint, tint, compact = true) })
+        }
     }
     for (raw in (data["effects"] ?: data["status_effects"]).arrayValue()) {
         val effect=raw.objectValue()

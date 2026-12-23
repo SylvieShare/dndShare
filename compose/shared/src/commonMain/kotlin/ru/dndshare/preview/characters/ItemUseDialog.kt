@@ -86,7 +86,7 @@ internal fun ItemUseButton(
                     val person=view?.participants?.firstOrNull { it.text("charUuid")==key }
                     ShareValueRow(name,if (key==target) "Выбрано" else "Выбрать",
                         filled=key==target,onClick=if (action.busy) null else ({ target=key }),
-                        trailing=if (person==null) null else ({ Artwork(person.participantImage(),name,Modifier.size(28.dp)) }))
+                        trailing=if (person==null) null else ({ CharacterFace(person.participantImage(),name,Modifier.size(28.dp)) }))
                 }
                 if (view!=null && !allowed) ShareHint("Мастер отключил применение предметов на других участников.")
                 if (target!="self") ShareHint("Одна доза будет зарезервирована до решения. При отказе она вернётся в инвентарь.")

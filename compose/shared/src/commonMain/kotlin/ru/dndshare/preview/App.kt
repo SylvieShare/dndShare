@@ -108,7 +108,9 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
         }
     }
     LaunchedEffect(state.revision, path, state.checking) {
-        if (privateRoute(path) && state.user == null && !state.checking) navigation.login()
+        if (state.checking) return@LaunchedEffect
+        navigation.setStartPage(state.user != null)
+        if (privateRoute(navigation.current) && state.user == null) navigation.login()
     }
     LaunchedEffect(space, path.pageKey, state.checking) {
         if (space.user == null || state.checking) return@LaunchedEffect
@@ -145,7 +147,6 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
                         ReportSurface(platform) {
                             ShareCanvas {
                                 BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
-                                    val width = maxWidth.value
                                     CompositionLocalProvider(LocalWindow provides DndSizes.window(maxWidth)) {
                                         val pageMotion = Modifier.sharePageTransition(path.pageKey, history.size)
                                         if (path.startsWith("/screen/")) {
@@ -170,7 +171,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
                                                                 if (state.checking) ShareSkeleton(Modifier.height(96.dp))
                                                                 else ShareButton({ navigation.login() }) { Text("Войти в аккаунт") }
                                                             }
-                                                            path == "/" -> StartPage(width)
+                                                            path == "/" -> Page { ShareSkeleton(Modifier.height(96.dp)) }
                                                             path == "/account" -> AccountPage(account, state, sources.value.orEmpty())
                                                             path == "/chars" -> CharactersPage()
                                                             path == "/chars/preview" -> {
@@ -276,25 +277,6 @@ private fun PageFrame(state: AccountState,path: String,creation: Boolean,web:Boo
 }
 
 @Composable
-private fun StartPage(width: Float) {
-    val nav = LocalNav.current
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Column(
-            Modifier.widthIn(max = 1320.dp).fillMaxWidth()
-                .padding(horizontal = (width * .04f).coerceIn(18f, 52f).dp)
-                .padding(top = if (width <= 700) 20.dp else (width * .04f).coerceIn(24f, 54f).dp, bottom = 56.dp),
-        ) {
-            Hero(width, nav::go)
-            HorizontalDivider(color = Share.colors.border)
-            Tools(width, nav::go)
-        }
-    }
-}
-
-@Composable
 private fun Header(state: AccountState, openMenu: (() -> Unit)?) {
     val nav = LocalNav.current
     val path = nav.current
@@ -321,7 +303,6 @@ private fun Header(state: AccountState, openMenu: (() -> Unit)?) {
             "admin" -> if (state.admin) "Админка" else "Заявки"
             "music" -> "Музыка"
             "search" -> "Поиск"
-            "" -> "Главная"
             else -> "DnD Share"
         }
         Column(Modifier.weight(1f).padding(start = if (openMenu != null) 8.dp else 0.dp)) {

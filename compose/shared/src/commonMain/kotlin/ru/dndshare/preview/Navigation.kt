@@ -8,14 +8,15 @@ internal data class SheetPreview(val saved: SavedSheet, val library: Library)
 
 /** Only application routes enter history. Network paths and arbitrary URLs never do. */
 class Navigation(initial: String = "/", private val publish: (String) -> Unit = {}) {
-    private val stack = mutableStateListOf("/")
+    private var start = "/"
+    private val stack = mutableStateListOf(start)
     val current get() = stack.last()
     val canGoBack get() = stack.size > 1
     fun history(): List<String> = stack.toList()
 
     fun restoreHistory(routes: List<String>) {
         stack.clear()
-        stack.add("/")
+        stack.add(start)
         routes.takeLast(63).mapNotNull(::appPath).forEach(::restore)
     }
     internal var owner: Long? = null
@@ -47,8 +48,19 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
 
     fun restore(route:String)=move(route,external=true)
 
+    internal fun setStartPage(signedIn: Boolean) {
+        val next = if (signedIn) "/chars" else "/handbook"
+        if (next == start) return
+        val before = current
+        start = next
+        stack[0] = next
+        val duplicate = stack.lastIndexOf(next)
+        if (duplicate > 0) stack.removeAt(duplicate)
+        if (current != before) replaceAddress(current)
+    }
+
     private fun move(route:String,external:Boolean=false,replaceTop:Boolean=false) {
-        val safe=appPath(route) ?: "/"
+        val safe = (appPath(route) ?: "/").let { if (it == "/") start else it }
         search=false
         if (safe==current) return
         val before=current

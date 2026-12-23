@@ -182,7 +182,12 @@ internal fun AccountPage(account: Account, state: AccountState, sources: List<Ga
                     ". Проверьте обмен и карты. При выходе клиент удалит эти запросы с устройства. Уже выполненные действия на сервере сохранятся.")
             } },
             confirmButton = {
-                ShareButton({ action.run { logout = false; account.logout(pending); nav.go("/") } },
+                ShareButton({ action.run {
+                    logout = false
+                    account.logout(pending)
+                    nav.setStartPage(signedIn = false)
+                    nav.go("/")
+                } },
                     busy = action.busy,enabled = check.value != null,destructive = pending.isNotEmpty()) {
                     Text(if (pending.isEmpty()) "Выйти" else "Выйти без повтора")
                 }

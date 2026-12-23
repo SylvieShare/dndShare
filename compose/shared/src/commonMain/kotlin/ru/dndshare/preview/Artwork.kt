@@ -14,6 +14,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import org.jetbrains.compose.resources.decodeToImageBitmap
+import org.jetbrains.compose.resources.painterResource
+import ru.dndshare.resources.Res
+import ru.dndshare.resources.character_placeholder
 import ru.sylvieshare.ui.*
 import ru.dndshare.data.ArtworkCache
 import ru.dndshare.data.printImageAddress
@@ -45,6 +48,7 @@ internal fun Artwork(url: String?, name: String, modifier: Modifier = Modifier.s
     Box(if (fit) modifier else modifier.clip(MaterialTheme.shapes.medium), contentAlignment = Alignment.Center) {
         val image = picture
         if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = if (fit) ContentScale.Fit else ContentScale.Crop)
+        else if (character) Image(painterResource(Res.drawable.character_placeholder), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         else Text(name.take(1).uppercase(), color = Share.colors.highlight, fontWeight = FontWeight.Bold)
     }
 }

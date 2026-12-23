@@ -55,11 +55,7 @@ val assets = tasks.register<Sync>("prepareDndArtwork") {
     from(original.resolve("resources/maps/builtin")) { include("*.glb"); into("files/props") }
     from(exportRules) { into("files") }
     from(web) { include("brand-mark.webp"); rename { "brand_mark.webp" }; into("drawable") }
-    from(web.resolve("static/mascots")) {
-        include("lissara-knowing-coin.webp")
-        rename { "lissara.webp" }
-        into("drawable")
-    }
+    from(project.file("artwork")) { include("character_placeholder.png"); into("drawable") }
     from(ruleSource.resolve("assets")) {
         include("game-loop-*.webp")
         rename { it.replace('-', '_') }

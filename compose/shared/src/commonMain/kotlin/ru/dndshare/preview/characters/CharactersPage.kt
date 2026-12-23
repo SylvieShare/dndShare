@@ -138,12 +138,8 @@ internal fun CharactersPage() {
 }
 
 @Composable
-internal fun CharacterFace(url: String?,name: String,modifier: Modifier) {
-    if (!url.isNullOrBlank()) Artwork(url, name, modifier, fit = true, character = true)
-    else Box(modifier,contentAlignment = Alignment.Center) {
-        Text(name.take(1).uppercase(),fontWeight = FontWeight.Bold,fontSize = 19.sp,color = Share.colors.highlight)
-    }
-}
+internal fun CharacterFace(url: String?, name: String, modifier: Modifier) =
+    Artwork(url?.takeIf(String::isNotBlank), name, modifier, fit = true, character = true)
 
 @Composable
 private fun CharacterCard(

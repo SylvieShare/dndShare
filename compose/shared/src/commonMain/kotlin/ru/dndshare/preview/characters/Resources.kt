@@ -22,16 +22,11 @@ import ru.dndshare.preview.*
 import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
 
-internal fun poolColor(value:String,fallback:Color):Color {
-    val code=value.removePrefix("#").takeIf { it.length==6 }?.toIntOrNull(16)
-    return if (code==null) fallback else Color(code or 0xff000000.toInt())
-}
-
 /** A charge belongs to its source entry. The same row is used in the sheet,
  * feature, action and equipment views without copying values into a UI model. */
 @Composable
 internal fun ChargeRow(editor:SheetEditor,derived:DndDerivedValues,resource:ResourceControl) {
-    val color=poolColor(resourceDisplayColor(resource,derived.items),Share.colors.highlight)
+    val color=colorFromHex(resourceDisplayColor(resource,derived.items),Share.colors.highlight)
     val recovery=derived.metrics.rest.pools[resource.key]?.label().orEmpty()
     val dawn=resource.dawnRule()
     val amount=resource.value
@@ -113,7 +108,7 @@ private fun ResourceSettings(editor:SheetEditor,pools:ResourceList,close:()->Uni
                     focus=next
                 }
                 val name=row.text("title").ifBlank { "Без названия" }
-                val color=poolColor(row.text("color_point"),Share.colors.highlight)
+                val color=colorFromHex(row.text("color_point"),Share.colors.highlight)
                 ShareTile(Modifier.fillMaxWidth(),color=Share.colors.raised,padding=PaddingValues(10.dp)) {
                     Row(verticalAlignment=Alignment.CenterVertically) {
                         Text(name,Modifier.weight(1f),color=color)
