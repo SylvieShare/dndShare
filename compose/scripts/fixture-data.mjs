@@ -92,8 +92,8 @@ export function fixtureData(thumbnail) {
   items.push(maze)
   veiled.data.values.spells.tabs[0].spells.push({id:192,key:'maze'})
   veiled.data.values.states=[{uid:'veil-1',effect_id:190,params:{}}]
-  items.push({id:190,typeId:15,name:'Покров',data:{end_on:['attack'],on_end_effect:{id:191}}},
-    {id:191,typeId:15,name:'След',data:{duration:{kind:'rounds',rounds:2}}})
+  items.push({id:190,typeId:15,name:'Покров',compatibility:items[0].compatibility,data:{end_on:['attack'],on_end_effect:{id:191}}},
+    {id:191,typeId:15,name:'След',compatibility:items[0].compatibility,data:{duration:{kind:'rounds',rounds:2}}})
   const relic=structuredClone(hero)
   relic.uuid='relic'
   relic.data.values.items.sections[0].items=[]

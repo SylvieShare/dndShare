@@ -3,6 +3,7 @@ package ru.dndshare.preview.characters
 import ru.dndshare.preview.*
 
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
@@ -332,12 +333,12 @@ internal fun SheetHeader(
 }
 
 internal enum class HeaderMetric(val label: String, val title: String, val icon: DrawableResource, val field: String = "") {
-    Armor("КД", "Класс доспеха", Res.drawable.lucide_shield, "armor"),
-    Speed("Скорость", "Скорость", Res.drawable.lucide_footprints, "speed"),
-    Initiative("Иниц.", "Инициатива", Res.drawable.lucide_zap, "initiative"),
-    Proficiency("Маст.", "Мастерство", Res.drawable.lucide_award, "prof_bonus"),
+    Armor("КД", "Класс доспеха", Res.drawable.metric_armor, "armor"),
+    Speed("Скорость", "Скорость", Res.drawable.metric_speed, "speed"),
+    Initiative("Иниц.", "Инициатива", Res.drawable.metric_initiative, "initiative"),
+    Proficiency("Маст.", "Мастерство", Res.drawable.metric_proficiency, "prof_bonus"),
     Dice("Кубики", "Кубики", Res.drawable.lucide_hexagon),
-    States("Состояния", "Состояния", Res.drawable.lucide_activity);
+    States("Состояния", "Состояния", Res.drawable.metric_states);
 
     fun value(derived: DndDerivedValues): String = when (this) {
         Armor -> derived.armor.total.toString()
@@ -358,6 +359,7 @@ private fun SheetMetrics(derived: DndDerivedValues?, panel: String, open: ((Stri
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
             for (metric in HeaderMetric.entries) {
+                val interaction = remember(metric) { MutableInteractionSource() }
                 val value = derived?.let(metric::value).orEmpty()
                 val selected = panel == metric.label
                 val accent = selected || metric == HeaderMetric.States && value.isNotEmpty()
@@ -373,13 +375,24 @@ private fun SheetMetrics(derived: DndDerivedValues?, panel: String, open: ((Stri
                         WorkspaceDivider(Modifier.align(Alignment.CenterStart).height(52.dp), vertical = true)
                     Column(Modifier.fillMaxWidth().padding(horizontal = 2.dp).clip(MaterialTheme.shapes.small)
                         .background(if (selected) Share.colors.selection else androidx.compose.ui.graphics.Color.Transparent)
-                        .then(if (open == null) Modifier else Modifier.clickable(onClickLabel = metric.title) { open(metric.label) })
+                        .then(if (open == null) Modifier else Modifier.clickable(
+                            interactionSource = interaction, indication = LocalIndication.current, onClickLabel = metric.title,
+                        ) { open(metric.label) })
                         .heightIn(min = 58.dp), horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
                         Row(Modifier.height(29.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                             if (metric == HeaderMetric.Dice) SystemDie(20, 30.dp, face = null, tint = Share.colors.highlight)
-                            else Icon(painterResource(metric.icon), null, Modifier.size(if (compact) 16.dp else 20.dp), tint = color)
+                            else GameIcon(
+                                painterResource(metric.icon), null,
+                                size = when {
+                                    metric == HeaderMetric.States && value.isEmpty() -> 29.dp
+                                    compact -> 21.dp
+                                    else -> 26.dp
+                                },
+                                mode = if (accent) GameIconMode.Tinted else GameIconMode.Original,
+                                selected = selected, interactionSource = interaction,
+                            )
                             if (derived == null && metric.field.isNotEmpty()) {
                                 SheetPlaceholder(Modifier.size(if (compact) 15.dp else 22.dp, 13.dp))
                             }
