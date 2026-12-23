@@ -121,7 +121,7 @@ internal fun SpellPanel(
                 ShareMenuLabel("Броски без расхода ячейки")
                 if (attacks) SheetCommand("Атака", Res.drawable.roll_attack,
                     !page.editor.rolls.pending && !page.editor.rolls.busy, value = signed(readout.attack),
-                    rollTint = spellRollTint(hit, page.derived.metadata)) {
+                    rollTint = Share.colors.highlight) {
                     page.editor.rolls.promptSpellAttack(readout, unprepared, circle)
                     close()
                 }

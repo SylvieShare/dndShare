@@ -75,41 +75,13 @@ private fun polygon(vararg xy: Float) = Path().apply {
     close()
 }
 
-// Fixed, slightly bowed edges keep the ink outline still as the liquid moves.
-private fun inkPolygon(vararg vertices: Float) = Path().apply {
-    moveTo(vertices[0], vertices[1])
-    for (i in vertices.indices step 2) {
-        val x = vertices[i]
-        val y = vertices[i + 1]
-        val next = (i + 2) % vertices.size
-        val dx = vertices[next] - x
-        val dy = vertices[next + 1] - y
-        val bend = if (i % 4 == 0) .052f else -.044f
-        cubicTo(x + dx * .28f - dy * bend, y + dy * .28f + dx * bend,
-            x + dx * .73f + dy * bend * .6f, y + dy * .73f - dx * bend * .6f,
-            vertices[next], vertices[next + 1])
-    }
-    close()
-}
-
 private fun silhouette(sides: Int) = when (sides) {
-    4 -> inkPolygon(27f, 4f, 52f, 48f, 4f, 50f)
-    6 -> Path().apply {
-        moveTo(11f, 6f)
-        cubicTo(20f, 7f, 34f, 4f, 45f, 5f)
-        quadraticTo(50f, 5f, 50f, 12f)
-        cubicTo(49f, 26f, 52f, 36f, 50f, 45f)
-        quadraticTo(49f, 50f, 43f, 50f)
-        cubicTo(34f, 49f, 21f, 52f, 11f, 50f)
-        quadraticTo(5f, 49f, 6f, 43f)
-        cubicTo(7f, 32f, 4f, 20f, 6f, 11f)
-        quadraticTo(6f, 6f, 11f, 6f)
-        close()
-    }
-    8 -> inkPolygon(27f, 3.8f, 52f, 27f, 29f, 52f, 4f, 29f)
-    10, 100 -> inkPolygon(27f, 4f, 51f, 22f, 29f, 52f, 5f, 24f)
-    12 -> inkPolygon(27f, 4f, 51f, 20f, 43f, 48f, 15f, 50f, 5f, 22f)
-    else -> inkPolygon(27f, 4f, 49f, 15f, 48f, 40f, 29f, 52f, 7f, 41f, 6f, 17f)
+    4 -> polygon(28f,4f, 52f,49f, 4f,49f)
+    6 -> Path().apply { addRoundRect(RoundRect(Rect(6f,6f,50f,50f), CornerRadius(6f))) }
+    8 -> polygon(28f,3.8f, 52f,28f, 28f,52f, 4f,28f)
+    10, 100 -> polygon(28f,4f, 51f,23f, 28f,52f, 5f,23f)
+    12 -> polygon(28f,4f, 51f,21f, 42f,49f, 14f,49f, 5f,21f)
+    else -> polygon(28f,4f, 49f,16f, 49f,40f, 28f,52f, 7f,40f, 7f,16f)
 }
 
 private val arrow = polygon(28f,12f, 42f,29f, 33f,29f, 33f,42f, 23f,42f, 23f,29f, 14f,29f)
@@ -144,6 +116,7 @@ fun SystemDie(
     }
     Box(modifier.size(size).clearAndSetSemantics { contentDescription = spoken }.drawWithCache {
         val path = silhouette(sides)
+        val surface = Path()
         val liquid = Path()
         val rim = Stroke(5f, join = StrokeJoin.Round)
         val edge = Stroke(2.4f, join = StrokeJoin.Round)
@@ -157,26 +130,31 @@ fun SystemDie(
                 drawPath(path, tint.copy(alpha = .92f), style = rim)
                 drawPath(path, ink)
                 clipPath(path) {
-                    val water = (if (sides == 6) 10f else 8f) + 1.15f * sin(time * 1.7f)
-                    val wave = 2.4f * sin(time * 1.65f + seed)
-                    liquid.reset()
-                    liquid.moveTo(0f, water)
-                    liquid.cubicTo(16f, water + wave, 40f, water - wave, 56f, water)
+                    val water = (if (sides == 6) 10f else 8f) + .65f * sin(time * 1.7f)
+                    val wave = 1.6f * sin(time * 1.65f + seed)
+                    fun Path.drawSurface() {
+                        reset()
+                        moveTo(0f, water)
+                        cubicTo(16f, water + wave, 40f, water - wave, 56f, water)
+                    }
+                    surface.drawSurface()
+                    liquid.drawSurface()
                     liquid.lineTo(56f, 56f)
                     liquid.lineTo(0f, 56f)
                     liquid.close()
                     drawPath(liquid, tint)
                     drawPath(reflection, Color.White.copy(alpha = .11f))
                     drawPath(facet, ink.copy(alpha = .14f))
-                    drawPath(liquid, Color.White.copy(alpha = .62f), style = Stroke(1.25f))
-                    for (i in 0..2) {
-                        val phase = (time / (3.15f + i * .35f) + .36f * i) % 1f
-                        val x = 16f + i * 12f + sin(time * 2f + i) * 1.7f
-                        val y = 49f - 38f * phase
-                        val alpha = sin(phase * 3.14159f).coerceIn(0f,1f)
-                        val radius = (1.45f + .38f * i) * (.8f + phase * .3f)
-                        drawCircle(Color.White.copy(alpha = .46f * alpha), radius, Offset(x,y))
-                        drawCircle(Color.White.copy(alpha = .54f * alpha), radius, Offset(x,y), style = Stroke(.6f))
+                    drawPath(surface, Color.White.copy(alpha = .34f), style = Stroke(1.05f))
+                    clipPath(liquid) {
+                        for (i in 0..2) {
+                            val phase = (time / (3.15f + i * .35f) + .36f * i) % 1f
+                            val x = 16f + i * 12f + sin(time * 2f + i) * 1.2f
+                            val y = 49f - 38f * phase
+                            val alpha = sin(phase * 3.14159f).coerceIn(0f, 1f)
+                            val radius = (1.45f + .38f * i) * (.8f + phase * .3f)
+                            drawCircle(Color.White.copy(alpha = .45f * alpha), radius, Offset(x, y))
+                        }
                     }
                 }
                 drawPath(path, ink.copy(alpha = .89f), style = edge)

@@ -67,15 +67,16 @@ internal fun WeaponUseBlock(
         val expression = step.text("expression").ifBlank { step["dice_count"].number(1).toString() + step.text("dice") }
         val type = derived.metadata.suggests["12"]?.find { it.id == step["damage_type"].referenceId() }
         val color = colorFromHex(type?.color.orEmpty(), Share.colors.info)
+        val damageTitle = step.text("title")
         WeaponRollLine(
             modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
-            label = "Урон",
+            label = damageTitle.ifBlank { "Урон" },
+            multilineLabel = damageTitle.isNotBlank(),
             icon = Res.drawable.roll_damage,
             tint = color,
             enabled = allowed && pending,
             onClick = { selected = step },
         ) {
-            ShareTitle(step.text("title"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             WeaponFormula(listOf(FormulaSource(
                 if (pending) title else "Выпало · " + step["result"].objectValue().text("total"), expression,
             )), color, type?.value.orEmpty(), type?.color.orEmpty())

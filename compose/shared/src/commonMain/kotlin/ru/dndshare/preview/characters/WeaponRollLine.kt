@@ -8,6 +8,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,6 +21,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.DrawableResource
@@ -31,6 +33,7 @@ import ru.dndshare.preview.LocalRollPress
 import ru.dndshare.preview.WorkspaceDivider
 import ru.dndshare.resources.*
 import ru.sylvieshare.ui.Share
+import ru.sylvieshare.ui.ShareTitle
 
 // Taper both ends of the roster texture. Keep the bristles fixed throughout the press.
 private fun Modifier.brushEdges() = drawWithCache {
@@ -70,7 +73,8 @@ internal fun RollArt(icon: DrawableResource, tint: Color, modifier: Modifier) {
 @Composable
 internal fun WeaponRollLine(
     modifier: Modifier, label: String, icon: DrawableResource, tint: Color,
-    enabled: Boolean, onClick: () -> Unit, formula: @Composable ColumnScope.() -> Unit,
+    enabled: Boolean, onClick: () -> Unit, multilineLabel: Boolean = false,
+    formula: @Composable ColumnScope.() -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -83,14 +87,17 @@ internal fun WeaponRollLine(
             contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.tint(tint))
         Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(horizontal = 4.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Column(Modifier.width(44.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            Column(Modifier.width(if (multilineLabel) 76.dp else 48.dp), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 RollArt(icon, tint, Modifier.size(33.dp).graphicsLayer {
                     scaleX = 1f + .08f * press.value
                     scaleY = scaleX
                 })
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(label, fontSize = 11.sp, lineHeight = 14.sp, color = Share.colors.secondary)
+                    val text = Modifier.weight(1f, fill = false)
+                    val style = LocalTextStyle.current.copy(color = Share.colors.secondary, textAlign = TextAlign.Center)
+                    if (multilineLabel) Text(label, text, fontSize = 11.sp, lineHeight = 14.sp, style = style)
+                    else ShareTitle(label, text, style = style, fontSize = 11.sp, lineHeight = 14.sp)
                     if (enabled) Icon(painterResource(Res.drawable.lucide_chevron_right), null,
                         Modifier.size(12.dp), tint = tint)
                 }

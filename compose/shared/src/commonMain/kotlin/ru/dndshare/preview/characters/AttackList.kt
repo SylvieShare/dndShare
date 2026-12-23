@@ -141,7 +141,7 @@ private fun ShareRoughRow.RollTile(
     Expandable(selected, PaddingValues(
         start = if (column == 0) 8.dp else 20.dp,
         end = if (column == columns - 1) 8.dp else 20.dp,
-        top = if (firstRow) 10.dp else 22.dp, bottom = 22.dp,
+        top = if (firstRow) 10.dp else 28.dp, bottom = 28.dp,
     ), header = { collapsed, toggle ->
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).then(dragHandle).clickable(interactionSource = interaction,
@@ -186,7 +186,7 @@ private fun ShareRoughRow.RollTile(
                     modifier = modifier,
                     label = if (check) "Атака" else "Урон",
                     icon = if (check) Res.drawable.roll_attack else Res.drawable.roll_damage,
-                    tint = damageTint,
+                    tint = if (check) Share.colors.highlight else damageTint,
                     enabled = enabled,
                     onClick = if (check) hit else damageRoll,
                 ) {

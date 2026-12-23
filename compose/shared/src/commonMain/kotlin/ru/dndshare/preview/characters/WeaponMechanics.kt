@@ -11,7 +11,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -38,17 +42,25 @@ internal fun WeaponProperties(view: WeaponReadout, derived: DndDerivedValues) {
     }
     if (properties.isEmpty()) return
     var description by remember(view.entry.text("uid")) { mutableStateOf<Suggest?>(null) }
-    FlowRow(Modifier.padding(top = 5.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    FlowRow(Modifier.padding(top = 5.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (word in properties) {
-            ShareChip(selected = description == word, onClick = { description = word }) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    if (!word.iconImageUrl.isNullOrBlank()) {
-                        Artwork(word.iconImageUrl, word.value, Modifier.size(22.dp), handbook = true, fit = true)
-                    }
-                    Text(word.value, fontSize = 12.sp)
-                    Icon(painterResource(Res.drawable.lucide_chevron_right), null, Modifier.size(14.dp),
-                        tint = Share.colors.secondary)
+            val color = if (description == word) Share.colors.highlight else Share.colors.secondary
+            Row(Modifier.clickable(role = Role.Button, onClickLabel = "Описание свойства") { description = word }
+                .sizeIn(minWidth = 44.dp, minHeight = 44.dp).padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (!word.iconImageUrl.isNullOrBlank()) {
+                    Artwork(word.iconImageUrl, "", Modifier.size(22.dp), handbook = true, fit = true)
                 }
+                Text(word.value, Modifier.drawWithCache {
+                    val dash = 2.dp.toPx()
+                    val pattern = PathEffect.dashPathEffect(floatArrayOf(dash, dash))
+                    val y = size.height - .75.dp.toPx()
+                    onDrawWithContent {
+                        drawContent()
+                        drawLine(color.copy(alpha = .75f), Offset(0f, y), Offset(size.width, y),
+                            strokeWidth = 1.dp.toPx(), pathEffect = pattern)
+                    }
+                }.padding(bottom = 1.dp), color = color, fontSize = 12.sp, lineHeight = 15.sp)
             }
         }
     }

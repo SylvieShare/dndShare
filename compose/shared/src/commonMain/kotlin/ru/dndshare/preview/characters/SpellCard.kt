@@ -66,9 +66,8 @@ private fun SpellMetrics(page: SpellPage, spell: SpellReadout, held: JsonObject?
     val circle = spell.reference["cast_level"].number(base).coerceAtLeast(base)
     val maxCircle = remember(page.sheet) { page.sheet.highestSpellSlot() }
     val notices = spellSaveNotices(spell, held)
-    val attackTint = spellRollTint(damage, page.derived.metadata)
     if (damage["range_attack"] == JsonPrimitive(true))
-        Metric("Атака", Res.drawable.roll_attack, { open("attack") }, attackTint) {
+        Metric("Атака", Res.drawable.roll_attack, { open("attack") }, Share.colors.highlight) {
             Text(signed(spell.attack), color = Share.colors.highlight, fontSize = WeaponValueSize, fontWeight = FontWeight.Bold)
         }
     val primarySave = spellSavingThrow(damage, spell)
