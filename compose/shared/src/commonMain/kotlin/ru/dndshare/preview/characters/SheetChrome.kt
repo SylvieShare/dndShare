@@ -298,32 +298,39 @@ internal fun SheetHeader(
         }
         return
     }
-    ActionMenu(editor=true, asMenu=panel in setOf("Отдых","Редакция"),
-        onDismissRequest = { if (!iconAction.busy) panel = "" }, title = { ShareHeading(panel) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                when (panel) {
-                    "Имя" -> EditableText(editor,"Имя",listOf("name"))
-                    "Иконка персонажа" -> {
-                        val value = sheet.iconImageUrl?.let { buildJsonObject { put("url",it) } }
-                        EditablePhoto(value, true, editor.enabled && !editor.saved.pending, iconAction, true) {
-                            editor.icon(it)
-                            panel = ""
-                        }
-                        if (editor.saved.pending) ShareHint("Дождитесь отправки изменений листа.")
-                        else ShareHint("Иконка видна в списках персонажей и участников сессии.")
+    val close = { if (!iconAction.busy) panel = "" }
+    val content: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            when (panel) {
+                "Имя" -> EditableText(editor,"Имя",listOf("name"))
+                "Иконка персонажа" -> {
+                    val value = sheet.iconImageUrl?.let { buildJsonObject { put("url",it) } }
+                    EditablePhoto(value, true, editor.enabled && !editor.saved.pending, iconAction, true) {
+                        editor.icon(it)
+                        panel = ""
                     }
-                    "Редакция" -> EditionSettings(editor) { next -> panel = ""; edition(next) }
-                    "Хиты" -> HitTools(editor,hp,max)
-                    "Опыт и уровень" -> ExperienceCalculator(editor, levelUp?.let { advance ->
-                        { experience -> panel = ""; advance(experience) }
-                    })
-                    "Отдых" -> RestControls(editor, derived)
+                    if (editor.saved.pending) ShareHint("Дождитесь отправки изменений листа.")
+                    else ShareHint("Иконка видна в списках персонажей и участников сессии.")
                 }
+                "Редакция" -> EditionSettings(editor) { next -> panel = ""; edition(next) }
+                "Хиты" -> HitTools(editor,hp,max)
+                "Опыт и уровень" -> ExperienceCalculator(editor, levelUp?.let { advance ->
+                    { experience -> panel = ""; advance(experience) }
+                })
+                "Отдых" -> RestControls(editor, derived)
             }
-        },
-        confirmButton = { ShareTextButton({ panel = "" }, enabled = !iconAction.busy) { Text("Закрыть") } },
-    )
+        }
+    }
+    val title: @Composable () -> Unit = { ShareHeading(panel) }
+    val closeButton: @Composable () -> Unit = {
+        ShareTextButton(close, enabled = !iconAction.busy) { Text("Закрыть") }
+    }
+    if (panel in setOf("Отдых", "Редакция")) {
+        ActionMenu(onDismissRequest = close, title = title, confirmButton = closeButton) {
+            Column(Modifier.verticalScroll(rememberScrollState())) { content() }
+        }
+    } else FormDialog(onDismissRequest = close, title = title, confirmButton = closeButton,
+        scrollable = true, text = content)
 }
 
 internal enum class HeaderMetric(val label: String, val title: String, val icon: DrawableResource, val field: String = "") {
