@@ -131,7 +131,8 @@ async function check(){
       return
     }
     if (process.argv.includes('--dev') && process.argv.includes('--signed-in')) {
-      const probe = process.argv.includes('--rolls') ? rollSmoke
+      const probe = process.argv.includes('--rich-sheet') ? (await import('./rich-sheet-smoke.mjs')).richSheetSmoke
+        : process.argv.includes('--rolls') ? rollSmoke
         : process.argv.includes('--reroll') ? rerollSmoke
         : process.argv.includes('--spells') ? spellSmoke : null
       if (probe) {

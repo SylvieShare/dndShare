@@ -165,24 +165,26 @@ internal fun RichEditor(value: String,label: String,limit: Int,close: () -> Unit
                 RichToolbar(
                     marks = currentMarks,
                     canUndo = undo.isNotEmpty(), canRedo = redo.isNotEmpty(),
-                    history = ::history, selection = !selection.collapsed,
-                    format = { style ->
-                        if (selection.collapsed) {
+                    history = ::history, selection = selection,
+                    format = { style, range ->
+                        if (range.collapsed) {
                             val marks = currentMarks
                             typing = when {
                                 style == null -> emptySet()
                                 style in marks -> marks - style
                                 else -> marks + style
                             }
-                        } else update { set(document.decorate(selection.min, selection.max, style), field) }
+                        } else update { set(document.decorate(range.min, range.max, style), field.copy(selection = range)) }
                     },
-                    paint = { color -> update { set(document.paint(selection.min, selection.max, color), field) } },
-                    insert = { kind -> element = EditElement(kind, selection.min, selection.max) },
+                    paint = { color, range ->
+                        update { set(document.paint(range.min, range.max, color), field.copy(selection = range)) }
+                    },
+                    insert = { kind, range -> element = EditElement(kind, range.min, range.max) },
                     blocks = if (inline) null else ({ tab = 2 }),
-                    paragraph = { tag ->
+                    paragraph = { tag, range ->
                         update {
-                            val start = document.text.lastIndexOf('\n', selection.min - 1) + 1
-                            val end = document.text.indexOf('\n', selection.max).takeIf { it >= 0 } ?: document.text.length
+                            val start = document.text.lastIndexOf('\n', range.min - 1) + 1
+                            val end = document.text.indexOf('\n', range.max).takeIf { it >= 0 } ?: document.text.length
                             if (start == 0 && end == document.text.length) {
                                 set(document.copy(block = tag), field)
                             } else {
