@@ -65,6 +65,7 @@ internal fun WeaponProperties(view: WeaponReadout, derived: DndDerivedValues) {
         }
     }
     description?.let { word ->
+        HighlightOpenWeapon()
         ShareActionMenu({ description = null }, anchor = ShareMenuAnchor.Pointer, width = 300.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (!word.iconImageUrl.isNullOrBlank()) {

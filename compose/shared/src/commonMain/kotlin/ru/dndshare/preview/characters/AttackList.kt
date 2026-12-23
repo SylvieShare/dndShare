@@ -16,7 +16,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import org.jetbrains.compose.resources.DrawableResource
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.serialization.json.*
@@ -35,16 +34,14 @@ internal fun AttackList(editor: SheetEditor, derived: DndDerivedValues) {
     var adding by remember { mutableStateOf(false) }
     val sources=remember(derived) { resourceControls(sheet,derived.items).filter { it.owner?.valueId=="magic_items" }
         .groupBy { it.owner?.entryKey } }
-    Column(Modifier.fillMaxWidth().padding(top = if (entries.isEmpty()) 16.dp else 0.dp),
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val order = entries.map { it.text("uid") }
-        val bleed = if (LocalWindow.current == ShareWindow.Desktop) 0.dp else 16.dp
-        val texture = painterResource(Res.drawable.roster_selection)
         val views = remember(derived, entries) {
             entries.associateWith { weaponReadout(sheet, it, derived.items, derived.metadata) }
         }
         ShareInteractionTheme(Share.interaction.copy(haptics = true)) {
-            ShareRoughList(entries, { it.text("uid") }, columnThreshold = Dp.Infinity, bleed = bleed, texture = texture,
+            ShareRoughList(entries, { it.text("uid") }, cards = true,
                 onMove = if (editor.enabled) ({ uid, destination ->
                     editor.edit { listOf(weaponOrderPatch(order, uid, destination)) }
                 }) else null,
@@ -75,7 +72,7 @@ internal fun AttackList(editor: SheetEditor, derived: DndDerivedValues) {
         if (adding) NewAttack(editor) { adding = false }
         val bludgeoning = derived.metadata.suggests["12"].orEmpty().find { it.value.equals("Дробящий", ignoreCase = true) }
         SectionHeading("БАЗОВЫЕ АТАКИ",PresetAction.entries.size)
-        ShareRoughList(PresetAction.entries, { it.name }, columnThreshold = Dp.Infinity, bleed = bleed, texture = texture, preview = {}) { kind ->
+        ShareRoughList(PresetAction.entries, { it.name }, cards = true, preview = {}) { kind ->
             val info = remember(derived,kind) { presetAction(derived,kind) }
             var options by remember { mutableStateOf(false) }
             val simple = kind == PresetAction.Unarmed
@@ -86,7 +83,6 @@ internal fun AttackList(editor: SheetEditor, derived: DndDerivedValues) {
                 damageTint = colorFromHex(bludgeoning?.color.orEmpty(), Share.colors.secondary),
                 damage = { WeaponFormula(presetDamageSources(info), Share.colors.warning, "Дробящий", bludgeoning?.color.orEmpty()) },
                 enabled = !editor.rolls.pending && !editor.rolls.busy,
-                bottomInset = if (lastRow) 16.dp else 0.dp,
                 menu = { editor.rolls.prompt(info.attack) },
                 hit = { editor.rolls.prompt(info.attack) }, damageRoll = { options = true },
             )
@@ -129,6 +125,17 @@ private fun WeaponBadge(text: String, icon: DrawableResource, tint: Color) {
     }
 }
 
+private val LocalWeaponSelection = staticCompositionLocalOf<MutableState<Boolean>?> { null }
+
+@Composable
+internal fun HighlightOpenWeapon() {
+    val selection = LocalWeaponSelection.current ?: return
+    DisposableEffect(selection) {
+        selection.value = true
+        onDispose { selection.value = false }
+    }
+}
+
 @Composable
 private fun ShareRoughRow.RollTile(
     title: String, image: String?, proficient: Boolean, subtitle: String,
@@ -136,23 +143,20 @@ private fun ShareRoughRow.RollTile(
     menu: () -> Unit, hit: () -> Unit, damageRoll: () -> Unit,
     selected: Boolean, note: String = "",
     magicBonus: Int = 0, status: String = "", inactive: Boolean = false,
-    topInset: Dp = 0.dp, bottomInset: Dp = 0.dp,
     properties: @Composable () -> Unit = {},
     mechanics: @Composable ColumnScope.() -> Unit = {},
 ) {
     val narrow = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() < 360.dp }
     val desktop = LocalWindow.current == ShareWindow.Desktop
-    val rowPadding = if (desktop) 18.dp else 28.dp
-    Expandable(selected, PaddingValues(
-        start = 8.dp, end = 8.dp,
-        top = (if (firstRow) 10.dp else rowPadding) + topInset, bottom = rowPadding + bottomInset,
-    ), header = { collapsed, toggle ->
+    val inset = if (desktop) 14.dp else 10.dp
+    val detailOpen = remember { mutableStateOf(false) }
+    Expandable(selected || detailOpen.value, PaddingValues(inset), header = { collapsed, toggle ->
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).then(dragHandle).clickable(interactionSource = interaction,
                 indication = null, onClickLabel = "Открыть действия", onClick = menu),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (narrow) 5.dp else 10.dp)) {
                 val artSize = when {
-                    desktop -> 60.dp
+                    desktop -> 66.dp
                     narrow -> 42.dp
                     else -> 58.dp
                 }
@@ -187,9 +191,9 @@ private fun ShareRoughRow.RollTile(
             }
         }
     }) {
-        properties()
-        Column(Modifier.fillMaxWidth().padding(top = if (desktop) 2.dp else 6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        CompositionLocalProvider(LocalWeaponSelection provides detailOpen) { properties() }
+        Column(Modifier.fillMaxWidth().padding(top = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
             WeaponRollLine(Modifier.fillMaxWidth(), "Атака", Res.drawable.roll_attack,
                 Share.colors.highlight, enabled, hit) {
                 WeaponFormula(attack, Share.colors.highlight)
@@ -197,7 +201,7 @@ private fun ShareRoughRow.RollTile(
             WeaponRollLine(Modifier.fillMaxWidth(), "Урон", Res.drawable.roll_damage,
                 damageTint, enabled, damageRoll) { damage() }
         }
-        mechanics()
+        CompositionLocalProvider(LocalWeaponSelection provides detailOpen) { mechanics() }
         if (note.isNotBlank()) {
             Spacer(Modifier.height(8.dp))
             RichDescription(note)
@@ -256,7 +260,6 @@ private fun ShareRoughRow.WeaponPanel(editor: SheetEditor, derived: DndDerivedVa
         selected = panel.isNotEmpty() || (uid.isNotBlank() && editor.rolls.offer?.request?.targetUid == uid),
         note = view.entry.text("desc"),
         magicBonus = view.magicBonus, status = status, inactive = !active,
-        topInset = if (firstRow) 16.dp else 0.dp,
         properties = { WeaponProperties(view, derived) },
         mechanics = {
             if (!expired) WeaponMechanics(editor, derived, view, magic ?: view.item, resources, active, uses)

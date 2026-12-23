@@ -69,7 +69,7 @@ internal fun WeaponUseBlock(
         val color = colorFromHex(type?.color.orEmpty(), Share.colors.info)
         val damageTitle = step.text("title")
         WeaponRollLine(
-            modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
             label = damageTitle.ifBlank { "Урон" },
             multilineLabel = damageTitle.isNotBlank(),
             icon = Res.drawable.roll_damage,
@@ -157,6 +157,7 @@ internal fun WeaponUseBlock(
         } }, enabled = editor.enabled) { Text("Завершить") } },
         dismissButton = { ShareTextButton({ finish = false }) { Text("Отмена") } })
     selected?.let { step ->
+        HighlightOpenWeapon()
         val stepKey = step.text("key")
         if (step.text("kind") == "weapon_damage") {
             val options = WeaponRollOptions(useKey = if (started) "" else key, useEventId = eventId, hitStep = stepKey,

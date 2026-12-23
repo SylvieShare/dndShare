@@ -85,9 +85,8 @@ internal fun WeaponRollLine(
     val pressed by interaction.collectIsPressedAsState()
     val press = animateFloatAsState(if (pressed) 1f else 0f, tween(if (pressed) 95 else 180))
     val desktop = LocalWindow.current == ShareWindow.Desktop
-    val rollSurface = if (desktop) Modifier.clip(MaterialTheme.shapes.small).background(Share.colors.surface)
-        else Modifier
-    Box(modifier.then(rollSurface).clickable(interactionSource = interaction, indication = null,
+    Box(modifier.clip(MaterialTheme.shapes.medium).background(Share.colors.raised)
+        .clickable(interactionSource = interaction, indication = null,
         enabled = enabled, role = Role.Button, onClickLabel = "Бросить", onClick = onClick),
         contentAlignment = Alignment.CenterStart) {
         Image(painterResource(Res.drawable.roster_selection), null,
