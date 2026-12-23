@@ -137,6 +137,14 @@ internal fun InventoryDetail(
     val count = entry["count"].number(1)
     val description = entry["override"].objectValue().text("desc").ifBlank { item?.data?.text("desc").orEmpty() }
     var details by remember(uid) { mutableStateOf(false) }
+    val nav = LocalNav.current
+    val catalogueEntry = item?.takeIf { it.id > 0 }
+    fun openCatalogue() {
+        catalogueEntry?.let {
+            close()
+            nav.go(itemAddress(it.id, editor.sheet.sourceVersionId))
+        }
+    }
     if (removing) {
         ShareDialog(onDismissRequest = { removing = false }, title = { ShareHeading("Удалить предмет?") },
             text = { Text("«$title» будет удалён из инвентаря вместе со всеми экземплярами в этой ячейке. Количество · $count.") },
@@ -147,18 +155,24 @@ internal fun InventoryDetail(
     }
     if (details) {
         FormDialog({ details = false }, title = { ShareHeading(title) }, scrollable = true,
-            text = { RichDescription(description) }, confirmButton = { ShareTextButton({ details = false }) { Text("Закрыть") } })
+            text = { RichDescription(description) },
+            confirmButton = {
+                if (catalogueEntry != null) ShareTextButton(::openCatalogue) { Text("В справочник") }
+                else ShareTextButton({ details = false }) { Text("Закрыть") }
+            },
+            dismissButton = if (catalogueEntry == null) null else ({
+                ShareTextButton({ details = false }) { Text("Назад") }
+            }))
         return
     }
-    val nav = LocalNav.current
     val manual = entry["item_id"].referenceId() == null && entry["magic_item_id"].referenceId() == null
     val summary = listOfNotNull(economy.weight?.let { "$it фн." }, "$count шт.").joinToString(" · ")
-    SheetMenu(title, item?.iconImageUrl, Res.drawable.lucide_box, close, summary) {
-        if (description.isNotBlank()) SheetCommand("Описание", Res.drawable.lucide_book_open) { details = true }
-        if (item != null && item.id > 0) SheetCommand("Открыть в справочнике", Res.drawable.lucide_book_open_check) {
-            close()
-            nav.go(itemAddress(item.id, editor.sheet.sourceVersionId))
-        }
+    val openDescription: (() -> Unit)? = when {
+        description.isNotBlank() -> ({ details = true })
+        catalogueEntry != null -> ::openCatalogue
+        else -> null
+    }
+    SheetMenu(title, item?.iconImageUrl, Res.drawable.lucide_box, close, summary, openDescription) {
         if (editor.owner && manual) SheetCommand("Изменить", Res.drawable.lucide_pencil, editor.enabled) { editing = true }
         ItemUseButton(editor, derived, "items", entry, close)
         if (item?.typeId == 14L && editor.owner) ToolCheck(editor, derived, uid, close)

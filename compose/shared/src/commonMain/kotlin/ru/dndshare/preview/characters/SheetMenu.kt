@@ -6,6 +6,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -19,7 +20,8 @@ import ru.sylvieshare.ui.*
 @Composable
 internal fun SheetMenu(
     title: String, image: String?, fallback: DrawableResource, close: () -> Unit,
-    subtitle: String? = null, content: @Composable ColumnScope.() -> Unit,
+    subtitle: String? = null, openDescription: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     ShareActionMenu(close, anchor = ShareMenuAnchor.Pointer, width = 320.dp, header = {
         Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically,
@@ -35,6 +37,14 @@ internal fun SheetMenu(
                     maxLines = 3, overflow = TextOverflow.Ellipsis)
                 if (!subtitle.isNullOrBlank() && subtitle != title) Text(subtitle, fontSize = 12.sp,
                     lineHeight = 16.sp, color = Share.colors.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            if (openDescription != null) {
+                VerticalDivider(Modifier.height(36.dp), color = Share.colors.outline)
+                ShareIconButton(shareMenuExitAction(openDescription),
+                    Modifier.size(48.dp).clip(MaterialTheme.shapes.small).background(Share.colors.raised)) {
+                    Icon(painterResource(Res.drawable.lucide_book_open), "Описание", Modifier.size(21.dp),
+                        tint = Share.colors.highlight)
+                }
             }
         }
         ShareMenuDivider()

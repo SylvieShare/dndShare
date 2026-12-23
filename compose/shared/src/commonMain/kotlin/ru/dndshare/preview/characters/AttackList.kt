@@ -154,6 +154,7 @@ private fun RollTile(
     menu: () -> Unit, hit: () -> Unit, damageRoll: () -> Unit,
     drag: Modifier = Modifier, folded: Boolean? = null, toggle: ((Boolean) -> Unit)? = null, note: String = "",
     magicBonus: Int = 0, status: String = "", inactive: Boolean = false,
+    properties: @Composable () -> Unit = {},
     mechanics: @Composable ColumnScope.() -> Unit = {},
 ) {
     var localFold by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -188,6 +189,7 @@ private fun RollTile(
         }
         androidx.compose.animation.AnimatedVisibility(!collapsed) {
             Column {
+                properties()
                 BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 10.dp)) {
                     @Composable fun cell(check: Boolean, modifier: Modifier) {
                         Row(modifier.clip(MaterialTheme.shapes.medium).background(Share.colors.raised)
@@ -265,8 +267,8 @@ private fun WeaponPanel(editor: SheetEditor, derived: DndDerivedValues, view: We
         { panel = "details" },{ request?.let { editor.rolls.prompt(it) } },{ panel = "damage" },
         drag = if (expired) Modifier else drag, folded = folded, toggle = toggle, note = view.entry.text("desc"),
         magicBonus = view.magicBonus, status = status, inactive = !active,
+        properties = { WeaponProperties(view, derived) },
         mechanics = {
-            WeaponProperties(view, derived)
             if (!expired) WeaponMechanics(editor, derived, view, magic ?: view.item, resources, active)
         },
     )

@@ -78,8 +78,7 @@ internal fun SpellPanel(
         return
     }
     if (!applying && !confirm) SheetMenu(item.name, item.iconImageUrl, Res.drawable.lucide_wand_sparkles,
-        { if (!busy) close() }, item.nameEn) {
-        SheetCommand("Описание", Res.drawable.lucide_book_open) { details = true }
+        { if (!busy) close() }, item.nameEn, openDescription = { details = true }) {
         if (owner && canPrepare) {
             SheetCommand(if (unprepared) "Подготовить" else "Снять подготовку",
                 Res.drawable.lucide_bookmark_check, page.editor.enabled) {

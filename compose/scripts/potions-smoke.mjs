@@ -33,7 +33,7 @@ export async function potionsSmoke(page,url,capture,requests) {
   async function open(){
     await tap(238,179)
     await tap(58,398)
-    await tap(139,537)
+    await tap(139,508)
     await page.waitForTimeout(560)
   }
   async function status(count,hp){

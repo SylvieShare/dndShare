@@ -45,8 +45,8 @@ internal fun AttackSettings(editor: SheetEditor, derived: DndDerivedValues, view
         else -> SheetMenu(view.item.name,
             view.item.iconImageUrl ?: derived.items[entry["item_id"].referenceId()]?.iconImageUrl,
             Res.drawable.lucide_swords, close,
-            view.item.data.text("subtype").ifBlank { view.item.nameEn.orEmpty() }) {
-            SheetCommand("Описание", Res.drawable.lucide_book_open) { panel = "info" }
+            view.item.data.text("subtype").ifBlank { view.item.nameEn.orEmpty() },
+            openDescription = { panel = "info" }) {
             if (editable) SheetCommand("Изменить", Res.drawable.lucide_pencil, editor.enabled) { panel = "edit" }
             ItemUseButton(editor, derived, "weapon", entry, close)
             CreationLifetime(editor, entry, close)

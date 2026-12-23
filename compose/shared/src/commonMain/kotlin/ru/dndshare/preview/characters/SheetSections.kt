@@ -67,11 +67,10 @@ internal fun Abilities(editor: SheetEditor, derived: DndDerivedValues) {
                         var menu by remember(item.id) { mutableStateOf(false) }
                         ShareValueRow(title,"…",onClick={ menu=true })
                         if (menu) SheetMenu(title, item.iconImageUrl, Res.drawable.lucide_award,
-                            { menu = false }, item.nameEn) {
-                            SheetCommand("Описание", Res.drawable.lucide_book_open) {
+                            { menu = false }, item.nameEn, openDescription = {
                                 menu = false
                                 nav.go(itemAddress(item.id, editor.sheet.sourceVersionId))
-                            }
+                            }) {
                             if (editor.owner && editor.sheet.sourceVersionId != null) {
                                 SheetCommand("Управление способностями", Res.drawable.lucide_settings, editor.enabled) {
                                     menu = false
