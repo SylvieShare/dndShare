@@ -150,7 +150,7 @@ internal fun SheetLoadingHeader(sheet: CharacterSheet?, entry: SheetEntry?, dnd:
             if (name == null) SheetPlaceholder(Modifier.width(90.dp).height(18.dp))
             else SheetName(name, dnd)
             if (dnd && (sheet == null || sheet.values["hp"].objectValue().isNotEmpty())) {
-                SheetPlaceholder(Modifier.padding(top = 2.dp).size(if (compact) 90.dp else 112.dp, if (compact) 23.dp else 36.dp))
+                SheetPlaceholder(Modifier.padding(top = 2.dp).size(if (compact) 104.dp else 132.dp, 38.dp))
             }
         }
     }, actions = {
@@ -183,7 +183,6 @@ internal fun SheetHeader(
     val name = sheet.name
     val max = derived.hpMaximum()
     val current = hp["current"].number()
-    val temp = hp["temp"].number()
     SheetHeaderFrame(dnd, wide, compact, metrics = { SheetMetrics(derived, panel) { panel = it } }, identity = {
             SheetBack(dnd, wide, preview)
             val identity=Modifier.clickable(enabled=dnd || canChangeIcon,onClickLabel="Меню персонажа") {
@@ -193,30 +192,7 @@ internal fun SheetHeader(
             Column((if (wide) Modifier.widthIn(max = 200.dp) else Modifier.weight(1f)).then(identity)) {
                 SheetName(name, dnd)
                 if (dnd && hp.isNotEmpty()) {
-                    val tint = if (current <= max / 3) Share.colors.danger else Share.colors.success
-                    BoxWithConstraints(Modifier.shareGuideAnchor("sheet-health").clip(MaterialTheme.shapes.small)
-                        .background(tint.copy(alpha = .14f))
-                        .border(1.dp, tint.copy(alpha = .45f), MaterialTheme.shapes.small)
-                        .clickable(enabled = editor.enabled) { panel = "Хиты" }) {
-                        val narrow=maxWidth<126.dp || current>=100 || max>=100 || temp>=100
-                        val label="$current/$max"+if (temp>0) " +$temp" else ""
-                        Row(Modifier.widthIn(min = if (narrow) 0.dp else 112.dp)
-                            .padding(horizontal=if(narrow) 6.dp else 12.dp,vertical=3.dp),
-                            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
-                            if(!narrow || this@BoxWithConstraints.maxWidth>=110.dp) Icon(painterResource(Res.drawable.lucide_heart),
-                                "Хиты",Modifier.size(if(narrow) 15.dp else 18.dp),tint=tint)
-                            if(narrow) {
-                                BasicText(label, maxLines=1,softWrap=false,
-                                    style=MaterialTheme.typography.titleMedium.copy(color=tint),
-                                    autoSize=TextAutoSize.StepBased(8.sp,16.sp))
-                            } else {
-                                Text(current.toString(), style = MaterialTheme.typography.displayLarge.copy(
-                                    fontSize = 29.sp, lineHeight = 30.sp, color = tint))
-                                Text("/ $max", color = Share.colors.muted, fontSize = 12.sp,maxLines=1)
-                                if (temp > 0) Text("+$temp", fontSize = 12.sp, color = Share.colors.info, maxLines = 1, softWrap = false)
-                            }
-                        }
-                    }
+                    SheetHealth(hp, max, editor.enabled) { panel = "Хиты" }
                 } else if (sheet.templateName=="CYBERPUNK_RED") {
                     val names = rememberRequest(Unit) { redCore().roles.associate { it.text("key") to it.text("name") } }
                     Text(redRoleSummary(sheet.values,names.value.orEmpty()),color=Share.colors.secondary,fontSize=11.sp,lineHeight=14.sp,maxLines=2)
