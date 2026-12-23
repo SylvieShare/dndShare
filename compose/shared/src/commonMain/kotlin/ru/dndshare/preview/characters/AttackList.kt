@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import org.jetbrains.compose.resources.DrawableResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.serialization.json.*
@@ -34,73 +35,75 @@ internal fun AttackList(editor: SheetEditor, derived: DndDerivedValues) {
     var adding by remember { mutableStateOf(false) }
     val sources=remember(derived) { resourceControls(sheet,derived.items).filter { it.owner?.valueId=="magic_items" }
         .groupBy { it.owner?.entryKey } }
-    val order = entries.map { it.text("uid") }
-    val bleed = if (LocalWindow.current == ShareWindow.Desktop) 0.dp else 16.dp
-    val texture = painterResource(Res.drawable.roster_selection)
-    val views = remember(derived, entries) {
-        entries.associateWith { weaponReadout(sheet, it, derived.items, derived.metadata) }
-    }
-    ShareInteractionTheme(Share.interaction.copy(haptics = true)) {
-        ShareRoughList(entries, { it.text("uid") }, bleed = bleed, texture = texture,
-            onMove = if (editor.enabled) ({ uid, destination ->
-                editor.edit { listOf(weaponOrderPatch(order, uid, destination)) }
-            }) else null,
-            canDrag = { it["params"].objectValue()["creation"].objectValue()["expired"] != JsonPrimitive(true) },
-            preview = { entry ->
-                val item = views[entry]?.item
-                Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    val image = item?.iconImageUrl ?: derived.items[entry["item_id"].referenceId()]?.iconImageUrl
-                    if (image != null) Artwork(image, item?.name.orEmpty(),
-                        Modifier.size(36.dp), handbook = true, fit = true)
-                    else Icon(painterResource(Res.drawable.lucide_swords), null, tint = Share.colors.highlight)
-                    ShareTitle(item?.name.orEmpty(), Modifier.weight(1f), fontSize = 16.sp, lineHeight = 20.sp,
-                        fontWeight = FontWeight.Bold)
-                }
-            }) { entry ->
-            val view = views[entry]
-            if (view == null) ShareHint("Не удалось загрузить запись справочника.")
-            else WeaponPanel(editor, derived, view, sources[entry.text("uid")].orEmpty())
+    Column(Modifier.fillMaxWidth().padding(top = if (entries.isEmpty()) 16.dp else 0.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val order = entries.map { it.text("uid") }
+        val bleed = if (LocalWindow.current == ShareWindow.Desktop) 0.dp else 16.dp
+        val texture = painterResource(Res.drawable.roster_selection)
+        val views = remember(derived, entries) {
+            entries.associateWith { weaponReadout(sheet, it, derived.items, derived.metadata) }
         }
-    }
-    if (editor.owner && sheet.sourceVersionId != null) ShareSecondaryButton({ adding = true }, Modifier.fillMaxWidth(),
-        enabled = editor.enabled) {
-        Icon(painterResource(Res.drawable.lucide_plus), null, Modifier.size(18.dp))
-        Spacer(Modifier.width(6.dp))
-        Text("Добавить оружие")
-    }
-    if (adding) NewAttack(editor) { adding = false }
-    val bludgeoning = derived.metadata.suggests["12"].orEmpty().find { it.value.equals("Дробящий", ignoreCase = true) }
-    SectionHeading("БАЗОВЫЕ АТАКИ",PresetAction.entries.size)
-    ShareRoughList(PresetAction.entries, { it.name }, bleed = bleed, texture = texture, preview = {}) { kind ->
-        val info = remember(derived,kind) { presetAction(derived,kind) }
-        var options by remember { mutableStateOf(false) }
-        val simple = kind == PresetAction.Unarmed
-        RollTile(
-            selected = options || editor.rolls.offer?.request == info.attack, title = kind.title, image = derived.items[kind.art]?.iconImageUrl, proficient = simple,
-            subtitle = "",
-            attack = attackLines(info.attack, presetAttackSources(info), derived.attackDice(info.attack)),
-            damageTint = colorFromHex(bludgeoning?.color.orEmpty(), Share.colors.secondary),
-            damageBonuses = presetDamageSources(info).drop(1),
-            baseWidth = 68.dp,
-            damage = { WeaponFormula(presetDamageSources(info), Share.colors.warning, "Дробящий", bludgeoning?.color.orEmpty()) },
-            enabled = !editor.rolls.pending && !editor.rolls.busy,
-            menu = { editor.rolls.prompt(info.attack) },
-            hit = { editor.rolls.prompt(info.attack) }, damageRoll = { options = true },
-        )
-        if (options) {
-            var critical by remember { mutableStateOf(false) }
-            val detail = presetAction(derived,kind,critical)
-            FormDialog(onDismissRequest = { options = false },title = { ShareHeading("Урон · " + kind.title) },
-                scrollable = true, text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    WeaponFormula(presetDamageSources(detail), Share.colors.warning, "Дробящий", bludgeoning?.color.orEmpty())
-                    if (!simple) RollOption("Критическое", critical, Res.drawable.lucide_zap) { critical = !critical }
-                    else ShareValueRow("Итого", detail.damage.formula.orEmpty())
-                } },confirmButton = { ShareButton({
-                    options = false
-                    editor.rolls.result = formulaCard(detail.damage,rollSheet(detail.damage,derived))
-                }) { Text("Бросить") } },
-                dismissButton = { ShareTextButton({ options = false }) { Text("Отмена") } })
+        ShareInteractionTheme(Share.interaction.copy(haptics = true)) {
+            ShareRoughList(entries, { it.text("uid") }, bleed = bleed, texture = texture,
+                onMove = if (editor.enabled) ({ uid, destination ->
+                    editor.edit { listOf(weaponOrderPatch(order, uid, destination)) }
+                }) else null,
+                canDrag = { it["params"].objectValue()["creation"].objectValue()["expired"] != JsonPrimitive(true) },
+                preview = { entry ->
+                    val item = views[entry]?.item
+                    Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        val image = item?.iconImageUrl ?: derived.items[entry["item_id"].referenceId()]?.iconImageUrl
+                        if (image != null) Artwork(image, item?.name.orEmpty(),
+                            Modifier.size(36.dp), handbook = true, fit = true)
+                        else Icon(painterResource(Res.drawable.lucide_swords), null, tint = Share.colors.highlight)
+                        ShareTitle(item?.name.orEmpty(), Modifier.weight(1f), fontSize = 16.sp, lineHeight = 20.sp,
+                            fontWeight = FontWeight.Bold)
+                    }
+                }) { entry ->
+                val view = views[entry]
+                if (view == null) ShareHint("Не удалось загрузить запись справочника.")
+                else WeaponPanel(editor, derived, view, sources[entry.text("uid")].orEmpty())
+            }
+        }
+        if (editor.owner && sheet.sourceVersionId != null) ShareSecondaryButton({ adding = true }, Modifier.fillMaxWidth(),
+            enabled = editor.enabled) {
+            Icon(painterResource(Res.drawable.lucide_plus), null, Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Добавить оружие")
+        }
+        if (adding) NewAttack(editor) { adding = false }
+        val bludgeoning = derived.metadata.suggests["12"].orEmpty().find { it.value.equals("Дробящий", ignoreCase = true) }
+        SectionHeading("БАЗОВЫЕ АТАКИ",PresetAction.entries.size)
+        ShareRoughList(PresetAction.entries, { it.name }, bleed = bleed, texture = texture, preview = {}) { kind ->
+            val info = remember(derived,kind) { presetAction(derived,kind) }
+            var options by remember { mutableStateOf(false) }
+            val simple = kind == PresetAction.Unarmed
+            RollTile(
+                selected = options || editor.rolls.offer?.request == info.attack, title = kind.title, image = derived.items[kind.art]?.iconImageUrl, proficient = simple,
+                subtitle = "",
+                attack = attackLines(info.attack, presetAttackSources(info), derived.attackDice(info.attack)),
+                damageTint = colorFromHex(bludgeoning?.color.orEmpty(), Share.colors.secondary),
+                damage = { WeaponFormula(presetDamageSources(info), Share.colors.warning, "Дробящий", bludgeoning?.color.orEmpty()) },
+                enabled = !editor.rolls.pending && !editor.rolls.busy,
+                bottomInset = if (lastRow) 16.dp else 0.dp,
+                menu = { editor.rolls.prompt(info.attack) },
+                hit = { editor.rolls.prompt(info.attack) }, damageRoll = { options = true },
+            )
+            if (options) {
+                var critical by remember { mutableStateOf(false) }
+                val detail = presetAction(derived,kind,critical)
+                FormDialog(onDismissRequest = { options = false },title = { ShareHeading("Урон · " + kind.title) },
+                    scrollable = true, text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        WeaponFormula(presetDamageSources(detail), Share.colors.warning, "Дробящий", bludgeoning?.color.orEmpty())
+                        if (!simple) RollOption("Критическое", critical, Res.drawable.lucide_zap) { critical = !critical }
+                        else ShareValueRow("Итого", detail.damage.formula.orEmpty())
+                    } },confirmButton = { ShareButton({
+                        options = false
+                        editor.rolls.result = formulaCard(detail.damage,rollSheet(detail.damage,derived))
+                    }) { Text("Бросить") } },
+                    dismissButton = { ShareTextButton({ options = false }) { Text("Отмена") } })
+            }
         }
     }
 }
@@ -129,11 +132,11 @@ private fun WeaponBadge(text: String, icon: DrawableResource, tint: Color) {
 @Composable
 private fun ShareRoughRow.RollTile(
     title: String, image: String?, proficient: Boolean, subtitle: String,
-    attack: List<FormulaSource>, damageTint: Color, damageBonuses: List<FormulaSource>,
-    baseWidth: androidx.compose.ui.unit.Dp?, damage: @Composable () -> Unit, enabled: Boolean,
+    attack: List<FormulaSource>, damageTint: Color, damage: @Composable () -> Unit, enabled: Boolean,
     menu: () -> Unit, hit: () -> Unit, damageRoll: () -> Unit,
     selected: Boolean, note: String = "",
     magicBonus: Int = 0, status: String = "", inactive: Boolean = false,
+    topInset: Dp = 0.dp, bottomInset: Dp = 0.dp, hasSpecialDamage: Boolean = false,
     properties: @Composable () -> Unit = {},
     mechanics: @Composable ColumnScope.() -> Unit = {},
 ) {
@@ -141,7 +144,7 @@ private fun ShareRoughRow.RollTile(
     Expandable(selected, PaddingValues(
         start = if (column == 0) 8.dp else 20.dp,
         end = if (column == columns - 1) 8.dp else 20.dp,
-        top = if (firstRow) 10.dp else 28.dp, bottom = 28.dp,
+        top = (if (firstRow) 10.dp else 28.dp) + topInset, bottom = 28.dp + bottomInset,
     ), header = { collapsed, toggle ->
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).then(dragHandle).clickable(interactionSource = interaction,
@@ -179,8 +182,7 @@ private fun ShareRoughRow.RollTile(
     }) {
         properties()
         BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-            val stacked = maxWidth < 448.dp
-            val alignment = if (stacked) alignWeaponSources(attack, damageBonuses, baseWidth) else null
+            val stacked = maxWidth < 448.dp || hasSpecialDamage
             @Composable fun cell(check: Boolean, modifier: Modifier) {
                 WeaponRollLine(
                     modifier = modifier,
@@ -190,9 +192,7 @@ private fun ShareRoughRow.RollTile(
                     enabled = enabled,
                     onClick = if (check) hit else damageRoll,
                 ) {
-                    CompositionLocalProvider(LocalWeaponBaseWidth provides alignment?.firstWidth) {
-                        if (check) WeaponFormula(alignment?.attack ?: attack, Share.colors.highlight) else damage()
-                    }
+                    if (check) WeaponFormula(attack, Share.colors.highlight) else damage()
                 }
             }
             if (!stacked) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),
@@ -234,6 +234,14 @@ private fun ShareRoughRow.WeaponPanel(editor: SheetEditor, derived: DndDerivedVa
     val expired = params["creation"].objectValue()["expired"] == JsonPrimitive(true)
     val attuned = params["magic"].objectValue()["attuned"] == JsonPrimitive(true)
     val active = magic != null && magicActive(magic, view.entry, true, editor.sheet)
+    val uses = remember(derived, uid, expired) {
+        if (expired || uid.isBlank()) emptyList() else {
+            val available = weaponUseRules(editor.sheet, uid, derived.items)
+            val ongoing = weaponUseState(editor.sheet, uid).takeIf { it.text("status") == "active" }
+            if (ongoing == null) available
+            else listOf(WeaponUseRule(ongoing, null, null)) + available.filterNot { it.rule.text("key") == ongoing.text("key") }
+        }
+    }
     val status = when {
         expired -> "Срок истёк"
         lost -> "Магия утрачена"
@@ -249,16 +257,17 @@ private fun ShareRoughRow.WeaponPanel(editor: SheetEditor, derived: DndDerivedVa
             view.range.takeIf { it.isNotBlank() }?.let { "$it фт" }).joinToString(" · "),
         request?.let { attackLines(it, view.attackSources, derived.attackDice(it)) } ?: view.attackSources,
         colorFromHex(view.parts.firstOrNull { it.typeId != null || it.type.isNotBlank() }?.color.orEmpty(), Share.colors.secondary),
-        view.damageSources, view.gridBaseWidth(),
         { WeaponDamageFormula(view) },
         !expired && !editor.rolls.pending && !editor.rolls.busy && uid.isNotBlank(),
         { panel = "details" },{ request?.let { editor.rolls.prompt(it) } },{ panel = "damage" },
         selected = panel.isNotEmpty() || (uid.isNotBlank() && editor.rolls.offer?.request?.targetUid == uid),
         note = view.entry.text("desc"),
         magicBonus = view.magicBonus, status = status, inactive = !active,
+        topInset = if (firstRow) 16.dp else 0.dp,
+        hasSpecialDamage = uses.any { use -> use.rule["steps"].arrayValue().any { it.objectValue().text("kind") == "damage" } },
         properties = { WeaponProperties(view, derived) },
         mechanics = {
-            if (!expired) WeaponMechanics(editor, derived, view, magic ?: view.item, resources, active)
+            if (!expired) WeaponMechanics(editor, derived, view, magic ?: view.item, resources, active, uses)
         },
     )
     when (panel) {

@@ -134,18 +134,18 @@ internal fun WeaponMechanic(
 @Composable
 internal fun WeaponMechanics(
     editor: SheetEditor, derived: DndDerivedValues, view: WeaponReadout, source: CatalogueItem,
-    resources: List<ResourceControl>, active: Boolean,
+    resources: List<ResourceControl>, active: Boolean, uses: List<WeaponUseRule>,
 ) {
     val image = source.iconImageUrl ?: view.item.iconImageUrl ?: derived.items[view.entry["item_id"].referenceId()]?.iconImageUrl
     CompositionLocalProvider(LocalWeaponIcon provides image) {
-        WeaponEffects(editor, derived, view, source, resources, active)
+        WeaponEffects(editor, derived, view, source, resources, active, uses)
     }
 }
 
 @Composable
 private fun WeaponEffects(
     editor: SheetEditor, derived: DndDerivedValues, view: WeaponReadout, source: CatalogueItem,
-    resources: List<ResourceControl>, active: Boolean,
+    resources: List<ResourceControl>, active: Boolean, uses: List<WeaponUseRule>,
 ) {
     val uid = view.entry.text("uid")
     if (uid.isBlank()) return
@@ -153,11 +153,7 @@ private fun WeaponEffects(
     val lost = magic["lost"] == JsonPrimitive(true)
     val bindings = remember(source, resources) { WeaponPanelResources(source, resources) }
     val sheet = editor.sheet
-    val uses = remember(derived, uid) { weaponUseRules(sheet, uid, derived.items) }
-    val event = weaponUseState(sheet, uid).takeIf { it.text("status") == "active" }
-    val rules = if (event == null) uses else listOf(WeaponUseRule(event, null, null)) +
-        uses.filterNot { it.rule.text("key") == event.text("key") }
-    for (use in rules) key("use:" + use.rule.text("key")) {
+    for (use in uses) key("use:" + use.rule.text("key")) {
         WeaponUseBlock(editor, derived, view, use, bindings["use:" + use.rule.text("key")])
     }
     if (!lost && view.entry["count"].number(1) > 0) {

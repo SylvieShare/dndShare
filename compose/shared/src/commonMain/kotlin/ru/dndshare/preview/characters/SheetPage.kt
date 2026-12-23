@@ -178,7 +178,7 @@ internal fun SheetPage(
                     SheetTabs(tabs, tab, tabMotion) { selected = it.name }
                     if (viewer && dnd && !wide) ViewerNote()
                     ShareTabPager(tabs, tab, { selected = it.name }, swipeEnabled = !wide && guide.page == null, tabMotion = tabMotion) { page ->
-                        Page {
+                        Page(vertical = if (page == SheetTab.Actions) 0.dp else 16.dp) {
                             when (page) {
                                 SheetTab.Stats -> if (dnd) StatCards(editor, derived) else ShareHint("Шаблон недоступен.")
                                 SheetTab.Actions -> Actions(editor, derived)

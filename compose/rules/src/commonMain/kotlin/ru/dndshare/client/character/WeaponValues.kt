@@ -208,8 +208,8 @@ fun weaponReadout(
         ?: listOf("Сила", "Ловкость", "Телосложение", "Интеллект", "Мудрость", "Харизма").getOrNull((ability - 1).toInt()) ?: "Характеристика"
     fun modifiers(kind: String) = buildList {
         if (modifier != 0) add(FormulaSource(abilityName, modifier.toString()))
-        if (magic != 0) add(FormulaSource("Магия оружия", magic.toString()))
         if (kind == "weapon_attack_bonus" && proficient) add(FormulaSource("Владение", sheet.proficiency().toString()))
+        if (magic != 0) add(FormulaSource("Магия оружия", magic.toString()))
         for (source in mechanics.rules(kind, context)) {
             val amount = mechanics.numericValue(source.rule)
             if (amount != 0) add(FormulaSource(source.sourceLabel.ifBlank { "Эффект" }, amount.toString()))

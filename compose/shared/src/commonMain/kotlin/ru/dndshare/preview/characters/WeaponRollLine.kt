@@ -87,19 +87,18 @@ internal fun WeaponRollLine(
             contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.tint(tint))
         Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(horizontal = 4.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Column(Modifier.width(if (multilineLabel) 76.dp else 48.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            Column(Modifier.width(48.dp), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 RollArt(icon, tint, Modifier.size(33.dp).graphicsLayer {
                     scaleX = 1f + .08f * press.value
                     scaleY = scaleX
                 })
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val text = Modifier.weight(1f, fill = false)
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     val style = LocalTextStyle.current.copy(color = Share.colors.secondary, textAlign = TextAlign.Center)
-                    if (multilineLabel) Text(label, text, fontSize = 11.sp, lineHeight = 14.sp, style = style)
-                    else ShareTitle(label, text, style = style, fontSize = 11.sp, lineHeight = 14.sp)
+                    if (multilineLabel) Text(label, fontSize = 11.sp, lineHeight = 14.sp, style = style)
+                    else ShareTitle(label, style = style, fontSize = 11.sp, lineHeight = 14.sp)
                     if (enabled) Icon(painterResource(Res.drawable.lucide_chevron_right), null,
-                        Modifier.size(12.dp), tint = tint)
+                        Modifier.align(Alignment.CenterEnd).offset(x = 10.dp).size(10.dp), tint = tint)
                 }
             }
             WorkspaceDivider(Modifier.height(50.dp), vertical = true,

@@ -31,32 +31,6 @@ import ru.dndshare.preview.colorFromHex
 import ru.dndshare.preview.formulaDamageTag
 import ru.sylvieshare.ui.*
 
-internal val LocalWeaponBaseWidth = staticCompositionLocalOf<Dp?> { null }
-
-internal data class WeaponAlignment(val attack: List<FormulaSource>, val firstWidth: Dp)
-
-// A single base die or a pair of grip variants can share a slot with proficiency.
-// Additional damage groups retain their own order, captions and scaling.
-internal fun WeaponReadout.gridBaseWidth(): Dp? {
-    val part = parts.singleOrNull() ?: return null
-    if (part.count != 1 || twoHanded.size > 1 || twoHanded.any { it.count != 1 }) return null
-    return if (twoHanded.isNotEmpty() && twoHanded.first() != part) 108.dp else 68.dp
-}
-
-internal fun alignWeaponSources(
-    attack: List<FormulaSource>, bonuses: List<FormulaSource>, width: Dp?,
-): WeaponAlignment? {
-    if (width == null || bonuses.isEmpty() || attack.size != bonuses.size + 1) return null
-    val first = attack.singleOrNull { hit -> bonuses.none { it.source == hit.source } } ?: return null
-    if (first.expression.toIntOrNull() == null) return null
-    val shared = attack - first
-    for ((hit, damage) in shared.zip(bonuses)) {
-        val value = hit.expression.toIntOrNull() ?: return null
-        if (hit.source != damage.source || value != damage.expression.toIntOrNull()) return null
-    }
-    return WeaponAlignment(listOf(first) + shared, width)
-}
-
 private data class DamageType(val label: String, val color: String)
 private data class FormulaColumn(
     val source: String,
@@ -118,7 +92,6 @@ private fun FormulaBreakdown(
     defaultDieTint: Color = Color.Unspecified, fit: Boolean = true,
 ) {
     val openLine = LocalRollPress.current != null
-    val baseWidth = LocalWeaponBaseWidth.current
     val termHeight = when {
         compact -> 24.dp
         openLine -> 42.dp
@@ -148,9 +121,7 @@ private fun FormulaBreakdown(
                             if (sign.isNotEmpty()) Box(Modifier.height(termHeight), contentAlignment = Alignment.Center) {
                                 FormulaOperator(sign, compact)
                             }
-                            val cell = if (index == 0 && groupIndex == 0 && baseWidth != null)
-                                Modifier.widthIn(min = baseWidth) else Modifier
-                            Column(cell, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Row(Modifier.heightIn(min = termHeight).horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                                     verticalAlignment = Alignment.CenterVertically) {
