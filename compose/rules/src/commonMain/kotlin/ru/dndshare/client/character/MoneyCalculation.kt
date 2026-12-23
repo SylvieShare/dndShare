@@ -22,8 +22,12 @@ fun walletCurrencyIds(money: JsonObject, metadata: HandbookMetadata): List<Strin
 
 fun moneyCalculation(input: JsonObject, currency: String, expression: String, sign: Int): Long {
     require(currency.toLongOrNull()?.let { it > 0 } == true && sign in listOf(-1, 1))
-    val amount = arithmeticLongAmount(expression)
-    val next = walletAmount(input, currency) + sign * amount
+    return adjustedBalance(walletAmount(input, currency), arithmeticLongAmount(expression), sign)
+}
+
+fun adjustedBalance(balance: Long, amount: Long, sign: Int): Long {
+    require(balance in 0..MAX_WALLET_AMOUNT && amount in 0..MAX_WALLET_AMOUNT && (sign == -1 || sign == 1))
+    val next = balance + sign * amount
     require(next >= 0) { "Недостаточно монет." }
     require(next <= MAX_WALLET_AMOUNT) { "Слишком большое количество монет." }
     return next

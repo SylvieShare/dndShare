@@ -22,6 +22,21 @@ fun CharacterSheet.hitPools():List<HitPool> {
     return grouped.values.toList()
 }
 
+fun CharacterSheet.withHitPoolRemaining(pool: HitPool, remaining: Int): JsonArray {
+    require(remaining in 0..pool.total)
+    var used = pool.total - remaining
+    return JsonArray(values["hp"].objectValue()["hitDice"].arrayValue().map { raw ->
+        val row = raw.objectValue()
+        val face = Regex("[0-9]+").find(row.text("die"))?.value?.toIntOrNull() ?: 8
+        val total = row["total"].number()
+        if (face != pool.sides || total <= 0) raw else {
+            val count = minOf(total, used)
+            used -= count
+            JsonObject(row + ("used" to JsonPrimitive(count)))
+        }
+    })
+}
+
 fun ResourceControl.dawnRule()=rule["dawn_recovery"].objectValue()
 
 fun validDawnFormula(value:String):Boolean {

@@ -21,6 +21,15 @@ class AdvancementEditorTest {
         assertFalse("hpRoll" in switched || "spells" in switched)
     }
 
+    @Test fun calculatorReplacesOperatorsAndPreservesTheConfirmedExperienceFloor() {
+        assertEquals("8×", calculatorKey("8−", "×"))
+        assertEquals("8", calculatorKey("8×", "⌫"))
+        assertEquals("0.", calculatorKey("", "."))
+        assertEquals("1.2", calculatorKey("1.2", "."))
+        val confirmed = JsonObject(initialLevelInput(sheet) + ("exp" to JsonPrimitive(2700)))
+        assertEquals("2700", nextLevelInput(sheet, confirmed, "classId", JsonPrimitive(21)).text("exp"))
+    }
+
     @Test fun selectionRespectsLimitAndAllowsReplacement() {
         assertEquals(listOf(2L), toggleSelection(listOf(1L), 2L, 1))
         assertEquals(listOf(1L, 2L), toggleSelection(listOf(1L, 2L), 3L, 2))

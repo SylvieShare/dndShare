@@ -27,7 +27,7 @@ internal fun initialLevelInput(sheet: CharacterSheet) = buildJsonObject {
 internal fun nextLevelInput(
     sheet: CharacterSheet, current: JsonObject, key: String, value: JsonElement,
 ): JsonObject {
-    if (key == "classId") return JsonObject(initialLevelInput(sheet) + (key to value))
+    if (key == "classId") return JsonObject(initialLevelInput(sheet) + current.filterKeys { it == "exp" } + (key to value))
     val reset = when (key) {
         "subclassId" -> setOf("spells", "selections", "choices", "hpRoll")
         "asiMode" -> setOf("asi", "featId")
@@ -58,7 +58,7 @@ internal suspend fun availableLevels(space: Workspace, sheet: CharacterSheet): L
 }
 
 @Composable
-internal fun LevelUp(editor: SheetEditor, dismiss: () -> Unit) {
+internal fun LevelUp(editor: SheetEditor, experienceFloor: Int?, dismiss: () -> Unit) {
     val space = LocalSpace.current
     val sheet = editor.sheet
     val engine=LocalSheetEngine.current
@@ -66,7 +66,11 @@ internal fun LevelUp(editor: SheetEditor, dismiss: () -> Unit) {
         val content=availableLevels(space,sheet)
         content to advancementPolicy(sheet,content.entries,engine)
     }
-    var input by remember(sheet) { mutableStateOf(initialLevelInput(sheet)) }
+    var input by remember(sheet, experienceFloor) {
+        val original = initialLevelInput(sheet)
+        val exp = maxOf(original["exp"].number(), experienceFloor ?: 0)
+        mutableStateOf(JsonObject(original + ("exp" to JsonPrimitive(exp))))
+    }
     var issue by remember { mutableStateOf<String?>(null) }
     val library = request.value?.first
     val plan = remember(sheet, input, library) {

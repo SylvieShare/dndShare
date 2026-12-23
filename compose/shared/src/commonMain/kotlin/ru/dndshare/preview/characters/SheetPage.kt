@@ -105,9 +105,13 @@ internal fun SheetPage(
             val shown = guide.page?.tab ?: selected
             val tab = tabs.find { it.name == shown } ?: tabs.first()
             var leveling by remember(sheet.version) { mutableStateOf(false) }
+            var experienceFloor by remember(sheet.version) { mutableStateOf<Int?>(null) }
             val level = sheet.values["lvl"].objectValue()["level"].number(1)
             val canAdvance = dnd && editor.enabled && !saved.pending && level < 20 && sheet.sourceVersionId != null
-            if (leveling && canAdvance) LevelUp(editor) { leveling = false }
+            if (leveling && canAdvance) LevelUp(editor, experienceFloor) {
+                leveling = false
+                experienceFloor = null
+            }
             val memberships = rememberRequest(id,space,editable,dnd) {
                 if (dnd && editable) repo.sessions(id) else emptyList()
             }
@@ -119,7 +123,7 @@ internal fun SheetPage(
             SheetHeader(editor, derived, wide, preview = preview != null,
                 edition = { next -> action.run { request.value = repo.edition(id,saved,next) } },
                 teach = if (guide.profile != null) guide::start else null,
-                levelUp = if (canAdvance) ({ leveling = true }) else null, visibility = {
+                levelUp = if (canAdvance) ({ floor -> experienceFloor = floor; leveling = true }) else null, visibility = {
                 action.run { repo.visibility(id, !sheet.publicVisible); request.retry() }
             }, clone = {
                 action.run { nav.go("/char/" + repo.clone(id)) }

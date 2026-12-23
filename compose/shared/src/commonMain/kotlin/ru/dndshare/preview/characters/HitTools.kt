@@ -1,7 +1,7 @@
 package ru.dndshare.preview.characters
 
 import androidx.compose.foundation.*
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.*
 import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.resources.*
@@ -25,30 +25,11 @@ internal fun HitTools(editor: SheetEditor,hp: JsonObject,maximum: Int) {
     val current = hp["current"].number()
     val temporary = hp["temp"].number().coerceAtLeast(0)
     val base = hp["max"].objectValue()["base"].number(hp["max"].number())
-    var expression by remember { mutableStateOf("") }
-    val amount = remember(expression) { runCatching { arithmeticAmount(expression) }.getOrNull() }
-    Counter("Текущие",current,0..maximum) { editor.edit { sheet.hpPatches(it,temporary,base) } }
-    Counter("Временные",temporary,0..9999) { editor.edit { sheet.hpPatches(current,it,base) } }
-    Counter("Базовый максимум",base,1..9999) { editor.edit { sheet.hpPatches(current,temporary,it) } }
-    ShareLabeledField(expression,{ expression=it.take(200) },"Изменить хиты",hint="Например, 12 + 3")
-    if (expression.isNotBlank()) ShareHint(if (amount==null) "Проверьте выражение." else "Итого · $amount")
-    FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-        for ((key,name) in listOf("damage" to "Урон","heal" to "Лечение","temp" to "Временные")) {
-            val value = amount ?: 0
-            ShareSecondaryButton({
-                editor.checked({ expression="" }) {
-                    when(key) {
-                        "heal" -> sheet.hpPatches((current.toLong()+value).coerceAtMost(maximum.toLong()).toInt(),temporary,base)
-                        "temp" -> sheet.hpPatches(current,max(temporary,value),base)
-                        else -> sheet.hpPatches(max(0,current-max(0,value-temporary)),max(0,temporary-value),base)
-                    }
-                }
-            },enabled=editor.enabled && value>0 && when(key) {
-                "heal" -> current<maximum
-                "temp" -> value>temporary && value<=9999
-                else -> temporary>0 || current>0
-            }) { Text(name) }
-        }
+    val pools = sheet.hitPools()
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        SheetHealth(hp, maximum, false) {}
+        Spacer(Modifier.weight(1f))
+        if (maximum != base) Text("База $base · " + signed(maximum - base), color = Share.colors.secondary, fontSize = 13.sp)
     }
     if (current<=0) {
         HorizontalDivider(color=Share.colors.border)
@@ -69,6 +50,55 @@ internal fun HitTools(editor: SheetEditor,hp: JsonObject,maximum: Int) {
         }
         ShareHint("Третий успех восстанавливает 1 хит и сбрасывает обе шкалы.")
     }
+    SheetCalculator(editor.enabled, Int.MAX_VALUE.toLong()) { amount, clear ->
+        val value = amount?.toInt() ?: 0
+        val afterDamage = (current - (value - temporary).coerceAtLeast(0)).coerceAtLeast(0)
+        val shield = (temporary - value).coerceAtLeast(0)
+        val healed = min(maximum.toLong(), current.toLong() + value).toInt()
+        val added = temporary.toLong() + value
+        CalculatorAction("Урон", Share.colors.danger,
+            if (value > 0) "→ $afterDamage" + if (shield > 0) " +$shield" else "" else null,
+            value > 0 && (current > 0 || temporary > 0)) {
+            editor.checked(clear) { sheet.hpPatches(afterDamage, shield, base) }
+        }
+        CalculatorAction("Лечение", Share.colors.success, if (value > 0) "→ $healed" else null,
+            value > 0 && current < maximum) {
+            editor.checked(clear) { sheet.hpPatches(healed, temporary, base) }
+        }
+        CalculatorAction("Временные", Share.colors.info, if (value > 0) "→ +$added" else null,
+            value > 0 && added <= 9999) {
+            editor.checked(clear) { sheet.hpPatches(current, added.toInt(), base) }
+        }
+    }
+    if (pools.isNotEmpty()) {
+        HorizontalDivider(color = Share.colors.border)
+        ShareHint("Доступные кости хитов")
+        for (pool in pools) Row(verticalAlignment = Alignment.CenterVertically) {
+            SystemDie(pool.sides, 30.dp, tint = Share.colors.success)
+            Spacer(Modifier.width(8.dp))
+            Box(Modifier.weight(1f)) {
+                ShareCounter("Из " + pool.total, pool.remaining, 0..pool.total, enabled = editor.enabled) { next ->
+                    editor.set(listOf("hp", "hitDice"), sheet.withHitPoolRemaining(pool, next))
+                }
+            }
+        }
+    }
+    var settings by remember { mutableStateOf(false) }
+    ShareValueRow("Настройка хитов", if (settings) "Свернуть" else "Изменить",
+        onClick = { settings = !settings })
+    if (settings) {
+        Counter("Текущие", current, 0..maximum) { editor.edit { sheet.hpPatches(it, temporary, base) } }
+        Counter("Временные", temporary, 0..9999) { editor.edit { sheet.hpPatches(current, it, base) } }
+        Counter("Базовый максимум", base, 0..9999) { editor.edit { sheet.hpPatches(current, temporary, it) } }
+        val original = remember(hp["max"]) { ScoreDraft.read(hp["max"]) }
+        if (original != null) {
+            var draft by remember(original) { mutableStateOf(original) }
+            StatBonusFields(draft, editor.enabled) { draft = it }
+            if (draft !== original) ShareButton({
+                editor.set(listOf("hp", "max"), draft.save())
+            }, enabled = editor.enabled && draft.total?.let { it in 0L..9999L } == true) { Text("Сохранить бонусы") }
+        }
+    }
     val history = hp["history"].arrayValue().filterIsInstance<JsonObject>()
     if (history.isNotEmpty()) {
         var open by remember { mutableStateOf(false) }
@@ -78,74 +108,5 @@ internal fun HitTools(editor: SheetEditor,hp: JsonObject,maximum: Int) {
             "untracked" -> "Начальное значение"
             else -> entry.text("title").ifBlank { "Уровень " + entry.text("level") }
         },signed(entry["gain"].number()))
-    }
-}
-
-@Composable
-internal fun Wallet(editor: SheetEditor,metadata: HandbookMetadata) {
-    val money = editor.sheet.values["money"].objectValue()
-    val amounts = money["amounts"].objectValue()
-    val names = metadata.suggests["17"].orEmpty().associate { it.id.toString() to it.value }
-    val order = (walletCurrencyIds(money,metadata) + amounts.keys)
-        .filter { it.toLongOrNull()?.let { id -> id>0 }==true }.distinct()
-    var expanded by remember { mutableStateOf(false) }
-    val summary = order.mapNotNull { id ->
-        val value = runCatching { walletAmount(amounts, id) }.getOrNull()
-        if (value == null || value == 0L) null
-        else "$value " + (names[id] ?: "№$id")
-    }.joinToString(" · ")
-    ShareTile(Modifier.fillMaxWidth(), padding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
-        onClick = if (order.isEmpty()) null else ({ expanded = !expanded })) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            androidx.compose.material3.Icon(painterResource(Res.drawable.lucide_coins), "Кошелёк",
-                Modifier.size(20.dp), tint = Share.colors.muted)
-            Text(summary.ifBlank { "Денег нет" }, Modifier.weight(1f))
-            if (order.isNotEmpty()) Text(if (expanded) "−" else "+", color = Share.colors.muted)
-        }
-        AnimatedVisibility(expanded) { Column { CurrencyRows(editor, order, names) } }
-    }
-}
-
-@Composable
-internal fun CurrencyRows(editor:SheetEditor,order:List<String>,names:Map<String,String>) {
-    val money=editor.sheet.values["money"].objectValue()
-    val amounts=money["amounts"].objectValue()
-    var selected by remember { mutableStateOf<String?>(null) }
-    for (id in order) {
-        val title = names[id] ?: listOf("Медные","Серебряные","Золотые","Электрум","Платиновые").getOrNull((id.toIntOrNull() ?: 0)-1) ?: "Монеты №$id"
-        val value = runCatching { walletAmount(amounts,id) }.getOrNull()
-        ShareValueRow(title,value?.toString() ?: "Проверьте значение",filled=true,
-            onClick=if(editor.enabled && value!=null) ({ selected=id }) else null)
-        if (selected==id && value!=null && editor.owner) key(id) {
-            val original=remember { value }
-            var expression by remember { mutableStateOf("") }
-            var operation by remember { mutableIntStateOf(0) }
-            val sum = remember(id,expression,operation,value) { runCatching {
-                if (operation==2) arithmeticLongAmount(expression)
-                else moneyCalculation(amounts,id,expression,if (operation==0) 1 else -1)
-            } }
-            ShareDialog(onDismissRequest={ selected=null },title={ ShareHeading(title) },
-                text={
-                    Column(Modifier.verticalScroll(rememberScrollState()).imePadding(),verticalArrangement=Arrangement.spacedBy(9.dp)) {
-                        ShareValueRow("Сейчас",value.toString())
-                        if (original!=value) ShareHint("Баланс изменился. Откройте кошелёк заново.")
-                        ScrollTabs(listOf("Добавить","Потратить","Задать"),operation) { operation=it }
-                        ShareLabeledField(expression,{ expression=it.take(200) },"Количество",hint="Например, 3 × 15")
-                        if (expression.isNotBlank()) sum.fold({ ShareValueRow("Станет",it.toString(),filled=true) },{
-                            Text(it.message ?: "Проверьте выражение.",color=Share.colors.danger)
-                        })
-                    }
-                },
-                confirmButton={ ShareButton({
-                    val next = JsonPrimitive(sum.getOrThrow())
-                    if (money["amounts"] is JsonObject) editor.checked({ selected=null }) {
-                        listOf(SheetPatch(path=sheetPath("values","money","amounts",id),value=next))
-                    } else editor.checked({ selected=null }) {
-                        listOf(SheetPatch(path=sheetPath("values","money"),value=JsonObject(money +
-                            ("amounts" to JsonObject(mapOf(id to next))))))
-                    }
-                },enabled=editor.enabled && original==value && expression.isNotBlank() && sum.isSuccess && sum.getOrNull()!=value) { Text("Применить") } },
-                dismissButton={ ShareTextButton({ selected=null }) { Text("Отмена") } })
-        }
     }
 }

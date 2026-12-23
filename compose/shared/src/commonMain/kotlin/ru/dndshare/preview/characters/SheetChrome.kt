@@ -166,7 +166,7 @@ internal fun SheetLoadingHeader(sheet: CharacterSheet?, entry: SheetEntry?, dnd:
 
 @Composable
 internal fun SheetHeader(
-    editor: SheetEditor, derived: DndDerivedValues, wide: Boolean, preview: Boolean, levelUp: (() -> Unit)?, visibility: () -> Unit,
+    editor: SheetEditor, derived: DndDerivedValues, wide: Boolean, preview: Boolean, levelUp: ((Int?) -> Unit)?, visibility: () -> Unit,
     clone: () -> Unit, history: () -> Unit, teach: (() -> Unit)?, edition: (Edition) -> Unit,
     party:@Composable ()->Unit,
 ) {
@@ -235,14 +235,17 @@ internal fun SheetHeader(
             }) {
             ShareMenuLabel(if (settings) sheet.sourceName + " · " + sheet.sourceVersion else name)
             if (!settings) {
-                val xp = sheet.values["lvl"].objectValue().text("exp")
                 ShareHint(sheet.subtitle().ifBlank { sheet.sourceName }, Modifier.padding(horizontal = 10.dp))
-                if (xp.isNotBlank()) ShareValueRow("Опыт", xp)
                 ShareMenuDivider()
                 if (canChangeIcon) SheetAction("Изменить иконку", Res.drawable.lucide_image) { panel = "Иконка персонажа" }
             }
             if (editor.owner && dnd) SheetAction("Изменить имя", Res.drawable.lucide_pencil) { panel = "Имя" }
-            if (levelUp != null) SheetAction("Повысить уровень", Res.drawable.lucide_plus) { close(); levelUp() }
+            if (dnd) {
+                val xp = sheet.values["lvl"].objectValue()["exp"].number()
+                if (editor.owner) SheetAction("Опыт и уровень · $xp", Res.drawable.lucide_award) { panel = "Опыт и уровень" }
+                else ShareValueRow("Опыт", xp.toString())
+            }
+            if (levelUp != null) SheetAction("Повысить уровень", Res.drawable.lucide_plus) { close(); levelUp(null) }
             if (!settings) {
                 if (hp.isNotEmpty() && editor.enabled) {
                     SheetAction("Изменить хиты · $current / $max", Res.drawable.lucide_heart) { panel = "Хиты" }
@@ -312,6 +315,9 @@ internal fun SheetHeader(
                     }
                     "Редакция" -> EditionSettings(editor) { next -> panel = ""; edition(next) }
                     "Хиты" -> HitTools(editor,hp,max)
+                    "Опыт и уровень" -> ExperienceCalculator(editor, levelUp?.let { advance ->
+                        { experience -> panel = ""; advance(experience) }
+                    })
                     "Отдых" -> RestControls(editor, derived)
                 }
             }

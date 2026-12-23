@@ -15,7 +15,8 @@ class ScoreDraft private constructor(
         val amount:String=raw.bonusRow().text("value").ifBlank { "0" },
         val rowKey: Any = Any(),
     ) {
-        val locked=raw.bonusRow()["readonly"]==JsonPrimitive(true)
+        val locked = raw.bonusRow()["readonly"] == JsonPrimitive(true) ||
+            raw.bonusRow()["source"].objectValue()["sourceId"].referenceId() != null
         val origin=raw.bonusRow().text("source_label")
         fun edit(name:String=this.name,amount:String=this.amount):Adjustment {
             require(!locked)
