@@ -29,7 +29,9 @@ internal fun HandbookPage(context: GameContext, path: String) {
     val space = LocalSpace.current
     val repo = space.catalogue
     val updated by repo.revision.collectAsState()
-    val index = rememberRequest(context, updated, cache = { repo.cachedIndex(context.sourceVersionId) }) { repo.index(context) }
+    val index = rememberRequest(repo, context, updated, cache = { repo.localIndex(context) }) {
+        repo.handbookIndex(context)
+    }
     val id = path.substringAfterLast('/').toLongOrNull()
     val action = rememberAction()
     var offline by remember { mutableStateOf<Library?>(null) }
@@ -61,7 +63,7 @@ internal fun HandbookPage(context: GameContext, path: String) {
         when {
             path.startsWith("/handbook/dictionary/") && id != null -> {
                 val type = path.removePrefix("/handbook/dictionary/").substringBefore('/').toLong()
-                Dictionary(repo, type, id.takeIf { path.count { ch -> ch == '/' } == 4 })
+                Dictionary(repo, context.sourceId, updated, type, id.takeIf { path.count { ch -> ch == '/' } == 4 })
             }
             path == "/handbook/dictionary" -> Loaded(index) { data ->
                 Page(horizontal = 0.dp) {
@@ -174,10 +176,12 @@ private fun CollectionTile(type: ItemType, parent: String?, children: String, op
 }
 
 @Composable
-private fun Dictionary(repo: Catalogue, id: Long, selected: Long?) {
+private fun Dictionary(repo: Catalogue, source: Long, updated: Int, id: Long, selected: Long?) {
     var query by rememberSaveable { mutableStateOf("") }
     val edits = LocalSpace.current.catalogueEdits
-    val request = rememberRequest(id, cache = { repo.cachedDictionary(id) }) { repo.dictionary(id) }
+    val request = rememberRequest(repo, source, id, updated, cache = { repo.cachedDictionary(source, id) }) {
+        repo.handbookDictionary(source, id)
+    }
     var editing by remember { mutableStateOf<Suggest?>(null) }
     var creating by remember { mutableStateOf(false) }
     fun close() { editing = null; creating = false }

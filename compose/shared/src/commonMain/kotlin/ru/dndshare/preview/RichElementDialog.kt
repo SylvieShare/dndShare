@@ -93,8 +93,11 @@ private fun ReferenceSearch(kind: String, original: RichAtom?, selection: String
     val term = query.trim()
     val dictionary = kind=="suggest"
     var group by remember { mutableStateOf(original?.payload?.text("typeId")?.toLongOrNull()) }
+    val updated by catalogue.revision.collectAsState()
     if (dictionary) {
-        val listing = rememberRequest(game,cache={ catalogue.cachedIndex(game.sourceVersionId) }) { catalogue.index(game) }
+        val listing = rememberRequest(catalogue, game, updated, cache = { catalogue.localIndex(game) }) {
+            catalogue.handbookIndex(game)
+        }
         Loaded(listing) { index ->
             val selected = index.dictionaries.firstOrNull { it.id==group }
             if (selected == null) {
@@ -106,13 +109,13 @@ private fun ReferenceSearch(kind: String, original: RichAtom?, selection: String
     ShareLabeledField(query,{ query=it.take(100) },"Поиск")
     if (!dictionary && term.isBlank()) return
     val type = group
-    val rows = rememberRequest(game,type,term) {
+    val rows = rememberRequest(catalogue, game, type, term, updated) {
         delay(300)
-        val local = catalogue.offline(game.sourceId)
         if (type != null) {
-            val words = local?.metadata?.suggests?.get(type.toString()) ?: catalogue.cachedDictionary(type) ?: catalogue.dictionary(type)
+            val words = catalogue.handbookDictionary(game.sourceId, type)
             words.filter { it.value.contains(term,true) }.take(30).map { it.id to it.value }
         } else {
+            val local = catalogue.offline(game.sourceId)
             val entries = local?.filter(game.sourceVersionId,null,term) ?: catalogue.page(game,null,term,null,0,30)
             entries.take(30).map { it.id to it.name }
         }

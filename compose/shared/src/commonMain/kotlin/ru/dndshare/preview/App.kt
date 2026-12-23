@@ -7,7 +7,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.Modifier
@@ -34,7 +36,7 @@ internal val LocalSheetEngine=staticCompositionLocalOf<ru.dndshare.client.charac
 internal val LocalWindow = staticCompositionLocalOf { ShareWindow.Phone }
 
 @Composable
-fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dndshare.client.character.SheetEngine, versionName: String? = null, photos: PhotoPicker? = null, printer: SheetPrinter? = null, uploads: UploadPicker? = null, platform: String = "android", issueSource:IssueSource?=null) {
+fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dndshare.client.character.SheetEngine, versionName: String? = null, photos: PhotoPicker? = null, printer: SheetPrinter? = null, uploads: UploadPicker? = null, platform: String = "android", issueSource:IssueSource?=null, foreground: Boolean = true) {
     val display = FontFamily(Font(Res.font.cormorant_garamond, weight = FontWeight.SemiBold))
     val typography = ShareTypography.copy(
         displayLarge = ShareTypography.displayLarge.copy(fontFamily = display, fontWeight = FontWeight.SemiBold),
@@ -66,6 +68,25 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
                 source.name.startsWith(system.substringBefore('-'),ignoreCase=true) && it.version.equals(version,ignoreCase=true))
         }?.let { source.context(it) }
     } ?: allSources.preferred(state.edition)
+    val activeSource by rememberUpdatedState(edition?.sourceId)
+    val handbookSources = remember(allSources) { allSources.map { it.id }.distinct() }
+    val syncHandbook = foreground && space.user != null && !state.checking && !state.offline
+    LaunchedEffect(space, handbookSources, syncHandbook) {
+        if (!syncHandbook) return@LaunchedEffect
+        while (true) {
+            if (handbookSources.isEmpty() && !sources.loading) sources.retry()
+            val preferred = activeSource
+            val checks = handbookSources.sortedBy { it != preferred }.map { source ->
+                try {
+                    withContext(Dispatchers.Default) { space.catalogue.refreshIfDue(source) }
+                } catch (e: Exception) {
+                    e.explanation()
+                    30_000L
+                }
+            }
+            delay(checks.minOrNull() ?: 30_000L)
+        }
+    }
     val uploader=remember(uploads,state.user?.id,state.revision) {
         client.bindUploads(uploads,state)
     }

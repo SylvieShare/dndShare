@@ -104,6 +104,12 @@ async function check(){
       await page.waitForTimeout(ms)
       await page.screenshot({path:path.join(output,name+'.png')})
     }
+    if (process.argv.includes('--signed-in') && process.argv.includes('--offline-handbook')) {
+      const {handbookOfflineSmoke}=await import('./handbook-offline-smoke.mjs')
+      await handbookOfflineSmoke(page,url,capture,api.requests)
+      assert.deepEqual(errors,[])
+      return
+    }
     if (process.argv.includes('--dev') && process.argv.includes('--signed-in')) {
       const probe = process.argv.includes('--rolls') ? rollSmoke
         : process.argv.includes('--reroll') ? rerollSmoke

@@ -332,8 +332,17 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure} 
       receipts.set(fingerprint,{receipt,raw})
       return reply(receipt)
     }
-    if(p==='/handbook/sync')return reply({protocol:1,full:true,hasMore:false,serverTime:'2026-01-01',cursor:'head',
-      entries:items.map(item=>({item,id:item.id,changedAt:item.changedAt,revision:1,deleted:false})),metadata:{types,suggests:data.reviewSuggests},visibleIds:items.map(i=>i.id)})
+    if(p==='/handbook/sync'){
+      if(!signedIn)return reply({},401)
+      const dnd=url.searchParams.get('sourceId')==='1'
+      const rows=dnd?items:[]
+      return reply({protocol:1,full:true,hasMore:false,serverTime:'2026-01-01',cursor:'head',
+        entries:rows.map(item=>({item,id:item.id,changedAt:item.changedAt ?? "2026-01-01",revision:1,deleted:false})),
+        metadata:dnd?{types,books:items[0].contentSources,suggestTypes:[{id:1,name:'Языки'}],suggests:{
+          1:glossary,3:[{id:3,typeId:3,value:'Лёгкие доспехи'}],12:[{id:5,typeId:12,value:'Холод'}],
+          24:[{id:24,typeId:24,value:'Помощь',code:'help',desc:'Описание действия.'}],...data.reviewSuggests,
+        }}:{},visibleIds:rows.map(item=>item.id)})
+    }
     if(p==='/sessions')return reply({sessions:[party]})
     if(p==='/suggest/12')return reply({items:[{id:1,typeId:12,value:'Огонь'},{id:2,typeId:12,value:'Холод'}]})
     if(p==='/sessions/ritual'||p.startsWith('/sessions/ritual/'))return ritual(req,res,p,body,reply,party)

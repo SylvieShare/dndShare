@@ -8,6 +8,9 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import ru.dndshare.data.Client
 
 class PreviewApplication : Application() {
@@ -17,6 +20,7 @@ class PreviewApplication : Application() {
 
 class MainActivity : ComponentActivity() {
     private val navigation = Navigation()
+    private var foreground by mutableStateOf(false)
     private val photos = AndroidPhotos(this)
     private val uploads = AndroidUploads(this)
     private val printer = AndroidPrinter(this)
@@ -33,8 +37,18 @@ class MainActivity : ComponentActivity() {
         val app = application as PreviewApplication
         setContent {
             BackHandler(navigation.canGoBack || navigation.report) { navigation.back() }
-            DndApp(app.client, app.platform, navigation, engine = SheetEngine, versionName = BuildConfig.VERSION_NAME, photos = photos, printer = printer, uploads = uploads)
+            DndApp(app.client, app.platform, navigation, engine = SheetEngine, versionName = BuildConfig.VERSION_NAME, photos = photos, printer = printer, uploads = uploads, foreground = foreground)
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        foreground = true
+    }
+
+    override fun onStop() {
+        foreground = false
+        super.onStop()
     }
 
     override fun onDestroy() {

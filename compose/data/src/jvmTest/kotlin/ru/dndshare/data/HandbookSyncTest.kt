@@ -1,0 +1,102 @@
+package ru.dndshare.data
+
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runTest
+import ru.dndshare.client.model.*
+import kotlin.test.*
+
+class HandbookSyncTest {
+    @Test fun automaticallyChecksTheSavedCursorAndUpdatesUnopenedDictionaries() = runTest {
+        val db = Memory()
+        var time = 10_000L
+        val paths = mutableListOf<String>()
+        val item = CatalogueItem(12, 2, "Ёж")
+        val word = Suggest(3, 5, "Общий")
+        val metadata = HandbookMetadata(
+            types = listOf(ItemType(2, "Звери")),
+            suggestTypes = listOf(SuggestType(5, "Языки")),
+            suggests = mapOf("5" to listOf(word)),
+            books = listOf(Book(7, "Книга игрока")),
+        )
+        var response = SyncPage(1, listOf(SyncEntry(12, 1, "x", false, item)), metadata,
+            full = true, hasMore = false, cursor = "first", visibleIds = listOf(12), serverTime = "x")
+        var connected = true
+        val api = Transport { path, _, _ ->
+            paths.add(path)
+            if (connected) Response(200, WireJson.encodeToString(response)) else Response(0)
+        }
+
+        Catalogue(api, db) { time }.refreshIfDue(1)
+        val restored = Catalogue(api, db) { time }
+        connected = false
+        assertEquals(listOf(word), restored.handbookDictionary(1, 5))
+        assertEquals(metadata.books, restored.handbookIndex(GameContext(sourceId = 1, sourceVersionId = 11)).books)
+        val firstCalls = paths.size
+        time += 299_000
+        assertEquals(1_000L, restored.refreshIfDue(1))
+        assertEquals(firstCalls, paths.size)
+        time += 1_000
+        assertFailsWith<Problem> { restored.refreshIfDue(1) }
+        assertEquals(item, restored.offline(1)?.entries?.get(12))
+
+        connected = true
+        response = response.copy(full = false, entries = emptyList())
+        val originalBlocks = db.rows.filterKeys { ":block:" in it }
+        restored.refreshIfDue(1)
+        assertTrue(paths.last().endsWith("&cursor=first"))
+        assertEquals(0, restored.revision.value)
+        assertEquals(originalBlocks, db.rows.filterKeys { ":block:" in it })
+
+        time += 300_000
+        val renamed = word.copy(value = "Торговый")
+        response = response.copy(cursor = "second", metadata = metadata.copy(suggests = mapOf("5" to listOf(renamed))))
+        restored.refreshIfDue(1)
+        assertEquals(1, restored.revision.value)
+        assertEquals(listOf(renamed), restored.handbookDictionary(1, 5))
+        assertEquals(originalBlocks, db.rows.filterKeys { ":block:" in it })
+    }
+
+    @Test fun fullResetCanRecoverIncompleteLocalBlocks() = runTest {
+        val db = Memory()
+        val item = CatalogueItem(12, 2, "Ёж")
+        val full = SyncPage(1, listOf(SyncEntry(12, 1, "x", false, item)), HandbookMetadata(),
+            full = true, hasMore = false, cursor = "first", visibleIds = listOf(12), serverTime = "x")
+        val api = Transport { path, _, _ ->
+            if ("cursor=" in path) Response(409) else Response(200, WireJson.encodeToString(full))
+        }
+        Catalogue(api, db).sync(1)
+        db.clear("library:1:block:")
+        assertEquals(item, Catalogue(api, db).sync(1).entries[12])
+    }
+
+    @Test fun readsThePublishedCopyWhileADeltaIsDownloading() = runTest {
+        val db = Memory()
+        val entered = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        var time = 20_000L
+        val initial = SyncPage(1, metadata = HandbookMetadata(), full = true, hasMore = false, cursor = "head",
+            visibleIds = emptyList(), serverTime = "x")
+        var checks = 0
+        val api = Transport { path, _, _ ->
+            checks++
+            val reply = if ("cursor=head" in path) {
+                entered.complete(Unit)
+                finish.await()
+                initial.copy(full = false)
+            } else initial
+            Response(200, WireJson.encodeToString(reply))
+        }
+        val repo = Catalogue(api, db) { time }
+        repo.refreshIfDue(1)
+        time += 300_000
+        val first = async { repo.refreshIfDue(1) }
+        entered.await()
+        val second = async { repo.refreshIfDue(1) }
+        assertNotNull(repo.offline(1))
+        finish.complete(Unit)
+        first.await()
+        second.await()
+        assertEquals(2, checks)
+    }
+}

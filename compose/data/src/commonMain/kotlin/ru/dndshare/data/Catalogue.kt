@@ -3,10 +3,12 @@ package ru.dndshare.data
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.*
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import ru.dndshare.client.model.*
 import ru.dndshare.client.character.*
+import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
 @Serializable
@@ -28,7 +30,12 @@ data class Library(val metadata: HandbookMetadata, val entries: Map<Long, Catalo
 }
 
 @Serializable
-private data class Snapshot(val cursor: String, val blocks: List<String>, val metadata: HandbookMetadata)
+private data class Snapshot(
+    val cursor: String,
+    val blocks: List<String>,
+    val metadata: HandbookMetadata,
+    val checkedAt: Long? = null,
+)
 
 @Serializable
 private data class Progress(val base: String?, val cursor: String, val pages: List<String>)
@@ -36,23 +43,30 @@ private data class Progress(val base: String?, val cursor: String, val pages: Li
 private inline fun <reified T> JsonObject.items(field: String = "items"): List<T> =
     WireJson.decodeFromJsonElement(getValue(field))
 
-class Catalogue internal constructor(private val http: Transport, private val local: LocalStore) {
-    private val lock = Mutex()
+private const val HANDBOOK_CHECK_INTERVAL_MS = 5 * 60_000L
+
+class Catalogue internal constructor(
+    private val http: Transport,
+    private val local: LocalStore,
+    private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+) {
+    private val syncLock = Mutex()
+    private val snapshotLock = Mutex()
     private val recent = MutableStateFlow<Pair<Snapshot, Library>?>(null)
     private val updated = MutableStateFlow(0)
     val revision: kotlinx.coroutines.flow.StateFlow<Int> get() = updated
     private val stale = MutableStateFlow(emptySet<Long>())
 
     // Always retain the last complete offline snapshot if a refresh after a successful write fails.
-    suspend fun refreshAfterEdit(source: Long) {
+    suspend fun refreshAfterEdit(source: Long) = syncLock.withLock {
         try {
-            if (local.read("library:$source") != null) sync(source)
-            stale.value = stale.value - source
+            val before = local.read("library:$source")
+            if (before != null) syncLocked(source, before, notify = false)
         } catch (e: Exception) {
             e.explanation()
-            stale.value = stale.value + source
+            stale.update { it + source }
         }
-        updated.value++
+        updated.update { it + 1 }
     }
 
     fun needsRefresh(source: Long) = source in stale.value
@@ -79,7 +93,7 @@ class Catalogue internal constructor(private val http: Transport, private val lo
     private fun GameContext.scope() = "sourceId=$sourceId&sourceVersionId=$sourceVersionId"
 
     suspend fun index(context: GameContext): Index = coroutineScope {
-        val cached = cachedIndex(context.sourceVersionId)
+        val cached = localIndex(context)
         suspend fun <T> secondary(previous: List<T>?, load: suspend () -> List<T>): List<T> = try {
             load()
         } catch (failure: Problem) {
@@ -107,6 +121,18 @@ class Catalogue internal constructor(private val http: Transport, private val lo
 
     suspend fun cachedIndex(edition: Long): Index? = local.record("index:$edition")
 
+    suspend fun localIndex(context: GameContext): Index? =
+        local.record<Snapshot>("library:${context.sourceId}")?.metadata?.let {
+            Index(it.types, it.suggestTypes, it.books)
+        } ?: cachedIndex(context.sourceVersionId)
+
+    suspend fun handbookIndex(context: GameContext): Index = try {
+        index(context)
+    } catch (failure: Problem) {
+        if (failure.status != 0 && failure.status !in 500..599) throw failure
+        localIndex(context) ?: throw failure
+    }
+
     suspend fun searchWords(context: GameContext,term: String): List<Suggest> {
         val query = term.trim()
         if (query.length !in 2..120) return emptyList()
@@ -124,7 +150,25 @@ class Catalogue internal constructor(private val http: Transport, private val lo
     suspend fun dictionary(type: Long): List<Suggest> =
         http.json("/suggest/$type").items<Suggest>().also { local.cache("dict:$type", it) }
 
-    suspend fun cachedDictionary(type: Long): List<Suggest>? = local.record("dict:$type")
+    private suspend fun downloadedDictionary(source: Long, type: Long): List<Suggest>? {
+        val metadata = local.record<Snapshot>("library:$source")?.metadata ?: return null
+        return metadata.suggests[type.toString()]
+            ?: if (metadata.suggestTypes.any { it.id == type }) emptyList() else null
+    }
+
+    suspend fun cachedDictionary(source: Long, type: Long): List<Suggest>? =
+        downloadedDictionary(source, type) ?: local.record("dict:$type")
+
+    suspend fun handbookDictionary(source: Long, type: Long): List<Suggest> {
+        val downloaded = downloadedDictionary(source, type)
+        if (downloaded != null && !needsRefresh(source)) return downloaded
+        return try {
+            dictionary(type)
+        } catch (failure: Problem) {
+            if (failure.status != 0 && failure.status !in 500..599) throw failure
+            downloaded ?: local.record<List<Suggest>>("dict:$type") ?: throw failure
+        }
+    }
 
     suspend fun page(context: GameContext, type: Long?, term: String, book: Long?, offset: Int, limit: Int = 40,
                      books:Set<Long> = emptySet(),filters:JsonObject=JsonObject(emptyMap())): List<CatalogueItem> {
@@ -253,14 +297,14 @@ class Catalogue internal constructor(private val http: Transport, private val lo
         return HandbookMetadata(index.types, index.dictionaries, entries, index.books)
     }
 
-    suspend fun offline(source: Long): Library? = lock.withLock {
-        val index = local.record<Snapshot>("library:$source") ?: return@withLock null
-        val last = recent.value
-        if (last != null && last.first == index) return@withLock last.second
-        load(index).also { recent.value = index to it }
+    suspend fun offline(source: Long): Library? = snapshotLock.withLock {
+        val snapshot = local.record<Snapshot>("library:$source") ?: return@withLock null
+        load(snapshot).also { recent.value = snapshot to it }
     }
 
     private suspend fun load(snapshot: Snapshot): Library {
+        val last = recent.value
+        if (last?.first == snapshot) return last.second
         val result = mutableMapOf<Long, CatalogueItem>()
         for (block in snapshot.blocks) {
             val rows = local.record<List<CatalogueItem>>(block) ?: throw Problem(0, "Локальный справочник повреждён.")
@@ -269,10 +313,30 @@ class Catalogue internal constructor(private val http: Transport, private val lo
         return Library(snapshot.metadata, result)
     }
 
+    /** Return the time remaining until this source needs another check. */
+    suspend fun refreshIfDue(source: Long): Long = syncLock.withLock {
+        val before = local.read("library:$source")
+        val previous = before?.let { WireJson.decodeFromString<Snapshot>(it) }
+        val age = previous?.checkedAt?.let { now() - it }
+        if (age != null && age in 0 until HANDBOOK_CHECK_INTERVAL_MS && !needsRefresh(source)) {
+            return@withLock HANDBOOK_CHECK_INTERVAL_MS - age
+        }
+        syncLocked(source, before)
+        HANDBOOK_CHECK_INTERVAL_MS
+    }
+
+    suspend fun sync(source: Long, progress: (Int) -> Unit = {}): Library = syncLock.withLock {
+        syncLocked(source, local.read("library:$source"), progress)
+    }
+
     /** Immutable pages are written first. A single conditional head swap makes the new snapshot visible. */
-    suspend fun sync(source: Long, progress: (Int) -> Unit = {}): Library = lock.withLock {
+    private suspend fun syncLocked(
+        source: Long,
+        before: String?,
+        progress: (Int) -> Unit = {},
+        notify: Boolean = true,
+    ): Library {
         val head = "library:$source"
-        val before = local.read(head)
         val previous = before?.let { WireJson.decodeFromString<Snapshot>(it) }
         val staging = "$head:progress"
         var checkpoint = local.read(staging)
@@ -297,7 +361,8 @@ class Catalogue internal constructor(private val http: Transport, private val lo
             count += page.entries.size
             progress(count)
             if (!page.hasMore) {
-                val rows = if (!page.full && previous != null) load(previous).entries.toMutableMap() else mutableMapOf()
+                val previousLibrary = if (!page.full && previous != null) snapshotLock.withLock { load(previous) } else null
+                val rows = previousLibrary?.entries.orEmpty().toMutableMap()
                 var metadata = previous?.metadata
                 fun apply(delta: SyncPage) {
                     delta.metadata?.let { metadata = it }
@@ -308,17 +373,27 @@ class Catalogue internal constructor(private val http: Transport, private val lo
                 for (id in pages) apply(requireNotNull(local.record<SyncPage>(id)))
                 apply(page)
                 rows.keys.retainAll(requireNotNull(page.visibleIds).toSet())
-                val blocks = rows.values.chunked(60).map { chunk ->
-                    val id = "$head:block:" + Uuid.random()
-                    local.commit(id, null, WireJson.encodeToString(chunk))
-                    id
+                val entriesChanged = previousLibrary?.entries != rows
+                val blocks = if (!entriesChanged) requireNotNull(previous).blocks else {
+                    rows.values.chunked(60).map { chunk ->
+                        val id = "$head:block:" + Uuid.random()
+                        local.commit(id, null, WireJson.encodeToString(chunk))
+                        id
+                    }
                 }
-                val next = Snapshot(requireNotNull(page.cursor), blocks, requireNotNull(metadata))
-                local.commit(head, before, WireJson.encodeToString(next))
+                val next = Snapshot(requireNotNull(page.cursor), blocks, requireNotNull(metadata), now())
+                val library = Library(next.metadata, rows)
+                snapshotLock.withLock {
+                    local.commit(head, before, WireJson.encodeToString(next))
+                    recent.value = next to library
+                }
+                val wasStale = needsRefresh(source)
+                stale.update { it - source }
+                if (notify && (entriesChanged || previousLibrary?.metadata != next.metadata || wasStale)) updated.update { it + 1 }
                 local.replace(staging, checkpoint, null)
-                (previous?.blocks.orEmpty() + pages).forEach { local.clear(it) }
-                stale.value = stale.value - source
-                return@withLock Library(next.metadata, rows).also { recent.value = next to it }
+                val retired = if (entriesChanged) previous?.blocks.orEmpty() else emptyList()
+                (retired + pages).forEach { local.clear(it) }
+                return library
             }
             val nextCursor = requireNotNull(page.nextCursor)
             require(nextCursor != cursor)

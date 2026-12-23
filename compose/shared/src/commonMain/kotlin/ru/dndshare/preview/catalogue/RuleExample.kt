@@ -165,7 +165,11 @@ private fun ActionExamples(data: JsonObject) {
     val codes = data["codes"].arrayValue().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
     val repo = LocalSpace.current.catalogue
     val nav = LocalNav.current
-    val request = rememberRequest(type, cache = { repo.cachedDictionary(type) }) { repo.dictionary(type) }
+    val source = LocalEdition.current?.sourceId ?: return
+    val updated by repo.revision.collectAsState()
+    val request = rememberRequest(repo, source, type, updated, cache = { repo.cachedDictionary(source, type) }) {
+        repo.handbookDictionary(source, type)
+    }
     Loaded(request) { rows ->
         val actions = codes.mapNotNull { code -> rows.firstOrNull { it.code == code && it.userId == null } }
         if (actions.isEmpty()) ShareHint("Список стандартных действий пока пуст.")
