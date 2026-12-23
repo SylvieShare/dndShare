@@ -140,32 +140,40 @@ private fun <T> WeaponGrid(
 ) {
     if (rows.isEmpty()) return
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns = if (maxWidth >= 860.dp) 2 else 1
+        val columns = if (maxWidth >= 860.dp && rows.size > 1) 2 else 1
+        val seams = remember(rows.size, columns) {
+            val lastRow = rows.lastIndex / columns
+            List(rows.size) { index -> RowSeam(index / columns, index % columns, columns, index / columns == lastRow) }
+        }
         // Keep all slots under one parent so a dragged weapon can cross columns.
         Layout(content = {
             rows.forEachIndexed { index, entry ->
                 val id = identity(entry)
                 key(id.ifBlank { "slot-$index" }) {
-                    val seam = RowSeam(index / columns, index % columns, index + columns >= rows.size)
+                    val seam = seams[index]
                     Box(Modifier.zIndex(if (id == moving) 1f else 0f).rowDivider(seam)) {
                         content(entry, seam)
                     }
                 }
             }
         }) { children, constraints ->
-            val gap = 24.dp.roundToPx()
-            val width = (constraints.maxWidth - gap * (columns - 1)) / columns
+            val width = constraints.maxWidth / columns
             val cell = constraints.copy(minWidth = width, maxWidth = width, minHeight = 0)
-            val heights = IntArray(columns)
-            val offsets = IntArray(children.size)
-            val places = children.mapIndexed { index, child ->
-                val column = index % columns
-                offsets[index] = heights[column]
-                child.measure(cell).also { heights[column] += it.height }
+            val places = children.map { it.measure(cell) }
+            val offsets = IntArray(places.size)
+            var height = 0
+            for (first in places.indices step columns) {
+                val end = minOf(first + columns, places.size)
+                val rowHeight = (first until end).maxOf { places[it].height }
+                for (index in first until end) {
+                    offsets[index] = height
+                    seams[index].rowHeight.intValue = rowHeight
+                }
+                height += rowHeight
             }
-            layout(constraints.maxWidth, heights.max()) {
+            layout(constraints.maxWidth, height) {
                 places.forEachIndexed { index, place ->
-                    place.placeRelative((index % columns) * (width + gap), offsets[index])
+                    place.placeRelative((index % columns) * width, offsets[index])
                 }
             }
         }
@@ -188,7 +196,12 @@ private fun RollTile(
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
     Column(Modifier.fillMaxWidth().rowHighlight(seam, selected || pressed, lifted)
-        .padding(horizontal = 8.dp, vertical = 14.dp)) {
+        .padding(
+            start = if (seam.column == 0) 8.dp else 20.dp,
+            end = if (seam.column == seam.columns - 1) 8.dp else 20.dp,
+            top = if (seam.topIsFirst) 10.dp else 22.dp,
+            bottom = 22.dp,
+        )) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).then(drag).clickable(interactionSource = interactions, indication = null, onClick = menu),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
