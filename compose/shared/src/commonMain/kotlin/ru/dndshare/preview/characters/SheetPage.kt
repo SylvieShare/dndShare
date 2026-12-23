@@ -159,10 +159,14 @@ internal fun SheetPage(
                 else VampireSheet(editor,requireNotNull(display.vampire))
                 return@Loaded
             }
+            val statIcons = remember(derived.metadata) {
+                derived.metadata.suggests["16"].orEmpty().filter { it.id in 1L..6L }.mapNotNull { it.iconImageUrl }
+            }
+            val statsArtworkReady = handbookArtworkReady(statIcons)
             Row(Modifier.fillMaxSize()) {
                 if (wide) {
                     Column(Modifier.width(310.dp).fillMaxHeight().shareGuideAnchor("sheet-stats").verticalScroll(rememberScrollState()).padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)) { StatCards(editor, derived) }
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) { StatCards(editor, derived, statsArtworkReady) }
                 }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     val tabMotion = remember { ShareTabMotion() }
@@ -171,7 +175,7 @@ internal fun SheetPage(
                     ShareTabPager(tabs, tab, { selected = it.name }, swipeEnabled = !wide && guide.page == null, tabMotion = tabMotion) { page ->
                         Page {
                             when (page) {
-                                SheetTab.Stats -> if (dnd) StatCards(editor, derived) else ShareHint("Шаблон недоступен.")
+                                SheetTab.Stats -> if (dnd) StatCards(editor, derived, statsArtworkReady) else ShareHint("Шаблон недоступен.")
                                 SheetTab.Actions -> Actions(editor, derived)
                                 SheetTab.Features -> Abilities(editor, derived)
                                 SheetTab.Inventory -> Inventory(editor, derived)

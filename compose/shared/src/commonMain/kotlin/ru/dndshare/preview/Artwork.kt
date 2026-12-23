@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import org.jetbrains.compose.resources.decodeToImageBitmap
 import ru.sylvieshare.ui.*
+import ru.dndshare.data.ArtworkCache
 import ru.dndshare.data.printImageAddress
 
 @Composable
@@ -30,10 +31,7 @@ internal fun Artwork(url: String?, name: String, modifier: Modifier = Modifier.s
     val picture by key(memory, url, cache) {
         produceState(address?.let(memory::peek)) {
             if (value != null || url == null) return@produceState
-            suspend fun load(): ImageBitmap = withContext(Dispatchers.Default) {
-                if (cache == null) media.image(url).decodeToImageBitmap()
-                else cache.handbook(url, { media.image(url) }) { it.decodeToImageBitmap() }
-            }
+            suspend fun load() = decodeArtwork(media, cache, url)
             if (address != null) {
                 value = memory.load(address, character, ::load)
             } else if (url.startsWith("/api/") || url.startsWith("https://dndshare.ru/") ||
@@ -48,5 +46,32 @@ internal fun Artwork(url: String?, name: String, modifier: Modifier = Modifier.s
         val image = picture
         if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = if (fit) ContentScale.Fit else ContentScale.Crop)
         else Text(name.take(1).uppercase(), color = Share.colors.highlight, fontWeight = FontWeight.Bold)
+    }
+}
+
+private suspend fun decodeArtwork(media: Media, cache: ArtworkCache?, url: String): ImageBitmap =
+    withContext(Dispatchers.Default) {
+        if (cache == null) media.image(url).decodeToImageBitmap()
+        else cache.handbook(url, { media.image(url) }) { it.decodeToImageBitmap() }
+    }
+
+@Composable
+internal fun handbookArtworkReady(urls: List<String>): Boolean {
+    val media = LocalMedia.current
+    val cache = LocalSpace.current.artwork
+    val memory = LocalArtworkMemory.current
+    val images = remember(urls) { urls.mapNotNull { url -> printImageAddress(url)?.let { it to url } }.distinctBy { it.first } }
+    return key(memory, cache, media, images) {
+        val cached = remember { images.all { (address) -> memory.peek(address) != null } }
+        produceState(cached) {
+            if (value) return@produceState
+            withTimeoutOrNull(900) {
+                coroutineScope {
+                    images.map { (address, url) -> async { memory.load(address) { decodeArtwork(media, cache, url) } } }
+                        .awaitAll()
+                }
+            }
+            value = true
+        }.value
     }
 }
