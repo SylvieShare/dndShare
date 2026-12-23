@@ -68,7 +68,7 @@ internal fun WeaponUseBlock(
         val type = derived.metadata.suggests["12"]?.find { it.id == step["damage_type"].referenceId() }
         val color = colorFromHex(type?.color.orEmpty(), Share.colors.info)
         WeaponRollLine(
-            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
             label = "Урон",
             icon = Res.drawable.lucide_sparkles,
             tint = color,

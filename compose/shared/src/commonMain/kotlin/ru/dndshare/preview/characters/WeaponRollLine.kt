@@ -71,14 +71,19 @@ internal fun WeaponRollLine(
         Image(painterResource(Res.drawable.roster_selection), null,
             Modifier.matchParentSize().graphicsLayer { alpha = .44f * press.value }.brushEdges(),
             contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.tint(tint))
-        Row(Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(horizontal = 4.dp, vertical = 7.dp),
+        Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(horizontal = 4.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.width(44.dp), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Icon(painterResource(icon), null, Modifier.size(31.dp), tint = Share.colors.secondary)
-                Text(label, fontSize = 11.sp, lineHeight = 14.sp, color = Share.colors.secondary)
+                Icon(painterResource(icon), null, Modifier.size(29.dp), tint = Share.colors.secondary)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, fontSize = 11.sp, lineHeight = 14.sp, color = Share.colors.secondary)
+                    if (enabled) Icon(painterResource(Res.drawable.lucide_chevron_right), null,
+                        Modifier.size(12.dp), tint = tint)
+                }
             }
-            WorkspaceDivider(Modifier.height(52.dp), vertical = true)
+            WorkspaceDivider(Modifier.height(50.dp), vertical = true,
+                ink = Share.colors.secondary.copy(alpha = .62f), thickness = 5.dp)
             CompositionLocalProvider(LocalRollPress provides press) {
                 Column(Modifier.weight(1f), content = formula)
             }

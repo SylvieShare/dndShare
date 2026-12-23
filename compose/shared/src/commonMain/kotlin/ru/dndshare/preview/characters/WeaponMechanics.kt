@@ -11,7 +11,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -65,15 +64,16 @@ internal fun WeaponMechanic(
     val image = LocalWeaponIcon.current
     val inline = pools.singleOrNull()?.takeIf { it.total in 1..3 }
     val angle by animateFloatAsState(if (open) -90f else 90f)
-    Column(Modifier.padding(top = 6.dp).fillMaxWidth().clip(MaterialTheme.shapes.medium)
-        .background(Share.colors.accent.copy(alpha = .12f))) {
-        Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 10.dp, vertical = 9.dp),
+    Column(Modifier.padding(top = 6.dp).fillMaxWidth()) {
+        WorkspaceDivider(ink = color.copy(alpha = .45f))
+        Row(Modifier.fillMaxWidth().clickable { open = !open }.heightIn(min = 52.dp)
+            .padding(horizontal = 8.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (image.isNullOrBlank()) Icon(painterResource(icon), null, Modifier.size(22.dp), tint = color)
             else Artwork(image, title, Modifier.size(32.dp), handbook = true, fit = true)
             Column(Modifier.weight(1f)) {
-                ShareTitle(title.ifBlank { kind }, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold)
-                if (title.isNotBlank()) Text(kind, color = color, fontSize = 12.sp, lineHeight = 16.sp)
+                ShareTitle(title.ifBlank { kind }, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
+                if (title.isNotBlank()) Text(kind, color = Share.colors.secondary, fontSize = 12.sp, lineHeight = 16.sp)
             }
             if (inline != null) {
                 val tint = colorFromHex(resourceDisplayColor(inline, derived.items), color)
@@ -91,7 +91,6 @@ internal fun WeaponMechanic(
             exit = shrinkVertically(tween(170), Alignment.Top)) {
             Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                HorizontalDivider(color = Share.colors.outline)
                 for (resource in pools) {
                     if (resource != inline) ChargeRow(editor, derived, resource)
                     else {

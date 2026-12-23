@@ -81,6 +81,8 @@ internal fun AttackList(editor: SheetEditor, derived: DndDerivedValues) {
             subtitle = "",
             attack = attackLines(info.attack, presetAttackSources(info), derived.attackDice(info.attack)),
             damageTint = colorFromHex(bludgeoning?.color.orEmpty(), Share.colors.warning),
+            damageBonuses = presetDamageSources(info).drop(1),
+            baseWidth = 68.dp,
             damage = { WeaponFormula(presetDamageSources(info), Share.colors.warning, "Дробящий", bludgeoning?.color.orEmpty()) },
             enabled = !editor.rolls.pending && !editor.rolls.busy,
             menu = { editor.rolls.prompt(info.attack) },
@@ -127,7 +129,8 @@ private fun WeaponBadge(text: String, icon: DrawableResource, tint: Color) {
 @Composable
 private fun ShareRoughRow.RollTile(
     title: String, image: String?, proficient: Boolean, subtitle: String,
-    attack: List<FormulaSource>, damageTint: Color, damage: @Composable () -> Unit, enabled: Boolean,
+    attack: List<FormulaSource>, damageTint: Color, damageBonuses: List<FormulaSource>,
+    baseWidth: androidx.compose.ui.unit.Dp?, damage: @Composable () -> Unit, enabled: Boolean,
     menu: () -> Unit, hit: () -> Unit, damageRoll: () -> Unit,
     selected: Boolean, note: String = "",
     magicBonus: Int = 0, status: String = "", inactive: Boolean = false,
@@ -175,7 +178,9 @@ private fun ShareRoughRow.RollTile(
         }
     }) {
         properties()
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            val stacked = maxWidth < 448.dp
+            val alignment = if (stacked) alignWeaponSources(attack, damageBonuses, baseWidth) else null
             @Composable fun cell(check: Boolean, modifier: Modifier) {
                 WeaponRollLine(
                     modifier = modifier,
@@ -185,14 +190,16 @@ private fun ShareRoughRow.RollTile(
                     enabled = enabled,
                     onClick = if (check) hit else damageRoll,
                 ) {
-                    if (check) WeaponFormula(attack, Share.colors.highlight) else damage()
+                    CompositionLocalProvider(LocalWeaponBaseWidth provides alignment?.firstWidth) {
+                        if (check) WeaponFormula(alignment?.attack ?: attack, Share.colors.highlight) else damage()
+                    }
                 }
             }
-            if (maxWidth >= 448.dp) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+            if (!stacked) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 cell(true, Modifier.weight(1f).fillMaxHeight())
                 cell(false, Modifier.weight(1f).fillMaxHeight())
-            } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            } else Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 cell(true, Modifier.fillMaxWidth())
                 cell(false, Modifier.fillMaxWidth())
             }
@@ -242,6 +249,7 @@ private fun ShareRoughRow.WeaponPanel(editor: SheetEditor, derived: DndDerivedVa
             view.range.takeIf { it.isNotBlank() }?.let { "$it фт" }).joinToString(" · "),
         request?.let { attackLines(it, view.attackSources, derived.attackDice(it)) } ?: view.attackSources,
         colorFromHex(view.parts.firstOrNull { it.color.isNotBlank() }?.color.orEmpty(), Share.colors.warning),
+        view.damageSources, view.gridBaseWidth(),
         { WeaponDamageFormula(view) },
         !expired && !editor.rolls.pending && !editor.rolls.busy && uid.isNotBlank(),
         { panel = "details" },{ request?.let { editor.rolls.prompt(it) } },{ panel = "damage" },

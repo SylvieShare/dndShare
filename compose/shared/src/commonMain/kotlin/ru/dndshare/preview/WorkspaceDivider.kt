@@ -19,10 +19,12 @@ private val edge = intArrayOf(
 )
 
 @Composable
-internal fun WorkspaceDivider(modifier:Modifier=Modifier,vertical:Boolean=false) {
-    val ink=Share.colors.outline.copy(alpha=.55f)
+internal fun WorkspaceDivider(
+    modifier: Modifier = Modifier, vertical: Boolean = false,
+    ink: Color = Share.colors.outline.copy(alpha = .55f), thickness: androidx.compose.ui.unit.Dp = 3.dp,
+) {
     val stops=arrayOf(0f to Color.Transparent,.09f to ink,.91f to ink,1f to Color.Transparent)
-    Canvas(if(vertical) modifier.width(3.dp) else modifier.fillMaxWidth().height(3.dp)) {
+    Canvas(if(vertical) modifier.width(thickness) else modifier.fillMaxWidth().height(thickness)) {
         val path=Path()
         for(i in edge.indices step 2) {
             val x=size.width*(if(vertical) 100-edge[i+1] else edge[i])/100f
