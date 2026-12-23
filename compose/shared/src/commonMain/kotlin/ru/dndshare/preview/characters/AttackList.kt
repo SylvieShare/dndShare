@@ -142,16 +142,17 @@ private fun ShareRoughRow.RollTile(
 ) {
     val narrow = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() < 360.dp }
     val desktop = LocalWindow.current == ShareWindow.Desktop
+    val rowPadding = if (desktop) 18.dp else 28.dp
     Expandable(selected, PaddingValues(
         start = 8.dp, end = 8.dp,
-        top = (if (firstRow) 10.dp else 28.dp) + topInset, bottom = 28.dp + bottomInset,
+        top = (if (firstRow) 10.dp else rowPadding) + topInset, bottom = rowPadding + bottomInset,
     ), header = { collapsed, toggle ->
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).then(dragHandle).clickable(interactionSource = interaction,
                 indication = null, onClickLabel = "Открыть действия", onClick = menu),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (narrow) 5.dp else 10.dp)) {
                 val artSize = when {
-                    desktop -> 68.dp
+                    desktop -> 60.dp
                     narrow -> 42.dp
                     else -> 58.dp
                 }
@@ -187,7 +188,8 @@ private fun ShareRoughRow.RollTile(
         }
     }) {
         properties()
-        Column(Modifier.fillMaxWidth().padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.fillMaxWidth().padding(top = if (desktop) 2.dp else 6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
             WeaponRollLine(Modifier.fillMaxWidth(), "Атака", Res.drawable.roll_attack,
                 Share.colors.highlight, enabled, hit) {
                 WeaponFormula(attack, Share.colors.highlight)

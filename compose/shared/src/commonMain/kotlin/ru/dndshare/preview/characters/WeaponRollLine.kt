@@ -3,17 +3,20 @@ package ru.dndshare.preview.characters
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
@@ -30,10 +33,12 @@ import ru.sylvieshare.ui.GameIcon
 import ru.sylvieshare.ui.GameIconMode
 import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.preview.LocalRollPress
+import ru.dndshare.preview.LocalWindow
 import ru.dndshare.preview.WorkspaceDivider
 import ru.dndshare.resources.*
 import ru.sylvieshare.ui.Share
 import ru.sylvieshare.ui.ShareTitle
+import ru.sylvieshare.ui.ShareWindow
 
 // Taper both ends of the roster texture. Keep the bristles fixed throughout the press.
 private fun Modifier.brushEdges() = drawWithCache {
@@ -79,13 +84,17 @@ internal fun WeaponRollLine(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val press = animateFloatAsState(if (pressed) 1f else 0f, tween(if (pressed) 95 else 180))
-    Box(modifier.clickable(interactionSource = interaction, indication = null,
+    val desktop = LocalWindow.current == ShareWindow.Desktop
+    val rollSurface = if (desktop) Modifier.clip(MaterialTheme.shapes.small).background(Share.colors.surface)
+        else Modifier
+    Box(modifier.then(rollSurface).clickable(interactionSource = interaction, indication = null,
         enabled = enabled, role = Role.Button, onClickLabel = "Бросить", onClick = onClick),
         contentAlignment = Alignment.CenterStart) {
         Image(painterResource(Res.drawable.roster_selection), null,
             Modifier.matchParentSize().graphicsLayer { alpha = .44f * press.value }.brushEdges(),
             contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.tint(tint))
-        Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(horizontal = 4.dp, vertical = 5.dp),
+        Row(Modifier.fillMaxWidth().heightIn(min = if (desktop) 64.dp else 68.dp)
+            .padding(horizontal = if (desktop) 8.dp else 4.dp, vertical = if (desktop) 3.dp else 5.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.width(48.dp), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp)) {

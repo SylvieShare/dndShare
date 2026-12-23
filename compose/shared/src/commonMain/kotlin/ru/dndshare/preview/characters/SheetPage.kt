@@ -38,6 +38,7 @@ private fun ViewerNote() {
 internal val SheetStatsWidth = 310.dp
 internal val SheetUtilitiesWidth = 280.dp
 internal val SheetThreeColumnMinWidth = SheetStatsWidth + 600.dp + SheetUtilitiesWidth
+internal val SheetDesktopMaxWidth = SheetStatsWidth + LegacySheetCenterWidth + SheetUtilitiesWidth
 internal val LocalSheetSidePanels = staticCompositionLocalOf { false }
 
 @Composable

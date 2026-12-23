@@ -284,9 +284,13 @@ private fun PageFrame(state: AccountState,path: String,creation: Boolean,web:Boo
         },
     ) {
         if (sheetRoute) {
-            BoxWithConstraints(Modifier.fillMaxSize()) {
-                val sidePanels = LocalWindow.current == ShareWindow.Desktop && maxWidth >= SheetThreeColumnMinWidth
-                CompositionLocalProvider(LocalSheetSidePanels provides sidePanels) { content() }
+            BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                val desktop = LocalWindow.current == ShareWindow.Desktop
+                val width = if (desktop) minOf(maxWidth, SheetDesktopMaxWidth) else maxWidth
+                val sidePanels = desktop && width >= SheetThreeColumnMinWidth
+                CompositionLocalProvider(LocalSheetSidePanels provides sidePanels) {
+                    Box(Modifier.width(width).fillMaxHeight()) { content() }
+                }
             }
         } else content()
     }

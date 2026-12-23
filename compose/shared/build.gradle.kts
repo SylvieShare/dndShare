@@ -108,6 +108,10 @@ val generateTokens = tasks.register("generateDesignTokens") {
             }
             appendLine("internal val WeaponValueSize = ${weaponValue["size"]}.sp")
             appendLine("internal const val DndGuideRevision = $guideRevision")
+            // The legacy desktop layout uses two 15 px gaps between the three columns.
+            val legacySheetCenterWidth = value("layout", "sheet-max").toInt() -
+                value("layout", "sheet-stats-column").toInt() - value("layout", "sheet-utilities-column").toInt() - 30
+            appendLine("internal val LegacySheetCenterWidth = ${legacySheetCenterWidth}.dp")
             appendLine("internal val GalleryHeight = ${value("layout","sheet-gallery-height")}.dp")
             appendLine("internal val GalleryAddWidth = ${value("layout","sheet-gallery-add-width")}.dp")
             appendLine("val DndColors = ShareColors(")
