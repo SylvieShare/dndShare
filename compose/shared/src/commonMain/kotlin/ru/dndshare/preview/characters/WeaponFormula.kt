@@ -26,6 +26,7 @@ import ru.dndshare.resources.*
 import ru.dndshare.preview.SystemDie
 import ru.dndshare.preview.DiceExpression
 import ru.dndshare.preview.FormulaOperator
+import ru.dndshare.preview.LocalRollPress
 import ru.dndshare.preview.colorFromHex
 import ru.dndshare.preview.formulaDamageTag
 import ru.sylvieshare.ui.*
@@ -90,7 +91,12 @@ private fun FormulaBreakdown(
     modifier: Modifier = Modifier.fillMaxWidth(), compact: Boolean = false,
     defaultDieTint: Color = Color.Unspecified, fit: Boolean = true,
 ) {
-    val termHeight: Dp = if (compact) 24.dp else 38.dp
+    val openLine = LocalRollPress.current != null
+    val termHeight = when {
+        compact -> 24.dp
+        openLine -> 42.dp
+        else -> 38.dp
+    }
     val types = columns.firstOrNull { it.types.isNotEmpty() }?.types
         ?: listOfNotNull(defaultType.takeIf(String::isNotBlank)?.let { DamageType(it, defaultColor) })
     val groups = columns.groupBy { it.types.ifEmpty { types } }
@@ -125,7 +131,8 @@ private fun FormulaBreakdown(
                                         DiceExpression(it, tint, dieTint, compact)
                                     }
                                 }
-                                if (term.source.isNotBlank()) Text(term.source, Modifier.widthIn(max = 106.dp), color = Share.colors.text.copy(alpha = .88f),
+                                if (term.source.isNotBlank()) Text(term.source, Modifier.widthIn(max = 106.dp),
+                                    color = if (openLine) Share.colors.secondary else Share.colors.text.copy(alpha = .88f),
                                     fontSize = 12.sp, lineHeight = 15.sp, textAlign = TextAlign.Center)
                             }
                         }

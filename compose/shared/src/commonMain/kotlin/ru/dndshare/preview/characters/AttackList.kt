@@ -8,14 +8,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import org.jetbrains.compose.resources.DrawableResource
@@ -57,8 +54,8 @@ internal fun AttackList(editor: SheetEditor, derived: DndDerivedValues) {
                     if (image != null) Artwork(image, item?.name.orEmpty(),
                         Modifier.size(36.dp), handbook = true, fit = true)
                     else Icon(painterResource(Res.drawable.lucide_swords), null, tint = Share.colors.highlight)
-                    Text(item?.name.orEmpty(), maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        fontWeight = FontWeight.Bold, color = Share.colors.text)
+                    ShareTitle(item?.name.orEmpty(), Modifier.weight(1f), fontSize = 16.sp, lineHeight = 20.sp,
+                        fontWeight = FontWeight.Bold)
                 }
             }) { entry ->
             val view = views[entry]
@@ -83,6 +80,7 @@ internal fun AttackList(editor: SheetEditor, derived: DndDerivedValues) {
             selected = options || editor.rolls.offer?.request == info.attack, title = kind.title, image = derived.items[kind.art]?.iconImageUrl, proficient = simple,
             subtitle = "",
             attack = attackLines(info.attack, presetAttackSources(info), derived.attackDice(info.attack)),
+            damageTint = colorFromHex(bludgeoning?.color.orEmpty(), Share.colors.warning),
             damage = { WeaponFormula(presetDamageSources(info), Share.colors.warning, "Дробящий", bludgeoning?.color.orEmpty()) },
             enabled = !editor.rolls.pending && !editor.rolls.busy,
             menu = { editor.rolls.prompt(info.attack) },
@@ -129,7 +127,7 @@ private fun WeaponBadge(text: String, icon: DrawableResource, tint: Color) {
 @Composable
 private fun ShareRoughRow.RollTile(
     title: String, image: String?, proficient: Boolean, subtitle: String,
-    attack: List<FormulaSource>, damage: @Composable () -> Unit, enabled: Boolean,
+    attack: List<FormulaSource>, damageTint: Color, damage: @Composable () -> Unit, enabled: Boolean,
     menu: () -> Unit, hit: () -> Unit, damageRoll: () -> Unit,
     selected: Boolean, note: String = "",
     magicBonus: Int = 0, status: String = "", inactive: Boolean = false,
@@ -151,7 +149,7 @@ private fun ShareRoughRow.RollTile(
                     else Res.drawable.lucide_swords), null, Modifier.size(38.dp), tint = Share.colors.highlight)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     val highlight = Share.colors.highlight
-                    Text(buildAnnotatedString {
+                    ShareTitle(buildAnnotatedString {
                         append(title)
                         if (magicBonus != 0) withStyle(SpanStyle(color = highlight)) {
                             append("\u00a0" + signed(magicBonus))
@@ -179,26 +177,22 @@ private fun ShareRoughRow.RollTile(
         properties()
         BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 10.dp)) {
             @Composable fun cell(check: Boolean, modifier: Modifier) {
-                Row(modifier.clip(MaterialTheme.shapes.medium).background(lerp(Share.colors.surface, Share.colors.raised, .3f))
-                    .clickable(enabled = enabled, onClick = if (check) hit else damageRoll)
-                    .heightIn(min = 80.dp).padding(horizontal = 8.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (narrow) 5.dp else 9.dp)) {
-                    Column(Modifier.width(if (narrow) 38.dp else 44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(painterResource(if (check) Res.drawable.lucide_crosshair else Res.drawable.lucide_swords),
-                            null, Modifier.size(30.dp), tint = Share.colors.secondary)
-                        Text(if (check) "Атака" else "Урон", fontSize = 11.sp, color = Share.colors.secondary)
-                    }
-                    WorkspaceDivider(Modifier.height(48.dp), vertical = true)
-                    Box(Modifier.weight(1f)) {
-                        if (check) WeaponFormula(attack, Share.colors.highlight) else damage()
-                    }
+                WeaponRollLine(
+                    modifier = modifier,
+                    label = if (check) "Атака" else "Урон",
+                    icon = if (check) Res.drawable.lucide_crosshair else Res.drawable.lucide_swords,
+                    tint = if (check) Share.colors.highlight else damageTint,
+                    enabled = enabled,
+                    onClick = if (check) hit else damageRoll,
+                ) {
+                    if (check) WeaponFormula(attack, Share.colors.highlight) else damage()
                 }
             }
             if (maxWidth >= 448.dp) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 cell(true, Modifier.weight(1f).fillMaxHeight())
                 cell(false, Modifier.weight(1f).fillMaxHeight())
-            } else Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 cell(true, Modifier.fillMaxWidth())
                 cell(false, Modifier.fillMaxWidth())
             }
@@ -247,6 +241,7 @@ private fun ShareRoughRow.WeaponPanel(editor: SheetEditor, derived: DndDerivedVa
         listOfNotNull(view.item.data.text("subtype").takeIf { it.isNotBlank() && it != view.item.name },
             view.range.takeIf { it.isNotBlank() }?.let { "$it фт" }).joinToString(" · "),
         request?.let { attackLines(it, view.attackSources, derived.attackDice(it)) } ?: view.attackSources,
+        colorFromHex(view.parts.firstOrNull { it.color.isNotBlank() }?.color.orEmpty(), Share.colors.warning),
         { WeaponDamageFormula(view) },
         !expired && !editor.rolls.pending && !editor.rolls.busy && uid.isNotBlank(),
         { panel = "details" },{ request?.let { editor.rolls.prompt(it) } },{ panel = "damage" },
@@ -301,7 +296,7 @@ private fun NewAttack(editor: SheetEditor,close: () -> Unit) {
                             color = Share.colors.raised, onClick = { selected = item }, padding = PaddingValues(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Artwork(item.iconImageUrl, item.name, Modifier.size(38.dp), handbook = true, fit = true)
-                                Text(item.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                                ShareTitle(item.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                                 if (item.id == selected?.id) Icon(painterResource(Res.drawable.lucide_circle_check), "Выбрано",
                                     Modifier.size(19.dp), tint = Share.colors.highlight)
                             }

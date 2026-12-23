@@ -6,7 +6,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
@@ -86,7 +85,7 @@ internal fun TableHeader(view: SessionView, active: String, select: (String) -> 
                     tint = if (view.session.status == "active") Share.colors.success else Share.colors.muted)
             }
             Column(if (wide) Modifier.width(164.dp) else Modifier.weight(1f)) {
-                Text(view.session.name,maxLines = 1,overflow = TextOverflow.Ellipsis,style = MaterialTheme.typography.titleMedium)
+                ShareTitle(view.session.name, style = MaterialTheme.typography.titleMedium)
                 val arcName = view.currentChapter?.text("arcName").orEmpty()
                 ShareHint(arcName.ifBlank { view.session.systemName.orEmpty() })
             }

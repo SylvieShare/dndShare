@@ -122,7 +122,7 @@ internal fun RedGear(actor:RedPlay,editor:SheetEditor,hp:RedHealth,combat:Boolea
                             }
                         }
                     } else {
-                        Text(item.name,style=MaterialTheme.typography.titleMedium)
+                        ShareTitle(item.name,style=MaterialTheme.typography.titleMedium)
                         if (buy) ShareValueRow("Цена",price?.let { "$it €$" } ?: "Не указана")
                         ShareValueRow("Количество",item.facts.text("quantity").ifBlank { "1" })
                         if (buy && price!=null && price>actor.cash) ShareHint("Не хватает евробаксов.")

@@ -81,7 +81,7 @@ private fun StateLine(name: String, image: String?, detail: String = "", selecte
             if (!image.isNullOrBlank()) Artwork(image, name, Modifier.size(32.dp), handbook = true, fit = true)
             else Icon(painterResource(Res.drawable.lucide_activity), null, Modifier.size(24.dp), tint = Share.colors.highlight)
             Column(Modifier.weight(1f)) {
-                Text(name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                ShareTitle(name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 if (detail.isNotEmpty()) ShareHint(detail)
             }
             if (onClick != null) ShareCheckbox(selected, null)
@@ -195,7 +195,7 @@ private fun ActionCard(editor: SheetEditor, action: FeatureAction, derived: DndD
         drawLine(tint, Offset(x, 6.dp.toPx()), Offset(x, size.height - 6.dp.toPx()), 2.dp.toPx())
     }.padding(start=12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically) {
-            Text(action.title,Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=14.sp)
+            ShareTitle(action.title,Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=14.sp)
             if (action.description.isNotBlank()) ShareIconButton({ expanded=!expanded },Modifier.size(34.dp)) {
                 Icon(painterResource(if (expanded) Res.drawable.lucide_minus else Res.drawable.lucide_info),
                     if (expanded) "Свернуть" else "Описание",Modifier.size(15.dp),tint=Share.colors.secondary)

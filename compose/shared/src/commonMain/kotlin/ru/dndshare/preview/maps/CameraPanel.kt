@@ -60,7 +60,7 @@ internal fun CameraPanel(
                 val id = row.text("id")
                 val pose = SceneView.read(row["view"])
                 HorizontalDivider(color=Share.colors.border)
-                Text(row.text("name"),style=MaterialTheme.typography.titleMedium)
+                ShareTitle(row.text("name"),style=MaterialTheme.typography.titleMedium)
                 if (live == id) ShareHint("Этот ракурс видят игроки.")
                 if (pose == null) ShareHint("Проверьте параметры этой камеры.")
                 else FlowRow {

@@ -75,8 +75,8 @@ internal fun StatEditor(editor:SheetEditor,derived:DndDerivedValues,id:String,sk
                         StatSection.Skill -> "Навык · $heading"
                     }, fontSize = 11.sp, lineHeight = 14.sp, color = Share.colors.secondary,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(title, style = MaterialTheme.typography.displayLarge, fontSize = 23.sp,
-                        lineHeight = 25.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    ShareTitle(title, style = MaterialTheme.typography.displayLarge, fontSize = 23.sp,
+                        lineHeight = 25.sp)
                 }
                 ShareEditorTotal("Итого", result, tint)
             }

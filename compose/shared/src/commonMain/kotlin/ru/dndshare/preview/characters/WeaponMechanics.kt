@@ -72,7 +72,7 @@ internal fun WeaponMechanic(
             if (image.isNullOrBlank()) Icon(painterResource(icon), null, Modifier.size(22.dp), tint = color)
             else Artwork(image, title, Modifier.size(32.dp), handbook = true, fit = true)
             Column(Modifier.weight(1f)) {
-                Text(title.ifBlank { kind }, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold)
+                ShareTitle(title.ifBlank { kind }, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold)
                 if (title.isNotBlank()) Text(kind, color = color, fontSize = 12.sp, lineHeight = 16.sp)
             }
             if (inline != null) {

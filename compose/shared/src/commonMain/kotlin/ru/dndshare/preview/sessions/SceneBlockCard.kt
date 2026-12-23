@@ -111,7 +111,7 @@ internal fun BlockCard(row:JsonObject,refs:BlockReferences,active:Boolean,modifi
             Column(Modifier.weight(1f)) {
                 Text(blockLabels[type].orEmpty().uppercase(),color=tint,fontSize=10.sp,lineHeight=12.sp,fontWeight=FontWeight.Bold)
                 val title=if (type=="image") row.recordTitle() else ref?.recordTitle() ?: row.recordTitle()
-                Text(title,maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.displayLarge.copy(
+                ShareTitle(title,style=MaterialTheme.typography.displayLarge.copy(
                     fontSize=22.sp,lineHeight=24.sp))
             }
         }

@@ -61,8 +61,8 @@ internal fun CatalogueRow(item:CatalogueItem,type:ItemType?,selected:Boolean,
             if(info.badge.isNotEmpty()) Text(info.badge,color=if(info.danger)Share.colors.danger else Share.colors.highlight,
                 fontSize=17.sp,fontWeight=FontWeight.Bold,maxLines=1)
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
-                Text(item.name,style=MaterialTheme.typography.displayLarge.copy(fontSize=18.sp,lineHeight=20.sp,
-                    letterSpacing=0.sp),maxLines=2,overflow=TextOverflow.Ellipsis)
+                ShareTitle(item.name,style=MaterialTheme.typography.displayLarge.copy(fontSize=18.sp,lineHeight=20.sp,
+                    letterSpacing=0.sp))
                 val details=listOfNotNull(item.nameEn?.takeIf { it!=item.name },info.hint).filter(String::isNotBlank).joinToString(" · ")
                 if(details.isNotBlank()) Text(details,color=Share.colors.secondary,fontSize=12.sp,lineHeight=15.sp,
                     maxLines=2,overflow=TextOverflow.Ellipsis)

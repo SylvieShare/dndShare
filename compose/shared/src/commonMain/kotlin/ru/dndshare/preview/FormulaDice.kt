@@ -3,12 +3,18 @@ package ru.dndshare.preview
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.sylvieshare.ui.Share
+
+internal val LocalRollPress = staticCompositionLocalOf<State<Float>?> { null }
 
 private val diePattern = Regex("""(\d*)d(\d+)""", RegexOption.IGNORE_CASE)
 internal val formulaDamageTag = Regex("""\{([^|}]*)(?:\|([^}]*))?\}""")
@@ -30,7 +36,12 @@ internal fun FormulaOperator(symbol: String, compact: Boolean = false) {
 internal fun DiceExpression(
     expression: String, tint: Color = Share.colors.text, dieTint: Color = Color.Unspecified, compact: Boolean = false,
 ) {
-    val dieSize = if (compact) 24.dp else 37.dp
+    val press = LocalRollPress.current
+    val dieSize = when {
+        compact -> 24.dp
+        press != null -> 42.dp
+        else -> 37.dp
+    }
     val formula = expression.replace(Regex("""\s+"""), "")
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         @Composable fun number(text: String, count: Boolean = false) {
@@ -53,7 +64,12 @@ internal fun DiceExpression(
                         FormulaOperator("×", compact)
                     }
                     val color = colorFromHex(type?.groupValues?.get(2).orEmpty(), dieTint)
-                    if (color == Color.Unspecified) SystemDie(sides, dieSize) else SystemDie(sides, dieSize, tint = color)
+                    val motion = if (press == null) Modifier else Modifier.graphicsLayer {
+                        scaleX = 1f + .08f * press.value
+                        scaleY = scaleX
+                    }
+                    if (color == Color.Unspecified) SystemDie(sides, dieSize, modifier = motion)
+                    else SystemDie(sides, dieSize, tint = color, modifier = motion)
                 }
                 type == null -> number(token)
             }

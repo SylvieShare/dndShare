@@ -72,7 +72,7 @@ internal fun SearchField(value: String, hint: String = "Поиск", change: (St
 internal fun SectionHeading(title: String, count: Int) {
     Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Text(title, style = MaterialTheme.typography.labelLarge)
+        ShareTitle(title, style = MaterialTheme.typography.labelLarge)
         Text(count.toString(), Modifier.background(Share.colors.raised, MaterialTheme.shapes.extraSmall)
             .padding(horizontal = 7.dp, vertical = 3.dp), color = Share.colors.secondary, fontSize = 11.sp, lineHeight = 16.sp)
         HorizontalDivider(Modifier.weight(1f), color = Share.colors.border)

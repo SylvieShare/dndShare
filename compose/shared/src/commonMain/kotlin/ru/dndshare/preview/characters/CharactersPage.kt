@@ -66,7 +66,7 @@ private fun CharacterListSkeleton() {
 private fun CharacterListNotice(title:String,detail:String,button:String,click:()->Unit) {
     Box(Modifier.fillMaxWidth().padding(top=24.dp),contentAlignment=Alignment.TopCenter) {
         ShareTile(Modifier.widthIn(max=460.dp).fillMaxWidth(),padding=PaddingValues(20.dp)) {
-            Text(title,fontWeight=FontWeight.Bold,fontSize=18.sp)
+            ShareTitle(title,fontWeight=FontWeight.Bold,fontSize=18.sp)
             ShareHint(detail)
             ShareButton(click,Modifier.align(Alignment.End)) { Text(button) }
         }
@@ -163,8 +163,8 @@ private fun CharacterCard(
             Row(Modifier.padding(12.dp),horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 CharacterFace(row.iconImageUrl ?: portrait,row.name,Modifier.size(84.dp).align(Alignment.CenterVertically))
                 Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(row.name,Modifier.padding(end = 34.dp),fontWeight = FontWeight.SemiBold,fontSize = 15.sp,
-                        lineHeight = 19.sp,maxLines = 2,overflow = TextOverflow.Ellipsis)
+                    ShareTitle(row.name, Modifier.padding(end = 34.dp), fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp, lineHeight = 19.sp)
                     val who = row.who(roles)
                     if (who.isNotBlank()) Text(who,color = Share.colors.secondary,fontSize = 12.sp,lineHeight = 16.sp)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {

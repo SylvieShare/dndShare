@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import ru.sylvieshare.ui.Share
+import ru.sylvieshare.ui.ShareTitle
 
 @Composable
 internal fun Kicker(text: String, size: Int = 9) {
@@ -17,8 +18,8 @@ internal fun Kicker(text: String, size: Int = 9) {
 
 @Composable
 internal fun Display(text: String, size: Float, height: Float = 1.02f) {
-    Text(
-        text, style = MaterialTheme.typography.displayLarge, color = Share.colors.text,
-        fontSize = size.sp, lineHeight = (size * height).sp, letterSpacing = (-.018f * size).sp,
-    )
+    ShareTitle(text, style = MaterialTheme.typography.displayLarge.copy(
+        color = Share.colors.text, fontSize = size.sp, lineHeight = (size * height).sp,
+        letterSpacing = (-.018f * size).sp,
+    ))
 }

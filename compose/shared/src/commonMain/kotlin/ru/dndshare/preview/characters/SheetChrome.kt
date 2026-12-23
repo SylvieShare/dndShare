@@ -15,7 +15,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.serialization.json.*
@@ -125,11 +124,10 @@ private fun SheetBack(dnd: Boolean, wide: Boolean, preview: Boolean) {
 
 @Composable
 private fun SheetName(name: String, dnd: Boolean) {
-    Text(
+    ShareTitle(
         name,
         style = if (dnd) MaterialTheme.typography.displayLarge.copy(fontSize = 21.sp, lineHeight = 25.sp)
             else MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
-        maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
 }
 

@@ -88,7 +88,7 @@ internal fun StorageGrid(editor: SheetEditor, derived: DndDerivedValues) {
         val entries = remember(model, id) { inventorySpaceEntries(model, id) }
         val weight = inventoryEntriesWeight(entries, derived.items)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(section.text("name").ifBlank { "Рюкзак" }, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            ShareTitle(section.text("name").ifBlank { "Рюкзак" }, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             ShareHint(weight.toString().removeSuffix(".0") + " фн.")
             if (editor.owner) ShareIconButton({ editing = id }, enabled = editor.enabled) {
                 Icon(painterResource(Res.drawable.lucide_pencil), "Изменить хранилище", Modifier.size(16.dp))

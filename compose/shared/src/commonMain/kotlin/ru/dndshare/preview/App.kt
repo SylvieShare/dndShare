@@ -320,7 +320,7 @@ private fun Header(state: AccountState, openMenu: (() -> Unit)?) {
                     fontSize=18.sp,maxLines=1)
                 Text("·",color=Share.colors.muted)
                 if (collection.iconImageUrl!=null) HandbookArtwork(collection.iconImageUrl,collection.name,Modifier.size(21.dp))
-                Text(collection.name,fontSize=17.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                ShareTitle(collection.name, Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Bold)
             }
             if (path != "/handbook" && openMenu != null) LocalEdition.current?.let {
                 Text(it.caption(), style = MaterialTheme.typography.labelSmall, color = Share.colors.secondary)

@@ -142,7 +142,7 @@ internal fun GlobalSearch(context: GameContext,close: () -> Unit) {
                             Modifier.size(36.dp),tint=Share.colors.highlight)
                         else HandbookArtwork(row.icon,row.title,Modifier.size(36.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(row.title,fontWeight=FontWeight.Bold)
+                            ShareTitle(row.title,fontWeight=FontWeight.Bold)
                             if (row.detail.isNotBlank()) ShareHint(row.detail)
                         }
                     }

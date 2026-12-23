@@ -1,22 +1,15 @@
 package ru.dndshare.preview.characters
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.serialization.json.*
-import org.jetbrains.compose.resources.DrawableResource
-import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 import ru.dndshare.preview.*
@@ -74,21 +67,18 @@ internal fun WeaponUseBlock(
         val expression = step.text("expression").ifBlank { step["dice_count"].number(1).toString() + step.text("dice") }
         val type = derived.metadata.suggests["12"]?.find { it.id == step["damage_type"].referenceId() }
         val color = colorFromHex(type?.color.orEmpty(), Share.colors.info)
-        Row(Modifier.padding(top = 6.dp).fillMaxWidth().clip(MaterialTheme.shapes.medium)
-            .background(Share.colors.raised).clickable(enabled = allowed && pending) { selected = step }
-            .padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            Column(Modifier.width(44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(painterResource(Res.drawable.lucide_sparkles), null, Modifier.size(30.dp), tint = Share.colors.secondary)
-                Text("Урон", fontSize = 11.sp, color = Share.colors.secondary)
-            }
-            VerticalDivider(Modifier.height(48.dp), color = Share.colors.outline)
-            Column(Modifier.weight(1f)) {
-                Text(step.text("title"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                WeaponFormula(listOf(FormulaSource(
-                    if (pending) title else "Выпало · " + step["result"].objectValue().text("total"), expression,
-                )), color, type?.value.orEmpty(), type?.color.orEmpty())
-            }
+        WeaponRollLine(
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            label = "Урон",
+            icon = Res.drawable.lucide_sparkles,
+            tint = color,
+            enabled = allowed && pending,
+            onClick = { selected = step },
+        ) {
+            ShareTitle(step.text("title"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            WeaponFormula(listOf(FormulaSource(
+                if (pending) title else "Выпало · " + step["result"].objectValue().text("total"), expression,
+            )), color, type?.value.orEmpty(), type?.color.orEmpty())
         }
     }
     val summary = buildList {

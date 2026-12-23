@@ -45,7 +45,7 @@ internal fun EditionSettings(editor: SheetEditor, change: (Edition) -> Unit) {
 @Composable
 internal fun RowScope.MetricTitle(metric: HeaderMetric, close: () -> Unit, value: String, caption: String = "Итого") {
     Icon(painterResource(metric.icon), null, Modifier.size(22.dp), tint = Share.colors.highlight)
-    Text(metric.title, Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 13.dp),
+    ShareTitle(metric.title, Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 13.dp),
         style = MaterialTheme.typography.displayLarge, fontSize = 22.sp, lineHeight = 24.sp)
     ShareEditorTotal(caption, value, Share.colors.highlight)
     ShareIconButton(close) { Icon(painterResource(Res.drawable.lucide_x), "Закрыть", Modifier.size(18.dp)) }

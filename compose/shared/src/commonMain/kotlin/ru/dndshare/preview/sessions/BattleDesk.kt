@@ -119,7 +119,7 @@ internal fun BattleDesk(view: SessionView, participants: List<JsonObject>,source
             ShareTile(Modifier.fillMaxWidth(), selected = uid == board.current, onClick = { expanded = !expanded }) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Display((index + 1).toString(), 22f)
-                    Text(label(row), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    ShareTitle(label(row), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     if (npc) ShareHint("Хиты " + row.text("hpCurrent"))
                     ShareHint("Иниц. " + row.text("initiative").ifBlank { "—" } + "   …")
                 }

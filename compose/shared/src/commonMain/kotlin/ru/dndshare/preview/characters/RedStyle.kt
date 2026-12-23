@@ -45,7 +45,7 @@ internal fun RedTitle(text:String,modifier:Modifier=Modifier,end:@Composable ()-
     Row(modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
         horizontalArrangement=Arrangement.spacedBy(9.dp)) {
         Box(Modifier.size(4.dp,15.dp).background(redCoral))
-        Text(text,Modifier.weight(1f),fontSize=17.sp,lineHeight=21.sp,fontWeight=FontWeight.Bold)
+        ShareTitle(text,Modifier.weight(1f),fontSize=17.sp,lineHeight=21.sp,fontWeight=FontWeight.Bold)
         end()
     }
 }

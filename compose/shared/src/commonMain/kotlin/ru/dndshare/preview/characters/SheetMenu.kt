@@ -33,8 +33,7 @@ internal fun SheetMenu(
                 }
             } else Artwork(image, title, Modifier.size(36.dp), handbook = true, fit = true)
             Column(Modifier.weight(1f)) {
-                Text(title, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold,
-                    maxLines = 3, overflow = TextOverflow.Ellipsis)
+                ShareTitle(title, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
                 if (!subtitle.isNullOrBlank() && subtitle != title) Text(subtitle, fontSize = 12.sp,
                     lineHeight = 16.sp, color = Share.colors.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }

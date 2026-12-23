@@ -30,7 +30,7 @@ internal fun ItemArt(item: CatalogueItem, action: Action, complete: suspend () -
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             HandbookArtwork(url,label,Modifier.size(64.dp))
             Column(Modifier.weight(1f)) {
-                Text(label,style = MaterialTheme.typography.titleMedium)
+                ShareTitle(label,style = MaterialTheme.typography.titleMedium)
                 FlowRow {
                     ShareTextButton({
                         action.run {

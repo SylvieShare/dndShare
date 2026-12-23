@@ -60,7 +60,7 @@ internal fun Abilities(editor: SheetEditor, derived: DndDerivedValues) {
                 val id=raw.referenceId() ?: raw.objectValue()["item_id"].referenceId()
                 val item=derived.items[id]
                 val title=item?.name ?: raw.objectValue().label().ifBlank { "Способность №$id" }
-                if(item==null) Text(title,style=MaterialTheme.typography.titleSmall)
+                if(item==null) ShareTitle(title,style=MaterialTheme.typography.titleSmall)
                 else {
                     val nav=LocalNav.current
                     Box {

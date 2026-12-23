@@ -1,0 +1,87 @@
+package ru.dndshare.preview.characters
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
+import ru.dndshare.preview.LocalRollPress
+import ru.dndshare.preview.WorkspaceDivider
+import ru.dndshare.resources.*
+import ru.sylvieshare.ui.Share
+
+// Taper both ends of the roster texture. Keep the bristles fixed throughout the press.
+private fun Modifier.brushEdges() = drawWithCache {
+    val bristles = floatArrayOf(.02f, .07f, .035f, .12f, .04f, .08f, .03f, .06f, .01f)
+    val mask = Path().apply {
+        moveTo(0f, size.height * .24f)
+        for (i in 0..36) {
+            val x = i / 36f
+            val y = .11f - .09f * x + bristles[i % bristles.size] * .6f
+            lineTo(x * size.width, y * size.height)
+        }
+        for (i in 0..16) {
+            val inset = bristles[i % bristles.size] * .7f + .06f * i / 16f
+            lineTo((1f - inset) * size.width, (.1f + .72f * i / 16f) * size.height)
+        }
+        for (i in 36 downTo 0) {
+            val x = i / 36f
+            val y = .98f - .1f * x - bristles[(i + 2) % bristles.size] * .7f
+            lineTo(x * size.width, y * size.height)
+        }
+        for (i in 16 downTo 0) {
+            val inset = bristles[(i + 3) % bristles.size] * .65f
+            lineTo(inset * size.width, (.22f + .68f * i / 16f) * size.height)
+        }
+        close()
+    }
+    onDrawWithContent { clipPath(mask) { this@onDrawWithContent.drawContent() } }
+}
+
+@Composable
+internal fun WeaponRollLine(
+    modifier: Modifier, label: String, icon: DrawableResource, tint: Color,
+    enabled: Boolean, onClick: () -> Unit, formula: @Composable ColumnScope.() -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val press = animateFloatAsState(if (pressed) 1f else 0f, tween(if (pressed) 95 else 180))
+    Box(modifier.clickable(interactionSource = interaction, indication = null,
+        enabled = enabled, role = Role.Button, onClickLabel = "Бросить", onClick = onClick),
+        contentAlignment = Alignment.CenterStart) {
+        Image(painterResource(Res.drawable.roster_selection), null,
+            Modifier.matchParentSize().graphicsLayer { alpha = .44f * press.value }.brushEdges(),
+            contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.tint(tint))
+        Row(Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(horizontal = 4.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.width(44.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Icon(painterResource(icon), null, Modifier.size(31.dp), tint = Share.colors.secondary)
+                Text(label, fontSize = 11.sp, lineHeight = 14.sp, color = Share.colors.secondary)
+            }
+            WorkspaceDivider(Modifier.height(52.dp), vertical = true)
+            CompositionLocalProvider(LocalRollPress provides press) {
+                Column(Modifier.weight(1f), content = formula)
+            }
+        }
+    }
+}

@@ -141,7 +141,7 @@ internal fun StatRollMenu(
             SystemDie(20, 46.dp, tint = tint)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, Modifier.weight(1f), fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold)
+                    ShareTitle(title, Modifier.weight(1f), fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold)
                     Text(signed(flat), Modifier.padding(start = 4.dp), fontWeight = FontWeight.Bold)
                 }
             }

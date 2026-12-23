@@ -87,7 +87,7 @@ internal fun MapMissing(group:MapGroup,filter:Boolean,reset:()->Unit) {
     Column(Modifier.fillMaxWidth().padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,
         verticalArrangement=Arrangement.spacedBy(8.dp)) {
         Icon(painterResource(Res.drawable.lucide_map),null,Modifier.size(40.dp),tint=Share.colors.muted)
-        Text(title,style=MaterialTheme.typography.titleMedium)
+        ShareTitle(title,style=MaterialTheme.typography.titleMedium)
         ShareHint(details)
         if (filter) ShareTextButton(reset) { Text("Сбросить фильтры") }
     }

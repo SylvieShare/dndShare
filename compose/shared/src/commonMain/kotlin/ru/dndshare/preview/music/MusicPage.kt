@@ -77,7 +77,7 @@ internal fun MusicPage(view: SessionView? = null,active: Boolean = true,open: ()
                             ShareIconButton({ albumId = null; tagId = null; query = "" }) {
                                 Icon(painterResource(Res.drawable.lucide_arrow_left),"Назад")
                             }
-                            Text(album?.name ?: tag?.name.orEmpty(),Modifier.weight(1f),style = MaterialTheme.typography.titleMedium)
+                            ShareTitle(album?.name ?: tag?.name.orEmpty(),Modifier.weight(1f),style = MaterialTheme.typography.titleMedium)
                             if (album?.isSystem == false) ShareTextButton({ editing = LibraryEdit.EditAlbum(album) }) { Text("Изменить") }
                             if (tag != null) ShareTextButton({ editing = LibraryEdit.EditTag(tag) }) { Text("Изменить") }
                         }
