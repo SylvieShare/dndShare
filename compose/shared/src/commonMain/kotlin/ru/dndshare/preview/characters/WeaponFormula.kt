@@ -7,6 +7,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import kotlin.math.ceil
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
@@ -48,13 +50,13 @@ private fun DamageTypeLabel(label: String, tint: Color) {
 fun WeaponFormula(
     lines: List<FormulaSource>, tint: Color = Share.colors.text, damageType: String = "", damageColor: String = "",
     modifier: Modifier = Modifier.fillMaxWidth(), compact: Boolean = false,
-    defaultDieTint: Color = Color.Unspecified,
+    defaultDieTint: Color = Color.Unspecified, fit: Boolean = true,
 ) {
     FormulaBreakdown(lines.filter { it.expression.isNotBlank() }.map { line ->
         FormulaColumn(line.source, line.expression, types = formulaDamageTag.findAll(line.expression).map {
             DamageType(it.groupValues[1], it.groupValues[2])
         }.filter { it.label.isNotBlank() }.distinctBy { it.label }.toList())
-    }, tint, damageType, damageColor, modifier, compact, defaultDieTint)
+    }, tint, damageType, damageColor, modifier, compact, defaultDieTint, fit)
 }
 
 @Composable
@@ -86,14 +88,13 @@ internal fun WeaponDamageFormula(view: WeaponReadout) {
 private fun FormulaBreakdown(
     columns: List<FormulaColumn>, fallback: Color, defaultType: String = "", defaultColor: String = "",
     modifier: Modifier = Modifier.fillMaxWidth(), compact: Boolean = false,
-    defaultDieTint: Color = Color.Unspecified,
+    defaultDieTint: Color = Color.Unspecified, fit: Boolean = true,
 ) {
     val termHeight: Dp = if (compact) 24.dp else 38.dp
     val types = columns.firstOrNull { it.types.isNotEmpty() }?.types
         ?: listOfNotNull(defaultType.takeIf(String::isNotBlank)?.let { DamageType(it, defaultColor) })
     val groups = columns.groupBy { it.types.ifEmpty { types } }
-    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    FormulaLine(modifier, if (compact) 5.dp else 10.dp, 8.dp, fit) {
         for ((groupIndex, group) in groups.entries.withIndex()) {
             val (damageTypes, terms) = group
             val typeTint = colorFromHex(damageTypes.firstOrNull()?.color.orEmpty(), Color.Unspecified)
@@ -102,8 +103,7 @@ private fun FormulaBreakdown(
             FormulaGroup(caption = {
                 for (type in damageTypes) DamageTypeLabel(type.label, colorFromHex(type.color, tint))
             }) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                FormulaLine(horizontalGap = 9.dp, verticalGap = 4.dp, fit = false) {
                     terms.forEachIndexed { index, term ->
                         val expression = term.expression.trim()
                         val sign = when (expression.firstOrNull()) {
@@ -125,11 +125,58 @@ private fun FormulaBreakdown(
                                         DiceExpression(it, tint, dieTint, compact)
                                     }
                                 }
-                                if (term.source.isNotBlank()) Text(term.source, color = Share.colors.secondary,
-                                    fontSize = 11.sp, lineHeight = 14.sp, textAlign = TextAlign.Center)
+                                if (term.source.isNotBlank()) Text(term.source, Modifier.widthIn(max = 106.dp), color = Share.colors.text.copy(alpha = .88f),
+                                    fontSize = 12.sp, lineHeight = 15.sp, textAlign = TextAlign.Center)
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/** Measure at most twice the viewport. Wrapped inner groups report that full width,
+ * so only the outer line scales the dice, operators and captions together. */
+@Composable
+internal fun FormulaLine(
+    modifier: Modifier = Modifier,
+    horizontalGap: Dp = 8.dp,
+    verticalGap: Dp = 5.dp,
+    fit: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    Layout(content = content, modifier = modifier) { children, constraints ->
+        val available = constraints.maxWidth
+        val limit = if (fit && constraints.hasBoundedWidth) available * 2 else available
+        val cell = Constraints(maxWidth = limit)
+        val places = children.map { it.measure(cell) }
+        val gap = horizontalGap.roundToPx()
+        val natural = places.sumOf { it.width } + (places.size - 1).coerceAtLeast(0) * gap
+        val width = minOf(natural, limit)
+        val scale = if (fit && width > available) available.toFloat() / width else 1f
+        var x = 0
+        var y = 0
+        var height = 0
+        val offsets = places.map { item ->
+            if (x > 0 && x + item.width > limit) {
+                x = 0
+                y += height + verticalGap.roundToPx()
+                height = 0
+            }
+            val position = androidx.compose.ui.unit.IntOffset(x, y)
+            x += item.width + gap
+            height = maxOf(height, item.height)
+            position
+        }
+        layout(constraints.constrainWidth(width), constraints.constrainHeight(ceil((y + height) * scale).toInt())) {
+            places.forEachIndexed { index, item ->
+                val position = offsets[index]
+                if (scale == 1f) item.placeRelative(position)
+                else item.placeWithLayer((position.x * scale).toInt(), (position.y * scale).toInt()) {
+                    transformOrigin = TransformOrigin(0f, 0f)
+                    scaleX = scale
+                    scaleY = scale
                 }
             }
         }

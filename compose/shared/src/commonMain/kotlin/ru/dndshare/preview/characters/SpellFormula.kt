@@ -50,9 +50,9 @@ internal fun SpellFormula(
     }
     val extraInstances = rule["addon_instances"].number()
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        FormulaLine {
             WeaponFormula(terms.map { FormulaSource("", if (hideType) it.expression else it.typedExpression()) },
-                color, modifier = Modifier, defaultDieTint = dieTint)
+                color, modifier = Modifier, defaultDieTint = dieTint, fit = false)
             if (showGrowth && (addon.isNotEmpty() || extraInstances > 0)) {
                 Column(Modifier.widthIn(max = 126.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -70,7 +70,7 @@ internal fun SpellFormula(
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             if (addon.isNotEmpty()) {
                                 WeaponFormula(addon.map { FormulaSource("", if (hideType) it.expression else it.typedExpression()) },
-                                    color, modifier = Modifier, compact = true, defaultDieTint = dieTint)
+                                    color, modifier = Modifier, compact = true, defaultDieTint = dieTint, fit = false)
                             }
                             if (extraInstances > 0) Text("+$extraInstances " + projectileLabel(extraInstances), color = color,
                                 fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold)

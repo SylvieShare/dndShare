@@ -1,6 +1,9 @@
 package ru.dndshare.preview.characters
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -49,6 +52,8 @@ internal fun WeaponProperties(view: WeaponReadout, derived: DndDerivedValues) {
     }
 }
 
+private val LocalWeaponIcon = staticCompositionLocalOf<String?> { null }
+
 @Composable
 internal fun WeaponMechanic(
     editor: SheetEditor, derived: DndDerivedValues, kind: String, title: String, icon: DrawableResource,
@@ -57,16 +62,18 @@ internal fun WeaponMechanic(
 ) {
     var open by remember(expanded) { mutableStateOf(expanded) }
     val color = Share.colors.highlight
+    val image = LocalWeaponIcon.current
     val inline = pools.singleOrNull()?.takeIf { it.total in 1..3 }
     val angle by animateFloatAsState(if (open) -90f else 90f)
     Column(Modifier.padding(top = 6.dp).fillMaxWidth().clip(MaterialTheme.shapes.medium)
-        .background(Share.colors.raised).background(Share.colors.accent.copy(alpha = .075f))) {
+        .background(Share.colors.accent.copy(alpha = .12f))) {
         Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 10.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(painterResource(icon), null, Modifier.size(20.dp), tint = color)
+            if (image.isNullOrBlank()) Icon(painterResource(icon), null, Modifier.size(22.dp), tint = color)
+            else Artwork(image, title, Modifier.size(32.dp), handbook = true, fit = true)
             Column(Modifier.weight(1f)) {
-                Text(kind, color = color, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text(title, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold)
+                Text(title.ifBlank { kind }, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold)
+                if (title.isNotBlank()) Text(kind, color = color, fontSize = 12.sp, lineHeight = 16.sp)
             }
             if (inline != null) {
                 val tint = colorFromHex(resourceDisplayColor(inline, derived.items), color)
@@ -80,7 +87,8 @@ internal fun WeaponMechanic(
             Icon(painterResource(Res.drawable.lucide_chevron_right), if (open) "Свернуть" else "Развернуть",
                 Modifier.size(16.dp).rotate(angle), tint = Share.colors.secondary)
         }
-        AnimatedVisibility(open) {
+        AnimatedVisibility(open, enter = expandVertically(tween(210), Alignment.Top),
+            exit = shrinkVertically(tween(170), Alignment.Top)) {
             Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 HorizontalDivider(color = Share.colors.outline)
@@ -99,6 +107,17 @@ internal fun WeaponMechanic(
 
 @Composable
 internal fun WeaponMechanics(
+    editor: SheetEditor, derived: DndDerivedValues, view: WeaponReadout, source: CatalogueItem,
+    resources: List<ResourceControl>, active: Boolean,
+) {
+    val image = source.iconImageUrl ?: view.item.iconImageUrl ?: derived.items[view.entry["item_id"].referenceId()]?.iconImageUrl
+    CompositionLocalProvider(LocalWeaponIcon provides image) {
+        WeaponEffects(editor, derived, view, source, resources, active)
+    }
+}
+
+@Composable
+private fun WeaponEffects(
     editor: SheetEditor, derived: DndDerivedValues, view: WeaponReadout, source: CatalogueItem,
     resources: List<ResourceControl>, active: Boolean,
 ) {

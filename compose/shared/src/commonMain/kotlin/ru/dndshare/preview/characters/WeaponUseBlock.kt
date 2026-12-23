@@ -91,7 +91,13 @@ internal fun WeaponUseBlock(
             }
         }
     }
-    WeaponMechanic(editor, derived, if (started) "Применение начато" else "Особое применение",
+    val summary = buildList {
+        if (started) add("Применение начато")
+        if (cost > 0) add("Расход · $cost")
+        val range = rule["range_ft"].number()
+        if (range > 0) add("До $range фт")
+    }.joinToString(" · ").ifBlank { "Особое применение" }
+    WeaponMechanic(editor, derived, summary,
         title, Res.drawable.lucide_zap, pools, expanded = started) {
         val range = rule["range_ft"].number()
         val info = listOfNotNull("До $range фт".takeIf { range > 0 },

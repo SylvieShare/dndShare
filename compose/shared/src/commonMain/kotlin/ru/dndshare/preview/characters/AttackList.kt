@@ -4,23 +4,21 @@ import androidx.compose.foundation.*
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.zIndex
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import org.jetbrains.compose.resources.DrawableResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.serialization.json.*
@@ -40,47 +38,32 @@ internal fun AttackList(editor: SheetEditor, derived: DndDerivedValues) {
     val sources=remember(derived) { resourceControls(sheet,derived.items).filter { it.owner?.valueId=="magic_items" }
         .groupBy { it.owner?.entryKey } }
     val order = entries.map { it.text("uid") }
-    val sortable = editor.enabled && entries.size > 1 && order.none(String::isBlank) && order.distinct().size == entries.size
-    val slots = remember(order) { mutableMapOf<String, Rect>() }
-    var moving by remember(order) { mutableStateOf<String?>(null) }
-    var delta by remember(order) { mutableStateOf(Offset.Zero) }
-    var target by remember(order) { mutableStateOf<String?>(null) }
-    val collapsed = remember(editor.id) { mutableStateMapOf<String, Boolean>() }
-    val currentEditor by rememberUpdatedState(editor)
-    WeaponGrid(entries, { it.text("uid") }, moving) { entry, seam ->
-        val uid = entry.text("uid")
-        val view = remember(entry,derived) { weaponReadout(sheet,entry,derived.items,derived.metadata) }
-        if (view == null) ShareHint("Не удалось загрузить запись справочника.")
-        else {
-            val drag = if (!sortable) Modifier else Modifier.pointerInput(order, uid) {
-                fun reset() { moving = null; target = null; delta = Offset.Zero }
-                detectDragGesturesAfterLongPress(
-                    onDragStart = { moving = uid },
-                    onDragCancel = ::reset,
-                    onDragEnd = {
-                        val destination = target
-                        reset()
-                        if (destination != null && destination != uid) {
-                            currentEditor.edit { listOf(weaponOrderPatch(order, uid, order.indexOf(destination))) }
-                        }
-                    },
-                ) { change, distance ->
-                    change.consume()
-                    delta += distance
-                    val point = slots[uid]?.center?.plus(delta)
-                    target = slots.entries.firstOrNull { point != null && it.value.contains(point) }?.key
+    val bleed = if (LocalWindow.current == ShareWindow.Desktop) 0.dp else 16.dp
+    val texture = painterResource(Res.drawable.roster_selection)
+    val views = remember(derived, entries) {
+        entries.associateWith { weaponReadout(sheet, it, derived.items, derived.metadata) }
+    }
+    ShareInteractionTheme(Share.interaction.copy(haptics = true)) {
+        ShareRoughList(entries, { it.text("uid") }, bleed = bleed, texture = texture,
+            onMove = if (editor.enabled) ({ uid, destination ->
+                editor.edit { listOf(weaponOrderPatch(order, uid, destination)) }
+            }) else null,
+            canDrag = { it["params"].objectValue()["creation"].objectValue()["expired"] != JsonPrimitive(true) },
+            preview = { entry ->
+                val item = views[entry]?.item
+                Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    val image = item?.iconImageUrl ?: derived.items[entry["item_id"].referenceId()]?.iconImageUrl
+                    if (image != null) Artwork(image, item?.name.orEmpty(),
+                        Modifier.size(36.dp), handbook = true, fit = true)
+                    else Icon(painterResource(Res.drawable.lucide_swords), null, tint = Share.colors.highlight)
+                    Text(item?.name.orEmpty(), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        fontWeight = FontWeight.Bold, color = Share.colors.text)
                 }
-            }
-            val lifted = moving == uid
-            Column(Modifier.fillMaxWidth().onGloballyPositioned { slots[uid] = it.boundsInRoot() }
-                .graphicsLayer {
-                    if (lifted) { translationX = delta.x; translationY = delta.y; alpha = .94f }
-                }) {
-                WeaponPanel(editor, derived, view, seam, lifted, target == uid, drag,
-                    collapsed[uid] == true, sources[uid].orEmpty()) {
-                    collapsed[uid] = it
-                }
-            }
+            }) { entry ->
+            val view = views[entry]
+            if (view == null) ShareHint("Не удалось загрузить запись справочника.")
+            else WeaponPanel(editor, derived, view, sources[entry.text("uid")].orEmpty())
         }
     }
     if (editor.owner && sheet.sourceVersionId != null) ShareSecondaryButton({ adding = true }, Modifier.fillMaxWidth(),
@@ -92,12 +75,12 @@ internal fun AttackList(editor: SheetEditor, derived: DndDerivedValues) {
     if (adding) NewAttack(editor) { adding = false }
     val bludgeoning = derived.metadata.suggests["12"].orEmpty().find { it.value.equals("Дробящий", ignoreCase = true) }
     SectionHeading("БАЗОВЫЕ АТАКИ",PresetAction.entries.size)
-    WeaponGrid(PresetAction.entries, { it.name }) { kind, seam ->
+    ShareRoughList(PresetAction.entries, { it.name }, bleed = bleed, texture = texture, preview = {}) { kind ->
         val info = remember(derived,kind) { presetAction(derived,kind) }
         var options by remember { mutableStateOf(false) }
         val simple = kind == PresetAction.Unarmed
         RollTile(
-            seam = seam, title = kind.title, image = derived.items[kind.art]?.iconImageUrl, proficient = simple,
+            selected = options || editor.rolls.offer?.request == info.attack, title = kind.title, image = derived.items[kind.art]?.iconImageUrl, proficient = simple,
             subtitle = "",
             attack = attackLines(info.attack, presetAttackSources(info), derived.attackDice(info.attack)),
             damage = { WeaponFormula(presetDamageSources(info), Share.colors.warning, "Дробящий", bludgeoning?.color.orEmpty()) },
@@ -134,136 +117,96 @@ private fun presetDamageSources(info: PresetRolls) = buildList {
 }
 
 @Composable
-private fun <T> WeaponGrid(
-    rows: List<T>, identity: (T) -> String, moving: String? = null,
-    content: @Composable (T, RowSeam) -> Unit,
-) {
-    if (rows.isEmpty()) return
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns = if (maxWidth >= 860.dp && rows.size > 1) 2 else 1
-        val seams = remember(rows.size, columns) {
-            val lastRow = rows.lastIndex / columns
-            List(rows.size) { index -> RowSeam(index / columns, index % columns, columns, index / columns == lastRow) }
-        }
-        // Keep all slots under one parent so a dragged weapon can cross columns.
-        Layout(content = {
-            rows.forEachIndexed { index, entry ->
-                val id = identity(entry)
-                key(id.ifBlank { "slot-$index" }) {
-                    val seam = seams[index]
-                    Box(Modifier.zIndex(if (id == moving) 1f else 0f).rowDivider(seam)) {
-                        content(entry, seam)
-                    }
-                }
-            }
-        }) { children, constraints ->
-            val width = constraints.maxWidth / columns
-            val cell = constraints.copy(minWidth = width, maxWidth = width, minHeight = 0)
-            val places = children.map { it.measure(cell) }
-            val offsets = IntArray(places.size)
-            var height = 0
-            for (first in places.indices step columns) {
-                val end = minOf(first + columns, places.size)
-                val rowHeight = (first until end).maxOf { places[it].height }
-                for (index in first until end) {
-                    offsets[index] = height
-                    seams[index].rowHeight.intValue = rowHeight
-                }
-                height += rowHeight
-            }
-            layout(constraints.maxWidth, height) {
-                places.forEachIndexed { index, place ->
-                    place.placeRelative((index % columns) * width, offsets[index])
-                }
-            }
-        }
+private fun WeaponBadge(text: String, icon: DrawableResource, tint: Color) {
+    Row(Modifier.background(tint.copy(alpha = .11f), MaterialTheme.shapes.extraSmall)
+        .padding(horizontal = 5.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Icon(painterResource(icon), null, Modifier.size(12.dp), tint = tint)
+        Text(text, fontSize = 11.sp, lineHeight = 14.sp, color = tint, fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable
-private fun RollTile(
-    seam: RowSeam, title: String, image: String?, proficient: Boolean, subtitle: String,
+private fun ShareRoughRow.RollTile(
+    title: String, image: String?, proficient: Boolean, subtitle: String,
     attack: List<FormulaSource>, damage: @Composable () -> Unit, enabled: Boolean,
     menu: () -> Unit, hit: () -> Unit, damageRoll: () -> Unit,
-    selected: Boolean = false, lifted: Boolean = false,
-    drag: Modifier = Modifier, folded: Boolean? = null, toggle: ((Boolean) -> Unit)? = null, note: String = "",
+    selected: Boolean, note: String = "",
     magicBonus: Int = 0, status: String = "", inactive: Boolean = false,
     properties: @Composable () -> Unit = {},
     mechanics: @Composable ColumnScope.() -> Unit = {},
 ) {
-    var localFold by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    val collapsed = folded ?: localFold
-    val interactions = remember { MutableInteractionSource() }
-    val pressed by interactions.collectIsPressedAsState()
-    Column(Modifier.fillMaxWidth().rowHighlight(seam, selected || pressed, lifted)
-        .padding(
-            start = if (seam.column == 0) 8.dp else 20.dp,
-            end = if (seam.column == seam.columns - 1) 8.dp else 20.dp,
-            top = if (seam.topIsFirst) 10.dp else 22.dp,
-            bottom = 22.dp,
-        )) {
+    val narrow = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() < 360.dp }
+    Expandable(selected, PaddingValues(
+        start = if (column == 0) 8.dp else 20.dp,
+        end = if (column == columns - 1) 8.dp else 20.dp,
+        top = if (firstRow) 10.dp else 22.dp, bottom = 22.dp,
+    ), header = { collapsed, toggle ->
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).then(drag).clickable(interactionSource = interactions, indication = null, onClick = menu),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (!image.isNullOrBlank()) Artwork(image, title, Modifier.size(58.dp), handbook = true, fit = true)
+            Row(Modifier.weight(1f).then(dragHandle).clickable(interactionSource = interaction,
+                indication = null, onClickLabel = "Открыть действия", onClick = menu),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (narrow) 5.dp else 10.dp)) {
+                if (!image.isNullOrBlank()) Artwork(image, title, Modifier.size(if (narrow) 42.dp else 58.dp), handbook = true, fit = true)
                 else Icon(painterResource(if (status.isNotBlank() || magicBonus != 0) Res.drawable.lucide_sparkles
                     else Res.drawable.lucide_swords), null, Modifier.size(38.dp), tint = Share.colors.highlight)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(title, Modifier.weight(1f, fill = false), fontSize = 16.sp, lineHeight = 20.sp,
-                            fontWeight = FontWeight.Bold)
-                        if (magicBonus != 0) Text(signed(magicBonus), fontWeight = FontWeight.Bold, color = Share.colors.highlight)
-                    }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val highlight = Share.colors.highlight
+                    Text(buildAnnotatedString {
+                        append(title)
+                        if (magicBonus != 0) withStyle(SpanStyle(color = highlight)) {
+                            append("\u00a0" + signed(magicBonus))
+                        }
+                    }, fontSize = if (narrow) 16.sp else 18.sp, lineHeight = if (narrow) 20.sp else 22.sp,
+                        fontWeight = FontWeight.Bold)
                     if (!collapsed && subtitle.isNotBlank()) ShareHint(subtitle)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (status.isNotBlank()) Text(status, fontSize = 12.sp,
-                            color = if (inactive) Share.colors.warning else Share.colors.highlight)
-                        if (proficient) Text("Владение", fontSize = 12.sp, color = Share.colors.success)
-                        else if (status.isBlank()) Text("Без владения", fontSize = 12.sp, color = Share.colors.muted)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (status.isNotBlank()) WeaponBadge(status,
+                            if (status == "Настроено") Res.drawable.lucide_link else Res.drawable.lucide_sparkles,
+                            if (inactive) Share.colors.warning else highlight)
+                        if (proficient) WeaponBadge("Владение", Res.drawable.lucide_circle_check, Share.colors.success)
+                        else if (status.isBlank()) WeaponBadge("Без владения", Res.drawable.lucide_circle_off, Share.colors.muted)
                     }
                 }
+                Icon(painterResource(Res.drawable.lucide_ellipsis), null, Modifier.size(18.dp), tint = Share.colors.muted)
             }
-            ShareIconButton({ if (toggle == null) localFold = !collapsed else toggle(!collapsed) }) {
+            ShareIconButton(toggle) {
                 val angle by animateFloatAsState(if (collapsed) 90f else -90f)
                 Icon(painterResource(Res.drawable.lucide_chevron_right),
-                    if (collapsed) "Развернуть" else "Свернуть", Modifier.size(20.dp).rotate(angle), tint = Share.colors.secondary)
+                    if (collapsed) "Развернуть" else "Свернуть", Modifier.size(24.dp).rotate(angle), tint = Share.colors.secondary)
             }
         }
-        androidx.compose.animation.AnimatedVisibility(!collapsed) {
-            Column {
-                properties()
-                BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-                    @Composable fun cell(check: Boolean, modifier: Modifier) {
-                        Row(modifier.clip(MaterialTheme.shapes.medium).background(Share.colors.raised)
-                            .clickable(enabled = enabled, onClick = if (check) hit else damageRoll)
-                            .heightIn(min = 80.dp).padding(horizontal = 8.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                            Column(Modifier.width(44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(painterResource(if (check) Res.drawable.lucide_crosshair else Res.drawable.lucide_swords),
-                                    null, Modifier.size(30.dp), tint = Share.colors.secondary)
-                                Text(if (check) "Атака" else "Урон", fontSize = 11.sp, color = Share.colors.secondary)
-                            }
-                            VerticalDivider(Modifier.height(42.dp), color = Share.colors.outline)
-                            Box(Modifier.weight(1f)) {
-                                if (check) WeaponFormula(attack, Share.colors.highlight) else damage()
-                            }
-                        }
+    }) {
+        properties()
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+            @Composable fun cell(check: Boolean, modifier: Modifier) {
+                Row(modifier.clip(MaterialTheme.shapes.medium).background(lerp(Share.colors.surface, Share.colors.raised, .3f))
+                    .clickable(enabled = enabled, onClick = if (check) hit else damageRoll)
+                    .heightIn(min = 80.dp).padding(horizontal = 8.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (narrow) 5.dp else 9.dp)) {
+                    Column(Modifier.width(if (narrow) 38.dp else 44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(painterResource(if (check) Res.drawable.lucide_crosshair else Res.drawable.lucide_swords),
+                            null, Modifier.size(30.dp), tint = Share.colors.secondary)
+                        Text(if (check) "Атака" else "Урон", fontSize = 11.sp, color = Share.colors.secondary)
                     }
-                    if (maxWidth >= 448.dp) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        cell(true, Modifier.weight(1f).fillMaxHeight())
-                        cell(false, Modifier.weight(1f).fillMaxHeight())
-                    } else Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        cell(true, Modifier.fillMaxWidth())
-                        cell(false, Modifier.fillMaxWidth())
+                    WorkspaceDivider(Modifier.height(48.dp), vertical = true)
+                    Box(Modifier.weight(1f)) {
+                        if (check) WeaponFormula(attack, Share.colors.highlight) else damage()
                     }
-                }
-                mechanics()
-                if (note.isNotBlank()) {
-                    Spacer(Modifier.height(8.dp))
-                    RichDescription(note)
                 }
             }
+            if (maxWidth >= 448.dp) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                cell(true, Modifier.weight(1f).fillMaxHeight())
+                cell(false, Modifier.weight(1f).fillMaxHeight())
+            } else Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                cell(true, Modifier.fillMaxWidth())
+                cell(false, Modifier.fillMaxWidth())
+            }
+        }
+        mechanics()
+        if (note.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            RichDescription(note)
         }
     }
 }
@@ -277,9 +220,8 @@ internal fun weaponOrderPatch(order: List<String>, uid: String, destination: Int
 }
 
 @Composable
-private fun WeaponPanel(editor: SheetEditor, derived: DndDerivedValues, view: WeaponReadout,
-    seam: RowSeam, lifted: Boolean, targeted: Boolean,
-    drag: Modifier, folded: Boolean, resources: List<ResourceControl>, toggle: (Boolean) -> Unit) {
+private fun ShareRoughRow.WeaponPanel(editor: SheetEditor, derived: DndDerivedValues, view: WeaponReadout,
+    resources: List<ResourceControl>) {
     val uid = view.entry.text("uid")
     var panel by remember { mutableStateOf("") }
     val request = remember(derived, view) {
@@ -301,15 +243,15 @@ private fun WeaponPanel(editor: SheetEditor, derived: DndDerivedValues, view: We
         else -> "Магическое"
     }
     RollTile(
-        seam, view.item.name, view.item.iconImageUrl ?: derived.items[view.entry["item_id"].referenceId()]?.iconImageUrl, view.proficient,
+        view.item.name, view.item.iconImageUrl ?: derived.items[view.entry["item_id"].referenceId()]?.iconImageUrl, view.proficient,
         listOfNotNull(view.item.data.text("subtype").takeIf { it.isNotBlank() && it != view.item.name },
             view.range.takeIf { it.isNotBlank() }?.let { "$it фт" }).joinToString(" · "),
         request?.let { attackLines(it, view.attackSources, derived.attackDice(it)) } ?: view.attackSources,
         { WeaponDamageFormula(view) },
         !expired && !editor.rolls.pending && !editor.rolls.busy && uid.isNotBlank(),
         { panel = "details" },{ request?.let { editor.rolls.prompt(it) } },{ panel = "damage" },
-        selected = targeted || panel.isNotEmpty(), lifted = lifted,
-        drag = if (expired) Modifier else drag, folded = folded, toggle = toggle, note = view.entry.text("desc"),
+        selected = panel.isNotEmpty() || (uid.isNotBlank() && editor.rolls.offer?.request?.targetUid == uid),
+        note = view.entry.text("desc"),
         magicBonus = view.magicBonus, status = status, inactive = !active,
         properties = { WeaponProperties(view, derived) },
         mechanics = {

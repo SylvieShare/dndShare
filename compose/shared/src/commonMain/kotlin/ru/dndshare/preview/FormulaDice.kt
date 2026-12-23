@@ -21,7 +21,7 @@ internal fun colorFromHex(value: String, fallback: Color): Color {
 
 @Composable
 internal fun FormulaOperator(symbol: String, compact: Boolean = false) {
-    Text(symbol, fontSize = if (compact) 14.sp else 18.sp, lineHeight = if (compact) 17.sp else 22.sp, color = Share.colors.secondary,
+    Text(symbol, fontSize = if (compact) 14.sp else 21.sp, lineHeight = if (compact) 17.sp else 22.sp, color = Share.colors.secondary,
         fontWeight = FontWeight.SemiBold)
 }
 
@@ -34,7 +34,7 @@ internal fun DiceExpression(
     val formula = expression.replace(Regex("""\s+"""), "")
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         @Composable fun number(text: String, count: Boolean = false) {
-            Text(text, fontSize = if (compact) 16.sp else if (count) 18.sp else WeaponValueSize,
+            Text(text, fontSize = if (compact) 16.sp else if (count) 20.sp else (WeaponValueSize.value + 2).sp,
                 lineHeight = if (compact) 19.sp else if (count) 22.sp else 34.sp, color = tint, fontWeight = FontWeight.Bold)
         }
         for (match in expressionToken.findAll(formula)) {
@@ -50,7 +50,7 @@ internal fun DiceExpression(
                     val count = die.groupValues[1].toIntOrNull() ?: 1
                     if (count != 1) {
                         number(count.toString(), count = true)
-                        FormulaOperator("×")
+                        FormulaOperator("×", compact)
                     }
                     val color = colorFromHex(type?.groupValues?.get(2).orEmpty(), dieTint)
                     if (color == Color.Unspecified) SystemDie(sides, dieSize) else SystemDie(sides, dieSize, tint = color)
