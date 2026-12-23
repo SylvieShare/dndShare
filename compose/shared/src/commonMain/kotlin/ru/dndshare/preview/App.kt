@@ -274,13 +274,22 @@ private fun PageFrame(state: AccountState,path: String,creation: Boolean,web:Boo
         content()
         return
     }
+    val sheetRoute = path.startsWith("/char/") || path == "/chars/preview"
     ShareWorkspace(
         edgeSwipeOnly = true,
+        preferCollapsedRail = web && sheetRoute,
         sidebar = { expanded,overlay,toggle -> Sidebar(state,expanded,overlay,toggle,LocalReviewCount.current,web) },
         header = { openMenu ->
             if (!path.startsWith("/char/") && !creation && path != "/chars/preview") Header(state,openMenu)
         },
-    ) { content() }
+    ) {
+        if (sheetRoute) {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val sidePanels = LocalWindow.current == ShareWindow.Desktop && maxWidth >= SheetThreeColumnMinWidth
+                CompositionLocalProvider(LocalSheetSidePanels provides sidePanels) { content() }
+            }
+        } else content()
+    }
 }
 
 @Composable

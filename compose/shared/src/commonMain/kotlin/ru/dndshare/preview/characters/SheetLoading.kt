@@ -17,7 +17,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import ru.dndshare.client.character.CharacterSheet
-import ru.dndshare.preview.LocalWindow
 import ru.sylvieshare.ui.*
 
 @Composable
@@ -44,14 +43,14 @@ internal fun SheetLoading(
     tabMotion: ShareTabMotion, select: (SheetTab) -> Unit,
 ) {
     val dnd = template == null || template == "DND5"
-    val wide = dnd && LocalWindow.current == ShareWindow.Desktop
+    val wide = dnd && LocalSheetSidePanels.current
     val tabs = availableSheetTabs(dnd, wide, preview, selected)
     val tab = tabs.find { it.name == selected } ?: tabs.first()
     Column(Modifier.fillMaxSize().semantics { contentDescription = "Загружаем лист персонажа" }) {
         SheetLoadingHeader(sheet, entry, dnd, wide, preview)
         Row(Modifier.fillMaxSize().clipToBounds()) {
             if (wide) {
-                Column(Modifier.width(310.dp).fillMaxHeight().padding(16.dp),
+                Column(Modifier.width(SheetStatsWidth).fillMaxHeight().padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) { StatLoadingCards(sheet) }
             }
             Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -62,7 +61,7 @@ internal fun SheetLoading(
                     else TabLoadingCards(tab)
                 }
             }
-            if (wide) Column(Modifier.width(280.dp).fillMaxHeight().padding(12.dp),
+            if (wide) Column(Modifier.width(SheetUtilitiesWidth).fillMaxHeight().padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 LoadingTile {
                     SheetPlaceholder(Modifier.size(74.dp, 18.dp))

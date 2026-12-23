@@ -44,7 +44,7 @@ internal fun AttackList(editor: SheetEditor, derived: DndDerivedValues) {
             entries.associateWith { weaponReadout(sheet, it, derived.items, derived.metadata) }
         }
         ShareInteractionTheme(Share.interaction.copy(haptics = true)) {
-            ShareRoughList(entries, { it.text("uid") }, bleed = bleed, texture = texture,
+            ShareRoughList(entries, { it.text("uid") }, columnThreshold = Dp.Infinity, bleed = bleed, texture = texture,
                 onMove = if (editor.enabled) ({ uid, destination ->
                     editor.edit { listOf(weaponOrderPatch(order, uid, destination)) }
                 }) else null,
@@ -75,7 +75,7 @@ internal fun AttackList(editor: SheetEditor, derived: DndDerivedValues) {
         if (adding) NewAttack(editor) { adding = false }
         val bludgeoning = derived.metadata.suggests["12"].orEmpty().find { it.value.equals("Дробящий", ignoreCase = true) }
         SectionHeading("БАЗОВЫЕ АТАКИ",PresetAction.entries.size)
-        ShareRoughList(PresetAction.entries, { it.name }, bleed = bleed, texture = texture, preview = {}) { kind ->
+        ShareRoughList(PresetAction.entries, { it.name }, columnThreshold = Dp.Infinity, bleed = bleed, texture = texture, preview = {}) { kind ->
             val info = remember(derived,kind) { presetAction(derived,kind) }
             var options by remember { mutableStateOf(false) }
             val simple = kind == PresetAction.Unarmed
@@ -136,23 +136,28 @@ private fun ShareRoughRow.RollTile(
     menu: () -> Unit, hit: () -> Unit, damageRoll: () -> Unit,
     selected: Boolean, note: String = "",
     magicBonus: Int = 0, status: String = "", inactive: Boolean = false,
-    topInset: Dp = 0.dp, bottomInset: Dp = 0.dp, hasSpecialDamage: Boolean = false,
+    topInset: Dp = 0.dp, bottomInset: Dp = 0.dp,
     properties: @Composable () -> Unit = {},
     mechanics: @Composable ColumnScope.() -> Unit = {},
 ) {
     val narrow = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() < 360.dp }
+    val desktop = LocalWindow.current == ShareWindow.Desktop
     Expandable(selected, PaddingValues(
-        start = if (column == 0) 8.dp else 20.dp,
-        end = if (column == columns - 1) 8.dp else 20.dp,
+        start = 8.dp, end = 8.dp,
         top = (if (firstRow) 10.dp else 28.dp) + topInset, bottom = 28.dp + bottomInset,
     ), header = { collapsed, toggle ->
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).then(dragHandle).clickable(interactionSource = interaction,
                 indication = null, onClickLabel = "Открыть действия", onClick = menu),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (narrow) 5.dp else 10.dp)) {
-                if (!image.isNullOrBlank()) Artwork(image, title, Modifier.size(if (narrow) 42.dp else 58.dp), handbook = true, fit = true)
+                val artSize = when {
+                    desktop -> 68.dp
+                    narrow -> 42.dp
+                    else -> 58.dp
+                }
+                if (!image.isNullOrBlank()) Artwork(image, title, Modifier.size(artSize), handbook = true, fit = true)
                 else Icon(painterResource(if (status.isNotBlank() || magicBonus != 0) Res.drawable.lucide_sparkles
-                    else Res.drawable.lucide_swords), null, Modifier.size(38.dp), tint = Share.colors.highlight)
+                    else Res.drawable.lucide_swords), null, Modifier.size(if (desktop) 48.dp else 38.dp), tint = Share.colors.highlight)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     val highlight = Share.colors.highlight
                     ShareTitle(buildAnnotatedString {
@@ -160,7 +165,8 @@ private fun ShareRoughRow.RollTile(
                         if (magicBonus != 0) withStyle(SpanStyle(color = highlight)) {
                             append("\u00a0" + signed(magicBonus))
                         }
-                    }, fontSize = if (narrow) 16.sp else 18.sp, lineHeight = if (narrow) 20.sp else 22.sp,
+                    }, fontSize = if (desktop) 21.sp else if (narrow) 16.sp else 18.sp,
+                        lineHeight = if (desktop) 26.sp else if (narrow) 20.sp else 22.sp,
                         fontWeight = FontWeight.Bold)
                     if (!collapsed && subtitle.isNotBlank()) ShareHint(subtitle)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -181,28 +187,13 @@ private fun ShareRoughRow.RollTile(
         }
     }) {
         properties()
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-            val stacked = maxWidth < 448.dp || hasSpecialDamage
-            @Composable fun cell(check: Boolean, modifier: Modifier) {
-                WeaponRollLine(
-                    modifier = modifier,
-                    label = if (check) "Атака" else "Урон",
-                    icon = if (check) Res.drawable.roll_attack else Res.drawable.roll_damage,
-                    tint = if (check) Share.colors.highlight else damageTint,
-                    enabled = enabled,
-                    onClick = if (check) hit else damageRoll,
-                ) {
-                    if (check) WeaponFormula(attack, Share.colors.highlight) else damage()
-                }
+        Column(Modifier.fillMaxWidth().padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            WeaponRollLine(Modifier.fillMaxWidth(), "Атака", Res.drawable.roll_attack,
+                Share.colors.highlight, enabled, hit) {
+                WeaponFormula(attack, Share.colors.highlight)
             }
-            if (!stacked) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                cell(true, Modifier.weight(1f).fillMaxHeight())
-                cell(false, Modifier.weight(1f).fillMaxHeight())
-            } else Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                cell(true, Modifier.fillMaxWidth())
-                cell(false, Modifier.fillMaxWidth())
-            }
+            WeaponRollLine(Modifier.fillMaxWidth(), "Урон", Res.drawable.roll_damage,
+                damageTint, enabled, damageRoll) { damage() }
         }
         mechanics()
         if (note.isNotBlank()) {
@@ -264,7 +255,6 @@ private fun ShareRoughRow.WeaponPanel(editor: SheetEditor, derived: DndDerivedVa
         note = view.entry.text("desc"),
         magicBonus = view.magicBonus, status = status, inactive = !active,
         topInset = if (firstRow) 16.dp else 0.dp,
-        hasSpecialDamage = uses.any { use -> use.rule["steps"].arrayValue().any { it.objectValue().text("kind") == "damage" } },
         properties = { WeaponProperties(view, derived) },
         mechanics = {
             if (!expired) WeaponMechanics(editor, derived, view, magic ?: view.item, resources, active, uses)

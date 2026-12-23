@@ -36,7 +36,7 @@ internal fun EditableText(editor: SheetEditor, label: String, keys: List<String>
 
 @Composable
 internal fun Abilities(editor: SheetEditor, derived: DndDerivedValues) {
-    if (LocalWindow.current!=ShareWindow.Desktop) SheetUtilities(editor,derived)
+    if (!LocalSheetSidePanels.current) SheetUtilities(editor,derived)
     var selected by remember { mutableStateOf<FeatureSection?>(null) }
     val sections=listOf(FeatureSection.Class,FeatureSection.Race,FeatureSection.Story,FeatureSection.Feat)
     val visible=sections.filter { it!=FeatureSection.Story || editor.owner || editor.sheet.values[it.field].arrayValue().isNotEmpty() }

@@ -27,6 +27,7 @@ import ru.dndshare.preview.SystemDie
 import ru.dndshare.preview.DiceExpression
 import ru.dndshare.preview.FormulaOperator
 import ru.dndshare.preview.LocalRollPress
+import ru.dndshare.preview.LocalWindow
 import ru.dndshare.preview.colorFromHex
 import ru.dndshare.preview.formulaDamageTag
 import ru.sylvieshare.ui.*
@@ -100,7 +101,8 @@ private fun FormulaBreakdown(
     val types = columns.firstOrNull { it.types.isNotEmpty() }?.types
         ?: listOfNotNull(defaultType.takeIf(String::isNotBlank)?.let { DamageType(it, defaultColor) })
     val groups = columns.groupBy { it.types.ifEmpty { types } }
-    FormulaLine(modifier, if (compact) 5.dp else 10.dp, 8.dp, fit) {
+    val minimumScale = if (LocalWindow.current == ShareWindow.Desktop) .8f else .5f
+    FormulaLine(modifier, if (compact) 5.dp else 10.dp, 8.dp, fit, minimumScale) {
         for ((groupIndex, group) in groups.entries.withIndex()) {
             val (damageTypes, terms) = group
             val typeTint = colorFromHex(damageTypes.firstOrNull()?.color.orEmpty(), Color.Unspecified)
@@ -143,25 +145,23 @@ private fun FormulaBreakdown(
     }
 }
 
-/** Measure at most twice the viewport. Wrapped inner groups report that full width,
- * so only the outer line scales the dice, operators and captions together. */
+/** Wrap within the width allowed by the scale limit, then scale the widest row. */
 @Composable
 internal fun FormulaLine(
     modifier: Modifier = Modifier,
     horizontalGap: Dp = 8.dp,
     verticalGap: Dp = 5.dp,
     fit: Boolean = true,
+    minimumScale: Float = .5f,
     content: @Composable () -> Unit,
 ) {
     Layout(content = content, modifier = modifier) { children, constraints ->
         val available = constraints.maxWidth
-        val limit = if (fit && constraints.hasBoundedWidth) available * 2 else available
+        val limit = if (fit && constraints.hasBoundedWidth) (available / minimumScale).toInt() else available
         val cell = Constraints(maxWidth = limit)
         val places = children.map { it.measure(cell) }
         val gap = horizontalGap.roundToPx()
-        val natural = places.sumOf { it.width } + (places.size - 1).coerceAtLeast(0) * gap
-        val width = minOf(natural, limit)
-        val scale = if (fit && width > available) available.toFloat() / width else 1f
+        var width = 0
         var x = 0
         var y = 0
         var height = 0
@@ -172,11 +172,14 @@ internal fun FormulaLine(
                 height = 0
             }
             val position = androidx.compose.ui.unit.IntOffset(x, y)
+            width = maxOf(width, x + item.width)
             x += item.width + gap
             height = maxOf(height, item.height)
             position
         }
-        layout(constraints.constrainWidth(width), constraints.constrainHeight(ceil((y + height) * scale).toInt())) {
+        val scale = if (fit && width > available) available.toFloat() / width else 1f
+        layout(constraints.constrainWidth(ceil(width * scale).toInt()),
+            constraints.constrainHeight(ceil((y + height) * scale).toInt())) {
             places.forEachIndexed { index, item ->
                 val position = offsets[index]
                 if (scale == 1f) item.placeRelative(position)

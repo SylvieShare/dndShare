@@ -7,24 +7,24 @@ import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
 @Composable
-internal fun sheetGuide(sheet: CharacterSheet, owner: Boolean, ready: Boolean): GuideSession {
+internal fun sheetGuide(sheet: CharacterSheet, owner: Boolean, ready: Boolean, sidePanels: Boolean): GuideSession {
     val window = LocalWindow.current
     val device = if (window == ShareWindow.Phone) "mobile" else "desktop"
     val edition = sheet.sourceVersionId?.takeIf { owner && it > 0 }
     val profile = edition?.let { GuideResult("character","edition:$it",device,"completed",DndGuideRevision) }
-    val pages = remember(sheet.templateName,window) {
+    val pages = remember(sheet.templateName, sidePanels) {
         buildList {
             add(GuidePage("Ваш лист персонажа",
                 if (sheet.templateName=="DND5") "В шапке видны имя и показатели, а в сессии доступны игроки и события. В настройках можно отменить правку, открыть историю и печать."
                 else "В шапке собраны имя и основные показатели. В настройках можно отменять изменения, открыть историю и подготовить лист для печати.",
                 "sheet-heading"))
             if (sheet.templateName == "DND5") {
-                if (window != ShareWindow.Desktop) add(GuidePage("Разделы листа",
+                if (!sidePanels) add(GuidePage("Разделы листа",
                     "Для перехода между разделами нажимайте значки под шапкой. Список вкладок можно прокручивать по горизонтали.",
                     "sheet-tabs","Stats"))
                 add(GuidePage("Характеристики и проверки",
                     "В блоках характеристик собраны модификаторы, спасброски и навыки. Перед проверкой можно задать преимущество или помеху.",
-                    if (window == ShareWindow.Desktop) "sheet-stats" else "sheet-tabs","Stats"))
+                    if (sidePanels) "sheet-stats" else "sheet-tabs","Stats"))
                 add(GuidePage("Здоровье",
                     "Нажмите на сердце, чтобы изменить хиты и временные хиты. Во время обучения значения остаются прежними.",
                     "sheet-health"))

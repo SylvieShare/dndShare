@@ -35,6 +35,11 @@ private fun ViewerNote() {
     }
 }
 
+internal val SheetStatsWidth = 310.dp
+internal val SheetUtilitiesWidth = 280.dp
+internal val SheetThreeColumnMinWidth = SheetStatsWidth + 600.dp + SheetUtilitiesWidth
+internal val LocalSheetSidePanels = staticCompositionLocalOf { false }
+
 @Composable
 internal fun SheetPage(
     id: String, preview: SheetPreview? = null, loadingAllowed: Boolean? = null,
@@ -99,9 +104,9 @@ internal fun SheetPage(
             val dnd = sheet.templateName == "DND5"
             val red = sheet.templateName == "CYBERPUNK_RED"
             val window = LocalWindow.current
-            val wide = dnd && window == ShareWindow.Desktop
+            val wide = dnd && LocalSheetSidePanels.current
             val tabs = availableSheetTabs(dnd, wide, preview != null, selected)
-            val guide = sheetGuide(sheet,editable,data != null && !request.loading && !saved.pending)
+            val guide = sheetGuide(sheet, editable, data != null && !request.loading && !saved.pending, wide)
             val shown = guide.page?.tab ?: selected
             val tab = tabs.find { it.name == shown } ?: tabs.first()
             var leveling by remember(sheet.version) { mutableStateOf(false) }
@@ -171,7 +176,7 @@ internal fun SheetPage(
             }
             Row(Modifier.fillMaxSize()) {
                 if (wide) {
-                    Column(Modifier.width(310.dp).fillMaxHeight().shareGuideAnchor("sheet-stats").verticalScroll(rememberScrollState()).padding(16.dp),
+                    Column(Modifier.width(SheetStatsWidth).fillMaxHeight().shareGuideAnchor("sheet-stats").verticalScroll(rememberScrollState()).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)) { StatCards(editor, derived) }
                 }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -199,7 +204,7 @@ internal fun SheetPage(
                     }
                 }
                 if (wide) {
-                    Column(Modifier.width(280.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(12.dp),
+                    Column(Modifier.width(SheetUtilitiesWidth).fillMaxHeight().verticalScroll(rememberScrollState()).padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         ShareTile(Modifier.fillMaxWidth()) {
                             ShareHeading("Уровень $level")
