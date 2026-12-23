@@ -11,6 +11,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.zIndex
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -44,7 +47,7 @@ internal fun AttackList(editor: SheetEditor, derived: DndDerivedValues) {
     var target by remember(order) { mutableStateOf<String?>(null) }
     val collapsed = remember(editor.id) { mutableStateMapOf<String, Boolean>() }
     val currentEditor by rememberUpdatedState(editor)
-    WeaponGrid(entries, { it.text("uid") }) { entry ->
+    WeaponGrid(entries, { it.text("uid") }, moving) { entry, seam ->
         val uid = entry.text("uid")
         val view = remember(entry,derived) { weaponReadout(sheet,entry,derived.items,derived.metadata) }
         if (view == null) ShareHint("Не удалось загрузить запись справочника.")
@@ -69,12 +72,12 @@ internal fun AttackList(editor: SheetEditor, derived: DndDerivedValues) {
                 }
             }
             val lifted = moving == uid
-            val frame = if (!lifted && target == uid) Modifier.border(2.dp, Share.colors.highlight, MaterialTheme.shapes.large) else Modifier
             Column(Modifier.fillMaxWidth().onGloballyPositioned { slots[uid] = it.boundsInRoot() }
-                .zIndex(if (lifted) 1f else 0f).graphicsLayer {
-                    if (lifted) { translationX = delta.x; translationY = delta.y; alpha = .85f }
-                }.then(frame)) {
-                WeaponPanel(editor, derived, view, drag, collapsed[uid] == true, sources[uid].orEmpty()) {
+                .graphicsLayer {
+                    if (lifted) { translationX = delta.x; translationY = delta.y; alpha = .94f }
+                }) {
+                WeaponPanel(editor, derived, view, seam, lifted, target == uid, drag,
+                    collapsed[uid] == true, sources[uid].orEmpty()) {
                     collapsed[uid] = it
                 }
             }
@@ -89,12 +92,12 @@ internal fun AttackList(editor: SheetEditor, derived: DndDerivedValues) {
     if (adding) NewAttack(editor) { adding = false }
     val bludgeoning = derived.metadata.suggests["12"].orEmpty().find { it.value.equals("Дробящий", ignoreCase = true) }
     SectionHeading("БАЗОВЫЕ АТАКИ",PresetAction.entries.size)
-    WeaponGrid(PresetAction.entries, { it.name }) { kind ->
+    WeaponGrid(PresetAction.entries, { it.name }) { kind, seam ->
         val info = remember(derived,kind) { presetAction(derived,kind) }
         var options by remember { mutableStateOf(false) }
         val simple = kind == PresetAction.Unarmed
         RollTile(
-            title = kind.title, image = derived.items[kind.art]?.iconImageUrl, proficient = simple,
+            seam = seam, title = kind.title, image = derived.items[kind.art]?.iconImageUrl, proficient = simple,
             subtitle = "",
             attack = attackLines(info.attack, presetAttackSources(info), derived.attackDice(info.attack)),
             damage = { WeaponFormula(presetDamageSources(info), Share.colors.warning, "Дробящий", bludgeoning?.color.orEmpty()) },
@@ -131,17 +134,39 @@ private fun presetDamageSources(info: PresetRolls) = buildList {
 }
 
 @Composable
-private fun <T> WeaponGrid(rows: List<T>, identity: (T) -> String, content: @Composable (T) -> Unit) {
+private fun <T> WeaponGrid(
+    rows: List<T>, identity: (T) -> String, moving: String? = null,
+    content: @Composable (T, RowSeam) -> Unit,
+) {
     if (rows.isEmpty()) return
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val columns = if (maxWidth >= 860.dp) 2 else 1
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            for (group in rows.chunked(columns)) Row(Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                for ((index, entry) in group.withIndex()) key(identity(entry).ifBlank { "slot-$index" }) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { content(entry) }
+        // Keep all slots under one parent so a dragged weapon can cross columns.
+        Layout(content = {
+            rows.forEachIndexed { index, entry ->
+                val id = identity(entry)
+                key(id.ifBlank { "slot-$index" }) {
+                    val seam = RowSeam(index / columns, index % columns, index + columns >= rows.size)
+                    Box(Modifier.zIndex(if (id == moving) 1f else 0f).rowDivider(seam)) {
+                        content(entry, seam)
+                    }
                 }
-                if (group.size < columns) Spacer(Modifier.weight(1f))
+            }
+        }) { children, constraints ->
+            val gap = 24.dp.roundToPx()
+            val width = (constraints.maxWidth - gap * (columns - 1)) / columns
+            val cell = constraints.copy(minWidth = width, maxWidth = width, minHeight = 0)
+            val heights = IntArray(columns)
+            val offsets = IntArray(children.size)
+            val places = children.mapIndexed { index, child ->
+                val column = index % columns
+                offsets[index] = heights[column]
+                child.measure(cell).also { heights[column] += it.height }
+            }
+            layout(constraints.maxWidth, heights.max()) {
+                places.forEachIndexed { index, place ->
+                    place.placeRelative((index % columns) * (width + gap), offsets[index])
+                }
             }
         }
     }
@@ -149,9 +174,10 @@ private fun <T> WeaponGrid(rows: List<T>, identity: (T) -> String, content: @Com
 
 @Composable
 private fun RollTile(
-    title: String, image: String?, proficient: Boolean, subtitle: String,
+    seam: RowSeam, title: String, image: String?, proficient: Boolean, subtitle: String,
     attack: List<FormulaSource>, damage: @Composable () -> Unit, enabled: Boolean,
     menu: () -> Unit, hit: () -> Unit, damageRoll: () -> Unit,
+    selected: Boolean = false, lifted: Boolean = false,
     drag: Modifier = Modifier, folded: Boolean? = null, toggle: ((Boolean) -> Unit)? = null, note: String = "",
     magicBonus: Int = 0, status: String = "", inactive: Boolean = false,
     properties: @Composable () -> Unit = {},
@@ -159,9 +185,12 @@ private fun RollTile(
 ) {
     var localFold by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val collapsed = folded ?: localFold
-    ShareTile(Modifier.fillMaxWidth(), padding = PaddingValues(12.dp), gap = 0.dp) {
+    val interactions = remember { MutableInteractionSource() }
+    val pressed by interactions.collectIsPressedAsState()
+    Column(Modifier.fillMaxWidth().rowHighlight(seam, selected || pressed, lifted)
+        .padding(horizontal = 8.dp, vertical = 14.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).then(drag).clip(MaterialTheme.shapes.small).clickable(onClick = menu),
+            Row(Modifier.weight(1f).then(drag).clickable(interactionSource = interactions, indication = null, onClick = menu),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (!image.isNullOrBlank()) Artwork(image, title, Modifier.size(58.dp), handbook = true, fit = true)
                 else Icon(painterResource(if (status.isNotBlank() || magicBonus != 0) Res.drawable.lucide_sparkles
@@ -236,6 +265,7 @@ internal fun weaponOrderPatch(order: List<String>, uid: String, destination: Int
 
 @Composable
 private fun WeaponPanel(editor: SheetEditor, derived: DndDerivedValues, view: WeaponReadout,
+    seam: RowSeam, lifted: Boolean, targeted: Boolean,
     drag: Modifier, folded: Boolean, resources: List<ResourceControl>, toggle: (Boolean) -> Unit) {
     val uid = view.entry.text("uid")
     var panel by remember { mutableStateOf("") }
@@ -258,13 +288,14 @@ private fun WeaponPanel(editor: SheetEditor, derived: DndDerivedValues, view: We
         else -> "Магическое"
     }
     RollTile(
-        view.item.name, view.item.iconImageUrl ?: derived.items[view.entry["item_id"].referenceId()]?.iconImageUrl, view.proficient,
+        seam, view.item.name, view.item.iconImageUrl ?: derived.items[view.entry["item_id"].referenceId()]?.iconImageUrl, view.proficient,
         listOfNotNull(view.item.data.text("subtype").takeIf { it.isNotBlank() && it != view.item.name },
             view.range.takeIf { it.isNotBlank() }?.let { "$it фт" }).joinToString(" · "),
         request?.let { attackLines(it, view.attackSources, derived.attackDice(it)) } ?: view.attackSources,
         { WeaponDamageFormula(view) },
         !expired && !editor.rolls.pending && !editor.rolls.busy && uid.isNotBlank(),
         { panel = "details" },{ request?.let { editor.rolls.prompt(it) } },{ panel = "damage" },
+        selected = targeted || panel.isNotEmpty(), lifted = lifted,
         drag = if (expired) Modifier else drag, folded = folded, toggle = toggle, note = view.entry.text("desc"),
         magicBonus = view.magicBonus, status = status, inactive = !active,
         properties = { WeaponProperties(view, derived) },
