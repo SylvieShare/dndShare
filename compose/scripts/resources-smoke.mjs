@@ -15,7 +15,7 @@ export async function resourcesSmoke(page,url,capture,requests) {
   async function reopen(){
     await page.reload()
     await page.waitForSelector('canvas')
-    await page.waitForTimeout(1680)
+    await page.waitForTimeout(3000)
   }
   async function patch(x,y){
     const done=page.waitForResponse(r=>r.request().method()==='PATCH'&&r.url()===hero+'/data',{timeout:8500})
@@ -34,7 +34,7 @@ export async function resourcesSmoke(page,url,capture,requests) {
   await page.goto(url+'#/char/rested')
   await reopen()
   await tap(740,41)
-  await tap(300,535)
+  await tap(477,112)
   await tap(645,575)
   await capture('rest-short')
   assert.ok(requests.slice(start).every(s=>s.startsWith('GET ')))
@@ -46,7 +46,7 @@ export async function resourcesSmoke(page,url,capture,requests) {
   assert.equal(short['values.spells'].slot_pools.long_rest[0].used,1)
   await capture('rest-short-result')
   await close()
-  await tap(553,534)
+  await tap(452,160)
   await capture('rest-dawn')
   const sunrise=await patch(612,622)
   assert.deepEqual(Object.keys(sunrise),['values.abilities_story'])
@@ -61,9 +61,9 @@ export async function resourcesSmoke(page,url,capture,requests) {
   await tap(323,178)
   await capture('resource-list')
   // Charge pips are one-based. Pressing the second filled pip leaves only the first.
-  const spent=await patch(82,569)
+  const spent=await patch(82,927)
   assert.equal(spent['values.resources'][0].value,1)
-  await tap(792,493)
+  await tap(794,850)
   await capture('resource-config')
   await tap(638,654)
   const hidden=await patch(626,730)

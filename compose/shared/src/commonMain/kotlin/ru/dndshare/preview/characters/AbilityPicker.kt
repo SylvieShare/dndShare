@@ -16,15 +16,14 @@ import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
 @Composable
-internal fun AbilityPicker(editor: SheetEditor, derived: DndDerivedValues, parent: CatalogueItem) {
+internal fun AbilityPicker(editor: SheetEditor, derived: DndDerivedValues, parent: CatalogueItem, close: () -> Unit) {
     val sheet = editor.sheet
     val slots = abilitySelectionCount(parent,sheet)
     val existing = selectedAbilityEntries(sheet,parent.id,derived.items)
-    var open by remember(sheet,parent.id) { mutableStateOf(false) }
-    ShareHint("Выбрано ${existing.size} из $slots")
-    if (!editor.owner || existing.size >= slots || sheet.sourceVersionId==null) return
-    ShareTextButton({ open=true },enabled=editor.enabled) { Text("Выбрать способности") }
-    if (!open) return
+    if (!editor.owner || existing.size >= slots || sheet.sourceVersionId == null) {
+        LaunchedEffect(Unit) { close() }
+        return
+    }
     val space = LocalSpace.current
     val choices = rememberRequest(space,sheet,parent.id) { availableLevels(space,sheet) }
     var selected by remember { mutableStateOf<Map<Long,JsonObject>>(emptyMap()) }
@@ -39,7 +38,7 @@ internal fun AbilityPicker(editor: SheetEditor, derived: DndDerivedValues, paren
           catch (e: IllegalStateException) { Result.failure(e) }
     }
     val remaining = slots-existing.size-selected.size
-    ShareDialog(onDismissRequest={ open=false },title={ ShareHeading(parent.name) },text={
+    ShareDialog(onDismissRequest=close,title={ ShareHeading(parent.name) },text={
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             Loaded(choices) { data ->
                 val blocked = existing.mapNotNull { it.referenceId() }.toSet()
@@ -84,7 +83,7 @@ internal fun AbilityPicker(editor: SheetEditor, derived: DndDerivedValues, paren
             }
         }
     },confirmButton={
-        ShareButton({ ready?.getOrNull()?.let { editor.apply(it) { open=false } } },
+        ShareButton({ ready?.getOrNull()?.let { editor.apply(it, close) } },
             enabled=ready?.isSuccess==true && editor.enabled) { Text("Сохранить выбор") }
-    },dismissButton={ ShareTextButton({ open=false }) { Text("Отмена") } })
+    },dismissButton={ ShareTextButton(close) { Text("Отмена") } })
 }

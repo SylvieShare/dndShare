@@ -4,10 +4,10 @@ import assert from 'node:assert/strict'
 export async function abilitiesSmoke(page,url,capture,requests) {
   assert.equal(new URL(url).hostname,'127.0.0.1')
   await page.setViewportSize({width:1440,height:980})
-  await page.goto(url+'#/char/apprentice')
+  await page.goto(url+'#/char/apprentice?tab=abilities')
   await page.reload()
   await page.waitForSelector('canvas')
-  await page.waitForTimeout(1700)
+  await page.waitForTimeout(3500)
   async function tap(x,y) {
     await page.mouse.click(x,y,{delay:55})
     await page.waitForTimeout(440)
@@ -21,8 +21,7 @@ export async function abilitiesSmoke(page,url,capture,requests) {
     return result.request().postDataJSON().patches
   }
   const start=requests.length
-  await tap(710,114)
-  await tap(644,301)
+  await tap(550,288)
   await capture('ability-options',1200)
   await tap(937,566)
   await capture('ability-selected')
@@ -35,16 +34,16 @@ export async function abilitiesSmoke(page,url,capture,requests) {
   assert.equal(spells.grants[0].id,96)
   assert.equal(spells.grants[0].source.item_id,132)
   assert.equal(spells.tabs[0].key,'bard')
-  await tap(835,111)
-  await tap(588,314)
+  await tap(765,105)
+  await tap(488,304)
   await tap(725,545)
   await capture('expiry-confirm')
   const writes=()=>requests.slice(start).filter(r=>r.startsWith('PATCH '))
   assert.equal(writes().length,1)
-  await tap(671,674)
+  await tap(573,666)
   assert.equal(writes().length,1)
   await tap(725,545)
-  const expiry=await commit(697,626)
+  const expiry=await commit(609,615)
   assert.equal(expiry[0].op,'remove')
   assert.equal(expiry[0].path.at(-1).id,'chalk')
   assert.deepEqual(expiry.find(change=>change.path.at(-1)==='slots').value,{rope:1})

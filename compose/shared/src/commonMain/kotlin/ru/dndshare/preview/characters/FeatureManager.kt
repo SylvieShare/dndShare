@@ -68,22 +68,7 @@ internal fun FeatureManager(editor:SheetEditor,derived:DndDerivedValues,chosenGr
     val remove=removing
     val item=chosen
     if (remove!=null) {
-        val existing=derived.items[remove.referenceId()]
-        val children=entries.count { it["selection_source"].referenceId()==remove.referenceId() }
-        val result=remember(sheet,remove,derived) {
-            runCatching { removeOwnedFeature(sheet,section,remove,derived.items,derived.metadata) }
-        }
-        ShareDialog(onDismissRequest={ removing=null },title={ ShareHeading("Убрать запись?") },text={
-            Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                Text(existing?.name ?: "Запись справочника")
-                if (children>0) ShareHint("Выбранных дочерних способностей · "+children)
-                Text("Связанные прибавки, состояния и дарованные заклинания будут сняты. Действие можно отменить в листе.")
-                result.exceptionOrNull()?.let { ShareHint(it.message ?: "Проверьте справочник.") }
-            }
-        },confirmButton={
-            ShareButton({ result.getOrNull()?.let { editor.apply(it) { close() } } },
-                enabled=editor.enabled && result.isSuccess,destructive=true) { Text("Убрать") }
-        },dismissButton={ ShareTextButton({ removing=null }) { Text("Отмена") } })
+        ConfirmFeatureRemoval(editor, derived, section, remove, { removing = null }, close)
         return
     }
     if (item!=null) {
@@ -119,6 +104,31 @@ internal fun FeatureManager(editor:SheetEditor,derived:DndDerivedValues,chosenGr
             }
         }
     },confirmButton={ ShareTextButton({ close() }) { Text("Закрыть") } })
+}
+
+@Composable
+internal fun ConfirmFeatureRemoval(
+    editor: SheetEditor, derived: DndDerivedValues, section: FeatureSection, remove: JsonObject,
+    cancel: () -> Unit, close: () -> Unit,
+) {
+    val sheet = editor.sheet
+    val entries = sheet.values[section.field].arrayValue().filterIsInstance<JsonObject>()
+    val existing=derived.items[remove.referenceId()]
+    val children=entries.count { it["selection_source"].referenceId()==remove.referenceId() }
+    val result=remember(sheet,remove,derived) {
+        runCatching { removeOwnedFeature(sheet,section,remove,derived.items,derived.metadata) }
+    }
+    ShareDialog(onDismissRequest={ cancel() },title={ ShareHeading("Убрать запись?") },text={
+        Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Text(existing?.name ?: "Запись справочника")
+            if (children>0) ShareHint("Выбранных дочерних способностей · "+children)
+            Text("Связанные прибавки, состояния и дарованные заклинания будут сняты. Действие можно отменить в листе.")
+            result.exceptionOrNull()?.let { ShareHint(it.message ?: "Проверьте справочник.") }
+        }
+    },confirmButton={
+        ShareButton({ result.getOrNull()?.let { editor.apply(it, close) } },
+            enabled=editor.enabled && result.isSuccess,destructive=true) { Text("Убрать") }
+    },dismissButton={ ShareTextButton({ cancel() }) { Text("Отмена") } })
 }
 
 internal fun featureChoiceLabels(item: CatalogueItem,entry: JsonObject,derived:DndDerivedValues):List<String> {
