@@ -16,58 +16,89 @@ import ru.dndshare.preview.*
 import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
 
-@Composable
-internal fun SheetUtilities(editor:SheetEditor,derived:DndDerivedValues) {
-    if (!editor.owner && editor.sheet.values["states"].arrayValue().isNotEmpty()) StatusList(editor,derived)
-    Defenses(editor,derived)
-    FeatureControls(editor,derived)
-    ActionGroups(editor,derived)
-    ShareTile(Modifier.fillMaxWidth(),color=Share.colors.surface,padding=PaddingValues(10.dp),gap=5.dp) {
-        ResourceRows(editor,derived)
-    }
-    Training(editor,derived)
-}
+private enum class UtilityEditor { Resources, Action, Defenses, Training }
 
 @Composable
-private fun UtilityCard(title:String,add:String,editor:SheetEditor,empty:Boolean,edit:()->Unit,
-                        content:@Composable ()->Unit) {
-    if (empty && !editor.owner) return
-    ShareTile(Modifier.fillMaxWidth(),color=Share.colors.surface,padding=PaddingValues(10.dp)) {
-        if (empty) {
-            ShareTextButton(edit,Modifier.fillMaxWidth(),enabled=editor.enabled) { Text("+ "+add) }
-        } else {
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { Kicker(title) }
-                if (editor.owner) ShareIconButton(edit,enabled=editor.enabled) {
-                    Icon(painterResource(Res.drawable.lucide_pencil),"Изменить · "+title,Modifier.size(16.dp))
-                }
-            }
-            content()
-        }
-    }
-}
-
-@Composable
-private fun Defenses(editor:SheetEditor,derived:DndDerivedValues) {
-    val defenses=remember(derived) { sheetDefenses(editor.sheet,derived.items) }
-    val types=derived.metadata.suggests["12"].orEmpty().associate { it.id to it.value }
-    var editing by remember { mutableStateOf(false) }
-    UtilityCard("Защиты","Добавить защиту",editor,defenses.isEmpty(),{ editing=true }) {
-        for ((key,name) in defenseNames) {
-            val names=defenses.filter { it.text("kind").ifBlank { "resistance" }==key }
-                .mapNotNull { it["damage_type"].referenceId() }.distinct().map { types[it] ?: "Тип №"+it }
+internal fun SheetUtilities(editor: SheetEditor, derived: DndDerivedValues) {
+    val sheet = editor.sheet
+    val resources = remember(derived) { resourceList(sheet, derived.items, derived.metrics.rest.pools) }
+    val actions = remember(derived) { featureActions(sheet, derived.items, resources.all) }
+    val defenses = remember(derived) { sheetDefenses(sheet, derived.items) }
+    val training = remember(derived) { derived.proficiencyGroups() }
+    var editing by remember { mutableStateOf<UtilityEditor?>(null) }
+    var menu by remember { mutableStateOf(false) }
+    if (!LocalSheetSidePanels.current && !editor.owner && sheet.values["states"].arrayValue().isNotEmpty())
+        StatusList(editor, derived)
+    FeatureControls(editor, derived, resources.all)
+    ResourceRows(editor, derived, resources) { editing = UtilityEditor.Resources }
+    if (actions.isNotEmpty()) ActionGroups(editor, derived, actions) { editing = UtilityEditor.Action }
+    if (defenses.isNotEmpty()) UtilityCard("Защиты", editor, { editing = UtilityEditor.Defenses }) {
+        val types = derived.metadata.suggests["12"].orEmpty().associate { it.id to it.value }
+        for ((key, name) in defenseNames) {
+            val names = defenses.filter { it.text("kind").ifBlank { "resistance" } == key }
+                .mapNotNull { it["damage_type"].referenceId() }.distinct().map { types[it] ?: "Тип №" + it }
             if (names.isNotEmpty()) {
                 Kicker(name)
                 Text(names.joinToString(" · "))
             }
         }
     }
-    if (!editing) return
+    if (training.isNotEmpty()) UtilityCard("Владения", editor, { editing = UtilityEditor.Training }) {
+        for ((name, tags) in training) {
+            Kicker(name)
+            Text(tags.filter { it.isNotBlank() }.distinct().joinToString(" · "))
+        }
+    }
+    if (!editor.owner) return
+    Box {
+        ShareTextButton({ menu = true }, enabled = editor.enabled) {
+            Icon(painterResource(Res.drawable.lucide_settings), null, Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Настроить разделы")
+        }
+        if (menu) ShareActionMenu({ menu = false }, anchor = ShareMenuAnchor.Pointer) {
+            fun open(target: UtilityEditor) {
+                menu = false
+                editing = target
+            }
+            SheetCommand("Ресурсы", Res.drawable.lucide_gem) { open(UtilityEditor.Resources) }
+            SheetCommand("Добавить действие", Res.drawable.lucide_plus) { open(UtilityEditor.Action) }
+            SheetCommand("Защиты", Res.drawable.lucide_shield) { open(UtilityEditor.Defenses) }
+            SheetCommand("Владения", Res.drawable.lucide_award) { open(UtilityEditor.Training) }
+        }
+    }
+    val close = { editing = null }
+    when (editing) {
+        UtilityEditor.Resources -> ResourceSettings(editor, resources, close)
+        UtilityEditor.Action -> ManualAction(editor, close = close)
+        UtilityEditor.Defenses -> Defenses(editor, derived, close)
+        UtilityEditor.Training -> Training(editor, derived, close)
+        null -> Unit
+    }
+}
+
+@Composable
+private fun UtilityCard(title: String, editor: SheetEditor, edit: () -> Unit, content: @Composable () -> Unit) {
+    ShareTile(Modifier.fillMaxWidth(), padding = PaddingValues(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { Kicker(title) }
+            if (editor.owner) ShareIconButton(edit, Modifier.size(32.dp), enabled = editor.enabled) {
+                Icon(painterResource(Res.drawable.lucide_pencil), "Изменить · " + title, Modifier.size(16.dp))
+            }
+        }
+        content()
+    }
+}
+
+@Composable
+private fun Defenses(editor: SheetEditor, derived: DndDerivedValues, close: () -> Unit) {
+    val defenses = remember(derived) { sheetDefenses(editor.sheet, derived.items) }
+    val types = derived.metadata.suggests["12"].orEmpty().associate { it.id to it.value }
     val original=remember { runCatching { DefenseDraft.read(editor.sheet) }.getOrNull() }
-    if (original==null) { FormatNotice { editing=false };return }
+    if (original==null) { FormatNotice(close);return }
     var draft by remember { mutableStateOf(if (original.rows.isEmpty()) original.add() else original) }
     val patches=remember(draft,editor.sheet) { runCatching { draft.changes(editor.sheet) } }
-    ShareDialog(onDismissRequest={ editing=false },title={ ShareHeading("Защиты") },text={
+    ShareDialog(onDismissRequest=close,title={ ShareHeading("Защиты") },text={
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             for ((index,row) in draft.rows.withIndex()) {
                 ShareTile(Modifier.fillMaxWidth(),color=Share.colors.raised) {
@@ -90,9 +121,9 @@ private fun Defenses(editor:SheetEditor,derived:DndDerivedValues) {
             }
             patches.exceptionOrNull()?.let { ShareHint(it.message.orEmpty()) }
         }
-    },confirmButton={ ShareButton({ patches.getOrNull()?.let { editor.apply(it) { editing=false } } },
+    },confirmButton={ ShareButton({ patches.getOrNull()?.let { editor.apply(it, close) } },
         enabled=editor.enabled && !patches.getOrNull().isNullOrEmpty()) { Text("Сохранить") } },
-        dismissButton={ ShareTextButton({ editing=false }) { Text("Отмена") } })
+        dismissButton={ ShareTextButton(close) { Text("Отмена") } })
 }
 
 @Composable
@@ -103,25 +134,17 @@ private fun FormatNotice(close:()->Unit) {
 }
 
 @Composable
-private fun Training(editor:SheetEditor,derived:DndDerivedValues) {
-    val groups=remember(derived) { derived.proficiencyGroups() }
-    var editing by remember { mutableStateOf(false) }
-    UtilityCard("Владения","Указать владения",editor,groups.isEmpty(),{ editing=true }) {
-        for ((name,tags) in groups) {
-            Kicker(name)
-            Text(tags.filter { it.isNotBlank() }.distinct().joinToString(" · "))
-        }
-    }
-    if (!editing) return
+private fun Training(editor: SheetEditor, derived: DndDerivedValues, close: () -> Unit) {
+    val groups = remember(derived) { derived.proficiencyGroups() }
     val initial=remember { runCatching { TrainingDraft.read(editor.sheet) }.getOrNull() }
-    if (initial==null) { FormatNotice { editing=false };return }
+    if (initial==null) { FormatNotice(close);return }
     var draft by remember { mutableStateOf(initial) }
     var name by remember { mutableStateOf("Доспехи") }
     var category by remember { mutableStateOf("") }
     var input by remember(name) { mutableStateOf("") }
     val tags=draft.tags(name)
     val state=remember(draft,editor.sheet) { runCatching { draft.changes(editor.sheet) } }
-    ShareDialog(onDismissRequest={ editing=false },title={ ShareHeading("Владения") },text={
+    ShareDialog(onDismissRequest=close,title={ ShareHeading("Владения") },text={
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding(),
             verticalArrangement=Arrangement.spacedBy(8.dp)) {
             ChooseRow("Раздел",draft.names.map { it to it },listOf(name)) { name=it }
@@ -146,7 +169,7 @@ private fun Training(editor:SheetEditor,derived:DndDerivedValues) {
                 enabled=category.isNotBlank() && draft.names.none { it.equals(category.trim(),true) }) { Text("Создать раздел") }
             state.exceptionOrNull()?.let { ShareHint(it.message.orEmpty()) }
         }
-    },confirmButton={ ShareButton({ state.getOrNull()?.let { editor.apply(it) { editing=false } } },
+    },confirmButton={ ShareButton({ state.getOrNull()?.let { editor.apply(it, close) } },
         enabled=editor.enabled && !state.getOrNull().isNullOrEmpty()) { Text("Сохранить") } },
-        dismissButton={ ShareTextButton({ editing=false }) { Text("Отмена") } })
+        dismissButton={ ShareTextButton(close) { Text("Отмена") } })
 }

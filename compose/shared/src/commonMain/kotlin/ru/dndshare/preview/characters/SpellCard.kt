@@ -151,12 +151,12 @@ private fun SpellMetadata(info: SpellPresentation) {
                     for (trait in info.traits) Tag(trait)
                 }
             if (info.time.isNotBlank()) {
-                val (icon, tint) = when (info.time) {
-                    "Действие" -> Res.drawable.lucide_swords to Share.colors.highlight
-                    "Бонусное действие" -> Res.drawable.lucide_zap to Share.colors.info
-                    "Реакция" -> Res.drawable.lucide_shield to Share.colors.warning
-                    else -> Res.drawable.lucide_clock_3 to Share.colors.secondary
-                }
+                val (icon, tint) = actionTiming(when (info.time) {
+                    "Действие" -> "action"
+                    "Бонусное действие" -> "bonus_action"
+                    "Реакция" -> "reaction"
+                    else -> "timed"
+                })
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     Icon(painterResource(icon), null, Modifier.size(14.dp), tint = tint)
                     Text(info.time.uppercase(), color = tint, fontWeight = FontWeight.Bold, fontSize = 11.sp, lineHeight = 14.sp)

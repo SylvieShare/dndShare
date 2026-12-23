@@ -122,8 +122,10 @@ internal fun WeaponMechanic(
                 for (resource in pools) {
                     if (resource != inline) ChargeRow(editor, derived, resource)
                     else {
-                        val reset = derived.metrics.rest.pools[resource.key]?.label().orEmpty()
-                        ShareHint(listOf("${resource.value} из ${resource.total}", reset).filter(String::isNotBlank).joinToString(" · "))
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            ShareHint("${resource.value} из ${resource.total}")
+                            RecoveryIcons(derived, listOf(resource))
+                        }
                     }
                 }
                 content()

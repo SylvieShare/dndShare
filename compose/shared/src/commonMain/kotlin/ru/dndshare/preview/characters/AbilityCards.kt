@@ -19,12 +19,13 @@ import ru.sylvieshare.ui.*
 private val groups = listOf(
     FeatureSection.Class to "Классовые способности",
     FeatureSection.Race to "Расовые способности",
-    FeatureSection.Story to "Сюжетные способности",
     FeatureSection.Feat to "Черты",
+    FeatureSection.Story to "Сюжетные способности",
 )
 
 @Composable
 internal fun Abilities(editor: SheetEditor, derived: DndDerivedValues) {
+    if (!LocalSheetSidePanels.current) SheetUtilities(editor, derived)
     var manager by remember { mutableStateOf<FeatureSection?>(null) }
     val sheet = editor.sheet
     val manage = editor.owner && sheet.sourceVersionId != null
@@ -89,7 +90,6 @@ internal fun Abilities(editor: SheetEditor, derived: DndDerivedValues) {
         }
     }
     FeatureManager(editor, derived, manager) { manager = null }
-    if (!LocalSheetSidePanels.current) SheetUtilities(editor, derived)
 }
 
 @Composable
@@ -150,12 +150,7 @@ private fun AbilityCard(
                         val label = if (pools.size == 1) "" else pool.title + " · "
                         Text(label + "${pool.value} / ${pool.total}", fontSize = 13.sp, color = Share.colors.highlight)
                     }
-                    val short = item.data["rollback_short_rest"] == JsonPrimitive(true) ||
-                        pools.any { derived.metrics.rest.pools[it.key]?.fullShort == true }
-                    val long = item.data["rollback_long_rest"] == JsonPrimitive(true) ||
-                        pools.any { derived.metrics.rest.pools[it.key]?.fullLong == true }
-                    if (short) Icon(painterResource(Res.drawable.lucide_clock_3), "Короткий отдых", Modifier.size(16.dp), Share.colors.secondary)
-                    if (long) Icon(painterResource(Res.drawable.lucide_moon), "Длинный отдых", Modifier.size(16.dp), Share.colors.secondary)
+                    RecoveryIcons(derived, pools, item.data)
                 }
             }
             Icon(painterResource(Res.drawable.lucide_ellipsis), "Действия · " + item.name, Modifier.size(19.dp), Share.colors.muted)

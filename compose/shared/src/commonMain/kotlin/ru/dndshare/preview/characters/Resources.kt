@@ -27,10 +27,8 @@ import kotlin.math.sin
 /** A charge belongs to its source entry. The same row is used in the sheet,
  * feature, action and equipment views without copying values into a UI model. */
 @Composable
-internal fun ChargeRow(editor:SheetEditor,derived:DndDerivedValues,resource:ResourceControl) {
+internal fun ChargeRow(editor: SheetEditor, derived: DndDerivedValues, resource: ResourceControl, actionTitle: String? = null) {
     val color=colorFromHex(resourceDisplayColor(resource,derived.items),Share.colors.highlight)
-    val recovery=derived.metrics.rest.pools[resource.key]?.label().orEmpty()
-    val dawn=resource.dawnRule()
     val amount=resource.value
     val maximum=resource.total
     fun adjust(next:Int) {
@@ -39,17 +37,15 @@ internal fun ChargeRow(editor:SheetEditor,derived:DndDerivedValues,resource:Reso
         }
     }
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(3.dp)) {
-        Row(verticalAlignment=Alignment.CenterVertically) {
-            Text(resource.title.ifBlank { "Ресурс" }.uppercase(),Modifier.weight(1f),color=color,fontSize=12.sp,
-                style=MaterialTheme.typography.titleSmall)
-            ShareHint("$amount / $maximum")
+        if (actionTitle == null || !resource.title.equals(actionTitle, ignoreCase = true)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(resource.title.ifBlank { "Ресурс" }.uppercase(), Modifier.weight(1f), color = color,
+                    fontSize = 12.sp, style = MaterialTheme.typography.titleSmall)
+                if (actionTitle == null) RecoveryIcons(derived, listOf(resource))
+                Spacer(Modifier.width(8.dp))
+                ShareHint("$amount / $maximum")
+            }
         }
-        val conditions=listOfNotNull(recovery.takeIf { it.isNotBlank() },when(dawn.text("mode")) {
-            "roll" -> "Рассвет +"+dawn.text("formula")
-            "full" -> "Рассвет"
-            else -> null
-        })
-        if (conditions.isNotEmpty()) Text(conditions.joinToString(" · "),fontSize=11.sp,lineHeight=12.sp,color=Share.colors.muted)
         if (maximum in 1..30) FlowRow {
             for (p in 1..maximum) key(p) {
                 val filled=p<=amount
@@ -61,33 +57,26 @@ internal fun ChargeRow(editor:SheetEditor,derived:DndDerivedValues,resource:Reso
 }
 
 @Composable
-internal fun ResourceRows(editor:SheetEditor,derived:DndDerivedValues) {
-    val sheet=editor.sheet
-    val pools=remember(derived) { resourceList(sheet,derived.items,derived.metrics.rest.pools) }
-    var manage by remember { mutableStateOf(false) }
-    val wide=LocalWindow.current==ShareWindow.Desktop
-    if (wide || pools.all.isNotEmpty()) {
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { Kicker("Ресурсы") }
-            if (editor.owner) ShareIconButton({ manage=true },Modifier.size(32.dp),enabled=editor.enabled) {
-                Icon(painterResource(Res.drawable.lucide_pencil),"Изменить ресурсы",Modifier.size(18.dp))
-            }
-        }
-    } else if (editor.owner) {
-        ShareTextButton({ manage=true },enabled=editor.enabled) { Text("+ Добавить ресурс") }
-    }
-    if (pools.shown.isEmpty() && (wide || pools.all.isNotEmpty() || !editor.owner))
-        ShareHint(if (pools.all.isEmpty()) "Нет активных ресурсов" else "Все ресурсы скрыты в этой панели")
+internal fun ResourceRows(editor: SheetEditor, derived: DndDerivedValues, pools: ResourceList, edit: () -> Unit) {
+    val sheet = editor.sheet
     for ((row,_) in inventoryInstances(sheet)) {
         if (row["params"].objectValue()["magic"].objectValue()["last_charge_check"].objectValue().text("status")=="pending")
             LastCharge(editor,row.text("uid"))
     }
-    for (resource in pools.shown) key(resource.key) { ChargeRow(editor,derived,resource) }
-    if (manage) ResourceSettings(editor,pools) { manage=false }
+    if (pools.shown.isEmpty()) return
+    ShareTile(Modifier.fillMaxWidth(), padding = PaddingValues(10.dp), gap = 5.dp) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { Kicker("Ресурсы") }
+            if (editor.owner) ShareIconButton(edit, Modifier.size(32.dp), enabled = editor.enabled) {
+                Icon(painterResource(Res.drawable.lucide_pencil), "Изменить ресурсы", Modifier.size(18.dp))
+            }
+        }
+        for (resource in pools.shown) key(resource.key) { ChargeRow(editor, derived, resource) }
+    }
 }
 
 @Composable
-private fun ResourceSettings(editor:SheetEditor,pools:ResourceList,close:()->Unit) {
+internal fun ResourceSettings(editor:SheetEditor,pools:ResourceList,close:()->Unit) {
     val initial=remember { runCatching { ResourceDraft.read(editor.sheet) }.getOrNull() }
     if (initial==null) {
         ShareDialog(onDismissRequest=close,title={ ShareHeading("Неизвестный формат ресурсов") },

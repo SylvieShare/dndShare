@@ -6,6 +6,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import org.jetbrains.compose.resources.painterResource
+import ru.dndshare.resources.*
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
@@ -19,8 +21,12 @@ private val rests=linkedMapOf("short" to "Короткий отдых","long" to
 internal fun RestControls(editor:SheetEditor,derived:DndDerivedValues) {
     if (!editor.owner) return
     var rest by remember { mutableStateOf("") }
-    FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        for ((key,name) in rests) ShareSecondaryButton({ rest=key },enabled=editor.enabled) { Text(name) }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        for ((key,name) in rests) ShareSecondaryButton({ rest=key }, Modifier.fillMaxWidth(), enabled=editor.enabled) {
+            Icon(painterResource(restIcon(key)), null, Modifier.size(17.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(name)
+        }
     }
     if (rest.isNotBlank()) RestDialog(rest,editor,derived) { rest="" }
 }

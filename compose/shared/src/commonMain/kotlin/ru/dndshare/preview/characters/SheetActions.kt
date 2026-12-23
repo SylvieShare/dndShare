@@ -133,9 +133,9 @@ private suspend fun statusCatalogue(space: Workspace, sheet: CharacterSheet): Ma
 }
 
 @Composable
-internal fun FeatureControls(editor: SheetEditor, derived: DndDerivedValues) {
+internal fun FeatureControls(editor: SheetEditor, derived: DndDerivedValues, resources: List<ResourceControl>) {
     val sheet = editor.sheet
-    val widgets = remember(sheet, derived) { featureWidgets(sheet, derived.items,resourceControls(sheet,derived.items,limits=derived.metrics.rest.pools)) }
+    val widgets = remember(sheet, derived) { featureWidgets(sheet, derived.items, resources) }
     for (widget in widgets) {
         ShareTile(Modifier.fillMaxWidth()) {
             ShareValueRow(widget.title, widget.value, filled = widget.active)
@@ -154,34 +154,28 @@ internal fun FeatureControls(editor: SheetEditor, derived: DndDerivedValues) {
 }
 
 @Composable
-internal fun ActionGroups(editor: SheetEditor, derived: DndDerivedValues) {
-    val actions = remember(editor.sheet, derived) { featureActions(editor.sheet, derived.items,resourceControls(editor.sheet,derived.items,limits=derived.metrics.rest.pools)) }
-    var manual by remember { mutableStateOf(false) }
-    if (!editor.owner && actions.isEmpty()) return
+internal fun ActionGroups(
+    editor: SheetEditor, derived: DndDerivedValues, actions: List<FeatureAction>, add: () -> Unit,
+) {
     ShareTile(Modifier.fillMaxWidth(),color=Share.colors.surface,padding=PaddingValues(12.dp),gap=6.dp) {
         Row(verticalAlignment=Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { Kicker("Действия") }
-            if (editor.owner) ShareIconButton({ manual=true },Modifier.size(32.dp),enabled=editor.enabled) {
+            if (editor.owner) ShareIconButton(add,Modifier.size(32.dp),enabled=editor.enabled) {
                 Icon(painterResource(Res.drawable.lucide_plus),"Своё действие",Modifier.size(18.dp),tint=Share.colors.highlight)
             }
         }
         for ((key, title) in featureActionTypes) {
             val group = actions.filter { it.type == key }
             if (group.isEmpty()) continue
-            val tint=when(key) {
-                "free" -> Share.colors.success
-                "reaction" -> Share.colors.danger
-                "bonus_action" -> Color(0xffe7a951)
-                else -> Share.colors.info
-            }
-            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            val (icon, tint) = actionTiming(key)
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                Icon(painterResource(icon), null, Modifier.size(15.dp), tint)
                 Text(title.uppercase(),color=tint,fontSize=11.sp,fontWeight=FontWeight.Bold)
                 HorizontalDivider(Modifier.weight(1f),color=tint.copy(alpha=.32f))
             }
             group.forEach { action -> key(action.key) { ActionCard(editor,action,derived,tint) } }
         }
     }
-    if (manual) ManualAction(editor) { manual=false }
 }
 
 @Composable
@@ -195,7 +189,13 @@ private fun ActionCard(editor: SheetEditor, action: FeatureAction, derived: DndD
         drawLine(tint, Offset(x, 6.dp.toPx()), Offset(x, size.height - 6.dp.toPx()), 2.dp.toPx())
     }.padding(start=12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically) {
-            ShareTitle(action.title,Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=14.sp)
+            val image = action.feature?.item?.iconImageUrl
+            if (image.isNullOrBlank()) {
+                Icon(painterResource(actionTiming(action.type).first), null, Modifier.size(21.dp), tint)
+            } else Artwork(image, action.title, Modifier.size(34.dp), handbook = true, fit = true)
+            Spacer(Modifier.width(7.dp))
+            Text(action.title, Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 18.sp)
+            action.resource?.let { RecoveryIcons(derived, listOf(it)) }
             if (action.description.isNotBlank()) ShareIconButton({ expanded=!expanded },Modifier.size(34.dp)) {
                 Icon(painterResource(if (expanded) Res.drawable.lucide_minus else Res.drawable.lucide_info),
                     if (expanded) "Свернуть" else "Описание",Modifier.size(15.dp),tint=Share.colors.secondary)
@@ -206,7 +206,13 @@ private fun ActionCard(editor: SheetEditor, action: FeatureAction, derived: DndD
             }
         }
         AnimatedVisibility(expanded) { RichDescription(action.description) }
-        action.resource?.let { ChargeRow(editor,derived,it) }
+        action.resource?.let { resource ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { ChargeRow(editor, derived, resource, action.title) }
+                if (resource.title.equals(action.title, ignoreCase = true) && (resource.total <= 30 || !editor.owner))
+                    ShareHint("${resource.value} / ${resource.total}")
+            }
+        }
         if (editor.owner) {
             action.definition["menu_effects"].arrayValue().forEachIndexed { index, raw ->
                 val effect = raw.objectValue()
@@ -241,7 +247,7 @@ private fun ActionCard(editor: SheetEditor, action: FeatureAction, derived: DndD
 }
 
 @Composable
-private fun ManualAction(editor: SheetEditor, previous: FeatureAction? = null, close: () -> Unit) {
+internal fun ManualAction(editor: SheetEditor, previous: FeatureAction? = null, close: () -> Unit) {
     var name by remember { mutableStateOf(previous?.title.orEmpty()) }
     var description by remember { mutableStateOf(previous?.description.orEmpty()) }
     var kind by remember { mutableStateOf(previous?.type ?: "action") }
