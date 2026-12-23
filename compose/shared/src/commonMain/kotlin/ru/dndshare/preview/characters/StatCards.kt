@@ -31,31 +31,7 @@ import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
 
 @Composable
-internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues, artworkReady: Boolean) {
-    if (!artworkReady) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            ShareHint("Загружаем характеристики")
-            val columns = if (LocalWindow.current == ShareWindow.Tablet) 2 else 1
-            repeat(3) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    repeat(columns) {
-                        ShareTile(Modifier.weight(1f), padding = PaddingValues(12.dp)) {
-                            Row(Modifier.heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                ShareSkeleton(Modifier.size(42.dp).clip(androidx.compose.foundation.shape.CircleShape))
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    ShareSkeleton(Modifier.widthIn(max = 108.dp).height(16.dp))
-                                    ShareSkeleton(Modifier.widthIn(max = 58.dp).height(22.dp))
-                                }
-                                ShareSkeleton(Modifier.size(52.dp, 32.dp))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        return
-    }
+internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
     @Composable fun card(id: String) {
         val checks = remember(derived,id) { derived.checks(id) }
         val values = derived.metrics.stats.getValue(id)

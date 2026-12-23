@@ -65,7 +65,21 @@ const output = path.join(root,'build/smoke')
 const types = {'.js':'application/javascript','.html':'text/html','.wasm':'application/wasm','.xml':'application/xml',
   '.ttf':'font/ttf','.webp':'image/webp','.json':'application/json'}
 const chronicle=process.argv.includes('--signed-in') && process.argv.includes('--chronicle')
-const api = fixtureApi(process.argv.includes('--signed-in'),{chronicle:chronicle?[saveEvent]:[]})
+const offlineHandbook = process.argv.includes('--offline-handbook')
+const api = fixtureApi(process.argv.includes('--signed-in'),{
+  chronicle:chronicle?[saveEvent]:[],
+  configure: offlineHandbook ? data => {
+    const icon = fs.readFileSync(path.join(root,'shared/artwork/character_placeholder.png'))
+    for(let id=9200;id<=9207;id++)data.uploads.set(id,icon)
+    const word = (id,typeId,value,image) => ({id,typeId,value,iconImageUrl:'/api/storage/images/'+image})
+    data.reviewSuggests = {
+      1:[...data.glossary,word(25,1,'Торговый',9206)],
+      16:['Сила','Ловкость','Телосложение','Интеллект','Мудрость','Харизма']
+        .map((value,index)=>word(index+1,16,value,9200+index)),
+    }
+    data.spark.iconImageUrl='/api/storage/images/9207'
+  } : undefined,
+})
 const server = http.createServer((req,res)=>{
   if(req.url.startsWith('/api/')) return api.handle(req,res)
   const filename=path.resolve(dist,'.'+(req.url==='/'?'/index.html':req.url.split('?')[0]))

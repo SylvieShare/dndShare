@@ -1,10 +1,15 @@
 package ru.dndshare.data
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.*
 import kotlin.io.encoding.Base64
 
 private const val prefix = "art:v1:"
+private const val dictionaryIconLimit = 512 * 1024
+private const val dictionaryIndex = prefix + "dictionary"
 private val systemImage = Regex("""https://storage\.yandexcloud\.net/dndshare/(system-item-media/[A-Za-z0-9_./-]+|images/[a-fA-F0-9-]{36}\.(png|webp|jpe?g))""")
 private val privateAsset = Regex("""/api/maps/models/[a-fA-F0-9-]{36}/(lod|render)\?sha=[a-fA-F0-9]{64}""")
 
@@ -28,8 +33,73 @@ class ArtworkCache internal constructor(private val local: LocalStore?) {
     }
 
     suspend fun <T> handbook(url: String, fetch: suspend () -> ByteArray, decode: (ByteArray) -> T): T {
-        val safe = url.length <= 640 && ".." !in url && (ownedImagePath(url) || systemImage.matches(url))
-        return if (safe) load(Kind.Image,url,fetch,decode) else decode(fetch())
+        val address = handbookAddress(url) ?: return decode(fetch())
+        val icon = try {
+            local?.read(dictionaryKey(address))?.let { decode(Base64.decode(it)) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        return icon ?: load(Kind.Image, address, fetch, decode)
+    }
+
+    /** Retain only icons referenced by the downloaded dictionaries. Ordinary item images use other rows. */
+    suspend fun syncDictionaryIcons(
+        urls: List<String>,
+        fetch: suspend (String) -> ByteArray,
+        validate: (ByteArray) -> Boolean,
+    ): Boolean {
+        val store = local ?: return true
+        val addresses = urls.mapNotNull(::handbookAddress).distinct()
+        val version = gate.withLock {
+            val previous = store.record<Set<String>>(dictionaryIndex).orEmpty()
+            val active = addresses.toSet()
+            for (removed in previous - active) {
+                val key = dictionaryKey(removed)
+                store.replace(key, store.read(key), null)
+            }
+            if (previous != active) store.cache(dictionaryIndex, active)
+            generation
+        }
+        var finished = true
+        for (batch in addresses.chunked(3)) {
+            val results = coroutineScope {
+                batch.map { address -> async {
+                    try {
+                        val key = dictionaryKey(address)
+                        if (store.read(key) == null) {
+                            val cached = store.read(slotKey(Kind.Image, address))
+                            val bytes = readSlot(cached, address, Kind.Image.limit) ?: fetch(address)
+                            if (bytes.size in 1..dictionaryIconLimit && validate(bytes)) gate.withLock {
+                                if (version == generation) store.replace(key, null, Base64.encode(bytes))
+                            }
+                        }
+                        true
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        false
+                    }
+                } }.awaitAll()
+            }
+            if (results.any { !it }) finished = false
+        }
+        return finished
+    }
+
+    private fun handbookAddress(url: String): String? = printImageAddress(url)?.takeIf {
+        it.length <= 640 && ".." !in it && (ownedImagePath(it) || systemImage.matches(it))
+    }
+
+    private fun dictionaryKey(address: String) = prefix + "d:" + address
+
+    private fun slotKey(kind: Kind, url: String) = prefix + kind.key + ":" + (url.hashCode() and Int.MAX_VALUE) % kind.slots
+
+    private fun readSlot(raw: String?, url: String, limit: Int): ByteArray? {
+        val head = "$url\n"
+        if (raw == null || !raw.startsWith(head) || raw.length > head.length + 4 * ((limit + 2) / 3)) return null
+        return try { Base64.decode(raw, head.length) } catch (_: IllegalArgumentException) { null }
     }
 
     suspend fun <T> photo(url:String,small:Boolean,fetch:suspend ()->ByteArray,decode:(ByteArray)->T):T {
@@ -44,15 +114,15 @@ class ArtworkCache internal constructor(private val local: LocalStore?) {
         kind: Kind, url: String, fetch: suspend () -> ByteArray, decode: (ByteArray) -> T,
     ): T {
         val store = local ?: return decode(fetch())
-        val key = prefix + kind.key + ":" + (url.hashCode() and Int.MAX_VALUE) % kind.slots
+        val key = slotKey(kind, url)
         val version = gate.withLock { generation }
-        val head = url + "\n"
         val previous = try { store.read(key) }
             catch (e: CancellationException) { throw e }
             catch (_: Exception) { return decode(fetch()) }
-        if (previous != null && previous.startsWith(head) && previous.length <= head.length + 4 * ((kind.limit + 2) / 3)) {
+        val saved = readSlot(previous, url, kind.limit)
+        if (saved != null) {
             try {
-                val value = decode(Base64.decode(previous,head.length))
+                val value = decode(saved)
                 if (value != null) return value
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { /* Reload a corrupt row from the original URL. */ }
@@ -61,7 +131,7 @@ class ArtworkCache internal constructor(private val local: LocalStore?) {
         val decoded = decode(bytes)
         if (decoded != null && bytes.size in 1..kind.limit) {
             try {
-                val next = head + Base64.encode(bytes)
+                val next = url + "\n" + Base64.encode(bytes)
                 gate.withLock { if (version == generation) store.replace(key,previous,next) }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { /* Disk quota is independent of the live viewer. */ }

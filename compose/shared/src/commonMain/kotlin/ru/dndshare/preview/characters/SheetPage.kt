@@ -48,11 +48,7 @@ internal fun SheetPage(
     val action = rememberAction()
     val nav = LocalNav.current
     SheetPalette(request.value?.sheet?.templateName=="CYBERPUNK_RED") {
-    // A cold open can outlast the route transition. Animate only the first reveal,
-    // keeping the sheet still on background sync and edits.
-    val coldOpen = remember(id) { request.value == null }
-    val reveal = if (coldOpen && request.value != null) Modifier.sharePageTransition(id) else Modifier
-    Column(Modifier.fillMaxSize().then(reveal)) {
+    Column(Modifier.fillMaxSize()) {
         Loaded(request) { latest ->
             val live=remember(latest) { latest.displayed }
             val editable=preview==null && live.userId==space.user?.id
@@ -159,14 +155,10 @@ internal fun SheetPage(
                 else VampireSheet(editor,requireNotNull(display.vampire))
                 return@Loaded
             }
-            val statIcons = remember(derived.metadata) {
-                derived.metadata.suggests["16"].orEmpty().filter { it.id in 1L..6L }.mapNotNull { it.iconImageUrl }
-            }
-            val statsArtworkReady = handbookArtworkReady(statIcons)
             Row(Modifier.fillMaxSize()) {
                 if (wide) {
                     Column(Modifier.width(310.dp).fillMaxHeight().shareGuideAnchor("sheet-stats").verticalScroll(rememberScrollState()).padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)) { StatCards(editor, derived, statsArtworkReady) }
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) { StatCards(editor, derived) }
                 }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     val tabMotion = remember { ShareTabMotion() }
@@ -175,7 +167,7 @@ internal fun SheetPage(
                     ShareTabPager(tabs, tab, { selected = it.name }, swipeEnabled = !wide && guide.page == null, tabMotion = tabMotion) { page ->
                         Page {
                             when (page) {
-                                SheetTab.Stats -> if (dnd) StatCards(editor, derived, statsArtworkReady) else ShareHint("Шаблон недоступен.")
+                                SheetTab.Stats -> if (dnd) StatCards(editor, derived) else ShareHint("Шаблон недоступен.")
                                 SheetTab.Actions -> Actions(editor, derived)
                                 SheetTab.Features -> Abilities(editor, derived)
                                 SheetTab.Inventory -> Inventory(editor, derived)
@@ -211,6 +203,13 @@ internal fun SheetPage(
 }
 }
 
+@Composable
+private fun SheetLoading() {
+    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        repeat(4) { ShareSkeleton(Modifier.height(64.dp)) }
+    }
+}
+
 private data class SheetDisplay(val saved:SavedSheet,val derived:DndDerivedValues,val library:Library?,val vampire:VampireTotals?=null)
 
 /** The old revision stays mounted during a recalculation. A response for a
@@ -223,6 +222,15 @@ private fun sheetDisplay(id:String,saved:SavedSheet,sheet:CharacterSheet,sources
     if (sheet.templateName !in listOf("DND5","VTM20")) return SheetDisplay(saved,raw,data)
     val engine=LocalSheetEngine.current
     var previous by remember(id,sheet.userId,editable,engine) { mutableStateOf<SheetDisplay?>(null) }
+    val dnd = sheet.templateName == "DND5"
+    if (dnd && sources.loading && data == null) {
+        if (previous == null) SheetLoading()
+        return previous
+    }
+    val statIcons = remember(data) {
+        data?.metadata?.suggests?.get("16").orEmpty().filter { it.id in 1L..6L }.mapNotNull { it.iconImageUrl }
+    }
+    val artworkReady = !dnd || previous != null || handbookArtworkReady(statIcons)
     val calculated=rememberRequest(engine,raw) {
         if (sheet.templateName=="VTM20") raw to vampireTotals(sheet.values,engine)
         else raw.evaluate(engine,partial=true) to null
@@ -230,11 +238,11 @@ private fun sheetDisplay(id:String,saved:SavedSheet,sheet:CharacterSheet,sources
     if (calculated.failure!=null) {
         ShareHint("Не удалось обновить расчёты персонажа.")
         ShareTextButton(calculated::retry) { Text("Повторить расчёт") }
-        return null
+        return previous
     }
     val value=calculated.value
-    if (value==null) {
-        if (previous==null) Loaded(calculated) {}
+    if (value==null || !artworkReady) {
+        if (previous==null) SheetLoading()
         return previous
     }
     val next=remember(saved,value,data) { SheetDisplay(saved,value.first,data,value.second) }

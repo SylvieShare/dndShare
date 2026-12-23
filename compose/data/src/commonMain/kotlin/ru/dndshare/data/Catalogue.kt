@@ -121,8 +121,18 @@ class Catalogue internal constructor(
 
     suspend fun cachedIndex(edition: Long): Index? = local.record("index:$edition")
 
+    private suspend fun downloadedMetadata(source: Long): HandbookMetadata? =
+        local.record<Snapshot>("library:$source")?.metadata
+
+    suspend fun dictionaryIconUrls(sources: List<Long>): List<String> {
+        val dictionaries = sources.mapNotNull { downloadedMetadata(it)?.suggests }
+        val stats = dictionaries.flatMap { it["16"].orEmpty() }
+        val words = dictionaries.flatMap { it.values.flatten() }
+        return (stats + words).mapNotNull { it.iconImageUrl }.distinct()
+    }
+
     suspend fun localIndex(context: GameContext): Index? =
-        local.record<Snapshot>("library:${context.sourceId}")?.metadata?.let {
+        downloadedMetadata(context.sourceId)?.let {
             Index(it.types, it.suggestTypes, it.books)
         } ?: cachedIndex(context.sourceVersionId)
 
@@ -151,7 +161,7 @@ class Catalogue internal constructor(
         http.json("/suggest/$type").items<Suggest>().also { local.cache("dict:$type", it) }
 
     private suspend fun downloadedDictionary(source: Long, type: Long): List<Suggest>? {
-        val metadata = local.record<Snapshot>("library:$source")?.metadata ?: return null
+        val metadata = downloadedMetadata(source) ?: return null
         return metadata.suggests[type.toString()]
             ?: if (metadata.suggestTypes.any { it.id == type }) emptyList() else null
     }

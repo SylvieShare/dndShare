@@ -87,6 +87,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
             delay(checks.minOrNull() ?: 30_000L)
         }
     }
+    DictionaryArtworkSync(space, media, handbookSources, syncHandbook)
     val uploader=remember(uploads,state.user?.id,state.revision) {
         client.bindUploads(uploads,state)
     }

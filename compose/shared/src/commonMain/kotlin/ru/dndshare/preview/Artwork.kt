@@ -19,6 +19,8 @@ import ru.dndshare.resources.Res
 import ru.dndshare.resources.character_placeholder
 import ru.sylvieshare.ui.*
 import ru.dndshare.data.ArtworkCache
+import ru.dndshare.data.Workspace
+import ru.dndshare.data.explanation
 import ru.dndshare.data.printImageAddress
 
 @Composable
@@ -58,6 +60,30 @@ private suspend fun decodeArtwork(media: Media, cache: ArtworkCache?, url: Strin
         if (cache == null) media.image(url).decodeToImageBitmap()
         else cache.handbook(url, { media.image(url) }) { it.decodeToImageBitmap() }
     }
+
+@Composable
+internal fun DictionaryArtworkSync(space: Workspace, media: Media, sources: List<Long>, enabled: Boolean) {
+    val revision by space.catalogue.revision.collectAsState()
+    LaunchedEffect(space, media, sources, enabled, revision) {
+        if (!enabled || sources.isEmpty()) return@LaunchedEffect
+        while (true) {
+            val complete = try {
+                withContext(Dispatchers.Default) {
+                    val urls = space.catalogue.dictionaryIconUrls(sources)
+                    space.artwork.syncDictionaryIcons(urls, media::image) { bytes ->
+                        bytes.decodeToImageBitmap()
+                        true
+                    }
+                }
+            } catch (e: Exception) {
+                e.explanation()
+                false
+            }
+            if (complete) return@LaunchedEffect
+            delay(60_000)
+        }
+    }
+}
 
 @Composable
 internal fun handbookArtworkReady(urls: List<String>): Boolean {

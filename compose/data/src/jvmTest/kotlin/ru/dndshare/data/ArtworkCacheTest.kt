@@ -71,6 +71,29 @@ class ArtworkCacheTest {
         assertEquals(1,storage.rows.size)
     }
 
+    @Test fun dictionaryIconsAreDurableIndependentAndPruned() = runTest {
+        val storage = Memory()
+        val assets = ArtworkCache(storage)
+        val a = url.replace("image.webp", "Aa.webp")
+        val b = url.replace("image.webp", "BB.webp")
+        assertEquals(a.hashCode(), b.hashCode())
+        val fetched = mutableListOf<String>()
+        val download: suspend (String) -> ByteArray = {
+            fetched += it
+            if (it == a) png else byteArrayOf(4)
+        }
+        assertTrue(assets.syncDictionaryIcons(listOf(a, b, "/api/user/checkAuth"), download) { true })
+        assertEquals(setOf(a, b), fetched.toSet())
+        assets.handbook(url, { png }) { it }
+        val reopened = ArtworkCache(storage)
+        assertTrue(reopened.syncDictionaryIcons(listOf(a, b), { error("already saved") }) { true })
+        assertContentEquals(png, reopened.handbook(a, { error("offline") }) { it })
+        assertContentEquals(byteArrayOf(4), reopened.handbook(b, { error("offline") }) { it })
+        assertTrue(reopened.syncDictionaryIcons(listOf(b), { error("already saved") }) { true })
+        assertFailsWith<IllegalStateException> { reopened.handbook(a, { error("removed") }) { it } }
+        assertContentEquals(png, reopened.handbook(url, { error("offline") }) { it })
+    }
+
     @Test fun publicModelCannotBorrowPrivateOrAnotherScreenUrl() = runTest {
         val api = Transport { _,_,_ -> Response(200,"""[{"uuid":"$id","name":"Дом","tileType":"floor",
           "width":1,"height":1,"lodUrl":"$path","renderUrl":"/api/public/sessions/OTHER/map-models/$id/render?sha=0"}]""") }
