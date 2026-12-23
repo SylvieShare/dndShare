@@ -13,6 +13,7 @@ import ru.dndshare.client.model.*
 import ru.dndshare.data.*
 import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
+import ru.dndshare.resources.*
 
 @Composable
 internal fun ItemUseButton(
@@ -24,9 +25,8 @@ internal fun ItemUseButton(
     val uid=entry.text("uid")
     var open by remember(uid,item.id) { mutableStateOf(false) }
     val action=rememberAction()
-    ShareButton({ open=true },enabled=editor.enabled && !editor.saved.pending && !action.busy) {
-        Text("Использовать на…")
-    }
+    SheetCommand("Использовать на…", Res.drawable.lucide_crosshair,
+        editor.enabled && !editor.saved.pending && !action.busy, dismiss = false) { open = true }
     if (!open) return
     val id=editor.id
     val options=rememberRequest(id,source,uid,item.id) {

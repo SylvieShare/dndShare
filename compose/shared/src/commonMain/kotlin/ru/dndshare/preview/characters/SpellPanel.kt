@@ -26,16 +26,15 @@ internal fun SpellPanel(
     val slots = spellSlotOptions(page.sheet,item,readout.reference)
     var circle by remember { mutableIntStateOf(slots.firstOrNull()?.get("level").number(level)) }
     val managed = level > 0 && readout.reference["slotless"] != JsonPrimitive(true)
-    var critical by remember { mutableStateOf(false) }
-    var damage by remember { mutableStateOf<Long?>(null) }
+    var selected by remember(key, metric) { mutableStateOf(metric) }
     var applying by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     val sequence=page.inSession && hasSpellSequence(item.data["damage"].objectValue())
-    if (metric != "show") {
-        val option = spellRuleOptions(item).firstOrNull { it.key == metric }
+    if (selected != "show") {
+        val option = spellRuleOptions(item).firstOrNull { it.key == selected }
         if (option != null) {
             val chained = sequence && option.key == "damage"
-            SpellRollDialog(page.derived, readout, option, unprepared, !chained,
+            SpellRollDialog(page.derived, readout, option, unprepared, !chained, initialCircle = circle,
                 close = close, feedback = {
                     if (chained) ShareHint("Цель и урон этой атаки определяются в хронике сессии.")
                 }) { request ->
@@ -48,7 +47,6 @@ internal fun SpellPanel(
     val rules = spellRuleOptions(item).filter { it.kind != "save" && !(sequence && it.key == "damage") }
     val notices=spellSaveNotices(readout,held)
     val hit = item.data["damage"].objectValue()
-    val choices = (rules.map { it.rule }+hit).flatMap { it["type_choices"].arrayValue() }.mapNotNull { it.referenceId() }.distinct()
     val attacks = hit["range_attack"] == JsonPrimitive(true)
     val blocked = remember(page.derived) { spellCastingBlocked(page.sheet,page.derived.items,page.derived.metadata) }
     val active = held?.text("spellId") == item.id.toString()
@@ -57,125 +55,100 @@ internal fun SpellPanel(
     val available = !blocked && !unprepared
     val busy = page.action.busy
     val nav = LocalNav.current
-    fun plan(option: SpellRuleOption) = runCatching {
-        val options = SpellRollOptions(kind = option.kind, optionKey = option.key,
-            castLevel = circle,critical = critical,damageType = damage)
-        spellRollRequest(page.sheet,readout,options,page.derived.items,page.derived.metadata)
+    var details by remember(key) { mutableStateOf(false) }
+    if (details) {
+        val info = remember(item) { spellPresentation(item.data) }
+        FormDialog({ details = false }, scrollable = true, title = { ShareHeading(item.name) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for ((title, value) in info.parameters) ShareValueRow(title, value)
+                    if (info.condition.isNotBlank()) ShareHint(info.condition)
+                    if (info.material.isNotBlank()) ShareHint("Материальный компонент · " + info.material)
+                    if (info.description.isNotBlank()) {
+                        val context = remember(readout, page.derived) { readout.descriptionContext(page.derived) }
+                        RichDescription(info.description, context)
+                    }
+                }
+            },
+            confirmButton = { ShareTextButton({
+                close()
+                nav.go(itemAddress(item.id, page.sheet.sourceVersionId))
+            }) { Text("В справочник") } },
+            dismissButton = { ShareTextButton({ details = false }) { Text("Назад") } })
+        return
     }
-    fun roll(request: SheetRollRequest) {
-        page.editor.rolls.result = formulaCard(request, rollSheet(request, page.derived), held)
-        close()
-    }
-    ActionMenu(onDismissRequest = { if (!busy) close() },title = { ShareHeading(item.name) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (item.nameEn != null) ShareHint(item.nameEn.orEmpty())
-                ShareActionItem("Описание", icon = {
-                    Icon(painterResource(Res.drawable.lucide_book_open), null, Modifier.size(19.dp))
-                }, onClick = shareMenuExitAction {
-                    close()
-                    nav.go(itemAddress(item.id, page.sheet.sourceVersionId))
-                })
-                if (owner && canPrepare) {
-                    ShareActionItem(if (unprepared) "Подготовить" else "Снять подготовку",
-                        icon = { Icon(painterResource(Res.drawable.lucide_bookmark_check), null, Modifier.size(19.dp)) },
-                        enabled = page.editor.enabled, onClick = shareMenuExitAction {
-                            page.editor.checked(close) {
-                                listOf(spellPreparationPatch(page.sheet, key, unprepared, page.derived.items))
-                            }
-                        })
+    if (!applying && !confirm) SheetMenu(item.name, item.iconImageUrl, Res.drawable.lucide_wand_sparkles,
+        { if (!busy) close() }, item.nameEn) {
+        SheetCommand("Описание", Res.drawable.lucide_book_open) { details = true }
+        if (owner && canPrepare) {
+            SheetCommand(if (unprepared) "Подготовить" else "Снять подготовку",
+                Res.drawable.lucide_bookmark_check, page.editor.enabled) {
+                page.editor.checked(close) {
+                    listOf(spellPreparationPatch(page.sheet, key, unprepared, page.derived.items))
                 }
-                if (unprepared) ShareHint("Подготовьте заклинание в книге, чтобы применить его.")
-                if (blocked) ShareHint("Действующий эффект или доспех препятствует сотворению.")
-                if (managed && available) {
-                    val levels = (listOf(level) + slots.map { it["level"].number() }).distinct().sorted()
-                    if (levels.size > 1) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        for (n in levels) ShareChip(n == circle, { circle = n }) { Text("$n круг") }
-                    }
-                    val remaining = slots.filter { it["level"].number() == circle }.sumOf { it["total"].number()-it["used"].number() }
-                    ShareHint("$circle круг · свободно ячеек · $remaining")
-                }
-                if (owner && available && managed) {
-                    for (slot in slots.filter { it["level"].number() == circle }) {
-                        val pool = slot.text("pool")
-                        val rest = if (pool == "short_rest") "короткий отдых" else "долгий отдых"
-                        ShareActionItem(if (slots.count { it["level"].number() == circle } > 1)
-                            "Потратить · $rest" else "Потратить ячейку", enabled = page.enabled,
-                            icon = { Icon(painterResource(Res.drawable.lucide_sparkles), null, Modifier.size(19.dp)) },
-                            onClick = shareMenuExitAction {
-                                page.editor.checked(close) {
-                                    listOf(spellSlotUsedPatch(page.sheet, pool, circle, slot["used"].number() + 1))
-                                }
-                            })
-                    }
-                }
-                if (owner && available) {
-                    ShareActionItem("Использовать на…", enabled = page.enabled,
-                        icon = { Icon(painterResource(Res.drawable.lucide_crosshair), null, Modifier.size(19.dp)) }) { applying = true }
-                    if (concentrate && !active) ShareActionItem("Начать концентрацию", enabled = page.enabled,
-                        icon = { Icon(painterResource(Res.drawable.lucide_wand_sparkles), null, Modifier.size(19.dp)) }) { confirm = true }
-                    if (active) ShareHint("Поддерживается концентрация.")
-                }
-                if (available && notices.isNotEmpty()) {
-                    for (notice in notices) ShareValueRow(notice.label,"Сл "+notice.dc,filled=true,
-                        onClick=if (!owner || !page.enabled) null else ({
-                            page.editor.rolls.notice=SaveAnnouncement(notice)
-                            close()
-                        }))
-                }
-                if (available && (attacks || sequence || rules.isNotEmpty())) {
-                    HorizontalDivider(color = Share.colors.border)
-                    ShareHint("Эти броски сами по себе не расходуют ячейку.")
-                    if (choices.size > 1) {
-                        val labels = page.derived.metadata.suggests["12"].orEmpty().associate { it.id to it.value }
-                        ChooseRow("Тип урона",choices.map { it.toString() to (labels[it] ?: "Тип №$it") },
-                            listOfNotNull(damage?.toString())) { damage = it.toLong() }
-                    }
-                    if (sequence) ShareHint("Цель и урон этой атаки определяются в хронике сессии.")
-                    if (attacks) {
-                        ShareValueRow("Атака", signed(readout.attack), filled = true, onClick = {
-                            page.editor.rolls.promptSpellAttack(readout, unprepared, circle)
-                            close()
-                        })
-                    }
-                    if (rules.any { it.kind == "damage" }) RollOptionRow {
-                        RollOption("Критическое", critical, Res.drawable.lucide_zap) { critical = !critical }
-                    }
-                    for (rule in rules) {
-                        val intent = plan(rule)
-                        val request = intent.getOrNull()
-                        if (request != null) {
-                            ShareTile(Modifier.fillMaxWidth(), color = Share.colors.raised, padding = PaddingValues(8.dp),
-                                onClick = { roll(request) }) {
-                                ShareHint("Бросить · " + rule.label)
-                                Box(Modifier.horizontalScroll(rememberScrollState())) {
-                                    val formula = request.damageTerms.typedFormula().ifBlank { request.formula.orEmpty() }
-                                    DiceExpression(formula, if (rule.kind == "heal") Share.colors.success else Share.colors.warning)
-                                }
-                            }
-                            request.eventData["savingThrow"]?.objectValue()?.let { save ->
-                                ShareHint("Сложность спасброска · " + save.text("dc"))
-                            }
-                        } else ShareHint(intent.exceptionOrNull()?.message.orEmpty())
-                    }
-                }
-                val info = remember(item) { spellPresentation(item.data) }
-                for ((title,value) in info.parameters) ShareValueRow(title,value)
-                if (info.condition.isNotBlank()) ShareHint(info.condition)
-                if (info.material.isNotBlank()) ShareHint("Материальный компонент · "+info.material)
-                val desc=info.description
-                if (desc.isNotBlank()) {
-                    val context = remember(readout,page.derived) { readout.descriptionContext(page.derived) }
-                    RichDescription(desc,context)
-                }
-                if (editable && owner) {
-                    ShareTextButton(replace,enabled = page.editor.enabled) { Text("Заменить") }
-                    ShareTextButton(remove,enabled = page.editor.enabled) { Text("Убрать из книги",color = Share.colors.danger) }
-                }
-                Feedback(page.action)
             }
-        },
-        confirmButton = { ShareTextButton(close,enabled = !busy) { Text("Закрыть") } })
+        }
+        if (unprepared) SheetMenuHint("Подготовьте заклинание в книге, чтобы применить его.")
+        if (blocked) SheetMenuHint("Действующий эффект или доспех препятствует сотворению.")
+        if (available) {
+            if (managed || owner) ShareMenuDivider()
+            if (managed) {
+                val levels = (listOf(level) + slots.map { it["level"].number() }).distinct().sorted()
+                if (levels.size > 1) FlowRow(Modifier.padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (n in levels) ShareChip(n == circle, { circle = n }) { Text("$n круг") }
+                }
+                val matching = slots.filter { it["level"].number() == circle }
+                if (matching.isEmpty()) SheetMenuHint("Нет свободных ячеек · $circle круг")
+                if (owner) for (slot in matching) {
+                    val pool = slot.text("pool")
+                    val rest = if (pool == "short_rest") "короткий отдых" else "долгий отдых"
+                    val total = slot["total"].number()
+                    val used = slot["used"].number()
+                    SheetCommand(if (matching.size > 1) "Потратить · $rest" else "Потратить ячейку",
+                        Res.drawable.lucide_sparkles, page.enabled, value = "${total - used} / $total") {
+                        page.editor.checked(close) { listOf(spellSlotUsedPatch(page.sheet, pool, circle, used + 1)) }
+                    }
+                }
+            }
+            if (owner) {
+                SheetCommand("Использовать на…", Res.drawable.lucide_user_round_plus, page.enabled) { applying = true }
+                if (concentrate && !active) SheetCommand("Начать концентрацию",
+                    Res.drawable.lucide_wand_sparkles, page.enabled) { confirm = true }
+                if (active) SheetMenuHint("Поддерживается концентрация.")
+            }
+            if (attacks || notices.isNotEmpty() || rules.isNotEmpty() || sequence) {
+                ShareMenuDivider()
+                ShareMenuLabel("Броски без расхода ячейки")
+                if (attacks) SheetCommand("Атака", Res.drawable.lucide_crosshair,
+                    !page.editor.rolls.pending && !page.editor.rolls.busy, value = signed(readout.attack)) {
+                    page.editor.rolls.promptSpellAttack(readout, unprepared, circle)
+                    close()
+                }
+                for (notice in notices) SheetCommand(notice.label, Res.drawable.lucide_shield,
+                    owner && page.enabled, value = "СЛ " + notice.dc) {
+                    page.editor.rolls.notice = SaveAnnouncement(notice)
+                    close()
+                }
+                for (rule in rules) {
+                    val icon = when {
+                        rule.kind == "damage" -> Res.drawable.lucide_swords
+                        rule.rule.text("kind") == "temporary_hp" -> Res.drawable.lucide_shield_plus
+                        rule.kind == "heal" -> Res.drawable.lucide_heart_plus
+                        else -> Res.drawable.lucide_dices
+                    }
+                    SheetCommand(rule.label, icon) { selected = rule.key }
+                }
+                if (sequence) SheetMenuHint("Цель и урон этой атаки определяются в хронике сессии.")
+            }
+        }
+        if (editable && owner) {
+            ShareMenuDivider()
+            SheetCommand("Заменить", Res.drawable.lucide_refresh_cw, page.editor.enabled, action = replace)
+            SheetRemove("Убрать из книги", page.editor.enabled, remove)
+        }
+        Feedback(page.action)
+    }
     if (confirm) ShareDialog(onDismissRequest = { confirm = false },title = { ShareHeading("Начать концентрацию?") },
         text = { Text(if (held.isNullOrEmpty()) item.name else "Текущая концентрация и связанные эффекты будут прекращены.") },
         confirmButton = { ShareButton({

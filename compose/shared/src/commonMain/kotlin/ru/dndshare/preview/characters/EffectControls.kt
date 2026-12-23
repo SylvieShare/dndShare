@@ -14,6 +14,7 @@ import ru.dndshare.client.model.*
 import ru.dndshare.client.character.creation.*
 import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
+import ru.dndshare.resources.*
 import kotlin.random.Random
 
 @Composable
@@ -51,9 +52,10 @@ internal fun LastCharge(editor: SheetEditor,uid: String) {
         Text(check.text("source_name").ifBlank { "Последний заряд" },fontWeight=FontWeight.Bold)
         if (state=="pending") {
             ShareHint("При результате до " + rule.text("failure_max") + " включительно предмет теряет магические свойства.")
-            if (editor.owner) ShareButton({
+            if (editor.owner) SheetCommand("Проверить последний заряд", Res.drawable.lucide_dices,
+                editor.enabled, value = "d$sides", dismiss = false) {
                 editor.edit { resolveLastChargePatches(editor.sheet,uid,id,Random.nextInt(1,sides+1)) }
-            },enabled=editor.enabled) { Text("Проверить последний заряд · d$sides") }
+            }
         } else {
             val lost = check["lost"]==JsonPrimitive(true)
             Text("Выпало " + check.text("result") + if (lost) " · магия утрачена" else " · магия сохранена",
@@ -61,9 +63,10 @@ internal fun LastCharge(editor: SheetEditor,uid: String) {
         }
         if (editor.owner) {
             var confirm by remember(id,state) { mutableStateOf(false) }
-            ShareTextButton({
+            SheetCommand(if (confirm) "Подтвердить отмену" else "Отменить проверку",
+                Res.drawable.lucide_undo_2, editor.enabled, dismiss = false) {
                 if (confirm) editor.edit { undoLastChargePatches(editor.sheet,uid,id) } else confirm=true
-            },enabled=editor.enabled) { Text(if (confirm) "Подтвердить отмену" else "Отменить проверку") }
+            }
         }
     }
 }
@@ -75,11 +78,9 @@ internal fun ToolCheck(editor: SheetEditor,derived: DndDerivedValues,uid: String
     ChooseRow("Проверка инструмента",statTitles.mapIndexed { i,name -> (i+1).toString() to name },listOf(ability.toString())) {
         ability=it.toInt()
     }
-    ShareButton({ editor.rolls.prompt(request);close() },enabled = editor.enabled) {
-        Text("Проверка")
-        Spacer(Modifier.width(6.dp))
-        SystemDie(20, 30.dp)
-        Text(signed(request.bonus))
+    SheetCommand("Проверка", Res.drawable.lucide_dices, editor.enabled, value = signed(request.bonus)) {
+        editor.rolls.prompt(request)
+        close()
     }
 }
 
@@ -171,14 +172,14 @@ internal fun CreationLifetime(editor: SheetEditor,entry: JsonObject,close: () ->
             if (confirm) {
                 val count = entry["count"].number(1)
                 Text("Срок по игровому времени закончился? Из этой ячейки исчезнет вся стопка · $count шт.")
-                ShareButton({ editor.checked(close) { expireCreatedItemPatches(editor.sheet,uid) } },
-                    destructive=true,enabled=editor.enabled) { Text("Предметы исчезли") }
-                ShareTextButton({ confirm=false }) { Text("Отмена") }
-            } else ShareTextButton({
+                SheetCommand("Предметы исчезли", Res.drawable.lucide_trash, editor.enabled, danger = true) {
+                    editor.checked(close) { expireCreatedItemPatches(editor.sheet,uid) }
+                }
+                SheetCommand("Отмена", Res.drawable.lucide_x, dismiss = false) { confirm = false }
+            } else SheetCommand(if (expired) "Вернуть срок действия" else "Отметить окончание срока",
+                Res.drawable.lucide_hourglass, editor.enabled, dismiss = !vanish) {
                 if (vanish) confirm=true
                 else editor.checked(close) { expireCreatedItemPatches(editor.sheet,uid) }
-            },enabled=editor.enabled) {
-                Text(if (expired) "Вернуть срок действия" else "Отметить окончание срока")
             }
         }
     }

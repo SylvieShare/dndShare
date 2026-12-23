@@ -28,7 +28,7 @@ export async function weaponSmoke(page, url, capture, requests) {
   await tap(112,178)
   await capture('weapon-card')
   await tap(135,254)
-  await tap(117,327)
+  await tap(117,393)
   await capture('weapon-editor')
   await tap(207,573)
   await capture('weapon-edited-die')

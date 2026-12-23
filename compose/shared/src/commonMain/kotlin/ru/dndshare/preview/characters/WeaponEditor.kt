@@ -42,35 +42,31 @@ internal fun AttackSettings(editor: SheetEditor, derived: DndDerivedValues, view
                 editor.checked(close, magicSource(entry, derived.items)) { weaponRemovalPatches(sheet, uid) }
             }, enabled = editor.enabled, destructive = true) { Text("Удалить") } },
             dismissButton = { ShareTextButton(close) { Text("Отмена") } })
-        else -> ShareActionMenu(close, anchor = ShareMenuAnchor.Pointer, width = 310.dp) {
-            ShareActionItem("Описание", icon = {
-                Icon(painterResource(Res.drawable.lucide_book_open), null, tint = Share.colors.info)
-            }, onClick = shareMenuExitAction { panel = "info" })
-            if (editable) {
-                ShareActionItem("Изменить", enabled = editor.enabled, icon = {
-                    Icon(painterResource(Res.drawable.lucide_pencil), null, tint = Share.colors.warning)
-                }, onClick = shareMenuExitAction { panel = "edit" })
-                ShareActionItem("Удалить", enabled = editor.enabled, danger = true, icon = {
-                    Icon(painterResource(Res.drawable.lucide_trash), null)
-                }, onClick = shareMenuExitAction { panel = "delete" })
-            }
+        else -> SheetMenu(view.item.name,
+            view.item.iconImageUrl ?: derived.items[entry["item_id"].referenceId()]?.iconImageUrl,
+            Res.drawable.lucide_swords, close,
+            view.item.data.text("subtype").ifBlank { view.item.nameEn.orEmpty() }) {
+            SheetCommand("Описание", Res.drawable.lucide_book_open) { panel = "info" }
+            if (editable) SheetCommand("Изменить", Res.drawable.lucide_pencil, editor.enabled) { panel = "edit" }
             ItemUseButton(editor, derived, "weapon", entry, close)
             CreationLifetime(editor, entry, close)
             if (editable) {
-                if (entry["item_id"].referenceId() != null) ShareActionItem("Перенести в снаряжение",
-                    enabled = editor.enabled, onClick = {
+                if (entry["item_id"].referenceId() != null) SheetCommand("Перенести в снаряжение",
+                    Res.drawable.lucide_backpack, editor.enabled) {
                         editor.checked(close, magicSource(entry, derived.items)) { sheet.returnAttackToBag(uid) }
-                    })
+                    }
                 val order = sheet.values["weapon"].arrayValue().map { it.objectValue().text("uid") }
                 val index = order.indexOf(uid)
                 if (order.size > 1 && order.none(String::isBlank) && order.distinct().size == order.size) {
                     for ((offset, label) in listOf(-1 to "Переместить выше", 1 to "Переместить ниже")) {
-                        if (index + offset in order.indices) ShareActionItem(label, enabled = editor.enabled) {
+                        if (index + offset in order.indices) SheetCommand(label,
+                            if (offset < 0) Res.drawable.lucide_arrow_up else Res.drawable.lucide_arrow_down, editor.enabled) {
                             editor.apply(listOf(weaponOrderPatch(order, uid, index + offset)), close)
                         }
                     }
                 }
-                MagicItemActions(editor, derived, entry, true, close)
+                MagicItemActions(editor, derived, entry, true, close, displayedBase = view.item.data.text("subtype"))
+                SheetRemove("Удалить оружие", editor.enabled) { panel = "delete" }
             }
         }
     }

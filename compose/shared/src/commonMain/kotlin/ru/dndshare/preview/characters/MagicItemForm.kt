@@ -15,6 +15,7 @@ import ru.dndshare.client.model.*
 import ru.dndshare.data.*
 import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
+import ru.dndshare.resources.*
 
 private suspend fun magicLibrary(
     repo:Catalogue,sheet:CharacterSheet,item:CatalogueItem,entry:JsonObject,
@@ -87,6 +88,7 @@ internal fun MagicItemForm(
 @Composable
 internal fun MagicItemActions(
     editor:SheetEditor,derived:DndDerivedValues,entry:JsonObject,activeSlot:Boolean,close:()->Unit,
+    displayedBase: String = "",
 ) {
     val item=magicSource(entry,derived.items) ?: return
     val uid=entry.text("uid")
@@ -96,13 +98,13 @@ internal fun MagicItemActions(
     var settings by remember(uid) { mutableStateOf(false) }
     for (kind in magicBaseKinds(item)) {
         val base=chosenBase(item,entry,kind)
-        if (base!=null) ShareValueRow(kind.title,derived.items[base]?.name ?: "Недоступно")
+        if (base != null && derived.items[base]?.name != displayedBase)
+            SheetMenuHint(kind.title + " · " + (derived.items[base]?.name ?: "Недоступно"))
     }
     if (!editor.owner || uid.isBlank()) return
     if (missing || itemChoices(item).isNotEmpty() || initialChargeStocks(item.data).isNotEmpty()) {
-        ShareTextButton({ settings=true },enabled=editor.enabled) {
-            Text(if (missing) "Выбрать основу" else "Параметры экземпляра")
-        }
+        SheetCommand(if (missing) "Выбрать основу" else "Параметры экземпляра",
+            Res.drawable.lucide_settings, editor.enabled, dismiss = false) { settings = true }
     }
     if (settings) MagicItemForm(editor,item,entry,{ settings=false }) { next ->
         editor.checked(close,item) { listOf(magicSettingsPatch(editor.sheet,entry,next)) }
@@ -110,17 +112,22 @@ internal fun MagicItemActions(
     if (item.data.text("attunement")!="none") {
         val active=magic["attuned"]==JsonPrimitive(true)
         val expired=entry["params"].objectValue()["creation"].objectValue()["expired"]==JsonPrimitive(true)
-        ShareSecondaryButton({
+        SheetCommand(if (active) "Снять настройку" else "Настроить на персонажа",
+            Res.drawable.lucide_sparkles, editor.enabled && (active || !expired)) {
             editor.checked(close,item) { listOf(attunePatch(editor.sheet,uid,derived.items,!active)) }
-        },enabled=editor.enabled && (active || !expired)) { Text(if (active) "Снять настройку" else "Настроить на персонажа") }
+        }
         val conditions=item.data.text("attunement_requirement")
-        if (conditions.isNotBlank()) ShareHint(conditions)
+        SheetMenuHint(conditions)
     }
     val bonus=weaponBonusTransfer(editor.sheet,entry,item,activeSlot)
     if (bonus!=null && activeSlot) {
-        SectionHeading(bonus.title,bonus.value)
-        if (bonus.condition.isNotBlank()) ShareHint(bonus.condition)
-        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        ShareMenuDivider()
+        SheetControl(Res.drawable.lucide_shield) {
+            Text(bonus.title, Modifier.weight(1f))
+            Text("КД " + signed(bonus.value), color = Share.colors.highlight)
+        }
+        SheetMenuHint(bonus.condition)
+        FlowRow(Modifier.padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (i in 0..bonus.max) ShareChip(bonus.selected==i,{
                 editor.checked(close,item) { weaponBonusTransferPatch(editor.sheet,derived.items,uid,i) }
             },enabled=editor.enabled && i!=bonus.selected && (i==0 || bonus.active)) { Text(i.toString()) }

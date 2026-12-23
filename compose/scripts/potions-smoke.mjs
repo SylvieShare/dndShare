@@ -31,9 +31,9 @@ export async function potionsSmoke(page,url,capture,requests) {
     await page.waitForTimeout(1750)
   }
   async function open(){
-    await tap(276,179)
+    await tap(238,179)
     await tap(58,398)
-    await tap(139,354)
+    await tap(139,537)
     await page.waitForTimeout(560)
   }
   async function status(count,hp){
@@ -94,7 +94,7 @@ export async function potionsSmoke(page,url,capture,requests) {
   await page.goto(url+'#/sessions/table?view=events')
   await reload()
   await capture('tonic-master')
-  await tap(104,449)
+  await tap(104,510)
   await capture('tonic-targets')
   assert.ok(requests.slice(first).includes('GET /sessions/table/application-targets'))
   const [decision,receipt]=await post(session+'/events/610/application',158,496)

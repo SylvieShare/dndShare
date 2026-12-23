@@ -12,6 +12,7 @@ import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
+import ru.dndshare.resources.*
 
 @Composable
 internal fun StorageName(editor: SheetEditor, previous: JsonObject?, model: JsonObject, close: () -> Unit) {
@@ -133,66 +134,66 @@ internal fun InventoryDetail(
     fun perform(op: String, data: JsonObject = JsonObject(emptyMap())) {
         editor.checked(close,original) { inventoryActionPatches(editor.sheet,uid,op,data,derived.items) }
     }
-    ActionMenu(asMenu=!removing,
-        onDismissRequest = close,
-        title = { ShareHeading(if (removing) "Удалить предмет?" else title) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                val count = entry["count"].number(1)
-                if (removing) {
-                    Text("«$title» будет удалён из инвентаря вместе со всеми экземплярами в этой ячейке. Количество · $count.")
-                } else {
-                    if (item!=null && item.id>0) {
-                        val nav=LocalNav.current
-                        ShareValueRow("Открыть в справочнике","↗",onClick={
-                            close()
-                            nav.go(itemAddress(item.id,editor.sheet.sourceVersionId))
-                        })
-                    }
-                    val description = entry["override"].objectValue().text("desc").ifBlank { item?.data?.text("desc").orEmpty() }
-                    if (editor.enabled && entry["item_id"].referenceId()==null && entry["magic_item_id"].referenceId()==null)
-                        ShareTextButton({editing=true}) { Text("Изменить предмет") }
-                    if (description.isNotBlank()) RichDescription(description)
-                    ItemUseButton(editor,derived,"items",entry,close)
-                    CreationLifetime(editor,entry,close)
-                    MagicItemActions(editor,derived,entry,worn,close)
-                    LastCharge(editor,uid)
-                    if (item?.typeId==14L && editor.owner) ToolCheck(editor,derived,uid,close)
-                    economy.weight?.let { ShareValueRow("Вес", "$it фн.") }
-                    if (editor.enabled) {
-                        if (original!=null || entry["magic_item_id"].referenceId()!=null) {
-                            ShareValueRow("Количество",count.toString())
-                            if (count>1) ShareHint("Ранее сохранённая стопка. Параметры относятся ко всей строке.")
-                        } else Counter("Количество", count, 1..1_000_000) { next ->
-                            editor.edit { inventoryActionPatches(editor.sheet, uid, "inventory-count",
-                                buildJsonObject { put("delta", next - count) }, derived.items) }
-                        }
-                        if (worn || canEquipInventoryItem(item)) {
-                            ShareSecondaryButton({ perform("inventory-equip") }) { Text(if (worn) "Снять" else "Экипировать") }
-                        }
-                        if (entry["item_id"].referenceId() != null && resolveWeapon(entry,derived.items) != null)
-                            ShareSecondaryButton({
-                                editor.checked(close,original) { editor.sheet.equipAttack(uid,derived.items) }
-                            }) { Text("Перенести в оружие") }
-                        for (use in confirmedItemUses(editor.sheet, derived.items, uid)) {
-                            ShareSecondaryButton({
-                                editor.edit { confirmItemUsePatches(editor.sheet, derived.items, uid, use.key) }
-                                close()
-                            }, enabled = use.error.isBlank()) {
-                                Text(use.rule.text("title").ifBlank { "Использовать" } + " · " + use.cost)
-                            }
-                            if (use.error.isNotBlank()) ShareHint(use.error)
-                        }
-                        ShareTextButton(move) { Text("Переместить в другую ячейку") }
-                        ShareTextButton({ removing = true }) { Text("Удалить", color = Share.colors.danger) }
-                    } else ShareValueRow("Количество", count.toString())
+    val count = entry["count"].number(1)
+    val description = entry["override"].objectValue().text("desc").ifBlank { item?.data?.text("desc").orEmpty() }
+    var details by remember(uid) { mutableStateOf(false) }
+    if (removing) {
+        ShareDialog(onDismissRequest = { removing = false }, title = { ShareHeading("Удалить предмет?") },
+            text = { Text("«$title» будет удалён из инвентаря вместе со всеми экземплярами в этой ячейке. Количество · $count.") },
+            confirmButton = { ShareButton({ perform("inventory-delete") }, destructive = true, enabled = editor.enabled) {
+                Text("Удалить все")
+            } }, dismissButton = { ShareTextButton({ removing = false }) { Text("Отмена") } })
+        return
+    }
+    if (details) {
+        FormDialog({ details = false }, title = { ShareHeading(title) }, scrollable = true,
+            text = { RichDescription(description) }, confirmButton = { ShareTextButton({ details = false }) { Text("Закрыть") } })
+        return
+    }
+    val nav = LocalNav.current
+    val manual = entry["item_id"].referenceId() == null && entry["magic_item_id"].referenceId() == null
+    val summary = listOfNotNull(economy.weight?.let { "$it фн." }, "$count шт.").joinToString(" · ")
+    SheetMenu(title, item?.iconImageUrl, Res.drawable.lucide_box, close, summary) {
+        if (description.isNotBlank()) SheetCommand("Описание", Res.drawable.lucide_book_open) { details = true }
+        if (item != null && item.id > 0) SheetCommand("Открыть в справочнике", Res.drawable.lucide_book_open_check) {
+            close()
+            nav.go(itemAddress(item.id, editor.sheet.sourceVersionId))
+        }
+        if (editor.owner && manual) SheetCommand("Изменить", Res.drawable.lucide_pencil, editor.enabled) { editing = true }
+        ItemUseButton(editor, derived, "items", entry, close)
+        if (item?.typeId == 14L && editor.owner) ToolCheck(editor, derived, uid, close)
+        if (editor.owner) {
+            if (worn || canEquipInventoryItem(item)) {
+                SheetCommand(if (worn) "Снять" else "Экипировать", Res.drawable.lucide_shield_check,
+                    editor.enabled) { perform("inventory-equip") }
+            }
+            if (entry["item_id"].referenceId() != null && resolveWeapon(entry,derived.items) != null)
+                SheetCommand("Перенести в оружие", Res.drawable.lucide_swords, editor.enabled) {
+                    editor.checked(close, original) { editor.sheet.equipAttack(uid, derived.items) }
+                }
+            for (use in confirmedItemUses(editor.sheet, derived.items, uid)) {
+                SheetCommand(use.rule.text("title").ifBlank { "Использовать" }, Res.drawable.lucide_zap,
+                    editor.enabled && use.error.isBlank(), value = "−" + use.cost) {
+                    editor.checked(close) { confirmItemUsePatches(editor.sheet, derived.items, uid, use.key) }
+                }
+                SheetMenuHint(use.error)
+            }
+        }
+        MagicItemActions(editor, derived, entry, worn, close)
+        CreationLifetime(editor, entry, close)
+        LastCharge(editor, uid)
+        if (editor.owner) {
+            ShareMenuDivider()
+            if (original != null || entry["magic_item_id"].referenceId() != null) {
+                if (count > 1) SheetMenuHint("Параметры относятся ко всей стопке.")
+            } else if (editor.enabled) SheetControl(Res.drawable.lucide_layers) {
+                Counter("Количество", count, 1..1_000_000) { next ->
+                    editor.edit { inventoryActionPatches(editor.sheet, uid, "inventory-count",
+                        buildJsonObject { put("delta", next - count) }, derived.items) }
                 }
             }
-        },
-        confirmButton = {
-            if (removing) ShareButton({ perform("inventory-delete") }, destructive = true, enabled = editor.enabled) { Text("Удалить все") }
-            else ShareTextButton(close) { Text("Закрыть") }
-        },
-        dismissButton = { if (removing) ShareTextButton({ removing = false }) { Text("Отмена") } },
-    )
+            SheetCommand("Переместить в другую ячейку", Res.drawable.lucide_layout_grid, editor.enabled, action = move)
+            SheetRemove("Удалить предмет", editor.enabled) { removing = true }
+        }
+    }
 }
