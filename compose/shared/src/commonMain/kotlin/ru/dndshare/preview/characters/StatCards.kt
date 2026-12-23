@@ -44,19 +44,8 @@ internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
             StatEditor(editor,derived,id,editing?.takeIf(String::isNotBlank)) { editing=null }
         }
         val compact = LocalWindow.current != ShareWindow.Desktop
-        val inset = 12.dp
-        val strip = Modifier.drawWithContent {
-            drawContent()
-            val stroke = 3.dp.toPx()
-            val margin = 14.dp.toPx()
-            drawLine(tint, Offset(stroke / 2, margin), Offset(stroke / 2, size.height - margin),
-                strokeWidth = stroke, cap = StrokeCap.Round)
-        }
-        ShareTile(Modifier.fillMaxWidth().padding(horizontal = 4.dp).then(strip),
-            padding = PaddingValues(start = inset, end = inset, top = 8.dp, bottom = 10.dp), gap = 0.dp) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically) {
+        StatCardSurface(tint) {
+            StatCardHeader {
                 if (!meta?.iconImageUrl.isNullOrBlank()) {
                     Artwork(meta.iconImageUrl, title, Modifier.size(if (compact) 48.dp else 40.dp),
                         handbook = true, fit = true)
@@ -90,7 +79,7 @@ internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
                 val desc=derived.metadata.suggests["15"]?.firstOrNull { it.id==skill.skill }?.desc.orEmpty()
                 val passive=if(skill.skill==10L || skill.skill==9L) values.skills[code]?.passive else null
                 var showing by remember { mutableStateOf(false) }
-                Row(Modifier.fillMaxWidth().heightIn(min = 38.dp),verticalAlignment=Alignment.CenterVertically) {
+                StatSkillRow {
                     Box(Modifier.weight(1f)) {
                         Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Описание · ${skill.title}") {
                             showing = true
@@ -120,15 +109,70 @@ internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
             }
         }
     }
-    if (LocalWindow.current==ShareWindow.Tablet) {
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-            for (group in listOf(listOf("STR","DEX","INT"),listOf("CON","WIS","CHA"))) {
-                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+    StatCardLayout { card(it) }
+}
+
+@Composable
+internal fun StatLoadingCards(sheet: CharacterSheet?) {
+    val compact = LocalWindow.current != ShareWindow.Desktop
+    StatCardLayout { id ->
+        val tint = statPalette[creationStats.indexOf(id)]
+        val skillCount = statSkills(id, sheet?.values?.get(id).objectValue()).size
+        StatCardSurface(tint) {
+            StatCardHeader {
+                SheetPlaceholder(Modifier.size(if (compact) 48.dp else 40.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SheetPlaceholder(Modifier.size(82.dp, 12.dp))
+                    SheetPlaceholder(Modifier.size(56.dp, 24.dp))
+                }
+                SheetPlaceholder(Modifier.size(if (compact) 76.dp else 64.dp, if (compact) 32.dp else 28.dp))
+            }
+            if (skillCount != 0) Spacer(Modifier.height(2.dp))
+            repeat(skillCount) {
+                StatSkillRow {
+                    Box(Modifier.weight(1f)) { SheetPlaceholder(Modifier.size(74.dp, 12.dp)) }
+                    SheetPlaceholder(Modifier.size(if (compact) 64.dp else 52.dp, if (compact) 32.dp else 28.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatCardLayout(card: @Composable (String) -> Unit) {
+    if (LocalWindow.current == ShareWindow.Tablet) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (group in listOf(listOf("STR", "DEX", "INT"), listOf("CON", "WIS", "CHA"))) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     for (id in group) key(id) { card(id) }
                 }
             }
         }
     } else for (id in creationStats) key(id) { card(id) }
+}
+
+@Composable
+private fun StatCardSurface(tint: Color, content: @Composable ColumnScope.() -> Unit) {
+    val strip = Modifier.drawWithContent {
+        drawContent()
+        val stroke = 3.dp.toPx()
+        val margin = 14.dp.toPx()
+        drawLine(tint, Offset(stroke / 2, margin), Offset(stroke / 2, size.height - margin),
+            strokeWidth = stroke, cap = StrokeCap.Round)
+    }
+    ShareTile(Modifier.fillMaxWidth().padding(horizontal = 4.dp).then(strip),
+        padding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 10.dp), gap = 0.dp, content = content)
+}
+
+@Composable
+private fun StatCardHeader(content: @Composable RowScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, content = content)
+}
+
+@Composable
+private fun StatSkillRow(content: @Composable RowScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 38.dp), verticalAlignment = Alignment.CenterVertically, content = content)
 }
 
 internal val statPalette = listOf(Color(0xffed9186),Color(0xff79d3ac),Color(0xffffb578),

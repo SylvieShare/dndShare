@@ -49,6 +49,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
         ArtworkMemory<ImageBitmap>(artworkScope) { image -> image.width.toLong() * image.height * 4 }
     }
     DisposableEffect(artworkMemory) { onDispose { artworkMemory.clear() } }
+    val sheetMemory = remember(space, engine) { SheetDisplayMemory() }
     val issues=remember(space) { if (space.administration.admin) ClientIssues { navigation.current } else null }
     DisposableEffect(issues,issueSource) {
         val clear=if (issues==null) null else issueSource?.observe(issues::browser)
@@ -92,6 +93,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
         client.bindUploads(uploads,state)
     }
     val path = navigation.current
+    val showSheetLoading = path.startsWith("/char/") && rememberSheetLoadingDelay(path).value
     val creation = path == "/chars/new" || path.startsWith("/chars/new/")
     val history = navigation.history()
     val pages = key(state.user?.id) { rememberSaveableStateHolder() }
@@ -138,6 +140,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
             LocalNotices provides remember(space) { NoticeCenter() },
             LocalDieClock provides rememberDieClock(),
             LocalArtworkMemory provides artworkMemory,
+            LocalSheetDisplayMemory provides sheetMemory,
             LocalSheetEngine provides engine, LocalSpace provides space, LocalMedia provides media, LocalUploads provides uploader, LocalPhotos provides photos, LocalNav provides navigation, LocalEdition provides edition,
             LocalOffline provides state.offline, LocalPrinter provides printer, LocalIssues provides issues,
         ) {
@@ -166,8 +169,9 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
                                                             ShareTextButton({ start.run { account.restore(); sources.retry() } }, enabled = !start.busy) { Text("Повторить") }
                                                         }
                                                         when {
-                                                            state.checking && state.user == null && path.startsWith("/char/") ->
-                                                                Page { repeat(3) { ShareSkeleton(Modifier.height(84.dp)) } }
+                                                            state.checking && state.user == null && path.startsWith("/char/") -> {
+                                                                if (showSheetLoading) SheetLinkLoading(sheetLinkTab(linkArgument(path, "tab")))
+                                                            }
                                                             privateRoute(path) && state.user == null -> Page {
                                                                 if (state.checking) ShareSkeleton(Modifier.height(96.dp))
                                                                 else ShareButton({ navigation.login() }) { Text("Войти в аккаунт") }
@@ -184,7 +188,9 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
                                                             }
                                                             path.startsWith("/char/") && path.endsWith("/print") ->
                                                                 PrintSheet(path.removePrefix("/char/").substringBefore('/'))
-                                                            path.startsWith("/char/") -> SheetPage(path.substringBefore('?').removePrefix("/char/")) { PartyButton(it) }
+                                                            path.startsWith("/char/") -> SheetPage(
+                                                                path.substringBefore('?').removePrefix("/char/"), loadingAllowed = showSheetLoading,
+                                                            ) { PartyButton(it) }
                                                             path == "/sessions" -> SessionList()
                                                             path.startsWith("/sessions/") -> SessionPage(path.substringBefore('?').substringAfterLast('/'),
                                                                 requested = if (path.contains("?view=journal")) path.substringAfter("occurrence=","0").toLongOrNull() else null,

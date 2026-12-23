@@ -118,6 +118,12 @@ async function check(){
       await page.waitForTimeout(ms)
       await page.screenshot({path:path.join(output,name+'.png')})
     }
+    if (process.argv.includes('--signed-in') && process.argv.includes('--sheet-loading')) {
+      const {sheetLoadingSmoke}=await import('./sheet-loading-smoke.mjs')
+      await sheetLoadingSmoke(page,url,capture)
+      assert.deepEqual(errors,[])
+      return
+    }
     if (process.argv.includes('--signed-in') && process.argv.includes('--offline-handbook')) {
       const {handbookOfflineSmoke}=await import('./handbook-offline-smoke.mjs')
       await handbookOfflineSmoke(page,url,capture,api.requests)

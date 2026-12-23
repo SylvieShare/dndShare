@@ -37,7 +37,8 @@ private fun ViewerNote() {
 
 @Composable
 internal fun SheetPage(
-    id: String, preview: SheetPreview? = null, party: @Composable (PartyAccess) -> Unit = {},
+    id: String, preview: SheetPreview? = null, loadingAllowed: Boolean? = null,
+    party: @Composable (PartyAccess) -> Unit = {},
 ) = CompositionLocalProvider(LocalOverscrollFactory provides null) {
     // At a scroll boundary the sheet stops after its fling, without a second stretch animation.
     val space = LocalSpace.current
@@ -47,8 +48,21 @@ internal fun SheetPage(
     }
     val action = rememberAction()
     val nav = LocalNav.current
-    SheetPalette(request.value?.sheet?.templateName=="CYBERPUNK_RED") {
+    val memory = LocalSheetDisplayMemory.current
+    val entry = memory.entry?.takeIf { it.id == id }
+    val template = request.value?.sheet?.templateName ?: entry?.template
+    var selected by rememberSaveable { mutableStateOf(sheetLinkTab(linkArgument(nav.current,"tab")).name) }
+    val tabMotion = remember { ShareTabMotion() }
+    val showLoading = loadingAllowed ?: rememberSheetLoadingDelay(id).value
+    val loading: @Composable (CharacterSheet?) -> Unit = {
+        if (showLoading) SheetLoading(it, entry, template, selected, preview != null, tabMotion) { next -> selected = next.name }
+    }
+    SheetPalette(template=="CYBERPUNK_RED") {
     Column(Modifier.fillMaxSize()) {
+        if (request.value == null && request.loading) {
+            loading(null)
+            return@Column
+        }
         Loaded(request) { latest ->
             val live=remember(latest) { latest.displayed }
             val editable=preview==null && live.userId==space.user?.id
@@ -71,7 +85,7 @@ internal fun SheetPage(
                     }
                 }
             }
-            val display=sheetDisplay(id,latest,live,sources,editable) ?: return@Loaded
+            val display=sheetDisplay(id,latest,live,sources,editable,memory) { loading(live) } ?: return@Loaded
             val (saved,derived,data)=display
             val sheet=derived.sheet
             val current=latest==saved && sources.value==data
@@ -82,15 +96,11 @@ internal fun SheetPage(
                 ShareHint("Не все состояния загружены. Показатели неполные, сотворение недоступно.")
                 ShareTextButton(sources::retry) { Text("Обновить справочник") }
             }
-            var selected by rememberSaveable { mutableStateOf(sheetLinkTab(linkArgument(nav.current,"tab")).name) }
             val dnd = sheet.templateName == "DND5"
             val red = sheet.templateName == "CYBERPUNK_RED"
             val window = LocalWindow.current
             val wide = dnd && window == ShareWindow.Desktop
-            val availableTabs = if (dnd) SheetTab.entries.filter { (!wide || it != SheetTab.Stats) &&
-                (it != SheetTab.History || selected == it.name) }
-                else listOf(SheetTab.Stats, SheetTab.Diary, SheetTab.History)
-            val tabs = if (preview == null) availableTabs else availableTabs - setOf(SheetTab.Diary, SheetTab.History)
+            val tabs = availableSheetTabs(dnd, wide, preview != null, selected)
             val guide = sheetGuide(sheet,editable,data != null && !request.loading && !saved.pending)
             val shown = guide.page?.tab ?: selected
             val tab = tabs.find { it.name == shown } ?: tabs.first()
@@ -161,7 +171,6 @@ internal fun SheetPage(
                         verticalArrangement = Arrangement.spacedBy(12.dp)) { StatCards(editor, derived) }
                 }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    val tabMotion = remember { ShareTabMotion() }
                     SheetTabs(tabs, tab, tabMotion) { selected = it.name }
                     if (viewer && dnd && !wide) ViewerNote()
                     ShareTabPager(tabs, tab, { selected = it.name }, swipeEnabled = !wide && guide.page == null, tabMotion = tabMotion) { page ->
@@ -203,28 +212,21 @@ internal fun SheetPage(
 }
 }
 
-@Composable
-private fun SheetLoading() {
-    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        repeat(4) { ShareSkeleton(Modifier.height(64.dp)) }
-    }
-}
-
-private data class SheetDisplay(val saved:SavedSheet,val derived:DndDerivedValues,val library:Library?,val vampire:VampireTotals?=null)
-
 /** The old revision stays mounted during a recalculation. A response for a
  * superseded document can only update its own request and never the new one. */
 @Composable
 private fun sheetDisplay(id:String,saved:SavedSheet,sheet:CharacterSheet,sources:Request<Library>,
-                         editable:Boolean):SheetDisplay? {
+                         editable:Boolean,memory:SheetDisplayMemory,loading: @Composable () -> Unit):SheetDisplay? {
     val data=sources.value
     val raw=remember(sheet,data) { DndDerivedValues(sheet,data?.entries.orEmpty(),data?.metadata ?: HandbookMetadata()) }
     if (sheet.templateName !in listOf("DND5","VTM20")) return SheetDisplay(saved,raw,data)
     val engine=LocalSheetEngine.current
-    var previous by remember(id,sheet.userId,editable,engine) { mutableStateOf<SheetDisplay?>(null) }
+    var previous by remember(id,sheet.userId,editable,engine) {
+        mutableStateOf(if (editable) memory.get(id, sheet) else null)
+    }
     val dnd = sheet.templateName == "DND5"
     if (dnd && sources.loading && data == null) {
-        if (previous == null) SheetLoading()
+        if (previous == null) loading()
         return previous
     }
     val statIcons = remember(data) {
@@ -242,11 +244,14 @@ private fun sheetDisplay(id:String,saved:SavedSheet,sheet:CharacterSheet,sources
     }
     val value=calculated.value
     if (value==null || !artworkReady) {
-        if (previous==null) SheetLoading()
+        if (previous==null) loading()
         return previous
     }
     val next=remember(saved,value,data) { SheetDisplay(saved,value.first,data,value.second) }
-    SideEffect { previous=next }
+    SideEffect {
+        previous = next
+        if (editable) memory.put(id, next)
+    }
     return next
 }
 

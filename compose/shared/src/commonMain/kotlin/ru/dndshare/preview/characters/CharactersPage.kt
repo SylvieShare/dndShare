@@ -153,7 +153,11 @@ private fun CharacterCard(
     }
     var menu by remember { mutableStateOf(false) }
     val date = remember(row.changedAt) { row.changed() }
-    ShareTile(Modifier.fillMaxWidth().padding(bottom = 16.dp),onClick = { nav.go("/char/" + row.uuid) },
+    val sheetMemory = LocalSheetDisplayMemory.current
+    ShareTile(Modifier.fillMaxWidth().padding(bottom = 16.dp),onClick = {
+        sheetMemory.select(row, row.iconImageUrl ?: portrait)
+        nav.go("/char/" + row.uuid)
+    },
         padding = PaddingValues(0.dp)) {
         Box(Modifier.fillMaxWidth().heightIn(min = 124.dp)) {
             Row(Modifier.padding(12.dp),horizontalArrangement = Arrangement.spacedBy(14.dp)) {

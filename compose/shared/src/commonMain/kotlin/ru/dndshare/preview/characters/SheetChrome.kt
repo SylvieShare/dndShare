@@ -50,6 +50,13 @@ internal enum class SheetTab(val title: String, val icon: DrawableResource) {
     History("История", Res.drawable.lucide_clock_3),
 }
 
+internal fun availableSheetTabs(dnd: Boolean, wide: Boolean, preview: Boolean, selected: String): List<SheetTab> {
+    val tabs = if (dnd) SheetTab.entries.filter {
+        (!wide || it != SheetTab.Stats) && (it != SheetTab.History || selected == it.name)
+    } else listOf(SheetTab.Stats, SheetTab.Diary, SheetTab.History)
+    return if (preview) tabs - setOf(SheetTab.Diary, SheetTab.History) else tabs
+}
+
 @Composable
 internal fun SheetTabs(tabs: List<SheetTab>, current: SheetTab, motion: ShareTabMotion, select: (SheetTab) -> Unit) {
     val wide = LocalWindow.current == ShareWindow.Desktop
@@ -71,6 +78,93 @@ internal fun SheetTabs(tabs: List<SheetTab>, current: SheetTab, motion: ShareTab
 }
 
 @Composable
+private fun compactSheetHeader(dnd: Boolean) =
+    dnd && with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() < 380.dp }
+
+@Composable
+private fun SheetHeaderFrame(
+    dnd: Boolean,
+    wide: Boolean,
+    compact: Boolean,
+    metrics: @Composable () -> Unit,
+    identity: @Composable RowScope.() -> Unit,
+    actions: @Composable RowScope.() -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().shareGuideAnchor("sheet-heading").background(Share.colors.header)) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 73.dp).padding(horizontal = if (compact) 2.dp else 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 8.dp),
+        ) {
+            identity()
+            if (wide && dnd) {
+                metrics()
+                Spacer(Modifier.weight(1f))
+            }
+            actions()
+        }
+        if (!wide && dnd) {
+            WorkspaceDivider()
+            metrics()
+        }
+        WorkspaceDivider()
+    }
+}
+
+@Composable
+private fun SheetBack(dnd: Boolean, wide: Boolean, preview: Boolean) {
+    val nav = LocalNav.current
+    val window = LocalWindow.current
+    if ((wide || window == ShareWindow.Desktop || (window == ShareWindow.Tablet && dnd)) && !preview) {
+        ShareTextButton({ nav.go("/chars") }) {
+            Icon(painterResource(Res.drawable.lucide_arrow_left), null, Modifier.size(16.dp))
+            Text("Персонажи", style = MaterialTheme.typography.labelSmall)
+        }
+    } else ShareIconButton(nav::back) { Icon(painterResource(Res.drawable.lucide_arrow_left), "Назад") }
+}
+
+@Composable
+private fun SheetName(name: String, dnd: Boolean) {
+    Text(
+        name,
+        style = if (dnd) MaterialTheme.typography.displayLarge.copy(fontSize = 21.sp, lineHeight = 25.sp)
+            else MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
+        maxLines = 1, overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+internal fun SheetLoadingHeader(sheet: CharacterSheet?, entry: SheetEntry?, dnd: Boolean, wide: Boolean, preview: Boolean) {
+    val holder = LocalSpace.current.user?.id
+    val own = holder != null && (sheet?.userId == holder || sheet == null && entry != null)
+    val compact = compactSheetHeader(dnd)
+    val tablet = LocalWindow.current == ShareWindow.Tablet
+    val name = sheet?.name ?: entry?.name
+    val portrait = sheet?.let { it.iconImageUrl ?: it.portrait } ?: entry?.portrait
+    SheetHeaderFrame(dnd, wide, compact, metrics = { SheetMetrics(null, "", null) }, identity = {
+        SheetBack(dnd, wide, preview)
+        val icon = Modifier.size(if (compact) 38.dp else 52.dp)
+        if (name == null) SheetPlaceholder(icon) else CharacterFace(portrait, name, icon)
+        Column(if (wide && name == null) Modifier.width(112.dp) else if (wide) Modifier.widthIn(max = 200.dp)
+            else Modifier.weight(1f)) {
+            if (name == null) SheetPlaceholder(Modifier.width(90.dp).height(18.dp))
+            else SheetName(name, dnd)
+            if (dnd && (sheet == null || sheet.values["hp"].objectValue().isNotEmpty())) {
+                SheetPlaceholder(Modifier.padding(top = 2.dp).size(if (compact) 90.dp else 112.dp, if (compact) 23.dp else 36.dp))
+            }
+        }
+    }, actions = {
+        if (dnd && !preview && own) {
+            ShareIconButton({}, enabled = false) { Icon(painterResource(Res.drawable.lucide_users), null) }
+            if (wide || tablet) ShareIconButton({}, enabled = false) { Icon(painterResource(Res.drawable.lucide_moon), null) }
+        }
+        if (preview) ShareTextButton(LocalNav.current::back) { Text("К созданию") }
+        else if (!dnd) ShareTextButton({}, enabled = false) { Text("Меню") }
+        else ShareIconButton({}, enabled = false) { Icon(painterResource(Res.drawable.lucide_settings), null) }
+    })
+}
+
+@Composable
 internal fun SheetHeader(
     editor: SheetEditor, derived: DndDerivedValues, wide: Boolean, preview: Boolean, levelUp: (() -> Unit)?, visibility: () -> Unit,
     clone: () -> Unit, history: () -> Unit, teach: (() -> Unit)?, edition: (Edition) -> Unit,
@@ -80,7 +174,7 @@ internal fun SheetHeader(
     val sheet = editor.sheet
     val dnd = sheet.templateName == "DND5"
     val tablet = LocalWindow.current==ShareWindow.Tablet
-    val compact=dnd && with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp()<380.dp }
+    val compact = compactSheetHeader(dnd)
     val signedIn=LocalSpace.current.user!=null
     var panel by remember { mutableStateOf("") }
     val iconAction = rememberAction()
@@ -90,21 +184,14 @@ internal fun SheetHeader(
     val max = derived.hpMaximum()
     val current = hp["current"].number()
     val temp = hp["temp"].number()
-    Column(Modifier.fillMaxWidth().shareGuideAnchor("sheet-heading").background(Share.colors.header)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = if(dnd) 73.dp else 73.dp).padding(horizontal = if(compact) 2.dp else 8.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if(compact) 3.dp else 8.dp)) {
-            if ((wide || LocalWindow.current==ShareWindow.Desktop || (tablet && dnd)) && !preview) ShareTextButton({ nav.go("/chars") }) {
-                Icon(painterResource(Res.drawable.lucide_arrow_left),null,Modifier.size(16.dp))
-                Text("Персонажи",style = MaterialTheme.typography.labelSmall)
-            } else ShareIconButton(nav::back) { Icon(painterResource(Res.drawable.lucide_arrow_left),"Назад") }
+    SheetHeaderFrame(dnd, wide, compact, metrics = { SheetMetrics(derived, panel) { panel = it } }, identity = {
+            SheetBack(dnd, wide, preview)
             val identity=Modifier.clickable(enabled=dnd || canChangeIcon,onClickLabel="Меню персонажа") {
                 panel=if(dnd) "Персонаж" else "Иконка персонажа"
             }
             CharacterFace(sheet.iconImageUrl ?: sheet.portrait, name, Modifier.size(if(compact) 38.dp else 52.dp).then(identity))
             Column((if (wide) Modifier.widthIn(max = 200.dp) else Modifier.weight(1f)).then(identity)) {
-                Text(name, style = if(dnd) MaterialTheme.typography.displayLarge.copy(fontSize=21.sp,lineHeight=25.sp)
-                    else MaterialTheme.typography.titleLarge.copy(fontSize=20.sp,fontWeight=FontWeight.Bold),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                SheetName(name, dnd)
                 if (dnd && hp.isNotEmpty()) {
                     val tint = if (current <= max / 3) Share.colors.danger else Share.colors.success
                     BoxWithConstraints(Modifier.shareGuideAnchor("sheet-health").clip(MaterialTheme.shapes.small)
@@ -135,10 +222,7 @@ internal fun SheetHeader(
                     Text(redRoleSummary(sheet.values,names.value.orEmpty()),color=Share.colors.secondary,fontSize=11.sp,lineHeight=14.sp,maxLines=2)
                 } else if (dnd) ShareHint(sheet.subtitle().ifBlank { sheet.sourceName })
             }
-            if (wide && dnd) {
-                SheetMetrics(derived, panel) { panel = it }
-                Spacer(Modifier.weight(1f))
-            }
+    }, actions = {
             if (dnd && !preview) {
                 party()
                 if ((wide || tablet) && editor.owner) ShareIconButton({ panel = "Отдых" }) {
@@ -150,13 +234,7 @@ internal fun SheetHeader(
             else ShareIconButton({ panel = "Настройки листа" },Modifier.shareGuideAnchor("sheet-settings")) {
                 Icon(painterResource(Res.drawable.lucide_settings), "Настройки листа")
             }
-        }
-        if (!wide && dnd) {
-            WorkspaceDivider()
-            SheetMetrics(derived, panel) { panel = it }
-        }
-        WorkspaceDivider()
-    }
+    })
     if (panel.isEmpty()) return
     if (panel == "Настройки листа" || panel == "Персонаж") {
         val settings = panel == "Настройки листа"
@@ -285,7 +363,7 @@ internal enum class HeaderMetric(val label: String, val title: String, val icon:
 }
 
 @Composable
-private fun SheetMetrics(derived: DndDerivedValues, panel: String, open: (String) -> Unit) {
+private fun SheetMetrics(derived: DndDerivedValues?, panel: String, open: ((String) -> Unit)?) {
     val wide = LocalWindow.current == ShareWindow.Desktop
     BoxWithConstraints(Modifier.widthIn(max = if (wide) 480.dp else 520.dp)) {
         val width = (maxWidth / HeaderMetric.entries.size).coerceAtLeast(48.dp)
@@ -293,7 +371,7 @@ private fun SheetMetrics(derived: DndDerivedValues, panel: String, open: (String
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
             for (metric in HeaderMetric.entries) {
-                val value = metric.value(derived)
+                val value = derived?.let(metric::value).orEmpty()
                 val selected = panel == metric.label
                 val accent = selected || metric == HeaderMetric.States && value.isNotEmpty()
                 val color = if (accent) Share.colors.highlight else Share.colors.muted
@@ -308,13 +386,16 @@ private fun SheetMetrics(derived: DndDerivedValues, panel: String, open: (String
                         WorkspaceDivider(Modifier.align(Alignment.CenterStart).height(52.dp), vertical = true)
                     Column(Modifier.fillMaxWidth().padding(horizontal = 2.dp).clip(MaterialTheme.shapes.small)
                         .background(if (selected) Share.colors.selection else androidx.compose.ui.graphics.Color.Transparent)
-                        .clickable(onClickLabel = metric.title) { open(metric.label) }
+                        .then(if (open == null) Modifier else Modifier.clickable(onClickLabel = metric.title) { open(metric.label) })
                         .heightIn(min = 58.dp), horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
                         Row(Modifier.height(29.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                             if (metric == HeaderMetric.Dice) SystemDie(20, 30.dp, face = null, tint = Share.colors.highlight)
                             else Icon(painterResource(metric.icon), null, Modifier.size(if (compact) 16.dp else 20.dp), tint = color)
+                            if (derived == null && metric.field.isNotEmpty()) {
+                                SheetPlaceholder(Modifier.size(if (compact) 15.dp else 22.dp, 13.dp))
+                            }
                             if (value.isNotEmpty()) BasicText(value, maxLines = 1, softWrap = false,
                                 style = LocalTextStyle.current.copy(color = if (accent) color else Share.colors.text,
                                     fontWeight = FontWeight.Bold),
