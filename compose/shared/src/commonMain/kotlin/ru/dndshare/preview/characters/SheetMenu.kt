@@ -6,6 +6,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,10 +54,11 @@ internal fun SheetMenu(
 @Composable
 internal fun SheetCommand(
     label: String, icon: DrawableResource, enabled: Boolean = true, danger: Boolean = false,
-    value: String = "", dismiss: Boolean = true, action: () -> Unit,
+    value: String = "", dismiss: Boolean = true, rollTint: Color? = null, action: () -> Unit,
 ) {
     ShareActionItem(label, enabled = enabled, danger = danger, icon = {
-        Icon(painterResource(icon), null, Modifier.size(18.dp),
+        if (rollTint != null) RollArt(icon, if (enabled) rollTint else Share.colors.muted, Modifier.size(22.dp))
+        else Icon(painterResource(icon), null, Modifier.size(18.dp),
             tint = if (!enabled || danger) LocalContentColor.current else Share.colors.highlight)
     }, trailing = if (value.isBlank()) null else ({
         Text(value, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Share.colors.secondary)

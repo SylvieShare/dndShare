@@ -80,7 +80,7 @@ internal fun AttackList(editor: SheetEditor, derived: DndDerivedValues) {
             selected = options || editor.rolls.offer?.request == info.attack, title = kind.title, image = derived.items[kind.art]?.iconImageUrl, proficient = simple,
             subtitle = "",
             attack = attackLines(info.attack, presetAttackSources(info), derived.attackDice(info.attack)),
-            damageTint = colorFromHex(bludgeoning?.color.orEmpty(), Share.colors.warning),
+            damageTint = colorFromHex(bludgeoning?.color.orEmpty(), Share.colors.secondary),
             damageBonuses = presetDamageSources(info).drop(1),
             baseWidth = 68.dp,
             damage = { WeaponFormula(presetDamageSources(info), Share.colors.warning, "Дробящий", bludgeoning?.color.orEmpty()) },
@@ -185,8 +185,8 @@ private fun ShareRoughRow.RollTile(
                 WeaponRollLine(
                     modifier = modifier,
                     label = if (check) "Атака" else "Урон",
-                    icon = if (check) Res.drawable.lucide_crosshair else Res.drawable.lucide_swords,
-                    tint = if (check) Share.colors.highlight else damageTint,
+                    icon = if (check) Res.drawable.roll_attack else Res.drawable.roll_damage,
+                    tint = damageTint,
                     enabled = enabled,
                     onClick = if (check) hit else damageRoll,
                 ) {
@@ -248,7 +248,7 @@ private fun ShareRoughRow.WeaponPanel(editor: SheetEditor, derived: DndDerivedVa
         listOfNotNull(view.item.data.text("subtype").takeIf { it.isNotBlank() && it != view.item.name },
             view.range.takeIf { it.isNotBlank() }?.let { "$it фт" }).joinToString(" · "),
         request?.let { attackLines(it, view.attackSources, derived.attackDice(it)) } ?: view.attackSources,
-        colorFromHex(view.parts.firstOrNull { it.color.isNotBlank() }?.color.orEmpty(), Share.colors.warning),
+        colorFromHex(view.parts.firstOrNull { it.typeId != null || it.type.isNotBlank() }?.color.orEmpty(), Share.colors.secondary),
         view.damageSources, view.gridBaseWidth(),
         { WeaponDamageFormula(view) },
         !expired && !editor.rolls.pending && !editor.rolls.busy && uid.isNotBlank(),

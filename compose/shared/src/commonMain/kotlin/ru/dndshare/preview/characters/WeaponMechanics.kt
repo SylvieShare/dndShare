@@ -28,25 +28,40 @@ import ru.sylvieshare.ui.*
 @Composable
 internal fun WeaponProperties(view: WeaponReadout, derived: DndDerivedValues) {
     val tags = derived.metadata.suggests["14"].orEmpty()
-    val properties = view.properties.filterNot { it.isBlank() || it.toLongOrNull() != null }
+    val properties = remember(view, tags) {
+        val raw = view.item.data["tags"].arrayValue()
+        view.properties.mapIndexedNotNull { index, label ->
+            val id = raw.getOrNull(index).referenceId()
+            val word = if (id != null) tags.find { it.id == id } else tags.find { it.value == label }
+            word ?: label.takeIf { it.isNotBlank() && it.toLongOrNull() == null }?.let { Suggest(0, 14, it) }
+        }.distinctBy { it.id to it.value }
+    }
     if (properties.isEmpty()) return
-    var description by remember { mutableStateOf<String?>(null) }
+    var description by remember(view.entry.text("uid")) { mutableStateOf<Suggest?>(null) }
     FlowRow(Modifier.padding(top = 5.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (name in properties) {
-            ShareChip(selected = description == name, onClick = { description = name }) {
+        for (word in properties) {
+            ShareChip(selected = description == word, onClick = { description = word }) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(name, fontSize = 12.sp)
+                    if (!word.iconImageUrl.isNullOrBlank()) {
+                        Artwork(word.iconImageUrl, word.value, Modifier.size(22.dp), handbook = true, fit = true)
+                    }
+                    Text(word.value, fontSize = 12.sp)
                     Icon(painterResource(Res.drawable.lucide_chevron_right), null, Modifier.size(14.dp),
                         tint = Share.colors.secondary)
                 }
             }
         }
     }
-    description?.let { name ->
-        val text = tags.find { it.value == name }?.desc.orEmpty()
+    description?.let { word ->
         ShareActionMenu({ description = null }, anchor = ShareMenuAnchor.Pointer, width = 300.dp) {
-            ShareMenuLabel(name)
-            Box(Modifier.padding(10.dp)) { RichDescription(text.ifBlank { "Описание свойства пока недоступно." }) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (!word.iconImageUrl.isNullOrBlank()) {
+                    Artwork(word.iconImageUrl, word.value, Modifier.padding(start = 10.dp).size(28.dp),
+                        handbook = true, fit = true)
+                }
+                ShareMenuLabel(word.value)
+            }
+            Box(Modifier.padding(10.dp)) { RichDescription(word.desc.orEmpty().ifBlank { "Описание свойства пока недоступно." }) }
         }
     }
 }

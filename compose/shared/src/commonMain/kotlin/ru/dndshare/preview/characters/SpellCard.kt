@@ -51,6 +51,14 @@ internal fun SpellCard(page: SpellPage, item: CatalogueItem?, id: Long, readout:
 }
 
 @Composable
+internal fun spellRollTint(rule: JsonObject, metadata: HandbookMetadata): Color {
+    val firstType = rule["dices"].arrayValue().firstNotNullOfOrNull { it.objectValue()["type"].referenceId() }
+        ?: rule["type_choices"].arrayValue().firstNotNullOfOrNull { it.referenceId() }
+    val type = metadata.suggests["12"].orEmpty().find { it.id == firstType }
+    return colorFromHex(type?.color.orEmpty(), Share.colors.secondary)
+}
+
+@Composable
 private fun SpellMetrics(page: SpellPage, spell: SpellReadout, held: JsonObject?, open: (String) -> Unit) {
     val item = spell.item
     val damage = item.data["damage"].objectValue()
@@ -58,8 +66,9 @@ private fun SpellMetrics(page: SpellPage, spell: SpellReadout, held: JsonObject?
     val circle = spell.reference["cast_level"].number(base).coerceAtLeast(base)
     val maxCircle = remember(page.sheet) { page.sheet.highestSpellSlot() }
     val notices = spellSaveNotices(spell, held)
+    val attackTint = spellRollTint(damage, page.derived.metadata)
     if (damage["range_attack"] == JsonPrimitive(true))
-        Metric("Атака", Res.drawable.lucide_crosshair, { open("attack") }) {
+        Metric("Атака", Res.drawable.roll_attack, { open("attack") }, attackTint) {
             Text(signed(spell.attack), color = Share.colors.highlight, fontSize = WeaponValueSize, fontWeight = FontWeight.Bold)
         }
     val primarySave = spellSavingThrow(damage, spell)
@@ -84,15 +93,16 @@ private fun SpellMetrics(page: SpellPage, spell: SpellReadout, held: JsonObject?
         val icon = when {
             healing && option.rule.text("kind") == "temporary_hp" -> Res.drawable.lucide_shield_plus
             healing -> Res.drawable.lucide_heart_plus
-            option.kind == "damage" -> Res.drawable.lucide_swords
+            option.kind == "damage" -> Res.drawable.roll_damage
             else -> Res.drawable.lucide_sparkles
         }
+        val damageTint = if (option.kind == "damage") spellRollTint(option.rule, page.derived.metadata) else null
         Metric(when {
             healing && option.rule.text("kind") == "temporary_hp" -> "Врем. ХП"
             healing -> "Лечение"
             option.kind == "damage" -> "Урон"
             else -> "Эффект"
-        }, icon, { open(option.key) }) {
+        }, icon, { open(option.key) }, damageTint) {
             if (option.key.startsWith("effect:")) ShareHint(option.label)
             SpellFormula(terms, spell, option, circle, maxCircle, page.derived.metadata,
                 damageType = choices.singleOrNull(), hideType = choices.size > 1)
@@ -102,12 +112,16 @@ private fun SpellMetrics(page: SpellPage, spell: SpellReadout, held: JsonObject?
 }
 
 @Composable
-private fun Metric(label: String, icon: DrawableResource, open: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+private fun Metric(
+    label: String, icon: DrawableResource, open: () -> Unit, rollTint: Color? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(Share.colors.raised).clickable(onClick = open)
         .heightIn(min = SpellMetricHeight).padding(8.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(9.dp)) {
         Column(Modifier.width(48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(painterResource(icon), null, Modifier.size(22.dp), tint = Share.colors.muted)
+            if (rollTint != null) RollArt(icon, rollTint, Modifier.size(28.dp))
+            else Icon(painterResource(icon), null, Modifier.size(22.dp), tint = Share.colors.muted)
             Text(label, fontSize = 10.sp, lineHeight = 13.sp, color = Share.colors.secondary)
         }
         VerticalDivider(Modifier.height(42.dp), color = Share.colors.outline)

@@ -23,6 +23,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.DrawableResource
+import androidx.compose.ui.graphics.lerp
+import ru.sylvieshare.ui.GameIcon
+import ru.sylvieshare.ui.GameIconMode
 import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.preview.LocalRollPress
 import ru.dndshare.preview.WorkspaceDivider
@@ -58,6 +61,13 @@ private fun Modifier.brushEdges() = drawWithCache {
 }
 
 @Composable
+internal fun RollArt(icon: DrawableResource, tint: Color, modifier: Modifier) {
+    // Lift dark damage colours enough for the fine ink details to remain visible.
+    GameIcon(painterResource(icon), null, modifier, mode = GameIconMode.Tinted,
+        tint = lerp(tint, Color.White, .28f))
+}
+
+@Composable
 internal fun WeaponRollLine(
     modifier: Modifier, label: String, icon: DrawableResource, tint: Color,
     enabled: Boolean, onClick: () -> Unit, formula: @Composable ColumnScope.() -> Unit,
@@ -75,7 +85,10 @@ internal fun WeaponRollLine(
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.width(44.dp), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Icon(painterResource(icon), null, Modifier.size(29.dp), tint = Share.colors.secondary)
+                RollArt(icon, tint, Modifier.size(33.dp).graphicsLayer {
+                    scaleX = 1f + .08f * press.value
+                    scaleY = scaleX
+                })
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(label, fontSize = 11.sp, lineHeight = 14.sp, color = Share.colors.secondary)
                     if (enabled) Icon(painterResource(Res.drawable.lucide_chevron_right), null,

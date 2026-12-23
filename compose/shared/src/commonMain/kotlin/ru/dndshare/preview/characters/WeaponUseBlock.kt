@@ -70,7 +70,7 @@ internal fun WeaponUseBlock(
         WeaponRollLine(
             modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
             label = "Урон",
-            icon = Res.drawable.lucide_sparkles,
+            icon = Res.drawable.roll_damage,
             tint = color,
             enabled = allowed && pending,
             onClick = { selected = step },

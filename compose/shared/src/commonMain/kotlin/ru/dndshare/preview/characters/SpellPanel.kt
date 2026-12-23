@@ -119,8 +119,9 @@ internal fun SpellPanel(
             if (attacks || notices.isNotEmpty() || rules.isNotEmpty() || sequence) {
                 ShareMenuDivider()
                 ShareMenuLabel("Броски без расхода ячейки")
-                if (attacks) SheetCommand("Атака", Res.drawable.lucide_crosshair,
-                    !page.editor.rolls.pending && !page.editor.rolls.busy, value = signed(readout.attack)) {
+                if (attacks) SheetCommand("Атака", Res.drawable.roll_attack,
+                    !page.editor.rolls.pending && !page.editor.rolls.busy, value = signed(readout.attack),
+                    rollTint = spellRollTint(hit, page.derived.metadata)) {
                     page.editor.rolls.promptSpellAttack(readout, unprepared, circle)
                     close()
                 }
@@ -131,12 +132,13 @@ internal fun SpellPanel(
                 }
                 for (rule in rules) {
                     val icon = when {
-                        rule.kind == "damage" -> Res.drawable.lucide_swords
+                        rule.kind == "damage" -> Res.drawable.roll_damage
                         rule.rule.text("kind") == "temporary_hp" -> Res.drawable.lucide_shield_plus
                         rule.kind == "heal" -> Res.drawable.lucide_heart_plus
                         else -> Res.drawable.lucide_dices
                     }
-                    SheetCommand(rule.label, icon) { selected = rule.key }
+                    val tint = if (rule.kind == "damage") spellRollTint(rule.rule, page.derived.metadata) else null
+                    SheetCommand(rule.label, icon, rollTint = tint) { selected = rule.key }
                 }
                 if (sequence) SheetMenuHint("Цель и урон этой атаки определяются в хронике сессии.")
             }

@@ -351,6 +351,15 @@ internal enum class HeaderMetric(val label: String, val title: String, val icon:
     Dice("Кубики", "Кубики", Res.drawable.lucide_hexagon),
     States("Состояния", "Состояния", Res.drawable.metric_states);
 
+    val artworkTint: Color get() = when (this) {
+        Armor -> Color(0xffaecdf7)
+        Speed -> Color(0xffa4deca)
+        Initiative -> Color(0xffffd895)
+        Proficiency -> Color(0xffebc09b)
+        States -> Color(0xfff39eae)
+        Dice -> mutedSilver
+    }
+
     fun value(derived: DndDerivedValues): String = when (this) {
         Armor -> derived.armor.total.toString()
         Speed -> derived.speed().toString()
@@ -401,7 +410,7 @@ private fun SheetMetrics(derived: DndDerivedValues?, panel: String, open: ((Stri
                                     compact -> 21.dp
                                     else -> 26.dp
                                 },
-                                mode = GameIconMode.Tinted, tint = if (accent) Share.colors.highlight else mutedSilver,
+                                mode = GameIconMode.Tinted, tint = if (accent) Share.colors.highlight else metric.artworkTint,
                                 selected = selected, interactionSource = interaction,
                             )
                             if (derived == null && metric.field.isNotEmpty()) {

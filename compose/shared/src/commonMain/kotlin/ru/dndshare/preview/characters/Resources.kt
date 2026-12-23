@@ -9,6 +9,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.*
+import androidx.compose.ui.draw.drawWithCache
+import kotlin.math.sin
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.semantics.*
@@ -154,32 +156,62 @@ private fun ResourceSettings(editor:SheetEditor,pools:ResourceList,close:()->Uni
     }
 }
 
+private fun inkOrb(center: Offset, radius: Float) = Path().apply {
+    fun point(x: Float, y: Float) = center + Offset(x * radius, y * radius)
+    fun curve(a: Offset, b: Offset, end: Offset) = cubicTo(a.x, a.y, b.x, b.y, end.x, end.y)
+    moveTo(center.x - .08f * radius, center.y - radius)
+    curve(point(.52f, -1.05f), point(.96f, -.61f), point(.99f, -.08f))
+    curve(point(1.04f, .52f), point(.5f, .91f), point(.09f, .98f))
+    curve(point(-.56f, 1.05f), point(-.96f, .58f), point(-1f, .07f))
+    curve(point(-1.03f, -.41f), point(-.62f, -.95f), point(-.08f, -1f))
+    close()
+}
+
 @Composable
 internal fun ChargeOrb(
     label: String, color: Color, filled: Boolean, next: Int, maximum: Int,
     enabled: Boolean, hitSize: androidx.compose.ui.unit.Dp = 37.dp, select: (Int) -> Unit,
 ) {
-    val fraction by animateFloatAsState(if (filled) 1f else 0f,tween(340))
-    Canvas(Modifier.size(hitSize).semantics {
-        contentDescription=label+" · оставить "+next+" из "+maximum
-        stateDescription=if (filled) "Доступно" else "Потрачено"
-    }.clickable(enabled=enabled,role=Role.Button) { select(next) }.padding(3.dp)) {
-        val radius=size.minDimension*.47f
-        val glass=Color(0xff171822)
-        val rim=lerp(Color(0xff474958),color,fraction*.82f)
-        drawCircle(glass,radius)
-        drawCircle(rim,radius,style=Stroke(1.35.dp.toPx()))
-        val r=radius-2.dp.toPx()
-        if (fraction>0f) {
-            val bowl=Path().apply { addOval(Rect(center,r)) }
-            val line=center.y+r-2*r*fraction
-            clipPath(bowl) {
-                drawRect(Brush.verticalGradient(listOf(lerp(color,Color.White,.45f),color,lerp(color,glass,.35f)),
-                    startY=line,endY=center.y+r+1f),Offset(0f,line),Size(size.width,size.height))
-                drawLine(Color.White.copy(alpha=.6f),Offset(0f,line),Offset(size.width,line),1.dp.toPx())
-                if (fraction>.7f) drawCircle(Color.White.copy(alpha=.44f),r*.09f,center+Offset(.29f*r,.26f*r))
+    val fraction by animateFloatAsState(if (filled) 1f else 0f, tween(340))
+    val clock = LocalDieClock.current
+    Spacer(Modifier.size(hitSize).semantics {
+        contentDescription = "$label · оставить $next из $maximum"
+        stateDescription = if (filled) "Доступно" else "Потрачено"
+    }.clickable(enabled = enabled, role = Role.Button) { select(next) }.padding(3.dp).drawWithCache {
+        val radius = size.minDimension * .46f
+        val center = size.center
+        val shell = inkOrb(center, radius)
+        val glass = Color(0xff171822)
+        val r = radius - 2.dp.toPx()
+        val bowl = inkOrb(center, r)
+        val liquid = Path()
+        val pigment = Brush.verticalGradient(listOf(lerp(color, Color.White, .35f), color, lerp(color, glass, .25f)))
+        val stroke = Stroke(1.5.dp.toPx(), join = StrokeJoin.Round)
+        onDrawBehind {
+            drawPath(shell, glass)
+            drawPath(shell, lerp(Color(0xff545561), color, fraction * .82f), style = stroke)
+            if (fraction > 0f) {
+                val time = (clock?.seconds ?: 0f) + next * 1.3f
+                val line = center.y + r - r * 1.82f * fraction
+                val wave = r * .18f * sin(time * 1.7f)
+                liquid.reset()
+                liquid.moveTo(0f, line)
+                liquid.cubicTo(size.width * .3f, line + wave, size.width * .7f, line - wave, size.width, line)
+                liquid.lineTo(size.width, size.height)
+                liquid.lineTo(0f, size.height)
+                liquid.close()
+                clipPath(bowl) {
+                    drawPath(liquid, pigment)
+                    drawPath(liquid, Color.White.copy(alpha = .65f), style = Stroke(.9.dp.toPx()))
+                    if (fraction > .7f) {
+                        val phase = time * .32f % 1f
+                        drawCircle(Color.White.copy(alpha = .55f * sin(phase * 3.14159f).coerceIn(0f, 1f)),
+                            r * .09f, center + Offset(.29f * r, (.72f - phase * 1.26f) * r))
+                    }
+                }
             }
+            drawLine(Color.White.copy(alpha = .58f), center - Offset(.52f * r, .31f * r),
+                center - Offset(.31f * r, .54f * r), r * .22f, StrokeCap.Round)
         }
-        drawCircle(Color.White.copy(alpha=.5f),r*.2f,center-Offset(.35f*r,.38f*r))
-    }
+    })
 }
