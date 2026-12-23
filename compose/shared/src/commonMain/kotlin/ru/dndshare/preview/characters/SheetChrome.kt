@@ -15,6 +15,8 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,16 +40,18 @@ internal fun sheetLinkTab(name:String?):SheetTab = when(name) {
     else -> SheetTab.Stats
 }
 
+private val mutedSilver = Color(0xffdce4ef)
+
 internal enum class SheetTab(val title: String, val icon: DrawableResource) {
-    Stats("Статы", Res.drawable.sheet_tab_stats),
-    Actions("Оружие", Res.drawable.sheet_tab_weapons),
-    Magic("Магия", Res.drawable.sheet_tab_magic),
-    Features("Способности", Res.drawable.sheet_tab_skills),
-    Inventory("Предметы", Res.drawable.sheet_container_box),
-    Personality("Личность", Res.drawable.sheet_tab_personality),
-    Diary("Дневник", Res.drawable.sheet_edit_note),
-    Reference("Памятка", Res.drawable.sheet_tab_actions),
-    History("История", Res.drawable.lucide_clock_3),
+    Stats("Статы", Res.drawable.tab_stats),
+    Actions("Оружие", Res.drawable.tab_weapon),
+    Magic("Магия", Res.drawable.tab_magic),
+    Features("Способности", Res.drawable.tab_features),
+    Inventory("Предметы", Res.drawable.tab_inventory),
+    Personality("Личность", Res.drawable.tab_identity),
+    Diary("Дневник", Res.drawable.tab_diary),
+    Reference("Памятка", Res.drawable.tab_reference),
+    History("История", Res.drawable.tab_history),
 }
 
 internal fun availableSheetTabs(dnd: Boolean, wide: Boolean, preview: Boolean, selected: String): List<SheetTab> {
@@ -72,7 +76,14 @@ internal fun SheetTabs(tabs: List<SheetTab>, current: SheetTab, motion: ShareTab
             Modifier.widthIn(max=if (tablet) 730.dp else 1600.dp).shareGuideAnchor("sheet-tabs")
                 .padding(horizontal=6.dp,vertical=3.dp),
             selectedLabelOnly = !wide && !tablet, position = motion.position, centered = true) { index ->
-            Icon(painterResource(tabs[index].icon), null, Modifier.size(21.dp))
+            val active = tabs[index] == current
+            val progress = motion.position?.let { (1f - kotlin.math.abs(it - index)).coerceIn(0f, 1f) }
+                ?: if (active) 1f else 0f
+            GameIcon(
+                painterResource(tabs[index].icon), null, size = 26.dp,
+                mode = GameIconMode.Tinted, tint = lerp(mutedSilver, Share.colors.highlight, progress),
+                selected = active,
+            )
         }
     }
 }
@@ -390,7 +401,7 @@ private fun SheetMetrics(derived: DndDerivedValues?, panel: String, open: ((Stri
                                     compact -> 21.dp
                                     else -> 26.dp
                                 },
-                                mode = if (accent) GameIconMode.Tinted else GameIconMode.Original,
+                                mode = GameIconMode.Tinted, tint = if (accent) Share.colors.highlight else mutedSilver,
                                 selected = selected, interactionSource = interaction,
                             )
                             if (derived == null && metric.field.isNotEmpty()) {
