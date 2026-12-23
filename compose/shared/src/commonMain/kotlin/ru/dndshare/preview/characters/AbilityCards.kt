@@ -159,7 +159,7 @@ private fun AbilityCard(
         if (description.isNotBlank()) {
             CompositionLocalProvider(LocalReadingStyle provides MaterialTheme.typography.bodyMedium.copy(
                 color = Share.colors.secondary, fontSize = 14.sp, lineHeight = 20.sp)) {
-                RichDescription(description)
+                RichDescription(description, derived.descriptionContext())
             }
         }
         if (inactive) {

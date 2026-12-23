@@ -1,7 +1,7 @@
 package ru.dndshare.preview.characters
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.rememberScrollState
@@ -182,7 +182,7 @@ internal fun ActionGroups(
 private fun ActionCard(editor: SheetEditor, action: FeatureAction, derived: DndDerivedValues, tint: Color) {
     val sheet = editor.sheet
     var editing by remember { mutableStateOf(false) }
-    var expanded by remember(action.description) { mutableStateOf(action.description.length in 1..96) }
+    var inlineEdit by remember { mutableStateOf(false) }
     val space = LocalSpace.current
     Column(Modifier.fillMaxWidth().drawBehind {
         val x = 1.dp.toPx()
@@ -196,16 +196,38 @@ private fun ActionCard(editor: SheetEditor, action: FeatureAction, derived: DndD
             Spacer(Modifier.width(7.dp))
             Text(action.title, Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 18.sp)
             action.resource?.let { RecoveryIcons(derived, listOf(it)) }
-            if (action.description.isNotBlank()) ShareIconButton({ expanded=!expanded },Modifier.size(34.dp)) {
-                Icon(painterResource(if (expanded) Res.drawable.lucide_minus else Res.drawable.lucide_info),
-                    if (expanded) "Свернуть" else "Описание",Modifier.size(15.dp),tint=Share.colors.secondary)
-            }
-            if (action.manualIndex!=null && editor.owner) ShareIconButton({ editing=true },
+            if (action.manualIndex!=null && editor.owner && !inlineEdit) ShareIconButton({ editing=true },
                 Modifier.size(34.dp),enabled=editor.enabled) {
                 Icon(painterResource(Res.drawable.lucide_pencil),"Изменить "+action.title,Modifier.size(15.dp))
             }
         }
-        AnimatedVisibility(expanded) { RichDescription(action.description) }
+        val manual = action.manualIndex != null && editor.owner
+        if (inlineEdit && manual) {
+            var draft by remember { mutableStateOf(action.description) }
+            val original = remember { action.definition }
+            DescriptionField(draft, "Описание", enabled = editor.enabled) { draft = it }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                ShareTextButton({ inlineEdit = false }) { Text("Отмена") }
+                ShareButton({
+                    editor.checked({ inlineEdit = false }) {
+                        val rows = sheet.values["actions"].arrayValue().toMutableList()
+                        val index = requireNotNull(action.manualIndex)
+                        require(rows.getOrNull(index) == original) { "Действие изменилось. Откройте его заново." }
+                        rows[index] = JsonObject(original + ("description" to JsonPrimitive(draft)))
+                        listOf(SheetPatch(path = sheetPath("values", "actions"), value = JsonArray(rows)))
+                    }
+                }, enabled = editor.enabled && draft != original.text("description")) { Text("Готово") }
+            }
+        } else if (action.description.isNotBlank() || manual) {
+            Column(Modifier.fillMaxWidth().clickable(enabled = manual && editor.enabled,
+                onClickLabel = "Изменить описание") { inlineEdit = true }.padding(vertical = 3.dp)) {
+                if (action.description.isBlank()) ShareHint("Добавить описание")
+                else CompositionLocalProvider(LocalReadingStyle provides MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 14.sp, lineHeight = 20.sp, color = Share.colors.secondary)) {
+                    RichDescription(action.description, derived.descriptionContext())
+                }
+            }
+        }
         action.resource?.let { resource ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { ChargeRow(editor, derived, resource, action.title) }
@@ -252,10 +274,12 @@ internal fun ManualAction(editor: SheetEditor, previous: FeatureAction? = null, 
     var description by remember { mutableStateOf(previous?.description.orEmpty()) }
     var kind by remember { mutableStateOf(previous?.type ?: "action") }
     var removing by remember { mutableStateOf(false) }
+    val original = remember { previous?.definition }
     fun commit(remove: Boolean) {
-        editor.edit {
+        editor.checked(close) {
             val rows = editor.sheet.values["actions"].arrayValue().toMutableList()
             val index = previous?.manualIndex
+            if (index != null) require(rows.getOrNull(index) == original) { "Действие изменилось. Откройте его заново." }
             if (remove) rows.removeAt(requireNotNull(index)) else {
                 val next = buildJsonObject {
                     previous?.definition?.forEach { (key, value) -> put(key, value) }
@@ -268,12 +292,11 @@ internal fun ManualAction(editor: SheetEditor, previous: FeatureAction? = null, 
             }
             listOf(SheetPatch(path = sheetPath("values", "actions"), value = JsonArray(rows)))
         }
-        close()
     }
-    ShareDialog(onDismissRequest = close,
+    FormDialog(onDismissRequest = close, scrollable = true,
         title = { ShareHeading(if (removing) "Удалить действие?" else "Своё действие") },
         text = {
-            if (removing) Text(name) else Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (removing) Text(name) else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 ShareLabeledField(name, { name = it.take(160) }, "Название")
                 ChooseRow("Тип", featureActionTypes.toList(), listOf(kind)) { kind = it }
                 DescriptionField(description,"Описание") { description=it }

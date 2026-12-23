@@ -7,6 +7,23 @@ import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 
 class RichDocumentTest {
+    @Test fun inlineEditingRetainsColorsLinksAndNewTypingMarks() {
+        val html = """<p><span style="color: #68b9ff">Лёд</span> <a href="/handbook/item/12">Посох</a></p>"""
+        val original = richDocument(html)
+        assertEquals("Лёд Посох", original.text)
+        assertEquals(html, original.html())
+        val changed = original.change(original.text + "!", setOf(Decoration.Bold))
+        assertTrue(changed.html().endsWith("<strong>!</strong></p>"))
+        assertEquals("#ff8989", richDocument(changed.paint(0, 3, "#ff8989").html()).parts.first().color)
+        assertFails { original.paint(0, 3, "red;") }
+    }
+
+    @Test fun aHeadingKeepsFormattingWhenEdited() {
+        val heading = richDocument("<h2>Путь <em>домой</em></h2>")
+        assertEquals("<h2>Путь <em>домой!</em></h2>", heading.change(heading.text + "!").html())
+        assertEquals("<p>А</p><h2>Б</h2><p>В</p>", richDocument("А\nБ\nВ").formatParagraph(2, 3, "h2"))
+    }
+
     @Test fun formattingIsScopedToSelectionAndUserTextIsEscaped() {
         val doc = richDocument("<p>А &amp; <strong>Б</strong></p><p>Д</p>")
         assertEquals("А & Б\nД",doc.text)

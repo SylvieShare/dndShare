@@ -5,13 +5,14 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
@@ -21,31 +22,12 @@ internal fun DescriptionField(
     value: String, label: String, minLines: Int = 3, limit: Int = 20000,
     enabled: Boolean = true, change: (String) -> Unit,
 ) {
-    var editing by remember { mutableStateOf(false) }
-    val rich = remember(value) { markup.containsMatchIn(value) }
-    if (rich) {
-        Column(Modifier.fillMaxWidth().background(Share.colors.raised,MaterialTheme.shapes.small)
-            .clickable(enabled) { editing = true }.padding(12.dp)) {
-            Kicker(label)
-            Text(plain(value).ifBlank { "Изменить описание" },maxLines = 5,overflow = TextOverflow.Ellipsis)
-            if (enabled) ShareTextButton({ editing = true }) { Text("Изменить текст") }
-        }
-    } else {
-        ShareField(decodeEntities(value),{ next ->
-            val html = escapedContent(next)
-            if (html.length <= limit) change(html)
-        },
-            Modifier.fillMaxWidth(),enabled = enabled,minLines = minLines,maxLines = 10,label = { Text(label) },
-            trailingIcon = {
-                ShareIconButton({ editing=true },enabled = enabled) {
-                    Icon(painterResource(Res.drawable.lucide_pencil),"Форматирование",Modifier.size(18.dp))
-                }
-            })
+    if (!enabled) {
+        Kicker(label)
+        RichDescription(value)
+        return
     }
-    if (editing) RichEditor(value,label,limit,{ editing=false }) {
-        change(it)
-        editing=false
-    }
+    RichEditor(value, label, limit, close = {}, embedded = true, minLines = minLines, apply = change)
 }
 
 private data class EditElement(val kind: String,val start: Int,val end: Int,val existing: RichAtom? = null)
@@ -66,10 +48,16 @@ private fun RichDocument.highlight(color: Color) = VisualTransformation { incomi
                 else -> null
             }
             addStyle(SpanStyle(
-                color = if (part.atom != null) color else Color.Unspecified,
+                fontSize = when (block) {
+                    "h1" -> 26.sp
+                    "h2" -> 23.sp
+                    "h3" -> 21.sp
+                    else -> androidx.compose.ui.unit.TextUnit.Unspecified
+                },
+                color = if (part.atom != null) color else colorFromHex(part.color.orEmpty(), Color.Unspecified),
                 background = if (part.atom != null) color.copy(alpha = .14f) else Color.Unspecified,
                 fontFamily = if (Decoration.Code in marks) FontFamily.Monospace else null,
-                fontWeight = if (Decoration.Bold in marks) FontWeight.Bold else null,
+                fontWeight = if (Decoration.Bold in marks || block.startsWith("h")) FontWeight.Bold else null,
                 fontStyle = if (Decoration.Italic in marks) FontStyle.Italic else null,
                 textDecoration = decoration,
             ),at,at+part.text.length)
@@ -79,25 +67,55 @@ private fun RichDocument.highlight(color: Color) = VisualTransformation { incomi
 }
 
 @Composable
-internal fun RichEditor(value: String,label: String,limit: Int,close: () -> Unit,inline:Boolean=false,apply: (String) -> Unit) {
-    val initial = remember { richDocument(value) }
+internal fun RichEditor(value: String,label: String,limit: Int,close: () -> Unit,inline:Boolean=false, embedded: Boolean = false, minLines: Int = 4, apply: (String) -> Unit) {
+    var initialSource by remember { mutableStateOf(value) }
+    val initial = remember(initialSource) { richDocument(initialSource) }
+    var expanded by remember { mutableStateOf(false) }
+    var typing by remember { mutableStateOf<Set<Decoration>?>(null) }
+    var emitted by remember { mutableStateOf(value) }
     var document by remember { mutableStateOf(initial) }
     var field by remember { mutableStateOf(TextFieldValue(initial.text,TextRange(initial.text.length))) }
     var undo by remember { mutableStateOf(listOf<Step>()) }
     var redo by remember { mutableStateOf(listOf<Step>()) }
     var element by remember { mutableStateOf<EditElement?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by remember { mutableIntStateOf(if (!inline && initial.preserved.isNotEmpty() && richBlocks(initial.preserved).isNotEmpty()) 2 else 0) }
     var confirm by remember { mutableStateOf(false) }
-    val changed = document != initial
-    val current = remember(document) { if (changed) document.html() else value }
+    val changed = document != initial && (document.text.isNotEmpty() || initial.text.isNotEmpty() || document.preserved != initial.preserved)
+    val current = remember(document, initialSource) { if (changed) document.html() else initialSource }
     val selection = field.selection
+    val currentMarks = typing ?: document.ranges().lastOrNull { (at, part) ->
+        selection.min > at && selection.min <= at + part.text.length
+    }?.second?.marks.orEmpty()
     fun leave() { if (changed) confirm = true else close() }
+    fun emit(next: RichDocument) {
+        if (!embedded) return
+        val html = if (next == initial) initialSource else next.html()
+        require(html.length <= limit || html == initialSource) { "С учётом разметки превышен лимит $limit символов." }
+        emitted = html
+        apply(html)
+    }
+    LaunchedEffect(value) {
+        if (embedded && value != emitted) {
+            emitted = value
+            initialSource = value
+            tab = 0
+            document = richDocument(value)
+            expanded = false
+            element = null
+            field = TextFieldValue(document.text, TextRange(document.text.length))
+            undo = emptyList()
+            redo = emptyList()
+            typing = null
+        }
+    }
     fun set(next: RichDocument, input: TextFieldValue) {
         if (document != next) {
+            emit(next)
             undo = (undo+Step(document,selection)).takeLast(40)
             redo = emptyList()
         }
+        if (field.text == input.text && field.selection != input.selection) typing = null
         field = input
         document = next
         failure = null
@@ -110,93 +128,113 @@ internal fun RichEditor(value: String,label: String,limit: Int,close: () -> Unit
         val before = Step(document,selection)
         if (forward) { redo = redo.dropLast(1); undo = undo + before }
         else { undo = undo.dropLast(1); redo = redo + before }
+        emit(target.doc)
+        typing = null
         document = target.doc
         field = TextFieldValue(document.text,target.selection)
         failure = null
     }
-    ShareDialog(onDismissRequest = ::leave, title = { ShareHeading(label) },
-        text = {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ScrollTabs(if (inline) listOf("Текст","Просмотр") else listOf("Текст","Просмотр","Блоки"),tab) { tab=it }
-                if (tab==1) RichDescription(current)
-                else if (tab==2 && !inline) {
-                    RichStructure(current,limit) { html ->
-                        update {
-                            val parsed=richDocument(html)
-                            val next=if (parsed.html()==html) parsed else RichDocument(emptyList(),html)
-                            set(next,TextFieldValue(next.text,TextRange(next.text.length)))
-                        }
-                    }
-                    Row {
-                        ShareTextButton({ history(false) },enabled=undo.isNotEmpty()) { Text("Отменить") }
-                        ShareTextButton({ history(true) },enabled=redo.isNotEmpty()) { Text("Повторить") }
-                    }
-                    failure?.let { Text(it,color=Share.colors.danger) }
-                } else {
-                    if (document.preserved.isNotEmpty()) {
-                        ShareHint(if(inline) "Исходное оформление сохранится. Текст будет добавлен в конце."
-                            else "Меняйте списки, таблицы и разделы во вкладке «Блоки». Здесь можно дописать абзац.")
-                        RichDescription(document.preserved)
-                    }
-                    val formats = listOf("Ж" to Decoration.Bold,"К" to Decoration.Italic,"Ч" to Decoration.Underline,
-                        "З" to Decoration.Strike,"Код" to Decoration.Code,"Очистить" to null)
-                    val names = listOf("Жирный","Курсив","Подчёркнутый","Зачёркнутый","Код","Очистить оформление")
-                    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        formats.forEachIndexed { index, (title,style) ->
-                            ShareTextButton({ update { set(document.decorate(selection.min,selection.max,style),field) } },
-                                Modifier.semantics { contentDescription = names[index] },enabled = !selection.collapsed) {
-                                Text(title,fontWeight = if (index==0) FontWeight.Bold else null,
-                                    fontStyle = if (index==1) FontStyle.Italic else null,
-                                    textDecoration = when(index) {
-                                        2 -> TextDecoration.Underline
-                                        3 -> TextDecoration.LineThrough
-                                        else -> null
-                                    })
-                            }
-                        }
-                    }
-                    val accent = Share.colors.highlight
-                    val highlight = remember(document,accent) { document.highlight(accent) }
-                    ShareSelectionField(field,{ next ->
-                        update {
-                            require(next.text.length<=limit) { "Сократите текст до $limit символов." }
-                            set(document.change(next.text),next)
-                        }
-                    },Modifier.fillMaxWidth(),minLines = 4,maxLines = 10,visualTransformation = highlight,
-                        placeholder = { Text("Введите текст") })
-                    Row(Modifier.horizontalScroll(rememberScrollState())) {
-                        ShareTextButton({ history(false) },enabled=undo.isNotEmpty()) { Text("Отменить") }
-                        ShareTextButton({ history(true) },enabled=redo.isNotEmpty()) { Text("Повторить") }
-                    }
-                    ShareHint("Выделите фразу для оформления или вставьте элемент в позицию курсора.")
-                    FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                        for ((kind,name) in elementNames) ShareChip(false,{
-                            element = EditElement(kind,selection.min,selection.max)
-                        }) { Text(name) }
-                    }
-                    for ((pos,part) in document.ranges()) {
-                        val atom = part.atom ?: continue
-                        Row {
-                            ShareTextButton({
-                                element = EditElement(atom.kind,pos,pos+part.text.length,atom)
-                            },Modifier.weight(1f),enabled=atom.kind in elementNames) {
-                                Text(atom.label,maxLines=2,overflow=TextOverflow.Ellipsis)
-                            }
-                            ShareTextButton({
-                                val next = document.atom(pos,pos+part.text.length,null)
-                                set(next,TextFieldValue(next.text,TextRange(pos)))
-                            }) { Text("Убрать",color=Share.colors.danger) }
-                        }
-                    }
-                    failure?.let { Text(it,color=Share.colors.danger) }
+    val body: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (embedded) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { Kicker(label, 11) }
+                ShareIconButton({ expanded = true }, Modifier.size(36.dp)) {
+                    Icon(painterResource(Res.drawable.lucide_maximize_2), "Развернуть редактор", Modifier.size(17.dp))
                 }
-                if (value != current && current.length > limit)
-                    Text("С учётом разметки превышен лимит $limit символов.",color=Share.colors.danger)
+            } else ScrollTabs(if (inline) listOf("Текст", "Просмотр") else listOf("Текст", "Просмотр", "Блоки"), tab) { tab = it }
+            if (tab==1) RichDescription(current)
+            else if (tab==2 && !inline) {
+                RichStructure(current,limit) { html ->
+                    update {
+                        val parsed=richDocument(html)
+                        val next=if (parsed.html()==html) parsed else RichDocument(emptyList(),html)
+                        set(next,TextFieldValue(next.text,TextRange(next.text.length)))
+                    }
+                }
+                Row {
+                    ShareTextButton({ history(false) },enabled=undo.isNotEmpty()) { Text("Отменить") }
+                    ShareTextButton({ history(true) },enabled=redo.isNotEmpty()) { Text("Повторить") }
+                }
+                failure?.let { Text(it,color=Share.colors.danger) }
+            } else {
+                if (document.preserved.isNotEmpty()) {
+                    ShareHint(if(inline) "Исходное оформление сохранится. Текст будет добавлен в конце."
+                        else "Меняйте списки, таблицы и разделы во вкладке «Блоки». Здесь можно дописать абзац.")
+                    RichDescription(document.preserved)
+                }
+                RichToolbar(
+                    marks = currentMarks,
+                    canUndo = undo.isNotEmpty(), canRedo = redo.isNotEmpty(),
+                    history = ::history, selection = !selection.collapsed,
+                    format = { style ->
+                        if (selection.collapsed) {
+                            val marks = currentMarks
+                            typing = when {
+                                style == null -> emptySet()
+                                style in marks -> marks - style
+                                else -> marks + style
+                            }
+                        } else update { set(document.decorate(selection.min, selection.max, style), field) }
+                    },
+                    paint = { color -> update { set(document.paint(selection.min, selection.max, color), field) } },
+                    insert = { kind -> element = EditElement(kind, selection.min, selection.max) },
+                    blocks = if (inline) null else ({ tab = 2 }),
+                    paragraph = { tag ->
+                        update {
+                            val start = document.text.lastIndexOf('\n', selection.min - 1) + 1
+                            val end = document.text.indexOf('\n', selection.max).takeIf { it >= 0 } ?: document.text.length
+                            if (start == 0 && end == document.text.length) {
+                                set(document.copy(block = tag), field)
+                            } else {
+                                val html = document.formatParagraph(start, end, tag)
+                                set(RichDocument(emptyList(), html), TextFieldValue(""))
+                                tab = 2
+                            }
+                        }
+                    },
+                )
+                val accent = Share.colors.highlight
+                val highlight = remember(document,accent) { document.highlight(accent) }
+                ShareSelectionField(field,{ next ->
+                    update {
+                        require(next.text.length<=limit) { "Сократите текст до $limit символов." }
+                        set(document.change(next.text, typing),next)
+                    }
+                },Modifier.fillMaxWidth(),minLines = minLines,maxLines = if (embedded) maxOf(minLines, 10) else 18,visualTransformation = highlight,
+                    placeholder = { Text("Введите текст") })
+                for ((pos,part) in document.ranges()) {
+                    val atom = part.atom ?: continue
+                    Row {
+                        ShareTextButton({
+                            element = EditElement(atom.kind,pos,pos+part.text.length,atom)
+                        },Modifier.weight(1f),enabled=atom.kind in elementNames) {
+                            Text(atom.label,maxLines=2,overflow=TextOverflow.Ellipsis)
+                        }
+                        ShareTextButton({
+                            val next = document.atom(pos,pos+part.text.length,null)
+                            set(next,TextFieldValue(next.text,TextRange(pos)))
+                        }) { Text("Убрать",color=Share.colors.danger) }
+                    }
+                }
+                failure?.let { Text(it,color=Share.colors.danger) }
             }
-        },
+            if (current.length > limit) Text("С учётом разметки превышен лимит $limit символов.", color = Share.colors.danger)
+            if (embedded && tab == 2) ShareTextButton({ tab = 0 }) { Text("К тексту") }
+        }
+    }
+    if (embedded) {
+        body()
+        if (expanded) RichEditor(current, label, limit, { expanded = false }) { html ->
+            val parsed = richDocument(html)
+            val next = if (parsed.html() == html) parsed else RichDocument(emptyList(), html)
+            set(next, TextFieldValue(next.text, TextRange(next.text.length)))
+            tab = if (next.preserved.isNotEmpty() && !inline) 2 else 0
+            expanded = false
+        }
+    } else FormDialog(onDismissRequest = ::leave, title = { ShareHeading(label) },
+        scrollable = true, text = body,
         confirmButton = { ShareButton({ apply(current) },enabled=changed && current.length<=limit) { Text("Применить") } },
-        dismissButton = { ShareTextButton(::leave) { Text("Назад") } })
+        dismissButton = { ShareTextButton(::leave) { Text("Отмена") } })
     element?.let { edit ->
         RichElementDialog(edit.kind,edit.existing,document.text.substring(edit.start,edit.end),{ element = null }) { atom ->
             update {

@@ -12,7 +12,7 @@ internal fun escapedContent(value: String) = value.replace("&","&amp;").replace(
     .replace(">","&gt;").replace("\"","&quot;").replace("'","&#039;")
 
 private val inlinePattern = Regex("""<span\b([^<>]{1,8192})>([^<>]*)</span\s*>""",RegexOption.IGNORE_CASE)
-private val structure = Regex("""<span\b[^<>]{1,8192}>[^<>]*</span\s*>|<[^<>]{1,8192}>""",RegexOption.IGNORE_CASE)
+private val structure = Regex("""<span\b[^<>]*data-rich-node[^<>]*>[^<>]*</span\s*>|<a\s+[^<>]{1,8192}>[^<>]*</a\s*>|<[^<>]{1,8192}>""",RegexOption.IGNORE_CASE)
 
 internal fun expandCalculations(html: String, context: CalculationContext): String {
     if (!html.contains("calculation")) return html
@@ -39,6 +39,11 @@ private fun encodeNode(json: String) = buildString {
 
 internal data class RichAtom(val kind: String, val payload: JsonObject, val label: String, val raw: String? = null) {
     fun html(): String {
+        if (kind == "link" && raw == null) {
+            val href = payload.text("href")
+            require(appPath(href) != null)
+            return """<a href="${escapedContent(href)}">${escapedContent(label)}</a>"""
+        }
         if (raw != null) return raw
         require(kind in setOf("dice","item","suggest","calculation","stat"))
         val encoded = encodeNode(payload.toString())
@@ -51,12 +56,14 @@ internal data class RichAtom(val kind: String, val payload: JsonObject, val labe
 internal enum class Decoration(val tag: String) { Bold("strong"), Italic("em"), Underline("u"), Strike("s"), Code("code") }
 
 internal data class RichPart(
-    val text: String, val marks: Set<Decoration> = emptySet(), val atom: RichAtom? = null,
+    val text: String, val marks: Set<Decoration> = emptySet(), val atom: RichAtom? = null, val color: String? = null,
 )
 
 /** Plain text coordinates match TextFieldValue (UTF-16). Atoms are indivisible. Unknown document
  * structures remain byte-for-byte intact, even when the editor appends a new formatted paragraph. */
-internal data class RichDocument(val parts: List<RichPart>, val preserved: String = "") {
+internal data class RichDocument(
+    val parts: List<RichPart>, val preserved: String = "", val block: String = "p",
+) {
     val text = parts.joinToString("") { it.text }
 
     fun html(): String {
@@ -64,12 +71,14 @@ internal data class RichDocument(val parts: List<RichPart>, val preserved: Strin
         val contents = buildString {
             for (part in parts) {
                 val tags = part.marks.sortedBy { it.ordinal }
+                part.color?.let { append("<span style=\"color: " + it + "\">") }
                 tags.forEach { append("<" + it.tag + ">") }
                 append(part.atom?.html() ?: escapedContent(part.text).replace("\n","<br>"))
                 tags.asReversed().forEach { append("</" + it.tag + ">") }
+                if (part.color != null) append("</span>")
             }
         }
-        return preserved + "<p>$contents</p>"
+        return preserved + "<$block>$contents</$block>"
     }
 
     fun ranges(): List<Pair<Int, RichPart>> {
@@ -90,10 +99,20 @@ internal data class RichDocument(val parts: List<RichPart>, val preserved: Strin
         return result
     }
 
+    fun formatParagraph(start: Int, end: Int, tag: String): String {
+        require(tag in setOf("p", "h1", "h2", "h3", "blockquote"))
+        return buildString {
+            append(preserved)
+            if (start > 0) append(RichDocument(slice(0, start - 1)).html())
+            append(RichDocument(slice(start, end), block = tag).html())
+            if (end < text.length) append(RichDocument(slice(end + 1, text.length)).html())
+        }
+    }
+
     private fun splice(start: Int,end: Int,insert: List<RichPart>): RichDocument =
         copy(parts=mergeParts(slice(0,start) + insert + slice(end,text.length)))
 
-    fun change(next: String): RichDocument {
+    fun change(next: String, typing: Set<Decoration>? = null): RichDocument {
         if (text == next) return this
         var start = 0
         var tail = 0
@@ -103,8 +122,8 @@ internal data class RichDocument(val parts: List<RichPart>, val preserved: Strin
         if (start > 0 && text.getOrNull(start)?.isLowSurrogate() == true) start--
         if (tail > 0 && text[text.length-tail].isLowSurrogate()) tail--
         val previous = ranges().lastOrNull { (at,part) -> start > at && start <= at + part.text.length }?.second
-        val marks = previous?.takeIf { it.atom == null }?.marks.orEmpty()
-        return splice(start,text.length-tail,listOf(RichPart(next.substring(start,next.length-tail),marks)))
+        val marks = typing ?: previous?.takeIf { it.atom == null }?.marks.orEmpty()
+        return splice(start,text.length-tail,listOf(RichPart(next.substring(start,next.length-tail),marks, color = previous?.color)))
     }
 
     fun decorate(start: Int,end: Int,style: Decoration?): RichDocument {
@@ -120,6 +139,12 @@ internal data class RichDocument(val parts: List<RichPart>, val preserved: Strin
         })
     }
 
+    fun paint(start: Int, end: Int, color: String?): RichDocument {
+        require(start < end) { "Выделите часть текста." }
+        require(color == null || Regex("#[a-fA-F0-9]{6}").matches(color))
+        return splice(start, end, slice(start, end).map { it.copy(color = color) })
+    }
+
     fun atom(start: Int,end: Int,value: RichAtom?): RichDocument {
         val insert = if (value == null) emptyList() else listOf(RichPart(value.label,atom=value))
         return splice(start,end,insert)
@@ -131,7 +156,7 @@ private fun mergeParts(input: List<RichPart>): List<RichPart> {
     for (part in input) {
         if (part.text.isEmpty()) continue
         val last = result.lastOrNull()
-        if (part.atom == null && last != null && last.atom == null && part.marks == last.marks)
+        if (part.atom == null && last != null && last.atom == null && part.marks == last.marks && part.color == last.color)
             result[result.lastIndex] = last.copy(text = last.text + part.text)
         else result.add(part)
     }
@@ -145,20 +170,36 @@ private val styles = mapOf("b" to Decoration.Bold,"strong" to Decoration.Bold,"e
 internal fun richDocument(html: String): RichDocument {
     fun preserve() = RichDocument(emptyList(),html)
     if (html.length > 100000) return preserve()
+    val heading = Regex("""^<(h[1-6]|blockquote)>([\s\S]*)</\1>$""").matchEntire(html)
+    if (heading != null) {
+        val inner = heading.groupValues[2]
+        if (Regex("""</?(?:h[1-6]|blockquote|p)\b""", RegexOption.IGNORE_CASE).containsMatchIn(inner)) return preserve()
+        val parsed = richDocument(inner)
+        if (parsed.preserved.isNotEmpty()) return preserve()
+        return parsed.copy(block = heading.groupValues[1])
+    }
     val pieces = mutableListOf<RichPart>()
     val open = mutableListOf<String>()
+    val colors = mutableListOf<String>()
     var cursor = 0
     var paragraph = false
     fun add(text: String, atom: RichAtom? = null) {
         if (text.isEmpty()) return
         if (paragraph && pieces.isNotEmpty()) pieces.add(RichPart("\n"))
         paragraph = false
-        pieces.add(RichPart(text,open.mapNotNull { styles[it] }.toSet(),atom))
+        pieces.add(RichPart(text,open.mapNotNull { styles[it] }.toSet(),atom, colors.lastOrNull()))
     }
     for (match in structure.findAll(html)) {
         if (pieces.size > 2000 || open.size > 48) return preserve()
         add(decodeEntities(html.substring(cursor,match.range.first)))
         cursor = match.range.last+1
+        if (match.value.startsWith("<a ", true)) {
+            val href = richAttributes(match.value.substringBefore('>'))["href"] ?: return preserve()
+            val label = decodeEntities(match.value.substringAfter('>').substringBefore('<'))
+            if (label.isBlank() || appPath(href) == null) return preserve()
+            add(label, RichAtom("link", buildJsonObject { put("href", href) }, label, match.value))
+            continue
+        }
         val inline = inlinePattern.matchEntire(match.value)
         if (inline != null) {
             val attrs = richAttributes(inline.groupValues[1])
@@ -172,10 +213,17 @@ internal fun richDocument(html: String): RichDocument {
         val name = tag.removePrefix("/")
         when {
             tag in setOf("br","br/","br /") -> add("\n")
-            name != "p" && name !in styles -> return preserve()
+            tag.startsWith("span ") -> {
+                val color = richTextColor(match.value) ?: return preserve()
+                open.add("span")
+                colors.add(color)
+            }
+            name != "p" && name != "span" && name !in styles -> return preserve()
+            tag == "span" -> return preserve()
             tag.startsWith('/') -> {
                 if (open.lastOrNull() != name) return preserve()
                 open.removeAt(open.lastIndex)
+                if (name == "span") colors.removeAt(colors.lastIndex)
                 if (name == "p") paragraph = true
             }
             else -> open.add(name)

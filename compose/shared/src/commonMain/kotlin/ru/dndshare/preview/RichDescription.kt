@@ -1,9 +1,13 @@
 package ru.dndshare.preview
 
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.text.*
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -63,6 +67,10 @@ internal fun decodeEntities(value: String) = entity.replace(value) { match ->
     }
 }
 
+private val colorRule = Regex("""(?:^|;)\s*color\s*:\s*(#[0-9a-f]{6})\s*(?:;|$)""", RegexOption.IGNORE_CASE)
+internal fun richTextColor(tag: String): String? =
+    colorRule.find(richAttributes(tag)["style"].orEmpty())?.groupValues?.get(1)
+
 internal fun inlineTarget(kind: String, data: JsonObject): String? {
     val id = data.text("id").toLongOrNull()?.takeIf { it > 0 }
     val type = data.text("typeId").toLongOrNull()?.takeIf { it > 0 }
@@ -76,7 +84,8 @@ internal fun inlineTarget(kind: String, data: JsonObject): String? {
 
 /** No HTML engine or external resource loading. Formatting is represented by bounded text spans. */
 internal fun annotatedDescription(
-    raw: String, links: TextLinkStyles, context: CalculationContext = CalculationContext(), follow: (String) -> Unit,
+    raw: String, links: TextLinkStyles, context: CalculationContext = CalculationContext(),
+    inline: MutableMap<String, InlineTextContent>? = null, follow: (String) -> Unit,
 ): AnnotatedString = buildAnnotatedString {
     val source = expandCalculations(raw.replace(unsafe, ""),context)
     var cursor = 0
@@ -87,6 +96,7 @@ internal fun annotatedDescription(
         lastBreak = length
     }
     for (match in markup.findAll(source)) {
+        if (match.range.first < cursor) continue
         append(decodeEntities(source.substring(cursor, match.range.first)))
         cursor = match.range.last + 1
         val tag = match.value.drop(1).dropLast(1).trim()
@@ -102,7 +112,28 @@ internal fun annotatedDescription(
             if (name == "td" || name == "th") append("   ")
             continue
         }
-        if (name == "br") { line(); continue }
+        if (inline != null && name == "span" && tag.contains("data-rich-node")) {
+            val attrs = richAttributes(tag)
+            val payload = decodePayload(attrs["data-rich-payload"].orEmpty())
+            val kind = attrs["data-rich-node"].orEmpty()
+            val endTag = source.indexOf("</span>", cursor, ignoreCase = true)
+            if (payload != null && endTag >= cursor && source.indexOf('<', cursor) == endTag) {
+                val label = decodeEntities(source.substring(cursor, endTag))
+                val key = "rich-" + match.range.first
+                val node = richInlineContent(kind, payload, follow)
+                if (node != null) {
+                    inline[key] = node
+                    appendInlineContent(key, label.ifBlank { kind })
+                    if (kind == "stat") append(label)
+                    if (kind == "dice") payload.text("average").toDoubleOrNull()?.takeIf { it.isFinite() }?.let {
+                        append(" или " + payload.text("average"))
+                    }
+                    cursor = endTag + 7
+                    continue
+                }
+            }
+        }
+        if (name == "br") { append('\n'); lastBreak = length; continue }
         if (name == "li") { line(); append("•  ") }
         if (stack.size >= 48 || tag.endsWith('/')) continue
         val style = when (name) {
@@ -112,7 +143,8 @@ internal fun annotatedDescription(
             "i", "em" -> SpanStyle(fontStyle = FontStyle.Italic)
             "s", "strike", "del" -> SpanStyle(textDecoration = TextDecoration.LineThrough)
             "u" -> SpanStyle(textDecoration = TextDecoration.Underline)
-            "span", "a" -> SpanStyle()
+            "code" -> SpanStyle(fontFamily = FontFamily.Monospace)
+            "span", "a" -> SpanStyle(color = colorFromHex(richTextColor(tag).orEmpty(), Color.Unspecified))
             else -> null
         } ?: continue
         val target = if (name == "a" || name == "span") {
@@ -157,8 +189,9 @@ internal fun RichParagraph(raw:String,context:CalculationContext) {
     val nav = LocalNav.current
     val accent = Share.colors.highlight
     var result by remember(raw) { mutableStateOf<String?>(null) }
-    val text = remember(raw, nav, accent, context) {
-        annotatedDescription(raw, TextLinkStyles(SpanStyle(color = accent, textDecoration = TextDecoration.Underline)),context) { target ->
+    val (text, nodes) = remember(raw, nav, accent, context) {
+        val inline = mutableMapOf<String, InlineTextContent>()
+        val formatted = annotatedDescription(raw, TextLinkStyles(SpanStyle(color = accent, textDecoration = TextDecoration.Underline)), context, inline) { target ->
             if (target.startsWith("roll:")) {
                 val formula = target.substringAfter(':')
                 result = runCatching {
@@ -167,7 +200,8 @@ internal fun RichParagraph(raw:String,context:CalculationContext) {
                 }.getOrDefault("Проверьте формулу броска")
             } else nav.go(target)
         }
+        formatted to inline
     }
-    Text(text, style = LocalReadingStyle.current ?: MaterialTheme.typography.bodyLarge)
+    Text(text, inlineContent = nodes, style = LocalReadingStyle.current ?: MaterialTheme.typography.bodyLarge)
     result?.let { ShareHint(it) }
 }

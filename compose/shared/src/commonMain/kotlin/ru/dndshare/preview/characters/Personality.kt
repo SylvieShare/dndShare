@@ -83,6 +83,21 @@ internal fun PersonalValue(editor:SheetEditor,field:String,title:String,rich:Boo
     val current=editor.sheet.values.text(field)
     val editable=editor.enabled && (raw==null || raw is JsonPrimitive)
     var before by remember(field) { mutableStateOf<String?>(null) }
+    if (rich && before != null && before == current) {
+        val original = requireNotNull(before)
+        var draft by remember(field) { mutableStateOf(original) }
+        DescriptionField(draft, title, enabled = editable) { draft = it }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            ShareTextButton({ before = null }) { Text("Отмена") }
+            ShareButton({
+                editor.checked({ before = null }) {
+                    require(editor.sheet.values.text(field) == original) { "Поле уже изменилось." }
+                    listOf(SheetPatch(path = sheetPath("values", field), value = JsonPrimitive(draft)))
+                }
+            }, enabled = editable && draft != original) { Text("Готово") }
+        }
+        return
+    }
     Column(Modifier.fillMaxWidth().clickable(enabled=editable,onClickLabel="Изменить · $title") { before=current }
         .padding(vertical=4.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
@@ -111,8 +126,7 @@ internal fun PersonalValue(editor:SheetEditor,field:String,title:String,rich:Boo
         ShareDialog(onDismissRequest=::close,title={ ShareHeading(title) },
             text={ ShareHint("Поле уже изменилось. Откройте его заново.") },
             confirmButton={ ShareButton(::close) { Text("Закрыть") } })
-    } else if (rich) RichEditor(original,title,20000,::close,apply=::save)
-    else if (field=="person_alignment") FormDialog(onDismissRequest=::close,title={ShareHeading(title)},text={
+    } else if (field=="person_alignment") FormDialog(onDismissRequest=::close,title={ShareHeading(title)},text={
         Column(Modifier.verticalScroll(rememberScrollState())) {
             for (name in dndAlignments) ShareValueRow(name,if(name==current)"Выбрано" else "",filled=name==current,
                 onClick={save(name)})

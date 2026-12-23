@@ -124,24 +124,30 @@ data class CalculationContext(
     }
 }
 
+fun DndDerivedValues.descriptionContext(): CalculationContext {
+    val context = buildMap<String, Double> {
+        put("prof_bonus", sheet.proficiency().toDouble())
+        put("char_level", sheet.values["lvl"].objectValue()["level"].number(1).coerceAtLeast(1).toDouble())
+        for (stat in listOf("STR", "DEX", "CON", "INT", "WIS", "CHA")) {
+            val value = sheet.values[stat].objectValue()["value"]
+            if (value != null && value != JsonNull) put(stat.lowercase() + "_mod", abilityModifier(score(stat)).toDouble())
+        }
+    }
+    return CalculationContext(context)
+}
+
 /** Deliberately local to the open spell. No actor state is passed to linked handbook records. */
 fun SpellReadout.descriptionContext(derived: DndDerivedValues): CalculationContext {
     val stats = listOf("STR","DEX","CON","INT","WIS","CHA")
     val names = listOf("Сила","Ловкость","Телосложение","Интеллект","Мудрость","Харизма")
     val casting = ability?.takeIf { it in 1..6 }?.toInt()?.minus(1)
     val context = buildMap<String,Double> {
-        put("prof_bonus",derived.sheet.proficiency().toDouble())
+        putAll(derived.descriptionContext().values)
         put("char_level",characterLevel.coerceAtLeast(1).toDouble())
         put("cast_level",(reference["cast_level"].number().takeIf { it > 0 } ?: item.data["lvl"].number()).toDouble())
         put("spell_dc",save.toDouble())
         put("spell_attack",attack.toDouble())
-        for ((i,stat) in stats.withIndex()) {
-            val score = derived.sheet.values[stat].objectValue()["value"]
-            if (score == null || score == JsonNull) continue
-            val mod = abilityModifier(derived.score(stat)).toDouble()
-            put(stat.lowercase() + "_mod",mod)
-            if (i == casting) put("casting_mod",mod)
-        }
+        if (casting != null) get(stats[casting].lowercase() + "_mod")?.let { put("casting_mod", it) }
     }
     return CalculationContext(context,casting?.let { names[it] })
 }

@@ -18,7 +18,7 @@ internal fun ManualFields(value:ManualItem,update:(ManualItem)->Unit) {
     val repo=LocalSpace.current.catalogue
     val icons=rememberRequest(repo) { repo.inventoryIcons().filter { it.text("purpose")=="item" } }
     ShareLabeledField(value.name,{ update(value.copy(name=it.take(150))) },"Название")
-    ShareField(value.description,{ update(value.copy(description=it)) },Modifier.fillMaxWidth(),label={ Text("Описание") })
+    DescriptionField(value.description, "Описание") { update(value.copy(description = it)) }
     ShareLabeledField(value.weight,{ update(value.copy(weight=it)) },"Вес одного предмета, фн.")
     Row(verticalAlignment=Alignment.CenterVertically) {
         Text("Расходуемый",Modifier.weight(1f))

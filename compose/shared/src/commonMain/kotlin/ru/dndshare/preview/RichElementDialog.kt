@@ -12,7 +12,7 @@ import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 import ru.sylvieshare.ui.*
 
-internal val elementNames = linkedMapOf("dice" to "Бросок","calculation" to "Расчёт",
+internal val elementNames = linkedMapOf("link" to "Ссылка", "dice" to "Бросок","calculation" to "Расчёт",
     "item" to "Справочник","suggest" to "Словарь","stat" to "Показатель")
 
 internal fun formulaAtom(kind: String, raw: String, title: String, original: RichAtom?): RichAtom {
@@ -39,6 +39,23 @@ internal fun formulaAtom(kind: String, raw: String, title: String, original: Ric
 internal fun RichElementDialog(
     kind: String, original: RichAtom?, selection: String, close: () -> Unit, apply: (RichAtom) -> Unit,
 ) {
+    if (kind == "link") {
+        var address by remember { mutableStateOf(original?.payload?.text("href").orEmpty()) }
+        var label by remember { mutableStateOf(original?.label ?: selection) }
+        FormDialog(onDismissRequest = close, title = { ShareHeading("Ссылка DnD Share") }, scrollable = true, text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ShareLabeledField(label, { label = it }, "Текст ссылки")
+                ShareLabeledField(address, { address = it }, "Адрес")
+                if (address.isNotBlank() && appPath(address.trim()) == null) ShareHint("Укажите ссылку на страницу DnD Share")
+            }
+        }, confirmButton = {
+            ShareButton({
+                val href = address.trim()
+                apply(RichAtom("link", buildJsonObject { put("href", href) }, label.ifBlank { href }))
+            }, enabled = appPath(address.trim()) != null) { Text("Применить") }
+        }, dismissButton = { ShareTextButton(close) { Text("Отмена") } })
+        return
+    }
     var formula by remember { mutableStateOf(original?.payload?.text("formula") ?: selection.take(400)) }
     var name by remember { mutableStateOf(when (kind) {
         "calculation" -> original?.payload?.text("label").orEmpty()
@@ -56,7 +73,7 @@ internal fun RichElementDialog(
             }
         }
     }
-    ShareDialog(onDismissRequest=close,title={ ShareHeading(elementNames[kind].orEmpty()) },
+    FormDialog(onDismissRequest=close,title={ ShareHeading(elementNames[kind].orEmpty()) },
         text = {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {

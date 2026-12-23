@@ -91,7 +91,7 @@ private fun EditGroupDialog(job:EditBlock,limit:Int,source:String,close:()->Unit
     fun leave() { if (changed) discard=true else close() }
     val result=remember(source,block) { changeBlock(source,job.before,block) }
     val table=block.table
-    ShareDialog(onDismissRequest=::leave,title={ ShareHeading(block.title) },text={
+    FormDialog(onDismissRequest=::leave,title={ ShareHeading(block.title) },text={
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding(),
             verticalArrangement=Arrangement.spacedBy(7.dp)) {
             if (table) {
