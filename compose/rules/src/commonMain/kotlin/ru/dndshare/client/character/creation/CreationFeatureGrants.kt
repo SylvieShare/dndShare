@@ -37,13 +37,16 @@ internal fun applyCreationFeatureGrants(
         val selected = choices[choice.text("key")].arrayValue()
         if (
             choice["from_suggest_id"].number() == 15 &&
-                item.data["derived_effects"].arrayValue().none {
-                    it.objectValue().text("kind") == "skill_proficiency"
+                item.data["derived_effects"].arrayValue().none { raw ->
+                    val effect = raw.objectValue()
+                    effect.text("kind") == "skill_proficiency" &&
+                        effect.text("choice_key").let { it.isBlank() || it == choice.text("key") }
                 }
         )
             selected
                 .mapNotNull { it.referenceId() }
-                .forEach { skill(it, if (choice["expertise"] == JsonPrimitive(true)) 2 else 1) }
+                .forEach { skill(it, if (choice["expertise"] == JsonPrimitive(true) ||
+                    (choice["requires_proficiency"] == JsonPrimitive(true) && choice["exclude_rank"].number() >= 2)) 2 else 1) }
         if (choice["from_suggest_id"].number() == 6)
             proficiency("Языки", "6", selected.mapNotNull { it.referenceId() })
     }

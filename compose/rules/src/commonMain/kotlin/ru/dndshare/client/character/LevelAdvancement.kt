@@ -338,6 +338,10 @@ fun levelAdvancementPatches(plan: LevelAdvancement): List<SheetPatch> {
                 }
         }
     }
+    val choiceIndex = values["feature_choices"].objectValue().toMutableMap()
+    if (removedIds.isNotEmpty()) choiceIndex.keys.removeAll { it.substringBefore(':').toLongOrNull() in removedIds }
+    for (item in added) choiceIndex.indexFeatureChoices(item, plan.choices(item))
+    if (choiceIndex.isNotEmpty() || "feature_choices" in values) values["feature_choices"] = JsonObject(choiceIndex)
     applyAdvancementSpellbook(plan, values, added)
     val evaluation = sheet.copy(data = JsonObject(sheet.data + ("values" to JsonObject(values))))
     for (feature in features.filter { it.data["selection_parent_id"].referenceId() != null }) {

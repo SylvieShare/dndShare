@@ -82,8 +82,10 @@ fun CreationContext.summaryFor(candidate: CatalogueItem, selected: Boolean = fal
         fact("Инструменты", names("tool_prof", "5"))
         if (data.text("feature").isNotBlank()) add("Умение" to data.text("feature"))
         data["origin_feat_id"].referenceId()?.let { items[it]?.name }?.let { add("Черта" to it) }
-        val spells = sources.flatMap { it["granted_spells"].arrayValue() }.map { it.objectValue() }
-            .filter { it["level"].number(1) <= 1 }.mapNotNull { it["spell"].referenceId() }.distinct()
+        val selectedLabels = if (selected) (features(true) + features(false)).flatMap { feature ->
+            itemChoices(feature).flatMap { picked(feature.id.toString() + "|" + it.text("key")) }
+        }.toSet() else emptySet()
+        val spells = sources.flatMap { it.grantedSpellIds(1, selectedLabels) }.distinct()
         val spellNames = spells.mapNotNull { items[it]?.name }
         if (spells.size == spellNames.size) fact("Дарованные заклинания", spellNames)
         else add("Дарованные заклинания" to spells.size.toString())

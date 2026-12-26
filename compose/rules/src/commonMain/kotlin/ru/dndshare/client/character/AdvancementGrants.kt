@@ -228,38 +228,20 @@ internal fun applyAdvancementSpellbook(
     }
     result["tabs"] = JsonArray(tabs)
     val grants = old["grants"].arrayValue().toMutableList()
-    val labels =
-        (values["feature_choices"].objectValue().values.flatMap { it.arrayValue() } +
-                plan.input["choices"].objectValue().values.flatMap {
-                    it.objectValue().values.flatMap { value -> value.arrayValue() }
-                })
-            .map { it.jsonPrimitive.content }
-    for (source in listOfNotNull(plan.charClass, plan.subclass)) for (raw in
-        source.data["granted_spells"].arrayValue()) {
-        val row = raw.objectValue()
-        val id = row["spell"].referenceId() ?: continue
-        if (
-            row["level"].number(1) > plan.classLevel ||
-                row.text("option").let { it.isNotBlank() && it !in labels }
-        )
-            continue
-        val key = "class:${source.id}:spell:$id"
-        if (grants.none { it.objectValue().text("key") == key })
-            grants.add(
-                buildJsonObject {
-                    put("key", key)
-                    put("id", id)
-                    put("tab_key", "class:${plan.classId}")
-                    put(
-                        "source",
-                        buildJsonObject {
-                            put("kind", "class")
-                            put("item_id", source.id)
-                            put("label", source.name)
-                        },
-                    )
-                }
-            )
+    val labels = JsonObject(values).featureChoiceLabels() + plan.input["choices"].objectValue().values
+        .flatMap { it.objectValue().values }.flatMap { it.arrayValue() }
+        .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+    val classKey = "class:" + plan.classId
+    for (source in listOfNotNull(plan.subclass, plan.charClass)) {
+        for (id in source.data.grantedSpellIds(plan.classLevel, labels)) {
+            val grant = classSpellGrant(source, id, classKey)
+            if (grants.none {
+                val previous = it.objectValue()
+                previous.text("key") == grant.text("key") ||
+                    (previous.text("tab_key") == classKey && previous["id"].referenceId() == id &&
+                        previous["source"].objectValue().text("kind") == "class")
+            }) grants.add(grant)
+        }
     }
     result["grants"] =
         syncAbilitySpellGrants(

@@ -80,26 +80,12 @@ fun creationSpellbook(
             )
         }
     }
-    for (item in listOfNotNull(charClass, context.item("subclass"))) for (raw in
-        item.data["granted_spells"].arrayValue()) {
-        val row = raw.objectValue()
-        if (row["level"].number(1) > 1) continue
-        val id = row["spell"].referenceId() ?: continue
-        grants.add(
-            buildJsonObject {
-                put("key", "class:${item.id}:spell:$id")
-                put("id", id)
-                put("tab_key", classKey)
-                put(
-                    "source",
-                    buildJsonObject {
-                        put("kind", "class")
-                        put("item_id", item.id)
-                        put("label", item.name)
-                    },
-                )
-            }
-        )
+    val labels = values.featureChoiceLabels()
+    val seen = mutableSetOf<Long>()
+    for (source in listOfNotNull(context.item("subclass"), charClass)) {
+        for (id in source.data.grantedSpellIds(1, labels)) {
+            if (seen.add(id)) grants.add(classSpellGrant(source, id, classKey.takeIf { tabs.isNotEmpty() }))
+        }
     }
     val sheet = CharacterSheet("DND5", 0, buildJsonObject { put("values", values) }, 0)
     val synced = syncAbilitySpellGrants(sheet, context.items, grants)

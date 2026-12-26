@@ -17,33 +17,57 @@ class WizardMatrixTest {
         assertEquals(setOf("2014", "2024"), it.map { edition -> edition.text("version") }.toSet())
     }
 
-    @Test fun assembleRoles() {
+    @Test fun compareRedDocuments() {
         val core = RedCore(read(File(profiles, "red.json")))
         val items = catalogue(sample.getValue("red"))
-        assertTrue(core.roles.isNotEmpty() && items.isNotEmpty())
-        val errors = mutableListOf<String>()
-        for (role in core.roles) for (method in listOf("complete","streetrat","edgerunner")) {
-            val rollCount = when (method) {
-                "streetrat" -> 1
-                "complete" -> 0
-                else -> core.stats.size
+        val rows = sample.getValue("redCases").jsonArray.map { it.jsonObject }
+        assertEquals(core.roles.size * 3, rows.map { it.text("method") to it.text("role") }.distinct().size)
+        val mismatches = mutableListOf<String>()
+        for (row in rows) {
+            val draft = RedDraft(
+                name = "Test", role = row.text("role"), method = row.text("method"),
+                rolls = row["rolls"].arrayValue().map { it.number() },
+                skills = row["ranks"].objectValue().mapValues { it.value.number() },
+                specializations = row["specializations"].objectValue().mapValues { it.value.jsonPrimitive.content },
+            )
+            val values = core.assemble(draft, items, false).getValue("values").jsonObject
+            assertEquals(draft.role, values["roles"].arrayValue().first().jsonObject.text("key"))
+            val installed = values["cyberware"].objectValue()["installations"].arrayValue()
+                .associate { it.jsonObject.text("uid") to it.jsonObject.text("key") }
+            fun sorted(entries: JsonElement?, describe: (JsonObject) -> String) =
+                JsonArray(entries.arrayValue().map { describe(it.jsonObject) }.sorted().map(::JsonPrimitive))
+            val actual = buildJsonObject {
+                put("stats", values.getValue("stats"))
+                put("hp", values["health"].objectValue().getValue("current"))
+                put("humanity", values["humanity"].objectValue().getValue("current"))
+                put("luck", values["luck"].objectValue().getValue("current"))
+                put("cash", values["economy"].objectValue().getValue("cashEb").jsonPrimitive.double)
+                put("choices", values["roles"].arrayValue().first().jsonObject.getValue("choices"))
+                put("skills", sorted(values["skills"]) {
+                    listOf(it.text("key"), it.text("rank"), it.text("specialization")).joinToString("|")
+                })
+                put("inventory", sorted(values["inventory"].objectValue()["entries"]) {
+                    listOf(it.text("key"), it.text("count"), it.text("equipped")).joinToString("|")
+                })
+                put("implants", sorted(values["cyberware"].objectValue()["installations"]) {
+                    listOf(it.text("key"), it.text("location"), installed[it.text("parentUid")].orEmpty()).joinToString("|")
+                })
+                put("programs", sorted(values["netrunning"].objectValue()["loadedPrograms"]) { it.text("key") })
             }
-            var draft = RedDraft(name = "Test", role = role.text("key"), method = method, rolls = List(rollCount) { 5 })
-            val ranks = core.ranks(draft).toMutableMap()
-            if (method!="streetrat") {
-                for (key in ranks.keys.sortedBy { core.byKey[it]?.get("costMultiplier").number(1) }) {
-                    val multiplier = core.byKey[key]?.get("costMultiplier").number(1)
-                    ranks[key] = minOf(core.maxSkill, ranks.getValue(key)+(core.skillBudget-core.skillCost(ranks))/multiplier)
+            val expected = row.getValue("expected").jsonObject
+            assertEquals(expected.keys, actual.keys)
+            for ((key, value) in actual) {
+                val reference = expected.getValue(key)
+                if (key == "cash" && value.jsonPrimitive.double == reference.jsonPrimitive.double) continue
+                if (value != reference) {
+                    val diff = if (value is JsonArray && reference is JsonArray)
+                        (value - reference.toSet()).toString() + " vs " + (reference - value.toSet()).toString()
+                    else "$value vs $reference"
+                    mismatches.add("$key " + draft.role + " " + draft.method + " " + diff.take(300))
                 }
             }
-            draft=draft.copy(skills=ranks,specializations=ranks.keys.associateWith { "Example" })
-            try {
-                val sheet=core.assemble(draft,items,false).getValue("values").jsonObject
-                assertEquals(draft.role,sheet["roles"].arrayValue().first().jsonObject.text("key"))
-                assertEquals(core.stats.size, sheet["stats"].objectValue().size)
-            } catch(e:Exception) { errors.add(draft.role+" "+method+" "+e.message) }
         }
-        assertTrue(errors.isEmpty(),errors.joinToString())
+        assertTrue(mismatches.isEmpty(), mismatches.take(12).joinToString("\n"))
     }
 
     @Test fun summariesMatchTheAvailableFirstLevelBranches() {
@@ -137,21 +161,54 @@ class WizardMatrixTest {
 
     @Test fun compareVue() {
         val rules = read(File(profiles, "creation.json"))
+        val meta = HandbookMetadata(suggests = sample.getValue("suggests").jsonObject.mapValues { (_, rows) ->
+            rows.jsonArray.map { WireJson.decodeFromJsonElement<Suggest>(it) }
+        })
         val mismatches = mutableListOf<String>()
         for (edition in editions) {
-            val items = catalogue(edition.getValue("items")).filter { it.typeId in setOf(8L, 9L, 11L, 16L, 17L) }
+            val items = catalogue(edition.getValue("items"))
             assertTrue(edition.getValue("cases").jsonArray.isNotEmpty())
             for (row in edition.getValue("cases").jsonArray.map { it.jsonObject }) {
                 val draft = CreationDraft(
                     version = edition.text("version"),
                     selected = row.getValue("selected").jsonObject.mapValues { it.value.jsonPrimitive.long },
                     raceVariant = row.text("raceVariant"),
+                    persona = mapOf("alignment" to "Законно-добрый", "appearance" to "<p>Шрам</p>",
+                        "traits" to "<p>Верность</p>", "age" to "35"),
                     assignments = creationStats.withIndex().associate { it.value to it.index },
                 )
-                val ctx = CreationContext(draft,items,HandbookMetadata(),rules)
+                val ctx = CreationContext(draft,items,meta,rules)
                 val sheet = creationEvaluation(ctx)
                 val values = sheet.values
+                val book = values["spells"].objectValue()
+                fun ids(rows: JsonElement?) = JsonArray(rows.arrayValue().map { it.jsonObject.getValue("id") }.sortedBy { it.number() })
                 val result = buildJsonObject {
+                    put("raceFeatures", ids(values["abilities_race"]))
+                    put("classFeatures", ids(values["abilities_class"]))
+                    put("feats", ids(values["abilities_feats"]))
+                    put("saves", JsonArray(creationStats.filter { values[it].objectValue()["save_up"] == JsonPrimitive(true) }.map(::JsonPrimitive)))
+                    put("proficiencies", JsonObject(values["proficiencies"].objectValue().filterValues { it.arrayValue().isNotEmpty() }
+                        .mapValues { (_, labels) -> JsonArray(labels.arrayValue().distinct().sortedBy { it.jsonPrimitive.content }) }))
+                    putJsonObject("skills") {
+                        for (stat in creationStats) for ((key, skill) in values[stat].objectValue()["skills"].objectValue()) {
+                            val rank = skill.objectValue()["up"].number()
+                            if (rank > 0) put(key, rank)
+                        }
+                    }
+                    put("notes", values.text("notes"))
+                    put("identity", JsonObject(draft.persona.keys.associateWith { values.getValue("person_$it") }))
+                    put("spells", ids(book["grants"]))
+                    put("slots", book["slot_pools"] ?: buildJsonObject {
+                        putJsonArray("long_rest") {}
+                        putJsonArray("short_rest") {}
+                    })
+                    putJsonArray("tabs") {
+                        for (tab in book["tabs"].arrayValue().map { it.jsonObject }) addJsonArray {
+                            add(tab.getValue("class_item_id"))
+                            add(tab.text("mode"))
+                            add(tab.text("casting_ability"))
+                        }
+                    }
                     put("hp",values["hp"].objectValue()["current"].number())
                     put("speed",values["speed"].objectValue()["base"].number())
                     put("scores",JsonArray(creationStats.map { JsonPrimitive(sheet.statScore(it)) }))
@@ -162,6 +219,7 @@ class WizardMatrixTest {
                 assertNotNull(equipmentPlan(ctx),draft.selected.toString())
             }
         }
-        assertTrue(mismatches.isEmpty(),mismatches.size.toString()+" "+mismatches.take(4).joinToString())
+        assertTrue(mismatches.isEmpty(), mismatches.groupBy { it.substringBefore(" ") }
+            .map { (key, rows) -> "$key (" + rows.size + ") " + rows.first().take(350) }.joinToString("\n"))
     }
 }

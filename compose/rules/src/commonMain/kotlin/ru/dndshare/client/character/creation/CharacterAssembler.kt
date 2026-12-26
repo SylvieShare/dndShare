@@ -94,22 +94,21 @@ fun assembleCharacter(
         bg["item_choices"].arrayValue().filter {
             it.objectValue()["grants_tool_proficiency"] == JsonPrimitive(true)
         }
-    val replacedIds = replaced.mapNotNull { it.objectValue()["replace_tool_prof_id"].referenceId() }
+    val tools = replaced.mapNotNull { raw ->
+        val choice = raw.objectValue()
+        val key = "background:" + choice.text("key")
+        val id = context.picked(key).singleOrNull()?.toLongOrNull() ?: return@mapNotNull null
+        if (choice["option_item_ids"].arrayValue().none { it.referenceId() == id }) return@mapNotNull null
+        val tool = context.catalogue.firstOrNull { it.id == id } ?: return@mapNotNull null
+        choice["replace_tool_prof_id"].referenceId() to tool.name
+    }
+    val replacedIds = tools.mapNotNull { it.first }
     proficiency(
         "Инструменты",
         "5",
         bg["tool_prof"].arrayValue().mapNotNull { it.referenceId() }.filter { it !in replacedIds },
     )
-    for (row in replaced) {
-        val choice = row.objectValue()
-        val selected =
-            context
-                .picked("background:${choice.text("key")}")
-                .firstOrNull()
-                ?.toLongOrNull()
-                ?.let(context.items::get)
-        if (selected != null) profs.getOrPut("Инструменты") { linkedSetOf() }.add(selected.name)
-    }
+    for ((_, name) in tools) profs.getOrPut("Инструменты") { linkedSetOf() }.add(name)
     proficiency(
         "Языки",
         "6",
@@ -164,25 +163,19 @@ fun assembleCharacter(
     applyCreationFeatureGrants(context, featSelections, values, ::proficiency, ::skill)
     values["proficiencies"] =
         JsonObject(profs.mapValues { JsonArray(it.value.map(::JsonPrimitive)) })
+    val choiceIndex = mutableMapOf<String, JsonElement>()
     fun entries(list: List<CatalogueItem>): JsonArray =
         JsonArray(
             list.map { item ->
                 buildJsonObject {
                     put("id", item.id)
-                    val choices =
-                        itemChoices(item)
-                            .associate {
-                                it.text("key") to
-                                    JsonArray(
-                                        context.picked("${item.id}|${it.text("key")}").map { value
-                                            ->
-                                            value.toLongOrNull()?.let(::JsonPrimitive)
-                                                ?: JsonPrimitive(value)
-                                        }
-                                    )
-                            }
-                            .filterValues { it.isNotEmpty() }
-                    if (choices.isNotEmpty()) put("choices", JsonObject(choices))
+                    val definitions = itemChoices(item).map { it.text("key") }.toSet()
+                    val choices = JsonObject(creationChoiceSelections(context, item.id.toString())
+                        .filter { (key, selected) -> key in definitions && selected.arrayValue().isNotEmpty() })
+                    if (choices.isNotEmpty()) {
+                        put("choices", choices)
+                        choiceIndex.indexFeatureChoices(item, choices)
+                    }
                     if (item.data["selection_parent_id"].referenceId() != null) {
                         put(
                             "uid",
@@ -195,6 +188,7 @@ fun assembleCharacter(
         )
     values["abilities_race"] = entries(context.features(true))
     values["abilities_class"] = entries(context.features(false))
+    if (choiceIndex.isNotEmpty()) values["feature_choices"] = JsonObject(choiceIndex)
     if (featSelections.isNotEmpty())
         values["abilities_feats"] = JsonArray(featSelections.map { creationFeatEntry(it, values) })
     val variantDefenses = context.variant?.get("defenses").arrayValue()
@@ -251,12 +245,14 @@ fun assembleCharacter(
     context.item("background")?.let { item ->
         values["background"] = ref(item)
         values["person_origin"] = JsonPrimitive(item.name)
-        if (item.data.text("feature").isNotBlank() || item.data.text("feature_desc").isNotBlank())
-            values["notes"] =
-                JsonPrimitive(listOf(
-                    "Умение предыстории — ${item.data.text("feature")}: ${item.data.text("feature_desc")}",
-                    draft.persona["notes"].orEmpty(),
-                ).filter(String::isNotBlank).joinToString("\n\n"))
+        val title = item.data.text("feature").trim()
+        val description = item.data.text("feature_desc").replace(Regex("<[^>]*>"), " ")
+            .replace(Regex("\\s+"), " ").replace(Regex(" +(?=[,.;:!?])"), "").trim()
+        val feature = listOf(title, description).filter { it.isNotBlank() }.joinToString(": ")
+        if (feature.isNotEmpty()) {
+            val notes = listOf("Умение предыстории — $feature", draft.persona["notes"].orEmpty())
+            values["notes"] = JsonPrimitive(notes.filter(String::isNotBlank).joinToString("\n\n"))
+        }
     }
     val spells = creationSpellbook(context, JsonObject(values), stableIds, featSelections)
     if (

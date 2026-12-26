@@ -11,10 +11,12 @@ export function choiceFixture(data) {
   data.items.push(goods,{...goods,id:806,name:'Тент',data:{...goods.data,cost:{value:200,suggest_id:3}}})
   item(50).data={feat_choice:{count:1}}
   item(51).data={spellcasting:{start_level:1,ability:6,cantrips_known:1,spells_known:1}}
+  item(52).data={feature:'Попутчики',feature_desc:'<p>Вы знаете <b>дорогу</b>.</p>'}
   item(55).name='Атлет'
   item(55).data={choices:[{key:'ability',text:'Выберите характеристику',count:1,source:'inline',
     options:[{label:'Сила',value:1},{label:'Ловкость',value:2}],ability_bonus:1}]}
   item(53).data={description:'Проверка заклинания',lvl:0,classes:[51],time:{kind:'action'},range:{kind:'touch'}}
+  data.items.push({...item(53),id:1054,name:'Щит',data:{...item(53).data,lvl:1}})
   data.items.push({...item(53),id:1053,name:'Свет',data:{...item(53).data,range:{kind:'self'}}})
 }
 
@@ -32,7 +34,7 @@ export async function choiceSmoke(page,url,capture,requests) {
         const store=tx.objectStore('records')
         const key='account:7:wizard:1'
         const op=draft?store.put(JSON.stringify(draft),key):store.get(key)
-        tx.oncomplete=()=>{db.result.close();resolve(draft||JSON.parse(op.result))}
+        tx.oncomplete=()=>{db.result.close();resolve(draft||JSON.parse(op.result||'null'))}
         tx.onerror=()=>reject(tx.error)
       }
     }),draft)
@@ -111,4 +113,44 @@ export async function choiceSmoke(page,url,capture,requests) {
   await page.waitForTimeout(550)
   assert.equal((await localDraft()).persona.alignment,'Законно-добрый')
   assert.ok(!requests.includes('POST /chars'))
+  // Walk a valid restored draft through every step, then verify the HTTP document and reopened sheet.
+  await restore(0,{
+    name:'Астра',selected:{race:50,charClass:51,background:52},
+    assignments:{STR:0,DEX:1,CON:2,INT:3,WIS:4,CHA:5},
+    choices:{feats:['55'],'55|ability':['2'],cantrips:['53'],spells1:['1054']},
+    buyEquipment:true,wealth:{classKey:'bard',gold:125,rolls:[],multiplier:10},
+    cart:[{item_id:805,count:10,params:{}}],
+    persona:{alignment:'Законно-добрый',appearance:'<p>Шрам</p>',notes:'<p>Запись</p>'}
+  })
+  for(const step of [1,2,3,4,6,5]) {
+    await tap(335,881)
+    assert.equal((await localDraft()).step,step,'Navigation to wizard step '+step)
+  }
+  await tap(214,881)
+  await page.waitForURL(url+'#/chars/preview',{timeout:6000})
+  assert.ok(!requests.includes('POST /chars'))
+  await tap(24,38)
+  await page.waitForURL(url+'#/chars/new',{timeout:6000})
+  await page.waitForTimeout(1200)
+  const savedResponse=page.waitForResponse(r=>r.url()===url+'api/chars' && r.request().method()==='POST',{timeout:8000})
+  await tap(329,881)
+  const response=await savedResponse
+  assert.ok(response.ok())
+  const {uuid}=await response.json()
+  await page.waitForURL(url+'#/char/'+uuid,{timeout:6000})
+  const restored=await (await page.request.get(url+'api/char/'+uuid)).json()
+  assert.deepEqual(restored.data,response.request().postDataJSON().data)
+  const {values}=restored.data
+  assert.equal(values.name,'Астра')
+  assert.equal(values.person_alignment,'Законно-добрый')
+  assert.equal(values.person_appearance,'<p>Шрам</p>')
+  assert.equal(values.notes,'Умение предыстории — Попутчики: Вы знаете дорогу.\n\n<p>Запись</p>')
+  assert.deepEqual(values.abilities_feats[0].choices.ability,[2])
+  assert.deepEqual(values.spells.tabs[0].spells.map(sp=>sp.id),[53,1054])
+  assert.equal(values.money.amounts['3'],119)
+  assert.equal(values.items.sections[0].items.find(entry=>entry.item_id===805).count,10)
+  assert.equal(requests.filter(r=>r==='POST /chars').length,1)
+  await capture('wizard-created')
+  assert.equal(await localDraft(),null,'Successful creation must clear the saved draft')
+
 }
