@@ -180,4 +180,21 @@ class CreationValidationTest {
             nonCaster.copy(data = obj("""{"values":{"lvl":{"level":1},"abilities_feats":[]}}"""))
         assertTrue(abilitySpellGrantPatches(mundane, emptyMap()).isEmpty())
     }
+
+    @Test fun repeatableOriginChecksUniquenessAcrossBothSteps() {
+        val repeated = feat.copy(data = obj("""{"category":"origin","repeatable":true,
+            "choices":[{"key":"focus","source":"inline","unique_across_takes":true,
+            "options":[{"value":1,"label":"Сила"},{"value":2,"label":"Ловкость"}]}]}"""))
+        val bg = CatalogueItem(82, 11, "Происхождение", data = obj("""{"origin_feat_id":77}"""))
+        val draft = CreationDraft(version = "2024", selected = mapOf("race" to 81L,"background" to 82L),
+            choices = mapOf("feats" to listOf("77"), "77|focus" to listOf("1"), "origin:77|focus" to listOf("1")))
+        val ctx = context(draft, listOf(race, repeated, bg))
+        assertTrue(creationErrors(ctx,1).any { it.contains("другим экземпляром") })
+        assertTrue(creationErrors(ctx,3).any { it.contains("другим экземпляром") })
+        val changed = ctx.copy(draft = pickCreationChoice(ctx,"origin:77|focus","2",1))
+        assertTrue(creationErrors(changed,1).isEmpty())
+        assertTrue(creationErrors(changed,3).isEmpty())
+        val entries = creationEvaluation(changed).values["abilities_feats"].arrayValue()
+        assertEquals(listOf(1,2), entries.map { it.jsonObject["choices"].objectValue()["focus"].arrayValue().single().number() })
+    }
 }

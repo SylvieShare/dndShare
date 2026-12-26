@@ -6,6 +6,7 @@ import {createRequire} from 'node:module'
 import {fileURLToPath} from 'node:url'
 import {fixtureApi} from './fixture-api.mjs'
 import {offlineMap} from './offline-map.mjs'
+import {guestWizardSmoke} from './guest-wizard-smoke.mjs'
 import {creationSmoke} from './creation-smoke.mjs'
 import {choiceFixture,choiceSmoke} from './wizard-choices-smoke.mjs'
 import {sheetSmoke} from './sheet-smoke.mjs'
@@ -118,6 +119,12 @@ async function check(){
     const capture=async (name,ms=850)=>{
       await page.waitForTimeout(ms)
       await page.screenshot({path:path.join(output,name+'.png')})
+    }
+    if (process.argv.includes('--guest-wizard')) {
+      assert(!process.argv.includes('--signed-in'))
+      await guestWizardSmoke(page,url,capture,api.requests)
+      assert.deepEqual(errors,[])
+      return
     }
     if (process.argv.includes('--signed-in') && process.argv.includes('--sheet-loading')) {
       const {sheetLoadingSmoke}=await import('./sheet-loading-smoke.mjs')

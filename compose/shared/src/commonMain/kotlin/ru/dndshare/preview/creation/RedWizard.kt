@@ -23,7 +23,7 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
     val nav = LocalNav.current
     val start = rememberRequest(context.sourceVersionId) {
         redCore() to
-            (nav.creatingRed ?: space.characters.redDraft(context.sourceVersionId) ?: RedDraft())
+            (nav.creatingRed?.takeIf { nav.draftOwner == space.user?.id } ?: space.characters.redDraft(context.sourceVersionId) ?: RedDraft())
     }
     val catalogue = rememberRequest(space, cache = { space.catalogue.cachedRed() }) { space.catalogue.red() }
     val artwork = rememberRequest(context.sourceVersionId) {
@@ -82,7 +82,7 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
             }
             if (space.user == null && !preview) {
                 nav.creatingRed = draft
-                nav.login()
+                action.run { nav.loginForWizard(space.characters.prepareLogin(context.sourceVersionId, draft)) }
                 return
             }
             action.run {

@@ -58,6 +58,20 @@ class Characters internal constructor(
             .also { local.cache("templates", it) }
     }
 
+    suspend fun prepareLogin(draft: CreationDraft): GuestWizard =
+        prepareLogin(draft.editionId, draft.name, false, WireJson.encodeToString(draft))
+
+    suspend fun prepareLogin(edition: Long, draft: RedDraft): GuestWizard =
+        prepareLogin(edition, draft.name, true, WireJson.encodeToString(draft))
+
+    private suspend fun prepareLogin(edition: Long, name: String, red: Boolean, document: String): GuestWizard {
+        val state = account.state.value
+        require(edition > 0 && state.user == null && !state.checking)
+        val receipt = GuestWizard(edition, name, red, document, state.revision)
+        local.commit(receipt.key, local.read(receipt.key), document)
+        return receipt
+    }
+
     suspend fun redDraft(edition: Long): RedDraft? = local.record("red-wizard:$edition")
     suspend fun saveRed(edition: Long, draft: RedDraft) = local.cache("red-wizard:$edition", draft)
     suspend fun clearRed(edition: Long) {

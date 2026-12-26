@@ -20,8 +20,27 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
         routes.takeLast(63).mapNotNull(::appPath).forEach(::restore)
     }
     internal var owner: Long? = null
-    var creatingRed: ru.dndshare.client.red.RedDraft? = null
-    var creating: ru.dndshare.client.character.creation.CreationDraft? = null
+    internal var guestWizard by mutableStateOf<GuestWizard?>(null)
+    internal var draftOwner: Long? = null
+    internal var creatingRed: ru.dndshare.client.red.RedDraft? = null
+    internal var creating: ru.dndshare.client.character.creation.CreationDraft? = null
+
+    internal fun useWizardOwner(id: Long?) {
+        if (draftOwner == id) return
+        creatingRed = null
+        creating = null
+        draftOwner = id
+    }
+
+    internal fun loginForWizard(receipt: GuestWizard) {
+        guestWizard = receipt
+        login()
+    }
+
+    internal fun cancelAuth() {
+        auth = false
+        guestWizard = null
+    }
     internal var preview by mutableStateOf<SheetPreview?>(null)
     var auth by mutableStateOf(false)
     var register by mutableStateOf(false)
@@ -83,6 +102,7 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
 
     private fun accept(safe:String,replaceTop:Boolean) {
         onLeave=null
+        if (safe != current && current.startsWith("/chars/new")) guestWizard = null
         if (current == "/chars/preview" && safe != "/chars/preview") preview = null
         if (replaceTop && canGoBack) stack.removeAt(stack.lastIndex)
         val index = stack.lastIndexOf(safe)

@@ -170,16 +170,15 @@ fun creationChoices(context: CreationContext, step: Int): List<CreationChoice> =
             }
         }
     }
-    val feats =
-        creationFeatSelections(context, stableIds = true).filter {
-            if (step == 1) !it.origin else step == 3 && it.origin
-        }
+    val allFeats = creationFeatSelections(context, stableIds = true)
+    val feats = allFeats.filter { if (step == 1) !it.origin else step == 3 && it.origin }
     val features =
         when (step) {
             1 -> context.features(true)
             2 -> context.features(false)
             else -> emptyList()
         }
+    val availableItems by lazy { context.catalogue.associateBy { it.id } }
     val selectedFeatures =
         features.map { it to it.id.toString() } + feats.map { it.item to it.prefix }
     for ((item, prefix) in selectedFeatures.filter { it.first.typeId == 7L }) {
@@ -206,7 +205,7 @@ fun creationChoices(context: CreationContext, step: Int): List<CreationChoice> =
             characterChoiceOptions(
                 definition,
                 selections,
-                context.catalogue.associateBy { it.id },
+                availableItems,
                 context.metadata,
             )
         val unique =
@@ -214,9 +213,9 @@ fun creationChoices(context: CreationContext, step: Int): List<CreationChoice> =
                 item.data.text("unique_choice_key") == key
         val occupied =
             if (unique)
-                selectedFeatures
-                    .filter { it.first.id == item.id && it.second != prefix }
-                    .flatMap { context.picked("${it.second}|$key") }
+                allFeats
+                    .filter { it.item.id == item.id && it.prefix != prefix }
+                    .flatMap { context.picked(it.prefix + "|" + key) }
                     .toSet()
             else emptySet()
         val needsRank =

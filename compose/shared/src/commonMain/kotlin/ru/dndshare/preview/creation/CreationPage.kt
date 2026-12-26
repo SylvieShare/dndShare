@@ -19,17 +19,30 @@ import ru.dndshare.data.*
 import ru.dndshare.resources.Res
 import ru.sylvieshare.ui.*
 
-private val types = setOf(8L, 16L, 9L, 17L, 3L, 4L, 5L, 7L, 11L, 1L, 2L, 10L, 12L, 13L, 14L, 18L, 19L)
 private data class Setup(val template: CharacterTemplate, val content: CreationContext)
 
 @Composable
-internal fun CreationPage(startEdition: GameContext, sources: List<GameSource>) {
-    var picked by rememberSaveable(startEdition.sourceVersionId) { mutableLongStateOf(startEdition.sourceVersionId) }
-    val versions = sources.firstOrNull { it.id == startEdition.sourceId }?.let { source ->
+internal fun CreationPage(startEdition: GameContext, sources: List<GameSource>, account: Account) {
+    val nav = LocalNav.current
+    val owner = LocalSpace.current.user?.id
+    val guest = nav.guestWizard
+    var picked by rememberSaveable(startEdition.sourceVersionId) {
+        mutableLongStateOf(guest?.edition ?: startEdition.sourceVersionId)
+    }
+    if (owner != null && guest != null) {
+        ResumeWizard(account, owner, guest) {
+            picked = guest.edition
+            nav.guestWizard = null
+        }
+        return
+    }
+    val versions = sources.firstOrNull { source -> source.versions.any { it.id == picked } }?.let { source ->
         source.versions.map { source.context(it) }
     }.orEmpty().ifEmpty { listOf(startEdition) }
     val edition = versions.firstOrNull { it.sourceVersionId == picked } ?: startEdition
-    key(edition.sourceVersionId) { CreationWorkspace(edition, versions) { picked = it.sourceVersionId } }
+    CompositionLocalProvider(LocalEdition provides edition) {
+        key(edition.sourceVersionId) { CreationWorkspace(edition, versions) { picked = it.sourceVersionId } }
+    }
 }
 
 @Composable
@@ -44,7 +57,7 @@ private fun CreationWorkspace(edition: GameContext, versions: List<GameContext>,
     val start = rememberRequest(space, edition) {
         val template = space.characters.templates().firstOrNull { it.name == kind }
             ?: throw Problem(404, "Для этой системы пока нет шаблона.")
-        val saved = nav.creating?.takeIf { it.editionId == edition.sourceVersionId }
+        val saved = nav.creating?.takeIf { nav.draftOwner == space.user?.id && it.editionId == edition.sourceVersionId }
             ?: space.characters.draft(edition.sourceVersionId)
         val draft = saved ?: CreationDraft(template = kind, version = edition.version, editionId = edition.sourceVersionId)
         val rules = WireJson.parseToJsonElement(Res.readBytes("files/creation.json").decodeToString()).jsonObject
@@ -70,15 +83,8 @@ private fun ColumnScope.Wizard(
     val small = draft.template == "VTM20"
     val resources = rememberRequest(setup) {
         if (small) setup.content else {
-            val library = space.catalogue.offline(edition.sourceId)
-            if (library != null) {
-                val rows = library.filter(edition.sourceVersionId, null, "")
-                setup.content.copy(allItems = rows, metadata = library.metadata)
-            } else coroutineScope {
-                val metadata = async { space.catalogue.metadata(edition) }
-                val rows = space.catalogue.families(edition, types)
-                setup.content.copy(allItems = rows, metadata = metadata.await())
-            }
+            val library = space.catalogue.creationLibrary(edition)
+            setup.content.copy(allItems = library.entries.values.toList(), metadata = library.metadata)
         }
     }
     val ctx = remember(resources.value, draft) { (resources.value ?: setup.content).copy(draft = draft) }
@@ -147,11 +153,11 @@ private fun ColumnScope.Wizard(
         }
         action.run {
             nav.creating = draft
-            space.characters.saveDraft(draft)
             if (space.user == null && !preview) {
-                nav.login()
+                nav.loginForWizard(space.characters.prepareLogin(draft))
                 return@run
             }
+            space.characters.saveDraft(draft)
             val named = if (partial && draft.name.isBlank()) ctx.copy(draft = draft.copy(name = "Без имени")) else ctx
             val doc = withContext(Dispatchers.Default) { assembleCharacter(named) }
             if (preview) {

@@ -129,10 +129,10 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
         val previous = navigation.owner
         if (previous != null && previous != state.user?.id) {
             navigation.catalogueQuery = null
-            navigation.creating = null
-            navigation.creatingRed = null
+            navigation.guestWizard = null
             navigation.preview = null
         }
+        navigation.useWizardOwner(state.user?.id)
         navigation.owner = state.user?.id
     }
     ShareTheme(DndColors, DndSizes, typography) {
@@ -224,7 +224,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
                                                                                 val type = library.metadata.types.find { it.id == item.typeId }
                                                                                     ?: ru.dndshare.client.model.ItemType(item.typeId, "")
                                                                                 EntryCard(LocalSpace.current.catalogue, library, item, type, {}, preview = true)
-                                                                            }) { CreationPage(chosen, all) }
+                                                                            }) { CreationPage(chosen, all, account) }
                                                                         }
                                                                         else ShareHint("Эта игровая система недоступна.")
                                                                     }

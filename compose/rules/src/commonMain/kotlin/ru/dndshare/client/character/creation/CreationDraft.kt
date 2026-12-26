@@ -44,7 +44,7 @@ data class CreationContext(
     val metadata: HandbookMetadata,
     val rules: JsonObject,
 ) {
-    val catalogue = allItems.filter { contentSourceEligible(it, draft.contentSources) }
+    val catalogue = allItems.filter { !it.hidden && contentSourceEligible(it, draft.contentSources) }
     val items = allItems.associateBy { it.id }
 
     fun item(key: String) = catalogue.firstOrNull { it.id == draft.selected[key] }
@@ -55,6 +55,7 @@ data class CreationContext(
         else draft.choices[key].orEmpty()
 
     fun selectedItems(key: String) = picked(key).mapNotNull { it.toLongOrNull()?.let(items::get) }
+        .filter { !it.hidden && contentSourceEligible(it, draft.contentSources) }
 
     fun label(type: String, id: Long) =
         metadata.suggests[type]?.firstOrNull { it.id == id }?.value.orEmpty()

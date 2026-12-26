@@ -44,7 +44,7 @@ internal fun AuthDialog(account: Account, nav: Navigation) {
     val ready = login.isNotBlank() && password.isNotEmpty() &&
         (!register || login.trim().length in 3..64 && password.length in 4..256 && password == confirm)
     FormDialog(
-        onDismissRequest = { if (!action.busy) nav.auth = false },
+        onDismissRequest = { if (!action.busy) nav.cancelAuth() },
         title = { ShareHeading(if (register) "Регистрация" else "Вход в аккаунт") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()).imePadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -68,7 +68,7 @@ internal fun AuthDialog(account: Account, nav: Navigation) {
                 }
             }, enabled = ready, busy = action.busy) { Text(if (register) "Создать" else "Войти") }
         },
-        dismissButton = { ShareTextButton({ nav.auth = false }, enabled = !action.busy) { Text("Отмена") } },
+        dismissButton = { ShareTextButton({ nav.cancelAuth() }, enabled = !action.busy) { Text("Отмена") } },
     )
 }
 

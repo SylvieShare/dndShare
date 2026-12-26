@@ -71,6 +71,13 @@ class Account internal constructor(
         mutable.value = AccountState(user, checking = false, revision = if (same) current.revision else current.revision + 1)
     }
 
+    suspend fun receiveWizard(guest: GuestWizard, owner: Long, conflict: WizardConflict? = null): WizardConflict? =
+        gate.withLock {
+            if (current.user?.id != owner || current.revision != guest.revision + 1)
+                throw Problem(409, "Аккаунт изменился. Откройте черновик заново.")
+            store.receiveWizard(guest, owner, conflict)
+        }
+
     suspend fun authenticate(login: String, password: String, registration: Boolean) = gate.withLock {
         if (current.user != null) throw Problem(409, "Сначала выйдите из текущего аккаунта.")
         val body = buildJsonObject { put("login", login.trim()); put("password", password) }
