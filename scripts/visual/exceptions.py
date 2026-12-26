@@ -6,6 +6,11 @@ import re
 
 FORMATS = {"phone", "tablet", "wide"}
 FEATURE_STATES = {
+    "compose-dnd-sheet": {
+        "sheet", "sheet-stat-editor", "sheet-weapons", "sheet-magic", "attacks", "magic",
+        "abilities", "inventory", "personality", "notes", "resources",
+        "actions", "sheet-combat", "swipe-start", "swipe-mid", "swipe-end",
+    },
     "handbook": {"collections", "menu", "list", "record"},
     "forms": {"list", "record", "character-menu", "sheet-stat-editor"},
     "compose-sheets": {"red", "v20"},

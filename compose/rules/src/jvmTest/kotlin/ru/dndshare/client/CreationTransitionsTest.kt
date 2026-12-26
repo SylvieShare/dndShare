@@ -63,4 +63,22 @@ class CreationTransitionsTest {
         assertEquals(draft.choices["origin:7|focus"], race.choices["origin:7|focus"])
         assertEquals(draft, chooseCreationItem(context(), "charClass", 2))
     }
+
+    @Test fun changingBooksOnlyInvalidatesMissingBranches() {
+        val book = Book(19, "Источник")
+        val restricted = draft.copy(contentSources = obj("""{"mode":"selected","ids":[18]}"""),
+            raceVariant = "missing", selected = draft.selected + ("subclass" to 99L))
+        val catalog = items.map { if (it.id == 1L) it.copy(contentSources = listOf(book)) else it }
+        val ctx = context(restricted).copy(allItems = catalog)
+        val refreshed = ctx.refreshSelections()
+        assertEquals(mapOf("charClass" to 2L), refreshed.draft.selected)
+        assertEquals("", refreshed.draft.raceVariant)
+        assertNull(refreshed.draft.choices["10|language"])
+        assertEquals(draft.name, refreshed.draft.name)
+        assertEquals(draft.media, refreshed.draft.media)
+        assertTrue(ctx.copy(draft = refreshed.draft).refreshSelections().removed.isEmpty())
+        assertEquals(restricted, ctx.copy(allItems = emptyList()).refreshSelections().draft)
+        val raceOnly = ctx.copy(draft = restricted.copy(selected = draft.selected)).refreshSelections()
+        assertEquals(draft.choices["classSkills"], raceOnly.draft.choices["classSkills"])
+    }
 }

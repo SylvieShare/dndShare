@@ -15,7 +15,7 @@ export async function creationSmoke(page, url, requests) {
     db.onsuccess = () => {
       const tx = db.result.transaction('records','readwrite')
       tx.objectStore('records').put(JSON.stringify({
-        version:'2014',editionId:1,step:5,name:'Астра',selected:{race:50,charClass:51,background:52},
+        version:'2014',editionId:1,step:5,name:'Астра',raceVariant:'retired',selected:{race:50,subrace:9001,charClass:51,background:52},
         assignments:{STR:0,DEX:1,CON:2,INT:3,WIS:4,CHA:5}
       }),'account:7:wizard:1')
       tx.oncomplete = () => { db.result.close(); resolve() }
@@ -28,6 +28,21 @@ export async function creationSmoke(page, url, requests) {
     await page.waitForTimeout(1900)
   }
   await reload()
+  // The retired branch must not reach a preview or survive the next restart.
+  await page.waitForFunction(async () => {
+    const draft = await new Promise((resolve,reject) => {
+      const open = indexedDB.open('dndshare-compose',1)
+      open.onerror = () => reject(open.error)
+      open.onsuccess = () => {
+        const db = open.result
+        const request = db.transaction('records').objectStore('records').get('account:7:wizard:1')
+        request.onsuccess = () => { db.close(); resolve(JSON.parse(request.result || '{}')) }
+        request.onerror = () => { db.close(); reject(request.error) }
+      }
+    })
+    return draft.name==='Астра' && draft.selected?.race===50 && draft.selected?.charClass===51 &&
+      draft.selected?.background===52 && !draft.selected?.subrace && !draft.raceVariant && draft.assignments?.DEX===1
+  },null,{timeout:8000})
   const before = requests.length
   await page.mouse.click(222,879)
   await page.waitForURL(url + '#/chars/preview',{timeout:5000})

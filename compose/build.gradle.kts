@@ -12,6 +12,9 @@ val checkArchitecture by tasks.registering(Exec::class) {
     inputs.files(fileTree(projectDir) {
         include("*/src/commonMain/kotlin/**/*.kt", "androidApp/src/main/kotlin/**/*.kt", "*/build.gradle.kts", "scripts/architecture.mjs")
     })
+    inputs.files(fileTree(projectDir) { include("parity/*.mjs", "scripts/*.mjs") })
+    inputs.file(rootProject.file("../frontend/src/app/router.js"))
+    inputs.file(rootProject.file("../design/visual-exceptions.json"))
     commandLine("node", "scripts/architecture.mjs")
 }
 subprojects {

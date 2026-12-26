@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DnD Share · Реестр переноса</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:24px;max-width:1220px;font:15px/1.5 system-ui;background:#16151b;color:#f3f1fa}header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font:600 clamp(28px,5vw,44px)/1.1 Georgia;margin:12px 0}h2{font-size:19px;margin-top:30px}
+p,small,summary{color:#c3bfce}small{display:block;overflow-wrap:anywhere}p{max-width:83ch}
+nav{display:flex;gap:8px;flex-wrap:wrap;position:sticky;top:0;padding:12px 0;background:#16151bf5;z-index:1}
+input,select,button{font:inherit;background:#282631;color:inherit;border:1px solid #494556;border-radius:8px;min-width:0;padding:9px;max-width:100%}input{flex:1 1 200px}button{cursor:pointer}
+article{background:#24232b;border-radius:12px;padding:14px 18px;margin:8px 0;display:grid;grid-template-columns:1fr auto;gap:10px 24px}
+b,output,h2{color:#c2b1ff}details{grid-column:1/-1}summary{cursor:pointer;font-size:13px}
+aside{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;align-self:center;text-align:center}
+span{font-size:12px;display:block;padding:5px;border-radius:6px;background:#353440;color:#d0cdda}
+[data-state="~"]{background:#47382b;color:#ffcf91}[data-state="+"]{background:#193e35;color:#88e7bd}[data-state="-"]{background:#512432;color:#ffa5b7}
+@media(max-width:820px){body{padding:14px}article{display:block}aside{margin:12px 0}nav{position:static}select{flex:1 1 140px}span{font-size:11px}}
+</style>
+<header><h1>Реестр переноса</h1><b id="rev"></b></header>
+<p>Для листа персонажа приоритет у согласованного нового дизайна. Vue служит ориентиром для правил и поведения. Наличие теста или снимка само по себе не подтверждает соответствие.</p>
+<nav><input id="q" placeholder="Поиск по задаче, экрану, тесту" aria-label="Поиск"><select id="group" aria-label="Раздел"><option value="">Все разделы</option></select>
+<select id="status" aria-label="Статус"><option value="">Все статусы</option><option value="open">Не закрыто</option><option value="~">Частично</option><option value="?">Не проверено</option><option value="-">Отсутствует</option><option value="done">Закрыто</option></select>
+<select id="priority" aria-label="Приоритет"><option value="">Все приоритеты</option><option value="1">P1</option><option value="2">P2</option><option value="3">P3</option></select><button id="reset">Сбросить</button></nav>
+<output id="count"></output><main></main>
+<script>
+const {revision,areas,scenarios,evidence,shots}=/*DATA*/
+const labels=['Функции','Правила','Визуал','Жесты и ввод']
+const states={'?':'Нет сверки','~':'Частично','-':'Нет','+':'Проверено'}
+const [q,group,statusFilter,priority]=document.querySelectorAll('input,select')
+const main=document.querySelector('main')
+const add=(parent,tag,text)=>{const el=document.createElement(tag);if(text)el.textContent=text;parent.append(el);return el}
+document.querySelector('#rev').textContent='DnD Share · '+revision
+for(const [id,[name]] of Object.entries(areas))add(group,'option',name).value=id
+function render(){
+ main.replaceChildren()
+ let count=0
+ for(const [area,[name,ref,vue,ui,owner,routes]] of Object.entries(areas)){
+  if(group.value && group.value!==area)continue
+  let heading=false
+  for(const row of scenarios){
+   const [id,p,marks,goal,tests,scenes='',tabs='']=row
+   if(!id.startsWith(area+'.') || (priority.value && p!=priority.value))continue
+   if(![...row,name,vue,ui,owner,routes].join(' ').toLowerCase().includes(q.value.trim().toLowerCase()))continue
+   const filter=statusFilter.value
+   if(filter==='open'?marks==='++++':filter==='done'?marks!=='++++':!marks.includes(filter))continue
+   if(!heading){add(main,'h2',name+' · '+ref);heading=true}
+   count++
+   const entry=add(main,'article'), text=add(entry,'div')
+   add(text,'small','P'+p+'   /   '+id);add(text,'div',goal)
+   const axes=add(entry,'aside')
+   labels.forEach((name,i)=>{const slot=add(axes,'span',name);slot.dataset.state=marks[i];add(slot,'div',states[marks[i]])})
+   const detail=add(entry,'details')
+   const seen=shots.filter(s=>scenes.split(' ').includes(s.key))
+   add(detail,'summary','Код и проверки'+(seen.length?' · снимков '+seen.length+' · с замечаниями '+seen.filter(s=>s.warnings.length).length:''))
+   for(const line of ['Vue · '+vue,'Compose · '+ui,'Правила или данные · '+owner,routes&&'Маршруты · '+routes,tabs&&'Вкладки и показатели · '+tabs,'Связанные тесты · '+tests,scenes&&'Сцены · '+scenes])if(line)add(detail,'small',line)
+   for(const [index,files] of Object.entries(evidence[id]||{}))add(detail,'small',labels[index]+' · '+files.join(', '))
+   for(const s of seen)if(s.warnings.length)add(detail,'small',s.key+' '+s.width+' '+(s.client?'Compose':'Vue')+' · '+s.warnings.join(', '))
+  }
+ }
+ document.querySelector('#count').textContent='Показано '+count+' из '+scenarios.length+' · полностью закрыто '+scenarios.filter(r=>r[2]==='++++').length+' · снимков '+shots.length
+}
+document.querySelector('nav').oninput=render
+document.querySelector('#reset').onclick=()=>{for(const el of [q,group,statusFilter,priority])el.value='';render()}
+render()
+</script></html>

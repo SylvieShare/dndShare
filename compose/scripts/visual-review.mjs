@@ -1,5 +1,7 @@
 // Usage from compose: node scripts/visual-review.mjs <built Vue dist directory>
 // Both applications run on loopback with isolated, identical synthetic accounts.
+import {cases} from './visual-cases.mjs'
+import {referenceFor} from '../parity/registry.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import http from 'node:http'
@@ -17,26 +19,6 @@ const source=[path.resolve(process.argv[2]),path.resolve(option('compose') || pa
 const output=path.resolve(option('out') || path.join(root,'build/review'))
 const selected=option('cases')?.split(',')
 const selectedCase = key => !selected || selected.includes(key)
-const cases=[
-  ['home','Стартовый экран',''],['heroes','Персонажи','chars'],['sheet','Лист D&D','char/hero'],
-  ['index','Справочник','handbook'],['maps','Карты','maps'],['session','Мастер','sessions/table'],
-  ['blocks','Блоки сцены','sessions/table'],['account','Аккаунт','account'],['admin','Администрирование','admin'],
-  ['wizard','Создание','chars/new'],['v20','Vampire V20','char/night'],
-  ['print','Печать D&D','char/hero/print'],['rich','Описание','handbook/objects?type=5&item=151'],
-  ['ports','Локации','sessions/table?view=locations&location=41'],
-  ['contact','NPC','sessions/table?view=npcs&npc=53'],['goal','Задания','sessions/table?view=quests&quest=61'],
-  ['letter','Материалы','sessions/table?view=materials&material=22'],
-  ['personality','Личность','char/portrait'],
-  ['resources','Способности и ресурсы','char/rested'],
-  ['texture3d','3D · текстуры','maps/editor/materials'],['relief','3D · рельеф','maps/editor/relief'],
-  ['broadcast','Письмо','screen/DEMO'],['combat','Экран боя','screen/SHOW'],
-  ['sessions','Сессии','sessions'],['rules','Правила','rules'],['dict','Словари','handbook/dictionary'],
-  ['abilities','Способности','char/hero?tab=abilities'],['inventory','Инвентарь','char/hero?tab=inventory'],
-  ['magic','Магия','char/hero?tab=spells'],['attacks','Атаки','char/hero?tab=weapons'],
-  ['notes','Дневник','char/hero?tab=journal'],['actions','Памятка','char/hero?tab=basic-actions'],
-  ['sheet-combat','Бой персонажа','char/hero?tab=combat'],
-  ['red','Cyberpunk RED','char/runner'],
-]
 const formats = {phone:[390,915],fold:[690,820],tablet:[834,1100],desktop:[1440,980],large:[312,732]}
 const sizes = (option('sizes') || 'phone,tablet,desktop').split(',').map(name => {
   if(!Object.hasOwn(formats,name))throw Error('Unknown size '+name)
@@ -99,7 +81,7 @@ try {
         const save=async(page,key,title,warnings)=>{
           const file=['vue','compose'][client]+'-'+key+'-'+width+'.png'
           const buffer=await page.screenshot({path:path.join(output,file),scale:"css"})
-          samples.push({key,title,width,height,scale,client,file,warnings:[...new Set(warnings)],image:buffer.toString('base64')})
+          samples.push({key,reference:referenceFor(key),title,width,height,scale,client,file,warnings:[...new Set(warnings)],image:buffer.toString('base64')})
         }
         const page=await browser.newPage({locale:'ru-RU',viewport:{width,height},deviceScaleFactor:scale,serviceWorkers:'block'})
         await page.route('**/*',r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort())
@@ -118,7 +100,9 @@ try {
             warnings=[]
             const scene=key==='relief'?maps:null
             const editor=key==='texture3d'||key==='relief'
-            const target=editor&&!client?'maps/editor?id='+route.split('/').pop():route
+            const target=client && key==='personality' ? route+'?tab=personality'
+              : client && key==='resources' ? route+'?tab=abilities'
+              : editor&&!client?'maps/editor?id='+route.split('/').pop():route
             await page.goto(origin+(client?'/#/':'/')+target)
             if(selected && client)await page.reload()
             if(client)await page.waitForSelector('canvas',{timeout:14000})
@@ -127,21 +111,10 @@ try {
               throw Error('Missing hero on '+target+' in '+client)
             if(client && key==='ports' && !api.requests.includes('GET /sessions/table/world'))
               throw Error('Session did not open the requested location on return at '+width)
-            if(key==='personality') {
-              if(client) {
-                const [x,y]=width===390?[282,179]:width===834?[499,177]:[935,112]
-                await page.mouse.click(x,y)
-              } else await page.getByRole('button',{name:'Личность',exact:true}).filter({visible:true}).first().click({timeout:5000})
+            if(!client && (key==='personality' || key==='resources')) {
+              const name=key==='personality'?'Личность':'Способности'
+              await page.getByRole('button',{name,exact:true}).filter({visible:true}).first().click({timeout:5000})
               await page.waitForTimeout(1000)
-            }
-            if(key==='resources') {
-              if(client) {
-                const [x,y]=width===390?[194,179]:width===834?[340,176]:[711,112]
-                await page.mouse.click(x,y)
-              } else {
-                await page.getByRole('button',{name:'Способности',exact:true}).filter({visible:true}).first().click({timeout:5000})
-              }
-              await page.waitForTimeout(920)
             }
             if(key==='blocks') {
               if(client) {

@@ -158,6 +158,13 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
                         ShareValueRow("Родной язык", draft.language)
                         ShareValueRow("Метод", stages[2].detail)
                         ShareValueRow("Очки навыков", core.skillCost(core.ranks(draft)).toString())
+                        val balance = remember(draft, versions) {
+                            runCatching { redBudget(draft, versions.associateBy { it.redKey }) }.getOrNull()
+                        }
+                        if (balance != null) {
+                            ShareValueRow("Останется в кошельке", balance.general.toString().removeSuffix(".0") + " €$")
+                            if (draft.method == "complete") ShareHint("Остаток бюджета одежды в кошелёк не переносится.")
+                        }
                         ShareHint("Проверьте лист перед созданием. Для незавершённых выборов доступно создание неполного персонажа.")
                     }
                 }

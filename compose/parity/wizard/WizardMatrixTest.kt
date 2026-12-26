@@ -1,0 +1,141 @@
+package ru.dndshare.client
+
+import java.io.File
+import ru.dndshare.client.red.*
+import kotlin.test.*
+import kotlinx.serialization.json.*
+import ru.dndshare.client.character.creation.*
+import ru.dndshare.client.model.*
+import ru.dndshare.client.character.*
+
+class WizardMatrixTest {
+    private val profiles = File(System.getProperty("creation.profiles"))
+    private val sample by lazy { read(File(System.getProperty("creation.matrix"))) }
+    private fun read(file: File) = WireJson.parseToJsonElement(file.readText()).jsonObject
+    private fun catalogue(rows: JsonElement) = rows.jsonArray.map { WireJson.decodeFromJsonElement<CatalogueItem>(it) }
+    private val editions get() = sample.getValue("editions").jsonArray.map { it.jsonObject }.also {
+        assertEquals(setOf("2014", "2024"), it.map { edition -> edition.text("version") }.toSet())
+    }
+
+    @Test fun assembleRoles() {
+        val core = RedCore(read(File(profiles, "red.json")))
+        val items = catalogue(sample.getValue("red"))
+        assertTrue(core.roles.isNotEmpty() && items.isNotEmpty())
+        val errors = mutableListOf<String>()
+        for (role in core.roles) for (method in listOf("complete","streetrat","edgerunner")) {
+            val rollCount = when (method) {
+                "streetrat" -> 1
+                "complete" -> 0
+                else -> core.stats.size
+            }
+            var draft = RedDraft(name = "Test", role = role.text("key"), method = method, rolls = List(rollCount) { 5 })
+            val ranks = core.ranks(draft).toMutableMap()
+            if (method!="streetrat") {
+                for (key in ranks.keys.sortedBy { core.byKey[it]?.get("costMultiplier").number(1) }) {
+                    val multiplier = core.byKey[key]?.get("costMultiplier").number(1)
+                    ranks[key] = minOf(core.maxSkill, ranks.getValue(key)+(core.skillBudget-core.skillCost(ranks))/multiplier)
+                }
+            }
+            draft=draft.copy(skills=ranks,specializations=ranks.keys.associateWith { "Example" })
+            try {
+                val sheet=core.assemble(draft,items,false).getValue("values").jsonObject
+                assertEquals(draft.role,sheet["roles"].arrayValue().first().jsonObject.text("key"))
+                assertEquals(core.stats.size, sheet["stats"].objectValue().size)
+            } catch(e:Exception) { errors.add(draft.role+" "+method+" "+e.message) }
+        }
+        assertTrue(errors.isEmpty(),errors.joinToString())
+    }
+
+    @Test fun fullCreation() {
+        val rules = read(File(profiles, "creation.json"))
+        val meta = HandbookMetadata(suggests = sample.getValue("suggests").jsonObject.mapValues { (_, rows) ->
+            rows.jsonArray.map { WireJson.decodeFromJsonElement<Suggest>(it) }
+        })
+        val issues = mutableListOf<String>()
+        for (edition in editions) {
+            val version = edition.text("version")
+            val editionId = edition.getValue("id").jsonPrimitive.long
+            val items = catalogue(edition.getValue("items"))
+            val races=items.filter { it.typeId==8L }
+            val classes=items.filter { it.typeId==9L }
+            val bg=items.filter { it.typeId==11L }
+            for(i in 0 until maxOf(races.size,classes.size,bg.size)) {
+                val cls=classes[i%classes.size]
+                val race=races[i%races.size]
+                val initial = CreationDraft(version = version, editionId = editionId, name = "QA",
+                    assignments = creationStats.withIndex().associate { it.value to it.index })
+                var ctx = CreationContext(initial, items, meta, rules)
+                fun change(d:CreationDraft) { ctx=ctx.copy(draft=d) }
+                fun choose(k:String,item:CatalogueItem) = change(chooseCreationItem(ctx,k,item.id))
+                choose("race",race)
+                ctx.children("subrace").firstOrNull()?.let { choose("subrace",it) }
+                race.data["variants"].arrayValue().firstOrNull()?.let { change(chooseCreationVariant(ctx,it.jsonObject.text("value"))) }
+                choose("charClass",cls)
+                if (cls.data["subclass_level"].number()==1) ctx.children("subclass").firstOrNull()?.let { choose("subclass",it) }
+                choose("background", bg[i % bg.size])
+                if(version=="2024") change(ctx.draft.copy(backgroundAsi=ctx.backgroundAbilityOptions().take(3).associateWith { 1 }))
+                for(step in 1..3) {
+                    for (pass in 0..items.size) {
+                        val before = ctx.draft
+                        for(row in creationChoices(ctx,step)) {
+                            val options=row.options.filter { it.first !in row.invalidOptions && it.first !in ctx.picked(row.key) }
+                            for((id,_) in options.take((row.count-ctx.picked(row.key).size).coerceAtLeast(0))) change(pickCreationChoice(ctx,row.key,id,row.count))
+                        }
+                        if (before == ctx.draft) break
+                        check(pass < items.size) { "Choice dependencies do not converge" }
+                    }
+                }
+                val plan=equipmentPlan(ctx)!!
+                val eq=buildJsonObject {
+                    fun putRow(id:String,branch:String,picks:List<EquipmentPick>) {
+                        putJsonObject(id) {
+                            put("optionId",branch)
+                            putJsonObject("picks") {
+                                for(pick in picks) put(pick.key,JsonArray(List(pick.count){pick.options.firstOrNull()?.let{ JsonPrimitive(it.id) } ?: JsonNull}))
+                            }
+                        }
+                    }
+                    putRow("__fixed","",plan.fixedPicks)
+                    for(group in plan.groups) group.branches.firstOrNull()?.let { putRow(group.id,it.id,it.picks) }
+                }
+                change(ctx.draft.copy(equipmentChoices=eq))
+                val errors=(0..5).flatMap { creationErrors(ctx,it) }+equipmentErrors(ctx)
+                if(errors.isNotEmpty()) issues.add("$version "+cls.name+" "+race.name+" "+errors.joinToString())
+                val data=assembleCharacter(ctx)["values"].objectValue()
+                assertEquals(cls.id,data["classes"].arrayValue().first().referenceId())
+                assertEquals(race.id,data["race"].referenceId())
+            }
+        }
+        assertTrue(issues.isEmpty(),issues.joinToString(" / "))
+    }
+
+    @Test fun compareVue() {
+        val rules = read(File(profiles, "creation.json"))
+        val mismatches = mutableListOf<String>()
+        for (edition in editions) {
+            val items = catalogue(edition.getValue("items")).filter { it.typeId in setOf(8L, 9L, 11L, 16L, 17L) }
+            assertTrue(edition.getValue("cases").jsonArray.isNotEmpty())
+            for (row in edition.getValue("cases").jsonArray.map { it.jsonObject }) {
+                val draft = CreationDraft(
+                    version = edition.text("version"),
+                    selected = row.getValue("selected").jsonObject.mapValues { it.value.jsonPrimitive.long },
+                    raceVariant = row.text("raceVariant"),
+                    assignments = creationStats.withIndex().associate { it.value to it.index },
+                )
+                val ctx = CreationContext(draft,items,HandbookMetadata(),rules)
+                val sheet = creationEvaluation(ctx)
+                val values = sheet.values
+                val result = buildJsonObject {
+                    put("hp",values["hp"].objectValue()["current"].number())
+                    put("speed",values["speed"].objectValue()["base"].number())
+                    put("scores",JsonArray(creationStats.map { JsonPrimitive(sheet.statScore(it)) }))
+                    put("defenses",JsonArray(values["defenses"].arrayValue()))
+                }
+                for ((key,actual) in result) if (actual != row[key])
+                    mismatches.add("$key ${draft.selected} ${draft.raceVariant} $actual vs ${row[key]}")
+                assertNotNull(equipmentPlan(ctx),draft.selected.toString())
+            }
+        }
+        assertTrue(mismatches.isEmpty(),mismatches.size.toString()+" "+mismatches.take(4).joinToString())
+    }
+}

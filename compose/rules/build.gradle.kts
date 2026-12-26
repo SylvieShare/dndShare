@@ -32,3 +32,13 @@ tasks.named<Test>("jvmTest") {
     inputs.files(profiles.resolve("creation.json"), profiles.resolve("red.json"))
     systemProperty("creation.profiles", profiles.absolutePath)
 }
+
+// Optional public catalogue replay. Keep the network and the snapshot out of ordinary tests.
+if (providers.gradleProperty("wizardMatrix").isPresent) {
+    kotlin.sourceSets.getByName("jvmTest").kotlin.srcDir(rootProject.file("parity/wizard"))
+    tasks.named<Test>("jvmTest") {
+        val matrix = rootProject.file("build/creation-parity/matrix.json")
+        inputs.file(matrix)
+        systemProperty("creation.matrix", matrix.absolutePath)
+    }
+}

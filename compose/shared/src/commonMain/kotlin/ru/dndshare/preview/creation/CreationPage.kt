@@ -92,7 +92,16 @@ private fun ColumnScope.Wizard(
     }
     var reset by remember { mutableStateOf(false) }
     var incomplete by remember { mutableStateOf(false) }
+    var notice by remember(setup) { mutableStateOf("") }
     val ready = resources.value != null
+    LaunchedEffect(resources.value, draft.contentSources) {
+        if (!ready) return@LaunchedEffect
+        val refresh = ctx.refreshSelections()
+        if (refresh.removed.isNotEmpty()) {
+            notice = "Больше недоступны в выбранных источниках: " + refresh.removed.joinToString()
+            change(refresh.draft)
+        }
+    }
     val unfinished = remember(ctx, ready) {
         !small && ready && (draft.name.isBlank() || (1..4).any { creationErrors(ctx, it).isNotEmpty() } ||
             equipmentErrors(ctx).isNotEmpty())
@@ -166,6 +175,7 @@ private fun ColumnScope.Wizard(
             confirmButton = { ShareButton({
                 close()
                 if (clearing) {
+                    notice = ""
                     val clean = CreationDraft(template = draft.template, version = draft.version, editionId = draft.editionId)
                     action.run { space.characters.clearDraft(draft.editionId); change(clean) }
                 } else finish(true)
@@ -193,6 +203,10 @@ private fun ColumnScope.Wizard(
         }) {
         Feedback(action)
         Loaded(resources) {
+            if (notice.isNotBlank()) ShareTile(Modifier.fillMaxWidth()) {
+                ShareHint(notice)
+                ShareTextButton({ notice = "" }) { Text("Понятно") }
+            }
             when (step) {
                 0 -> VersionAndBooks(ctx, versions, { target ->
                     action.run {
@@ -228,6 +242,14 @@ private fun ColumnScope.Wizard(
                             .mapNotNull { ctx.items[it.objectValue()["id"].referenceId()] }.distinctBy { it.id }
                     }
                     FeatureSummary(granted, "Дарованные заклинания")
+                    val casting = ctx.classChoice("spellcasting")
+                    if (casting["start_level"].number(1) <= 1) {
+                        if (casting.text("note").isNotBlank()) RichDescription(casting.text("note"))
+                        if (draft.version == "2024" && casting.text("selection_mode") == "spellbook")
+                            ShareHint("Выберите заклинания для книги. После создания отметьте подготовленные заклинания в листе.")
+                        else if (casting["prepares"] == JsonPrimitive(true) && casting["spells_known"].number() == 0)
+                            ShareHint("Заклинания первого круга можно готовить каждый день из списка класса.")
+                    }
                     DraftChoices(ctx, step, change)
                     ShopSwitch(ctx, change)
                     if (!draft.buyEquipment) Equipment(ctx, change)

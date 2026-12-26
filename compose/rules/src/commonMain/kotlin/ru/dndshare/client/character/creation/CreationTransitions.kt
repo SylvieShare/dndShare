@@ -1,6 +1,8 @@
 package ru.dndshare.client.character.creation
 
 import kotlinx.serialization.json.*
+import ru.dndshare.client.character.*
+import ru.dndshare.client.model.text
 
 /** Invalidate only choices owned by the changed source; other wizard steps keep their work. */
 fun chooseCreationItem(context: CreationContext, key: String, id: Long): CreationDraft {
@@ -65,4 +67,35 @@ private fun resetCreationSource(
         wealth = if (characterClass) null else after.draft.wealth,
         backgroundAsi = if (background) emptyMap() else after.draft.backgroundAsi,
     )
+}
+
+data class DraftRefresh(val draft: CreationDraft, val removed: List<String>)
+
+/** Use after a complete catalogue load or a book filter change, never while loading. */
+fun CreationContext.refreshSelections(): DraftRefresh {
+    if (draft.template != "DND5" || allItems.isEmpty()) return DraftRefresh(draft, emptyList())
+    val removed = mutableListOf<String>()
+    var current = this
+    fun drop(key: String, label: String) {
+        val old = current.draft
+        val id = old.selected[key] ?: return
+        removed += label + " · " + (items[id]?.name ?: "№$id")
+        val next = current.copy(draft = old.copy(selected = old.selected - key))
+        // Include owners hidden by the new book filter when clearing their dependent choices.
+        val before = current.copy(draft = old.copy(contentSources = JsonObject(emptyMap())))
+        current = next.copy(draft = resetCreationSource(before, next, key))
+    }
+    if (current.item("race")?.typeId != 8L) drop("race", "Происхождение")
+    if (current.children("subrace").none { it.id == current.draft.selected["subrace"] })
+        drop("subrace", "Разновидность")
+    if (current.draft.raceVariant.isNotBlank() && current.variant == null) {
+        removed += "Вариант происхождения"
+        current = current.copy(draft = chooseCreationVariant(current, ""))
+    }
+    if (current.item("charClass")?.typeId != 9L) drop("charClass", "Класс")
+    if (current.item("charClass")?.data?.get("subclass_level").number(3) != 1 ||
+        current.children("subclass").none { it.id == current.draft.selected["subclass"] })
+        drop("subclass", "Подкласс")
+    if (current.item("background")?.typeId != 11L) drop("background", "Предыстория")
+    return DraftRefresh(current.draft, removed)
 }

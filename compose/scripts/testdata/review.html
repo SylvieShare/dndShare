@@ -77,7 +77,10 @@ for(const [key,title] of new Map(data.map(r=>[r.key,r.title]))){
 }
 for(const [width,height] of new Map(data.map(r=>[r.width,r.height])))size.add(new Option(width+' × '+height+(width===312?' · масштаб 125%':width===690?' · Fold':''),width))
 function render(){
-  const [a,b]=data.filter(r=>r.key===screen&&r.width===Number(size.value))
+  const available=data.filter(r=>r.key===screen)
+  for(const option of size.options)option.disabled=!available.some(r=>r.width===Number(option.value))
+  if(size.selectedOptions[0]?.disabled)size.value=String(available[0].width)
+  const [a,b]=available.filter(r=>r.width===Number(size.value)).sort((x,y)=>x.client-y.client)
   for(const el of byId('views').children)el.setAttribute('aria-pressed',el.dataset.key===screen)
   pair.classList.toggle('over',over)
   pair.style.setProperty('--width',a.width+'px')
@@ -96,7 +99,7 @@ function render(){
     empty:'После ошибки сервер вернул пустой список. В браузере с Vue страница перезагружена, в Compose нажата кнопка повтора.',
     visitor:'Открыт общедоступный лист другого игрока. Проверка отклоняет любые запросы на запись.',
   }
-  byId('notes').textContent=[context[screen],...[a,b].flatMap(r=>r.warnings.map(x=>(r.client?'Compose':'Vue')+' · '+x))].filter(Boolean).join('  ·  ')
+  byId('notes').textContent=[a.reference==='Новый лист' && 'Эталон оформления — согласованный лист Compose. В Vue сверяем правила и доступные действия. Разница пикселей не является оценкой качества.',context[screen],...[a,b].flatMap(r=>r.warnings.map(x=>(r.client?'Compose':'Vue')+' · '+x))].filter(Boolean).join('  ·  ')
 }
 size.onchange=render
 mode.onclick=()=>{over=compare||!over;compare=false;render()}

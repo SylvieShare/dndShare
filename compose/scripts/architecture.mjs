@@ -1,8 +1,10 @@
+import {check as checkParity} from '../parity/check.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+checkParity()
 const problems = []
 const graph = {catalog: ['shared'], rules: [], data: ['rules'], shared: ['share-ui','data'], androidApp: ['shared']}
 const manifest = fs.readFileSync(path.join(root,'androidApp/src/main/AndroidManifest.xml'), 'utf8')

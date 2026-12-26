@@ -48,6 +48,15 @@ class ExceptionRegistryTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.validate_entry(entry)
 
+    def test_compose_dnd_decision_is_scoped_to_sheet_states(self):
+        entry = example()
+        entry.update(feature="compose-dnd-sheet", states=["sheet", "sheet-combat", "attacks"])
+        self.assertEqual(self.validate_entry(entry)["exceptions"], [entry])
+        for state in ("wizard", "record", "admin", "red"):
+            entry["states"] = [state]
+            with self.assertRaises(ValueError):
+                self.validate_entry(entry)
+
     def test_weapon_gestures_use_their_own_screenshot_states(self):
         entry = example()
         entry.update(feature="weapons", states=["sheet-weapons", "sheet-magic"])
