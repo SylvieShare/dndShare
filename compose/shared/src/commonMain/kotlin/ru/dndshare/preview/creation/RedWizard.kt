@@ -27,7 +27,8 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
     }
     val catalogue = rememberRequest(space, cache = { space.catalogue.cachedRed() }) { space.catalogue.red() }
     val artwork = rememberRequest(context.sourceVersionId) {
-        space.catalogue.offline(context.sourceId)?.metadata ?: space.catalogue.metadata(context)
+        space.catalogue.offline(context.sourceId)?.metadata?.takeIf { it.types.isNotEmpty() }
+            ?: space.catalogue.metadata(context)
     }
     Loaded(start) { (core, saved) ->
         val action = rememberAction()
@@ -117,11 +118,13 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
                 dismissButton = { ShareTextButton({ confirmation = "" }) { Text("Отмена") } })
         }
         Column(Modifier.fillMaxSize()) {
+            var showCart by remember(step) { mutableStateOf(false) }
             WizardFrame(stages, step, step + 1, action.busy, ::move, footer = {
                 ShareSecondaryButton({ if (step == 0) nav.back() else move(step - 1) }, enabled = !action.busy) {
                     Text(if (step > 0) "Назад" else "Отмена")
                 }
-                Spacer(Modifier.weight(1f))
+                if (step == 5) CartButton(draft.cart.sumOf { it.count }) { showCart = true }
+                else Spacer(Modifier.weight(1f))
                 if (step == 6) ShareTextButton({ finish(true, preview = true) }, enabled = !action.busy) { Text("Предпросмотр") }
                 ShareButton({ if (step == 6) finish(false) else move(step + 1) }, busy = action.busy) {
                     Text(if (step == 6) if (space.user == null) "Войти" else "Создать" else "Далее")
@@ -150,7 +153,7 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
                     }
                     3 -> RedAttributes(core, draft, ::update)
                     4 -> RedSkills(core, draft, ::update)
-                    5 -> Loaded(catalogue) { RedShop(draft, role, it, artwork.value?.types.orEmpty(), ::update) }
+                    5 -> Loaded(catalogue) { RedShop(draft, role, it, artwork.value ?: HandbookMetadata(), showCart, { showCart = false }, ::update) }
                     6 -> {
                         ShareLabeledField(draft.name, { update(draft.copy(name = it)) }, "Псевдоним")
                         PortraitField(draft.portrait, false, !action.busy) { update(draft.copy(portrait = it)) }

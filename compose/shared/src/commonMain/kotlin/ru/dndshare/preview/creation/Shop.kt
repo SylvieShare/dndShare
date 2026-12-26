@@ -1,118 +1,280 @@
 package ru.dndshare.preview.creation
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import ru.dndshare.client.model.*
-import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.serialization.json.*
+import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.client.character.*
 import ru.dndshare.client.character.creation.*
+import ru.dndshare.client.model.*
+import ru.dndshare.data.Library
 import ru.dndshare.preview.*
+import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
 
 @Composable
 internal fun ShopSwitch(context: CreationContext, change: (CreationDraft) -> Unit) {
     val draft = context.draft
     if (context.item("charClass") == null) return
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("Купить снаряжение за золото", Modifier.weight(1f))
-        ShareSwitch(draft.buyEquipment, { enabled ->
-            change(draft.copy(buyEquipment = enabled, cart = emptyList(),
-                wealth = if (enabled) context.startingFunds() else null))
-        })
+    var confirm by remember { mutableStateOf(false) }
+    fun switch(enabled: Boolean) = change(draft.copy(buyEquipment = enabled, cart = emptyList(),
+        wealth = if (enabled) context.startingFunds() else null))
+    WizardPanel("Снаряжение") {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Купить за стартовое золото", Modifier.weight(1f))
+            ShareSwitch(draft.buyEquipment, { enabled ->
+                if (!enabled && draft.cart.isNotEmpty()) confirm = true else switch(enabled)
+            })
+        }
+        if (draft.buyEquipment) {
+            ShareHint(if (draft.version == "2024") "Золото заменит комплект класса. Выбор предыстории сохранится."
+                else "Золото заменит комплект класса и снаряжение предыстории.")
+            ShareHint("Магазин откроется после распределения характеристик.")
+        }
+    }
+    if (confirm) ConfirmCartReset("Вернуться к комплекту?", { confirm = false }) {
+        confirm = false
+        switch(false)
     }
 }
 
 @Composable
-internal fun Shop(context: CreationContext, change: (CreationDraft) -> Unit) {
-    val draft = context.draft
-    if (!draft.buyEquipment) return
-    val budget = draft.wealth?.get("gold").number() * 100
-    val spent = cartCopper(context)
-    val options = remember(context.catalogue) { context.catalogue.filter(::startingGoods).sortedBy { it.name } }
-    var show by remember { mutableStateOf(false) }
-    ShareHeading("Стартовый магазин")
-    ShareHint("Остаток · " + coins(budget - spent) + " из " + coins(budget))
-    if (draft.cart.isEmpty()) {
-        val rolled = draft.wealth?.get("rolls").arrayValue()
-        if (rolled.isNotEmpty()) {
-            ShareHint("Выпало · " + rolled.joinToString(" + ") + " · множитель " + draft.wealth?.get("multiplier").number(1))
-            ShareTextButton({ change(draft.copy(wealth = context.startingFunds())) }) { Text("Вернуть фиксированную сумму") }
+private fun ConfirmCartReset(title: String, close: () -> Unit, confirm: () -> Unit) {
+    ShareDialog(onDismissRequest = close, title = { ShareHeading(title) },
+        text = { Text("Текущая корзина будет очищена.") },
+        confirmButton = { ShareButton(confirm) { Text("Продолжить") } },
+        dismissButton = { ShareTextButton(close) { Text("Отмена") } })
+}
+
+@Composable
+internal fun RowScope.CartButton(count: Int, open: () -> Unit) {
+    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+        ShareTextButton(open) {
+            Icon(painterResource(Res.drawable.lucide_box), null, Modifier.size(17.dp))
+            Text(" Корзина · $count", fontSize = 13.sp)
         }
-        ShareTextButton({ change(draft.copy(wealth = context.startingFunds(true))) }) {
-            Text("Бросить кубики для стартового золота")
-        }
-    }
-    for (row in draft.cart) {
-        val item = context.items[row["item_id"].referenceId()] ?: continue
-        val quantity = item.data["purchase_quantity"].number(1).coerceAtLeast(1)
-        val count = row["count"].number() / quantity
-        val cost = itemCopper(item) ?: continue
-        Counter(item.name + if (quantity > 1) " · $quantity шт." else "", count,
-            0..if (budget - spent >= cost) 999 else count) { change(context.buy(item, it)) }
-    }
-    ShareSecondaryButton({ show = true }) { Text("Купить предмет") }
-    if (show) {
-        val available = options.filter { (itemCopper(it) ?: Int.MAX_VALUE) <= budget - spent }
-        ShopProducts(available, category = { item -> context.metadata.types.find { it.id == item.typeId }?.name.orEmpty() },
-            price = { coins(itemCopper(it) ?: 0) }, quantity = { it.data["purchase_quantity"].number(1) }, onSelect = { item ->
-            val previous = draft.cart.find { it["item_id"].referenceId() == item.id }
-            val quantity = item.data["purchase_quantity"].number(1).coerceAtLeast(1)
-            val count = previous?.get("count").number() / quantity
-            if (count < 999) change(context.buy(item, count + 1))
-            show = false
-        }, close = { show = false })
     }
 }
 
-private fun coins(value: Int): String {
-    val parts = listOf(value / 100 to "зм", value % 100 / 10 to "см", value % 10 to "мм")
-    return parts.filter { it.first > 0 }.joinToString(" ") { "${it.first} ${it.second}" }.ifBlank { "0 зм" }
-}
 @Composable
-internal fun ShopProducts(
-    items: List<CatalogueItem>, category: (CatalogueItem) -> String, price: (CatalogueItem) -> String,
-    quantity: (CatalogueItem) -> Int, onSelect: (CatalogueItem) -> Unit, close: () -> Unit,
+internal fun ShopWorkspace(
+    showCart: Boolean, closeCart: () -> Unit,
+    library: Library, goods: List<CatalogueItem>, count: Int,
+    price: (CatalogueItem) -> String, quantity: (CatalogueItem) -> Int,
+    canBuy: (CatalogueItem) -> Boolean, buy: (CatalogueItem) -> Unit,
+    budget: @Composable ColumnScope.() -> Unit,
+    cart: @Composable ColumnScope.((CatalogueItem) -> Unit) -> Unit,
 ) {
-    var search by remember { mutableStateOf("") }
-    var section by remember { mutableStateOf("") }
-    val sections = remember(items) { items.map(category).filter(String::isNotBlank).distinct().sorted() }
-    FormDialog(onDismissRequest = close, title = { ShareHeading("Покупка") },
+    var inspected by remember { mutableStateOf<CatalogueItem?>(null) }
+    val inspect: (CatalogueItem) -> Unit = { inspected = it }
+    val summary: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            WizardPanel("Бюджет", budget)
+            WizardPanel("Корзина · $count") {
+                if (count == 0) ShareHint("Добавьте предметы из каталога.")
+                else cart(inspect)
+            }
+        }
+    }
+    val catalogue: @Composable () -> Unit = {
+        ProductCatalogue(goods, library.metadata.types, price, quantity, canBuy, buy, inspect)
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth >= 740.dp) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.weight(1f)) { catalogue() }
+            Box(Modifier.width(310.dp)) { summary() }
+        } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            WizardPanel("Бюджет", budget)
+            catalogue()
+        }
+    }
+    if (showCart) FormDialog(onDismissRequest = closeCart, scrollable = true,
+        title = { ShareHeading("Корзина · $count") },
+        confirmButton = { ShareTextButton(closeCart) { Text("К покупкам") } },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SearchField(search) { search = it }
-                if (sections.size > 1) ChooseRow("Категория", listOf("" to "Все") + sections.map { it to it },
-                    listOf(section)) { section = it }
-                val matching = items.filter { (section.isBlank() || category(it) == section) &&
-                    (it.name.contains(search.trim(), true) || it.nameEn.orEmpty().contains(search.trim(), true)) }
-                if (matching.isEmpty()) ShareHint("Нет доступных позиций по этому запросу и бюджету.")
-                LazyColumn(Modifier.heightIn(max = 400.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(matching, key = { it.id }) { row ->
-                        var details by remember { mutableStateOf(false) }
-                        val description = row.data.text("description").ifBlank { row.data.text("desc") }
-                        ShareTile(Modifier.fillMaxWidth(), color = Share.colors.raised, padding = PaddingValues(10.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                                if (row.iconImageUrl != null) Artwork(row.iconImageUrl, row.name, Modifier.size(36.dp), handbook = true, fit = true)
-                                Column(Modifier.weight(1f)) {
-                                    Text(row.name, fontSize = 14.sp, lineHeight = 18.sp)
-                                    Text(price(row) + if (quantity(row) > 1) " · " + quantity(row) + " шт." else "",
-                                        color = Share.colors.highlight, fontSize = 13.sp)
-                                }
-                                ShareTextButton({ onSelect(row) }) { Text("Купить") }
-                            }
-                            if (description.isNotBlank()) {
-                                ShareTextButton({ details = !details }) { Text(if (details) "Свернуть" else "Описание") }
-                                if (details) RichDescription(description)
-                            }
-                        }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (count == 0) ShareHint("Корзина пуста.")
+                else cart(inspect)
+            }
+        })
+    inspected?.let { InspectProduct(it, library) { inspected = null } }
+}
+
+@Composable
+private fun ProductCatalogue(
+    goods: List<CatalogueItem>, types: List<ItemType>, price: (CatalogueItem) -> String,
+    quantity: (CatalogueItem) -> Int, canBuy: (CatalogueItem) -> Boolean, buy: (CatalogueItem) -> Unit,
+    inspect: (CatalogueItem) -> Unit,
+) {
+    var search by rememberSaveable { mutableStateOf("") }
+    var selected by rememberSaveable { mutableStateOf<Long?>(null) }
+    val groups = remember(goods, search) {
+        val query = search.trim()
+        goods.filter { it.name.contains(query, true) || it.nameEn.orEmpty().contains(query, true) }
+            .sortedBy { it.name.lowercase() }.groupBy { it.typeId }.entries.sortedBy { it.key }.associate { it.key to it.value }
+    }
+    val current = selected?.takeIf { it in groups } ?: groups.keys.firstOrNull()
+    val rows = groups[current].orEmpty()
+    var limit by rememberSaveable(search, current) { mutableIntStateOf(12) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        ShareHeading("Каталог")
+        SearchField(search, "Найти предмет") { search = it }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for ((id, entries) in groups) {
+                val type = types.find { it.id == id }
+                ShareChip(selected = current == id, onClick = { selected = id }) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        if (type?.iconImageUrl != null) Artwork(type.iconImageUrl, type.name, Modifier.size(21.dp), handbook = true, fit = true)
+                        else Icon(painterResource(Res.drawable.lucide_box), null, Modifier.size(16.dp))
+                        Text((type?.name ?: "Тип №$id") + " · " + entries.size)
                     }
                 }
             }
+        }
+        if (rows.isEmpty()) ShareHint("Предметы не найдены.")
+        for (item in rows.take(limit)) key(item.id) {
+            val size = quantity(item)
+            val note = if (size > 1) " · за $size шт." else if (item.data.text("measurement") == "length")
+                " · " + item.purchaseParams()["length_ft"].number() + " фт." else ""
+            ShareTile(Modifier.fillMaxWidth(), padding = PaddingValues(9.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ProductLabel(item, item.name, price(item) + note, Modifier.weight(1f), inspect)
+                    ShareIconButton({ buy(item) }, Modifier.size(42.dp), enabled = canBuy(item)) {
+                        Icon(painterResource(Res.drawable.lucide_plus), "Купить · " + item.name, Modifier.size(21.dp))
+                    }
+                }
+            }
+        }
+        if (rows.size > limit) ShareSecondaryButton({ limit += 12 }, Modifier.fillMaxWidth()) {
+            Text("Показать ещё · " + (rows.size - limit))
+        }
+    }
+}
+
+@Composable
+internal fun Shop(context: CreationContext, showCart: Boolean, closeCart: () -> Unit, change: (CreationDraft) -> Unit) {
+    val draft = context.draft
+    val balance = remember(context) { context.shopBalance() }
+    val goods = remember(context.allItems, draft.contentSources) { context.catalogue.filter(::startingGoods) }
+    var pending by remember { mutableStateOf<CatalogueItem?>(null) }
+    ShopWorkspace(showCart, closeCart, Library(context.metadata, context.items), goods, balance.lines.sumOf { it.count },
+        price = { coins(itemCopper(it)?.toLong() ?: 0L) }, quantity = { it.bundleSize },
+        canBuy = { balance.canAdd(it) }, buy = {
+            if (magicBaseKinds(it).isNotEmpty() || initialChargeStocks(it.data).isNotEmpty()) pending = it
+            else change(context.addPurchase(it))
         },
-        confirmButton = { ShareTextButton(close) { Text("Закрыть") } })
+        budget = { Wealth(context, balance, change) },
+        cart = { inspect ->
+            for (line in balance.lines) {
+                val item = line.item
+                val size = item?.bundleSize ?: 1
+                val count = line.count / size
+                val details = listOfNotNull(
+                    line.cost?.let { coins(it) } ?: "Недоступно",
+                    line.count.toString() + " шт.",
+                    line.params["length_ft"]?.let { it.number().toString() + " фт." },
+                ) + MagicEquipmentKind.entries.mapNotNull { context.items[line.params[it.parameter].referenceId()]?.name }
+                ProductLabel(item, item?.name ?: "Предмет недоступен", details.joinToString(" · "),
+                    Modifier.fillMaxWidth(), inspect)
+                if (item != null && line.cost != null) {
+                    Counter(if (size > 1) "Упаковки" else "Количество", count,
+                        0..if (balance.canAdd(item, line.params)) 999 else count) { change(context.adjustPurchase(line.index, it)) }
+                }
+                ShareTextButton({ change(context.adjustPurchase(line.index, 0)) }) { Text("Убрать из корзины") }
+            }
+        })
+    pending?.let { item ->
+        MagicPurchase(context, item, { pending = null }) { params ->
+            change(context.addPurchase(item, params))
+            pending = null
+        }
+    }
+}
+
+@Composable
+private fun Wealth(context: CreationContext, balance: ShopBalance, change: (CreationDraft) -> Unit) {
+    val draft = context.draft
+    val rolls = draft.wealth?.get("rolls").arrayValue()
+    var confirmation by remember { mutableStateOf<Boolean?>(null) }
+    fun reset(roll: Boolean) {
+        change(draft.copy(wealth = context.startingFunds(roll), cart = emptyList()))
+        confirmation = null
+    }
+    fun request(roll: Boolean) {
+        if (draft.cart.isEmpty()) reset(roll) else confirmation = roll
+    }
+    val rule = context.rules["wealth"].objectValue()[draft.wealth?.text("classKey").orEmpty()].objectValue()
+    val dice = rule["dice"].number()
+    val multiplier = rule["multiplier"].number(1)
+    if (dice > 0) {
+        ScrollTabs(listOf("По умолчанию", "Бросок"), if (rolls.isEmpty()) 0 else 1) {
+            if ((it == 1) != rolls.isNotEmpty()) request(it == 1)
+        }
+        if (rolls.isNotEmpty()) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (roll in rolls) SystemDie(4, 28.dp, roll.number())
+                if (multiplier > 1) Text(" × $multiplier", fontWeight = FontWeight.Bold)
+            }
+            ShareTextButton({ request(true) }) { Text("Перебросить") }
+        }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for ((index, field) in listOf("Начало" to balance.budget, "Потрачено" to balance.spent, "Останется" to balance.remaining).withIndex()) {
+            val (label, amount) = field
+            Column(Modifier.weight(1f)) {
+                Text(label, color = Share.colors.secondary, fontSize = 12.sp)
+                Text(coins(amount), color = if (index == 2) Share.colors.highlight else Share.colors.text,
+                    fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 19.sp)
+            }
+        }
+    }
+    balance.problem?.let { Text(it, color = Share.colors.danger) }
+    confirmation?.let { roll -> ConfirmCartReset("Изменить начальное богатство?", { confirmation = null }) { reset(roll) } }
+}
+
+private fun coins(value: Long): String {
+    val parts = listOf(value / 100 to "зм", value % 100 / 10 to "см", value % 10 to "мм")
+    return parts.filter { it.first > 0 }.joinToString(" ") { it.first.toString() + " " + it.second }.ifBlank { "0 зм" }
+}
+
+@Composable
+private fun MagicPurchase(
+    context: CreationContext, item: CatalogueItem, close: () -> Unit, confirm: (JsonObject) -> Unit,
+) {
+    var bases by remember(item.id) { mutableStateOf(emptyMap<MagicEquipmentKind, Long>()) }
+    var charges by remember(item.id) { mutableStateOf(emptyMap<String, String>()) }
+    val configuration = remember(item, bases, charges) {
+        runCatching { context.purchaseConfiguration(item, bases, charges) }
+    }
+    FormDialog(onDismissRequest = close, title = { ShareHeading(item.name) }, scrollable = true,
+        dismissButton = { ShareTextButton(close) { Text("Отмена") } },
+        confirmButton = { ShareButton({ confirm(configuration.getOrThrow()) }, enabled = configuration.getOrNull()?.let { context.shopBalance().canAdd(item, it) } == true) {
+            Text("В корзину")
+        } }, text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (kind in magicBaseKinds(item)) {
+                    val options = context.catalogue.filter { eligibleMagicEquipmentBase(item, it, kind) }
+                    val fixed = magicEquipmentBase(item, JsonObject(emptyMap()), kind)
+                    if (fixed != null) ShareValueRow(kind.title, context.items[fixed]?.name ?: "Недоступно")
+                    else ChooseRow(kind.title, options.map { it.id.toString() to it.name },
+                        listOfNotNull(bases[kind]?.toString())) { bases = bases + (kind to it.toLong()) }
+                }
+                for (stock in initialChargeStocks(item.data)) {
+                    if (stock.rule.text("mode") == "fixed") ShareValueRow(stock.title, stock.rule.text("value"))
+                    else ShareLabeledField(charges[stock.key].orEmpty(), {
+                        charges = charges + (stock.key to it)
+                    }, stock.title)
+                }
+                configuration.exceptionOrNull()?.message?.let { ShareHint(it) }
+            }
+        })
 }

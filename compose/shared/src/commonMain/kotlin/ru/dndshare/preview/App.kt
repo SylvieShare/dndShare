@@ -219,7 +219,13 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
                                                                         val chosen = if (system == null) edition else all.filter {
                                                                             it.name.startsWith(system, ignoreCase = true)
                                                                         }.preferred(null)
-                                                                        if (chosen != null) CreationPage(chosen, all)
+                                                                        if (chosen != null) {
+                                                                            CompositionLocalProvider(LocalWizardReader provides { item, library ->
+                                                                                val type = library.metadata.types.find { it.id == item.typeId }
+                                                                                    ?: ru.dndshare.client.model.ItemType(item.typeId, "")
+                                                                                EntryCard(LocalSpace.current.catalogue, library, item, type, {}, preview = true)
+                                                                            }) { CreationPage(chosen, all) }
+                                                                        }
                                                                         else ShareHint("Эта игровая система недоступна.")
                                                                     }
                                                                     else HandbookPage(edition, path.substringBefore('?'))

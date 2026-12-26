@@ -112,10 +112,10 @@ internal fun applyStartingPossessions(
     }
     val amounts = (1..5).associate { it.toString() to 0 }.toMutableMap()
     if (shop) {
-        var left = context.draft.wealth?.get("gold").number() * 100 - cartCopper(context)
-        require(left >= 0) { "Стоимость покупок превышает стартовые деньги." }
-        amounts["3"] = left / 100
-        left %= 100
+        val balance = context.shopBalance()
+        require(balance.problem == null) { balance.problem.orEmpty() }
+        amounts["3"] = (balance.remaining / 100).toInt()
+        val left = (balance.remaining % 100).toInt()
         amounts["2"] = left / 10
         amounts["1"] = left % 10
     }

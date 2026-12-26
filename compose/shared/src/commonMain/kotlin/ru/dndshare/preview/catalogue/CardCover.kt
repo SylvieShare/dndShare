@@ -76,7 +76,7 @@ private fun FactTile(fact:Fact,modifier:Modifier=Modifier,wide:Boolean=false,rai
                 letterSpacing=.2.sp,color=ink)
             val font=when {
                 fact.strong && fact.value.length<=6 -> if(wide) 25 else 21
-                !wide && !rail && fact.value.length>=12 -> 13
+                !wide && !rail && fact.value.length>=10 -> 13
                 fact.value.length>17 -> 13
                 else -> if (rail) 14 else 15
             }
@@ -84,7 +84,7 @@ private fun FactTile(fact:Fact,modifier:Modifier=Modifier,wide:Boolean=false,rai
                 lineHeight=(font+3).sp,letterSpacing=0.sp)
             if(fact.note.isNotBlank()) Text(fact.note,color=Color(0xffd0cdd8),fontSize=12.sp,lineHeight=15.sp)
         }
-        if(wide || rail || (fact.value.length<12 && fact.label.length<=15 && fact.note.length<13)) Icon(painterResource(fact.mark.icon()),null,
+        if(wide || rail || (fact.value.length<10 && fact.label.length<=15 && fact.note.length<13)) Icon(painterResource(fact.mark.icon()),null,
             Modifier.size(if(wide) 21.dp else 17.dp),tint=ink.copy(alpha=.7f))
     }
 }

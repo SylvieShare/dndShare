@@ -12,15 +12,37 @@ val CatalogueItem.fashion get() = redKind == "clothing" || facts.text("cyberCate
 
 data class RedBudget(val general: Double, val fashion: Double)
 
+fun CatalogueItem.redShopProduct(): Boolean {
+    val price = facts.text("price").toDoubleOrNull() ?: return false
+    return price.isFinite() && price > 0 && facts["quantity"].number(1) in 1..999 &&
+        redKey.isNotEmpty() && !hidden && redKind !in setOf("role", "skill", "criticalInjury")
+}
+
+fun RedBudget.offer(item: CatalogueItem): RedLine? {
+    if (!item.redShopProduct()) return null
+    val price = item.facts.text("price").toDouble()
+    val count = item.facts["quantity"].number(1)
+    val pool = when {
+        item.fashion && fashion >= price -> "fashion"
+        general >= price -> "general"
+        else -> return null
+    }
+    return RedLine(item.redKey, count, pool)
+}
+
+fun RedLine.redCost(item: CatalogueItem): Double? {
+    val price = item.facts.text("price").toDoubleOrNull() ?: return null
+    val quantity = item.facts["quantity"].number(1)
+    if (count !in 1..999 || !price.isFinite() || price < 0 || quantity <= 0) return null
+    return price * count / quantity
+}
+
 fun redBudget(draft: RedDraft, items: Map<String, CatalogueItem>): RedBudget {
     var general = if (draft.method == "complete") 2550.0 else 500.0
     var clothing = if (draft.method == "complete") 800.0 else 0.0
     for (line in draft.cart) {
         val item = items[line.key] ?: error("Предмет больше не доступен в справочнике.")
-        val price = item.facts.text("price").toDoubleOrNull()
-        val quantity = item.facts["quantity"].number(1)
-        require(line.count in 1..999 && price != null && price.isFinite() && price >= 0 && quantity > 0) { "Проверьте цену и количество." }
-        val cost = price * line.count / quantity
+        val cost = requireNotNull(line.redCost(item)) { "Проверьте цену и количество." }
         if (line.pool == "fashion") {
             require(item.fashion && draft.method == "complete") { "Этот предмет нельзя оплатить бюджетом одежды." }
             clothing -= cost

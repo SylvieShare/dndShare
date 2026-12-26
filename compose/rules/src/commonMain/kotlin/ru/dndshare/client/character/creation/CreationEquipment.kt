@@ -240,20 +240,21 @@ fun backgroundEquipment(context: CreationContext): Pair<List<JsonObject>, Map<St
     return resolved to coins
 }
 
-fun itemCopper(item: CatalogueItem): Int? {
-    val cost = item.data["cost"].objectValue()
-    val value = cost["value"]?.jsonPrimitive?.doubleOrNull ?: return null
-    val multiplier =
-        mapOf(1 to 1, 2 to 10, 3 to 100, 4 to 50, 5 to 1000)[cost["suggest_id"].number()]
-            ?: return null
-    return kotlin.math.round(value * multiplier).toInt().coerceAtLeast(0)
+fun CreationDraft.selectEquipment(group: EquipmentGroup, branch: EquipmentBranch): CreationDraft {
+    require(branch in group.branches)
+    if (equipmentChoices[group.id].objectValue().text("optionId") == branch.id) return this
+    val next = buildJsonObject { put("optionId", branch.id) }
+    return copy(equipmentChoices = JsonObject(equipmentChoices + (group.id to next)))
 }
 
-fun cartCopper(context: CreationContext): Int =
-    context.draft.cart.sumOf { row ->
-        context.items[row["item_id"].referenceId()]?.let { item ->
-            val unit = itemCopper(item) ?: 0
-            val quantity = item.data["purchase_quantity"].number(1).coerceAtLeast(1)
-            kotlin.math.round(unit.toDouble() * row["count"].number(1) / quantity).toInt()
-        } ?: 0
-    }
+fun CreationDraft.pickEquipment(group: String, pick: EquipmentPick, index: Int, id: Long): CreationDraft {
+    require(index in 0 until pick.count && pick.options.any { it.id == id })
+    val entry = equipmentChoices[group].objectValue()
+    val picks = entry["picks"].objectValue()
+    val old = picks[pick.key].arrayValue()
+    val values = JsonArray(List(pick.count) { i ->
+        if (i == index) JsonPrimitive(id) else old.getOrNull(i) ?: JsonNull
+    })
+    val next = JsonObject(entry + ("picks" to JsonObject(picks + (pick.key to values))))
+    return copy(equipmentChoices = JsonObject(equipmentChoices + (group to next)))
+}

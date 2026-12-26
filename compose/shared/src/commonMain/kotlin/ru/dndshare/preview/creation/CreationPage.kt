@@ -112,7 +112,7 @@ private fun ColumnScope.Wizard(
         try { space.characters.saveDraft(draft) } catch (e: Exception) { action.error = e.explanation() }
     }
     fun errors(id: Int) = when (id) {
-        6 -> if (cartCopper(ctx) > draft.wealth?.get("gold").number() * 100) listOf("Недостаточно золота.") else emptyList()
+        6 -> listOfNotNull(ctx.shopBalance().problem)
         2 -> creationErrors(ctx, id) + equipmentErrors(ctx)
         else -> creationErrors(ctx, id)
     }
@@ -132,6 +132,11 @@ private fun ColumnScope.Wizard(
     }
     fun finish(partial: Boolean, preview: Boolean = false) {
         if (!ready || action.busy) return
+        if (draft.buyEquipment) ctx.shopBalance().problem?.let { problem ->
+            change(draft.copy(step = 6))
+            action.error = problem
+            return
+        }
         if (!partial) for (stage in stages) {
             val failures = errors(stage.id)
             if (failures.isNotEmpty()) {
@@ -184,12 +189,14 @@ private fun ColumnScope.Wizard(
         )
     }
     val issue = remember(ctx, step, ready) { if (ready) errors(step).firstOrNull() else null }
+    var showCart by remember(step) { mutableStateOf(false) }
     val canAdvance = ready && issue == null
     WizardFrame(stages, position, if (canAdvance) position + 1 else position, action.busy, ::move,
         footer = {
             ShareSecondaryButton({ if (position == 0) nav.back() else move(position - 1) },
                 enabled = !action.busy) { Text(if (position == 0) "Отмена" else "Назад") }
-            if (issue != null && step != 5) Text(issue, Modifier.weight(1f), color = Share.colors.secondary,
+            if (step == 6) CartButton(draft.cart.sumOf { it["count"].number() }) { showCart = true }
+            else if (issue != null && step != 5) Text(issue, Modifier.weight(1f), color = Share.colors.secondary,
                 style = MaterialTheme.typography.labelSmall, maxLines = 3)
             else Spacer(Modifier.weight(1f))
             if (step == 5 && !small) {
@@ -275,7 +282,7 @@ private fun ColumnScope.Wizard(
                 }
                 4 -> Attributes(ctx, change)
                 5 -> Persona(ctx, action.busy, change)
-                6 -> Shop(ctx, change)
+                6 -> Shop(ctx, showCart, { showCart = false }, change)
             }
         }
     }

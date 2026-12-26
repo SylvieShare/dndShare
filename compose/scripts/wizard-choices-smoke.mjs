@@ -3,6 +3,12 @@ import assert from 'node:assert/strict'
 // Use the same entry points as a restored, unsaved character. No authenticated server.
 export function choiceFixture(data) {
   const item=id=>data.items.find(row=>row.id===id)
+  data.types.push({id:2,name:'Снаряжение',countItems:2})
+  const goods={...item(55),typeId:2,id:805,name:'Стрелы',data:{
+    cost:{value:3,suggest_id:3},available_in_starting_shop:true,purchase_quantity:5,
+    description:'В одной упаковке пять стрел.',
+  }}
+  data.items.push(goods,{...goods,id:806,name:'Тент',data:{...goods.data,cost:{value:200,suggest_id:3}}})
   item(50).data={feat_choice:{count:1}}
   item(51).data={spellcasting:{start_level:1,ability:6,cantrips_known:1,spells_known:1}}
   item(55).name='Атлет'
@@ -31,8 +37,8 @@ export async function choiceSmoke(page,url,capture,requests) {
       }
     }),draft)
   }
-  async function restore(step) {
-    await localDraft({version:'2014',editionId:1,step,name:'Тест',selected:{race:50,charClass:51}})
+  async function restore(step,extra={}) {
+    await localDraft({version:'2014',editionId:1,step,name:'Тест',selected:{race:50,charClass:51},...extra})
     await page.reload()
     await page.waitForSelector('canvas')
     await page.waitForTimeout(2600)
@@ -71,5 +77,26 @@ export async function choiceSmoke(page,url,capture,requests) {
   await page.keyboard.press('Escape')
   await page.waitForTimeout(500)
   assert.deepEqual((await localDraft()).choices.cantrips,['53'])
+  await restore(6,{buyEquipment:true,wealth:{classKey:'bard',gold:125,rolls:[],multiplier:10}})
+  await capture('wizard-products')
+  await tap(341,550)
+  assert.deepEqual((await localDraft()).cart||[],[])
+  await tap(341,481)
+  assert.equal((await localDraft()).cart[0]?.count,5)
+  await tap(190,881)
+  await tap(342,755)
+  assert.equal((await localDraft()).cart[0]?.count,10)
+  await capture('wizard-basket')
+  await tap(315,881)
+  await tap(203,216)
+  await tap(165,495)
+  assert.equal((await localDraft()).cart[0]?.count,10)
+  await tap(203,216)
+  await tap(264,495)
+  const rolled=await localDraft()
+  assert.equal(rolled.wealth.rolls.length,5)
+  assert.equal(rolled.wealth.gold,rolled.wealth.rolls.reduce((sum,n)=>sum+n,0)*10)
+  assert.deepEqual(rolled.cart||[],[])
+  await capture('wizard-rerolled')
   assert.ok(!requests.includes('POST /chars'))
 }

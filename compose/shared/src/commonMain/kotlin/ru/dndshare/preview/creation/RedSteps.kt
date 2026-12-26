@@ -171,10 +171,16 @@ internal fun RedSkills(core: RedCore, draft: RedDraft, change: (RedDraft) -> Uni
 }
 
 @Composable
-internal fun RedShop(draft: RedDraft, role: JsonObject, items: List<CatalogueItem>, types: List<ItemType>, change: (RedDraft) -> Unit) {
+internal fun RedShop(draft: RedDraft, role: JsonObject, items: List<CatalogueItem>, metadata: HandbookMetadata,
+    showCart: Boolean, closeCart: () -> Unit, change: (RedDraft) -> Unit) {
     val byKey = remember(items) { items.associateBy { it.redKey } }
     var budgetError by remember { mutableStateOf("") }
     fun buy(next: RedDraft) {
+        if (next.cart.size < draft.cart.size) {
+            change(next)
+            budgetError = ""
+            return
+        }
         runCatching { redBudget(next, byKey) }.onSuccess { change(next); budgetError = "" }
             .onFailure { budgetError = it.message.orEmpty() }
     }
@@ -195,43 +201,48 @@ internal fun RedShop(draft: RedDraft, role: JsonObject, items: List<CatalogueIte
         }
         redKit(draft, role).forEach { ShareValueRow(byKey[it.key]?.name ?: it.key, it.count.toString()) }
     }
-    val budget = runCatching { redBudget(draft, byKey) }
-    budget.getOrNull()?.let {
-        ShareValueRow("Остаток", "${it.general} €$", filled = true)
-        if (draft.method == "complete") ShareValueRow("Одежда", "${it.fashion} €$", filled = true)
-    }
-    budget.exceptionOrNull()?.let { ShareHint(it.message.orEmpty()) }
-    if (budgetError.isNotBlank()) Text(budgetError, color = Share.colors.danger)
+    val balance = runCatching { redBudget(draft, byKey) }
+    val start = redBudget(draft.copy(cart = emptyList()), byKey)
+    val goods = remember(items) { items.filter { it.redShopProduct() } }
+    fun euros(value: Double) = value.toString().removeSuffix(".0") + " €$"
     val locations = listOf("" to "Автоматически", "body" to "Тело", "left-eye" to "Левый глаз",
         "right-eye" to "Правый глаз", "flesh-arm-left" to "Левая рука", "flesh-arm-right" to "Правая рука",
         "flesh-leg-left" to "Левая нога", "flesh-leg-right" to "Правая нога")
-    for ((index, line) in draft.cart.withIndex()) key(line.key, line.pool, index) {
-        val item = byKey[line.key]
-        fun replace(next: RedLine) = buy(draft.copy(cart = draft.cart.toMutableList().apply {
-            if (next.count == 0) removeAt(index) else set(index, next)
-        }))
-        ShareTile(Modifier.fillMaxWidth()) {
-            Counter(item?.name ?: line.key, line.count, 0..999) { replace(line.copy(count = it)) }
-            if (item?.redKind == "cyberware") ChooseRow("Расположение", locations, listOf(line.location)) {
-                replace(line.copy(location = it))
+    ShopWorkspace(showCart, closeCart, ru.dndshare.data.Library(metadata, items.associateBy { it.id }), goods, draft.cart.sumOf { it.count },
+        price = { it.facts.text("price") + " €$" }, quantity = { it.facts["quantity"].number(1) },
+        canBuy = { balance.getOrNull()?.offer(it) != null },
+        buy = { product -> balance.getOrNull()?.offer(product)?.let { buy(draft.copy(cart = draft.cart + it)) } },
+        budget = {
+            balance.getOrNull()?.let { left ->
+                ShareValueRow("Начальная сумма", euros(start.general))
+                ShareValueRow("Потрачено", euros(start.general - left.general))
+                ShareValueRow("Останется", euros(left.general), filled = true)
+                if (start.fashion > 0) {
+                    ShareValueRow("Бюджет одежды", euros(start.fashion))
+                    ShareValueRow("Осталось на одежду", euros(left.fashion), filled = true)
+                }
             }
-            if (draft.method == "complete" && item?.fashion == true)
-                ChooseRow("Оплата", listOf("general" to "Основной бюджет", "fashion" to "Одежда"),
-                    listOf(line.pool)) { replace(line.copy(pool = it)) }
-            ShareTextButton({ replace(line.copy(count = 0)) }) { Text("Убрать из корзины") }
-        }
-    }
-    var shopping by remember { mutableStateOf(false) }
-    ShareSecondaryButton({ shopping = true }) { Text("Купить предмет") }
-    if (shopping) {
-        val goods = remember(items) { items.filter { it.redKind !in setOf("role", "skill", "criticalInjury") &&
-            it.redKey.isNotEmpty() && (it.facts.text("price").toDoubleOrNull() ?: 0.0) > 0 } }
-        ShopProducts(goods, category = { item -> types.find { it.id == item.typeId }?.name ?: item.redKind }, price = { it.facts.text("price") + " €$" },
-            quantity = { it.facts["quantity"].number(1) }, onSelect = { item ->
-                val count = item.facts["quantity"].number(1).coerceAtLeast(1)
-                val fashion = item.fashion && (budget.getOrNull()?.fashion ?: 0.0) >= item.facts.text("price").toDouble()
-                buy(draft.copy(cart = draft.cart + RedLine(item.redKey, count, if (fashion) "fashion" else "general")))
-                shopping = false
-            }, close = { shopping = false })
-    }
+            balance.exceptionOrNull()?.let { ShareHint(it.message.orEmpty()) }
+            if (budgetError.isNotBlank()) Text(budgetError, color = Share.colors.danger)
+        },
+        cart = { inspect ->
+            for ((index, line) in draft.cart.withIndex()) key(line.key, line.pool, index) {
+                val item = byKey[line.key]
+                fun replace(next: RedLine) = buy(draft.copy(cart = draft.cart.toMutableList().apply {
+                    if (next.count == 0) removeAt(index) else set(index, next)
+                }))
+                ShareTile(Modifier.fillMaxWidth()) {
+                    val cost = item?.let { line.redCost(it) }
+                    ProductLabel(item, item?.name ?: line.key, cost?.let { euros(it) }.orEmpty(), Modifier.fillMaxWidth(), inspect)
+                    Counter("Количество", line.count, 0..999) { replace(line.copy(count = it)) }
+                    if (item?.redKind == "cyberware") ChooseRow("Расположение", locations, listOf(line.location)) {
+                        replace(line.copy(location = it))
+                    }
+                    if (draft.method == "complete" && item?.fashion == true)
+                        ChooseRow("Оплата", listOf("general" to "Основной бюджет", "fashion" to "Одежда"),
+                            listOf(line.pool)) { replace(line.copy(pool = it)) }
+                    ShareTextButton({ replace(line.copy(count = 0)) }) { Text("Убрать из корзины") }
+                }
+            }
+        })
 }

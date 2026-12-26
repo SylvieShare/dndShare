@@ -22,25 +22,116 @@ fun CreationContext.startingFunds(roll: Boolean = false, random: Random = Random
     }
 }
 
-fun startingGoods(item: CatalogueItem): Boolean = item.userId == null && !item.hidden &&
-    item.data["available_in_starting_shop"] == JsonPrimitive(true) && (itemCopper(item) ?: -1) >= 0
+val CatalogueItem.bundleSize: Int
+    get() = data["purchase_quantity"].number(1).takeIf { it in 1..100000 } ?: 1
 
-fun CreationContext.buy(item: CatalogueItem, bundles: Int): CreationDraft {
+fun CatalogueItem.purchaseParams() = buildJsonObject {
+    if (data.text("measurement") == "length") put("length_ft", 50)
+}
+
+fun itemCopper(item: CatalogueItem, params: JsonObject = item.purchaseParams()): Int? {
+    val length = (params["length_ft"] as? JsonPrimitive)?.doubleOrNull
+    val rate = (item.data["unit_cost_copper"] as? JsonPrimitive)?.doubleOrNull
+    val amount = if (length != null && length > 0 && rate != null && rate >= 0) length * rate else {
+        val cost = item.data["cost"].objectValue()
+        val value = (cost["value"] as? JsonPrimitive)?.doubleOrNull ?: return null
+        val factor = when (cost["suggest_id"].number()) {
+            1 -> 1
+            2 -> 10
+            3 -> 100
+            4 -> 50
+            5 -> 1000
+            else -> return null
+        }
+        value * factor
+    }
+    if (!amount.isFinite() || amount < 0 || amount > Int.MAX_VALUE) return null
+    return kotlin.math.floor(amount + .5).toInt()
+}
+
+fun startingGoods(item: CatalogueItem): Boolean = item.userId == null && !item.hidden &&
+    item.data["available_in_starting_shop"] == JsonPrimitive(true) && itemCopper(item) != null
+
+data class ShopLine(val index: Int, val item: CatalogueItem?, val count: Int, val cost: Long?, val params: JsonObject)
+
+data class ShopBalance(val budget: Long, val lines: List<ShopLine>) {
+    val spent = lines.sumOf { it.cost ?: 0L }
+    val remaining = budget - spent
+    val problem = when {
+        lines.any { it.cost == null } -> "Удалите недоступные позиции из корзины."
+        remaining < 0 -> "Недостаточно золота."
+        else -> null
+    }
+    fun canAdd(item: CatalogueItem, params: JsonObject = item.purchaseParams()): Boolean {
+        val price = itemCopper(item, params) ?: return false
+        return problem == null && price <= remaining &&
+            lines.none { it.item?.id == item.id && it.params == params && it.count / item.bundleSize >= 999 }
+    }
+}
+
+fun CreationContext.shopBalance(): ShopBalance {
+    val budget = draft.wealth?.get("gold").number().coerceAtLeast(0) * 100L
+    val lines = draft.cart.mapIndexed { index, row ->
+        val item = items[row["item_id"].referenceId()]
+        val count = row["count"].number()
+        val params = row["params"].objectValue()
+        val valid = item != null && startingGoods(item) && contentSourceEligible(item, draft.contentSources) &&
+            count in 1..(999 * item.bundleSize) && count % item.bundleSize == 0
+        val cost = if (valid) itemCopper(item, params)?.toLong()?.times(count / item.bundleSize) else null
+        ShopLine(index, item, count, cost, params)
+    }
+    return ShopBalance(budget, lines)
+}
+
+fun CreationContext.adjustPurchase(index: Int, bundles: Int): CreationDraft {
+    val current = draft.cart[index]
+    val entries = draft.cart.toMutableList()
+    require(bundles in 0..999)
+    if (bundles == 0) entries.removeAt(index)
+    else {
+        val item = requireNotNull(items[current["item_id"].referenceId()])
+        val count = bundles * item.bundleSize
+        entries[index] = JsonObject(current + ("count" to JsonPrimitive(count)))
+        if (count > current["count"].number()) {
+            require(copy(draft = draft.copy(cart = entries)).shopBalance().problem == null)
+        }
+    }
+    return draft.copy(cart = entries)
+}
+
+fun CreationContext.buy(item: CatalogueItem, bundles: Int, params: JsonObject = item.purchaseParams()): CreationDraft {
     require(draft.version in setOf("2014", "2024") && draft.buyEquipment && bundles in 0..999)
     require(startingGoods(item) && item in catalogue)
-    val size = item.data["purchase_quantity"].number(1).coerceIn(1, 100000)
-    val entries = draft.cart.filterNot { it["item_id"].referenceId() == item.id }.toMutableList()
-    if (bundles > 0) entries.add(buildJsonObject {
+    val index = draft.cart.indexOfFirst { it["item_id"].referenceId() == item.id && it["params"].objectValue() == params }
+    if (index >= 0) return adjustPurchase(index, bundles)
+    if (bundles == 0) return draft
+    val row = buildJsonObject {
         put("item_id", item.id)
-        put("count", bundles * size)
-        put("params", buildJsonObject { if (item.data.text("measurement") == "length") put("length_ft", 50) })
-    })
-    val updated = draft.copy(cart = entries)
-    val budget = draft.wealth?.get("gold").number() * 100L
-    require(entries.sumOf { entry ->
-        val product = requireNotNull(items[entry["item_id"].referenceId()])
-        val units = product.data["purchase_quantity"].number(1).coerceAtLeast(1)
-        requireNotNull(itemCopper(product)).toLong() * entry["count"].number() / units
-    } <= budget)
+        put("count", bundles * item.bundleSize)
+        put("params", params)
+    }
+    val updated = draft.copy(cart = draft.cart + row)
+    require(copy(draft = updated).shopBalance().problem == null)
     return updated
+}
+
+fun CreationContext.addPurchase(item: CatalogueItem, params: JsonObject = item.purchaseParams()): CreationDraft {
+    val count = draft.cart.firstOrNull {
+        it["item_id"].referenceId() == item.id && it["params"].objectValue() == params
+    }?.get("count").number()
+    return buy(item, count / item.bundleSize + 1, params)
+}
+
+fun CreationContext.purchaseConfiguration(
+    item: CatalogueItem, bases: Map<MagicEquipmentKind, Long>, charges: Map<String, String>,
+): JsonObject {
+    val params = item.purchaseParams().toMutableMap()
+    for (kind in magicBaseKinds(item)) {
+        val id = magicEquipmentBase(item, JsonObject(emptyMap()), kind) ?: bases[kind]
+        val base = requireNotNull(catalogue.find { it.id == id && eligibleMagicEquipmentBase(item, it, kind) }) {
+            "Выберите основу предмета."
+        }
+        params[kind.parameter] = JsonPrimitive(base.id)
+    }
+    return configureCharges(item, charges, JsonObject(emptyMap()), JsonObject(params))
 }

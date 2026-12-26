@@ -20,60 +20,6 @@ import ru.sylvieshare.ui.*
 import kotlin.random.Random
 
 @Composable
-internal fun Equipment(ctx: CreationContext, change: (CreationDraft) -> Unit) {
-    val plan = remember(ctx) { equipmentPlan(ctx) } ?: return
-    val draft = ctx.draft
-    val selections = draft.equipmentChoices
-    fun set(group: String, value: JsonObject) {
-        change(draft.copy(equipmentChoices = JsonObject(selections + (group to value))))
-    }
-    @Composable fun picks(group: String, choices: List<EquipmentPick>) {
-        val entry = selections[group].objectValue()
-        val picked = entry["picks"].objectValue()
-        for (choice in choices) {
-            val current = picked[choice.key].arrayValue().map { it.jsonPrimitive.content }
-            repeat(choice.count) { i ->
-                ChooseRow(choice.label, choice.options.map { it.id.toString() to it.name }, listOfNotNull(current.getOrNull(i))) { next ->
-                    val updated = current.toMutableList()
-                    if (i >= updated.size) updated.add(next) else updated[i] = next
-                    val values = JsonArray(updated.map { JsonPrimitive(it.toLong()) })
-                    set(group, JsonObject(entry + ("picks" to JsonObject(picked + (choice.key to values)))))
-                }
-            }
-        }
-    }
-    ShareHeading("Снаряжение")
-    picks("__fixed", plan.fixedPicks)
-    plan.groups.forEach { group ->
-        val branch = selections[group.id].objectValue().text("optionId")
-        if (group.branches.size > 1) ChooseRow(group.label.ifBlank { "Комплект" },
-            group.branches.map { it.id to it.label }, listOf(branch)) { option ->
-            set(group.id, buildJsonObject { put("optionId", option) })
-        }
-        val active = group.branches.singleOrNull() ?: group.branches.find { it.id == branch }
-        if (active != null) picks(group.id, active.picks)
-    }
-    val (items, gold) = selectedEquipment(ctx)
-    EquipmentSummary(ctx, items, gold)
-}
-
-@Composable
-internal fun EquipmentSummary(ctx: CreationContext, items: List<JsonObject>, gold: Int) {
-    if (items.isEmpty() && gold <= 0) return
-    WizardPanel("Стартовый комплект") {
-        for (row in items) {
-            val item = ctx.items[row["item_id"].referenceId()]
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                if (item?.iconImageUrl != null) Artwork(item.iconImageUrl, item.name, Modifier.size(32.dp), handbook = true, fit = true)
-                Text(item?.name ?: row.text("name"), Modifier.weight(1f), fontSize = 14.sp)
-                Text("× " + row["count"].number(1), color = Share.colors.secondary)
-            }
-        }
-        if (gold > 0) ShareValueRow("Золото", "$gold зм")
-    }
-}
-
-@Composable
 internal fun Attributes(context: CreationContext, change: (CreationDraft) -> Unit) {
     val draft = context.draft
     val primary = context.item("charClass")?.data?.get("primary_abilities").arrayValue()
