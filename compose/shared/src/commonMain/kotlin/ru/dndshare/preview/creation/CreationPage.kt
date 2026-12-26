@@ -237,7 +237,7 @@ private fun ColumnScope.Wizard(
                             }
                         }
                     }
-                    FeatureSummary(ctx.features(true))
+                    FeatureSummary(ctx.features(true).filterNot { it.data["choice_only"] == JsonPrimitive(true) })
                     DraftChoices(ctx, step, change)
                 }
                 2 -> IllustratedStage(ctx, "charClass", 9L, "Класс", "О классе", change) {
@@ -275,6 +275,8 @@ private fun ColumnScope.Wizard(
                         }
                     }
                     DraftChoices(ctx, step, change)
+                    if (draft.buyEquipment && draft.version == "2014")
+                        ShareHint("Снаряжение и деньги предыстории заменены закупкой за стартовое золото класса.")
                     if (!draft.buyEquipment || draft.version == "2024") {
                         val (items, money) = backgroundEquipment(ctx)
                         EquipmentSummary(ctx, items, money["3"] ?: 0)

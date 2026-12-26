@@ -130,24 +130,55 @@ internal fun Persona(context: CreationContext, busy: Boolean, change: (CreationD
         }
         return
     }
-    val appearance: @Composable () -> Unit = {
-        ChooseRow("Мировоззрение", dndAlignments.map { it to it }, listOfNotNull(draft.persona["alignment"])) {
-            update("alignment", it)
+    val hints = remember(context.rules, context.item("race"), context.item("subrace")) { context.appearanceHints() }
+    var alignment by remember { mutableStateOf(false) }
+    Box {
+        ShareValueRow("Мировоззрение", draft.persona["alignment"].orEmpty().ifBlank { "Выбрать" },
+            filled = true, onClick = if (busy) null else ({ alignment = true }))
+        if (alignment) ShareActionMenu({ alignment = false }, anchor = ShareMenuAnchor.Start, width = 362.dp) {
+            val select: (String) -> Unit = { update("alignment", it); alignment = false }
+            Box(Modifier.padding(6.dp)) { AlignmentGrid(draft.persona["alignment"].orEmpty(), select) }
         }
+    }
+    fun value(key: String) = draft.persona[key].orEmpty()
+    val appearance: @Composable () -> Unit = {
+        DescriptionField(value("appearance"), "Внешность", enabled = !busy) { update("appearance", it) }
         for ((key, title) in listOf("age" to "Возраст", "height" to "Рост", "weight" to "Вес",
             "eyes" to "Глаза", "hair" to "Волосы", "skin" to "Кожа")) {
-            ShareLabeledField(draft.persona[key].orEmpty(), { update(key, it) }, title, enabled = !busy)
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                ShareLabeledField(value(key), { update(key, it) }, title, enabled = !busy)
+                hints.text(key).takeIf { it.isNotBlank() }?.let { ShareHint(it) }
+            }
         }
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if (maxWidth >= 720.dp) Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(15.dp)) { media() }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) { appearance() }
-        } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { media(); appearance() }
+        val wide = maxWidth >= 720.dp
+        if (wide) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.weight(.4f)) { WizardPanel("Портрет и иконка") { media() } }
+            Column(Modifier.weight(.6f)) { WizardPanel("Облик") { appearance() } }
+        } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            WizardPanel("Портрет и иконка") { media() }
+            WizardPanel("Облик") { appearance() }
+        }
     }
-    for ((key, title) in listOf("appearance" to "Внешность", "traits" to "Черты характера", "ideals" to "Идеалы",
-        "bonds" to "Привязанности", "flaws" to "Слабости", "backstory" to "Предыстория персонажа",
-        "allies" to "Союзники и организации", "notes" to "Заметки")) {
-        DescriptionField(draft.persona[key].orEmpty(),title,enabled = !busy) { update(key,it) }
+    val sections = listOf(
+        "Характер" to listOf("traits" to "Черты характера", "ideals" to "Идеалы",
+            "bonds" to "Привязанности", "flaws" to "Слабости"),
+        "История" to listOf("backstory" to "Предыстория персонажа", "allies" to "Союзники и организации"),
+        "Дополнительно" to listOf("notes" to "Заметки"),
+    )
+    for ((title, fields) in sections) WizardPanel(title) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val cols = if (maxWidth >= 680.dp && fields.size > 1) 2 else 1
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                for (line in fields.chunked(cols)) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    for ((key, label) in line) key(key) {
+                        Box(Modifier.weight(1f)) {
+                            DescriptionField(value(key), label, enabled = !busy) { update(key, it) }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

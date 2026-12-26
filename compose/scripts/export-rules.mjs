@@ -87,7 +87,14 @@ const shop = readFileSync(join(settings,'dnd/creation/startingShop.js'), 'utf8')
 const table = shop.match(/const STARTING_WEALTH = (\{[\s\S]*?\n\})/)
 if (!table) throw new Error('Missing starting wealth')
 const wealth = runInNewContext('(' + table[1] + ')', Object.create(null), { timeout: 500 })
-writeFileSync(join(output,'creation.json'), JSON.stringify({equipment,wealth,aliases,standardLanguages}))
+const persona = readFileSync(join(settings,'../../character-list/components/wizard/steps/StepPersona.vue'),'utf8')
+const hints = persona.match(/const RACE_HINTS = (\[[\s\S]*?\n\])/u)
+if (!hints) throw Error('Missing race hints')
+const appearance = runInNewContext(hints[1], Object.create(null), {timeout:500}).flatMap(([pattern,fields]) => {
+  if(!/^[а-яё|]+$/iu.test(pattern.source)) throw Error('Unsupported race hint pattern '+pattern)
+  return pattern.source.split('|').map(name=>({name,fields}))
+}).sort((a,b)=>b.name.length-a.name.length)
+writeFileSync(join(output,'creation.json'), JSON.stringify({equipment,wealth,aliases,standardLanguages,appearance}))
 
 const red = name => import(pathToFileURL(join(settings, 'cyberpunk-red', name + '.js')))
 const {RED_STATS, RED_ROLES, RED_SKILLS, RED_SKILL_GROUPS} = await red('catalogue')
@@ -96,6 +103,7 @@ const {RED_STARTING_KITS, RED_KIT_HUMANITY, redKitRows} = await red('startingKit
 const {RED_LIFEPATH_FIELDS, RED_ROLE_LIFEPATH} = await red('lifepath')
 const {RED_BASIC_SKILLS} = await red('creationTables')
 const {RED_ROLE_DESCRIPTIONS} = await red('roleInfo')
+const {RED_ROLE_OVERVIEWS, RED_SKILL_DESCRIPTIONS} = await red('descriptions')
 const {redRoleBenefits,redWorkshop}=await red('roleRules')
 const workshop=[20,50,100,500,1000,5000].map(price=>({price,...redWorkshop(price)}))
 const templates = RED_ROLES.map(({key,name}) => {
@@ -110,9 +118,9 @@ const templates = RED_ROLES.map(({key,name}) => {
   const kit = [...defaultKit.slice(0,defaultKit.length-fixed), ...rows]
   if (!kit.length || !RED_ROLE_DESCRIPTIONS[key]) throw Error('Missing RED role data for '+key)
   return {key,name,tables,kit,benefits:Array.from({length:10},(_,i)=>redRoleBenefits({key,rank:i+1})),humanity:RED_KIT_HUMANITY[key],life:RED_ROLE_LIFEPATH[key],
-    description:RED_ROLE_DESCRIPTIONS[key],doc:JSON.parse(JSON.stringify(doc,(field,value)=>field==='uid' ? '' : value))}
+    overview:RED_ROLE_OVERVIEWS[key],description:RED_ROLE_DESCRIPTIONS[key],doc:JSON.parse(JSON.stringify(doc,(field,value)=>field==='uid' ? '' : value))}
 })
 writeFileSync(join(output,'red.json'),JSON.stringify({
-  stats:RED_STATS,skills:RED_SKILLS,templates,workshop,groups:RED_SKILL_GROUPS,
+  stats:RED_STATS,skills:RED_SKILLS.map(skill=>({...skill,description:RED_SKILL_DESCRIPTIONS[skill.key]})),templates,workshop,groups:RED_SKILL_GROUPS,
   lifepath:RED_LIFEPATH_FIELDS,required:RED_BASIC_SKILLS,profile:RED_CORE_PROFILE,
 }))

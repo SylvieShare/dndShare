@@ -18,6 +18,7 @@ val exportRules = tasks.register<Exec>("exportRules") {
     val script = rootProject.file("scripts/export-rules.mjs")
     inputs.file(script)
     inputs.file(rootProject.file("../frontend/src/features/character-list/composables/useDndCreateWizard.js"))
+    inputs.file(rootProject.file("../frontend/src/features/character-list/components/wizard/steps/StepPersona.vue"))
     inputs.file(rootProject.file("../frontend/src/features/character-editor/settings/dnd/creation/startingEquipment.js"))
     inputs.file(rootProject.file("../frontend/src/features/character-editor/settings/dnd/creation/startingShop.js"))
     inputs.files(fileTree(rootProject.file("../frontend/src/features/character-editor/settings/cyberpunk-red")) { include("*.js") })

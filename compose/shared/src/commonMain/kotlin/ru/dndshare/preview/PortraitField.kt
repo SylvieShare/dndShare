@@ -16,6 +16,8 @@ import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import org.jetbrains.compose.resources.decodeToImageBitmap
+import org.jetbrains.compose.resources.painterResource
+import ru.dndshare.resources.*
 import ru.dndshare.client.model.*
 import ru.dndshare.data.*
 import ru.sylvieshare.ui.*
@@ -94,7 +96,10 @@ internal fun EditablePhoto(
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Artwork(url, title, Modifier.width(70.dp).aspectRatio(if (icon) 1f else .8f))
+        val frame = Modifier.width(70.dp).aspectRatio(if (icon) 1f else .8f)
+        if (!icon && url.isNullOrBlank()) Box(frame, contentAlignment = Alignment.Center) {
+            Icon(painterResource(Res.drawable.lucide_image), title, Modifier.size(32.dp), tint = Share.colors.muted)
+        } else Artwork(url, title, frame, character = true, fit = icon)
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             ShareHint(if (icon) "Квадрат · до 5 МБ" else "Формат 4 × 5 · до 8 МБ")

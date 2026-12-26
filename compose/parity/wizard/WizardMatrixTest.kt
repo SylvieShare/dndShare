@@ -46,6 +46,32 @@ class WizardMatrixTest {
         assertTrue(errors.isEmpty(),errors.joinToString())
     }
 
+    @Test fun summariesMatchTheAvailableFirstLevelBranches() {
+        val rules = read(File(profiles, "creation.json"))
+        for (edition in editions) {
+            val items = catalogue(edition.getValue("items"))
+            val base = CreationContext(CreationDraft(version = edition.text("version")), items, HandbookMetadata(), rules)
+            for (race in listOf(true, false)) {
+                val field = if (race) "race" else "charClass"
+                val branch = if (race) "subrace" else "subclass"
+                for (parent in items.filter { it.typeId == (if (race) 8L else 9L) }) {
+                    val ctx = base.copy(draft = chooseCreationItem(base, field, parent.id))
+                    val fixed = ctx.summaryFor(parent).abilities.map { it.id }.toSet()
+                    assertEquals(ctx.children(branch), base.branches(parent))
+                    for (child in ctx.children(branch)) {
+                        val selected = ctx.copy(draft = chooseCreationItem(ctx, branch, child.id))
+                        val extras = ctx.summaryFor(child).abilities.map { it.id }.toSet()
+                        assertTrue(fixed.intersect(extras).isEmpty(), child.name)
+                        val visible = selected.features(race).filterNot {
+                            race && it.data["choice_only"] == JsonPrimitive(true)
+                        }.map { it.id }.toSet()
+                        assertEquals(visible, fixed + extras, child.name)
+                    }
+                }
+            }
+        }
+    }
+
     @Test fun fullCreation() {
         val rules = read(File(profiles, "creation.json"))
         val meta = HandbookMetadata(suggests = sample.getValue("suggests").jsonObject.mapValues { (_, rows) ->

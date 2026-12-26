@@ -7,6 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.drawBehind
@@ -28,25 +29,54 @@ import ru.sylvieshare.ui.*
 internal data class WizardCard(
     val key: String, val title: String, val cover: String?, val summary: String,
     val facts: List<String> = emptyList(), val icon: String? = null,
+    val benefits: CreationSummary? = null,
+    val background: Boolean = false,
 )
 
-private fun CatalogueItem.card(): WizardCard {
-    val facts = buildList {
-        val speed = data["speed"].number()
-        if (speed > 0) add("$speed фт")
-        val die = data.text("hit_die").removePrefix("d").removePrefix("к")
-        if (typeId == 9L && die.isNotBlank()) add("Кость хитов · к$die")
-        for (entry in data["asi"].arrayValue()) {
-            val bonus = entry.objectValue()
-            val stat = creationStats.getOrNull(bonus["ability"].number() - 1) ?: continue
-            add(stat + " " + signed(bonus["bonus"].number()))
+private fun CreationContext.card(item: CatalogueItem, selected: Boolean = false): WizardCard {
+    val info = summaryFor(item, selected)
+    val description = item.data.text("short_description").ifBlank { item.data.text("description") }
+    return WizardCard(item.id.toString(), item.name, item.coverImageUrl, plain(description),
+        info.badges, item.iconImageUrl, info, background = item.typeId == 11L)
+}
+
+@Composable
+private fun CardBenefits(info: CreationSummary, compact: Boolean) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var inspected by remember { mutableStateOf<CatalogueItem?>(null) }
+    val lines = if (compact && !expanded) info.facts.take(2) else info.facts
+    for ((title, value) in lines) {
+        Column {
+            Text(title, fontSize = 11.sp, lineHeight = 15.sp, color = Share.colors.muted, fontWeight = FontWeight.SemiBold)
+            Text(value, fontSize = 13.sp, lineHeight = 17.sp, color = Share.colors.text,
+                maxLines = if (compact && info.facts.size > 2 && !expanded) 2 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
         }
-        val stats = data["primary_abilities"].arrayValue().mapNotNull { creationStats.getOrNull(it.number() - 1) }
-        if (stats.isNotEmpty()) add(stats.joinToString(" / "))
-        if (data.text("feature").isNotBlank()) add(data.text("feature"))
     }
-    return WizardCard(id.toString(), name, coverImageUrl, plain(data.text("short_description")),
-        facts, iconImageUrl)
+    if (compact && info.abilities.isNotEmpty()) {
+        Text("Способности первого уровня", fontSize = 11.sp, color = Share.colors.muted)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            for (ability in info.abilities) ShareChip(false, { inspected = ability }) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (ability.iconImageUrl != null) Artwork(ability.iconImageUrl, ability.name, Modifier.size(19.dp),
+                        handbook = true, fit = true)
+                    Text(ability.name, fontSize = 12.sp, lineHeight = 16.sp)
+                }
+            }
+        }
+    }
+    if (compact && info.choices.isNotEmpty())
+        Text("На выбор · " + info.choices.joinToString(", "), color = Share.colors.highlight,
+            fontSize = 12.sp, lineHeight = 17.sp)
+    if (compact && info.facts.size > 2) ShareTextButton({ expanded = !expanded }) {
+        Text(if (expanded) "Свернуть" else "Все преимущества")
+    }
+    inspected?.let { ability ->
+        val close = { inspected = null }
+        FormDialog(close, title = { ShareHeading(ability.name) }, scrollable = true,
+            confirmButton = { ShareTextButton(close) { Text("Закрыть") } },
+            text = { RichDescription(ability.data.text("desc").ifBlank { ability.data.text("description") }
+                .ifBlank { "Описание пока не добавлено." }) })
+    }
 }
 
 @Composable
@@ -54,12 +84,12 @@ internal fun WizardGallery(
     cards: List<WizardCard>, selected: String?, panoramic: Boolean = false, choose: (String) -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns = (maxWidth.value / if (panoramic) 340 else 246).toInt().coerceIn(1, if (panoramic) 3 else 4)
+        val columns = (maxWidth.value / if (panoramic) 340 else 276).toInt().coerceIn(1, if (panoramic) 3 else 4)
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             for (line in cards.chunked(columns)) {
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     for (card in line) key(card.key) {
-                        WizardCover(card, selected == card.key, Modifier.weight(1f).fillMaxHeight(),
+                        WizardCover(card, selected == card.key, Modifier.weight(1f),
                             if (panoramic) 2.45f else 1.85f) { choose(card.key) }
                     }
                     repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
@@ -72,10 +102,11 @@ internal fun WizardGallery(
 @Composable
 internal fun WizardCover(card: WizardCard, selected: Boolean, modifier: Modifier, ratio: Float, open: (() -> Unit)? = null) {
     ShareTile(modifier, selected = selected, onClick = open, padding = PaddingValues(0.dp), gap = 0.dp) {
-        Box(Modifier.fillMaxWidth().aspectRatio(ratio).background(Brush.linearGradient(
+        Box(Modifier.fillMaxWidth().aspectRatio(if (card.background) 1.5f else ratio).background(Brush.linearGradient(
             listOf(Share.colors.highlight.copy(alpha = .19f), Share.colors.raised))), contentAlignment = Alignment.Center) {
             when {
-                !card.cover.isNullOrBlank() -> Artwork(card.cover, card.title, Modifier.matchParentSize(), handbook = true)
+                !card.cover.isNullOrBlank() -> Artwork(card.cover, card.title, Modifier.matchParentSize(), handbook = true,
+                    alignment = BiasAlignment(0f, if (card.background) -.44f else -.52f))
                 !card.icon.isNullOrBlank() -> Artwork(card.icon, card.title, Modifier.size(82.dp), handbook = true, fit = true)
                 else -> Display(card.title.take(1), 54f)
             }
@@ -94,6 +125,7 @@ internal fun WizardCover(card: WizardCard, selected: Boolean, modifier: Modifier
             if (card.summary.isNotBlank() && open != null)
                 Text(card.summary, fontSize = 13.sp, lineHeight = 18.sp, color = Share.colors.secondary,
                     maxLines = 3, overflow = TextOverflow.Ellipsis)
+            card.benefits?.let { CardBenefits(it, open != null) }
         }
     }
 }
@@ -116,7 +148,9 @@ internal fun IllustratedStage(
     change: (CreationDraft) -> Unit, details: @Composable () -> Unit,
 ) {
     val selected = ctx.item(field)
-    val cards = remember(ctx.catalogue, type) { ctx.catalogue.filter { it.typeId == type }.map { it.card() } }
+    val cards = remember(ctx.allItems, ctx.draft.contentSources, ctx.metadata, type) {
+        ctx.catalogue.filter { it.typeId == type }.map { ctx.card(it) }
+    }
     var browsing by rememberSaveable(field) { mutableStateOf(selected == null) }
     var offset by rememberSaveable(field) { mutableIntStateOf(0) }
     val scroll = LocalWizardScroll.current
@@ -141,6 +175,7 @@ internal fun IllustratedStage(
                 "charClass" -> "К выбору класса"
                 else -> "К выбору предыстории"
             }) }
+            val selectedCard = remember(ctx, selected) { ctx.card(selected, selected = true) }
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val wide = maxWidth >= 720.dp
                 val info: @Composable () -> Unit = {
@@ -148,10 +183,10 @@ internal fun IllustratedStage(
                     if (description.isNotBlank()) WizardPanel(about) { RichDescription(description) }
                 }
                 if (wide) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    WizardCover(selected.card(), true, Modifier.weight(.42f), 1.6f)
+                    WizardCover(selectedCard, true, Modifier.weight(.42f), 1.6f)
                     Box(Modifier.weight(.58f)) { info() }
                 } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    WizardCover(selected.card(), true, Modifier.fillMaxWidth(), 2.1f)
+                    WizardCover(selectedCard, true, Modifier.fillMaxWidth(), 2.1f)
                     info()
                 }
             }
@@ -165,7 +200,7 @@ internal fun FamilyBranch(ctx: CreationContext, key: String, title: String, chan
     val items = ctx.children(key)
     if (items.isEmpty()) return
     WizardPanel(title) {
-        WizardGallery(items.map { it.card() }, ctx.item(key)?.id?.toString()) {
+        WizardGallery(remember(ctx, items) { items.map { ctx.card(it) } }, ctx.item(key)?.id?.toString()) {
             change(chooseCreationItem(ctx, key, it.toLong()))
         }
         ctx.item(key)?.let { item ->

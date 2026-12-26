@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.*
+import org.jetbrains.compose.resources.painterResource
+import ru.dndshare.resources.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -44,16 +46,20 @@ internal fun RedRole(core: RedCore, draft: RedDraft, items: List<CatalogueItem>,
     ShareTextButton({ choosing = true }) { Text("‹  К выбору роли") }
     val card = cards.first { it.key == draft.role }
     WizardCover(card, true, Modifier.widthIn(max = 620.dp).fillMaxWidth(), 2.8f)
-    WizardPanel("О роли") { Text(card.summary, color = Share.colors.secondary) }
+    WizardPanel("О роли") {
+        Text(core.template(draft).text("overview").ifBlank { card.summary }, color = Share.colors.secondary)
+    }
     val choices = core.roleChoices(draft)
     val costs = roleCosts(draft.role)
     val remaining = core.roleBudget(draft) - costs.entries.sumOf { (key,cost) -> choices[key].number() * cost }
-    if (costs.isNotEmpty()) ShareHint("Осталось очков роли · $remaining")
-    for ((key, cost) in costs) {
-        val n = choices[key].number()
-        val maximum = (n + remaining / cost).coerceIn(0, core.roleLimit(key))
-        Counter(redRoleLabels.getValue(key) + if (cost > 1) " · ×$cost" else "", n, 0..maximum) { points ->
-            change(core.updateRolePoints(draft, key, points))
+    if (costs.isNotEmpty()) WizardPanel("Специальности роли") {
+        ShareHint("Осталось очков · " + remaining + " из " + core.roleBudget(draft))
+        for ((key, cost) in costs) {
+            val n = choices[key].number()
+            val maximum = (n + remaining / cost).coerceIn(0, core.roleLimit(key))
+            Counter(redRoleLabels.getValue(key) + if (cost > 1) " · ×$cost" else "", n, 0..maximum) { points ->
+                change(core.updateRolePoints(draft, key, points))
+            }
         }
     }
     if ("pharmaceuticals" in costs) {
@@ -76,18 +82,33 @@ internal fun RedRole(core: RedCore, draft: RedDraft, items: List<CatalogueItem>,
 
 @Composable
 internal fun LifePath(core: RedCore, draft: RedDraft, change: (RedDraft) -> Unit) {
-    ShareLabeledField(draft.language, { change(draft.copy(language = it)) }, "Родной язык", hint = "ранг 4")
-    ShareLabeledField(draft.home, { change(draft.copy(home = it)) }, "Родной район")
+    WizardPanel("Родной язык и район") {
+        ShareLabeledField(draft.language, { change(draft.copy(language = it)) }, "Родной язык", hint = "ранг 4")
+        ShareHint("Родной язык даётся с рангом 4 и не расходует очки навыков.")
+        ShareLabeledField(draft.home, { change(draft.copy(home = it)) }, "Родной район")
+    }
     for ((role, list) in listOf(false to core.data["lifepath"], true to core.template(draft)["life"])) {
-        ShareHeading(if (role) "История роли" else "Происхождение")
-        for (pair in list.arrayValue().filterIsInstance<JsonArray>()) {
-            val key = pair[0].jsonPrimitive.content
-            val label = pair[1].jsonPrimitive.content
-            val old = if (role) draft.roleLife else draft.life
-            ShareLabeledField(old[key].orEmpty(), {
-                val updated = old + (key to it.take(1000))
-                change(if (role) draft.copy(roleLife = updated) else draft.copy(life = updated))
-            }, label)
+        val fields = list.arrayValue().filterIsInstance<JsonArray>()
+        if (fields.isEmpty()) continue
+        WizardPanel(if (role) "Путь роли" else "Происхождение") {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val columns = if (maxWidth >= 660.dp) 2 else 1
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    for (line in fields.chunked(columns)) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        for (pair in line) {
+                            val field = pair[0].jsonPrimitive.content
+                            val label = pair[1].jsonPrimitive.content
+                            val old = if (role) draft.roleLife else draft.life
+                            Box(Modifier.weight(1f)) {
+                                ShareLabeledField(old[field].orEmpty(), {
+                                    val updated = old + (field to it.take(1000))
+                                    change(if (role) draft.copy(roleLife = updated) else draft.copy(life = updated))
+                                }, label)
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -154,11 +175,25 @@ internal fun RedSkills(core: RedCore, draft: RedDraft, change: (RedDraft) -> Uni
             val rank = ranks.getValue(key)
             val multiplier = row["costMultiplier"].number(1)
             val name = row.text("name") + if (multiplier == 2) " · ×2" else ""
-            if (draft.method == "streetrat") ShareValueRow(name, rank.toString())
-            else {
-                val min = minimums[key] ?: 0
-                val max = (rank + (core.skillBudget - spent) / multiplier).coerceIn(min, core.maxSkill)
-                Counter(name, rank, min..max) { change(draft.copy(skills = draft.skills + (key to it))) }
+            val hint = row.text("description")
+            key(key) {
+                var open by rememberSaveable { mutableStateOf(false) }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    if (hint.isNotBlank()) ShareIconButton({ open = !open }, Modifier.size(36.dp)) {
+                        Icon(painterResource(Res.drawable.lucide_info), "Описание · " + name,
+                            Modifier.size(17.dp), if (open) Share.colors.highlight else Share.colors.muted)
+                    }
+                    Box(Modifier.weight(1f)) {
+                        val labelWithStat = name + " · " + row.text("statKey")
+                        if (draft.method == "streetrat") ShareValueRow(labelWithStat, rank.toString())
+                        else {
+                            val min = minimums[key] ?: 0
+                            val max = (rank + (core.skillBudget - spent) / multiplier).coerceIn(min, core.maxSkill)
+                            Counter(labelWithStat, rank, min..max) { change(draft.copy(skills = draft.skills + (key to it))) }
+                        }
+                    }
+                }
+                if (open) ShareHint(hint)
             }
             if (rank > 0 && row.text("specializationKind").isNotBlank()) {
                 if (key in setOf("language","local-expert")) ShareHint(core.specialization(draft, key).orEmpty())

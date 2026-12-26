@@ -82,7 +82,16 @@ data class CreationContext(
         classData.lastOrNull { it[key] is JsonObject }?.get(key).objectValue()
 
     fun features(race: Boolean, level: Int = 1): List<CatalogueItem> {
-        val fixed = catalogue.filter { item ->
+        val fixed = boundFeatures(race, draft.selected[if (race) "race" else "charClass"],
+            draft.selected[if (race) "subrace" else "subclass"], level)
+        if (race) return fixed
+        return (fixed + fixed.flatMap { parent -> selectedItems("selection:" + parent.id) })
+            .distinctBy { it.id }
+    }
+
+    /** Preview another origin without mutating selections or inheriting a previous branch. */
+    fun boundFeatures(race: Boolean, parent: Long?, branch: Long?, level: Int = 1): List<CatalogueItem> =
+        catalogue.filter { item ->
             val data = item.data
             if (
                 item.typeId != (if (race) 3L else 4L) ||
@@ -92,8 +101,6 @@ data class CreationContext(
             )
                 false
             else {
-                val main = if (race) "race" else "charClass"
-                val sub = if (race) "subrace" else "subclass"
                 val ids =
                     data[if (race) "race_ids" else "class_ids"].arrayValue().mapNotNull {
                         it.referenceId()
@@ -102,18 +109,15 @@ data class CreationContext(
                     data[if (race) "subrace_ids" else "subclass_ids"].arrayValue().mapNotNull {
                         it.referenceId()
                     }
-                draft.selected[main] in ids &&
-                    (children.isEmpty() || draft.selected[sub] in children)
+                parent in ids && (children.isEmpty() || branch in children)
             }
         }
-        if (race) return fixed
-        return (fixed + fixed.flatMap { parent -> selectedItems("selection:${parent.id}") })
-            .distinctBy { it.id }
-    }
 
-    fun children(key: String): List<CatalogueItem> {
-        val race = key == "subrace"
-        val parent = item(if (race) "race" else "charClass") ?: return emptyList()
+    fun children(key: String): List<CatalogueItem> =
+        item(if (key == "subrace") "race" else "charClass")?.let(::branches).orEmpty()
+
+    fun branches(parent: CatalogueItem): List<CatalogueItem> {
+        val race = parent.typeId == 8L
         val ids =
             parent.data[if (race) "subraces" else "subclasses"].arrayValue().mapNotNull {
                 it.referenceId()

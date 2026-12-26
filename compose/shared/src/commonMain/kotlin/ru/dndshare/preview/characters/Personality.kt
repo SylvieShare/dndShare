@@ -128,8 +128,7 @@ internal fun PersonalValue(editor:SheetEditor,field:String,title:String,rich:Boo
             confirmButton={ ShareButton(::close) { Text("Закрыть") } })
     } else if (field=="person_alignment") FormDialog(onDismissRequest=::close,title={ShareHeading(title)},text={
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            for (name in dndAlignments) ShareValueRow(name,if(name==current)"Выбрано" else "",filled=name==current,
-                onClick={save(name)})
+            AlignmentGrid(current, ::save)
         }
     },confirmButton={ ShareTextButton(::close) { Text("Отмена") } })
     else {

@@ -1,0 +1,111 @@
+package ru.dndshare.client.character.creation
+
+import kotlinx.serialization.json.*
+import ru.dndshare.client.character.*
+import ru.dndshare.client.model.*
+
+data class CreationSummary(
+    val badges: List<String>,
+    val facts: List<Pair<String, String>>,
+    val abilities: List<CatalogueItem>,
+    val choices: List<String>,
+)
+
+fun CreationContext.appearanceHints(): JsonObject {
+    val hints = rules["appearance"].arrayValue().map { it.objectValue() }
+    for (item in listOfNotNull(item("subrace"), item("race"))) {
+        val fields = item.data["appearance_hints"] as? JsonObject
+        if (fields != null && fields.isNotEmpty()) return fields
+        val match = hints.firstOrNull { it.text("name").isNotBlank() && item.name.contains(it.text("name"), true) }
+        if (match != null) return match["fields"].objectValue()
+    }
+    return JsonObject(emptyMap())
+}
+
+/** Use the same edition, book filter and level-one bindings as the sheet producer. */
+fun CreationContext.summaryFor(candidate: CatalogueItem, selected: Boolean = false): CreationSummary {
+    val race = candidate.typeId == 8L || candidate.typeId == 16L
+    val job = candidate.typeId == 9L || candidate.typeId == 17L
+    val child = candidate.typeId == 16L || candidate.typeId == 17L
+    val parent = if (child) item(if (race) "race" else "charClass") else candidate
+    val branch = when {
+        child -> candidate
+        !selected -> null
+        race -> item("subrace")
+        job -> item("subclass")
+        else -> null
+    }
+    val data = candidate.data
+    val sources = buildList {
+        add(data)
+        if (!child && branch != null) add(branch.data)
+        if (!child && race && selected) variant?.let { add(it) }
+    }
+    val abilities = if (race || job) boundFeatures(race, parent?.id, branch?.id).filter { feature ->
+        (!race || feature.data["choice_only"] != JsonPrimitive(true)) &&
+            (!child || feature.data[if (race) "subrace_ids" else "subclass_ids"].arrayValue().isNotEmpty())
+    } else emptyList()
+    val options = if (!child && (race || job)) branches(candidate) else emptyList()
+    fun refs(key: String) = sources.flatMap { it[key].arrayValue() }.mapNotNull { it.referenceId() }.distinct()
+    fun stats(key: String) = refs(key).mapNotNull { statTitles.getOrNull(it.toInt() - 1) }
+    fun names(key: String, kind: String) = refs(key).map { label(kind, it) }.filter { it.isNotBlank() }
+    fun last(key: String) = sources.lastOrNull { it.text(key).isNotBlank() }?.text(key).orEmpty()
+    val badges = buildList {
+        val speed = last("speed")
+        if (speed.isNotBlank()) add("$speed фт.")
+        if (last("size").isNotBlank() && ((selected && variant != null) || data["variants"].arrayValue().isEmpty()))
+            add(last("size"))
+        if (data.text("creature_type").isNotBlank()) add(data.text("creature_type"))
+        if (job && data.text("hit_die").isNotBlank()) add("Кость хитов · к" + data.text("hit_die").filter(Char::isDigit))
+        if (race && draft.version != "2024") {
+            val bonuses = sources.flatMap { it["asi"].arrayValue() }.map { it.objectValue() }
+            for ((id, entries) in bonuses.groupBy { it["ability"].number() }) {
+                val stat = creationStats.getOrNull(id - 1) ?: continue
+                add(stat + " " + signed(entries.sumOf { it["bonus"].number() }))
+            }
+            val asi = sources.lastOrNull { it["asi_choice"] is JsonObject }?.get("asi_choice").objectValue()
+            if (asi["count"].number() > 0) add("+" + asi["bonus"].number(1) + " на выбор × " + asi["count"].number())
+        }
+        if (candidate.typeId == 11L) addAll(names("skills", "15"))
+    }
+    val facts = buildList {
+        fun fact(title: String, values: List<String>) {
+            if (values.isNotEmpty()) add(title to values.distinct().joinToString(", "))
+        }
+        fact("Ключевые характеристики", stats("primary_abilities"))
+        fact("Характеристики", stats("ability_options"))
+        fact("Спасброски", stats("saves"))
+        fact("Языки", names("languages", "6"))
+        fact("Навыки", names("skill_prof", "15"))
+        fact("Доспехи", names("armor_prof", "3"))
+        fact("Оружие", names("weapon_prof", "4"))
+        fact("Инструменты", names("tool_prof", "5"))
+        if (data.text("feature").isNotBlank()) add("Умение" to data.text("feature"))
+        data["origin_feat_id"].referenceId()?.let { items[it]?.name }?.let { add("Черта" to it) }
+        val spells = sources.flatMap { it["granted_spells"].arrayValue() }.map { it.objectValue() }
+            .filter { it["level"].number(1) <= 1 }.mapNotNull { it["spell"].referenceId() }.distinct()
+        val spellNames = spells.mapNotNull { items[it]?.name }
+        if (spells.size == spellNames.size) fact("Дарованные заклинания", spellNames)
+        else add("Дарованные заклинания" to spells.size.toString())
+        if (!selected && options.isNotEmpty()) {
+            val level = data["subclass_level"].number(3)
+            fact(if (race) "Разновидности" else "Архетипы · ур. $level", options.map { it.name })
+        }
+    }
+    val choices = buildList {
+        for ((key, title) in listOf("skill_choice" to "Навыки", "tool_prof_choice" to "Инструменты",
+            "lang_choice" to "Языки", "feat_choice" to "Черты")) {
+            val count = sources.lastOrNull { it[key] is JsonObject }?.get(key).objectValue()["count"].number()
+            if (count > 0) add("$title × $count")
+        }
+        if (data["variants"].arrayValue().isNotEmpty()) add("Вариант")
+        if (job && !child && (data["starting_kit"] is JsonObject ||
+                rules["equipment"].objectValue().containsKey(classRuleKey(candidate)))) add("Снаряжение")
+        if (options.isNotEmpty() && job && data["subclass_level"].number(3) == 1) add("Архетип")
+        val casting = data["spellcasting"].objectValue()
+        if (casting["start_level"].number(1) <= 1 &&
+            (casting["cantrips_known"].number() > 0 || casting["spells_known"].number() > 0)) add("Заклинания")
+        if (abilities.any { itemChoices(it).isNotEmpty() || it.data["ability_selection"] is JsonObject }) add("Особенности")
+    }
+    return CreationSummary(badges.distinct(), facts, abilities, choices)
+}
