@@ -74,6 +74,18 @@ fun characterChoiceOptions(
             }
     }
 
+internal fun DndDerivedValues.skillRank(id: Long): Int =
+    maxOf(
+        creationStats.maxOf { stat ->
+            sheet.values[stat]
+                .objectValue()["skills"]
+                .objectValue()[id.toString()]
+                .objectValue()["up"]
+                .number()
+        },
+        rank("skill_proficiency", RuleContext(kind = "skill_check", skill = id)),
+    )
+
 fun characterChoiceRank(
     value: String,
     sheet: CharacterSheet,
@@ -84,17 +96,7 @@ fun characterChoiceRank(
     val id = value.substringAfter(':', "").toLongOrNull() ?: return 0
     val rules = DndDerivedValues(sheet, items, metadata)
     return when (kind) {
-        "skill" ->
-            maxOf(
-                creationStats.maxOf { stat ->
-                    sheet.values[stat]
-                        .objectValue()["skills"]
-                        .objectValue()[id.toString()]
-                        .objectValue()["up"]
-                        .number()
-                },
-                rules.rank("skill_proficiency", RuleContext(kind = "skill_check", skill = id)),
-            )
+        "skill" -> rules.skillRank(id)
         "tool" -> {
             val label = metadata.suggests["5"].orEmpty().firstOrNull { it.id == id }?.value
             val owned =

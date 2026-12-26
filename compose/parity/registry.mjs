@@ -57,9 +57,11 @@ export const scenarios = [
   ['wizard.origin',1,'~~~~','Раса, вид, подраса и варианты. Проверить выборы наследия и доступность карточек с клавиатуры.','creation'],
   ['wizard.basic-rollup',1,'~+??','Сравнить с Vue шесть характеристик, хиты, скорость и защиты вариантов на первом уровне. Проверить представление этих значений на листе.','creation'],
   ['wizard.class',1,'~~~~','Класс, подкласс и получение способностей первого уровня. Довести сводку владений и спасбросков.','creation'],
-  ['wizard.feat',1,'~~~~','Фильтры и предварительные требования черт, повторяемость и вложенная настройка экземпляра.','feats'],
-  ['wizard.skills',1,'~~~~','Навыки, экспертиза и инструменты. Сверить итоговые модификаторы и объяснения источников.','creation'],
-  ['wizard.spells',1,'~~~~','Книга, подготовка, выдача заклинаний и лимиты. Довести карточку школы и выбор зависимых заклинаний.','creation'],
+  ['wizard.feat-commit',1,'++~+','Изменить значение черты в отдельном окне. Отмена сохраняет прежний выбор, подтверждение записывает черту и параметры вместе.','wizard-choices'],
+  ['wizard.feat',1,'~~~~','Фильтры и предварительные требования черт, повторяемость и вложенная настройка экземпляра.','feats wizard-choices'],
+  ['wizard.ability-gate',1,'~+~~','Проверить требование заклинания до выбора способности и при его снятии. Подтвердить кнопки на устройстве.','wizard-choices'],
+  ['wizard.skills',1,'~+~~','Навыки, экспертиза и инструменты. Проверить модификаторы на устройствах и объяснить источники владений.','creation'],
+  ['wizard.spells',1,'~~~~','Книга, подготовка, выдача заклинаний и лимиты. Проверить школьный фильтр и зависимые заклинания на устройстве.','creation wizard-choices'],
   ['wizard.gear',1,'~~~~','Профили класса, замены, вложенные альтернативы и просмотр предмета до выбора.','creation'],
   ['wizard.background',1,'~~~~','Языки, инструменты, происхождение, черта и стартовые предметы обеих редакций.','creation'],
   ['wizard.stats',1,'~~~~','Набор, покупка и броски. Сверить объяснение стоимости и источники бонусов, крупный шрифт.','creation'],
@@ -124,6 +126,10 @@ export const scenarios = [
 const tests = 'compose/rules/src/jvmTest/kotlin/ru/dndshare/client/'
 const matrix = 'compose/parity/wizard/WizardMatrixTest.kt'
 export const evidence = {
+  'wizard.feat-commit': {0: ['compose/scripts/wizard-choices-smoke.mjs'], 1: [tests+'CreationFeatureParityTest.kt'], 3: ['compose/scripts/wizard-choices-smoke.mjs']},
+  'wizard.ability-gate': {1: [tests+'CreationValidationTest.kt']},
+  'wizard.skills': {1: [tests+'CreationValidationTest.kt', tests+'CharacterChoiceParityTest.kt']},
+  'wizard.spells': {0: ['compose/scripts/wizard-choices-smoke.mjs'], 1: [tests+'CreationValidationTest.kt']},
   'wizard.basic-rollup': {1: [matrix]},
   'wizard.origin': {1: [matrix]},
   'wizard.class': {1: [matrix]},

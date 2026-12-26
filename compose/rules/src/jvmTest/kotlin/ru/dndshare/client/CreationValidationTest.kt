@@ -42,6 +42,41 @@ class CreationValidationTest {
     }
 
     @Test
+    fun skillPreviewUsesTheDraftScoresAndDoesNotStackDuplicateProficiencies() {
+        val trained = race.copy(data = obj("""{"skill_prof":[1]}"""))
+        val draft = CreationDraft(selected = mapOf("race" to race.id), method = "point",
+            scores = mapOf("STR" to 14), choices = mapOf("classSkills" to listOf("1")))
+        val meta = HandbookMetadata(suggests = mapOf("15" to listOf(Suggest(1, 15, "Атлетика"))))
+        val ctx = context(draft, listOf(trained)).copy(metadata = meta)
+        assertEquals(SkillPreview("STR", 1, 4), ctx.skillPreviews()[1L])
+        val changed = ctx.copy(draft = draft.copy(scores = mapOf("STR" to 8)))
+        assertEquals(SkillPreview("STR", 1, 1), changed.skillPreviews()[1L])
+    }
+
+    @Test
+    fun earlyFeatChoicesExplainDeferredChecksAndRejectImpossibleLevels() {
+        val high = CatalogueItem(78, 7, "Поздняя", data = obj("""{"prereq":{"min_level":4}}"""))
+        val ctx = context(CreationDraft(selected = mapOf("race" to race.id)), listOf(race, high, feat))
+        val choices = creationChoices(ctx, 1).single()
+        assertTrue(choices.itemOptions)
+        assertTrue("77" !in choices.invalidOptions)
+        assertContains(choices.pendingRequirements.getValue("77"), "Сила 20")
+        assertContains(choices.invalidOptions.getValue("78"), "4 уровень")
+        val invalid = ctx.copy(draft = pickCreationChoice(ctx, "feats", "78", 1))
+        assertTrue(creationErrors(invalid, 1).any { it.contains("4 уровень") })
+    }
+
+    @Test
+    fun repeatingAnOriginFeatRequiresRepeatableMetadata() {
+        val draft = CreationDraft(version = "2024", selected = mapOf("race" to race.id),
+            choices = mapOf("originFeat" to listOf("77")))
+        fun choices(repeatable: Boolean) = creationChoices(context(draft,
+            listOf(race, feat.copy(data = obj("""{"category":"origin","repeatable":$repeatable}""")))), 1).single()
+        assertTrue("77" in choices(false).invalidOptions)
+        assertTrue("77" !in choices(true).invalidOptions)
+    }
+
+    @Test
     fun classChoicesCanRequireASpellSelectedOnThatSameWizardStep() {
         val caster =
             fighter.copy(
@@ -82,6 +117,9 @@ class CreationValidationTest {
         )
         val ready =
             context(draft.copy(choices = draft.choices + ("cantrips" to listOf("22"))), items)
+        val before = creationChoices(context(draft, items), 2).single { it.key == "selection:10" }
+        assertContains(before.invalidOptions.getValue("12"), "Требуется заклинание")
+        assertTrue(creationChoices(ready, 2).single { it.key == before.key }.invalidOptions.isEmpty())
         assertTrue(creationErrors(ready, 2).isEmpty(), creationErrors(ready, 2).joinToString())
         assertEquals(creationEvaluation(ready).data, creationEvaluation(ready).data)
     }

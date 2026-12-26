@@ -12,6 +12,10 @@ data class CreationChoice(
     val sourceItem: Long? = null,
     val choiceKey: String? = null,
     val invalidOptions: Map<String, String> = emptyMap(),
+    val pendingRequirements: Map<String, String> = emptyMap(),
+    val itemOptions: Boolean = false,
+    val dictionary: String? = null,
+    val waitingForChoice: Boolean = false,
 )
 
 fun creationChoices(context: CreationContext, step: Int): List<CreationChoice> = buildList {
@@ -29,7 +33,7 @@ fun creationChoices(context: CreationContext, step: Int): List<CreationChoice> =
                 .orEmpty()
                 .filter { allowed.isEmpty() || it.id in allowed }
                 .map { it.id.toString() to it.value }
-        add(CreationChoice(key, title, count, options))
+        add(CreationChoice(key, title, count, options, dictionary = type))
     }
     if (step == 1) {
         suggest("raceSkills", "Навыки происхождения", context.raceChoice("skill_choice"), "15")
@@ -61,23 +65,24 @@ fun creationChoices(context: CreationContext, step: Int): List<CreationChoice> =
             context.item("background")?.data?.get("lang_choice").objectValue(),
             "6",
         )
+    fun featChoice(key: String, title: String, count: Int) {
+        val requirements = CreationFeatRequirements(context, evaluation)
+        val feats = context.catalogue.filter { it.typeId == 7L &&
+            (context.draft.version != "2024" || it.data.text("category") == "origin") }
+        val invalid = mutableMapOf<String, String>()
+        val pending = mutableMapOf<String, String>()
+        for (feat in feats) {
+            val blocked = requirements.blocked(feat, key == "originFeat")
+            val id = feat.id.toString()
+            if (blocked.isNotEmpty()) invalid[id] = blocked.joinToString(" · ")
+            else requirements.check(feat).takeIf { it.isNotEmpty() }?.let { pending[id] = it.joinToString(" · ") }
+        }
+        add(CreationChoice(key, title, count, feats.map { it.id.toString() to it.name },
+            invalidOptions = invalid, pendingRequirements = pending, itemOptions = true))
+    }
     if (step == 1) {
         val count = context.raceChoice("feat_choice")["count"].number()
-        if (count > 0)
-            add(
-                CreationChoice(
-                    "feats",
-                    "Черты происхождения",
-                    count,
-                    context.catalogue
-                        .filter {
-                            it.typeId == 7L &&
-                                (context.draft.version != "2024" ||
-                                    it.data.text("category") == "origin")
-                        }
-                        .map { it.id.toString() to it.name },
-                )
-            )
+        if (count > 0) featChoice("feats", "Черты происхождения", count)
     }
     if (step == 2) {
         val casting =
@@ -108,6 +113,7 @@ fun creationChoices(context: CreationContext, step: Int): List<CreationChoice> =
                                         }
                                 }
                                 .map { it.id.toString() to it.name },
+                            itemOptions = true,
                         )
                     )
             }
@@ -123,35 +129,23 @@ fun creationChoices(context: CreationContext, step: Int): List<CreationChoice> =
                     .maxByOrNull { it["level"].number() }
                     ?.get("count")
                     .number()
-            if (count > 0)
-                add(
-                    CreationChoice(
-                        "selection:${parent.id}",
-                        parent.name,
-                        count,
-                        context.catalogue
-                            .filter {
-                                it.data["selection_parent_id"].referenceId() == parent.id &&
-                                    it.data["level"].number(1) <= 1
-                            }
-                            .map { it.id.toString() to it.name },
-                    )
-                )
+            if (count > 0) {
+                val children = context.catalogue.filter {
+                    it.data["selection_parent_id"].referenceId() == parent.id && it.data["level"].number(1) <= 1
+                }
+                val blocked = children.mapNotNull { child ->
+                    val errors = selectedAbilityEligibility(child, parent, evaluation)
+                    if (errors.isEmpty()) null else child.id.toString() to errors.joinToString(" · ")
+                }.toMap()
+                add(CreationChoice("selection:" + parent.id, parent.name, count,
+                    children.map { it.id.toString() to it.name }, invalidOptions = blocked, itemOptions = true))
+            }
         }
     }
     if (step == 3) {
         val bg = context.item("background")?.data.objectValue()
         if (context.draft.version == "2024" && bg["origin_feat_id"].referenceId() == null)
-            add(
-                CreationChoice(
-                    "originFeat",
-                    "Черта происхождения",
-                    1,
-                    context.catalogue
-                        .filter { it.typeId == 7L && it.data.text("category") == "origin" }
-                        .map { it.id.toString() to it.name },
-                )
-            )
+            featChoice("originFeat", "Черта происхождения", 1)
         for (raw in bg["item_choices"].arrayValue()) {
             val row = raw.objectValue()
             val equipment =
@@ -170,6 +164,7 @@ fun creationChoices(context: CreationContext, step: Int): List<CreationChoice> =
                         context.catalogue
                             .filter { it.id in ids }
                             .map { it.id.toString() to it.name },
+                        itemOptions = true,
                     )
                 )
             }
@@ -266,12 +261,15 @@ fun creationChoices(context: CreationContext, step: Int): List<CreationChoice> =
         add(
             CreationChoice(
                 "$prefix|$key",
-                item.name + " · " + definition.text("label").ifBlank { "Выбор" },
+                item.name + " · " + definition.text("text").ifBlank { definition.text("label").ifBlank { "Выбор" } },
                 definition["count"].number(1),
                 options,
                 item.id,
                 key,
                 invalid,
+                itemOptions = definition.text("source") == "item",
+                dictionary = definition["from_suggest_id"].referenceId()?.toString(),
+                waitingForChoice = choiceDependencies(definition).any { selections[it].arrayValue().isEmpty() },
             )
         )
     }

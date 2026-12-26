@@ -241,7 +241,7 @@ private fun ColumnScope.Wizard(
                         creationEvaluation(ctx).values["spells"].objectValue()["grants"].arrayValue()
                             .mapNotNull { ctx.items[it.objectValue()["id"].referenceId()] }.distinctBy { it.id }
                     }
-                    FeatureSummary(granted, "Дарованные заклинания")
+                    GrantedSpells(ctx, granted)
                     val casting = ctx.classChoice("spellcasting")
                     if (casting["start_level"].number(1) <= 1) {
                         if (casting.text("note").isNotBlank()) RichDescription(casting.text("note"))

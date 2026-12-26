@@ -36,7 +36,7 @@ async function snapshot() {
     editions.push({version,id,items})
   }
   const suggests={}
-  for(const type of [3,4,5,6,12,15,16])suggests[type]=(await get('suggest/'+type)).items.filter(row=>!row.userId)
+  for(const type of [3,4,5,6,7,12,15,16])suggests[type]=(await get('suggest/'+type)).items.filter(row=>!row.userId)
   const red=(await get('cyberpunk-red/catalogue')).items.filter(row=>!row.userId&&!row.hidden)
   return {editions,suggests,red,loadedAt:new Date().toISOString()}
 }

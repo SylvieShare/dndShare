@@ -48,18 +48,6 @@ fun creationErrors(context: CreationContext, step: Int): List<String> = buildLis
             add("Распределите прибавки предыстории: +2/+1 или +1/+1/+1.")
     }
     if (step == 5 && draft.name.isBlank()) add("Введите имя персонажа.")
-    if (step == 2) {
-        val preview = creationEvaluation(context)
-        for (child in
-            context.features(false).filter {
-                it.data["selection_parent_id"].referenceId() != null
-            }) {
-            val parent = context.items[child.data["selection_parent_id"].referenceId()] ?: continue
-            selectedAbilityEligibility(child, parent, preview).forEach {
-                add(child.name + ": " + it)
-            }
-        }
-    }
     if (step == 4) {
         if (context.draft.version == "2024") {
             val origin =
@@ -72,38 +60,20 @@ fun creationErrors(context: CreationContext, step: Int): List<String> = buildLis
             )
                 add("Черта предыстории уже выбрана от происхождения. Выберите другую черту.")
         }
-        val preview = creationEvaluation(context)
-        val armor =
-            context.metadata.suggests["3"]
-                .orEmpty()
-                .filter { s ->
-                    preview.values["proficiencies"].objectValue()["Доспехи"].arrayValue().any {
-                        it.jsonPrimitive.content.equals(s.value, true)
-                    }
-                }
-                .map { it.id }
-                .toSet()
-        for (feat in creationFeats(context)) featRequirements(
-                feat,
-                creationStats.associateWith(preview::statScore),
-                1,
-                preview.values["spells"] is JsonObject,
-                armor,
-                if (context.draft.version == "2024") "origin" else null,
-            )
-            .forEach { add(feat.name + ": " + it) }
+        val requirements = CreationFeatRequirements(context, creationEvaluation(context))
+        for (feat in creationFeats(context)) requirements.check(feat).forEach { add(feat.name + ": " + it) }
     }
-    creationChoices(context, step).forEach { row ->
-        val picked = context.picked(row.key)
-        if (
-            picked.size != row.count ||
-                picked.distinct().size != picked.size ||
-                picked.any { value ->
-                    row.options.none { it.first == value } || value in row.invalidOptions
-                }
-        )
-            add("${row.title}: выберите ${row.count}.")
-    }
+    creationChoices(context, step).mapNotNullTo(this) { it.issue(context) }
+}
+
+fun CreationChoice.issue(context: CreationContext): String? {
+    if (waitingForChoice) return "$title · Сначала сделайте предыдущий выбор."
+    val picked = context.picked(key)
+    val invalid = picked.firstNotNullOfOrNull { invalidOptions[it] }
+    if (invalid != null) return "$title · $invalid"
+    if (picked.size != count || picked.distinct().size != count ||
+        picked.any { value -> options.none { it.first == value } }) return "$title · Выберите $count."
+    return null
 }
 
 fun CreationContext.backgroundAbilityOptions(): Set<String> {

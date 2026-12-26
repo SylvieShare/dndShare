@@ -4,6 +4,20 @@ import kotlinx.serialization.json.*
 import ru.dndshare.client.model.*
 
 /** Same structured prerequisite checks as the web; prose prerequisites remain descriptive. */
+internal fun featLevelRequirements(item: CatalogueItem, level: Int, category: String?): List<String> = buildList {
+    val prereq = item.data["prereq"].objectValue()
+    if (category != null && item.data.text("category") != category)
+        add("Требуется черта выбранной категории.")
+    val categoryLevel =
+        when (item.data.text("category")) {
+            "general" -> 4
+            "epic_boon" -> 19
+            else -> 0
+        }
+    val minimumLevel = maxOf(categoryLevel, prereq["min_level"].number())
+    if (level < minimumLevel) add("$minimumLevel уровень")
+}
+
 fun featRequirements(
     item: CatalogueItem,
     scores: Map<String, Int>,
@@ -13,8 +27,6 @@ fun featRequirements(
     category: String? = null,
 ): List<String> = buildList {
     val prereq = item.data["prereq"].objectValue()
-    if (category != null && item.data.text("category") != category)
-        add("Требуется черта выбранной категории.")
     val stats = listOf("STR", "DEX", "CON", "INT", "WIS", "CHA")
     val names = listOf("Сила", "Ловкость", "Телосложение", "Интеллект", "Мудрость", "Харизма")
     val minimums =
@@ -36,14 +48,7 @@ fun featRequirements(
     }
     if (prereq["spellcasting"] == JsonPrimitive(true) && !spellcasting)
         add("Способность накладывать заклинания")
-    val categoryLevel =
-        when (item.data.text("category")) {
-            "general" -> 4
-            "epic_boon" -> 19
-            else -> 0
-        }
-    val minimumLevel = maxOf(categoryLevel, prereq["min_level"].number())
-    if (level < minimumLevel) add("$minimumLevel уровень")
+    addAll(featLevelRequirements(item, level, category))
     val requiredArmor = prereq["armor_prof"].arrayValue().mapNotNull { it.referenceId() }
     if (!armorProfIds.containsAll(requiredArmor)) add("Требуемое владение доспехами")
 }
