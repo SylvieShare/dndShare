@@ -20,11 +20,14 @@ export async function searchSmoke(page,url,capture,requests) {
     await page.waitForTimeout(950)
   }
   const first=requests.length
-  await visit('search-item','Bard','handbook/item/51')
+  await visit('search-item','Bard','handbook/item/51?sourceVersionId=1')
   await visit('search-suggest','common','handbook/dictionary/1/24')
   await visit('search-rule','концентрация','rules/dnd5e/2014/spellcasting#concentration')
   await capture('search-rule-section')
-  assert.ok(requests.slice(first).includes('GET /suggest/search'))
-  assert.ok(requests.slice(first).includes('GET /items/search-multi'))
+  // A signed-in client can already have both indexes from automatic sync.
+  if (!requests.includes('GET /handbook/sync')) {
+    assert.ok(requests.slice(first).includes('GET /suggest/search'))
+    assert.ok(requests.slice(first).includes('GET /items/search-multi'))
+  }
   assert.ok(requests.slice(first).every(call=>call.startsWith('GET ')))
 }

@@ -77,7 +77,7 @@ internal fun GlobalSearch(context: GameContext,close: () -> Unit) {
     val words=rememberRequest(context,query,library) {
         if (!enough) return@rememberRequest emptyList<Suggest>()
         delay(250)
-        library?.metadata?.suggests?.values?.asSequence()?.flatten()?.filter { query.normalized() in it.value.normalized() }
+        library?.metadata?.suggests?.values?.asSequence()?.flatten()?.filter { it.matchesSearch(query) }
             ?.take(8)?.toList() ?: repo.searchWords(context,query)
     }
     val rows=remember(articles,found.value,words.value,index.value,library) {
@@ -129,9 +129,13 @@ internal fun GlobalSearch(context: GameContext,close: () -> Unit) {
         LazyColumn(Modifier.fillMaxWidth().heightIn(max=530.dp),state=scroll,verticalArrangement=Arrangement.spacedBy(5.dp)) {
             if (enough && found.value.orEmpty().isNotEmpty()) item(key="all") {
                 ShareTextButton({
-                    nav.catalogueQuery = context.sourceVersionId to query
+                    val link = ListSelection.read("").route(null, context.sourceVersionId, query)
                     close()
-                    nav.go("/search")
+                    if (link.length <= 1024) nav.go(link)
+                    else {
+                        nav.catalogueQuery = context.sourceVersionId to query
+                        nav.go("/search")
+                    }
                 },Modifier.fillMaxWidth()) { Text("Все совпадения в справочнике") }
             }
             itemsIndexed(rows,key={ _,row->row.link }) { i,row ->

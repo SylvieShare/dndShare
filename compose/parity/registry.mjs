@@ -35,15 +35,17 @@ export const scenarios = [
   ['shell.links',1,'~???','Прямые ссылки, параметры, возврат, восстановление стека и HTTPS-ссылки на Android и iOS.','systems'],
   ['shell.menu',1,'~?~~','Общее меню, жест от края, якорь, плавное закрытие и возврат фокуса.','menu'],
   ['shell.notifications',2,'~???','Уведомления, входящие запросы, действия и переход к источнику. Проверить срок жизни и дедупликацию.','party'],
-  ['shell.search',2,'~???','Глобальный поиск по статьям, записям и словарям, пустое состояние и переход к результату.','search'],
+  ['shell.search',2,'~???','Глобальный поиск по статьям, записям и словарям, пустое состояние и переход к результату.','search handbook-results'],
   ['account.login',1,'~???','Вход, регистрация, восстановление и смена пароля. Проверить истечение сессии и возврат к черновику.','','account'],
   ['account.files',2,'~???','Хранилище, файлы и галерея. Проверить права, квоту, отмену и повтор загрузки.','gallery'],
   ['account.guide',2,'~~??','Обучение по роли, устройству и редакции. Проверить повтор отдельного шага.','guide'],
   ['account.context',1,'~???','Выбор системы и редакции, смена пользователя без утечки состояния.','systems'],
-  ['books.index',1,'~?~~','Группы, поиск, составные фильтры, книги и возврат в список на прежнее место.','catalogue','index'],
+  ['books.index',1,'~?~~','Группы, поиск, составные фильтры, книги и возврат в список на прежнее место.','catalogue handbook-results','index'],
+  ['books.results',1,'++~+','Поиск за пределами первых 30 записей, следующая страница и возврат из карточки к той же строке.','handbook-results'],
+  ['books.filters',1,'~~??','Книги по редакции, независимое снятие фильтров, группировка и источники состояний онлайн и офлайн.','handbook-results handbook-offline'],
   ['books.dictionary',1,'~???','Словари, связи, типы, иллюстрации и редактирование.','catalogue','dict'],
   ['books.card',1,'~~??','Специализированные карточки типов, встроенные расчёты и ссылки из описаний.','catalogue structure','rich'],
-  ['books.edit',1,'~~??','Сложные поля редактора, повторяемые секции, изображения, сохранение и права.','catalogue'],
+  ['books.edit',1,'~~??','Базовая запись проверяется отдельно. Повторно проверить изображения и таблицы после смены редактора, повторяемые секции и права.','catalogue-record catalogue structure'],
   ['books.offline',1,'~???','Первая загрузка, обновление версии, разрыв сети и возврат к последнему полному снимку.','handbook-offline icon-cache'],
   ['rules.2014',2,'~???','Навигация по главам и якорям D&D 2014, поиск, сохранение позиции и таблицы.','search','rules'],
   ['rules.editions',2,'~???','D&D 2024, RED, V20, неизвестная редакция и совместимость старых ссылок.','systems'],
@@ -132,6 +134,7 @@ export const scenarios = [
 const tests = 'compose/rules/src/jvmTest/kotlin/ru/dndshare/client/'
 const matrix = 'compose/parity/wizard/WizardMatrixTest.kt'
 export const evidence = {
+  'books.results': {0: ['compose/scripts/handbook-results-smoke.mjs'], 1: ['compose/data/src/jvmTest/kotlin/ru/dndshare/data/CatalogueFiltersTest.kt'], 3: ['compose/scripts/handbook-results-smoke.mjs']},
   'wizard.feat-commit': {0: ['compose/scripts/wizard-choices-smoke.mjs'], 1: [tests+'CreationFeatureParityTest.kt'], 3: ['compose/scripts/wizard-choices-smoke.mjs']},
   'wizard.ability-gate': {1: [tests+'CreationValidationTest.kt']},
   'wizard.skills': {1: [tests+'CreationValidationTest.kt', tests+'CharacterChoiceParityTest.kt']},

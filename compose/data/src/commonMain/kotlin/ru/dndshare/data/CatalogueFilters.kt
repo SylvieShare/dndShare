@@ -15,7 +15,17 @@ data class CatalogueFacet(val path:String,val field:JsonObject) {
         val labels=field["filter_labels"].objectValue()
         return when {
             logical -> listOf(JsonPrimitive(true) to "Да",JsonPrimitive(false) to "Нет")
-            references!=null -> entries.filter { it.typeId==references && !it.hidden }.map { JsonPrimitive(it.id) to it.name }
+            references != null -> {
+                val rows = entries.filter { it.typeId == references && !it.hidden }.distinctBy { it.id }.sortedWith(catalogueOrder)
+                val counts = rows.groupingBy { it.name.searchKey() }.eachCount()
+                rows.map { row ->
+                    val label = if (counts[row.name.searchKey()] == 1) row.name else {
+                        val book = row.contentSources.firstOrNull()?.let { it.code.ifBlank { it.name } }
+                        listOfNotNull(row.name, book, "№" + row.id).joinToString(" · ")
+                    }
+                    JsonPrimitive(row.id) to label
+                }
+            }
             dictionary!=null -> words.map { JsonPrimitive(it.id) to it.value }
             field["filter_values"] is JsonArray -> field["filter_values"].arrayValue().filterIsInstance<JsonPrimitive>()
                 .map { it to labels.text(it.content).ifBlank { it.content } }
@@ -69,8 +79,28 @@ fun CatalogueItem.facetValues(path:String):List<String> {
     return nodes.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.distinct()
 }
 
-internal fun CatalogueItem.matchesFields(filters:JsonObject)=filters.all { (path,filter) ->
-    val values=facetValues(path)
+// Keep this projection in sync with effectSourceFilterSQL in internal/store.
+private val basicEffects = setOf(
+    "blinded", "charmed", "deafened", "frightened", "grappled", "incapacitated", "invisible",
+    "paralyzed", "petrified", "poisoned", "prone", "restrained", "stunned", "unconscious",
+    "exhaustion", "inspiration",
+)
+
+private fun CatalogueItem.effectSources(entries: Map<Long, CatalogueItem>) = buildList {
+    if (data.text("code") in basicEffects) add("basic")
+    for (row in data["application_sources"].arrayValue()) {
+        val source = entries[row.objectValue()["item"].referenceId()] ?: continue
+        if (source.hidden) continue
+        when (source.typeId) {
+            5L -> add("spell")
+            10L -> add("potion")
+            19L -> add("magic_item")
+        }
+    }
+}
+
+internal fun CatalogueItem.matchesFields(filters: JsonObject, entries: Map<Long, CatalogueItem> = emptyMap()) = filters.all { (path,filter) ->
+    val values = if (typeId == 15L && path == "effect_source") effectSources(entries) else facetValues(path)
     when(filter) {
         is JsonArray -> filter.any { it.jsonPrimitive.content in values }
         else -> (values.firstOrNull() ?: "false")==filter.jsonPrimitive.content

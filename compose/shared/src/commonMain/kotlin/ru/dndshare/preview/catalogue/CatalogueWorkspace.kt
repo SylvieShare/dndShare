@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,12 +29,13 @@ internal fun CatalogueWorkspace(context:GameContext,repo:Catalogue,index:Index?,
     val nav=LocalNav.current
     val current=nav.current
     val selected=linkArgument(current,"item")?.toLongOrNull()
+    val listState = rememberSaveableStateHolder()
     val collection=index?.types?.find { it.id==type }
     if(collection!=null) HandbookTitle(collection)
     BoxWithConstraints(Modifier.fillMaxSize(),contentAlignment=Alignment.TopCenter) {
         val split=maxWidth>760.dp && selected!=null
         Row(Modifier.widthIn(max=1400.dp).fillMaxSize()) {
-            if(selected==null || split) {
+            if(selected==null || split) listState.SaveableStateProvider("collection") {
                 val slot=if(split) Modifier.width((this@BoxWithConstraints.maxWidth*.35f).coerceIn(300.dp,410.dp)) else Modifier.weight(1f)
                 Column(slot.fillMaxHeight().padding(horizontal=if(split) 10.dp else Share.sizes.page)
                     .padding(top=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {

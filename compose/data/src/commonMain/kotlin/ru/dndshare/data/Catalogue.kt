@@ -18,14 +18,15 @@ data class Index(val types: List<ItemType>, val dictionaries: List<SuggestType>,
 data class Library(val metadata: HandbookMetadata, val entries: Map<Long, CatalogueItem>) {
     fun filter(edition: Long, type: Long?, term: String, book: Long? = null,
                books:Set<Long> = emptySet(),filters:JsonObject=JsonObject(emptyMap())): List<CatalogueItem> {
-        val query = term.trim().lowercase().replace('ё', 'е')
+        val query = term.searchKey()
+        val publications = if (book == null) books else setOf(book)
         return entries.values.asSequence().filter { item ->
             !item.hidden && (type == null || item.typeId == type) &&
-                (book == null || item.contentSources.any { it.id == book }) &&
-                (books.isEmpty() || item.contentSources.any { it.id in books }) && item.matchesFields(filters) &&
+                (publications.isEmpty() || item.userId != null || item.contentSources.isEmpty() ||
+                    item.contentSources.any { it.id in publications }) && item.matchesFields(filters, entries) &&
                 item.compatibility.any { it.sourceVersionId == edition && it.status in setOf("native", "compatible") } &&
-                (query.isBlank() || (item.name + " " + item.nameEn.orEmpty()).lowercase().replace('ё', 'е').contains(query))
-        }.sortedBy { it.name.lowercase() }.toList()
+                (query.isBlank() || item.name.searchKey().contains(query) || item.nameEn.orEmpty().searchKey().contains(query))
+        }.sortedWith(catalogueOrder).toList()
     }
 }
 
@@ -117,6 +118,14 @@ class Catalogue internal constructor(
         val result = http.json("/cyberpunk-red/catalogue").items<CatalogueItem>().filterNot { it.hidden }
         local.cache("red:catalogue", result)
         return result
+    }
+
+    suspend fun selectedBooks(edition: Long): Set<Long> =
+        local.record<Set<Long>>("handbook:books:$edition").orEmpty().filterTo(linkedSetOf()) { it > 0 }
+
+    suspend fun saveBooks(edition: Long, books: Set<Long>) {
+        require(edition > 0 && books.all { it > 0 })
+        local.cache("handbook:books:$edition", books)
     }
 
     suspend fun cachedIndex(edition: Long): Index? = local.record("index:$edition")

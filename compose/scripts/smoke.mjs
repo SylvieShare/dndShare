@@ -21,6 +21,7 @@ import {equipmentSmoke} from './equipment-smoke.mjs'
 import {effectsSmoke} from './effects-smoke.mjs'
 import {rollSmoke} from './roll-smoke.mjs'
 import {diarySmoke} from './diary-smoke.mjs'
+import {catalogueRecordSmoke} from './catalogue-record-smoke.mjs'
 import {catalogueSmoke} from './catalogue-smoke.mjs'
 import {guideSmoke} from './guide-smoke.mjs'
 import {adminSmoke} from './admin-smoke.mjs'
@@ -120,6 +121,12 @@ async function check(){
       await page.waitForTimeout(ms)
       await page.screenshot({path:path.join(output,name+'.png')})
     }
+    if (process.argv.includes('--handbook-results')) {
+      const {handbookResultsSmoke}=await import('./handbook-results-smoke.mjs')
+      await handbookResultsSmoke(page,url,capture,api.requests)
+      assert.deepEqual(errors,[])
+      return
+    }
     if (process.argv.includes('--guest-wizard')) {
       assert(!process.argv.includes('--signed-in'))
       await guestWizardSmoke(page,url,capture,api.requests)
@@ -139,6 +146,13 @@ async function check(){
       return
     }
     if (process.argv.includes('--dev') && process.argv.includes('--signed-in')) {
+      for (const [flag,probe] of [['--search',searchSmoke],['--catalogue-record',catalogueRecordSmoke],['--catalogue',catalogueSmoke],['--structure',structureSmoke]]) {
+        if (process.argv.includes(flag)) {
+          await probe(page,url,capture,api.requests)
+          assert.deepEqual(errors,[])
+          return
+        }
+      }
       if (process.argv.includes('--wizard-choices')) {
         await choiceSmoke(page,url,capture,api.requests)
         assert.deepEqual(errors,[])

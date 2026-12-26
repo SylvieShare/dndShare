@@ -57,7 +57,9 @@ internal fun CatalogueRow(item:CatalogueItem,type:ItemType?,selected:Boolean,
         color=if(selected) Share.colors.selection else Share.colors.surface) {
         Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,
             horizontalArrangement=Arrangement.spacedBy(9.dp)) {
-            HandbookArtwork(photo,item.name,Modifier.size(46.dp))
+            if (!photo.isNullOrBlank()) Artwork(photo, item.name, Modifier.size(46.dp), handbook = true, fit = photo != item.coverImageUrl)
+            else Icon(painterResource(if (item.typeId == 5L) Res.drawable.lucide_wand_sparkles else Res.drawable.lucide_book_open),
+                null, Modifier.size(32.dp), tint = Share.colors.muted)
             if(info.badge.isNotEmpty()) Text(info.badge,color=if(info.danger)Share.colors.danger else Share.colors.highlight,
                 fontSize=17.sp,fontWeight=FontWeight.Bold,maxLines=1)
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
