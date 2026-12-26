@@ -31,7 +31,7 @@ export async function weaponSmoke(page, url, capture, requests) {
   await capture('weapon-menu')
   await tap(117,365)
   await capture('weapon-editor')
-  await tap(207,573)
+  await tap(207,524)
   await capture('weapon-edited-die')
   const edit = page.waitForResponse(r => r.url() === endpoint + '/data' && r.request().method() === 'PATCH', {timeout:8000})
   await tap(320,881)

@@ -175,45 +175,48 @@ internal fun SheetPage(
                 else VampireSheet(editor,requireNotNull(display.vampire))
                 return@Loaded
             }
-            Row(Modifier.fillMaxSize()) {
-                if (wide) {
-                    Column(Modifier.width(SheetStatsWidth).fillMaxHeight().shareGuideAnchor("sheet-stats").verticalScroll(rememberScrollState()).padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)) { StatCards(editor, derived) }
-                }
-                Column(Modifier.weight(1f).fillMaxHeight()) {
-                    SheetTabs(tabs, tab, tabMotion) { selected = it.name }
-                    if (viewer && dnd && !wide) ViewerNote()
-                    ShareTabPager(tabs, tab, { selected = it.name }, swipeEnabled = !wide && guide.page == null, tabMotion = tabMotion) { page ->
-                        Page(vertical = if (page == SheetTab.Actions) 0.dp else 16.dp) {
-                            when (page) {
-                                SheetTab.Stats -> if (dnd) StatCards(editor, derived) else ShareHint("Шаблон недоступен.")
-                                SheetTab.Actions -> Actions(editor, derived)
-                                SheetTab.Features -> Abilities(editor, derived)
-                                SheetTab.Inventory -> Inventory(editor, derived)
-                                SheetTab.Magic -> Spells(id,editor,derived,!memberships.value.isNullOrEmpty())
-                                SheetTab.Personality -> Personality(editor)
-                                SheetTab.Diary -> {
-                                    if (dnd && (editor.owner || sheet.values.text("notes").isNotBlank())) {
-                                        ShareTile(Modifier.fillMaxWidth()) { PersonalValue(editor, "notes", "Заметки", true) }
+            val combat = remember(derived) { CombatActions(derived) }
+            CompositionLocalProvider(LocalCombat provides combat, LocalCombatSession provides !memberships.value.isNullOrEmpty()) {
+                Row(Modifier.fillMaxSize()) {
+                    if (wide) {
+                        Column(Modifier.width(SheetStatsWidth).fillMaxHeight().shareGuideAnchor("sheet-stats").verticalScroll(rememberScrollState()).padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)) { StatCards(editor, derived) }
+                    }
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        SheetTabs(tabs, tab, tabMotion) { selected = it.name }
+                        if (viewer && dnd && !wide) ViewerNote()
+                        ShareTabPager(tabs, tab, { selected = it.name }, swipeEnabled = !wide && guide.page == null, tabMotion = tabMotion) { page ->
+                            Page(vertical = if (page == SheetTab.Actions) 0.dp else 16.dp) {
+                                when (page) {
+                                    SheetTab.Stats -> if (dnd) StatCards(editor, derived) else ShareHint("Шаблон недоступен.")
+                                    SheetTab.Actions -> Actions(editor, derived)
+                                    SheetTab.Features -> Abilities(editor, derived)
+                                    SheetTab.Inventory -> Inventory(editor, derived)
+                                    SheetTab.Magic -> Spells(id,editor,derived,!memberships.value.isNullOrEmpty())
+                                    SheetTab.Personality -> Personality(editor)
+                                    SheetTab.Diary -> {
+                                        if (dnd && (editor.owner || sheet.values.text("notes").isNotBlank())) {
+                                            ShareTile(Modifier.fillMaxWidth()) { PersonalValue(editor, "notes", "Заметки", true) }
+                                        }
+                                        JournalPage(id, space.journal, editable)
                                     }
-                                    JournalPage(id, space.journal, editable)
+                                    SheetTab.History -> ChangeList(id, repo)
+                                    SheetTab.Reference -> CombatTab(editor, derived)
                                 }
-                                SheetTab.History -> ChangeList(id, repo)
-                                SheetTab.Reference -> QuickRules(sheet.sourceVersion)
                             }
                         }
                     }
-                }
-                if (wide) {
-                    Column(Modifier.width(SheetUtilitiesWidth).fillMaxHeight().verticalScroll(rememberScrollState()).padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ShareTile(Modifier.fillMaxWidth()) {
-                            ShareHeading("Уровень $level")
-                            ShareHint(sheet.subtitle())
-                            if (canAdvance) ShareTextButton({ leveling = true }) { Text("Повысить уровень") }
+                    if (wide) {
+                        Column(Modifier.width(SheetUtilitiesWidth).fillMaxHeight().verticalScroll(rememberScrollState()).padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            ShareTile(Modifier.fillMaxWidth()) {
+                                ShareHeading("Уровень $level")
+                                ShareHint(sheet.subtitle())
+                                if (canAdvance) ShareTextButton({ leveling = true }) { Text("Повысить уровень") }
+                            }
+                            if (sheet.values["states"].arrayValue().isNotEmpty()) StatusList(editor,derived)
+                            SheetUtilities(editor,derived)
                         }
-                        if (sheet.values["states"].arrayValue().isNotEmpty()) StatusList(editor,derived)
-                        SheetUtilities(editor,derived)
                     }
                 }
             }

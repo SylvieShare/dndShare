@@ -159,7 +159,7 @@ internal fun ActionGroups(
 ) {
     ShareTile(Modifier.fillMaxWidth(),color=Share.colors.surface,padding=PaddingValues(12.dp),gap=6.dp) {
         Row(verticalAlignment=Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { Kicker("Действия") }
+            Box(Modifier.weight(1f)) { Kicker("Свои действия") }
             if (editor.owner) ShareIconButton(add,Modifier.size(32.dp),enabled=editor.enabled) {
                 Icon(painterResource(Res.drawable.lucide_plus),"Своё действие",Modifier.size(18.dp),tint=Share.colors.highlight)
             }
@@ -179,7 +179,10 @@ internal fun ActionGroups(
 }
 
 @Composable
-private fun ActionCard(editor: SheetEditor, action: FeatureAction, derived: DndDerivedValues, tint: Color) {
+internal fun ActionCard(
+    editor: SheetEditor, action: FeatureAction, derived: DndDerivedValues, tint: Color,
+    embedded: Boolean = false, showResource: Boolean = true, showHeader: Boolean = true,
+) {
     val sheet = editor.sheet
     var editing by remember { mutableStateOf(false) }
     var inlineEdit by remember { mutableStateOf(false) }
@@ -188,13 +191,17 @@ private fun ActionCard(editor: SheetEditor, action: FeatureAction, derived: DndD
         val x = 1.dp.toPx()
         drawLine(tint, Offset(x, 6.dp.toPx()), Offset(x, size.height - 6.dp.toPx()), 2.dp.toPx())
     }.padding(start=12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-        Row(verticalAlignment=Alignment.CenterVertically) {
-            val image = action.feature?.item?.iconImageUrl
+        if (showHeader) Row(verticalAlignment=Alignment.CenterVertically) {
+            val image = if (embedded) null else action.feature?.item?.iconImageUrl
             if (image.isNullOrBlank()) {
                 Icon(painterResource(actionTiming(action.type).first), null, Modifier.size(21.dp), tint)
             } else Artwork(image, action.title, Modifier.size(34.dp), handbook = true, fit = true)
             Spacer(Modifier.width(7.dp))
-            Text(action.title, Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 18.sp)
+            Column(Modifier.weight(1f)) {
+                if (embedded) Text(action.type.actionLabel(), fontSize = 11.sp, color = tint, fontWeight = FontWeight.Bold)
+                if (!embedded || action.title != action.feature?.item?.name)
+                    Text(action.title, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 18.sp)
+            }
             action.resource?.let { RecoveryIcons(derived, listOf(it)) }
             if (action.manualIndex!=null && editor.owner && !inlineEdit) ShareIconButton({ editing=true },
                 Modifier.size(34.dp),enabled=editor.enabled) {
@@ -202,6 +209,15 @@ private fun ActionCard(editor: SheetEditor, action: FeatureAction, derived: DndD
             }
         }
         val manual = action.manualIndex != null && editor.owner
+        if (!showHeader && !embedded && (manual || action.resource != null)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                action.resource?.let { RecoveryIcons(derived, listOf(it)) }
+                if (manual && !inlineEdit) ShareTextButton({ editing = true }, enabled = editor.enabled) {
+                    Icon(painterResource(Res.drawable.lucide_pencil), null, Modifier.size(15.dp))
+                    Text(" Изменить")
+                }
+            }
+        }
         if (inlineEdit && manual) {
             var draft by remember { mutableStateOf(action.description) }
             val original = remember { action.definition }
@@ -228,7 +244,13 @@ private fun ActionCard(editor: SheetEditor, action: FeatureAction, derived: DndD
                 }
             }
         }
-        action.resource?.let { resource ->
+        for (requirement in action.definition["requirements"].arrayValue()) {
+            val text = (requirement as? JsonPrimitive)?.contentOrNull.orEmpty()
+            if (text.isNotBlank()) ShareHint(text)
+        }
+        val cost = action.definition["resource_cost"].number()
+        if (cost > 0) ShareHint("Расход · $cost")
+        if (showResource) action.resource?.let { resource ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { ChargeRow(editor, derived, resource, action.title) }
                 if (resource.title.equals(action.title, ignoreCase = true) && (resource.total <= 30 || !editor.owner))

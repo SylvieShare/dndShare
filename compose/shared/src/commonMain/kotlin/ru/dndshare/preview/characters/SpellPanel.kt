@@ -90,6 +90,17 @@ internal fun SpellPanel(
         if (unprepared) SheetMenuHint("Подготовьте заклинание в книге, чтобы применить его.")
         if (blocked) SheetMenuHint("Действующий эффект или доспех препятствует сотворению.")
         if (available) {
+            val grant = LocalCombat.current.spells.find { it.ref.text("key") == key && it.tab == null }
+            val charge = grant?.let { LocalCombat.current.charge(it) }
+            if (grant != null && charge != null && owner) {
+                val cost = LocalCombat.current.sourceAction(grant)?.definition?.get("resource_cost").number(1).coerceAtLeast(1)
+                SheetCommand("Потратить заряд", Res.drawable.lucide_zap, page.editor.enabled && charge.value >= cost,
+                    value = "${charge.value} / ${charge.total}") {
+                    page.editor.checked(close) {
+                        resourceChangePatches(page.sheet, charge, charge.value - cost, page.derived.items)
+                    }
+                }
+            }
             if (managed || owner) ShareMenuDivider()
             if (managed) {
                 val levels = (listOf(level) + slots.map { it["level"].number() }).distinct().sorted()

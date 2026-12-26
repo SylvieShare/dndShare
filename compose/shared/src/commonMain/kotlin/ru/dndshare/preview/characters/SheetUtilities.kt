@@ -21,8 +21,8 @@ private enum class UtilityEditor { Resources, Action, Defenses, Training }
 @Composable
 internal fun SheetUtilities(editor: SheetEditor, derived: DndDerivedValues) {
     val sheet = editor.sheet
-    val resources = remember(derived) { resourceList(sheet, derived.items, derived.metrics.rest.pools) }
-    val actions = remember(derived) { featureActions(sheet, derived.items, resources.all) }
+    val resources = LocalCombat.current.resources
+    val actions = LocalCombat.current.manual
     val defenses = remember(derived) { sheetDefenses(sheet, derived.items) }
     val training = remember(derived) { derived.proficiencyGroups() }
     var editing by remember { mutableStateOf<UtilityEditor?>(null) }

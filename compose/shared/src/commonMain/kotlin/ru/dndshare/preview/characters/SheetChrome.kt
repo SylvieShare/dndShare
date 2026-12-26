@@ -36,7 +36,7 @@ internal fun sheetLinkTab(name:String?):SheetTab = when(name) {
     "inventory" -> SheetTab.Inventory
     "personality" -> SheetTab.Personality
     "journal" -> SheetTab.Diary
-    "basic-actions" -> SheetTab.Reference
+    "basic-actions", "combat" -> SheetTab.Reference
     else -> SheetTab.Stats
 }
 
@@ -50,7 +50,7 @@ internal enum class SheetTab(val title: String, val icon: DrawableResource) {
     Inventory("Предметы", Res.drawable.tab_inventory),
     Personality("Личность", Res.drawable.tab_identity),
     Diary("Дневник", Res.drawable.tab_diary),
-    Reference("Памятка", Res.drawable.tab_reference),
+    Reference("Бой", Res.drawable.metric_initiative),
     History("История", Res.drawable.tab_history),
 }
 

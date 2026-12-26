@@ -174,6 +174,7 @@ internal fun InventoryDetail(
     }
     SheetMenu(title, item?.iconImageUrl, Res.drawable.lucide_box, close, summary, openDescription) {
         if (editor.owner && manual) SheetCommand("Изменить", Res.drawable.lucide_pencil, editor.enabled) { editing = true }
+        if (original != null) SourceActions(editor, derived, "magic_items", uid, original, "")
         ItemUseButton(editor, derived, "items", entry, close)
         if (item?.typeId == 14L && editor.owner) ToolCheck(editor, derived, uid, close)
         if (editor.owner) {

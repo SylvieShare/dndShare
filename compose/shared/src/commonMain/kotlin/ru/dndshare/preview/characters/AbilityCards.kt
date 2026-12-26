@@ -108,6 +108,8 @@ private fun AbilityCard(
     val learned = if (parent) selectedAbilityEntries(sheet, item.id, derived.items).size else 0
     val canChoose = canManage && learned < slots
     val scale = remember(item, sheet) { abilityScalingLabel(item.data, ownerLevel(item.data, sheet)) }
+    val onlyAction = LocalCombat.current.actionsFor(feature.key, featureEntryKey(feature)).singleOrNull()
+        ?.takeIf { it.title == item.name }
     val summaries = remember(derived, entry, item) { featureChoiceLabels(item, entry, derived) }
     val reasons = remember(derived, item) {
         if (section == FeatureSection.Feat) sheetFeatRequirements(sheet, item, derived.items, derived.metadata)
@@ -144,6 +146,13 @@ private fun AbilityCard(
                 Text(item.name, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    if (onlyAction != null && !inactive) {
+                        val (icon, tint) = actionTiming(onlyAction.type)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Icon(painterResource(icon), null, Modifier.size(14.dp), tint)
+                            Text(onlyAction.type.actionLabel(), fontSize = 12.sp, color = tint)
+                        }
+                    }
                     if (scale.isNotBlank()) Text(scale, color = Share.colors.highlight, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     if (parent) Text("Выбрано $learned из $slots", color = Share.colors.secondary, fontSize = 13.sp)
                     for (pool in pools) {
@@ -165,7 +174,10 @@ private fun AbilityCard(
         if (inactive) {
             Text("Требования не выполнены", color = Share.colors.danger, fontWeight = FontWeight.Bold)
             if (reasons.isNotEmpty()) ShareHint(reasons.joinToString(" · "))
-        } else AbilityEffects(editor, derived, feature)
+        } else {
+            SourceActions(editor, derived, feature.key, featureEntryKey(feature), item, description)
+            AbilityEffects(editor, derived, feature)
+        }
         if (canChoose) ShareSecondaryButton({ choose = true }, enabled = editor.enabled) { Text("Выбрать способности") }
     }
     if (menu) SheetMenu(item.name, item.iconImageUrl, fallback, { menu = false }, item.nameEn, openDescription = {

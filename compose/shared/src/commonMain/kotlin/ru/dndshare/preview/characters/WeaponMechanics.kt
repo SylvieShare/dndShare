@@ -156,6 +156,7 @@ private fun WeaponEffects(
     val lost = magic["lost"] == JsonPrimitive(true)
     val bindings = remember(source, resources) { WeaponPanelResources(source, resources) }
     val sheet = editor.sheet
+    SourceActions(editor, derived, "magic_items", uid, source, "", showResources = false)
     for (use in uses) key("use:" + use.rule.text("key")) {
         WeaponUseBlock(editor, derived, view, use, bindings["use:" + use.rule.text("key")])
     }
@@ -241,7 +242,9 @@ private fun WeaponEffects(
                 val key = type + ":" + rule.text("key")
                 if (bindings[key].isEmpty()) continue
                 key(key) {
-                    WeaponMechanic(editor, derived, if (type == "damage") "Урон" else "Действие",
+                    if (type == "action") {
+                        for (pool in bindings[key]) ChargeRow(editor, derived, pool)
+                    } else WeaponMechanic(editor, derived, "Урон",
                         rule.text("title").ifBlank { rule.text("label").ifBlank { source.name } },
                         Res.drawable.lucide_zap, bindings[key]) {
                         for (field in listOf("description","condition")) rule.text(field).takeIf(String::isNotBlank)?.let { RichDescription(it) }

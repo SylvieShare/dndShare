@@ -225,7 +225,10 @@ private fun SpellGrid(page: SpellPage, rows: List<JsonObject>, tab: JsonObject?,
 }
 
 @Composable
-private fun SpellRow(page: SpellPage,ref: JsonObject,tab: JsonObject?,held: JsonObject?) {
+internal fun SpellRow(
+    page: SpellPage, ref: JsonObject, tab: JsonObject?, held: JsonObject?,
+    compact: Boolean = false, detail: String = "",
+) {
     val nav = LocalNav.current
     val id = ref.referenceId() ?: return
     val key = ref.text("key")
@@ -241,15 +244,22 @@ private fun SpellRow(page: SpellPage,ref: JsonObject,tab: JsonObject?,held: Json
         }.getOrNull()
     }
     val prepared = prepare && ref["prepared"] == JsonPrimitive(true)
-    SpellCard(page, item, id, readout, prepared, held) { metric ->
+    fun open(metric: String) {
         when {
             readout == null -> nav.go(itemAddress(id, page.sheet.sourceVersionId))
             metric == "attack" -> editor.rolls.promptSpellAttack(readout, prepare && !prepared)
             else -> panel = metric
         }
     }
-    if (readout != null && panel !in listOf("", "replace", "remove")) SpellPanel(page,readout,held,
-        prepare && !prepared,tab!=null,{ panel = "remove" },{ panel = "replace" },canPrepare = prepare, metric = panel) { panel = "" }
+    if (compact) {
+        CombatRow(item?.name ?: "Заклинание №$id", item?.iconImageUrl, Res.drawable.lucide_wand_sparkles,
+            detail) { open("show") }
+    } else SpellCard(page, item, id, readout, prepared, held, ::open)
+    val concentration = if (compact && panel.isNotEmpty() && editor.owner) {
+        rememberRequest(page.id, editor.rolls.applicationUpdate) { page.api.concentration(page.id) }.value
+    } else held
+    if (readout != null && panel !in listOf("", "replace", "remove")) SpellPanel(page,readout,concentration,
+        prepare && !prepared,tab!=null && !compact,{ panel = "remove" },{ panel = "replace" },canPrepare = prepare, metric = panel) { panel = "" }
     if (tab != null && panel == "replace") BookSearch(page,tab,key) { panel = "" }
     if (tab != null && panel == "remove") ShareDialog(onDismissRequest = { panel = "" },
         title = { ShareHeading("Убрать из книги?") },text = { Text(item?.name.orEmpty()) },

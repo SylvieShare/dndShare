@@ -3,7 +3,7 @@ package ru.dndshare.preview
 import ru.dndshare.data.encodeQueryValue
 import ru.dndshare.data.catalogueFilters
 
-internal val linkedSheetTabs = setOf("stats","weapons","spells","abilities","inventory","personality","journal","basic-actions")
+internal val linkedSheetTabs = setOf("stats","weapons","spells","abilities","inventory","personality","journal","basic-actions","combat")
 
 /** Split before decoding so escaped '&' and '#' remain part of the search text. */
 internal fun linkArgument(route:String, name:String):String? {

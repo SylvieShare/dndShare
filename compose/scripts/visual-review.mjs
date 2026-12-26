@@ -34,6 +34,7 @@ const cases=[
   ['abilities','Способности','char/hero?tab=abilities'],['inventory','Инвентарь','char/hero?tab=inventory'],
   ['magic','Магия','char/hero?tab=spells'],['attacks','Атаки','char/hero?tab=weapons'],
   ['notes','Дневник','char/hero?tab=journal'],['actions','Памятка','char/hero?tab=basic-actions'],
+  ['sheet-combat','Бой персонажа','char/hero?tab=combat'],
   ['red','Cyberpunk RED','char/runner'],
 ]
 const formats = {phone:[390,915],fold:[690,820],tablet:[834,1100],desktop:[1440,980],large:[312,732]}
