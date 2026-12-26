@@ -133,27 +133,6 @@ private suspend fun statusCatalogue(space: Workspace, sheet: CharacterSheet): Ma
 }
 
 @Composable
-internal fun FeatureControls(editor: SheetEditor, derived: DndDerivedValues, resources: List<ResourceControl>) {
-    val sheet = editor.sheet
-    val widgets = remember(sheet, derived) { featureWidgets(sheet, derived.items, resources) }
-    for (widget in widgets) {
-        ShareTile(Modifier.fillMaxWidth()) {
-            ShareValueRow(widget.title, widget.value, filled = widget.active)
-            widget.notes.forEach { ShareHint(it.title + " · " + it.value) }
-            widget.resource?.let { ChargeRow(editor,derived,it) }
-            if (widget.kind == "toggle") {
-                if (!widget.active && widget.unavailable.isNotBlank()) ShareHint(widget.unavailable)
-                if (editor.owner) ShareSecondaryButton({
-                    editor.edit { featureWidgetPatches(sheet, widget.key, derived.items) }
-                }, enabled = editor.enabled && (widget.active || widget.unavailable.isBlank())) {
-                    Text(if (widget.active) "Отключить" else "Активировать")
-                }
-            }
-        }
-    }
-}
-
-@Composable
 internal fun ActionGroups(
     editor: SheetEditor, derived: DndDerivedValues, actions: List<FeatureAction>, add: () -> Unit,
 ) {

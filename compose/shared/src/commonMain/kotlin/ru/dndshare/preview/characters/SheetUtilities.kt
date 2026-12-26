@@ -29,7 +29,7 @@ internal fun SheetUtilities(editor: SheetEditor, derived: DndDerivedValues) {
     var menu by remember { mutableStateOf(false) }
     if (!LocalSheetSidePanels.current && !editor.owner && sheet.values["states"].arrayValue().isNotEmpty())
         StatusList(editor, derived)
-    FeatureControls(editor, derived, resources.all)
+    FeatureControls(editor, derived)
     ResourceRows(editor, derived, resources) { editing = UtilityEditor.Resources }
     if (actions.isNotEmpty()) ActionGroups(editor, derived, actions) { editing = UtilityEditor.Action }
     if (defenses.isNotEmpty()) UtilityCard("Защиты", editor, { editing = UtilityEditor.Defenses }) {

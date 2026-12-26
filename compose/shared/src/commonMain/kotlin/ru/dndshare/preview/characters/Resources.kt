@@ -27,7 +27,9 @@ import kotlin.math.sin
 /** A charge belongs to its source entry. The same row is used in the sheet,
  * feature, action and equipment views without copying values into a UI model. */
 @Composable
-internal fun ChargeRow(editor: SheetEditor, derived: DndDerivedValues, resource: ResourceControl, actionTitle: String? = null) {
+internal fun ChargeRow(editor: SheetEditor, derived: DndDerivedValues, resource: ResourceControl, actionTitle: String? = null,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+) {
     val color=colorFromHex(resourceDisplayColor(resource,derived.items),Share.colors.highlight)
     val amount=resource.value
     val maximum=resource.total
@@ -36,7 +38,7 @@ internal fun ChargeRow(editor: SheetEditor, derived: DndDerivedValues, resource:
             resourceChangePatches(editor.sheet,resource,next,derived.items)
         }
     }
-    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+    Column(modifier,verticalArrangement=Arrangement.spacedBy(3.dp)) {
         if (actionTitle == null || !resource.title.equals(actionTitle, ignoreCase = true)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(resource.title.ifBlank { "Ресурс" }.uppercase(), Modifier.weight(1f), color = color,

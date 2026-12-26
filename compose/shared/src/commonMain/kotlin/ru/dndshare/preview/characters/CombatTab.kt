@@ -122,7 +122,10 @@ internal fun CombatTab(editor: SheetEditor, derived: DndDerivedValues) {
     for ((type, label) in featureActionTypes) {
         val actions = combat.actions.filter { it.type == type && it.key !in linked }
         val spells = combat.spells.filter { (combat.sourceAction(it)?.type ?: it.type) == type }
-        if (actions.isEmpty() && spells.isEmpty() && type != "action") continue
+        val toggles = combat.widgets.filter { widget ->
+            widget.kind == "toggle" && widget.actionType == type
+        }
+        if (toggles.isEmpty() && actions.isEmpty() && spells.isEmpty() && type != "action") continue
         val (icon, tint) = actionTiming(type)
         key(type) { ShareTile(Modifier.fillMaxWidth(), padding = PaddingValues(10.dp), gap = 3.dp) {
             Row(Modifier.padding(5.dp), verticalAlignment = Alignment.CenterVertically,
@@ -140,6 +143,9 @@ internal fun CombatTab(editor: SheetEditor, derived: DndDerivedValues) {
                     CombatRow(kind.title, derived.items[kind.art]?.iconImageUrl, Res.drawable.lucide_swords,
                         "Атака " + signed(info.attack.bonus)) { editor.rolls.prompt(info.attack) }
                 }
+            }
+            for (toggle in toggles) key("toggle", toggle.key) {
+                WidgetPanel(editor, derived, toggle, compact = true)
             }
             for (action in actions) key(action.key) {
                 var open by remember { mutableStateOf(false) }

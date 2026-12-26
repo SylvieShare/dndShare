@@ -46,6 +46,10 @@ internal data class CombatSpell(val ref: JsonObject, val tab: JsonObject?, val i
 internal class CombatActions(private val derived: DndDerivedValues) {
     private val sheet = derived.sheet
     val resources by lazy { resourceList(sheet, derived.items, derived.metrics.rest.pools) }
+    val widgets by lazy { featureWidgets(sheet, derived.items, resources.all) }
+    fun togglesFor(feature: OwnedFeature) = widgets.filter {
+        it.kind == "toggle" && it.feature.key == feature.key && featureEntryKey(it.feature) == featureEntryKey(feature)
+    }
     val actions by lazy { featureActions(sheet, derived.items, resources.all) }
     val manual by lazy { actions.filter { it.manualIndex != null } }
     private val owned by lazy {

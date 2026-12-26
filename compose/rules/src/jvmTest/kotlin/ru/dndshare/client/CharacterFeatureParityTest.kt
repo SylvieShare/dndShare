@@ -29,6 +29,16 @@ class CharacterFeatureParityTest {
         case["catalogue"].arrayValue().map(::item).associateBy { it.id }
 
     @Test
+    fun widgetTimingUsesMetadataBeforeLegacyRageBinding() {
+        val rage = cases("widget").flatMap { featureWidgets(sheet(it), items(it)) }
+            .first { it.definition.text("status_effect_key") == "rage" }
+        assertEquals("bonus_action", rage.actionType)
+        val explicit = JsonObject(rage.definition + ("action_type" to JsonPrimitive("reaction")))
+        assertEquals("reaction", rage.copy(definition = explicit).actionType)
+        assertNull(rage.copy(definition = JsonObject(rage.definition - "status_effect_key")).actionType)
+    }
+
+    @Test
     fun widgetsMatchTheActualWebRulesIncludingManualEffectsAndIndependentInstances() {
         val cases = cases("widget")
         assertEquals(5, cases.size)

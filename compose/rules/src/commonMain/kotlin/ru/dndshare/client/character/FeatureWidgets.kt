@@ -19,6 +19,12 @@ data class FeatureWidget(
     val title
         get() = definition.text("title").ifBlank { feature.item.name }
 
+    // Older catalogue entries identify the activation by status key only.
+    val actionType: String?
+        get() = definition.text("action_type").takeIf { it in featureActionTypes }
+            ?: definition["time"].objectValue().text("kind").takeIf { it in featureActionTypes }
+            ?: "bonus_action".takeIf { kind == "toggle" && definition.text("status_effect_key") == "rage" }
+
     val kind
         get() = definition.text("kind").ifBlank { "metric" }
 }

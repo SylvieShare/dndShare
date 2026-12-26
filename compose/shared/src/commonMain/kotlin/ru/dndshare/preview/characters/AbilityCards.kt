@@ -110,6 +110,8 @@ private fun AbilityCard(
     val scale = remember(item, sheet) { abilityScalingLabel(item.data, ownerLevel(item.data, sheet)) }
     val onlyAction = LocalCombat.current.actionsFor(feature.key, featureEntryKey(feature)).singleOrNull()
         ?.takeIf { it.title == item.name }
+    val toggles = LocalCombat.current.togglesFor(feature)
+    val timing = onlyAction?.type ?: toggles.mapNotNull { it.actionType }.distinct().singleOrNull()
     val summaries = remember(derived, entry, item) { featureChoiceLabels(item, entry, derived) }
     val reasons = remember(derived, item) {
         if (section == FeatureSection.Feat) sheetFeatRequirements(sheet, item, derived.items, derived.metadata)
@@ -127,84 +129,92 @@ private fun AbilityCard(
         FeatureSection.Story -> Res.drawable.lucide_book_open
         FeatureSection.Feat -> Res.drawable.lucide_sparkles
     }
-    ShareTile(Modifier.fillMaxWidth(), onClick = { menu = true }, selected = menu || choose || remove,
-        padding = PaddingValues(12.dp), gap = 7.dp) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (!item.iconImageUrl.isNullOrBlank()) {
-                Artwork(item.iconImageUrl, item.name, Modifier.size(46.dp), handbook = true, fit = true)
-            } else {
-                val art = when (section) {
-                    FeatureSection.Class -> Res.drawable.tab_features
-                    FeatureSection.Race -> Res.drawable.tab_identity
-                    FeatureSection.Story -> Res.drawable.tab_reference
-                    FeatureSection.Feat -> Res.drawable.tab_magic
+    Box(Modifier.fillMaxWidth()) {
+        ShareTile(Modifier.fillMaxWidth(), onClick = { menu = true }, selected = menu || choose || remove,
+            padding = PaddingValues(12.dp), gap = 7.dp) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (!item.iconImageUrl.isNullOrBlank()) {
+                    Artwork(item.iconImageUrl, item.name, Modifier.size(46.dp), handbook = true, fit = true)
+                } else {
+                    val art = when (section) {
+                        FeatureSection.Class -> Res.drawable.tab_features
+                        FeatureSection.Race -> Res.drawable.tab_identity
+                        FeatureSection.Story -> Res.drawable.tab_reference
+                        FeatureSection.Feat -> Res.drawable.tab_magic
+                    }
+                    GameIcon(painterResource(art), null, size = 34.dp, mode = GameIconMode.Tinted, tint = Share.colors.highlight)
                 }
-                GameIcon(painterResource(art), null, size = 34.dp, mode = GameIconMode.Tinted, tint = Share.colors.highlight)
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(item.name, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    if (onlyAction != null && !inactive) {
-                        val (icon, tint) = actionTiming(onlyAction.type)
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Icon(painterResource(icon), null, Modifier.size(14.dp), tint)
-                            Text(onlyAction.type.actionLabel(), fontSize = 12.sp, color = tint)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(item.name, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        if (timing != null && !inactive) {
+                            val (icon, tint) = actionTiming(timing)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Icon(painterResource(icon), null, Modifier.size(14.dp), tint)
+                                Text(timing.actionLabel(), fontSize = 12.sp, color = tint)
+                            }
                         }
+                        if (scale.isNotBlank()) Text(scale, color = Share.colors.highlight, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        if (parent) Text("Выбрано $learned из $slots", color = Share.colors.secondary, fontSize = 13.sp)
+                        for (pool in pools) {
+                            val label = if (pools.size == 1) "" else pool.title + " · "
+                            Text(label + "${pool.value} / ${pool.total}", fontSize = 13.sp, color = Share.colors.highlight)
+                        }
+                        RecoveryIcons(derived, pools, item.data)
                     }
-                    if (scale.isNotBlank()) Text(scale, color = Share.colors.highlight, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    if (parent) Text("Выбрано $learned из $slots", color = Share.colors.secondary, fontSize = 13.sp)
-                    for (pool in pools) {
-                        val label = if (pools.size == 1) "" else pool.title + " · "
-                        Text(label + "${pool.value} / ${pool.total}", fontSize = 13.sp, color = Share.colors.highlight)
-                    }
-                    RecoveryIcons(derived, pools, item.data)
+                }
+                Icon(painterResource(Res.drawable.lucide_ellipsis), "Действия · " + item.name, Modifier.size(19.dp), Share.colors.muted)
+            }
+            for (summary in summaries) Text(summary, color = Share.colors.highlight, fontSize = 13.sp)
+            if (description.isNotBlank()) {
+                CompositionLocalProvider(LocalReadingStyle provides MaterialTheme.typography.bodyMedium.copy(
+                    color = Share.colors.secondary, fontSize = 14.sp, lineHeight = 20.sp)) {
+                    RichDescription(description, derived.descriptionContext())
                 }
             }
-            Icon(painterResource(Res.drawable.lucide_ellipsis), "Действия · " + item.name, Modifier.size(19.dp), Share.colors.muted)
-        }
-        for (summary in summaries) Text(summary, color = Share.colors.highlight, fontSize = 13.sp)
-        if (description.isNotBlank()) {
-            CompositionLocalProvider(LocalReadingStyle provides MaterialTheme.typography.bodyMedium.copy(
-                color = Share.colors.secondary, fontSize = 14.sp, lineHeight = 20.sp)) {
-                RichDescription(description, derived.descriptionContext())
+            if (inactive) {
+                Text("Требования не выполнены", color = Share.colors.danger, fontWeight = FontWeight.Bold)
+                if (reasons.isNotEmpty()) ShareHint(reasons.joinToString(" · "))
+            } else {
+                SourceActions(editor, derived, feature.key, featureEntryKey(feature), item, description)
+                AbilityEffects(editor, derived, feature)
             }
+            if (canChoose) ShareSecondaryButton({ choose = true }, enabled = editor.enabled) { Text("Выбрать способности") }
         }
-        if (inactive) {
-            Text("Требования не выполнены", color = Share.colors.danger, fontWeight = FontWeight.Bold)
-            if (reasons.isNotEmpty()) ShareHint(reasons.joinToString(" · "))
-        } else {
-            SourceActions(editor, derived, feature.key, featureEntryKey(feature), item, description)
-            AbilityEffects(editor, derived, feature)
-        }
-        if (canChoose) ShareSecondaryButton({ choose = true }, enabled = editor.enabled) { Text("Выбрать способности") }
-    }
-    if (menu) SheetMenu(item.name, item.iconImageUrl, fallback, { menu = false }, item.nameEn, openDescription = {
-        menu = false
-        nav.go(itemAddress(item.id, sheet.sourceVersionId))
-    }) {
-        if (editor.owner && !inactive) for (pool in pools) {
-            SheetCommand(if (pools.size == 1) "Использовать" else pool.title, Res.drawable.lucide_zap,
-                editor.enabled && pool.value > 0, value = "${pool.value} / ${pool.total}") {
-                menu = false
-                editor.edit { resourceChangePatches(sheet, pool, pool.value - 1, derived.items) }
-            }
-        }
-        if (canChoose) SheetCommand("Выбрать способности", Res.drawable.lucide_circle_check, editor.enabled) {
+        if (menu) SheetMenu(item.name, item.iconImageUrl, fallback, { menu = false }, item.nameEn, openDescription = {
             menu = false
-            choose = true
+            nav.go(itemAddress(item.id, sheet.sourceVersionId))
+        }) {
+            if (editor.owner && !inactive) for (toggle in toggles) {
+                SheetCommand(toggle.buttonLabel(), Res.drawable.lucide_zap, editor.enabled && toggle.canToggle()) {
+                    menu = false
+                    editor.edit { featureWidgetPatches(sheet, toggle.key, derived.items) }
+                }
+            }
+            if (editor.owner && !inactive) for (pool in pools.filterNot { pool -> toggles.any { it.resource?.key == pool.key } }) {
+                SheetCommand(if (pools.size == 1) "Использовать" else pool.title, Res.drawable.lucide_zap,
+                    editor.enabled && pool.value > 0, value = "${pool.value} / ${pool.total}") {
+                    menu = false
+                    editor.edit { resourceChangePatches(sheet, pool, pool.value - 1, derived.items) }
+                }
+            }
+            if (canChoose) SheetCommand("Выбрать способности", Res.drawable.lucide_circle_check, editor.enabled) {
+                menu = false
+                choose = true
+            }
+            if (canManage) {
+                SheetCommand("Управление способностями", Res.drawable.lucide_settings, editor.enabled) {
+                    menu = false
+                    manage()
+                }
+                if (!nested && entry.referenceId() != null) SheetRemove("Убрать из листа", editor.enabled) {
+                    menu = false
+                    remove = true
+                }
+            } else SheetMenuHint("Описание доступно по кнопке с книгой")
         }
-        if (canManage) {
-            SheetCommand("Управление способностями", Res.drawable.lucide_settings, editor.enabled) {
-                menu = false
-                manage()
-            }
-            if (!nested && entry.referenceId() != null) SheetRemove("Убрать из листа", editor.enabled) {
-                menu = false
-                remove = true
-            }
-        } else SheetMenuHint("Описание доступно по кнопке с книгой")
     }
     if (choose) AbilityPicker(editor, derived, item) { choose = false }
     if (remove) ConfirmFeatureRemoval(editor, derived, section, entry, { remove = false }, { remove = false })
@@ -228,7 +238,10 @@ private fun AbilityEffects(editor: SheetEditor, derived: DndDerivedValues, featu
             }
         }
     }
+    val toggles = LocalCombat.current.togglesFor(feature)
+    for (toggle in toggles) WidgetToggle(editor, derived, toggle)
     for (link in statusEffectLinks(feature.item)) {
+        if (toggles.any { it.link == link }) continue
         val effect = derived.items[statusEffectId(link)]
         val name = effect?.name ?: "Состояние №" + statusEffectId(link)
         if (!editor.owner || link.text("target") == "other") {
