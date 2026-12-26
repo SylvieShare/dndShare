@@ -173,18 +173,21 @@ private fun ColumnScope.Wizard(
             dismissButton = { ShareTextButton(::close) { Text("Отмена") } },
         )
     }
-    val canAdvance = ready && (step == 0 || step == 6 || (step != 5 && errors(step).isEmpty()))
+    val issue = remember(ctx, step, ready) { if (ready) errors(step).firstOrNull() else null }
+    val canAdvance = ready && issue == null
     WizardFrame(stages, position, if (canAdvance) position + 1 else position, action.busy, ::move,
         footer = {
             ShareSecondaryButton({ if (position == 0) nav.back() else move(position - 1) },
                 enabled = !action.busy) { Text(if (position == 0) "Отмена" else "Назад") }
-            Spacer(Modifier.weight(1f))
+            if (issue != null && step != 5) Text(issue, Modifier.weight(1f), color = Share.colors.secondary,
+                style = MaterialTheme.typography.labelSmall, maxLines = 3)
+            else Spacer(Modifier.weight(1f))
             if (step == 5 && !small) {
                 ShareTextButton({ finish(true, preview = true) }, enabled = ready && !action.busy) { Text("Предпросмотр") }
             }
             ShareButton({
                 if (step == 5) finish(false) else move(position + 1)
-            }, enabled = ready, busy = action.busy) {
+            }, enabled = canAdvance, busy = action.busy) {
                 Text(if (step != 5) "Далее" else if (space.user == null) "Войти" else "Создать")
             }
         }) {
@@ -197,18 +200,44 @@ private fun ColumnScope.Wizard(
                         select(target)
                     }
                 }, change)
-                1 -> Origin(ctx, change)
-                2 -> {
-                    SelectItem("Класс", "charClass", ctx, ctx.catalogue.filter { it.typeId == 9L }, change)
-                    if (ctx.item("charClass")?.data?.get("subclass_level").number(3) == 1) {
-                        SelectItem("Подкласс", "subclass", ctx, ctx.children("subclass"), change)
+                1 -> IllustratedStage(ctx, "race", 8L, if (draft.version == "2024") "Вид" else "Раса",
+                    if (draft.version == "2024") "О виде" else "О расе", change) {
+                    FamilyBranch(ctx, "subrace", "Разновидность", change)
+                    val variants = ctx.raceData.flatMap { it["variants"].arrayValue() }.map { it.jsonObject }
+                    if (variants.isNotEmpty()) WizardPanel("Вариант") {
+                        for (row in variants) ShareTile(Modifier.fillMaxWidth(), selected = draft.raceVariant == row.text("value"),
+                            color = Share.colors.raised, onClick = { change(chooseCreationVariant(ctx, row.text("value"))) }) {
+                            Text(row.text("label").ifBlank { row.label() })
+                            val detail = row.text("description").ifBlank { row.text("desc") }.ifBlank { row.text("size_description") }
+                            if (detail.isNotBlank()) RichDescription(detail)
+                            for (benefit in row["benefits"].arrayValue()) {
+                                val text = benefit.objectValue().text("text")
+                                if (text.isNotBlank()) ShareHint(text)
+                            }
+                        }
                     }
+                    FeatureSummary(ctx.features(true))
+                    DraftChoices(ctx, step, change)
+                }
+                2 -> IllustratedStage(ctx, "charClass", 9L, "Класс", "О классе", change) {
+                    if (ctx.item("charClass")?.data?.get("subclass_level").number(3) == 1)
+                        FamilyBranch(ctx, "subclass", "Подкласс", change)
+                    FeatureSummary(ctx.features(false))
+                    val granted = remember(ctx) {
+                        creationEvaluation(ctx).values["spells"].objectValue()["grants"].arrayValue()
+                            .mapNotNull { ctx.items[it.objectValue()["id"].referenceId()] }.distinctBy { it.id }
+                    }
+                    FeatureSummary(granted, "Дарованные заклинания")
+                    DraftChoices(ctx, step, change)
                     ShopSwitch(ctx, change)
                     if (!draft.buyEquipment) Equipment(ctx, change)
                 }
-                3 -> {
-                    SelectItem("Предыстория", "background", ctx, ctx.catalogue.filter { it.typeId == 11L }, change)
+                3 -> IllustratedStage(ctx, "background", 11L, "Предыстория", "О предыстории", change) {
                     val bg = ctx.item("background")
+                    val origin = ctx.items[bg?.data?.get("origin_feat_id").referenceId()]
+                    if (origin != null) FeatureSummary(listOf(origin), "Черта происхождения")
+                    if (bg != null && bg.data.text("feature_desc").isNotBlank())
+                        WizardPanel(bg.data.text("feature").ifBlank { "Особенность" }) { RichDescription(bg.data.text("feature_desc")) }
                     if (bg != null && draft.version == "2024") {
                         val gold = bg.data["starting_gold"].number(50)
                         val selected = ctx.picked("backgroundGold").firstOrNull() == "yes"
@@ -216,42 +245,16 @@ private fun ColumnScope.Wizard(
                             change(draft.copy(choices = draft.choices + ("backgroundGold" to listOf(if (choice == 1) "yes" else "no"))))
                         }
                     }
+                    DraftChoices(ctx, step, change)
+                    if (!draft.buyEquipment || draft.version == "2024") {
+                        val (items, money) = backgroundEquipment(ctx)
+                        EquipmentSummary(ctx, items, money["3"] ?: 0)
+                    }
                 }
                 4 -> Attributes(ctx, change)
                 5 -> Persona(ctx, action.busy, change)
                 6 -> Shop(ctx, change)
             }
-            if (step in 1..4) {
-                val choices = remember(ctx, step) { creationChoices(ctx, step) }
-                choices.forEach { choice ->
-                    val options = choice.options.filter { it.first !in choice.invalidOptions }
-                    ChooseRow(choice.title + " · ${choice.count}", options, ctx.picked(choice.key)) { id ->
-                        change(pickCreationChoice(ctx, choice.key, id, choice.count))
-                    }
-                }
-            }
         }
-    }
-}
-
-@Composable
-private fun Origin(context: CreationContext, change: (CreationDraft) -> Unit) {
-    SelectItem("Происхождение", "race", context, context.catalogue.filter { it.typeId == 8L }, change)
-    SelectItem("Разновидность", "subrace", context, context.children("subrace"), change)
-    val variants = context.raceData.flatMap { it["variants"].arrayValue() }.map { it.jsonObject }
-    if (variants.isNotEmpty()) ChooseRow("Вариант", variants.map { it.text("value") to it.label() },
-        listOf(context.draft.raceVariant)) { change(chooseCreationVariant(context, it)) }
-}
-
-@Composable
-private fun SelectItem(label: String, key: String, context: CreationContext, rows: List<CatalogueItem>, change: (CreationDraft) -> Unit) {
-    if (rows.isEmpty()) return
-    val selected = context.item(key)
-    ChooseRow(label, rows.map { it.id.toString() to it.name }, listOfNotNull(selected?.id?.toString())) {
-        change(chooseCreationItem(context, key, it.toLong()))
-    }
-    if (selected != null) {
-        val text = selected.data.text("desc")
-        if (text.isNotBlank()) RichDescription(text)
     }
 }

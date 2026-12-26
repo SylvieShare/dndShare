@@ -14,7 +14,7 @@ import ru.dndshare.data.*
 import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
-internal val redMethods = listOf("streetrat" to "Streetrat", "edgerunner" to "Edgerunner", "complete" to "Complete Package")
+internal val redMethods = listOf("streetrat" to "Уличная крыса", "edgerunner" to "Эджраннер", "complete" to "Полный пакет")
 private val steps = listOf("Роль", "Жизненный путь", "Способ создания", "Характеристики", "Навыки", "Магазин", "Завершение")
 
 @Composable
@@ -26,6 +26,9 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
             (nav.creatingRed ?: space.characters.redDraft(context.sourceVersionId) ?: RedDraft())
     }
     val catalogue = rememberRequest(space, cache = { space.catalogue.cachedRed() }) { space.catalogue.red() }
+    val artwork = rememberRequest(context.sourceVersionId) {
+        space.catalogue.offline(context.sourceId)?.metadata ?: space.catalogue.metadata(context)
+    }
     Loaded(start) { (core, saved) ->
         val action = rememberAction()
         var draft by remember(saved) { mutableStateOf(saved) }
@@ -128,23 +131,26 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
                 Kicker("Cyberpunk RED · Core 1.25")
                 Display(steps[step], 28f)
                 when (step) {
-                    0 -> RedRole(core, draft, ::update)
+                    0 -> RedRole(core, draft, versions, ::update)
                     1 -> LifePath(core, draft, ::update)
-                    2 -> redMethods.forEach { (key,title) ->
-                        ShareTile(Modifier.fillMaxWidth(), selected = draft.method == key, onClick = {
-                            if (key != draft.method) update(draft.method(key))
-                        }) {
-                            ShareHeading(title)
-                            ShareHint(when (key) {
+                    2 -> {
+                        val dictionary = artwork.value?.suggestTypes?.find { it.name == "Методы создания" }
+                        val rows = artwork.value?.suggests?.get(dictionary?.id.toString()).orEmpty()
+                        val methods = redMethods.map { (key, title) ->
+                            val cover = rows.find { it.code == key && it.userId == null }?.coverImageUrl ?: dictionary?.coverImageUrl
+                            WizardCard(key, title, cover, when (key) {
                                 "streetrat" -> "Один бросок для всех характеристик, навыки и комплект роли."
-                                "edgerunner" -> "Отдельный бросок для каждой характеристики и 86 очков навыков роли."
-                                else -> "62 очка характеристик, 86 очков навыков и свой набор снаряжения."
+                                "edgerunner" -> "Отдельные броски характеристик и навыки из списка роли."
+                                else -> "Распределение очков и самостоятельные покупки."
                             })
+                        }
+                        WizardGallery(methods, draft.method, panoramic = true) {
+                            if (it != draft.method) update(draft.method(it))
                         }
                     }
                     3 -> RedAttributes(core, draft, ::update)
                     4 -> RedSkills(core, draft, ::update)
-                    5 -> Loaded(catalogue) { RedShop(draft, role, it, ::update) }
+                    5 -> Loaded(catalogue) { RedShop(draft, role, it, artwork.value?.types.orEmpty(), ::update) }
                     6 -> {
                         ShareLabeledField(draft.name, { update(draft.copy(name = it)) }, "Псевдоним")
                         PortraitField(draft.portrait, false, !action.busy) { update(draft.copy(portrait = it)) }

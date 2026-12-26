@@ -131,6 +131,11 @@ async function check(){
       return
     }
     if (process.argv.includes('--dev') && process.argv.includes('--signed-in')) {
+      if (process.argv.includes('--creation')) {
+        await creationSmoke(page, url, api.requests)
+        assert.deepEqual(errors, [])
+        return
+      }
       const probe = process.argv.includes('--rich-sheet') ? (await import('./rich-sheet-smoke.mjs')).richSheetSmoke
         : process.argv.includes('--rolls') ? rollSmoke
         : process.argv.includes('--reroll') ? rerollSmoke

@@ -39,13 +39,6 @@ data class RedDraft(
         skills = emptyMap(), kit = emptyMap(), cart = emptyList())
 
     fun role(value: String) = method(method).copy(role = value, roleLife = emptyMap(), roleChoices = null)
-
-    fun purchase(key: String, count: Int, fashion: Boolean): RedDraft {
-        require(count in 0..999)
-        val pool = if (fashion) "fashion" else "general"
-        val updated = cart.filterNot { it.key == key && it.pool == pool }
-        return copy(cart = if (count == 0) updated else updated + RedLine(key, count, pool))
-    }
 }
 
 /** Quick actions and the skill list request the same server roll.
@@ -88,6 +81,28 @@ class RedCore(val data: JsonObject) {
     fun roleChoices(draft: RedDraft): JsonObject = draft.roleChoices ?:
         template(draft)["doc"].objectValue()["values"].objectValue()["roles"].arrayValue().first().jsonObject["choices"].objectValue()
 
+    fun updateRolePoints(draft: RedDraft, key: String, points: Int): RedDraft {
+        val fields = roleChoices(draft).toMutableMap()
+        require(key in roleCosts(draft.role) && points >= 0)
+        fields[key] = JsonPrimitive(points)
+        if (key == "pharmaceuticals")
+            fields["knownRecipes"] = JsonArray(fields["knownRecipes"].arrayValue().take(points))
+        val next = draft.copy(roleChoices = JsonObject(fields))
+        require(validate(next, 0) == null)
+        return next
+    }
+
+    fun toggleStartingRecipe(draft: RedDraft, recipe: CatalogueItem): RedDraft {
+        val fields = roleChoices(draft)
+        require("pharmaceuticals" in roleCosts(draft.role) && recipe.redKind == "pharmaceutical" &&
+            recipe.redKey.isNotBlank() && !recipe.hidden)
+        val known = fields["knownRecipes"].arrayValue().toList()
+        val key = JsonPrimitive(recipe.redKey)
+        val next = if (key in known) known - key else known + key
+        require(next.size <= fields["pharmaceuticals"].number())
+        return draft.copy(roleChoices = JsonObject(fields + ("knownRecipes" to JsonArray(next))))
+    }
+
     fun attributes(draft: RedDraft): Map<String, Int> {
         val tables = template(draft)["tables"].arrayValue()
         return stats.mapIndexed { index, stat ->
@@ -128,13 +143,16 @@ class RedCore(val data: JsonObject) {
         else -> if (byKey[key]?.text("specializationKind").isNullOrBlank()) null else draft.specializations[key]?.trim()
     }
 
+    fun roleBudget(draft: RedDraft) = if (draft.role == "tech") 8 else 4
+    fun roleLimit(key: String) = if (key == "fumbleRecovery") 1 else 4
+
     fun validate(draft: RedDraft, step: Int): String? {
         when (step) {
             0 -> {
                 val choices = roleChoices(draft)
                 val costs = roleCosts(draft.role)
-                val cap = if (draft.role == "tech") 8 else 4
-                if (costs.any { (key, _) -> choices[key].number() !in 0..minOf(cap, if (key == "fumbleRecovery") 1 else 4) })
+                val cap = roleBudget(draft)
+                if (costs.any { (key, _) -> choices[key].number() !in 0..minOf(cap, roleLimit(key)) })
                     return "Неверный ранг способности роли."
                 if (costs.entries.sumOf { (key, cost) -> cost * choices[key].number() } > cap)
                     return "Превышен бюджет роли."

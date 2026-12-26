@@ -23,6 +23,8 @@ import ru.dndshare.preview.*
 import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
 
+internal val LocalWizardScroll = staticCompositionLocalOf<ScrollState> { error("WizardFrame") }
+
 internal data class WizardStage(val id: Int, val title: String, val detail: String = "")
 
 internal fun wizardStages(ctx: CreationContext) = buildList {
@@ -130,9 +132,12 @@ internal fun ColumnScope.WizardFrame(
                 }
                 val motion = Modifier.sharePageTransition(stages[position].id, position)
                 key(stages[position].id) {
-                    Column(Modifier.fillMaxWidth().weight(1f).then(motion).verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+                    val scroll = rememberScrollState()
+                    CompositionLocalProvider(LocalWizardScroll provides scroll) {
+                        Column(Modifier.fillMaxWidth().weight(1f).then(motion).verticalScroll(scroll)
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+                    }
                 }
                 HorizontalDivider(color = Share.colors.border)
                 Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),

@@ -24,3 +24,11 @@ kotlin {
         jvmTest.get().resources.srcDir(rootProject.file("../native/androidApp/src/main/resources/maps/builtin"))
     }
 }
+
+// Run contract tests against the same catalogue profiles shipped by Compose.
+tasks.named<Test>("jvmTest") {
+    dependsOn(":shared:exportRules")
+    val profiles = rootProject.file("shared/build/generated/playerRules")
+    inputs.files(profiles.resolve("creation.json"), profiles.resolve("red.json"))
+    systemProperty("creation.profiles", profiles.absolutePath)
+}

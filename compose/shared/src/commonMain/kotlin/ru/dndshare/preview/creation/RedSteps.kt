@@ -1,10 +1,8 @@
 package ru.dndshare.preview.creation
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -20,62 +18,58 @@ import ru.sylvieshare.ui.*
 import kotlin.random.Random
 
 @Composable
-internal fun RedRole(core: RedCore, draft: RedDraft, change: (RedDraft) -> Unit) {
+internal fun RedRole(core: RedCore, draft: RedDraft, items: List<CatalogueItem>, change: (RedDraft) -> Unit) {
     var choosing by rememberSaveable { mutableStateOf(true) }
     val nav = LocalNav.current
+    val cards = remember(core, items) {
+        val art = items.filter { it.redKind == "role" }.associateBy { it.redKey }
+        core.roles.map { role ->
+            val key = role.text("key")
+            val item = art["role-$key"]
+            WizardCard(key, role.text("name"), item?.coverImageUrl, role.text("description"), icon = item?.iconImageUrl)
+        }
+    }
+    val scroll = LocalWizardScroll.current
+    var offset by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(choosing) { scroll.scrollTo(if (choosing) offset else 0) }
     if (choosing) {
         ShareTextButton({ nav.picker = true }) { Text("Другая система") }
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val columns=when { maxWidth>=960.dp -> 4; maxWidth>=730.dp -> 3; maxWidth>=500.dp -> 2; else -> 1 }
-            Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                for (line in core.roles.chunked(columns)) {
-                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                        for(role in line) {
-                            val key=role.text("key")
-                            val name=role.text("name")
-                            val selected=key==draft.role
-                            ShareTile(Modifier.weight(1f).fillMaxHeight(),selected=selected,padding=PaddingValues(0.dp),
-                                onClick={
-                                    if(!selected) change(draft.role(key))
-                                    choosing=false
-                                }) {
-                                Box(Modifier.fillMaxWidth().height(100.dp).background(Brush.verticalGradient(
-                                    listOf(Share.colors.highlight.copy(alpha=.20f),Share.colors.raised.copy(alpha=.05f))
-                                )),contentAlignment=Alignment.Center) {
-                                    Text(name.take(1),color=Share.colors.highlight,style=MaterialTheme.typography.displayLarge,fontSize=46.sp)
-                                    if (selected) Text("ВЫБРАНО",Modifier.align(Alignment.TopStart).padding(10.dp),
-                                        color=Share.colors.highlight,style=MaterialTheme.typography.labelSmall)
-                                }
-                                Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                                    Display(name,23f)
-                                    Text(role.text("description"),color=Share.colors.secondary,fontSize=13.sp,lineHeight=18.sp,
-                                        maxLines=3,overflow=TextOverflow.Ellipsis)
-                                }
-                            }
-                        }
-                        repeat(columns-line.size) { Spacer(Modifier.weight(1f)) }
-                    }
-                }
-            }
+        WizardGallery(cards, draft.role, panoramic = true) {
+            offset = scroll.value
+            if (it != draft.role) change(draft.role(it))
+            choosing = false
         }
         return
     }
-    val role = core.template(draft)
-    ShareTextButton({ choosing = true }) { Text("Все роли") }
-    ShareHeading(role.text("name"))
-    ShareHint(role.text("description"))
+    ShareTextButton({ choosing = true }) { Text("‹  К выбору роли") }
+    val card = cards.first { it.key == draft.role }
+    WizardCover(card, true, Modifier.widthIn(max = 620.dp).fillMaxWidth(), 2.8f)
+    WizardPanel("О роли") { Text(card.summary, color = Share.colors.secondary) }
     val choices = core.roleChoices(draft)
     val costs = roleCosts(draft.role)
-    val remaining = (if (draft.role == "tech") 8 else 4) - costs.entries.sumOf { (key,cost) -> choices[key].number() * cost }
+    val remaining = core.roleBudget(draft) - costs.entries.sumOf { (key,cost) -> choices[key].number() * cost }
     if (costs.isNotEmpty()) ShareHint("Осталось очков роли · $remaining")
     for ((key, cost) in costs) {
         val n = choices[key].number()
-        val maximum = (n + remaining / cost).coerceIn(0, if (key == "fumbleRecovery") 1 else 4)
+        val maximum = (n + remaining / cost).coerceIn(0, core.roleLimit(key))
         Counter(redRoleLabels.getValue(key) + if (cost > 1) " · ×$cost" else "", n, 0..maximum) { points ->
-            val updates = choices.toMutableMap()
-            updates[key] = JsonPrimitive(points)
-            if (key == "pharmaceuticals") updates["knownRecipes"] = JsonArray(choices["knownRecipes"].arrayValue().take(points))
-            change(draft.copy(roleChoices = JsonObject(updates)))
+            change(core.updateRolePoints(draft, key, points))
+        }
+    }
+    if ("pharmaceuticals" in costs) {
+        val known = choices["knownRecipes"].arrayValue()
+        val limit = choices["pharmaceuticals"].number()
+        WizardPanel("Рецепты · " + known.size + " / " + limit) {
+            if (limit == 0) ShareHint("Вложите очки в фармацевтику, чтобы выбрать рецепты.")
+            val recipes = items.filter { it.redKind == "pharmaceutical" && it.redKey.isNotBlank() && !it.hidden }
+            if (recipes.isEmpty()) ShareHint("В справочнике пока нет доступных рецептов.")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (recipe in recipes) {
+                    val picked = JsonPrimitive(recipe.redKey) in known
+                    ShareChip(selected = picked, enabled = picked || known.size < limit,
+                        onClick = { change(core.toggleStartingRecipe(draft, recipe)) }) { Text(recipe.name) }
+                }
+            }
         }
     }
 }
@@ -105,6 +99,25 @@ internal fun RedAttributes(core: RedCore, draft: RedDraft, change: (RedDraft) ->
     if (draft.method == "complete") {
         ShareValueRow("Очки характеристик", "$spent / ${core.statBudget}", filled = true)
     } else {
+        var table by rememberSaveable { mutableStateOf(false) }
+        ShareTextButton({ table = !table }) { Text(if (table) "Скрыть таблицу" else "Таблица характеристик · " + core.template(draft).text("name")) }
+        if (table) Column(Modifier.horizontalScroll(rememberScrollState())) {
+            Row {
+                for (title in listOf("к10") + core.stats.map { it.text("key") })
+                    Text(title, Modifier.width(46.dp).padding(4.dp), color = Share.colors.secondary, fontSize = 12.sp)
+            }
+            core.template(draft)["tables"].arrayValue().forEachIndexed { index, row ->
+                Row {
+                    Text((index + 1).toString(), Modifier.width(46.dp).padding(4.dp), color = Share.colors.muted)
+                    core.stats.forEachIndexed { col, stat ->
+                        val picked = draft.rolls.getOrNull(if (draft.method == "streetrat") 0 else col) == index + 1
+                        Text(row.objectValue().text(stat.text("key")), Modifier.width(46.dp)
+                            .background(if (picked) Share.colors.selection else Share.colors.surface).padding(4.dp),
+                            color = if (picked) Share.colors.highlight else Share.colors.text)
+                    }
+                }
+            }
+        }
         ShareButton({
             change(draft.copy(rolls = List(if (draft.method == "streetrat") 1 else core.stats.size) { Random.nextInt(1,11) }))
         }) { Text(if (draft.rolls.isEmpty()) "Бросить кубики" else "Перебросить") }
@@ -158,7 +171,7 @@ internal fun RedSkills(core: RedCore, draft: RedDraft, change: (RedDraft) -> Uni
 }
 
 @Composable
-internal fun RedShop(draft: RedDraft, role: JsonObject, items: List<CatalogueItem>, change: (RedDraft) -> Unit) {
+internal fun RedShop(draft: RedDraft, role: JsonObject, items: List<CatalogueItem>, types: List<ItemType>, change: (RedDraft) -> Unit) {
     val byKey = remember(items) { items.associateBy { it.redKey } }
     var budgetError by remember { mutableStateOf("") }
     fun buy(next: RedDraft) {
@@ -189,21 +202,36 @@ internal fun RedShop(draft: RedDraft, role: JsonObject, items: List<CatalogueIte
     }
     budget.exceptionOrNull()?.let { ShareHint(it.message.orEmpty()) }
     if (budgetError.isNotBlank()) Text(budgetError, color = Share.colors.danger)
-    fun update(key: String, fashion: Boolean, count: Int) = buy(draft.purchase(key, count, fashion))
-    for (line in draft.cart) {
-        Counter(byKey[line.key]?.name ?: line.key, line.count, 0..999) {
-            update(line.key, line.pool == "fashion", it)
+    val locations = listOf("" to "Автоматически", "body" to "Тело", "left-eye" to "Левый глаз",
+        "right-eye" to "Правый глаз", "flesh-arm-left" to "Левая рука", "flesh-arm-right" to "Правая рука",
+        "flesh-leg-left" to "Левая нога", "flesh-leg-right" to "Правая нога")
+    for ((index, line) in draft.cart.withIndex()) key(line.key, line.pool, index) {
+        val item = byKey[line.key]
+        fun replace(next: RedLine) = buy(draft.copy(cart = draft.cart.toMutableList().apply {
+            if (next.count == 0) removeAt(index) else set(index, next)
+        }))
+        ShareTile(Modifier.fillMaxWidth()) {
+            Counter(item?.name ?: line.key, line.count, 0..999) { replace(line.copy(count = it)) }
+            if (item?.redKind == "cyberware") ChooseRow("Расположение", locations, listOf(line.location)) {
+                replace(line.copy(location = it))
+            }
+            if (draft.method == "complete" && item?.fashion == true)
+                ChooseRow("Оплата", listOf("general" to "Основной бюджет", "fashion" to "Одежда"),
+                    listOf(line.pool)) { replace(line.copy(pool = it)) }
+            ShareTextButton({ replace(line.copy(count = 0)) }) { Text("Убрать из корзины") }
         }
     }
-    for (fashion in if (draft.method == "complete") listOf(false, true) else listOf(false)) {
-        val options = remember(items, fashion) {
-            items.filter { (!fashion || it.fashion) && it.facts.text("price").toDoubleOrNull() != null }
-                .map { it.redKey to (it.name + " · " + it.facts.text("price") + " €$") }
-        }
-        ChooseRow(if (fashion) "Купить за бюджет одежды" else "Купить снаряжение", options, emptyList()) { key ->
-            val count = draft.cart.find { it.key == key && (it.pool == "fashion") == fashion }?.count ?: 0
-            val bundle = byKey.getValue(key).facts["quantity"].number(1).coerceAtLeast(1)
-            if (count + bundle <= 999) update(key, fashion, count + bundle)
-        }
+    var shopping by remember { mutableStateOf(false) }
+    ShareSecondaryButton({ shopping = true }) { Text("Купить предмет") }
+    if (shopping) {
+        val goods = remember(items) { items.filter { it.redKind !in setOf("role", "skill", "criticalInjury") &&
+            it.redKey.isNotEmpty() && (it.facts.text("price").toDoubleOrNull() ?: 0.0) > 0 } }
+        ShopProducts(goods, category = { item -> types.find { it.id == item.typeId }?.name ?: item.redKind }, price = { it.facts.text("price") + " €$" },
+            quantity = { it.facts["quantity"].number(1) }, onSelect = { item ->
+                val count = item.facts["quantity"].number(1).coerceAtLeast(1)
+                val fashion = item.fashion && (budget.getOrNull()?.fashion ?: 0.0) >= item.facts.text("price").toDouble()
+                buy(draft.copy(cart = draft.cart + RedLine(item.redKey, count, if (fashion) "fashion" else "general")))
+                shopping = false
+            }, close = { shopping = false })
     }
 }

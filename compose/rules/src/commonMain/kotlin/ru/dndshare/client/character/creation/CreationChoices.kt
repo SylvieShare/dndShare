@@ -19,7 +19,11 @@ fun creationChoices(context: CreationContext, step: Int): List<CreationChoice> =
     fun suggest(key: String, title: String, definition: JsonObject, type: String) {
         val count = definition["count"].number()
         if (count <= 0) return
-        val allowed = definition["from"].arrayValue().mapNotNull { it.referenceId() }
+        val standard = context.rules["standardLanguages"].arrayValue().mapNotNull { it.referenceId() }
+        val candidates = if (key == "backgroundLanguages" && standard.isNotEmpty()) standard
+            else definition["from"].arrayValue().mapNotNull { it.referenceId() }
+        val allowed = if (type == "6" && candidates.isNotEmpty())
+            candidates + context.picked(key).mapNotNull(String::toLongOrNull) else candidates
         val options =
             context.metadata.suggests[type]
                 .orEmpty()

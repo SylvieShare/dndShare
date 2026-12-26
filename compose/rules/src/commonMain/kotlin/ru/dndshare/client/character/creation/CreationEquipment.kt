@@ -29,29 +29,22 @@ data class EquipmentPlan(
     val gold: Int,
 )
 
-private val classNames =
-    mapOf(
-        "варвар" to "barbarian",
-        "бард" to "bard",
-        "жрец" to "cleric",
-        "друид" to "druid",
-        "воин" to "fighter",
-        "монах" to "monk",
-        "паладин" to "paladin",
-        "следопыт" to "ranger",
-        "плут" to "rogue",
-        "чародей" to "sorcerer",
-        "колдун" to "warlock",
-        "волшебник" to "wizard",
-    )
+private val nameSeparator = Regex("[^a-zа-я]+")
 
-fun classRuleKey(item: CatalogueItem?): String =
-    item?.nameEn?.lowercase()?.substringBefore(' ')?.takeIf { it in classNames.values }
-        ?: classNames[item?.name?.lowercase()]
-        ?: ""
+internal fun CreationContext.classRuleKey(item: CatalogueItem?): String {
+    if (item == null) return ""
+    val names = listOfNotNull(item.name, item.nameEn).flatMap {
+        val normalized = it.trim().lowercase().replace('ё', 'е')
+        listOf(normalized) + normalized.split(nameSeparator)
+    }.toSet()
+    return rules["aliases"].objectValue().entries.firstOrNull { (_, aliases) ->
+        aliases.arrayValue().any { it.jsonPrimitive.content in names }
+    }?.key ?: (rules["equipment"].objectValue().keys + rules["wealth"].objectValue().keys)
+        .firstOrNull { it in names }.orEmpty()
+}
 
 fun equipmentPlan(context: CreationContext): EquipmentPlan? {
-    val key = classRuleKey(context.item("charClass"))
+    val key = context.classRuleKey(context.item("charClass"))
     val profile =
         if (context.draft.version == "2024")
             context.item("charClass")?.data?.get("starting_kit").objectValue()

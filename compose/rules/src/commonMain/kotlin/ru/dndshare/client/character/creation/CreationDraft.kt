@@ -125,13 +125,29 @@ data class CreationContext(
     }
 }
 
+fun CreationDraft.scorePool() = when (method) {
+    "array" -> listOf(15, 14, 13, 12, 10, 8)
+    "roll" -> rolls.map { it.sortedDescending().take(3).sum() }
+    else -> emptyList()
+}
+
+fun CreationDraft.assignScore(stat: String, index: Int): CreationDraft {
+    require(stat in creationStats && index in scorePool().indices)
+    val old = assignments[stat]
+    val occupied = assignments.entries.find { it.value == index }?.key
+    val next = assignments.toMutableMap()
+    if (occupied != null) {
+        if (old == null) next.remove(occupied) else next[occupied] = old
+    }
+    next[stat] = index
+    return copy(assignments = next)
+}
+
 fun creationScores(draft: CreationDraft): Map<String, Int> =
     when (draft.method) {
         "point" -> creationStats.associateWith { draft.scores[it] ?: 8 }
         else -> {
-            val pool =
-                if (draft.method == "roll") draft.rolls.map { it.sortedDescending().take(3).sum() }
-                else listOf(15, 14, 13, 12, 10, 8)
+            val pool = draft.scorePool()
             creationStats
                 .mapNotNull { stat ->
                     draft.assignments[stat]?.let { pool.getOrNull(it) }?.let { stat to it }
