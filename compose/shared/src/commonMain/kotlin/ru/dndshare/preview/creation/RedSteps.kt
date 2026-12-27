@@ -22,6 +22,7 @@ import kotlin.random.Random
 @Composable
 internal fun RedRole(core: RedCore, draft: RedDraft, items: List<CatalogueItem>, change: (RedDraft) -> Unit) {
     var choosing by rememberSaveable { mutableStateOf(true) }
+    var requested by remember { mutableStateOf<String?>(null) }
     val nav = LocalNav.current
     val cards = remember(core, items) {
         val art = items.filter { it.redKind == "role" }.associateBy { it.redKey }
@@ -38,21 +39,28 @@ internal fun RedRole(core: RedCore, draft: RedDraft, items: List<CatalogueItem>,
         ShareTextButton({ nav.picker = true }) { Text("Другая система") }
         WizardGallery(cards, draft.role, panoramic = true) {
             offset = scroll.value
-            if (it != draft.role) change(draft.role(it))
-            choosing = false
+            if (it!=draft.role) requested=it else choosing=false
+        }
+        requested?.let { target ->
+            WizardConfirmation("Изменить роль?",
+                "Характеристики, навыки, выборы роли и снаряжение будут сброшены. Общий жизненный путь сохранится.",
+                "Изменить",{ requested=null }) {
+                change(draft.role(target))
+                choosing=false
+            }
         }
         return
     }
     ShareTextButton({ choosing = true }) { Text("‹  К выбору роли") }
     val card = cards.first { it.key == draft.role }
     WizardCover(card, true, Modifier.widthIn(max = 620.dp).fillMaxWidth(), 2.8f)
-    WizardPanel("О роли") {
+    ShareSection("О роли") {
         Text(core.template(draft).text("overview").ifBlank { card.summary }, color = Share.colors.secondary)
     }
     val choices = core.roleChoices(draft)
     val costs = roleCosts(draft.role)
     val remaining = core.roleBudget(draft) - costs.entries.sumOf { (key,cost) -> choices[key].number() * cost }
-    if (costs.isNotEmpty()) WizardPanel("Специальности роли") {
+    if (costs.isNotEmpty()) ShareSection("Специальности роли") {
         ShareHint("Осталось очков · " + remaining + " из " + core.roleBudget(draft))
         for ((key, cost) in costs) {
             val n = choices[key].number()
@@ -65,7 +73,7 @@ internal fun RedRole(core: RedCore, draft: RedDraft, items: List<CatalogueItem>,
     if ("pharmaceuticals" in costs) {
         val known = choices["knownRecipes"].arrayValue()
         val limit = choices["pharmaceuticals"].number()
-        WizardPanel("Рецепты · " + known.size + " / " + limit) {
+        ShareSection("Рецепты · " + known.size + " / " + limit) {
             if (limit == 0) ShareHint("Вложите очки в фармацевтику, чтобы выбрать рецепты.")
             val recipes = items.filter { it.redKind == "pharmaceutical" && it.redKey.isNotBlank() && !it.hidden }
             if (recipes.isEmpty()) ShareHint("В справочнике пока нет доступных рецептов.")
@@ -82,7 +90,7 @@ internal fun RedRole(core: RedCore, draft: RedDraft, items: List<CatalogueItem>,
 
 @Composable
 internal fun LifePath(core: RedCore, draft: RedDraft, change: (RedDraft) -> Unit) {
-    WizardPanel("Родной язык и район") {
+    ShareSection("Родной язык и район") {
         ShareLabeledField(draft.language, { change(draft.copy(language = it)) }, "Родной язык", hint = "ранг 4")
         ShareHint("Родной язык даётся с рангом 4 и не расходует очки навыков.")
         ShareLabeledField(draft.home, { change(draft.copy(home = it)) }, "Родной район")
@@ -90,31 +98,22 @@ internal fun LifePath(core: RedCore, draft: RedDraft, change: (RedDraft) -> Unit
     for ((role, list) in listOf(false to core.data["lifepath"], true to core.template(draft)["life"])) {
         val fields = list.arrayValue().filterIsInstance<JsonArray>()
         if (fields.isEmpty()) continue
-        WizardPanel(if (role) "Путь роли" else "Происхождение") {
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val columns = if (maxWidth >= 660.dp) 2 else 1
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    for (line in fields.chunked(columns)) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        for (pair in line) {
-                            val field = pair[0].jsonPrimitive.content
-                            val label = pair[1].jsonPrimitive.content
-                            val old = if (role) draft.roleLife else draft.life
-                            Box(Modifier.weight(1f)) {
-                                ShareLabeledField(old[field].orEmpty(), {
-                                    val updated = old + (field to it.take(1000))
-                                    change(if (role) draft.copy(roleLife = updated) else draft.copy(life = updated))
-                                }, label)
-                            }
-                        }
-                    }
-                }
+        ShareSection(if (role) "Путь роли" else "Происхождение") {
+            ShareAdaptiveGrid(fields,324.dp,2,{ it[0].jsonPrimitive.content }) { pair ->
+                val field=pair[0].jsonPrimitive.content
+                val label=pair[1].jsonPrimitive.content
+                val old=if (role) draft.roleLife else draft.life
+                ShareLabeledField(old[field].orEmpty(),{
+                    val updated=old+(field to it.take(1000))
+                    change(if (role) draft.copy(roleLife=updated) else draft.copy(life=updated))
+                },label)
             }
         }
     }
 }
 
 @Composable
-internal fun RedAttributes(core: RedCore, draft: RedDraft, change: (RedDraft) -> Unit) {
+internal fun RedAttributes(core: RedCore, draft: RedDraft, metadata:HandbookMetadata?, change: (RedDraft) -> Unit) {
     val scores = core.attributes(draft)
     val spent = scores.values.sum()
     if (draft.method == "complete") {
@@ -139,67 +138,122 @@ internal fun RedAttributes(core: RedCore, draft: RedDraft, change: (RedDraft) ->
                 }
             }
         }
-        ShareButton({
-            change(draft.copy(rolls = List(if (draft.method == "streetrat") 1 else core.stats.size) { Random.nextInt(1,11) }))
-        }) { Text(if (draft.rolls.isEmpty()) "Бросить кубики" else "Перебросить") }
-        if (draft.rolls.isEmpty()) { ShareHint("Сначала сделайте бросок для таблицы роли."); return }
-        ShareHint("Результаты · " + draft.rolls.joinToString(" · "))
+        var confirm by remember { mutableStateOf(false) }
+        fun roll() {
+            change(draft.copy(rolls=List(if (draft.method=="streetrat") 1 else core.stats.size) { Random.nextInt(1,11) }))
+        }
+        ShareButton({ if (draft.rolls.isEmpty()) roll() else confirm=true }) {
+            Text(if (draft.rolls.isEmpty()) "Бросить кубики" else "Перебросить")
+        }
+        if (confirm) WizardConfirmation("Перебросить характеристики?","Текущие результаты будут заменены.",
+            "Перебросить",{ confirm=false }) { roll() }
+        if (draft.rolls.isNotEmpty()) FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),
+            verticalArrangement=Arrangement.spacedBy(6.dp)) {
+            for (value in draft.rolls) SystemDie(10,30.dp,face=value)
+        }
     }
-    for (row in core.stats) {
-        val key = row.text("key")
-        val n = scores.getValue(key)
-        val label = row.text("name") + " · $key"
-        if (draft.method == "complete") {
-            val limit = (core.statBudget - spent + n).coerceIn(core.minStat, core.maxStat)
-            Counter(label, n, core.minStat..limit) { change(draft.copy(stats = draft.stats + (key to it))) }
-        } else ShareValueRow(label, n.toString(), filled = true)
+    val words=remember(metadata) {
+        val dict=metadata?.suggestTypes?.firstOrNull { it.name=="Характеристики" }
+        redWords(dict?.id,metadata?.suggests.orEmpty()).mapKeys { it.key.uppercase() }
+    }
+    ShareAdaptiveGrid(core.stats,if (draft.method=="complete") 260.dp else 154.dp,5,{it.text("key")}) { row ->
+        val key=row.text("key")
+        val n=scores.getValue(key)
+        val word=words[key]
+        val name=word?.value?.takeIf { it.isNotBlank() } ?: row.text("name")
+        ShareTile(Modifier.fillMaxWidth(),padding=PaddingValues(12.dp),gap=6.dp) {
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
+                horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                if (word?.iconImageUrl!=null) Artwork(word.iconImageUrl,name,Modifier.size(32.dp),handbook=true,fit=true)
+                Kicker(key)
+                Spacer(Modifier.weight(1f))
+                if (draft.method!="complete") Text(if (draft.rolls.isEmpty()) "—" else n.toString(),
+                    fontSize=23.sp,color=Share.colors.highlight)
+            }
+            if (draft.method=="complete") {
+                val limit=(core.statBudget-spent+n).coerceIn(core.minStat,core.maxStat)
+                Counter(name,n,core.minStat..limit) { change(draft.copy(stats=draft.stats+(key to it))) }
+            } else Text(name)
+            word?.desc?.takeIf { it.isNotBlank() }?.let { ShareHint(plain(it)) }
+        }
     }
 }
 
 @Composable
-internal fun RedSkills(core: RedCore, draft: RedDraft, change: (RedDraft) -> Unit) {
+internal fun RedSkills(core: RedCore, draft: RedDraft, metadata:HandbookMetadata?, change: (RedDraft) -> Unit) {
+    val words=remember(metadata) {
+        redWords(metadata?.suggestTypes?.firstOrNull { it.name=="Навыки" }?.id,metadata?.suggests.orEmpty())
+    }
+    val scores=remember(core,draft.stats,draft.role,draft.method,draft.rolls) { core.attributes(draft) }
     val ranks = core.ranks(draft)
     val minimums = core.minimums(draft)
     val spent = core.skillCost(ranks)
     var query by rememberSaveable { mutableStateOf("") }
-    if (draft.method != "streetrat") ShareValueRow("Очки навыков", "$spent / ${core.skillBudget}", filled = true)
-    ShareHint("Родной язык · " + draft.language + " · 4")
-    SearchField(query, "Название навыка") { query = it }
-    for ((group, label) in core.data["groups"].objectValue()) {
-        val rows = core.skills.filter { it.text("groupKey") == group && it.text("key") in ranks &&
-            it.text("name").contains(query.trim(), true) }
-        if (rows.isEmpty()) continue
-        ShareHeading(label.jsonPrimitive.content)
-        for (row in rows) {
-            val key = row.text("key")
-            val rank = ranks.getValue(key)
-            val multiplier = row["costMultiplier"].number(1)
-            val name = row.text("name") + if (multiplier == 2) " · ×2" else ""
-            val hint = row.text("description")
-            key(key) {
-                var open by rememberSaveable { mutableStateOf(false) }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    if (hint.isNotBlank()) ShareIconButton({ open = !open }, Modifier.size(36.dp)) {
-                        Icon(painterResource(Res.drawable.lucide_info), "Описание · " + name,
-                            Modifier.size(17.dp), if (open) Share.colors.highlight else Share.colors.muted)
-                    }
-                    Box(Modifier.weight(1f)) {
-                        val labelWithStat = name + " · " + row.text("statKey")
-                        if (draft.method == "streetrat") ShareValueRow(labelWithStat, rank.toString())
-                        else {
-                            val min = minimums[key] ?: 0
-                            val max = (rank + (core.skillBudget - spent) / multiplier).coerceIn(min, core.maxSkill)
-                            Counter(labelWithStat, rank, min..max) { change(draft.copy(skills = draft.skills + (key to it))) }
+    val groups=core.data["groups"].objectValue()
+    var filter by rememberSaveable { mutableStateOf("") }
+    val visible=core.skills.filter { it.text("key") in ranks }
+    val groupRows=groups.filterKeys { id -> visible.any { it.text("groupKey")==id } }
+        .map { it.key to it.value.jsonPrimitive.content }
+    ShareSection("Очки навыков") {
+        ShareValueRow("Распределено","$spent / "+core.skillBudget)
+        ShareSegmentMeter(Share.colors.highlight,spent,core.skillBudget)
+        ShareHint("Родной язык · "+draft.language+" · ранг 4 бесплатно")
+    }
+    val special=visible.filter { it.text("specializationKind") in setOf("science","instrument") }
+    if (special.isNotEmpty()) ShareSection("Начальные специализации") {
+        ShareAdaptiveGrid(special,260.dp,2,{it.text("key")}) { row ->
+            val key=row.text("key")
+            ShareLabeledField(draft.specializations[key].orEmpty(),{
+                change(draft.copy(specializations=draft.specializations+(key to it)))
+            },row.text("name"))
+        }
+    }
+    ShareHint("База навыка складывается из характеристики и ранга. При проверке добавляется к10.")
+    ChooseRow("Группа",listOf("" to "Все группы")+groupRows,listOf(filter)) { filter=it }
+    SearchField(query,"Название навыка") { query=it }
+    val shown=visible.filter { row ->
+        (filter.isBlank() || row.text("groupKey")==filter) && row.text("name").contains(query.trim(),true)
+    }.groupBy { it.text("groupKey") }
+    if (shown.isEmpty()) ShareHint("Навыки не найдены.")
+    for ((id,label) in groupRows) {
+        val rows=shown[id] ?: continue
+        key(id) {
+            ShareSection(label) {
+                ShareAdaptiveGrid(rows,285.dp,3,{it.text("key")}) { row ->
+                    val skill=row.text("key")
+                    val rank=ranks.getValue(skill)
+                    val cost=row["costMultiplier"].number(1).coerceAtLeast(1)
+                    val name=row.text("name")+if (cost>1) " · ×$cost" else ""
+                    val stat=row.text("statKey")
+                    val score=scores[stat] ?: 0
+                    val word=words[skill]
+                    val hint=word?.desc?.takeIf { it.isNotBlank() }?.let(::plain) ?: row.text("description")
+                    var open by rememberSaveable(skill) { mutableStateOf(false) }
+                    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                            if (word?.iconImageUrl!=null) Artwork(word.iconImageUrl,name,Modifier.size(28.dp),handbook=true,fit=true)
+                            Text(name,Modifier.weight(1f))
+                            if (hint.isNotBlank()) ShareIconButton({ open=!open },Modifier.size(36.dp)) {
+                                Icon(painterResource(Res.drawable.lucide_info),"Описание · $name",
+                                    Modifier.size(17.dp),if (open) Share.colors.highlight else Share.colors.muted)
+                            }
+                        }
+                        if (open) ShareHint(hint)
+                        if (draft.method!="streetrat") {
+                            val min=minimums[skill] ?: 0
+                            val max=(rank+(core.skillBudget-spent)/cost).coerceIn(min,core.maxSkill)
+                            Counter("Ранг",rank,min..max) { change(draft.copy(skills=draft.skills+(skill to it))) }
+                        }
+                        ShareValueRow("$stat $score + ранг $rank","База "+(score+rank))
+                        ShareSegmentMeter(Share.colors.highlight,rank,core.maxSkill)
+                        if (rank>0 && row.text("specializationKind").isNotBlank() && row !in special) {
+                            if (skill in setOf("language","local-expert")) ShareHint(core.specialization(draft,skill).orEmpty())
+                            else ShareLabeledField(draft.specializations[skill].orEmpty(),{
+                                change(draft.copy(specializations=draft.specializations+(skill to it)))
+                            },"Специализация")
                         }
                     }
                 }
-                if (open) ShareHint(hint)
-            }
-            if (rank > 0 && row.text("specializationKind").isNotBlank()) {
-                if (key in setOf("language","local-expert")) ShareHint(core.specialization(draft, key).orEmpty())
-                else ShareLabeledField(draft.specializations[key].orEmpty(), {
-                    change(draft.copy(specializations = draft.specializations + (key to it)))
-                }, "Специализация")
             }
         }
     }
@@ -219,23 +273,6 @@ internal fun RedShop(draft: RedDraft, role: JsonObject, items: List<CatalogueIte
         runCatching { redBudget(next, byKey) }.onSuccess { change(next); budgetError = "" }
             .onFailure { budgetError = it.message.orEmpty() }
     }
-    if (draft.method != "complete") {
-        ShareHeading("Комплект роли")
-        val choices = role["kit"].arrayValue().map { it.jsonObject }.filter { "choice" in it }
-        for (row in choices) {
-            val key = row.text("choice")
-            val options = row["options"].arrayValue().mapIndexed { i, group ->
-                i.toString() to group.arrayValue().joinToString(" + ") {
-                    val code = it.jsonObject.text("key")
-                    byKey[code]?.name ?: code
-                }
-            }
-            ChooseRow("Вариант комплекта", options, listOf((draft.kit[key] ?: 0).toString())) {
-                change(draft.copy(kit = draft.kit + (key to it.toInt())))
-            }
-        }
-        redKit(draft, role).forEach { ShareValueRow(byKey[it.key]?.name ?: it.key, it.count.toString()) }
-    }
     val balance = runCatching { redBudget(draft, byKey) }
     val start = redBudget(draft.copy(cart = emptyList()), byKey)
     val goods = remember(items) { items.filter { it.redShopProduct() } }
@@ -244,6 +281,28 @@ internal fun RedShop(draft: RedDraft, role: JsonObject, items: List<CatalogueIte
         "right-eye" to "Правый глаз", "flesh-arm-left" to "Левая рука", "flesh-arm-right" to "Правая рука",
         "flesh-leg-left" to "Левая нога", "flesh-leg-right" to "Правая нога")
     ShopWorkspace(showCart, closeCart, ru.dndshare.data.Library(metadata, items.associateBy { it.id }), goods, draft.cart.sumOf { it.count },
+        included=if (draft.method=="complete") null else ({
+            ShareSection("Комплект роли") {
+                val kit=remember(draft.kit,role) { redKit(draft,role) }
+                var expanded by rememberSaveable { mutableStateOf(false) }
+                val choices = role["kit"].arrayValue().map { it.jsonObject }.filter { "choice" in it }
+                for (row in choices) {
+                    val key = row.text("choice")
+                    val options = row["options"].arrayValue().mapIndexed { i, group ->
+                        i.toString() to group.arrayValue().joinToString(" + ") {
+                            val code = it.jsonObject.text("key")
+                            byKey[code]?.name ?: code
+                        }
+                    }
+                    ChooseRow("Вариант комплекта", options, listOf((draft.kit[key] ?: 0).toString())) {
+                        change(draft.copy(kit = draft.kit + (key to it.toInt())))
+                    }
+                }
+                ShareValueRow("Позиций · "+kit.size,if (expanded) "Свернуть" else "Показать",
+                    filled=true,onClick={expanded=!expanded})
+                if (expanded) for (line in kit) ShareValueRow(byKey[line.key]?.name ?: line.key,line.count.toString())
+            }
+        }),
         price = { it.facts.text("price") + " €$" }, quantity = { it.facts["quantity"].number(1) },
         canBuy = { balance.getOrNull()?.offer(it) != null },
         buy = { product -> balance.getOrNull()?.offer(product)?.let { buy(draft.copy(cart = draft.cart + it)) } },

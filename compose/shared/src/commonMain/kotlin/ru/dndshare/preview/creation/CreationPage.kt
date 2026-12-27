@@ -189,24 +189,12 @@ private fun ColumnScope.Wizard(
     }
     val issue = remember(ctx, step, ready) { if (ready) errors(step).firstOrNull() else null }
     var showCart by remember(step) { mutableStateOf(false) }
-    val canAdvance = ready && issue == null
-    WizardFrame(stages, position, if (canAdvance) position + 1 else position, action.busy, ::move,
-        footer = {
-            ShareSecondaryButton({ if (position == 0) nav.back() else move(position - 1) },
-                enabled = !action.busy) { Text(if (position == 0) "Отмена" else "Назад") }
-            if (step == 6) CartButton(draft.cart.sumOf { it["count"].number() }) { showCart = true }
-            else if (issue != null && step != 5) Text(issue, Modifier.weight(1f), color = Share.colors.secondary,
-                style = MaterialTheme.typography.labelSmall, maxLines = 3)
-            else Spacer(Modifier.weight(1f))
-            if (step == 5 && !small) {
-                ShareTextButton({ finish(true, preview = true) }, enabled = ready && !action.busy) { Text("Предпросмотр") }
-            }
-            ShareButton({
-                if (step == 5) finish(false) else move(position + 1)
-            }, enabled = canAdvance, busy = action.busy) {
-                Text(if (step != 5) "Далее" else if (space.user == null) "Войти" else "Создать")
-            }
-        }) {
+    WizardFrame(stages,position,action.busy,if (ready) issue else "Загрузка справочника…",::move,
+        back={ if (position==0) nav.back() else move(position-1) },
+        finish={ finish(false) },signedIn=space.user!=null,
+        preview=if (!small && ready) ({ finish(true,preview=true) }) else null,
+        cartCount=if (step==6) draft.cart.sumOf { it["count"].number() } else null,
+        showCart={ showCart=true }) {
         Feedback(action)
         Loaded(resources) {
             if (notice.isNotBlank()) ShareTile(Modifier.fillMaxWidth()) {
@@ -224,7 +212,7 @@ private fun ColumnScope.Wizard(
                     if (draft.version == "2024") "О виде" else "О расе", change) {
                     FamilyBranch(ctx, "subrace", "Разновидность", change)
                     val variants = ctx.raceData.flatMap { it["variants"].arrayValue() }.map { it.jsonObject }
-                    if (variants.isNotEmpty()) WizardPanel("Вариант") {
+                    if (variants.isNotEmpty()) ShareSection("Вариант") {
                         for (row in variants) ShareTile(Modifier.fillMaxWidth(), selected = draft.raceVariant == row.text("value"),
                             color = Share.colors.raised, onClick = { change(chooseCreationVariant(ctx, row.text("value"))) }) {
                             Text(row.text("label").ifBlank { row.label() })
@@ -265,7 +253,7 @@ private fun ColumnScope.Wizard(
                     val origin = ctx.items[bg?.data?.get("origin_feat_id").referenceId()]
                     if (origin != null) FeatureSummary(listOf(origin), "Черта происхождения")
                     if (bg != null && bg.data.text("feature_desc").isNotBlank())
-                        WizardPanel(bg.data.text("feature").ifBlank { "Особенность" }) { RichDescription(bg.data.text("feature_desc")) }
+                        ShareSection(bg.data.text("feature").ifBlank { "Особенность" }) { RichDescription(bg.data.text("feature_desc")) }
                     if (bg != null && draft.version == "2024") {
                         val gold = bg.data["starting_gold"].number(50)
                         val selected = ctx.picked("backgroundGold").firstOrNull() == "yes"

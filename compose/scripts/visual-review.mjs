@@ -1,5 +1,7 @@
 // Usage from compose: node scripts/visual-review.mjs <built Vue dist directory>
 // Both applications run on loopback with isolated, identical synthetic accounts.
+import {wizardFixture} from './wizard-flow-smoke.mjs'
+import {wizardReview,wizardScenes} from './wizard-review.mjs'
 import {cases} from './visual-cases.mjs'
 import {referenceFor} from '../parity/registry.mjs'
 import fs from 'node:fs'
@@ -24,7 +26,7 @@ const sizes = (option('sizes') || 'phone,tablet,desktop').split(',').map(name =>
   if(!Object.hasOwn(formats,name))throw Error('Unknown size '+name)
   return formats[name]
 })
-const valid = [...cases.map(row=>row[0]),'states','swipe']
+const valid = [...cases.map(row=>row[0]),'states','swipe','wizard-flow']
 for(const key of selected || [])if(!valid.includes(key))throw Error('Unknown scene '+key)
 if(selected?.includes('swipe') && sizes.some(([width])=>width>=600))throw Error('Swipe requires phone or large')
 if((!selected || selected.includes('states')) && sizes.some(([width])=>![390,834,1440].includes(width)))
@@ -83,6 +85,7 @@ try {
             const retry=page.getByRole('alert').filter({hasText:'Повторить загрузку'})
             if (await retry.first().isVisible()) warnings.push('Vue wizard: bootstrap error')
           }
+          const {width,height}=page.viewportSize()
           const file=['vue','compose'][client]+'-'+key+'-'+width+'.png'
           const buffer=await page.screenshot({path:path.join(output,file),scale:"css"})
           samples.push({key,reference:referenceFor(key),title,width,height,scale,client,file,warnings:[...new Set(warnings)],image:buffer.toString('base64')})
@@ -103,6 +106,16 @@ try {
         try {
           // A single catalogue per browser context. Vue can reuse the first
           // model list when navigating from one editor sample to another.
+          if(selected?.includes('wizard-flow') && width===390){
+            for(const red of [false,true]){
+              api=fixtureApi(true,{thumbnail,configure:wizardFixture})
+              warnings=[]
+              const page=await openPage()
+              try{
+                await wizardReview(page,origin,client,red,(p,key,title)=>save(p,key,title,warnings),api.requests)
+              }finally{await page.close()}
+            }
+          }
           const maps=mapsNeeded ? await normalScene(sharedPage,origin+'/') : null
           for(const [key,title,route] of scenes) {
             // The wizard can show a bootstrap error after a session scene in a shared context.
@@ -175,6 +188,11 @@ try {
 }finally{await browser.close()}
 
 async function writeReport(){
+  if(selected?.includes('wizard-flow')){
+    for(const key of Object.keys(wizardScenes)) for(const width of [390,834,1440]){
+      if(!samples.some(r=>r.key===key&&r.width===width))throw Error('Missing wizard stage '+key+' '+width)
+    }
+  }
   for(const row of samples) {
     if(samples.filter(other=>other.key===row.key && other.width===row.width).length!==2)
       throw Error('Unpaired capture '+row.key)

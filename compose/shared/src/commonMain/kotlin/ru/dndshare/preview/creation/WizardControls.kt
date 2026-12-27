@@ -1,6 +1,5 @@
 package ru.dndshare.preview.creation
 
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import kotlinx.coroutines.*
 import ru.dndshare.data.*
@@ -16,7 +15,6 @@ internal fun <T> rememberWizardWrite(checkpoint:WizardCheckpoint<T>,action:Actio
                 try { checkpoint.save(next) }
                 catch (error:Exception) { action.error=error.explanation() }
             }
-            Unit
         }
     }
 }
@@ -24,7 +22,5 @@ internal fun <T> rememberWizardWrite(checkpoint:WizardCheckpoint<T>,action:Actio
 @Composable
 internal fun WizardConfirmation(title:String,message:String,label:String,close:()->Unit,
     destructive:Boolean=true,confirm:()->Unit) {
-    ShareDialog(onDismissRequest=close,title={ ShareHeading(title) },text={ Text(message) },
-        confirmButton={ ShareButton({ close();confirm() },destructive=destructive) { Text(label) } },
-        dismissButton={ ShareTextButton(close) { Text("Отмена") } })
+    ShareConfirmation(title,message,label,"Отмена",close,destructive=destructive) { close();confirm() }
 }

@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
+import {wizardScenes} from '../scripts/wizard-review.mjs'
 import {cases} from '../scripts/visual-cases.mjs'
 import {areas, scenarios, evidence, features} from './registry.mjs'
 
@@ -22,7 +23,7 @@ export const inventory = {
   ui: dirs(ui),
   routes: keys('frontend/src/app/router.js',/^\s*path:\s*['"]([^'"]+)['"]/gm),
   smoke: scripts.filter(x=>x.endsWith('-smoke.mjs')).map(x=>x.slice(0,-10)),
-  scenes: [...cases.map(([key])=>key),
+  scenes: [...Object.keys(wizardScenes),...cases.map(([key])=>key),
     ...keys('compose/scripts/character-states.mjs',/await capture\('([^']+)'/g),
     ...keys('compose/scripts/review-scenes.mjs',/await save\(page,'([^']+)'/g)],
   sheet: [...members('SheetTab'),...members('HeaderMetric','@')],

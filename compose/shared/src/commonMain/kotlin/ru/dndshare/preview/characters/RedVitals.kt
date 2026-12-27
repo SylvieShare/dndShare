@@ -1,8 +1,6 @@
 package ru.dndshare.preview.characters
 
 import androidx.compose.foundation.*
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -10,7 +8,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -90,7 +87,7 @@ private fun Vital(editor:SheetEditor,resource:RedResource,hp:RedHealth,modifier:
                 if (n+1 !in resource.range) edit() else editor.edit { listOf(resource.edit(n+1)) }
             }
         }
-        Segments(color,n,cap)
+        ShareSegmentMeter(color,n,cap)
         if (!wide) Text(when {
             kind=="humanity" && n>cap -> "Макс. $cap · EMP "+hp.stats.score("EMP")
             kind=="humanity" && n>=0 -> "Макс. $cap · "+detail
@@ -106,29 +103,5 @@ private fun Step(mark:String,title:String,active:Boolean,click:()->Unit) {
         .semantics {contentDescription="$title $mark 1"},contentAlignment=Alignment.Center) {
         Text(mark,fontSize=20.sp,fontWeight=FontWeight.Bold,
             color=if(active) Share.colors.text else Share.colors.muted.copy(alpha=.45f))
-    }
-}
-
-@Composable
-private fun Segments(color:Color,current:Int,cap:Int) {
-    val inactive=Share.colors.active
-    val fill by animateFloatAsState(if (cap > 0) (current.toFloat() / cap).coerceIn(0f, 1f) else 0f, tween(240))
-    Canvas(Modifier.fillMaxWidth().height(6.dp)) {
-        val n=if(cap in 1..12) cap else 12
-        val ratio=fill
-        val cut=2.dp.toPx()
-        val step=(size.width-cut)/n
-        fun cell(x:Float,w:Float,tint:Color) {
-            if(w<=0f)return
-            drawPath(Path().apply {
-                moveTo(x+cut,0f);lineTo(x+cut+w,0f);lineTo(x+w,size.height)
-                lineTo(x,size.height);close()
-            },tint)
-        }
-        for(i in 0 until n) {
-            val width=step-2.dp.toPx()
-            cell(i*step,width,inactive)
-            cell(i*step,width*(ratio*n-i).coerceIn(0f,1f),color)
-        }
     }
 }

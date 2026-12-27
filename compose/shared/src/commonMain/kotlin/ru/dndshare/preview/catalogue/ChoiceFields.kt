@@ -126,11 +126,11 @@ private fun ChoiceFilter(scope:FormScope,row:JsonObject,paths:Map<String,JsonObj
         set(it,if (kind=="bool" || kind=="boolean") JsonPrimitive(false) else JsonNull)
     }
     removing?.let { path ->
-        ShareDialog(onDismissRequest={removing=null},title={ShareHeading("Убрать условие?")},
-            text={Text(paths[path]?.text("name") ?: path)},confirmButton={ShareButton({
-                put(if (values.size==1) null else JsonObject(values-path))
-                removing=null
-            },destructive=true) {Text("Убрать")}},dismissButton={ShareTextButton({removing=null}) {Text("Отмена")}})
+        ShareConfirmation("Убрать условие?",paths[path]?.text("name") ?: path,
+            "Убрать","Отмена",{ removing=null },destructive=true) {
+            put(if (values.size==1) null else JsonObject(values-path))
+            removing=null
+        }
     }
 }
 

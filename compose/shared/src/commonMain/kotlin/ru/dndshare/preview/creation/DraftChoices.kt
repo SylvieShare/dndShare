@@ -54,7 +54,7 @@ internal fun GrantedSpells(ctx: CreationContext, spells: List<CatalogueItem>) {
     if (spells.isEmpty()) return
     val grant = CreationChoice("granted", "Дарованные заклинания", 0, emptyList(), itemOptions = true)
     var inspected by rememberSaveable { mutableStateOf<Long?>(null) }
-    WizardPanel(grant.title) {
+    ShareSection(grant.title) {
         for (spell in spells) key(spell.id) {
             val row = option(ctx, grant, spell.id.toString(), spell.name)
             val open = { inspected = spell.id }
@@ -141,7 +141,7 @@ private fun ChoiceSection(
             if (choice.dictionary == "15") row.copy(skill = skills[id.toLongOrNull()]) else row
         }
     }
-    WizardPanel(choice.title + " · " + selected.size + " / " + choice.count) {
+    ShareSection(choice.title + " · " + selected.size + " / " + choice.count) {
         for (id in selected.filter { id -> rows.none { it.value == id } }) {
             ShareTextButton({ pick(id) }) {
                 Text("Убрать недоступный выбор · " + (ctx.items[id.toLongOrNull()]?.name ?: id))

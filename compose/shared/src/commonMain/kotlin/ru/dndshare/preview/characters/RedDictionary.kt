@@ -23,8 +23,7 @@ internal fun redDictionary(sheet:CharacterSheet):RedDictionary {
         val values=local?.suggests ?: catalogue.suggestions(labels.map { it.id }.toSet())
         fun byCode(title:String):Map<String,Suggest> {
             val id=labels.firstOrNull { it.name==title }?.id ?: return emptyMap()
-            return values[id.toString()].orEmpty().filter { it.userId==null && !it.code.isNullOrBlank() }
-                .associateBy { it.code.orEmpty() }
+            return redWords(id,values)
         }
         RedDictionary(byCode("Навыки"),byCode("Характеристики"))
     }

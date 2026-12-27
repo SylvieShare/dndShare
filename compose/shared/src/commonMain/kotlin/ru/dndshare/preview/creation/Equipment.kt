@@ -93,7 +93,7 @@ internal fun Equipment(ctx: CreationContext, change: (CreationDraft) -> Unit) {
     var inspected by remember { mutableStateOf<CatalogueItem?>(null) }
     val inspect: (CatalogueItem) -> Unit = { inspected = it }
     for ((index, group) in plan.groups.withIndex()) key(group.id) {
-        WizardPanel(group.label.ifBlank { "Выбор " + (index + 1) }) {
+        ShareSection(group.label.ifBlank { "Выбор " + (index + 1) }) {
             val current = ctx.draft.equipmentChoices[group.id].objectValue().text("optionId")
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val columns = if (maxWidth >= 570.dp && group.branches.size == 2) 2 else 1
@@ -124,7 +124,7 @@ internal fun Equipment(ctx: CreationContext, change: (CreationDraft) -> Unit) {
             }
         }
     }
-    if (plan.fixed.isNotEmpty() || plan.fixedPicks.isNotEmpty() || plan.gold > 0) WizardPanel("Входит в комплект") {
+    if (plan.fixed.isNotEmpty() || plan.fixedPicks.isNotEmpty() || plan.gold > 0) ShareSection("Входит в комплект") {
         KitContents(ctx, plan.fixed, plan.gold, inspect)
         KitPicks(ctx, "__fixed", plan.fixedPicks, inspect, change)
     }
@@ -135,6 +135,6 @@ internal fun Equipment(ctx: CreationContext, change: (CreationDraft) -> Unit) {
 internal fun EquipmentSummary(ctx: CreationContext, items: List<JsonObject>, gold: Int) {
     if (items.isEmpty() && gold <= 0) return
     var inspected by remember { mutableStateOf<CatalogueItem?>(null) }
-    WizardPanel("Стартовый комплект") { KitContents(ctx, items, gold) { inspected = it } }
+    ShareSection("Стартовый комплект") { KitContents(ctx, items, gold) { inspected = it } }
     inspected?.let { InspectProduct(it, Library(ctx.metadata, ctx.items)) { inspected = null } }
 }

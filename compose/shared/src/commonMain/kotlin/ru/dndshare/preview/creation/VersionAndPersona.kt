@@ -154,11 +154,11 @@ internal fun Persona(context: CreationContext, busy: Boolean, change: (CreationD
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val wide = maxWidth >= 720.dp
         if (wide) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Column(Modifier.weight(.4f)) { WizardPanel("Портрет и иконка") { media() } }
-            Column(Modifier.weight(.6f)) { WizardPanel("Облик") { appearance() } }
+            Column(Modifier.weight(.4f)) { ShareSection("Портрет и иконка") { media() } }
+            Column(Modifier.weight(.6f)) { ShareSection("Облик") { appearance() } }
         } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            WizardPanel("Портрет и иконка") { media() }
-            WizardPanel("Облик") { appearance() }
+            ShareSection("Портрет и иконка") { media() }
+            ShareSection("Облик") { appearance() }
         }
     }
     val sections = listOf(
@@ -167,7 +167,7 @@ internal fun Persona(context: CreationContext, busy: Boolean, change: (CreationD
         "История" to listOf("backstory" to "Предыстория персонажа", "allies" to "Союзники и организации"),
         "Дополнительно" to listOf("notes" to "Заметки"),
     )
-    for ((title, fields) in sections) WizardPanel(title) {
+    for ((title, fields) in sections) ShareSection(title) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val cols = if (maxWidth >= 680.dp && fields.size > 1) 2 else 1
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

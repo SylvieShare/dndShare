@@ -32,7 +32,7 @@ internal fun Attributes(context: CreationContext, change: (CreationDraft) -> Uni
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("array" to "Набор", "point" to "Покупка", "roll" to "Кубики").forEach { (key, title) ->
-            ShareChip(draft.method == key, { change(draft.copy(method = key, assignments = emptyMap())) }) { Text(title) }
+            ShareChip(draft.method == key, { if (draft.method!=key) change(draft.copy(method=key,assignments=emptyMap())) }) { Text(title) }
         }
     }
     if (draft.method == "roll") {
@@ -74,43 +74,36 @@ internal fun Attributes(context: CreationContext, change: (CreationDraft) -> Uni
     val pool = draft.scorePool()
     val base = creationScores(draft)
     val preview = remember(context) { creationEvaluation(context) }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns = (maxWidth.value / 292).toInt().coerceIn(1, 3)
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            for (line in creationStats.chunked(columns)) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                for (stat in line) key(stat) {
-                    val index = creationStats.indexOf(stat)
-                    val meta = context.metadata.suggests["16"]?.find { it.id == index + 1L }
-                    val tint = colorFromHex(meta?.color.orEmpty(), Share.colors.highlight)
-                    val score = base[stat]?.let { preview.statScore(stat) }
-                    ShareTile(Modifier.weight(1f), padding = PaddingValues(13.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            if (meta?.iconImageUrl != null) Artwork(meta.iconImageUrl, statTitles[index], Modifier.size(32.dp), handbook = true, fit = true)
-                            Text(statTitles[index], Modifier.weight(1f), fontWeight = FontWeight.Bold)
-                            if (stat in primary) Text("★ Ключевая", color = Share.colors.warning, fontSize = 12.sp)
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            Text(score?.toString() ?: "?", fontWeight = FontWeight.ExtraBold, fontSize = 28.sp, color = tint)
-                            Text(score?.let { signed(abilityModifier(it)) } ?: "—", fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                            if (score != null && score != base[stat]) ShareHint("Бонус " + signed(score - base.getValue(stat)))
-                        }
-                        if (draft.method == "point") {
-                            val value = base.getValue(stat)
-                            val next = draft.copy(scores = draft.scores + (stat to (value + 1)))
-                            val max = if (value < 15 && pointBuyRemaining(next) >= 0) value + 1 else value
-                            Counter("База", value, 8..max) { change(draft.copy(scores = draft.scores + (stat to it))) }
-                        } else if (pool.isNotEmpty()) {
-                            ChooseRow("База", pool.mapIndexed { i, n ->
-                                val other = draft.assignments.entries.find { it.value == i && it.key != stat }
-                                i.toString() to (n.toString() + (other?.let { " · " + it.key } ?: ""))
-                            }, listOfNotNull(draft.assignments[stat]?.toString())) { change(draft.assignScore(stat, it.toInt())) }
-                        }
-                        if (draft.version == "2024" && stat in allowed) Counter("Предыстория", draft.backgroundAsi[stat] ?: 0,
-                            0..(3 - (draft.backgroundAsi - stat).values.sum()).coerceIn(0, 2)) {
-                            change(draft.copy(backgroundAsi = draft.backgroundAsi + (stat to it)))
-                        }
-                    }
-                }
+    ShareAdaptiveGrid(creationStats,280.dp,3,{it}) { stat ->
+        val index = creationStats.indexOf(stat)
+        val meta = context.metadata.suggests["16"]?.find { it.id == index + 1L }
+        val tint = colorFromHex(meta?.color.orEmpty(), Share.colors.highlight)
+        val score = base[stat]?.let { preview.statScore(stat) }
+        ShareTile(Modifier.fillMaxWidth(), padding = PaddingValues(13.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                if (meta?.iconImageUrl != null) Artwork(meta.iconImageUrl, statTitles[index], Modifier.size(32.dp), handbook = true, fit = true)
+                Text(statTitles[index], Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                if (stat in primary) Text("★ Ключевая", color = Share.colors.warning, fontSize = 12.sp)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(score?.toString() ?: "?", fontWeight = FontWeight.ExtraBold, fontSize = 28.sp, color = tint)
+                Text(score?.let { signed(abilityModifier(it)) } ?: "—", fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                if (score != null && score != base[stat]) ShareHint("Бонус " + signed(score - base.getValue(stat)))
+            }
+            if (draft.method == "point") {
+                val value = base.getValue(stat)
+                val next = draft.copy(scores = draft.scores + (stat to (value + 1)))
+                val max = if (value < 15 && pointBuyRemaining(next) >= 0) value + 1 else value
+                Counter("База", value, 8..max) { change(draft.copy(scores = draft.scores + (stat to it))) }
+            } else if (pool.isNotEmpty()) {
+                ChooseRow("База", pool.mapIndexed { i, n ->
+                    val other = draft.assignments.entries.find { it.value == i && it.key != stat }
+                    i.toString() to (n.toString() + (other?.let { " · " + it.key } ?: ""))
+                }, listOfNotNull(draft.assignments[stat]?.toString())) { change(draft.assignScore(stat, it.toInt())) }
+            }
+            if (draft.version == "2024" && stat in allowed) Counter("Предыстория", draft.backgroundAsi[stat] ?: 0,
+                0..(3 - (draft.backgroundAsi - stat).values.sum()).coerceIn(0, 2)) {
+                change(draft.copy(backgroundAsi = draft.backgroundAsi + (stat to it)))
             }
         }
     }

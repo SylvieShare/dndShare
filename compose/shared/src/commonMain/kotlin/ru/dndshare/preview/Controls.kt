@@ -1,8 +1,6 @@
 package ru.dndshare.preview
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.*
 import androidx.compose.foundation.shape.CircleShape
@@ -30,36 +28,13 @@ internal fun ChooseRow(label: String, rows: List<Pair<String, String>>, selected
 @Composable
 internal fun ChooseRow(label:String,rows:List<Pair<String,String>>,selected:List<String>,
     unavailable:Map<String,String>,choose:(String)->Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        val chosen = rows.filter { it.first in selected }
-        val value = when (chosen.size) {
-            0 -> "Выбрать"
-            1 -> chosen.first().second
-            else -> "Выбрано · " + chosen.size
-        }
-        ShareValueRow(label, value, filled=true, onClick={ open=true })
-        if (open) ActionMenu({ open=false }, anchored=true, title={ ShareHeading(label) }) {
-            var query by remember { mutableStateOf("") }
-            val filtered = rows.filter { it.second.contains(query.trim(),ignoreCase=true) }
-            Column {
-                if (rows.size>7) SearchField(query) { query=it }
-                if (filtered.isEmpty()) ShareHint(if (rows.isEmpty()) "Нет доступных вариантов" else "Ничего не найдено")
-                LazyColumn {
-                    items(filtered) { (key,title) ->
-                        val reason=unavailable[key]
-                        if (reason!=null) Column(Modifier.fillMaxWidth().padding(10.dp)) {
-                            Text(title,color=Share.colors.muted)
-                            ShareHint(reason)
-                        } else ShareValueRow(title,"",filled=key in selected,onClick={ open=false; choose(key) }) {
-                            if (key in selected) Icon(painterResource(Res.drawable.lucide_circle_check),
-                                "Выбрано",Modifier.size(18.dp),tint=Share.colors.highlight)
-                        }
-                    }
-                }
-            }
-        }
-    }
+    ShareChoiceMenu(label,rows,{it.second},{it.first in selected},"Выбрать",{ "Выбрано · $it" },
+        "Нет доступных вариантов","Ничего не найдено",
+        search={ query,change -> SearchField(query,change=change) },
+        unavailable={unavailable[it.first]},selectedIcon={
+            Icon(painterResource(Res.drawable.lucide_circle_check),"Выбрано",
+                Modifier.size(18.dp),tint=Share.colors.highlight)
+        }) { choose(it.first) }
 }
 
 @Composable

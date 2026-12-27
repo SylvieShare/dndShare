@@ -47,14 +47,15 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
             action.error = null
             write(next)
         }
-        fun invalid(index: Int): String? {
-            if (index == 5) {
-                if (versions.isEmpty()) return "Дождитесь загрузки каталога RED."
-                return runCatching { core.assemble(draft.copy(name = "Проверка"), versions, false) }
-                    .exceptionOrNull()?.message
-            }
-            return core.validate(draft, index)
+        val loadout=remember(core,versions,draft.role,draft.method,draft.kit,draft.cart,draft.rolls,draft.stats) {
+            if (versions.isEmpty()) "Дождитесь загрузки каталога RED."
+            else if (core.validate(draft,3)!=null) null
+            else core.loadoutIssue(draft,versions)
         }
+        val issues=remember(core,draft,loadout) { steps.indices.map { index ->
+            if (index==5) loadout else core.validate(draft,index)
+        } }
+        fun invalid(index:Int)=issues[index]
         fun move(to: Int) {
             if (to !in steps.indices || action.busy) return
             if (to > step) for (index in step until to) {
@@ -93,7 +94,7 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
                 }
             }
         }
-        val incomplete = remember(draft, versions) { steps.indices.any { invalid(it) != null } }
+        val incomplete = issues.any { it!=null }
         CreationBar(action.busy, if (incomplete) ({ confirmation = "partial" }) else null, { confirmation = "reset" })
         if (confirmation.isNotEmpty()) {
             val partial = confirmation == "partial"
@@ -106,17 +107,11 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
         }
         Column(Modifier.fillMaxSize()) {
             var showCart by remember(step) { mutableStateOf(false) }
-            WizardFrame(stages, step, step + 1, action.busy, ::move, footer = {
-                ShareSecondaryButton({ if (step == 0) nav.back() else move(step - 1) }, enabled = !action.busy) {
-                    Text(if (step > 0) "Назад" else "Отмена")
-                }
-                if (step == 5) CartButton(draft.cart.sumOf { it.count }) { showCart = true }
-                else Spacer(Modifier.weight(1f))
-                if (step == 6) ShareTextButton({ finish(true, preview = true) }, enabled = !action.busy) { Text("Предпросмотр") }
-                ShareButton({ if (step == 6) finish(false) else move(step + 1) }, busy = action.busy) {
-                    Text(if (step == 6) if (space.user == null) "Войти" else "Создать" else "Далее")
-                }
-            }) {
+            WizardFrame(stages,step,action.busy,issues[step],::move,
+                back={ if (step==0) nav.back() else move(step-1) },
+                finish={ finish(false) },signedIn=space.user!=null,preview={ finish(true,preview=true) },
+                cartCount=if (step==5) draft.cart.sumOf { it.count } else null,
+                showCart={ showCart=true }) {
                 Feedback(action)
                 Kicker("Cyberpunk RED · Core 1.25")
                 Display(steps[step], 28f)
@@ -124,6 +119,7 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
                     0 -> RedRole(core, draft, versions, ::update)
                     1 -> LifePath(core, draft, ::update)
                     2 -> {
+                        var requested by remember { mutableStateOf<String?>(null) }
                         val dictionary = artwork.value?.suggestTypes?.find { it.name == "Методы создания" }
                         val rows = artwork.value?.suggests?.get(dictionary?.id.toString()).orEmpty()
                         val methods = redMethods.map { (key, title) ->
@@ -135,11 +131,16 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
                             })
                         }
                         WizardGallery(methods, draft.method, panoramic = true) {
-                            if (it != draft.method) update(draft.method(it))
+                            if (it!=draft.method) requested=it
+                        }
+                        requested?.let { method ->
+                            WizardConfirmation("Изменить способ создания?",
+                                "Характеристики, навыки и снаряжение будут сброшены. Роль и жизненный путь сохранятся.",
+                                "Изменить",{ requested=null }) { update(draft.method(method)) }
                         }
                     }
-                    3 -> RedAttributes(core, draft, ::update)
-                    4 -> RedSkills(core, draft, ::update)
+                    3 -> RedAttributes(core,draft,artwork.value,::update)
+                    4 -> RedSkills(core,draft,artwork.value,::update)
                     5 -> Loaded(catalogue) { RedShop(draft, role, it, artwork.value ?: HandbookMetadata(), showCart, { showCart = false }, ::update) }
                     6 -> {
                         ShareLabeledField(draft.name, { update(draft.copy(name = it)) }, "Псевдоним")

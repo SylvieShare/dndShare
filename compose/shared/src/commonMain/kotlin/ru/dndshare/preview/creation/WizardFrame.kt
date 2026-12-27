@@ -2,17 +2,12 @@ package ru.dndshare.preview.creation
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.DrawableResource
@@ -25,7 +20,7 @@ import ru.sylvieshare.ui.*
 
 internal val LocalWizardScroll = staticCompositionLocalOf<ScrollState> { error("WizardFrame") }
 
-internal data class WizardStage(val id: Int, val title: String, val detail: String = "")
+internal typealias WizardStage = ShareWizardStep
 
 internal fun wizardStages(ctx: CreationContext) = buildList {
     val draft = ctx.draft
@@ -61,7 +56,7 @@ internal fun CreationBar(
         }
         Text("Создание персонажа", Modifier.weight(1f), fontWeight = FontWeight.Bold,
             fontSize = if (LocalWindow.current == ShareWindow.Phone) 14.sp else 19.sp, lineHeight = 19.sp)
-        if (partial != null) WizardAction("Создать\nнеполноценного", Res.drawable.lucide_user_round, busy, partial)
+        if (partial != null) WizardAction("Неполный\nлист", Res.drawable.lucide_user_round, busy, partial)
         if (reset != null) WizardAction("Сбросить", Res.drawable.lucide_undo_2, busy, reset)
     }
     HorizontalDivider(color = Share.colors.border)
@@ -79,71 +74,31 @@ private fun WizardAction(label: String, icon: DrawableResource, busy: Boolean, o
 }
 
 @Composable
-private fun Step(stage: WizardStage, number: Int, active: Boolean, enabled: Boolean, rail: Boolean, open: () -> Unit) {
-    val color = when {
-        active -> Share.colors.text
-        enabled -> Share.colors.secondary
-        else -> Share.colors.muted.copy(alpha = .65f)
-    }
-    Row((if (rail) Modifier.fillMaxWidth() else Modifier).heightIn(min = 46.dp)
-        .background(if (active) Share.colors.selection else Color.Transparent, MaterialTheme.shapes.medium)
-        .clickable(enabled && !active, role = Role.Tab, onClick = open)
-        .padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.size(24.dp).background(if (active) Share.colors.accent else Color.Transparent, CircleShape)
-            .border(1.dp, if (enabled) Share.colors.accent else Share.colors.border, CircleShape),
-            contentAlignment = Alignment.Center) {
-            Text(number.toString(), fontWeight = FontWeight.Bold, color = color, fontSize = 12.sp)
-        }
-        Column {
-            Text(stage.title, fontSize = 13.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (rail && stage.detail.isNotBlank()) Text(stage.detail, fontSize = 11.sp,
-                color = Share.colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
-@Composable
 internal fun ColumnScope.WizardFrame(
-    stages: List<WizardStage>, position: Int, maxPosition: Int, busy: Boolean, open: (Int) -> Unit,
-    footer: @Composable RowScope.() -> Unit, content: @Composable ColumnScope.() -> Unit,
+    stages:List<WizardStage>,position:Int,busy:Boolean,issue:String?,open:(Int)->Unit,
+    back:()->Unit,finish:()->Unit,signedIn:Boolean,preview:(()->Unit)?,
+    cartCount:Int?,showCart:()->Unit,content:@Composable ColumnScope.()->Unit,
 ) {
-    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {
-        val rail = maxWidth > 920.dp && stages.size > 1
-        Row(Modifier.widthIn(max = 1410.dp).fillMaxSize().padding(horizontal = if (rail) 24.dp else 0.dp),
-            horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            if (rail) ShareTile(Modifier.padding(top = 12.dp).width(220.dp).verticalScroll(rememberScrollState()),
-                padding = PaddingValues(8.dp), gap = 2.dp) {
-                stages.forEachIndexed { index, stage ->
-                    Step(stage, index + 1, index == position, !busy && index <= maxPosition, true) { open(index) }
-                }
-            }
-            Column(Modifier.weight(1f).fillMaxHeight().imePadding()) {
-                if (!rail && stages.size > 1) {
-                    val state = rememberLazyListState()
-                    LaunchedEffect(position) { state.animateScrollToItem(position.coerceAtLeast(0)) }
-                    LazyRow(state = state, horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)) {
-                        items(stages.size) { i ->
-                            Step(stages[i], i + 1, i == position, !busy && i <= maxPosition, false) { open(i) }
-                        }
-                    }
-                }
-                val motion = Modifier.sharePageTransition(stages[position].id, position)
-                key(stages[position].id) {
-                    val scroll = rememberScrollState()
-                    CompositionLocalProvider(LocalWizardScroll provides scroll) {
-                        Column(Modifier.fillMaxWidth().weight(1f).then(motion).verticalScroll(scroll)
-                            .padding(horizontal = 20.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
-                    }
-                }
-                HorizontalDivider(color = Share.colors.border)
-                Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically, content = footer)
-            }
+    val last=position==stages.lastIndex
+    val allowed=if (issue==null) position+1 else position
+    ShareWizardFrame(stages,position,allowed,busy,open,footer={
+        ShareWizardActions(
+            if (position==0) "Отмена" else "Назад",
+            if (!last) "Далее" else if (signedIn) "Создать" else "Войти",
+            busy,back,{ if (last) finish() else open(position+1) },issue,
+            middle=when {
+                cartCount!=null -> ({ CartButton(cartCount,showCart) })
+                last && preview!=null -> ({
+                    Spacer(Modifier.weight(1f))
+                    ShareTextButton(preview,enabled=!busy) { Text("Предпросмотр") }
+                })
+                else -> null
+            },
+        )
+    }) { scroll ->
+        CompositionLocalProvider(LocalWizardScroll provides scroll) {
+            content()
+            if (issue!=null && (cartCount!=null || last)) ShareHint(issue)
         }
     }
 }

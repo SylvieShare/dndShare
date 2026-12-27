@@ -144,13 +144,11 @@ internal fun CompositeField(
         else -> "+ Добавить"
     }) }
     remove?.let { index ->
-        ShareDialog(onDismissRequest={ remove=null },title={ ShareHeading("Убрать запись?") },
-            text={ Text(if (multiple) label + " · " + title(index) else label) },
-            confirmButton={ ShareButton({
-                identities.removeAt(index)
-                put(if (multiple) JsonArray(rows.filterIndexed { i,_ -> i != index }) else null)
-                remove=null
-            },destructive=true) { Text("Убрать") } },
-            dismissButton={ ShareTextButton({remove=null}) { Text("Отмена") } })
+        ShareConfirmation("Убрать запись?",if (multiple) label+" · "+title(index) else label,
+            "Убрать","Отмена",{ remove=null },destructive=true) {
+            identities.removeAt(index)
+            put(if (multiple) JsonArray(rows.filterIndexed { i,_ -> i!=index }) else null)
+            remove=null
+        }
     }
 }

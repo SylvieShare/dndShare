@@ -81,12 +81,10 @@ internal fun CameraPanel(
         }
     },confirmButton={ ShareTextButton(close) { Text("Закрыть") } })
     removing?.let { row ->
-        ShareDialog(onDismissRequest={ removing=null },title={ ShareHeading("Удалить камеру?") },
-            text={ Text(row.text("name")) },
-            confirmButton={ ShareButton({
-                controls.write(doc.deleteCamera(row.text("id")))
-                close()
-            },enabled=controls.ready && live!=row.text("id"),destructive=true) { Text("Удалить") } },
-            dismissButton={ ShareTextButton({ removing=null }) { Text("Отмена") } })
+        ShareConfirmation("Удалить камеру?",row.text("name"),"Удалить","Отмена",{ removing=null },
+            enabled=controls.ready && live!=row.text("id"),destructive=true) {
+            controls.write(doc.deleteCamera(row.text("id")))
+            close()
+        }
     }
 }

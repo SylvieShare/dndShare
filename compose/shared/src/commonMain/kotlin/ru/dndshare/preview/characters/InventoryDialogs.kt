@@ -146,11 +146,9 @@ internal fun InventoryDetail(
         }
     }
     if (removing) {
-        ShareDialog(onDismissRequest = { removing = false }, title = { ShareHeading("Удалить предмет?") },
-            text = { Text("«$title» будет удалён из инвентаря вместе со всеми экземплярами в этой ячейке. Количество · $count.") },
-            confirmButton = { ShareButton({ perform("inventory-delete") }, destructive = true, enabled = editor.enabled) {
-                Text("Удалить все")
-            } }, dismissButton = { ShareTextButton({ removing = false }) { Text("Отмена") } })
+        ShareConfirmation("Удалить предмет?",
+            "«$title» будет удалён из инвентаря вместе со всеми экземплярами в этой ячейке. Количество · $count.",
+            "Удалить все","Отмена",{ removing=false },enabled=editor.enabled,destructive=true) { perform("inventory-delete") }
         return
     }
     if (details) {

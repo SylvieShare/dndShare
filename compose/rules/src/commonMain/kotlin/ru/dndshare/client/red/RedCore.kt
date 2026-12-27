@@ -35,10 +35,11 @@ data class RedDraft(
     val cart: List<RedLine> = emptyList(),
     val portrait: JsonObject? = null,
 ) {
-    fun method(value: String) = copy(method = value, stats = emptyMap(), rolls = emptyList(),
+    fun method(value:String)=if (value==method) this else resetBuild(value)
+    private fun resetBuild(value:String) = copy(method = value, stats = emptyMap(), rolls = emptyList(),
         skills = emptyMap(), kit = emptyMap(), cart = emptyList())
 
-    fun role(value: String) = method(method).copy(role = value, roleLife = emptyMap(), roleChoices = null)
+    fun role(value:String) = if (value==role) this else resetBuild(method).copy(role = value, roleLife = emptyMap(), roleChoices = null)
 }
 
 /** Quick actions and the skill list request the same server roll.
@@ -183,6 +184,15 @@ class RedCore(val data: JsonObject) {
             6 -> if (draft.name.isBlank()) return "Введите псевдоним."
         }
         return null
+    }
+
+    fun loadoutIssue(draft:RedDraft,items:List<CatalogueItem>):String? = try {
+        redLoadout(draft,template(draft),attributes(draft),items,"validation",false)
+        null
+    } catch (e:IllegalArgumentException) {
+        e.message ?: "Проверьте снаряжение."
+    } catch (e:IllegalStateException) {
+        e.message ?: "Проверьте снаряжение."
     }
 
     fun assemble(draft: RedDraft, items: List<CatalogueItem>, incomplete: Boolean): JsonObject {

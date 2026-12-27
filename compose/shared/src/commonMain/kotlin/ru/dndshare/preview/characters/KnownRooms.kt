@@ -74,11 +74,11 @@ internal fun KnownRooms(actor:RedPlay,editor:SheetEditor,allowed:Boolean,roll:(J
                 else ShareTextButton({ remove=uid },enabled=supported) { Text("Удалить узел",color=Share.colors.danger) }
             }
         }
-        if (remove==uid) ShareDialog(onDismissRequest={ remove=null },title={ ShareHeading("Удалить узел?") },
-            text={ Text(if (uid==current && parent!=null) "Вы вернётесь к «"+parent.text("name")+"»." else label) },
-            confirmButton={ ShareButton({ editor.checked({ remove=null }) { board.remove(uid) } },
-                enabled=supported,destructive=true) { Text("Удалить") } },
-            dismissButton={ ShareTextButton({ remove=null }) { Text("Отмена") } })
+        if (remove==uid) ShareConfirmation("Удалить узел?",
+            if (uid==current && parent!=null) "Вы вернётесь к «"+parent.text("name")+"»." else label,
+            "Удалить","Отмена",{ remove=null },enabled=supported,destructive=true) {
+            editor.checked({ remove=null }) { board.remove(uid) }
+        }
     }
     if (creating) RoomDialog(actor,board,editor) { creating=false }
     NetProject(board,editor,allowed,roll)

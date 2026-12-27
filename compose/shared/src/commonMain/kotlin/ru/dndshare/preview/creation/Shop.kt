@@ -28,7 +28,7 @@ internal fun ShopSwitch(context: CreationContext, change: (CreationDraft) -> Uni
     var confirm by remember { mutableStateOf(false) }
     fun switch(enabled: Boolean) = change(draft.copy(buyEquipment = enabled, cart = emptyList(),
         wealth = if (enabled) context.startingFunds() else null))
-    WizardPanel("Снаряжение") {
+    ShareSection("Снаряжение") {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Купить за стартовое золото", Modifier.weight(1f))
             ShareSwitch(draft.buyEquipment, { enabled ->
@@ -70,13 +70,15 @@ internal fun ShopWorkspace(
     canBuy: (CatalogueItem) -> Boolean, buy: (CatalogueItem) -> Unit,
     budget: @Composable ColumnScope.() -> Unit,
     cart: @Composable ColumnScope.((CatalogueItem) -> Unit) -> Unit,
+    included: (@Composable ColumnScope.()->Unit)?=null,
 ) {
     var inspected by remember { mutableStateOf<CatalogueItem?>(null) }
     val inspect: (CatalogueItem) -> Unit = { inspected = it }
     val summary: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            WizardPanel("Бюджет", budget)
-            WizardPanel("Корзина · $count") {
+            ShareSection("Бюджет", budget)
+            included?.invoke(this)
+            ShareSection("Корзина · $count") {
                 if (count == 0) ShareHint("Добавьте предметы из каталога.")
                 else cart(inspect)
             }
@@ -90,7 +92,8 @@ internal fun ShopWorkspace(
             Box(Modifier.weight(1f)) { catalogue() }
             Box(Modifier.width(310.dp)) { summary() }
         } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            WizardPanel("Бюджет", budget)
+            ShareSection("Бюджет", budget)
+            included?.invoke(this)
             catalogue()
         }
     }

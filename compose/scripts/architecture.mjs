@@ -1,11 +1,13 @@
 import {check as checkParity} from '../parity/check.mjs'
 import fs from 'node:fs'
+import {checkComponents} from '../vendor/android-share-ui/catalog/check-components.mjs'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 checkParity()
 const problems = []
+console.log('Shared UI documentation:',checkComponents(),'public functions')
 const graph = {catalog: ['shared'], rules: [], data: ['rules'], shared: ['share-ui','data'], androidApp: ['shared']}
 const manifest = fs.readFileSync(path.join(root,'androidApp/src/main/AndroidManifest.xml'), 'utf8')
 if (manifest.includes('android.permission.REQUEST_INSTALL_PACKAGES')) problems.push('Preview cannot request package installation')
@@ -30,6 +32,11 @@ for (const [module, expected] of Object.entries(graph)) {
       if (module!=='shared' && /^(androidx|org\.jetbrains\.compose|ru\.sylvieshare|ru\.dndshare\.preview)\./.test(name))
         problems.push(file+' UI dependency '+name)
       if (module==='rules' && name.startsWith('ru.dndshare.data.')) problems.push(file+' data import '+name)
+    }
+    // Keep controls with an established design-system equivalent in the UI library.
+    if (module==='shared') {
+      const direct=/^\s*(?:androidx\.compose\.material3\.)?(AlertDialog|DropdownMenu|OutlinedButton|Button|TextButton|OutlinedTextField|TextField|Switch|Checkbox|FilterChip|TabRow|ModalBottomSheet|HorizontalPager|RadioButton|IconButton)\s*\(/gm
+      for(const [,name] of source.matchAll(direct)) problems.push(file+' uses '+name+' directly. See compose/UI.md and android-share-ui/COMPONENTS.md')
     }
     if (module==='shared' && /\b(fetch|exchange|HttpURLConnection|URLSession)\s*\(/.test(source))
       problems.push(file+' network access in presentation')

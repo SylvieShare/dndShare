@@ -10,8 +10,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,18 +81,10 @@ private fun CardBenefits(info: CreationSummary, compact: Boolean) {
 internal fun WizardGallery(
     cards: List<WizardCard>, selected: String?, panoramic: Boolean = false, choose: (String) -> Unit,
 ) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns = (maxWidth.value / if (panoramic) 340 else 276).toInt().coerceIn(1, if (panoramic) 3 else 4)
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            for (line in cards.chunked(columns)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    for (card in line) key(card.key) {
-                        WizardCover(card, selected == card.key, Modifier.weight(1f),
-                            if (panoramic) 2.45f else 1.85f) { choose(card.key) }
-                    }
-                    repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
+    ShareAdaptiveGrid(cards,if (panoramic) 326.dp else 262.dp,if (panoramic) 3 else 4,
+        { it.key },gap=14.dp) { card ->
+        WizardCover(card,selected==card.key,Modifier.fillMaxWidth(),if (panoramic) 2.45f else 1.85f) {
+            choose(card.key)
         }
     }
 }
@@ -102,13 +92,15 @@ internal fun WizardGallery(
 @Composable
 internal fun WizardCover(card: WizardCard, selected: Boolean, modifier: Modifier, ratio: Float, open: (() -> Unit)? = null) {
     ShareTile(modifier, selected = selected, onClick = open, padding = PaddingValues(0.dp), gap = 0.dp) {
-        Box(Modifier.fillMaxWidth().aspectRatio(if (card.background) 1.5f else ratio).background(Brush.linearGradient(
+        val compact=card.cover.isNullOrBlank() && card.icon.isNullOrBlank() && open!=null
+        val art=if (compact) Modifier.height(72.dp) else Modifier.aspectRatio(if (card.background) 1.5f else ratio)
+        Box(Modifier.fillMaxWidth().then(art).background(Brush.linearGradient(
             listOf(Share.colors.highlight.copy(alpha = .19f), Share.colors.raised))), contentAlignment = Alignment.Center) {
             when {
                 !card.cover.isNullOrBlank() -> Artwork(card.cover, card.title, Modifier.matchParentSize(), handbook = true,
                     alignment = BiasAlignment(0f, if (card.background) -.44f else -.52f))
                 !card.icon.isNullOrBlank() -> Artwork(card.icon, card.title, Modifier.size(82.dp), handbook = true, fit = true)
-                else -> Display(card.title.take(1), 54f)
+                else -> Display(card.title.take(1),if (compact) 34f else 54f)
             }
             if (selected) Icon(painterResource(Res.drawable.lucide_circle_check), "Выбрано",
                 Modifier.align(Alignment.TopEnd).padding(10.dp).background(Share.colors.surface,
@@ -126,18 +118,6 @@ internal fun WizardCover(card: WizardCard, selected: Boolean, modifier: Modifier
                 Text(card.summary, fontSize = 13.sp, lineHeight = 18.sp, color = Share.colors.secondary,
                     maxLines = 3, overflow = TextOverflow.Ellipsis)
             card.benefits?.let { CardBenefits(it, open != null) }
-        }
-    }
-}
-
-@Composable
-internal fun WizardPanel(title: String, content: @Composable ColumnScope.() -> Unit) {
-    ShareTile(Modifier.fillMaxWidth(), padding = PaddingValues(0.dp)) {
-        val accent = Share.colors.highlight
-        Column(Modifier.fillMaxWidth().drawBehind { drawRect(accent, size = Size(3.dp.toPx(), size.height)) }
-            .padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            ShareHeading(title)
-            content()
         }
     }
 }
@@ -180,7 +160,7 @@ internal fun IllustratedStage(
                 val wide = maxWidth >= 720.dp
                 val info: @Composable () -> Unit = {
                     val description = selected.data.text("description").ifBlank { selected.data.text("desc") }
-                    if (description.isNotBlank()) WizardPanel(about) { RichDescription(description) }
+                    if (description.isNotBlank()) ShareSection(about) { RichDescription(description) }
                 }
                 if (wide) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     WizardCover(selectedCard, true, Modifier.weight(.42f), 1.6f)
@@ -199,7 +179,7 @@ internal fun IllustratedStage(
 internal fun FamilyBranch(ctx: CreationContext, key: String, title: String, change: (CreationDraft) -> Unit) {
     val items = ctx.children(key)
     if (items.isEmpty()) return
-    WizardPanel(title) {
+    ShareSection(title) {
         WizardGallery(remember(ctx, items) { items.map { ctx.card(it) } }, ctx.item(key)?.id?.toString()) {
             change(chooseCreationItem(ctx, key, it.toLong()))
         }
@@ -213,7 +193,7 @@ internal fun FamilyBranch(ctx: CreationContext, key: String, title: String, chan
 @Composable
 internal fun FeatureSummary(items: List<CatalogueItem>, title: String = "Способности") {
     if (items.isEmpty()) return
-    WizardPanel(title) {
+    ShareSection(title) {
         for (item in items) key(item.id) {
             var expanded by rememberSaveable { mutableStateOf(false) }
             val description = item.data.text("desc").ifBlank { item.data.text("description") }

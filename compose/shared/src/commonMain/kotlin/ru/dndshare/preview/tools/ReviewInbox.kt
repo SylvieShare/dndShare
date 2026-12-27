@@ -27,7 +27,7 @@ import ru.sylvieshare.ui.*
 
 internal fun inboxAvailable(service: Administration,path: String): Boolean =
     service.reviewer && !path.startsWith("/screen/") && !path.startsWith("/map-screen/") &&
-        !path.endsWith("/print") && !path.startsWith("/char/preview") && path!="/admin?tab=error-reports"
+        !path.endsWith("/print") && !path.startsWith("/char/preview") && !path.startsWith("/chars/new") && path!="/chars/preview" && path!="/admin?tab=error-reports"
 
 @Composable
 internal fun reviewInbox(service: Administration,path: String): Request<List<JsonObject>>? {

@@ -126,13 +126,11 @@ internal fun CharactersPage() {
             }
         }
         removing?.let { row ->
-            ShareDialog(onDismissRequest = { removing = null },title = { ShareHeading("Удалить персонажа?") },
-                text = { Text("Лист «" + row.name + "» будет удалён из аккаунта.") },
-                confirmButton = { ShareButton({
-                    removing = null
-                    action.run { space.characters.delete(row); list.retry() }
-                },destructive = true) { Text("Удалить") } },
-                dismissButton = { ShareTextButton({ removing = null }) { Text("Отмена") } })
+            ShareConfirmation("Удалить персонажа?","Лист «"+row.name+"» будет удалён из аккаунта.",
+                "Удалить","Отмена",{ removing=null },busy=action.busy,destructive=true) {
+                removing=null
+                action.run { space.characters.delete(row);list.retry() }
+            }
         }
     }
 }

@@ -1,0 +1,82 @@
+import fs from 'node:fs'
+import {wizardFlow} from './wizard-flow-smoke.mjs'
+
+export const wizardScenes={
+  'dnd-start':'D&D · Версия','dnd-origin':'D&D · Происхождение','dnd-class':'D&D · Класс',
+  'dnd-equipment':'D&D · Снаряжение','dnd-background':'D&D · Предыстория',
+  'dnd-stats':'D&D · Характеристики','dnd-shop':'D&D · Магазин','dnd-final':'D&D · Личность',
+  'red-start':'RED · Роль','red-life':'RED · Жизненный путь','red-method':'RED · Способ создания',
+  'red-stats':'RED · Характеристики','red-rolled':'RED · Бросок','red-skills':'RED · Навыки',
+  'red-shop':'RED · Магазин','red-final':'RED · Завершение',
+}
+
+// Start on a phone, resize the same selection and return before interacting.
+export async function wizardReview(page,origin,client,red,save,requests) {
+  if(client){
+    await wizardFlow(page,origin+'/',async (name,delay)=>{
+      const key=name.replace(/^flow-/,'').replace(/-(834|1440)$/,'')
+      if(!wizardScenes[key])return
+      await page.waitForTimeout(delay)
+      await save(page,key,wizardScenes[key])
+    },requests,{red})
+    return
+  }
+  if(red){
+    const snapshot=JSON.parse(fs.readFileSync(new URL('../build/creation-parity/snapshot.json',import.meta.url)))
+    const items=snapshot.red.map(i=>({...i,iconImageUrl:null,coverImageUrl:null}))
+    await page.route(origin+'/api/cyberpunk-red/catalogue',r=>r.fulfill({json:{items}}))
+  }
+  await page.goto(origin+'/chars/new'+(red?'?system=cyberpunk-red':''))
+  await page.waitForTimeout(1400)
+  async function shot(label){
+    const key=(red?'red-':'dnd-')+label
+    for(const [width,height] of [[390,915],[834,1100],[1440,980]]){
+      await page.setViewportSize({width,height})
+      await page.waitForTimeout(550)
+      await save(page,key,wizardScenes[key])
+    }
+    await page.setViewportSize({width:390,height:915})
+    await page.waitForTimeout(480)
+  }
+  async function pick(text){
+    await page.getByText(text,{exact:true}).filter({visible:true}).last().click({timeout:5500})
+    await page.waitForTimeout(500)
+  }
+  const next=()=>pick('Далее')
+  await shot('start')
+  if(red){
+    await pick('Рокер')
+    await pick('Изменить')
+    await next()
+    await shot('life')
+    await next()
+    await shot('method')
+    await pick('Уличная крыса')
+    if(await page.getByText('Изменить',{exact:true}).isVisible())await pick('Изменить')
+    await next()
+    await shot('stats')
+    await page.getByRole('button',{name:/Бросить/}).first().click({timeout:5000})
+    await shot('rolled')
+    await next()
+    await shot('skills')
+  }else{
+    await next()
+    await shot('origin')
+    await pick('Полуэльф')
+    await next()
+    await shot('class')
+    await pick('Бард')
+    await shot('equipment')
+    await pick('Закупиться потом в магазине')
+    await next()
+    await shot('background')
+    await pick('Артист')
+    await next()
+    await shot('stats')
+    await pick('Быстрая сборка')
+  }
+  await next()
+  await shot('shop')
+  await next()
+  await shot('final')
+}
