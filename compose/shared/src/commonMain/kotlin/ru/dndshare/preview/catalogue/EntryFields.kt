@@ -96,13 +96,24 @@ internal fun EntryFields(scope: FormScope,schema: List<JsonObject>,data: JsonObj
         val field=if (branch.path=="derived_effects") derivedField(raw,data) else editorField(raw,scope.typeId,path)
         key(name) {
             val value=data[name] ?: if (path=="caster_progression") data["spellcasting"].objectValue()["progression"] else null
-            val label=field.caption() + if (field.required()) " *" else ""
+            val label=when (path) {
+                "weapon_damage.dice_count_level_divisor" -> "Одна кость на каждые N уровней"
+                "weapon_damage.dice_count_rounding" -> "Неполная группа уровней"
+                "weapon_damage.label" -> "Название переключателя"
+                "sheet_widgets.value_source" -> "Источник значения"
+                "sheet_widgets.kind" -> "Что показать"
+                "roll_triggers.label" -> "Название предложения перебросить"
+                "roll_adjustments.value" -> "Минимум на к20"
+                else -> field.caption()
+            } + if (field.required()) " *" else ""
             val kind=field.text("type")
             fun put(next: JsonElement?) {
                 val changed = changedField(data,scope.typeId,path,next)
                 change(if (depth == 0) followRuleRename(data,changed,name,scope.itemId) else changed)
             }
             when {
+                path in combatControls || path=="sheet_widgets.key" && data.text("kind")=="note" ->
+                    CombatControl(scope,path,field,data,change)
                 progression && name == "scaling" -> ProgressionEditor(data,schema.any { it.text("key")=="display_scaling" && !it.fixed() },branch,change)
                 branch.path=="derived_effects" && name in setOf("choice_key","choice_values","choice_value_prefix") ->
                     ChoiceCondition(scope,data,name,::put)
@@ -132,7 +143,7 @@ internal fun EntryFields(scope: FormScope,schema: List<JsonObject>,data: JsonObj
                 kind in numbers -> {
                     var text by remember { mutableStateOf(data.text(name)) }
                     LaunchedEffect(value) { if (numeric(kind,text) != value) text = data.text(name) }
-                    ShareLabeledField(text,{ text=it;put(numeric(kind,it)) },label)
+                    ShareLabeledField(text,{ text=it;put(numeric(kind,it) ?: if (path=="weapon_damage.dice_count_level_divisor") JsonPrimitive("") else null) },label)
                 }
                 kind == "description" -> DescriptionField(data.text(name),label) { put(JsonPrimitive(it)) }
                 kind in setOf("string","text","textarea","color","url","dice","short_text") -> {
@@ -147,7 +158,15 @@ internal fun EntryFields(scope: FormScope,schema: List<JsonObject>,data: JsonObj
                 }
                 else -> ShareHint("$label · сохранится без изменений")
             }
-            if (field.text("hint").isNotBlank()) ShareHint(field.text("hint"))
+            if (path=="weapon_damage.once_per_turn" && value==JsonPrimitive(true))
+                ShareHint("Памятка игроку. Ходы не отслеживаются автоматически.")
+            val showHint = when (path) {
+                "weapon_damage.attack_mode" -> data.text(name).isNotBlank()
+                "weapon_damage.uses_resource" -> data.spendsDamage()
+                "weapon_damage.requires_damage_key" -> scope.root.combatRows("weapon_damage").size > 1
+                else -> true
+            }
+            if (showHint && field.text("hint").isNotBlank()) ShareHint(field.text("hint"))
         }
     }
 }

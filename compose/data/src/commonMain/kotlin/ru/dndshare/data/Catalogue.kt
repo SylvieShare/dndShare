@@ -285,7 +285,7 @@ class Catalogue internal constructor(
     }
 
     suspend fun ruleReferences(kind:String,query:String,source:Long,exclude:Long,offset:Int):List<JsonObject> {
-        require(kind in setOf("status","resource_pool","choice","resource","counter") && source>=0 && exclude>=0 && offset>=0)
+        require(kind in setOf("status","resource_pool","choice","resource","counter","widget") && source>=0 && exclude>=0 && offset>=0)
         return http.json("/items/rule-references?kind=$kind&q="+encode(query.trim())+
             "&excludeItemId=$exclude&itemId=$source&limit=40&offset=$offset")["references"].arrayValue().filterIsInstance<JsonObject>()
     }

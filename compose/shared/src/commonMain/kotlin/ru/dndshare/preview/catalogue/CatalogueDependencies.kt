@@ -28,7 +28,7 @@ internal fun editorField(field:JsonObject,type:Long,path:String):JsonObject {
 }
 
 internal fun JsonObject.shownInEditor(row:JsonObject,type:Long,path:String,root:JsonObject):Boolean {
-    if (!isVisible(row)) return false
+    if (!isVisible(row) || !combatVisible(path,row)) return false
     if (path == "level_class_id") return row.text("level_source") == "class"
     if (path.startsWith("derived_effects.")) return derivedVisible(path.substringAfter('.'),row,root,type)
     when (path) {
@@ -84,6 +84,7 @@ internal fun changedField(row:JsonObject,type:Long,path:String,value:JsonElement
     val next = row.toMutableMap()
     if (value == null) next.remove(key) else next[key] = value
     val text = (value as? JsonPrimitive)?.contentOrNull.orEmpty()
+    combatChange(path,text,next)
     fun clear(vararg fields:String) { fields.forEach { next.remove(it) } }
     when {
         path.startsWith("derived_effects.") -> derivedChange(row,type,key,next)

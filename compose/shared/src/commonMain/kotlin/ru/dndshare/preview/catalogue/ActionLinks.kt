@@ -22,6 +22,7 @@ private fun FormScope.cachedTargets(kind: String): Sequence<RuleTarget> =
     library?.entries.orEmpty().values.asSequence().filter { item ->
         item.id != itemId && when (kind) {
             "status" -> item.typeId == 15L
+            "widget" -> "sheet_widgets" in item.data
             "counter" -> "feature_actions" in item.data
             "resource_pool" -> "class_resources" in item.data
             else -> "use_resources" in item.data || item.typeId in setOf(3L,4L,7L,18L,19L) && item.data.hasMainResource()

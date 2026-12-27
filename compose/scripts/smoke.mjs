@@ -21,6 +21,7 @@ import {equipmentSmoke} from './equipment-smoke.mjs'
 import {effectsSmoke} from './effects-smoke.mjs'
 import {rollSmoke} from './roll-smoke.mjs'
 import {diarySmoke} from './diary-smoke.mjs'
+import {combatEditorSmoke} from './combat-editor-smoke.mjs'
 import {progressionSmoke} from './progression-smoke.mjs'
 import {actionLinksSmoke} from './action-links-smoke.mjs'
 import {catalogueRowsSmoke} from './catalogue-rows-smoke.mjs'
@@ -156,7 +157,7 @@ async function check(){
         ['--catalogue',catalogueSmoke], ['--dictionary',dictionarySmoke],
         ['--structure',structureSmoke], ['--formula',formulaSmoke],
         ['--catalogue-images',catalogueImagesSmoke], ['--catalogue-rows',catalogueRowsSmoke], ['--action-links',actionLinksSmoke],
-        ['--progression',progressionSmoke],
+        ['--progression',progressionSmoke], ['--combat-editor',combatEditorSmoke],
       ].filter(([flag])=>process.argv.includes(flag))
       if (handbookProbes.length) {
         assert.equal(handbookProbes.length,1,'Run each handbook scenario with a fresh fixture')

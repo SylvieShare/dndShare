@@ -28,6 +28,7 @@ internal fun rowDefaults(fields: List<JsonObject>, path: String = "") = buildJso
     for (field in fields) {
         val key = field.text("key")
         if (key.isEmpty() || field.fixed()) continue
+        if (path=="weapon_damage" && key in setOf("resource_cost","dice_count_rounding")) continue
         val initial = field["default"] ?: if (field.text("type") == "item") JsonNull else continue
         put(key, initial)
     }
@@ -74,6 +75,11 @@ internal class EntryBranch(val path: String = "", val fresh: Boolean = false) {
     fun update(before: JsonObject, after: JsonObject, key: String?, siblings: List<JsonElement>, index: Int, effectName: String? = null): JsonObject {
         if (key == null) return after
         if (before[key] != after[key]) automatic = false
+        if (path == "sheet_widgets" && before.text("kind") == "note" && after.text("kind") != "note") {
+            automatic = true
+            val used = siblings.mapIndexedNotNull { i, row -> if (i == index) null else (row as? JsonObject)?.text(key) }.toSet()
+            return JsonObject(after + (key to JsonPrimitive(uniqueEntryKey(after.rowName(),used))))
+        }
         if (automatic == null) automatic = before[key] == null || before[key] == JsonNull
         if (automatic != true || effectName == null && before.rowName() == after.rowName()) return after
         val used = siblings.mapIndexedNotNull { i, row -> if (i == index) null else (row as? JsonObject)?.text(key) }.toSet()
@@ -91,7 +97,7 @@ internal fun repeatedIssue(path: String, fields: List<JsonObject>, rows: JsonArr
     for ((i,raw) in rows.withIndex()) {
         val row = raw as? JsonObject ?: continue
         val n = i + 1
-        if (key != null) {
+        if (key != null && !(path=="sheet_widgets" && row.text("kind")=="note")) {
             val value = row.text(key).trim()
             if (value.isEmpty() && path !in optionalKeys) return "Строка $n · укажите ключ."
             if (value.isNotEmpty()) unique(value,n,"ключ «$value»")?.let { return it }

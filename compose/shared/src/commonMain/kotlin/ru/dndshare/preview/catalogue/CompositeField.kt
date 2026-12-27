@@ -27,7 +27,7 @@ internal fun CompositeField(
     val required = field["required"] == JsonPrimitive(true)
     val fields = field.children()
     val keyName = if (multiple) rowKey(path,fields) else null
-    val ordered = if (keyName == null) fields else fields.sortedBy { it.text("key") !in listOf("title","name","label") }
+    val ordered = combatOrder(path,if (keyName == null) fields else fields.sortedBy { it.text("key") !in listOf("title","name","label") })
     val members = if (multiple) value.arrayValue() else listOfNotNull(value as? JsonObject)
     val expanded = parent.expanded[name] ?: (required || members.isNotEmpty())
     var remove by remember { mutableStateOf<Int?>(null) }
@@ -47,6 +47,17 @@ internal fun CompositeField(
     val noun = field.text("rowName").ifBlank { "Запись" }
     fun title(i: Int): String {
         val row = rows[i] as? JsonObject ?: return "$noun №" + (i+1)
+        if (path=="roll_triggers" && row.rowName().isBlank()) {
+            return fields.find { it.text("key")=="event" }?.option(row.text("event"))?.ifBlank { "Переброс" } ?: "Переброс"
+        }
+        if (path=="defenses") {
+            val kind = fields.find { it.text("key")=="kind" }?.option(row.text("kind")).orEmpty()
+            val id = row["damage_type"].referenceId()
+            val dictionary = fields.find { it.text("key")=="damage_type" }?.dictionaryId()
+            val damage = scope.library?.metadata?.suggests?.get(dictionary.toString())?.firstOrNull { it.id==id }?.value
+                ?: scope.names["word:$dictionary:"+id]
+            if (kind.isNotBlank()) return listOfNotNull(kind,damage).joinToString(" · ")
+        }
         if (path == "derived_effects" && row.text("kind").isNotBlank()) {
             val kind = fields.find { it.text("key") == "kind" }?.option(row.text("kind"))
             if (!kind.isNullOrBlank()) return listOf(kind,row.text("label")).filter(String::isNotBlank).joinToString(" · ")
@@ -80,10 +91,15 @@ internal fun CompositeField(
                 EntryFields(scope,ordered,item,depth+1,branch) { changed ->
                     val effectName = if (path == "status_effects" && item["effect"] != changed["effect"])
                         changed["effect"].referenceId()?.let { scope.pickedNames[it.toString()] } else null
-                    val updated = branch.update(item,changed,keyName,rows,i,effectName)
+                    val note = path=="sheet_widgets" && changed.text("kind")=="note"
+                    val updated = if (note) changed else branch.update(item,changed,keyName,rows,i,effectName)
                     if (multiple) put(JsonArray(rows.toMutableList().apply { set(i,updated) }))
                     else put(updated)
                 }
+                if (path=="weapon_damage") DamagePreview(item)
+                if (path=="roll_triggers") ShareHint(if (item.text("event")=="any")
+                    "Переброс доступен после броска. Используется второй результат."
+                    else "Предложить переброс при выпадении 1 на к20.")
                 if ((multiple || !required) && i in members.indices) {
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                         if (multiple && rows.size > 1) {

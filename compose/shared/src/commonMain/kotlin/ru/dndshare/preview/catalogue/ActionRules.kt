@@ -78,6 +78,13 @@ internal fun actionIssue(action: JsonObject, owner: JsonObject): String? {
 }
 
 internal fun ruleTargets(kind: String, id: Long, name: String, data: JsonObject): List<RuleTarget> = buildList {
+    if (kind == "widget") {
+        for (panel in data.combatRows("sheet_widgets")) {
+            if (panel.text("kind")!="note" && panel.text("key").isNotBlank())
+                add(RuleTarget(id,name,panel.text("key"),panel.rowName().ifBlank { panel.text("key") },"Панель листа"))
+        }
+        return@buildList
+    }
     if (kind == "status") {
         val code = data.text("code")
         if (code.isNotBlank()) add(RuleTarget(id,name,code,name,"Эффект"))

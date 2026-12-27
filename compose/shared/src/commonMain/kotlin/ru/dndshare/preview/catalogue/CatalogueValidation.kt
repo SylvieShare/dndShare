@@ -20,6 +20,7 @@ private fun JsonObject.inverted(low: String,high: String): Boolean {
 }
 
 internal fun catalogueProfileIssue(type: Long, data: JsonObject): String? {
+    combatIssue(data)?.let { return it }
     for ((i,action) in data.rows("feature_actions").withIndex()) {
         actionIssue(action,data)?.let { return "Действие №" + (i+1) + " · " + it }
     }
