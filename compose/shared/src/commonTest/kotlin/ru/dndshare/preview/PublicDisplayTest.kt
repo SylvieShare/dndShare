@@ -32,6 +32,36 @@ class PublicDisplayTest {
         assertEquals(listOf(actor),turns.next)
     }
 
+    @Test fun queueReservesSpaceOnlyForOverflowAndRespectsScale() {
+        for ((width,height) in listOf(320 to 640,390 to 915,720 to 840,900 to 450,1366 to 768,1920 to 1080)) {
+            for (scale in listOf(.75f,1f,1.25f)) {
+                val base = publicCombatFrame(width.toFloat(),height.toFloat(),scale,0)
+                val full = publicCombatFrame(width.toFloat(),height.toFloat(),scale,base.slots)
+                assertEquals(base,full)
+                val crowded = publicCombatFrame(width.toFloat(),height.toFloat(),scale,base.slots+1)
+                assertTrue(crowded.slots in 1..base.slots)
+                assertTrue(crowded.slots*(crowded.card+crowded.gap)-crowded.gap+38 <= crowded.width)
+                assertTrue(crowded.spot <= crowded.width && crowded.graves >= 1)
+                assertTrue(crowded.width*crowded.scale <= width && crowded.height*crowded.scale <= height)
+            }
+        }
+        val wide = publicCombatFrame(1920f,1080f,1f,25)
+        assertEquals(12,wide.slots)
+        assertEquals(7,wide.graves)
+    }
+
+    @Test fun iconsAcceptFlatVectorGeometryOnly() {
+        val icon = assertNotNull(displayGlyph("""<svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+            <path d="M12 2v20"/><circle cx="4" cy="5" r="2" fill="currentColor"/></svg>"""))
+        assertEquals(2,icon.shapes.size)
+        assertFalse(icon.shapes.first().fill)
+        assertTrue(icon.shapes.last().fill)
+        assertEquals(1f,icon.shapes.first().stroke)
+        for (invalid in listOf("<script/>","<image href='file:///abc'/>","<path d='M1 2' onclick='call()'/>",
+            "<path d='M1 NaN'/>","<path d='M999999999 3'/>","<g><path d='M1 3'/></g>","<path d='M1 1'/>".repeat(140)))
+            assertNull(displayGlyph("<svg>$invalid</svg>"))
+    }
+
     @Test fun activeTurnAndHiddenFields() {
         val turns = publicTurns(combat,blank)
         assertEquals(player,turns.current)

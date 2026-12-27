@@ -33,15 +33,25 @@ import kotlin.time.TimeSource
 internal fun PlayerDisplay(code: String, audio: @Composable (String) -> Unit) {
     val repo = LocalSpace.current.sessions
     val nav = LocalNav.current
+    val latestPolicy = remember(code) { mutableStateOf<JsonObject?>(null) }
     val snapshot = rememberRequest(code) {
         val presentation = repo.publicDisplay(code)
+        // Visibility can change even when the subsequent encounter request is interrupted.
+        latestPolicy.value = presentation
         val combat = if (presentation["visible"] == JsonPrimitive(true) && presentation.text("mode") == "combat")
             repo.display(code) else null
         presentation to combat
     }
     ScreenUpdates(code,ScreenChannel.Players,snapshot,3000L)
-    val data = snapshot.value
-    if (snapshot.failure != null || data == null || data.first["visible"] != JsonPrimitive(true)) {
+    val previous = snapshot.value
+    val policy = latestPolicy.value
+    val data = if (previous != null && policy != null && policy["visible"] != JsonPrimitive(true))
+        policy to null
+    else if (previous?.second != null && policy?.text("mode") == "combat")
+        policy to previous.second
+    else previous
+    val staleCombat = data?.second != null && policy?.text("mode") == "combat"
+    if (data == null || data.first["visible"] != JsonPrimitive(true) || snapshot.failure != null && !staleCombat) {
         Box(Modifier.fillMaxSize().background(Color.Black),contentAlignment = Alignment.Center) {
             if (snapshot.failure!=null) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -80,6 +90,11 @@ internal fun PlayerDisplay(code: String, audio: @Composable (String) -> Unit) {
             }
         }
         if (!video) Weather(state.text("effect"))
+        if (staleCombat && snapshot.failure != null) {
+            ShareTextButton(snapshot::retry,Modifier.align(Alignment.TopCenter).background(Color.Black.copy(alpha=.85f))) {
+                Text("Связь прервана · Обновить")
+            }
+        }
         if (state["broadcastMusic"]==JsonPrimitive(true))
             Column(Modifier.align(Alignment.TopStart).background(Share.colors.header.copy(alpha=.86f),MaterialTheme.shapes.medium)) {
                 audio(code)

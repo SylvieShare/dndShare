@@ -3,8 +3,9 @@ package ru.dndshare.preview.sessions
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.animation.core.*
+import androidx.compose.animation.*
+import androidx.compose.ui.zIndex
 import androidx.compose.material3.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.*
@@ -79,41 +80,96 @@ internal fun PublicCombat(settings: JsonObject,doc: JsonObject,scale: Float) {
             }
             return@BoxWithConstraints
         }
-        val compact = maxWidth<620.dp
-        val pad = (maxWidth*.03f).coerceIn(12.dp,30.dp)
-        val card = minOf(maxWidth*(if (compact) .24f else .113f),maxHeight*.12f).coerceIn(84.dp,150.dp)*scale
-        val actorWidth = if (compact) maxWidth-pad*2 else minOf(maxWidth*.46f,maxHeight*.70f).coerceAtLeast(290.dp)
-        val actorHeight = actorWidth*.75f
-        val round = doc["round"].number()
-        val availableHeight = maxHeight
-        val targetTop = maxHeight*.66f-actorHeight*.33f
         val shift = if (settings["broadcastMusic"]==JsonPrimitive(true)) 48.dp else 0.dp
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start=pad,end=pad,top=pad+shift)) {
-            Kicker("Дальше ходят")
-            Display("Очередь",(if(compact) 22f else 28f)*scale)
-            Spacer(Modifier.height(9.dp))
-            key(turns.current?.text("uid")) {
-                LazyRow(Modifier.fillMaxWidth().height(card),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    items(turns.next) { row -> NextTurn(row,settings,card,round) }
-                    if (turns.next.isEmpty()) item { ShareHint("Нет других участников.") }
+        val available = (maxHeight-shift).coerceAtLeast(1.dp)
+        val frame = publicCombatFrame(maxWidth.value,available.value,scale,turns.next.size)
+        val round = doc["round"].number()
+        Box(Modifier.fillMaxSize().padding(top=shift),contentAlignment=Alignment.Center) {
+            Column(Modifier.requiredSize(frame.width.dp,frame.height.dp)
+                .graphicsLayer { scaleX=frame.scale; scaleY=frame.scale }) {
+                Kicker("Дальше ходят")
+                Display("Очередь",if (frame.compact) 22f else 28f)
+                Spacer(Modifier.height(10.dp))
+                TurnQueue(turns.next,settings,frame,round)
+                Spacer(Modifier.height(12.dp))
+                TimeLine()
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,verticalAlignment=Alignment.CenterVertically) {
+                    Text(if (round == 0) "Внезапность" else "Раунд  $round",Modifier.background(colors.raised,Circle).padding(14.dp,8.dp),
+                        fontWeight=FontWeight.Bold,fontSize=13.sp)
+                    Spacer(Modifier.width(10.dp))
+                    Text(turns.next.size.toString()+" в очереди",color=colors.secondary,fontSize=11.sp)
+                }
+                Spacer(Modifier.height(if (frame.compact) 24.dp else (frame.height*.4f-frame.card-124f).coerceAtLeast(12f).dp))
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.Bottom) {
+                    AnimatedContent(turns.current?.text("uid"),transitionSpec = {
+                        (fadeIn(tween(240,70)) + scaleIn(tween(320),initialScale=.86f)) togetherWith
+                            (slideOutHorizontally(tween(200)) { -it/3 } + fadeOut(tween(160)))
+                    }) { id ->
+                        // An outgoing card may only use fields still present on the latest public screen.
+                        val actor = turns.current?.takeIf { it.text("uid")==id }
+                            ?: turns.next.firstOrNull { it.text("uid")==id }
+                        if (actor!=null) ActiveTurn(actor,settings,round,frame.spot.dp)
+                        else Box(Modifier.width(frame.spot.dp).height((frame.spot*.75f).dp),contentAlignment=Alignment.Center) {
+                            if (id==null) Display("Нет доступного хода",28f)
+                        }
+                    }
+                    if (!frame.compact && turns.retired.isNotEmpty())
+                        Retired(turns.retired,frame.graves,Modifier.width((frame.width-frame.spot-24f).coerceAtMost(400f).dp))
+                }
+                if (frame.compact && turns.retired.isNotEmpty())
+                    Retired(turns.retired,frame.graves,Modifier.fillMaxWidth())
+            }
+        }
+    }
+}
+
+internal data class CombatFrame(val width: Float,val height: Float,val scale: Float,val compact: Boolean,
+    val card: Float,val gap: Float,val slots: Int,val graves: Int,val spot: Float)
+
+internal fun publicCombatFrame(width: Float,height: Float,requested: Float,count: Int): CombatFrame {
+    val inset = minOf(width,height)*.03f
+    val w = (width-inset*2).coerceAtLeast(1f)
+    val h = (height-inset*2).coerceAtLeast(1f)
+    val compact = width<620f && width<height
+    val scale = if (compact) minOf(requested.coerceIn(.75f,1.25f),w/320f,h/690f)
+        else minOf(requested.coerceIn(.75f,1.25f),w/900f,h/760f)
+    val logicalWidth = w/scale
+    val logicalHeight = h/scale
+    val card = if (compact) (logicalWidth*.255f).coerceIn(86f,118f) else (width*.08f).coerceIn(108f,128f)
+    val gap = (width*.006f).coerceIn(8f,10f)
+    fun slots(reserve: Float) = ((logicalWidth-reserve+gap)/(card+gap)).toInt().coerceAtLeast(1)
+    val reserve = if (count>slots(10f)) (if (compact) 54f else 82f) else 10f
+    val lower = (logicalHeight-(height*.022f).coerceIn(20f,34f))*.6f
+    val spot = if (compact) minOf(logicalWidth,(logicalHeight-card-280f)*4/3) else minOf(700f,maxOf(360f,width*.46f),lower*4/3,logicalWidth-300f)
+    val graves = if (compact) ((logicalHeight-card-218f-spot*.75f)/56f).toInt() else ((lower-60)/76).toInt()
+    return CombatFrame(logicalWidth,logicalHeight,scale,compact,card,gap,slots(reserve),graves.coerceAtLeast(1),spot)
+}
+
+@Composable
+private fun TurnQueue(rows: List<JsonObject>,settings: JsonObject,frame: CombatFrame,round: Int) {
+    val shown = minOf(frame.slots,rows.size)
+    val extra = rows.size-shown
+    val size = frame.card.dp
+    Box(Modifier.fillMaxWidth().height(size)) {
+        if (shown==0) ShareHint("Нет других участников.")
+        for (index in 0 until shown) {
+            val row=rows[index]
+            key(row.text("uid").ifBlank { index.toString() }) {
+                val x by animateDpAsState(((frame.card+frame.gap)*index).dp,tween(280))
+                val last = index==shown-1 && extra>0
+                Box(Modifier.offset { IntOffset(x.roundToPx(),0) }.zIndex((shown-index).toFloat())) {
+                    if (last) for (layer in minOf(extra,4) downTo 1) {
+                        val shape = RoundedCornerShape(size*.16f)
+                        Box(Modifier.offset(x=(layer*7).dp,y=(layer*2).dp).size(size).background(Share.colors.surface,shape)
+                            .border(1.dp,Share.colors.muted.copy(alpha=.45f),shape))
+                    }
+                    NextTurn(row,settings,size,round,frame.scale)
+                    if (last) Text("+$extra",Modifier.align(Alignment.CenterEnd).offset(x=38.dp)
+                        .background(Share.colors.raised,Circle).border(1.dp,Share.colors.highlight.copy(alpha=.5f),Circle)
+                        .padding(8.dp,5.dp),color=Share.colors.highlight,fontWeight=FontWeight.Bold,fontSize=13.sp)
                 }
             }
-            Spacer(Modifier.height(card*.28f))
-            TimeLine()
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,verticalAlignment=Alignment.CenterVertically) {
-                Text(if (round == 0) "Внезапность" else "Раунд  $round",Modifier.background(colors.raised,Circle).padding(14.dp,8.dp),
-                    fontWeight=FontWeight.Bold,fontSize=13.sp)
-                Spacer(Modifier.width(10.dp))
-                Text(turns.next.size.toString()+" в очереди",color=colors.secondary,fontSize=11.sp)
-            }
-            val used = pad+shift+card*1.28f+119.dp
-            Spacer(Modifier.height((targetTop-used).coerceIn(12.dp,(availableHeight-actorHeight-used-28.dp).coerceAtLeast(12.dp))))
-            if (turns.current!=null) ActiveTurn(turns.current,settings,round,actorWidth,scale)
-            else Display("Нет доступного хода",28f*scale)
-            if (compact && turns.retired.isNotEmpty()) Retired(turns.retired,Modifier.fillMaxWidth())
         }
-        if (!compact && turns.retired.isNotEmpty()) Retired(turns.retired,
-            Modifier.align(Alignment.BottomEnd).width(maxWidth*.4f).padding(end=pad,bottom=pad*.5f))
     }
 }
 
@@ -121,12 +177,12 @@ private val Circle = RoundedCornerShape(50)
 
 internal fun publicConditions(row: JsonObject, round: Int): List<JsonObject> = buildList {
     if (round == 0 && row["surprised"] == JsonPrimitive(true))
-        add(buildJsonObject { put("name", "Врасплох"); put("color", "#ffba62") })
+        add(buildJsonObject { put("surprised",true); put("name", "Врасплох"); put("color", "#ffba62") })
     addAll(row["states"].arrayValue().filterIsInstance<JsonObject>().filter { it.text("name").isNotBlank() })
 }
 
 @Composable
-private fun NextTurn(row: JsonObject,settings: JsonObject,size: Dp,round: Int) {
+private fun NextTurn(row: JsonObject,settings: JsonObject,size: Dp,round: Int,scale: Float) {
     val tint = row.accent(Share.colors.highlight)
     val style = RoundedCornerShape(size*.16f)
     val name = row.text("name")
@@ -135,8 +191,10 @@ private fun NextTurn(row: JsonObject,settings: JsonObject,size: Dp,round: Int) {
     Box(Modifier.size(size).clip(style).background(Share.colors.surface)
         .background(Brush.linearGradient(listOf(tint.copy(alpha=.18f),Color.Transparent)))
         .border(1.dp,tint.copy(alpha=.35f),style)) {
-        Artwork(avatar, name, Modifier.fillMaxSize(), character = true, fit = row.text("type") == "player")
-        if (row.text("markerLetter").isNotEmpty()) Text(row.text("markerLetter"),Modifier.align(Alignment.TopEnd).padding(8.dp))
+        Portrait(row,avatar,tint,Modifier.fillMaxSize().padding(bottom=26.dp,top=4.dp),fit=true)
+        row.text("markerLetter").takeIf { it.isNotBlank() }?.let {
+            Marker(it,tint,Modifier.align(Alignment.TopEnd).padding(4.dp),20)
+        }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
             .background(Brush.verticalGradient(listOf(Color.Transparent,Color.Black.copy(alpha=.9f))))
             .padding(6.dp),horizontalAlignment=Alignment.CenterHorizontally) {
@@ -146,16 +204,18 @@ private fun NextTurn(row: JsonObject,settings: JsonObject,size: Dp,round: Int) {
         }
         val states = publicConditions(row,round)
         if (states.isNotEmpty()) {
-            val max = if (size < 100.dp) 2 else 3
+            val badge = if (scale<.7f) 24.dp else 18.dp
+            val space = size-8.dp-(if (row.text("markerLetter").isNotEmpty()) 22.dp else 0.dp)
+            val capacity = (space/(badge+2.dp)).toInt().coerceIn(1,3)
+            val max = if (states.size>capacity) ((space-23.dp)/(badge+2.dp)).toInt().coerceIn(1,3) else capacity
             Row(Modifier.align(Alignment.TopStart).padding(4.dp).semantics {
                 contentDescription = states.joinToString { it.text("name") }
             }, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 for (condition in states.take(max)) {
                     val color = condition.accent(Share.colors.highlight)
-                    Box(Modifier.size(18.dp).background(Share.colors.surface,Circle).border(1.dp,color,Circle),
+                    Box(Modifier.size(badge).background(Share.colors.surface,Circle).border(1.dp,color,Circle),
                         contentAlignment = Alignment.Center) {
-                        Text(condition.text("name").take(1), fontWeight = FontWeight.Bold,
-                            color = color, fontSize = 10.sp, lineHeight = 12.sp)
+                        ConditionSymbol(condition,color,badge-4.dp)
                     }
                 }
                 if (states.size > max) Text("+" + (states.size-max), Modifier.background(Share.colors.surface,Circle)
@@ -184,30 +244,41 @@ private fun TimeLine() {
 }
 
 @Composable
-private fun ActiveTurn(row: JsonObject,settings: JsonObject,round: Int,width: Dp,scale: Float) {
+private fun ActiveTurn(row: JsonObject,settings: JsonObject,round: Int,width: Dp) {
     val accent = row.accent(Share.colors.highlight)
     val colors = Share.colors
     val style = RoundedCornerShape(width*.045f)
     val image = row.portrait(true)
-    Box(Modifier.width(width).heightIn(min=width*.75f).shadow(22.dp,style,ambientColor=accent,spotColor=accent)
+    Box(Modifier.width(width).height(width*.75f).shadow(22.dp,style,ambientColor=accent,spotColor=accent)
         .clip(style).background(Brush.radialGradient(listOf(lerp(colors.surface,accent,.19f),colors.surface)))
         .border(1.dp,accent.copy(alpha=.55f),style),contentAlignment=Alignment.BottomStart) {
-        Artwork(image, row.text("name"), Modifier.matchParentSize(), character = true)
-        row.text("markerLetter").takeIf { it.isNotBlank() }?.let {
-            Text(it, Modifier.align(Alignment.TopEnd).padding(12.dp).background(colors.surface, Circle)
-                .padding(horizontal = 10.dp, vertical = 4.dp), color = accent, fontWeight = FontWeight.Bold)
-        }
+        Portrait(row,image,accent,Modifier.matchParentSize())
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Transparent,.47f to Color.Transparent,
             .80f to Color.Black.copy(alpha=.60f),1f to Color.Black.copy(alpha=.80f))))
         Column(Modifier.fillMaxWidth().padding(width*.05f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Kicker("Сейчас ходит")
-            Display(row.text("name"),(width.value*.071f).coerceIn(26f,54f)*scale)
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                row.text("markerLetter").takeIf { it.isNotBlank() }?.let {
+                    Marker(it,accent,Modifier,if (width<400.dp) 28 else 38)
+                }
+                Display(row.text("name"),(width.value*.071f).coerceIn(26f,54f))
+            }
             FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 publicHealth(row,settings)?.let { Tag(it,colors.text) }
-                for (state in publicConditions(row,round))
-                    Tag(state.text("name"),state.accent(colors.highlight))
+                val states = publicConditions(row,round)
+                val limit = if (width<420.dp) 4 else 8
+                for (state in states.take(limit)) Tag(state.text("name"),state.accent(colors.highlight))
+                if (states.size>limit) Tag("+"+(states.size-limit),colors.secondary)
             }
         }
+    }
+}
+
+@Composable
+private fun Marker(letter: String,tint: Color,modifier: Modifier,size: Int) {
+    Box(modifier.size(size.dp).background(tint,Circle),contentAlignment=Alignment.Center) {
+        Text(letter.take(1),fontWeight=FontWeight.Bold,fontSize=(size*.63f).sp,lineHeight=(size*.72f).sp,
+            color=if (tint.luminance()>.18f) Color.Black else Color.White)
     }
 }
 
@@ -219,17 +290,38 @@ private fun Tag(title: String,tint: Color) {
 }
 
 @Composable
-private fun Retired(rows: List<JsonObject>,modifier: Modifier) {
-    Column(modifier.padding(top=16.dp),horizontalAlignment=Alignment.End,verticalArrangement=Arrangement.spacedBy(10.dp)) {
+private fun ConditionSymbol(state: JsonObject, tint: Color,size: Dp) {
+    val label = state.text("name")
+    DisplayGlyph(state.text("svg"),label,tint,Modifier.size(size)) {
+        if (state["surprised"]==JsonPrimitive(true))
+            Text("!",fontWeight=FontWeight.Bold,color=tint,fontSize=12.sp,lineHeight=13.sp)
+        else Box(Modifier.size(6.dp).background(tint,Circle))
+    }
+}
+
+@Composable
+private fun Portrait(row: JsonObject,url: String?,tint: Color,modifier: Modifier,retired: Boolean = false,fit: Boolean = false) {
+    val name = row.text("name")
+    if (url != null) Artwork(url,name,modifier,character=true,fit=fit || row.text("type")=="player")
+    else DisplayGlyph(row.text("avatarSvg"),name,tint,modifier.padding(8.dp)) {
+        if (retired) Icon(painterResource(Res.drawable.lucide_skull),null,modifier.padding(7.dp),tint=Share.colors.muted)
+        else Artwork(null,name,modifier,character=true,fit=fit)
+    }
+}
+
+@Composable
+private fun Retired(rows: List<JsonObject>,slots: Int,modifier: Modifier) {
+    Column(modifier.padding(top=14.dp),horizontalAlignment=Alignment.End,verticalArrangement=Arrangement.spacedBy(8.dp)) {
         Kicker("Кладбище")
-        LazyRow(horizontalArrangement=Arrangement.spacedBy(16.dp)) {
-            items(rows) { row ->
-                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Text(row.text("name"),fontSize=12.sp,color=Share.colors.secondary)
-                    Icon(painterResource(Res.drawable.lucide_x),null,Modifier.size(28.dp),tint=Share.colors.muted)
-                    Text("× " + row["count"].number(1),fontWeight=FontWeight.Bold)
-                }
+        for (row in rows.take(slots)) {
+            val tint = row.accent(Share.colors.muted)
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp,Alignment.End)) {
+                Text(row.text("name"),Modifier.weight(1f,fill=false),fontSize=15.sp,color=Share.colors.secondary,
+                    maxLines=1,overflow=TextOverflow.Ellipsis)
+                Portrait(row,row.portrait(true),tint,Modifier.size(48.dp),true)
+                Text("×"+row["count"].number(1),Modifier.widthIn(min=36.dp),fontWeight=FontWeight.Bold)
             }
         }
+        if (rows.size>slots) ShareHint("Ещё ${rows.size-slots} групп")
     }
 }
