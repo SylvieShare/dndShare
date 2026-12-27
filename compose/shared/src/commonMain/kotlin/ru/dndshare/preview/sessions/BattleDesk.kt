@@ -126,7 +126,7 @@ internal fun BattleDesk(desk: EncounterSession, source: String? = null) {
                     ChallengeRow(desk, row, label(row)) {
                         val health: @Composable () -> Unit = {
                             if (npc) EncounterHealthBar(row, item) { healthId = uid }
-                            else if (player != null) ParticipantHealth(view, player)
+                            else if (player != null) ParticipantHealth(desk, player)
                         }
                         BoxWithConstraints(Modifier.fillMaxWidth()) {
                             val inline = maxWidth >= 560.dp
@@ -190,7 +190,7 @@ internal fun BattleDesk(desk: EncounterSession, source: String? = null) {
             if (row == null) LaunchedEffect(id) { healthId = null }
             else key(id) {
                 EncounterHealthDialog(row, items[row["itemId"].referenceId()], label(row), board,
-                    canChange, { healthId = null }) { next -> apply { next } }
+                    desk, { healthId = null }) { next -> apply { next } }
             }
         }
         if (adding) AddToHome(desk, { adding = false }) { mode = 1 }

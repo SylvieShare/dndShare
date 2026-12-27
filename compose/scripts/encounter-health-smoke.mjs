@@ -13,11 +13,19 @@ export async function encounterHealthSmoke(page,url,capture,requests) {
   await tap(188,492)
   await capture('battle-calculator')
   async function commit(x,y) {
-    const saved=page.waitForResponse(r=>r.url()===endpoint&&r.request().method()==='PATCH',{timeout:6500})
+    const damage=x===78
+    const saved=page.waitForResponse(r=>damage?r.url()===url+'api/sessions/table/impacts':
+      r.url()===endpoint&&r.request().method()==='PATCH',{timeout:6500})
     await tap(x,y)
     const result=await saved
     assert.ok(result.ok())
     const packet=result.request().postDataJSON()
+    if(damage){
+      assert.deepEqual(packet.targets,[{target:{kind:'npc',npcUid:'npc-1',encounterId:72}}])
+      const hp=(await result.json()).event.data.impacts[0].after
+      await page.waitForTimeout(380)
+      return {hpCurrent:hp.current,hpTemp:hp.temp}
+    }
     const rows=packet.patches.find(p=>p.path[0]==='combatants').value
     assert.equal(rows.find(r=>r.uid==='npc-2').hpCurrent,10)
     await page.waitForTimeout(380)
@@ -87,6 +95,7 @@ export async function encounterHealthSmoke(page,url,capture,requests) {
   const event=result.request().postDataJSON().metadata[0].events[0]
   assert.equal(event.sessionUuid,'table')
   assert.equal(event.data.after.current,15)
-  assert.equal(requests.filter(r=>r==='PATCH /sessions/table/encounter').length,6)
+  assert.equal(requests.filter(r=>r==='PATCH /sessions/table/encounter').length,4)
+  assert.equal(requests.filter(r=>r==='POST /sessions/table/impacts').length,2)
   assert.ok(!requests.includes('GET /char/hero/sessions'))
 }

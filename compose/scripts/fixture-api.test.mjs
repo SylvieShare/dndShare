@@ -57,3 +57,20 @@ test('the public screen stream receives the next display change',async t=>{
     assert.match(await next(),/data: refresh/)
   } finally {await reader.cancel()}
 })
+
+test('manual impact is atomic, repeated receipts do not duplicate NPC history',async t=>{
+  const api=await localApi(t)
+  const hit=async body=>api('sessions/table/impacts',{method:'POST',body:JSON.stringify(body)})
+  const npc={target:{kind:'npc',npcUid:'npc-1',encounterId:72}}
+  const player={target:{kind:'character',charUuid:'hero'}}
+  const packet={clientActionId:'a',targets:[npc,player],amount:8}
+  assert.equal((await hit({...packet,targets:[npc,npc]})).status,400)
+  const first=await (await hit(packet)).json()
+  assert.equal(first.event.data.impacts[0].after.current,6)
+  assert.equal(first.event.data.impacts[1].after.current,15)
+  assert.deepEqual(await (await hit(packet)).json(),first)
+  assert.equal((await hit({...packet,amount:10})).status,400)
+  const row=(await (await api('sessions/table/encounter')).json()).data.combatants[0]
+  assert.equal(row.hpCurrent,6)
+  assert.equal(row.impactHistory.length,1)
+})

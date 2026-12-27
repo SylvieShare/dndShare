@@ -5,7 +5,7 @@ import androidx.compose.runtime.*
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.*
 import ru.dndshare.client.model.*
-import ru.dndshare.client.character.SheetEngine
+import ru.dndshare.client.character.*
 import ru.dndshare.client.session.*
 import ru.dndshare.data.*
 import ru.dndshare.preview.*
@@ -16,11 +16,12 @@ internal class EncounterSession(
     val view: SessionView, val participants: List<JsonObject>, val state: EncounterSelection,
     private val repo: Encounters, val request: Request<EncounterSnapshot>, private val queued: Request<Boolean>,
     private val action: Action, private val challenges: EncounterChallenges,
+    private val impacts: EncounterImpacts, private val damageQueue: Request<List<PendingImpact>>,
     private val pending: Request<List<PendingChallenge>>, private val catalogue: Catalogue, private val engine: SheetEngine,
 ) {
     val visibleChallenge get() = pending.value?.singleOrNull()?.takeIf { it.results.isNotEmpty() }?.document() ?: board?.challenge
-    val needsAttention get() = pending.value?.isNotEmpty() == true || action.error != null || queued.value == true || request.failure != null
-    val ready get() = pending.value?.isEmpty() == true && !pending.loading && request.value != null && queued.value == false && !queued.loading && !action.busy && !request.loading
+    val needsAttention get() = damageQueue.value?.isNotEmpty() == true || pending.value?.isNotEmpty() == true || action.error != null || queued.value == true || request.failure != null
+    val ready get() = damageQueue.value?.isEmpty() == true && !damageQueue.loading && pending.value?.isEmpty() == true && !pending.loading && request.value != null && queued.value == false && !queued.loading && !action.busy && !request.loading
     val board = request.value?.board?.reconcile(participants)
     private val snapshot = request.value
 
@@ -32,6 +33,49 @@ internal class EncounterSession(
             if (problem.status != 0) request.retry()
             throw problem
         } finally { queued.retry() }
+    }
+
+    fun damage(targets: List<JsonObject>, amount: Int, red: JsonObject? = null) {
+        if (ready) applyImpact(true) { impacts.damage(view, targets, amount, red) }
+    }
+
+    fun damageNpc(row: JsonObject, amount: Int) {
+        if (ready) applyImpact(false) { impacts.damage(view, impacts.targets(view, listOf(row)), amount) }
+    }
+
+    private fun applyImpact(show: Boolean, job: suspend () -> ImpactReceipt) {
+        action.run {
+            try {
+                write {
+                    val receipt = job()
+                    for (result in receipt.results) {
+                        val target = result["target"].objectValue()
+                        if (target.text("kind") != "character") continue
+                        val id = target.text("charUuid")
+                        val member = participants.firstOrNull { it.text("charUuid") == id } ?: continue
+                        val after = result["after"].objectValue()
+                        val pools = HealthPools(after["current"].number(), after["max"].number(), after["temp"].number())
+                        if (pools.maximum > 0) state.confirmedHealth[id] = member to pools
+                    }
+                    if (show) state.impactResults = receipt.results
+                    receipt.snapshot
+                }
+            } finally { damageQueue.retry() }
+        }
+    }
+
+    @Composable
+    fun DamageFeedback() {
+        Feedback(action)
+        if (damageQueue.failure != null) ShareTextButton(damageQueue::retry) { Text("Проверить отправку урона") }
+        damageQueue.value?.singleOrNull()?.let { command ->
+            ShareHint(if (command.committed) "Урон нанесён. Обновите состояние боя."
+                else "Урон не подтверждён. Повтор сохранит исходный состав целей.")
+            ShareButton({ applyImpact(true) { impacts.retry(view, command) } },
+                enabled = !action.busy && !damageQueue.loading) {
+                Text(if (command.committed) "Обновить бой" else "Проверить применение")
+            }
+        }
     }
 
     fun challenge(ids: Set<String>, ability: String, title: String, save: Boolean, mode: String = "") {
@@ -93,7 +137,7 @@ internal class EncounterSession(
 
     @Composable
     fun FeedbackPanel() {
-        Feedback(action)
+        DamageFeedback()
         state.challengeError?.let { ShareHint(it) }
         if (pending.failure != null) ShareTextButton(pending::retry) { Text("Проверить испытание") }
         pending.value?.singleOrNull()?.let { batch ->
@@ -121,17 +165,34 @@ internal fun rememberEncounter(view: SessionView, participants: List<JsonObject>
     val space = LocalSpace.current
     val repo = space.encounters
     val engine = LocalSheetEngine.current
+    val damageQueue = rememberRequest(space, view.session.uuid) { listOfNotNull(space.impacts.pending(view)) }
     val pending = rememberRequest(space, view.session.uuid) { listOfNotNull(space.challenges.pending(view)) }
     val request = rememberRequest(repo, view.session.uuid) { repo.load(view) }
     val queued = rememberRequest(repo, view.session.uuid) { repo.pending(view) != null }
     val action = rememberAction()
     val desk = remember(view, participants, request, request.value, state, engine) {
-        EncounterSession(view, participants, state, repo, request, queued, action, space.challenges, pending, space.catalogue, engine)
+        EncounterSession(view, participants, state, repo, request, queued, action, space.challenges, space.impacts, damageQueue, pending, space.catalogue, engine)
+    }
+    LaunchedEffect(participants) {
+        val members = participants.associateBy { it.text("charUuid") }
+        val outdated = state.confirmedHealth.filter { (id, value) -> members[id] != value.first }.keys
+        for (id in outdated) state.confirmedHealth.remove(id)
     }
     LaunchedEffect(request, polling) {
         while (polling) {
             delay(6000)
-            if (desk.ready) request.retry()
+            if (!desk.ready) continue
+            val before = request.value
+            try {
+                val fresh = repo.load(view)
+                if (desk.ready && request.value == before && fresh.version > (before?.version ?: -1L))
+                    request.value = fresh
+            } catch (problem: Problem) {
+                if (problem.status in setOf(401, 403, 404)) {
+                    request.value = null
+                    request.failure = problem.explanation()
+                }
+            } catch (e: Exception) { e.explanation() }
         }
     }
     return desk

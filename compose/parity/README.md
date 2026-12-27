@@ -14,6 +14,12 @@
 
 Автономный прогон начинается с отдельной копии Git без каталога frontend. Подмодуль UI берётся из закреплённой ревизии. Соберите APK и Wasm по [инструкции](../README.md), запустите `python -B compose/scripts/verify_content.py` из корня. Проверьте `--guest-wizard` без входа, `--wizard-flow`, `--catalogue-images`, `--dawn`, `--inventory-events` и `--queue` с входом в dev, затем `--reading` в production. Для проверки split и отката выполните `node scripts/release/web-switch-smoke.mjs <путь-к-готовому-Vue-dist>`. Эти проверки не меняют домены или данные пользователей.
 
+## Применение урона в Preview 0.2.138
+
+После сборки `:shared:uiDev` из compose запустите `node scripts/smoke.mjs --dev --signed-in --impacts`. В фикстуре персонаж и NPC получают по 8 урона, из которых 2 поглощают временные хиты. Открывается история NPC в трёх размерах окна. Затем проверяется потеря подтверждения, перезагрузка, идентичность команды и отсутствие лишнего списания. Соседние сценарии запускаются по отдельности с флагами `--encounter-health`, `--sequence`, `--chronicle`, `--reserves` и `--challenge`.
+
+[Тест очереди](../data/src/jvmTest/kotlin/ru/dndshare/data/EncounterImpactTest.kt) проверяет неполный ответ, отказ игроку и повторное чтение после подтверждения. [Проверка HTTP](../../internal/web/encounter_impact_integration_test.go) выполняется в TestDocumentMutationsPostgres/encounter. Подслучай TestCharacterSessionPersistencePostgres/session_impacts проверяет связь с эффектами, защиту и атомарность, TestRedRollLostResponseHTTPPostgres — RED.
+
 ## Групповые испытания в Preview 0.2.137
 
 В compose после сборки `:shared:uiDev` запустите `node scripts/smoke.mjs --dev --signed-in --challenge`. Мастер выбирает NPC и игрока, проводит спасбросок Ловкости, оставляет больший и затем меньший d20, скрывает и раскрывает результат, очищает испытание и проводит проверку RED. У браузерной фикстуры контролируемые ответы d20 и событий. Снимки телефона, складного экрана и десктопа лежат в build/smoke.

@@ -71,12 +71,13 @@ internal fun ChronicleEvents(view:SessionView,rows:List<JsonObject>) {
     var filters by remember { mutableStateOf(false) }
     ShareTextButton({filters=!filters}) { Text(if(filter=="Все") "Фильтры" else "Фильтры · $filter") }
     if (filters) FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-        for (label in listOf("Все","Броски","Магия","Обмен","Чат")) ShareChip(label==filter,{filter=label}) { Text(label) }
+        for (label in listOf("Все","Броски","Магия","Обмен","Чат","Бой")) ShareChip(label==filter,{filter=label}) { Text(label) }
     }
     for (original in rows) key(original.text("id")) {
         val event=updates[original.text("id")]?.takeIf { it.first==original }?.second ?: original
         val data=event["data"].objectValue()
         val visible=when(filter) {
+            "Бой" -> event.text("type") in setOf("damage_applied","encounter_started","encounter_ended") || data["impacts"] is JsonArray
             "Броски" -> data["result"] is JsonObject || data["savingThrow"] is JsonObject
             "Магия" -> event.text("type")=="spell_used" || data["savingThrow"] is JsonObject || data["sequence"] is JsonObject
             "Обмен" -> event.text("type")=="item_transfer"
@@ -136,9 +137,7 @@ private fun CastPanel(
             val label=hit["damageType"].objectValue().text("label")
             if (label.isNotBlank()) Text(label,color=Share.colors.highlight)
             for (record in hit["impacts"].arrayValue().filterIsInstance<JsonObject>()) {
-                val before=record["before"].objectValue().text("current")
-                val after=record["after"].objectValue().text("current")
-                ShareHint("Применено · "+record.text("hpLost")+" хитов"+if (before!="" && after!="") " · было $before, стало $after" else "")
+                ImpactCard(record)
             }
             if (master && cast.can(SequenceStep.Apply,i)) ShareSecondaryButton({ impact=i },enabled=enabled) {
                 Text("Применить к цели")

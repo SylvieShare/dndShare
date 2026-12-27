@@ -36,7 +36,7 @@ class Encounters internal constructor(private val http: Transport, private val l
         require(next.rows.size <= 2000 && view.master)
         val packet = SheetPacket(previous.version, Uuid.random().toString(), patches)
         queue.commit(view.session.uuid, LocalChange(key(view), null, WireJson.encodeToString(packet)), true,
-            mapOf("challenge:" + segment(view.session.uuid) to null))
+            mapOf("challenge:" + segment(view.session.uuid) to null, "impact:" + view.session.uuid to null))
         send(view, packet)
     }
 

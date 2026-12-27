@@ -26,7 +26,8 @@ internal fun EncounterHealthBar(row: JsonObject, item: CatalogueItem?, open: (()
 }
 
 @Composable
-internal fun ParticipantHealth(view: SessionView, player: JsonObject) {
+internal fun ParticipantHealth(desk: EncounterSession, player: JsonObject) {
+    val view = desk.view
     if (!view.master || player["canOpenSheet"] != JsonPrimitive(true)) return
     val data = player["data"].objectValue()
     val values = data["values"].objectValue()
@@ -35,14 +36,15 @@ internal fun ParticipantHealth(view: SessionView, player: JsonObject) {
     val maximum = CharacterSheet("DND5", 0, data, 0).hpMaximum()
     if (maximum <= 0 || hp["current"] == null) return
     val nav = LocalNav.current
-    val pools = HealthPools(hp["current"].number(), maximum, hp["temp"].number())
+    val pools = desk.state.confirmedHealth[player.text("charUuid")]?.takeIf { it.first == player }?.second
+        ?: HealthPools(hp["current"].number(), maximum, hp["temp"].number())
     EncounterPools(pools, false, {
         nav.go(participantSheetAddress(view, player) + "&tab=health")
     }, if (pools.current <= 0) "✓ " + hp["ds_success"].number() + "   × " + hp["ds_failure"].number() else null)
 }
 
 @Composable
-private fun EncounterPools(hp: HealthPools?, dead: Boolean, open: (() -> Unit)?, saves: String? = null) {
+internal fun EncounterPools(hp: HealthPools?, dead: Boolean, open: (() -> Unit)?, saves: String? = null) {
     val fraction = if (hp == null || dead) 0f else (hp.current.toFloat() / hp.maximum).coerceIn(0f, 1f)
     val tint = when {
         fraction > .5f -> Share.colors.success
@@ -74,8 +76,9 @@ private enum class HealthMode { Calculate, Edit, Revive }
 @Composable
 internal fun EncounterHealthDialog(
     row: JsonObject, item: CatalogueItem?, name: String, board: EncounterBoard,
-    enabled: Boolean, close: () -> Unit, save: (EncounterBoard) -> Unit,
+    desk: EncounterSession, close: () -> Unit, save: (EncounterBoard) -> Unit,
 ) {
+    val enabled = desk.ready
     val hp = row.npcHealth(item)
     val dead = row.text("position") == "dead"
     val id = row.text("uid")
@@ -114,6 +117,7 @@ internal fun EncounterHealthDialog(
         },
         text = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                desk.DamageFeedback()
                 if (hp != null) EncounterHealthBar(row, item)
                 if (stale) ShareHint("Данные существа изменились. Откройте окно заново.")
                 if (form) {
@@ -132,8 +136,9 @@ internal fun EncounterHealthDialog(
                             close()
                         }, enabled = enabled) { Text("Отметить погибшим") }
                     }
-                    HealthCalculator(hp, enabled) { operation, amount, clear ->
-                        save(board.applyHealth(id, hp, operation, amount, item))
+                    HealthCalculator(hp, enabled, damageLimit = 100000) { operation, amount, clear ->
+                        if (operation == HealthOperation.Damage) desk.damageNpc(row, amount)
+                        else save(board.applyHealth(id, hp, operation, amount, item))
                         clear()
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

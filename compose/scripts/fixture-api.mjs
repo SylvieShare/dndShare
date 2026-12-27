@@ -407,6 +407,43 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure,r
       res.on('close',()=>clearInterval(timer))
       return
     }
+    if(p==='/sessions/table/save-targets'||p==='/sessions/table/impacts') {
+      const targets=[{kind:'character',charUuid:'hero',name:'Аделина',hp:{...hero.data.values.hp,max:29}},
+        ...battle.data.combatants.filter(row=>row.type==='npc'&&row.position!=='dead').map(row=>({
+          kind:'npc',npcUid:row.uid,encounterId:72,name:row.override.name,
+          hp:{current:row.hpCurrent,max:row.override.hp,temp:row.hpTemp??0}
+        }))]
+      if(p.endsWith('/save-targets'))return reply({targets})
+      if(req.method!=='POST'||!body.clientActionId||!Number.isInteger(body.amount)||body.amount<1||body.amount>100000||
+         !Array.isArray(body.targets)||body.targets.length>50)return reply({},400)
+      const receiptKey='damage:'+body.clientActionId
+      if(receipts.has(receiptKey)){
+        const prior=receipts.get(receiptKey)
+        return prior.raw===raw?reply(prior.result):reply({},400)
+      }
+      const picked=body.targets.map(({target:t})=>targets.find(r=>r.kind===t.kind&&
+        (r.kind==='npc'?r.npcUid===t.npcUid&&r.encounterId===t.encounterId:r.charUuid===t.charUuid)))
+      if(!picked.length||picked.some(t=>!t)||new Set(picked).size!==picked.length)return reply({},400)
+      const impacts=picked.map(target=>{
+        const npc=target.kind==='npc'
+        const key=npc?'npc:72:'+target.npcUid:'char:hero'
+        const before=target.hp, absorbed=Math.min(before.temp,body.amount)
+        const after={...before,current:Math.max(0,before.current-body.amount+absorbed),temp:before.temp-absorbed}
+        const record={key,before,after,absorbed,total:body.amount,target,action:'Урон из боя',createdAt:'2026-12-27T18:24:00Z',
+          damage:[{label:'Урон',applied:body.amount}]}
+        if(npc) {
+          const row=battle.data.combatants.find(r=>r.uid===target.npcUid)
+          row.hpCurrent=after.current
+          row.hpTemp=after.temp
+          ;(row.impactHistory??=[]).push(record)
+        }else Object.assign(hero.data.values.hp,{current:after.current,temp:after.temp})
+        return record
+      })
+      battle.version++
+      const result={event:{id:345,type:'damage_applied',clientActionId:body.clientActionId,data:{impacts}}}
+      receipts.set(receiptKey,{raw,result})
+      return reply(result)
+    }
     if(p==='/sessions/table/encounter') {
       if(req.method==='GET')return reply(battle)
       if(req.method!=='PATCH' || !body.mutationId || !Array.isArray(body.patches))return reply({},400)

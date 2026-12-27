@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
 import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.client.model.*
+import ru.dndshare.client.character.HealthPools
 import ru.dndshare.client.session.*
 import ru.dndshare.preview.*
 import ru.dndshare.resources.*
@@ -21,6 +22,10 @@ import ru.sylvieshare.ui.*
 
 /** Owned by the session, never by a row or a particular screen width. */
 internal class EncounterSelection {
+    val confirmedHealth = mutableStateMapOf<String, Pair<JsonObject, HealthPools>>()
+    var damageSetup by mutableStateOf<Set<String>?>(null)
+    var historyUid by mutableStateOf<String?>(null)
+    var impactResults by mutableStateOf(emptyList<JsonObject>())
     var challengeSetup by mutableStateOf<Set<String>?>(null)
     var rollingAgain by mutableStateOf(false)
     var rollingSave by mutableStateOf(false)
@@ -186,6 +191,11 @@ internal fun EncounterActions(
         if (eligible.isNotEmpty()) ShareActionItem("Испытание · " + eligible.size, enabled = enabled,
             icon = { Icon(painterResource(Res.drawable.lucide_dices), null) }) {
             state.challengeSetup = eligible
+            open = false
+        }
+        if (eligible.isNotEmpty()) ShareActionItem("Нанести урон · " + eligible.size, enabled = enabled,
+            icon = { Icon(painterResource(Res.drawable.lucide_swords), null) }) {
+            state.damageSetup = eligible
             open = false
         }
         ReserveDestination(reserves, targets.npcs, enabled, { open = false }, save)

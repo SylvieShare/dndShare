@@ -151,7 +151,7 @@ internal fun ColumnScope.ReserveRoster(desk: EncounterSession, player: Boolean, 
                                     if (row.text("position") == "combat") ShareHint("Сцена")
                                 }
                                 if (row.text("note").isNotBlank()) ShareHint(row.text("note"))
-                                if (member != null) ParticipantHealth(view, member)
+                                if (member != null) ParticipantHealth(desk, member)
                                 if (!player) EncounterHealthBar(row, model) { healthId = uid }
                             }
                         }
@@ -179,7 +179,7 @@ internal fun ColumnScope.ReserveRoster(desk: EncounterSession, player: Boolean, 
                         }
                     }
                     if (!player && healthId == uid) EncounterHealthDialog(row, model, title, board,
-                        desk.ready, { healthId = null }) { desk.apply(it) }
+                        desk, { healthId = null }) { desk.apply(it) }
                 }
             }
             ShareTextButton({ select(if (player) "Партия" else "Бой") }) {

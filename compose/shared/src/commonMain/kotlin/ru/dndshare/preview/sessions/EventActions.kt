@@ -60,11 +60,7 @@ internal fun EventActions(view:SessionView,event:JsonObject,enabled:Boolean,send
     if (owner && damage) ShareSecondaryButton({picker=Picker(ChronicleStep.Impact)},enabled=enabled) {
         Text("Применить к целям")
     }
-    for (row in data.targets("impacts")) {
-        val label=row["target"].objectValue().targetName().ifBlank { row.text("key") }
-        val outcome=when(row.text("outcome")) { "success" -> "успех"; "failure" -> "провал"; else -> "применено" }
-        ShareHint("$label · $outcome"+row.text("amount").takeIf(String::isNotBlank)?.let { " · $it" }.orEmpty())
-    }
+    ImpactList(data.targets("impacts"))
     if (owner) picker?.let { choice ->
         EventTargetDialog(view,event,choice,enabled,send) { picker=null }
     }
@@ -122,9 +118,9 @@ private fun EventTargetDialog(view:SessionView,event:JsonObject,picker:Picker,en
                     val profile=available.profiles[key]
                     val summary=if (profile==null) "" else signed(profile.request.bonus)+" · "+
                         modes.first { it.first==profile.mode(mode) }.second
-                    ShareValueRow(target.targetName(),summary+if (key in selected) " ✓" else "",filled=true,onClick={
-                        if (picker.single==null) selected=if (key in selected) selected-key else selected+key
-                    })
+                    ImpactTarget(target, key in selected, summary, if (picker.single != null) null else ({
+                        selected = if (key in selected) selected-key else selected+key
+                    }))
                 }
                 if (available.effects.isNotEmpty()) {
                     val entries=available.effects.map { link ->

@@ -120,11 +120,11 @@ internal fun RowScope.CalculatorAction(
 
 @Composable
 internal fun HealthCalculator(
-    pools: HealthPools, enabled: Boolean, commit: (HealthOperation, Int, () -> Unit) -> Unit,
+    pools: HealthPools, enabled: Boolean, damageLimit: Int = Int.MAX_VALUE, commit: (HealthOperation, Int, () -> Unit) -> Unit,
 ) {
     SheetCalculator(enabled, Int.MAX_VALUE.toLong()) { amount, clear ->
         val value = amount?.toInt() ?: 0
-        val damage = pools.project(HealthOperation.Damage, value)
+        val damage = pools.project(HealthOperation.Damage, value.takeIf { it <= damageLimit } ?: 0)
         val healing = pools.project(HealthOperation.Heal, value)
         val temp = pools.project(HealthOperation.Temporary, value)
         CalculatorAction("Урон", Share.colors.danger, damage?.let {

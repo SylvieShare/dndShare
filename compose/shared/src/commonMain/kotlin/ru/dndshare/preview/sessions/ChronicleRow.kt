@@ -78,23 +78,7 @@ internal fun ChronicleRow(view:SessionView,event:JsonObject,sequence:@Composable
                 Feedback(action)
                 Loaded(targets) { rows ->
                     if (rows.isEmpty()) ShareHint("Нет доступных целей.")
-                    for (target in rows) ShareTile(Modifier.fillMaxWidth(),onClick={ decide(true,target) },
-                        enabled=!action.busy,padding=PaddingValues(10.dp)) {
-                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
-                            val name=target.text("name")
-                            val image=target.text("imageUrl")
-                            if (image.isNotBlank()) Artwork(image,name,Modifier.size(42.dp))
-                            Column(Modifier.weight(1f)) {
-                                val letter=target.text("letter")
-                                Text(if (letter.isBlank()) name else letter+" · "+name)
-                                val hp=target["hp"].objectValue()
-                                val kind=if (target.text("kind")=="npc") "Существо" else "Персонаж"
-                                val temp=hp["temp"].number()
-                                if (hp.isEmpty()) ShareHint(kind) else ShareHint(kind+" · "+hp.text("current")+
-                                    " / "+hp.text("max")+" хитов"+if (temp>0) " + $temp врем." else "")
-                            }
-                        }
-                    }
+                    for (target in rows) ImpactTarget(target, null, "", if (action.busy) null else ({ decide(true,target) }))
                 }
             }
         },confirmButton={ ShareTextButton({ choose=false },enabled=!action.busy) { Text("Закрыть") } })

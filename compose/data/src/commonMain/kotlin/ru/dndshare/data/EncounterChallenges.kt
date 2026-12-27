@@ -87,7 +87,7 @@ class EncounterChallenges internal constructor(
             rolls.map { ChallengeEntry(Uuid.random().toString(), it) }, previous)
         val k = key(view)
         queue.commit(k, LocalChange(k, null, WireJson.encodeToString(command)), true,
-            mapOf("encounter:" + view.session.uuid to null))
+            mapOf("encounter:" + view.session.uuid to null, "impact:" + view.session.uuid to null))
         send(view, command)
     }
 

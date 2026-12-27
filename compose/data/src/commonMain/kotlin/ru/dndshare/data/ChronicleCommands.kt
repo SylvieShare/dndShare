@@ -40,8 +40,7 @@ class ChronicleCommands internal constructor(
     suspend fun targets(view:SessionView,event:JsonObject):List<JsonObject> {
         require(master(view,event))
         if (encounters.pending(view)!=null) throw Problem(409,"Сначала сохраните изменения боя.")
-        return http.json(root(view)+"/save-targets")["targets"].arrayValue().filterIsInstance<JsonObject>()
-            .filter { sequenceTargetKey(it)!=null }.distinctBy(::sequenceTargetKey)
+        return http.combatTargets(view)
     }
 
     suspend fun effects(event:JsonObject):List<JsonObject> {
@@ -100,7 +99,7 @@ class ChronicleCommands internal constructor(
         val request=ChroniclePending(actionId,id,requireNotNull(user).id,step,body,rolls)
         val record=key(view)
         queue.commit(record,LocalChange(record,null,WireJson.encodeToString(request)),true,
-            mapOf("encounter:"+segment(view.session.uuid) to null))
+            mapOf("encounter:"+segment(view.session.uuid) to null, "impact:"+view.session.uuid to null))
         send(view,request)
     }
 

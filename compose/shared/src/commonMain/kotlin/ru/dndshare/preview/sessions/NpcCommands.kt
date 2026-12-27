@@ -48,6 +48,10 @@ internal fun NpcCommands(desk: EncounterSession, row: JsonObject, close: () -> U
             nav.go(itemAddress(id, desk.view.session.sourceVersionId))
         }
     }
+    ShareActionItem("История урона и эффектов", icon = { Icon(painterResource(Res.drawable.lucide_clock_3), null) }) {
+        desk.state.historyUid = row.text("uid")
+        close()
+    }
     ShareActionItem("Метка, сторона и заметка", enabled = desk.ready,
         icon = { Icon(painterResource(Res.drawable.lucide_palette), null) }) { open(NpcOperation.Configure) }
     ShareActionItem("Создать копии", enabled = desk.ready,
