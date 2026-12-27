@@ -50,7 +50,10 @@ private fun RestDialog(kind:String,editor:SheetEditor,derived:DndDerivedValues,c
         catch (e:IllegalArgumentException) { issue=e.message ?: "Проверьте формулу.";return }
         catch (e:IllegalStateException) { issue=e.message ?: "Проверьте ресурсы.";return }
         if (prepared.changes.isEmpty()) outcome=prepared
-        else editor.apply(prepared.changes) { outcome=prepared }
+        else {
+            val metadata=if (editor.eventSession==null) emptyList() else prepared.events(derived,kind).eventMetadata(editor.eventSession)
+            editor.checked({ outcome=prepared },metadata=metadata) { prepared.changes }
+        }
     }
     ShareDialog(onDismissRequest=close,title={ ShareHeading(rests.getValue(kind)) },text={
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {

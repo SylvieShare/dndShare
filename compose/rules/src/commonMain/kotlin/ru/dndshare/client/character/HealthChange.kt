@@ -1,7 +1,6 @@
 package ru.dndshare.client.character
 
 import kotlinx.serialization.json.*
-import kotlin.uuid.Uuid
 
 enum class HealthOperation { Damage, Heal, Temporary }
 
@@ -24,19 +23,13 @@ data class HealthChange internal constructor(
         fun snapshot(value:Int,temp:Int)=buildJsonObject {
             put("current",value);put("temp",temp);put("max",maximum)
         }
-        val event=buildJsonObject {
-            put("sessionUuid",session)
-            put("type","hp_changed")
-            put("visibility","public")
-            put("clientActionId",Uuid.random().toString())
-            put("action",(if (damage) "Получен урон: " else "Восстановлено хитов: ")+applied)
-            putJsonObject("data") {
-                put("kind",if (damage) "damage" else "heal")
-                put("amount",amount);put("applied",applied);put("absorbed",absorbed)
-                put("before",snapshot(before,beforeTemp));put("after",snapshot(current,temporary))
-            }
+        val action=(if (damage) "Получен урон: " else "Восстановлено хитов: ")+applied
+        val data=buildJsonObject {
+            put("kind",if (damage) "damage" else "heal")
+            put("amount",amount);put("applied",applied);put("absorbed",absorbed)
+            put("before",snapshot(before,beforeTemp));put("after",snapshot(current,temporary))
         }
-        return listOf(buildJsonObject { putJsonArray("events") { add(event) } })
+        return listOf(SheetEvent("hp_changed",action,data)).eventMetadata(session)
     }
 }
 

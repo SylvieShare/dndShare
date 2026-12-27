@@ -190,14 +190,14 @@ private fun AbilityCard(
             if (editor.owner && !inactive) for (toggle in toggles) {
                 SheetCommand(toggle.buttonLabel(), Res.drawable.lucide_zap, editor.enabled && toggle.canToggle()) {
                     menu = false
-                    editor.edit { featureWidgetPatches(sheet, toggle.key, derived.items) }
+                    editor.toggleFeature(toggle,derived.items)
                 }
             }
             if (editor.owner && !inactive) for (pool in pools.filterNot { pool -> toggles.any { it.resource?.key == pool.key } }) {
                 SheetCommand(if (pools.size == 1) "Использовать" else pool.title, Res.drawable.lucide_zap,
                     editor.enabled && pool.value > 0, value = "${pool.value} / ${pool.total}") {
                     menu = false
-                    editor.edit { resourceChangePatches(sheet, pool, pool.value - 1, derived.items) }
+                    editor.changeResource(pool,pool.value-1,derived.items)
                 }
             }
             if (canChoose) SheetCommand("Выбрать способности", Res.drawable.lucide_circle_check, editor.enabled) {

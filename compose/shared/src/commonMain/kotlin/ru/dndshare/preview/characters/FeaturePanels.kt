@@ -41,7 +41,7 @@ internal fun WidgetToggle(editor: SheetEditor, derived: DndDerivedValues, widget
         return
     }
     val enabled = editor.enabled && widget.canToggle()
-    Surface(onClick = { editor.edit { featureWidgetPatches(editor.sheet, widget.key, derived.items) } },
+    Surface(onClick = { editor.toggleFeature(widget,derived.items) },
         enabled = enabled, shape = MaterialTheme.shapes.small,
         color = tint.copy(alpha = if (widget.active) .23f else .10f),
         contentColor = if (enabled) tint else Share.colors.muted) {

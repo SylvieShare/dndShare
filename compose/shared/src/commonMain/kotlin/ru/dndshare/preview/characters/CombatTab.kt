@@ -169,7 +169,7 @@ internal fun CombatTab(editor: SheetEditor, derived: DndDerivedValues) {
                     for (use in confirmedItemUses(sheet, derived.items, entry.text("uid"))) {
                         SheetCommand(use.rule.text("title"), Res.drawable.lucide_zap, editor.enabled && use.error.isBlank(),
                             value = "−" + use.cost) {
-                            editor.checked({ open = false }) { confirmItemUsePatches(sheet, derived.items, use.uid, use.key) }
+                            editor.confirmUse(use,derived.items) { open=false }
                         }
                         SheetMenuHint(use.error)
                     }

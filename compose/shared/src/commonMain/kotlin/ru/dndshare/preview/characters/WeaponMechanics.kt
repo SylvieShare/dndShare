@@ -108,7 +108,7 @@ internal fun WeaponMechanic(
                 Row {
                     for (i in 1..inline.total) ChargeOrb(inline.title, tint, i <= inline.value,
                         resourcePosition(inline, i), inline.total, editor.enabled) { next ->
-                        editor.edit { resourceChangePatches(editor.sheet, inline, next, derived.items) }
+                        editor.changeResource(inline,next,derived.items)
                     }
                 }
             } else if (pools.size == 1) ShareHint("${pools[0].value} / ${pools[0].total}")
@@ -185,12 +185,10 @@ private fun WeaponEffects(
                 ShareButton({ confirm = true }, enabled = editor.enabled && use.error.isBlank()) {
                     Text(use.rule.text("confirm_label").ifBlank { "Применить" })
                 }
-                if (confirm) ShareDialog(onDismissRequest = { confirm = false },
-                    title = { ShareHeading(title) }, text = { Text("Будет потрачено · " + use.cost) },
-                    confirmButton = { ShareButton({
-                        editor.checked({ confirm = false }) { confirmItemUsePatches(editor.sheet, derived.items, uid, use.key) }
-                    }, enabled = editor.enabled && use.error.isBlank()) { Text("Подтвердить") } },
-                    dismissButton = { ShareTextButton({ confirm = false }) { Text("Отмена") } })
+                if (confirm) ShareConfirmation(title,"Будет потрачено · "+use.cost,"Подтвердить","Отмена",
+                    { confirm=false },enabled=editor.enabled && use.error.isBlank()) {
+                    editor.confirmUse(use,derived.items) { confirm=false }
+                }
             }
         }
     }

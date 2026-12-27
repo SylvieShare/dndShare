@@ -96,9 +96,7 @@ internal fun SpellPanel(
                 val cost = LocalCombat.current.sourceAction(grant)?.definition?.get("resource_cost").number(1).coerceAtLeast(1)
                 SheetCommand("Потратить заряд", Res.drawable.lucide_zap, page.editor.enabled && charge.value >= cost,
                     value = "${charge.value} / ${charge.total}") {
-                    page.editor.checked(close) {
-                        resourceChangePatches(page.sheet, charge, charge.value - cost, page.derived.items)
-                    }
+                    page.editor.changeResource(charge,charge.value-cost,page.derived.items,close)
                 }
             }
             if (managed || owner) ShareMenuDivider()
@@ -117,7 +115,7 @@ internal fun SpellPanel(
                     val used = slot["used"].number()
                     SheetCommand(if (matching.size > 1) "Потратить · $rest" else "Потратить ячейку",
                         Res.drawable.lucide_sparkles, page.enabled, value = "${total - used} / $total") {
-                        page.editor.checked(close) { listOf(spellSlotUsedPatch(page.sheet, pool, circle, used + 1)) }
+                        page.editor.changeSlot(pool,circle,used+1,close)
                     }
                 }
             }

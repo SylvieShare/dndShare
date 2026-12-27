@@ -60,7 +60,7 @@ internal fun SpellPools(page: SpellPage, pools: JsonObject, edit: () -> Unit) {
                 val left = (total - row["used"].number()).coerceIn(0, total)
                 val editable = editor.owner && editor.enabled && pool in setOf("short_rest", "long_rest")
                 fun change(next: Int) {
-                    editor.edit { listOf(spellSlotUsedPatch(editor.sheet, pool, level, total - next)) }
+                    editor.changeSlot(pool,level,total-next)
                 }
                 if (total <= 100) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.width(40.dp), horizontalAlignment = Alignment.CenterHorizontally) {

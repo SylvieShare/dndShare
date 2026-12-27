@@ -1,17 +1,12 @@
 package ru.dndshare.preview.characters
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -22,7 +17,6 @@ import ru.dndshare.client.model.*
 import ru.dndshare.preview.*
 import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
-import kotlin.math.sin
 
 /** A charge belongs to its source entry. The same row is used in the sheet,
  * feature, action and equipment views without copying values into a UI model. */
@@ -34,9 +28,7 @@ internal fun ChargeRow(editor: SheetEditor, derived: DndDerivedValues, resource:
     val amount=resource.value
     val maximum=resource.total
     fun adjust(next:Int) {
-        if (editor.enabled && next!=amount) editor.edit {
-            resourceChangePatches(editor.sheet,resource,next,derived.items)
-        }
+        editor.changeResource(resource,next,derived.items)
     }
     Column(modifier,verticalArrangement=Arrangement.spacedBy(3.dp)) {
         if (actionTitle == null || !resource.title.equals(actionTitle, ignoreCase = true)) {
@@ -140,10 +132,10 @@ internal fun ResourceSettings(editor:SheetEditor,pools:ResourceList,close:()->Un
     },enabled=editor.enabled && !checks.getOrNull().isNullOrEmpty()) { Text("Сохранить") } },
         dismissButton={ ShareTextButton(close) { Text("Отмена") } })
     removing?.let { i ->
-        ShareDialog(onDismissRequest={ removing=null },title={ ShareHeading("Удалить ресурс?") },
-            text={ Text(draft.rows[i].text("title").ifBlank { "Без названия" }) },
-            confirmButton={ ShareButton({ draft=draft.remove(i);focus=-1;removing=null },destructive=true) { Text("Удалить") } },
-            dismissButton={ ShareTextButton({ removing=null }) { Text("Отмена") } })
+        ShareConfirmation("Удалить ресурс?",draft.rows[i].text("title").ifBlank { "Без названия" },
+            "Удалить","Отмена",{ removing=null },destructive=true) {
+            draft=draft.remove(i);focus=-1;removing=null
+        }
     }
 }
 
@@ -152,56 +144,8 @@ internal fun ChargeOrb(
     label: String, color: Color, filled: Boolean, next: Int, maximum: Int,
     enabled: Boolean, hitSize: androidx.compose.ui.unit.Dp = 37.dp, select: (Int) -> Unit,
 ) {
-    val fraction by animateFloatAsState(if (filled) 1f else 0f, tween(340))
-    val clock = LocalDieClock.current
-    DisposableEffect(clock, filled) {
-        if (filled && clock != null) clock.users++
-        onDispose { if (filled && clock != null) clock.users-- }
-    }
-    Spacer(Modifier.size(hitSize).semantics {
+    ResourceOrb(color,Modifier.size(hitSize).semantics {
         contentDescription = "$label · оставить $next из $maximum"
         stateDescription = if (filled) "Доступно" else "Потрачено"
-    }.clickable(enabled = enabled, role = Role.Button) { select(next) }.padding(3.dp).drawWithCache {
-        val radius = size.minDimension * .46f
-        val center = size.center
-        val glass = Color(0xff171822)
-        val r = radius - 2.dp.toPx()
-        val bowl = Path().apply { addOval(Rect(center, r)) }
-        val surface = Path()
-        val liquid = Path()
-        val pigment = Brush.verticalGradient(listOf(lerp(color, Color.White, .18f), lerp(color, glass, .15f)),
-            startY = center.y - r, endY = center.y + r)
-        val stroke = Stroke(1.5.dp.toPx(), join = StrokeJoin.Round)
-        onDrawBehind {
-            drawCircle(glass, radius)
-            drawCircle(lerp(Color(0xff545561), color, fraction * .82f), radius, style = stroke)
-            if (fraction > 0f) {
-                val time = (clock?.seconds ?: 0f) + next * 1.3f
-                val line = center.y + r - r * 1.82f * fraction
-                val wave = r * .11f * sin(time * 1.7f)
-                fun Path.drawSurface() {
-                    reset()
-                    moveTo(0f, line)
-                    cubicTo(size.width * .3f, line + wave, size.width * .7f, line - wave, size.width, line)
-                }
-                surface.drawSurface()
-                liquid.drawSurface()
-                liquid.lineTo(size.width, size.height)
-                liquid.lineTo(0f, size.height)
-                liquid.close()
-                clipPath(bowl) {
-                    drawPath(liquid, pigment)
-                    drawPath(surface, Color.White.copy(alpha = .48f), style = Stroke(.85.dp.toPx()))
-                    if (fraction > .7f) {
-                        val phase = time * .32f % 1f
-                        drawCircle(Color.White.copy(alpha = .55f * sin(phase * 3.14159f).coerceIn(0f, 1f)),
-                            r * .09f, center + Offset(.29f * r, (.72f - phase * 1.26f) * r))
-                    }
-                }
-            }
-            drawArc(Color.White.copy(alpha = .24f + fraction * .19f), startAngle = 213f, sweepAngle = 31f,
-                useCenter = false, topLeft = center - Offset(r * .74f, r * .74f),
-                size = Size(r * 1.48f, r * 1.48f), style = Stroke(1.dp.toPx(), cap = StrokeCap.Round))
-        }
-    })
+    }.clickable(enabled = enabled, role = Role.Button) { select(next) }.padding(3.dp),filled,next,ambient=true)
 }

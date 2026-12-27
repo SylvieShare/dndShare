@@ -242,7 +242,8 @@ internal fun ActionCard(
                 if (effect.text("kind") == "adjust_counter") {
                     val key = effect.text("key").ifBlank { effect.text("value_id") + ":" + effect.text("counter_key") + ":" + index }
                     ShareSecondaryButton({
-                        editor.edit { featureActionPatches(sheet, action.key, buildJsonObject {
+                        val metadata=listOf(action.counterEvent(key,effect)).eventMetadata(editor.eventSession)
+                        editor.checked({},metadata=metadata) { featureActionPatches(sheet, action.key, buildJsonObject {
                             put("operation","effect"); put("effectKey", key)
                         }, derived.items) }
                     }, enabled = editor.enabled) { Text(effect.text("label").ifBlank { "Применить" }) }
@@ -258,7 +259,9 @@ internal fun ActionCard(
                     }
                     if (options.isEmpty()) ShareHint("Нет доступных целей")
                     else ChooseRow("Применить к предмету", options, emptyList()) { uid ->
-                        editor.edit { featureActionPatches(sheet, action.key, buildJsonObject {
+                        val entry=sheet.values["weapon"].arrayValue().map { it.objectValue() }.first { it.text("uid")==uid }
+                        val metadata=listOf(action.targetEvent(entry,derived.items)).eventMetadata(editor.eventSession)
+                        editor.checked({},metadata=metadata) { featureActionPatches(sheet, action.key, buildJsonObject {
                             put("operation","target"); put("targetUid", uid)
                         }, derived.items + effects) }
                     }

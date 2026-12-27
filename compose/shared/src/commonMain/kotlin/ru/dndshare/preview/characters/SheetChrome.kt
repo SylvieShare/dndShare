@@ -200,7 +200,7 @@ internal fun SheetLoadingHeader(sheet: CharacterSheet?, entry: SheetEntry?, dnd:
 internal fun SheetHeader(
     editor: SheetEditor, derived: DndDerivedValues, wide: Boolean, preview: Boolean, levelUp: ((Int?) -> Unit)?, visibility: () -> Unit,
     clone: () -> Unit, history: () -> Unit, teach: (() -> Unit)?, edition: (Edition) -> Unit,
-    eventSession:String?,party:@Composable ()->Unit,
+    party:@Composable ()->Unit,
 ) {
     val nav = LocalNav.current
     val sheet = editor.sheet
@@ -353,7 +353,7 @@ internal fun SheetHeader(
                     else ShareHint("Иконка видна в списках персонажей и участников сессии.")
                 }
                 "Редакция" -> EditionSettings(editor) { next -> panel = ""; edition(next) }
-                "Хиты" -> HitTools(editor,derived,eventSession)
+                "Хиты" -> HitTools(editor,derived)
                 "Опыт и уровень" -> ExperienceCalculator(editor, levelUp?.let { advance ->
                     { experience -> panel = ""; advance(experience) }
                 })

@@ -57,6 +57,7 @@ internal fun ChronicleRow(view:SessionView,event:JsonObject,sequence:@Composable
             })
             data["applicationResult"] is JsonObject -> ApplicationSummary(data["applicationResult"].objectValue())
         }
+        ChronicleChanges(event.text("type"),data)
         sequence()
         if (transfer && pending && master && id!=null && id>0) {
             FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -97,5 +98,52 @@ internal fun ChronicleRow(view:SessionView,event:JsonObject,sequence:@Composable
                 }
             }
         },confirmButton={ ShareTextButton({ choose=false },enabled=!action.busy) { Text("Закрыть") } })
+    }
+}
+
+@Composable
+private fun ChronicleChanges(type:String,data:JsonObject) {
+    val source=data["source"].objectValue().text("name")
+    if (source.isNotBlank() && data["resourceChanges"]!=null) ShareHint(source)
+    if (type=="hp_changed") {
+        val before=data["before"].objectValue()
+        val after=data["after"].objectValue()
+        if ("current" in before && "current" in after) {
+            fun summary(row:JsonObject):String {
+                val temp=row["temp"].number()
+                return row.text("current")+" / "+row.text("max")+if (temp>0) "  +$temp" else ""
+            }
+            Text(summary(before)+"  →  "+summary(after))
+            if (data["absorbed"].number()>0) ShareHint("Поглощено временными хитами · "+data.text("absorbed"))
+        }
+    }
+    if (type=="rest_completed") {
+        if (data["hpRecovered"].number()>0) ShareHint("Восстановлено хитов · "+data.text("hpRecovered"))
+        if (data["hitDiceRecovered"].number()>0) ShareHint("Восстановлено костей хитов · "+data.text("hitDiceRecovered"))
+        val dice=data["hitDiceSpent"].arrayValue().filterIsInstance<JsonObject>()
+        if (dice.isNotEmpty()) ShareHint("Потрачены кости · "+dice.joinToString { it.text("count")+it.text("die") })
+        val recovered=data["resourcesRecovered"].arrayValue().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        if (recovered.isNotEmpty()) ShareHint("Восстановлено · "+recovered.joinToString())
+    }
+    for (change in data["resourceChanges"].arrayValue().filterIsInstance<JsonObject>()) {
+        val delta=change["delta"].number()
+        if (delta==0) continue
+        val level=change["level"].number()
+        val name=if (level>0) "Ячейка · $level круг" else change.text("name").ifBlank { "Ресурс" }
+        val recovery=when(change.text("pool")) {
+            "short_rest" -> "Короткий отдых"
+            "long_rest" -> "Долгий отдых"
+            else -> ""
+        }
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
+            horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            ResourceOrb(colorFromHex(change.text("color"),Share.colors.accent),Modifier.size(24.dp))
+            Column(Modifier.weight(1f)) {
+                Text(name)
+                if (recovery.isNotEmpty()) ShareHint(recovery)
+            }
+            Text(signed(delta),color=if(delta<0) Share.colors.danger else Share.colors.success)
+            if ("remaining" in change && "total" in change) ShareHint(change.text("remaining")+" / "+change.text("total"))
+        }
     }
 }

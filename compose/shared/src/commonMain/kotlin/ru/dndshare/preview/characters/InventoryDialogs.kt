@@ -187,7 +187,7 @@ internal fun InventoryDetail(
             for (use in confirmedItemUses(editor.sheet, derived.items, uid)) {
                 SheetCommand(use.rule.text("title").ifBlank { "Использовать" }, Res.drawable.lucide_zap,
                     editor.enabled && use.error.isBlank(), value = "−" + use.cost) {
-                    editor.checked(close) { confirmItemUsePatches(editor.sheet, derived.items, uid, use.key) }
+                    editor.confirmUse(use,derived.items,close)
                 }
                 SheetMenuHint(use.error)
             }

@@ -19,7 +19,7 @@ import ru.sylvieshare.ui.*
 
 
 @Composable
-internal fun HitTools(editor:SheetEditor,derived:DndDerivedValues,eventSession:String?) {
+internal fun HitTools(editor:SheetEditor,derived:DndDerivedValues) {
     val hp=editor.sheet.values["hp"].objectValue()
     val maximum=derived.hpMaximum()
     val sheet = editor.sheet
@@ -61,7 +61,7 @@ internal fun HitTools(editor:SheetEditor,derived:DndDerivedValues,eventSession:S
         val healing=sheet.healthChange(HealthOperation.Heal,value,maximum)
         val temp=sheet.healthChange(HealthOperation.Temporary,value,maximum)
         fun apply(change:HealthChange?) {
-            if (change!=null) editor.checked(clear,metadata=change.metadata(eventSession)) { change.patches }
+            if (change!=null) editor.checked(clear,metadata=change.metadata(editor.eventSession)) { change.patches }
         }
         CalculatorAction("Урон",Share.colors.danger,damage?.let {
             "→ "+it.current+if (it.temporary>0) " +"+it.temporary else ""

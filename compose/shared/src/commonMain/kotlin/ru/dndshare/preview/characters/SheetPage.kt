@@ -106,14 +106,23 @@ internal fun SheetPage(
             val (saved,derived,data)=display
             val sheet=derived.sheet
             val current=latest==saved && sources.value==data
-            val editor=remember(repo,id,saved,editable,data,current) {
-                SheetEditor(saved,editable,action,repo,id,{ request.value=it },rolls,data,current)
+            val dnd = sheet.templateName == "DND5"
+            val memberships = rememberRequest(id,space,editable,dnd) {
+                if (dnd && editable) repo.sessions(id) else emptyList()
+            }
+            val session=linkArgument(nav.current,"session")
+            LaunchedEffect(session,memberships.value) {
+                if (session!=null && rolls.chosen==null && memberships.value.orEmpty().any { it.uuid==session })
+                    rolls.chosen=session
+            }
+            val eventSession=activeSheetSession(memberships.value.orEmpty(),rolls.chosen ?: session)
+            val editor=remember(repo,id,saved,editable,data,current,eventSession) {
+                SheetEditor(saved,editable,action,repo,id,{ request.value=it },rolls,data,current,eventSession)
             }
             if (sheet.templateName=="DND5" && derived.missingEffects) {
                 ShareHint("Не все состояния загружены. Показатели неполные, сотворение недоступно.")
                 ShareTextButton(sources::retry) { Text("Обновить справочник") }
             }
-            val dnd = sheet.templateName == "DND5"
             val red = sheet.templateName == "CYBERPUNK_RED"
             val window = LocalWindow.current
             val wide = dnd && LocalSheetSidePanels.current
@@ -129,16 +138,7 @@ internal fun SheetPage(
                 leveling = false
                 experienceFloor = null
             }
-            val memberships = rememberRequest(id,space,editable,dnd) {
-                if (dnd && editable) repo.sessions(id) else emptyList()
-            }
-            val session=linkArgument(nav.current,"session")
-            LaunchedEffect(session,memberships.value) {
-                if (session!=null && rolls.chosen==null && memberships.value.orEmpty().any { it.uuid==session })
-                    rolls.chosen=session
-            }
-            val eventSession=activeSheetSession(memberships.value.orEmpty(),rolls.chosen ?: session)
-            SheetHeader(editor, derived, wide, preview = preview != null,eventSession=eventSession,
+            SheetHeader(editor, derived, wide, preview = preview != null,
                 edition = { next -> action.run { request.value = repo.edition(id,saved,next) } },
                 teach = if (guide.profile != null) guide::start else null,
                 levelUp = if (canAdvance) ({ floor -> experienceFloor = floor; leveling = true }) else null, visibility = {
@@ -294,7 +294,7 @@ private suspend fun Characters.syncSnapshot(id:String,before:SavedSheet?):SavedS
 internal class SheetEditor(
     val saved: SavedSheet, val owner: Boolean, private val action: Action,
     private val repo: Characters, val id: String, private val show: (SavedSheet) -> Unit, val rolls: RollPanelState = RollPanelState(),
-    private val library:Library?=null,private val current:Boolean=true,
+    private val library:Library?=null,private val current:Boolean=true,val eventSession:String?=null,
 ) {
     val sheetItems get()=library?.entries.orEmpty()
     fun pauseEdits()=SheetEditor(saved,owner,action,repo,id,show,rolls,library,false)

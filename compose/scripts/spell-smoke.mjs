@@ -23,15 +23,26 @@ export async function spellSmoke(page,url,capture,requests) {
   await tap(150,176)
   await capture('spell-book')
   // Fill and restore via the actual orbs, then verify the cast separately.
-  async function setSlots(x,used) {
+  const actionIds=new Set()
+  async function setSlots(x,used,delta) {
     const saved=page.waitForResponse(r=>r.request().method()==='PATCH' && r.url()===url+'api/char/hero/data')
     await tap(x,375)
-    assert.ok((await saved).ok())
+    const result=await saved
+    assert.ok(result.ok())
+    const body=result.request().postDataJSON()
+    const [event]=body.metadata[0].events
+    assert.equal(event.type,'spell_slot_changed')
+    assert.equal(event.sessionUuid,'table')
+    assert.ok(event.clientActionId)
+    assert(!actionIds.has(event.clientActionId))
+    actionIds.add(event.clientActionId)
+    assert.deepEqual(event.data.resourceChanges,[{key:'spell:long_rest:1',name:'Ячейка 1 круга',
+      level:1,pool:'long_rest',delta,remaining:4-used,total:4}])
     const sheet=await (await page.request.get(url+'api/char/hero')).json()
     assert.equal(sheet.data.values.spells.slot_pools.long_rest[0].used,used)
   }
-  await setSlots(133,3)
-  await setSlots(178,1)
+  await setSlots(133,3,-2)
+  await setSlots(178,1,2)
   const first=requests.length
   await page.mouse.move(120,600)
   await page.mouse.wheel(0,530)
