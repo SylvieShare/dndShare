@@ -7,7 +7,7 @@ fun lastChargeRuleValid(rule: JsonObject): Boolean {
     val sides = rule.text("dice").removePrefix("d").toIntOrNull() ?: return false
     return rule.text("dice") == "d$sides" &&
         sides in setOf(4, 6, 8, 10, 12, 20, 100) &&
-        rule["failure_max"]?.jsonPrimitive?.intOrNull in 1..sides &&
+        (rule["failure_max"] as? JsonPrimitive)?.intOrNull in 1..sides &&
         rule.text("consequence") == "lose_magic"
 }
 
@@ -131,4 +131,31 @@ private fun changeLastCharge(
             JsonObject(magic + mapOf("last_charge_check" to check, "lost" to JsonPrimitive(lost))),
         )
     )
+}
+
+/** The effect, notice and chronicle all refer to the same die and the same check. */
+fun lastChargeEvent(sheet: CharacterSheet, uid: String, roll: DiceResult?): SheetEvent {
+    val check = lastChargeCheck(sheet, uid)
+    val rule = check["rule"].objectValue()
+    val name = check.text("source_name").ifBlank { "Предмет" }
+    val entry = inventoryInstances(sheet).first { it.first.text("uid") == uid }.first
+    val itemId = entry["magic_item_id"].referenceId() ?: entry["item_id"].referenceId()
+    val label = when {
+        roll == null -> "Отменена проверка последнего заряда"
+        roll.total <= rule["failure_max"].number() -> "Последний заряд · $name: магия утрачена"
+        else -> "Последний заряд · $name: магия сохранена"
+    }
+    return SheetEvent(if (roll == null) "feature_state" else "dice_roll", label, buildJsonObject {
+        put("checkId", check.text("id"))
+        put("instanceUid", uid)
+        putJsonObject("source") {
+            put("itemId", itemId)
+            put("name", name)
+            put("instanceUid", uid)
+        }
+        if (roll != null) {
+            put("result", diceResultData(SheetRollResult(name, "normal", roll.dice, null, 0,
+                total = roll.total, parts = roll.parts, byType = roll.byType, expression = roll.formula)))
+        }
+    })
 }

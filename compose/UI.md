@@ -17,6 +17,7 @@
 | --- | --- | --- |
 | Мастер с произвольным числом шагов | `ShareWizardFrame` и `ShareWizardActions` | Общий каркас управляет расположением, прокруткой и нижними кнопками. Доступность шага определяет продукт. |
 | Создание персонажа | [WizardFrame.kt](shared/src/commonMain/kotlin/ru/dndshare/preview/creation/WizardFrame.kt) | Одна обёртка для D&D, V20 и RED задаёт русские подписи, корзину и предпросмотр. Состав шагов приходит из выбранной системы. |
+| Итоги рассвета | [DawnDetails.kt](shared/src/commonMain/kotlin/ru/dndshare/preview/DawnDetails.kt) | Лист и хроника используют один компонент. Выпавший результат отделён от фактического изменения запаса. Цели и ожидание применения сгруппированы отдельно. |
 | Монеты и выбор валюты | [WalletCoins.kt](shared/src/commonMain/kotlin/ru/dndshare/preview/WalletCoins.kt) | `walletCoin` получает название, цвет и изображение из словаря. `CoinLabel` отображает баланс, `CoinPicker` используется в калькуляторе листа и переводе участнику. При отправке доступны только словарные валюты. |
 | Поля, выбор, счётчик | [Controls.kt](shared/src/commonMain/kotlin/ru/dndshare/preview/Controls.kt) | `ChooseRow` передаёт в `ShareChoiceMenu` названия, статусы выбора, причины блокировки и иконки. `Counter`, `ScrollTabs` и `SearchField` сохраняют общие правила библиотеки. |
 | Секции и колонки | `ShareSection` и `ShareAdaptiveGrid` | Задайте минимальную ширину и ключ. Колонки и свободные места последнего ряда рассчитывает библиотека. Для больших списков использовать ленивую загрузку. |

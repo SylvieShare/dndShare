@@ -64,12 +64,51 @@ class RestAndResourceTest {
         for (formula in listOf("","0d6","3d1","d6+","101d6","1d4-2","d1001","10001","x")) assertFalse(validDawnFormula(formula))
         val outcome=prepareRest(DndDerivedValues(base,items).tested(),"dawn") { 4 }
         assertEquals(3,outcome.rolls.single().amount)
+        val receipt=outcome.events(DndDerivedValues(base,items).tested(),"dawn").single().data
+        val row=receipt["recovery"].arrayValue().single().jsonObject
+        assertEquals("1d4+1",row.text("formula"))
+        assertEquals(5,row["rolled"].number())
+        assertEquals(1,row["before"].number())
+        assertEquals(4,row["after"].number())
+        assertEquals(listOf(JsonPrimitive(4)),row["dice"].arrayValue().toList())
         val fresh=base.applyList(outcome.changes)
         assertEquals(4,resourceControls(fresh,items).last().value)
         val repeat=prepareRest(DndDerivedValues(fresh,items).tested(),"dawn") { error("Full pool rolled again") }
         assertTrue(repeat.changes.isEmpty() && repeat.rolls.isEmpty())
         val invalid=lamp.copy(data=json("""{"max_use":4,"dawn_recovery":{"mode":"roll","formula":"1d4-1"}}"""))
         assertFailsWith<IllegalArgumentException> { prepareRest(DndDerivedValues(base,mapOf(11L to invalid)).tested(),"dawn") { error("Invalid die") } }
+    }
+
+    @Test fun dawnTracksCopiesByUidAndReportsExpiredTargetsAndCooldowns() {
+        val blade=CatalogueItem(44,19,"Клинок",data=json("""{
+            "selected_target":{"title":"Цель","duration_dawns":2,"cooldown_dawns":1},
+            "confirmed_uses":[{"key":"charge","title":"Удар"}],
+            "use_resources":[{"key":"glow","title":"Свет","max_use":4,"activation":"carried","dawn_recovery":{"mode":"full"}}]
+        }"""))
+        val source=sheet("""{"lvl":{"level":2},"weapon":[
+            {"uid":"a","item_id":1,"magic_item_id":44,"params":{"magic":{"resource_counts":{"glow":1},
+             "use_cooldowns":{"charge":1},"selected_target":{"name":"Орк","status":"active","selected":true,"dawns_left":1}}}},
+            {"uid":"b","item_id":1,"magic_item_id":44,"params":{"magic":{"resource_counts":{"glow":2},
+             "use_cooldowns":{"charge":3},"selected_target":{"name":"Волк","status":"defeated","dawns_left":1}}}}
+        ]}""")
+        val derived=DndDerivedValues(source,mapOf(44L to blade)).tested()
+        val target=selectedWeaponTargets(source,derived.items).first()
+        assertNull(target.changeEvent("select"))
+        assertEquals("a",target.changeEvent("defeat")!!.data.text("instanceUid"))
+        val weapon=source.values["weapon"].arrayValue().first().jsonObject
+        val use=json("""{"id":"bolt","title":"Молния"}""")
+        val miss=weaponUseStateEvent(weapon,derived.items,use,"hit")
+        assertEquals("bolt",miss.data.text("weaponUseId"))
+        assertEquals("hit",miss.data.text("stepKey"))
+        assertFalse("stepKey" in weaponUseStateEvent(weapon,derived.items,use).data)
+        val outcome=prepareRest(derived,"dawn") { error("Full recovery cannot roll") }
+        val record=outcome.events(derived,"dawn").single().data
+        fun rows(key:String)=record[key].arrayValue().map { it.jsonObject }
+        assertEquals(mapOf("a" to "expired","b" to "ready"),rows("selectedTargets").associate { it.text("uid") to it.text("status") })
+        assertEquals(mapOf("a" to 0,"b" to 2),rows("cooldowns").associate { it.text("uid") to it["after"].number() })
+        assertEquals(2,rows("recovery").map { it.text("key") }.distinct().size)
+        assertEquals(listOf(2,3),rows("recovery").map { it["rolled"].number() }.sorted())
+        assertTrue(rows("recovery").all { it["after"].number()==4 })
     }
 
     @Test fun manualResourcesClampPreserveUnknownMetadataAndNeverOverwriteAnotherDraft() {

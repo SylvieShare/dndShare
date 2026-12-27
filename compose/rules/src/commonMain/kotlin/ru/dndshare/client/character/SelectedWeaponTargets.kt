@@ -216,3 +216,22 @@ fun selectedWeaponTargetRolls(
             add(rule("disadvantage", true))
     }
 }
+
+fun SelectedWeaponTarget.changeEvent(operation: String): SheetEvent? {
+    val label = when (operation) {
+        "declare" -> "объявлена цель"
+        "defeat" -> "цель погибла"
+        "correct" -> "исправлен выбор цели"
+        "select" -> return null // Selecting a target for a roll is local.
+        else -> error("Неизвестное действие с целью.")
+    }
+    return SheetEvent("feature_state", item.name + ": " + label, buildJsonObject {
+        put("operation", operation)
+        put("instanceUid", uid)
+        putJsonObject("source") {
+            put("itemId", item.id)
+            put("name", item.name)
+            put("instanceUid", uid)
+        }
+    })
+}

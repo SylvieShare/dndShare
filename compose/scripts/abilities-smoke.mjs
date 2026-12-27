@@ -137,3 +137,83 @@ export async function resourceSmoke(page,url,capture,requests){
   assert.deepEqual(patch.metadata??[],[])
   assert.equal(writes(),4)
 }
+
+export async function dawnSmoke(page,url,capture,requests,historyEvents){
+  assert.equal(new URL(url).hostname,'127.0.0.1')
+  const endpoint=url+'api/char/hero'
+  await page.setViewportSize({width:390,height:915})
+  const ready=page.waitForResponse(r=>r.url()===endpoint+'/sessions'&&r.ok())
+  await page.goto(url+'#/char/hero?tab=inventory&session=table')
+  await ready
+  await page.waitForTimeout(1400)
+  async function tap(x,y){await page.mouse.click(x,y,{delay:50});await page.waitForTimeout(650)}
+  const writes=()=>requests.filter(r=>r==='PATCH /char/hero/data').length
+  const values=async()=> (await (await page.request.get(endpoint)).json()).data.values
+  const magic=async()=> (await values()).items.sections[0].items[0].params.magic
+  async function commit(x,y,type){
+    const done=page.waitForResponse(r=>r.request().method()==='PATCH'&&r.url()===endpoint+'/data',{timeout:8500})
+    await tap(x,y)
+    const result=await done
+    assert.ok(result.ok())
+    const events=result.request().postDataJSON().metadata.flatMap(row=>row.events)
+    assert.equal(events.length,1)
+    assert.equal(events[0].type,type)
+    assert.equal(events[0].clientActionId,historyEvents.at(-1).clientActionId)
+    await page.waitForTimeout(650)
+    return events[0].data
+  }
+  await tap(58,390)
+  await capture('last-pending')
+  assert.equal(writes(),0)
+  const rolled=await commit(169,659,'dice_roll')
+  const lost=await magic()
+  assert.equal(rolled.checkId,'check-amber')
+  assert.equal(rolled.source.itemId,879)
+  assert.equal(rolled.instanceUid,'amber')
+  assert.equal(lost.lost,true)
+  assert.equal(lost.last_charge_check.result,rolled.result.total)
+  assert.equal(rolled.result.parts[0].rolls[0],rolled.result.total)
+  await capture('last-lost')
+  await tap(182,625)
+  await capture('last-undo')
+  await tap(128,519)
+  assert.equal(writes(),1)
+  await tap(182,625)
+  const undo=await commit(250,519,'feature_state')
+  assert.equal(undo.checkId,rolled.checkId)
+  assert.equal((await magic()).lost,false)
+  assert.equal((await magic()).resource_counts.sun,0)
+  assert.equal((await magic()).last_charge_check.status,'undone')
+  await tap(30,257)
+  await tap(359,35)
+  await tap(165,227)
+  await capture('dawn-menu')
+  await tap(192,215)
+  await capture('dawn-preview')
+  await tap(178,597)
+  assert.equal(writes(),2)
+  await tap(192,215)
+  const dawn=await commit(275,598,'rest_completed')
+  assert.equal(dawn.kind,'dawn')
+  const rolledRow=dawn.recovery.find(r=>r.formula)
+  assert.equal(rolledRow.formula,'1d4+1')
+  assert.equal(rolledRow.rolled,rolledRow.dice[0]+1)
+  assert.deepEqual([rolledRow.before,rolledRow.after,rolledRow.total],[3,4,4])
+  assert.equal(dawn.recovery.find(r=>!r.formula).after,2)
+  assert.deepEqual(dawn.cooldowns.map(c=>[c.uid,c.key,c.before,c.after]),[['amber','flash',1,0]])
+  assert.equal((await magic()).resource_counts.sun,2)
+  assert.equal((await magic()).use_cooldowns.flash,undefined)
+  await capture('dawn-receipt')
+  const loaded=page.waitForResponse(r=>r.url().split('?')[0]===url+'api/sessions/table/live'&&r.ok(),{timeout:15000})
+  await page.goto(url+'#/sessions/table?view=events')
+  await page.reload()
+  await loaded
+  await capture('dawn-chronicle',1900)
+  for(const width of [834,1440]){
+    await page.setViewportSize({width,height:915})
+    await capture('dawn-chronicle-'+width)
+  }
+  assert.equal(writes(),3)
+  assert.equal(historyEvents.length,3)
+  assert.equal(new Set(historyEvents.map(e=>e.clientActionId)).size,3)
+}

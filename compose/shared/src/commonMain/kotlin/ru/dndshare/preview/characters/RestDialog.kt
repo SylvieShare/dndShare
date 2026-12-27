@@ -59,7 +59,8 @@ private fun RestDialog(kind:String,editor:SheetEditor,derived:DndDerivedValues,c
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             if (result!=null) {
                 if (result.recovered!=0) ShareValueRow("Изменение хитов",signed(result.recovered))
-                for (line in result.rolls) {
+                if (result.dawn != null) DawnDetails(requireNotNull(result.dawn))
+                else for (line in result.rolls) {
                     ShareValueRow(line.title,"+"+line.amount,filled=true)
                     ShareHint(listOf(line.formula,line.dice.joinToString()).filter { it.isNotBlank() }.joinToString(" · "))
                 }

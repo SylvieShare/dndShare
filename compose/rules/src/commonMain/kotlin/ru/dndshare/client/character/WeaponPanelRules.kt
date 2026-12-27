@@ -99,3 +99,18 @@ fun weaponAttackReceipt(
     })
     return weaponUsePatch(sheet, request.targetUid, updated)
 }
+
+fun weaponUseStateEvent(entry: JsonObject, items: Map<Long, CatalogueItem>, use: JsonObject, miss: String? = null): SheetEvent {
+    val uid = entry.text("uid")
+    val title = if (miss == null) "Применение оружия завершено" else use.text("title") + ": промах по цели"
+    return SheetEvent("feature_state", title, buildJsonObject {
+        put("instanceUid", uid)
+        put("weaponUseId", use.text("id"))
+        if (miss != null) put("stepKey", miss)
+        putJsonObject("source") {
+            put("itemId", entry["magic_item_id"].referenceId() ?: entry["item_id"].referenceId())
+            put("name", inventoryName(entry, items))
+            put("instanceUid", uid)
+        }
+    })
+}

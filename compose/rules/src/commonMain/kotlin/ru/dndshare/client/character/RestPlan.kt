@@ -50,8 +50,10 @@ fun validDawnFormula(value:String):Boolean {
     }
 }
 
-data class RestRoll(val title:String,val formula:String,val dice:List<Int>,val amount:Int)
-data class RestResult(val changes:List<SheetPatch>,val rolls:List<RestRoll>,val recovered:Int)
+data class RestRoll(val title:String,val formula:String,val dice:List<Int>,val amount:Int,
+    val key:String="",val rolled:Int=amount)
+data class RestResult(val changes:List<SheetPatch>,val rolls:List<RestRoll>,val recovered:Int,
+    val dawn:JsonObject?=null)
 
 /** Resolve only on confirmation. The generated patches, including every rolled
  * amount, enter the same durable edit and are never rolled again on delivery. */
@@ -97,7 +99,7 @@ fun prepareRest(
                     val result=rollDice(formula,die)
                     val amount=minOf(limit,result.total)
                     put(row.key,amount)
-                    lines+=RestRoll(row.title,formula,result.dice,amount)
+                    lines+=RestRoll(row.title,formula,result.dice,amount,row.key,result.total)
                 }
             })
         }
@@ -105,5 +107,5 @@ fun prepareRest(
     val changes=restPatches(derived,input)
     val next=sheet.copy(data=applySheetPatches(sheet.data,changes))
     val delta=next.values["hp"].objectValue()["current"].number()-sheet.values["hp"].objectValue()["current"].number()
-    return RestResult(changes,lines,delta)
+    return RestResult(changes,lines,delta,if (kind=="dawn") dawnSummary(derived,next,lines) else null)
 }

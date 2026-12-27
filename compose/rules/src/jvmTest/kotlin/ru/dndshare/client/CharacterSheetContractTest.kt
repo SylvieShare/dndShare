@@ -73,6 +73,33 @@ class CharacterSheetContractTest {
         assertEquals(18, DndDerivedValues(character, mapOf(101L to mail, 102L to shield)).tested().armor.total)
     }
 
+    @Test fun manualRemovalUsesTheSameStackingAndConcentrationRulesAsOtherSources() {
+        val character=sheet("""{"values":{"states":[{"uid":"first","effect_id":11},{"uid":"second","effect_id":11},
+            {"uid":"focus","effect_id":13,"concentration":true}]}}""")
+        val source=CatalogueItem(11,15,"Покров",data=document("""{"on_end_effect":{"id":12}}"""))
+        val end=CatalogueItem(12,15,"Отзвук",data=document("""{"stacking":"multiple","derived_effects":[
+            {"kind":"activity_block","scopes":["concentration"]}]}"""))
+        assertFailsWith<IllegalArgumentException> { selectedStatusPatches(character,listOf(13L),mapOf(11L to source)) }
+        val edits=selectedStatusPatches(character,listOf(13L),mapOf(11L to source,12L to end))
+        val next=character.copy(data=applySheetPatches(character.data,edits))
+        val rows=next.values["states"]!!.jsonArray
+        assertEquals(2,rows.size)
+        assertTrue(rows.all { it.jsonObject["effect_id"]==JsonPrimitive(12) })
+        assertEquals(2,rows.map { it.jsonObject["uid"] }.distinct().size)
+    }
+
+    @Test fun removingOneSourceReactivatesTheRetainedInstanceWithoutReplacingOtherRows() {
+        val character=sheet("""{"values":{"states":[{"uid":"external","effect_id":11,"external_only":true},
+            {"uid":"cover","effect_id":12}]}}""")
+        val changes=selectedStatusPatches(character,listOf(11L),emptyMap())
+        val after=character.copy(data=applySheetPatches(character.data,changes))
+        val row=after.values["states"]!!.jsonArray.single().jsonObject
+        assertEquals("external",row.text("uid"))
+        assertFalse("external_only" in row)
+        val duplicate=sheet("""{"values":{"states":[{"uid":"a","effect_id":11},{"uid":"a","effect_id":12}]}}""")
+        assertFailsWith<IllegalArgumentException> { selectedStatusPatches(duplicate,emptyList(),emptyMap()) }
+    }
+
     @Test fun addedStatusKeepsDurationAndMergesWithAnotherIndependentStatus() {
         val character = sheet("""{"values":{"states":[]}}""")
         val effect = CatalogueItem(70, 15, "Эффект", data = document("""{"duration":{"unit":"minute","value":1},"level":2}"""))
@@ -82,7 +109,8 @@ class CharacterSheetContractTest {
         val edit = createSheetEdit(character.data, patches)
         val merged = applySheetPatches(existing, assertNotNull(rebaseSheetEdit(edit, existing)).patches)
         assertEquals(2, merged["values"]!!.jsonObject["states"]!!.jsonArray.size)
-        assertEquals(effect.data["duration"], patches.single().value.jsonObject["duration"])
+        assertEquals(JsonObject(effect.data["duration"]!!.jsonObject + ("kind" to JsonPrimitive("manual"))),
+            patches.single().value.jsonObject["duration"])
         assertEquals(JsonPrimitive(2), patches.single().value.jsonObject["params"]!!.jsonObject["level"])
     }
 }

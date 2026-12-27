@@ -118,7 +118,8 @@ private fun ChronicleChanges(type:String,data:JsonObject) {
         }
     }
     val source=data["source"].objectValue().text("name")
-    if (source.isNotBlank() && data["resourceChanges"]!=null) ShareHint(source)
+    if (source.isNotBlank() && (data["resourceChanges"] != null ||
+            type == "feature_state" && ("checkId" in data || "weaponUseId" in data))) ShareHint(source)
     if (type=="hp_changed") {
         val before=data["before"].objectValue()
         val after=data["after"].objectValue()
@@ -137,7 +138,8 @@ private fun ChronicleChanges(type:String,data:JsonObject) {
         val dice=data["hitDiceSpent"].arrayValue().filterIsInstance<JsonObject>()
         if (dice.isNotEmpty()) ShareHint("Потрачены кости · "+dice.joinToString { it.text("count")+it.text("die") })
         val recovered=data["resourcesRecovered"].arrayValue().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-        if (recovered.isNotEmpty()) ShareHint("Восстановлено · "+recovered.joinToString())
+        if (data.text("kind")=="dawn" && data["recovery"] is JsonArray) DawnDetails(data)
+        else if (recovered.isNotEmpty()) ShareHint("Восстановлено · "+recovered.joinToString())
     }
     for (change in data["resourceChanges"].arrayValue().filterIsInstance<JsonObject>()) {
         val delta=change["delta"].number()

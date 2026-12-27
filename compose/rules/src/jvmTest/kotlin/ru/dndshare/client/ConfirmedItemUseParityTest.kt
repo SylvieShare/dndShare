@@ -72,6 +72,14 @@ class ConfirmedItemUseParityTest {
                     }
                 if (scenario in setOf("last-charge", "safe-charge", "undo")) {
                     val id = lastChargeCheck(sheet, "one").text("id")
+                    val rolled = rollDice("d20") { if (scenario == "safe-charge") 20 else 1 }
+                    val event = lastChargeEvent(sheet, "one", rolled)
+                    assertEquals("dice_roll", event.type)
+                    assertEquals(id, event.data.text("checkId"))
+                    assertEquals("one", event.data["source"].objectValue().text("instanceUid"))
+                    assertEquals(134L, event.data["source"].objectValue()["itemId"].referenceId())
+                    assertEquals(rolled.total, event.data["result"].objectValue()["total"].number())
+                    assertEquals(rolled.parts, event.data["result"].objectValue()["parts"].arrayValue().toList())
                     assertFailsWith<IllegalArgumentException> {
                         resolveLastChargePatches(sheet, "one", "stale", 1)
                     }
@@ -87,6 +95,10 @@ class ConfirmedItemUseParityTest {
                         resolveLastChargePatches(sheet, "one", id, 1)
                     }
                     if (scenario == "undo") {
+                        val undone = lastChargeEvent(sheet, "one", null)
+                        assertEquals("feature_state", undone.type)
+                        assertEquals(id, undone.data.text("checkId"))
+                        assertFalse("result" in undone.data)
                         apply(undoLastChargePatches(sheet, "one", id))
                         assertFailsWith<IllegalArgumentException> {
                             undoLastChargePatches(sheet, "one", id)

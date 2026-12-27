@@ -137,7 +137,8 @@ internal fun WeaponUseBlock(
                         Text(if (hit) "Попадание" else "Бросить урон")
                     }
                     if (started && hit) ShareTextButton({
-                        editor.edit {
+                        val event = weaponUseStateEvent(view.entry, derived.items, rule, step.text("key"))
+                        editor.checked({}, metadata = listOf(event).eventMetadata(editor.eventSession)) {
                             listOf(weaponUsePatch(editor.sheet, uid,
                                 completeWeaponUseStep(rule, step.text("key"), null, false)))
                         }
@@ -152,9 +153,12 @@ internal fun WeaponUseBlock(
     if (finish) ShareDialog(onDismissRequest = { finish = false },
         title = { ShareHeading("Завершить применение?") },
         text = { Text("Оставшиеся шаги будут закрыты. Потраченные заряды не восстановятся.") },
-        confirmButton = { ShareButton({ editor.checked({ finish = false }) {
-            listOf(editor.sheet.finishWeaponUse(uid, eventId))
-        } }, enabled = editor.enabled) { Text("Завершить") } },
+        confirmButton = { ShareButton({
+            val event = weaponUseStateEvent(view.entry, derived.items, rule)
+            editor.checked({ finish = false }, metadata = listOf(event).eventMetadata(editor.eventSession)) {
+                listOf(editor.sheet.finishWeaponUse(uid, eventId))
+            }
+        }, enabled = editor.enabled) { Text("Завершить") } },
         dismissButton = { ShareTextButton({ finish = false }) { Text("Отмена") } })
     selected?.let { step ->
         HighlightOpenWeapon()
@@ -197,11 +201,14 @@ internal fun WeaponTarget(editor: SheetEditor, derived: DndDerivedValues, target
     val status = state.text("status")
     var name by remember(target.uid) { mutableStateOf("") }
     fun commit(op: String, selected: Boolean = false) {
-        editor.edit { selectedTargetPatch(editor.sheet, derived.items, target.uid, op, buildJsonObject {
-            put("id", state.text("id"))
-            put("name", name)
-            put("selected", selected)
-        }) }
+        val metadata = listOfNotNull(target.changeEvent(op)).eventMetadata(editor.eventSession)
+        editor.checked({}, metadata = metadata) {
+            selectedTargetPatch(editor.sheet, derived.items, target.uid, op, buildJsonObject {
+                put("id", state.text("id"))
+                put("name", name)
+                put("selected", selected)
+            })
+        }
     }
     WeaponMechanic(editor, derived, "Выбранная цель", target.rule.text("title"), Res.drawable.lucide_crosshair) {
         for (field in listOf("description", "condition")) {

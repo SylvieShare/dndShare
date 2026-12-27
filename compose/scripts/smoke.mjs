@@ -83,8 +83,20 @@ const offlineHandbook = process.argv.includes('--offline-handbook')
 const historyEvents=chronicle?[saveEvent]:[]
 const api = fixtureApi(process.argv.includes('--signed-in'),{
   chronicle:historyEvents,
-  recordSheetEvents:process.argv.includes('--inventory-events') || process.argv.includes('--resource-events'),
-  configure: process.argv.includes('--coins') ? data=>{
+  recordSheetEvents:process.argv.includes('--dawn') || process.argv.includes('--inventory-events') || process.argv.includes('--resource-events'),
+  configure: process.argv.includes('--dawn') ? data=>{
+    const values=data.hero.data.values
+    values.abilities_story=[{id:179,count:3,resource_version:1}]
+    data.items.find(row=>row.id===179).data.dawn_recovery.formula='1d4+1'
+    const rule={resource_key:'sun',dice:'d20',failure_max:20,consequence:'lose_magic'}
+    data.items.push({...data.items[3],typeId:19,id:879,name:'Янтарь',data:{
+      attunement:'none',activation:'carried',last_charge:rule,
+      use_resources:[{key:'sun',title:'Сияние',max_use:2,activation:'carried',dawn_recovery:{mode:'full'}}],
+      confirmed_uses:[{key:'flash',title:'Вспышка',resource_key:'sun',resource_cost:1,confirm_label:'Свет',activation:'carried',cooldown_dawns:1}]}})
+    values.items={equipped:[],sections:[{id:'pouch',name:'Сумка',slots:{amber:0},items:[
+      {uid:'amber',item_id:879,count:1,params:{magic:{resource_counts:{sun:0},use_cooldowns:{flash:1},
+        last_charge_check:{id:'check-amber',status:'pending',rule,source_name:'Янтарь'}}}}]}]}
+  } : process.argv.includes('--coins') ? data=>{
     data.courier.data.values.money={order:[72],amounts:{72:4000000001}}
     data.reviewSuggests={17:[{id:15,typeId:17,value:'Драгоценные камни'},{id:72,typeId:17,value:'Кроны',color:'#ffca59'}]}
   } : process.argv.includes('--inventory-events') ? data=>{
@@ -169,6 +181,12 @@ async function check(){
       return
     }
     if (process.argv.includes('--dev') && process.argv.includes('--signed-in')) {
+      if (process.argv.includes('--dawn')) {
+        const {dawnSmoke}=await import('./abilities-smoke.mjs')
+        await dawnSmoke(page,url,capture,api.requests,historyEvents)
+        assert.deepEqual(errors,[])
+        return
+      }
       if (process.argv.includes('--coins')) {
         const {coinsSmoke}=await import('./party-smoke.mjs')
         await coinsSmoke(page,url,capture,api.requests)
@@ -217,7 +235,7 @@ async function check(){
         assert.ok(errors[0].startsWith('409 '+url+'api/sessions/table/locations/41?expectedVersion='))
         return
       }
-      const auditProbes = [['--party',partySmoke], ['--equipment',equipmentSmoke], ['--potions',potionsSmoke], ['--abilities',abilitiesSmoke], ['--stats',statSmoke], ['--dnd-controls',dndControlsSmoke], ['--systems',systemSmoke], ['--world',worldSmoke], ['--queue',queueSmoke], ['--recovery',recoverySmoke], ['--reconnect',reconnectSmoke]]
+      const auditProbes = [['--effects',effectsSmoke], ['--party',partySmoke], ['--equipment',equipmentSmoke], ['--potions',potionsSmoke], ['--abilities',abilitiesSmoke], ['--stats',statSmoke], ['--dnd-controls',dndControlsSmoke], ['--systems',systemSmoke], ['--world',worldSmoke], ['--queue',queueSmoke], ['--recovery',recoverySmoke], ['--reconnect',reconnectSmoke]]
         .filter(([flag])=>process.argv.includes(flag))
       if (auditProbes.length) {
         assert.equal(auditProbes.length,1,'Run each sync scenario with a fresh fixture')

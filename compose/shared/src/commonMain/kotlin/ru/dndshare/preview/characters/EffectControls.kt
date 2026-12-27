@@ -15,7 +15,6 @@ import ru.dndshare.client.character.creation.*
 import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 import ru.dndshare.resources.*
-import kotlin.random.Random
 
 @Composable
 internal fun ChargeSetup(
@@ -48,24 +47,49 @@ internal fun LastCharge(editor: SheetEditor,uid: String) {
     if (!lastChargeRuleValid(rule)) return
     val id = check.text("id")
     val sides = rule.text("dice").removePrefix("d").toInt()
+    val notices = LocalNotices.current
+    val lost = check["lost"] == JsonPrimitive(true)
+    val pending = state == "pending"
+    val name = check.text("source_name").ifBlank { "Предмет" }
+    var confirm by remember(uid,id,state) { mutableStateOf(false) }
     ShareTile(Modifier.fillMaxWidth()) {
-        Text(check.text("source_name").ifBlank { "Последний заряд" },fontWeight=FontWeight.Bold)
-        if (state=="pending") {
-            ShareHint("При результате до " + rule.text("failure_max") + " включительно предмет теряет магические свойства.")
-            if (editor.owner) SheetCommand("Проверить последний заряд", Res.drawable.lucide_dices,
-                editor.enabled, value = "d$sides", dismiss = false) {
-                editor.edit { resolveLastChargePatches(editor.sheet,uid,id,Random.nextInt(1,sides+1)) }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            SystemDie(sides, 36.dp, if (pending) sides else check["result"].number())
+            Column(Modifier.weight(1f)) {
+                Text("Последний заряд",fontWeight=FontWeight.Bold)
+                if (pending) {
+                    val threshold = rule["failure_max"].number()
+                    val range = if (threshold == 1) "1" else "1–$threshold"
+                    ShareHint("При выпадении $range предмет потеряет магические свойства.")
+                } else {
+                    Text("Выпало " + check.text("result") + if (lost) " · магия утрачена" else " · магия сохранена",
+                        color=if (lost) Share.colors.danger else Share.colors.success)
+                    if (lost) ShareHint("Действуют только свойства основы.")
+                }
             }
-        } else {
-            val lost = check["lost"]==JsonPrimitive(true)
-            Text("Выпало " + check.text("result") + if (lost) " · магия утрачена" else " · магия сохранена",
-                color=if (lost) Share.colors.danger else Share.colors.success)
         }
         if (editor.owner) {
-            var confirm by remember(id,state) { mutableStateOf(false) }
-            SheetCommand(if (confirm) "Подтвердить отмену" else "Отменить проверку",
-                Res.drawable.lucide_undo_2, editor.enabled, dismiss = false) {
-                if (confirm) editor.edit { undoLastChargePatches(editor.sheet,uid,id) } else confirm=true
+            if (pending) SheetCommand("Проверить последний заряд", Res.drawable.lucide_dices,
+                editor.enabled, value = "d$sides", dismiss = false) {
+                val roll = rollDice(rule.text("dice"))
+                val event = lastChargeEvent(editor.sheet, uid, roll)
+                editor.checked({
+                    notices.post(AppNotice("Последний заряд", name, roll.total.toString(),
+                        singleDie=sides, parts=roll.parts))
+                }, metadata=listOf(event).eventMetadata(editor.eventSession)) {
+                    resolveLastChargePatches(editor.sheet, uid, id, roll.total)
+                }
+            }
+            SheetCommand(if (lost) "Отменить утрату магии" else "Отменить проверку",
+                Res.drawable.lucide_undo_2, editor.enabled, dismiss = false) { confirm=true }
+        } else if (pending) ShareHint("Ожидает броска владельца персонажа")
+    }
+    if (confirm && editor.owner) {
+        ShareConfirmation("Отменить проверку?", "Проверка и её последствия будут отменены. Потраченные заряды не вернутся.",
+            "Отменить проверку", "Назад", { confirm=false }, enabled=editor.enabled) {
+            val event = lastChargeEvent(editor.sheet, uid, null)
+            editor.checked({ confirm=false }, metadata=listOf(event).eventMetadata(editor.eventSession)) {
+                undoLastChargePatches(editor.sheet,uid,id)
             }
         }
     }

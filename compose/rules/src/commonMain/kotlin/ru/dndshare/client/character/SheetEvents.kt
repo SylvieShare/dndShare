@@ -109,6 +109,18 @@ fun FeatureAction.targetEvent(entry:JsonObject,items:Map<Long,CatalogueItem>):Sh
 /** Derive recovery events from committed values, without rolling a recovery die twice. */
 fun RestResult.events(derived:DndDerivedValues,kind:String):List<SheetEvent> = buildList {
     if (changes.isEmpty()) return@buildList
+    if (kind=="dawn") {
+        val summary=requireNotNull(dawn)
+        add(SheetEvent("rest_completed","Рассвет",buildJsonObject {
+            put("kind",kind)
+            summary.forEach { (key,value) -> put(key,value) }
+            putJsonArray("resourcesRecovered") {
+                for (row in summary["recovery"].arrayValue().filterIsInstance<JsonObject>())
+                    if (row["after"].number()>row["before"].number()) add(row.text("title"))
+            }
+        }))
+        return@buildList
+    }
     val before=derived.sheet
     val after=before.copy(data=applySheetPatches(before.data,changes))
     fun slots(sheet:CharacterSheet,pool:String)=sheet.values["spells"].objectValue()["slot_pools"]
@@ -128,14 +140,13 @@ fun RestResult.events(derived:DndDerivedValues,kind:String):List<SheetEvent> = b
     val label=when(kind) {
         "short" -> "Короткий отдых"
         "long" -> "Длинный отдых"
-        "dawn" -> "Рассвет"
         else -> error("Неизвестный вид отдыха")
     }
     val result=this@events
     add(SheetEvent("rest_completed",label,buildJsonObject {
         put("kind",kind)
         putJsonArray("resourcesRecovered") { for (row in recoveredPools) add(row.title) }
-        if (kind!="dawn") put("hpRecovered",result.recovered.coerceAtLeast(0))
+        put("hpRecovered",result.recovered.coerceAtLeast(0))
         when(kind) {
             "short" -> putJsonArray("hitDiceSpent") {
                 for (row in before.hitPools()) {
@@ -146,12 +157,6 @@ fun RestResult.events(derived:DndDerivedValues,kind:String):List<SheetEvent> = b
             "long" -> put("hitDiceRecovered",before.hitPools().sumOf { row ->
                 (row.used-(hitDice[row.die]?.used ?: row.used)).coerceAtLeast(0)
             })
-            "dawn" -> putJsonArray("recovery") {
-                for (row in recoveredPools) add(buildJsonObject {
-                    put("title",row.title);put("key",row.key);put("before",original.getValue(row.key).value)
-                    put("after",row.value);put("total",row.total)
-                })
-            }
         }
     }))
 }
