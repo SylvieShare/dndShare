@@ -15,7 +15,7 @@ import ru.sylvieshare.ui.*
 import ru.dndshare.resources.*
 
 @Composable
-internal fun StorageName(editor: SheetEditor, previous: JsonObject?, model: JsonObject, close: () -> Unit) {
+internal fun StorageName(editor: SheetEditor, previous: JsonObject?, model: JsonObject, items: Map<Long, CatalogueItem>, close: () -> Unit) {
     var name by remember { mutableStateOf(previous?.text("name").orEmpty()) }
     val id = previous?.text("id")
     var removing by remember { mutableStateOf(false) }
@@ -35,12 +35,12 @@ internal fun StorageName(editor: SheetEditor, previous: JsonObject?, model: Json
         },
         confirmButton = {
             ShareButton({
-                editor.edit {
+                val event = if (removing && previous != null) inventorySectionEvent(model, previous, items) else null
+                editor.checked(close, metadata = listOfNotNull(event).eventMetadata(editor.eventSession)) {
                     if (removing) inventoryActionPatches(editor.sheet, requireNotNull(id), "inventory-section-delete",
                         JsonObject(emptyMap()), emptyMap())
                     else listOf(inventoryShelfPatch(editor.sheet, id, name))
                 }
-                close()
             }, destructive = removing, enabled = editor.enabled && (name.isNotBlank() || removing)) {
                 Text(if (removing) "Удалить" else "Сохранить")
             }
@@ -132,7 +132,15 @@ internal fun InventoryDetail(
         return
     }
     fun perform(op: String, data: JsonObject = JsonObject(emptyMap())) {
-        editor.checked(close,original) { inventoryActionPatches(editor.sheet,uid,op,data,derived.items) }
+        val event = when (op) {
+            "inventory-delete" -> inventoryCountEvent(entry, derived.items, 0)
+            "inventory-count" -> inventoryCountEvent(entry, derived.items, entry["count"].number(1) + data["delta"].number())
+            else -> null
+        }
+        val done = if (op == "inventory-count") ({}) else close
+        editor.checked(done, original, listOfNotNull(event).eventMetadata(editor.eventSession)) {
+            inventoryActionPatches(editor.sheet, uid, op, data, derived.items)
+        }
     }
     val count = entry["count"].number(1)
     val description = entry["override"].objectValue().text("desc").ifBlank { item?.data?.text("desc").orEmpty() }
@@ -201,8 +209,7 @@ internal fun InventoryDetail(
                 if (count > 1) SheetMenuHint("Параметры относятся ко всей стопке.")
             } else if (editor.enabled) SheetControl(Res.drawable.lucide_layers) {
                 Counter("Количество", count, 1..1_000_000) { next ->
-                    editor.edit { inventoryActionPatches(editor.sheet, uid, "inventory-count",
-                        buildJsonObject { put("delta", next - count) }, derived.items) }
+                    perform("inventory-count", buildJsonObject { put("delta", next - count) })
                 }
             }
             SheetCommand("Переместить в другую ячейку", Res.drawable.lucide_layout_grid, editor.enabled, action = move)

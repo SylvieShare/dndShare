@@ -205,37 +205,25 @@ private fun OfferItem(view: SessionView, peer: Pair<String,String>, id: String, 
         if (saved.pending) throw Problem(409,"Сначала сохраните лист и разрешите конфликты.")
         saved.sheet to space.catalogue.references(saved.sheet.data)
     }
-    var confirmation by remember { mutableStateOf<Pair<String,suspend () -> Unit>?>(null) }
+    var confirmation by remember(id, peer.first, view.session.uuid) { mutableStateOf<Pair<String,suspend () -> Unit>?>(null) }
     Loaded(data) { (sheet, sources) ->
         val model = sheet.values["items"].objectValue()
         val stock = model["equipped"].arrayValue() + model["sections"].arrayValue().flatMap { it.objectValue()["items"].arrayValue() }
         val wallet = sheet.values["money"].objectValue()["amounts"].objectValue()
         if (peer.first != "dm" && wallet.isNotEmpty()) {
-            ShareHeading("Монеты")
-            val currencies = listOf("Медные","Серебряные","Золотые","Электрум","Платиновые")
-            var currency by remember { mutableIntStateOf(3) }
-            var count by remember { mutableStateOf("") }
-            val balance = wallet[currency.toString()].number()
-            ChooseRow("Валюта",currencies.mapIndexed { i,name -> (i+1).toString() to name },listOf(currency.toString())) {
-                currency = it.toInt()
-            }
-            ShareLabeledField(count,{ count = it.filter(Char::isDigit).take(9) },"Сумма", hint = "Доступно · $balance")
-            ShareButton({
-                val amount = count.toInt()
-                val code = currency
-                confirmation = ("Передать " + amount + " · " + currencies[code-1] + " → " + peer.second) to suspend {
-                    repo.coins(view,peer.first,sheet.version,code.toLong(),amount)
-                    count = ""
+            OfferCoins(sheet, enabled) { coin, amount, complete ->
+                confirmation = ("Передать $amount · ${coin.title} → " + peer.second) to suspend {
+                    repo.coins(view, peer.first, sheet.version, coin.id.toLong(), amount)
+                    complete()
                 }
-            }, enabled = enabled && (count.toIntOrNull() ?: 0) in 1..balance) { Text("Передать монеты") }
+            }
         }
         ShareHeading("Предметы")
         for ((key,rows) in listOf("items" to stock,"weapon" to sheet.values["weapon"].arrayValue())) {
             for (entry in rows.filterIsInstance<JsonObject>()) {
                 val uid = entry.text("uid").takeIf { it.isNotBlank() } ?: continue
                 if (!entry.activeUnit()) continue
-                val item = sources[entry.inventoryReference()]
-                val name = entry["override"].objectValue().text("name").ifBlank { item?.name ?: entry.label().ifBlank { "Предмет" } }
+                val name = inventoryName(entry, sources)
                 val label = name + " × " + entry["count"].number(1)
                 ShareValueRow(label, "Передать", filled = true, onClick = if (!enabled) null else ({
                     confirmation = ("Передать всю стопку «$label» → " + peer.second) to suspend {

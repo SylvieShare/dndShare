@@ -131,11 +131,12 @@ class SessionExchange internal constructor(
         })["transfer"].objectValue()
     }
 
-    private suspend fun verify(view: SessionView, version: Long) {
+    private suspend fun verify(view: SessionView, version: Long): CharacterSheet {
         val hero = sender(view)
         sheets.synced(hero)
         val current = sheets.open(hero)
         if (current.pending || current.sheet.version != version) throw Problem(409,"Лист изменился. Обновите список предметов.")
+        return current.sheet
     }
 
     suspend fun give(view: SessionView, to: String, version: Long, source: String, uid: String, label: String) {
@@ -147,9 +148,12 @@ class SessionExchange internal constructor(
         }
     }
 
-    suspend fun coins(view: SessionView, to: String, version: Long, currency: Long, count: Int) {
-        require(currency > 0 && count > 0 && to != "dm" && to != sender(view))
-        verify(view,version)
+    suspend fun coins(view: SessionView, to: String, version: Long, currency: Long, count: Long) {
+        require(currency > 0 && count in 1..MAX_WALLET_AMOUNT && to != "dm" && to != sender(view))
+        val current = verify(view,version)
+        val amounts = current.values["money"].objectValue()["amounts"].objectValue()
+        val balance = runCatching { walletAmount(amounts, currency.toString()) }.getOrNull()
+        if (balance == null || count > balance) throw Problem(409,"Проверьте баланс в кошельке.")
         submit(view,ExchangeKind.Money,"Передача монет · $count") {
             put("recipientCharUuid",segment(to)); put("currencyId",currency); put("amount",count); put("version",version)
         }

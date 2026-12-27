@@ -14,7 +14,8 @@ fun List<SheetEvent>.eventMetadata(session:String?):List<JsonObject> {
         put("type",event.type)
         put("visibility","public")
         put("clientActionId",Uuid.random().toString())
-        put("action",event.action)
+        // The API rejects the whole edit when an event title exceeds 255 characters.
+        put("action",event.action.take(255).dropLastWhile { it.isHighSurrogate() })
         put("data",event.data)
     } }
     return listOf(buildJsonObject { put("events",JsonArray(events)) })

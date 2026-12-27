@@ -83,7 +83,14 @@ const offlineHandbook = process.argv.includes('--offline-handbook')
 const historyEvents=chronicle?[saveEvent]:[]
 const api = fixtureApi(process.argv.includes('--signed-in'),{
   chronicle:historyEvents,
-  configure: process.argv.includes('--resource-events') ? data=>{
+  recordSheetEvents:process.argv.includes('--inventory-events') || process.argv.includes('--resource-events'),
+  configure: process.argv.includes('--coins') ? data=>{
+    data.courier.data.values.money={order:[72],amounts:{72:4000000001}}
+    data.reviewSuggests={17:[{id:15,typeId:17,value:'Драгоценные камни'},{id:72,typeId:17,value:'Кроны',color:'#ffca59'}]}
+  } : process.argv.includes('--inventory-events') ? data=>{
+    data.hero.data.values.items={equipped:[],sections:[{id:'bag',name:'Сумка',slots:{torch:0,rope:1},
+      items:[{uid:'torch',name:'Факел',count:3},{uid:'rope',name:'Верёвка',count:2}]}]}
+  } : process.argv.includes('--resource-events') ? data=>{
     Object.assign(data.hero.data.values,structuredClone(data.rested.data.values))
     data.hero.data.values.spells.slot_pools.short_rest=[{level:2,total:2,used:1}]
   } : process.argv.includes('--wizard-flow') ? wizardFixture
@@ -162,9 +169,21 @@ async function check(){
       return
     }
     if (process.argv.includes('--dev') && process.argv.includes('--signed-in')) {
+      if (process.argv.includes('--coins')) {
+        const {coinsSmoke}=await import('./party-smoke.mjs')
+        await coinsSmoke(page,url,capture,api.requests)
+        assert.deepEqual(errors,[])
+        return
+      }
+      if (process.argv.includes('--inventory-events')) {
+        const {inventoryEventsSmoke}=await import('./inventory-events-smoke.mjs')
+        await inventoryEventsSmoke(page,url,capture,api.requests,historyEvents)
+        assert.deepEqual(errors,[])
+        return
+      }
       if (process.argv.includes('--resource-events')) {
         const {resourceSmoke}=await import('./abilities-smoke.mjs')
-        await resourceSmoke(page,url,capture,api.requests,historyEvents)
+        await resourceSmoke(page,url,capture,api.requests)
         assert.deepEqual(errors,[])
         return
       }
@@ -198,7 +217,7 @@ async function check(){
         assert.ok(errors[0].startsWith('409 '+url+'api/sessions/table/locations/41?expectedVersion='))
         return
       }
-      const auditProbes = [['--abilities',abilitiesSmoke], ['--stats',statSmoke], ['--dnd-controls',dndControlsSmoke], ['--systems',systemSmoke], ['--world',worldSmoke], ['--queue',queueSmoke], ['--recovery',recoverySmoke], ['--reconnect',reconnectSmoke]]
+      const auditProbes = [['--party',partySmoke], ['--equipment',equipmentSmoke], ['--potions',potionsSmoke], ['--abilities',abilitiesSmoke], ['--stats',statSmoke], ['--dnd-controls',dndControlsSmoke], ['--systems',systemSmoke], ['--world',worldSmoke], ['--queue',queueSmoke], ['--recovery',recoverySmoke], ['--reconnect',reconnectSmoke]]
         .filter(([flag])=>process.argv.includes(flag))
       if (auditProbes.length) {
         assert.equal(auditProbes.length,1,'Run each sync scenario with a fresh fixture')

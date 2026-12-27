@@ -103,6 +103,20 @@ internal fun ChronicleRow(view:SessionView,event:JsonObject,sequence:@Composable
 
 @Composable
 private fun ChronicleChanges(type:String,data:JsonObject) {
+    if (type == "money_transfer") {
+        val parties = listOf(data.text("senderName"), data.text("recipientName")).filter { it.isNotBlank() }
+        if (parties.isNotEmpty()) Text(parties.joinToString(" → "))
+        val amount = data.text("amount")
+        if (amount.isNotBlank()) ShareValueRow(data.text("currencyName").ifBlank { "Монеты" }, amount)
+    }
+    inventoryTransition(type, data)?.let { Text(it) }
+    if (type == "item_removed") {
+        for (row in data["removedEntries"].arrayValue().filterIsInstance<JsonObject>()) {
+            val name = row["source"].objectValue().text("name").ifBlank { "Предмет" }
+            val change = inventoryTransition(type, row)
+            ShareValueRow(name, change.orEmpty())
+        }
+    }
     val source=data["source"].objectValue().text("name")
     if (source.isNotBlank() && data["resourceChanges"]!=null) ShareHint(source)
     if (type=="hp_changed") {

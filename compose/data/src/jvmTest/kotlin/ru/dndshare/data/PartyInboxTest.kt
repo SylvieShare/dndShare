@@ -2,7 +2,8 @@ package ru.dndshare.data
 
 import kotlinx.coroutines.test.runTest
 import kotlin.test.*
-import ru.dndshare.client.model.text
+import ru.dndshare.client.model.*
+import ru.dndshare.client.character.*
 import kotlinx.serialization.json.*
 
 class PartyInboxTest {
@@ -59,6 +60,39 @@ class PartyInboxTest {
             assertEquals(409,assertFailsWith<Problem> { space.exchange.coins(view,"peer",1,3,2) }.status)
             db.rows.remove("account:7:$command:hero")
         }
+    }
+
+    @Test fun largeTransferUsesActualCurrencyAndRetriesExactlyOnceWithoutRecheckingSpentFunds()=runTest {
+        val db=Memory()
+        val sent=mutableListOf<String>()
+        val sheet=CharacterSheet("DND5",7,Json.parseToJsonElement(
+            """{"values":{"money":{"amounts":{"72":4000000001}}}}""").jsonObject,7)
+        val network=Transport { path,_,body ->
+            when {
+                path.endsWith("checkAuth") -> alice
+                path=="/api/char/hero" -> Response(200,WireJson.encodeToString(sheet))
+                path=="/api/char/hero/money-transfers" -> {
+                    sent.add(requireNotNull(body))
+                    if (sent.size==1) Response(0) else Response(200,"{}")
+                }
+                else -> error(path)
+            }
+        }
+        val view=SessionView(Campaign("table","Партия","active"),"player","hero")
+        val exchange=login(network,db).second.exchange
+        assertEquals(409,assertFailsWith<Problem> { exchange.coins(view,"peer",7,72,4000000002L) }.status)
+        assertEquals(409,assertFailsWith<Problem> { exchange.coins(view,"peer",7,3,1) }.status)
+        assertTrue(sent.isEmpty())
+        assertFailsWith<Problem> { exchange.coins(view,"peer",7,72,4000000001L) }
+        val again=login(network,db).second.exchange
+        again.retry(view,assertNotNull(again.pending(view)))
+        assertNull(again.pending(view))
+        assertEquals(2,sent.size)
+        assertEquals(sent.first(),sent.last())
+        val payload=Json.parseToJsonElement(sent.first()).jsonObject
+        assertEquals(4000000001L,payload.getValue("amount").jsonPrimitive.long)
+        assertEquals(72L,payload.getValue("currencyId").jsonPrimitive.long)
+        assertTrue(payload.text("clientActionId").isNotBlank())
     }
 
     @Test fun retryCanClearOnlyTheSameRecipientsUnchangedDraft() {

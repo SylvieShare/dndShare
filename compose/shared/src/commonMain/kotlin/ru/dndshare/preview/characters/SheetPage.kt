@@ -1,6 +1,7 @@
 package ru.dndshare.preview.characters
 
 import ru.dndshare.preview.*
+import kotlinx.coroutines.flow.first
 
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.horizontalScroll
@@ -84,10 +85,12 @@ internal fun SheetPage(
             }
             // Sync follows the durable outbox, never a transient projection.
             // Recomputing values must not replay a different tab's pending packet.
-            LaunchedEffect(repo,id,latest.pending,latest.draft.blocked) {
+            // Reconnect wakes the open sheet immediately. The global queue skips it.
+            LaunchedEffect(repo,id,latest.pending,latest.draft.blocked,LocalOffline.current) {
                 if (latest.pending && latest.draft.blocked==null) {
                     while (true) {
-                        if (!action.busy) action.run {
+                        snapshotFlow { action.busy }.first { !it }
+                        action.run {
                             try {
                                 request.value=repo.syncSnapshot(id,request.value)
                             } catch (error:Problem) {

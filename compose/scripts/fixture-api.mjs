@@ -4,7 +4,7 @@ import {fixtureStreams} from './fixture-streams.mjs'
 import {applyDocumentPatches} from '../../frontend/src/shared/lib/documentPatch.js'
 
 // Synthetic contract data for the local Compose smoke tests. Never connects to a real account.
-export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure} = {}) {
+export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure,recordSheetEvents=false} = {}) {
   const ritual=ritualFixture()
   const data=fixtureData(thumbnail)
   configure?.(data)
@@ -210,6 +210,18 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure} 
       res.on('close',()=>clearInterval(timer))
       return
     }
+    if(p==='/char/courier/money-transfers' && req.method==='POST') {
+      if(receipts.has(body.clientActionId))return reply(receipts.get(body.clientActionId))
+      if(!body.clientActionId||body.sessionUuid!=='mail'||body.recipientCharUuid!=='peer'||
+        body.version!==courier.version||!Number.isSafeInteger(body.amount)||body.amount<1)return reply({},409)
+      const amounts=courier.data.values.money.amounts
+      if(!(amounts[body.currencyId]>=body.amount))return reply({},409)
+      amounts[body.currencyId]-=body.amount
+      courier.version++
+      const result={event:{type:'money_transfer',clientActionId:body.clientActionId}}
+      receipts.set(body.clientActionId,result)
+      return reply(result)
+    }
     if(p==='/char/courier/sessions')return reply({sessions:[mailRoom.session]})
     if(p==='/char/courier/item-transfers' && req.method==='GET')return reply({transfers:offers})
     if(p==='/char/courier/item-transfers/81/resolve' && req.method==='POST') {
@@ -332,6 +344,13 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure} 
       catch { return reply({},400) }
       const receipt={fromVersion:entry.version,version:++entry.version,mutationId:body.mutationId,patches:body.patches}
       receipts.set(fingerprint,{receipt,raw})
+      if(recordSheetEvents && key==='hero'){
+        for(const event of (body.metadata??[]).flatMap(m=>m.events??[])){
+          if(event.sessionUuid!=='table')continue
+          chronicle.push({...event,id:900+chronicle.length,actorName:entry.data.values.name,authorUserId:7,
+            sessionOwnerUserId:7,createdAt:new Date(Date.UTC(2026,11,27,10,0,chronicle.length)).toISOString()})
+        }
+      }
       return reply(receipt)
     }
     if(p==='/handbook/sync'){
@@ -544,7 +563,7 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure} 
         {...body,id:985+formulaEvents.size,authorUserId:7})
       return reply({event:formulaEvents.get(body.clientActionId)},201)
     }
-    if(p==='/sessions/table/events')return reply({events:Array.from(formulaEvents.values())})
+    if(p==='/sessions/table/events')return reply({events:recordSheetEvents?chronicle:Array.from(formulaEvents.values())})
     if(p==='/maps/library/preview'&&thumbnail){
       res.writeHead(200,{'Content-Type':'image/png','Cache-Control':'no-store'})
       return res.end(thumbnail)

@@ -34,11 +34,6 @@ private class GridState {
     fun clear() { dragging = null; destination = null; selected = null }
 }
 
-internal fun inventoryName(entry: JsonObject, items: Map<Long, CatalogueItem>) =
-    entry["override"].objectValue().text("name").ifBlank {
-        resolveInventoryItem(entry, items)?.name ?: entry.label().ifBlank { "Предмет" }
-    }
-
 @Composable
 internal fun StorageGrid(editor: SheetEditor, derived: DndDerivedValues) {
     val sheet = editor.sheet
@@ -180,7 +175,7 @@ internal fun StorageGrid(editor: SheetEditor, derived: DndDerivedValues) {
         Text("+   Добавить секцию")
     }
     editing?.let { id ->
-        StorageName(editor, sections.find { it.text("id") == id }, model) { editing = null }
+        StorageName(editor, sections.find { it.text("id") == id }, model, derived.items) { editing = null }
     }
     empty?.let { target -> NewInventoryItem(editor, target) { empty = null } }
     item?.let { picked ->

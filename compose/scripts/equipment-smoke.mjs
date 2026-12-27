@@ -29,7 +29,7 @@ export async function equipmentSmoke(page,url,capture,requests) {
   await tap(58,389)
   await tap(286,753)
   await capture('gear-catalogue')
-  await tap(126,455)
+  await tap(126,504)
   await capture('gear-selected')
   await tap(342,816)
   await tap(314,882)
