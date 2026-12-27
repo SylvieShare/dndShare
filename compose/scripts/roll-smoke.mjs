@@ -4,16 +4,18 @@ import assert from 'node:assert/strict'
 export async function rollSmoke(page,url,capture,requests) {
   assert.equal(new URL(url).hostname,'127.0.0.1')
   await page.setViewportSize({width:390,height:915})
+  const memberships=url+'api/char/hero/sessions'
+  // Initial membership loading is not a roll preflight. Wait for its actual response.
+  const initial=page.waitForResponse(r=>r.url()===memberships && r.ok(),{timeout:15000})
   await page.goto(url+'#/char/hero')
-  await page.reload()
+  await (await initial).finished()
   await page.waitForSelector('canvas')
-  await page.waitForTimeout(1700)
+  await page.waitForTimeout(650)
   async function tap(x,y) {
     await page.mouse.click(x,y)
     await page.waitForTimeout(450)
   }
   let offline=false, preflights=0
-  const memberships=url+'api/char/hero/sessions'
   await page.route(memberships, route => {
     preflights++
     return offline ? route.abort('internetdisconnected') : route.continue()
@@ -25,11 +27,13 @@ export async function rollSmoke(page,url,capture,requests) {
   await tap(175,807)
   await capture('sheet-roll-options')
   assert.ok(!requests.slice(first).some(r=>r.startsWith('POST ')))
+  assert.equal(preflights,0,'Opening the neighbour must not start a roll')
   const pending=page.waitForResponse(r=>r.request().method()==='POST' &&
     r.url()===url+'api/char/hero/dice-roll',{timeout:8500})
   await tap(330,883)
   const response=await pending
   assert.ok(response.ok())
+  assert.equal(preflights,1)
   const body=response.request().postDataJSON()
   assert.equal(body.sessionUuid,'table')
   assert.equal(body.prepared.request.kind,'attack')

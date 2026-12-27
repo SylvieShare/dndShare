@@ -30,16 +30,14 @@ import ru.sylvieshare.ui.*
 @Composable
 internal fun AttackList(editor: SheetEditor, derived: DndDerivedValues) {
     val sheet = editor.sheet
-    val entries = sheet.values["weapon"].arrayValue().filterIsInstance<JsonObject>()
+    val combat=LocalCombat.current
+    val entries=combat.weaponEntries
     var adding by remember { mutableStateOf(false) }
-    val sources=remember(derived) { resourceControls(sheet,derived.items).filter { it.owner?.valueId=="magic_items" }
-        .groupBy { it.owner?.entryKey } }
+    val sources=combat.weaponResources
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val order = entries.map { it.text("uid") }
-        val views = remember(derived, entries) {
-            entries.associateWith { weaponReadout(sheet, it, derived.items, derived.metadata) }
-        }
+        val views=combat.weaponViews
         ShareInteractionTheme(Share.interaction.copy(haptics = true)) {
             ShareRoughList(entries, { it.text("uid") }, cards = true,
                 onMove = if (editor.enabled) ({ uid, destination ->

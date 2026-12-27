@@ -104,9 +104,7 @@ internal fun CombatTab(editor: SheetEditor, derived: DndDerivedValues) {
         QuickRules(sheet.sourceVersion)
         return
     }
-    val weapons = remember(derived) { sheet.values["weapon"].arrayValue().filterIsInstance<JsonObject>()
-        .filter { it.text("uid").isNotBlank() && it.activeUnit() && it["count"].number(1) > 0 }
-        .mapNotNull { weaponReadout(sheet, it, derived.items, derived.metadata) } }
+    val weapons=combat.activeWeapons
     val gear = remember(derived, editor.owner) {
         if (!editor.owner) return@remember emptyList()
         inventoryInstances(sheet).filter { (entry, _) ->

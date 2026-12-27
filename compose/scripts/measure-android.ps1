@@ -34,9 +34,22 @@ Save-FixtureScreen 'launch'
 Invoke-FixtureDevice shell input tap 193 385
 Start-Sleep -Seconds 4
 Save-FixtureScreen 'sheet-start'
-Invoke-FixtureDevice shell dumpsys gfxinfo $package reset | Out-Null
-Invoke-FixtureDevice shell 'input swipe 345 512 46 512 350; sleep 1; input swipe 46 512 345 512 350; sleep 1'
-$tabs=Read-FixtureFrameStats
+function Measure-FixtureSwipe([string]$Label,[string]$Swipe) {
+    Invoke-FixtureDevice shell dumpsys gfxinfo $package reset | Out-Null
+    Invoke-FixtureDevice shell $Swipe
+    Start-Sleep -Milliseconds 850
+    $Label
+    Read-FixtureFrameStats
+    Save-FixtureScreen $Label
+}
+$forward='input swipe 345 512 46 512 350'
+$back='input swipe 46 512 345 512 350'
+$tabs=@(
+    Measure-FixtureSwipe 'first' $forward
+    Measure-FixtureSwipe 'back' $back
+    Measure-FixtureSwipe 'repeat' $forward
+    Measure-FixtureSwipe 'return' $back
+)
 Invoke-FixtureDevice shell dumpsys gfxinfo $package reset | Out-Null
 Invoke-FixtureDevice shell 'input swipe 185 756 185 280 380; sleep 1'
 $scroll=Read-FixtureFrameStats

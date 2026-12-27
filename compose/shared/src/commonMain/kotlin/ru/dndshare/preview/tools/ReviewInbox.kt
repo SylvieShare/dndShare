@@ -25,8 +25,6 @@ import ru.dndshare.data.*
 import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
-internal val LocalReviewCount = compositionLocalOf<Int?> { null }
-
 internal fun inboxAvailable(service: Administration,path: String): Boolean =
     service.reviewer && !path.startsWith("/screen/") && !path.startsWith("/map-screen/") &&
         !path.endsWith("/print") && !path.startsWith("/char/preview") && path!="/admin?tab=error-reports"
@@ -46,15 +44,16 @@ internal fun reviewInbox(service: Administration,path: String): Request<List<Jso
 }
 
 @Composable
-internal fun ReviewPanel(request: Request<List<JsonObject>>,modifier: Modifier) {
+internal fun ReviewPanel(request: Request<List<JsonObject>>,modifier: Modifier,
+    opened:MutableState<Boolean>,floating:Boolean) {
     val reports = request.value.orEmpty()
     val nav = LocalNav.current
     val service = LocalSpace.current.administration
-    var expanded by remember(request,nav.current) { mutableStateOf(false) }
+    var expanded by opened
     var operation by remember(request) { mutableStateOf<AdminOperation?>(null) }
     val action = rememberAction()
     var location by remember(request) { mutableStateOf<Offset?>(null) }
-    if (!expanded && reports.isNotEmpty()) BoxWithConstraints(modifier.fillMaxSize()) {
+    if (floating && !expanded && reports.isNotEmpty()) BoxWithConstraints(modifier.fillMaxSize()) {
         val density = LocalDensity.current
         val edge = with(density) { 42.dp.roundToPx() }
         val dx = (constraints.maxWidth-edge).coerceAtLeast(1)

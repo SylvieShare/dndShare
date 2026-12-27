@@ -145,7 +145,22 @@ fun weaponReadout(
     thrown: Boolean = false,
 ): WeaponReadout? {
     val item = resolveWeapon(entry, items) ?: return null
-    val mechanics = DndDerivedValues(sheet, items, metadata)
+    return weaponReadout(DndDerivedValues(sheet,items,metadata),entry,item,thrown)
+}
+
+/** Reuse the same rule snapshot for the whole weapon list, including inactive entries. */
+fun weaponReadouts(sheet:CharacterSheet,entries:List<JsonObject>,items:Map<Long,CatalogueItem>,
+    metadata:HandbookMetadata):Map<JsonObject,WeaponReadout?> {
+    val mechanics by lazy { DndDerivedValues(sheet,items,metadata) }
+    return entries.associateWith { entry ->
+        resolveWeapon(entry,items)?.let { weaponReadout(mechanics,entry,it,false) }
+    }
+}
+
+private fun weaponReadout(mechanics:DndDerivedValues,entry:JsonObject,item:CatalogueItem,thrown:Boolean):WeaponReadout {
+    val sheet=mechanics.sheet
+    val items=mechanics.items
+    val metadata=mechanics.metadata
     val tags = item.data["tags"].arrayValue()
     val labels = tags.map { raw ->
         if (raw is JsonObject) raw.label()

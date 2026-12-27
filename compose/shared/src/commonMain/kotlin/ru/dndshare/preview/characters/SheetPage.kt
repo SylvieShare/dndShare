@@ -193,7 +193,9 @@ internal fun SheetPage(
                     Column(Modifier.weight(1f).fillMaxHeight()) {
                         SheetTabs(tabs, tab, tabMotion) { selected = it.name }
                         if (viewer && dnd && !wide) ViewerNote()
-                        ShareTabPager(tabs, tab, { selected = it.name }, swipeEnabled = !wide && guide.page == null, tabMotion = tabMotion) { page ->
+                        ShareTabPager(tabs, tab, { selected = it.name }, swipeEnabled = !wide && guide.page == null,
+                            tabMotion = tabMotion, warmFirstNeighbor = dnd && !wide && guide.page==null &&
+                                tabs.firstOrNull()==SheetTab.Stats && tabs.getOrNull(1)==SheetTab.Actions) { page ->
                             Page(vertical = if (page == SheetTab.Actions) 0.dp else 16.dp) {
                                 when (page) {
                                     SheetTab.Stats -> if (dnd) StatCards(editor, derived) else ShareHint("Шаблон недоступен.")

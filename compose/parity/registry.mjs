@@ -95,7 +95,7 @@ export const scenarios = [
   ['redcreate.document',1,'~+??','Сравнить реальные документы RED для каждой роли и метода, включая бюджет, человечность, импланты и программы.','systems'],
   ['redcreate.finish',1,'~~~?','Проверить сводку остатка, предпросмотр, неполный лист и повторное открытие за каждую роль.','systems'],
   ['sheet.open',1,'~?~~','Холодное открытие без мигания вкладки. Словарные иконки готовы сразу, предметы могут догружаться.','sheet-loading icon-cache','sheet'],
-  ['sheet.navigation',1,'~?~~','Свайп, дальний переход, стабильная подсветка, прокрутка и отсутствие отложенного оверскролла.','sheet-motion','swipe-start swipe-mid swipe-end'],
+  ['sheet.navigation',1,'~+~~','Свайп, дальний переход, стабильная подсветка, прокрутка и отсутствие отложенного оверскролла.','sheet-motion','swipe-start swipe-mid swipe-end'],
   ['sheet.hp',1,'~?~~','Живое сердце, временные хиты, ноль, спасброски от смерти и калькулятор. Проверить отмену и свайп.','dnd-controls'],
   ['sheet.metrics',1,'~?~~','КД, скорость, инициатива, мастерство, кубики и состояния. Проверить эффекты, модификаторы и меню.','metrics effects','','@Armor @Speed @Initiative @Proficiency @Dice @States'],
   ['sheet.stats',1,'~?~~','Навыки, владения и спасброски. Сверить преимущества, помехи и источник каждого бонуса.','stat feats','sheet','Stats'],
@@ -106,7 +106,7 @@ export const scenarios = [
   ['sheet.identity',2,'~?~~','Портрет, кадрирование и форматированные поля. Проверить сохранение и отмену при смене ширины.','rich-sheet creation','personality','Personality'],
   ['sheet.cover',2,'-???','Внешний экран складного устройства. Фото, автопоказ, пауза, остановка и смена ориентации. Определить необходимость поддержки на целевом устройстве.','',''],
   ['sheet.notes',2,'~???','Заметки листа, личный дневник и ссылки. Проверить длинные записи и возврат.','rich-sheet','notes','Diary'],
-  ['sheet.battle',1,'~?~~','Бой по типу действия, оружие, заклинания, предметы, переключатели и возврат к памятке.','sheet','sheet-combat actions','Reference'],
+  ['sheet.battle',1,'~~~~','Бой по типу действия, оружие, заклинания, предметы, переключатели и возврат к памятке.','sheet','sheet-combat actions','Reference'],
   ['sheet.history',2,'~???','История и несинхронизированные изменения в настройках. Проверить восстановление после конфликта.','queue','','History'],
   ['sheet.rich',1,'~~?~','Редактор инлайн и в панели, ссылки, таблицы, вложенные цитаты и кубики. Сохранить незнакомую разметку.','rich-sheet'],
   ['sheet.level',1,'~???','Опыт, повышение уровня, подклассы, черты, откат и пересчёт зависимых эффектов.','sheet feats'],
@@ -148,6 +148,8 @@ export const scenarios = [
 const tests = 'compose/rules/src/jvmTest/kotlin/ru/dndshare/client/'
 const matrix = 'compose/parity/wizard/WizardMatrixTest.kt'
 export const evidence = {
+  'sheet.navigation': {1: ['compose/shared/src/commonTest/kotlin/ru/dndshare/preview/SheetNavigationTest.kt','compose/shared/src/commonTest/kotlin/ru/dndshare/preview/NavigationTest.kt','compose/vendor/android-share-ui/ui/src/commonTest/kotlin/ru/sylvieshare/ui/IconTabsTest.kt'],3:['compose/scripts/sheet-motion-smoke.mjs','compose/scripts/measure-android.ps1']},
+  'sheet.battle': {1:['compose/shared/src/commonTest/kotlin/ru/dndshare/preview/SheetNavigationTest.kt']},
   'sheet.cover': {0: ['frontend/src/features/character-editor/components/CharacterCoverControls.vue','frontend/src/platform/coverDisplay.js','compose/README.md']},
   'books.concurrent': {1: ['internal/store/edit_version_integration_test.go','compose/data/src/jvmTest/kotlin/ru/dndshare/data/CatalogueEditsTest.kt'], 3: ['compose/scripts/catalogue-record-smoke.mjs']},
   'story.concurrent': {1: ['internal/store/edit_version_integration_test.go','compose/data/src/commonMain/kotlin/ru/dndshare/data/Story.kt','compose/data/src/jvmTest/kotlin/ru/dndshare/data/SessionWorldTest.kt']},

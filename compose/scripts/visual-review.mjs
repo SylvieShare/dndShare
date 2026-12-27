@@ -114,6 +114,7 @@ try {
             const editor=key==='texture3d'||key==='relief'
             const target=client && key==='personality' ? route+'?tab=personality'
               : client && key==='resources' ? route+'?tab=abilities'
+              : !client && key==='sheet-combat' ? 'char/hero?tab=basic-actions'
               : editor&&!client?'maps/editor?id='+route.split('/').pop():route
             await page.goto(origin+(client?'/#/':'/')+target)
             if(selected && client)await page.reload()

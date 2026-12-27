@@ -292,6 +292,12 @@ internal fun SheetHeader(
                 }
                 ShareMenuDivider()
                 if (teach != null) SheetAction("Пройти обучение снова", Res.drawable.lucide_info) { close(); teach() }
+                LocalOpenReview.current?.let { open ->
+                    SheetAction("Заявки по ошибкам · "+LocalReviewCount.current,Res.drawable.lucide_book_open) {
+                        close()
+                        open()
+                    }
+                }
                 SheetAction("Персонажи", Res.drawable.lucide_users) { close(); nav.go("/chars") }
 
             }

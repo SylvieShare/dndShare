@@ -35,6 +35,9 @@ import ru.sylvieshare.ui.*
 internal val LocalSheetEngine=staticCompositionLocalOf<ru.dndshare.client.character.SheetEngine> { error("Sheet engine missing") }
 internal val LocalWindow = staticCompositionLocalOf { ShareWindow.Phone }
 
+internal val LocalOpenReview = compositionLocalOf<(() -> Unit)?> { null }
+internal val LocalReviewCount = compositionLocalOf<Int?> { null }
+
 @Composable
 fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dndshare.client.character.SheetEngine, versionName: String? = null, photos: PhotoPicker? = null, printer: SheetPrinter? = null, uploads: UploadPicker? = null, platform: String = "android", issueSource:IssueSource?=null, foreground: Boolean = true) {
     val display = FontFamily(Font(Res.font.cormorant_garamond, weight = FontWeight.SemiBold))

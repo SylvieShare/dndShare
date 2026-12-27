@@ -45,6 +45,18 @@ internal data class CombatSpell(val ref: JsonObject, val tab: JsonObject?, val i
 
 internal class CombatActions(private val derived: DndDerivedValues) {
     private val sheet = derived.sheet
+    val weaponEntries by lazy { sheet.values["weapon"].arrayValue().filterIsInstance<JsonObject>() }
+    val weaponViews by lazy {
+        weaponReadouts(sheet,weaponEntries,derived.items,derived.metadata)
+    }
+    val activeWeapons by lazy {
+        weaponEntries.filter { it.text("uid").isNotBlank() && it.activeUnit() && it["count"].number(1)>0 }
+            .mapNotNull { weaponViews[it] }
+    }
+    val weaponResources by lazy {
+        resourceControls(sheet,derived.items).filter { it.owner?.valueId=="magic_items" }
+            .groupBy { it.owner?.entryKey }
+    }
     val resources by lazy { resourceList(sheet, derived.items, derived.metrics.rest.pools) }
     val widgets by lazy { featureWidgets(sheet, derived.items, resources.all) }
     fun togglesFor(feature: OwnedFeature) = widgets.filter {
