@@ -171,7 +171,7 @@ internal val worldTabs=mapOf(
     StoryKind.Location to "Локации",StoryKind.Npc to "NPC",StoryKind.Quest to "Задания",StoryKind.Material to "Материалы"
 )
 private val sessionModes=mapOf("story" to "Сюжет","journal" to "Дневник","maps" to "Карты","globalMaps" to "Мир",
-    "events" to "Хроника","settings" to "Настройки","music" to "Музыка")
+    "events" to "Хроника","settings" to "Настройки","music" to "Музыка","combat" to "Бой")
 
 private val playerTabs=setOf("Партия","Кубики","Хроника","Общение")
 

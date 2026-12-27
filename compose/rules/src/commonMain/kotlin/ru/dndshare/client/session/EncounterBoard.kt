@@ -56,17 +56,20 @@ data class EncounterBoard(val data: JsonObject) {
         return replace(kept + extra)
     }
 
-    fun add(item: CatalogueItem?, name: String, hp: Int, side: String, count: Int): EncounterBoard {
+    fun add(item: CatalogueItem?, name: String, hp: Int, side: String, count: Int, autoHp: Boolean = false,
+            random: kotlin.random.Random = kotlin.random.Random.Default): EncounterBoard {
         require(hp in 1..1_000_000 && name.isNotBlank() && count in 1..50 && rows.size + count <= 2000)
         require(item == null || item.typeId == 6L)
         val start = rows.maxOfOrNull { it["tieBreak"].number() } ?: 0
+        val formula = item?.npcFormula()?.takeIf { autoHp && it.isNotBlank() }
         val extra = List(count) { i ->
+            val startHp = formula?.let { rollNpcHealth(it, random)?.total?.coerceAtLeast(1) } ?: hp
             buildJsonObject {
                 put("uid",Uuid.random().toString()); put("type","npc")
                 if (item != null) put("itemId",item.id)
-                put("override",buildJsonObject { put("name", name.trim()); put("hp",hp) })
+                put("override",buildJsonObject { put("name", name.trim()); put("hp",startHp) })
                 put("side",side); put("position","reserve"); put("initiative",JsonNull)
-                put("hpCurrent",hp); put("hpTemp",0); put("hpDsSuccess",0); put("hpDsFailure",0)
+                put("hpCurrent",startHp); put("hpTemp",0); put("hpDsSuccess",0); put("hpDsFailure",0)
                 put("surprised",false); put("tieBreak",start+i+1)
             }
         }
@@ -78,13 +81,12 @@ data class EncounterBoard(val data: JsonObject) {
         return replace(rows.map { if (it.text("uid") == id) update(it) else it })
     }
 
-    fun adjustHp(id: String, amount: Int): EncounterBoard = change(id) { row ->
-        require(row.text("type") == "npc" && amount in -1_000_000..1_000_000)
-        val temp = row["hpTemp"].number().coerceAtLeast(0)
-        val absorbed = if (amount < 0) minOf(temp, -amount) else 0
-        val max = row["override"].objectValue()["hp"].number(1_000_000)
-        val hp = (row["hpCurrent"].number().toLong() + amount + absorbed).coerceIn(0L,max.coerceAtLeast(0).toLong())
-        JsonObject(row + mapOf("hpTemp" to JsonPrimitive(temp - absorbed), "hpCurrent" to JsonPrimitive(hp)))
+    fun adjustHp(id: String, amount: Int): EncounterBoard {
+        require(amount in -1_000_000..1_000_000)
+        val row = rows.single { it.text("uid") == id }
+        val hp = requireNotNull(row.npcHealth())
+        val op = if (amount < 0) HealthOperation.Damage else HealthOperation.Heal
+        return applyHealth(id, hp, op, kotlin.math.abs(amount))
     }
 
     fun move(ids: Set<String>, destination: String, roll: (JsonObject) -> Int): EncounterBoard {
@@ -93,7 +95,9 @@ data class EncounterBoard(val data: JsonObject) {
         return replace(rows.map { row ->
             if (row.text("uid") !in ids || row.text("position") == destination) row
             else JsonObject(row.toMutableMap().apply {
+                require(row.text("type") != "npc" || row.text("position") != "dead") { "Сначала воскресите существо." }
                 remove("defeatedOnScene")
+                if (destination != "combat") put("surprised", JsonPrimitive(false))
                 if (destination == "dead" && row.text("position") == "combat") put("defeatedOnScene", JsonPrimitive(true))
                 else if (destination != "combat") put("initiative", JsonNull)
                 if (destination == "combat") {

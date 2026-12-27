@@ -21,6 +21,12 @@ class SessionAddressTest {
         }
         assertEquals("Дневник",sessionTab(gm,base+"?view=journal&occurrence=42",mark,story))
         assertEquals("Карты",sessionTab(gm,base+"?view=maps",mark,story))
+        val combat = base + "?view=combat"
+        assertEquals(combat, Navigation(combat).current)
+        val health = "/char/hero?session=table&tab=health"
+        assertEquals("/char/hero?tab=health&session=table", Navigation(health).current)
+        assertEquals("Бой", sessionTab(gm, combat, mark, story))
+        assertEquals("Партия", sessionTab(player, combat, mark, story))
     }
 
     @Test fun inPlaceFieldBlocksExternalLinksUntilTheDecision() {

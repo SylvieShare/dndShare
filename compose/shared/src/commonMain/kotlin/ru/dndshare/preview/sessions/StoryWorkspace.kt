@@ -17,6 +17,7 @@ import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 import ru.dndshare.client.session.EncounterBoard
 import ru.dndshare.client.session.importBlock
+import ru.dndshare.client.session.autoRollNpcHp
 import ru.dndshare.data.*
 import ru.dndshare.preview.*
 import ru.dndshare.resources.*
@@ -95,6 +96,7 @@ internal fun StoryWorkspace(
                     }
                     val ids = rows.mapNotNull { it["itemId"].referenceId() }.toSet()
                     val models = rememberRequest(ids) { space.catalogue.itemsByIds(ids) }
+                    var healthId by remember(panel) { mutableStateOf<String?>(null) }
                     val selection = remember(panel,board) { mutableStateListOf<String>() }
                     val roster = participants.associateBy { it["charId"].referenceId() }
                     if (rows.isEmpty()) ShareHint(if (player) "Пригласите игроков в партию." else "В запасе пока никого нет.")
@@ -137,6 +139,13 @@ internal fun StoryWorkspace(
                                     Text(title,Modifier.weight(1f))
                                     if (row.text("position")=="combat") ShareHint("Сцена")
                                 }
+                                if (member != null) ParticipantHealth(view, member)
+                                if (row.text("type") == "npc") {
+                                    val model = models.value?.get(row["itemId"].referenceId())
+                                    EncounterHealthBar(row, model) { healthId = uid }
+                                    if (healthId == uid) EncounterHealthDialog(row, model, title, board,
+                                        ready, { healthId = null }) { next -> apply { next } }
+                                }
                             }
                         }
                     }
@@ -154,7 +163,7 @@ internal fun StoryWorkspace(
                 val ids=block.blockEntries().mapNotNull { it["itemId"].referenceId() }.toSet()
                 val items=space.catalogue.itemsByIds(ids)
                 val updated=try {
-                    snapshot.board.reconcile(participants).importBlock(block,items)
+                    snapshot.board.reconcile(participants).importBlock(block,items,view.session.settings.autoRollNpcHp())
                 } catch (e: IllegalArgumentException) {
                     throw Problem(400,e.message ?: "Проверьте существ.")
                 }
@@ -176,9 +185,9 @@ internal fun StoryWorkspace(
             }
         }
     }
-    if (adding) NewCombatant(view.session,{ adding = false }) { item,name,hp,side,count ->
+    if (adding) NewCombatant(view.session,{ adding = false }) { item,name,hp,side,count,autoHp ->
         adding = false
         panel = 2
-        apply { it.add(item,name,hp,side,count) }
+        apply { it.add(item,name,hp,side,count,autoHp) }
     }
 }

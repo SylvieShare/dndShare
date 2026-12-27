@@ -33,29 +33,34 @@ data class HealthChange internal constructor(
     }
 }
 
+/** Shared arithmetic. Character sheets and encounters serialize the result differently. */
+data class HealthPools(val current: Int, val maximum: Int, val temporary: Int) {
+    fun project(operation: HealthOperation, amount: Int): HealthPools? {
+        if (amount <= 0 || current < 0 || maximum < 0 || temporary < 0) return null
+        val next = when (operation) {
+            HealthOperation.Damage -> {
+                val absorbed = minOf(amount, temporary)
+                copy(current = (current - (amount - absorbed)).coerceAtLeast(0), temporary = temporary - absorbed)
+            }
+            HealthOperation.Heal -> {
+                if (current >= maximum) return null
+                copy(current = current + minOf(maximum - current, amount))
+            }
+            HealthOperation.Temporary -> {
+                if (amount > 9999 - temporary) return null
+                copy(temporary = temporary + amount)
+            }
+        }
+        return next.takeUnless { it == this }
+    }
+}
+
 fun CharacterSheet.healthChange(operation:HealthOperation,amount:Int,maximum:Int):HealthChange? {
     if (amount<=0 || maximum<0) return null
     val hp=values["hp"].objectValue()
     val before=hp["current"].number().coerceAtLeast(0)
     val shield=hp["temp"].number().coerceAtLeast(0)
-    var current=before
-    var temporary=shield
-    when(operation) {
-        HealthOperation.Damage -> {
-            val absorbed=minOf(amount,shield)
-            temporary-=absorbed
-            current=(current-(amount-absorbed)).coerceAtLeast(0)
-        }
-        HealthOperation.Heal -> {
-            if (before>=maximum) return null
-            current+=minOf(maximum-before,amount)
-        }
-        HealthOperation.Temporary -> {
-            if (amount>9999-shield) return null
-            temporary+=amount
-        }
-    }
-    if (current==before && temporary==shield) return null
+    val (current, _, temporary) = HealthPools(before, maximum, shield).project(operation, amount) ?: return null
     val base=hp["max"].objectValue()["base"].number(hp["max"].number())
     return HealthChange(operation,amount,maximum,before,shield,current,temporary,hpPatches(current,temporary,base))
 }

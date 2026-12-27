@@ -1,4 +1,4 @@
-package ru.dndshare.preview.characters
+package ru.dndshare.preview
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.resources.*
-import ru.dndshare.client.character.arithmeticLongAmount
+import ru.dndshare.client.character.*
 import ru.sylvieshare.ui.*
 
 private val keys = listOf("7", "8", "9", "÷", "4", "5", "6", "×", "1", "2", "3", "−", "C", "0", ".", "+")
@@ -115,5 +115,26 @@ internal fun RowScope.CalculatorAction(
             style = MaterialTheme.typography.labelLarge.copy(color = tint.copy(alpha = if (enabled) 1f else .8f)))
         if (preview != null) BasicText(preview, maxLines = 1, autoSize = TextAutoSize.StepBased(8.sp, 13.sp),
             style = MaterialTheme.typography.bodySmall.copy(color = Share.colors.text))
+    }
+}
+
+@Composable
+internal fun HealthCalculator(
+    pools: HealthPools, enabled: Boolean, commit: (HealthOperation, Int, () -> Unit) -> Unit,
+) {
+    SheetCalculator(enabled, Int.MAX_VALUE.toLong()) { amount, clear ->
+        val value = amount?.toInt() ?: 0
+        val damage = pools.project(HealthOperation.Damage, value)
+        val healing = pools.project(HealthOperation.Heal, value)
+        val temp = pools.project(HealthOperation.Temporary, value)
+        CalculatorAction("Урон", Share.colors.danger, damage?.let {
+            "→ " + it.current + if (it.temporary > 0) " +" + it.temporary else ""
+        }, damage != null) { commit(HealthOperation.Damage, value, clear) }
+        CalculatorAction("Лечение", Share.colors.success, healing?.let { "→ " + it.current }, healing != null) {
+            commit(HealthOperation.Heal, value, clear)
+        }
+        CalculatorAction("Временные", Share.colors.info, temp?.let { "→ +" + it.temporary }, temp != null) {
+            commit(HealthOperation.Temporary, value, clear)
+        }
     }
 }

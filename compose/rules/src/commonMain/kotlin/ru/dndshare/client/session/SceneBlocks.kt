@@ -75,7 +75,7 @@ fun simpleCreature(name:String,ac:Int,hp:Int,maximum:Int,count:Int,description:S
 }
 
 /** Validate the full block before constructing a single reserve edit. Missing entries never create a partial party. */
-fun EncounterBoard.importBlock(block:JsonObject,items:Map<Long,CatalogueItem>):EncounterBoard {
+fun EncounterBoard.importBlock(block:JsonObject,items:Map<Long,CatalogueItem>,autoHp:Boolean=false):EncounterBoard {
     require(block.text("type")=="combat")
     val creatures=block["data"].objectValue()["creatures"].arrayValue().map { it.jsonObject }
     require(creatures.isNotEmpty()) { "Добавьте существ в блок." }
@@ -87,8 +87,7 @@ fun EncounterBoard.importBlock(block:JsonObject,items:Map<Long,CatalogueItem>):E
             "handbook" -> {
                 val item=items[creature["itemId"].referenceId()]
                 require(item!=null && item.typeId==6L && !item.hidden) { "Обновите бестиарий или замените недоступное существо." }
-                val hp=item.data["hp"].number(1).coerceIn(1,1000000)
-                next=next.add(item,item.name,hp,"enemy",count)
+                next=next.add(item,item.name,item.initialNpcHp(),"enemy",count,autoHp)
             }
             "simple" -> {
                 val name=creature.text("name").trim().ifBlank { "Существо" }

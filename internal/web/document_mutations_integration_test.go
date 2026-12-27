@@ -264,6 +264,7 @@ func TestDocumentMutationsPostgres(t *testing.T) {
 			t.Fatal(version, string(data), err)
 		}
 		testEncounterReserveMetadata(t, st, request)
+		testEncounterHealthLifecycle(t, st, request)
 	})
 	t.Run("master sheet permission lifecycle", func(t *testing.T) {
 		const target = "/api/char/61000000-0000-4000-8000-000000000002"
@@ -365,5 +366,32 @@ func testDocumentLiveRoster(t *testing.T, s *Server) {
 	encoded, _ = json.Marshal(hidden)
 	if strings.Contains(string(encoded), `"current":9`) {
 		t.Fatal("old values leaked in removal", string(encoded))
+	}
+}
+
+// Compose sends a versioned combatants replacement, including the current turn
+// when a defeated creature drops out of initiative. Check this exact wire shape.
+func testEncounterHealthLifecycle(t *testing.T, st *store.Store, request func(int64, string, string, string) *httptest.ResponseRecorder) {
+	t.Helper()
+	path := "/api/sessions/" + documentTestSession + "/encounter"
+	down := `{"baseVersion":5,"mutationId":"65000000-0000-4000-8000-000000000016","patches":[{"op":"set","path":["combatants"],"value":[{"uid":"wolf","type":"npc","position":"dead","defeatedOnScene":true,"initiative":18,"hpCurrent":0,"hpTemp":0,"override":{"name":"Wolf","hp":12}},{"uid":"bat","type":"npc","position":"combat","initiative":9,"hpCurrent":10}]},{"op":"set","path":["turnIndex"],"value":0}]}`
+	if w := request(2, "PATCH", path, down); w.Code != 200 {
+		t.Fatal("defeat NPC", w.Code, w.Body.String())
+	}
+	revive := strings.NewReplacer(`"baseVersion":5`, `"baseVersion":6`, "000000000016", "000000000017",
+		`"position":"dead","defeatedOnScene":true`, `"position":"combat"`, `"hpCurrent":0`, `"hpCurrent":5,"hpDsSuccess":0,"hpDsFailure":0`,
+		`"turnIndex"],"value":0`, `"turnIndex"],"value":1`).Replace(down)
+	if w := request(1, "PATCH", path, revive); w.Code != 403 {
+		t.Fatal("player revived NPC", w.Code)
+	}
+	first := request(2, "PATCH", path, revive)
+	retry := request(2, "PATCH", path, revive)
+	if first.Code != 200 || retry.Code != 200 || !bytes.Equal(first.Body.Bytes(), retry.Body.Bytes()) {
+		t.Fatal("revive retry", first.Code, first.Body.String(), retry.Code)
+	}
+	data, version, err := st.EncounterDocument(context.Background(), 10)
+	if err != nil || version != 7 || !bytes.Contains(data, []byte(`"turnIndex":1`)) || !bytes.Contains(data, []byte(`"hpCurrent":5`)) ||
+		!bytes.Contains(data, []byte(`"hpCurrent":10`)) || bytes.Contains(data, []byte("defeatedOnScene")) {
+		t.Fatal("revive result", version, string(data), err)
 	}
 }

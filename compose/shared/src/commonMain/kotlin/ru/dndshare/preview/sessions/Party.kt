@@ -10,18 +10,22 @@ import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
+import ru.dndshare.client.session.*
 import ru.dndshare.data.*
 import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
 @Composable
 internal fun NewCombatant(
-    session: Campaign, close: () -> Unit, add: (CatalogueItem?, String, Int, String, Int) -> Unit,
+    session: Campaign, close: () -> Unit, add: (CatalogueItem?, String, Int, String, Int, Boolean) -> Unit,
 ) {
     val space = LocalSpace.current
     var manual by remember { mutableStateOf(session.systemId == null || session.sourceVersionId == null) }
     var selected by remember { mutableStateOf<CatalogueItem?>(null) }
     var name by remember { mutableStateOf("") }
+    var autoHp by remember(selected) { mutableStateOf(session.settings.autoRollNpcHp()) }
+    val formula = selected?.takeUnless { manual }?.npcFormula().orEmpty()
+    val rolling = formula.isNotBlank() && autoHp
     var hp by remember { mutableStateOf("10") }
     var side by remember { mutableStateOf("enemy") }
     var count by remember { mutableIntStateOf(1) }
@@ -43,20 +47,24 @@ internal fun NewCombatant(
                                 listOfNotNull(selected?.id?.toString())) { key ->
                                 selected = creatures.first { it.id.toString() == key }
                                 name = selected!!.name
-                                hp = selected!!.data["hp"].number(10).coerceAtLeast(1).toString()
+                                hp = selected!!.initialNpcHp().toString()
                             }
                         }
                     }
                 }
                 ShareLabeledField(name,{ name = it.take(160) },"Имя")
-                ShareLabeledField(hp,{ hp = it.filter(Char::isDigit).take(7) },"Максимум хитов")
+                if (formula.isNotBlank()) Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text("Бросить хиты · $formula", Modifier.weight(1f))
+                    ShareSwitch(autoHp, { autoHp = it })
+                }
+                if (!rolling) ShareLabeledField(hp,{ hp = it.filter(Char::isDigit).take(7) },"Максимум хитов")
                 Counter("Количество",count,1..50) { count = it }
                 ChooseRow("Сторона",listOf("enemy" to "Противник","ally" to "Союзник","neutral" to "Нейтральный"),
                     listOf(side)) { side = it }
             }
         },
-        confirmButton = { ShareButton({ add(selected.takeUnless { manual }, name, hp.toInt(), side, count) },
-            enabled = name.isNotBlank() && (hp.toIntOrNull() ?: 0) in 1..1_000_000 && (manual || selected != null)) { Text("Добавить") } },
+        confirmButton = { ShareButton({ add(selected.takeUnless { manual }, name, if (rolling) requireNotNull(selected).initialNpcHp() else hp.toInt(), side, count, rolling) },
+            enabled = name.isNotBlank() && (rolling || (hp.toIntOrNull() ?: 0) in 1..1_000_000) && (manual || selected != null)) { Text("Добавить") } },
         dismissButton = { ShareTextButton(close) { Text("Отмена") } },
     )
 }

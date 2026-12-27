@@ -7,6 +7,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
+import ru.dndshare.preview.CalculatorAction
+import ru.dndshare.preview.SheetCalculator
 import ru.sylvieshare.ui.*
 
 private val thresholds = listOf(0, 300, 900, 2700, 6500, 14000, 23000, 34000, 48000, 64000,

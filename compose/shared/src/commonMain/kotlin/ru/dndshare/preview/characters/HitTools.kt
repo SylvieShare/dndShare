@@ -55,19 +55,9 @@ internal fun HitTools(editor:SheetEditor,derived:DndDerivedValues) {
         }
         ShareHint("Третий успех восстанавливает 1 хит и сбрасывает обе шкалы.")
     }
-    SheetCalculator(editor.enabled, Int.MAX_VALUE.toLong()) { amount, clear ->
-        val value = amount?.toInt() ?: 0
-        val damage=sheet.healthChange(HealthOperation.Damage,value,maximum)
-        val healing=sheet.healthChange(HealthOperation.Heal,value,maximum)
-        val temp=sheet.healthChange(HealthOperation.Temporary,value,maximum)
-        fun apply(change:HealthChange?) {
-            if (change!=null) editor.checked(clear,metadata=change.metadata(editor.eventSession)) { change.patches }
-        }
-        CalculatorAction("Урон",Share.colors.danger,damage?.let {
-            "→ "+it.current+if (it.temporary>0) " +"+it.temporary else ""
-        },damage!=null) { apply(damage) }
-        CalculatorAction("Лечение",Share.colors.success,healing?.let { "→ "+it.current },healing!=null) { apply(healing) }
-        CalculatorAction("Временные",Share.colors.info,temp?.let { "→ +"+it.temporary },temp!=null) { apply(temp) }
+    HealthCalculator(HealthPools(current.coerceAtLeast(0), maximum, temporary), editor.enabled) { op, amount, clear ->
+        val change = sheet.healthChange(op, amount, maximum)
+        if (change != null) editor.checked(clear, metadata = change.metadata(editor.eventSession)) { change.patches }
     }
     if (pools.isNotEmpty()) {
         HorizontalDivider(color = Share.colors.border)

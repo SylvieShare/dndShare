@@ -13,7 +13,7 @@ import kotlinx.coroutines.delay
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
-import ru.dndshare.client.session.EncounterBoard
+import ru.dndshare.client.session.*
 import ru.dndshare.data.*
 import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
@@ -47,6 +47,7 @@ internal fun BattleDesk(view: SessionView, participants: List<JsonObject>,source
     var mode by rememberSaveable { mutableIntStateOf(if (source==null) 0 else 1) }
     if (source!=null) ShareHint(source)
     var adding by remember { mutableStateOf(false) }
+    var healthId by remember(session.uuid) { mutableStateOf<String?>(null) }
     var stopping by remember { mutableStateOf(false) }
     LaunchedEffect(repo, session.uuid) {
         while (true) {
@@ -115,21 +116,37 @@ internal fun BattleDesk(view: SessionView, participants: List<JsonObject>,source
             val npc = row.text("type") == "npc"
             val player = roster[row["charId"].referenceId()]
             val position = row.text("position")
+            val item = items[row["itemId"].referenceId()]
             var expanded by remember(uid) { mutableStateOf(false) }
             ShareTile(Modifier.fillMaxWidth(), selected = uid == board.current, onClick = { expanded = !expanded }) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Display((index + 1).toString(), 22f)
-                    ShareTitle(label(row), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    if (npc) ShareHint("Хиты " + row.text("hpCurrent"))
-                    ShareHint("Иниц. " + row.text("initiative").ifBlank { "—" } + "   …")
+                val health: @Composable () -> Unit = {
+                    if (npc) EncounterHealthBar(row, item) { healthId = uid }
+                    else if (player != null) ParticipantHealth(view, player)
+                }
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val inline = maxWidth >= 560.dp
+                    val barWidth = (maxWidth * .42f).coerceAtMost(400.dp)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Display((index + 1).toString(), 22f)
+                            if (player != null) Artwork(player.participantImage(), label(row), Modifier.size(32.dp), character = true)
+                            else if (item?.iconImageUrl != null) HandbookArtwork(item.iconImageUrl, label(row), Modifier.size(32.dp))
+                            ShareTitle(label(row), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                            if (inline) Box(Modifier.width(barWidth)) { health() }
+                            ShareHint("Иниц. " + row.text("initiative").ifBlank { "—" } + "   …",
+                                if (inline) Modifier.width(88.dp) else Modifier)
+                        }
+                        if (!inline) health()
+                    }
                 }
             }
             if (expanded) ActionMenu({ expanded=false },title={ ShareHeading(label(row)) }) {
                 Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                     if (npc) {
-                        val points = row["hpCurrent"].number()
-                        Counter("Хиты",points,0..1_000_000) { n -> apply { board.adjustHp(uid,n - points) } }
-                        ShareHint("Временные хиты · " + row["hpTemp"].number())
+                        ShareActionItem(if (position == "dead") "Воскресить" else "Изменить хиты") {
+                            expanded = false
+                            healthId = uid
+                        }
                     } else if (player != null && player["canOpenSheet"] == JsonPrimitive(true)) {
                         val nav = LocalNav.current
                         ShareTextButton({ expanded=false;nav.go(participantSheetAddress(view, player)) }) { Text("Открыть лист") }
@@ -149,15 +166,23 @@ internal fun BattleDesk(view: SessionView, participants: List<JsonObject>,source
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         for ((target,name) in listOf("combat" to "На сцену", "reserve" to "В запас", "dead" to "Выбыл")) {
-                            if (target != position) ShareTextButton({ expanded=false;apply { board.move(setOf(uid), target, ::roll) } },
+                            if (target != position && !(npc && position == "dead")) ShareTextButton({ expanded=false;apply { board.move(setOf(uid), target, ::roll) } },
                                 enabled = canChange) { Text(name) }
                         }
                     }
                 }
             }
         }
-        if (adding) NewCombatant(session, close = { adding = false }) { record, name, hp, side, count ->
-            apply { board.add(record, name, hp, side, count) }
+        healthId?.let { id ->
+            val row = board.rows.singleOrNull { it.text("uid") == id && it.text("type") == "npc" }
+            if (row == null) LaunchedEffect(id) { healthId = null }
+            else key(id) {
+                EncounterHealthDialog(row, items[row["itemId"].referenceId()], label(row), board,
+                    canChange, { healthId = null }) { next -> apply { next } }
+            }
+        }
+        if (adding) NewCombatant(session, close = { adding = false }) { record, name, hp, side, count, autoHp ->
+            apply { board.add(record, name, hp, side, count, autoHp) }
             adding = false
             mode = 1
         }
