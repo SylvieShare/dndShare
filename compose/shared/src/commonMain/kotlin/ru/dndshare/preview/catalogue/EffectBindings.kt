@@ -79,7 +79,7 @@ internal fun EffectBindings(scope:FormScope, row:JsonObject, field:JsonObject, d
         if (source != "" && source != "scaling_value") {
             val fields = field.children().filter { it.text("key") in setOf("value","step","multiplier","minimum","maximum") &&
                 (source != "fixed" || it.text("key") == "value") }
-            key(source) { EntryFields(scope,fields,binding,depth+1,branch,::store) }
+            key(source) { EntryFields(scope,fields,binding,depth+1,branch,change=::store) }
         }
     }
 }

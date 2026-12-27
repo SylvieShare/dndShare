@@ -2,7 +2,7 @@ package ru.dndshare.preview
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Icon
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
@@ -20,8 +20,18 @@ internal fun FormDialog(
     text: (@Composable () -> Unit)? = null,
     scrollable: Boolean = false,
 ) {
+    val phone = LocalWindow.current == ShareWindow.Phone
+    var compact by remember { mutableStateOf(phone) }
+    // A window resize can recompose this host inside a measure pass. Finish that pass
+    // before replacing the sheet's scene layer with a dialog (and vice versa).
+    LaunchedEffect(phone) {
+        if (phone != compact) {
+            withFrameNanos { }
+            compact = phone
+        }
+    }
     ShareEditorPanel(
-        compact = LocalWindow.current == ShareWindow.Phone,
+        compact = compact,
         close = onDismissRequest,
         width = 520.dp,
         scrollable = scrollable,

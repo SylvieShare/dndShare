@@ -104,7 +104,7 @@ internal fun CompositeField(
                 drawLine(rail,Offset.Zero,Offset(0f,size.height),2.dp.toPx())
             }.padding(start=10.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 EntryFields(scope,ordered,item,depth+1,branch) { changed ->
-                    val effectName = if (path == "status_effects" && item["effect"] != changed["effect"])
+                    val effectName = if (path.endsWith("status_effects") && item["effect"] != changed["effect"])
                         changed["effect"].referenceId()?.let { scope.pickedNames[it.toString()] } else null
                     val note = path=="sheet_widgets" && changed.text("kind")=="note"
                     val updated = if (note) changed else branch.update(item,changed,keyName,rows,i,effectName)
@@ -134,7 +134,8 @@ internal fun CompositeField(
     if (error != null) Text(error,style=MaterialTheme.typography.bodySmall,color=Share.colors.danger)
     if (multiple) ShareSecondaryButton({
         identities.add(EntryBranch(path,fresh=true))
-        put(JsonArray(rows+rowDefaults(fields,path)))
+        val defaults=rowDefaults(fields,path)
+        put(JsonArray(rows+if (path=="confirmed_uses") stockDefaults(defaults,scope.root) else defaults))
     }) { Text("+ Добавить") }
     remove?.let { index ->
         ShareDialog(onDismissRequest={ remove=null },title={ ShareHeading("Убрать запись?") },

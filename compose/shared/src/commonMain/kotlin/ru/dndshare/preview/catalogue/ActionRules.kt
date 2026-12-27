@@ -112,7 +112,7 @@ internal fun ruleTargets(kind: String, id: Long, name: String, data: JsonObject)
 
 /** Ignore moves, deletes and ambiguous renames. Only rewrite references owned by this item. */
 internal fun followRuleRename(before: JsonObject, after: JsonObject, bucket: String, owner: Long): JsonObject {
-    if (bucket !in setOf("weapon_damage","use_resources","status_effects","choices")) return after
+    if (bucket !in setOf("weapon_damage","use_resources","status_effects","choices","confirmed_uses")) return after
     fun keys(data: JsonObject) = data[bucket].arrayValue().map { it.objectValue().text("key") }
     val old = keys(before)
     val next = keys(after)
@@ -144,8 +144,13 @@ internal fun followRuleRename(before: JsonObject, after: JsonObject, bucket: Str
             rewrite("weapon_damage","requires_damage_key")
         }
         "status_effects" -> rewrite("sheet_widgets","status_effect_key")
-        "use_resources" -> for (section in listOf("feature_actions","weapon_damage","sheet_widgets","weapon_notes"))
-            rewrite(section,"resource_key") { (it["resource_item_id"].referenceId() ?: 0L) in setOf(0L,owner) }
+        "confirmed_uses" -> rewrite("roll_triggers","use_key")
+        "use_resources" -> {
+            for (section in listOf("feature_actions","weapon_damage","sheet_widgets","weapon_notes","confirmed_uses","weapon_uses"))
+                rewrite(section,"resource_key") { (it["resource_item_id"].referenceId() ?: 0L) in setOf(0L,owner) }
+            val last = after["last_charge"] as? JsonObject
+            if (last?.text("resource_key")==from) result["last_charge"]=JsonObject(last+("resource_key" to JsonPrimitive(to)))
+        }
     }
     return JsonObject(result)
 }

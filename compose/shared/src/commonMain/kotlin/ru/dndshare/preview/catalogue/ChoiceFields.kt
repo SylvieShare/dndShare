@@ -134,7 +134,8 @@ private fun ChoiceFilter(scope:FormScope,row:JsonObject,paths:Map<String,JsonObj
     }
 }
 
-internal val namedReferences = setOf("granted_spells.spell","granted_spells.ability","choices.casting_ability",
+internal val namedReferences = setOf("max_use_stat","use_resources.max_use_stat","usable.spell",
+    "usable.status_effects.effect","usable.choices.status_effects.effect","granted_spells.spell","granted_spells.ability","choices.casting_ability",
     "choices.options.casting_ability","prereq.min_stats.ability","prereq.armor_prof")
 
 @Composable

@@ -19,6 +19,7 @@ private fun JsonObject.inverted(low: String,high: String): Boolean {
 }
 
 internal fun catalogueProfileIssue(type: Long, data: JsonObject): String? {
+    stockIssue(data)?.let { return it }
     choiceIssue(data)?.let { return it }
     combatIssue(data)?.let { return it }
     for ((i,action) in data.objectRows("feature_actions").withIndex()) {

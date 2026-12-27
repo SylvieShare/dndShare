@@ -7,8 +7,9 @@ import ru.dndshare.client.character.*
 
 internal fun JsonObject.objectRows(key:String) = this[key].arrayValue().filterIsInstance<JsonObject>()
 
-private val optionalKeys = setOf("feature_actions","feature_actions.menu_effects","weapon_damage","status_effects","sheet_widgets")
+private val optionalKeys = setOf("feature_actions","feature_actions.menu_effects","weapon_damage","status_effects","sheet_widgets","usable.status_effects","usable.choices.status_effects")
 private val keyFields = optionalKeys.associateWith { "key" } + mapOf(
+    "confirmed_uses" to "key", "usable.choices" to "key",
     "use_resources" to "key", "choices" to "key", "choices.options" to "value",
     "class_resources" to "key", "weapon_notes" to "key", "variants" to "value",
     "item_choices" to "key", "item_creation" to "key",
@@ -21,6 +22,7 @@ private val names = listOf("title","label","name")
 internal fun JsonObject.rowName(): String = names.firstNotNullOfOrNull { text(it).trim().ifBlank { null } }.orEmpty()
 
 internal fun rowDefaults(fields: List<JsonObject>, path: String = "") = buildJsonObject {
+    if (path == "use_resources" && fields.any { it.text("key")=="max_use" }) put("max_use",1)
     if (path == "prereq.min_stats") put("value",13)
     if (path == "feature_actions.menu_effects") {
         put("kind","adjust_counter")
@@ -31,6 +33,7 @@ internal fun rowDefaults(fields: List<JsonObject>, path: String = "") = buildJso
     for (field in fields) {
         val key = field.text("key")
         if (key.isEmpty() || field.fixed()) continue
+        if (path=="use_resources" && key in setOf("max_use_stat_multiplier","max_use_min","max_use_bonus")) continue
         if (path=="weapon_damage" && key in setOf("resource_cost","dice_count_rounding")) continue
         val initial = field["default"] ?: if (field.text("type") == "item") JsonNull else continue
         put(key, initial)

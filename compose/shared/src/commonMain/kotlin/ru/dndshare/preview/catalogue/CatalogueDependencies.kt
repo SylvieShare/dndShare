@@ -96,7 +96,8 @@ internal fun changedField(row:JsonObject,type:Long,path:String,value:JsonElement
                 if (id != null && id > 0) next["level_class_id"] = JsonPrimitive(id)
             } else clear("level_class_id")
         }
-        path == "status_effects.effect" && row[key].referenceId() != value.referenceId() -> clear("parameter_bindings")
+        path == "usable.spell" && row[key].referenceId() != value.referenceId() -> clear("spell_effect_key")
+        path.endsWith("status_effects.effect") && row[key].referenceId() != value.referenceId() -> clear("parameter_bindings")
         path == "feature_actions.action_type" && text != "timed" -> clear("time")
         path == "feature_actions.time.kind" -> {
             if (text !in timed) clear("value")

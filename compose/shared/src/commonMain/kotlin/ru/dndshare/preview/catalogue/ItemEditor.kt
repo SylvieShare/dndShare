@@ -27,13 +27,18 @@ internal fun ItemEditor(
     val service = space.catalogueEdits
     if (!service.signedIn || item != null && !service.canEdit(item)) return
     val action = rememberAction()
-    var form by remember(item) { mutableStateOf(ItemForm.from(item)) }
+    val initialForm = remember(item,type) {
+        val base = ItemForm.from(item)
+        if (item != null || type.id!=19L) base else base.copy(data=rowDefaults(
+            type.fields.arrayValue().filterIsInstance<JsonObject>().filter { it.text("key") in setOf("attunement","activation") }))
+    }
+    var form by remember(item,type) { mutableStateOf(initialForm) }
     var confirm by remember { mutableStateOf("") }
     var tab by remember { mutableStateOf(0) }
     val pickedNames = remember(item) { mutableStateMapOf<String,String>() }
     val branch = remember(item) { EntryBranch() }
     val images = remember(item) { mutableStateMapOf<ItemImage, PendingArt>() }
-    val dirty = form != ItemForm.from(item) || images.isNotEmpty()
+    val dirty = form != initialForm || images.isNotEmpty()
     var retry by remember(item) { mutableStateOf<CatalogueSubmission?>(null) }
     val fields = type.fields.arrayValue().filterIsInstance<JsonObject>()
     val schema = if (fields.isNotEmpty()) fields else listOf(buildJsonObject {
@@ -109,7 +114,8 @@ internal fun ItemEditor(
                         }
                     }
                     val scope = FormScope(context,library,space.catalogue,resolved.value.orEmpty(),item?.id ?: 0L,form.data,type.id,pickedNames,index)
-                    EntryFields(scope,schema,form.data,0,branch) { form=form.copy(data=it) }
+                    if (type.id==19L) MagicItemFields(scope,schema,form.data,branch) { form=form.copy(data=it) }
+                    else EntryFields(scope,schema,form.data,0,branch) { form=form.copy(data=it) }
                     if (item != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Скрыть из поиска",Modifier.weight(1f))
