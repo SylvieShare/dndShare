@@ -86,49 +86,11 @@ fun advancementPreview(plan: LevelAdvancement): CharacterSheet {
             },
             plan.items,
         )
-    val spells = projected.values["spells"].objectValue()
-    val rows = spells["tabs"].arrayValue()
-    val selection = AdvancementSpellSelection(plan)
-    if (selection.rules != null) {
-        val current =
-            rows
-                .map { it.objectValue() }
-                .firstOrNull { it["class_item_id"].referenceId() == plan.classId }
-        val existing = current?.get("spells").arrayValue()
-        val entries =
-            selection.selected.map { id ->
-                existing.firstOrNull { it.referenceId() == id }
-                    ?: buildJsonObject {
-                        put("id", id)
-                        put("key", "preview:$id")
-                    }
-            }
-        val tab =
-            JsonObject(
-                (current ?: JsonObject(emptyMap())) +
-                    mapOf(
-                        "class_item_id" to JsonPrimitive(plan.classId),
-                        "spells" to JsonArray(entries),
-                    )
-            )
-        val updated =
-            rows.filterNot { it.objectValue()["class_item_id"].referenceId() == plan.classId } + tab
-        projected =
-            projected.copy(
-                data =
-                    applySheetPatches(
-                        projected.data,
-                        listOf(
-                            sheetFieldPatch(
-                                projected,
-                                sheetPath("values", "spells"),
-                                JsonObject(spells + ("tabs" to JsonArray(updated))),
-                            )
-                        ),
-                    )
-            )
-    }
-    return projected.copy(
-        data = applySheetPatches(projected.data, abilitySpellGrantPatches(projected, plan.items))
-    )
+    if (plan.charClass==null) return projected
+    val next=projected.values.toMutableMap()
+    val choices=next["feature_choices"].objectValue().toMutableMap()
+    for (feature in plan.newFeatures) choices.indexFeatureChoices(feature,plan.choices(feature))
+    if (choices.isNotEmpty()) next["feature_choices"]=JsonObject(choices)
+    applyAdvancementSpellbook(plan,next,preview=true)
+    return projected.copy(data=JsonObject(projected.data+("values" to JsonObject(next))))
 }

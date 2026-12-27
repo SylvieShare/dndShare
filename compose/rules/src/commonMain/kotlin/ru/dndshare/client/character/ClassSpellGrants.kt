@@ -24,11 +24,15 @@ internal fun JsonObject.featureChoiceLabels(): Set<String> =
         .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toSet()
 
 /** One eligibility rule for a class card, the initial spellbook and later levels. */
-internal fun JsonObject.grantedSpellIds(level: Int, choices: Set<String>): List<Long> =
+internal fun JsonObject.grantedSpellIds(
+    level:Int,choices:Set<String>,exact:Boolean=false,newOptions:Set<String> = emptySet(),
+):List<Long> =
     this["granted_spells"].arrayValue().mapNotNull { raw ->
         val row = raw.objectValue()
         val option = row.text("option")
-        if (row["level"].number(1) > level || (option.isNotBlank() && option !in choices)) null
+        val at=row["level"].number(1)
+        if (at>level || (exact && at!=level && option !in newOptions) ||
+            (option.isNotBlank() && option !in choices)) null
         else row["spell"].referenceId()
     }.distinct()
 

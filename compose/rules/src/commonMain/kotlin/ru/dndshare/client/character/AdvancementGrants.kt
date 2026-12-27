@@ -122,7 +122,7 @@ internal fun applyAdvancementFeat(
 internal fun applyAdvancementSpellbook(
     plan: LevelAdvancement,
     values: MutableMap<String, JsonElement>,
-    added: List<CatalogueItem>,
+    preview:Boolean=false,
 ) {
     val old = values["spells"].objectValue()
     val result = old.toMutableMap()
@@ -186,9 +186,9 @@ internal fun applyAdvancementSpellbook(
     result["slot_pools"] = JsonObject(pools)
     val tabs = old["tabs"].arrayValue().map { it.objectValue() }.toMutableList()
     val classItem = plan.charClass!!
-    val casting =
-        (plan.subclass?.data?.get("spellcasting") ?: classItem.data["spellcasting"]).objectValue()
-    if (casterKind(classItem, plan.subclass).isNotBlank()) {
+    val selection=plan.magic
+    val rules=selection.rules
+    if (rules!=null) {
         val at = tabs.indexOfFirst { it["class_item_id"].referenceId() == classItem.id }
         val tab =
             tabs.getOrNull(at)
@@ -198,14 +198,14 @@ internal fun applyAdvancementSpellbook(
                     put("class_item_id", classItem.id)
                     put(
                         "casting_ability",
-                        casting["ability"]
+                        rules.ability.takeIf { it>0 }?.let(::JsonPrimitive)
                             ?: classItem.data["spellcasting_ability"]
                             ?: JsonPrimitive(0),
                     )
-                    put("mode", casting.text("mode").ifBlank { "known" })
+                    put("mode", rules.mode)
                     put("spells", JsonArray(emptyList()))
                 }
-        val selected = plan.input["spells"].arrayValue()
+        val selected = selection.selected
         val previous = tab["spells"].arrayValue()
         val next =
             if (plan.input["spells"] == null) tab
@@ -215,11 +215,11 @@ internal fun applyAdvancementSpellbook(
                         ("spells" to
                             JsonArray(
                                 selected.map { id ->
-                                    previous.firstOrNull { it.referenceId() == id.referenceId() }
+                                    previous.firstOrNull { it.referenceId() == id }
                                         ?: buildJsonObject {
                                             put("id", id)
-                                            put("key", kotlin.uuid.Uuid.random().toString())
-                                            put("prepared", tab.text("mode") == "prepared")
+                                            put("key", if (preview) "preview:$id" else kotlin.uuid.Uuid.random().toString())
+                                            put("prepared", tab.text("mode")=="prepared" && selection.circle(id)>0)
                                         }
                                 }
                             ))
@@ -228,26 +228,24 @@ internal fun applyAdvancementSpellbook(
     }
     result["tabs"] = JsonArray(tabs)
     val grants = old["grants"].arrayValue().toMutableList()
-    val labels = JsonObject(values).featureChoiceLabels() + plan.input["choices"].objectValue().values
-        .flatMap { it.objectValue().values }.flatMap { it.arrayValue() }
-        .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-    val classKey = "class:" + plan.classId
-    for (source in listOfNotNull(plan.subclass, plan.charClass)) {
-        for (id in source.data.grantedSpellIds(plan.classLevel, labels)) {
-            val grant = classSpellGrant(source, id, classKey)
-            if (grants.none {
-                val previous = it.objectValue()
-                previous.text("key") == grant.text("key") ||
-                    (previous.text("tab_key") == classKey && previous["id"].referenceId() == id &&
-                        previous["source"].objectValue().text("kind") == "class")
-            }) grants.add(grant)
-        }
+    val labels=JsonObject(values).featureChoiceLabels()
+    val classKey=selection.tabKey.takeIf { rules!=null || selection.tab.isNotEmpty() }
+    val source=plan.subclass ?: classItem
+    for (id in plan.classSpellIds(labels)) {
+        val grant=classSpellGrant(source,id,classKey)
+        if (grants.none {
+            val previous=it.objectValue()
+            previous.text("key")==grant.text("key") ||
+                (classKey!=null && previous.text("tab_key")==classKey && previous.referenceId()==id &&
+                    previous["source"].objectValue().text("kind")=="class")
+        }) grants.add(grant)
     }
     result["grants"] =
         syncAbilitySpellGrants(
             plan.sheet.copy(data = JsonObject(plan.sheet.data + ("values" to JsonObject(values)))),
-            plan.items,
+            plan.references,
             grants,
         )
-    values["spells"] = JsonObject(result)
+    if (old.isNotEmpty() || tabs.isNotEmpty() || result["grants"].arrayValue().isNotEmpty() ||
+        pools.values.any { it.arrayValue().isNotEmpty() }) values["spells"]=JsonObject(result)
 }

@@ -10,6 +10,7 @@ import {guestWizardSmoke} from './guest-wizard-smoke.mjs'
 import {creationSmoke} from './creation-smoke.mjs'
 import {choiceFixture,choiceSmoke} from './wizard-choices-smoke.mjs'
 import {sheetSmoke} from './sheet-smoke.mjs'
+import {progressionFixture} from './level-up-smoke.mjs'
 import {systemSmoke} from './systems-smoke.mjs'
 import {collectionSmoke} from './collection-smoke.mjs'
 import {recoverySmoke} from './recovery-smoke.mjs'
@@ -80,7 +81,7 @@ const chronicle=process.argv.includes('--signed-in') && process.argv.includes('-
 const offlineHandbook = process.argv.includes('--offline-handbook')
 const api = fixtureApi(process.argv.includes('--signed-in'),{
   chronicle:chronicle?[saveEvent]:[],
-  configure: process.argv.includes('--wizard-choices') ? choiceFixture : offlineHandbook ? data => {
+  configure: process.argv.includes('--level-magic') ? progressionFixture : process.argv.includes('--wizard-choices') ? choiceFixture : offlineHandbook ? data => {
     const icon = fs.readFileSync(path.join(root,'shared/artwork/character_placeholder.png'))
     for(let id=9200;id<=9207;id++)data.uploads.set(id,icon)
     const word = (id,typeId,value,image) => ({id,typeId,value,iconImageUrl:'/api/storage/images/'+image})

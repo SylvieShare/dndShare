@@ -82,8 +82,8 @@ internal fun LevelUp(editor: SheetEditor, experienceFloor: Int?, dismiss: () -> 
         mutableStateOf(JsonObject(original + ("exp" to JsonPrimitive(exp))))
     }
     val loaded=request?.value
-    val plan = remember(sheet,input,loaded) {
-        loaded?.let { (library,policy) -> LevelAdvancement(sheet,input,library.entries,policy,library.metadata) }
+    val plan = remember(sheet,input,loaded,editor.sheetItems) {
+        loaded?.let { (library,policy) -> LevelAdvancement(sheet,input,library.entries,policy,library.metadata,editor.sheetItems) }
     }
     // Validate the exact immutable patch set that will be submitted, including dependent choices.
     val prepared=if (!plain && plan?.charClass!=null && plan.missingRequirements.isEmpty() && plan.health.gain!=null)

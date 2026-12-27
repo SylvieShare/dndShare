@@ -1,4 +1,5 @@
 // Explicit, read-only snapshot. Ordinary Gradle builds never contact the game API.
+import {advancementVectors} from './advancement.mjs'
 import {createRequire} from 'node:module'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import fs from 'node:fs/promises'
@@ -152,6 +153,7 @@ try {
   const {grantedSpellsAt}=await server.ssrLoadModule('/src/features/character-editor/blocks/dnd/lib/levelUp.js')
   const spellRules=await server.ssrLoadModule('/src/features/character-editor/blocks/dnd/lib/abilitySpellGrants.js')
   for(const edition of sample.editions)edition.cases=vectors(edition,buildCharacterData,grantedSpellsAt,sample.suggests,spellRules)
+  for(const edition of sample.editions)edition.advancement=await advancementVectors(server,edition)
   sample.redCases=await redVectors(server,sample.red)
   await fs.writeFile(path.join(output,'matrix.json'),JSON.stringify(sample))
 } finally { await server.close() }

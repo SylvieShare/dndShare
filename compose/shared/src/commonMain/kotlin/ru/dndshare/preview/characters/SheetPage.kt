@@ -292,6 +292,7 @@ internal class SheetEditor(
     private val repo: Characters, val id: String, private val show: (SavedSheet) -> Unit, val rolls: RollPanelState = RollPanelState(),
     private val library:Library?=null,private val current:Boolean=true,
 ) {
+    val sheetItems get()=library?.entries.orEmpty()
     fun pauseEdits()=SheetEditor(saved,owner,action,repo,id,show,rolls,library,false)
     val sheet get() = saved.displayed
     val enabled get() = current && owner && !action.busy && !rolls.busy && !rolls.pending && !rolls.applying && saved.draft.blocked == null

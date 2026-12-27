@@ -25,7 +25,7 @@ private fun nested(plan: LevelAdvancement, group: String, key: Long, value: Json
 
 @Composable
 internal fun LevelFeatures(plan: LevelAdvancement, set: (String, JsonElement) -> Unit) {
-    val evaluated = remember(plan) { runCatching { advancementPreview(plan) }.getOrNull() }
+    val evaluated = remember(plan) { runCatching { plan.preview }.getOrNull() }
     val parents = remember(plan) {
         (ownedFeatures(plan.sheet, plan.items).map { it.item } + plan.newFeatures)
             .distinctBy { it.id }.filter { it.data["ability_selection"] is JsonObject }
@@ -72,36 +72,74 @@ internal fun LevelFeatures(plan: LevelAdvancement, set: (String, JsonElement) ->
 
 @Composable
 internal fun LevelSpells(plan: LevelAdvancement, set: (String, JsonElement) -> Unit) {
-    val selection = remember(plan) { AdvancementSpellSelection(plan) }
-    val rules = selection.rules ?: return
+    val selection=plan.magic
+    val grants=remember(plan) { runCatching { plan.newSpellGrants }.getOrDefault(emptyList()) }
+    if (grants.isNotEmpty()) {
+        ShareHeading("Дарованные заклинания")
+        ShareTile(Modifier.fillMaxWidth(),color=Share.colors.raised) {
+            for (grant in grants) {
+                val spell=plan.items[grant.referenceId()]
+                val source=grant["source"].objectValue().text("label")
+                Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,
+                    horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                    if (spell?.iconImageUrl!=null) Artwork(spell.iconImageUrl,spell.name,Modifier.size(32.dp),handbook=true,fit=true)
+                    Column(Modifier.weight(1f)) {
+                        Text(spell?.name ?: "Заклинание №"+grant.text("id"),fontWeight=FontWeight.SemiBold)
+                        if (source.isNotBlank()) ShareHint(source)
+                    }
+                }
+            }
+        }
+    }
+    val rules=selection.rules ?: return
     ShareHeading("Магия")
-    ShareHint("Доступный круг · " + selection.maxCircle)
-    val ids = selection.selected
-    val entries = remember(selection) {
-        plan.items.values.asSequence().filter { it.typeId == 5L }
-            .filter { it.id in ids || selection.eligibility(it).isEmpty() }
-            .sortedWith(compareBy<CatalogueItem> { selection.circle(it.id) }.thenBy { it.name }).toList()
+    ShareHint(when (rules.mode) {
+        "spellbook" -> "Книга заклинаний"
+        "prepared" -> "Подготовленные заклинания"
+        else -> "Известные заклинания"
+    } + " · доступный круг "+selection.maxCircle)
+    val ids=selection.selected
+    val entries=remember(plan.items) {
+        plan.items.values.filter { it.typeId==5L }.sortedWith(compareBy<CatalogueItem> {
+            it.data["lvl"].number(-1)
+        }.thenBy { it.name })
     }
-    fun toggle(id: Long) {
-        val next = toggleSelection(ids, id, Int.MAX_VALUE)
-        set("spells", JsonArray(next.map(::JsonPrimitive)))
+    fun name(id:Long)=plan.references[id]?.name ?: "Заклинание №$id"
+    fun update(next:List<Long>)=set("spells",JsonArray(next.map(::JsonPrimitive)))
+    fun replace(index:Int,id:Long)=update(ids.toMutableList().apply { set(index,id) })
+    fun options(cantrips:Boolean,replacing:Long?=null)=entries.asSequence()
+        .filter { (selection.circle(it.id)==0)==cantrips && selection.eligibility(it,replacing=replacing).isEmpty() }
+        .map { it.id.toString() to (if (cantrips) it.name else selection.circle(it.id).toString()+" · "+it.name) }.toList()
+    for (cantrips in listOf(true,false)) {
+        val remaining=selection.remaining(cantrips)
+        val label=if (cantrips) "Заговоры" else "Заклинания"
+        if (remaining==0) continue
+        val rows=remember(selection,cantrips) { options(cantrips) }
+        if (rows.isNotEmpty()) ChooseRow(label+(remaining?.let { " · осталось $it" } ?: ""),rows,emptyList()) {
+            update(ids+it.toLong())
+        }
     }
-    for (cantrips in listOf(true, false)) {
-        val label = if (cantrips) "Заговоры" else "Заклинания"
-        val known = ids.filter { (selection.circle(it) == 0) == cantrips }
-        val limit = if (cantrips) rules.cantrips else rules.spells
-        val options = entries.filter { (selection.circle(it.id) == 0) == cantrips }
-            .map { it.id.toString() to (if (cantrips) it.name else selection.circle(it.id).toString() + " · " + it.name) }
-        if (options.isNotEmpty()) ChooseRow(label + " · " + known.size + (limit?.let { "/$it" } ?: ""),
-            options, known.map(Long::toString)) { toggle(it.toLong()) }
+    var replacing by remember(plan) { mutableStateOf<Int?>(null) }
+    for ((index,id) in ids.withIndex()) {
+        val original=selection.original.getOrNull(index)
+        when {
+            original==null -> ShareValueRow(name(id),"Убрать",filled=true,onClick={ update(ids-id) })
+            original!=id -> ShareValueRow(name(original)+" → "+name(id),"Отменить замену",filled=true,
+                onClick={ replace(index,original) })
+            selection.canReplace(index) -> {
+                ShareValueRow(name(id),if (replacing==index) "Свернуть" else "Заменить",filled=true,
+                    onClick={ replacing=if (replacing==index) null else index })
+                if (replacing==index) {
+                    val rows=remember(selection,id) { options(false,id) }
+                    if (rows.isEmpty()) ShareHint("Нет доступных заклинаний для замены.")
+                    else ChooseRow("Вместо «"+name(id)+"»",rows,emptyList()) { replace(index,it.toLong()) }
+                }
+            }
+            else -> ShareValueRow(name(id),if (selection.circle(id)==0) "Заговор" else "Известно")
+        }
     }
-    for (id in ids) {
-        val spell = plan.items[id]
-        ShareValueRow(spell?.name ?: "Заклинание №$id", "Убрать", filled = true, onClick = { toggle(id) })
-    }
-    for (failure in selection.errors()) Text(failure, color = Share.colors.warning)
+    if (selection.counted.isNotEmpty()) ShareHint("Учитываются в лимите: "+selection.counted.joinToString { name(it) })
 }
-
 
 @Composable
 internal fun FeatureChoices(

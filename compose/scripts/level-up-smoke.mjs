@@ -1,5 +1,22 @@
 import assert from 'node:assert/strict'
 
+// The fixture has a non-default tab key, one known spell and a spent slot.
+export function progressionFixture({items,hero}) {
+  const job=items.find(i=>i.id===51)
+  Object.assign(job.data,{caster_progression:'full',
+    spellcasting:{ability:6,selection_mode:'known',known_progression:[{level:5,spells:1,cantrips:1}]},
+    granted_spells:[{level:5,spell:9713}]})
+  const base=items.find(i=>i.id===96)
+  Object.assign(items.find(i=>i.id===53).data,{lvl:0,classes:[51]})
+  for(const [id,name] of [[9712,'Звёздный луч'],[9713,'Лунный мост']]){
+    items.push({...base,id,name,data:{lvl:1,classes:id===9712?[51]:[777]}})
+  }
+  const book=hero.data.values.spells
+  book.tabs[0].class_item_id=51
+  book.tabs[0].mode='known'
+  book.slot_pools.long_rest.push({level:2,total:3,used:1})
+}
+
 export async function levelSmoke(page,url,capture,requests) {
   assert.equal(new URL(url).hostname,'127.0.0.1')
   await page.setViewportSize({width:390,height:915})
@@ -14,6 +31,35 @@ export async function levelSmoke(page,url,capture,requests) {
   await capture('level-menu')
   await tap(178,184)
   await capture('level-health',1600)
+  if(process.argv.includes('--level-magic')){
+    await capture('level-magic')
+    await tap(310,812)
+    await tap(304,812)
+    await capture('level-replace')
+    await tap(120,754)
+    await capture('level-replaced')
+    await tap(289,806)
+    await capture('level-replacement-cancelled')
+    assert.deepEqual((await current()).spells,original.spells)
+    await tap(310,812)
+    await tap(304,812)
+    await tap(120,754)
+    assert(!requests.some(r=>r.startsWith('PATCH ')))
+    const sent=page.waitForResponse(r=>r.url()===endpoint && r.request().method()==='PATCH',{timeout:8500})
+    await tap(310,881)
+    assert.ok((await sent).ok())
+    const updated=await current()
+    assert.equal(updated.lvl.level,5)
+    assert.equal(updated.spells.tabs[0].key,'bard')
+    assert.deepEqual(updated.spells.tabs[0].spells.map(entry=>entry.id),[53,9712])
+    assert.equal(updated.spells.tabs[0].spells[0].key,original.spells.tabs[0].spells[0].key)
+    const granted=updated.spells.grants.filter(g=>g.id===9713)
+    assert.equal(granted.length,1)
+    assert.equal(granted[0].tab_key,'bard')
+    assert.deepEqual(updated.spells.slot_pools.long_rest.map(s=>[s.level,s.total,s.used]),[[1,4,1],[2,3,1],[3,2,0]])
+    assert.equal(requests.filter(r=>r==='PATCH /char/hero/data').length,1)
+    return
+  }
   if(process.argv.includes('--level-layout')){
     for(const [width,height] of [[834,1100],[1440,980]]){
       await page.setViewportSize({width,height})

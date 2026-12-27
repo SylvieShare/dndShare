@@ -109,6 +109,8 @@ export const scenarios = [
   ['sheet.battle',1,'~~~~','Бой по типу действия, оружие, заклинания, предметы, переключатели и возврат к памятке.','sheet','sheet-combat actions','Reference'],
   ['sheet.history',2,'~???','История и несинхронизированные изменения в настройках. Проверить восстановление после конфликта.','queue','','History'],
   ['sheet.rich',1,'~~?~','Редактор инлайн и в панели, ссылки, таблицы, вложенные цитаты и кубики. Сохранить незнакомую разметку.','rich-sheet'],
+  ['sheet.level-branches',1,'~+??','Уровни классов, выбор и позднее получение подкласса, выдача способностей и доступные зависимые варианты. Проверить ввод на устройстве.','level-up'],
+  ['sheet.level-magic',1,'~+~~','Выдача заклинаний и замены, лимиты с учётом дарованных заклинаний, обычные ячейки и магия договора.','level-up'],
   ['sheet.level-health',1,'~+~~','Среднее и бросок с постоянным Телосложением, ручной итог, история и запас костей при мультиклассе. Проверить ввод на телефоне.','level-up'],
   ['sheet.level-only',1,'++~~','Общий уровень без изменения классов, хитов и магии. Один пакет с отменой и повтором для листа с редакцией в браузере.','level-up'],
   ['sheet.level',1,'~~~~','Опыт, повышение уровня, подклассы, черты, откат и пересчёт зависимых эффектов.','sheet feats level-up'],
@@ -149,6 +151,7 @@ export const scenarios = [
 // Ссылки на проверки для конкретных критериев. Связанный smoke сам по себе ничего не закрывает.
 const tests = 'compose/rules/src/jvmTest/kotlin/ru/dndshare/client/'
 const matrix = 'compose/parity/wizard/WizardMatrixTest.kt'
+const advancement = 'compose/parity/wizard/AdvancementMatrixTest.kt'
 export const evidence = {
   'sheet.navigation': {1: ['compose/shared/src/commonTest/kotlin/ru/dndshare/preview/SheetNavigationTest.kt','compose/shared/src/commonTest/kotlin/ru/dndshare/preview/NavigationTest.kt','compose/vendor/android-share-ui/ui/src/commonTest/kotlin/ru/sylvieshare/ui/IconTabsTest.kt'],3:['compose/scripts/sheet-motion-smoke.mjs','compose/scripts/measure-android.ps1']},
   'sheet.battle': {1:['compose/shared/src/commonTest/kotlin/ru/dndshare/preview/SheetNavigationTest.kt']},
@@ -203,6 +206,8 @@ export const evidence = {
   'wizard.personal-items': {1: ['compose/data/src/jvmTest/kotlin/ru/dndshare/data/GuestWizardTest.kt', tests+'CreationValidationTest.kt']},
   'wizard.autosave': {1: ['compose/data/src/jvmTest/kotlin/ru/dndshare/data/GuestWizardTest.kt'],3:['compose/scripts/guest-wizard-smoke.mjs']},
   'wizard.save': {0: ['compose/scripts/creation-smoke.mjs', 'compose/scripts/wizard-choices-smoke.mjs'], 1: [tests+'CreationDocumentTest.kt'], 3: ['compose/scripts/wizard-choices-smoke.mjs']},
+  'sheet.level-branches': {1: [advancement,'compose/parity/advancement.mjs',tests+'AdvancementMagicTest.kt']},
+  'sheet.level-magic': {1: [advancement,tests+'AdvancementMagicTest.kt'],3:['compose/scripts/level-up-smoke.mjs']},
   'sheet.level-health': {1: [tests+'AdvancementHealthTest.kt'],3:['compose/scripts/level-up-smoke.mjs']},
   'sheet.level-only': {0: ['compose/scripts/level-up-smoke.mjs'],1:[tests+'AdvancementHealthTest.kt'],3:['compose/scripts/level-up-smoke.mjs']},
   'sheet.level': {1: [tests+'CreationDocumentTest.kt',tests+'CharacterRuleParityTest.kt',tests+'AdvancementHealthTest.kt'],3:['compose/scripts/level-up-smoke.mjs']},

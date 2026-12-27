@@ -18,7 +18,8 @@ data class SpellcastingRules(
 
 fun spellcastingRules(item: CatalogueItem?, level: Int): SpellcastingRules? {
     val data = item?.data?.get("spellcasting").objectValue()
-    if (data.isEmpty() || level < data["start_level"].number(1)) return null
+    val start=data["start_level"].number(1).coerceAtLeast(1)
+    if (data.isEmpty() || level<start) return null
     fun row(key: String) =
         data[key]
             .arrayValue()
@@ -27,15 +28,19 @@ fun spellcastingRules(item: CatalogueItem?, level: Int): SpellcastingRules? {
             .maxByOrNull { it["level"].number() }
             .objectValue()
     val known = row("known_progression")
+    val cantrips=(known["cantrips"] ?: data["cantrips_known"])?.takeUnless { it==JsonNull }?.number()
+    val spells=(known["spells"] ?: data["spells_known"])?.takeUnless { it==JsonNull }?.number()
+    if (cantrips==null && spells==null && data["list_class"].referenceId()==null &&
+        data["ability"].referenceId()==null && data["prepares"]!=JsonPrimitive(true)) return null
     return SpellcastingRules(
         data["ability"].number(),
-        data["start_level"].number(1),
+        start,
         data.text("selection_mode").ifBlank {
             if (data["prepares"] == JsonPrimitive(true)) "prepared" else "known"
         },
         data["list_class"].referenceId(),
-        (known["cantrips"] ?: data["cantrips_known"])?.number(),
-        (known["spells"] ?: data["spells_known"])?.number(),
+        cantrips?.coerceAtLeast(0),
+        spells?.coerceAtLeast(0),
         data["known_progression"].arrayValue().isNotEmpty(),
         data["level_up_choices"].number(),
         data["allowed_schools"].arrayValue().mapNotNull { it.referenceId() }.toSet(),
@@ -44,9 +49,8 @@ fun spellcastingRules(item: CatalogueItem?, level: Int): SpellcastingRules? {
 }
 
 data class AdvancementSpellSelection(val plan: LevelAdvancement) {
-    val rules =
-        spellcastingRules(plan.subclass, plan.classLevel)
-            ?: spellcastingRules(plan.charClass, plan.classLevel)
+    val rules = (spellcastingRules(plan.subclass,plan.classLevel)
+        ?: spellcastingRules(plan.charClass,plan.classLevel))?.let { it.copy(classId=it.classId ?: plan.classId) }
     val tab =
         plan.sheet.values["spells"]
             .objectValue()["tabs"]
@@ -59,7 +63,27 @@ data class AdvancementSpellSelection(val plan: LevelAdvancement) {
         if (plan.input["spells"] is JsonArray)
             plan.input["spells"].arrayValue().mapNotNull { it.referenceId() }
         else original
-    val first = rules?.let { plan.classLevel == it.start } == true
+    val first = plan.oldClass==null || rules?.start==plan.classLevel
+    val tabKey=tab.text("key").ifBlank { "class:"+plan.classId }
+    private val grants=plan.sheet.values["spells"].objectValue()["grants"].arrayValue()
+        .filterIsInstance<JsonObject>().filter { it.text("tab_key")==tabKey }
+    private val excluded=grants.mapNotNull { it.referenceId() }.toSet()
+    val counted=grants.filter { it["counts_as_known"]==JsonPrimitive(true) }.mapNotNull { it.referenceId() }
+    val replacementLimit=when {
+        rules?.mode=="prepared" -> Int.MAX_VALUE
+        rules?.mode=="known" && !first -> 1
+        else -> 0
+    }
+
+    fun allowance(cantrips:Boolean):Int? {
+        val rule=rules ?: return null
+        if (!cantrips && rule.mode=="spellbook" && (!first || rule.spells==null))
+            return rule.levelUpChoices.takeIf { it>0 }
+        if (!first && !rule.progression) return null
+        val limit=(if (cantrips) rule.cantrips else rule.spells) ?: return null
+        return (limit-(original+counted).count { (circle(it)==0)==cantrips }).coerceAtLeast(0)
+    }
+
     val maxCircle =
         spellSlotPools(
                 listOf(
@@ -75,45 +99,44 @@ data class AdvancementSpellSelection(val plan: LevelAdvancement) {
             .flatMap { it.arrayValue() }
             .maxOfOrNull { it.objectValue()["level"].number() } ?: 0
 
-    fun circle(id: Long) = plan.items[id]?.data?.get("lvl").number(-1)
+    private fun knownItem(id:Long)=plan.items[id] ?: plan.sheetItems[id]
+    fun circle(id:Long)=knownItem(id)?.data?.get("lvl").number(-1)
 
     fun errors(): List<String> = buildList {
         val rule = rules ?: return@buildList
+        if (tab["spells"].arrayValue().size!=original.size ||
+            (plan.input["spells"] is JsonArray && plan.input["spells"].arrayValue().size!=selected.size))
+            add("Не удалось прочитать все заклинания класса.")
         if (selected.distinct().size != selected.size) add("Повторяющиеся заклинания.")
-        val missing = selected.filter { it !in plan.items }
+        val missing = (selected+original+counted).filter { circle(it)<0 }
         if (missing.isNotEmpty()) add("Дождитесь загрузки справочника заклинаний.")
         for (id in selected - original.toSet()) addAll(
             eligibility(plan.items[id], ignoreDuplicate = true)
         )
         val added = selected - original.toSet()
         val removed = original - selected.toSet()
-        if (removed.any { circle(it) == 0 } && rule.mode != "prepared")
-            add("На повышении нельзя заменить заговор этим действием.")
-        val replacements =
-            if (rule.mode == "known" && !first) 1
-            else if (rule.mode == "prepared") Int.MAX_VALUE else 0
-        if (removed.size > replacements) add("Превышено число замен заклинаний.")
-        val cantripLimit = if (rule.progression || first) rule.cantrips else null
-        if (
-            cantripLimit != null &&
-                selected.count { circle(it) == 0 } >
-                    maxOf(cantripLimit, original.count { circle(it) == 0 })
-        )
-            add("Превышен лимит заговоров: $cantripLimit.")
-        if (rule.mode == "spellbook") {
-            val budget = if (first) rule.spells else rule.levelUpChoices.takeIf { it > 0 }
-            if (budget != null && added.count { circle(it) > 0 } > budget)
-                add("Можно изучить новых заклинаний: $budget.")
-        } else if (
-            (rule.progression || first) &&
-                rule.spells != null &&
-                selected.count { circle(it) > 0 } >
-                    maxOf(rule.spells, original.count { circle(it) > 0 })
-        )
-            add("Превышен лимит заклинаний: ${rule.spells}.")
+        if (removed.any { circle(it)==0 }) add("Нельзя заменять заговоры при повышении.")
+        if (removed.size>replacementLimit) add("Превышено число замен заклинаний.")
+        val replacements=removed.count { circle(it)>0 }
+        val spells=added.count { circle(it)>0 }
+        if (replacements>spells) add("Выберите замену каждому убранному заклинанию.")
+        allowance(true)?.let { if (added.count { id -> circle(id)==0 }>it) add("Можно добавить заговоров: $it.") }
+        allowance(false)?.let { if (spells-replacements>it) add("Можно изучить новых заклинаний: $it.") }
     }
 
-    fun eligibility(item: CatalogueItem?, ignoreDuplicate: Boolean = false): List<String> =
+    fun remaining(cantrips:Boolean):Int? {
+        val added=(selected-original.toSet()).count { (circle(it)==0)==cantrips }
+        val replacements=if (cantrips) 0 else (original-selected.toSet()).size
+        return allowance(cantrips)?.let { (it-added+replacements).coerceAtLeast(0) }
+    }
+
+    fun canReplace(index:Int):Boolean {
+        val originalId=original.getOrNull(index) ?: return false
+        return circle(originalId)>0 && (originalId !in selected ||
+            (original-selected.toSet()).size<replacementLimit)
+    }
+
+    fun eligibility(item: CatalogueItem?, ignoreDuplicate:Boolean=false, replacing:Long?=null): List<String> =
         buildList {
             val rule = rules ?: return@buildList
             if (item == null) {
@@ -127,17 +150,19 @@ data class AdvancementSpellSelection(val plan: LevelAdvancement) {
                     item.data["classes"].arrayValue().none { it.referenceId() == rule.classId }
             )
                 add("Не входит в список класса.")
-            if (!ignoreDuplicate && item.id in selected) add("Уже выбрано.")
+            if (item.id in excluded || (!ignoreDuplicate && (item.id in selected || item.id in original)))
+                add("Уже известно или выбрано.")
+            if (replacing!=null && circle==0) add("Нельзя заменять заклинание заговором.")
             if (
                 circle > 0 &&
                     rule.allowedSchools.isNotEmpty() &&
                     item.data["schoolId"].referenceId() !in rule.allowedSchools
             ) {
                 val count =
-                    selected
-                        .filter { it != item.id && circle(it) > 0 }
+                    (selected+counted)
+                        .filter { it != item.id && it != replacing && circle(it) > 0 }
                         .count {
-                            plan.items[it]?.data?.get("schoolId").referenceId() !in
+                            knownItem(it)?.data?.get("schoolId").referenceId() !in
                                 rule.allowedSchools
                         }
                 if (count >= rule.unrestricted) add("Лимит заклинаний вне основных школ исчерпан.")

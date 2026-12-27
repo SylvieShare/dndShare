@@ -10,7 +10,11 @@ data class LevelAdvancement(
     val items: Map<Long, CatalogueItem>,
     val policy:AdvancementPolicy,
     val metadata: HandbookMetadata = HandbookMetadata(),
+    // References already present on the sheet may come from a book outside the picker.
+    val sheetItems:Map<Long,CatalogueItem> = emptyMap(),
 ) {
+    val references by lazy { if (sheetItems.isEmpty()) items else sheetItems+items }
+
     val oldClasses =
         sheet.values["classes"]
             .arrayValue()
@@ -46,7 +50,7 @@ data class LevelAdvancement(
         }
     }
     val feat = items[input["featId"].referenceId()]?.takeIf { it.typeId==7L }
-    private val armor by lazy { featArmorProficiencies(sheet,items,metadata) }
+    private val armor by lazy { featArmorProficiencies(sheet,references,metadata) }
     private val scores by lazy { creationStats.associateWith(sheet::statScore) }
     private val alreadyTaken by lazy { sheet.values["abilities_feats"].arrayValue().mapNotNull { it.referenceId() }.toSet() }
     private val spellcasting by lazy {
@@ -60,12 +64,36 @@ data class LevelAdvancement(
         addAll(featRequirements(item,scores,total+1,spellcasting,armor))
     }
 
+    val choosingSubclass = subclass!=null && oldClass?.get("subclass").referenceId()==null
+    val magic by lazy { AdvancementSpellSelection(this) }
+    val preview by lazy { advancementPreview(this) }
+    val newSpellGrants by lazy {
+        val existing=sheet.values["spells"].objectValue()["grants"].arrayValue().map { it.objectValue().text("key") }.toSet()
+        preview.values["spells"].objectValue()["grants"].arrayValue().filterIsInstance<JsonObject>()
+            .filter { it.text("key") !in existing }
+    }
+
+    fun classSpellIds(labels:Set<String>):List<Long> {
+        // A newly answered feature may unlock an earlier conditional grant. Previously
+        // selected options must not restore unrelated spells removed on an earlier level.
+        val supplied=input["choices"].objectValue().values.flatMap { it.objectValue().values }
+            .flatMap { it.arrayValue() }.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toSet()
+        val newlyChosen=supplied-sheet.values.featureChoiceLabels()
+        val exact=oldClass!=null && !choosingSubclass
+        return listOfNotNull(charClass,subclass).flatMap {
+            it.data.grantedSpellIds(classLevel,labels,exact,newlyChosen)
+        }.distinct()
+    }
+
     val newFeatures by lazy {
         items.values
             .filter { item ->
                 item.typeId == 4L &&
                     item.data["selection_parent_id"].referenceId() == null &&
-                    item.data["level"].number(1) <= classLevel &&
+                    item.data["level"].number(1).let { level ->
+                        level==classLevel || (level<classLevel && (oldClass==null ||
+                            (choosingSubclass && item.data["subclass_ids"].arrayValue().isNotEmpty())))
+                    } &&
                     item.data["class_ids"].arrayValue().any { it.referenceId() == classId } &&
                     (item.data["subclass_ids"].arrayValue().isEmpty() ||
                         item.data["subclass_ids"].arrayValue().any {
@@ -167,7 +195,7 @@ fun levelAdvancementPatches(plan: LevelAdvancement): List<SheetPatch> {
         )
     values["classes"] = JsonArray(plan.classesAfter())
     val gain = requireNotNull(plan.health.gain) { plan.health.issue ?: "Проверьте хиты." }
-    val spellErrors = AdvancementSpellSelection(plan).errors()
+    val spellErrors = plan.magic.errors()
     require(spellErrors.isEmpty()) { spellErrors.joinToString(" · ") }
     advancementProficiencies(plan, values)
     val hp = values["hp"].objectValue()
@@ -312,7 +340,7 @@ fun levelAdvancementPatches(plan: LevelAdvancement): List<SheetPatch> {
     if (removedIds.isNotEmpty()) choiceIndex.keys.removeAll { it.substringBefore(':').toLongOrNull() in removedIds }
     for (item in added) choiceIndex.indexFeatureChoices(item, plan.choices(item))
     if (choiceIndex.isNotEmpty() || "feature_choices" in values) values["feature_choices"] = JsonObject(choiceIndex)
-    applyAdvancementSpellbook(plan, values, added)
+    applyAdvancementSpellbook(plan, values)
     val evaluation = sheet.copy(data = JsonObject(sheet.data + ("values" to JsonObject(values))))
     for (feature in features.filter { it.data["selection_parent_id"].referenceId() != null }) {
         val parent =
