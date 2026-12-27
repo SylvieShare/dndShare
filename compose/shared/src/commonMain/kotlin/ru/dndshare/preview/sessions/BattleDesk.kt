@@ -9,13 +9,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 import ru.dndshare.client.session.*
 import ru.dndshare.data.*
 import ru.dndshare.preview.*
+import ru.dndshare.resources.*
+import org.jetbrains.compose.resources.painterResource
 import ru.sylvieshare.ui.*
 import kotlin.random.Random
 
@@ -35,50 +40,30 @@ internal fun JsonObject.initiativeBonus(red: Boolean, player: JsonObject?, item:
 }
 
 @Composable
-internal fun BattleDesk(view: SessionView, participants: List<JsonObject>,source:String?=null) {
+internal fun BattleDesk(desk: EncounterSession, source: String? = null) {
     val space = LocalSpace.current
-    val repo = space.encounters
+    val view = desk.view
+    val participants = desk.participants
+    val state = desk.state
     val session = view.session
     val red = session.systemName == "Cyberpunk"
-    val request = rememberRequest(repo, session.uuid) { repo.load(view) }
-    val queued = rememberRequest(repo, session.uuid) { repo.pending(view) != null }
-    val action = rememberAction()
     val roster = participants.associateBy { it["charId"].referenceId() }
     var mode by rememberSaveable { mutableIntStateOf(if (source==null) 0 else 1) }
     if (source!=null) ShareHint(source)
     var adding by remember { mutableStateOf(false) }
     var healthId by remember(session.uuid) { mutableStateOf<String?>(null) }
     var stopping by remember { mutableStateOf(false) }
-    LaunchedEffect(repo, session.uuid) {
-        while (true) {
-            delay(6000)
-            if (!request.loading && !action.busy && queued.value == false) request.retry()
-        }
-    }
-    fun perform(task: suspend () -> EncounterSnapshot) {
-        action.run {
-            try {
-                request.value = task()
-            } catch (problem: Problem) {
-                if (problem.status in setOf(403,404)) request.value = null
-                if (problem.status != 0) request.retry()
-                throw problem
-            } finally { queued.retry() }
-        }
-    }
-    Feedback(action)
-    if (queued.value == true) {
-        ShareHint("Изменение боя ещё не подтверждено. Повтор не создаст вторую команду.")
-        ShareButton({ perform { repo.retry(view) } }, busy = action.busy) { Text("Проверить сохранение") }
-    }
-    Loaded(request) { saved ->
-        val board = remember(saved, participants) { saved.board.reconcile(participants) }
+    desk.FeedbackPanel()
+    Loaded(desk.request) {
+        val board = desk.board ?: return@Loaded
+        val homes = state.bind(board)
+        val home = homes.resolve(state.home)
         val ids = board.rows.mapNotNull { it["itemId"].referenceId() }.toSet()
         val catalogue = rememberRequest(ids) { space.catalogue.itemsByIds(ids) }
         val items = catalogue.value.orEmpty()
-        val canChange = queued.value == false && !queued.loading && !action.busy && !request.loading
+        val canChange = desk.ready
         fun apply(next: () -> EncounterBoard) {
-            if (canChange) perform { repo.apply(view, saved, next()) }
+            if (canChange) desk.apply(next())
         }
         fun roll(row: JsonObject): Int = Random.nextInt(1, if (red) 11 else 21) +
             row.initiativeBonus(red,roster[row["charId"].referenceId()],items[row["itemId"].referenceId()])
@@ -86,6 +71,10 @@ internal fun BattleDesk(view: SessionView, participants: List<JsonObject>,source
             ?: row["override"].objectValue().text("name").ifBlank { items[row["itemId"].referenceId()]?.name.orEmpty() }
                 .ifBlank { row.text("name") }.ifBlank { "Участник" }
 
+        val reserves = board.rows.filter { row ->
+            row.text("position") != "dead" && if (row.text("type") == "npc") homes.home(row) == home
+                else home == DefaultReserve && row.text("position") == "reserve"
+        }
         val current = board.order.getOrNull(board.turn)
         if (board.active) {
             Kicker(if (board.round == 0) "Внезапность" else "Раунд " + board.round)
@@ -99,17 +88,22 @@ internal fun BattleDesk(view: SessionView, participants: List<JsonObject>,source
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ShareButton({ apply { board.toggle(::roll) } },
                     enabled = canChange && board.rows.any { it.text("position") == "combat" }) { Text("Начать бой") }
-                val all = board.rows.filter { it.text("position") == "reserve" }
+                val all = reserves.filter { it.text("position") == "reserve" }
                 if (all.isNotEmpty()) ShareSecondaryButton({
                     apply { board.move(all.map { it.text("uid") }.toSet(), "combat", ::roll) }
                 }, enabled = canChange) { Text("Всех на сцену") }
             }
         }
-        val reserves = board.rows.filter { it.text("position") == "reserve" }
         val dead = board.rows.filter { it.text("position") == "dead" }
         val groups = listOf(board.onStage,reserves,dead)
         ScrollTabs(listOf("Сцена · " + board.onStage.size, "Запас · " + reserves.size, "Выбыли · " + dead.size),mode) { mode = it }
-        ShareTextButton({ adding = true }, enabled = canChange) { Text("Добавить NPC") }
+        if (mode == 1) ReserveStrip(state, homes, canChange, desk::apply)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (state.selected.isNotEmpty()) ShareIconButton({ adding = true }, enabled = canChange) {
+                Icon(painterResource(Res.drawable.lucide_plus), "Добавить NPC")
+            } else ShareTextButton({ adding = true }, enabled = canChange) { Text("Добавить NPC") }
+            EncounterActions(state, board, homes, groups[mode], canChange, ::roll) { desk.apply(it) }
+        }
         if (groups[mode].isEmpty()) ShareHint(if (mode == 0) "Добавьте участников из запаса." else "Здесь пока никого нет.")
         groups[mode].forEachIndexed { index, row ->
             val uid = row.text("uid")
@@ -118,25 +112,41 @@ internal fun BattleDesk(view: SessionView, participants: List<JsonObject>,source
             val position = row.text("position")
             val item = items[row["itemId"].referenceId()]
             var expanded by remember(uid) { mutableStateOf(false) }
-            ShareTile(Modifier.fillMaxWidth(), selected = uid == board.current, onClick = { expanded = !expanded }) {
-                val health: @Composable () -> Unit = {
-                    if (npc) EncounterHealthBar(row, item) { healthId = uid }
-                    else if (player != null) ParticipantHealth(view, player)
-                }
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val inline = maxWidth >= 560.dp
-                    val barWidth = (maxWidth * .42f).coerceAtMost(400.dp)
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Display((index + 1).toString(), 22f)
-                            if (player != null) Artwork(player.participantImage(), label(row), Modifier.size(32.dp), character = true)
-                            else if (item?.iconImageUrl != null) HandbookArtwork(item.iconImageUrl, label(row), Modifier.size(32.dp))
-                            ShareTitle(label(row), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                            if (inline) Box(Modifier.width(barWidth)) { health() }
-                            ShareHint("Иниц. " + row.text("initiative").ifBlank { "—" } + "   …",
-                                if (inline) Modifier.width(88.dp) else Modifier)
+            val chosen = uid in state.selected
+            ShareTile(Modifier.fillMaxWidth(), selected = uid == board.current,
+                color = if (chosen) Share.colors.highlight.copy(alpha = .16f) else Share.colors.surface,
+                padding = PaddingValues(start = 0.dp, top = 14.dp, end = 12.dp, bottom = 14.dp),
+                onClick = { expanded = !expanded }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.width(48.dp).height(60.dp)
+                        .semantics { contentDescription = "Выбрать · " + label(row) }
+                        .toggleable(chosen, role = Role.Checkbox) { state.toggle(uid) }, contentAlignment = Alignment.Center) {
+                        ShareCheckbox(chosen, null)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        val health: @Composable () -> Unit = {
+                            if (npc) EncounterHealthBar(row, item) { healthId = uid }
+                            else if (player != null) ParticipantHealth(view, player)
                         }
-                        if (!inline) health()
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            val inline = maxWidth >= 560.dp
+                            val barWidth = (maxWidth * .42f).coerceAtMost(400.dp)
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Display((index + 1).toString(), 22f)
+                                    if (player != null) Artwork(player.participantImage(), label(row), Modifier.size(32.dp), character = true)
+                                    else if (item?.iconImageUrl != null) HandbookArtwork(item.iconImageUrl, label(row), Modifier.size(32.dp))
+                                    if (npc) NpcMark(row)
+                                    ShareTitle(label(row), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                                    if (inline) Box(Modifier.width(barWidth)) { health() }
+                                    ShareHint("Иниц. " + row.text("initiative").ifBlank { "—" } + "   …",
+                                        if (inline) Modifier.width(88.dp) else Modifier)
+                                }
+                                if (mode == 1 && position == "combat") ShareHint("На сцене")
+                                if (row.text("note").isNotBlank()) ShareHint(row.text("note"))
+                                if (!inline) health()
+                            }
+                        }
                     }
                 }
             }
@@ -147,6 +157,8 @@ internal fun BattleDesk(view: SessionView, participants: List<JsonObject>,source
                             expanded = false
                             healthId = uid
                         }
+                        ReserveDestination(homes, setOf(uid), canChange, { expanded = false }) { desk.apply(it) }
+                        NpcCommands(desk, row) { expanded = false }
                     } else if (player != null && player["canOpenSheet"] == JsonPrimitive(true)) {
                         val nav = LocalNav.current
                         ShareTextButton({ expanded=false;nav.go(participantSheetAddress(view, player)) }) { Text("Открыть лист") }
@@ -181,11 +193,7 @@ internal fun BattleDesk(view: SessionView, participants: List<JsonObject>,source
                     canChange, { healthId = null }) { next -> apply { next } }
             }
         }
-        if (adding) NewCombatant(session, close = { adding = false }) { record, name, hp, side, count, autoHp ->
-            apply { board.add(record, name, hp, side, count, autoHp) }
-            adding = false
-            mode = 1
-        }
+        if (adding) AddToHome(desk, { adding = false }) { mode = 1 }
         if (stopping) ShareDialog(onDismissRequest = { stopping = false }, title = { ShareHeading("Завершить бой?") },
             text = { Text("Раунд и инициатива сбросятся. Участники останутся на сцене.") },
             confirmButton = { ShareButton({

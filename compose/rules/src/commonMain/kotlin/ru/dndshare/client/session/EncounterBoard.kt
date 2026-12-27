@@ -23,7 +23,7 @@ data class EncounterBoard(val data: JsonObject) {
     val turn = if (order.isEmpty()) 0 else data["turnIndex"].number().mod(order.size)
     val current = if (active) order.getOrNull(turn)?.text("uid") else null
 
-    private fun replace(list: List<JsonObject>, hold: Boolean = true): EncounterBoard {
+    internal fun replace(list: List<JsonObject>, hold: Boolean = true): EncounterBoard {
         val changed = EncounterBoard(JsonObject(data + ("combatants" to JsonArray(list))))
         if (!hold || !active || current == null) return changed
         val names = changed.order.map { it.text("uid") }
@@ -73,7 +73,7 @@ data class EncounterBoard(val data: JsonObject) {
                 put("surprised",false); put("tieBreak",start+i+1)
             }
         }
-        return replace(rows + extra)
+        return replace((rows + extra).withNpcLetters())
     }
 
     fun change(id: String, update: (JsonObject) -> JsonObject): EncounterBoard {
@@ -141,7 +141,7 @@ data class EncounterBoard(val data: JsonObject) {
     }
 
     fun patches(previous: JsonObject): List<SheetPatch> =
-        listOf("active","round","turnIndex","combatants").mapNotNull { field ->
+        listOf("active","round","turnIndex","reserveTabs","combatants").mapNotNull { field ->
             val value = data[field] ?: return@mapNotNull null
             if (previous[field] == value) null else SheetPatch(path = sheetPath(field), value = value)
         }

@@ -74,6 +74,12 @@ Fold 690 × 820 моделирует раскрытое окно. Large испо
 Среди них магический меч с длинным именем, разным хватом и переносом бонуса,
 копьё с зарядами и уроном по линии.
 
+## Управление составом боя
+
+[EncounterSession](shared/src/commonMain/kotlin/ru/dndshare/preview/sessions/EncounterSession.kt) отвечает за общую версию документа, повтор отправки и обновление экрана. [EncounterControls](shared/src/commonMain/kotlin/ru/dndshare/preview/sessions/EncounterControls.kt) содержит вкладки, выбор по UID, команды группы и меню назначения запаса. [NpcCommands](shared/src/commonMain/kotlin/ru/dndshare/preview/sessions/NpcCommands.kt) отвечает за индивидуальные настройки и подтверждение удаления. При добавлении новой точки входа используйте тот же экземпляр состояния сессии.
+
+Левая полоса шириной 48 dp меняет выбор участника. Нажатие на строку открывает меню, на шкалу здоровья — калькулятор. Выделение группы отделено от рамки текущего хода. Флажок «Все» ограничен видимой группой. Действия применяются к общему выбору, включая скрытые вкладки. При подтверждении удаления сверяем состав с исходным снимком.
+
 ## Хиты на листе и в бою
 
 [SheetCalculator.kt](shared/src/commonMain/kotlin/ru/dndshare/preview/SheetCalculator.kt) содержит общую клавиатуру, предпросмотр результата и действия для хитов. Компонент доступен листу и сессиям. Операции над текущими и временными хитами рассчитывает [HealthPools](rules/src/commonMain/kotlin/ru/dndshare/client/character/HealthChange.kt). Для листа результат преобразуется в правку персонажа с событием, для существа в [изменение документа боя](rules/src/commonMain/kotlin/ru/dndshare/client/session/EncounterHealth.kt). При изменении числовых полей вручную сверяйте исходную строку по UID.

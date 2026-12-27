@@ -42,6 +42,7 @@ internal fun JsonObject.ends(kind: StoryKind): Pair<Long?,Long?> {
 }
 
 internal class StoryCanvasState {
+    val encounter = EncounterSelection()
     var chapter by mutableStateOf<JsonObject?>(null)
     var scene by mutableStateOf<JsonObject?>(null)
     var arcId by mutableStateOf<Long?>(null)

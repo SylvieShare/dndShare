@@ -20,8 +20,8 @@ android {
         applicationId = "ru.dndshare.preview"
         minSdk = 26
         targetSdk = 37
-        versionCode = 137
-        versionName = "0.2.135"
+        versionCode = 138
+        versionName = "0.2.136"
     }
     buildTypes {
         // Preserve the existing Preview signing identity for updates on test devices.

@@ -259,18 +259,27 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
             val temporaryTab = guide.page?.tab?.takeUnless { guide.manual }
             val label = (temporaryTab ?: tab).takeIf { view.master || it in playerTabs } ?: "Партия"
             LaunchedEffect(label) { if (label!="Бой") canvas.combatSource=null }
-            TableHeader(view, if (battleOverWorld) "Бой" else label, ::select, request::retry, guide::start) { nav.go("/sessions") }
+            val kind=worldTabs.entries.find { it.value==label }?.key
+            var reserves by remember(id, view.myRole) { mutableStateOf(false) }
+            val visible = kind != null || label in setOf("Сюжет", "Бой") || reserves
+            if (view.master && visible) SideEffect { canvas.encounter.mounted = true }
+            val desk = if (view.master && (visible || canvas.encounter.mounted))
+                rememberEncounter(view, participants, canvas.encounter, battleOverWorld || label == "Бой" || reserves)
+                else null
+            TableHeader(view, if (battleOverWorld) "Бой" else label, ::select, request::retry, guide::start,
+                { reserves = true }) { nav.go("/sessions") }
+            if (reserves && desk != null) ReserveOverlay(desk, { reserves = false }, ::select)
+            if (desk != null) desk.state.edit?.let { command -> key(command) { NpcCommandDialog(desk, command) } }
             if (live.reconnecting) {
                 ShareHint("Восстанавливаем связь с сессией. Данные могут устареть.",
                     Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=6.dp))
             }
             if (view.master) music(view,label == "Музыка") { select("Музыка") }
-            val kind=worldTabs.entries.find { it.value==label }?.key
             if (label != "Музыка") Box(Modifier.fillMaxSize().sharePageTransition(label to battleOverWorld)) {
                 key(view.myRole, if (kind==null) label else "world") {
                     if (view.master && kind!=null) {
                         Box(Modifier.fillMaxSize()) {
-                            StoryWorkspace(view,participants,canvas,request::retry,::select) {
+                            StoryWorkspace(requireNotNull(desk),canvas,request::retry,::select) {
                                 WorldPage(view,kind,mark,request.revision,guard,::show) { chapter,scene ->
                                     canvas.chapter=chapter
                                     canvas.arcId=chapter["arcId"].referenceId()
@@ -280,11 +289,11 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
                             }
                             if (battleOverWorld) Column(Modifier.fillMaxSize().background(Share.colors.background)) {
                                 ShareTextButton({ battleOverWorld=false }) { Text("Вернуться · "+label) }
-                                Page { BattleDesk(view,participants,null) }
+                                Page { BattleDesk(requireNotNull(desk)) }
                             }
                         }
                     } else if (view.master && label == "Сюжет") {
-                        StoryWorkspace(view,participants,canvas,request::retry,::select)
+                        StoryWorkspace(requireNotNull(desk),canvas,request::retry,::select)
                     } else if (view.master && label == "Дневник") {
                         SessionDiary(view,requested)
                     } else if (view.master && label in setOf("Карты", "Мир")) {
@@ -321,7 +330,7 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
                                 PartyMembers(view, participants, request::retry)
                                 if (!view.master) MeetingSchedule(view)
                             }
-                            "Бой" -> BattleDesk(view, participants,canvas.combatSource)
+                            "Бой" -> BattleDesk(requireNotNull(desk), canvas.combatSource)
                             "Хроника" -> if (live.connected || live.events.isNotEmpty()) {
                                 ShareHeading("Хроника")
                                 if (live.events.isEmpty()) ShareHint("Событий пока нет.")

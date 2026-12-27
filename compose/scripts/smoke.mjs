@@ -84,7 +84,11 @@ const historyEvents=chronicle?[saveEvent]:[]
 const api = fixtureApi(process.argv.includes('--signed-in'),{
   chronicle:historyEvents,
   recordSheetEvents:process.argv.includes('--dawn') || process.argv.includes('--inventory-events') || process.argv.includes('--resource-events'),
-  configure: process.argv.includes('--encounter-health') ? data=>{
+  configure: process.argv.includes('--reserves') ? data=>{
+    data.battle.data.reserveTabs=[{id:'wolves',name:'Стая'}]
+    data.battle.data.combatants.push({uid:'wolf',type:'npc',position:'reserve',reserveTabId:'wolves',initiative:17,
+      override:{name:'Волк',hp:14},hpCurrent:10,hpTemp:3,side:'enemy',tieBreak:2})
+  } : process.argv.includes('--encounter-health') ? data=>{
     data.hero.userId=8
     Object.assign(data.battle.data.combatants[0],{position:'combat',reserveTabId:'wolves',hpDsFailure:2})
     Object.assign(data.battle.data,{active:true,round:2})
@@ -209,6 +213,12 @@ async function check(){
       if (process.argv.includes('--journal-quest')) {
         const {questSmoke}=await import('./diary-smoke.mjs')
         await questSmoke(page,url,capture,api.requests)
+        assert.deepEqual(errors,[])
+        return
+      }
+      if (process.argv.includes('--reserves')) {
+        const {reserveSmoke}=await import('./reserves-smoke.mjs')
+        await reserveSmoke(page,url,capture,api.requests)
         assert.deepEqual(errors,[])
         return
       }

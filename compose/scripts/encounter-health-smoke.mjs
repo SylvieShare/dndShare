@@ -75,7 +75,7 @@ export async function encounterHealthSmoke(page,url,capture,requests) {
   await tap(143,337)
   await capture('battle-reserve')
   const sheet=page.waitForResponse(r=>r.url()===url+'api/char/hero'&&r.ok(),{timeout:8000})
-  await tap(148,504)
+  await tap(148,835)
   await sheet
   await capture('battle-player-hp',1700)
   assert.ok(page.url().includes('tab=health')&&page.url().includes('session=table'))

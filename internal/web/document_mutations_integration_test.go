@@ -265,6 +265,7 @@ func TestDocumentMutationsPostgres(t *testing.T) {
 		}
 		testEncounterReserveMetadata(t, st, request)
 		testEncounterHealthLifecycle(t, st, request)
+		testEncounterHomeTabs(t, st, request)
 	})
 	t.Run("master sheet permission lifecycle", func(t *testing.T) {
 		const target = "/api/char/61000000-0000-4000-8000-000000000002"
@@ -393,5 +394,64 @@ func testEncounterHealthLifecycle(t *testing.T, st *store.Store, request func(in
 	if err != nil || version != 7 || !bytes.Contains(data, []byte(`"turnIndex":1`)) || !bytes.Contains(data, []byte(`"hpCurrent":5`)) ||
 		!bytes.Contains(data, []byte(`"hpCurrent":10`)) || bytes.Contains(data, []byte("defeatedOnScene")) {
 		t.Fatal("revive result", version, string(data), err)
+	}
+}
+
+func testEncounterHomeTabs(t *testing.T, st *store.Store, request func(int64, string, string, string) *httptest.ResponseRecorder) {
+	t.Helper()
+	path := "/api/sessions/" + documentTestSession + "/encounter"
+	ctx := context.Background()
+	before, base, err := st.EncounterDocument(ctx, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var original struct {
+		Combatants []map[string]any `json:"combatants"`
+	}
+	if err := json.Unmarshal(before, &original); err != nil || len(original.Combatants) != 2 {
+		t.Fatal("missing scene", string(before), err)
+	}
+	command := func(id string, version int64, definitions []map[string]string) string {
+		packet, err := json.Marshal(map[string]any{
+			"mutationId": "65000000-0000-4000-8000-0000000000" + id, "baseVersion": version,
+			"patches": []map[string]any{
+				{"op": "set", "path": []string{"reserveTabs"}, "value": definitions},
+				{"op": "set", "path": []string{"combatants"}, "value": original.Combatants},
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(packet)
+	}
+	for _, row := range original.Combatants {
+		row["reserveTabId"] = "pack"
+	}
+	add := command("18", base, []map[string]string{{"id": "pack", "name": "Стая"}})
+	if w := request(2, "PATCH", path, add); w.Code != 200 {
+		t.Fatal("assign", w.Code, w.Body.String())
+	}
+	saved, version, err := st.EncounterDocument(ctx, 10)
+	if err != nil || version != base+1 || bytes.Count(saved, []byte(`"reserveTabId":"pack"`)) != 2 {
+		t.Fatal(string(saved), version, err)
+	}
+	for _, row := range original.Combatants {
+		delete(row, "reserveTabId")
+	}
+	if w := request(2, "PATCH", path, command("19", base, []map[string]string{})); w.Code != 409 {
+		t.Fatal("stale removal", w.Code)
+	}
+	remove := command("20", version, []map[string]string{})
+	if w := request(1, "PATCH", path, remove); w.Code != 403 {
+		t.Fatal("player removal", w.Code)
+	}
+	for range 2 {
+		if w := request(2, "PATCH", path, remove); w.Code != 200 {
+			t.Fatal("remove", w.Code, w.Body.String())
+		}
+	}
+	restored, final, err := st.EncounterDocument(ctx, 10)
+	if err != nil || final != base+2 || !bytes.Equal(restored, before) {
+		t.Fatal("home removal changed the scene", string(before), string(restored), err)
 	}
 }

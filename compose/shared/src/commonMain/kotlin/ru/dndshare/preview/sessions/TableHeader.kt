@@ -18,7 +18,7 @@ import ru.sylvieshare.ui.*
 internal data class SessionTab(val title: String, val icon: DrawableResource)
 
 @Composable
-internal fun TableHeader(view: SessionView, active: String, select: (String) -> Unit, refresh: () -> Unit, teach: () -> Unit,exit:()->Unit) {
+internal fun TableHeader(view: SessionView, active: String, select: (String) -> Unit, refresh: () -> Unit, teach: () -> Unit, reserves: () -> Unit, exit:()->Unit) {
     val phone = with(androidx.compose.ui.platform.LocalDensity.current) {
         androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp() <= 760.dp
     }
@@ -63,6 +63,9 @@ internal fun TableHeader(view: SessionView, active: String, select: (String) -> 
                 Icon(painterResource(action.icon),action.title,Modifier.size(21.dp),
                     tint = if (active == action.title) Share.colors.highlight else Share.colors.secondary)
             }
+        }
+        if (view.master) ShareIconButton(reserves) {
+            Icon(painterResource(Res.drawable.lucide_box), "Запасы существ", Modifier.size(20.dp))
         }
         ShareIconButton(refresh) { Icon(painterResource(Res.drawable.lucide_refresh_cw),"Обновить",Modifier.size(19.dp)) }
         LocalOpenReview.current?.let { open ->
