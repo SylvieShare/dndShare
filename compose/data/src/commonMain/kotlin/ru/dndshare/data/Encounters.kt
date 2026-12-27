@@ -5,13 +5,16 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
-import ru.dndshare.client.session.EncounterBoard
+import ru.dndshare.client.session.*
 import kotlin.uuid.Uuid
 
 @Serializable
 data class EncounterSnapshot(val data: JsonObject, val version: Long) {
     val board get() = EncounterBoard(data)
 }
+
+val SheetPacket.waitingForSave: Boolean
+    get() = metadata.singleOrNull()?.text("type") == "npc_effect_save"
 
 /** The server is authoritative for the scene. The outbox retains only explicitly submitted mutations. */
 class Encounters internal constructor(private val http: Transport, private val local: LocalStore) {
@@ -31,18 +34,34 @@ class Encounters internal constructor(private val http: Transport, private val l
     }
 
     suspend fun apply(view: SessionView, previous: EncounterSnapshot, next: EncounterBoard,
-                      initiative: List<JsonObject> = emptyList()) = lock.withLock {
+                      rolls: List<JsonObject> = emptyList()) = lock.withLock {
         val patches = next.patches(previous.data)
-        if (patches.isEmpty() && initiative.isEmpty()) return@withLock previous
-        require(initiative.size <= next.rows.size && initiative.all {
-            it.text("type") == "dice_roll" && it["data"].objectValue().text("kind") == "initiative" &&
+        if (patches.isEmpty() && rolls.isEmpty()) return@withLock previous
+        require(rolls.size <= next.rows.size && rolls.all {
+            it.text("type") == "dice_roll" && it["data"].objectValue().text("kind") in setOf("initiative","saving_throw","dice") &&
                 "sheetInitiative" !in it["data"].objectValue() && it.text("clientActionId").isNotBlank()
         })
         require(next.rows.size <= 2000 && view.master)
-        val packet = SheetPacket(previous.version, Uuid.random().toString(), patches, initiative)
+        val packet = SheetPacket(previous.version, Uuid.random().toString(), patches, rolls)
+        enqueue(view,packet)
+        send(view, packet)
+    }
+
+    suspend fun effectSave(view: SessionView, previous: EncounterSnapshot, save: NpcEffectSave,
+                           resolved: (EncounterRoll) -> Unit): EncounterSnapshot = lock.withLock {
+        require(view.master && previous.board.rows.single { it.text("uid") == save.actor.uid } == save.row)
+        val pending = buildJsonObject {
+            put("type","npc_effect_save")
+            put("save",WireJson.encodeToJsonElement(save))
+        }
+        val packet = SheetPacket(previous.version,Uuid.random().toString(),emptyList(),listOf(pending))
+        enqueue(view,packet)
+        send(view,packet,resolved)
+    }
+
+    private suspend fun enqueue(view: SessionView, packet: SheetPacket) {
         queue.commit(view.session.uuid, LocalChange(key(view), null, WireJson.encodeToString(packet)), true,
             mapOf("challenge:" + segment(view.session.uuid) to null, "impact:" + view.session.uuid to null))
-        send(view, packet)
     }
 
     suspend fun retry(view: SessionView) = lock.withLock {
@@ -50,7 +69,8 @@ class Encounters internal constructor(private val http: Transport, private val l
         if (saved == null) load(view) else send(view, saved)
     }
 
-    private suspend fun send(view: SessionView, packet: SheetPacket): EncounterSnapshot {
+    private suspend fun send(view: SessionView, packet: SheetPacket,
+                             resolved: (EncounterRoll) -> Unit = {}): EncounterSnapshot {
         var current = packet
         fun raw() = WireJson.encodeToString(current)
         suspend fun checkpoint(next: SheetPacket) {
@@ -59,6 +79,19 @@ class Encounters internal constructor(private val http: Transport, private val l
         }
         suspend fun remove() = queue.commit(view.session.uuid, LocalChange(key(view), raw(), null), false)
         try {
+            if (current.waitingForSave) {
+                val save = WireJson.decodeFromJsonElement<NpcEffectSave>(current.metadata.single().getValue("save"))
+                val scene = load(view)
+                if (scene.version != current.baseVersion ||
+                    scene.board.rows.singleOrNull { it.text("uid") == save.actor.uid } != save.row)
+                    throw Problem(409,"Эффект изменился. Откройте его заново.")
+                val dice = http.tableD20(view,current.mutationId,"saving_throw",save.plan.mode,null,save.actor.uid)
+                val result = resolvePreparedD20(save.plan,dice.dice).copy(karmicDice = dice.karma)
+                val roll = EncounterRoll(save.actor,result,save.plan.request)
+                val next = save.apply(scene.board,result.total)
+                checkpoint(current.copy(patches = next.patches(scene.data),metadata = listOf(roll.event(current.mutationId))))
+                resolved(roll)
+            }
             // Metadata is local to the outbox. Only a confirmed scene can produce timeline entries.
             if (current.patches.isNotEmpty()) {
                 val receipt = http.submit(path(view), current.copy(metadata = emptyList()))
@@ -77,7 +110,7 @@ class Encounters internal constructor(private val http: Transport, private val l
                 val body = current.metadata.first()
                 val event = http.json("/sessions/" + segment(view.session.uuid) + "/events", "POST", body)["event"].objectValue()
                 if (event.text("clientActionId") != body.text("clientActionId") || event.text("type") != "dice_roll" ||
-                    (event["id"].referenceId() ?: 0L) < 1L) throw Problem(502, "Хроника не подтвердила инициативу.")
+                    (event["id"].referenceId() ?: 0L) < 1L) throw Problem(502, "Хроника не подтвердила бросок.")
                 if (current.metadata.size == 1) break
                 checkpoint(current.copy(metadata = current.metadata.drop(1)))
             }

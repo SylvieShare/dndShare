@@ -21,6 +21,54 @@ class EncounterStatusesTest {
     private val original = instances.first().jsonObject
     private val item = CatalogueItem(4,15,"Покров",data=buildJsonObject { put("level",1);put("max_level",4) })
 
+    @Test fun ongoingDamageUsesCreatureDefensesAndAdvancesOnlyItsOwnPhase() {
+        val effect = item.copy(data=Json.parseToJsonElement("""
+            {"ongoing_damage":{"damage_type":3,"dice_count":3,"dice":"d6","save_ability":2,"save_dc":14,"decrease_on_save":1}}
+        """).jsonObject)
+        val model = CatalogueItem(30,6,"Волк",data=Json.parseToJsonElement("""
+            {"stats":{"dex":14},"saving_throws":{"dex":6},"damage_resistances":[3]}
+        """).jsonObject)
+        val items = mapOf(4L to effect,30L to model)
+        val initial = source.change("wolf") { JsonObject(it + mapOf("itemId" to JsonPrimitive(30),"hpTemp" to JsonPrimitive(2))) }
+        fun target(board: EncounterBoard) = board.rows.first().let {
+            NpcEffectTarget(it,it.getValue("effectInstances").jsonArray.first().jsonObject,items)
+        }
+        val start = target(initial)
+        assertEquals(4,start.profile("DEX").adjustment)
+        val hit = start.resolve(initial,start.mechanic.bind("damage"),11)
+        assertEquals(5,hit.rows.first()["hpCurrent"].number())
+        assertEquals(0,hit.rows.first()["hpTemp"].number())
+        assertEquals("initial_save",target(hit).mechanic.phase)
+        assertEquals(instances.last(),hit.rows.first()["effectInstances"].arrayValue().last())
+        assertEquals(wolf["states"],hit.rows.first()["states"])
+        assertFailsWith<IllegalArgumentException> { start.resolve(hit,start.mechanic.bind("damage"),11) }
+        fun save(board: EncounterBoard,total: Int) = target(board).run { resolve(board,mechanic.bind("save"),total) }
+        val ended = save(hit,14)
+        assertEquals(listOf(instances.last()),ended.rows.first()["effectInstances"].arrayValue())
+        val continued = save(hit,13)
+        assertEquals("turn_damage",target(continued).mechanic.phase)
+        val next = target(continued).run { resolve(continued,mechanic.bind("damage"),3) }
+        assertEquals(2,target(save(next,14)).mechanic.count)
+        assertEquals(3,target(save(next,13)).mechanic.count)
+        assertEquals(source.rows.last(),next.rows.last())
+    }
+
+    @Test fun repeatNeedsConfirmedConditionAndPreservesTheOtherInstance() {
+        val items = mapOf(4L to item.copy(data=Json.parseToJsonElement("""
+            {"repeat_save":{"ability":2,"condition":"В конце хода"}}
+        """).jsonObject))
+        val first = NpcEffectTarget(wolf,original,items)
+        assertFailsWith<IllegalArgumentException> { first.setDifficulty(source,101) }
+        val next = first.setDifficulty(source,15)
+        val row = next.rows.first()
+        val target = NpcEffectTarget(row,row["effectInstances"].arrayValue().first().jsonObject,items)
+        assertFailsWith<IllegalArgumentException> { target.mechanic.bind("repeat") }
+        val binding = target.mechanic.bind("repeat",true)
+        assertEquals(next,target.resolve(next,binding,14))
+        assertEquals(listOf(instances.last()),target.resolve(next,binding,15).rows.first()["effectInstances"].arrayValue())
+        assertFailsWith<IllegalArgumentException> { NpcEffectTarget(row,original,items) }
+    }
+
     @Test fun durationAndLevelBelongToASingleInstance() {
         val duration = EffectDurationDraft("custom","7"," До рассвета ")
         val next = original.adjustedEffect(item,3,duration)

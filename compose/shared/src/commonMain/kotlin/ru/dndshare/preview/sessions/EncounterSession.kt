@@ -140,6 +140,30 @@ internal class EncounterSession(
         if (!action.busy) { request.retry(); queued.retry() }
     }
 
+    fun effectRoll(target: NpcEffectTarget, binding: StatusRollBinding) {
+        if (!ready || snapshot == null || request.value != snapshot || board == null) return
+        action.run {
+            if (binding.action == "damage") {
+                val roll = target.damageRoll()
+                val next = target.resolve(board,binding,roll.result.total)
+                write { repo.apply(view,snapshot,next,listOf(roll.event())) }
+                showRoll(roll)
+            } else {
+                val save = target.prepareEffectSave(binding,catalogue,engine)
+                if (request.value != snapshot) throw Problem(409,"Сцена изменилась. Откройте эффект заново.")
+                var result: EncounterRoll? = null
+                write { repo.effectSave(view,snapshot,save) { result = it } }
+                result?.let(::showRoll)
+            }
+        }
+    }
+
+    private fun showRoll(entry: EncounterRoll) {
+        val result = entry.result
+        notices.roll(entry.actor.name + " · " + result.title,
+            DiceResult(result.expression,result.rolls,result.total,result.parts,result.byType))
+    }
+
     /** The first pass collects identities without rolling. Repeat the pure transition against
      * the same immutable board with the prepared results, then save the command once. */
     fun withInitiative(change: ((JsonObject) -> Int) -> EncounterBoard) {
@@ -152,11 +176,7 @@ internal class EncounterSession(
             val actual = change { rolls.getValue(it.text("uid")).result.total }
             if (request.value != snapshot) throw Problem(409, "Состав боя изменился. Повторите действие.")
             write { repo.apply(view, snapshot, actual, rolls.values.map { it.event() }) }
-            for ((_, entry) in rolls) {
-                val result = entry.result
-                notices.roll(entry.actor.name + " · " + result.title,
-                    DiceResult(result.expression,result.rolls,result.total,result.parts,result.byType))
-            }
+            rolls.values.forEach(::showRoll)
         }
     }
 
@@ -201,10 +221,11 @@ internal class EncounterSession(
         if (queued.failure != null) ShareTextButton(queued::retry) { Text("Проверить очередь боя") }
         queued.value?.singleOrNull()?.let { packet ->
             val eventsOnly = packet.patches.isEmpty() && packet.metadata.isNotEmpty()
-            ShareHint(if (eventsOnly) "Бой сохранён. Осталось подтвердить броски в хронике · " + packet.metadata.size
+            ShareHint(if (packet.waitingForSave) "Ждём подтверждения спасброска. Повтор сохранит тот же d20."
+                else if (eventsOnly) "Бой сохранён. Осталось подтвердить броски в хронике · " + packet.metadata.size
                 else "Изменение боя ещё не подтверждено. Повтор не создаст вторую команду.")
             ShareButton({ action.run { write { repo.retry(view) } } }, busy = action.busy) {
-                Text(if (eventsOnly) "Проверить хронику" else "Проверить сохранение")
+                Text(if (packet.waitingForSave) "Проверить спасбросок" else if (eventsOnly) "Проверить хронику" else "Проверить сохранение")
             }
         }
     }

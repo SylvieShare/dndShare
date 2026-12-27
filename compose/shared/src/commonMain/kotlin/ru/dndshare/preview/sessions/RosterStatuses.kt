@@ -80,7 +80,25 @@ internal fun EncounterStatuses(desk: EncounterSession, row: JsonObject, particip
                 }
                 editing?.let { before ->
                     EffectEditor(item?.name ?: "Эффект №$effect", before, item, desk.view.session.sourceVersionId,
-                        desk.ready && value == before, { editing = null }) { updated ->
+                        desk.ready && value == before, { editing = null }, actions = { enabled ->
+                            if (item != null && value == before && before["external_only"] != JsonPrimitive(true) &&
+                                (item.data["repeat_save"] is JsonObject || item.data["ongoing_damage"] is JsonObject)) {
+                                val target = remember(row,before,items) { NpcEffectTarget(row,before,items) }
+                                val available = listOfNotNull(row["itemId"].referenceId(),item.data["on_end_effect"].referenceId())
+                                    .all { it in items }
+                                if (!available) ShareHint("Для броска нужны данные существа и связанных эффектов.")
+                                StatusActions(target.mechanic,enabled && available, { action,_,accepted ->
+                                    desk.effectRoll(target,target.mechanic.bind(action,accepted))
+                                    editing = null
+                                }, { dc ->
+                                    desk.apply(target.setDifficulty(board,dc))
+                                    editing = null
+                                }) {
+                                    desk.effectRoll(target,target.mechanic.bind("damage"))
+                                    editing = null
+                                }
+                            }
+                        }) { updated ->
                         desk.apply(board.editNpcEffect(id, before, updated))
                         editing = null
                     }

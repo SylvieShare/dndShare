@@ -50,7 +50,7 @@ export async function encounterStatusesSmoke(page,url,capture,requests){
   assert.deepEqual(single.effectInstances,[updated.effectInstances[1]])
   await tap(128,452)
   await capture('status-npc-menu')
-  await tap(110,705)
+  await tap(110,674)
   await capture('status-picker',1350)
   await tap(96,804)
   const restored=await patch(311,885)

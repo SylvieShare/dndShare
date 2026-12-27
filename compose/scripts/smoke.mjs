@@ -111,6 +111,17 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
     data.heroes.set(ally.uuid,ally)
     data.party.participants=[data.hero,ally].map(hero=>({charId:hero.id,charUuid:hero.uuid,version:hero.version,
       role:'Игрок',canOpenSheet:true,data:hero.data}))
+  } : process.argv.includes('--npc-effects') ? data=>{
+    data.party.session.sourceVersionId=1
+    data.items.find(item=>item.id===190).data={ongoing_damage:{
+      dice_count:2,dice:'d6',damage_type:3,save_ability:2,save_dc:1,decrease_on_save:1}}
+    Object.assign(data.battle.data,{active:true,round:2})
+    const row=data.battle.data.combatants[0]
+    row.override.saving_throws={dex:5}
+    Object.assign(row,{position:'combat',states:[191],effectInstances:[
+      {uid:'first',effect_id:190,params:{},duration:{kind:'rounds',value:3},source:{label:'Аделина'}},
+      {uid:'second',effect_id:190,params:{},duration:{kind:'until_rest'}}
+    ]})
   } : process.argv.includes('--encounter-statuses') ? data=>{
     data.party.session.sourceVersionId=1
     data.hero.data.values.states=[{uid:'party-cover',effect_id:190,params:{level:2},duration:{kind:'rounds',value:3},source:{kind:'manual'}}]
@@ -276,6 +287,12 @@ async function check(){
       if (process.argv.includes('--experience')) {
         const {experienceSmoke}=await import('./experience-smoke.mjs')
         await experienceSmoke(page,url,capture,api.requests)
+        assert.deepEqual(errors,[])
+        return
+      }
+      if (process.argv.includes('--npc-effects')) {
+        const {npcEffectsSmoke}=await import('./npc-effects-smoke.mjs')
+        await npcEffectsSmoke(page,url,capture,api.requests)
         assert.deepEqual(errors,[])
         return
       }

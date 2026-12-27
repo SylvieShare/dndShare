@@ -273,6 +273,10 @@ func TestDocumentMutationsPostgres(t *testing.T) {
 		testEncounterHomeTabs(t, st, request)
 		testEncounterChallenge(t, st, request)
 		testEncounterImpactHTTP(t, st, request)
+		exec(`INSERT INTO dndshare.item_type(id,name,source_id,fields) VALUES(15,'Эффекты',1,'[]');
+ INSERT INTO dndshare.item(id,type_id,name,data) VALUES(4,15,'Холод','{"stacking":"multiple"}');
+ INSERT INTO dndshare.item_version_compatibility(item_id,source_version_id,status) VALUES(4,1,'native');`)
+		testNpcEffectSave(t, st, request)
 		exec(`UPDATE dndshare.session SET display_code='ORD-123' WHERE id=10`)
 		testPublicTurnOrder(t, st, request)
 	})

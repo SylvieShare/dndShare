@@ -44,7 +44,7 @@ internal fun BattleDesk(desk: EncounterSession, source: String? = null) {
         val homes = state.bind(board)
         val home = homes.resolve(state.home)
         val ids = remember(board,participants) { board.rosterItems(participants) }
-        val catalogue = rememberRequest(ids) { space.catalogue.itemsByIds(ids) }
+        val catalogue = rememberRequest(ids) { space.catalogue.sheetItems(ids) }
         val items = catalogue.value.orEmpty()
         val canChange = desk.ready
         fun apply(next: () -> EncounterBoard) {

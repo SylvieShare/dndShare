@@ -121,49 +121,18 @@ internal fun EffectPanel(editor: SheetEditor,derived: DndDerivedValues,mechanic:
         close()
         editor.rolls.prompt(request)
     }
-    mechanic.repeat?.let { save ->
-        val condition = save.text("condition")
-        var accepted by remember(mechanic.params) { mutableStateOf(false) }
-        if (condition.isNotBlank()) {
-            ShareHint(condition)
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                ShareCheckbox(accepted,{accepted=it})
-                Text("Условия выполнены")
-            }
-        }
-        val dc = mechanic.repeatDC
-        if (save["dc"].number()<=0) {
-            var input by remember(dc) { mutableStateOf(dc?.toString().orEmpty()) }
-            ShareLabeledField(input,{ input=it.filter(Char::isDigit).take(3) },"Сложность спасброска")
-            if (input.toIntOrNull()!=dc) ShareTextButton({
-                editor.edit { listOf(setStatusParameter(sheet,derived.items,status,buildJsonObject {
-                    put("key","save_dc");put("value",input.toInt())
-                })) }
-            },enabled=editor.enabled && input.toIntOrNull() in 1..100) { Text("Задать сложность") }
-        }
-        val ability = save["ability"].number()
-        if (dc!=null && ability in 1..6)
-            ShareSecondaryButton({ prompt("repeat",ability,accepted) },enabled=editor.enabled && (condition.isBlank() || accepted)) {
-                Text("Повторный спасбросок · Сл $dc")
-            }
-    }
-    mechanic.ongoing?.let { rule ->
-        if (mechanic.damagePhase && mechanic.count>0) {
-            val formula = mechanic.count.toString()+rule.text("dice")
-            ShareSecondaryButton({
-                var result: ResultCard? = null
-                editor.checked({ editor.rolls.result=result;close() }) {
-                    val dice = rollDice(formula)
-                    val changes = statusDamagePatches(sheet,derived.items,mechanic.bind("damage"),dice.total)
-                    result = ResultCard(SheetRollResult(record.name,"damage",dice.dice,null,0,total=dice.total,
-                        expression=formula,sources=listOf("Учитываются временные хиты и защиты.")),null)
-                    changes
-                }
-            },enabled=editor.enabled) { Text("Бросить и применить урон · $formula") }
-        } else if (mechanic.phase in setOf("initial_save","turn_save")) {
-            val ability=rule["save_ability"].number()
-            ShareSecondaryButton({ prompt("save",ability) },enabled=editor.enabled && ability in 1..6 &&
-                rule["save_dc"].number() in 1..100) { Text("Спасбросок · Сл "+rule.text("save_dc")) }
+    StatusActions(mechanic,editor.enabled,::prompt,{ dc ->
+        editor.edit { listOf(setStatusParameter(sheet,derived.items,status,buildJsonObject {
+            put("key","save_dc"); put("value",dc)
+        })) }
+    }) { formula ->
+        var result: ResultCard? = null
+        editor.checked({ editor.rolls.result=result;close() }) {
+            val dice = rollDice(formula)
+            val changes = statusDamagePatches(sheet,derived.items,mechanic.bind("damage"),dice.total)
+            result = ResultCard(SheetRollResult(record.name,"damage",dice.dice,null,0,total=dice.total,
+                expression=formula,sources=listOf("Учитываются временные хиты и защиты.")),null)
+            changes
         }
     }
     if (record.data["weapon_target"] is JsonObject) {

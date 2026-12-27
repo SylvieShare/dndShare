@@ -1,7 +1,6 @@
 package ru.dndshare.preview.sessions
 
 import kotlinx.serialization.json.*
-import kotlin.uuid.Uuid
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 import ru.dndshare.client.red.*
@@ -9,29 +8,10 @@ import ru.dndshare.client.session.*
 import ru.dndshare.data.*
 import ru.dndshare.preview.redCore
 
-internal data class MasterInitiative(val actor: ChallengeActor, val result: SheetRollResult, val red: Boolean) {
-    fun event(): JsonObject {
-        val request = SheetRollRequest(result.title, "initiative", ability = if (red) null else 2L)
-        val data = JsonObject(diceEventData(request, result) + actor.eventData() + buildJsonObject {
-            if (red) put("system","cyberpunk-red")
-        })
-        return buildJsonObject {
-            put("type","dice_roll")
-            put("action",result.title)
-            put("actorName", actor.name.take(160).dropLastWhile { it.isHighSurrogate() })
-            put("visibility","public")
-            put("clientActionId",Uuid.random().toString())
-            if (actor.charUuid != null) put("actorCharUuid",actor.charUuid)
-            else actor.itemId?.let { put("actorItemId",it) }
-            put("data", data)
-        }
-    }
-}
-
 /** Resolve only the actors for which this command actually needs dice. */
 internal suspend fun prepareInitiatives(
     view: SessionView, participants: List<JsonObject>, rows: List<JsonObject>, repo: Catalogue, engine: SheetEngine,
-): Map<String,MasterInitiative> {
+): Map<String,EncounterRoll> {
     val roster = participants.associateBy { it["charId"].referenceId() }
     val models = repo.sheetItems(rows.mapNotNull { it["itemId"].referenceId() }.toSet())
     val actors = combatActors(rows, roster, models)
@@ -46,7 +26,7 @@ internal suspend fun prepareInitiatives(
                 val data = roster.getValue(row["charId"].referenceId())["data"].objectValue()
                 RedPlay(data["values"].objectValue(), core, items).modifiers(engine).initiative
             }
-            actor.uid to MasterInitiative(actor, redStatRoll("Инициатива RED", bonus), true)
+            actor.uid to EncounterRoll(actor, redStatRoll("Инициатива RED", bonus), SheetRollRequest("Инициатива RED","initiative"), true)
         }
     }
     val profiles = rows.map { row ->
@@ -69,6 +49,6 @@ internal suspend fun prepareInitiatives(
         val bonus = if (actor.charUuid != null) derived.initiativeScore() else derived.checks("DEX").ability.bonus
         val request = SheetRollRequest("Инициатива", "initiative", ability = 2L, bonus = bonus)
         val result = rollSheet(request, derived)
-        actor.uid to MasterInitiative(actor, result, false)
+        actor.uid to EncounterRoll(actor, result, request)
     }
 }

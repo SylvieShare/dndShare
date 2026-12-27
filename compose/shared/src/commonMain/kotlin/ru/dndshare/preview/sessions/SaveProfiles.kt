@@ -13,30 +13,6 @@ internal data class SaveProfile(val request:SheetRollRequest,val derived:DndDeri
     fun prepare(manual:String)=prepareD20Roll(request,derived,manual)
 }
 
-internal data class TargetSheet(val key:String,val sheet:CharacterSheet,val adjustment:Int)
-
-internal fun targetSheet(key:String, snapshot:JsonObject, character:Boolean, stat:String):TargetSheet {
-    require(snapshot.isNotEmpty()) { "Нет данных для расчёта спасброска." }
-    if (character) {
-        require(snapshot["values"] is JsonObject)
-        val sheet=CharacterSheet("DND5",0,snapshot,0,sourceVersion=snapshot.text("rulesVersion").ifBlank { "2014" })
-        return TargetSheet(key,sheet,0)
-    }
-    val actor=snapshot["combatant"].objectValue()
-    val monster=snapshot["item"].objectValue()
-    val override=actor["override"].objectValue()
-    val scores=monster + monster["stats"].objectValue()+override
-    val saves=monster["combat"].objectValue()["saving_throws"].objectValue() +
-        monster["saving_throws"].objectValue() + override["saving_throws"].objectValue()
-    val base=scores[stat.lowercase()].number(10)
-    val adjustment=(saves[stat.lowercase()] as? JsonPrimitive)?.intOrNull?.let { it-abilityModifier(base) } ?: 0
-    val values=buildJsonObject {
-        for (code in creationStats) put(code,buildJsonObject { put("value",scores[code.lowercase()].number(10)) })
-        put("states",JsonArray(actor["effectInstances"].arrayValue()))
-    }
-    return TargetSheet(key,CharacterSheet("DND5",0,buildJsonObject { put("values",values) },0),adjustment)
-}
-
 internal suspend fun saveProfiles(targets:List<JsonObject>,ability:Int,repo:Catalogue,engine:SheetEngine):Map<String,SaveProfile> {
     val code=creationStats[ability-1]
     val sheets=targets.map { targetSheet(requireNotNull(sequenceTargetKey(it)), it["snapshot"].objectValue(),

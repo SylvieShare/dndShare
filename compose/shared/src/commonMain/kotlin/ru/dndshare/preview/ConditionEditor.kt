@@ -78,7 +78,7 @@ internal fun ConditionPicker(context: GameContext, ids: List<Long>, enabled: Boo
 
 @Composable
 internal fun EffectEditor(title: String, original: JsonObject, item: CatalogueItem?, version: Long?, enabled: Boolean,
-    close: () -> Unit, commit: (JsonObject?) -> Unit) {
+    close: () -> Unit, actions: (@Composable (Boolean) -> Unit)? = null, commit: (JsonObject?) -> Unit) {
     val before = EffectDurationDraft(original["duration"].objectValue())
     val initial = original.effectLevel(item).coerceAtLeast(1)
     val cap = item?.data?.get("max_level").number().takeIf { it > 0 } ?: 99
@@ -107,6 +107,7 @@ internal fun EffectEditor(title: String, original: JsonObject, item: CatalogueIt
                     if (source.isNotBlank()) ShareHint(source)
                     if (original["concentration"] == JsonPrimitive(true)) ShareHint("Концентрация")
                     if (item != null) ShareTextButton({ close(); nav.go(itemAddress(item.id, version)) }) { Text("Открыть описание") }
+                    actions?.invoke(enabled && !changed)
                     if (item?.data?.get("level").number() > 0 && initial <= cap)
                         Counter("Уровень", level, 1..cap) { level = it }
                     ChooseRow("Длительность", effectDurations.toList(), listOf(duration.kind)) {

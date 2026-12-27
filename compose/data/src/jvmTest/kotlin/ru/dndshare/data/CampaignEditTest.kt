@@ -84,6 +84,61 @@ class CampaignEditTest {
         assertNull(restored.pending(master))
     }
 
+    @Test fun npcSaveRetainsServerIdAndNeverOverwritesANewerScene() = runTest {
+        val db = Memory()
+        val row = Json.parseToJsonElement("""{"uid":"wolf","type":"npc","effectInstances":[{"uid":"ice","effect_id":4}]}""").jsonObject
+        val before = row.getValue("effectInstances").jsonArray
+        val action = NpcEffectSave(ChallengeActor("wolf","Волк"),row,
+            PreparedD20Roll(SheetRollRequest("Холод","saving_throw"),"advantage",3,emptyList(),0,emptyList()),
+            StatusSaveOutcomes(18,before,JsonArray(emptyList()),before))
+        var scene = EncounterSnapshot(buildJsonObject { put("combatants",JsonArray(listOf(row))) },5)
+        val rolls = mutableListOf<String>()
+        val events = mutableListOf<JsonObject>()
+        var patches = 0
+        val api = Transport { path,method,raw ->
+            when {
+                path.endsWith("checkAuth") -> alice
+                path.endsWith("/d20") -> {
+                    rolls += requireNotNull(raw)
+                    if (rolls.size != 2) Response(0) else Response(200,"""{"rolls":[2,15],"karmic":true,"balanceBefore":0,"balanceAfter":-1}""")
+                }
+                method=="PATCH" -> {
+                    patches++
+                    val body = Json.parseToJsonElement(requireNotNull(raw)).jsonObject
+                    val changes = WireJson.decodeFromJsonElement<List<SheetPatch>>(body.getValue("patches"))
+                    scene = EncounterSnapshot(applySheetPatches(scene.data,changes),6)
+                    Response(200,WireJson.encodeToString(SheetChange(5,6,body.text("mutationId"),changes)))
+                }
+                path.endsWith("/events") -> {
+                    val body = Json.parseToJsonElement(requireNotNull(raw)).jsonObject
+                    events += body
+                    Response(201,buildJsonObject { put("event",JsonObject(body + ("id" to JsonPrimitive(6)))) }.toString())
+                }
+                else -> Response(200,WireJson.encodeToString(scene))
+            }
+        }
+        val repo = login(api,db).second.encounters
+        assertFailsWith<IllegalArgumentException> { repo.effectSave(guest,scene,action) {} }
+        assertFailsWith<Problem> { repo.effectSave(master,scene,action) {} }
+        assertTrue(assertNotNull(repo.pending(master)).waitingForSave)
+        assertEquals(0,patches)
+        val resumed = login(api,db).second.encounters
+        val after = resumed.retry(master)
+        assertEquals(rolls.first(),rolls.last())
+        assertEquals(2,rolls.size)
+        assertEquals(Json.parseToJsonElement(rolls.first()).jsonObject.text("requestId"),events.single().text("clientActionId"))
+        assertTrue(after.board.rows.single()["effectInstances"].arrayValue().isEmpty())
+        assertNull(resumed.pending(master))
+        scene = scene.copy(version=7,data=buildJsonObject { put("combatants",JsonArray(listOf(row))) })
+        assertFailsWith<Problem> { resumed.effectSave(master,scene,action) {} }
+        scene = scene.copy(version=8)
+        assertEquals(409,assertFailsWith<Problem> { resumed.retry(master) }.status)
+        assertEquals(3,rolls.size)
+        assertEquals(1,patches)
+        assertEquals(1,events.size)
+        assertNull(resumed.pending(master))
+    }
+
     @Test fun initiativeRetriesOnlyUnconfirmedEventsAfterBoardCommit() = runTest {
         val db=Memory()
         var doc=EncounterSnapshot(buildJsonObject { put("combatants",JsonArray(emptyList())) },1)
