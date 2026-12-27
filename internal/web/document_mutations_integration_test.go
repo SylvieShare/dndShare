@@ -273,6 +273,29 @@ func TestDocumentMutationsPostgres(t *testing.T) {
 		testEncounterChallenge(t, st, request)
 		testEncounterImpactHTTP(t, st, request)
 	})
+	t.Run("experience award keeps its receipt", func(t *testing.T) {
+		const path = "/api/char/" + documentTestCharacter + "/data"
+		exec(`UPDATE dndshare."char" SET data=jsonb_set(data,'{values,lvl}','{"level":4,"exp":1200}'::jsonb) WHERE id=1`)
+		var base int64
+		if err := pool.QueryRow(ctx, `SELECT version FROM dndshare."char" WHERE id=1`).Scan(&base); err != nil {
+			t.Fatal(err)
+		}
+		packet := `{"baseVersion":` + strconv.FormatInt(base, 10) + `,"mutationId":"77000000-0000-4000-8000-000000000033","patches":[{"op":"set","path":["values","lvl","exp"],"value":1250}],"metadata":[{"action":"experience"}]}`
+		first := request(2, "PATCH", path, packet)
+		retry := request(2, "PATCH", path, packet)
+		if first.Code != 200 || retry.Code != 200 || !bytes.Equal(first.Body.Bytes(), retry.Body.Bytes()) {
+			t.Fatal("experience retry", first.Code, first.Body.String(), retry.Code, retry.Body.String())
+		}
+		var version int64
+		var xp, level int
+		if err := pool.QueryRow(ctx, `SELECT version,(data#>>'{values,lvl,exp}')::int,(data#>>'{values,lvl,level}')::int FROM dndshare."char" WHERE id=1`).Scan(&version, &xp, &level); err != nil || xp != 1250 || level != 4 || version != base+1 {
+			t.Fatal("unexpected XP", xp, level, version, err)
+		}
+		stale := strings.Replace(packet, "77000000-", "78000000-", 1)
+		if w := request(2, "PATCH", path, stale); w.Code != 409 {
+			t.Fatal("stale experience award", w.Code)
+		}
+	})
 	t.Run("master sheet permission lifecycle", func(t *testing.T) {
 		const target = "/api/char/61000000-0000-4000-8000-000000000002"
 		var base int64

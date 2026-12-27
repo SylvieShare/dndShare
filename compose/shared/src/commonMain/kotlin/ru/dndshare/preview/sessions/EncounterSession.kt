@@ -16,12 +16,15 @@ internal class EncounterSession(
     val view: SessionView, val participants: List<JsonObject>, val state: EncounterSelection,
     private val repo: Encounters, val request: Request<EncounterSnapshot>, private val queued: Request<Boolean>,
     private val action: Action, private val challenges: EncounterChallenges,
+    val experienceQueue: Request<List<ExperienceBatch>>, private val experience: RosterExperience,
     private val impacts: EncounterImpacts, private val damageQueue: Request<List<PendingImpact>>,
     private val pending: Request<List<PendingChallenge>>, private val catalogue: Catalogue, private val engine: SheetEngine,
 ) {
     val visibleChallenge get() = pending.value?.singleOrNull()?.takeIf { it.results.isNotEmpty() }?.document() ?: board?.challenge
-    val needsAttention get() = damageQueue.value?.isNotEmpty() == true || pending.value?.isNotEmpty() == true || action.error != null || queued.value == true || request.failure != null
-    val ready get() = damageQueue.value?.isEmpty() == true && !damageQueue.loading && pending.value?.isEmpty() == true && !pending.loading && request.value != null && queued.value == false && !queued.loading && !action.busy && !request.loading
+    val needsAttention get() = experienceQueue.value?.isNotEmpty() == true || damageQueue.value?.isNotEmpty() == true || pending.value?.isNotEmpty() == true || action.error != null || queued.value == true || request.failure != null
+    val ready get() = !experienceQueue.loading && damageQueue.value?.isEmpty() == true && !damageQueue.loading &&
+        pending.value?.isEmpty() == true && !pending.loading && request.value != null && queued.value == false &&
+        !queued.loading && !action.busy && !request.loading
     val board = request.value?.board?.reconcile(participants)
     private val snapshot = request.value
 
@@ -33,6 +36,29 @@ internal class EncounterSession(
             if (problem.status != 0) request.retry()
             throw problem
         } finally { queued.retry() }
+    }
+
+    fun award(ids: Set<String>, amount: Int) = awardCommand { experience.award(view,ids,amount) }
+
+    fun retryAward(batch: ExperienceBatch) = awardCommand { experience.retry(view,batch) }
+
+    fun stopAward(batch: ExperienceBatch) {
+        action.run {
+            try { experience.stop(view,batch) } finally { experienceQueue.retry() }
+        }
+    }
+
+    private fun awardCommand(job: suspend () -> ExperienceBatch) {
+        if (!ready) return
+        state.experienceResult = null
+        action.run {
+            try {
+                val batch = job()
+                if (batch.remaining.isEmpty()) state.experienceResult =
+                    "Начислено · ${batch.total} из ${batch.total} · +${batch.amount} " +
+                        if (view.session.systemName == "Cyberpunk") "IP" else "опыта"
+            } finally { experienceQueue.retry() }
+        }
     }
 
     fun damage(targets: List<JsonObject>, amount: Int, red: JsonObject? = null) {
@@ -137,6 +163,7 @@ internal class EncounterSession(
 
     @Composable
     fun FeedbackPanel() {
+        ExperienceFeedback(this)
         DamageFeedback()
         state.challengeError?.let { ShareHint(it) }
         if (pending.failure != null) ShareTextButton(pending::retry) { Text("Проверить испытание") }
@@ -165,13 +192,14 @@ internal fun rememberEncounter(view: SessionView, participants: List<JsonObject>
     val space = LocalSpace.current
     val repo = space.encounters
     val engine = LocalSheetEngine.current
+    val experienceQueue = rememberRequest(space, view.session.uuid) { listOfNotNull(space.experience.pending(view)) }
     val damageQueue = rememberRequest(space, view.session.uuid) { listOfNotNull(space.impacts.pending(view)) }
     val pending = rememberRequest(space, view.session.uuid) { listOfNotNull(space.challenges.pending(view)) }
     val request = rememberRequest(repo, view.session.uuid) { repo.load(view) }
     val queued = rememberRequest(repo, view.session.uuid) { repo.pending(view) != null }
     val action = rememberAction()
     val desk = remember(view, participants, request, request.value, state, engine) {
-        EncounterSession(view, participants, state, repo, request, queued, action, space.challenges, space.impacts, damageQueue, pending, space.catalogue, engine)
+        EncounterSession(view, participants, state, repo, request, queued, action, space.challenges, experienceQueue, space.experience, space.impacts, damageQueue, pending, space.catalogue, engine)
     }
     LaunchedEffect(participants) {
         val members = participants.associateBy { it.text("charUuid") }

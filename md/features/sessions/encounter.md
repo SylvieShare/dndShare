@@ -490,6 +490,12 @@ its independent collapsed-state preference are removed; one sidebar owns collaps
 `ArmorClassChip` and `SessionHpBar` remain the compact AC/HP presentations for
 chronicle result rows and target pickers. Sidebar/scene summaries use `SheetHealth`.
 
+## Состояния и награды в Compose
+
+У NPC поле states хранит ручные отметки, effectInstances хранит отдельные экземпляры. При редактировании экземпляра проверяются его UID и исходные данные. Остальные экземпляры, параметры, источник и концентрация сохраняются. Для снятия последнего экземпляра сервер формирует запись в истории NPC. Для игроков применяется [редактор листа](../../../compose/README.md#состояния-и-эффекты).
+
+[Начисление опыта](../../../compose/data/src/commonMain/kotlin/ru/dndshare/data/RosterExperience.kt) использует отдельную версионную правку на каждый лист. При частичном успехе из очереди убираются подтверждённые команды. Повтор проверяет текущую роль и наличие участника в сессии. У D&D меняется values.lvl.exp, у RED — values.progression.ipAvailable. Снимки листов в очередь не попадают.
+
 ## Групповые испытания Compose
 
 Мастер запускает проверку или спасбросок по общему выбору, включая домашние группы вне сцены. Подготовка использует [профили целей](../../../compose/shared/src/commonMain/kotlin/ru/dndshare/preview/sessions/SaveProfiles.kt). [Очередь испытаний](../../../compose/data/src/commonMain/kotlin/ru/dndshare/data/EncounterChallenges.kt) запрашивает серверный d20 для каждого участника D&D, до четырёх запросов одновременно. Доброс передаёт поле previous с прежним натуральным результатом. У RED d10 и дополнительная кость определяются локально до отправки и входят в сохраняемую команду.

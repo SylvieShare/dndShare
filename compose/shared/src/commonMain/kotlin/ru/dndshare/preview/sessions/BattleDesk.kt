@@ -58,7 +58,7 @@ internal fun BattleDesk(desk: EncounterSession, source: String? = null) {
         val board = desk.board ?: return@Loaded
         val homes = state.bind(board)
         val home = homes.resolve(state.home)
-        val ids = board.rows.mapNotNull { it["itemId"].referenceId() }.toSet()
+        val ids = remember(board,participants) { board.rosterItems(participants) }
         val catalogue = rememberRequest(ids) { space.catalogue.itemsByIds(ids) }
         val items = catalogue.value.orEmpty()
         val canChange = desk.ready
@@ -81,7 +81,9 @@ internal fun BattleDesk(desk: EncounterSession, source: String? = null) {
             Display(current?.let(::label) ?: "Нет активных участников", 26f)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ShareSecondaryButton({ apply { board.advance(true) } }, enabled = canChange && current != null) { Text("Назад") }
-                ShareButton({ apply { board.advance(false) } }, enabled = canChange && current != null) { Text("Следующий ход") }
+                ShareButton({ apply { board.advance(false) } }, enabled = canChange && (current != null || board.canFinishSurprise)) {
+                    Text(if (board.canFinishSurprise) "Начать первый раунд" else "Следующий ход")
+                }
                 ShareTextButton({ stopping = true }, enabled = canChange) { Text("Завершить бой") }
             }
         } else {
@@ -102,7 +104,7 @@ internal fun BattleDesk(desk: EncounterSession, source: String? = null) {
             if (state.selected.isNotEmpty()) ShareIconButton({ adding = true }, enabled = canChange) {
                 Icon(painterResource(Res.drawable.lucide_plus), "Добавить NPC")
             } else ShareTextButton({ adding = true }, enabled = canChange) { Text("Добавить NPC") }
-            EncounterActions(state, board, homes, groups[mode], canChange, ::roll) { desk.apply(it) }
+            EncounterActions(desk, board, homes, groups[mode], canChange, ::roll) { desk.apply(it) }
         }
         if (groups[mode].isEmpty()) ShareHint(if (mode == 0) "Добавьте участников из запаса." else "Здесь пока никого нет.")
         groups[mode].forEachIndexed { index, row ->
@@ -145,6 +147,7 @@ internal fun BattleDesk(desk: EncounterSession, source: String? = null) {
                                 if (mode == 1 && position == "combat") ShareHint("На сцене")
                                 if (row.text("note").isNotBlank()) ShareHint(row.text("note"))
                                 if (!inline) health()
+                                EncounterStatuses(desk, row, player, items)
                             }
                         }
                     }
@@ -170,6 +173,8 @@ internal fun BattleDesk(desk: EncounterSession, source: String? = null) {
                         if (!board.active) {
                             ShareSecondaryButton({ apply { board.change(uid) { JsonObject(it + ("initiative" to JsonPrimitive(roll(it)))) } } },
                                 enabled = canChange) { Text("Бросить инициативу") }
+                        }
+                        if (!board.active || board.round == 0) {
                             val marked = row["surprised"] == JsonPrimitive(true)
                             ShareValueRow("Внезапность", if (marked) "Да" else "Нет", onClick = {
                                 apply { board.change(uid) { JsonObject(it + ("surprised" to JsonPrimitive(!marked))) } }

@@ -114,12 +114,12 @@ internal fun ColumnScope.ReserveRoster(desk: EncounterSession, player: Boolean, 
         val rows = if (player) board.rows.filter { it.text("type") == "player" }
             else homes.members(state.home).filterNot { it.text("position") == "dead" }
         val roster = desk.participants.associateBy { it["charId"].referenceId() }
-        val ids = board.rows.mapNotNull { it["itemId"].referenceId() }.toSet()
+        val ids = remember(board,desk.participants) { board.rosterItems(desk.participants) }
         val models = rememberRequest(ids) { space.catalogue.itemsByIds(ids) }
         var healthId by remember(player) { mutableStateOf<String?>(null) }
         if (!player) ReserveStrip(state, homes, desk.ready, desk::apply)
         val red = view.session.systemName?.contains("cyberpunk",true) == true
-        EncounterActions(state, board, homes, rows, desk.ready, { row ->
+        EncounterActions(desk, board, homes, rows, desk.ready, { row ->
             Random.nextInt(1, if (red) 11 else 21) +
                 row.initiativeBonus(red,roster[row["charId"].referenceId()],models.value?.get(row["itemId"].referenceId()))
         }) { desk.apply(it) }
@@ -153,6 +153,7 @@ internal fun ColumnScope.ReserveRoster(desk: EncounterSession, player: Boolean, 
                                 if (row.text("note").isNotBlank()) ShareHint(row.text("note"))
                                 if (member != null) ParticipantHealth(desk, member)
                                 if (!player) EncounterHealthBar(row, model) { healthId = uid }
+                                EncounterStatuses(desk, row, member, models.value.orEmpty())
                             }
                         }
                     }

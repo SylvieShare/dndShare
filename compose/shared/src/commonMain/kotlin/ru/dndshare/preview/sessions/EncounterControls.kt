@@ -23,6 +23,9 @@ import ru.sylvieshare.ui.*
 /** Owned by the session, never by a row or a particular screen width. */
 internal class EncounterSelection {
     val confirmedHealth = mutableStateMapOf<String, Pair<JsonObject, HealthPools>>()
+    var conditionTarget by mutableStateOf<JsonObject?>(null)
+    var experienceTargets by mutableStateOf<Set<String>?>(null)
+    var experienceResult by mutableStateOf<String?>(null)
     var damageSetup by mutableStateOf<Set<String>?>(null)
     var historyUid by mutableStateOf<String?>(null)
     var impactResults by mutableStateOf(emptyList<JsonObject>())
@@ -147,9 +150,10 @@ internal fun ReserveDestination(
 
 @Composable
 internal fun EncounterActions(
-    state: EncounterSelection, board: EncounterBoard, reserves: EncounterReserves, rows: List<JsonObject>,
+    desk: EncounterSession, board: EncounterBoard, reserves: EncounterReserves, rows: List<JsonObject>,
     enabled: Boolean, roll: (JsonObject) -> Int, save: (EncounterBoard) -> Unit,
 ) {
+    val state = desk.state
     val visible = remember(rows) { rows.mapTo(mutableSetOf()) { it.text("uid") } }
     val targets = remember(board, state.selected) { EncounterTargets(board, state.selected) }
     var open by remember { mutableStateOf(false) }
@@ -196,6 +200,15 @@ internal fun EncounterActions(
         if (eligible.isNotEmpty()) ShareActionItem("Нанести урон · " + eligible.size, enabled = enabled,
             icon = { Icon(painterResource(Res.drawable.lucide_swords), null) }) {
             state.damageSetup = eligible
+            open = false
+        }
+        val players = targets.rows.filter { it.text("type") == "player" && it.text("uid") in eligible }
+            .mapTo(mutableSetOf()) { it.text("charUuid") }
+        val allowed = desk.recipients(players)
+        if (allowed.isNotEmpty()) ShareActionItem(
+            (if (desk.view.session.systemName == "Cyberpunk") "Добавить IP" else "Добавить опыт") + " · " + allowed.size,
+            enabled = enabled, icon = { Icon(painterResource(Res.drawable.lucide_award), null) }) {
+            state.experienceTargets = allowed.mapTo(mutableSetOf()) { it.text("charUuid") }
             open = false
         }
         ReserveDestination(reserves, targets.npcs, enabled, { open = false }, save)

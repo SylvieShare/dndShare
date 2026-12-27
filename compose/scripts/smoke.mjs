@@ -84,7 +84,26 @@ const historyEvents=chronicle?[saveEvent]:[]
 const api = fixtureApi(process.argv.includes('--signed-in'),{
   chronicle:historyEvents,
   recordSheetEvents:process.argv.includes('--dawn') || process.argv.includes('--inventory-events') || process.argv.includes('--resource-events'),
-  configure: process.argv.includes('--challenge') ? data=>{
+  configure: process.argv.includes('--experience') ? data=>{
+    data.hero.data.values.lvl.exp=10
+    data.hero.userId=8
+    const ally=structuredClone(data.hero)
+    Object.assign(ally,{uuid:'companion',id:931,userId:9})
+    ally.data.values.name='Спутник'
+    ally.data.values.lvl.exp=19
+    data.heroes.set(ally.uuid,ally)
+    data.party.participants=[data.hero,ally].map(hero=>({charId:hero.id,charUuid:hero.uuid,version:hero.version,
+      role:'Игрок',canOpenSheet:true,data:hero.data}))
+  } : process.argv.includes('--encounter-statuses') ? data=>{
+    data.party.session.sourceVersionId=1
+    data.hero.data.values.states=[{uid:'party-cover',effect_id:190,params:{level:2},duration:{kind:'rounds',value:3},source:{kind:'manual'}}]
+    Object.assign(data.items.find(item=>item.id===190).data,{level:1,max_level:4,polarity:'positive'})
+    Object.assign(data.battle.data,{active:true,round:2})
+    Object.assign(data.battle.data.combatants[0],{position:'combat',states:[191],effectInstances:[
+      {uid:'first',effect_id:190,params:{level:2},duration:{kind:'rounds',value:3},concentration:true,source:{label:'Аделина'}},
+      {uid:'second',effect_id:190,params:{level:1},duration:{kind:'until_rest'}}
+    ]})
+  } : process.argv.includes('--challenge') ? data=>{
     data.battle.data.combatants[0].override.dex=14
     data.battle.data.combatants[0].override.saving_throws={dex:5}
   } : process.argv.includes('--reserves') ? data=>{
@@ -216,6 +235,18 @@ async function check(){
       if (process.argv.includes('--journal-quest')) {
         const {questSmoke}=await import('./diary-smoke.mjs')
         await questSmoke(page,url,capture,api.requests)
+        assert.deepEqual(errors,[])
+        return
+      }
+      if (process.argv.includes('--experience')) {
+        const {experienceSmoke}=await import('./experience-smoke.mjs')
+        await experienceSmoke(page,url,capture,api.requests)
+        assert.deepEqual(errors,[])
+        return
+      }
+      if (process.argv.includes('--encounter-statuses')) {
+        const {encounterStatusesSmoke}=await import('./encounter-statuses-smoke.mjs')
+        await encounterStatusesSmoke(page,url,capture,api.requests)
         assert.deepEqual(errors,[])
         return
       }

@@ -214,7 +214,11 @@ internal fun SheetHeader(
     val compact = compactSheetHeader(dnd)
     val signedIn=LocalSpace.current.user!=null
     var panel by remember(editor.id) {
-        mutableStateOf(if (dnd && editor.canEdit && linkArgument(nav.current, "tab") == "health") "Хиты" else "")
+        mutableStateOf(if (dnd && editor.canEdit) when (linkArgument(nav.current, "tab")) {
+            "health" -> "Хиты"
+            "states" -> HeaderMetric.States.label
+            else -> ""
+        } else "")
     }
     val iconAction = rememberAction()
     val canChangeIcon = editor.owner && LocalPhotos.current != null

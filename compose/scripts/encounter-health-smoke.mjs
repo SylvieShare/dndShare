@@ -67,8 +67,10 @@ export async function encounterHealthSmoke(page,url,capture,requests) {
   assert.equal(guard.defeatedOnScene,undefined)
   assert.equal(guard.hpDsSuccess,0)
   assert.equal(guard.hpDsFailure,0)
-  const reload=page.waitForResponse(r=>r.url()===endpoint&&r.ok(),{timeout:10000})
-  await page.reload()
+  // Finish the old page's polling before waiting for the new document.
+  await page.goto('about:blank')
+  const reload=page.waitForResponse(r=>r.url()===endpoint&&r.request().method()==='GET'&&r.ok(),{timeout:10000})
+  await page.goto(route)
   const restored=await (await reload).json()
   assert.equal(restored.data.round,2)
   assert.equal(restored.data.turnIndex,1)

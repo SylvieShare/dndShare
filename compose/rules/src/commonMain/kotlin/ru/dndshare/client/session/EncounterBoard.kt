@@ -16,10 +16,10 @@ data class EncounterBoard(val data: JsonObject) {
             row.text("initiative").toDoubleOrNull() ?: Double.NEGATIVE_INFINITY
         }.thenBy { row -> row["tieBreak"].number() })
     }
-    val order = onStage.filter {
-        it.text("position") == "combat" && (it.text("type") != "npc" || it["hpCurrent"].number() > 0) &&
-            (round != 0 || it["surprised"] == JsonPrimitive(true))
-    }
+    private fun participates(row: JsonObject) = row.text("position") == "combat" &&
+        (row.text("type") != "npc" || row["hpCurrent"].number(row["override"].objectValue()["hp"].number(1)) > 0)
+    val order = onStage.filter { participates(it) && (round != 0 || it["surprised"] == JsonPrimitive(true)) }
+    val canFinishSurprise = active && round == 0 && order.isEmpty() && onStage.any(::participates)
     val turn = if (order.isEmpty()) 0 else data["turnIndex"].number().mod(order.size)
     val current = if (active) order.getOrNull(turn)?.text("uid") else null
 
@@ -122,7 +122,7 @@ data class EncounterBoard(val data: JsonObject) {
                 ))
             }
         }
-        val surprise = updated.any { it.text("position") == "combat" && it["surprised"] == JsonPrimitive(true) }
+        val surprise = updated.any { participates(it) && it["surprised"] == JsonPrimitive(true) }
         return EncounterBoard(JsonObject(data + mapOf(
             "active" to JsonPrimitive(!active), "round" to JsonPrimitive(if (active || surprise) 0 else 1),
             "turnIndex" to JsonPrimitive(0), "combatants" to JsonArray(updated),
@@ -130,6 +130,7 @@ data class EncounterBoard(val data: JsonObject) {
     }
 
     fun advance(back: Boolean): EncounterBoard {
+        if (!back && canFinishSurprise) return setTurn(0, 1)
         require(active && order.isNotEmpty())
         val index = (turn + if (back) -1 else 1).mod(order.size)
         val next = when {

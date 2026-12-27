@@ -56,6 +56,11 @@ internal fun NpcCommands(desk: EncounterSession, row: JsonObject, close: () -> U
         icon = { Icon(painterResource(Res.drawable.lucide_palette), null) }) { open(NpcOperation.Configure) }
     ShareActionItem("Создать копии", enabled = desk.ready,
         icon = { Icon(painterResource(Res.drawable.lucide_copy), null) }) { open(NpcOperation.Copy) }
+    if (desk.view.session.systemName != "Cyberpunk") ShareActionItem("Состояния", enabled = desk.ready,
+        icon = { Icon(painterResource(Res.drawable.lucide_activity), null) }) {
+        desk.state.conditionTarget = row
+        close()
+    }
     ShareActionItem("Удалить существо", enabled = desk.ready, danger = true,
         icon = { Icon(painterResource(Res.drawable.lucide_trash), null) }) { open(NpcOperation.Delete) }
 }

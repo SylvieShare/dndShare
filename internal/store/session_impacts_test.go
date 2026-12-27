@@ -164,4 +164,57 @@ func testSessionImpacts(t *testing.T, s *Store, pool *pgxpool.Pool) {
 		t.Fatal("concentration removal missing from history")
 	}
 
+	t.Run("manual and sourced NPC states coexist", func(t *testing.T) {
+		save := func(change func(map[string]any)) {
+			t.Helper()
+			raw, err := s.GetEncounterData(ctx, 990)
+			if err != nil || raw == nil {
+				t.Fatal(err)
+			}
+			var scene map[string]any
+			if err := json.Unmarshal([]byte(*raw), &scene); err != nil {
+				t.Fatal(err)
+			}
+			change(object(array(scene["combatants"])[0]))
+			encoded, err := json.Marshal(scene)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = s.SaveEncounterData(ctx, 990, "", 0, string(encoded)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		baseline := len(array(getNPC()["impactHistory"]))
+		save(func(row map[string]any) {
+			row["states"] = []any{990004}
+			row["effectInstances"] = []any{
+				map[string]any{"uid": "left", "effect_id": 990004, "params": map[string]any{"level": 2}, "duration": map[string]any{"kind": "rounds", "value": 2}},
+				map[string]any{"uid": "right", "effect_id": 990004, "params": map[string]any{"level": 1}},
+			}
+		})
+		save(func(row map[string]any) {
+			effects := array(row["effectInstances"])
+			object(effects[0])["duration"] = map[string]any{"kind": "minutes", "value": 3}
+			object(effects[0])["params"] = map[string]any{"level": 4}
+		})
+		effects := array(getNPC()["effectInstances"])
+		if len(effects) != 2 || number(object(object(effects[0])["duration"])["value"]) != 3 ||
+			number(object(object(effects[0])["params"])["level"]) != 4 || number(object(object(effects[1])["params"])["level"]) != 1 {
+			t.Fatalf("effect identity lost: %v", effects)
+		}
+		save(func(row map[string]any) {
+			row["states"] = []any{}
+			row["effectInstances"] = array(row["effectInstances"])[1:]
+		})
+		persisted := getNPC()
+		if len(array(persisted["states"])) != 0 || len(array(persisted["effectInstances"])) != 1 ||
+			object(array(persisted["effectInstances"])[0])["uid"] != "right" {
+			t.Fatalf("removed other instance: %v", persisted)
+		}
+		save(func(row map[string]any) { row["effectInstances"] = []any{} })
+		history := array(getNPC()["impactHistory"])
+		if len(history) < baseline+2 || len(array(object(history[len(history)-1])["effectsRemoved"])) != 1 {
+			t.Fatal("missing removal of last instance", history)
+		}
+	})
 }

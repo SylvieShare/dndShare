@@ -16,7 +16,7 @@ class SheetNavigationTest {
     }
 
     @Test fun allRoutesHaveAnAvailableDestination() {
-        val expected=listOf("stats","health","weapons","spells","abilities","inventory","personality","journal","combat","basic-actions")
+        val expected=listOf("stats","health","states","weapons","spells","abilities","inventory","personality","journal","combat","basic-actions")
         assertEquals(linkedSheetTabs,expected.toSet()+"history")
         assertEquals(SheetTab.Stats,sheetLinkTab("health"))
         assertEquals(SheetTab.History,sheetLinkTab("history"))

@@ -48,7 +48,16 @@ internal fun StatusList(editor: SheetEditor, derived: DndDerivedValues,embedded:
         val lifetime = (row["duration"] as? JsonObject)?.let(::statusDurationLabel)
         val detail = listOfNotNull(origin.takeIf { it.isNotBlank() }, "Концентрация".takeIf { concentration }, lifetime)
             .joinToString(" · ")
-        StateLine(name, derived.items[id]?.iconImageUrl, detail)
+        val item = derived.items[id]
+        val level = row.effectLevel(item)
+        var editing by remember(row.text("uid")) { mutableStateOf<JsonObject?>(null) }
+        val click = if (editor.canEdit && row.text("uid").isNotBlank()) ({ editing = row }) else null
+        StateLine(if (level > 1) "$name ×$level" else name, item?.iconImageUrl, detail, onClick = click)
+        editing?.let { original ->
+            EffectEditor(name, original, item, sheet.sourceVersionId, editor.enabled && row == original, { editing = null }) { replacement ->
+                editor.checked({ editing = null }) { sheet.editEffect(original, replacement, derived.items) }
+            }
+        }
         val uid = row.text("uid").ifBlank { "status-$id-$index" }
         key(uid) {
             statusMechanic(sheet,derived.items,uid)?.let { EffectPanel(editor,derived,it,close) }
@@ -72,65 +81,19 @@ internal fun HeaderStates(editor: SheetEditor, derived: DndDerivedValues, close:
 }
 
 @Composable
-private fun StateLine(name: String, image: String?, detail: String = "", selected: Boolean = false,
-    onClick: (() -> Unit)? = null) {
-    ShareTile(Modifier.fillMaxWidth(), onClick = onClick, selected = selected,
-        color = Share.colors.raised, padding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 38.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (!image.isNullOrBlank()) Artwork(image, name, Modifier.size(32.dp), handbook = true, fit = true)
-            else Icon(painterResource(Res.drawable.lucide_activity), null, Modifier.size(24.dp), tint = Share.colors.highlight)
-            Column(Modifier.weight(1f)) {
-                ShareTitle(name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                if (detail.isNotEmpty()) ShareHint(detail)
-            }
-            if (onClick != null) ShareCheckbox(selected, null)
-        }
-    }
-}
-
-@Composable
 private fun StatePicker(editor: SheetEditor, derived: DndDerivedValues, close: () -> Unit) {
-    val space = LocalSpace.current
     val sheet = editor.sheet
     val ids = sheet.values["states"].arrayValue().mapNotNull { it.objectValue()["effect_id"].referenceId() }.distinct()
-    var selected by remember(ids) { mutableStateOf(ids) }
-    var search by remember { mutableStateOf("") }
-    val request = rememberRequest(sheet.sourceVersionId) { statusCatalogue(space, sheet) }
-    ShareEditorPanel(compact = LocalWindow.current == ShareWindow.Phone, close = close, scrollable = false,
-        title = { MetricTitle(HeaderMetric.States, close, selected.size.toString(), "Выбрано") },
-        actions = {
-            ShareEditorActions("Отмена", "Применить", request.value != null &&
-                selected.toSet() != ids.toSet() && editor.enabled, close) {
-                val effects = request.value ?: return@ShareEditorActions
-                editor.checked(close) { selectedStatusPatches(sheet, selected, derived.items + effects) }
-            }
-        }) {
-        SearchField(search, "Найти состояние") { search = it }
-        Loaded(request) { effects ->
-            val filtered = effects.values.filter { it.name.contains(search.trim(), true) }
-                .sortedByDescending { it.id in ids }
-            if (filtered.isEmpty()) ShareHint(if (search.isBlank()) "В справочнике нет состояний" else "Ничего не найдено")
-            androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 420.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(filtered.size, key = { filtered[it].id }) { index ->
-                    val effect = filtered[index]
-                    val active = effect.id in selected
-                    StateLine(effect.name, effect.iconImageUrl, selected = active) {
-                        selected = if (active) selected - effect.id else selected + effect.id
-                    }
-                }
-            }
-        }
+    val context = GameContext(sheet.sourceId, sheet.sourceName, sheet.sourceVersionId ?: 0, sheet.sourceVersion)
+    ConditionPicker(context, ids, editor.enabled, close, { count ->
+        MetricTitle(HeaderMetric.States, close, count.toString(), "Выбрано")
+    }) { selected, effects ->
+        editor.checked(close) { selectedStatusPatches(sheet, selected, derived.items + effects) }
     }
 }
 
-private suspend fun statusCatalogue(space: Workspace, sheet: CharacterSheet): Map<Long, CatalogueItem> {
-    val version = sheet.sourceVersionId ?: throw Problem(400, "Не определена редакция листа.")
-    val context = GameContext(sheet.sourceId, sheet.sourceName, version, sheet.sourceVersion)
-    return (space.catalogue.offline(sheet.sourceId)?.filter(version, 15, "")
-        ?: space.catalogue.families(context, setOf(15L))).associateBy { it.id }
-}
+private suspend fun statusCatalogue(space: Workspace, sheet: CharacterSheet) = statusCatalogue(space,
+    GameContext(sheet.sourceId, sheet.sourceName, sheet.sourceVersionId ?: 0, sheet.sourceVersion))
 
 @Composable
 internal fun ActionGroups(

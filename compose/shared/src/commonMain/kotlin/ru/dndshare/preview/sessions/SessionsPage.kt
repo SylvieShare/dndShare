@@ -269,7 +269,9 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
             TableHeader(view, if (battleOverWorld) "Бой" else label, ::select, request::retry, guide::start,
                 { reserves = true }) { nav.go("/sessions") }
             if (reserves && desk != null) ReserveOverlay(desk, { reserves = false }, ::select)
+            if (desk != null) desk.state.experienceTargets?.let { ExperienceDialog(desk, it) }
             if (desk != null) ImpactDialogs(desk)
+            if (desk != null) desk.state.conditionTarget?.let { NpcConditionPicker(desk, it) }
             if (desk != null) desk.state.challengeSetup?.let { ChallengeSetup(desk, it) }
             if (desk != null) desk.state.edit?.let { command -> key(command) { NpcCommandDialog(desk, command) } }
             if (live.reconnecting) {
