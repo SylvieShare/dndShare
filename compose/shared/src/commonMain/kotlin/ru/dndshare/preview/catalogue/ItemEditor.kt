@@ -15,7 +15,7 @@ import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
 internal data class FormScope(val game: GameContext,val library: Library?,val catalogue: Catalogue,val names: Map<String,String>,
-                              val itemId:Long=0,val root:JsonObject=JsonObject(emptyMap()))
+                              val itemId:Long,val root:JsonObject,val typeId:Long)
 
 @Composable
 internal fun ItemEditor(
@@ -30,6 +30,7 @@ internal fun ItemEditor(
     var form by remember(item) { mutableStateOf(ItemForm.from(item)) }
     var confirm by remember { mutableStateOf("") }
     var tab by remember { mutableStateOf(0) }
+    val branch = remember(item) { EntryBranch() }
     val images = remember(item) { mutableStateMapOf<ItemImage, PendingArt>() }
     val dirty = form != ItemForm.from(item) || images.isNotEmpty()
     var retry by remember(item) { mutableStateOf<CatalogueSubmission?>(null) }
@@ -49,7 +50,10 @@ internal fun ItemEditor(
                 put("word:$id:" + word.id,word.value)
         }
     }
-    val validation = validateForm(schema,form.data)
+    val validation = remember(type,form.data,item,form == ItemForm.from(item)) {
+        if (item != null && form == ItemForm.from(item)) null
+        else validateForm(schema,form.data,type=type.id) ?: catalogueProfileIssue(type.id,form.data)
+    }
     val shared = item != null && item.userId == null
     fun cancel() {
         if (!action.busy) {
@@ -103,15 +107,15 @@ internal fun ItemEditor(
                             form=form.copy(books=if (id in form.books) form.books-id else form.books+id)
                         }
                     }
-                    val scope = FormScope(context,library,space.catalogue,resolved.value.orEmpty(),item?.id ?: 0L,form.data)
-                    EntryFields(scope,schema,form.data,0) { form=form.copy(data=it) }
+                    val scope = FormScope(context,library,space.catalogue,resolved.value.orEmpty(),item?.id ?: 0L,form.data,type.id)
+                    EntryFields(scope,schema,form.data,0,branch) { form=form.copy(data=it) }
                     if (item != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Скрыть из поиска",Modifier.weight(1f))
                             ShareSwitch(form.hidden,{ form = form.copy(hidden=it) })
                         }
                         if (service.canPublish(item.userId)) ShareTextButton({ confirm="publish" },
-                            enabled = !action.busy && form==ItemForm.from(item)) { Text("Сделать общей") }
+                            enabled = !action.busy && !dirty) { Text("Сделать общей") }
                         if (service.canDelete(item)) ShareTextButton({ confirm="delete" },enabled=!action.busy) {
                             Text("Удалить",color=Share.colors.danger)
                         }

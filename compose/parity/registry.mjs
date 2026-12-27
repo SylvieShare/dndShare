@@ -46,6 +46,7 @@ export const scenarios = [
   ['books.dictionary',1,'~???','Словари, связи, типы, иллюстрации и редактирование.','catalogue','dict'],
   ['books.card',1,'~~??','Специализированные карточки типов, встроенные расчёты и ссылки из описаний.','catalogue structure','rich'],
   ['books.edit',1,'~~??','Редактор записи, повторяемые секции, профильные поля, права и сохранение.','catalogue-record catalogue structure'],
+  ['books.rows',1,'++~+','Общие ресурсы класса, уникальные ключи, прогрессия, перестановка и повторное открытие вложенных строк.','catalogue-rows'],
   ['books.media',1,'++~~','Создание с иконкой и обложкой, проверка конфликтов и повтор после частичного сохранения.','catalogue-images catalogue'],
   ['books.rich',1,'+~~~','Таблица с объединённым заголовком и встроенная формула с модификатором заклинателя.','structure formula'],
   ['books.offline',1,'~???','Первая загрузка, обновление версии, разрыв сети и возврат к последнему полному снимку.','handbook-offline icon-cache'],
@@ -136,6 +137,7 @@ export const scenarios = [
 const tests = 'compose/rules/src/jvmTest/kotlin/ru/dndshare/client/'
 const matrix = 'compose/parity/wizard/WizardMatrixTest.kt'
 export const evidence = {
+  'books.rows': {0: ['compose/scripts/catalogue-rows-smoke.mjs'], 1: ['compose/shared/src/commonTest/kotlin/ru/dndshare/preview/EntryFieldsTest.kt'], 3: ['compose/scripts/catalogue-rows-smoke.mjs']},
   'books.media': {0: ['compose/scripts/catalogue-images-smoke.mjs'], 1: ['compose/data/src/jvmTest/kotlin/ru/dndshare/data/PhotosTest.kt']},
   'books.rich': {0: ['compose/scripts/structure-smoke.mjs','compose/scripts/formula-smoke.mjs']},
   'books.results': {0: ['compose/scripts/handbook-results-smoke.mjs'], 1: ['compose/data/src/jvmTest/kotlin/ru/dndshare/data/CatalogueFiltersTest.kt'], 3: ['compose/scripts/handbook-results-smoke.mjs']},
