@@ -14,6 +14,10 @@
 
 Автономный прогон начинается с отдельной копии Git без каталога frontend. Подмодуль UI берётся из закреплённой ревизии. Соберите APK и Wasm по [инструкции](../README.md), запустите `python -B compose/scripts/verify_content.py` из корня. Проверьте `--guest-wizard` без входа, `--wizard-flow`, `--catalogue-images`, `--dawn`, `--inventory-events` и `--queue` с входом в dev, затем `--reading` в production. Для проверки split и отката выполните `node scripts/release/web-switch-smoke.mjs <путь-к-готовому-Vue-dist>`. Эти проверки не меняют домены или данные пользователей.
 
+## История, личность и дневники в Preview 0.2.133
+
+В compose после сборки `:shared:uiDev` запустите `node scripts/smoke.mjs --dev --signed-in --sheet-records`. Проверяются следующие страницы, запрет истории при просмотре чужого листа, переключение источников, создание личного дневника, чек-лист, порядок и фильтры, отмена и повторное открытие полей личности при изменении ширины. Отдельно запустите `--journal-quest` для создания задания, `--diary` для встречи мастера, `--chronicle` для кнопки администратора в шапке, `--rich-sheet` для форматирования. На одноразовой PostgreSQL используются `TestPersonalJournalSourcesAndLifecycle`, `TestCharacterSessionPersistencePostgres/document_history` и `TestDocumentMutationsPostgres`.
+
 ## Несколько целей и создание предметов в Preview 0.2.132
 
 После `:shared:uiDev` запустите в compose `node scripts/smoke.mjs --dev --signed-in --group-cast`. Стенд выбирает три цели, проверяет лимит и условие, меняет ширину между 390, 834 и 1440, теряет ответ, перезагружает клиент и сверяет исходный пакет. Затем проверяет закрытие запросов через API владельца, перечитывание и прекращение концентрации и запрет мастера на применение к другим. Для обычного применения используйте `--spells`, для создания предмета `--spell-creation`.

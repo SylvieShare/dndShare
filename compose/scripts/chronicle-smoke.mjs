@@ -33,6 +33,10 @@ export async function chronicleSmoke(page,url,capture){
   await page.waitForSelector('canvas')
   await capture('ordinary-start',2600)
   async function tap(x,y){await page.mouse.click(x,y);await page.waitForTimeout(600)}
+  await tap(317,88)
+  await capture('ordinary-review')
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(600)
   await tap(70,429)
   await capture('ordinary-choose',1300)
   await tap(115,471)

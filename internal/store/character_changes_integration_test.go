@@ -99,4 +99,36 @@ func testCharacterDocumentHistory(t *testing.T, s *Store) {
 	if err != nil || len(replay) != 2 {
 		t.Fatalf("replay: %d %v", len(replay), err)
 	}
+	// Metadata-only commands also occupy a version and a position in the history.
+	// Interleave another document so a version number cannot be used as an ID cursor.
+	tx, err = s.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	for i := 0; i < 55; i++ {
+		for _, id := range []int64{7701, 7702} {
+			if err = bumpCharacterVersion(ctx, tx, id, "publicVisible", i%2 == 0, i%2 != 0); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	firstPage, err := s.CharacterHistory(ctx, 7701, 0)
+	if err != nil || len(firstPage) != 50 {
+		t.Fatalf("first page: %d %v", len(firstPage), err)
+	}
+	cursor := firstPage[49].ID
+	secondPage, err := s.CharacterHistory(ctx, 7701, cursor)
+	if err != nil || len(secondPage) != 7 || secondPage[0].ID >= cursor || secondPage[6].ID != left[1].ID {
+		t.Fatalf("exclusive cursor: %d %v", len(secondPage), err)
+	}
+	versions := append(firstPage, secondPage...)
+	for i := 1; i < len(versions); i++ {
+		if versions[i].Version != versions[i-1].FromVersion || versions[i].ID >= versions[i-1].ID {
+			t.Fatalf("gap or duplicate at row %d", i)
+		}
+	}
 }

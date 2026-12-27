@@ -74,18 +74,6 @@ internal fun sessionContext(session:Campaign):GameContext? {
         (session.rulesVersion.isNullOrBlank() || it.version==session.rulesVersion) }
 }
 
-internal suspend fun Catalogue.sessionOptions(context:GameContext,type:Long,term:String,limit:Int):List<CatalogueItem> {
-    val local=offline(context.sourceId)?.takeUnless { needsRefresh(context.sourceId) }
-    if (local!=null) return local.filter(context.sourceVersionId,type,term).take(limit)
-    return buildList {
-        while (size<limit) {
-            val batch=page(context,type,term,null,size,30)
-            addAll(batch)
-            if (batch.size<30) break
-        }
-    }.filter { it.typeId==type && !it.hidden }.distinctBy { it.id }
-}
-
 @Composable
 internal fun WorldItemPicker(
     session:Campaign,race:Boolean,action:Action,close:()->Unit,pick:(CatalogueItem?)->Unit,

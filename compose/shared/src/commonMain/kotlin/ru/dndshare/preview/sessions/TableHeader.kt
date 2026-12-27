@@ -65,6 +65,14 @@ internal fun TableHeader(view: SessionView, active: String, select: (String) -> 
             }
         }
         ShareIconButton(refresh) { Icon(painterResource(Res.drawable.lucide_refresh_cw),"Обновить",Modifier.size(19.dp)) }
+        LocalOpenReview.current?.let { open ->
+            val count = LocalReviewCount.current ?: 0
+            ShareIconButton(open) {
+                BadgedBox(badge = { Badge { Text(if (count > 99) "99+" else count.toString()) } }) {
+                    Icon(painterResource(Res.drawable.lucide_message_circle), "Заявки по ошибкам · $count", Modifier.size(20.dp))
+                }
+            }
+        }
     }
     val rail: @Composable () -> Unit = {
         ShareIconTabs(tabs.map { it.title },tabs.indexOfFirst { it.title == active },{ select(tabs[it].title) },

@@ -2,9 +2,17 @@ package ru.dndshare.data
 
 import kotlinx.serialization.json.*
 import ru.dndshare.client.model.text
+import ru.dndshare.client.character.*
 
 class Journal internal constructor(private val http: Transport) {
-    suspend fun forCharacter(id: String) = http.json("/char/" + segment(id) + "/journal")
+    suspend fun forCharacter(id: String, initialize: Boolean = false): JsonObject {
+        val path = "/char/" + segment(id) + "/journal"
+        val current = http.json(path)
+        if (!initialize || current["journal"] != JsonNull || current["canSelectSource"] != JsonPrimitive(true))
+            return current
+        create(id)
+        return http.json(path)
+    }
 
     suspend fun create(id: String) {
         http.call("/char/" + segment(id) + "/journals", "POST", buildJsonObject { put("name", "") })
@@ -15,8 +23,8 @@ class Journal internal constructor(private val http: Transport) {
             buildJsonObject { put("journalUuid", segment(journalId)) })
     }
 
-    suspend fun addSection(id: String, title: String, date: String, action: String) {
-        http.call("/journals/" + segment(id) + "/sections", "POST", buildJsonObject {
+    suspend fun addSection(id: String, title: String, date: String, action: String): JsonObject {
+        return http.json("/journals/" + segment(id) + "/sections", "POST", buildJsonObject {
             put("title", title.trim())
             put("date", date.trim())
             put("clientActionId", action)
@@ -45,15 +53,25 @@ class Journal internal constructor(private val http: Transport) {
 
     suspend fun event(
         journal: JsonObject,section: Long,previous: JsonObject?,type: String,title: String,text: String,
-        action: String,parents: List<Long> = emptyList(),
+        action: String,parents: List<Long> = emptyList(), quest: JournalQuest? = null,
+        rows: List<JsonObject>? = null,
     ) {
         require(type in journalTypes.keys && title.trim().length <= 255 && text.length <= 20000)
-        require(title.isNotBlank() || text.isNotBlank())
+        require(title.isNotBlank() || text.isNotBlank() || type == "quest" && quest?.goals?.isNotEmpty() == true ||
+            type in setOf("dialog", "battle") && !rows.isNullOrEmpty())
+        val prior = previous?.get("payload").objectValue()
+        val contents = when {
+            type == "quest" -> (quest ?: JournalQuest.read(previous.objectValue())).payload(prior)
+            type == "dialog" && rows != null -> JsonObject(prior + ("dialogue" to JsonArray(rows.map(::journalLine))))
+            type == "battle" && rows != null -> JsonObject(prior + ("combatants" to JsonArray(rows)))
+            else -> prior
+        }
+        if (contents.toString().encodeToByteArray().size > 100000) throw Problem(400, "Сократите содержимое записи.")
         val path = if (previous != null) root(journal)+"/entries/"+positive(previous.text("id").toLong())
             else root(journal)+"/sections/"+positive(section)+"/entries"
         val payload = buildJsonObject {
             put("type",type);put("title",title.trim());put("desc",text)
-            put("payload",previous?.get("payload") ?: buildJsonObject {})
+            put("payload",contents)
             if (previous != null) {
                 require(previous.text("type") == type && previous.text("changedAt").isNotBlank())
                 put("expectedChangedAt",previous.getValue("changedAt"))
@@ -83,3 +101,26 @@ class Journal internal constructor(private val http: Transport) {
 
 val journalTypes = linkedMapOf("event" to "Событие","battle" to "Бой","dialog" to "Диалог","quest" to "Задание",
     "newday" to "Новый день","header" to "Заголовок")
+
+fun journalSelection(sections: List<JsonObject>, remembered: Long?, today: String): Int {
+    if (sections.isEmpty()) return -1
+    val known = sections.indexOfFirst { remembered != null && it["id"].referenceId() == remembered }
+    if (known >= 0) return known
+    if (sections.none { it["occurrenceId"].referenceId() != null }) return sections.lastIndex
+    val dated = sections.indices.filter { sections[it].text("date").isNotBlank() }
+        .sortedWith(compareBy({ sections[it].text("date") }, { sections[it]["number"].number() }))
+    val (past, upcoming) = dated.partition { sections[it].text("date") < today }
+    return preferredDatedEntry(past, upcoming, today) { sections[it].text("date") } ?: sections.lastIndex
+}
+
+/** The scene editor uses left/right. The journal stores speaker/text and stable IDs. */
+fun dialogueForEditor(entry: JsonObject): List<JsonObject> =
+    entry["payload"].objectValue()["dialogue"].arrayValue().filterIsInstance<JsonObject>().map { row ->
+        JsonObject(row + mapOf("left" to JsonPrimitive(row.text("speaker")), "right" to JsonPrimitive(row.text("text"))))
+    }
+
+internal fun journalLine(line: JsonObject): JsonObject = JsonObject((line - "left" - "right") + buildJsonObject {
+    put("id", line.text("id"))
+    put("speaker", line.text("left"))
+    put("text", line.text("right"))
+})

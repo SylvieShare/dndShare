@@ -12,53 +12,103 @@ import kotlin.uuid.Uuid
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 import ru.dndshare.data.Journal
+import ru.dndshare.data.journalSelection
 import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
+private fun sectionName(section: JsonObject, index: Int): String =
+    section.text("title").ifBlank { "Раздел ${index + 1}" }
+
 @Composable
-internal fun JournalPage(character: String,repo: Journal,owner: Boolean) {
-    val request = rememberRequest(character) { repo.forCharacter(character) }
+internal fun JournalPage(editor: SheetEditor, repo: Journal) {
+    val character = editor.id
+    val owner = editor.owner
+    val sheet = editor.sheet
+    val context = sheet.sourceVersionId?.let { GameContext(sheet.sourceId, sheet.sourceName, it, sheet.sourceVersion) }
+    val user = LocalSpace.current.user
+    val nav = LocalNav.current
+    if (user == null) {
+        ShareHint("Войдите, чтобы проверить доступ к дневнику.")
+        ShareTextButton({ nav.login() }) { Text("Войти") }
+        return
+    }
+    val request = rememberRequest(repo, character, owner, user.id) { repo.forCharacter(character, initialize = owner) }
     val action = rememberAction()
-    var target by remember { mutableStateOf<JsonObject?>(null) }
+    val remembered = remember(repo, character) { mutableStateMapOf<String, Long>() }
     Feedback(action)
     Loaded(request) { response ->
         val journal = response["journal"].objectValue()
-        val sources = response["sources"].arrayValue().map { it.jsonObject }
+        val uuid = journal.text("uuid")
+        val sources = response["sources"].arrayValue().filterIsInstance<JsonObject>()
+        val campaigns = sources.filter { it.text("kind") == "session" }
+        val personal = sources.firstOrNull { it.text("kind") == "personal" }
+        val mayChoose = owner && response["canSelectSource"] == JsonPrimitive(true)
+        val campaign = journal.text("kind") == "session"
         val write = response["canEdit"] == JsonPrimitive(true)
-        if (response["canSelectSource"] == JsonPrimitive(true) && sources.isNotEmpty()) {
-            val options = sources.map { it.text("uuid") to it.label() }
-            ChooseRow("Дневник",options,listOf(journal.text("uuid"))) {
-                action.run { repo.select(character,it);request.retry() }
+        val manage = write && !campaign
+        val sections = journal["sections"].arrayValue().filterIsInstance<JsonObject>()
+        val current = journalSelection(sections, remembered[uuid], LocalMedia.current.today())
+        val section = sections.getOrNull(current)
+        var target by remember(uuid, manage) { mutableStateOf<JsonObject?>(null) }
+        var editing by remember(uuid) { mutableStateOf(false) }
+        val locked = action.busy || editing || target != null || request.loading
+        fun select(next: JsonObject?) {
+            if (locked || !mayChoose || next?.text("uuid") == uuid) return
+            action.run {
+                if (next == null) repo.create(character) else repo.select(character, next.text("uuid"))
+                request.retry()
             }
         }
-        if (journal.isEmpty()) {
-            if (owner) ShareTile(Modifier.fillMaxWidth(), enabled = !action.busy, onClick = {
-                action.run { repo.create(character); request.retry() }
-            }) {
-                Kicker("Личный дневник")
-                Display("Начало вашей истории", 23f)
-                ShareHint(if (action.busy) "Создание…" else "Создать личный дневник")
-            } else ShareHint("Нет доступного дневника.")
-            return@Loaded
+        ShareTile(Modifier.fillMaxWidth(), padding = PaddingValues(14.dp)) {
+            Kicker(if (campaign) "Дневник кампании" else "Разделов · ${sections.size}")
+            Display(journal.text("sessionName").ifBlank { journal.label().ifBlank { "Начало вашей истории" } }, 23f)
+            if (mayChoose && campaigns.isNotEmpty()) {
+                ScrollTabs(listOf("Личный", "Сессии"), if (campaign) 1 else 0) { index ->
+                    select(if (index == 0) personal else campaigns.first())
+                }
+                if (!locked && campaign && campaigns.size > 1) {
+                    ChooseRow("Кампания", campaigns.map { it.text("uuid") to it.text("sessionName").ifBlank { it.label() } },
+                        listOf(uuid)) { value -> campaigns.find { it.text("uuid") == value }?.let { select(it) } }
+                }
+            }
+            if (manage) ShareTextButton({ target = buildJsonObject {} }, enabled = !locked) { Text("+ Новый раздел") }
+            if (sections.size > 1) {
+                ScrollTabs(sections.mapIndexed { i, row ->
+                    val n = row["number"].referenceId()?.let { "#$it" } ?: (i+1).toString().padStart(2,'0')
+                    "$n · " + sectionName(row, i)
+                }, current) { i ->
+                    if (!locked) sections[i]["id"].referenceId()?.let { remembered[uuid] = it }
+                }
+            }
+            if (!write && journal.isNotEmpty()) ShareHint("Только чтение")
+            if (editing) ShareHint("Сохраните или отмените правку, чтобы перейти к другому разделу.")
         }
-        ShareHeading(journal.label())
-        val personal = write && journal.text("kind") != "session"
-        if (personal) ShareSecondaryButton({ target=buildJsonObject {} }) { Text("Новый раздел") }
-        for (raw in journal["sections"].arrayValue()) key(raw.objectValue().text("id")) {
-            val section=raw.jsonObject
-            SectionHeading(section.label().ifBlank { "Раздел" },section["events"].arrayValue().size)
-            if (section.text("date").isNotBlank()) ShareHint(section.text("date"))
-            if (personal) ShareTextButton({ target = section }) { Text("Изменить раздел") }
-            JournalEntries(journal,section,write,request::retry)
+        if (section == null) {
+            ShareHint(when {
+                journal.isEmpty() -> "Нет доступного дневника."
+                campaign -> "Разделы появятся вместе со встречами в расписании кампании."
+                manage -> "Создайте первый раздел, чтобы добавить запись."
+                else -> "Разделов пока нет."
+            })
+        } else key(uuid, section.text("id")) {
+            SectionHeading(sectionName(section, current), section["events"].arrayValue().size)
+            val date = section.text("date")
+            if (date.isNotBlank()) ShareHint(if (campaign) date.split("-").reversed().joinToString(".") else date)
+            if (manage) ShareTextButton({ target = section }, enabled = !locked) { Text("Изменить раздел") }
+            JournalEntries(journal, section, write, request::retry, context) { editing = it }
         }
-        target?.let { row ->
-            JournalDialog(row,journal,repo,{ target=null }) { target=null;request.retry() }
+        if (manage) target?.let { row ->
+            JournalDialog(row, journal, repo, { target = null }) { added ->
+                if (added != null) remembered[uuid] = added
+                target = null
+                request.retry()
+            }
         }
     }
 }
 
 @Composable
-private fun JournalDialog(row: JsonObject,journal: JsonObject,repo: Journal,close: () -> Unit,done: () -> Unit) {
+private fun JournalDialog(row: JsonObject,journal: JsonObject,repo: Journal,close: () -> Unit,done: (Long?) -> Unit) {
     val action = rememberAction()
     val id = row.text("id").toLongOrNull()
     var title by remember { mutableStateOf(row.text("title")) }
@@ -81,14 +131,18 @@ private fun JournalDialog(row: JsonObject,journal: JsonObject,repo: Journal,clos
         confirmButton = {
             ShareButton({
                 action.run {
-                    when {
-                        id==null -> repo.addSection(journal.text("uuid"),title,date,requestId)
-                        removing -> repo.deleteSection(journal,id)
-                        else -> repo.section(journal,id,title,date)
+                    if (id == null) {
+                        val before = journal["sections"].arrayValue().map { it.objectValue().text("id") }.toSet()
+                        val created = repo.addSection(journal.text("uuid"), title, date, requestId)
+                        val added = created["journal"].objectValue()["sections"].arrayValue().filterIsInstance<JsonObject>()
+                            .lastOrNull { it.text("id") !in before }
+                        done(added?.get("id").referenceId())
+                    } else {
+                        if (removing) repo.deleteSection(journal,id) else repo.section(journal,id,title,date)
+                        done(null)
                     }
-                    done()
                 }
-            },enabled=removing || title.isNotBlank(),busy=action.busy,destructive=removing) {
+            },enabled=removing || id==null || title.trim()!=row.text("title") || date.trim()!=row.text("date"),busy=action.busy,destructive=removing) {
                 Text(if (removing) "Удалить" else "Сохранить")
             }
         },

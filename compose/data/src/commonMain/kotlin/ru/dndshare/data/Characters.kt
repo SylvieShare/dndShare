@@ -194,7 +194,24 @@ class Characters internal constructor(
         http.call(path(id) + "/public", "PUT", buildJsonObject { put("publicVisible", visible) })
     }
 
-    suspend fun history(id: String) = http.json(path(id) + "/history")
+    suspend fun history(id: String, before: Long? = null): List<JsonObject> {
+        require(before == null || before > 0)
+        val owner = account.state.value.user?.id ?: throw Problem(401, "Войдите, чтобы просмотреть историю.")
+        if (cached(id)?.sheet?.userId != owner) throw Problem(403, "История доступна владельцу листа.")
+        val result = http.json(path(id) + "/history" + (before?.let { "?before=$it" } ?: ""))
+        val rows = result["changes"] as? JsonArray ?: throw Problem(502, "Не удалось получить историю.")
+        var cursor = before
+        val changes = rows.map { raw ->
+            val change = raw.objectValue()
+            val key = change["id"].referenceId()
+            if (key == null || key <= 0 || cursor?.let { key >= it } == true)
+                throw Problem(502, "Неверный порядок записей истории.")
+            cursor = key
+            change
+        }
+        if (account.state.value.user?.id != owner) throw Problem(403, "Аккаунт изменился.")
+        return changes
+    }
     suspend fun cached(id: String): SavedSheet? = local.record("sheet:$id")
 
     suspend fun open(id: String): SavedSheet = lock.withLock {

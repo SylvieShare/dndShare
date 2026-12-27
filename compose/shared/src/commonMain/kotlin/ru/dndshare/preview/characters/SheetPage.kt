@@ -129,7 +129,7 @@ internal fun SheetPage(
             val red = sheet.templateName == "CYBERPUNK_RED"
             val window = LocalWindow.current
             val wide = dnd && LocalSheetSidePanels.current
-            val tabs = availableSheetTabs(dnd, wide, preview != null, selected)
+            val tabs = availableSheetTabs(dnd, wide, preview != null, selected, editable)
             val guide = sheetGuide(sheet, editable, data != null && !request.loading && !saved.pending, wide)
             val shown = guide.page?.tab ?: selected
             val tab = tabs.find { it.name == shown } ?: tabs.first()
@@ -185,7 +185,7 @@ internal fun SheetPage(
             if (red || sheet.templateName == "VTM20") {
                 if (tab == SheetTab.History) {
                     ShareTextButton({ selected = SheetTab.Stats.name }) { Text("Вернуться к листу") }
-                    Page { ChangeList(id, repo) }
+                    Page { ChangeList(editor, repo) }
                 } else if (red) RedSheet(id, editor, preview != null) { request.value = it }
                 else VampireSheet(editor,requireNotNull(display.vampire))
                 return@Loaded
@@ -215,9 +215,9 @@ internal fun SheetPage(
                                         if (dnd && (editor.owner || sheet.values.text("notes").isNotBlank())) {
                                             ShareTile(Modifier.fillMaxWidth()) { PersonalValue(editor, "notes", "Заметки", true) }
                                         }
-                                        JournalPage(id, space.journal, editable)
+                                        if (tab == page) JournalPage(editor, space.journal)
                                     }
-                                    SheetTab.History -> ChangeList(id, repo)
+                                    SheetTab.History -> if (tab == page) ChangeList(editor, repo)
                                     SheetTab.Reference -> CombatTab(editor, derived)
                                 }
                             }
@@ -364,18 +364,5 @@ internal class SheetEditor(
     }
     fun set(keys: List<String>, value: JsonElement) = edit {
         listOf(SheetPatch(path = sheetPath("values", *keys.toTypedArray()), value = value))
-    }
-}
-
-@Composable
-private fun ChangeList(id: String, repo: Characters) {
-    val request = rememberRequest(id) { repo.history(id) }
-    Loaded(request) { response ->
-        val rows = response["changes"].arrayValue()
-        if (rows.isEmpty()) ShareHint("Нет записей в истории.")
-        rows.forEach { raw ->
-            val row = raw.objectValue()
-            ShareValueRow("Версия " + row.text("version"), row.text("createdAt").take(16).replace('T', ' '))
-        }
     }
 }

@@ -17,13 +17,36 @@ class SheetNavigationTest {
 
     @Test fun allRoutesHaveAnAvailableDestination() {
         val expected=listOf("stats","weapons","spells","abilities","inventory","personality","journal","combat","basic-actions")
-        assertEquals(linkedSheetTabs,expected.toSet())
+        assertEquals(linkedSheetTabs,expected.toSet()+"history")
+        assertEquals(SheetTab.History,sheetLinkTab("history"))
+        for (dnd in listOf(true,false)) for (wide in listOf(true,false)) {
+            assertFalse(SheetTab.History in availableSheetTabs(dnd,wide,false,"History",owner=false))
+        }
         val phone=availableSheetTabs(true,false,false,"Stats")
         assertEquals(phone,expected.map(::sheetLinkTab).distinct())
         assertEquals(SheetTab.Reference,sheetLinkTab("basic-actions"))
         assertEquals(phone-SheetTab.Stats,availableSheetTabs(true,true,false,"Stats"))
         assertEquals(phone-SheetTab.Diary,availableSheetTabs(true,false,true,"History"))
         assertEquals(phone+SheetTab.History,availableSheetTabs(true,false,false,"History"))
+    }
+
+    @Test fun historyMatchesInverseBySelectorAndSummarizesMetadataOutsideThePatchList() {
+        val change=Json.parseToJsonElement("""{
+          "patches":[{"op":"set","path":["values","hp","current"],"value":9},
+            {"op":"remove","path":["values","items",{"id":"rope","idField":"uid"}]}],
+          "inverse":[{"op":"insert","path":["values","items",{"idField":"uid","id":"rope"}],"value":{"name":"Верёвка"}},
+            {"op":"set","path":["values","hp","current"],"value":14}],
+          "metadata":[{"kind":"metadata","field":"publicVisible","before":false,"after":true},
+            {"events":[{"action":"Урон"}]}]}""").jsonObject
+        val rows=changeFields(change)
+        assertEquals("14",historyValue(rows[0].before))
+        assertEquals("9",historyValue(rows[0].after))
+        assertEquals("Верёвка",historyValue(rows[1].before))
+        assertEquals("Доступ по ссылке",rows[2].title)
+        assertEquals("Да",historyValue(rows[2].after))
+        assertEquals("Урон",historyValue(rows[3].after))
+        assertEquals("Происхождение",changePath(sheetPath("values","person_origin")))
+        assertEquals("Заметка",historyValue(JsonPrimitive("<p>Заметка</p>")))
     }
 
     @Test fun combatReusesOnlyAvailableWeaponsFromTheSameSheet() {

@@ -4,6 +4,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -24,6 +25,8 @@ private val traits=listOf("person_traits" to "Черты характера","pe
     "person_bonds" to "Привязанности","person_flaws" to "Слабости")
 private val story=listOf("person_backstory" to "Предыстория персонажа","person_allies" to "Союзники и организации")
 
+internal val personalityLabels = (origin + appearance + traits + story).toMap()
+
 @Composable
 internal fun Personality(editor:SheetEditor) {
     val values=editor.sheet.values
@@ -36,8 +39,9 @@ internal fun Personality(editor:SheetEditor) {
     val character=fields(traits)
     val biography=fields(story)
     val showPhoto=editor.owner || portrait!=null
-    if (main.isNotEmpty()) ShareTile(Modifier.fillMaxWidth()) { ShortFields(editor,main) }
+    if (main.isNotEmpty()) ShareTile(Modifier.fillMaxWidth()) { Kicker("Основное"); ShortFields(editor,main) }
     if (showPhoto || visible("person_appearance") || details.isNotEmpty()) ShareTile(Modifier.fillMaxWidth()) {
+        Kicker("Облик")
         Row(horizontalArrangement=Arrangement.spacedBy(14.dp)) {
             if (showPhoto) {
                 var open by remember { mutableStateOf(false) }
@@ -61,8 +65,11 @@ internal fun Personality(editor:SheetEditor) {
         }
         ShortFields(editor,details)
     }
-    for (group in listOf(character,biography)) if (group.isNotEmpty()) ShareTile(Modifier.fillMaxWidth(),gap=14.dp) {
-        for ((key,label) in group) PersonalValue(editor,key,label,true)
+    for ((heading, group) in listOf("Характер" to character, "История" to biography)) {
+        if (group.isNotEmpty()) ShareTile(Modifier.fillMaxWidth(),gap=14.dp) {
+            Kicker(heading)
+            for ((key,label) in group) PersonalValue(editor,key,label,true)
+        }
     }
     PersonPhotos(editor)
     if (!showPhoto && !visible("person_appearance") && main.isEmpty() && details.isEmpty() &&
@@ -82,10 +89,10 @@ internal fun PersonalValue(editor:SheetEditor,field:String,title:String,rich:Boo
     val raw=editor.sheet.values[field]
     val current=editor.sheet.values.text(field)
     val editable=editor.enabled && (raw==null || raw is JsonPrimitive)
-    var before by remember(field) { mutableStateOf<String?>(null) }
+    var before by rememberSaveable(editor.id, field, editor.owner) { mutableStateOf<String?>(null) }
     if (rich && before != null && before == current) {
         val original = requireNotNull(before)
-        var draft by remember(field) { mutableStateOf(original) }
+        var draft by rememberSaveable(editor.id, field, editor.owner, original) { mutableStateOf(original) }
         DescriptionField(draft, title, enabled = editable) { draft = it }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             ShareTextButton({ before = null }) { Text("Отмена") }
@@ -132,7 +139,7 @@ internal fun PersonalValue(editor:SheetEditor,field:String,title:String,rich:Boo
         }
     },confirmButton={ ShareTextButton(::close) { Text("Отмена") } })
     else {
-        var next by remember { mutableStateOf(original) }
+        var next by rememberSaveable(editor.id, field, editor.owner, original) { mutableStateOf(original) }
         FormDialog(onDismissRequest=::close,title={ ShareHeading(title) },
             text={ ShareField(next,{next=it},Modifier.fillMaxWidth(),singleLine=true) },
             confirmButton={ ShareButton({save(next.trim())},enabled=editable && original!=next.trim()) { Text("Сохранить") } },

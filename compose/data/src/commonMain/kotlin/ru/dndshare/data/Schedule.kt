@@ -22,6 +22,9 @@ internal fun validDay(value: String): Boolean {
     return runCatching { Instant.parse(value + "T00:00:00Z").toString().take(10) == value }.getOrDefault(false)
 }
 
+internal fun <T> preferredDatedEntry(past: List<T>, upcoming: List<T>, today: String, date: (T) -> String?): T? =
+    upcoming.firstOrNull()?.takeIf { date(it) == today } ?: past.lastOrNull() ?: upcoming.firstOrNull()
+
 class MeetingGroups(rows: List<Meeting>,today: String) {
     private val sorted = rows.sortedWith(compareBy({ it.date ?: "9999-12-31" },{ it.number },{ it.id }))
     private val past = sorted.filter { !it.date.isNullOrEmpty() && it.date < today }
@@ -29,8 +32,7 @@ class MeetingGroups(rows: List<Meeting>,today: String) {
     private val undated = sorted.filter { it.date.isNullOrEmpty() }
     val sections = listOf("Прошедшие" to past,"Следующая" to upcoming.take(1),
         "Будущие" to upcoming.drop(1),"Без даты" to undated).filter { it.second.isNotEmpty() }
-    val preferred = upcoming.firstOrNull()?.takeIf { it.date == today } ?: past.lastOrNull() ?:
-        upcoming.firstOrNull() ?: undated.lastOrNull()
+    val preferred = preferredDatedEntry(past, upcoming, today) { it.date } ?: undated.lastOrNull()
     val nextNumber = ((rows.maxOfOrNull { it.number } ?: 0) + 1).coerceIn(1,1_000_000)
 }
 

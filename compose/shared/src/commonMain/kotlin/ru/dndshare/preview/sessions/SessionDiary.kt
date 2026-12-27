@@ -131,7 +131,7 @@ internal fun SessionDiary(view: SessionView, requested: Long?) {
                                             }
                                         }
                                         if (section == null) ShareHint("Раздел встречи недоступен. Обновите дневник.")
-                                        else JournalEntries(journal,section,response["canEdit"] == JsonPrimitive(true),::reload) { writing=it }
+                                        else JournalEntries(journal,section,response["canEdit"] == JsonPrimitive(true),::reload,sessionContext(view.session)) { writing=it }
                                     }
                                 }
                             }

@@ -92,8 +92,8 @@ internal fun ReportSurface(platform: String,content: @Composable () -> Unit) {
         }) {
         val review = reviewInbox(space.administration,path)
         val opened=remember(review,path) { mutableStateOf(false) }
-        val inSheet=path.startsWith("/char/")
-        val openReview:(()->Unit)?=if (inSheet && !review?.value.isNullOrEmpty()) {
+        val inWorkspace=path.startsWith("/char/") || path.startsWith("/sessions/")
+        val openReview:(()->Unit)?=if (inWorkspace && !review?.value.isNullOrEmpty()) {
             { opened.value=true }
         } else null
         Box(Modifier.fillMaxSize().drawWithContent {
@@ -103,7 +103,7 @@ internal fun ReportSurface(platform: String,content: @Composable () -> Unit) {
             } else drawContent()
         }) { CompositionLocalProvider(LocalReviewCount provides review?.value?.size,LocalOpenReview provides openReview) { content() } }
         if (!issue && !nav.auth && !nav.picker && !nav.search && !nav.settings && sent==null && review!=null)
-            ReviewPanel(review,Modifier.align(Alignment.BottomStart).safeDrawingPadding(),opened,floating=!inSheet)
+            ReviewPanel(review,Modifier.align(Alignment.BottomStart).safeDrawingPadding(),opened,floating=!inWorkspace)
         if (issue) {
             var target by remember { mutableStateOf<Target?>(null) }
             val hit = target

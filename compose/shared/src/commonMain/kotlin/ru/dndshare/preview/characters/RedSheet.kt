@@ -115,7 +115,7 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload:
                         }
                         EditableText(editor, "Заметки", listOf("lifepath","notes"), true)
                     }
-                    8 -> if (!preview) JournalPage(id, space.journal, editor.owner)
+                    8 -> if (!preview && tab == 8) JournalPage(editor, space.journal)
                 }
             }
         }

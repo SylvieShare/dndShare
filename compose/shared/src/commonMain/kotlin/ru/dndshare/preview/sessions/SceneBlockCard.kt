@@ -128,16 +128,7 @@ internal fun BlockContent(row:JsonObject,refs:BlockReferences,full:Boolean) {
     val all=row.blockEntries()
     val rows=if (full) all else all.take(6)
     when (type) {
-        "list" -> for (line in dialogueRows(rows)) {
-            val color=speakerTint(line.text("color"))
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
-                Text(line.text("left"),Modifier.weight(.33f),color=color,fontWeight=FontWeight.Bold,textAlign=TextAlign.End,
-                    fontSize=13.sp,lineHeight=18.sp,maxLines=if(full)Int.MAX_VALUE else 2,overflow=TextOverflow.Ellipsis)
-                Box(Modifier.fillMaxHeight().width(2.dp).background(color))
-                Text(line.text("right"),Modifier.weight(.67f),fontSize=14.sp,lineHeight=18.sp,
-                    maxLines=if(full)Int.MAX_VALUE else 2,overflow=TextOverflow.Ellipsis)
-            }
-        }
+        "list" -> for (line in dialogueRows(rows)) DialogueLine(line, full)
         "combat","reward" -> for (entry in rows) {
             val item=refs.items[entry["itemId"].referenceId()]
             val name=item?.name ?: entry.text("name")

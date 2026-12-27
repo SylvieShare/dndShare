@@ -36,6 +36,7 @@ internal fun sheetLinkTab(name:String?):SheetTab = when(name) {
     "inventory" -> SheetTab.Inventory
     "personality" -> SheetTab.Personality
     "journal" -> SheetTab.Diary
+    "history" -> SheetTab.History
     "basic-actions", "combat" -> SheetTab.Reference
     else -> SheetTab.Stats
 }
@@ -54,11 +55,15 @@ internal enum class SheetTab(val title: String, val icon: DrawableResource) {
     History("История", Res.drawable.tab_history),
 }
 
-internal fun availableSheetTabs(dnd: Boolean, wide: Boolean, preview: Boolean, selected: String): List<SheetTab> {
+internal fun availableSheetTabs(dnd: Boolean, wide: Boolean, preview: Boolean, selected: String, owner: Boolean = true): List<SheetTab> {
     val tabs = if (dnd) SheetTab.entries.filter {
         (!wide || it != SheetTab.Stats) && (it != SheetTab.History || selected == it.name)
     } else listOf(SheetTab.Stats, SheetTab.Diary, SheetTab.History)
-    return if (preview) tabs - setOf(SheetTab.Diary, SheetTab.History) else tabs
+    return when {
+        preview -> tabs - setOf(SheetTab.Diary, SheetTab.History)
+        !owner -> tabs - SheetTab.History
+        else -> tabs
+    }
 }
 
 @Composable
