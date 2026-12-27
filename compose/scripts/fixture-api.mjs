@@ -18,6 +18,12 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure,r
   }=data
   const {handle:direct,refresh}=fixtureStreams(data)
   const requests = []
+  let outgoing=[]
+  function resolveCast(){
+    if(!concentration || outgoing.length!==2)throw Error('Missing active group cast')
+    concentration.effects=[{name:'Покров',target:{name:'Аделина'}},{name:'Покров',target:{name:'Страж'}}]
+    outgoing=[]
+  }
   async function handle(req,res) {
     const url=new URL(req.url,'http://127.0.0.1')
     const p=url.pathname.slice(4).replace(/^\/sessions\/ritual\/(music|presentation|encounter)$/,'/sessions/table/$1')
@@ -249,7 +255,7 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure,r
         recipientCharUuid:'peer',message:body.message,status:'pending'}})
       return reply({event:letters[0]})
     }
-    if(entry && p==='/char/'+key+'/item-transfers')return reply({transfers:[]})
+    if(entry && p==='/char/'+key+'/item-transfers')return reply({transfers:outgoing.filter(t=>t.senderCharUuid===key)})
     if(entry && p==='/char/'+key+'/interactions')return reply({events:[],hasMore:false})
     if(entry && p==='/char/'+key+'/journals'&&req.method==='POST')return reply({journal:{uuid:'diary',sections:[]},sources:[]})
     if(entry && p==='/char/'+key+'/journal')return reply({sources:[],journal:null,canSelectSource:true,canEdit:false})
@@ -262,9 +268,32 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure,r
       let result={transfers:[]}
       if(p.endsWith('spell-cast')){
         if(body.spellId!==96||body.castLevel!==1||body.entryKey!=='spark')return reply({},400)
+        const targets=body.targets??[]
+        if(!body.manual && !body.creationKey){
+          const links=spark.data.status_effects??[]
+          if(links.length && !links.some(l=>l.key===body.optionKey))return reply({},400)
+          if(new Set(targets).size!==targets.length || targets.length+body.dmCount>(spark.data.application_targets?.count??1))return reply({},400)
+          if(targets.includes('self'))result.self={effects:[],note:'Свет'}
+          for(const who of [...targets.filter(t=>t!=='self'),...Array(body.dmCount).fill('dm')]){
+            const player=party.participants.find(p=>p.charUuid===who)
+            if(!player && who!=='dm')return reply({},404)
+            result.transfers.push({id:770+result.transfers.length,eventId:870+result.transfers.length,senderCharUuid:key,purpose:'use',
+              status:'pending',addressedToDm:who==='dm',recipientName:player?.data?.values?.name??'Мастер',
+              recipientCharUuid:who==='dm'?'':who})
+          }
+        }
+        if(body.creationKey){
+          const recipe=spark.data.item_creation.find(r=>r.key===body.creationKey)
+          if(!recipe || body.targets.length!==1 || body.targets[0]!=='self' || body.createdCount<1 || body.createdCount>3)return reply({},400)
+          const output=recipe.outputs[0]
+          const created={uid:'created',itemId:output.item,name:items.find(i=>i.id===output.item).name,count:body.createdCount,duration:output.duration}
+          entry.data.values.items.sections[0].items.push({uid:created.uid,item_id:output.item,count:created.count})
+          result.self={createdItems:[created]}
+        }
+        outgoing=result.transfers
         if(body.spendSlot)entry.data.values.spells.slot_pools[body.pool][0].used++
       }
-      concentration=body.endId?null:{id:'90cb50e9-38d4-40ab-812a-1e4ffb2b364d',name:spark.name,spellId:96,effects:[]}
+      concentration=body.endId||body.creationKey?null:{id:'90cb50e9-38d4-40ab-812a-1e4ffb2b364d',name:spark.name,spellId:96,effects:[]}
       if(p.endsWith('/concentration'))result={concentration}
       entry.version++
       receipts.set(body.clientActionId,result)
@@ -634,5 +663,5 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure,r
     if(p.includes('/music/tracks/')&&p.endsWith('/url'))return reply({url:playUrl(p.split('/').at(-2)),ttlSec:3600})
     reply({},404)
   }
-  return {handle,requests}
+  return {handle,requests,resolveCast}
 }

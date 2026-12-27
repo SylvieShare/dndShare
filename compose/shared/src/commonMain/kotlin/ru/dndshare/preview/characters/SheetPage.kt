@@ -310,7 +310,7 @@ internal class SheetEditor(
             try {
                 val receipt=job()
                 show(receipt.sheet)
-                rolls.applicationResult=receipt.response
+                rolls.acceptApplication(receipt)
                 complete()
             } catch (e:IllegalArgumentException) {
                 throw Problem(400,e.message ?: "Проверьте параметры применения.")

@@ -13,7 +13,7 @@ fun spellSlotOptions(
         return listOf(
             buildJsonObject {
                 put("pool", "slotless")
-                put("level", reference["cast_level"].number(base))
+                put("level", maxOf(base, reference["cast_level"].number(base)))
             }
         )
     if (base == 0)
@@ -96,6 +96,8 @@ fun spellCastIntent(
     val base = item.data["lvl"].number()
     val level = input.text("castLevel").toIntOrNull() ?: base
     require(level in base..9) { "Выберите круг заклинания." }
+    if (reference["slotless"] == JsonPrimitive(true))
+        require(level == maxOf(base, reference["cast_level"].number(base))) { "Проверьте круг заклинания без ячейки." }
     val spend =
         input["spendSlot"] == JsonPrimitive(true) &&
             base > 0 &&
@@ -113,14 +115,14 @@ fun spellCastIntent(
     val creating = input.text("creationKey").isNotBlank()
     val targets =
         if (creating) listOf("self")
-        else input["targets"].arrayValue().map { it.jsonPrimitive.content }.distinct()
-    require(targets.size <= 50)
-    val dm = if (creating) 0 else input.text("dmCount").toIntOrNull() ?: 0
-    require(dm in 0..50)
+        else input["targets"].arrayValue().map { it.jsonPrimitive.content }
+    require(targets.all { it.isNotBlank() } && targets.distinct().size == targets.size) { "Проверьте список целей." }
+    val dm = if (creating) 0 else input["dmCount"].number()
+    require(dm in 0..50) { "Проверьте число целей мастера." }
     val count =
         if (input["createAll"] == JsonPrimitive(true)) 0
         else input.text("createdCount").toIntOrNull() ?: 0
-    require(count in 0..999)
+    require(count in 0..999) { "Укажите от 1 до 999 предметов." }
     if (creating) {
         val creation =
             item.data["item_creation"]
@@ -128,6 +130,14 @@ fun spellCastIntent(
                 .map { it.objectValue() }
                 .firstOrNull { it.text("key") == input.text("creationKey") }
                 ?: error("Вариант создания предметов больше недоступен.")
+        val outputs = creation["outputs"].arrayValue()
+        require(outputs.size in 1..20 && outputs.all { spellOutputLimit(it.objectValue(), base, level) > 0 }) {
+            "Проверьте количество создаваемых предметов в справочнике."
+        }
+        require(item.data["concentration"] != JsonPrimitive(true)) { "Создание предметов несовместимо с концентрацией." }
+        require(creation.text("condition").isBlank() || input["conditionsMet"] == JsonPrimitive(true)) {
+            "Подтвердите выполнение условия создания."
+        }
         if (input["createAll"] == JsonPrimitive(false))
             require(count > 0) { "Укажите количество создаваемых предметов." }
         if (count > 0) {
@@ -137,29 +147,20 @@ fun spellCastIntent(
             ) {
                 "У этого варианта нельзя изменить количество."
             }
-            val output = creation["outputs"].arrayValue().single().objectValue()
-            val maximum =
-                output["count"].number(1) +
-                    (level - base).coerceAtLeast(0) /
-                        output["scaling_step"].number(1).coerceAtLeast(1) *
-                        output["per_slot"].number().coerceAtLeast(0)
+            val maximum = spellOutputLimit(creation["outputs"].arrayValue().single().objectValue(), base, level)
             require(count <= maximum) { "Можно создать не больше $maximum." }
         }
     }
-    val targetRule = item.data["application_targets"].objectValue()
+    val policy = spellTargetPolicy(item, level)
     val manual = targets.isEmpty() && dm == 0 && !creating
-    if (!manual && !creating) {
-        val maximum =
-            (targetRule["count"].number(1).coerceAtLeast(1).toLong() +
-                    targetRule["per_slot"].number().coerceAtLeast(0).toLong() *
-                        (level - base).coerceAtLeast(0))
-                .coerceAtMost(50)
-                .toInt()
-        require(targets.size + dm <= maximum) { "Выберите не больше $maximum целей." }
-        require(
-            targetRule["self_only"] != JsonPrimitive(true) || targets == listOf("self") && dm == 0
-        ) {
-            "Это заклинание применяется только к себе."
+    val option = if (creating || manual) "" else policy.resolveOption(input)
+    if (!creating) {
+        require(count == 0) { "Сначала выберите вариант создания." }
+        if (manual) require(!policy.applicable || input["manual"] == JsonPrimitive(true)) { "Выберите цель." }
+        else {
+            require(targets.size + dm <= policy.maximum) { "Выберите не больше ${policy.maximum} целей." }
+            require(!policy.selfOnly || targets == listOf("self") && dm == 0) { "Это заклинание применяется только к себе." }
+            require(!sessionUuid.isNullOrBlank() || targets == listOf("self") && dm == 0) { "Для других целей нужна сессия." }
         }
     }
     return buildJsonObject {
@@ -171,7 +172,7 @@ fun spellCastIntent(
         put("spendSlot", spend)
         put("targets", JsonArray(targets.map(::JsonPrimitive)))
         put("dmCount", dm)
-        put("optionKey", if (creating) "" else input.text("optionKey"))
+        put("optionKey", option)
         put("sessionUuid", sessionUuid.orEmpty())
         put("creationKey", input.text("creationKey"))
         put("createdCount", count)

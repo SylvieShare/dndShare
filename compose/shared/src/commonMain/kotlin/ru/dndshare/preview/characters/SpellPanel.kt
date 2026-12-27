@@ -120,7 +120,15 @@ internal fun SpellPanel(
                 }
             }
             if (owner) {
-                SheetCommand("Использовать на…", Res.drawable.lucide_user_round_plus, page.enabled) { applying = true }
+                val canApply = spellTargetPolicy(item, circle).applicable
+                val creation = item.data["item_creation"].arrayValue().isNotEmpty()
+                SheetCommand(when {
+                    canApply -> "Использовать на…"
+                    creation -> "Создать предметы"
+                    else -> "Отметить применение"
+                }, if (canApply) Res.drawable.lucide_user_round_plus else Res.drawable.lucide_wand_sparkles, page.enabled) {
+                    applying = true
+                }
                 if (concentrate && !active) SheetCommand("Начать концентрацию",
                     Res.drawable.lucide_wand_sparkles, page.enabled) { confirm = true }
                 if (active) SheetMenuHint("Поддерживается концентрация.")
@@ -167,85 +175,4 @@ internal fun SpellPanel(
         },enabled = page.enabled) { Text("Начать") } },
         dismissButton = { ShareTextButton({ confirm = false }) { Text("Отмена") } })
     if (applying) CastPanel(page,readout,circle,slots,held,{ applying = false },close)
-}
-
-@Composable
-private fun CastPanel(
-    page: SpellPage,readout: SpellReadout,level: Int,slots: List<JsonObject>,held: JsonObject?,
-    back: () -> Unit,close: () -> Unit,
-) {
-    val space = LocalSpace.current
-    val item = readout.item
-    val source = readout.reference
-    val eligible = slots.filter { it["level"].number() == level }
-    var selectedPool by remember(level) { mutableStateOf("") }
-    val cost = eligible.firstOrNull { it.text("pool") == selectedPool } ?: eligible.firstOrNull()
-    val target = item.data["application_targets"].objectValue()
-    val manualLevel = item.data["lvl"].number() > 0 && source["slotless"] != JsonPrimitive(true)
-    val selfOnly = target["self_only"] == JsonPrimitive(true)
-    val sessions = rememberRequest(page.id) { space.characters.sessions(page.id) }
-    val list = sessions.value.orEmpty()
-    var chosen by remember { mutableStateOf(page.editor.rolls.chosen) }
-    val session = list.firstOrNull { it.uuid == chosen } ?: list.firstOrNull()
-    val party = rememberRequest(session?.uuid) {
-        if (session == null || selfOnly) emptyList() else space.sessions.get(session.uuid).participants
-    }
-    val options = spellApplicationOptions(item)
-    val creations = item.data["item_creation"].arrayValue().map { it.jsonObject }
-    var option by remember { mutableStateOf("") }
-    var creation by remember { mutableStateOf("") }
-    var spend by remember { mutableStateOf(manualLevel) }
-    var recipients by remember(session?.uuid) { mutableStateOf(emptyList<String>()) }
-    var dm by remember(session?.uuid) { mutableIntStateOf(0) }
-    val fields = buildJsonObject {
-        put("entryKey",source.text("key"));put("castLevel",level)
-        put("pool",cost?.text("pool") ?: "long_rest");put("spendSlot",spend)
-        put("targets",JsonArray(recipients.map(::JsonPrimitive)));put("dmCount",dm)
-        put("optionKey",option); put("creationKey",creation);put("createAll",true)
-    }
-    val check = runCatching { spellCastIntent(page.sheet,fields,page.derived.items,session?.uuid,page.derived.metadata) }
-    val busy = page.action.busy
-    fun recipient(key: String) {
-        recipients = if (key in recipients) recipients-key else recipients+key
-    }
-    ShareDialog(onDismissRequest = { if (!busy) back() },title = { ShareHeading("Применить · " + item.name) },
-        text = { Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (manualLevel) ShareValueRow("Потратить ячейку · $level",if (spend) "Да" else "Нет",onClick = { spend = !spend })
-            if (spend && eligible.size > 1) ChooseRow("Источник ячейки", eligible.map {
-                val pool = it.text("pool")
-                pool to if (pool == "short_rest") "Короткий отдых" else "Долгий отдых"
-            }, listOfNotNull(cost?.text("pool"))) { selectedPool = it }
-            else if (spend && cost != null) ShareHint(if (cost.text("pool") == "short_rest") "Короткий отдых" else "Длительный отдых")
-            if (item.data["concentration"] == JsonPrimitive(true) && !held.isNullOrEmpty())
-                ShareHint("При новой концентрации прежние эффекты будут прекращены.")
-            if (list.size > 1) ChooseRow("Сессия",list.map { it.uuid to it.name },listOfNotNull(session?.uuid)) { chosen = it }
-            if (creations.isNotEmpty()) ChooseRow("Создание предметов",listOf("" to "Без создания") + creations.map {
-                it.text("key") to it.text("label").ifBlank { it.text("name").ifBlank { it.text("key") } }
-            },listOf(creation)) { creation = it }
-            if (creation.isEmpty()) {
-                if (options.size > 1) ChooseRow("Эффект",options.map { row ->
-                    row.text("key") to row.text("label").ifBlank { row["effect"].objectValue().label().ifBlank { row.text("key") } }
-                },listOf(option)) { option = it }
-                ShareValueRow("На себя",if ("self" in recipients) "Выбрано" else "Выбрать",onClick = { recipient("self") })
-                if (!selfOnly && session != null) {
-                    Loaded(party) { rows ->
-                        for (row in rows) {
-                            val uuid = row.text("charUuid")
-                            if (uuid == page.id || uuid.isBlank()) continue
-                            val title = row.participantName()
-                            ShareValueRow(title,if (uuid in recipients) "Выбрано" else "Выбрать",onClick = { recipient(uuid) })
-                        }
-                    }
-                    Counter("Целей мастеру",dm,0..50) { dm = it }
-                }
-                if (recipients.isEmpty() && dm == 0) ShareHint("Без целей применение отмечается вручную.")
-            } else ShareHint("Созданные предметы попадут в инвентарь.")
-            if (check.isFailure) Text(check.exceptionOrNull()?.message ?: "Проверьте параметры.",color = Share.colors.danger)
-            if (sessions.failure != null) ShareTextButton(sessions::retry) { Text("Обновить список сессий") }
-            Feedback(page.action)
-        } },
-        confirmButton = { ShareButton({
-            page.perform(close) { page.api.cast(page.id,page.derived,fields,session) }
-        },enabled = page.enabled && check.isSuccess && !sessions.loading && sessions.failure == null,busy = busy) { Text("Применить") } },
-        dismissButton = { ShareTextButton(back,enabled = !busy) { Text("Назад") } })
 }

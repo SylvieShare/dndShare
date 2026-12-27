@@ -52,6 +52,12 @@ internal fun Spells(id: String,editor: SheetEditor,derived: DndDerivedValues,inS
     val held = rememberRequest(id,editor.owner,editor.rolls.applicationUpdate) {
         if (editor.owner) api.concentration(id) else buildJsonObject {}
     }
+    val revision = editor.rolls.concentrationRevision
+    var seen by remember(id) { mutableIntStateOf(revision) }
+    LaunchedEffect(revision) {
+        if (editor.owner && seen != revision) held.retry()
+        seen = revision
+    }
     var end by remember { mutableStateOf(false) }
     SpellNotice(if (editor.sheet.sourceVersion == "2024")
         "За ход можно потратить только одну ячейку на сотворение заклинаний."
@@ -63,6 +69,9 @@ internal fun Spells(id: String,editor: SheetEditor,derived: DndDerivedValues,inS
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("КОНЦЕНТРАЦИЯ", Modifier.weight(1f), fontSize = 12.sp,
                     color = Share.colors.muted, fontWeight = FontWeight.Bold)
+                ShareIconButton(held::retry, enabled = !held.loading && page.enabled) {
+                    Icon(painterResource(Res.drawable.lucide_refresh_cw), "Обновить эффекты концентрации", Modifier.size(18.dp))
+                }
                 ShareTextButton({ end = true }, enabled = page.enabled) { Text("Прекратить") }
             }
             val spellId = active["spellId"].referenceId()

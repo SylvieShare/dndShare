@@ -14,6 +14,7 @@ class SpellCommandTest {
     """).jsonObject
     private val spell = CatalogueItem(35,5,"Искра",data=buildJsonObject {
         put("lvl",1);put("concentration",true)
+        putJsonArray("status_effects") { add(buildJsonObject { put("key","glow");putJsonObject("effect") { put("id",77) } }) }
         put("application_targets",buildJsonObject { put("count",1);put("per_slot",1) })
     })
     private val sheet = CharacterSheet("DND5",7,raw,3)
@@ -72,6 +73,132 @@ class SpellCommandTest {
         assertFailsWith<IllegalArgumentException> { spells.cast("hero",derived,cast("self","other"),null) }
         assertFailsWith<IllegalArgumentException> { spells.cast("hero",derived,cast("other"),null) }
         assertFailsWith<IllegalArgumentException> { spells.concentrate("hero",sheet,35,"token") }
+    }
+
+    @Test fun oneLinkedEffectNeedsItsActualKeyAndExplicitConfirmation() {
+        val fields=cast("self")
+        fun intent(item:CatalogueItem,input:JsonObject)=spellCastIntent(sheet,input,mapOf(item.id to item),"table")
+        assertEquals("glow",intent(spell,fields).text("optionKey"))
+        val conditional=spell.copy(data=JsonObject(spell.data + ("status_effects" to
+            Json.parseToJsonElement("""[{"key":"glow","condition":"В сумраке","apply_on":"cast","effect":{"id":77}},
+              {"key":"hit","apply_on":"hit","effect":{"id":78}}]"""))))
+        assertFailsWith<IllegalArgumentException>{ intent(conditional,fields) }
+        val allowed=JsonObject(fields+("conditionsMet" to JsonPrimitive(true)))
+        assertEquals("glow",intent(conditional,allowed).text("optionKey"))
+        assertFalse("conditionsMet" in intent(conditional,allowed))
+        assertFailsWith<IllegalArgumentException> { intent(conditional,JsonObject(allowed+("optionKey" to JsonPrimitive("hit")))) }
+        assertFailsWith<IllegalArgumentException> { intent(conditional,cast()) }
+        val manual=intent(conditional,JsonObject(cast()+("manual" to JsonPrimitive(true))))
+        assertTrue(manual["manual"]==JsonPrimitive(true))
+        assertEquals("",manual.text("optionKey"))
+    }
+
+    @Test fun targetsShareBudgetAndRespectMembershipAndPermissions()=runTest {
+        val policy=spellTargetPolicy(spell,3)
+        assertEquals(3,policy.maximum)
+        val chosen=SpellTargets().toggle("self",3).toggle("peer",3).forMaster(10,3)
+        assertEquals(1,chosen.dm)
+        assertEquals(chosen,chosen.toggle("third",3))
+        assertEquals(SpellTargets(listOf("peer")),SpellTargets(dm=1).toggle("peer",1))
+        assertEquals(SpellTargets(dm=1),SpellTargets(listOf("self")).forMaster(1,1))
+        val session=CharacterSession("table","Партия")
+        val campaign=Campaign("table","Партия","active")
+        val person=buildJsonObject { put("charUuid","peer") }
+        val view=SessionView(campaign,"player","hero",participants=listOf(person,person))
+        assertEquals(setOf("peer"),view.applicationRecipients("hero").keys)
+        val api=login(Transport { path,_,_ -> if(path.endsWith("checkAuth")) alice else error(path) },Memory()).second.applications
+        val locked=campaign.copy(settings=Json.parseToJsonElement("""{"interactions":{"spells":false}}""").jsonObject)
+        for (invalid in listOf(view.copy(session=locked),view.copy(myRole="gm"),view.copy(myCharUuid="another"),
+                view.copy(participants=emptyList()),view.copy(session=campaign.copy(uuid="other")))) {
+            assertFailsWith<IllegalArgumentException> { api.cast("hero",derived,cast("peer"),session,invalid) }
+        }
+        assertFailsWith<IllegalArgumentException> { api.cast("hero",derived,cast("peer","peer"),session,view) }
+        assertFalse(api.pending("hero"))
+    }
+
+    @Test fun receiptMustAccountForEachPlayerAndMasterRequest() {
+        val request=JsonObject(cast("self","peer")+("dmCount" to JsonPrimitive(1)))
+        val player=buildJsonObject { put("id",11);put("purpose","use");put("senderCharUuid","hero");put("recipientCharUuid","peer") }
+        val dm=buildJsonObject { put("id",12);put("purpose","use");put("senderCharUuid","hero");put("addressedToDm",true) }
+        fun receipt(vararg rows:JsonObject)=buildJsonObject { putJsonObject("self") {};put("transfers",JsonArray(rows.toList())) }
+        assertTrue(castReceiptMatches("hero",request,receipt(dm,player)))
+        assertFalse(castReceiptMatches("hero",request,receipt(player)))
+        assertFalse(castReceiptMatches("hero",request,receipt(dm,dm)))
+        assertFalse(castReceiptMatches("hero",request,receipt(dm,JsonObject(player+("recipientCharUuid" to JsonPrimitive("other"))))))
+        assertFalse(castReceiptMatches("hero",request,JsonObject(receipt(dm,player)-"self")))
+    }
+
+    @Test fun creationUsesItsOwnConditionAndQuantityAndCannotLeakSpellTargets() {
+        val recipe=spell.copy(data=Json.parseToJsonElement("""{"lvl":1,"item_creation":[{
+          "key":"berries","choose_count":true,"condition":"Нужна ветка","outputs":[{"item":91,"count":3,"per_slot":2,"scaling_step":2}]
+        }]}""").jsonObject)
+        val fields=JsonObject(cast("peer")+buildJsonObject {
+            put("spendSlot",false);put("castLevel",3);put("dmCount",1);put("optionKey","stale")
+            put("creationKey","berries");put("createAll",false);put("createdCount",5)
+        })
+        fun make(raw:JsonObject)=spellCastIntent(sheet,raw,mapOf(recipe.id to recipe),null)
+        assertFailsWith<IllegalArgumentException>{make(fields)}
+        val confirmed=JsonObject(fields+("conditionsMet" to JsonPrimitive(true)))
+        val request=make(confirmed)
+        assertEquals(5,request["createdCount"].number())
+        assertEquals(JsonArray(listOf(JsonPrimitive("self"))),request["targets"])
+        assertEquals(0,request["dmCount"].number())
+        assertEquals("",request.text("optionKey"))
+        assertFailsWith<IllegalArgumentException>{make(JsonObject(confirmed+("createdCount" to JsonPrimitive(6))))}
+        assertEquals(0,spellOutputLimit(buildJsonObject { put("count",1000) },1,1))
+    }
+
+    @Test fun pendingTargetsOnlyIncludesOutgoingApplicationsOfThisCharacter()=runTest {
+        val network=Transport { path,_,_ ->
+            when {
+                path.endsWith("checkAuth") -> alice
+                path=="/api/char/hero/item-transfers" -> Response(200,"""{"transfers":[
+                    {"id":7,"senderCharUuid":"hero","purpose":"use","status":"pending"},
+                    {"id":8,"senderCharUuid":"other","purpose":"use","status":"pending"},
+                    {"id":9,"senderCharUuid":"hero","purpose":"transfer","status":"pending"}
+                ]}""")
+                else -> error(path)
+            }
+        }
+        assertEquals(setOf(7L),login(network,Memory()).second.applications.pendingTargets("hero"))
+    }
+
+    @Test fun incompleteGroupReceiptKeepsTheOriginalRequestUntilEveryTargetIsConfirmed()=runTest {
+        val db=Memory()
+        val spell3=spell.copy(data=JsonObject(spell.data+("application_targets" to buildJsonObject { put("count",3) })))
+        val book=DndDerivedValues(sheet,mapOf(35L to spell3))
+        val session=CharacterSession("second","Партия")
+        val room=SessionView(Campaign("second","Партия","active"),"player","hero",
+            participants=listOf(buildJsonObject { put("charUuid","peer") }))
+        val fields=JsonObject(cast("self","peer")+("dmCount" to JsonPrimitive(1)))
+        val issued=mutableListOf<String>()
+        val after=sheet.copy(version=4,data=applySheetPatches(raw,listOf(spellSlotUsedPatch(sheet,"short_rest",1,1))))
+        val network=Transport { path,_,body ->
+            when {
+                path.endsWith("checkAuth") -> alice
+                path=="/api/char/hero" -> Response(200,WireJson.encodeToString(if(issued.isEmpty())sheet else after))
+                path.endsWith("/spell-cast") -> {
+                    issued+=requireNotNull(body)
+                    if (issued.size==1) Response(200,"""{"self":{},"transfers":[]}""")
+                    else Response(200,"""{"self":{},"transfers":[
+                      {"id":5,"purpose":"use","senderCharUuid":"hero","recipientCharUuid":"peer"},
+                      {"id":6,"purpose":"use","senderCharUuid":"hero","addressedToDm":true}
+                    ]}""")
+                }
+                else -> error(path)
+            }
+        }
+        val space=login(network,db).second
+        space.characters.open("hero")
+        assertEquals(502,assertFailsWith<Problem>{space.applications.cast("hero",book,fields,session,room)}.status)
+        assertTrue(space.applications.pending("hero"))
+        val restored=login(network,db).second.applications
+        val receipt=restored.retry("hero")
+        assertEquals("second",receipt.sessionUuid)
+        assertEquals(2,issued.size)
+        assertEquals(issued.first(),issued.last())
+        assertFalse(restored.pending("hero"))
+        assertEquals(4,receipt.sheet.sheet.version)
     }
 
     @Test fun lostResponseRepeatsTheSameCastAndSpendsOneSlot() = runTest {

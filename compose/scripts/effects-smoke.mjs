@@ -10,9 +10,11 @@ export async function effectsSmoke(page,url,capture,requests) {
   const first=requests.length
   const posts=()=>requests.slice(first).filter(row=>!row.startsWith('GET '))
   const reload=async()=>{
+    const ready=page.waitForResponse(r=>r.url()===actor+'/sessions' && r.ok())
     await page.reload()
+    await ready
     await page.waitForSelector('canvas')
-    await page.waitForTimeout(1700)
+    await page.waitForTimeout(1400)
   }
   async function tap(x,y) {
     await page.mouse.click(x,y,{delay:65})
@@ -22,7 +24,7 @@ export async function effectsSmoke(page,url,capture,requests) {
   await page.goto(url+'#/char/veiled')
   await reload()
   const original=await get()
-  await tap(111,178)
+  await tap(103,178)
   await tap(99,421)
   await capture('effect-end-offer')
   await page.keyboard.press('Escape')

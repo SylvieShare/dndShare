@@ -34,6 +34,7 @@ internal class RollPanelState {
     var busy by mutableStateOf(false)
     var applying by mutableStateOf(false)
     var applicationUpdate by mutableIntStateOf(0)
+    var concentrationRevision by mutableIntStateOf(0)
     var applicationResult by mutableStateOf<JsonObject?>(null)
     var chosen by mutableStateOf<String?>(null)
     fun prompt(request: SheetRollRequest, mode: String = request.manualMode, stat: StatTarget? = null) {

@@ -84,7 +84,23 @@ const historyEvents=chronicle?[saveEvent]:[]
 const api = fixtureApi(process.argv.includes('--signed-in'),{
   chronicle:historyEvents,
   recordSheetEvents:process.argv.includes('--dawn') || process.argv.includes('--inventory-events') || process.argv.includes('--resource-events'),
-  configure: process.argv.includes('--dawn') ? data=>{
+  configure: process.argv.includes('--spell-creation') ? data=>{
+    data.spark.name='Чудо-ягоды'
+    data.items.push({...data.items[0],id:902,typeId:10,name:'Волшебная ягода',data:{}})
+    data.spark.data.concentration=false
+    data.spark.data.item_creation=[{title:'Путевой запас',key:'rations',choose_count:true,
+      condition:'Нужен мешочек.',outputs:[{item:902,count:3,duration:{kind:'hours',value:8}}]}]
+  } : process.argv.includes('--group-cast') || process.argv.includes('--spells') ? data=>{
+    const group=process.argv.includes('--group-cast')
+    data.spark.data.status_effects=[{key:'light',effect:{id:190,name:'Покров'},apply_on:'cast',
+      condition:group?'Цель видит источник света.':''}]
+    data.spark.data.application_targets=group?{count:3,per_slot:1}:{self_only:true}
+    data.party.myRole='player'
+    data.party.myCharUuid='hero'
+    if(group) data.party.participants.push(...['Мирра','Астра'].map((name,i)=>({
+      charId:60+i,charUuid:'peer-'+i,role:'Игрок',data:{values:{name}}
+    })))
+  } : process.argv.includes('--dawn') ? data=>{
     const values=data.hero.data.values
     values.abilities_story=[{id:179,count:3,resource_version:1}]
     data.items.find(row=>row.id===179).data.dawn_recovery.formula='1d4+1'
@@ -181,6 +197,18 @@ async function check(){
       return
     }
     if (process.argv.includes('--dev') && process.argv.includes('--signed-in')) {
+      if (process.argv.includes('--spell-creation')) {
+        const {spellCreationSmoke}=await import('./spell-smoke.mjs')
+        await spellCreationSmoke(page,url,capture,api.requests)
+        assert.deepEqual(errors,[])
+        return
+      }
+      if (process.argv.includes('--group-cast')) {
+        const {groupCastSmoke}=await import('./spell-smoke.mjs')
+        await groupCastSmoke(page,url,capture,api.requests,api.resolveCast)
+        assert.deepEqual(errors,[])
+        return
+      }
       if (process.argv.includes('--dawn')) {
         const {dawnSmoke}=await import('./abilities-smoke.mjs')
         await dawnSmoke(page,url,capture,api.requests,historyEvents)

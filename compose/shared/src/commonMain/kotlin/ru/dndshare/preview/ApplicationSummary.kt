@@ -55,7 +55,8 @@ internal fun ApplicationSummary(data:JsonObject) {
     }
     for (raw in data["createdItems"].arrayValue()) {
         val item=raw.objectValue()
-        ShareValueRow(item.text("name"),item.text("count"))
+        ShareValueRow(item.text("name"),"× " + item.text("count"))
+        (item["duration"] as? JsonObject)?.let { ShareHint(statusDurationLabel(it)) }
     }
     data.text("note").takeIf { it.isNotBlank() }?.let { ShareHint(it) }
 }

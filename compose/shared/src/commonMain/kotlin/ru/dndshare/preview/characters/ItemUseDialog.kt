@@ -34,32 +34,17 @@ internal fun ItemUseButton(
         try { editor.sheet.usableItem(source,uid,fresh) }
         catch (e:IllegalArgumentException) { throw Problem(400,e.message ?: "Проверьте предмет.") }
     }
-    val memberships=rememberRequest(id) { space.characters.sessions(id).filterNot { it.isGm } }
-    val list=memberships.value.orEmpty()
-    var room by remember { mutableStateOf(editor.rolls.chosen) }
-    val selected=list.firstOrNull { it.uuid==room } ?: list.firstOrNull()
-    val roster=rememberRequest(selected?.uuid) {
-        if (selected==null) emptyList() else {
-            val view=space.sessions.get(selected.uuid)
-            if (view.master || view.myCharUuid!=id || view.session.uuid!=selected.uuid)
-                throw Problem(403,"Участие в этой сессии изменилось.")
-            listOf(view)
-        }
-    }
-    val view=roster.value?.singleOrNull()
-    val allowed=view!=null && view.session.settings["interactions"].objectValue()["potions"]!=JsonPrimitive(false)
+    val party = rememberApplicationParty(editor)
+    val view = party.view
+    val allowed = view?.allowsApplications("potions") == true
     val recipients=buildList {
         add("self" to "На себя")
         if (allowed) {
             add("dm" to "Мастер выберет цель")
-            for (row in view.participants) {
-                val uuid=row.text("charUuid")
-                if (uuid.isBlank() || uuid==id) continue
-                add(uuid to row.participantName())
-            }
+            view.applicationRecipients(id).forEach { (uuid, row) -> add(uuid to row.participantName()) }
         }
     }
-    var target by remember(selected?.uuid) { mutableStateOf("self") }
+    var target by remember(party.selected?.uuid) { mutableStateOf("self") }
     val plan=options.value
     var choice by remember(plan) { mutableStateOf(plan?.options?.singleOrNull()?.key.orEmpty()) }
     val ready=plan!=null && (plan.options.isEmpty() || plan.options.any { it.key==choice })
@@ -80,7 +65,7 @@ internal fun ItemUseButton(
                         enabled=!action.busy,onClick={ choice=option.key },padding=PaddingValues(10.dp)) { Text(option.name) }
                 }
                 if (ready) ApplicationSummary(current.chosen(choice))
-                if (list.size>1) ChooseRow("Сессия",list.map { it.uuid to it.name },listOfNotNull(selected?.uuid)) { room=it }
+                ApplicationSessionChoice(party, action.busy)
                 Kicker("Кому")
                 for ((key,name) in recipients) {
                     val person=view?.participants?.firstOrNull { it.text("charUuid")==key }
@@ -90,9 +75,6 @@ internal fun ItemUseButton(
                 }
                 if (view!=null && !allowed) ShareHint("Мастер отключил применение предметов на других участников.")
                 if (target!="self") ShareHint("Одна доза будет зарезервирована до решения. При отказе она вернётся в инвентарь.")
-                if (memberships.failure!=null || roster.failure!=null) {
-                    ShareTextButton({ memberships.retry();roster.retry() },enabled=!action.busy) { Text("Обновить список участников") }
-                }
             }
             Feedback(action)
             if (editor.rolls.applying && !action.busy) ShareHint("Закройте окно и получите результат в листе.")

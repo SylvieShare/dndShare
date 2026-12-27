@@ -14,6 +14,11 @@ import ru.dndshare.data.*
 import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
+internal fun RollPanelState.acceptApplication(receipt: ApplicationReceipt) {
+    receipt.sessionUuid?.let { chosen = it }
+    applicationResult = receipt.response
+}
+
 @Composable
 internal fun PendingApplication(id: String,editor: SheetEditor,reload: (SavedSheet) -> Unit) {
     val api = LocalSpace.current.applications
@@ -29,7 +34,7 @@ internal fun PendingApplication(id: String,editor: SheetEditor,reload: (SavedShe
                 try {
                     val receipt = api.retry(id)
                     reload(receipt.sheet)
-                    state.applicationResult = receipt.response
+                    state.acceptApplication(receipt)
                 } finally { state.applying = api.pending(id); state.applicationUpdate++ }
             } },enabled = !action.busy) { Text("Получить") }
         }
@@ -61,9 +66,47 @@ internal fun PendingApplication(id: String,editor: SheetEditor,reload: (SavedShe
                     val name = result["concentration"].objectValue().text("name")
                     Text(if (name.isBlank()) "Концентрация прекращена." else "Концентрация · $name")
                 } else if (self.isEmpty() && transfers == 0) Text("Применение отмечено на листе.")
-                if (transfers > 0) Text("Передано запросов · $transfers")
+                if (transfers > 0) ApplicationRequests(id, state, result, api)
+                if (transfers > 0 && self.isNotEmpty()) Kicker("На себя")
                 ApplicationSummary(self)
             }
         },confirmButton = { ShareButton(::close) { Text("Готово") } })
     }
+}
+
+@Composable
+private fun ApplicationRequests(id: String, state: RollPanelState, result: JsonObject, api: SheetApplications) {
+    val rows = result["transfers"].arrayValue().filterIsInstance<JsonObject>()
+    val ids = rows.mapNotNull { it["id"].referenceId() }.toSet()
+    val pending = rememberRequest(id, result) { api.pendingTargets(id).intersect(ids) }
+    var previous by remember(result) { mutableStateOf(ids) }
+    val current = pending.value
+    LaunchedEffect(current) {
+        if (current != null && previous != current) {
+            previous = current
+            state.concentrationRevision++
+        }
+    }
+    // Poll only while this receipt is open and there are still outstanding requests.
+    LaunchedEffect(pending, pending.loading, current, pending.failure) {
+        if (!pending.loading && pending.failure == null && !current.isNullOrEmpty()) {
+            kotlinx.coroutines.delay(5000)
+            pending.retry()
+        }
+    }
+    Kicker("Запросы · ${rows.size}")
+    for (entry in rows) {
+        val target = if (entry["addressedToDm"] == JsonPrimitive(true)) "Мастер" else entry.text("recipientName")
+        val key = entry["id"].referenceId()
+        val status = when {
+            entry.text("status") == "accepted" -> "Принято"
+            entry.text("status") == "rejected" -> "Отклонено"
+            pending.failure != null -> "Статус недоступен"
+            current == null -> "Проверяем…"
+            key in current -> "Ожидает решения"
+            else -> "Запрос закрыт"
+        }
+        ShareValueRow(target.ifBlank { "Участник" }, status, valueColor = Share.colors.secondary)
+    }
+    if (pending.failure != null) ShareTextButton(pending::retry) { Text("Обновить запросы") }
 }

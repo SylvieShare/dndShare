@@ -103,6 +103,93 @@ func testSpellCast(t *testing.T, s *Store, pool *pgxpool.Pool, npc ApplicationTa
 	if used != 0 {
 		t.Fatal("failed cast spent a slot")
 	}
+	t.Run("one target declines while another accepts", func(t *testing.T) {
+		exec(`UPDATE dndshare."char" SET data=jsonb_set(data,'{values,spells,slot_pools,long_rest,0,total}','2') WHERE id=10`)
+		mixed := req
+		mixed.Version, mixed.ClientActionID = version(), id()
+		cast, err := s.CastSpell(ctx, 1, 10, mixed)
+		if err != nil || len(cast.Transfers) != 2 || cast.Self == nil {
+			t.Fatalf("group cast: %+v %v", cast, err)
+		}
+		var player, master ItemTransfer
+		for _, row := range cast.Transfers {
+			if row.AddressedToDM {
+				master = row
+			} else {
+				player = row
+			}
+		}
+		rejected, err := s.ResolveItemTransfer(ctx, 2, 11, player.ID, false)
+		if err != nil || rejected.Status != "rejected" {
+			t.Fatalf("decline: %+v %v", rejected, err)
+		}
+		if _, err := s.ResolveSessionApplication(ctx, 3, 1, master.EventID, true, npc); err != nil {
+			t.Fatal(err)
+		}
+		casterEvents, err := s.SessionMutableEventUpdates(ctx, 1, 1, max(player.EventID, master.EventID))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, event := range casterEvents {
+			if event.ID == player.EventID || event.ID == master.EventID {
+				t.Fatal("private recipient decision leaked to caster")
+			}
+		}
+		pending, err := s.PendingItemTransfers(ctx, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, offer := range pending {
+			if offer.ID == player.ID || offer.ID == master.ID {
+				t.Fatal("resolved offer remains pending")
+			}
+		}
+		changes, err := s.SessionMutableEventUpdates(ctx, 1, 3, max(player.EventID, master.EventID))
+		if err != nil {
+			t.Fatal(err)
+		}
+		expected := map[int64]string{player.EventID: "rejected", master.EventID: "accepted"}
+		for _, event := range changes {
+			status, ok := expected[event.ID]
+			if !ok {
+				continue
+			}
+			var data struct {
+				Status  string
+				Purpose string
+			}
+			if err = json.Unmarshal(event.Data, &data); err != nil || data.Purpose != "use" || data.Status != status ||
+				event.ActorCharUUID == nil || *event.ActorCharUUID != player.SenderCharUUID {
+				t.Fatalf("unmatched cast update: %+v %v", event, err)
+			}
+			delete(expected, event.ID)
+		}
+		if len(expected) != 0 {
+			t.Fatalf("master cannot see target decisions: %v", expected)
+		}
+		replay, err := s.CastSpell(ctx, 1, 10, mixed)
+		if err != nil || len(replay.Transfers) != 2 || replay.Transfers[0].ID != cast.Transfers[0].ID {
+			t.Fatalf("changed result on replay: %+v %v", replay, err)
+		}
+		graph, err := s.CharacterConcentration(ctx, 10)
+		if err != nil || graph == nil || len(graph.Effects) != 2 {
+			t.Fatalf("remaining effects: %+v %v", graph, err)
+		}
+		for _, effect := range graph.Effects {
+			if effect.Target.CharID == 11 {
+				t.Fatal("declined target received an effect")
+			}
+		}
+		if _, err = s.ChangeConcentration(ctx, 1, 10, version(), 0, id(), graph.ID); err != nil {
+			t.Fatal(err)
+		}
+		if current, err := s.CharacterConcentration(ctx, 10); err != nil || current != nil {
+			t.Fatalf("concentration retained: %+v %v", current, err)
+		}
+		if err = pool.QueryRow(ctx, `SELECT (data#>>'{values,spells,slot_pools,long_rest,0,used}')::int FROM dndshare."char" WHERE id=10`).Scan(&used); err != nil || used != 2 {
+			t.Fatalf("wrong slot charge after decline, retry and end: %d %v", used, err)
+		}
+	})
 	exec(`UPDATE dndshare.item SET data='{"lvl":1,"application_targets":{"count":3},"heal":{"dices":[{"count":1,"dice_id":"d4"}],"addon":[{"count":1,"dice_id":"d4"}],"add_mod":true,"scaling":"slot"}}' WHERE id=802;
  UPDATE dndshare."char" SET data=jsonb_set(data,'{values,INT}','{"value":{"base":16,"bonuses":[]}}') WHERE id=10;
  UPDATE dndshare."char" SET data=jsonb_set(data,'{values,hp}','{"current":0,"max":100}') WHERE id IN (10,11);`)
