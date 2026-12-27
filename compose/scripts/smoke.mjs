@@ -158,6 +158,12 @@ async function check(){
       return
     }
     if (process.argv.includes('--dev') && process.argv.includes('--signed-in')) {
+      if (process.argv.includes('--hp-events')) {
+        const {healthEvents}=await import('./dnd-controls-smoke.mjs')
+        await healthEvents(page,url,capture,api.requests)
+        assert.deepEqual(errors,[])
+        return
+      }
       if (process.argv.includes('--wizard-flow')) {
         const {wizardFlow}=await import('./wizard-flow-smoke.mjs')
         await wizardFlow(page,url,capture,api.requests)
@@ -182,7 +188,7 @@ async function check(){
         assert.ok(errors[0].startsWith('409 '+url+'api/sessions/table/locations/41?expectedVersion='))
         return
       }
-      const auditProbes = [['--systems',systemSmoke], ['--world',worldSmoke], ['--queue',queueSmoke], ['--recovery',recoverySmoke], ['--reconnect',reconnectSmoke]]
+      const auditProbes = [['--stats',statSmoke], ['--dnd-controls',dndControlsSmoke], ['--systems',systemSmoke], ['--world',worldSmoke], ['--queue',queueSmoke], ['--recovery',recoverySmoke], ['--reconnect',reconnectSmoke]]
         .filter(([flag])=>process.argv.includes(flag))
       if (auditProbes.length) {
         assert.equal(auditProbes.length,1,'Run each sync scenario with a fresh fixture')

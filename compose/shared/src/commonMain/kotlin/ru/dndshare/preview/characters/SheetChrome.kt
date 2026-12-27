@@ -89,6 +89,28 @@ internal fun SheetTabs(tabs: List<SheetTab>, current: SheetTab, motion: ShareTab
 }
 
 @Composable
+private fun PassiveChecks(derived:DndDerivedValues) {
+    val checks=remember(derived) { derived.passiveChecks() }
+    if (checks.isEmpty()) return
+    ShareTile(Modifier.fillMaxWidth().padding(6.dp),padding=PaddingValues(10.dp),gap=8.dp) {
+        ShareHint("Пассивные показатели")
+        for (check in checks) Row(verticalAlignment=Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(check.label,fontSize=14.sp,fontWeight=FontWeight.SemiBold)
+                val mode=when(check.adjustment) {
+                    5 -> " + 5 (преимущество)"
+                    -5 -> " − 5 (помеха)"
+                    else -> ""
+                }
+                ShareHint("10 "+signed(check.score.total)+mode)
+            }
+            Text(check.score.passive.toString(),fontSize=20.sp,fontWeight=FontWeight.Bold,
+                color=Share.colors.highlight)
+        }
+    }
+}
+
+@Composable
 private fun compactSheetHeader(dnd: Boolean) =
     dnd && with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() < 380.dp }
 
@@ -178,7 +200,7 @@ internal fun SheetLoadingHeader(sheet: CharacterSheet?, entry: SheetEntry?, dnd:
 internal fun SheetHeader(
     editor: SheetEditor, derived: DndDerivedValues, wide: Boolean, preview: Boolean, levelUp: ((Int?) -> Unit)?, visibility: () -> Unit,
     clone: () -> Unit, history: () -> Unit, teach: (() -> Unit)?, edition: (Edition) -> Unit,
-    party:@Composable ()->Unit,
+    eventSession:String?,party:@Composable ()->Unit,
 ) {
     val nav = LocalNav.current
     val sheet = editor.sheet
@@ -257,9 +279,11 @@ internal fun SheetHeader(
             }
             if (levelUp != null) SheetAction("Повысить уровень", Res.drawable.lucide_plus) { close(); levelUp(null) }
             if (!settings) {
-                if (hp.isNotEmpty() && editor.enabled) {
-                    SheetAction("Изменить хиты · $current / $max", Res.drawable.lucide_heart) { panel = "Хиты" }
+                if (hp.isNotEmpty()) {
+                    val label=if (editor.owner) "Изменить хиты" else "Здоровье"
+                    SheetAction("$label · $current / $max",Res.drawable.lucide_heart) { panel="Хиты" }
                 }
+                if (dnd) PassiveChecks(derived)
                 SheetAction("Состояния и эффекты", Res.drawable.lucide_activity) { panel = "Состояния" }
             } else {
                 if (editor.owner) {
@@ -329,7 +353,7 @@ internal fun SheetHeader(
                     else ShareHint("Иконка видна в списках персонажей и участников сессии.")
                 }
                 "Редакция" -> EditionSettings(editor) { next -> panel = ""; edition(next) }
-                "Хиты" -> HitTools(editor,hp,max)
+                "Хиты" -> HitTools(editor,derived,eventSession)
                 "Опыт и уровень" -> ExperienceCalculator(editor, levelUp?.let { advance ->
                     { experience -> panel = ""; advance(experience) }
                 })

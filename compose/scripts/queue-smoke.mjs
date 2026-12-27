@@ -55,7 +55,7 @@ export async function queueSmoke(page,url,capture) {
   }
   async function mark(editor,x) {
     await editor.mouse.click(171,51,{delay:55})
-    await editor.waitForTimeout(650)
+    await editor.waitForTimeout(950)
     await editor.mouse.click(x,315,{delay:55})
   }
   async function packet(task) {
@@ -70,22 +70,25 @@ export async function queueSmoke(page,url,capture) {
   }
   try {
     await page.setViewportSize(size)
+    const ready=page.waitForResponse(r=>r.url()===url+'api/char/concurrent/sessions'&&r.ok(),{timeout:15000})
     await page.goto(target)
-    await page.reload()
+    await (await ready).finished()
     await page.waitForSelector('canvas')
-    await page.waitForTimeout(1700)
+    await page.waitForTimeout(950)
     await page.route(endpoint,paused)
     await mark(page,252)
     const a=await packet(first)
     assert.equal(a.baseVersion,4)
     await check({version:4,count:1,pending:true,token:a.mutationId})
     await sibling.setViewportSize(size)
+    const siblingReady=sibling.waitForResponse(r=>r.url()===url+'api/char/concurrent/sessions'&&r.ok(),{timeout:15000})
     const replay=sibling.waitForResponse(r=>r.url()===endpoint && r.request().method()==='PATCH',{timeout:12000})
     await sibling.goto(target)
     const retried=await replay
     assert.ok(retried.ok())
     assert.equal(retried.request().postData(),packets[0])
     await check({version:5,count:0,pending:false,marks:1})
+    await (await siblingReady).finished()
     await sibling.waitForTimeout(1200)
     await sibling.route(endpoint,later)
     await mark(sibling,300)

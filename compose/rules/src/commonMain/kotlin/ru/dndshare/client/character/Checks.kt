@@ -49,3 +49,17 @@ fun DndDerivedValues.checks(id: String): Checks {
         rows,keys,
     )
 }
+
+/** The header, skill menu and printout all read the same resolved Go score. */
+data class PassiveCheck(val skill:Long,val label:String,val score:CheckValue) {
+    val adjustment get()=score.passive-10-score.total
+}
+
+fun DndDerivedValues.passiveChecks():List<PassiveCheck> =
+    listOf(10L to "WIS",9L to "INT").mapNotNull { (skill,stat) ->
+        val key=skill.toString()
+        val score=metrics.stats[stat]?.skills?.get(key) ?: return@mapNotNull null
+        val label=sheet.values[stat].objectValue()["skills"].objectValue()[key].objectValue()
+            .text("override_title").ifBlank { baseSkillTitle(key).orEmpty() }
+        PassiveCheck(skill,label,score)
+    }

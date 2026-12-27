@@ -98,9 +98,10 @@ export const scenarios = [
   ['redcreate.finish',1,'~~~~','Проверить сводку остатка, предпросмотр, неполный лист и повторное открытие за каждую роль.','systems wizard-flow','red-final'],
   ['sheet.open',1,'~?~~','Холодное открытие без мигания вкладки. Словарные иконки готовы сразу, предметы могут догружаться.','sheet-loading icon-cache','sheet'],
   ['sheet.navigation',1,'~+~~','Свайп, дальний переход, стабильная подсветка, прокрутка и отсутствие отложенного оверскролла.','sheet-motion','swipe-start swipe-mid swipe-end'],
-  ['sheet.hp',1,'~?~~','Живое сердце, временные хиты, ноль, спасброски от смерти и калькулятор. Проверить отмену и свайп.','dnd-controls'],
-  ['sheet.metrics',1,'~?~~','КД, скорость, инициатива, мастерство, кубики и состояния. Проверить эффекты, модификаторы и меню.','metrics effects','','@Armor @Speed @Initiative @Proficiency @Dice @States'],
-  ['sheet.stats',1,'~?~~','Навыки, владения и спасброски. Сверить преимущества, помехи и источник каждого бонуса.','stat feats','sheet','Stats'],
+  ['sheet.hp-events',1,'++~~','Урон и лечение в активной сессии, поглощение временными хитами, лимит лечения и повтор после потери ответа.','dnd-controls queue'],
+  ['sheet.hp',1,'~~~~','Живое сердце, временные хиты, ноль, спасброски от смерти и калькулятор. Проверить отмену и свайп.','dnd-controls'],
+  ['sheet.metrics',1,'~~~~','КД, скорость, инициатива, мастерство, кубики и состояния. Проверить эффекты, модификаторы и меню.','metrics effects','','@Armor @Speed @Initiative @Proficiency @Dice @States'],
+  ['sheet.stats',1,'~~~~','Навыки, владения и спасброски. Сверить преимущества, помехи и источник каждого бонуса.','stat feats','sheet','Stats'],
   ['sheet.weapons',1,'~~~~','Одна колонка, свойства над формулой, порядок прибавок, универсальное оружие и особый урон.','weapon','attacks','Actions'],
   ['sheet.magic',1,'~~~~','Ячейки, подготовка, концентрация, лечение и рост по уровням. Проверить выдачу и расход без дублей.','spell sequence','magic','Magic'],
   ['sheet.features',1,'~~~~','Действия у источника, отдельные личные действия. Проверить заряды, смену уровня и дубли эффектов.','abilities resources','abilities resources','Features'],
@@ -155,6 +156,9 @@ const tests = 'compose/rules/src/jvmTest/kotlin/ru/dndshare/client/'
 const matrix = 'compose/parity/wizard/WizardMatrixTest.kt'
 const advancement = 'compose/parity/wizard/AdvancementMatrixTest.kt'
 export const evidence = {
+  'sheet.hp-events': {0:['compose/scripts/dnd-controls-smoke.mjs','compose/data/src/jvmTest/kotlin/ru/dndshare/data/ClientContractsTest.kt'],1:[tests+'HealthChangeTest.kt','internal/web/document_mutations_integration_test.go'],3:['compose/scripts/dnd-controls-smoke.mjs']},
+  'sheet.hp': {1:[tests+'HealthChangeTest.kt'],3:['compose/scripts/dnd-controls-smoke.mjs']},
+  'sheet.stats': {1:[tests+'character/StatDraftTest.kt','internal/sheetrules/checks_test.go'],3:['compose/scripts/stat-smoke.mjs']},
   'sheet.navigation': {1: ['compose/shared/src/commonTest/kotlin/ru/dndshare/preview/SheetNavigationTest.kt','compose/shared/src/commonTest/kotlin/ru/dndshare/preview/NavigationTest.kt','compose/vendor/android-share-ui/ui/src/commonTest/kotlin/ru/sylvieshare/ui/IconTabsTest.kt'],3:['compose/scripts/sheet-motion-smoke.mjs','compose/scripts/measure-android.ps1']},
   'sheet.battle': {1:['compose/shared/src/commonTest/kotlin/ru/dndshare/preview/SheetNavigationTest.kt']},
   'sheet.cover': {0: ['frontend/src/features/character-editor/components/CharacterCoverControls.vue','frontend/src/platform/coverDisplay.js','compose/README.md']},

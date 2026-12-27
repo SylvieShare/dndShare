@@ -32,6 +32,7 @@ import ru.sylvieshare.ui.*
 
 @Composable
 internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
+    val passives=remember(derived) { derived.passiveChecks().associateBy { it.skill } }
     @Composable fun card(id: String) {
         val checks = remember(derived,id) { derived.checks(id) }
         val values = derived.metrics.stats.getValue(id)
@@ -77,7 +78,7 @@ internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
             for ((i,skill) in checks.skills.withIndex()) key(checks.skillKeys[i]) {
                 val code=checks.skillKeys[i]
                 val desc=derived.metadata.suggests["15"]?.firstOrNull { it.id==skill.skill }?.desc.orEmpty()
-                val passive=if(skill.skill==10L || skill.skill==9L) values.skills[code]?.passive else null
+                val passive=passives[skill.skill]?.score?.passive
                 var showing by remember { mutableStateOf(false) }
                 StatSkillRow {
                     Box(Modifier.weight(1f)) {

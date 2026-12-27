@@ -46,11 +46,10 @@ fun CharacterSheet.hpPatches(current: Int, temp: Int, maximumBase: Int): List<Sh
     if (current != hp["current"].number()) patches += SheetPatch(path = sheetPath("values", "hp", "current"), value = JsonPrimitive(current))
     if (temp != hp["temp"].number()) patches += SheetPatch(path = sheetPath("values", "hp", "temp"), value = JsonPrimitive(temp))
     if (maximumBase != oldBase) {
-        val history = hp["history"].arrayValue().toMutableList()
-        val untracked = oldBase - history.sumOf { it.objectValue()["gain"].number() }
-        if (untracked != 0) history += buildJsonObject { put("kind", "untracked"); put("gain", untracked) }
-        history += buildJsonObject { put("kind", "manual"); put("gain", maximumBase - oldBase) }
-        patches += SheetPatch(path = sheetPath("values", "hp", "history"), value = JsonArray(history))
+        val history=appendHealthHistory(hp,buildJsonObject {
+            put("kind","manual");put("gain",maximumBase-oldBase)
+        })
+        patches += SheetPatch(path=sheetPath("values","hp","history"),value=history)
         patches += if (maximum is JsonObject) SheetPatch(path = sheetPath("values", "hp", "max", "base"), value = JsonPrimitive(maximumBase))
         else SheetPatch(path = sheetPath("values", "hp", "max"), value = buildJsonObject { put("base", maximumBase); put("bonuses", JsonArray(emptyList())) })
     }

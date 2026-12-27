@@ -7,6 +7,14 @@ import ru.dndshare.client.model.*
 import ru.dndshare.preview.characters.*
 
 class SheetNavigationTest {
+    @Test fun calculatorDoesNotPublishToAnUnrelatedSession() {
+        val memberships=listOf(CharacterSession("a","A"),CharacterSession("b","B"))
+        assertEquals("a",activeSheetSession(memberships,null))
+        assertEquals("b",activeSheetSession(memberships,"b"))
+        assertNull(activeSheetSession(memberships,"revoked"))
+        assertNull(activeSheetSession(emptyList(),null))
+    }
+
     @Test fun allRoutesHaveAnAvailableDestination() {
         val expected=listOf("stats","weapons","spells","abilities","inventory","personality","journal","combat","basic-actions")
         assertEquals(linkedSheetTabs,expected.toSet())

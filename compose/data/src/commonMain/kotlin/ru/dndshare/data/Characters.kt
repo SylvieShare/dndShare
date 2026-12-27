@@ -216,9 +216,9 @@ class Characters internal constructor(
         fresh
     }
 
-    suspend fun edit(id: String, previous: SavedSheet, patches: List<SheetPatch>): SavedSheet =
+    suspend fun edit(id: String, previous: SavedSheet, patches: List<SheetPatch>, metadata:List<JsonObject> = emptyList()): SavedSheet =
         change(id, previous) { doc, draft ->
-            val edit = createSheetEdit(doc, patches)
+            val edit = createSheetEdit(doc, patches, metadata)
             val history = sheetHistoryStep(doc, patches)
             draft.copy(edits = draft.edits + edit, undo = (draft.undo + history).takeLast(50), redo = emptyList())
         }

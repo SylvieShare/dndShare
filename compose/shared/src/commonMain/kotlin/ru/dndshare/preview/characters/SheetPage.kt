@@ -35,6 +35,9 @@ private fun ViewerNote() {
     }
 }
 
+internal fun activeSheetSession(sessions:List<CharacterSession>,requested:String?):String? =
+    if (requested.isNullOrBlank()) sessions.firstOrNull()?.uuid else sessions.find { it.uuid==requested }?.uuid
+
 internal val SheetStatsWidth = 310.dp
 internal val SheetUtilitiesWidth = 280.dp
 internal val SheetThreeColumnMinWidth = SheetStatsWidth + 600.dp + SheetUtilitiesWidth
@@ -134,7 +137,8 @@ internal fun SheetPage(
                 if (session!=null && rolls.chosen==null && memberships.value.orEmpty().any { it.uuid==session })
                     rolls.chosen=session
             }
-            SheetHeader(editor, derived, wide, preview = preview != null,
+            val eventSession=activeSheetSession(memberships.value.orEmpty(),rolls.chosen ?: session)
+            SheetHeader(editor, derived, wide, preview = preview != null,eventSession=eventSession,
                 edition = { next -> action.run { request.value = repo.edition(id,saved,next) } },
                 teach = if (guide.profile != null) guide::start else null,
                 levelUp = if (canAdvance) ({ floor -> experienceFloor = floor; leveling = true }) else null, visibility = {
@@ -334,7 +338,7 @@ internal class SheetEditor(
     fun history(redo: Boolean) = action.run { show(repo.undo(id, saved, redo)) }
     fun apply(patches: List<SheetPatch>, committed: () -> Unit) = checked(committed) { patches }
     fun edit(block: () -> List<SheetPatch>) = checked({},block=block)
-    fun checked(committed:()->Unit,gear:CatalogueItem?=null,block:()->List<SheetPatch>) {
+    fun checked(committed:()->Unit,gear:CatalogueItem?=null,metadata:List<JsonObject> = emptyList(),block:()->List<SheetPatch>) {
         if (!enabled) return
         action.run {
             val patches = try {
@@ -350,7 +354,7 @@ internal class SheetEditor(
                 throw Problem(409, e.message ?: "Действие больше недоступно.")
             }
             if (patches.isNotEmpty()) {
-                show(repo.edit(id,saved,patches))
+                show(repo.edit(id,saved,patches,metadata))
                 committed()
             }
         }

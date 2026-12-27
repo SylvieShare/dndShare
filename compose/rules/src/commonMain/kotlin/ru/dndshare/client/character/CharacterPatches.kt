@@ -130,6 +130,7 @@ fun createSheetEdit(
 
 /** Null means conflict. Matching remote results are already applied. */
 fun rebaseSheetEdit(edit: SheetEdit, remote: JsonObject): SheetEdit? {
+    if (!edit.healthSnapshotMatches(remote)) return null
     val remaining = mutableListOf<Int>()
     for ((index, patch) in edit.patches.withIndex()) {
         val actual = sheetValue(remote, patch.path)

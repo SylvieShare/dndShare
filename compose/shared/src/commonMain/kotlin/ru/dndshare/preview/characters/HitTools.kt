@@ -17,10 +17,11 @@ import ru.dndshare.client.model.*
 import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
-import kotlin.math.*
 
 @Composable
-internal fun HitTools(editor: SheetEditor,hp: JsonObject,maximum: Int) {
+internal fun HitTools(editor:SheetEditor,derived:DndDerivedValues,eventSession:String?) {
+    val hp=editor.sheet.values["hp"].objectValue()
+    val maximum=derived.hpMaximum()
     val sheet = editor.sheet
     val current = hp["current"].number()
     val temporary = hp["temp"].number().coerceAtLeast(0)
@@ -29,7 +30,11 @@ internal fun HitTools(editor: SheetEditor,hp: JsonObject,maximum: Int) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         SheetHealth(hp, maximum, false) {}
         Spacer(Modifier.weight(1f))
-        if (maximum != base) Text("База $base · " + signed(maximum - base), color = Share.colors.secondary, fontSize = 13.sp)
+        MaximumHistory(derived,maximum,base)
+    }
+    if (!editor.owner) {
+        for (pool in pools) ShareValueRow("Кость к"+pool.sides,pool.remaining.toString()+" / "+pool.total)
+        return
     }
     if (current<=0) {
         HorizontalDivider(color=Share.colors.border)
@@ -52,23 +57,17 @@ internal fun HitTools(editor: SheetEditor,hp: JsonObject,maximum: Int) {
     }
     SheetCalculator(editor.enabled, Int.MAX_VALUE.toLong()) { amount, clear ->
         val value = amount?.toInt() ?: 0
-        val afterDamage = (current - (value - temporary).coerceAtLeast(0)).coerceAtLeast(0)
-        val shield = (temporary - value).coerceAtLeast(0)
-        val healed = min(maximum.toLong(), current.toLong() + value).toInt()
-        val added = temporary.toLong() + value
-        CalculatorAction("Урон", Share.colors.danger,
-            if (value > 0) "→ $afterDamage" + if (shield > 0) " +$shield" else "" else null,
-            value > 0 && (current > 0 || temporary > 0)) {
-            editor.checked(clear) { sheet.hpPatches(afterDamage, shield, base) }
+        val damage=sheet.healthChange(HealthOperation.Damage,value,maximum)
+        val healing=sheet.healthChange(HealthOperation.Heal,value,maximum)
+        val temp=sheet.healthChange(HealthOperation.Temporary,value,maximum)
+        fun apply(change:HealthChange?) {
+            if (change!=null) editor.checked(clear,metadata=change.metadata(eventSession)) { change.patches }
         }
-        CalculatorAction("Лечение", Share.colors.success, if (value > 0) "→ $healed" else null,
-            value > 0 && current < maximum) {
-            editor.checked(clear) { sheet.hpPatches(healed, temporary, base) }
-        }
-        CalculatorAction("Временные", Share.colors.info, if (value > 0) "→ +$added" else null,
-            value > 0 && added <= 9999) {
-            editor.checked(clear) { sheet.hpPatches(current, added.toInt(), base) }
-        }
+        CalculatorAction("Урон",Share.colors.danger,damage?.let {
+            "→ "+it.current+if (it.temporary>0) " +"+it.temporary else ""
+        },damage!=null) { apply(damage) }
+        CalculatorAction("Лечение",Share.colors.success,healing?.let { "→ "+it.current },healing!=null) { apply(healing) }
+        CalculatorAction("Временные",Share.colors.info,temp?.let { "→ +"+it.temporary },temp!=null) { apply(temp) }
     }
     if (pools.isNotEmpty()) {
         HorizontalDivider(color = Share.colors.border)
@@ -99,14 +98,36 @@ internal fun HitTools(editor: SheetEditor,hp: JsonObject,maximum: Int) {
             }, enabled = editor.enabled && draft.total?.let { it in 0L..9999L } == true) { Text("Сохранить бонусы") }
         }
     }
-    val history = hp["history"].arrayValue().filterIsInstance<JsonObject>()
-    if (history.isNotEmpty()) {
-        var open by remember { mutableStateOf(false) }
-        ShareTextButton({ open=!open }) { Text("История максимума · " + history.size) }
-        if (open) for (entry in history.asReversed()) ShareValueRow(when(entry.text("kind")) {
-            "manual" -> "Вручную"
-            "untracked" -> "Начальное значение"
-            else -> entry.text("title").ifBlank { "Уровень " + entry.text("level") }
-        },signed(entry["gain"].number()))
+}
+
+@Composable
+private fun MaximumHistory(derived:DndDerivedValues,maximum:Int,base:Int) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Row(Modifier.heightIn(min=38.dp).clickable(onClickLabel="История максимума хитов") { open=true },
+            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            Column(horizontalAlignment=Alignment.End) {
+                Text("Максимум $maximum",color=Share.colors.highlight,fontWeight=FontWeight.SemiBold,fontSize=13.sp,lineHeight=16.sp)
+                if (maximum!=base) Text("База $base · "+signed(maximum-base),color=Share.colors.secondary,
+                    fontSize=11.sp,lineHeight=14.sp)
+            }
+            Icon(painterResource(Res.drawable.lucide_clock_3),null,Modifier.size(17.dp),tint=Share.colors.highlight)
+        }
+        if (open) ShareActionMenu({open=false},anchor=ShareMenuAnchor.End,width=310.dp,
+            header={ Box(Modifier.padding(10.dp)) { ShareHeading("Максимум хитов") } },
+            footer={ ShareMenuDivider();ShareValueRow("Итого",maximum.toString(),Modifier.padding(horizontal=10.dp)) }) {
+            val history=remember(derived) { derived.healthHistory() }
+            for (row in history) Row(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=7.dp),
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                val item=row.item
+                if (item?.iconImageUrl!=null) Artwork(item.iconImageUrl,item.name,Modifier.size(32.dp),handbook=true,fit=true)
+                Column(Modifier.weight(1f)) {
+                    Text(row.label,fontWeight=FontWeight.SemiBold)
+                    if (row.source.isNotBlank()) ShareHint(row.source)
+                }
+                Text(signed(row.amount),color=if (row.amount<0) Share.colors.danger else Share.colors.success,
+                    fontWeight=FontWeight.Bold)
+            }
+        }
     }
 }

@@ -139,6 +139,42 @@ class ClientContractsTest {
         assertNotNull(db.rows["profile"])
     }
 
+    @Test fun healthEventAndPatchSurviveRestartAsOnePacket() = runTest {
+        val memory=Memory()
+        val sheet=initial.copy(data=WireJson.parseToJsonElement("""{"values":{"hp":{"current":10,"temp":3,"max":12}}}""").jsonObject)
+        val change=assertNotNull(sheet.healthChange(HealthOperation.Damage,8,12))
+        val metadata=change.metadata("session")
+        val sent=mutableListOf<JsonObject>()
+        val network=Transport { path,method,body ->
+            when {
+                path.endsWith("checkAuth") -> alice
+                method=="PATCH" -> {
+                    val request=WireJson.parseToJsonElement(requireNotNull(body)).jsonObject
+                    sent.add(request)
+                    if (sent.size==1) Response(0) else
+                        Response(200,WireJson.encodeToString(SheetChange(8,9,request.text("mutationId"),change.patches)))
+                }
+                else -> Response(200,WireJson.encodeToString(sheet))
+            }
+        }
+        val repo=login(network,memory).second.characters
+        repo.edit("hp",repo.open("hp"),change.patches,metadata)
+        assertFailsWith<Problem> { repo.flush("hp") }
+        val restored=login(network,memory).second.characters
+        val saved=restored.flush("hp")
+        assertFalse(saved.pending)
+        assertEquals(2,sent.size)
+        assertEquals(sent[0],sent[1])
+        assertEquals(JsonArray(metadata),sent[0]["metadata"])
+        assertEquals(2,sent[0]["patches"].arrayValue().size)
+        val undo=restored.undo("hp",saved,false)
+        assertEquals(listOf(buildJsonObject { put("action","undo") }),undo.draft.edits.single().metadata)
+        val redo=restored.undo("hp",undo,true)
+        assertEquals(listOf(buildJsonObject { put("action","redo") }),redo.draft.edits.last().metadata)
+        assertEquals(saved.displayed.values,redo.displayed.values)
+        assertEquals(sheet.values,undo.displayed.values)
+    }
+
     @Test fun lostResponseReusesPacketAfterRestart() = runTest {
         val memory = Memory()
         val attempts = mutableListOf<String>()
