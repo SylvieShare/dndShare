@@ -147,6 +147,8 @@ func (s *Server) writeSessionWorldMutation(
 
 func writeSessionWorldStoreError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, store.ErrEditConflict):
+		conflict(w, "Запись изменилась в другом окне. Обновите данные и сравните правки.")
 	case errors.Is(err, store.ErrNotFound):
 		notFound(w, "")
 	case errors.Is(err, store.ErrLocationHasChildren):
@@ -224,7 +226,7 @@ func (s *Server) handleUpdateSessionLocation(w http.ResponseWriter, r *http.Requ
 	if mutation.ImageID != nil && !s.validateSessionImage(w, r, userID, *mutation.ImageID, "story") {
 		return
 	}
-	if err := s.store.UpdateSessionLocation(r.Context(), session.ID, id, mutation); err != nil {
+	if err := s.store.UpdateSessionLocation(r.Context(), session.ID, id, mutation, editVersion(r)); err != nil {
 		writeSessionWorldStoreError(w, err)
 		return
 	}
@@ -274,7 +276,7 @@ func (s *Server) handleDeleteSessionLocation(w http.ResponseWriter, r *http.Requ
 		writeSessionWorldStoreError(w, store.ErrNotFound)
 		return
 	}
-	if err := s.store.DeleteSessionLocation(r.Context(), session.ID, id); err != nil {
+	if err := s.store.DeleteSessionLocation(r.Context(), session.ID, id, editVersion(r)); err != nil {
 		writeSessionWorldStoreError(w, err)
 		return
 	}
@@ -335,7 +337,7 @@ func (s *Server) handleUpdateSessionNPC(w http.ResponseWriter, r *http.Request) 
 	if mutation.ImageID != nil && !s.validateSessionImage(w, r, userID, *mutation.ImageID, "npc") {
 		return
 	}
-	if err := s.store.UpdateSessionNPC(r.Context(), session.ID, id, mutation); err != nil {
+	if err := s.store.UpdateSessionNPC(r.Context(), session.ID, id, mutation, editVersion(r)); err != nil {
 		writeSessionWorldStoreError(w, err)
 		return
 	}
@@ -359,7 +361,7 @@ func (s *Server) handleDeleteSessionNPC(w http.ResponseWriter, r *http.Request) 
 		writeSessionWorldStoreError(w, store.ErrNotFound)
 		return
 	}
-	if err := s.store.DeleteSessionNPC(r.Context(), session.ID, id); err != nil {
+	if err := s.store.DeleteSessionNPC(r.Context(), session.ID, id, editVersion(r)); err != nil {
 		writeSessionWorldStoreError(w, err)
 		return
 	}

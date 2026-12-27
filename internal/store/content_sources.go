@@ -114,7 +114,14 @@ func (s *Store) SetItemContentSources(ctx context.Context, itemID, userID int64,
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx) // no-op after Commit
+	defer tx.Rollback(ctx)
+	if err := setItemContentSourcesTx(ctx, tx, itemID, userID, isAdmin, sourceIDs); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func setItemContentSourcesTx(ctx context.Context, tx pgx.Tx, itemID, userID int64, isAdmin bool, sourceIDs []int64) error {
 	var gameSourceID *int64
 	if err := tx.QueryRow(ctx,
 		`SELECT it.source_id
@@ -151,7 +158,7 @@ func (s *Store) SetItemContentSources(ctx context.Context, itemID, userID int64,
 			inserted++
 		}
 	}
-	return tx.Commit(ctx)
+	return nil
 }
 
 // AttachItemContentSources enriches item DTOs without changing the stable item

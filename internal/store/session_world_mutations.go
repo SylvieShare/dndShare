@@ -96,6 +96,9 @@ func (s *Store) CreateSessionLocation(
 		return 0, err
 	}
 	defer tx.Rollback(ctx)
+	if err := lockWorldWriter(ctx, tx, sessionID); err != nil {
+		return 0, err
+	}
 	if err := validateLocationParentTx(ctx, tx, sessionID, 0, mutation.ParentLocationID); err != nil {
 		return 0, err
 	}
@@ -131,12 +134,16 @@ func (s *Store) UpdateSessionLocation(
 	ctx context.Context,
 	sessionID, locationID int64,
 	mutation SessionLocationMutation,
+	expected string,
 ) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
+	if err := checkWorldEdit(ctx, tx, sessionID, SessionEntityLocation, locationID, expected); err != nil {
+		return err
+	}
 	var currentParent *int64
 	err = tx.QueryRow(ctx, `
 		SELECT parent_location_id FROM dndshare.session_location
@@ -161,7 +168,7 @@ func (s *Store) UpdateSessionLocation(
 	}
 	if _, err := tx.Exec(ctx, `
 		UPDATE dndshare.session_location
-		SET name = $3, kind = $4, description = $5, image_id = $6, changed_at = now()
+		SET name = $3, kind = $4, description = $5, image_id = $6, changed_at = GREATEST(clock_timestamp(),changed_at + interval '1 microsecond')
 		WHERE id = $1 AND session_id = $2`,
 		locationID, sessionID, mutation.Name, mutation.Kind, mutation.Description, mutation.ImageID,
 	); err != nil {
@@ -235,7 +242,7 @@ func moveSessionLocationTx(
 	ordered[insertAt] = locationID
 	if _, err := tx.Exec(ctx, `
 		UPDATE dndshare.session_location
-		SET parent_location_id = $2, changed_at = now()
+		SET parent_location_id = $2, changed_at = GREATEST(clock_timestamp(),changed_at + interval '1 microsecond')
 		WHERE id = $1`, locationID, parentID,
 	); err != nil {
 		return err
@@ -258,18 +265,24 @@ func (s *Store) MoveSessionLocation(
 		return err
 	}
 	defer tx.Rollback(ctx)
+	if err := lockWorldWriter(ctx, tx, sessionID); err != nil {
+		return err
+	}
 	if err := moveSessionLocationTx(ctx, tx, sessionID, locationID, parentID, beforeID); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
 }
 
-func (s *Store) DeleteSessionLocation(ctx context.Context, sessionID, locationID int64) error {
+func (s *Store) DeleteSessionLocation(ctx context.Context, sessionID, locationID int64, expected string) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
+	if err := checkWorldEdit(ctx, tx, sessionID, SessionEntityLocation, locationID, expected); err != nil {
+		return err
+	}
 	var childCount int
 	if err := tx.QueryRow(ctx, `
 		SELECT count(*) FROM dndshare.session_location
@@ -331,6 +344,9 @@ func (s *Store) CreateSessionNPC(
 		return 0, err
 	}
 	defer tx.Rollback(ctx)
+	if err := lockWorldWriter(ctx, tx, sessionID); err != nil {
+		return 0, err
+	}
 	if err := validateSessionEntityRelationsTx(ctx, tx, sessionID, SessionEntityNPC, 0, mutation.Relations); err != nil {
 		return 0, err
 	}
@@ -367,12 +383,16 @@ func (s *Store) UpdateSessionNPC(
 	ctx context.Context,
 	sessionID, npcID int64,
 	mutation SessionNPCMutation,
+	expected string,
 ) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
+	if err := checkWorldEdit(ctx, tx, sessionID, SessionEntityNPC, npcID, expected); err != nil {
+		return err
+	}
 	if err := validateSessionEntityRelationsTx(ctx, tx, sessionID, SessionEntityNPC, npcID, mutation.Relations); err != nil {
 		return err
 	}
@@ -386,7 +406,7 @@ func (s *Store) UpdateSessionNPC(
 		UPDATE dndshare.session_npc
 		SET name = $3, race_item_id = $4, bestiary_item_id = $5, role = $6, description = $7, color = $8,
 		    image_id = $9, image_focal_x = $10, image_focal_y = $11,
-		    changed_at = now()
+		    changed_at = GREATEST(clock_timestamp(),changed_at + interval '1 microsecond')
 		WHERE id = $1 AND session_id = $2`,
 		npcID, sessionID, mutation.Name, mutation.RaceItemID, mutation.BestiaryItemID, mutation.Role, mutation.Description, mutation.Color,
 		mutation.ImageID, mutation.ImageFocalX, mutation.ImageFocalY)
@@ -402,12 +422,15 @@ func (s *Store) UpdateSessionNPC(
 	return tx.Commit(ctx)
 }
 
-func (s *Store) DeleteSessionNPC(ctx context.Context, sessionID, npcID int64) error {
+func (s *Store) DeleteSessionNPC(ctx context.Context, sessionID, npcID int64, expected string) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
+	if err := checkWorldEdit(ctx, tx, sessionID, SessionEntityNPC, npcID, expected); err != nil {
+		return err
+	}
 	if err := ensureSessionEntityNotUsedBySceneTx(ctx, tx, sessionID, SessionEntityNPC, npcID); err != nil {
 		return err
 	}

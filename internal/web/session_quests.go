@@ -88,7 +88,7 @@ func (s *Server) handleUpdateSessionQuest(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
-	if err := s.store.UpdateSessionQuest(r.Context(), session.ID, id, mutation); err != nil {
+	if err := s.store.UpdateSessionQuest(r.Context(), session.ID, id, mutation, editVersion(r)); err != nil {
 		writeSessionWorldStoreError(w, err)
 		return
 	}
@@ -104,7 +104,7 @@ func (s *Server) handleDeleteSessionQuest(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
-	if err := s.store.DeleteSessionQuest(r.Context(), session.ID, id); err != nil {
+	if err := s.store.DeleteSessionQuest(r.Context(), session.ID, id, editVersion(r)); err != nil {
 		writeSessionWorldStoreError(w, err)
 		return
 	}

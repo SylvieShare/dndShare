@@ -230,19 +230,17 @@ func (s *Server) handleUpdateItem(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, err.Error())
 		return
 	}
-	if err := s.store.Update(r.Context(), id, uid, isAdmin, req.Name, req.NameEn, req.Data, req.ItemMetadataPatch); err != nil {
+	expected, ok := itemEditVersion(w, r)
+	if !ok {
+		return
+	}
+	if err := s.store.UpdateItemChecked(r.Context(), id, uid, isAdmin, req.Name, req.NameEn, req.Data, req.ItemMetadataPatch, req.ContentSourceIDs, expected); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			unauthorized(w)
 			return
 		}
 		serverError(w, err)
 		return
-	}
-	if req.ContentSourceIDs != nil {
-		if err := s.store.SetItemContentSources(r.Context(), id, uid, isAdmin, *req.ContentSourceIDs); err != nil {
-			serverError(w, err)
-			return
-		}
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -256,7 +254,11 @@ func (s *Server) handleMakeItemBase(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, "bad id")
 		return
 	}
-	if err := s.store.MakeBase(r.Context(), id); err != nil {
+	expected, ok := itemEditVersion(w, r)
+	if !ok {
+		return
+	}
+	if err := s.store.MakeBaseChecked(r.Context(), id, expected); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			notFound(w, "item not found")
 			return
@@ -281,7 +283,11 @@ func (s *Server) handleDeleteItem(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	refs, err := s.store.Delete(r.Context(), id, uid, isAdmin)
+	expected, ok := itemEditVersion(w, r)
+	if !ok {
+		return
+	}
+	refs, err := s.store.DeleteItemChecked(r.Context(), id, uid, isAdmin, expected)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			unauthorized(w)

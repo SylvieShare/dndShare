@@ -12,6 +12,8 @@
 
 ## Сессии и сцены
 
+World records returned by `GET /api/sessions/{uuid}/world` (locations, NPCs and quests) and session materials include an opaque `editVersion`. Send the unmodified token as the `expectedVersion` query parameter on the corresponding PATCH or DELETE. The server checks the row and its connections within one transaction. Changing a connection from the opposite endpoint also invalidates the token. A stale write returns 409 and makes no changes. Fetch the record again before resolving the conflict. Clients omitting the parameter retain unconditional writes. The separate location move endpoint is outside this contract.
+
 - `GET|POST /api/sessions`, `GET|PATCH /api/sessions/{uuid}` and session delete;
 - `POST /api/sessions` creates the session, current chapter, first scene and
   a text description block in one transaction. The starter chapter has

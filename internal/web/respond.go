@@ -49,6 +49,10 @@ func apiError(w http.ResponseWriter, status int, typ, desc string) {
 
 // serverError логирует причину и отдаёт 500 с типом ошибки, но без деталей.
 func serverError(w http.ResponseWriter, err error) {
+	if errors.Is(err, store.ErrEditConflict) {
+		conflict(w, "Запись изменилась в другом окне. Обновите данные и сравните правки.")
+		return
+	}
 	var rulesErr *store.RulesValidationError
 	if errors.As(err, &rulesErr) {
 		badRequest(w, rulesErr.Error())
