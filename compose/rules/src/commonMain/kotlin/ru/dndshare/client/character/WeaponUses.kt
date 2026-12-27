@@ -32,14 +32,7 @@ fun weaponUseRules(
                 rule.text("resource_key").takeIf(String::isNotBlank)?.let { ":$it" }.orEmpty()
         val resource = resources.firstOrNull { it.key == key }
         val cost = rule["resource_cost"].number(-1)
-        val error =
-            when {
-                rule.text("key").isBlank() || rule.text("title").isBlank() ->
-                    "Не задано название применения."
-                rule.text("attack_mode") !in setOf("thrown", "melee", "ranged") ->
-                    "Не задан способ атаки."
-                cost !in 0..100 -> "Некорректная стоимость применения."
-                rule["steps"].arrayValue().isEmpty() -> "Не заданы шаги применения."
+        val error = weaponUseIssue(rule) ?: when {
                 weaponUseState(sheet, uid).text("status") == "active" ->
                     "Завершите текущее применение."
                 cost > 0 && (resource == null || resource.value < cost) ->
@@ -83,7 +76,7 @@ fun startWeaponUse(
             "Некорректный шаг применения."
         }
         val count = step["dice_count"].number()
-        require(count in 1..100 && step.text("dice").matches(Regex("d(4|6|8|10|12|20|100)"))) {
+        require(count in 1..100 && weaponDamageSides.any { step.text("dice") == "d$it" }) {
             "Некорректные кости применения."
         }
         val type =

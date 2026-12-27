@@ -25,13 +25,7 @@ fun selectedWeaponTargets(
                 ?: return@mapNotNull null
         val rule = item.data["selected_target"] as? JsonObject ?: return@mapNotNull null
         val uid = entry.text("uid")
-        if (
-            uid.isBlank() ||
-                rule.text("title").isBlank() ||
-                rule["duration_dawns"].number() !in 1..100 ||
-                rule["cooldown_dawns"].number() !in 0..100
-        )
-            return@mapNotNull null
+        if (uid.isBlank() || selectedTargetIssue(rule)!=null) return@mapNotNull null
         val state =
             entry["params"].objectValue()["magic"].objectValue()["selected_target"].objectValue()
         val attuned = magicActive(item, entry, true, sheet)

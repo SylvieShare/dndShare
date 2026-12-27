@@ -42,17 +42,8 @@ internal val combatControls = links.keys + setOf("weapon_damage.dice","defenses.
 
 @Composable
 private fun DamagePicker(scope: FormScope,row:JsonObject,change:(JsonObject)->Unit) {
-    val die = row.text("dice")
+    DieChooser(row.text("dice")) { change(JsonObject(row+("dice" to JsonPrimitive(it)))) }
     val scaled = row.scaledDamage()
-    ShareHint("Кость урона")
-    FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-        for (sides in listOf(4,6,8,10,12,20,100)) {
-            val value = "d$sides"
-            ShareChip(die == value,{ change(JsonObject(row+("dice" to JsonPrimitive(value)))) }) {
-                SystemDie(sides,28.dp)
-            }
-        }
-    }
     Row(verticalAlignment=Alignment.CenterVertically) {
         Text("Рост числа костей с уровнем",Modifier.weight(1f))
         ShareSwitch(scaled,{change(damageMode(row,it))})
@@ -166,6 +157,19 @@ internal fun CombatControl(scope:FormScope,path:String,field:JsonObject,row:Json
             }
             choices.add(0,"" to empty)
             ChooseRow(label,choices,listOf(current)) { set(it.takeIf(String::isNotEmpty)?.let(::JsonPrimitive)) }
+        }
+    }
+}
+
+@Composable
+internal fun DieChooser(die:String,choose:(String)->Unit) {
+    ShareHint("Кость урона")
+    FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+        for (sides in weaponDamageSides) {
+            val value = "d$sides"
+            ShareChip(die == value,{ choose(value) }) {
+                SystemDie(sides,28.dp)
+            }
         }
     }
 }

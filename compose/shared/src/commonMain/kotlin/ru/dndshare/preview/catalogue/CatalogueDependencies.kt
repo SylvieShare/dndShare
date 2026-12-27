@@ -33,6 +33,10 @@ internal fun JsonObject.shownInEditor(row:JsonObject,type:Long,path:String,root:
     if (path == "level_class_id") return row.text("level_source") == "class"
     if (path.startsWith("derived_effects.")) return derivedVisible(path.substringAfter('.'),row,root,type)
     when (path) {
+        "weapon_uses.range_ft" -> return row.text("attack_mode")!="melee" || row.objectRows("steps").any { it["area"] is JsonObject }
+        "weapon_uses.resource_key" -> return row["resource_cost"].number()>0
+        "weapon_uses.steps.save","weapon_uses.steps.area" -> return row.text("kind")=="damage"
+        "weapon_uses.steps.area.shape" -> return false
         "feature_actions.time" -> return row.text("action_type") == "timed"
         "feature_actions.time.value" -> return row.text("kind") in timed
         "feature_actions.time.text" -> return row.text("kind") == "custom"
@@ -89,6 +93,7 @@ internal fun changedField(row:JsonObject,type:Long,path:String,value:JsonElement
     choiceChange(path,value,next)
     fun clear(vararg fields:String) { fields.forEach { next.remove(it) } }
     when {
+        path=="weapon_uses.steps.kind" && text!="damage" -> clear("save","area")
         path.startsWith("derived_effects.") -> derivedChange(row,type,key,next)
         path == "level_source" -> {
             if (text == "class") {

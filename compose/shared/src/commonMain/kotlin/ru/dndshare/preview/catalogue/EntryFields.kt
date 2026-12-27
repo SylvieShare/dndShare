@@ -125,6 +125,11 @@ internal fun EntryFields(scope: FormScope,schema: List<JsonObject>,data: JsonObj
                 change(if (depth == 0) followRuleRename(data,changed,name,scope.itemId) else changed)
             }
             when {
+                path in weaponGroups -> WeaponGroup(scope,field,value,depth,branch,::put)
+                path=="weapon_uses.resource_cost" -> WeaponCostField(scope,data,change)
+                path=="weapon_uses.resource_key" -> StockLink(scope,data,::put)
+                path=="weapon_uses.steps.dice" || path=="selected_target.damage.dice" ->
+                    DieChooser(data.text(name)) { put(JsonPrimitive(it)) }
                 path=="last_charge" -> LastChargeEditor(scope,field,value,depth,branch,::put)
                 path=="last_charge.resource_key" || path=="confirmed_uses.resource_key" -> StockLink(scope,data,::put)
                 path=="usable.spell_effect_key" -> ConsumableEffect(scope,data,::put)
@@ -182,6 +187,7 @@ internal fun EntryFields(scope: FormScope,schema: List<JsonObject>,data: JsonObj
             if (path=="weapon_damage.once_per_turn" && value==JsonPrimitive(true))
                 ShareHint("Памятка игроку. Ходы не отслеживаются автоматически.")
             val showHint = when (path) {
+                in weaponGroups,"weapon_uses.resource_cost","weapon_uses.resource_key",
                 "last_charge.resource_key","confirmed_uses.resource_key" -> false
                 "weapon_damage.attack_mode" -> data.text(name).isNotBlank()
                 "weapon_damage.uses_resource" -> data.spendsDamage()

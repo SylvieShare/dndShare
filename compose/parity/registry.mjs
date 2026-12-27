@@ -46,6 +46,7 @@ export const scenarios = [
   ['books.dictionary',1,'~???','Словари, связи, типы, иллюстрации и редактирование.','catalogue','dict'],
   ['books.card',1,'~~??','Специализированные карточки типов, встроенные расчёты и ссылки из описаний.','catalogue structure','rich'],
   ['books.edit',1,'~~??','Редактор записи, повторяемые секции, профильные поля, права и сохранение.','catalogue-record catalogue structure'],
+  ['books.weapon',1,'++~~','Особые применения оружия, последовательности урона, выбор цели и перенос бонуса в КД.','special-weapon'],
   ['books.stocks',1,'++~~','Ресурсы предмета, начальный запас, рассвет, последний заряд, применение и расходники.','stock-editor'],
   ['books.choices',1,'++~~','Выборы, требования и заклинания. Зависимости от ответов игрока и фильтрация вариантов в визарде.','choice-editor wizard-choices'],
   ['books.combat',1,'++~~','Дополнительный урон, расход, защиты, области переброса и связи панелей.','combat-editor'],
@@ -142,6 +143,7 @@ export const scenarios = [
 const tests = 'compose/rules/src/jvmTest/kotlin/ru/dndshare/client/'
 const matrix = 'compose/parity/wizard/WizardMatrixTest.kt'
 export const evidence = {
+  'books.weapon': {0: ['compose/scripts/special-weapon-smoke.mjs'], 1: ['compose/shared/src/commonTest/kotlin/ru/dndshare/preview/WeaponPropertyEditorTest.kt', tests+'WeaponUseAndFormulaTest.kt', tests+'WeaponTargetSelectionsTest.kt']},
   'books.stocks': {0: ['compose/scripts/stock-editor-smoke.mjs'], 1: ['compose/shared/src/commonTest/kotlin/ru/dndshare/preview/ItemResourceEditorTest.kt']},
   'books.choices': {0: ['compose/scripts/choice-editor-smoke.mjs'], 1: ['compose/shared/src/commonTest/kotlin/ru/dndshare/preview/AbilityChoicesTest.kt']},
   'books.combat': {0: ['compose/scripts/combat-editor-smoke.mjs'], 1: ['compose/shared/src/commonTest/kotlin/ru/dndshare/preview/CombatEditorTest.kt']},

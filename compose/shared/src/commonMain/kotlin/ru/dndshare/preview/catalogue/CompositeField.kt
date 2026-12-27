@@ -28,6 +28,7 @@ internal fun CompositeField(
     val fields = field.children()
     val keyName = if (multiple) rowKey(path,fields) else null
     val ordered = when (path) {
+        "weapon_uses","weapon_uses.steps" -> fields
         "choices" -> fields.sortedBy { when (it.text("key")) {
             "text" -> 0
             "grant_spells" -> 2
@@ -62,6 +63,7 @@ internal fun CompositeField(
             val id=row["spell"].referenceId()?.toString()
             if (id!=null) return scope.pickedNames[id] ?: scope.names[id] ?: "Заклинание №$id"
         }
+        if (path=="weapon_uses.steps") return "Шаг " + (i+1) + " · " + row.text("title").ifBlank { "После атаки" }
         if (path=="roll_triggers" && row.rowName().isBlank()) {
             return fields.find { it.text("key")=="event" }?.option(row.text("event"))?.ifBlank { "Переброс" } ?: "Переброс"
         }
@@ -135,8 +137,12 @@ internal fun CompositeField(
     if (multiple) ShareSecondaryButton({
         identities.add(EntryBranch(path,fresh=true))
         val defaults=rowDefaults(fields,path)
-        put(JsonArray(rows+if (path=="confirmed_uses") stockDefaults(defaults,scope.root) else defaults))
-    }) { Text("+ Добавить") }
+        put(JsonArray(rows+if (path=="confirmed_uses" || path=="weapon_uses") stockDefaults(defaults,scope.root) else defaults))
+    }) { Text(when(path) {
+        "weapon_uses" -> "+ Добавить применение"
+        "weapon_uses.steps" -> "+ Добавить шаг после атаки"
+        else -> "+ Добавить"
+    }) }
     remove?.let { index ->
         ShareDialog(onDismissRequest={ remove=null },title={ ShareHeading("Убрать запись?") },
             text={ Text(if (multiple) label + " · " + title(index) else label) },

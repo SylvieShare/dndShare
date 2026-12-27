@@ -9,6 +9,7 @@ internal fun JsonObject.objectRows(key:String) = this[key].arrayValue().filterIs
 
 private val optionalKeys = setOf("feature_actions","feature_actions.menu_effects","weapon_damage","status_effects","sheet_widgets","usable.status_effects","usable.choices.status_effects")
 private val keyFields = optionalKeys.associateWith { "key" } + mapOf(
+    "weapon_uses" to "key", "weapon_uses.steps" to "key",
     "confirmed_uses" to "key", "usable.choices" to "key",
     "use_resources" to "key", "choices" to "key", "choices.options" to "value",
     "class_resources" to "key", "weapon_notes" to "key", "variants" to "value",
