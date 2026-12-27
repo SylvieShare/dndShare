@@ -32,6 +32,26 @@ function collect(directory, prefix = '') {
   return result.sort()
 }
 
+// A partially refreshed dist can still contain two valid Wasm files. Match the complete
+// build manifest before copying any file or assigning an immutable release prefix.
+function verifyDistribution(compose,names) {
+  const worker=fs.readFileSync(path.join(compose,'worker.js'),'utf8')
+  const header=/^self\.version = '([a-f0-9]{64})'\nself\.files = (\[[^\n]+\])\n/.exec(worker)
+  if(!header)throw Error('Missing Compose distribution manifest')
+  const paths=JSON.parse(header[2])
+  const expected=[...names,'index.html','register.js'].sort()
+  if(paths.length!==expected.length || expected.some((name,i)=>name!==paths[i]))
+    throw Error('Compose distribution inventory mismatch')
+  const resource='composeResources/ru.dndshare.resources/'
+  const rules=['creation','red','rules-2014','rules-2024','rules-red','turn-2014','turn-2024'].map(name=>'files/'+name+'.json')
+  for(const name of ['drawable/brand_mark.webp',...rules]){
+    if(!names.includes(resource+name))throw Error('Missing shared resource: '+name)
+  }
+  const hash=createHash('sha256').update(worker.slice(header[0].length))
+  for(const name of expected)hash.update(name).update(fs.readFileSync(path.join(compose,name)))
+  if(hash.digest('hex')!==header[1])throw Error('Compose distribution version mismatch')
+}
+
 export function stageWebClient({client, assets, compose}) {
   const choice = webClient(client)
   const index = path.join(assets, 'index.html')
@@ -44,6 +64,19 @@ export function stageWebClient({client, assets, compose}) {
   }
   for (const asset of [modules[0][1], styles[0][1]]) {
     if (!fs.statSync(path.join(assets, asset)).isFile()) throw new Error('Missing Vue asset: ' + asset)
+  }
+  return {client:choice,...stageComposeBundle({assets,compose,alternate:'main'})}
+}
+
+// Produce the complete host-specific Compose entry without loading or rewriting a Vue file.
+// The server selects compose.html and dnd-worker.js together. No alternate after retirement.
+export function stageComposeBundle({assets,compose,alternate='none'}) {
+  const origins=new Map([['none',''],['main','https://dndshare.ru'],['legacy','https://legacy.dndshare.ru']])
+  if(!origins.has(alternate))throw Error('Unknown fallback site')
+  const template=fs.readFileSync(new URL('./compose-entry.html',import.meta.url),'utf8')
+    .replace('@ALTERNATE@',origins.get(alternate))
+  for (const name of ['compose.html','dnd-worker.js']) {
+    if (fs.existsSync(path.join(assets,name))) throw Error('Compose entry already staged: '+name)
   }
   const names = collect(compose)
   const bundle = fs.readFileSync(path.join(compose, 'dndshare.js'), 'utf8')
@@ -70,9 +103,10 @@ export function stageWebClient({client, assets, compose}) {
       !sheetJS('sheet-worker.js').includes('sheet.wasm') || !sheetJS('sheet-worker.js').includes('sheet-go.js') ||
       !sheetJS('sheet-loader.js').includes('sheet-worker.js') || !sheetJS('sheet-go.js').includes('Go = class'))
     throw new Error('Invalid sheet engine')
+  verifyDistribution(compose,names)
   const loader = fs.readFileSync(new URL('./compose-bootstrap.mjs',import.meta.url),'utf8')
   const worker = fs.readFileSync(new URL('./compose-worker.js',import.meta.url),'utf8')
-  const digest = createHash('sha256').update(loader).update(worker).update(original)
+  const digest = createHash('sha256').update(loader).update(worker).update(template)
   for (const file of names) {
     const bytes = fs.readFileSync(path.join(compose, file))
     if (!bytes.length) throw new Error('Empty Compose file: ' + file)
@@ -80,6 +114,7 @@ export function stageWebClient({client, assets, compose}) {
   }
   const prefix = 'static/compose-' + digest.digest('hex').slice(0, 24)
   const target = path.join(assets, prefix)
+  fs.mkdirSync(path.join(assets,'static'),{recursive:true})
   fs.mkdirSync(target)
   for (const file of names) {
     const destination = path.join(target, file)
@@ -94,23 +129,27 @@ export function stageWebClient({client, assets, compose}) {
   const precache=[...names,'start.js'].map(name=>'/'+prefix+'/'+name)
   fs.writeFileSync(path.join(assets,'dnd-worker.js'),
     'self.bundle='+JSON.stringify(prefix)+'\nself.assets='+JSON.stringify(precache)+'\n'+worker,{flag:'wx'})
-  const html = original.replace(styles[0][0], '').replace('<html lang="">','<html lang="ru">')
-    .replace('id="app"','id="dnd-root"').replace('class="share-app-canvas"','')
-    .replace(/<body\b[^>]*>/,'$&<div id="dnd-loading" role="status">DnD Share<span>Загрузка мастерской…</span></div>')
-    .replace(modules[0][0],'<style>#dnd-loading{position:fixed;inset:0;z-index:10;pointer-events:none;display:grid;align-content:center;justify-items:center;gap:14px;color:#f1eef9;font:34px Georgia,serif}#dnd-loading span{font:15px system-ui;color:#b9a2ff}html,body,#dnd-root{margin:0;width:100%;height:100%;background:#151519;overflow:hidden}#dnd-root{position:relative}</style>'+
-      '<script data-web-switch type="module" src="/' + prefix + '/start.js"></script>')
+  const html = template.replaceAll('@BUNDLE@',prefix)
   fs.writeFileSync(path.join(assets, 'compose.html'), html, {flag:'wx'})
-  return {client: choice, prefix}
+  return {prefix}
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const client = webClient(fs.readFileSync(path.join(root, 'deploy/web-client'), 'utf8'))
-  if (process.argv[2] === '--name') console.log(client)
-  else if (process.argv[2] === '--stage') {
-    console.log(stageWebClient({
-      client,
-      assets: path.join(root, 'internal/assets/dist'),
-      compose: path.join(root, 'compose/shared/build/dist/wasmJs/productionExecutable'),
-    }))
-  } else throw new Error('Expected --name or --stage')
+  if(process.argv[2]==='--bundle'){
+    const [input,output]=process.argv.slice(3)
+    if(!input || !output)throw Error('Expected --bundle <Wasm dist> <new directory>')
+    const assets=path.resolve(output)
+    if(fs.existsSync(assets))throw Error('Bundle output already exists')
+    console.log(stageComposeBundle({assets,compose:path.resolve(input)}))
+  } else {
+    const client = webClient(fs.readFileSync(path.join(root, 'deploy/web-client'), 'utf8'))
+    if (process.argv[2] === '--name') console.log(client)
+    else if (process.argv[2] === '--stage') {
+      console.log(stageWebClient({
+        client,
+        assets: path.join(root, 'internal/assets/dist'),
+        compose: path.join(root, 'compose/shared/build/dist/wasmJs/productionExecutable'),
+      }))
+    } else throw new Error('Expected --name or --stage')
+  }
 }

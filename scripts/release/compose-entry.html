@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#151519">
+  <link rel="icon" type="image/webp" href="/@BUNDLE@/composeResources/ru.dndshare.resources/drawable/brand_mark.webp">
+  <title>DnD Share</title>
+  <style>
+    html,body,#dnd-root { margin:0; width:100%; height:100%; background:#151519; overflow:hidden }
+    #dnd-root { position:relative }
+    #dnd-loading { position:fixed; inset:0; z-index:10; pointer-events:none; display:grid;
+      align-content:center; justify-items:center; gap:14px; color:#f1eef9; font:34px Georgia,serif }
+    #dnd-loading span { font:15px system-ui; color:#b9a2ff }
+  </style>
+</head>
+<body>
+  <main id="dnd-root" data-alternate="@ALTERNATE@"></main>
+  <div id="dnd-loading" role="status">DnD Share<span>Загрузка мастерской…</span></div>
+  <noscript><style>#dnd-loading{display:none}</style><p style="color:white">Для работы DnD Share включите JavaScript.</p></noscript>
+  <script data-web-switch type="module" src="/@BUNDLE@/start.js"></script>
+</body>
+</html>

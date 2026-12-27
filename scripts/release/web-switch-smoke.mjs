@@ -7,44 +7,50 @@ import {createRequire} from 'node:module'
 import {fileURLToPath} from 'node:url'
 import {textureSmoke} from '../../compose/scripts/texture-smoke.mjs'
 import {fixtureApi} from '../../compose/scripts/fixture-api.mjs'
-import {stageWebClient} from './web-client.mjs'
+import {stageWebClient,stageComposeBundle} from './web-client.mjs'
+import {browserHost} from './browser-host.mjs'
+import {seedPriorQueue,recoverySmoke} from '../../compose/scripts/recovery-smoke.mjs'
+import {interruptSheetEdit} from './switch-draft.mjs'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const {chromium} = createRequire(path.join(root,'compose/scripts/package.json'))('playwright')
 const vue = path.resolve(process.argv[2] || path.join(root,'frontend/target/dist'))
-const compose = path.join(root,'compose/shared/build/dist/wasmJs/productionExecutable')
+const compose = path.resolve(process.argv[3] || path.join(root,'compose/shared/build/dist/wasmJs/productionExecutable'))
 const base = path.join(root,'build','web-switch')
 fs.mkdirSync(base,{recursive:true})
 const output = fs.mkdtempSync(path.join(base,'run-'))
 let api = fixtureApi(false)
+const releases = {}
 const source = fs.readFileSync(path.join(vue, 'index.html'))
 for (const client of ['vue','split']) {
   const assets = path.join(output,client)
   fs.cpSync(vue,assets,{recursive:true})
-  console.log(stageWebClient({client,assets,compose}))
+  releases[client]=stageWebClient({client,assets,compose})
+  console.log(releases[client])
 }
 assert.deepEqual(source,fs.readFileSync(path.join(output,'vue/index.html')))
-const types = {'.css':'text/css','.js':'application/javascript','.html':'text/html','.wasm':'application/wasm',
-  '.json':'application/json','.webp':'image/webp','.xml':'application/xml','.woff2':'font/woff2','.ttf':'font/ttf','.svg':'image/svg+xml'}
+// The release archive contains immutable static files only.
+const prefix = releases.split.prefix
+fs.cpSync(path.join(output,'split',prefix),path.join(output,'retained',prefix),{recursive:true})
+const standalone=path.join(output,'standalone')
+const next=stageComposeBundle({assets:standalone,compose})
+assert.ok(!fs.existsSync(path.join(standalone,'index.html')))
+assert.notEqual(next.prefix,prefix)
+fs.cpSync(path.join(standalone,next.prefix),path.join(output,'retained',next.prefix),{recursive:true})
+const host=await browserHost(root,output)
 let active = 'vue'
-const server = http.createServer((req,res)=>{
-  const {pathname} = new URL(req.url,'http://127.0.0.1')
-  if (pathname.startsWith('/api/')) return api.handle(req,res)
-  const dir = path.join(output,active)
-  const preview = active === 'split' && req.headers.host.startsWith('127.0.0.1:')
-  if (pathname === '/compose.html' || (pathname === '/dnd-worker.js' && !preview)) return res.writeHead(404).end()
-  const entry = pathname === '/index.html' || !path.extname(pathname)
-  const file = path.resolve(dir,entry ? (preview ? 'compose.html' : 'index.html') : '.'+pathname)
-  if (!file.startsWith(dir+path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return res.writeHead(404).end()
-  res.writeHead(200,{'Content-Type':types[path.extname(file)]||'application/octet-stream',
-    'Cache-Control':pathname.startsWith('/static/')?'public,max-age=31536000,immutable':'no-cache'})
-  fs.createReadStream(file).pipe(res)
+const server=http.createServer((req,res)=>{
+  if(req.url.startsWith('/api/'))return api.handle(req,res)
+  const domain=req.headers.host.startsWith('127.0.0.1:')?'new.dndshare.ru':'dndshare.ru'
+  host.serve(req,res,active,domain)
 })
-await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
-const origin='http://127.0.0.1:'+server.address().port
-const browser=await chromium.launch({executablePath:process.env.DND_TEST_CHROMIUM || undefined})
+let browser
 try {
-  const page=await browser.newPage({locale:'ru-RU',viewport:{width:412,height:915}})
+  await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve))
+  const origin='http://127.0.0.1:'+server.address().port
+  browser=await chromium.launch({executablePath:process.env.DND_TEST_CHROMIUM || undefined})
+  const context=await browser.newContext({locale:'ru-RU',viewport:{width:412,height:915}})
+  const page=await context.newPage()
   const errors=[]
   page.setDefaultTimeout(15000)
   page.on('pageerror',e=>errors.push(e.message))
@@ -67,7 +73,36 @@ try {
       assert.equal(await page.locator('#dnd-root').count(),0)
     }
   }
+  // Use two real database names with a synthetic record outside all account prefixes.
+  async function draft(write) {
+    return page.evaluate(async write=>{
+      const result=[]
+      for(const name of ['dndshare-local','dndshare-compose']){
+        result.push(await new Promise((resolve,reject)=>{
+          const request=indexedDB.open(name,1)
+          request.onupgradeneeded=()=>request.result.createObjectStore('records')
+          request.onerror=()=>reject(request.error)
+          request.onsuccess=()=>{
+            const db=request.result
+            const tx=db.transaction('records',write?'readwrite':'readonly')
+            const store=tx.objectStore('records')
+            if(write)store.put('offline:'+name,'release-probe')
+            const row=store.get('release-probe')
+            tx.oncomplete=()=>{db.close();resolve(row.result)}
+            tx.onabort=()=>{db.close();reject(tx.error)}
+          }
+        }))
+      }
+      return result
+    },write)
+  }
   await check('/','.home-hero','vue')
+  const originalDrafts=await draft(true)
+  assert.deepEqual(originalDrafts,['offline:dndshare-local','offline:dndshare-compose'])
+  await page.evaluate(async()=>{
+    const keep=await caches.open('fixture-unrelated')
+    await keep.put('/proof',new Response('preserved'))
+  })
   active='split'
   const wasmLoad = page.waitForResponse(r=>r.url().endsWith('.wasm') && r.headers()['content-type']==='application/wasm')
   await check('/','#dnd-root canvas','compose')
@@ -85,8 +120,9 @@ try {
   const fallback = await browser.newPage()
   try {
     await fallback.addInitScript(() => { window.WebAssembly.validate = () => false })
-    await fallback.goto(origin+'/')
+    await fallback.goto(origin+'/char/example?tab=magic&session=table#note')
     await fallback.locator('a[href^="https://dndshare.ru/"]').waitFor({state:'visible', timeout:15000})
+    assert.equal(await fallback.locator('a').first().getAttribute('href'),'https://dndshare.ru/char/example?tab=magic&session=table#note')
     assert.equal(await fallback.locator('canvas').count(),0)
   } finally { await fallback.close() }
   const rules = page.waitForResponse(r=>r.url().endsWith('/files/rules-2014.json') && r.ok())
@@ -114,20 +150,97 @@ try {
     assert.equal(result.version,1,JSON.stringify(result))
   }
   await checkEngine()
+  assert.deepEqual(await draft(false),originalDrafts)
+  const cached=await page.evaluate(async()=>{
+    const keys=(await caches.keys()).filter(k=>k.startsWith('dndshare-shell-'))
+    const paths=await Promise.all(keys.map(async key=>(await (await caches.open(key)).keys()).map(q=>new URL(q.url).pathname)))
+    return {keys,paths:paths.flat()}
+  })
+  assert.deepEqual(cached.keys,['dndshare-shell-'+prefix])
+  assert.ok(cached.paths.includes('/index.html')&&cached.paths.includes('/'+prefix+'/sheet.wasm'))
+  assert.ok(cached.paths.every(name=>name==='/index.html'||name.startsWith('/'+prefix+'/')))
   await page.context().setOffline(true)
   try {
     await page.goto(origin+'/char/example')
     await page.waitForFunction(()=>typeof window.dndSheet==='function')
     await checkEngine()
   } finally { await page.context().setOffline(false) }
+  // A second version must not evict the cache used by the currently open page.
+  active='standalone'
+  const unsupported=await browser.newPage()
+  try {
+    await unsupported.addInitScript(()=>{window.WebAssembly.validate=()=>false})
+    await unsupported.goto(origin+'/char/example?tab=magic')
+    await unsupported.getByRole('button',{name:'Повторить'}).waitFor()
+    assert.equal(await unsupported.locator('a').count(),0)
+  } finally {await unsupported.close()}
+  const other=await context.newPage()
+  other.on('pageerror',e=>errors.push(e.message))
+  await other.goto(origin+'/rules/dnd5e/2014/basics')
+  await other.locator('#dnd-root canvas').first().waitFor({state:'visible'})
+  assert.equal(await other.locator('#dnd-root').getAttribute('data-alternate'),'')
+  assert.equal(await other.evaluate(()=>document.baseURI),origin+'/'+next.prefix+'/')
+  await other.evaluate(async()=>{await (await navigator.serviceWorker.ready).update()})
+  await other.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration())?.waiting,undefined,{timeout:45000})
+  const versions=await other.evaluate(()=>caches.keys())
+  assert.ok(versions.includes('dndshare-shell-'+next.prefix))
+  assert.ok(versions.includes('dndshare-shell-'+prefix))
+  await checkEngine()
+  await other.close()
+  await page.goto('about:blank')
+  await check('/handbook','#dnd-root canvas','independent')
+  await page.waitForFunction(async prefix=>{
+    const cachesForApp=(await caches.keys()).filter(k=>k.startsWith('dndshare-shell-'))
+    return cachesForApp.length===1 && cachesForApp[0]==='dndshare-shell-'+prefix
+  },next.prefix,{timeout:45000})
+  assert.deepEqual(await draft(false),originalDrafts)
+  console.log('Compose-only upgrade retained old tab until close, then activated',next.prefix)
+  const signedIn=api
+  const edit=await interruptSheetEdit(page,origin)
   api=fixtureApi(false)
   active='vue'
+  const retained=await page.request.get(origin+'/'+prefix+'/start.js')
+  assert.equal(retained.status(),200)
+  assert.match(retained.headers()['cache-control'],/immutable/)
+  assert.deepEqual(await retained.body(),fs.readFileSync(path.join(output,'split',prefix,'start.js')))
+  assert.equal((await page.request.get(origin+'/'+prefix+'/missing.js')).status(),404)
+  const retired=await page.request.get(origin+'/dnd-worker.js')
+  assert.equal(retired.status(),200)
+  assert.equal(retired.headers()['cache-control'],'no-cache')
+  assert.match(await retired.text(),/registration\.unregister/)
+  await page.evaluate(async()=>{
+    const current=await navigator.serviceWorker.getRegistration()
+    if(current)await current.update()
+  })
+  await page.waitForFunction(async()=>!(await navigator.serviceWorker.getRegistration()) &&
+    !(await caches.keys()).some(k=>k.startsWith('dndshare-shell-')))
   await check('/','.home-hero','rollback')
+  assert.deepEqual(await draft(false),originalDrafts)
+  assert.equal(await page.evaluate(async()=>await (await caches.match('/proof')).text()),'preserved')
+  console.log('Retired worker, preserved both IndexedDB stores, unrelated cache and retained tab assets')
+  await edit.pending()
+  api=signedIn
+  const prior=await seedPriorQueue(page)
+  active='split'
+  await edit.resume()
+  console.log('Replayed one identical edit after rollback and re-entry. Server version 4 → 5.')
+  assert.ok(!api.requests.includes('PATCH /char/hero/data'))
+  await recoverySmoke(page,origin+'/',async(name,delay=850)=>{
+    await page.waitForTimeout(delay)
+    await page.screenshot({path:path.join(output,name+'.png')})
+  },api.requests,prior)
+  const recovered=await (await page.request.get(origin+'/api/char/hero')).json()
+  assert.equal(recovered.version,JSON.parse(prior.record).version+1)
+  assert.equal(recovered.data.values.notes,'test legacy note')
+  console.log('Recovered the selected Vue queue only, kept the source and confirmed one server edit')
   assert.deepEqual(errors,[])
   assert.deepEqual(source,fs.readFileSync(path.join(vue,'index.html')))
   console.log('Vue on the main origin, Compose on the preview origin, Vue-only rollback OK',output)
 } finally {
-  await browser.close()
-  server.closeAllConnections()
-  server.close()
+  try { await browser?.close() }
+  finally {
+    server.closeAllConnections()
+    server.close()
+    await host.close()
+  }
 }

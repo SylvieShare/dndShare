@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import fs from 'node:fs'
+import {createHash} from 'node:crypto'
 import path from 'node:path'
 import os from 'node:os'
-import {stageWebClient, webClient} from './web-client.mjs'
+import {stageWebClient, stageComposeBundle, webClient} from './web-client.mjs'
 
 const html = '<script type="module" crossorigin src="/static/index-aa.js"></script>' +
   '<link rel="stylesheet" crossorigin href="/static/style-bb.css"><div id="app"></div>'
@@ -19,7 +20,21 @@ function fixture(t) {
   fs.writeFileSync(path.join(assets, 'static/style-bb.css'),'/* Vue */')
   return {assets,compose}
 }
+function manifest(compose){
+  const paths=fs.readdirSync(compose,{recursive:true}).map(name=>name.split(path.sep).join('/')).filter(name=>
+    name!=='worker.js' && !name.endsWith('.map') && fs.statSync(path.join(compose,name)).isFile()).sort()
+  const script='// offline'
+  const hash=createHash('sha256').update(script)
+  for(const name of paths)hash.update(name).update(fs.readFileSync(path.join(compose,name)))
+  fs.writeFileSync(path.join(compose,'worker.js'),"self.version = '"+hash.digest('hex')+"'\nself.files = "+JSON.stringify(paths)+'\n'+script)
+}
 function prepare(compose) {
+  const resource=path.join(compose,'composeResources/ru.dndshare.resources')
+  fs.mkdirSync(path.join(resource,'files'),{recursive:true})
+  fs.mkdirSync(path.join(resource,'drawable'),{recursive:true})
+  fs.writeFileSync(path.join(resource,'drawable/brand_mark.webp'),'logo')
+  for(const file of ['creation','red','rules-2014','rules-2024','rules-red','turn-2014','turn-2024'])
+    fs.writeFileSync(path.join(resource,'files',file+'.json'),'{}')
   fs.mkdirSync(path.join(compose,'composeResources'),{recursive:true})
   fs.writeFileSync(path.join(compose,'composeResources/logo.webp'),'stub')
   fs.writeFileSync(path.join(compose,'dndshare.js'),'// a.wasm b.wasm')
@@ -30,6 +45,7 @@ function prepare(compose) {
   fs.writeFileSync(path.join(compose,'sheet-worker.js'),'// sheet-go.js sheet.wasm')
   for (const file of ['sheet.wasm','a.wasm','b.wasm','basis_transcoder.wasm']) fs.writeFileSync(path.join(compose,file),wasm)
   for (const file of ['worker.js','register.js','index.html','dndshare.js.map']) fs.writeFileSync(path.join(compose,file),'not for the site root')
+  manifest(compose)
 }
 
 test('Vue does not require the Android SDK or Compose artifacts and stays byte-identical', t => {
@@ -71,6 +87,7 @@ test('rehearsal keeps Vue assets, separates Wasm by content and separates the or
   ])
   const second = fixture(t)
   fs.appendFileSync(path.join(input.compose,'composeResources/logo.webp'),'changed')
+  manifest(input.compose)
   assert.notEqual(first.prefix,stageWebClient({...second,compose:input.compose,client:'split'}).prefix)
 })
 
@@ -117,6 +134,46 @@ test('the transcoder participates in the versioned asset prefix', t => {
   assert.ok(start.includes("load('basis.js')"))
   assert.ok(!start.includes("new URL('basis_transcoder.js'"))
   fs.appendFileSync(path.join(input.compose,'basis_transcoder.js'),' changed')
+  manifest(input.compose)
   const other=fixture(t)
   assert.notEqual(stageWebClient({...other,compose:input.compose,client:'split'}).prefix,first.prefix)
+})
+
+test('Compose bundle has its own entry, independent of Vue chunks and HTML', t=>{
+  const input=fixture(t)
+  prepare(input.compose)
+  const first=stageWebClient({...input,client:'split'})
+  const other=fixture(t)
+  fs.writeFileSync(path.join(other.assets,'index.html'),html+'<script src="/other-script.js"></script>')
+  const second=stageWebClient({...other,compose:input.compose,client:'split'})
+  assert.equal(first.prefix,second.prefix)
+  const entry=fs.readFileSync(path.join(other.assets,'compose.html'),'utf8')
+  assert.ok(!entry.includes('other-script') && entry.includes('data-alternate="https://dndshare.ru"'))
+  assert.match(entry,/lang="ru"/)
+  const bare=path.join(other.assets,'bare')
+  const standalone=stageComposeBundle({assets:bare,compose:input.compose})
+  assert.notEqual(first.prefix,standalone.prefix)
+  assert.deepEqual(fs.readdirSync(bare).sort(),['compose.html','dnd-worker.js','static'])
+  const page=fs.readFileSync(path.join(bare,'compose.html'),'utf8')
+  assert.ok(page.includes('data-alternate=""') && !page.includes('@BUNDLE@'))
+  assert.ok(page.includes('/'+standalone.prefix+'/start.js'))
+  const primary=stageComposeBundle({assets:path.join(bare,'candidate'),compose:input.compose,alternate:'legacy'})
+  assert.notEqual(standalone.prefix,primary.prefix)
+  assert.ok(fs.readFileSync(path.join(bare,'candidate/compose.html'),'utf8').includes('https://legacy.dndshare.ru'))
+  assert.throws(()=>stageComposeBundle({assets:bare,compose:input.compose,alternate:'unknown'}), /fallback site/)
+})
+
+test('obsolete, omitted or unverified assets cannot enter a release', t=>{
+  for (const kind of ['stale','absent','missing rule','garbage']){
+    const {assets,compose}=fixture(t)
+    prepare(compose)
+    const file=path.join(compose,'composeResources/ru.dndshare.resources/files/red.json')
+    if(kind==='stale')fs.appendFileSync(file,' ')
+    if(kind==='absent'||kind==='missing rule')fs.unlinkSync(file)
+    if(kind==='missing rule')manifest(compose)
+    if(kind==='garbage')fs.writeFileSync(path.join(compose,'worker.js'),'old worker')
+    assert.throws(()=>stageComposeBundle({assets,compose}),/distribution|Missing shared resource/)
+    assert.deepEqual(fs.readdirSync(assets).sort(),['index.html','static'])
+    assert.equal(fs.readFileSync(path.join(assets,'index.html'),'utf8'),html)
+  }
 })

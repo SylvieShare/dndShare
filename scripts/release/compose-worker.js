@@ -5,11 +5,19 @@ const cacheId=group+self.bundle
 const files=new Set(self.assets)
 self.addEventListener('install',event=>{
   event.waitUntil((async()=>{
-    const cache=await caches.open(cacheId)
-    await cache.addAll(self.assets)
-    const page=await fetch('/index.html',{cache:'no-store'})
-    if(!page.ok || !((await page.clone().text()).includes('/'+self.bundle+'/start.js')))throw Error('Release changed')
-    await cache.put('/index.html',page)
+    const existing=await caches.has(cacheId)
+    try {
+      const cache=await caches.open(cacheId)
+      await cache.addAll(self.assets)
+      const page=await fetch('/index.html',{cache:'no-store'})
+      if(!page.ok || !((await page.clone().text()).includes('/'+self.bundle+'/start.js')))throw Error('Release changed')
+      await cache.put('/index.html',page)
+    } catch (error) {
+      // A rollout can change while the installation is streaming. Only discard this
+      // attempt's new cache, never a previously active shell or another application's data.
+      if(!existing)await caches.delete(cacheId)
+      throw error
+    }
   })())
 })
 self.addEventListener('activate',event=>{

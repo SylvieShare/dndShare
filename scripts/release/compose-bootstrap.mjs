@@ -11,15 +11,19 @@ function fail(message) {
   title.textContent='DnD Share'
   const reason=document.createElement('p')
   reason.textContent=message
-  const alternate=document.createElement('a')
-  alternate.style.color='#cbb3ff'
-  alternate.href='https://dndshare.ru'+location.pathname+location.search+location.hash
-  alternate.textContent='Открыть прежнюю версию'
   const retry=document.createElement('button')
   retry.style.cssText='display:block;margin:20px 0;padding:10px 18px;font:inherit;background:#7956cd;color:white;border:0;border-radius:10px'
   retry.textContent='Повторить'
   retry.onclick=()=>location.reload()
-  box.append(title,reason,retry,alternate)
+  box.append(title,reason,retry)
+  const origin=root.dataset.alternate
+  if(origin && origin!==location.origin){
+    const alternate=document.createElement('a')
+    alternate.style.color='#cbb3ff'
+    alternate.href=origin+location.pathname+location.search+location.hash
+    alternate.textContent='Открыть прежнюю версию'
+    box.append(alternate)
+  }
   document.getElementById('dnd-loading')?.remove()
   root.replaceChildren(box)
 }
@@ -36,7 +40,7 @@ function load(file) {
 
 async function start() {
   if(typeof WebAssembly==='undefined'||!WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,3,1,95,0]))){
-    fail('Браузер не поддерживает WebAssembly GC. Обновите браузер или откройте прежнюю версию.')
+    fail('Браузер не поддерживает WebAssembly GC. Обновите браузер и повторите попытку.')
     return
   }
   // Existing shared links keep their path and query until navigation changes the screen.

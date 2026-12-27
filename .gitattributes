@@ -17,3 +17,8 @@ native/androidApp/src/main/cpp/zstd/* linguist-vendored whitespace=-blank-at-eol
 # Compose copies these resources directly into Android, iOS and the Wasm offline manifest.
 native/androidApp/src/main/res/drawable/lucide_*.xml text eol=lf
 native/androidApp/src/main/assets/licenses/*.txt text eol=lf
+
+# These files contribute to the immutable Compose bundle URL on every release host.
+scripts/release/compose-bootstrap.mjs text eol=lf
+scripts/release/compose-entry.html text eol=lf
+scripts/release/compose-worker.js text eol=lf

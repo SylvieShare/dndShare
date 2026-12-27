@@ -125,12 +125,13 @@ TLS. Проверяйте все три точки входа после пуб�
 
 Установите Playwright в инструменты Compose командой `npm ci --prefix compose/scripts`. Стенд переключения использует уже собранный эталон Vue и не требует его исходников. При необходимости задайте путь к Chromium в `DND_TEST_CHROMIUM`.
 
-Перед публикацией выполните `node --test scripts/release/web-client.test.mjs`,
-соберите Vue и [Wasm Compose](../compose/README.md), затем запустите
-`node scripts/release/web-switch-smoke.mjs`. Сценарий открывает оба клиента на
-разных loopback origin, проверяет прямые ссылки, текстурированные модели,
-офлайн-запуск и возврат к выпуску только с Vue. Он принимает явный путь к Vue dist.
-Результаты сохраняются в `build/web-switch/`.
+HTML Compose формируется из [собственного шаблона](../scripts/release/compose-entry.html). Сборщик сверяет список файлов и SHA-256 по манифесту Gradle, проверяет наличие правил, логотипа, Wasm, декодера и Go. Изменение HTML старого сайта само по себе не меняет адрес статических файлов Compose. Адрес зависит от ресурсов, шаблона, загрузчика, worker и выбранного запасного сайта. В режиме split запасной сайт — основной домен. В автономном пакете ссылка отсутствует.
+
+Для проверки без Vue из корня выполните `node scripts/release/web-client.mjs --bundle compose/shared/build/dist/wasmJs/productionExecutable build/compose-host`. Выходной каталог должен быть новым. Результат состоит из compose.html, dnd-worker.js и static. Это пакет для обработчика, который выбирает compose.html, а не самостоятельный режим публикации основного домена. Команда не меняет deploy/web-client и не отправляет файлы.
+
+Перед публикацией выполните `node --test scripts/release/web-client.test.mjs scripts/release/compose-worker.test.mjs`, соберите Vue и [Wasm Compose](../compose/README.md), затем запустите `node scripts/release/web-switch-smoke.mjs <Vue-dist> <Compose-dist>`. Без аргументов используются frontend/target/dist и compose/shared/build/dist/wasmJs/productionExecutable. Нужен Go для компиляции тестового процесса. Стенд запускает [обработчик из пакета web](../internal/web/release_browser_test.go) на loopback и подставляет тестовый API. Продуктовый сервер не принимает тестовые заголовки.
+
+Проверка проходит путь Vue → split → автономная оболочка на том же тестовом хосте → Vue → split. Сценарий проверяет прямую ссылку с параметрами, отказ Wasm GC, KTX2, офлайн-запуск Go, обновление двух вкладок, доступ к старому ресурсу из архива, снятие регистрации worker и сохранность IndexedDB. После потери ответа редактирования листа повторяется исходный пакет. Для очереди Vue проверяются отмена, подтверждение, сохранность исходного журнала и изоляция другого аккаунта. Результаты сохраняются в build/web-switch/. Стенд не меняет DNS, Nginx и слоты и не подтверждает переключение основного домена.
 
 Для выпуска только с Vue зафиксируйте `vue` в `deploy/web-client`.
 Изменение применяется обычным выпуском из чистой копии. Неполный комплект ресурсов

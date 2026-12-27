@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 
 // Use the same IndexedDB key and value encoding as platform/journalBuffer.js.
-async function localQueue(page) {
+export async function seedPriorQueue(page) {
   return page.evaluate(async () => {
     const input=await (await fetch('/api/char/hero')).json()
     const old='journal:dndshare.document-pending.v1.'
@@ -30,20 +30,22 @@ async function localQueue(page) {
   })
 }
 
-export async function recoverySmoke(page,url,capture,requests) {
+export async function recoverySmoke(page,url,capture,requests,prior) {
   assert.equal(new URL(url).hostname,'127.0.0.1')
   await page.setViewportSize({width:390,height:915})
   await page.goto(url+'#/account')
   await page.reload()
   await page.waitForSelector('canvas')
   await page.waitForTimeout(1400)
-  const {key,record}=await localQueue(page)
+  const {key,record}=prior ?? await seedPriorQueue(page)
   const start=requests.length
+  await capture('recovery-account')
   async function tap(x,y) {
     await page.mouse.click(x,y)
     await page.waitForTimeout(420)
   }
   await tap(350,112)
+  await capture('recovery-tools')
   await tap(260,215)
   await capture('recovery-list')
   await tap(147,526)
