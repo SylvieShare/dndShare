@@ -29,6 +29,8 @@ internal fun editorField(field:JsonObject,type:Long,path:String):JsonObject {
 
 internal fun JsonObject.shownInEditor(row:JsonObject,type:Long,path:String,root:JsonObject):Boolean {
     if (!isVisible(row)) return false
+    if (path == "level_class_id") return row.text("level_source") == "class"
+    if (path.startsWith("derived_effects.")) return derivedVisible(path.substringAfter('.'),row,root,type)
     when (path) {
         "feature_actions.time" -> return row.text("action_type") == "timed"
         "feature_actions.time.value" -> return row.text("kind") in timed
@@ -84,6 +86,13 @@ internal fun changedField(row:JsonObject,type:Long,path:String,value:JsonElement
     val text = (value as? JsonPrimitive)?.contentOrNull.orEmpty()
     fun clear(vararg fields:String) { fields.forEach { next.remove(it) } }
     when {
+        path.startsWith("derived_effects.") -> derivedChange(row,type,key,next)
+        path == "level_source" -> {
+            if (text == "class") {
+                val id = row["class_ids"].arrayValue().firstOrNull().referenceId()
+                if (id != null && id > 0) next["level_class_id"] = JsonPrimitive(id)
+            } else clear("level_class_id")
+        }
         path == "status_effects.effect" && row[key].referenceId() != value.referenceId() -> clear("parameter_bindings")
         path == "feature_actions.action_type" && text != "timed" -> clear("time")
         path == "feature_actions.time.kind" -> {

@@ -23,6 +23,15 @@ internal fun catalogueProfileIssue(type: Long, data: JsonObject): String? {
     for ((i,action) in data.rows("feature_actions").withIndex()) {
         actionIssue(action,data)?.let { return "Действие №" + (i+1) + " · " + it }
     }
+    if (data.text("level_source") == "class" && (data["level_class_id"].referenceId() ?: 0L) <= 0)
+        return "Выберите класс для расчётов способности."
+    for ((i,rule) in data.rows("derived_effects").withIndex()) {
+        val label = "Изменение показателя №" + (i+1) + " · "
+        if (rule.text("kind").isBlank()) return label + "выберите показатель."
+        if ((rule.flag("target_from_choice") || rule["choice_values"].arrayValue().isNotEmpty()) && rule.text("choice_key").isBlank())
+            return label + "выберите связанный выбор игрока."
+        if (rule.flag("requires_armor") && rule.flag("requires_no_armor")) return label + "проверьте условия ношения доспеха."
+    }
     val damageKeys = data.rows("weapon_damage").map { it.text("key") }.toSet()
     for ((i,link) in data.rows("status_effects").withIndex()) {
         val label = "Эффект №" + (i+1) + " · "

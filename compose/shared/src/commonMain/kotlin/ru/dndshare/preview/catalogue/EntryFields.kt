@@ -76,7 +76,7 @@ internal fun validateForm(schema: List<JsonObject>,values: JsonObject,depth: Int
     return null
 }
 
-private fun numeric(kind: String,value: String): JsonElement? {
+internal fun numeric(kind: String,value: String): JsonElement? {
     val clean = value.trim().replace(',','.')
     if (clean.isBlank()) return null
     val n = if (kind in setOf("int","integer")) clean.toLongOrNull()?.let(::JsonPrimitive)
@@ -87,11 +87,13 @@ private fun numeric(kind: String,value: String): JsonElement? {
 @Composable
 internal fun EntryFields(scope: FormScope,schema: List<JsonObject>,data: JsonObject,depth: Int,branch: EntryBranch,change: (JsonObject)->Unit) {
     if (depth>10) { ShareHint("Глубокая структура сохранится без изменений.");return }
+    val progression = depth == 0 && schema.any { it.text("key") == "scaling" && it.text("type") == "object_array" && !it.fixed() }
     for (raw in schema) {
         val name=raw.text("key")
         val path=branch.childPath(name)
         if (name.isBlank() || !raw.shownInEditor(data,scope.typeId,path,scope.root) || raw.fixed()) continue
-        val field=editorField(raw,scope.typeId,path)
+        if (progression && name == "display_scaling") continue
+        val field=if (branch.path=="derived_effects") derivedField(raw,data) else editorField(raw,scope.typeId,path)
         key(name) {
             val value=data[name] ?: if (path=="caster_progression") data["spellcasting"].objectValue()["progression"] else null
             val label=field.caption() + if (field.required()) " *" else ""
@@ -101,6 +103,9 @@ internal fun EntryFields(scope: FormScope,schema: List<JsonObject>,data: JsonObj
                 change(if (depth == 0) followRuleRename(data,changed,name,scope.itemId) else changed)
             }
             when {
+                progression && name == "scaling" -> ProgressionEditor(data,schema.any { it.text("key")=="display_scaling" && !it.fixed() },branch,change)
+                branch.path=="derived_effects" && name in setOf("choice_key","choice_values","choice_value_prefix") ->
+                    ChoiceCondition(scope,data,name,::put)
                 path=="status_effects.parameter_bindings" -> EffectBindings(scope,data,field,depth,branch,::put)
                 path=="feature_actions.menu_effects.kind" -> {
                     var picking by remember { mutableStateOf(false) }

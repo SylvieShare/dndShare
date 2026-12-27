@@ -47,6 +47,10 @@ internal fun CompositeField(
     val noun = field.text("rowName").ifBlank { "Запись" }
     fun title(i: Int): String {
         val row = rows[i] as? JsonObject ?: return "$noun №" + (i+1)
+        if (path == "derived_effects" && row.text("kind").isNotBlank()) {
+            val kind = fields.find { it.text("key") == "kind" }?.option(row.text("kind"))
+            if (!kind.isNullOrBlank()) return listOf(kind,row.text("label")).filter(String::isNotBlank).joinToString(" · ")
+        }
         val title = row.rowName().ifBlank {
             val effect = row["effect"].referenceId()?.toString()
             if (effect == null) "" else scope.pickedNames[effect] ?: scope.names[effect].orEmpty()

@@ -11,7 +11,7 @@ private val keyFields = optionalKeys.associateWith { "key" } + mapOf(
     "class_resources" to "key", "weapon_notes" to "key", "variants" to "value",
     "item_choices" to "key", "item_creation" to "key",
 )
-private val progressions = setOf("class_resources.scaling", "spellcasting.known_progression",
+private val progressions = setOf("scaling","display_scaling","class_resources.scaling", "spellcasting.known_progression",
     "spellcasting.unrestricted_progression")
 private val diceRows = setOf("attacks","universe_attacks","damage.dices","damage.addon","heal.dices","heal.addon")
 private val names = listOf("title","label","name")
@@ -99,6 +99,8 @@ internal fun repeatedIssue(path: String, fields: List<JsonObject>, rows: JsonArr
         if (path in progressions) {
             val level = row.text("level").toIntOrNull()
             if (level == null || level !in 1..20) return "Строка $n · укажите уровень от 1 до 20."
+            if (path == "scaling" && row["uses"] != null && row["uses"] != JsonNull && (row.text("uses").toIntOrNull() ?: -1) < 0)
+                return "Строка $n · укажите целое число использований от нуля."
             unique(level.toString(),n,"уровень $level")?.let { return it }
         }
         if (path == "item_choices" && row["option_item_ids"].arrayValue().isEmpty())

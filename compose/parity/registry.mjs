@@ -46,6 +46,7 @@ export const scenarios = [
   ['books.dictionary',1,'~???','Словари, связи, типы, иллюстрации и редактирование.','catalogue','dict'],
   ['books.card',1,'~~??','Специализированные карточки типов, встроенные расчёты и ссылки из описаний.','catalogue structure','rich'],
   ['books.edit',1,'~~??','Редактор записи, повторяемые секции, профильные поля, права и сохранение.','catalogue-record catalogue structure'],
+  ['books.progression',1,'++~~','Прогрессия, подписи на листе, источники уровня и условия изменения показателей.','progression'],
   ['books.links',1,'++~~','Расход действия, связь с внешним ресурсом, обязательные эффекты и переименование ключей.','action-links'],
   ['books.rows',1,'++~+','Общие ресурсы класса, уникальные ключи, прогрессия, перестановка и повторное открытие вложенных строк.','catalogue-rows'],
   ['books.media',1,'++~~','Создание с иконкой и обложкой, проверка конфликтов и повтор после частичного сохранения.','catalogue-images catalogue'],
@@ -138,6 +139,7 @@ export const scenarios = [
 const tests = 'compose/rules/src/jvmTest/kotlin/ru/dndshare/client/'
 const matrix = 'compose/parity/wizard/WizardMatrixTest.kt'
 export const evidence = {
+  'books.progression': {0: ['compose/scripts/progression-smoke.mjs'], 1: ['compose/shared/src/commonTest/kotlin/ru/dndshare/preview/ProgressionEditorTest.kt']},
   'books.links': {0: ['compose/scripts/action-links-smoke.mjs'], 1: ['compose/shared/src/commonTest/kotlin/ru/dndshare/preview/ActionLinksTest.kt']},
   'books.rows': {0: ['compose/scripts/catalogue-rows-smoke.mjs'], 1: ['compose/shared/src/commonTest/kotlin/ru/dndshare/preview/EntryFieldsTest.kt'], 3: ['compose/scripts/catalogue-rows-smoke.mjs']},
   'books.media': {0: ['compose/scripts/catalogue-images-smoke.mjs'], 1: ['compose/data/src/jvmTest/kotlin/ru/dndshare/data/PhotosTest.kt']},
