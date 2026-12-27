@@ -63,6 +63,25 @@ export async function guestWizardSmoke(page,url,capture,requests) {
   await page.waitForTimeout(2600)
   const tap=async(x,y)=>{await page.mouse.click(x,y);await page.waitForTimeout(600)}
   await capture((red?'guest-red-':'guest-')+'first')
+  if (process.argv.includes('--quick-exit')) {
+    await tap(125,red?248:212)
+    await page.keyboard.press('Control+a')
+    await page.keyboard.insertText('Last edit')
+    await page.mouse.click(32,35)
+    await page.waitForFunction(()=>!location.hash.includes('chars/new'),null,{timeout:5000})
+    await page.waitForTimeout(500)
+    const saved=await record('guest:'+key)
+    assert.equal(saved.name,'Last edit')
+    assert.equal(saved.step,guest.step)
+    assert.equal((await record('account:9:'+key)).name,'Другой игрок')
+    await page.goto(url+'#/chars/new')
+    await page.reload()
+    await page.waitForSelector('canvas')
+    await capture(red?'quick-red':'quick-dnd',2400)
+    assert.equal((await record('guest:'+key)).name,'Last edit')
+    assert(!requests.includes('POST /chars'))
+    return
+  }
   await tap(332,880)
   await capture((red?'guest-red-':'guest-')+'login')
   await tap(252,881)

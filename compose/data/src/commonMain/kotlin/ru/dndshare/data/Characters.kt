@@ -68,26 +68,27 @@ class Characters internal constructor(
         val state = account.state.value
         require(edition > 0 && state.user == null && !state.checking)
         val receipt = GuestWizard(edition, name, red, document, state.revision)
-        local.commit(receipt.key, local.read(receipt.key), document)
+        val existing=local.read(receipt.key)
+        if (existing==null) local.commit(receipt.key,null,document)
+        else if (existing!=document) throw Problem(409,"Гостевой черновик изменился. Откройте его заново.")
         return receipt
     }
 
-    suspend fun redDraft(edition: Long): RedDraft? = local.record("red-wizard:$edition")
-    suspend fun saveRed(edition: Long, draft: RedDraft) = local.cache("red-wizard:$edition", draft)
-    suspend fun clearRed(edition: Long) {
-        val key = "red-wizard:$edition"
-        local.commit(key, local.read(key), null)
+    private val wizardGate=Mutex()
+    private suspend inline fun <reified T> checkpoint(key:String,empty:T) = wizardGate.withLock {
+        val raw=local.read(key)
+        WizardCheckpoint(local,wizardGate,key,raw,raw?.let { WireJson.decodeFromString<T>(it) } ?: empty) {
+            WireJson.encodeToString(it)
+        }
     }
 
+    suspend fun openWizard(empty:CreationDraft) = checkpoint("wizard:"+empty.editionId,empty)
+    suspend fun openRedWizard(edition:Long) = checkpoint("red-wizard:$edition",RedDraft())
+
+    suspend fun redDraft(edition: Long): RedDraft? = local.record("red-wizard:$edition")
     suspend fun draft(edition: Long): CreationDraft? = local.record("wizard:$edition")
 
     suspend fun saveDraft(draft: CreationDraft) = local.cache("wizard:" + draft.editionId, draft)
-    suspend fun clearDraft(edition: Long) {
-        val key = "wizard:$edition"
-        val current = local.read(key)
-        local.replace(key, current, null)
-    }
-
     suspend fun create(template: Long, edition: Long, document: JsonObject, iconUpload: Long? = null): String {
         val id = http.json("/chars", "POST", buildJsonObject {
             put("templateId", template)

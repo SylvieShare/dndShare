@@ -19,7 +19,7 @@ import ru.dndshare.data.*
 import ru.dndshare.resources.Res
 import ru.sylvieshare.ui.*
 
-private data class Setup(val template: CharacterTemplate, val content: CreationContext)
+private data class Setup(val template: CharacterTemplate, val content: CreationContext,val checkpoint:WizardCheckpoint<CreationDraft>)
 
 @Composable
 internal fun CreationPage(startEdition: GameContext, sources: List<GameSource>, account: Account) {
@@ -48,27 +48,28 @@ internal fun CreationPage(startEdition: GameContext, sources: List<GameSource>, 
 @Composable
 private fun CreationWorkspace(edition: GameContext, versions: List<GameContext>, select: (GameContext) -> Unit) {
     val space = LocalSpace.current
-    val nav = LocalNav.current
     val kind = when {
         edition.sourceName.contains("Vampire", true) || edition.version.contains("V20", true) -> "VTM20"
         edition.sourceName.contains("Cyberpunk", true) -> "CYBERPUNK_RED"
         else -> "DND5"
     }
-    val start = rememberRequest(space, edition) {
+    val templates = rememberRequest(space, edition) {
         val template = space.characters.templates().firstOrNull { it.name == kind }
             ?: throw Problem(404, "Для этой системы пока нет шаблона.")
-        val saved = nav.creating?.takeIf { nav.draftOwner == space.user?.id && it.editionId == edition.sourceVersionId }
-            ?: space.characters.draft(edition.sourceVersionId)
-        val draft = saved ?: CreationDraft(template = kind, version = edition.version, editionId = edition.sourceVersionId)
-        val rules = WireJson.parseToJsonElement(Res.readBytes("files/creation.json").decodeToString()).jsonObject
-        Setup(template, CreationContext(draft, emptyList(), HandbookMetadata(), rules))
+        template
     }
     Column(Modifier.fillMaxSize()) {
-        if (start.value == null) CreationBar(false)
-        Loaded(start) { setup ->
-            if (kind == "CYBERPUNK_RED") {
-                RedCreator(setup.template, edition)
-            } else Wizard(setup, edition, space, versions, select)
+        if (templates.value==null) CreationBar(false)
+        Loaded(templates) { template ->
+            if (kind=="CYBERPUNK_RED") RedCreator(template,edition)
+            else {
+                val start=rememberRequest(space,edition,template) {
+                    val checkpoint=space.characters.openWizard(CreationDraft(template=kind,version=edition.version,editionId=edition.sourceVersionId))
+                    val rules=WireJson.parseToJsonElement(Res.readBytes("files/creation.json").decodeToString()).jsonObject
+                    Setup(template,CreationContext(checkpoint.initial,emptyList(),HandbookMetadata(),rules),checkpoint)
+                }
+                Loaded(start) { setup -> Wizard(setup,edition,space,versions,select) }
+            }
         }
     }
 }
@@ -87,14 +88,17 @@ private fun ColumnScope.Wizard(
             setup.content.copy(allItems = library.entries.values.toList(), metadata = library.metadata)
         }
     }
-    val ctx = remember(resources.value, draft) { (resources.value ?: setup.content).copy(draft = draft) }
+    val source=resources.value ?: setup.content
+    val filtered=remember(source,draft.contentSources) { source.copy(draft=draft) }
+    val ctx=remember(filtered,draft) { filtered.copy(draft=draft) }
     val stages = wizardStages(ctx)
     val position = stages.indexOfFirst { it.id == draft.step }.coerceAtLeast(0)
     val step = stages[position].id
+    val write=rememberWizardWrite(setup.checkpoint,action)
     val change: (CreationDraft) -> Unit = {
         draft = it
-        nav.creating = it
         action.error = null
+        write(it)
     }
     var reset by remember { mutableStateOf(false) }
     var incomplete by remember { mutableStateOf(false) }
@@ -111,11 +115,6 @@ private fun ColumnScope.Wizard(
     val unfinished = remember(ctx, ready) {
         !small && ready && (draft.name.isBlank() || (1..4).any { creationErrors(ctx, it).isNotEmpty() } ||
             equipmentErrors(ctx).isNotEmpty())
-    }
-    LaunchedEffect(draft, action.busy) {
-        if (action.busy) return@LaunchedEffect
-        delay(250)
-        try { space.characters.saveDraft(draft) } catch (e: Exception) { action.error = e.explanation() }
     }
     fun errors(id: Int) = when (id) {
         6 -> listOfNotNull(ctx.shopBalance().problem)
@@ -152,12 +151,11 @@ private fun ColumnScope.Wizard(
             }
         }
         action.run {
-            nav.creating = draft
+            setup.checkpoint.save(draft)
             if (space.user == null && !preview) {
                 nav.loginForWizard(space.characters.prepareLogin(draft))
                 return@run
             }
-            space.characters.saveDraft(draft)
             val named = if (partial && draft.name.isBlank()) ctx.copy(draft = draft.copy(name = "Без имени")) else ctx
             val doc = withContext(Dispatchers.Default) { assembleCharacter(named) }
             if (preview) {
@@ -168,8 +166,7 @@ private fun ColumnScope.Wizard(
                 nav.go("/chars/preview")
             } else {
                 val id = space.characters.create(setup.template.id, edition.sourceVersionId, doc, draft.iconUploadId)
-                nav.creating = null
-                try { space.characters.clearDraft(edition.sourceVersionId) } catch (e: Exception) { e.explanation() }
+                try { setup.checkpoint.complete() } catch (e: Exception) { e.explanation() }
                 nav.go("/char/$id")
             }
         }
@@ -178,21 +175,17 @@ private fun ColumnScope.Wizard(
     if (reset || incomplete) {
         val clearing = reset
         fun close() { reset = false; incomplete = false }
-        ShareDialog(
-            onDismissRequest = ::close,
-            title = { ShareHeading(if (clearing) "Сбросить создание?" else "Создать неполноценного персонажа?") },
-            text = { Text(if (clearing) "Выборы и введённые данные этой редакции будут удалены."
-                else "Не все обязательные поля заполнены. Недостающие данные придётся внести в лист вручную.") },
-            confirmButton = { ShareButton({
-                close()
-                if (clearing) {
-                    notice = ""
-                    val clean = CreationDraft(template = draft.template, version = draft.version, editionId = draft.editionId)
-                    action.run { space.characters.clearDraft(draft.editionId); change(clean) }
-                } else finish(true)
-            }, destructive = clearing) { Text(if (clearing) "Сбросить" else "Создать") } },
-            dismissButton = { ShareTextButton(::close) { Text("Отмена") } },
-        )
+        WizardConfirmation(
+            if (clearing) "Сбросить создание?" else "Создать неполный лист?",
+            if (clearing) "Выборы и введённые данные этой редакции будут удалены."
+            else "Недостающие данные придётся внести в лист вручную.",
+            if (clearing) "Сбросить" else "Создать",::close,destructive=clearing,
+        ) {
+            if (clearing) {
+                notice=""
+                change(CreationDraft(template=draft.template,version=draft.version,editionId=draft.editionId))
+            } else finish(true)
+        }
     }
     val issue = remember(ctx, step, ready) { if (ready) errors(step).firstOrNull() else null }
     var showCart by remember(step) { mutableStateOf(false) }
@@ -223,7 +216,7 @@ private fun ColumnScope.Wizard(
             when (step) {
                 0 -> VersionAndBooks(ctx, versions, { target ->
                     action.run {
-                        space.characters.saveDraft(draft)
+                        setup.checkpoint.save(draft)
                         select(target)
                     }
                 }, change)

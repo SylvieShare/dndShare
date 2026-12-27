@@ -105,5 +105,11 @@ size.onchange=render
 mode.onclick=()=>{over=compare||!over;compare=false;render()}
 byId('compare').onclick=()=>{compare=!compare;render()}
 mark.oninput=()=>pair.style.setProperty('--cut',mark.value+'%')
-mark.oninput();render()
+function openScene(){
+  const target=location.hash.slice(1)
+  if(data.some(row=>row.key===target))screen=target
+  render()
+}
+window.addEventListener('hashchange',openScene)
+mark.oninput();openScene()
 </script></html>

@@ -4,6 +4,7 @@ import {fileURLToPath} from 'node:url'
 import {execFileSync} from 'node:child_process'
 import {areas,scenarios,evidence,referenceFor} from './registry.mjs'
 import {check,inventory} from './check.mjs'
+import {readiness} from './readiness.mjs'
 check()
 const root = fileURLToPath(new URL('../', import.meta.url))
 const output = path.resolve(process.argv[2] || path.join(root,'build/parity.html'))
@@ -29,7 +30,8 @@ for(const {key,width,client} of shots.values()){
   if(!shots.has([key,width,1-client].join('/')))throw Error('Missing matching capture '+key+' '+width)
 }
 const revision=execFileSync('git',['describe','--always','--dirty'],{cwd:root,encoding:'utf8'}).trim()
-const data = {revision,areas,scenarios,evidence,shots:[...shots.values()]}
+const captures=[...shots.values()]
+const data = {revision,areas,scenarios,evidence,shots:captures,gallery,plan:readiness(areas,scenarios,captures)}
 const html=fs.readFileSync(path.join(root,'parity/report.html'),'utf8').replace('/*DATA*/',()=>JSON.stringify(data).replaceAll('<','\\u003c'))
 fs.mkdirSync(path.dirname(output),{recursive:true})
 fs.writeFileSync(output,html)

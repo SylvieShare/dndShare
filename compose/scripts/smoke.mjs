@@ -167,7 +167,7 @@ async function check(){
         assert.ok(errors[0].startsWith('409 '+url+'api/sessions/table/locations/41?expectedVersion='))
         return
       }
-      const auditProbes = [['--world',worldSmoke], ['--queue',queueSmoke], ['--recovery',recoverySmoke], ['--reconnect',reconnectSmoke]]
+      const auditProbes = [['--systems',systemSmoke], ['--world',worldSmoke], ['--queue',queueSmoke], ['--recovery',recoverySmoke], ['--reconnect',reconnectSmoke]]
         .filter(([flag])=>process.argv.includes(flag))
       if (auditProbes.length) {
         assert.equal(auditProbes.length,1,'Run each sync scenario with a fresh fixture')

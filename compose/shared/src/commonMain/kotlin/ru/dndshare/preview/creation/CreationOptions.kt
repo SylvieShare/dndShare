@@ -39,12 +39,8 @@ internal fun Attributes(context: CreationContext, change: (CreationDraft) -> Uni
         ShareSecondaryButton({ if (draft.rolls.isEmpty()) roll() else reroll = true }) {
             Text(if (draft.rolls.isEmpty()) "Бросить 4к6 для каждой" else "Перебросить")
         }
-        if (reroll) ShareDialog(
-            onDismissRequest = { reroll = false }, title = { Text("Перебросить характеристики?") },
-            text = { Text("Текущие результаты и назначения будут сброшены.") },
-            confirmButton = { ShareButton({ reroll = false; roll() }) { Text("Перебросить") } },
-            dismissButton = { ShareTextButton({ reroll = false }) { Text("Отмена") } },
-        )
+        if (reroll) WizardConfirmation("Перебросить характеристики?",
+            "Текущие результаты и назначения будут сброшены.","Перебросить",{ reroll=false }) { roll() }
         var frame by remember { mutableIntStateOf(0) }
         LaunchedEffect(draft.rolls) {
             if (spinning) {

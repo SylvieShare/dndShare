@@ -132,7 +132,6 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
             navigation.guestWizard = null
             navigation.preview = null
         }
-        navigation.useWizardOwner(state.user?.id)
         navigation.owner = state.user?.id
     }
     ShareTheme(DndColors, DndSizes, typography) {

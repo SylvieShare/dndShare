@@ -5,7 +5,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
@@ -22,17 +21,17 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
     val space = LocalSpace.current
     val nav = LocalNav.current
     val start = rememberRequest(context.sourceVersionId) {
-        redCore() to
-            (nav.creatingRed?.takeIf { nav.draftOwner == space.user?.id } ?: space.characters.redDraft(context.sourceVersionId) ?: RedDraft())
+        redCore() to space.characters.openRedWizard(context.sourceVersionId)
     }
     val catalogue = rememberRequest(space, cache = { space.catalogue.cachedRed() }) { space.catalogue.red() }
     val artwork = rememberRequest(context.sourceVersionId) {
         space.catalogue.offline(context.sourceId)?.metadata?.takeIf { it.types.isNotEmpty() }
             ?: space.catalogue.metadata(context)
     }
-    Loaded(start) { (core, saved) ->
+    Loaded(start) { (core, checkpoint) ->
         val action = rememberAction()
-        var draft by remember(saved) { mutableStateOf(saved) }
+        val write=rememberWizardWrite(checkpoint,action)
+        var draft by remember(checkpoint) { mutableStateOf(checkpoint.initial) }
         var confirmation by remember { mutableStateOf("") }
         val step = draft.step.coerceIn(0,6)
         val role = core.template(draft)
@@ -44,16 +43,9 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
             else -> ""
         }) }
         fun update(next: RedDraft) {
-            nav.creatingRed = next
             draft = next
             action.error = null
-        }
-        LaunchedEffect(draft, action.busy) {
-            if (!action.busy) {
-                delay(240)
-                try { space.characters.saveRed(context.sourceVersionId, draft) }
-                catch (failure: Exception) { action.error = failure.explanation() }
-            }
+            write(next)
         }
         fun invalid(index: Int): String? {
             if (index == 5) {
@@ -81,12 +73,11 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
                 }
             }
             if (space.user == null && !preview) {
-                nav.creatingRed = draft
-                action.run { nav.loginForWizard(space.characters.prepareLogin(context.sourceVersionId, draft)) }
+                action.run { checkpoint.save(draft);nav.loginForWizard(space.characters.prepareLogin(context.sourceVersionId, draft)) }
                 return
             }
             action.run {
-                space.characters.saveRed(context.sourceVersionId, draft)
+                checkpoint.save(draft)
                 val document = try { core.assemble(draft, versions, partial) }
                     catch (e: IllegalArgumentException) { throw Problem(400, e.message ?: "Проверьте параметры RED.") }
                 if (preview) {
@@ -97,8 +88,7 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
                     nav.go("/chars/preview")
                 } else {
                     val uuid = space.characters.create(template.id, context.sourceVersionId, document)
-                    nav.creatingRed = null
-                    try { space.characters.clearRed(context.sourceVersionId) } catch (e: Exception) { e.explanation() }
+                    try { checkpoint.complete() } catch (e: Exception) { e.explanation() }
                     nav.go("/char/$uuid")
                 }
             }
@@ -107,15 +97,12 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
         CreationBar(action.busy, if (incomplete) ({ confirmation = "partial" }) else null, { confirmation = "reset" })
         if (confirmation.isNotEmpty()) {
             val partial = confirmation == "partial"
-            ShareDialog(onDismissRequest = { confirmation = "" },
-                title = { ShareHeading(if (partial) "Создать неполный лист?" else "Сбросить выборы?") },
-                text = { Text(if (partial) "Лист будет отмечен как неполный. Несовместимые покупки и импланты могут быть исключены."
-                    else "Параметры, история и содержимое корзины будут очищены.") },
-                confirmButton = { ShareButton({
-                    confirmation = ""
-                    if (partial) finish(true) else update(RedDraft())
-                }, destructive = !partial) { Text(if (partial) "Создать" else "Сбросить") } },
-                dismissButton = { ShareTextButton({ confirmation = "" }) { Text("Отмена") } })
+            WizardConfirmation(
+                if (partial) "Создать неполный лист?" else "Сбросить создание?",
+                if (partial) "Лист будет отмечен как неполный. Несовместимые покупки и импланты могут быть исключены."
+                else "Параметры, история и содержимое корзины будут очищены.",
+                if (partial) "Создать" else "Сбросить",{ confirmation="" },destructive=!partial,
+            ) { if (partial) finish(true) else update(RedDraft()) }
         }
         Column(Modifier.fillMaxSize()) {
             var showCart by remember(step) { mutableStateOf(false) }

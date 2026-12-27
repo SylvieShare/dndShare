@@ -16,15 +16,22 @@ span{font-size:12px;display:block;padding:5px;border-radius:6px;background:#3534
 #totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin:12px 0}
 #totals button{text-align:left;cursor:pointer}#totals button:hover{border-color:#bba2ff}
 #totals b{display:block;font-size:19px}#totals small{font-size:12px}
+#plan{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:10px;margin-bottom:16px}
+#plan button{white-space:normal;text-align:left;cursor:pointer;line-height:1.45}
+#plan button[aria-pressed=true]{background:#423566;border-color:#bfadff}
+#plan small{display:block;margin-top:6px}
+a{color:#c7b5ff;margin-right:12px}
 </style>
 <header><h1>Реестр переноса</h1><b id="rev"></b></header>
 <p>Для листа персонажа приоритет у согласованного нового дизайна. Vue служит ориентиром для правил и поведения. В карточках показано число проверенных сценариев по каждому критерию. Нажмите на карточку, чтобы увидеть оставшиеся. Снимки не подтверждают приёмку.</p>
+<details><summary>План выпуска 1.0 · выбрать этап</summary>
+<p>Этап показывает открытые сценарии. Для приёмки нужны доказательства по четырём критериям. Полный набор кадров означает пары на 390, 834 и 1440 пикселях без предупреждений стенда.</p><section id="plan"></section></details>
 <nav><input id="q" placeholder="Поиск по задаче, экрану, тесту" aria-label="Поиск"><select id="group" aria-label="Раздел"><option value="">Все разделы</option></select>
 <select id="status" aria-label="Статус"><option value="">Все статусы</option><option value="open">Не закрыто</option><option value="~">Частично</option><option value="?">Не проверено</option><option value="-">Отсутствует</option><option value="done">Закрыто</option></select>
 <select id="priority" aria-label="Приоритет"><option value="">Все приоритеты</option><option value="1">P1</option><option value="2">P2</option><option value="3">P3</option></select><select id="axis" aria-label="Критерий"><option value="">Все критерии</option></select><button id="reset">Сбросить</button></nav>
 <output id="count"></output><section id="totals" aria-label="Проверено по критериям"></section><main></main>
 <script>
-const {revision,areas,scenarios,evidence,shots}=/*DATA*/
+const {revision,areas,scenarios,evidence,shots,plan,gallery}=/*DATA*/
 const labels=['Функции','Правила','Визуал','Жесты и ввод']
 const states={'?':'Нет сверки','~':'Частично','-':'Нет','+':'Проверено'}
 const [q,group,statusFilter,priority,axis]=document.querySelectorAll('input,select')
@@ -33,10 +40,26 @@ const add=(parent,tag,text)=>{const el=document.createElement(tag);if(text)el.te
 labels.forEach((name,i)=>add(axis,'option',name).value=i)
 document.querySelector('#rev').textContent='DnD Share · '+revision
 for(const [id,[name]] of Object.entries(areas))add(group,'option',name).value=id
+let selectedStage=null
+const buttons=plan.map((stage,i)=>{
+ const b=add(document.querySelector('#plan'),'button')
+ add(b,'b',(i+1)+' · '+stage.title)
+ add(b,'small','Открыто '+stage.open+' из '+stage.total+' · P1 '+stage.p1+' · без полного набора кадров '+stage.gaps.length)
+ add(b,'small',stage.exit)
+ b.onclick=()=>{
+   selectedStage=selectedStage===stage?null:stage
+   for(const el of [q,group,priority,axis])el.value=''
+   statusFilter.value=selectedStage?'open':''
+   render()
+ }
+ return b
+})
 function render(){
+ buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(selectedStage===plan[i])))
  main.replaceChildren()
  const visible=[]
  for(const [area,[name,ref,vue,ui,owner,routes]] of Object.entries(areas)){
+  if(selectedStage && !selectedStage.keys.split(' ').includes(area))continue
   if(group.value && group.value!==area)continue
   let heading=false
   for(const row of scenarios){
@@ -55,6 +78,10 @@ function render(){
    labels.forEach((name,i)=>{const slot=add(axes,'span',name);slot.dataset.state=marks[i];add(slot,'div',states[marks[i]])})
    const detail=add(entry,'details')
    const seen=shots.filter(s=>scenes.split(' ').includes(s.key))
+   if(gallery)for(const key of new Set(seen.map(s=>s.key))){
+     const link=add(text,'a','Сравнить · '+key)
+     link.href='comparison.html#'+encodeURIComponent(key)
+   }
    add(detail,'summary','Код и проверки'+(seen.length?' · снимков '+seen.length+' · с замечаниями '+seen.filter(s=>s.warnings.length).length:''))
    for(const line of ['Vue · '+vue,'Compose · '+ui,'Правила или данные · '+owner,routes&&'Маршруты · '+routes,tabs&&'Вкладки и показатели · '+tabs,'Связанные тесты · '+tests,scenes&&'Сцены · '+scenes])if(line)add(detail,'small',line)
    for(const [index,files] of Object.entries(evidence[id]||{}))add(detail,'small',labels[index]+' · '+files.join(', '))
@@ -75,7 +102,7 @@ function render(){
    button.onclick=()=>{axis.value=i;statusFilter.value='open';render()}
  })
 }
-document.querySelector('nav').oninput=render
-document.querySelector('#reset').onclick=()=>{for(const el of [q,group,statusFilter,priority,axis])el.value='';render()}
+document.querySelector('nav').oninput=e=>{if(e.target===group)selectedStage=null;render()}
+document.querySelector('#reset').onclick=()=>{selectedStage=null;for(const el of [q,group,statusFilter,priority,axis])el.value='';render()}
 render()
 </script></html>

@@ -38,16 +38,34 @@ data class CreationDraft(
     },
 )
 
-data class CreationContext(
+/** Shared only by copies with the same immutable catalogue and book selection. */
+private class CreationIndex(rows:List<CatalogueItem>,sources:JsonObject) {
+    val items=rows.associateBy { it.id }
+    val catalogue=rows.filter { !it.hidden && contentSourceEligible(it,sources) }
+    val byType by lazy { catalogue.groupBy { it.typeId } }
+}
+
+class CreationContext private constructor(
     val draft: CreationDraft,
     val allItems: List<CatalogueItem>,
     val metadata: HandbookMetadata,
     val rules: JsonObject,
+    private val index:CreationIndex,
 ) {
-    val catalogue = allItems.filter { !it.hidden && contentSourceEligible(it, draft.contentSources) }
-    val items = allItems.associateBy { it.id }
+    constructor(draft:CreationDraft,allItems:List<CatalogueItem>,metadata:HandbookMetadata,rules:JsonObject):
+        this(draft,allItems,metadata,rules,CreationIndex(allItems,draft.contentSources))
 
-    fun item(key: String) = catalogue.firstOrNull { it.id == draft.selected[key] }
+    fun copy(draft:CreationDraft=this.draft,allItems:List<CatalogueItem> = this.allItems,
+        metadata:HandbookMetadata=this.metadata,rules:JsonObject=this.rules):CreationContext {
+        val reuse=allItems===this.allItems && draft.contentSources==this.draft.contentSources
+        return CreationContext(draft,allItems,metadata,rules,
+            if (reuse) index else CreationIndex(allItems,draft.contentSources))
+    }
+
+    val catalogue get()=index.catalogue
+    val items get()=index.items
+
+    fun item(key:String)=items[draft.selected[key]]?.takeIf { !it.hidden && contentSourceEligible(it,draft.contentSources) }
 
     fun picked(key: String): List<String> =
         if (key == "spells")
@@ -92,10 +110,9 @@ data class CreationContext(
 
     /** Preview another origin without mutating selections or inheriting a previous branch. */
     fun boundFeatures(race: Boolean, parent: Long?, branch: Long?, level: Int = 1): List<CatalogueItem> =
-        catalogue.filter { item ->
+        index.byType[if (race) 3L else 4L].orEmpty().filter { item ->
             val data = item.data
             if (
-                item.typeId != (if (race) 3L else 4L) ||
                     data["selection_parent_id"] != null &&
                         data["selection_parent_id"] != JsonNull ||
                     data["level"].number(1) > level
@@ -123,9 +140,8 @@ data class CreationContext(
             parent.data[if (race) "subraces" else "subclasses"].arrayValue().mapNotNull {
                 it.referenceId()
             }
-        return catalogue.filter {
-            it.typeId == (if (race) 16L else 17L) &&
-                (it.id in ids || it.data[if (race) "race" else "class"].referenceId() == parent.id)
+        return index.byType[if (race) 16L else 17L].orEmpty().filter {
+            it.id in ids || it.data[if (race) "race" else "class"].referenceId() == parent.id
         }
     }
 }

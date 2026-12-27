@@ -18,6 +18,47 @@ class GuestWizardTest {
         }
     }, db)
 
+    @Test fun lastEditSurvivesNavigationAndCannotOverwriteAnotherWindow() = runTest {
+        val db=Memory()
+        val repo=login(Transport { _,_,_->alice },db).second.characters
+        val first=repo.openWizard(guest)
+        val second=repo.openWizard(guest)
+        first.save(guest.copy(name="Новая"))
+        assertEquals(409,assertFailsWith<Problem> { second.save(guest) }.status)
+        val reopened=repo.openWizard(guest)
+        assertEquals("Новая",reopened.initial.name)
+        reopened.save(guest.copy(name="Ещё новее"))
+        first.complete()
+        first.save(guest)
+        assertEquals("Ещё новее",repo.draft(2)?.name)
+        reopened.complete()
+        assertNull(repo.draft(2))
+    }
+
+    @Test fun redCheckpointsAreSeparatedByEditionAndSystem() = runTest {
+        val db=Memory()
+        val repo=login(Transport { _,_,_->alice },db).second.characters
+        val red=repo.openRedWizard(2)
+        red.save(RedDraft(name="Эхо",step=4))
+        repo.openWizard(guest).save(guest)
+        assertEquals(RedDraft(),repo.openRedWizard(3).initial)
+        assertEquals("Эхо",repo.openRedWizard(2).initial.name)
+        red.complete()
+        assertNull(repo.redDraft(2))
+        assertEquals(guest,repo.draft(2))
+    }
+
+    @Test fun loginCannotReplaceAConcurrentGuestEdit() = runTest {
+        val db=Memory()
+        val client=client(db)
+        client.account.restore()
+        val repo=client.workspace(client.account.state.value).characters
+        val changed=guest.copy(name="Новая версия")
+        repo.openWizard(guest).save(changed)
+        assertEquals(409,assertFailsWith<Problem> { repo.prepareLogin(guest) }.status)
+        assertEquals(changed,repo.draft(2))
+    }
+
     @Test fun onlyExplicitEditionMovesToTheSignedInAccount() = runTest {
         val db = Memory()
         val client = client(db)

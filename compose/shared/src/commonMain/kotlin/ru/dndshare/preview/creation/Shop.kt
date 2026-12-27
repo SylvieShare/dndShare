@@ -49,10 +49,7 @@ internal fun ShopSwitch(context: CreationContext, change: (CreationDraft) -> Uni
 
 @Composable
 private fun ConfirmCartReset(title: String, close: () -> Unit, confirm: () -> Unit) {
-    ShareDialog(onDismissRequest = close, title = { ShareHeading(title) },
-        text = { Text("Текущая корзина будет очищена.") },
-        confirmButton = { ShareButton(confirm) { Text("Продолжить") } },
-        dismissButton = { ShareTextButton(close) { Text("Отмена") } })
+    WizardConfirmation(title,"Текущая корзина будет очищена.","Очистить корзину",close,confirm=confirm)
 }
 
 @Composable
@@ -117,10 +114,14 @@ private fun ProductCatalogue(
 ) {
     var search by rememberSaveable { mutableStateOf("") }
     var selected by rememberSaveable { mutableStateOf<Long?>(null) }
-    val groups = remember(goods, search) {
+    val sorted = remember(goods) {
+        goods.sortedBy { it.name.lowercase() }.groupBy { it.typeId }.entries.sortedBy { it.key }.associate { it.key to it.value }
+    }
+    val groups = remember(sorted, search) {
         val query = search.trim()
-        goods.filter { it.name.contains(query, true) || it.nameEn.orEmpty().contains(query, true) }
-            .sortedBy { it.name.lowercase() }.groupBy { it.typeId }.entries.sortedBy { it.key }.associate { it.key to it.value }
+        if (query.isEmpty()) sorted else sorted.mapValues { (_,items) ->
+            items.filter { it.name.contains(query,true) || it.nameEn.orEmpty().contains(query,true) }
+        }.filterValues { it.isNotEmpty() }
     }
     val current = selected?.takeIf { it in groups } ?: groups.keys.firstOrNull()
     val rows = groups[current].orEmpty()

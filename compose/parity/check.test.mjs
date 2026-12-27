@@ -38,3 +38,16 @@ test('every page has one owning area',()=>{
   changed.account[5]+=' /chars'
   assert.ok(validate(changed).includes('Ambiguous route owner /chars'))
 })
+
+import {readiness} from './readiness.mjs'
+test('release plan partitions every area and counts only clean pairs',()=>{
+  const rows=[['wizard.test',1,'~+??','Example','','wizard']]
+  const shots=[390,834,1440].flatMap(width=>[0,1].map(client=>({key:'wizard',width,client,warnings:[]})))
+  const stage=()=>readiness(areas,rows,shots).find(r=>r.total)
+  assert.deepEqual(stage().gaps,[])
+  assert.equal(stage().p1,1)
+  shots[3].warnings.push('failed')
+  assert.deepEqual(stage().gaps,['wizard.test'])
+  assert.throws(()=>readiness({...areas,unknown:[]},rows,shots))
+  assert.equal(readiness(areas,scenarios,[]).reduce((n,r)=>n+r.total,0),scenarios.length)
+})

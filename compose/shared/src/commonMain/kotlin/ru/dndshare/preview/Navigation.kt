@@ -21,17 +21,6 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
     }
     internal var owner: Long? = null
     internal var guestWizard by mutableStateOf<GuestWizard?>(null)
-    internal var draftOwner: Long? = null
-    internal var creatingRed: ru.dndshare.client.red.RedDraft? = null
-    internal var creating: ru.dndshare.client.character.creation.CreationDraft? = null
-
-    internal fun useWizardOwner(id: Long?) {
-        if (draftOwner == id) return
-        creatingRed = null
-        creating = null
-        draftOwner = id
-    }
-
     internal fun loginForWizard(receipt: GuestWizard) {
         guestWizard = receipt
         login()
