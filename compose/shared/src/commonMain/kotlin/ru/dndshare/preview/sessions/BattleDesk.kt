@@ -26,22 +26,6 @@ import ru.dndshare.preview.*
 import ru.dndshare.resources.*
 import org.jetbrains.compose.resources.painterResource
 import ru.sylvieshare.ui.*
-import kotlin.random.Random
-
-internal fun JsonObject.initiativeBonus(red: Boolean, player: JsonObject?, item: CatalogueItem?): Int {
-    val values = player?.get("data").objectValue()["values"].objectValue()
-    if (red) {
-        if (player == null) return this["override"].objectValue()["redStats"].objectValue()["REF"].number()
-        val role = values["roles"].arrayValue().find { it.objectValue().text("key") == "solo" }
-        return values["stats"].objectValue()["REF"].number() + role.objectValue()["choices"].objectValue()["initiative"].number()
-    }
-    if (player != null) {
-        val sheet = CharacterSheet("DND5",0,player["data"].objectValue(),0)
-        return DndDerivedValues(sheet, emptyMap()).initiativeScore()
-    }
-    val dex = this["override"].objectValue()["dex"] ?: item?.data?.get("stats").objectValue()["dex"] ?: item?.data?.get("dex")
-    return abilityModifier(dex.number(10))
-}
 
 @Composable
 internal fun BattleDesk(desk: EncounterSession, source: String? = null) {
@@ -50,7 +34,6 @@ internal fun BattleDesk(desk: EncounterSession, source: String? = null) {
     val participants = desk.participants
     val state = desk.state
     val session = view.session
-    val red = session.systemName == "Cyberpunk"
     val roster = participants.associateBy { it["charId"].referenceId() }
     var mode by rememberSaveable { mutableIntStateOf(if (source==null) 0 else 1) }
     var adding by remember { mutableStateOf(false) }
@@ -67,8 +50,6 @@ internal fun BattleDesk(desk: EncounterSession, source: String? = null) {
         fun apply(next: () -> EncounterBoard) {
             if (canChange) desk.apply(next())
         }
-        fun roll(row: JsonObject): Int = Random.nextInt(1, if (red) 11 else 21) +
-            row.initiativeBonus(red,roster[row["charId"].referenceId()],items[row["itemId"].referenceId()])
         fun label(row: JsonObject) = roster[row["charId"].referenceId()]?.participantName()
             ?: row["override"].objectValue().text("name").ifBlank { items[row["itemId"].referenceId()]?.name.orEmpty() }
                 .ifBlank { row.text("name") }.ifBlank { "Участник" }
@@ -97,11 +78,11 @@ internal fun BattleDesk(desk: EncounterSession, source: String? = null) {
                 }
             } else {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ShareButton({ apply { board.toggle(::roll) } },
+                    ShareButton({ desk.withInitiative { board.toggle(it) } },
                         enabled = canChange && board.rows.any { it.text("position") == "combat" }) { Text("Начать бой") }
                     val all = reserves.filter { it.text("position") == "reserve" }
                     if (all.isNotEmpty()) ShareSecondaryButton({
-                        apply { board.move(all.map { it.text("uid") }.toSet(), "combat", ::roll) }
+                        desk.withInitiative { roll -> board.move(all.map { it.text("uid") }.toSet(), "combat", roll) }
                     }, enabled = canChange) { Text("Всех на сцену") }
                 }
             }
@@ -113,7 +94,7 @@ internal fun BattleDesk(desk: EncounterSession, source: String? = null) {
                 if (state.selected.isNotEmpty()) ShareIconButton({ adding = true }, enabled = canChange) {
                     Icon(painterResource(Res.drawable.lucide_plus), "Добавить NPC")
                 } else ShareTextButton({ adding = true }, enabled = canChange) { Text("Добавить NPC") }
-                EncounterActions(desk, board, homes, groups[mode], canChange, ::roll) { desk.apply(it) }
+                EncounterActions(desk, board, homes, groups[mode], canChange) { desk.apply(it) }
             }
             if (groups[mode].isEmpty()) ShareHint(if (mode == 0) "Добавьте участников из запаса." else "Здесь пока никого нет.")
             groups[mode].forEachIndexed { index, row ->
@@ -184,8 +165,12 @@ internal fun BattleDesk(desk: EncounterSession, source: String? = null) {
                                 apply { board.change(uid) { JsonObject(it + ("initiative" to JsonPrimitive(n))) } }
                             }
                             if (!board.active) {
-                                ShareSecondaryButton({ apply { board.change(uid) { JsonObject(it + ("initiative" to JsonPrimitive(roll(it)))) } } },
+                                ShareSecondaryButton({ desk.withInitiative { roll -> board.change(uid) { JsonObject(it + ("initiative" to JsonPrimitive(roll(it)))) } } },
                                     enabled = canChange) { Text("Бросить инициативу") }
+                            }
+                            if (row["initiative"] != null && row["initiative"] !is JsonNull) {
+                                ShareTextButton({ apply { board.change(uid) { JsonObject(it + ("initiative" to JsonNull)) } } },
+                                    enabled = canChange) { Text("Сбросить инициативу") }
                             }
                             if (!board.active || board.round == 0) {
                                 val marked = row["surprised"] == JsonPrimitive(true)
@@ -196,7 +181,7 @@ internal fun BattleDesk(desk: EncounterSession, source: String? = null) {
                         }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             for ((target,name) in listOf("combat" to "На сцену", "reserve" to "В запас", "dead" to "Выбыл")) {
-                                if (target != position && !(npc && position == "dead")) ShareTextButton({ expanded=false;apply { board.move(setOf(uid), target, ::roll) } },
+                                if (target != position && !(npc && position == "dead")) ShareTextButton({ expanded=false;desk.withInitiative { board.move(setOf(uid), target, it) } },
                                     enabled = canChange) { Text(name) }
                             }
                         }
@@ -212,20 +197,20 @@ internal fun BattleDesk(desk: EncounterSession, source: String? = null) {
                 }
             }
         }
-        BattleLayout(drag, desk, ::roll, controls, list, mode == 0)
+        BattleLayout(drag, desk, controls, list, mode == 0)
         if (adding) AddToHome(desk, { adding = false }) { mode = 1 }
         if (stopping) ShareDialog(onDismissRequest = { stopping = false }, title = { ShareHeading("Завершить бой?") },
             text = { Text("Раунд и инициатива сбросятся. Участники останутся на сцене.") },
             confirmButton = { ShareButton({
                 stopping = false
-                if (board.active) apply { board.toggle(::roll) }
+                if (board.active) desk.withInitiative { board.toggle(it) }
             }, enabled = canChange) { Text("Завершить") } },
             dismissButton = { ShareTextButton({ stopping = false }) { Text("Отмена") } })
     }
 }
 
 @Composable
-private fun BattleLayout(drag: EncounterDrag, desk: EncounterSession, roll: (JsonObject) -> Int,
+private fun BattleLayout(drag: EncounterDrag, desk: EncounterSession,
                          controls: @Composable ColumnScope.() -> Unit, list: @Composable ColumnScope.() -> Unit, scene: Boolean) {
     val scroll = rememberScrollState()
     val secondary = rememberScrollState()
@@ -247,7 +232,7 @@ private fun BattleLayout(drag: EncounterDrag, desk: EncounterSession, roll: (Jso
                         ScrollTabs(listOf("Запасы", "Игроки"), if (player) 1 else 0) { player = it == 1 }
                         ReserveRoster(desk, player, embedded = true) {}
                     }
-                    DragViewport(drag, desk, scroll, roll, Modifier.width(roster).fillMaxHeight().zIndex(if (drag.active) 1f else 0f)) {
+                    DragViewport(drag, desk, scroll, Modifier.width(roster).fillMaxHeight().zIndex(if (drag.active) 1f else 0f)) {
                         Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(vertical = 16.dp), spacing, content = list)
                     }
                     Column(Modifier.widthIn(max = EncounterControlsMaxWidth).fillMaxWidth().verticalScroll(secondary)
@@ -260,7 +245,7 @@ private fun BattleLayout(drag: EncounterDrag, desk: EncounterSession, roll: (Jso
                     }
                 }
             }
-        } else DragViewport(drag, desk, scroll, roll, Modifier.fillMaxSize()) {
+        } else DragViewport(drag, desk, scroll, Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(vertical = 16.dp), spacing) {
                 controls()
                 list()

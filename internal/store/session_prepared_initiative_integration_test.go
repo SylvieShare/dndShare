@@ -17,7 +17,9 @@ func testPreparedInitiative(t *testing.T, s *Store, pool *pgxpool.Pool) {
 	actor := int64(9951)
 	roll := func(total int) {
 		t.Helper()
-		raw, _ := json.Marshal(map[string]any{"sheetInitiative": true, "result": map[string]any{"total": total}})
+		raw, _ := json.Marshal(characterRollEvent(PreparedCharacterD20{Request: CharacterRollSpec{
+			Kind: "initiative", Title: "Инициатива", EventData: map[string]any{"sheetInitiative": true},
+		}}, map[string]any{"total": total, "selected": 12}))
 		if _, err := s.CreateSessionEvent(ctx, 995, 1, &actor, nil, nil, "dice_roll", "Инициатива", raw, "public", nil); err != nil {
 			t.Fatal(err)
 		}
@@ -42,6 +44,15 @@ func testPreparedInitiative(t *testing.T, s *Store, pool *pgxpool.Pool) {
 		}
 	}
 	creature := func(doc map[string]any) map[string]any { return object(array(doc["combatants"])[0]) }
+	master, _ := json.Marshal(characterRollEvent(PreparedCharacterD20{Request: CharacterRollSpec{
+		Kind: "initiative", Title: "Инициатива",
+	}}, map[string]any{"total": 19, "selected": 12}))
+	if _, err := s.CreateSessionEvent(ctx, 995, 1, &actor, nil, nil, "dice_roll", "Инициатива", master, "public", nil); err != nil {
+		t.Fatal(err)
+	}
+	if raw, err := s.GetEncounterData(ctx, 995); err != nil || raw != nil {
+		t.Fatalf("master reroll prepared the player twice: %v %v", raw, err)
+	}
 	roll(18)
 	doc := read()
 	if creature(doc)["position"] != "reserve" || number(creature(doc)["initiative"]) != 18 {

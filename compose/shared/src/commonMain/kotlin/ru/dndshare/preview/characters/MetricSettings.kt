@@ -161,7 +161,7 @@ internal fun MetricSettings(metric: HeaderMetric, editor: SheetEditor, derived: 
                 ShareSecondaryButton({
                     close()
                     editor.rolls.prompt(SheetRollRequest("Инициатива", kind = "initiative", ability = 2,
-                        bonus = derived.initiativeScore()))
+                        bonus = derived.initiativeScore(), eventData = buildJsonObject { put("sheetInitiative", true) }))
                 }, Modifier.fillMaxWidth(), enabled = !editor.rolls.pending && patches.isEmpty() && !changed && valid) {
                     SystemDie(20, 22.dp, face = null, tint = Share.colors.highlight)
                     Spacer(Modifier.width(8.dp))

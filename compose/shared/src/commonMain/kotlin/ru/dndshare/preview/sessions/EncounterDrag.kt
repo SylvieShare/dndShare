@@ -115,12 +115,13 @@ internal class EncounterDrag(val board: EncounterBoard, val lane: EncounterLane,
         val proposed = board.reorder(source.uid, over.key, after, sourceLane(source.uid), home)
         slot = Slot(over.key, after, proposed != board)
     }
-    fun finish(roll: (JsonObject) -> Int): EncounterBoard? {
-        val id = held?.uid ?: return null
+    fun finish(desk: EncounterSession) {
+        val id = held?.uid ?: return
         val target = destination
-        val next = if (target != null) board.changeLane(id, lane, target.lane, target.home, roll)
-            else slot?.takeIf { it.valid }?.let { board.reorder(id, it.uid, it.after, sourceLane(id), home) }
-        return next?.takeUnless { it == board }
+        if (target != null) desk.withInitiative { board.changeLane(id, lane, target.lane, target.home, it) }
+        else slot?.takeIf { it.valid }?.let {
+            desk.apply(board.reorder(id, it.uid, it.after, sourceLane(id), home))
+        }
     }
 
     @Composable
@@ -145,7 +146,7 @@ internal class EncounterDrag(val board: EncounterBoard, val lane: EncounterLane,
 
 @Composable
 internal fun DragViewport(
-    drag: EncounterDrag, desk: EncounterSession, scroll: ScrollableState, roll: (JsonObject) -> Int,
+    drag: EncounterDrag, desk: EncounterSession, scroll: ScrollableState,
     modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit,
 ) {
     val docks = LocalCombatDocks.current
@@ -158,7 +159,6 @@ internal fun DragViewport(
         }
     }
     val latest by rememberUpdatedState(desk)
-    val rolling by rememberUpdatedState(roll)
     val focus = remember { FocusRequester() }
     val distance = with(LocalDensity.current) { 40.dp.toPx() }
     val speed = with(LocalDensity.current) { 550.dp.toPx() }
@@ -241,7 +241,7 @@ internal fun DragViewport(
                     drag.move(drag.origin + move.position)
                     if (!move.pressed) {
                         if (event.type == PointerEventType.Release && latest.ready && latest.board == drag.board)
-                            drag.finish(rolling)?.let { latest.apply(it) }
+                            drag.finish(latest)
                         break
                     }
                 }

@@ -151,7 +151,7 @@ internal fun ReserveDestination(
 @Composable
 internal fun EncounterActions(
     desk: EncounterSession, board: EncounterBoard, reserves: EncounterReserves, rows: List<JsonObject>,
-    enabled: Boolean, roll: (JsonObject) -> Int, save: (EncounterBoard) -> Unit,
+    enabled: Boolean, save: (EncounterBoard) -> Unit,
 ) {
     val state = desk.state
     val visible = remember(rows) { rows.mapTo(mutableSetOf()) { it.text("uid") } }
@@ -187,7 +187,7 @@ internal fun EncounterActions(
             val ids = targets.moving(target)
             if (ids.isNotEmpty()) ShareActionItem("$label · ${ids.size}", enabled = enabled, danger = target == "dead",
                 icon = { Icon(painterResource(icon), null) }) {
-                save(board.move(ids, target, roll))
+                desk.withInitiative { board.move(ids, target, it) }
                 open = false
             }
         }

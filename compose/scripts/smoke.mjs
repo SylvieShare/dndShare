@@ -84,7 +84,17 @@ const historyEvents=chronicle?[saveEvent]:[]
 const api = fixtureApi(process.argv.includes('--signed-in'),{
   chronicle:historyEvents,
   recordSheetEvents:process.argv.includes('--dawn') || process.argv.includes('--inventory-events') || process.argv.includes('--resource-events'),
-  configure: process.argv.includes('--encounter-order') ? data=>{
+  configure: process.argv.includes('--initiative-red') ? data=>{
+    data.skye.data.values.roles[0].choices.initiative=2
+    Object.assign(data.party.session,{systemName:'Cyberpunk',systemId:3,rulesVersion:'RED',sourceVersionId:4})
+    data.party.participants=[{charId:42,charUuid:'skye',role:'Игрок',canOpenSheet:true,data:data.skye.data}]
+    data.battle.data.combatants[0].initiative=null
+    data.battle.data.combatants[0].override.redStats={REF:6}
+  } : process.argv.includes('--initiative') ? data=>{
+    data.hero.data.values.initiative={base:2,bonuses:[],use_dex:true}
+    data.battle.data.combatants[0].initiative=null
+    data.battle.data.combatants[0].override.dex=14
+  } : process.argv.includes('--encounter-order') ? data=>{
     data.battle.data={active:true,round:3,turnIndex:1,reserveTabs:[{id:'pack',name:'Стая'}],combatants:[
       ...['Грифон','Волк','Лиса'].map((name,i)=>({uid:'actor-'+i,type:'npc',position:'combat',initiative:i?12:19,
         tieBreak:i,override:{name,hp:18},hpCurrent:15,hpTemp:0,side:'enemy'})),
@@ -242,6 +252,18 @@ async function check(){
       if (process.argv.includes('--journal-quest')) {
         const {questSmoke}=await import('./diary-smoke.mjs')
         await questSmoke(page,url,capture,api.requests)
+        assert.deepEqual(errors,[])
+        return
+      }
+      if (process.argv.includes('--initiative-red')) {
+        const {redInitiativeSmoke}=await import('./initiative-red-smoke.mjs')
+        await redInitiativeSmoke(page,url,capture,api.requests)
+        assert.deepEqual(errors,[])
+        return
+      }
+      if (process.argv.includes('--initiative')) {
+        const {initiativeSmoke}=await import('./initiative-smoke.mjs')
+        await initiativeSmoke(page,url,capture,api.requests)
         assert.deepEqual(errors,[])
         return
       }

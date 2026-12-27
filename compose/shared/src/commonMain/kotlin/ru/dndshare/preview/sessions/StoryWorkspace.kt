@@ -14,7 +14,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
-import kotlin.random.Random
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.client.character.*
@@ -119,12 +118,7 @@ internal fun ColumnScope.ReserveRoster(desk: EncounterSession, player: Boolean, 
         val models = rememberRequest(ids) { space.catalogue.itemsByIds(ids) }
         var healthId by remember(player) { mutableStateOf<String?>(null) }
         if (!player) ReserveStrip(state, homes, desk.ready, desk::apply)
-        val red = view.session.systemName?.contains("cyberpunk",true) == true
-        val roll: (JsonObject) -> Int = { row ->
-            Random.nextInt(1, if (red) 11 else 21) +
-                row.initiativeBonus(red,roster[row["charId"].referenceId()],models.value?.get(row["itemId"].referenceId()))
-        }
-        EncounterActions(desk, board, homes, rows, desk.ready, roll) { desk.apply(it) }
+        EncounterActions(desk, board, homes, rows, desk.ready) { desk.apply(it) }
         if (rows.isEmpty()) ShareHint(if (player) "Пригласите игроков в партию." else "В запасе пока никого нет.")
         val nav = LocalNav.current
         val home = homes.resolve(state.home)
@@ -133,7 +127,7 @@ internal fun ColumnScope.ReserveRoster(desk: EncounterSession, player: Boolean, 
         }
         val list = rememberLazyListState()
         Column(Modifier.fillMaxWidth().weight(1f)) {
-            DragViewport(drag, desk, list, roll, Modifier.fillMaxWidth().weight(1f)) {
+            DragViewport(drag, desk, list, Modifier.fillMaxWidth().weight(1f)) {
                 LazyColumn(Modifier.fillMaxSize(), state = list, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(rows, key = { it.text("uid") }) { row ->
                         val uid = row.text("uid")
@@ -183,7 +177,7 @@ internal fun ColumnScope.ReserveRoster(desk: EncounterSession, player: Boolean, 
                             val stage = row.text("position") == "combat"
                             if (row.text("position") != "dead") ShareActionItem(if (stage) "Со сцены" else "На сцену", enabled = desk.ready,
                                 icon = { Icon(painterResource(Res.drawable.lucide_swords), null) }) {
-                                desk.apply(board.move(setOf(uid), if (stage) "reserve" else "combat", roll))
+                                desk.withInitiative { board.move(setOf(uid), if (stage) "reserve" else "combat", it) }
                                 menu = false
                             }
                         }

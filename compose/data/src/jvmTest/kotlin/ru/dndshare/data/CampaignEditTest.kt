@@ -84,6 +84,49 @@ class CampaignEditTest {
         assertNull(restored.pending(master))
     }
 
+    @Test fun initiativeRetriesOnlyUnconfirmedEventsAfterBoardCommit() = runTest {
+        val db=Memory()
+        var doc=EncounterSnapshot(buildJsonObject { put("combatants",JsonArray(emptyList())) },1)
+        val writes=mutableListOf<String>()
+        val log=mutableListOf<JsonObject>()
+        val api=Transport { path,method,raw ->
+            when {
+                path.endsWith("checkAuth") -> alice
+                method=="PATCH" -> {
+                    writes += requireNotNull(raw)
+                    val body=Json.parseToJsonElement(raw).jsonObject
+                    assertFalse("metadata" in body)
+                    val patches=WireJson.decodeFromJsonElement<List<SheetPatch>>(body.getValue("patches"))
+                    doc=EncounterSnapshot(applySheetPatches(doc.data,patches),2)
+                    Response(200,WireJson.encodeToString(SheetChange(1,2,body.text("mutationId"),patches)))
+                }
+                method=="POST" && path.endsWith("/events") -> {
+                    val body=Json.parseToJsonElement(requireNotNull(raw)).jsonObject
+                    log += body
+                    if (log.size==2) Response(0) else Response(201,buildJsonObject {
+                        put("event",JsonObject(body + ("id" to JsonPrimitive(7))))
+                    }.toString())
+                }
+                else -> Response(200,WireJson.encodeToString(doc))
+            }
+        }
+        val desk=login(api,db).second.encounters
+        val next=doc.board.add(null,"Волк",7,"enemy",2)
+        val events=next.rows.map { row -> buildJsonObject {
+            put("type","dice_roll"); put("clientActionId",row.text("uid"))
+            put("data",buildJsonObject { put("kind","initiative") })
+        } }
+        assertFailsWith<Problem> { desk.apply(master,doc,next,events) }
+        val waiting=assertNotNull(desk.pending(master))
+        assertTrue(waiting.patches.isEmpty())
+        assertEquals(listOf(events.last()),waiting.metadata)
+        val reopened=login(api,db).second.encounters
+        assertEquals(doc,reopened.retry(master))
+        assertEquals(1,writes.size)
+        assertEquals(events + events.last(),log)
+        assertNull(reopened.pending(master))
+    }
+
     @Test fun turnsDamageAndStoppingPreserveUnrelatedState() {
         val seed = EncounterBoard(Json.parseToJsonElement(
             """{"active":false,"turnIndex":0,"round":0,"combatants":[],"reserveTabs":[{"id":"test"}]}""").jsonObject)

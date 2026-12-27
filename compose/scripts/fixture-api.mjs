@@ -335,6 +335,18 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure,r
       }
       const result={version:entry.version,eventId:308,roll:{title:plan.request.title,mode:plan.mode,rolls:dice,selected,
         bonus,total:selected+bonus,expression:'d20',karmicDice:{before:0,after:-0.4}}}
+      if(plan.request.kind==='initiative' && plan.request.eventData?.sheetInitiative){
+        const actor=party.participants.find(p=>p.charUuid===key)
+        if(actor){
+          let row=battle.data.combatants.find(r=>r.charId===actor.charId)
+          if(!row){
+            row={uid:'p-'+actor.charId,type:'player',charId:actor.charId,charUuid:key,position:'reserve',surprised:false,tieBreak:0}
+            battle.data.combatants.push(row)
+          }
+          if(row.position==='reserve')row.initiative=result.roll.total
+          battle.data.sheetInitiativeCursor=result.eventId
+        }
+      }
       receipts.set(id,result)
       return reply(result)
     }
@@ -621,7 +633,9 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure,r
     }
     if(p==='/sessions/table/chapters')return reply({chapters:[chapter]})
     if(p==='/sessions/table/events' && req.method==='POST') {
-      if (!body.clientActionId || !['dice_roll','spell_used'].includes(body.type) || body.actorCharUuid!=='veiled' ||
+      const initiative=body.type==='dice_roll'&&body.data?.kind==='initiative'&&!body.data.sheetInitiative&&
+        (party.participants.some(p=>p.charUuid===body.actorCharUuid)||battle.data.combatants.some(row=>row.uid===body.data.npcActor?.uid))
+      if (!body.clientActionId || !['dice_roll','spell_used'].includes(body.type) || (!initiative&&body.actorCharUuid!=='veiled') ||
           body.visibility!=='public')return reply({},400)
       if(body.type==='dice_roll' && !Number.isFinite(body.data?.result?.total))return reply({},400)
       if(body.type==='spell_used' && (!body.data?.savingThrow || body.data?.result))return reply({},400)

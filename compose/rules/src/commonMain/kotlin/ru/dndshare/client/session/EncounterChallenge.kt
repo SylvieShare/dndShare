@@ -79,7 +79,10 @@ fun extraChallengeRoll(actor: ChallengeActor, challenge: JsonObject, ability: Lo
     return ChallengeRoll(actor, plan, prior = prior)
 }
 
-fun redChallengeRoll(actor: ChallengeActor, title: String, stat: Int, die: () -> Int = { Random.nextInt(1,11) }): ChallengeRoll {
+fun redChallengeRoll(actor: ChallengeActor, title: String, stat: Int, die: () -> Int = { Random.nextInt(1,11) }) =
+    ChallengeRoll(actor, red = redStatRoll(title, stat, die))
+
+fun redStatRoll(title: String, stat: Int, die: () -> Int = { Random.nextInt(1,11) }): SheetRollResult {
     val first = die()
     require(first in 1..10)
     val extra = if (first == 1 || first == 10) die().also { require(it in 1..10) } else 0
@@ -97,7 +100,7 @@ fun redChallengeRoll(actor: ChallengeActor, title: String, stat: Int, die: () ->
     }
     val result = SheetRollResult(title, "normal", listOf(first), null, stat + adjustment,
         total = first + stat + adjustment, parts = parts, expression = "1d10+$stat")
-    return ChallengeRoll(actor, red = result)
+    return result
 }
 
 val EncounterBoard.challenge: JsonObject? get() =

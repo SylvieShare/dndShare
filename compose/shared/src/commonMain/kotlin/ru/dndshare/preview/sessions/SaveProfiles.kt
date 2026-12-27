@@ -13,9 +13,9 @@ internal data class SaveProfile(val request:SheetRollRequest,val derived:DndDeri
     fun prepare(manual:String)=prepareD20Roll(request,derived,manual)
 }
 
-private data class TargetSheet(val key:String,val sheet:CharacterSheet,val adjustment:Int)
+internal data class TargetSheet(val key:String,val sheet:CharacterSheet,val adjustment:Int)
 
-private fun targetSheet(key:String, snapshot:JsonObject, character:Boolean, stat:String):TargetSheet {
+internal fun targetSheet(key:String, snapshot:JsonObject, character:Boolean, stat:String):TargetSheet {
     require(snapshot.isNotEmpty()) { "Нет данных для расчёта спасброска." }
     if (character) {
         require(snapshot["values"] is JsonObject)
@@ -62,15 +62,7 @@ internal suspend fun prepareChallenge(
 ): List<ChallengeRoll> {
     val roster = participants.associateBy { it["charId"].referenceId() }
     val models = repo.sheetItems(rows.mapNotNull { it["itemId"].referenceId() }.toSet())
-    val actors = rows.associate { row ->
-        val uid = row.text("uid")
-        val item = row["itemId"].referenceId()
-        val member = if (row.text("type") == "player") requireNotNull(roster[row["charId"].referenceId()]) else null
-        val name = member?.participantName() ?: row["override"].objectValue().text("name").ifBlank {
-            models[item]?.name ?: row.text("name").ifBlank { "Существо" }
-        }
-        uid to ChallengeActor(uid, name, member?.text("charUuid"), item, row.text("markerLetter"), row.text("iconColor"))
-    }
+    val actors = combatActors(rows, roster, models)
     if (red) return rows.map { row ->
         val member = roster[row["charId"].referenceId()]
         val stats = member?.get("data").objectValue()["values"].objectValue()["stats"].objectValue()
@@ -100,3 +92,14 @@ internal suspend fun prepareChallenge(
         ChallengeRoll(actors.getValue(uid), prepareD20Roll(request, profile.derived))
     }
 }
+
+internal fun combatActors(rows: List<JsonObject>, roster: Map<Long?,JsonObject>, models: Map<Long,CatalogueItem>) =
+    rows.associate { row ->
+        val uid = row.text("uid")
+        val item = row["itemId"].referenceId()
+        val member = if (row.text("type") == "player") requireNotNull(roster[row["charId"].referenceId()]) else null
+        val name = member?.participantName() ?: row["override"].objectValue().text("name").ifBlank {
+            models[item]?.name ?: row.text("name").ifBlank { "Существо" }
+        }
+        uid to ChallengeActor(uid, name, member?.text("charUuid"), item, row.text("markerLetter"), row.text("iconColor"))
+    }

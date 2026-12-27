@@ -3,6 +3,10 @@ import assert from 'node:assert/strict'
 export async function encounterOrderSmoke(page,url,capture,requests){
   assert.equal(new URL(url).hostname,'127.0.0.1')
   const endpoint=url+'api/sessions/table/encounter'
+  const rolls=[]
+  page.on('request',req=>{
+    if(req.url()===url+'api/sessions/table/events'&&req.method()==='POST')rolls.push(req.postDataJSON())
+  })
   const tap=async(x,y)=>{await page.mouse.click(x,y);await page.waitForTimeout(540)}
   const drag=async(x,y,tx,ty,name,escape=false)=>{
     await page.mouse.move(x,y)
@@ -64,6 +68,11 @@ export async function encounterOrderSmoke(page,url,capture,requests){
     .sort((a,b)=>b.initiative-a.initiative||a.tieBreak-b.tieBreak)
   assert.equal(order[returned.turnIndex].uid,'actor-1')
   assert.equal(writes(),3)
+  assert.equal(rolls.length,1)
+  assert.equal(rolls[0].data.kind,'initiative')
+  assert.equal(rolls[0].data.sheetInitiative,undefined)
+  assert.equal(rolls[0].data.npcActor.uid,back.uid)
+  assert.equal(rolls[0].data.result.total,back.initiative)
   await tap(50,331)
   for(const [name,width,height] of [['fold',710,845],['desktop',1440,940]]) {
     await page.setViewportSize({width,height})

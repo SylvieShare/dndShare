@@ -14,16 +14,16 @@ import ru.sylvieshare.ui.*
 /** A single version and mutation gate for the stage, the plot and the reserve drawer. */
 internal class EncounterSession(
     val view: SessionView, val participants: List<JsonObject>, val state: EncounterSelection,
-    private val repo: Encounters, val request: Request<EncounterSnapshot>, private val queued: Request<Boolean>,
-    private val action: Action, private val challenges: EncounterChallenges,
+    private val repo: Encounters, val request: Request<EncounterSnapshot>, private val queued: Request<List<SheetPacket>>,
+    private val action: Action, private val notices: NoticeCenter, private val challenges: EncounterChallenges,
     val experienceQueue: Request<List<ExperienceBatch>>, private val experience: RosterExperience,
     private val impacts: EncounterImpacts, private val damageQueue: Request<List<PendingImpact>>,
     private val pending: Request<List<PendingChallenge>>, private val catalogue: Catalogue, private val engine: SheetEngine,
 ) {
     val visibleChallenge get() = pending.value?.singleOrNull()?.takeIf { it.results.isNotEmpty() }?.document() ?: board?.challenge
-    val needsAttention get() = experienceQueue.value?.isNotEmpty() == true || damageQueue.value?.isNotEmpty() == true || pending.value?.isNotEmpty() == true || action.error != null || queued.value == true || request.failure != null
+    val needsAttention get() = experienceQueue.value?.isNotEmpty() == true || damageQueue.value?.isNotEmpty() == true || pending.value?.isNotEmpty() == true || action.error != null || queued.value?.isNotEmpty() == true || request.failure != null
     val ready get() = !experienceQueue.loading && damageQueue.value?.isEmpty() == true && !damageQueue.loading &&
-        pending.value?.isEmpty() == true && !pending.loading && request.value != null && queued.value == false &&
+        pending.value?.isEmpty() == true && !pending.loading && request.value != null && queued.value?.isEmpty() == true &&
         !queued.loading && !action.busy && !request.loading
     val board = request.value?.board?.reconcile(participants)
     private val snapshot = request.value
@@ -33,7 +33,7 @@ internal class EncounterSession(
             return block().also { request.value = it }
         } catch (problem: Problem) {
             if (problem.status in setOf(401, 403, 404)) request.value = null
-            if (problem.status != 0) request.retry()
+            if (problem.status != 0 || repo.pending(view)?.patches?.isEmpty() == true) request.retry()
             throw problem
         } finally { queued.retry() }
     }
@@ -140,6 +140,26 @@ internal class EncounterSession(
         if (!action.busy) { request.retry(); queued.retry() }
     }
 
+    /** The first pass collects identities without rolling. Repeat the pure transition against
+     * the same immutable board with the prepared results, then save the command once. */
+    fun withInitiative(change: ((JsonObject) -> Int) -> EncounterBoard) {
+        if (!ready || snapshot == null || request.value != snapshot) return
+        val targets = linkedMapOf<String,JsonObject>()
+        val draft = change { row -> targets[row.text("uid")] = row; 0 }
+        if (targets.isEmpty()) { apply(draft); return }
+        action.run {
+            val rolls = prepareInitiatives(view, participants, targets.values.toList(), catalogue, engine)
+            val actual = change { rolls.getValue(it.text("uid")).result.total }
+            if (request.value != snapshot) throw Problem(409, "Состав боя изменился. Повторите действие.")
+            write { repo.apply(view, snapshot, actual, rolls.values.map { it.event() }) }
+            for ((_, entry) in rolls) {
+                val result = entry.result
+                notices.roll(entry.actor.name + " · " + result.title,
+                    DiceResult(result.expression,result.rolls,result.total,result.parts,result.byType))
+            }
+        }
+    }
+
     fun apply(next: EncounterBoard, home: String? = null) {
         if (!ready || snapshot == null || request.value != snapshot) return
         action.run {
@@ -179,9 +199,13 @@ internal class EncounterSession(
             }, enabled = !action.busy && !pending.loading) { Text("Продолжить испытание") }
         }
         if (queued.failure != null) ShareTextButton(queued::retry) { Text("Проверить очередь боя") }
-        if (queued.value == true) {
-            ShareHint("Изменение боя ещё не подтверждено. Повтор не создаст вторую команду.")
-            ShareButton({ action.run { write { repo.retry(view) } } }, busy = action.busy) { Text("Проверить сохранение") }
+        queued.value?.singleOrNull()?.let { packet ->
+            val eventsOnly = packet.patches.isEmpty() && packet.metadata.isNotEmpty()
+            ShareHint(if (eventsOnly) "Бой сохранён. Осталось подтвердить броски в хронике · " + packet.metadata.size
+                else "Изменение боя ещё не подтверждено. Повтор не создаст вторую команду.")
+            ShareButton({ action.run { write { repo.retry(view) } } }, busy = action.busy) {
+                Text(if (eventsOnly) "Проверить хронику" else "Проверить сохранение")
+            }
         }
     }
 }
@@ -192,14 +216,15 @@ internal fun rememberEncounter(view: SessionView, participants: List<JsonObject>
     val space = LocalSpace.current
     val repo = space.encounters
     val engine = LocalSheetEngine.current
+    val notices = LocalNotices.current
     val experienceQueue = rememberRequest(space, view.session.uuid) { listOfNotNull(space.experience.pending(view)) }
     val damageQueue = rememberRequest(space, view.session.uuid) { listOfNotNull(space.impacts.pending(view)) }
     val pending = rememberRequest(space, view.session.uuid) { listOfNotNull(space.challenges.pending(view)) }
     val request = rememberRequest(repo, view.session.uuid) { repo.load(view) }
-    val queued = rememberRequest(repo, view.session.uuid) { repo.pending(view) != null }
+    val queued = rememberRequest(repo, view.session.uuid) { listOfNotNull(repo.pending(view)) }
     val action = rememberAction()
-    val desk = remember(view, participants, request, request.value, state, engine) {
-        EncounterSession(view, participants, state, repo, request, queued, action, space.challenges, experienceQueue, space.experience, space.impacts, damageQueue, pending, space.catalogue, engine)
+    val desk = remember(view, participants, request, request.value, state, engine, notices) {
+        EncounterSession(view, participants, state, repo, request, queued, action, notices, space.challenges, experienceQueue, space.experience, space.impacts, damageQueue, pending, space.catalogue, engine)
     }
     LaunchedEffect(participants) {
         val members = participants.associateBy { it.text("charUuid") }
@@ -213,7 +238,8 @@ internal fun rememberEncounter(view: SessionView, participants: List<JsonObject>
             val before = request.value
             try {
                 val fresh = repo.load(view)
-                if (desk.ready && request.value == before && fresh.version > (before?.version ?: -1L))
+                if (desk.ready && request.value == before && (before == null || fresh.version > before.version ||
+                    fresh.version == before.version && fresh.data["sheetInitiativeCursor"] != before.data["sheetInitiativeCursor"]))
                     request.value = fresh
             } catch (problem: Problem) {
                 if (problem.status in setOf(401, 403, 404)) {
