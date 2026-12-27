@@ -71,8 +71,10 @@ val generateTokens = tasks.register("generateDesignTokens") {
             appendLine("import androidx.compose.ui.unit.dp")
             appendLine("import androidx.compose.ui.unit.sp")
             appendLine("import ru.sylvieshare.ui.*")
+            appendLine("internal const val EncounterDragHold = ${value("motion", "encounter-drag-hold")}L")
             val weaponValue = (theme["typography"] as Map<*, *>)["weapon-damage-value"] as Map<*, *>
-            for (key in listOf("spell-stat-tile-height", "spell-stat-compact-height", "spell-card-min-height",
+            for (key in listOf("encounter-roster-width", "encounter-scroll-gap", "encounter-roster-min-width",
+                "encounter-controls-min-width", "encounter-controls-max-width", "spell-stat-tile-height", "spell-stat-compact-height", "spell-card-min-height",
                 "spell-card-min-width", "spell-metric-height", "spell-slot-touch-hit-size")) {
                 val name = key.split("-").joinToString("") { it.replaceFirstChar(Char::uppercase) }
                 appendLine("internal val $name = ${value("layout", key)}.dp")

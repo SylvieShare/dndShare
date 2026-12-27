@@ -19,6 +19,19 @@ class PublicDisplayTest {
         put("graveyard",buildJsonArray { add(buildJsonObject { put("count",2) }) })
     }
     private val blank = JsonObject(emptyMap())
+    @Test fun queueFollowsPublicOrderAndSurpriseEndsWithRoundZero() {
+        val actor = buildJsonObject {
+            put("uid","a"); put("surprised",true)
+            put("states",buildJsonArray { add(buildJsonObject { put("name","Ярость") }) })
+        }
+        assertEquals(listOf("Врасплох","Ярость"),publicConditions(actor,0).map { it.text("name") })
+        assertEquals(listOf("Ярость"),publicConditions(actor,1).map { it.text("name") })
+        val swapped = JsonObject(combat + ("combatants" to JsonArray(listOf(player,actor))))
+        val turns = publicTurns(swapped,blank)
+        assertEquals("b",turns.current?.text("uid"))
+        assertEquals(listOf(actor),turns.next)
+    }
+
     @Test fun activeTurnAndHiddenFields() {
         val turns = publicTurns(combat,blank)
         assertEquals(player,turns.current)

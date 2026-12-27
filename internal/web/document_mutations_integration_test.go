@@ -51,6 +51,7 @@ func TestDocumentMutationsPostgres(t *testing.T) {
 	server.routesCharacterMutations(mux)
 	server.routesMapMutations(mux)
 	server.routesEncounterMutations(mux)
+	server.routesPublicEncounter(mux)
 	server.routesSessionKarmicDice(mux)
 	server.routesSessionSaves(mux)
 	server.routesSessionImpacts(mux)
@@ -272,6 +273,8 @@ func TestDocumentMutationsPostgres(t *testing.T) {
 		testEncounterHomeTabs(t, st, request)
 		testEncounterChallenge(t, st, request)
 		testEncounterImpactHTTP(t, st, request)
+		exec(`UPDATE dndshare.session SET display_code='ORD-123' WHERE id=10`)
+		testPublicTurnOrder(t, st, request)
 	})
 	t.Run("experience award keeps its receipt", func(t *testing.T) {
 		const path = "/api/char/" + documentTestCharacter + "/data"

@@ -17,6 +17,8 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
@@ -92,14 +94,14 @@ internal fun PublicCombat(settings: JsonObject,doc: JsonObject,scale: Float) {
             Spacer(Modifier.height(9.dp))
             key(turns.current?.text("uid")) {
                 LazyRow(Modifier.fillMaxWidth().height(card),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    items(turns.next) { row -> NextTurn(row,settings,card) }
+                    items(turns.next) { row -> NextTurn(row,settings,card,round) }
                     if (turns.next.isEmpty()) item { ShareHint("Нет других участников.") }
                 }
             }
             Spacer(Modifier.height(card*.28f))
             TimeLine()
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,verticalAlignment=Alignment.CenterVertically) {
-                Text("Раунд  $round",Modifier.background(colors.raised,Circle).padding(14.dp,8.dp),
+                Text(if (round == 0) "Внезапность" else "Раунд  $round",Modifier.background(colors.raised,Circle).padding(14.dp,8.dp),
                     fontWeight=FontWeight.Bold,fontSize=13.sp)
                 Spacer(Modifier.width(10.dp))
                 Text(turns.next.size.toString()+" в очереди",color=colors.secondary,fontSize=11.sp)
@@ -117,8 +119,14 @@ internal fun PublicCombat(settings: JsonObject,doc: JsonObject,scale: Float) {
 
 private val Circle = RoundedCornerShape(50)
 
+internal fun publicConditions(row: JsonObject, round: Int): List<JsonObject> = buildList {
+    if (round == 0 && row["surprised"] == JsonPrimitive(true))
+        add(buildJsonObject { put("name", "Врасплох"); put("color", "#ffba62") })
+    addAll(row["states"].arrayValue().filterIsInstance<JsonObject>().filter { it.text("name").isNotBlank() })
+}
+
 @Composable
-private fun NextTurn(row: JsonObject,settings: JsonObject,size: Dp) {
+private fun NextTurn(row: JsonObject,settings: JsonObject,size: Dp,round: Int) {
     val tint = row.accent(Share.colors.highlight)
     val style = RoundedCornerShape(size*.16f)
     val name = row.text("name")
@@ -127,19 +135,33 @@ private fun NextTurn(row: JsonObject,settings: JsonObject,size: Dp) {
     Box(Modifier.size(size).clip(style).background(Share.colors.surface)
         .background(Brush.linearGradient(listOf(tint.copy(alpha=.18f),Color.Transparent)))
         .border(1.dp,tint.copy(alpha=.35f),style)) {
-        if (avatar!=null) Artwork(avatar,name,Modifier.fillMaxSize())
-        else Text(name.take(1),Modifier.align(Alignment.Center).offset(y=-(size*.12f)),
-            fontSize=(size.value*.16f).sp,color=Share.colors.highlight,fontWeight=FontWeight.Bold)
+        Artwork(avatar, name, Modifier.fillMaxSize(), character = true, fit = row.text("type") == "player")
         if (row.text("markerLetter").isNotEmpty()) Text(row.text("markerLetter"),Modifier.align(Alignment.TopEnd).padding(8.dp))
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Transparent,Color.Black.copy(alpha=if (avatar==null) .09f else .9f))))
+            .background(Brush.verticalGradient(listOf(Color.Transparent,Color.Black.copy(alpha=.9f))))
             .padding(6.dp),horizontalAlignment=Alignment.CenterHorizontally) {
             Text(name,fontSize=11.sp,lineHeight=14.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
             if (health!=null) Text(health,Modifier.background(Share.colors.raised,Circle).padding(6.dp,2.dp),
                 fontSize=10.sp,lineHeight=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
-        if (row["states"].arrayValue().isNotEmpty()) Text(row["states"].arrayValue().size.toString(),
-            Modifier.align(Alignment.TopStart).padding(5.dp).background(Share.colors.accent,Circle).padding(5.dp,1.dp))
+        val states = publicConditions(row,round)
+        if (states.isNotEmpty()) {
+            val max = if (size < 100.dp) 2 else 3
+            Row(Modifier.align(Alignment.TopStart).padding(4.dp).semantics {
+                contentDescription = states.joinToString { it.text("name") }
+            }, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                for (condition in states.take(max)) {
+                    val color = condition.accent(Share.colors.highlight)
+                    Box(Modifier.size(18.dp).background(Share.colors.surface,Circle).border(1.dp,color,Circle),
+                        contentAlignment = Alignment.Center) {
+                        Text(condition.text("name").take(1), fontWeight = FontWeight.Bold,
+                            color = color, fontSize = 10.sp, lineHeight = 12.sp)
+                    }
+                }
+                if (states.size > max) Text("+" + (states.size-max), Modifier.background(Share.colors.surface,Circle)
+                    .padding(3.dp,1.dp), fontSize = 10.sp, lineHeight = 13.sp)
+            }
+        }
     }
 }
 
@@ -170,9 +192,11 @@ private fun ActiveTurn(row: JsonObject,settings: JsonObject,round: Int,width: Dp
     Box(Modifier.width(width).heightIn(min=width*.75f).shadow(22.dp,style,ambientColor=accent,spotColor=accent)
         .clip(style).background(Brush.radialGradient(listOf(lerp(colors.surface,accent,.19f),colors.surface)))
         .border(1.dp,accent.copy(alpha=.55f),style),contentAlignment=Alignment.BottomStart) {
-        if (image!=null) Artwork(image,row.text("name"),Modifier.matchParentSize())
-        else Icon(painterResource(Res.drawable.lucide_user_round),null,Modifier.align(Alignment.Center)
-            .size(width*.70f),tint=accent.copy(alpha=.88f))
+        Artwork(image, row.text("name"), Modifier.matchParentSize(), character = true)
+        row.text("markerLetter").takeIf { it.isNotBlank() }?.let {
+            Text(it, Modifier.align(Alignment.TopEnd).padding(12.dp).background(colors.surface, Circle)
+                .padding(horizontal = 10.dp, vertical = 4.dp), color = accent, fontWeight = FontWeight.Bold)
+        }
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Transparent,.47f to Color.Transparent,
             .80f to Color.Black.copy(alpha=.60f),1f to Color.Black.copy(alpha=.80f))))
         Column(Modifier.fillMaxWidth().padding(width*.05f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -180,9 +204,8 @@ private fun ActiveTurn(row: JsonObject,settings: JsonObject,round: Int,width: Dp
             Display(row.text("name"),(width.value*.071f).coerceIn(26f,54f)*scale)
             FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 publicHealth(row,settings)?.let { Tag(it,colors.text) }
-                for (state in row["states"].arrayValue().filterIsInstance<JsonObject>())
+                for (state in publicConditions(row,round))
                     Tag(state.text("name"),state.accent(colors.highlight))
-                if (round==0 && row["surprised"]==JsonPrimitive(true)) Tag("Врасплох",colors.warning)
             }
         }
     }

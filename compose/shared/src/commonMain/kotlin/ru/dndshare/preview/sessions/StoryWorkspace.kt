@@ -3,6 +3,7 @@ package ru.dndshare.preview.sessions
 import androidx.compose.foundation.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.*
@@ -66,7 +67,7 @@ internal fun StoryWorkspace(
                     }
                     ShareIconButton({ panel = 0 }) { Icon(painterResource(Res.drawable.lucide_panel_left_close),"Свернуть") }
                 }
-                ReserveRoster(desk, panel == 1, select)
+                ReserveRoster(desk, panel == 1, select = select)
             }
         }
         if (wide && panel != 0) drawer()
@@ -103,11 +104,11 @@ internal fun AddToHome(desk: EncounterSession, close: () -> Unit, done: () -> Un
 }
 
 @Composable
-internal fun ColumnScope.ReserveRoster(desk: EncounterSession, player: Boolean, select: (String) -> Unit) {
+internal fun ColumnScope.ReserveRoster(desk: EncounterSession, player: Boolean, embedded: Boolean = false, select: (String) -> Unit) {
     val space = LocalSpace.current
     val view = desk.view
     val state = desk.state
-    desk.FeedbackPanel()
+    if (!embedded) desk.FeedbackPanel()
     Loaded(desk.request) {
         val board = desk.board ?: return@Loaded
         val homes = state.bind(board)
@@ -119,71 +120,79 @@ internal fun ColumnScope.ReserveRoster(desk: EncounterSession, player: Boolean, 
         var healthId by remember(player) { mutableStateOf<String?>(null) }
         if (!player) ReserveStrip(state, homes, desk.ready, desk::apply)
         val red = view.session.systemName?.contains("cyberpunk",true) == true
-        EncounterActions(desk, board, homes, rows, desk.ready, { row ->
+        val roll: (JsonObject) -> Int = { row ->
             Random.nextInt(1, if (red) 11 else 21) +
                 row.initiativeBonus(red,roster[row["charId"].referenceId()],models.value?.get(row["itemId"].referenceId()))
-        }) { desk.apply(it) }
+        }
+        EncounterActions(desk, board, homes, rows, desk.ready, roll) { desk.apply(it) }
         if (rows.isEmpty()) ShareHint(if (player) "Пригласите игроков в партию." else "В запасе пока никого нет.")
         val nav = LocalNav.current
+        val home = homes.resolve(state.home)
+        val drag = remember(board, player, home) {
+            EncounterDrag(board, if (player) EncounterLane.Players else EncounterLane.Reserve, home)
+        }
+        val list = rememberLazyListState()
         Column(Modifier.fillMaxWidth().weight(1f)) {
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(rows, key = { it.text("uid") }) { row ->
-                    val uid = row.text("uid")
-                    val member = roster[row["charId"].referenceId()]
-                    val model = models.value?.get(row["itemId"].referenceId())
-                    val title = member?.participantName() ?: row["override"].objectValue().text("name").ifBlank {
-                        model?.name ?: "Участник"
-                    }
-                    val selected = uid in state.selected
-                    var menu by remember { mutableStateOf(false) }
-                    ShareTile(Modifier.fillMaxWidth(), selected = selected, onClick = { menu = true },
-                        padding = PaddingValues(start = 0.dp, top = 6.dp, end = 8.dp, bottom = 6.dp), color = Share.colors.header) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.width(48.dp).height(72.dp)
-                                .semantics { contentDescription = "Выбрать · $title" }
-                                .toggleable(selected, role = Role.Checkbox) { state.toggle(uid) }, contentAlignment = Alignment.Center) {
-                                ShareCheckbox(selected, null)
-                            }
-                            ChallengeRow(desk, row, title) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (!player) NpcMark(row)
-                                    Text(title,Modifier.weight(1f))
-                                    if (row.text("position") == "combat") ShareHint("Сцена")
+            DragViewport(drag, desk, list, roll, Modifier.fillMaxWidth().weight(1f)) {
+                LazyColumn(Modifier.fillMaxSize(), state = list, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(rows, key = { it.text("uid") }) { row ->
+                        val uid = row.text("uid")
+                        val member = roster[row["charId"].referenceId()]
+                        val model = models.value?.get(row["itemId"].referenceId())
+                        val title = member?.participantName() ?: row["override"].objectValue().text("name").ifBlank {
+                            model?.name ?: "Участник"
+                        }
+                        val selected = uid in state.selected
+                        var menu by remember { mutableStateOf(false) }
+                        ShareTile(Modifier.fillMaxWidth().then(drag.row(uid)).semantics {
+                            if (desk.ready && row.text("position") != "dead") customActions = drag.accessibleMoves(uid) { desk.apply(it) }
+                        }, selected = selected, onClick = { menu = true },
+                            padding = PaddingValues(start = 0.dp, top = 6.dp, end = 8.dp, bottom = 6.dp), color = Share.colors.header) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.width(48.dp).height(72.dp)
+                                    .semantics { contentDescription = "Выбрать · $title" }
+                                    .toggleable(selected, role = Role.Checkbox) { state.toggle(uid) }, contentAlignment = Alignment.Center) {
+                                    ShareCheckbox(selected, null)
                                 }
-                                if (row.text("note").isNotBlank()) ShareHint(row.text("note"))
-                                if (member != null) ParticipantHealth(desk, member)
-                                if (!player) EncounterHealthBar(row, model) { healthId = uid }
-                                EncounterStatuses(desk, row, member, models.value.orEmpty())
+                                ChallengeRow(desk, row, title) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (!player) NpcMark(row)
+                                        Text(title,Modifier.weight(1f).then(drag.handle(uid, title, row.text("position") != "dead")).heightIn(min = 24.dp))
+                                        if (row.text("position") == "combat") ShareHint("Сцена")
+                                    }
+                                    if (row.text("note").isNotBlank()) ShareHint(row.text("note"))
+                                    if (member != null) ParticipantHealth(desk, member)
+                                    if (!player) EncounterHealthBar(row, model) { healthId = uid }
+                                    EncounterStatuses(desk, row, member, models.value.orEmpty())
+                                }
                             }
                         }
-                    }
-                    if (menu) ShareActionMenu({ menu = false }, anchor = ShareMenuAnchor.Pointer, header = { ShareMenuLabel(title) }) {
-                        if (member != null && member["canOpenSheet"] == JsonPrimitive(true))
-                            ShareActionItem("Открыть лист", icon = { Icon(painterResource(Res.drawable.lucide_book_open), null) }) {
+                        if (menu) ShareActionMenu({ menu = false }, anchor = ShareMenuAnchor.Pointer, header = { ShareMenuLabel(title) }) {
+                            if (member != null && member["canOpenSheet"] == JsonPrimitive(true))
+                                ShareActionItem("Открыть лист", icon = { Icon(painterResource(Res.drawable.lucide_book_open), null) }) {
+                                    menu = false
+                                    nav.go(participantSheetAddress(view, member))
+                                }
+                            if (!player) {
+                                ShareActionItem("Изменить хиты", icon = { Icon(painterResource(Res.drawable.lucide_heart), null) }) {
+                                    menu = false; healthId = uid
+                                }
+                                ReserveDestination(homes, setOf(uid), desk.ready, { menu = false }) { desk.apply(it) }
+                                NpcCommands(desk, row) { menu = false }
+                            }
+                            val stage = row.text("position") == "combat"
+                            if (row.text("position") != "dead") ShareActionItem(if (stage) "Со сцены" else "На сцену", enabled = desk.ready,
+                                icon = { Icon(painterResource(Res.drawable.lucide_swords), null) }) {
+                                desk.apply(board.move(setOf(uid), if (stage) "reserve" else "combat", roll))
                                 menu = false
-                                nav.go(participantSheetAddress(view, member))
                             }
-                        if (!player) {
-                            ShareActionItem("Изменить хиты", icon = { Icon(painterResource(Res.drawable.lucide_heart), null) }) {
-                                menu = false; healthId = uid
-                            }
-                            ReserveDestination(homes, setOf(uid), desk.ready, { menu = false }) { desk.apply(it) }
-                            NpcCommands(desk, row) { menu = false }
                         }
-                        val stage = row.text("position") == "combat"
-                        if (row.text("position") != "dead") ShareActionItem(if (stage) "Со сцены" else "На сцену", enabled = desk.ready,
-                            icon = { Icon(painterResource(Res.drawable.lucide_swords), null) }) {
-                            desk.apply(board.move(setOf(uid), if (stage) "reserve" else "combat") {
-                                Random.nextInt(1, if (red) 11 else 21) + it.initiativeBonus(red, member, model)
-                            })
-                            menu = false
-                        }
+                        if (!player && healthId == uid) EncounterHealthDialog(row, model, title, board,
+                            desk, { healthId = null }) { desk.apply(it) }
                     }
-                    if (!player && healthId == uid) EncounterHealthDialog(row, model, title, board,
-                        desk, { healthId = null }) { desk.apply(it) }
                 }
             }
-            ShareTextButton({ select(if (player) "Партия" else "Бой") }) {
+            if (!embedded) ShareTextButton({ select(if (player) "Партия" else "Бой") }) {
                 Text(if (player) "Управление партией" else "Перейти к бою")
             }
         }

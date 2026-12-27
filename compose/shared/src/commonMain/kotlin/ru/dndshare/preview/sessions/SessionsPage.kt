@@ -293,7 +293,7 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
                             }
                             if (battleOverWorld) Column(Modifier.fillMaxSize().background(Share.colors.background)) {
                                 ShareTextButton({ battleOverWorld=false }) { Text("Вернуться · "+label) }
-                                Page { BattleDesk(requireNotNull(desk)) }
+                                BattleDesk(requireNotNull(desk))
                             }
                         }
                     } else if (view.master && label == "Сюжет") {
@@ -302,6 +302,8 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
                         SessionDiary(view,requested)
                     } else if (view.master && label in setOf("Карты", "Мир")) {
                         maps(view, if (label == "Карты") MapBook.Table else MapBook.World)
+                    } else if (view.master && label == "Бой") {
+                        BattleDesk(requireNotNull(desk), canvas.combatSource)
                     } else Page {
                         when (label) {
                             "Экран" -> DisplaySettings(view)
@@ -334,7 +336,6 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
                                 PartyMembers(view, participants, request::retry)
                                 if (!view.master) MeetingSchedule(view)
                             }
-                            "Бой" -> BattleDesk(requireNotNull(desk), canvas.combatSource)
                             "Хроника" -> if (live.connected || live.events.isNotEmpty()) {
                                 ShareHeading("Хроника")
                                 if (live.events.isEmpty()) ShareHint("Событий пока нет.")

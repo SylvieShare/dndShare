@@ -84,7 +84,14 @@ const historyEvents=chronicle?[saveEvent]:[]
 const api = fixtureApi(process.argv.includes('--signed-in'),{
   chronicle:historyEvents,
   recordSheetEvents:process.argv.includes('--dawn') || process.argv.includes('--inventory-events') || process.argv.includes('--resource-events'),
-  configure: process.argv.includes('--experience') ? data=>{
+  configure: process.argv.includes('--encounter-order') ? data=>{
+    data.battle.data={active:true,round:3,turnIndex:1,reserveTabs:[{id:'pack',name:'Стая'}],combatants:[
+      ...['Грифон','Волк','Лиса'].map((name,i)=>({uid:'actor-'+i,type:'npc',position:'combat',initiative:i?12:19,
+        tieBreak:i,override:{name,hp:18},hpCurrent:15,hpTemp:0,side:'enemy'})),
+      {uid:'retired',type:'npc',position:'dead',defeatedOnScene:true,initiative:8,override:{name:'Тень',hp:6},hpCurrent:0}
+    ]}
+    data.tabletop.combatants[0].states=[{name:'Ярость',color:'#fac063'},{name:'Покров',color:'#67c48f'}]
+  } : process.argv.includes('--experience') ? data=>{
     data.hero.data.values.lvl.exp=10
     data.hero.userId=8
     const ally=structuredClone(data.hero)
@@ -238,6 +245,12 @@ async function check(){
         assert.deepEqual(errors,[])
         return
       }
+      if (process.argv.includes('--encounter-order')) {
+        const {encounterOrderSmoke}=await import('./encounter-order-smoke.mjs')
+        await encounterOrderSmoke(page,url,capture,api.requests)
+        assert.deepEqual(errors,[])
+        return
+      }
       if (process.argv.includes('--experience')) {
         const {experienceSmoke}=await import('./experience-smoke.mjs')
         await experienceSmoke(page,url,capture,api.requests)
@@ -352,7 +365,7 @@ async function check(){
         assert.ok(errors[0].startsWith('409 '+url+'api/sessions/table/locations/41?expectedVersion='))
         return
       }
-      const auditProbes = [['--sequence',sequenceSmoke], ['--session',sessionSmoke], ['--diary',diarySmoke], ['--effects',effectsSmoke], ['--party',partySmoke], ['--equipment',equipmentSmoke], ['--potions',potionsSmoke], ['--abilities',abilitiesSmoke], ['--stats',statSmoke], ['--dnd-controls',dndControlsSmoke], ['--systems',systemSmoke], ['--world',worldSmoke], ['--queue',queueSmoke], ['--recovery',recoverySmoke], ['--reconnect',reconnectSmoke]]
+      const auditProbes = [['--display',displaySmoke], ['--sequence',sequenceSmoke], ['--session',sessionSmoke], ['--diary',diarySmoke], ['--effects',effectsSmoke], ['--party',partySmoke], ['--equipment',equipmentSmoke], ['--potions',potionsSmoke], ['--abilities',abilitiesSmoke], ['--stats',statSmoke], ['--dnd-controls',dndControlsSmoke], ['--systems',systemSmoke], ['--world',worldSmoke], ['--queue',queueSmoke], ['--recovery',recoverySmoke], ['--reconnect',reconnectSmoke]]
         .filter(([flag])=>process.argv.includes(flag))
       if (auditProbes.length) {
         assert.equal(auditProbes.length,1,'Run each sync scenario with a fresh fixture')
