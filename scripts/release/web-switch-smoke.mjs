@@ -10,7 +10,7 @@ import {fixtureApi} from '../../compose/scripts/fixture-api.mjs'
 import {stageWebClient} from './web-client.mjs'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
-const {chromium} = createRequire(path.join(root,'frontend/package.json'))('playwright')
+const {chromium} = createRequire(path.join(root,'compose/scripts/package.json'))('playwright')
 const vue = path.resolve(process.argv[2] || path.join(root,'frontend/target/dist'))
 const compose = path.join(root,'compose/shared/build/dist/wasmJs/productionExecutable')
 const base = path.join(root,'build','web-switch')

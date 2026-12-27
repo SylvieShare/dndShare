@@ -7,7 +7,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url'
 import {createRequire} from 'node:module'
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..')
-const {chromium}=createRequire(path.join(root,'../frontend/package.json'))('playwright')
+const {chromium}=createRequire(import.meta.url)('playwright')
 const dir=path.join(root,'build/review')
 const source=JSON.parse(fs.readFileSync(path.join(dir,'results.json'),'utf8'))
 const keys=[...new Set(source.map(row=>row.key))]

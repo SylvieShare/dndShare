@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import time
 
 from toolchain import project_environment
@@ -75,7 +76,12 @@ def main():
     parser.add_argument("--cases", default="sheet,attacks")
     parser.add_argument("--sizes", default="phone")
     parser.add_argument("--smoke", choices=["weapons", "metrics", "rolls", "reroll", "sheet-motion", "spells"], default="weapons")
+    parser.add_argument("--vue-dist", type=Path, help="Use a previously built Vue reference instead of its source tree")
     options = parser.parse_args()
+    if options.vue_dist is not None:
+        options.vue_dist = str(options.vue_dist.resolve())
+        if not (Path(options.vue_dist) / "index.html").is_file():
+            parser.error("--vue-dist must contain index.html")
     if options.profile == "watch":
         run(GRADLE, ":shared:uiDev", "--continuous", "--build-cache")
         return
@@ -102,10 +108,14 @@ def main():
             meta["apkSha256"] = hashlib.sha256(target.read_bytes()).hexdigest()
         if options.profile != "catalog":
             production = options.profile == "release"
+            if production:
+                run(sys.executable, "-B", "scripts/verify_content.py")
             run(NODE, "scripts/smoke.mjs", "--signed-in", "--" + options.smoke, *([] if production else ["--dev"]))
-            vue_bundle()
+            if not options.vue_dist:
+                run(NODE, "parity/check.mjs", "--compare-vue")
+                vue_bundle()
             dist = "shared/build/dist/wasmJs/productionExecutable" if production else "build/ui-dev"
-            run(NODE, "scripts/visual-review.mjs", VUE, "--compose=" + dist, "--cases=" + options.cases,
+            run(NODE, "scripts/visual-review.mjs", options.vue_dist or VUE, "--compose=" + dist, "--cases=" + options.cases,
                 "--sizes=" + options.sizes, "--out=" + str(out))
             meta["warnings"] = sum(bool(row["warnings"]) for row in json.loads((out / "results.json").read_text(encoding="utf8")))
         meta["status"] = "passed"

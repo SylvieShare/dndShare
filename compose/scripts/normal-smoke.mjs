@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto'
 // Two copies of the same mesh. The colour is constant for every face. Only
 // normalTexture.scale differs. Generate the 16x16 tangent-space test data here.
 function normalCube(png,scale) {
-  const box=fs.readFileSync(new URL('../../frontend/tests/maps/fixtures/data/box-pbr-uastc.glb',import.meta.url))
+  const box=fs.readFileSync(new URL('../fixtures/maps/box-pbr-uastc.glb',import.meta.url))
   const end=20+box.readUInt32LE(12)
   const doc=JSON.parse(box.toString('utf8',20,end))
   const payload=box.subarray(end+8)

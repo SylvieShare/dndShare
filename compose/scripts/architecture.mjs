@@ -1,5 +1,6 @@
 import {check as checkParity} from '../parity/check.mjs'
 import fs from 'node:fs'
+import {createHash} from 'node:crypto'
 import {checkComponents} from '../vendor/android-share-ui/catalog/check-components.mjs'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -7,6 +8,16 @@ import {fileURLToPath} from 'node:url'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 checkParity()
 const problems = []
+const codec=JSON.parse(fs.readFileSync(path.join(root,'texture/web/checksums.json'),'utf8'))
+for(const file of ['basis_transcoder.js','basis_transcoder.wasm','three.txt']){
+  const expected=codec[file]
+  const digest=createHash('sha256').update(fs.readFileSync(path.join(root,'texture/web',file))).digest('hex')
+  if(digest!==expected)problems.push('Unexpected decoder or licence: '+file)
+}
+for(const file of ['build.gradle.kts','settings.gradle.kts',...['androidApp','catalog','rules','data','shared'].map(m=>m+'/build.gradle.kts')]){
+  if(/\bfrontend[\\/]/.test(fs.readFileSync(path.join(root,file),'utf8')))
+    problems.push('Legacy frontend input in '+file)
+}
 console.log('Shared UI documentation:',checkComponents(),'public functions')
 const graph = {catalog: ['shared'], rules: [], data: ['rules'], shared: ['share-ui','data'], androidApp: ['shared']}
 const manifest = fs.readFileSync(path.join(root,'androidApp/src/main/AndroidManifest.xml'), 'utf8')

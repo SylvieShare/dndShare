@@ -134,7 +134,7 @@ if (serve) {
 }
 
 async function check(){
-  const require=createRequire(path.join(root,'../frontend/package.json'))
+  const require=createRequire(import.meta.url)
   const {chromium} = require('playwright')
   const browser=await chromium.launch({executablePath:process.env.DND_TEST_CHROMIUM || undefined,
     args:['--enable-unsafe-swiftshader']})
@@ -348,11 +348,13 @@ async function check(){
       await page.goto(url + '#/handbook?type=9&item=51')
       await capture('entry-links', 1300)
       assert.ok(api.requests.includes('GET /suggest/batch'))
+      await page.mouse.click(352,519)
+      await capture('entry-expanded')
       const previous = api.requests.filter(s=>s==='GET /items/by-ids').length
-      await page.mouse.click(265,304)
+      await page.mouse.click(260,620)
       await page.waitForTimeout(800)
       assert.ok(api.requests.filter(s=>s==='GET /items/by-ids').length > previous)
-      assert.equal(new URL(page.url()).hash, '#/handbook/item/54')
+      assert.equal(new URL(page.url()).hash, '#/handbook/item/54?sourceVersionId=1')
     }
     assert.ok(api.requests.includes('GET /sources'))
     assert.ok(api.requests.includes('GET /items/by-ids'))

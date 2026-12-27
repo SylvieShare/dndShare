@@ -1,0 +1,5917 @@
+{
+  "stats": [
+    {
+      "key": "INT",
+      "name": "Интеллект"
+    },
+    {
+      "key": "REF",
+      "name": "Реакция"
+    },
+    {
+      "key": "DEX",
+      "name": "Ловкость"
+    },
+    {
+      "key": "TECH",
+      "name": "Техника"
+    },
+    {
+      "key": "COOL",
+      "name": "Хладнокровие"
+    },
+    {
+      "key": "WILL",
+      "name": "Воля"
+    },
+    {
+      "key": "LUCK",
+      "name": "Удача"
+    },
+    {
+      "key": "MOVE",
+      "name": "Движение"
+    },
+    {
+      "key": "BODY",
+      "name": "Телосложение"
+    },
+    {
+      "key": "EMP",
+      "name": "Эмпатия"
+    }
+  ],
+  "skills": [
+    {
+      "key": "concentration",
+      "name": "Сосредоточение",
+      "statKey": "WILL",
+      "groupKey": "awareness",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Удерживать внимание под давлением и доводить дело до конца, когда боль, шум или страх мешают сосредоточиться."
+    },
+    {
+      "key": "conceal-reveal-object",
+      "name": "Спрятать / обнаружить предмет",
+      "statKey": "INT",
+      "groupKey": "awareness",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Прятать предметы при себе или в окружении и находить то, что спрятали другие. Пригодится при обыске и досмотре."
+    },
+    {
+      "key": "lip-reading",
+      "name": "Чтение по губам",
+      "statKey": "INT",
+      "groupKey": "awareness",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Понимать речь по движениям губ, когда говорящего видно, но не слышно."
+    },
+    {
+      "key": "perception",
+      "name": "Внимательность",
+      "statKey": "INT",
+      "groupKey": "awareness",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Замечать детали вокруг: тихие звуки, движение в темноте, засаду или что-то необычное на месте событий."
+    },
+    {
+      "key": "tracking",
+      "name": "Выслеживание",
+      "statKey": "INT",
+      "groupKey": "awareness",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Идти по следам человека, животного или машины и понимать, куда они ведут."
+    },
+    {
+      "key": "athletics",
+      "name": "Атлетика",
+      "statKey": "DEX",
+      "groupKey": "body",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Бегать, прыгать, карабкаться, плавать и метать предметы."
+    },
+    {
+      "key": "contortionist",
+      "name": "Гибкость",
+      "statKey": "DEX",
+      "groupKey": "body",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Освобождаться от пут и протискиваться в места, где обычной ловкости мало."
+    },
+    {
+      "key": "dance",
+      "name": "Танец",
+      "statKey": "DEX",
+      "groupKey": "body",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Уверенно двигаться под музыку, исполнять танцы и выступать перед публикой."
+    },
+    {
+      "key": "endurance",
+      "name": "Выносливость",
+      "statKey": "WILL",
+      "groupKey": "body",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Переносить усталость и продолжать длительную физическую нагрузку."
+    },
+    {
+      "key": "resist-torture-drugs",
+      "name": "Сопротивление пыткам и препаратам",
+      "statKey": "WILL",
+      "groupKey": "body",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Противостоять боли, давлению и воздействию наркотиков или других веществ, когда правила разрешают проверку."
+    },
+    {
+      "key": "stealth",
+      "name": "Скрытность",
+      "statKey": "DEX",
+      "groupKey": "body",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Двигаться тихо, пользоваться укрытиями и оставаться незамеченным."
+    },
+    {
+      "key": "drive-land-vehicle",
+      "name": "Вождение наземного транспорта",
+      "statKey": "REF",
+      "groupKey": "control",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Управлять наземными машинами и справляться со сложными манёврами, погонями и опасной дорогой."
+    },
+    {
+      "key": "pilot-air-vehicle",
+      "name": "Пилотирование воздушного транспорта",
+      "statKey": "REF",
+      "groupKey": "control",
+      "costMultiplier": 2,
+      "specializationKind": null,
+      "description": "Пилотировать воздушный транспорт и сохранять контроль при сложных манёврах."
+    },
+    {
+      "key": "pilot-sea-vehicle",
+      "name": "Управление водным транспортом",
+      "statKey": "REF",
+      "groupKey": "control",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Управлять лодками и другими судами, в том числе в сложных условиях на воде."
+    },
+    {
+      "key": "riding",
+      "name": "Верховая езда",
+      "statKey": "REF",
+      "groupKey": "control",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Управлять верховым животным, удерживаться в седле и преодолевать препятствия."
+    },
+    {
+      "key": "accounting",
+      "name": "Бухгалтерия",
+      "statKey": "INT",
+      "groupKey": "education",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Вести учёт, разбираться в финансовых записях и искать несостыковки в расходах или переводах."
+    },
+    {
+      "key": "animal-handling",
+      "name": "Обращение с животными",
+      "statKey": "INT",
+      "groupKey": "education",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Успокаивать, направлять и обучать животных, распознавать их состояние и поведение."
+    },
+    {
+      "key": "bureaucracy",
+      "name": "Бюрократия",
+      "statKey": "INT",
+      "groupKey": "education",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Разбираться в ведомствах, правилах и цепочках согласований. Помогает найти нужного человека, бумагу или разрешение."
+    },
+    {
+      "key": "business",
+      "name": "Бизнес",
+      "statKey": "INT",
+      "groupKey": "education",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Понимать, как устроены компании и рынки, оценивать деловые планы и вести коммерческую деятельность."
+    },
+    {
+      "key": "composition",
+      "name": "Сочинительство",
+      "statKey": "INT",
+      "groupKey": "education",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Создавать тексты, музыку и другие произведения, выстраивая их содержание и форму."
+    },
+    {
+      "key": "criminology",
+      "name": "Криминология",
+      "statKey": "INT",
+      "groupKey": "education",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Знать преступные методы и практику расследований, понимать, что улики говорят о совершённом преступлении."
+    },
+    {
+      "key": "cryptography",
+      "name": "Криптография",
+      "statKey": "INT",
+      "groupKey": "education",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Составлять и разбирать шифры, распознавать способы кодирования сообщений."
+    },
+    {
+      "key": "deduction",
+      "name": "Дедукция",
+      "statKey": "INT",
+      "groupKey": "education",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Связывать разрозненные факты и выводить из них то, что нельзя увидеть напрямую."
+    },
+    {
+      "key": "education",
+      "name": "Образование",
+      "statKey": "INT",
+      "groupKey": "education",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Вспоминать общие сведения об истории, обществе, культуре и других областях образования."
+    },
+    {
+      "key": "gamble",
+      "name": "Азартные игры",
+      "statKey": "INT",
+      "groupKey": "education",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Играть на ставки, оценивать шансы и понимать стратегии азартных игр."
+    },
+    {
+      "key": "language",
+      "name": "Язык",
+      "statKey": "INT",
+      "groupKey": "education",
+      "costMultiplier": 1,
+      "specializationKind": "language",
+      "description": "Понимать и использовать выбранный язык. У каждого языка свой ранг."
+    },
+    {
+      "key": "library-search",
+      "name": "Поиск информации",
+      "statKey": "INT",
+      "groupKey": "education",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Находить нужные сведения в архивах, базах данных, библиотеках и других источниках."
+    },
+    {
+      "key": "local-expert",
+      "name": "Знание местности",
+      "statKey": "INT",
+      "groupKey": "education",
+      "costMultiplier": 1,
+      "specializationKind": "area",
+      "description": "Ориентироваться в выбранном районе, знать его маршруты, места, жителей и местные порядки."
+    },
+    {
+      "key": "science",
+      "name": "Наука",
+      "statKey": "INT",
+      "groupKey": "education",
+      "costMultiplier": 1,
+      "specializationKind": "science",
+      "description": "Применять знания выбранной научной дисциплины, чтобы исследовать явления и интерпретировать результаты."
+    },
+    {
+      "key": "tactics",
+      "name": "Тактика",
+      "statKey": "INT",
+      "groupKey": "education",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Оценивать обстановку и планировать действия группы, её перемещение и использование позиций."
+    },
+    {
+      "key": "wilderness-survival",
+      "name": "Выживание",
+      "statKey": "INT",
+      "groupKey": "education",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Находить воду, питание и укрытие за пределами города, ориентироваться и избегать природных опасностей."
+    },
+    {
+      "key": "brawling",
+      "name": "Рукопашный бой",
+      "statKey": "DEX",
+      "groupKey": "fighting",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Драться без оружия в уличной схватке, применять захваты и бороться с противником."
+    },
+    {
+      "key": "evasion",
+      "name": "Уклонение",
+      "statKey": "DEX",
+      "groupKey": "fighting",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Уходить от атак. Против дистанционных атак навык применяется, когда персонаж отвечает требованиям правил."
+    },
+    {
+      "key": "martial-arts",
+      "name": "Боевые искусства",
+      "statKey": "DEX",
+      "groupKey": "fighting",
+      "costMultiplier": 2,
+      "specializationKind": "martial-art",
+      "description": "Драться приёмами выбранного стиля. Каждый стиль развивается отдельно и даёт свои особые приёмы."
+    },
+    {
+      "key": "melee-weapon",
+      "name": "Холодное оружие",
+      "statKey": "DEX",
+      "groupKey": "fighting",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Сражаться холодным оружием, например ножом, дубинкой или мечом."
+    },
+    {
+      "key": "acting",
+      "name": "Актёрское мастерство",
+      "statKey": "COOL",
+      "groupKey": "performance",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Убедительно играть роль, изображать чужое поведение или скрывать своё настоящее намерение за образом."
+    },
+    {
+      "key": "play-instrument",
+      "name": "Игра на инструменте",
+      "statKey": "TECH",
+      "groupKey": "performance",
+      "costMultiplier": 1,
+      "specializationKind": "instrument",
+      "description": "Исполнять музыку на выбранном инструменте. Каждый инструмент развивается отдельно."
+    },
+    {
+      "key": "archery",
+      "name": "Стрельба из лука",
+      "statKey": "REF",
+      "groupKey": "ranged",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Стрелять из луков и арбалетов."
+    },
+    {
+      "key": "autofire",
+      "name": "Автоматический огонь",
+      "statKey": "REF",
+      "groupKey": "ranged",
+      "costMultiplier": 2,
+      "specializationKind": null,
+      "description": "Применять режим автоматического огня оружия, которое его поддерживает."
+    },
+    {
+      "key": "handgun",
+      "name": "Пистолеты",
+      "statKey": "REF",
+      "groupKey": "ranged",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Стрелять из пистолетов и другого оружия, которое использует этот навык."
+    },
+    {
+      "key": "heavy-weapons",
+      "name": "Тяжёлое оружие",
+      "statKey": "REF",
+      "groupKey": "ranged",
+      "costMultiplier": 2,
+      "specializationKind": null,
+      "description": "Применять тяжёлое оружие, например гранатомёты и ракетницы."
+    },
+    {
+      "key": "shoulder-arms",
+      "name": "Длинноствольное оружие",
+      "statKey": "REF",
+      "groupKey": "ranged",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Стрелять из оружия, которое упирают в плечо, например винтовок и дробовиков."
+    },
+    {
+      "key": "bribery",
+      "name": "Подкуп",
+      "statKey": "COOL",
+      "groupKey": "social",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Понять, чем заинтересовать человека, и как предложить взятку, чтобы добиться услуги."
+    },
+    {
+      "key": "conversation",
+      "name": "Беседа",
+      "statKey": "EMP",
+      "groupKey": "social",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Разговорить человека и осторожно узнать нужное, поддерживая обычную беседу."
+    },
+    {
+      "key": "human-perception",
+      "name": "Проницательность",
+      "statKey": "EMP",
+      "groupKey": "social",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Считывать эмоции, намерения и признаки неискренности по поведению собеседника."
+    },
+    {
+      "key": "interrogation",
+      "name": "Допрос",
+      "statKey": "COOL",
+      "groupKey": "social",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Получать ответы под давлением, задавая вопросы и замечая противоречия."
+    },
+    {
+      "key": "persuasion",
+      "name": "Убеждение",
+      "statKey": "COOL",
+      "groupKey": "social",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Уговаривать, убеждать и добиваться согласия словами, доводами или обещаниями."
+    },
+    {
+      "key": "personal-grooming",
+      "name": "Уход за внешностью",
+      "statKey": "COOL",
+      "groupKey": "social",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Работать с причёской, макияжем и другими деталями внешности для нужного впечатления."
+    },
+    {
+      "key": "streetwise",
+      "name": "Знание улиц",
+      "statKey": "COOL",
+      "groupKey": "social",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Ориентироваться в уличной среде, находить нужных людей и понимать неписаные правила районов."
+    },
+    {
+      "key": "trading",
+      "name": "Торговля",
+      "statKey": "COOL",
+      "groupKey": "social",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Оценивать сделку и торговаться о цене и условиях покупки или продажи."
+    },
+    {
+      "key": "wardrobe-style",
+      "name": "Гардероб и стиль",
+      "statKey": "COOL",
+      "groupKey": "social",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Подбирать одежду под обстановку, нужный образ и ожидания публики."
+    },
+    {
+      "key": "air-vehicle-tech",
+      "name": "Авиационная техника",
+      "statKey": "TECH",
+      "groupKey": "technique",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Диагностировать неисправности и ремонтировать авиатранспорт и его системы."
+    },
+    {
+      "key": "basic-tech",
+      "name": "Базовая техника",
+      "statKey": "TECH",
+      "groupKey": "technique",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Разбираться в обычных механизмах и устройствах, обслуживать и ремонтировать их."
+    },
+    {
+      "key": "cybertech",
+      "name": "Кибертехника",
+      "statKey": "TECH",
+      "groupKey": "technique",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Диагностировать и ремонтировать киберимпланты и их компоненты."
+    },
+    {
+      "key": "demolitions",
+      "name": "Взрывотехника",
+      "statKey": "TECH",
+      "groupKey": "technique",
+      "costMultiplier": 2,
+      "specializationKind": null,
+      "description": "Работать со взрывными устройствами и разбираться в их обезвреживании и последствиях срабатывания."
+    },
+    {
+      "key": "electronics-security-tech",
+      "name": "Электроника и безопасность",
+      "statKey": "TECH",
+      "groupKey": "technique",
+      "costMultiplier": 2,
+      "specializationKind": null,
+      "description": "Работать с электроникой и системами безопасности, например сигнализацией, датчиками и электронными запорами."
+    },
+    {
+      "key": "first-aid",
+      "name": "Первая помощь",
+      "statKey": "TECH",
+      "groupKey": "technique",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Оказывать срочную помощь, стабилизировать раненых и лечить доступные для первой помощи травмы."
+    },
+    {
+      "key": "forgery",
+      "name": "Подделка",
+      "statKey": "TECH",
+      "groupKey": "technique",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Изготавливать и распознавать поддельные документы, подписи, записи и другие доказательства подлинности."
+    },
+    {
+      "key": "land-vehicle-tech",
+      "name": "Наземная техника",
+      "statKey": "TECH",
+      "groupKey": "technique",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Диагностировать и ремонтировать наземные машины и их системы."
+    },
+    {
+      "key": "paint-draw-sculpt",
+      "name": "Изобразительное искусство",
+      "statKey": "TECH",
+      "groupKey": "technique",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Создавать изображения и объёмные работы, владеть материалами и инструментами художника."
+    },
+    {
+      "key": "paramedic",
+      "name": "Парамедицина",
+      "statKey": "TECH",
+      "groupKey": "technique",
+      "costMultiplier": 2,
+      "specializationKind": null,
+      "description": "Оказывать профессиональную неотложную помощь и лечить травмы в пределах возможностей парамедика."
+    },
+    {
+      "key": "photography-film",
+      "name": "Фото и видеосъёмка",
+      "statKey": "TECH",
+      "groupKey": "technique",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Работать с камерой, выстраивать кадр и записывать пригодные для использования фото и видео."
+    },
+    {
+      "key": "pick-lock",
+      "name": "Взлом замков",
+      "statKey": "TECH",
+      "groupKey": "technique",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Открывать механические замки без ключа. Электронными системами занимается навык электроники и безопасности."
+    },
+    {
+      "key": "pick-pocket",
+      "name": "Карманная кража",
+      "statKey": "TECH",
+      "groupKey": "technique",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Незаметно вынимать вещи из чужих карманов и сумок или подкладывать туда предметы."
+    },
+    {
+      "key": "sea-vehicle-tech",
+      "name": "Судовая техника",
+      "statKey": "TECH",
+      "groupKey": "technique",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Диагностировать и ремонтировать суда, двигатели и бортовые системы."
+    },
+    {
+      "key": "weaponstech",
+      "name": "Оружейная техника",
+      "statKey": "TECH",
+      "groupKey": "technique",
+      "costMultiplier": 1,
+      "specializationKind": null,
+      "description": "Диагностировать неисправности, обслуживать и ремонтировать оружие."
+    }
+  ],
+  "templates": [
+    {
+      "key": "rockerboy",
+      "name": "Рокер",
+      "tables": [
+        {
+          "INT": 7,
+          "REF": 6,
+          "DEX": 6,
+          "TECH": 5,
+          "COOL": 6,
+          "WILL": 8,
+          "LUCK": 7,
+          "MOVE": 7,
+          "BODY": 3,
+          "EMP": 8
+        },
+        {
+          "INT": 3,
+          "REF": 7,
+          "DEX": 7,
+          "TECH": 7,
+          "COOL": 7,
+          "WILL": 6,
+          "LUCK": 7,
+          "MOVE": 7,
+          "BODY": 5,
+          "EMP": 8
+        },
+        {
+          "INT": 4,
+          "REF": 5,
+          "DEX": 7,
+          "TECH": 7,
+          "COOL": 6,
+          "WILL": 6,
+          "LUCK": 7,
+          "MOVE": 7,
+          "BODY": 5,
+          "EMP": 8
+        },
+        {
+          "INT": 4,
+          "REF": 5,
+          "DEX": 7,
+          "TECH": 7,
+          "COOL": 6,
+          "WILL": 8,
+          "LUCK": 7,
+          "MOVE": 6,
+          "BODY": 3,
+          "EMP": 8
+        },
+        {
+          "INT": 3,
+          "REF": 7,
+          "DEX": 7,
+          "TECH": 7,
+          "COOL": 6,
+          "WILL": 8,
+          "LUCK": 6,
+          "MOVE": 5,
+          "BODY": 4,
+          "EMP": 7
+        },
+        {
+          "INT": 5,
+          "REF": 6,
+          "DEX": 7,
+          "TECH": 5,
+          "COOL": 7,
+          "WILL": 8,
+          "LUCK": 5,
+          "MOVE": 7,
+          "BODY": 3,
+          "EMP": 7
+        },
+        {
+          "INT": 5,
+          "REF": 6,
+          "DEX": 6,
+          "TECH": 7,
+          "COOL": 7,
+          "WILL": 8,
+          "LUCK": 7,
+          "MOVE": 6,
+          "BODY": 3,
+          "EMP": 6
+        },
+        {
+          "INT": 5,
+          "REF": 7,
+          "DEX": 7,
+          "TECH": 5,
+          "COOL": 6,
+          "WILL": 6,
+          "LUCK": 6,
+          "MOVE": 6,
+          "BODY": 4,
+          "EMP": 8
+        },
+        {
+          "INT": 3,
+          "REF": 5,
+          "DEX": 5,
+          "TECH": 6,
+          "COOL": 7,
+          "WILL": 8,
+          "LUCK": 7,
+          "MOVE": 5,
+          "BODY": 5,
+          "EMP": 7
+        },
+        {
+          "INT": 4,
+          "REF": 5,
+          "DEX": 6,
+          "TECH": 5,
+          "COOL": 8,
+          "WILL": 8,
+          "LUCK": 7,
+          "MOVE": 6,
+          "BODY": 4,
+          "EMP": 7
+        }
+      ],
+      "kit": [
+        {
+          "key": "armor-light-armorjack-body",
+          "count": 1
+        },
+        {
+          "key": "armor-light-armorjack-head",
+          "count": 1
+        },
+        {
+          "key": "weapon-very-heavy-pistol",
+          "count": 1
+        },
+        {
+          "key": "ammo-very-heavy-pistol-basic",
+          "count": 50
+        },
+        {
+          "choice": "backup",
+          "options": [
+            [
+              {
+                "key": "weapon-heavy-melee",
+                "count": 1
+              }
+            ],
+            [
+              {
+                "key": "ammo-grenade-flashbang",
+                "count": 1
+              }
+            ]
+          ]
+        },
+        {
+          "key": "ammo-grenade-teargas",
+          "count": 2
+        },
+        {
+          "key": "gear-agent",
+          "count": 1
+        },
+        {
+          "key": "gear-glow-paint",
+          "count": 5
+        },
+        {
+          "key": "gear-pocket-amplifier",
+          "count": 1
+        },
+        {
+          "key": "gear-radio-scanner-music-player",
+          "count": 1
+        },
+        {
+          "key": "gear-video-camera",
+          "count": 1
+        },
+        {
+          "key": "gear-computer",
+          "count": 1
+        },
+        {
+          "key": "gear-electric-guitar-other-instrument",
+          "count": 1
+        },
+        {
+          "key": "cyberware-cyberaudio-suite",
+          "count": 1
+        },
+        {
+          "key": "cyberware-audio-recorder",
+          "count": 1
+        },
+        {
+          "key": "cyberware-chemskin",
+          "count": 1
+        },
+        {
+          "key": "cyberware-techhair",
+          "count": 1
+        },
+        {
+          "key": "clothing-generic-chic-jacket",
+          "count": 1
+        },
+        {
+          "key": "clothing-generic-chic-jewelry",
+          "count": 3
+        },
+        {
+          "key": "clothing-generic-chic-top",
+          "count": 4
+        },
+        {
+          "key": "clothing-leisurewear-jewelry",
+          "count": 1
+        },
+        {
+          "key": "clothing-leisurewear-glasses",
+          "count": 1
+        },
+        {
+          "key": "clothing-leisurewear-footwear",
+          "count": 1
+        },
+        {
+          "key": "clothing-urban-flash-bottoms",
+          "count": 1
+        },
+        {
+          "key": "clothing-urban-flash-top",
+          "count": 1
+        }
+      ],
+      "benefits": [
+        [
+          "Создание фанатов и просьбы: DV 8 для одного, 10 для группы до шести, 12 для толпы. Допустимость просьбы зависит от ранга и определяется ведущим. После отказа та же просьба этим фанатам недоступна неделю."
+        ],
+        [
+          "Создание фанатов и просьбы: DV 8 для одного, 10 для группы до шести, 12 для толпы. Допустимость просьбы зависит от ранга и определяется ведущим. После отказа та же просьба этим фанатам недоступна неделю."
+        ],
+        [
+          "Создание фанатов и просьбы: DV 8 для одного, 10 для группы до шести, 12 для толпы. Допустимость просьбы зависит от ранга и определяется ведущим. После отказа та же просьба этим фанатам недоступна неделю."
+        ],
+        [
+          "Создание фанатов и просьбы: DV 8 для одного, 10 для группы до шести, 12 для толпы. Допустимость просьбы зависит от ранга и определяется ведущим. После отказа та же просьба этим фанатам недоступна неделю."
+        ],
+        [
+          "Создание фанатов и просьбы: DV 8 для одного, 10 для группы до шести, 12 для толпы. Допустимость просьбы зависит от ранга и определяется ведущим. После отказа та же просьба этим фанатам недоступна неделю."
+        ],
+        [
+          "Создание фанатов и просьбы: DV 8 для одного, 10 для группы до шести, 12 для толпы. Допустимость просьбы зависит от ранга и определяется ведущим. После отказа та же просьба этим фанатам недоступна неделю."
+        ],
+        [
+          "Создание фанатов и просьбы: DV 8 для одного, 10 для группы до шести, 12 для толпы. Допустимость просьбы зависит от ранга и определяется ведущим. После отказа та же просьба этим фанатам недоступна неделю."
+        ],
+        [
+          "Создание фанатов и просьбы: DV 8 для одного, 10 для группы до шести, 12 для толпы. Допустимость просьбы зависит от ранга и определяется ведущим. После отказа та же просьба этим фанатам недоступна неделю."
+        ],
+        [
+          "Создание фанатов и просьбы: DV 8 для одного, 10 для группы до шести, 12 для толпы. Допустимость просьбы зависит от ранга и определяется ведущим. После отказа та же просьба этим фанатам недоступна неделю."
+        ],
+        [
+          "Создание фанатов и просьбы: DV 8 для одного, 10 для группы до шести, 12 для толпы. Допустимость просьбы зависит от ранга и определяется ведущим. После отказа та же просьба этим фанатам недоступна неделю."
+        ]
+      ],
+      "humanity": 9,
+      "life": [
+        [
+          "art",
+          "Вид творчества"
+        ],
+        [
+          "group",
+          "Соло или группа"
+        ],
+        [
+          "venue",
+          "Где выступаешь"
+        ],
+        [
+          "enemy",
+          "Кто хочет помешать"
+        ]
+      ],
+      "overview": "Рокер превращает выступления, речи или творчество в способ влиять на улицу. Харизматическое влияние помогает собирать поклонников и обращаться к ним за поддержкой.",
+      "description": "Харизматическое влияние: привлечение поклонников и просьбы к аудитории. Масштаб и допустимые просьбы зависят от ранга (Core 144–145).",
+      "doc": {
+        "system": "cyberpunk-red",
+        "schemaVersion": 1,
+        "values": {
+          "identity": {
+            "handle": "Новый персонаж",
+            "avatar": null
+          },
+          "rules": {
+            "profile": "core-2045",
+            "revision": "core-1.25",
+            "contentSourceIds": []
+          },
+          "creation": {
+            "method": "streetrat",
+            "complete": false,
+            "statRolls": [
+              1
+            ]
+          },
+          "stats": {
+            "INT": 7,
+            "REF": 6,
+            "DEX": 6,
+            "TECH": 5,
+            "COOL": 6,
+            "WILL": 8,
+            "LUCK": 7,
+            "MOVE": 7,
+            "BODY": 3,
+            "EMP": 8
+          },
+          "skills": [
+            {
+              "uid": "",
+              "key": "athletics",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "brawling",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "concentration",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "conversation",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "education",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "evasion",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "first-aid",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "human-perception",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "language",
+              "rank": 2,
+              "specialization": "Streetslang"
+            },
+            {
+              "uid": "",
+              "key": "local-expert",
+              "rank": 4,
+              "specialization": "Твой дом"
+            },
+            {
+              "uid": "",
+              "key": "perception",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "persuasion",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "stealth",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "composition",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "handgun",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "melee-weapon",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "personal-grooming",
+              "rank": 4,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "play-instrument",
+              "rank": 6,
+              "specialization": ""
+            },
+            {
+              "uid": "",
+              "key": "streetwise",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "wardrobe-style",
+              "rank": 4,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "language",
+              "specialization": "Русский",
+              "rank": 4
+            }
+          ],
+          "roles": [
+            {
+              "uid": "",
+              "key": "rockerboy",
+              "rank": 4,
+              "choices": {}
+            }
+          ],
+          "health": {
+            "current": 40,
+            "deathSavePenalty": 0,
+            "injuries": [],
+            "conditions": [],
+            "addictions": []
+          },
+          "humanity": {
+            "current": 80,
+            "adjustments": []
+          },
+          "luck": {
+            "current": 7
+          },
+          "inventory": {
+            "spaces": [
+              {
+                "uid": "",
+                "name": "С собой"
+              }
+            ],
+            "entries": []
+          },
+          "cyberware": {
+            "installations": []
+          },
+          "netrunning": {
+            "deckUid": null,
+            "loadedPrograms": [],
+            "encounter": null
+          },
+          "economy": {
+            "cashEb": 500,
+            "housingKey": "cargo-container",
+            "lifestyleKey": "kibble",
+            "ledger": []
+          },
+          "progression": {
+            "ipAvailable": 0,
+            "ipSpent": 0,
+            "reputation": 0,
+            "transactions": []
+          },
+          "lifepath": {
+            "general": {},
+            "roleSpecific": {},
+            "contacts": [],
+            "notes": ""
+          }
+        }
+      }
+    },
+    {
+      "key": "solo",
+      "name": "Соло",
+      "tables": [
+        {
+          "INT": 6,
+          "REF": 7,
+          "DEX": 7,
+          "TECH": 3,
+          "COOL": 8,
+          "WILL": 6,
+          "LUCK": 5,
+          "MOVE": 5,
+          "BODY": 6,
+          "EMP": 5
+        },
+        {
+          "INT": 7,
+          "REF": 8,
+          "DEX": 6,
+          "TECH": 3,
+          "COOL": 6,
+          "WILL": 6,
+          "LUCK": 7,
+          "MOVE": 5,
+          "BODY": 6,
+          "EMP": 6
+        },
+        {
+          "INT": 5,
+          "REF": 8,
+          "DEX": 7,
+          "TECH": 4,
+          "COOL": 7,
+          "WILL": 7,
+          "LUCK": 6,
+          "MOVE": 7,
+          "BODY": 8,
+          "EMP": 5
+        },
+        {
+          "INT": 5,
+          "REF": 8,
+          "DEX": 6,
+          "TECH": 4,
+          "COOL": 6,
+          "WILL": 7,
+          "LUCK": 6,
+          "MOVE": 5,
+          "BODY": 7,
+          "EMP": 6
+        },
+        {
+          "INT": 6,
+          "REF": 6,
+          "DEX": 7,
+          "TECH": 5,
+          "COOL": 7,
+          "WILL": 6,
+          "LUCK": 7,
+          "MOVE": 6,
+          "BODY": 8,
+          "EMP": 4
+        },
+        {
+          "INT": 7,
+          "REF": 7,
+          "DEX": 6,
+          "TECH": 5,
+          "COOL": 7,
+          "WILL": 6,
+          "LUCK": 6,
+          "MOVE": 7,
+          "BODY": 7,
+          "EMP": 5
+        },
+        {
+          "INT": 7,
+          "REF": 7,
+          "DEX": 6,
+          "TECH": 5,
+          "COOL": 6,
+          "WILL": 7,
+          "LUCK": 7,
+          "MOVE": 6,
+          "BODY": 6,
+          "EMP": 6
+        },
+        {
+          "INT": 7,
+          "REF": 8,
+          "DEX": 7,
+          "TECH": 5,
+          "COOL": 6,
+          "WILL": 6,
+          "LUCK": 5,
+          "MOVE": 6,
+          "BODY": 8,
+          "EMP": 4
+        },
+        {
+          "INT": 7,
+          "REF": 7,
+          "DEX": 6,
+          "TECH": 4,
+          "COOL": 6,
+          "WILL": 6,
+          "LUCK": 6,
+          "MOVE": 5,
+          "BODY": 6,
+          "EMP": 5
+        },
+        {
+          "INT": 6,
+          "REF": 6,
+          "DEX": 8,
+          "TECH": 5,
+          "COOL": 6,
+          "WILL": 6,
+          "LUCK": 5,
+          "MOVE": 6,
+          "BODY": 6,
+          "EMP": 5
+        }
+      ],
+      "kit": [
+        {
+          "key": "armor-light-armorjack-body",
+          "count": 1
+        },
+        {
+          "key": "armor-light-armorjack-head",
+          "count": 1
+        },
+        {
+          "key": "weapon-assault-rifle",
+          "count": 1
+        },
+        {
+          "key": "weapon-very-heavy-pistol",
+          "count": 1
+        },
+        {
+          "key": "armor-bullet-proof-shield",
+          "count": 1
+        },
+        {
+          "key": "ammo-very-heavy-pistol-basic",
+          "count": 30
+        },
+        {
+          "key": "ammo-rifle-basic",
+          "count": 70
+        },
+        {
+          "key": "gear-agent",
+          "count": 1
+        },
+        {
+          "key": "gear-bug-detector",
+          "count": 1
+        },
+        {
+          "key": "cyberware-biomonitor",
+          "count": 1
+        },
+        {
+          "key": "cyberware-neural-link",
+          "count": 1
+        },
+        {
+          "key": "cyberware-sandevistan",
+          "count": 1
+        },
+        {
+          "key": "cyberware-wolvers",
+          "count": 1
+        },
+        {
+          "key": "clothing-leisurewear-footwear",
+          "count": 2
+        },
+        {
+          "key": "clothing-leisurewear-jacket",
+          "count": 3
+        },
+        {
+          "key": "clothing-leisurewear-glasses",
+          "count": 1
+        },
+        {
+          "key": "clothing-leisurewear-bottoms",
+          "count": 2
+        },
+        {
+          "key": "clothing-leisurewear-top",
+          "count": 2
+        }
+      ],
+      "benefits": [
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        []
+      ],
+      "humanity": 14,
+      "life": [
+        [
+          "work",
+          "Вид работы"
+        ],
+        [
+          "ethics",
+          "Моральный кодекс"
+        ],
+        [
+          "territory",
+          "Рабочая территория"
+        ],
+        [
+          "enemy",
+          "Кто преследует"
+        ]
+      ],
+      "overview": "Соло живёт боевой работой: охраняет людей, сопровождает грузы и берётся за опасные контракты. Боевое чутьё позволяет распределить очки между специализациями, например инициативой, точностью и обнаружением угроз.",
+      "description": "Боевое чутьё: распределение очков до инициативы, вне боя или за действие. Эффекты первой атаки и первого полученного урона отслеживаются за раунд (Core 146).",
+      "doc": {
+        "system": "cyberpunk-red",
+        "schemaVersion": 1,
+        "values": {
+          "identity": {
+            "handle": "Новый персонаж",
+            "avatar": null
+          },
+          "rules": {
+            "profile": "core-2045",
+            "revision": "core-1.25",
+            "contentSourceIds": []
+          },
+          "creation": {
+            "method": "streetrat",
+            "complete": false,
+            "statRolls": [
+              1
+            ]
+          },
+          "stats": {
+            "INT": 6,
+            "REF": 7,
+            "DEX": 7,
+            "TECH": 3,
+            "COOL": 8,
+            "WILL": 6,
+            "LUCK": 5,
+            "MOVE": 5,
+            "BODY": 6,
+            "EMP": 5
+          },
+          "skills": [
+            {
+              "uid": "",
+              "key": "athletics",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "brawling",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "concentration",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "conversation",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "education",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "evasion",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "first-aid",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "human-perception",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "language",
+              "rank": 2,
+              "specialization": "Streetslang"
+            },
+            {
+              "uid": "",
+              "key": "local-expert",
+              "rank": 2,
+              "specialization": "Твой дом"
+            },
+            {
+              "uid": "",
+              "key": "perception",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "persuasion",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "stealth",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "autofire",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "handgun",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "interrogation",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "melee-weapon",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "resist-torture-drugs",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "shoulder-arms",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "tactics",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "language",
+              "specialization": "Русский",
+              "rank": 4
+            }
+          ],
+          "roles": [
+            {
+              "uid": "",
+              "key": "solo",
+              "rank": 4,
+              "choices": {}
+            }
+          ],
+          "health": {
+            "current": 40,
+            "deathSavePenalty": 0,
+            "injuries": [],
+            "conditions": [],
+            "addictions": []
+          },
+          "humanity": {
+            "current": 50,
+            "adjustments": []
+          },
+          "luck": {
+            "current": 5
+          },
+          "inventory": {
+            "spaces": [
+              {
+                "uid": "",
+                "name": "С собой"
+              }
+            ],
+            "entries": []
+          },
+          "cyberware": {
+            "installations": []
+          },
+          "netrunning": {
+            "deckUid": null,
+            "loadedPrograms": [],
+            "encounter": null
+          },
+          "economy": {
+            "cashEb": 500,
+            "housingKey": "cargo-container",
+            "lifestyleKey": "kibble",
+            "ledger": []
+          },
+          "progression": {
+            "ipAvailable": 0,
+            "ipSpent": 0,
+            "reputation": 0,
+            "transactions": []
+          },
+          "lifepath": {
+            "general": {},
+            "roleSpecific": {},
+            "contacts": [],
+            "notes": ""
+          }
+        }
+      }
+    },
+    {
+      "key": "netrunner",
+      "name": "Нетраннер",
+      "tables": [
+        {
+          "INT": 5,
+          "REF": 8,
+          "DEX": 7,
+          "TECH": 7,
+          "COOL": 7,
+          "WILL": 4,
+          "LUCK": 8,
+          "MOVE": 7,
+          "BODY": 7,
+          "EMP": 4
+        },
+        {
+          "INT": 5,
+          "REF": 6,
+          "DEX": 7,
+          "TECH": 5,
+          "COOL": 8,
+          "WILL": 3,
+          "LUCK": 8,
+          "MOVE": 7,
+          "BODY": 5,
+          "EMP": 5
+        },
+        {
+          "INT": 5,
+          "REF": 6,
+          "DEX": 8,
+          "TECH": 6,
+          "COOL": 6,
+          "WILL": 4,
+          "LUCK": 7,
+          "MOVE": 6,
+          "BODY": 7,
+          "EMP": 4
+        },
+        {
+          "INT": 5,
+          "REF": 7,
+          "DEX": 7,
+          "TECH": 7,
+          "COOL": 7,
+          "WILL": 5,
+          "LUCK": 8,
+          "MOVE": 6,
+          "BODY": 5,
+          "EMP": 5
+        },
+        {
+          "INT": 5,
+          "REF": 8,
+          "DEX": 8,
+          "TECH": 5,
+          "COOL": 7,
+          "WILL": 3,
+          "LUCK": 7,
+          "MOVE": 5,
+          "BODY": 5,
+          "EMP": 6
+        },
+        {
+          "INT": 6,
+          "REF": 6,
+          "DEX": 6,
+          "TECH": 7,
+          "COOL": 8,
+          "WILL": 4,
+          "LUCK": 7,
+          "MOVE": 7,
+          "BODY": 6,
+          "EMP": 6
+        },
+        {
+          "INT": 6,
+          "REF": 6,
+          "DEX": 6,
+          "TECH": 7,
+          "COOL": 6,
+          "WILL": 5,
+          "LUCK": 7,
+          "MOVE": 7,
+          "BODY": 7,
+          "EMP": 6
+        },
+        {
+          "INT": 5,
+          "REF": 7,
+          "DEX": 8,
+          "TECH": 6,
+          "COOL": 8,
+          "WILL": 4,
+          "LUCK": 8,
+          "MOVE": 5,
+          "BODY": 7,
+          "EMP": 4
+        },
+        {
+          "INT": 7,
+          "REF": 6,
+          "DEX": 7,
+          "TECH": 7,
+          "COOL": 6,
+          "WILL": 3,
+          "LUCK": 6,
+          "MOVE": 5,
+          "BODY": 6,
+          "EMP": 5
+        },
+        {
+          "INT": 7,
+          "REF": 8,
+          "DEX": 6,
+          "TECH": 6,
+          "COOL": 6,
+          "WILL": 4,
+          "LUCK": 7,
+          "MOVE": 7,
+          "BODY": 5,
+          "EMP": 6
+        }
+      ],
+      "kit": [
+        {
+          "key": "armor-light-armorjack-body",
+          "count": 1
+        },
+        {
+          "key": "armor-light-armorjack-head",
+          "count": 1
+        },
+        {
+          "key": "weapon-very-heavy-pistol",
+          "count": 1
+        },
+        {
+          "key": "ammo-very-heavy-pistol-basic",
+          "count": 30
+        },
+        {
+          "key": "gear-agent",
+          "count": 1
+        },
+        {
+          "key": "cyberdeck-cyberdeck",
+          "count": 1
+        },
+        {
+          "key": "gear-virtuality-goggles",
+          "count": 1
+        },
+        {
+          "key": "program-armor",
+          "count": 1
+        },
+        {
+          "key": "program-sword",
+          "count": 1
+        },
+        {
+          "choice": "program1",
+          "options": [
+            [
+              {
+                "key": "program-see-ya",
+                "count": 1
+              }
+            ],
+            [
+              {
+                "key": "program-eraser",
+                "count": 1
+              }
+            ]
+          ]
+        },
+        {
+          "choice": "program2",
+          "options": [
+            [
+              {
+                "key": "program-sword",
+                "count": 1
+              }
+            ],
+            [
+              {
+                "key": "program-vrizzbolt",
+                "count": 1
+              }
+            ]
+          ]
+        },
+        {
+          "choice": "program3",
+          "options": [
+            [
+              {
+                "key": "program-worm",
+                "count": 1
+              }
+            ],
+            [
+              {
+                "key": "program-sword",
+                "count": 1
+              }
+            ]
+          ]
+        },
+        {
+          "key": "cyberware-neural-link",
+          "count": 1
+        },
+        {
+          "key": "cyberware-interface-plugs",
+          "count": 1
+        },
+        {
+          "key": "cyberware-shift-tacts",
+          "count": 1
+        },
+        {
+          "key": "clothing-generic-chic-top",
+          "count": 10
+        },
+        {
+          "key": "clothing-leisurewear-footwear",
+          "count": 2
+        },
+        {
+          "key": "clothing-leisurewear-jewelry",
+          "count": 1
+        },
+        {
+          "key": "clothing-leisurewear-bottoms",
+          "count": 2
+        },
+        {
+          "key": "clothing-urban-flash-jacket",
+          "count": 1
+        }
+      ],
+      "benefits": [
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        []
+      ],
+      "humanity": 14,
+      "life": [
+        [
+          "work",
+          "Специализация"
+        ],
+        [
+          "partners",
+          "Работаешь один или с партнёрами"
+        ],
+        [
+          "workspace",
+          "Рабочее место"
+        ],
+        [
+          "clients",
+          "Заказчики"
+        ],
+        [
+          "enemy",
+          "Кто преследует"
+        ]
+      ],
+      "overview": "Нетраннер действует внутри архитектур Сети. Интерфейс даёт ему доступ к сетевым действиям: разведке, управлению устройствами и противостоянию защитным программам.",
+      "description": "Interface определяет NET-действия и проверки проникновения. Управление декой и архитектурой находится в разделе «Сеть» (Core 147, 195–218).",
+      "doc": {
+        "system": "cyberpunk-red",
+        "schemaVersion": 1,
+        "values": {
+          "identity": {
+            "handle": "Новый персонаж",
+            "avatar": null
+          },
+          "rules": {
+            "profile": "core-2045",
+            "revision": "core-1.25",
+            "contentSourceIds": []
+          },
+          "creation": {
+            "method": "streetrat",
+            "complete": false,
+            "statRolls": [
+              1
+            ]
+          },
+          "stats": {
+            "INT": 5,
+            "REF": 8,
+            "DEX": 7,
+            "TECH": 7,
+            "COOL": 7,
+            "WILL": 4,
+            "LUCK": 8,
+            "MOVE": 7,
+            "BODY": 7,
+            "EMP": 4
+          },
+          "skills": [
+            {
+              "uid": "",
+              "key": "athletics",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "brawling",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "concentration",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "conversation",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "education",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "evasion",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "first-aid",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "human-perception",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "language",
+              "rank": 2,
+              "specialization": "Streetslang"
+            },
+            {
+              "uid": "",
+              "key": "local-expert",
+              "rank": 2,
+              "specialization": "Твой дом"
+            },
+            {
+              "uid": "",
+              "key": "perception",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "persuasion",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "stealth",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "basic-tech",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "conceal-reveal-object",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "cryptography",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "cybertech",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "electronics-security-tech",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "handgun",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "library-search",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "language",
+              "specialization": "Русский",
+              "rank": 4
+            }
+          ],
+          "roles": [
+            {
+              "uid": "",
+              "key": "netrunner",
+              "rank": 4,
+              "choices": {}
+            }
+          ],
+          "health": {
+            "current": 40,
+            "deathSavePenalty": 0,
+            "injuries": [],
+            "conditions": [],
+            "addictions": []
+          },
+          "humanity": {
+            "current": 40,
+            "adjustments": []
+          },
+          "luck": {
+            "current": 8
+          },
+          "inventory": {
+            "spaces": [
+              {
+                "uid": "",
+                "name": "С собой"
+              }
+            ],
+            "entries": []
+          },
+          "cyberware": {
+            "installations": []
+          },
+          "netrunning": {
+            "deckUid": null,
+            "loadedPrograms": [],
+            "encounter": null
+          },
+          "economy": {
+            "cashEb": 500,
+            "housingKey": "cargo-container",
+            "lifestyleKey": "kibble",
+            "ledger": []
+          },
+          "progression": {
+            "ipAvailable": 0,
+            "ipSpent": 0,
+            "reputation": 0,
+            "transactions": []
+          },
+          "lifepath": {
+            "general": {},
+            "roleSpecific": {},
+            "contacts": [],
+            "notes": ""
+          }
+        }
+      }
+    },
+    {
+      "key": "tech",
+      "name": "Техник",
+      "tables": [
+        {
+          "INT": 6,
+          "REF": 7,
+          "DEX": 7,
+          "TECH": 8,
+          "COOL": 4,
+          "WILL": 4,
+          "LUCK": 5,
+          "MOVE": 5,
+          "BODY": 7,
+          "EMP": 6
+        },
+        {
+          "INT": 7,
+          "REF": 6,
+          "DEX": 6,
+          "TECH": 7,
+          "COOL": 5,
+          "WILL": 3,
+          "LUCK": 7,
+          "MOVE": 7,
+          "BODY": 5,
+          "EMP": 5
+        },
+        {
+          "INT": 8,
+          "REF": 6,
+          "DEX": 5,
+          "TECH": 7,
+          "COOL": 5,
+          "WILL": 4,
+          "LUCK": 7,
+          "MOVE": 7,
+          "BODY": 5,
+          "EMP": 7
+        },
+        {
+          "INT": 7,
+          "REF": 8,
+          "DEX": 7,
+          "TECH": 8,
+          "COOL": 4,
+          "WILL": 4,
+          "LUCK": 6,
+          "MOVE": 5,
+          "BODY": 6,
+          "EMP": 7
+        },
+        {
+          "INT": 6,
+          "REF": 6,
+          "DEX": 7,
+          "TECH": 6,
+          "COOL": 4,
+          "WILL": 3,
+          "LUCK": 7,
+          "MOVE": 7,
+          "BODY": 6,
+          "EMP": 6
+        },
+        {
+          "INT": 8,
+          "REF": 7,
+          "DEX": 5,
+          "TECH": 6,
+          "COOL": 3,
+          "WILL": 3,
+          "LUCK": 7,
+          "MOVE": 6,
+          "BODY": 6,
+          "EMP": 7
+        },
+        {
+          "INT": 8,
+          "REF": 6,
+          "DEX": 7,
+          "TECH": 8,
+          "COOL": 4,
+          "WILL": 4,
+          "LUCK": 7,
+          "MOVE": 6,
+          "BODY": 7,
+          "EMP": 6
+        },
+        {
+          "INT": 8,
+          "REF": 8,
+          "DEX": 7,
+          "TECH": 8,
+          "COOL": 5,
+          "WILL": 4,
+          "LUCK": 6,
+          "MOVE": 5,
+          "BODY": 6,
+          "EMP": 6
+        },
+        {
+          "INT": 6,
+          "REF": 6,
+          "DEX": 7,
+          "TECH": 8,
+          "COOL": 3,
+          "WILL": 3,
+          "LUCK": 5,
+          "MOVE": 7,
+          "BODY": 7,
+          "EMP": 7
+        },
+        {
+          "INT": 8,
+          "REF": 8,
+          "DEX": 5,
+          "TECH": 6,
+          "COOL": 4,
+          "WILL": 4,
+          "LUCK": 6,
+          "MOVE": 5,
+          "BODY": 6,
+          "EMP": 6
+        }
+      ],
+      "kit": [
+        {
+          "key": "armor-light-armorjack-body",
+          "count": 1
+        },
+        {
+          "key": "armor-light-armorjack-head",
+          "count": 1
+        },
+        {
+          "choice": "longGun",
+          "options": [
+            [
+              {
+                "key": "weapon-shotgun",
+                "count": 1
+              },
+              {
+                "key": "ammo-shotgun-slug-basic",
+                "count": 100
+              }
+            ],
+            [
+              {
+                "key": "weapon-assault-rifle",
+                "count": 1
+              },
+              {
+                "key": "ammo-rifle-basic",
+                "count": 100
+              }
+            ]
+          ]
+        },
+        {
+          "key": "ammo-grenade-flashbang",
+          "count": 1
+        },
+        {
+          "key": "gear-agent",
+          "count": 1
+        },
+        {
+          "key": "gear-anti-smog-breathing-mask",
+          "count": 1
+        },
+        {
+          "key": "gear-disposable-cell-phone",
+          "count": 1
+        },
+        {
+          "key": "gear-duct-tape",
+          "count": 5
+        },
+        {
+          "key": "gear-flashlight",
+          "count": 1
+        },
+        {
+          "key": "gear-road-flare",
+          "count": 6
+        },
+        {
+          "key": "gear-tech-bag",
+          "count": 1
+        },
+        {
+          "key": "cyberware-cybereye",
+          "count": 1
+        },
+        {
+          "key": "cyberware-microoptics",
+          "count": 1
+        },
+        {
+          "key": "cyberware-skinwatch",
+          "count": 1
+        },
+        {
+          "key": "cyberware-tool-hand",
+          "count": 1
+        },
+        {
+          "key": "clothing-generic-chic-bottoms",
+          "count": 8
+        },
+        {
+          "key": "clothing-generic-chic-top",
+          "count": 10
+        },
+        {
+          "key": "clothing-leisurewear-footwear",
+          "count": 2
+        }
+      ],
+      "benefits": [
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        []
+      ],
+      "humanity": 12,
+      "life": [
+        [
+          "work",
+          "Техническая специализация"
+        ],
+        [
+          "partners",
+          "Партнёры"
+        ],
+        [
+          "workspace",
+          "Мастерская"
+        ],
+        [
+          "clients",
+          "Заказчики"
+        ],
+        [
+          "supply",
+          "Где получаешь детали"
+        ],
+        [
+          "enemy",
+          "Кто хочет остановить"
+        ]
+      ],
+      "overview": "Техник поддерживает снаряжение команды в рабочем состоянии и придумывает решения под конкретную задачу. Его специализации охватывают ремонт, модернизацию, изготовление и изобретение.",
+      "description": "Maker: ремонт, улучшения, изготовление и изобретения. Цена материалов, DV и срок определяются категорией цены предмета (Core 147–148).",
+      "doc": {
+        "system": "cyberpunk-red",
+        "schemaVersion": 1,
+        "values": {
+          "identity": {
+            "handle": "Новый персонаж",
+            "avatar": null
+          },
+          "rules": {
+            "profile": "core-2045",
+            "revision": "core-1.25",
+            "contentSourceIds": []
+          },
+          "creation": {
+            "method": "streetrat",
+            "complete": false,
+            "statRolls": [
+              1
+            ]
+          },
+          "stats": {
+            "INT": 6,
+            "REF": 7,
+            "DEX": 7,
+            "TECH": 8,
+            "COOL": 4,
+            "WILL": 4,
+            "LUCK": 5,
+            "MOVE": 5,
+            "BODY": 7,
+            "EMP": 6
+          },
+          "skills": [
+            {
+              "uid": "",
+              "key": "athletics",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "brawling",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "concentration",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "conversation",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "education",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "evasion",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "first-aid",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "human-perception",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "language",
+              "rank": 2,
+              "specialization": "Streetslang"
+            },
+            {
+              "uid": "",
+              "key": "local-expert",
+              "rank": 2,
+              "specialization": "Твой дом"
+            },
+            {
+              "uid": "",
+              "key": "perception",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "persuasion",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "stealth",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "basic-tech",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "cybertech",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "electronics-security-tech",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "land-vehicle-tech",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "shoulder-arms",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "science",
+              "rank": 6,
+              "specialization": ""
+            },
+            {
+              "uid": "",
+              "key": "weaponstech",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "language",
+              "specialization": "Русский",
+              "rank": 4
+            }
+          ],
+          "roles": [
+            {
+              "uid": "",
+              "key": "tech",
+              "rank": 4,
+              "choices": {
+                "field": 4,
+                "upgrade": 2,
+                "fabrication": 2,
+                "invention": 0
+              }
+            }
+          ],
+          "health": {
+            "current": 40,
+            "deathSavePenalty": 0,
+            "injuries": [],
+            "conditions": [],
+            "addictions": []
+          },
+          "humanity": {
+            "current": 60,
+            "adjustments": []
+          },
+          "luck": {
+            "current": 5
+          },
+          "inventory": {
+            "spaces": [
+              {
+                "uid": "",
+                "name": "С собой"
+              }
+            ],
+            "entries": []
+          },
+          "cyberware": {
+            "installations": []
+          },
+          "netrunning": {
+            "deckUid": null,
+            "loadedPrograms": [],
+            "encounter": null
+          },
+          "economy": {
+            "cashEb": 500,
+            "housingKey": "cargo-container",
+            "lifestyleKey": "kibble",
+            "ledger": []
+          },
+          "progression": {
+            "ipAvailable": 0,
+            "ipSpent": 0,
+            "reputation": 0,
+            "transactions": []
+          },
+          "lifepath": {
+            "general": {},
+            "roleSpecific": {},
+            "contacts": [],
+            "notes": ""
+          }
+        }
+      }
+    },
+    {
+      "key": "medtech",
+      "name": "Медтехник",
+      "tables": [
+        {
+          "INT": 7,
+          "REF": 5,
+          "DEX": 6,
+          "TECH": 7,
+          "COOL": 5,
+          "WILL": 3,
+          "LUCK": 8,
+          "MOVE": 5,
+          "BODY": 5,
+          "EMP": 7
+        },
+        {
+          "INT": 6,
+          "REF": 7,
+          "DEX": 7,
+          "TECH": 7,
+          "COOL": 4,
+          "WILL": 4,
+          "LUCK": 6,
+          "MOVE": 7,
+          "BODY": 7,
+          "EMP": 7
+        },
+        {
+          "INT": 6,
+          "REF": 5,
+          "DEX": 5,
+          "TECH": 8,
+          "COOL": 5,
+          "WILL": 3,
+          "LUCK": 8,
+          "MOVE": 5,
+          "BODY": 7,
+          "EMP": 8
+        },
+        {
+          "INT": 8,
+          "REF": 7,
+          "DEX": 6,
+          "TECH": 8,
+          "COOL": 3,
+          "WILL": 5,
+          "LUCK": 6,
+          "MOVE": 6,
+          "BODY": 5,
+          "EMP": 7
+        },
+        {
+          "INT": 6,
+          "REF": 7,
+          "DEX": 5,
+          "TECH": 7,
+          "COOL": 5,
+          "WILL": 5,
+          "LUCK": 8,
+          "MOVE": 7,
+          "BODY": 6,
+          "EMP": 8
+        },
+        {
+          "INT": 8,
+          "REF": 5,
+          "DEX": 5,
+          "TECH": 8,
+          "COOL": 5,
+          "WILL": 5,
+          "LUCK": 6,
+          "MOVE": 6,
+          "BODY": 5,
+          "EMP": 6
+        },
+        {
+          "INT": 8,
+          "REF": 6,
+          "DEX": 5,
+          "TECH": 8,
+          "COOL": 5,
+          "WILL": 4,
+          "LUCK": 8,
+          "MOVE": 5,
+          "BODY": 7,
+          "EMP": 7
+        },
+        {
+          "INT": 6,
+          "REF": 5,
+          "DEX": 7,
+          "TECH": 7,
+          "COOL": 3,
+          "WILL": 5,
+          "LUCK": 8,
+          "MOVE": 5,
+          "BODY": 5,
+          "EMP": 8
+        },
+        {
+          "INT": 6,
+          "REF": 6,
+          "DEX": 7,
+          "TECH": 7,
+          "COOL": 5,
+          "WILL": 4,
+          "LUCK": 6,
+          "MOVE": 6,
+          "BODY": 5,
+          "EMP": 6
+        },
+        {
+          "INT": 8,
+          "REF": 7,
+          "DEX": 6,
+          "TECH": 6,
+          "COOL": 3,
+          "WILL": 4,
+          "LUCK": 8,
+          "MOVE": 7,
+          "BODY": 6,
+          "EMP": 7
+        }
+      ],
+      "kit": [
+        {
+          "key": "armor-light-armorjack-body",
+          "count": 1
+        },
+        {
+          "key": "armor-light-armorjack-head",
+          "count": 1
+        },
+        {
+          "choice": "longGun",
+          "options": [
+            [
+              {
+                "key": "weapon-shotgun",
+                "count": 1
+              },
+              {
+                "key": "ammo-shotgun-slug-basic",
+                "count": 100
+              }
+            ],
+            [
+              {
+                "key": "weapon-assault-rifle",
+                "count": 1
+              },
+              {
+                "key": "ammo-rifle-basic",
+                "count": 100
+              }
+            ]
+          ]
+        },
+        {
+          "choice": "incendiary",
+          "options": [
+            [
+              {
+                "key": "ammo-rifle-incendiary",
+                "count": 10
+              }
+            ],
+            [
+              {
+                "key": "ammo-shotgun-slug-incendiary",
+                "count": 10
+              }
+            ]
+          ]
+        },
+        {
+          "key": "ammo-grenade-smoke",
+          "count": 2
+        },
+        {
+          "key": "gear-agent",
+          "count": 1
+        },
+        {
+          "key": "gear-airhypo",
+          "count": 1
+        },
+        {
+          "key": "gear-handcuffs",
+          "count": 1
+        },
+        {
+          "key": "gear-flashlight",
+          "count": 1
+        },
+        {
+          "key": "gear-glow-paint",
+          "count": 1
+        },
+        {
+          "key": "gear-medtech-bag",
+          "count": 1
+        },
+        {
+          "key": "cyberware-biomonitor",
+          "count": 1
+        },
+        {
+          "key": "cyberware-cybereye",
+          "count": 1
+        },
+        {
+          "choice": "filter",
+          "options": [
+            [
+              {
+                "key": "cyberware-nasal-filters",
+                "count": 1
+              }
+            ],
+            [
+              {
+                "key": "cyberware-toxin-binders",
+                "count": 1
+              }
+            ]
+          ]
+        },
+        {
+          "key": "cyberware-teleoptics",
+          "count": 1
+        },
+        {
+          "key": "clothing-generic-chic-jacket",
+          "count": 3
+        },
+        {
+          "key": "clothing-leisurewear-footwear",
+          "count": 1
+        },
+        {
+          "key": "clothing-leisurewear-bottoms",
+          "count": 3
+        },
+        {
+          "key": "clothing-leisurewear-top",
+          "count": 5
+        }
+      ],
+      "benefits": [
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        []
+      ],
+      "humanity": 12,
+      "life": [
+        [
+          "work",
+          "Медицинская специализация"
+        ],
+        [
+          "partners",
+          "Партнёры"
+        ],
+        [
+          "workspace",
+          "Рабочее место"
+        ],
+        [
+          "clients",
+          "Кого лечишь"
+        ],
+        [
+          "supply",
+          "Медицинские материалы"
+        ]
+      ],
+      "overview": "Медтехник вытаскивает людей из критических ситуаций и помогает им восстановиться после операции. Медицина открывает хирургию, приготовление препаратов и работу с криосистемами.",
+      "description": "Medicine: хирургия, препараты и криосистемы. Медицинские технологии равны сумме фармацевтики и криосистем (Core 149–150).",
+      "doc": {
+        "system": "cyberpunk-red",
+        "schemaVersion": 1,
+        "values": {
+          "identity": {
+            "handle": "Новый персонаж",
+            "avatar": null
+          },
+          "rules": {
+            "profile": "core-2045",
+            "revision": "core-1.25",
+            "contentSourceIds": []
+          },
+          "creation": {
+            "method": "streetrat",
+            "complete": false,
+            "statRolls": [
+              1
+            ]
+          },
+          "stats": {
+            "INT": 7,
+            "REF": 5,
+            "DEX": 6,
+            "TECH": 7,
+            "COOL": 5,
+            "WILL": 3,
+            "LUCK": 8,
+            "MOVE": 5,
+            "BODY": 5,
+            "EMP": 7
+          },
+          "skills": [
+            {
+              "uid": "",
+              "key": "athletics",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "brawling",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "concentration",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "conversation",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "education",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "evasion",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "first-aid",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "human-perception",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "language",
+              "rank": 2,
+              "specialization": "Streetslang"
+            },
+            {
+              "uid": "",
+              "key": "local-expert",
+              "rank": 2,
+              "specialization": "Твой дом"
+            },
+            {
+              "uid": "",
+              "key": "perception",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "persuasion",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "stealth",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "basic-tech",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "cybertech",
+              "rank": 4,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "deduction",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "paramedic",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "resist-torture-drugs",
+              "rank": 4,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "science",
+              "rank": 6,
+              "specialization": ""
+            },
+            {
+              "uid": "",
+              "key": "shoulder-arms",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "language",
+              "specialization": "Русский",
+              "rank": 4
+            }
+          ],
+          "roles": [
+            {
+              "uid": "",
+              "key": "medtech",
+              "rank": 4,
+              "choices": {
+                "surgery": 1,
+                "pharmaceuticals": 2,
+                "cryosystem": 1,
+                "knownRecipes": [
+                  "pharma-speedheal",
+                  "pharma-rapid-detox"
+                ]
+              }
+            }
+          ],
+          "health": {
+            "current": 30,
+            "deathSavePenalty": 0,
+            "injuries": [],
+            "conditions": [],
+            "addictions": []
+          },
+          "humanity": {
+            "current": 70,
+            "adjustments": []
+          },
+          "luck": {
+            "current": 8
+          },
+          "inventory": {
+            "spaces": [
+              {
+                "uid": "",
+                "name": "С собой"
+              }
+            ],
+            "entries": []
+          },
+          "cyberware": {
+            "installations": []
+          },
+          "netrunning": {
+            "deckUid": null,
+            "loadedPrograms": [],
+            "encounter": null
+          },
+          "economy": {
+            "cashEb": 500,
+            "housingKey": "cargo-container",
+            "lifestyleKey": "kibble",
+            "ledger": []
+          },
+          "progression": {
+            "ipAvailable": 0,
+            "ipSpent": 0,
+            "reputation": 0,
+            "transactions": []
+          },
+          "lifepath": {
+            "general": {},
+            "roleSpecific": {},
+            "contacts": [],
+            "notes": ""
+          }
+        }
+      }
+    },
+    {
+      "key": "media",
+      "name": "Медиа",
+      "tables": [
+        {
+          "INT": 6,
+          "REF": 6,
+          "DEX": 5,
+          "TECH": 5,
+          "COOL": 8,
+          "WILL": 7,
+          "LUCK": 5,
+          "MOVE": 7,
+          "BODY": 5,
+          "EMP": 7
+        },
+        {
+          "INT": 8,
+          "REF": 7,
+          "DEX": 7,
+          "TECH": 3,
+          "COOL": 6,
+          "WILL": 6,
+          "LUCK": 6,
+          "MOVE": 5,
+          "BODY": 6,
+          "EMP": 8
+        },
+        {
+          "INT": 6,
+          "REF": 7,
+          "DEX": 7,
+          "TECH": 5,
+          "COOL": 6,
+          "WILL": 8,
+          "LUCK": 5,
+          "MOVE": 5,
+          "BODY": 5,
+          "EMP": 7
+        },
+        {
+          "INT": 6,
+          "REF": 5,
+          "DEX": 7,
+          "TECH": 5,
+          "COOL": 6,
+          "WILL": 7,
+          "LUCK": 5,
+          "MOVE": 5,
+          "BODY": 6,
+          "EMP": 6
+        },
+        {
+          "INT": 6,
+          "REF": 6,
+          "DEX": 7,
+          "TECH": 4,
+          "COOL": 8,
+          "WILL": 7,
+          "LUCK": 6,
+          "MOVE": 7,
+          "BODY": 5,
+          "EMP": 8
+        },
+        {
+          "INT": 7,
+          "REF": 5,
+          "DEX": 5,
+          "TECH": 4,
+          "COOL": 8,
+          "WILL": 7,
+          "LUCK": 6,
+          "MOVE": 7,
+          "BODY": 5,
+          "EMP": 8
+        },
+        {
+          "INT": 8,
+          "REF": 5,
+          "DEX": 6,
+          "TECH": 3,
+          "COOL": 7,
+          "WILL": 6,
+          "LUCK": 6,
+          "MOVE": 5,
+          "BODY": 6,
+          "EMP": 7
+        },
+        {
+          "INT": 6,
+          "REF": 5,
+          "DEX": 6,
+          "TECH": 5,
+          "COOL": 6,
+          "WILL": 8,
+          "LUCK": 6,
+          "MOVE": 6,
+          "BODY": 7,
+          "EMP": 8
+        },
+        {
+          "INT": 7,
+          "REF": 7,
+          "DEX": 5,
+          "TECH": 4,
+          "COOL": 6,
+          "WILL": 7,
+          "LUCK": 6,
+          "MOVE": 5,
+          "BODY": 6,
+          "EMP": 7
+        },
+        {
+          "INT": 7,
+          "REF": 6,
+          "DEX": 6,
+          "TECH": 3,
+          "COOL": 7,
+          "WILL": 6,
+          "LUCK": 7,
+          "MOVE": 6,
+          "BODY": 7,
+          "EMP": 6
+        }
+      ],
+      "kit": [
+        {
+          "key": "armor-light-armorjack-body",
+          "count": 1
+        },
+        {
+          "key": "armor-light-armorjack-head",
+          "count": 1
+        },
+        {
+          "key": "armor-bullet-proof-shield",
+          "count": 1
+        },
+        {
+          "key": "weapon-very-heavy-pistol",
+          "count": 1
+        },
+        {
+          "key": "ammo-very-heavy-pistol-basic",
+          "count": 50
+        },
+        {
+          "key": "gear-agent",
+          "count": 1
+        },
+        {
+          "key": "gear-audio-recorder",
+          "count": 1
+        },
+        {
+          "key": "gear-binoculars",
+          "count": 1
+        },
+        {
+          "key": "gear-disposable-cell-phone",
+          "count": 2
+        },
+        {
+          "key": "gear-grapple-gun",
+          "count": 1
+        },
+        {
+          "key": "gear-flashlight",
+          "count": 1
+        },
+        {
+          "key": "gear-computer",
+          "count": 1
+        },
+        {
+          "key": "gear-radio-scanner-music-player",
+          "count": 1
+        },
+        {
+          "key": "gear-scrambler-descrambler",
+          "count": 1
+        },
+        {
+          "key": "gear-video-camera",
+          "count": 1
+        },
+        {
+          "key": "cyberware-cyberaudio-suite",
+          "count": 1
+        },
+        {
+          "key": "cyberware-amplified-hearing",
+          "count": 1
+        },
+        {
+          "key": "cyberware-voice-stress-analyzer",
+          "count": 1
+        },
+        {
+          "key": "cyberware-light-tattoo",
+          "count": 1
+        },
+        {
+          "key": "clothing-generic-chic-footwear",
+          "count": 1
+        },
+        {
+          "key": "clothing-generic-chic-bottoms",
+          "count": 1
+        },
+        {
+          "key": "clothing-generic-chic-top",
+          "count": 1
+        },
+        {
+          "key": "clothing-leisurewear-jacket",
+          "count": 1
+        },
+        {
+          "key": "clothing-urban-flash-glasses",
+          "count": 1
+        }
+      ],
+      "benefits": [
+        [
+          "Достоверность публикации: d10 ≤ 2. Удача не применяется. Проверяемое доказательство +1, четыре отдельных неопровержимых доказательства +2; бонусы складываются.",
+          "Пассивные слухи (тайно у ведущего, дважды в неделю): 1 + d10 против 7 / 9 / 11 / 13. Активный поиск — соответствующий навык против 13 / 15 / 17 / 21."
+        ],
+        [
+          "Достоверность публикации: d10 ≤ 2. Удача не применяется. Проверяемое доказательство +1, четыре отдельных неопровержимых доказательства +2; бонусы складываются.",
+          "Пассивные слухи (тайно у ведущего, дважды в неделю): 2 + d10 против 7 / 9 / 11 / 13. Активный поиск — соответствующий навык против 13 / 15 / 17 / 21."
+        ],
+        [
+          "Достоверность публикации: d10 ≤ 3. Удача не применяется. Проверяемое доказательство +1, четыре отдельных неопровержимых доказательства +2; бонусы складываются.",
+          "Пассивные слухи (тайно у ведущего, дважды в неделю): 3 + d10 против 7 / 9 / 11 / 13. Активный поиск — соответствующий навык против 13 / 15 / 17 / 21."
+        ],
+        [
+          "Достоверность публикации: d10 ≤ 3. Удача не применяется. Проверяемое доказательство +1, четыре отдельных неопровержимых доказательства +2; бонусы складываются.",
+          "Пассивные слухи (тайно у ведущего, дважды в неделю): 4 + d10 против 7 / 9 / 11 / 13. Активный поиск — соответствующий навык против 13 / 15 / 17 / 21."
+        ],
+        [
+          "Достоверность публикации: d10 ≤ 4. Удача не применяется. Проверяемое доказательство +1, четыре отдельных неопровержимых доказательства +2; бонусы складываются.",
+          "Пассивные слухи (тайно у ведущего, дважды в неделю): 5 + d10 против 7 / 9 / 11 / 13. Активный поиск — соответствующий навык против 13 / 15 / 17 / 21."
+        ],
+        [
+          "Достоверность публикации: d10 ≤ 4. Удача не применяется. Проверяемое доказательство +1, четыре отдельных неопровержимых доказательства +2; бонусы складываются.",
+          "Пассивные слухи (тайно у ведущего, дважды в неделю): 6 + d10 против 7 / 9 / 11 / 13. Активный поиск — соответствующий навык против 13 / 15 / 17 / 21."
+        ],
+        [
+          "Достоверность публикации: d10 ≤ 5. Удача не применяется. Проверяемое доказательство +1, четыре отдельных неопровержимых доказательства +2; бонусы складываются.",
+          "Пассивные слухи (тайно у ведущего, дважды в неделю): 7 + d10 против 7 / 9 / 11 / 13. Активный поиск — соответствующий навык против 13 / 15 / 17 / 21."
+        ],
+        [
+          "Достоверность публикации: d10 ≤ 5. Удача не применяется. Проверяемое доказательство +1, четыре отдельных неопровержимых доказательства +2; бонусы складываются.",
+          "Пассивные слухи (тайно у ведущего, дважды в неделю): 8 + d10 против 7 / 9 / 11 / 13. Активный поиск — соответствующий навык против 13 / 15 / 17 / 21."
+        ],
+        [
+          "Достоверность публикации: d10 ≤ 6. Удача не применяется. Проверяемое доказательство +1, четыре отдельных неопровержимых доказательства +2; бонусы складываются.",
+          "Пассивные слухи (тайно у ведущего, дважды в неделю): 9 + d10 против 7 / 9 / 11 / 13. Активный поиск — соответствующий навык против 13 / 15 / 17 / 21."
+        ],
+        [
+          "Достоверность публикации: d10 ≤ 7. Удача не применяется. Проверяемое доказательство +1, четыре отдельных неопровержимых доказательства +2; бонусы складываются.",
+          "Пассивные слухи (тайно у ведущего, дважды в неделю): 10 + d10 против 7 / 9 / 11 / 13. Активный поиск — соответствующий навык против 13 / 15 / 17 / 21."
+        ]
+      ],
+      "humanity": 10,
+      "life": [
+        [
+          "medium",
+          "Формат работы"
+        ],
+        [
+          "ethics",
+          "Этика"
+        ],
+        [
+          "stories",
+          "Темы расследований"
+        ],
+        [
+          "audience",
+          "Аудитория"
+        ]
+      ],
+      "overview": "Медиа расследует истории, проверяет слухи и выводит факты в публичное поле. Доверие источников и аудитории помогает ему собирать сведения и добиваться реакции на публикации.",
+      "description": "Credibility: источники, слухи, аудитория и достоверность публикаций (Core 151–152).",
+      "doc": {
+        "system": "cyberpunk-red",
+        "schemaVersion": 1,
+        "values": {
+          "identity": {
+            "handle": "Новый персонаж",
+            "avatar": null
+          },
+          "rules": {
+            "profile": "core-2045",
+            "revision": "core-1.25",
+            "contentSourceIds": []
+          },
+          "creation": {
+            "method": "streetrat",
+            "complete": false,
+            "statRolls": [
+              1
+            ]
+          },
+          "stats": {
+            "INT": 6,
+            "REF": 6,
+            "DEX": 5,
+            "TECH": 5,
+            "COOL": 8,
+            "WILL": 7,
+            "LUCK": 5,
+            "MOVE": 7,
+            "BODY": 5,
+            "EMP": 7
+          },
+          "skills": [
+            {
+              "uid": "",
+              "key": "athletics",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "brawling",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "concentration",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "conversation",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "education",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "evasion",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "first-aid",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "human-perception",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "language",
+              "rank": 2,
+              "specialization": "Streetslang"
+            },
+            {
+              "uid": "",
+              "key": "local-expert",
+              "rank": 6,
+              "specialization": "Твой дом"
+            },
+            {
+              "uid": "",
+              "key": "perception",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "persuasion",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "stealth",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "bribery",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "composition",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "deduction",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "handgun",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "library-search",
+              "rank": 4,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "lip-reading",
+              "rank": 4,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "photography-film",
+              "rank": 4,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "language",
+              "specialization": "Русский",
+              "rank": 4
+            }
+          ],
+          "roles": [
+            {
+              "uid": "",
+              "key": "media",
+              "rank": 4,
+              "choices": {}
+            }
+          ],
+          "health": {
+            "current": 40,
+            "deathSavePenalty": 0,
+            "injuries": [],
+            "conditions": [],
+            "addictions": []
+          },
+          "humanity": {
+            "current": 70,
+            "adjustments": []
+          },
+          "luck": {
+            "current": 5
+          },
+          "inventory": {
+            "spaces": [
+              {
+                "uid": "",
+                "name": "С собой"
+              }
+            ],
+            "entries": []
+          },
+          "cyberware": {
+            "installations": []
+          },
+          "netrunning": {
+            "deckUid": null,
+            "loadedPrograms": [],
+            "encounter": null
+          },
+          "economy": {
+            "cashEb": 500,
+            "housingKey": "cargo-container",
+            "lifestyleKey": "kibble",
+            "ledger": []
+          },
+          "progression": {
+            "ipAvailable": 0,
+            "ipSpent": 0,
+            "reputation": 0,
+            "transactions": []
+          },
+          "lifepath": {
+            "general": {},
+            "roleSpecific": {},
+            "contacts": [],
+            "notes": ""
+          }
+        }
+      }
+    },
+    {
+      "key": "lawman",
+      "name": "Законник",
+      "tables": [
+        {
+          "INT": 5,
+          "REF": 6,
+          "DEX": 7,
+          "TECH": 5,
+          "COOL": 7,
+          "WILL": 8,
+          "LUCK": 5,
+          "MOVE": 6,
+          "BODY": 5,
+          "EMP": 6
+        },
+        {
+          "INT": 6,
+          "REF": 6,
+          "DEX": 6,
+          "TECH": 5,
+          "COOL": 6,
+          "WILL": 8,
+          "LUCK": 5,
+          "MOVE": 7,
+          "BODY": 5,
+          "EMP": 5
+        },
+        {
+          "INT": 5,
+          "REF": 7,
+          "DEX": 7,
+          "TECH": 7,
+          "COOL": 6,
+          "WILL": 7,
+          "LUCK": 5,
+          "MOVE": 5,
+          "BODY": 7,
+          "EMP": 6
+        },
+        {
+          "INT": 6,
+          "REF": 6,
+          "DEX": 7,
+          "TECH": 6,
+          "COOL": 6,
+          "WILL": 8,
+          "LUCK": 5,
+          "MOVE": 7,
+          "BODY": 7,
+          "EMP": 6
+        },
+        {
+          "INT": 6,
+          "REF": 6,
+          "DEX": 7,
+          "TECH": 6,
+          "COOL": 7,
+          "WILL": 7,
+          "LUCK": 6,
+          "MOVE": 5,
+          "BODY": 5,
+          "EMP": 6
+        },
+        {
+          "INT": 7,
+          "REF": 6,
+          "DEX": 5,
+          "TECH": 5,
+          "COOL": 7,
+          "WILL": 8,
+          "LUCK": 5,
+          "MOVE": 6,
+          "BODY": 7,
+          "EMP": 4
+        },
+        {
+          "INT": 7,
+          "REF": 8,
+          "DEX": 7,
+          "TECH": 5,
+          "COOL": 6,
+          "WILL": 8,
+          "LUCK": 7,
+          "MOVE": 6,
+          "BODY": 5,
+          "EMP": 4
+        },
+        {
+          "INT": 5,
+          "REF": 6,
+          "DEX": 6,
+          "TECH": 5,
+          "COOL": 6,
+          "WILL": 8,
+          "LUCK": 5,
+          "MOVE": 7,
+          "BODY": 6,
+          "EMP": 4
+        },
+        {
+          "INT": 7,
+          "REF": 7,
+          "DEX": 5,
+          "TECH": 5,
+          "COOL": 7,
+          "WILL": 7,
+          "LUCK": 6,
+          "MOVE": 5,
+          "BODY": 5,
+          "EMP": 6
+        },
+        {
+          "INT": 6,
+          "REF": 6,
+          "DEX": 5,
+          "TECH": 6,
+          "COOL": 8,
+          "WILL": 7,
+          "LUCK": 5,
+          "MOVE": 7,
+          "BODY": 6,
+          "EMP": 6
+        }
+      ],
+      "kit": [
+        {
+          "key": "armor-light-armorjack-body",
+          "count": 1
+        },
+        {
+          "key": "armor-light-armorjack-head",
+          "count": 1
+        },
+        {
+          "choice": "longGun",
+          "options": [
+            [
+              {
+                "key": "weapon-shotgun",
+                "count": 1
+              },
+              {
+                "key": "ammo-shotgun-slug-basic",
+                "count": 100
+              }
+            ],
+            [
+              {
+                "key": "weapon-assault-rifle",
+                "count": 1
+              },
+              {
+                "key": "ammo-rifle-basic",
+                "count": 100
+              }
+            ]
+          ]
+        },
+        {
+          "key": "weapon-medium-pistol",
+          "count": 1
+        },
+        {
+          "key": "ammo-medium-pistol-basic",
+          "count": 30
+        },
+        {
+          "choice": "shield",
+          "options": [
+            [
+              {
+                "key": "armor-bullet-proof-shield",
+                "count": 1
+              }
+            ],
+            [
+              {
+                "key": "ammo-grenade-smoke",
+                "count": 2
+              }
+            ]
+          ]
+        },
+        {
+          "key": "gear-agent",
+          "count": 1
+        },
+        {
+          "key": "gear-flashlight",
+          "count": 1
+        },
+        {
+          "key": "gear-handcuffs",
+          "count": 2
+        },
+        {
+          "key": "gear-radio-communicator",
+          "count": 1
+        },
+        {
+          "key": "gear-road-flare",
+          "count": 10
+        },
+        {
+          "key": "cyberware-hidden-holster",
+          "count": 1
+        },
+        {
+          "key": "cyberware-subdermal-pocket",
+          "count": 1
+        },
+        {
+          "key": "clothing-generic-chic-jacket",
+          "count": 1
+        },
+        {
+          "key": "clothing-generic-chic-bottoms",
+          "count": 2
+        },
+        {
+          "key": "clothing-generic-chic-top",
+          "count": 3
+        },
+        {
+          "key": "clothing-leisurewear-footwear",
+          "count": 2
+        },
+        {
+          "key": "clothing-leisurewear-jacket",
+          "count": 2
+        },
+        {
+          "key": "clothing-leisurewear-bottoms",
+          "count": 2
+        },
+        {
+          "key": "clothing-leisurewear-glasses",
+          "count": 1
+        },
+        {
+          "key": "clothing-leisurewear-top",
+          "count": 2
+        }
+      ],
+      "benefits": [
+        [
+          "Подкрепление: немодифицированный d10 ≤ ранга. Успех вызывает группу через d6 раундов; шестёрка повышает уровень помощи, на ранге 10 приходят две группы. Повтор неудачного вызова — в следующий ход."
+        ],
+        [
+          "Подкрепление: немодифицированный d10 ≤ ранга. Успех вызывает группу через d6 раундов; шестёрка повышает уровень помощи, на ранге 10 приходят две группы. Повтор неудачного вызова — в следующий ход."
+        ],
+        [
+          "Подкрепление: немодифицированный d10 ≤ ранга. Успех вызывает группу через d6 раундов; шестёрка повышает уровень помощи, на ранге 10 приходят две группы. Повтор неудачного вызова — в следующий ход."
+        ],
+        [
+          "Подкрепление: немодифицированный d10 ≤ ранга. Успех вызывает группу через d6 раундов; шестёрка повышает уровень помощи, на ранге 10 приходят две группы. Повтор неудачного вызова — в следующий ход."
+        ],
+        [
+          "Подкрепление: немодифицированный d10 ≤ ранга. Успех вызывает группу через d6 раундов; шестёрка повышает уровень помощи, на ранге 10 приходят две группы. Повтор неудачного вызова — в следующий ход."
+        ],
+        [
+          "Подкрепление: немодифицированный d10 ≤ ранга. Успех вызывает группу через d6 раундов; шестёрка повышает уровень помощи, на ранге 10 приходят две группы. Повтор неудачного вызова — в следующий ход."
+        ],
+        [
+          "Подкрепление: немодифицированный d10 ≤ ранга. Успех вызывает группу через d6 раундов; шестёрка повышает уровень помощи, на ранге 10 приходят две группы. Повтор неудачного вызова — в следующий ход."
+        ],
+        [
+          "Подкрепление: немодифицированный d10 ≤ ранга. Успех вызывает группу через d6 раундов; шестёрка повышает уровень помощи, на ранге 10 приходят две группы. Повтор неудачного вызова — в следующий ход."
+        ],
+        [
+          "Подкрепление: немодифицированный d10 ≤ ранга. Успех вызывает группу через d6 раундов; шестёрка повышает уровень помощи, на ранге 10 приходят две группы. Повтор неудачного вызова — в следующий ход."
+        ],
+        [
+          "Подкрепление: немодифицированный d10 ≤ ранга. Успех вызывает группу через d6 раундов; шестёрка повышает уровень помощи, на ранге 10 приходят две группы. Повтор неудачного вызова — в следующий ход."
+        ]
+      ],
+      "humanity": 10,
+      "life": [
+        [
+          "position",
+          "Должность"
+        ],
+        [
+          "agency",
+          "Организация"
+        ],
+        [
+          "territory",
+          "Территория"
+        ],
+        [
+          "corruption",
+          "Коррупция"
+        ],
+        [
+          "target",
+          "Кого преследуешь"
+        ]
+      ],
+      "overview": "Законник опирается на службу и людей, которые готовы прийти на помощь. В опасной ситуации он может вызвать подкрепление, а ранг роли влияет на успех и возможности вызова.",
+      "description": "Backup: вызов подкрепления. Успех при d10 не выше ранга; состав и время прибытия определяются правилами роли (Core 158).",
+      "doc": {
+        "system": "cyberpunk-red",
+        "schemaVersion": 1,
+        "values": {
+          "identity": {
+            "handle": "Новый персонаж",
+            "avatar": null
+          },
+          "rules": {
+            "profile": "core-2045",
+            "revision": "core-1.25",
+            "contentSourceIds": []
+          },
+          "creation": {
+            "method": "streetrat",
+            "complete": false,
+            "statRolls": [
+              1
+            ]
+          },
+          "stats": {
+            "INT": 5,
+            "REF": 6,
+            "DEX": 7,
+            "TECH": 5,
+            "COOL": 7,
+            "WILL": 8,
+            "LUCK": 5,
+            "MOVE": 6,
+            "BODY": 5,
+            "EMP": 6
+          },
+          "skills": [
+            {
+              "uid": "",
+              "key": "athletics",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "brawling",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "concentration",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "conversation",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "education",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "evasion",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "first-aid",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "human-perception",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "language",
+              "rank": 2,
+              "specialization": "Streetslang"
+            },
+            {
+              "uid": "",
+              "key": "local-expert",
+              "rank": 2,
+              "specialization": "Твой дом"
+            },
+            {
+              "uid": "",
+              "key": "perception",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "persuasion",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "stealth",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "autofire",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "criminology",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "deduction",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "handgun",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "interrogation",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "shoulder-arms",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "tracking",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "language",
+              "specialization": "Русский",
+              "rank": 4
+            }
+          ],
+          "roles": [
+            {
+              "uid": "",
+              "key": "lawman",
+              "rank": 4,
+              "choices": {}
+            }
+          ],
+          "health": {
+            "current": 45,
+            "deathSavePenalty": 0,
+            "injuries": [],
+            "conditions": [],
+            "addictions": []
+          },
+          "humanity": {
+            "current": 60,
+            "adjustments": []
+          },
+          "luck": {
+            "current": 5
+          },
+          "inventory": {
+            "spaces": [
+              {
+                "uid": "",
+                "name": "С собой"
+              }
+            ],
+            "entries": []
+          },
+          "cyberware": {
+            "installations": []
+          },
+          "netrunning": {
+            "deckUid": null,
+            "loadedPrograms": [],
+            "encounter": null
+          },
+          "economy": {
+            "cashEb": 500,
+            "housingKey": "cargo-container",
+            "lifestyleKey": "kibble",
+            "ledger": []
+          },
+          "progression": {
+            "ipAvailable": 0,
+            "ipSpent": 0,
+            "reputation": 0,
+            "transactions": []
+          },
+          "lifepath": {
+            "general": {},
+            "roleSpecific": {},
+            "contacts": [],
+            "notes": ""
+          }
+        }
+      }
+    },
+    {
+      "key": "exec",
+      "name": "Корпорат",
+      "tables": [
+        {
+          "INT": 8,
+          "REF": 5,
+          "DEX": 5,
+          "TECH": 3,
+          "COOL": 8,
+          "WILL": 6,
+          "LUCK": 6,
+          "MOVE": 5,
+          "BODY": 5,
+          "EMP": 7
+        },
+        {
+          "INT": 8,
+          "REF": 6,
+          "DEX": 6,
+          "TECH": 4,
+          "COOL": 7,
+          "WILL": 6,
+          "LUCK": 7,
+          "MOVE": 7,
+          "BODY": 5,
+          "EMP": 7
+        },
+        {
+          "INT": 8,
+          "REF": 7,
+          "DEX": 6,
+          "TECH": 3,
+          "COOL": 8,
+          "WILL": 6,
+          "LUCK": 7,
+          "MOVE": 6,
+          "BODY": 4,
+          "EMP": 5
+        },
+        {
+          "INT": 8,
+          "REF": 5,
+          "DEX": 7,
+          "TECH": 5,
+          "COOL": 6,
+          "WILL": 5,
+          "LUCK": 6,
+          "MOVE": 5,
+          "BODY": 5,
+          "EMP": 7
+        },
+        {
+          "INT": 7,
+          "REF": 7,
+          "DEX": 6,
+          "TECH": 5,
+          "COOL": 8,
+          "WILL": 5,
+          "LUCK": 7,
+          "MOVE": 7,
+          "BODY": 5,
+          "EMP": 6
+        },
+        {
+          "INT": 5,
+          "REF": 7,
+          "DEX": 7,
+          "TECH": 3,
+          "COOL": 6,
+          "WILL": 7,
+          "LUCK": 6,
+          "MOVE": 5,
+          "BODY": 5,
+          "EMP": 7
+        },
+        {
+          "INT": 6,
+          "REF": 6,
+          "DEX": 7,
+          "TECH": 5,
+          "COOL": 8,
+          "WILL": 7,
+          "LUCK": 6,
+          "MOVE": 7,
+          "BODY": 4,
+          "EMP": 6
+        },
+        {
+          "INT": 6,
+          "REF": 7,
+          "DEX": 7,
+          "TECH": 3,
+          "COOL": 7,
+          "WILL": 5,
+          "LUCK": 7,
+          "MOVE": 5,
+          "BODY": 5,
+          "EMP": 7
+        },
+        {
+          "INT": 7,
+          "REF": 6,
+          "DEX": 7,
+          "TECH": 5,
+          "COOL": 7,
+          "WILL": 5,
+          "LUCK": 7,
+          "MOVE": 6,
+          "BODY": 5,
+          "EMP": 5
+        },
+        {
+          "INT": 7,
+          "REF": 7,
+          "DEX": 5,
+          "TECH": 5,
+          "COOL": 8,
+          "WILL": 6,
+          "LUCK": 6,
+          "MOVE": 7,
+          "BODY": 4,
+          "EMP": 7
+        }
+      ],
+      "kit": [
+        {
+          "key": "armor-light-armorjack-body",
+          "count": 1
+        },
+        {
+          "key": "armor-light-armorjack-head",
+          "count": 1
+        },
+        {
+          "key": "weapon-very-heavy-pistol",
+          "count": 1
+        },
+        {
+          "key": "ammo-very-heavy-pistol-basic",
+          "count": 50
+        },
+        {
+          "key": "gear-radio-communicator",
+          "count": 4
+        },
+        {
+          "key": "gear-scrambler-descrambler",
+          "count": 1
+        },
+        {
+          "key": "cyberware-biomonitor",
+          "count": 1
+        },
+        {
+          "key": "cyberware-techhair",
+          "count": 1
+        },
+        {
+          "key": "cyberware-cyberaudio-suite",
+          "count": 1
+        },
+        {
+          "key": "cyberware-internal-agent",
+          "count": 1
+        },
+        {
+          "choice": "filter",
+          "options": [
+            [
+              {
+                "key": "cyberware-nasal-filters",
+                "count": 1
+              }
+            ],
+            [
+              {
+                "key": "cyberware-toxin-binders",
+                "count": 1
+              }
+            ]
+          ]
+        },
+        {
+          "key": "clothing-businesswear-footwear",
+          "count": 1
+        },
+        {
+          "key": "clothing-businesswear-jacket",
+          "count": 1
+        },
+        {
+          "key": "clothing-businesswear-bottoms",
+          "count": 1
+        },
+        {
+          "key": "clothing-businesswear-glasses",
+          "count": 1
+        },
+        {
+          "key": "clothing-businesswear-top",
+          "count": 1
+        },
+        {
+          "key": "clothing-businesswear-jewelry",
+          "count": 2
+        }
+      ],
+      "benefits": [
+        [
+          "Подчинённые: 0. Ими управляет ведущий.",
+          "Жильё: обычное. Образ жизни оплачивается отдельно.",
+          "Trauma Team: не предоставляется ролью.",
+          "Замена потерянного сотрудника: 200 eb, следующая сессия, начальная лояльность 1."
+        ],
+        [
+          "Подчинённые: 0. Ими управляет ведущий.",
+          "Жильё: корпоративный конапт. Образ жизни оплачивается отдельно.",
+          "Trauma Team: не предоставляется ролью.",
+          "Замена потерянного сотрудника: 200 eb, следующая сессия, начальная лояльность 1."
+        ],
+        [
+          "Подчинённые: 1. Ими управляет ведущий.",
+          "Жильё: корпоративный конапт. Образ жизни оплачивается отдельно.",
+          "Trauma Team: не предоставляется ролью.",
+          "Замена потерянного сотрудника: 200 eb, следующая сессия, начальная лояльность 1."
+        ],
+        [
+          "Подчинённые: 1. Ими управляет ведущий.",
+          "Жильё: корпоративный конапт. Образ жизни оплачивается отдельно.",
+          "Trauma Team: не предоставляется ролью.",
+          "Замена потерянного сотрудника: 200 eb, следующая сессия, начальная лояльность 1."
+        ],
+        [
+          "Подчинённые: 2. Ими управляет ведущий.",
+          "Жильё: корпоративный конапт. Образ жизни оплачивается отдельно.",
+          "Trauma Team: не предоставляется ролью.",
+          "Замена потерянного сотрудника: 200 eb, следующая сессия, начальная лояльность 1."
+        ],
+        [
+          "Подчинённые: 2. Ими управляет ведущий.",
+          "Жильё: корпоративный конапт. Образ жизни оплачивается отдельно.",
+          "Trauma Team: Silver.",
+          "Замена потерянного сотрудника: 200 eb, следующая сессия, начальная лояльность 1."
+        ],
+        [
+          "Подчинённые: 2. Ими управляет ведущий.",
+          "Жильё: корпоративный дом. Образ жизни оплачивается отдельно.",
+          "Trauma Team: Silver.",
+          "Замена потерянного сотрудника: 200 eb, следующая сессия, начальная лояльность 1."
+        ],
+        [
+          "Подчинённые: 2. Ими управляет ведущий.",
+          "Жильё: корпоративный дом. Образ жизни оплачивается отдельно.",
+          "Trauma Team: Executive.",
+          "Замена потерянного сотрудника: 200 eb, следующая сессия, начальная лояльность 1."
+        ],
+        [
+          "Подчинённые: 3. Ими управляет ведущий.",
+          "Жильё: корпоративный дом. Образ жизни оплачивается отдельно.",
+          "Trauma Team: Executive.",
+          "Замена потерянного сотрудника: 200 eb, следующая сессия, начальная лояльность 1."
+        ],
+        [
+          "Подчинённые: 3. Ими управляет ведущий.",
+          "Жильё: особняк или пентхаус. Образ жизни оплачивается отдельно.",
+          "Trauma Team: Executive.",
+          "Замена потерянного сотрудника: 200 eb, следующая сессия, начальная лояльность 1."
+        ]
+      ],
+      "humanity": 12,
+      "life": [
+        [
+          "industry",
+          "Отрасль компании"
+        ],
+        [
+          "division",
+          "Подразделение"
+        ],
+        [
+          "ethics",
+          "Этика компании"
+        ],
+        [
+          "location",
+          "Штаб-квартира"
+        ],
+        [
+          "enemy",
+          "Конкуренты"
+        ],
+        [
+          "boss",
+          "Отношения с начальством"
+        ]
+      ],
+      "overview": "Корпорат использует ресурсы организации, чтобы решать задачи команды и продвигать собственные интересы. Командная работа даёт доступ к корпоративным льготам и помощникам с собственной лояльностью.",
+      "description": "Teamwork: корпоративное жильё, команда и лояльность сотрудников. Храните состав и решения в записях роли (Core 153–157).",
+      "doc": {
+        "system": "cyberpunk-red",
+        "schemaVersion": 1,
+        "values": {
+          "identity": {
+            "handle": "Новый персонаж",
+            "avatar": null
+          },
+          "rules": {
+            "profile": "core-2045",
+            "revision": "core-1.25",
+            "contentSourceIds": []
+          },
+          "creation": {
+            "method": "streetrat",
+            "complete": false,
+            "statRolls": [
+              1
+            ]
+          },
+          "stats": {
+            "INT": 8,
+            "REF": 5,
+            "DEX": 5,
+            "TECH": 3,
+            "COOL": 8,
+            "WILL": 6,
+            "LUCK": 6,
+            "MOVE": 5,
+            "BODY": 5,
+            "EMP": 7
+          },
+          "skills": [
+            {
+              "uid": "",
+              "key": "athletics",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "brawling",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "concentration",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "conversation",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "education",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "evasion",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "first-aid",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "human-perception",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "language",
+              "rank": 2,
+              "specialization": "Streetslang"
+            },
+            {
+              "uid": "",
+              "key": "local-expert",
+              "rank": 2,
+              "specialization": "Твой дом"
+            },
+            {
+              "uid": "",
+              "key": "perception",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "persuasion",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "stealth",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "accounting",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "bureaucracy",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "business",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "deduction",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "handgun",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "lip-reading",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "personal-grooming",
+              "rank": 4,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "language",
+              "specialization": "Русский",
+              "rank": 4
+            }
+          ],
+          "roles": [
+            {
+              "uid": "",
+              "key": "exec",
+              "rank": 4,
+              "choices": {}
+            }
+          ],
+          "health": {
+            "current": 40,
+            "deathSavePenalty": 0,
+            "injuries": [],
+            "conditions": [],
+            "addictions": []
+          },
+          "humanity": {
+            "current": 70,
+            "adjustments": []
+          },
+          "luck": {
+            "current": 6
+          },
+          "inventory": {
+            "spaces": [
+              {
+                "uid": "",
+                "name": "С собой"
+              }
+            ],
+            "entries": []
+          },
+          "cyberware": {
+            "installations": []
+          },
+          "netrunning": {
+            "deckUid": null,
+            "loadedPrograms": [],
+            "encounter": null
+          },
+          "economy": {
+            "cashEb": 500,
+            "housingKey": "corporate-conapt",
+            "lifestyleKey": "good-prepak",
+            "ledger": []
+          },
+          "progression": {
+            "ipAvailable": 0,
+            "ipSpent": 0,
+            "reputation": 0,
+            "transactions": []
+          },
+          "lifepath": {
+            "general": {},
+            "roleSpecific": {},
+            "contacts": [],
+            "notes": ""
+          }
+        }
+      }
+    },
+    {
+      "key": "fixer",
+      "name": "Фиксер",
+      "tables": [
+        {
+          "INT": 8,
+          "REF": 5,
+          "DEX": 7,
+          "TECH": 4,
+          "COOL": 6,
+          "WILL": 5,
+          "LUCK": 8,
+          "MOVE": 5,
+          "BODY": 5,
+          "EMP": 8
+        },
+        {
+          "INT": 8,
+          "REF": 5,
+          "DEX": 5,
+          "TECH": 5,
+          "COOL": 6,
+          "WILL": 7,
+          "LUCK": 8,
+          "MOVE": 7,
+          "BODY": 5,
+          "EMP": 7
+        },
+        {
+          "INT": 6,
+          "REF": 6,
+          "DEX": 6,
+          "TECH": 4,
+          "COOL": 5,
+          "WILL": 6,
+          "LUCK": 8,
+          "MOVE": 6,
+          "BODY": 3,
+          "EMP": 8
+        },
+        {
+          "INT": 7,
+          "REF": 7,
+          "DEX": 5,
+          "TECH": 5,
+          "COOL": 7,
+          "WILL": 6,
+          "LUCK": 7,
+          "MOVE": 7,
+          "BODY": 5,
+          "EMP": 8
+        },
+        {
+          "INT": 8,
+          "REF": 6,
+          "DEX": 6,
+          "TECH": 3,
+          "COOL": 6,
+          "WILL": 5,
+          "LUCK": 8,
+          "MOVE": 7,
+          "BODY": 5,
+          "EMP": 6
+        },
+        {
+          "INT": 8,
+          "REF": 7,
+          "DEX": 5,
+          "TECH": 5,
+          "COOL": 6,
+          "WILL": 7,
+          "LUCK": 7,
+          "MOVE": 5,
+          "BODY": 3,
+          "EMP": 6
+        },
+        {
+          "INT": 8,
+          "REF": 6,
+          "DEX": 6,
+          "TECH": 5,
+          "COOL": 6,
+          "WILL": 5,
+          "LUCK": 6,
+          "MOVE": 7,
+          "BODY": 5,
+          "EMP": 8
+        },
+        {
+          "INT": 6,
+          "REF": 6,
+          "DEX": 7,
+          "TECH": 4,
+          "COOL": 7,
+          "WILL": 6,
+          "LUCK": 7,
+          "MOVE": 7,
+          "BODY": 4,
+          "EMP": 7
+        },
+        {
+          "INT": 8,
+          "REF": 7,
+          "DEX": 7,
+          "TECH": 5,
+          "COOL": 5,
+          "WILL": 5,
+          "LUCK": 7,
+          "MOVE": 6,
+          "BODY": 5,
+          "EMP": 7
+        },
+        {
+          "INT": 6,
+          "REF": 5,
+          "DEX": 6,
+          "TECH": 5,
+          "COOL": 5,
+          "WILL": 6,
+          "LUCK": 8,
+          "MOVE": 6,
+          "BODY": 4,
+          "EMP": 7
+        }
+      ],
+      "kit": [
+        {
+          "key": "armor-light-armorjack-body",
+          "count": 1
+        },
+        {
+          "key": "armor-light-armorjack-head",
+          "count": 1
+        },
+        {
+          "choice": "pistol",
+          "options": [
+            [
+              {
+                "key": "weapon-heavy-pistol",
+                "count": 1
+              },
+              {
+                "key": "ammo-heavy-pistol-basic",
+                "count": 100
+              }
+            ],
+            [
+              {
+                "key": "weapon-very-heavy-pistol",
+                "count": 1
+              },
+              {
+                "key": "ammo-very-heavy-pistol-basic",
+                "count": 100
+              }
+            ]
+          ]
+        },
+        {
+          "choice": "secondPistol",
+          "options": [
+            [
+              {
+                "key": "weapon-heavy-pistol",
+                "count": 1
+              }
+            ],
+            [
+              {
+                "key": "weapon-very-heavy-pistol",
+                "count": 1
+              }
+            ]
+          ]
+        },
+        {
+          "key": "weapon-light-melee",
+          "count": 1
+        },
+        {
+          "key": "gear-agent",
+          "count": 1
+        },
+        {
+          "key": "gear-bug-detector",
+          "count": 1
+        },
+        {
+          "key": "gear-computer",
+          "count": 1
+        },
+        {
+          "key": "gear-disposable-cell-phone",
+          "count": 2
+        },
+        {
+          "key": "cyberware-cyberaudio-suite",
+          "count": 1
+        },
+        {
+          "key": "cyberware-internal-agent",
+          "count": 1
+        },
+        {
+          "key": "cyberware-subdermal-pocket",
+          "count": 1
+        },
+        {
+          "key": "cyberware-voice-stress-analyzer",
+          "count": 1
+        },
+        {
+          "key": "cyberware-amplified-hearing",
+          "count": 1
+        },
+        {
+          "key": "clothing-generic-chic-contact-lenses",
+          "count": 1
+        },
+        {
+          "key": "clothing-generic-chic-jewelry",
+          "count": 1
+        },
+        {
+          "key": "clothing-urban-flash-footwear",
+          "count": 1
+        },
+        {
+          "key": "clothing-urban-flash-jacket",
+          "count": 1
+        },
+        {
+          "key": "clothing-urban-flash-bottoms",
+          "count": 1
+        },
+        {
+          "key": "clothing-urban-flash-top",
+          "count": 1
+        },
+        {
+          "key": "clothing-leisurewear-glasses",
+          "count": 1
+        }
+      ],
+      "benefits": [
+        [
+          "Доступность вне Ночного рынка: до 100 eb.",
+          "Торг: COOL + Trading + 1 + d10. Скидка/наценка при успехе 10%.",
+          "Товары дороже доступного предела ищутся на Ночном рынке.",
+          "Бесплатные новые языки ранга 4 за культуры: 0. Выберите их в навыках.",
+          "Одна сделка за встречу."
+        ],
+        [
+          "Доступность вне Ночного рынка: до 100 eb.",
+          "Торг: COOL + Trading + 2 + d10. Скидка/наценка при успехе 10%.",
+          "Товары дороже доступного предела ищутся на Ночном рынке.",
+          "Бесплатные новые языки ранга 4 за культуры: 0. Выберите их в навыках.",
+          "Одна сделка за встречу."
+        ],
+        [
+          "Доступность вне Ночного рынка: до 500 eb.",
+          "Торг: COOL + Trading + 3 + d10. Скидка/наценка при успехе 10%.",
+          "Товары дороже доступного предела ищутся на Ночном рынке.",
+          "Бесплатные новые языки ранга 4 за культуры: 1. Выберите их в навыках.",
+          "При покупке пяти одинаковых предметов можно выторговать шестой бесплатно."
+        ],
+        [
+          "Доступность вне Ночного рынка: до 500 eb.",
+          "Торг: COOL + Trading + 4 + d10. Скидка/наценка при успехе 10%.",
+          "Товары дороже доступного предела ищутся на Ночном рынке.",
+          "Бесплатные новые языки ранга 4 за культуры: 1. Выберите их в навыках.",
+          "При покупке пяти одинаковых предметов можно выторговать шестой бесплатно."
+        ],
+        [
+          "Доступность вне Ночного рынка: до 500 eb.",
+          "Торг: COOL + Trading + 5 + d10. Скидка/наценка при успехе 10%.",
+          "Можно организовать Ночной рынок раз в месяц.",
+          "Бесплатные новые языки ранга 4 за культуры: 3. Выберите их в навыках.",
+          "Можно повысить оплату работы группе на 20%."
+        ],
+        [
+          "Доступность вне Ночного рынка: до 500 eb.",
+          "Торг: COOL + Trading + 6 + d10. Скидка/наценка при успехе 10%.",
+          "Можно организовать Ночной рынок раз в месяц.",
+          "Бесплатные новые языки ранга 4 за культуры: 3. Выберите их в навыках.",
+          "Можно повысить оплату работы группе на 20%."
+        ],
+        [
+          "Доступность вне Ночного рынка: до 1000 eb.",
+          "Торг: COOL + Trading + 7 + d10. Скидка/наценка при успехе 10%.",
+          "Можно организовать Ночной рынок раз в месяц.",
+          "Бесплатные новые языки ранга 4 за культуры: 6. Выберите их в навыках.",
+          "Можно договориться об оплате половины Luxury/Super Luxury сейчас, остатка через месяц."
+        ],
+        [
+          "Доступность вне Ночного рынка: до 1000 eb.",
+          "Торг: COOL + Trading + 8 + d10. Скидка/наценка при успехе 10%.",
+          "Можно организовать Ночной рынок раз в месяц.",
+          "Бесплатные новые языки ранга 4 за культуры: 6. Выберите их в навыках.",
+          "Можно договориться об оплате половины Luxury/Super Luxury сейчас, остатка через месяц."
+        ],
+        [
+          "Доступность вне Ночного рынка: до 5000 eb.",
+          "Торг: COOL + Trading + 9 + d10. Скидка/наценка при успехе 20%.",
+          "Можно организовать Ночной рынок раз в месяц.",
+          "Бесплатные новые языки ранга 4 за культуры: 6. Выберите их в навыках.",
+          "Можно договориться об оплате половины Luxury/Super Luxury сейчас, остатка через месяц."
+        ],
+        [
+          "Доступность вне Ночного рынка: любая цена.",
+          "Торг: COOL + Trading + 10 + d10. Скидка/наценка при успехе 20%.",
+          "Можно организовать Ночной рынок раз в месяц.",
+          "Бесплатные новые языки ранга 4 за культуры: 6. Выберите их в навыках.",
+          "Можно договориться об оплате половины Luxury/Super Luxury сейчас, остатка через месяц."
+        ]
+      ],
+      "humanity": 16,
+      "life": [
+        [
+          "work",
+          "Специализация"
+        ],
+        [
+          "group",
+          "Группа"
+        ],
+        [
+          "office",
+          "Офис"
+        ],
+        [
+          "clients",
+          "Клиенты"
+        ],
+        [
+          "enemy",
+          "Соперники"
+        ]
+      ],
+      "overview": "Фиксер знает, у кого найти редкий товар и кому можно доверить сделку. Связи помогают ему торговаться, добывать снаряжение и работать с людьми из разных сообществ.",
+      "description": "Operator: связи, торговля, доступность товаров и культурная адаптация. При торговле ранг добавляется к соответствующей проверке (Core 159–161).",
+      "doc": {
+        "system": "cyberpunk-red",
+        "schemaVersion": 1,
+        "values": {
+          "identity": {
+            "handle": "Новый персонаж",
+            "avatar": null
+          },
+          "rules": {
+            "profile": "core-2045",
+            "revision": "core-1.25",
+            "contentSourceIds": []
+          },
+          "creation": {
+            "method": "streetrat",
+            "complete": false,
+            "statRolls": [
+              1
+            ]
+          },
+          "stats": {
+            "INT": 8,
+            "REF": 5,
+            "DEX": 7,
+            "TECH": 4,
+            "COOL": 6,
+            "WILL": 5,
+            "LUCK": 8,
+            "MOVE": 5,
+            "BODY": 5,
+            "EMP": 8
+          },
+          "skills": [
+            {
+              "uid": "",
+              "key": "athletics",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "brawling",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "concentration",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "conversation",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "education",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "evasion",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "first-aid",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "human-perception",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "language",
+              "rank": 4,
+              "specialization": "Streetslang"
+            },
+            {
+              "uid": "",
+              "key": "local-expert",
+              "rank": 6,
+              "specialization": "Твой дом"
+            },
+            {
+              "uid": "",
+              "key": "perception",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "persuasion",
+              "rank": 4,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "stealth",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "bribery",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "business",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "forgery",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "handgun",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "pick-lock",
+              "rank": 4,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "streetwise",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "trading",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "language",
+              "specialization": "Русский",
+              "rank": 4
+            }
+          ],
+          "roles": [
+            {
+              "uid": "",
+              "key": "fixer",
+              "rank": 4,
+              "choices": {}
+            }
+          ],
+          "health": {
+            "current": 35,
+            "deathSavePenalty": 0,
+            "injuries": [],
+            "conditions": [],
+            "addictions": []
+          },
+          "humanity": {
+            "current": 80,
+            "adjustments": []
+          },
+          "luck": {
+            "current": 8
+          },
+          "inventory": {
+            "spaces": [
+              {
+                "uid": "",
+                "name": "С собой"
+              }
+            ],
+            "entries": []
+          },
+          "cyberware": {
+            "installations": []
+          },
+          "netrunning": {
+            "deckUid": null,
+            "loadedPrograms": [],
+            "encounter": null
+          },
+          "economy": {
+            "cashEb": 500,
+            "housingKey": "cargo-container",
+            "lifestyleKey": "kibble",
+            "ledger": []
+          },
+          "progression": {
+            "ipAvailable": 0,
+            "ipSpent": 0,
+            "reputation": 0,
+            "transactions": []
+          },
+          "lifepath": {
+            "general": {},
+            "roleSpecific": {},
+            "contacts": [],
+            "notes": ""
+          }
+        }
+      }
+    },
+    {
+      "key": "nomad",
+      "name": "Кочевник",
+      "tables": [
+        {
+          "INT": 6,
+          "REF": 6,
+          "DEX": 8,
+          "TECH": 3,
+          "COOL": 6,
+          "WILL": 7,
+          "LUCK": 6,
+          "MOVE": 6,
+          "BODY": 6,
+          "EMP": 4
+        },
+        {
+          "INT": 5,
+          "REF": 7,
+          "DEX": 6,
+          "TECH": 5,
+          "COOL": 8,
+          "WILL": 8,
+          "LUCK": 8,
+          "MOVE": 7,
+          "BODY": 5,
+          "EMP": 4
+        },
+        {
+          "INT": 5,
+          "REF": 8,
+          "DEX": 6,
+          "TECH": 3,
+          "COOL": 8,
+          "WILL": 7,
+          "LUCK": 6,
+          "MOVE": 5,
+          "BODY": 6,
+          "EMP": 5
+        },
+        {
+          "INT": 5,
+          "REF": 8,
+          "DEX": 7,
+          "TECH": 4,
+          "COOL": 8,
+          "WILL": 6,
+          "LUCK": 7,
+          "MOVE": 7,
+          "BODY": 7,
+          "EMP": 5
+        },
+        {
+          "INT": 6,
+          "REF": 6,
+          "DEX": 6,
+          "TECH": 3,
+          "COOL": 6,
+          "WILL": 7,
+          "LUCK": 6,
+          "MOVE": 7,
+          "BODY": 7,
+          "EMP": 4
+        },
+        {
+          "INT": 7,
+          "REF": 6,
+          "DEX": 8,
+          "TECH": 4,
+          "COOL": 6,
+          "WILL": 7,
+          "LUCK": 6,
+          "MOVE": 5,
+          "BODY": 6,
+          "EMP": 5
+        },
+        {
+          "INT": 6,
+          "REF": 7,
+          "DEX": 8,
+          "TECH": 4,
+          "COOL": 6,
+          "WILL": 6,
+          "LUCK": 7,
+          "MOVE": 5,
+          "BODY": 7,
+          "EMP": 5
+        },
+        {
+          "INT": 5,
+          "REF": 7,
+          "DEX": 8,
+          "TECH": 3,
+          "COOL": 8,
+          "WILL": 6,
+          "LUCK": 7,
+          "MOVE": 5,
+          "BODY": 5,
+          "EMP": 5
+        },
+        {
+          "INT": 6,
+          "REF": 7,
+          "DEX": 6,
+          "TECH": 4,
+          "COOL": 8,
+          "WILL": 6,
+          "LUCK": 6,
+          "MOVE": 6,
+          "BODY": 6,
+          "EMP": 6
+        },
+        {
+          "INT": 5,
+          "REF": 6,
+          "DEX": 7,
+          "TECH": 4,
+          "COOL": 7,
+          "WILL": 8,
+          "LUCK": 7,
+          "MOVE": 7,
+          "BODY": 7,
+          "EMP": 4
+        }
+      ],
+      "kit": [
+        {
+          "key": "armor-light-armorjack-body",
+          "count": 1
+        },
+        {
+          "key": "armor-light-armorjack-head",
+          "count": 1
+        },
+        {
+          "choice": "pistol",
+          "options": [
+            [
+              {
+                "key": "weapon-heavy-pistol",
+                "count": 1
+              },
+              {
+                "key": "ammo-heavy-pistol-basic",
+                "count": 100
+              }
+            ],
+            [
+              {
+                "key": "weapon-very-heavy-pistol",
+                "count": 1
+              },
+              {
+                "key": "ammo-very-heavy-pistol-basic",
+                "count": 100
+              }
+            ]
+          ]
+        },
+        {
+          "choice": "backup",
+          "options": [
+            [
+              {
+                "key": "weapon-heavy-melee",
+                "count": 1
+              }
+            ],
+            [
+              {
+                "key": "weapon-heavy-pistol",
+                "count": 1
+              }
+            ]
+          ]
+        },
+        {
+          "key": "gear-agent",
+          "count": 1
+        },
+        {
+          "key": "gear-anti-smog-breathing-mask",
+          "count": 1
+        },
+        {
+          "key": "gear-duct-tape",
+          "count": 1
+        },
+        {
+          "key": "gear-flashlight",
+          "count": 1
+        },
+        {
+          "key": "gear-grapple-gun",
+          "count": 1
+        },
+        {
+          "key": "gear-inflatable-bed-sleep-bag",
+          "count": 1
+        },
+        {
+          "key": "gear-medtech-bag",
+          "count": 1
+        },
+        {
+          "key": "gear-radio-communicator",
+          "count": 2
+        },
+        {
+          "key": "gear-rope-60m-yd",
+          "count": 1
+        },
+        {
+          "key": "gear-techtool",
+          "count": 1
+        },
+        {
+          "key": "gear-tent-and-camping-equipment",
+          "count": 1
+        },
+        {
+          "key": "cyberware-neural-link",
+          "count": 1
+        },
+        {
+          "key": "cyberware-interface-plugs",
+          "count": 1
+        },
+        {
+          "key": "cyberware-wolvers",
+          "count": 1
+        },
+        {
+          "key": "clothing-bohemian-jewelry",
+          "count": 1
+        },
+        {
+          "key": "clothing-nomad-leathers-top",
+          "count": 4
+        },
+        {
+          "key": "clothing-nomad-leathers-bottoms",
+          "count": 2
+        },
+        {
+          "key": "clothing-nomad-leathers-footwear",
+          "count": 2
+        },
+        {
+          "key": "clothing-nomad-leathers-jacket",
+          "count": 1
+        },
+        {
+          "key": "clothing-nomad-leathers-hat",
+          "count": 1
+        }
+      ],
+      "benefits": [
+        [
+          "Moto +1 уже добавляется к вождению, пилотированию и техническим навыкам транспорта.",
+          "За каждый ранг — машина семейного автопарка или допустимое улучшение. Одновременно доступна одна семейная машина; обмен обычно к следующему утру.",
+          "После уничтожения: ремонт семьёй за неделю и 500 eb.",
+          "Доступные категории: компактный автомобиль, дорожный мотоцикл, автожир, гидроцикл."
+        ],
+        [
+          "Moto +2 уже добавляется к вождению, пилотированию и техническим навыкам транспорта.",
+          "За каждый ранг — машина семейного автопарка или допустимое улучшение. Одновременно доступна одна семейная машина; обмен обычно к следующему утру.",
+          "После уничтожения: ремонт семьёй за неделю и 500 eb.",
+          "Доступные категории: компактный автомобиль, дорожный мотоцикл, автожир, гидроцикл."
+        ],
+        [
+          "Moto +3 уже добавляется к вождению, пилотированию и техническим навыкам транспорта.",
+          "За каждый ранг — машина семейного автопарка или допустимое улучшение. Одновременно доступна одна семейная машина; обмен обычно к следующему утру.",
+          "После уничтожения: ремонт семьёй за неделю и 500 eb.",
+          "Доступные категории: компактный автомобиль, дорожный мотоцикл, автожир, гидроцикл."
+        ],
+        [
+          "Moto +4 уже добавляется к вождению, пилотированию и техническим навыкам транспорта.",
+          "За каждый ранг — машина семейного автопарка или допустимое улучшение. Одновременно доступна одна семейная машина; обмен обычно к следующему утру.",
+          "После уничтожения: ремонт семьёй за неделю и 500 eb.",
+          "Доступные категории: компактный автомобиль, дорожный мотоцикл, автожир, гидроцикл."
+        ],
+        [
+          "Moto +5 уже добавляется к вождению, пилотированию и техническим навыкам транспорта.",
+          "За каждый ранг — машина семейного автопарка или допустимое улучшение. Одновременно доступна одна семейная машина; обмен обычно к следующему утру.",
+          "После уничтожения: ремонт семьёй за неделю и 500 eb.",
+          "Доступные категории: вплоть до вертолёта, спорткара и скоростного катера."
+        ],
+        [
+          "Moto +6 уже добавляется к вождению, пилотированию и техническим навыкам транспорта.",
+          "За каждый ранг — машина семейного автопарка или допустимое улучшение. Одновременно доступна одна семейная машина; обмен обычно к следующему утру.",
+          "После уничтожения: ремонт семьёй за неделю и 500 eb.",
+          "Доступные категории: вплоть до вертолёта, спорткара и скоростного катера."
+        ],
+        [
+          "Moto +7 уже добавляется к вождению, пилотированию и техническим навыкам транспорта.",
+          "За каждый ранг — машина семейного автопарка или допустимое улучшение. Одновременно доступна одна семейная машина; обмен обычно к следующему утру.",
+          "После уничтожения: ремонт семьёй за неделю и 500 eb.",
+          "Доступные категории: вплоть до AV-4, круизного катера и супербайка."
+        ],
+        [
+          "Moto +8 уже добавляется к вождению, пилотированию и техническим навыкам транспорта.",
+          "За каждый ранг — машина семейного автопарка или допустимое улучшение. Одновременно доступна одна семейная машина; обмен обычно к следующему утру.",
+          "После уничтожения: ремонт семьёй за неделю и 500 eb.",
+          "Доступные категории: вплоть до AV-4, круизного катера и супербайка."
+        ],
+        [
+          "Moto +9 уже добавляется к вождению, пилотированию и техническим навыкам транспорта.",
+          "За каждый ранг — машина семейного автопарка или допустимое улучшение. Одновременно доступна одна семейная машина; обмен обычно к следующему утру.",
+          "После уничтожения: ремонт семьёй за неделю и 500 eb.",
+          "Доступные категории: все, включая AV-9, аэрозеп, суперкар и яхту."
+        ],
+        [
+          "Moto +10 уже добавляется к вождению, пилотированию и техническим навыкам транспорта.",
+          "За каждый ранг — машина семейного автопарка или допустимое улучшение. Можно использовать весь автопарк.",
+          "После уничтожения: ремонт семьёй за неделю и 500 eb.",
+          "Доступные категории: все, включая AV-9, аэрозеп, суперкар и яхту."
+        ]
+      ],
+      "humanity": 14,
+      "life": [
+        [
+          "family",
+          "Семья и клан"
+        ],
+        [
+          "size",
+          "Численность"
+        ],
+        [
+          "work",
+          "Деятельность семьи"
+        ],
+        [
+          "ethics",
+          "Этика"
+        ],
+        [
+          "enemy",
+          "Враги семьи"
+        ]
+      ],
+      "overview": "Кочевник связывает город с дорогами и людьми за его пределами. Доступ к транспорту семьи, модификации машин и опыт за рулём помогают ему перевозить команду и грузы.",
+      "description": "Moto добавляет ранг к вождению, пилотированию и техническим навыкам транспорта. Каждый ранг даёт транспорт или улучшение семейного автопарка (Core 161–165).",
+      "doc": {
+        "system": "cyberpunk-red",
+        "schemaVersion": 1,
+        "values": {
+          "identity": {
+            "handle": "Новый персонаж",
+            "avatar": null
+          },
+          "rules": {
+            "profile": "core-2045",
+            "revision": "core-1.25",
+            "contentSourceIds": []
+          },
+          "creation": {
+            "method": "streetrat",
+            "complete": false,
+            "statRolls": [
+              1
+            ]
+          },
+          "stats": {
+            "INT": 6,
+            "REF": 6,
+            "DEX": 8,
+            "TECH": 3,
+            "COOL": 6,
+            "WILL": 7,
+            "LUCK": 6,
+            "MOVE": 6,
+            "BODY": 6,
+            "EMP": 4
+          },
+          "skills": [
+            {
+              "uid": "",
+              "key": "athletics",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "brawling",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "concentration",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "conversation",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "education",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "evasion",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "first-aid",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "human-perception",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "language",
+              "rank": 2,
+              "specialization": "Streetslang"
+            },
+            {
+              "uid": "",
+              "key": "local-expert",
+              "rank": 2,
+              "specialization": "Твой дом"
+            },
+            {
+              "uid": "",
+              "key": "perception",
+              "rank": 4,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "persuasion",
+              "rank": 2,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "stealth",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "animal-handling",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "drive-land-vehicle",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "handgun",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "melee-weapon",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "tracking",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "trading",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "wilderness-survival",
+              "rank": 6,
+              "specialization": null
+            },
+            {
+              "uid": "",
+              "key": "language",
+              "specialization": "Русский",
+              "rank": 4
+            }
+          ],
+          "roles": [
+            {
+              "uid": "",
+              "key": "nomad",
+              "rank": 4,
+              "choices": {}
+            }
+          ],
+          "health": {
+            "current": 45,
+            "deathSavePenalty": 0,
+            "injuries": [],
+            "conditions": [],
+            "addictions": []
+          },
+          "humanity": {
+            "current": 40,
+            "adjustments": []
+          },
+          "luck": {
+            "current": 6
+          },
+          "inventory": {
+            "spaces": [
+              {
+                "uid": "",
+                "name": "С собой"
+              }
+            ],
+            "entries": []
+          },
+          "cyberware": {
+            "installations": []
+          },
+          "netrunning": {
+            "deckUid": null,
+            "loadedPrograms": [],
+            "encounter": null
+          },
+          "economy": {
+            "cashEb": 500,
+            "housingKey": "cargo-container",
+            "lifestyleKey": "kibble",
+            "ledger": []
+          },
+          "progression": {
+            "ipAvailable": 0,
+            "ipSpent": 0,
+            "reputation": 0,
+            "transactions": []
+          },
+          "lifepath": {
+            "general": {},
+            "roleSpecific": {},
+            "contacts": [],
+            "notes": ""
+          }
+        }
+      }
+    }
+  ],
+  "workshop": [
+    {
+      "price": 20,
+      "dv": 9,
+      "time": "1 час",
+      "materials": 5
+    },
+    {
+      "price": 50,
+      "dv": 13,
+      "time": "6 часов",
+      "materials": 20
+    },
+    {
+      "price": 100,
+      "dv": 17,
+      "time": "1 день",
+      "materials": 50
+    },
+    {
+      "price": 500,
+      "dv": 21,
+      "time": "1 неделя",
+      "materials": 100
+    },
+    {
+      "price": 1000,
+      "dv": 24,
+      "time": "2 недели",
+      "materials": 500
+    },
+    {
+      "price": 5000,
+      "dv": 29,
+      "time": "1 месяц",
+      "materials": 1000
+    }
+  ],
+  "groups": {
+    "awareness": "Восприятие",
+    "body": "Тело",
+    "control": "Управление",
+    "education": "Знания",
+    "fighting": "Ближний бой",
+    "performance": "Выступление",
+    "ranged": "Стрельба",
+    "social": "Общение",
+    "technique": "Техника"
+  },
+  "lifepath": [
+    [
+      "culture",
+      "Культурное происхождение"
+    ],
+    [
+      "personality",
+      "Характер"
+    ],
+    [
+      "clothing",
+      "Стиль одежды"
+    ],
+    [
+      "hairstyle",
+      "Причёска"
+    ],
+    [
+      "value",
+      "Главная ценность"
+    ],
+    [
+      "people",
+      "Отношение к людям"
+    ],
+    [
+      "valuedPerson",
+      "Самый важный человек"
+    ],
+    [
+      "valuedPossession",
+      "Самая ценная вещь"
+    ],
+    [
+      "family",
+      "Семейное происхождение"
+    ],
+    [
+      "childhood",
+      "Окружение детства"
+    ],
+    [
+      "crisis",
+      "Семейная трагедия"
+    ],
+    [
+      "friends",
+      "Друзья"
+    ],
+    [
+      "enemies",
+      "Враги и причины конфликта"
+    ],
+    [
+      "romances",
+      "Трагические отношения"
+    ],
+    [
+      "goal",
+      "Жизненная цель"
+    ]
+  ],
+  "required": [
+    "athletics",
+    "brawling",
+    "concentration",
+    "conversation",
+    "education",
+    "evasion",
+    "first-aid",
+    "human-perception",
+    "language",
+    "local-expert",
+    "perception",
+    "persuasion",
+    "stealth"
+  ],
+  "profile": {
+    "statBudget": 62,
+    "statMin": 2,
+    "statMax": 8,
+    "skillBudget": 86,
+    "skillMax": 6
+  }
+}

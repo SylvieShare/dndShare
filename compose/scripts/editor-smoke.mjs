@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {applyDocumentPatches} from '../../frontend/src/shared/lib/documentPatch.js'
+import {applyDocumentPatches} from './fixture-patch.mjs'
 
 // This isolated map is never written to a real account. Inspect the persisted
 // draft instead of inferring success from a click or a canvas frame.

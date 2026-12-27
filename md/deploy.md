@@ -123,6 +123,8 @@ Go выбирает Compose по точному имени хоста. HTML об
 TLS. Проверяйте все три точки входа после публикации. Cookie входа и локальные
 данные разделены по доменам.
 
+Установите Playwright в инструменты Compose командой `npm ci --prefix compose/scripts`. Стенд переключения использует уже собранный эталон Vue и не требует его исходников. При необходимости задайте путь к Chromium в `DND_TEST_CHROMIUM`.
+
 Перед публикацией выполните `node --test scripts/release/web-client.test.mjs`,
 соберите Vue и [Wasm Compose](../compose/README.md), затем запустите
 `node scripts/release/web-switch-smoke.mjs`. Сценарий открывает оба клиента на

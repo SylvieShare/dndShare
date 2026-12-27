@@ -233,10 +233,10 @@ export function fixtureData(thumbnail) {
     healthDisplay:'words',showGraveyard:false,displayScale:100,effect:'none',transition:'cut',revision:1}
   const arch='00000000-0000-0000-0000-000000000022'
   const box='00000000-0000-0000-0000-000000000023'
-  const mesh=fs.readFileSync(new URL('../../frontend/tests/maps/fixtures/data/box-meshopt.glb',import.meta.url))
+  const mesh=fs.readFileSync(new URL('../fixtures/maps/box-meshopt.glb',import.meta.url))
   const digest=createHash('sha256').update(mesh).digest('hex')
   const textures = ['box-pbr-basis-lz','box-pbr-uastc'].map((name,index)=>{
-    const bytes=fs.readFileSync(new URL('../../frontend/tests/maps/fixtures/data/'+name+'.glb',import.meta.url))
+    const bytes=fs.readFileSync(new URL('../fixtures/maps/'+name+'.glb',import.meta.url))
     const id='00000000-0000-0000-0000-00000000002'+(index+4)
     const hash=createHash('sha256').update(bytes).digest('hex')
     return {bytes,id,hash,model:{uuid:id,id:'grid-'+index,tileType:'object',name,width:1,height:1,

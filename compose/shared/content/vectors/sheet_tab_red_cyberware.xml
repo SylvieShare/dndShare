@@ -1,0 +1,6 @@
+<!-- Source: frontend/public/static/tab-red-cyberware.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+  <path android:fillColor="#FFFFFFFF" android:fillAlpha="0" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeAlpha="1" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M8 6h8a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2Z"/>
+  <path android:fillColor="#FFFFFFFF" android:fillAlpha="0" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeAlpha="1" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M10 10h4v4h-4Z"/>
+  <path android:fillColor="#FFFFFFFF" android:fillAlpha="0" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeAlpha="1" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4"/>
+</vector>

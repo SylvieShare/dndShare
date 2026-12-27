@@ -7,7 +7,7 @@ import {join,resolve} from 'node:path'
 import {createRequire} from 'node:module'
 
 const base=resolve(fileURLToPath(new URL('../..',import.meta.url)))
-const source=join(base,'frontend/public/images/maps/decals')
+const source=join(base,'compose/decals/sources')
 const out=join(base,'compose/decals')
 const names=['blood-splash','blood-pool','mud','rune','arrow','wanted']
 const digest=data=>createHash('sha256').update(data).digest('hex')
@@ -21,7 +21,7 @@ if(process.argv.includes('--check')){
   }
   console.log('Verified '+names.length+' decal textures')
 } else {
-  const require=createRequire(join(base,'frontend/package.json'))
+  const require=createRequire(import.meta.url)
   const {chromium}=require('playwright')
   const browser=await chromium.launch({executablePath:process.env.DND_TEST_CHROMIUM || undefined})
   try {

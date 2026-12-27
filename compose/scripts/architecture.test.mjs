@@ -8,11 +8,14 @@ const run=(...options)=>execFileSync(process.execPath,[checker,...options],{enco
 
 test('reports production sources separately without changing the Gradle check',()=>{
   const result=run()
-  assert.match(result,/^Architecture OK\. Checked \d+ Kotlin files in 4 modules\.$/)
+  const lines=result.split(/\r?\n/)
+  assert.match(lines[0],/^Parity registry: \d+ scenarios, \d+ areas\./)
+  assert.match(lines[1],/^Shared UI documentation: \d+ public functions$/)
+  assert.match(lines[2],/^Architecture OK\. Checked \d+ Kotlin files in 5 modules\.$/)
   const output=run('--report')
   assert.ok(output.startsWith(result+'\n'))
   const {modules,largest,review}=JSON.parse(output.slice(result.length))
-  assert.deepEqual(Object.keys(modules),['rules','data','shared','androidApp'])
+  assert.deepEqual(Object.keys(modules),['catalog','rules','data','shared','androidApp'])
   for(const entry of Object.values(modules)){
     assert.ok(entry.files>0)
     assert.ok(entry.lines>=entry.files)

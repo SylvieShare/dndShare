@@ -1,7 +1,7 @@
 import {fixtureData} from './fixture-data.mjs'
 import {ritualFixture} from './fixture-sequence.mjs'
 import {fixtureStreams} from './fixture-streams.mjs'
-import {applyDocumentPatches} from '../../frontend/src/shared/lib/documentPatch.js'
+import {applyDocumentPatches} from './fixture-patch.mjs'
 
 // Synthetic contract data for the local Compose smoke tests. Never connects to a real account.
 export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure,recordSheetEvents=false} = {}) {

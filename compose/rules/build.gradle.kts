@@ -20,7 +20,7 @@ kotlin {
         jvmTest.dependencies { implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2") }
         commonTest.dependencies { implementation(kotlin("test")) }
         jvmTest.get().resources.srcDir(rootProject.file("../native/fixtures"))
-        jvmTest.get().resources.srcDir(rootProject.file("../frontend/tests/maps/fixtures/data"))
+        jvmTest.get().resources.srcDir(rootProject.file("fixtures/maps"))
         jvmTest.get().resources.srcDir(rootProject.file("../native/androidApp/src/main/resources/maps/builtin"))
     }
 }

@@ -37,7 +37,7 @@ const mapsNeeded = scenes.some(([key])=>['texture3d','relief'].includes(key))
 const contentTypes={'.js':'application/javascript','.css':'text/css','.html':'text/html','.json':'application/json',
   '.png':'image/png','.woff':'font/woff','.woff2':'font/woff2','.svg':'image/svg+xml','.webp':'image/webp',
   '.wasm':'application/wasm','.ttf':'font/ttf','.xml':'application/xml'}
-const {chromium}=createRequire(path.join(root,'../frontend/package.json'))('playwright')
+const {chromium}=createRequire(import.meta.url)('playwright')
 for(const dir of source)if(!fs.existsSync(path.join(dir,'index.html')))throw Error('Missing local bundle: '+dir)
 fs.mkdirSync(output,{recursive:true})
 const samples=[]

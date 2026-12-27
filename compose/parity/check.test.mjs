@@ -15,8 +15,11 @@ test('new sheet design is authoritative',()=>{
 })
 test('completion cannot be inferred from smoke coverage',()=>{
   const changed=structuredClone(scenarios)
-  changed[0][2]='++++'
-  assert.equal(validate(undefined,changed).filter(x=>x.startsWith('Missing evidence')).length,4)
+  const start=changed.find(([key])=>key==='shell.start')
+  assert.ok(start[4])
+  start[2]='++++'
+  const missing=validate(undefined,changed,{}).filter(x=>x.startsWith('Missing evidence shell.start / '))
+  assert.equal(missing.length,4)
 })
 test('reject duplicate scenarios and broken references',()=>{
   const changed=structuredClone(scenarios)
@@ -50,4 +53,10 @@ test('release plan partitions every area and counts only clean pairs',()=>{
   assert.deepEqual(stage().gaps,['wizard.test'])
   assert.throws(()=>readiness({...areas,unknown:[]},rows,shots))
   assert.equal(readiness(areas,scenarios,[]).reduce((n,r)=>n+r.total,0),scenarios.length)
+})
+
+test('replacing a legacy route owner requires an explicit baseline update',()=>{
+  const changed=structuredClone(areas)
+  changed.sheet[2]='features/unknown'
+  assert.ok(validate(changed).includes('Unknown Vue source features/unknown'))
 })

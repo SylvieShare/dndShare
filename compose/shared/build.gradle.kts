@@ -11,58 +11,27 @@ plugins {
 }
 
 val original = rootProject.file("../native/androidApp/src/main")
-val web = rootProject.file("../frontend/public")
-val ruleSource = rootProject.file("../frontend/src/features/handbook/rules")
+val content = project.file("content")
 val compiledRules = layout.buildDirectory.dir("generated/playerRules")
 val exportRules = tasks.register<Exec>("exportRules") {
-    val script = rootProject.file("scripts/export-rules.mjs")
+    val script = rootProject.file("scripts/pack-content.mjs")
     inputs.file(script)
-    inputs.file(rootProject.file("../frontend/src/features/character-list/composables/useDndCreateWizard.js"))
-    inputs.file(rootProject.file("../frontend/src/features/character-list/components/wizard/steps/StepPersona.vue"))
-    inputs.file(rootProject.file("../frontend/src/features/character-editor/settings/dnd/creation/startingEquipment.js"))
-    inputs.file(rootProject.file("../frontend/src/features/character-editor/settings/dnd/creation/startingShop.js"))
-    inputs.files(fileTree(rootProject.file("../frontend/src/features/character-editor/settings/cyberpunk-red")) { include("*.js") })
-    inputs.file(rootProject.file("../frontend/src/features/handbook/rules/lib/playerRuleArticles.js"))
-    inputs.file(rootProject.file("../frontend/src/features/character-editor/lib/basicActions.js"))
-    inputs.file(rootProject.file("../frontend/src/shared/lib/dndRules.js"))
-    inputs.file(rootProject.file("../frontend/src/shared/lib/dndStats.js"))
-    inputs.file(ruleSource.resolve("lib/combatActions.js"))
-    inputs.files(fileTree(ruleSource.resolve("visuals")) { include("*.vue") })
-    inputs.files(fileTree(ruleSource.resolve("pages")) { include("ViewDnd5e2024Rules.vue", "ViewCyberpunkRedRules.vue") })
+    inputs.dir(content.resolve("rules"))
     outputs.dir(compiledRules)
-    commandLine("node", script, ruleSource, compiledRules.get().asFile)
-}
-
-val iconFolder = layout.buildDirectory.dir("generated/dndWorkspaceIcons")
-val exportSheetIcons = tasks.register<Exec>("exportSheetIcons") {
-    val script = rootProject.file("scripts/export-icons.mjs")
-    inputs.file(script)
-    inputs.files(rootProject.fileTree("../frontend/public/static") {
-        include("tab-*.svg","edit-note.svg","container-box.svg")
-    })
-    inputs.file(rootProject.file("../frontend/package-lock.json"))
-    outputs.dir(iconFolder)
-    commandLine("node", script, iconFolder.get().asFile)
+    commandLine("node", script, content.resolve("rules"), compiledRules.get().asFile)
 }
 
 val assets = tasks.register<Sync>("prepareDndArtwork") {
-    from(exportSheetIcons) { into("drawable") }
-    from(rootProject.file("../frontend/src/assets/ui")) {
-        include("spell-stat-base.webp", "spell-stat-attack.webp", "spell-stat-save.webp")
-        rename { it.replace('-', '_') }
-        into("drawable")
-    }
+    from(content.resolve("vectors")) { into("drawable") }
+    from(content.resolve("illustrations")) { into("drawable") }
     from(rootProject.file("decals")) { include("*.png"); into("files/decals") }
     into(layout.buildDirectory.dir("generated/dndArtwork"))
     from(original.resolve("resources/maps/builtin")) { include("*.glb"); into("files/props") }
-    from(exportRules) { into("files") }
-    from(web) { include("brand-mark.webp"); rename { "brand_mark.webp" }; into("drawable") }
-    from(project.file("artwork")) { include("character_placeholder.png", "roster_selection.png", "metric_*.webp", "tab_*.webp", "roll_*.webp"); into("drawable") }
-    from(ruleSource.resolve("assets")) {
-        include("game-loop-*.webp")
-        rename { it.replace('-', '_') }
-        into("drawable")
+    from(exportRules) {
+        include(content.resolve("rules").listFiles()!!.map { it.name })
+        into("files")
     }
+    from(project.file("artwork")) { include("character_placeholder.png", "roster_selection.png", "metric_*.webp", "tab_*.webp", "roll_*.webp"); into("drawable") }
     from(original.resolve("res/drawable")) {
         include(listOf("menu", "settings", "users", "book_open", "wand_sparkles", "scroll_text",
             "x", "arrow_left", "panel_left_open", "panel_left_close", "circle_check",
@@ -73,7 +42,7 @@ val assets = tasks.register<Sync>("prepareDndArtwork") {
         into("drawable")
     }
     from(original.resolve("res/font")) { include("cormorant_garamond.ttf"); into("font") }
-    from(rootProject.file("../frontend/node_modules/three/LICENSE")) { rename { "three.txt" }; into("files/licenses") }
+    from(rootProject.file("texture/web/three.txt")) { into("files/licenses") }
     from(rootProject.file("texture/basis/LICENSE")) { rename { "basis-universal.txt" }; into("files/licenses") }
     from(rootProject.file("texture/zstd/LICENSE")) { rename { "zstandard.txt" }; into("files/licenses") }
     from(original.resolve("assets/licenses")) { include("lucide.txt", "cormorantgaramond-OFL.txt", "meshoptimizer.txt"); into("files/licenses") }
@@ -85,15 +54,15 @@ compose.resources {
 }
 
 val tokens = rootProject.file("../design/tokens.json")
-val guideIdentity = rootProject.file("../frontend/src/features/tutorials/lib/tutorialIdentity.js")
+val guideIdentity = content.resolve("tutorial-revision.txt")
 val generateTokens = tasks.register("generateDesignTokens") {
     val dest = layout.buildDirectory.dir("generated/design")
     inputs.file(tokens)
     inputs.file(guideIdentity)
     outputs.dir(dest)
     doLast {
-        val guideRevision = requireNotNull(Regex("""TUTORIAL_REVISION\s*=\s*(\d+)""")
-            .find(guideIdentity.readText())?.groupValues?.get(1)?.toIntOrNull())
+        val guideRevision = guideIdentity.readText().trim().toInt()
+        require(guideRevision > 0) { "Invalid tutorial revision" }
         val theme = JsonSlurper().parse(tokens) as Map<*, *>
         fun value(group: String, key: String) = (theme[group] as Map<*, *>)[key].toString()
         val contents = buildString {
@@ -188,15 +157,15 @@ val buildSheetWasm = tasks.register<Exec>("buildSheetWasm") {
         root.resolve("compose/engine/build.py"), "web", engineAssets.get().asFile)
 }
 
-// Standalone Apache-2.0 Basis Universal web decoder supplied with the pinned frontend dependencies.
+// Standalone Apache-2.0 Basis Universal web decoder pinned in texture/web.
 // Copy only the decoder. The viewer itself runs entirely in the shared Kotlin renderer.
 tasks.named<Copy>("wasmJsProcessResources") {
     from(buildSheetWasm)
-    val codec = rootProject.file("../frontend/node_modules/three/examples/jsm/libs/basis")
+    val codec = rootProject.file("texture/web")
     from(codec) { include("basis_transcoder.js","basis_transcoder.wasm") }
     doFirst {
         check(codec.resolve("basis_transcoder.js").isFile && codec.resolve("basis_transcoder.wasm").isFile) {
-            "Install the pinned frontend dependencies before building the Wasm preview."
+            "Missing Basis Universal web decoder in compose/texture/web."
         }
     }
 }

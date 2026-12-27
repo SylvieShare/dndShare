@@ -15,7 +15,8 @@ val checkArchitecture by tasks.registering(Exec::class) {
     inputs.files(fileTree(projectDir) { include("parity/*.mjs", "scripts/*.mjs") })
     inputs.files(fileTree("vendor/android-share-ui/ui/src/commonMain/kotlin") { include("**/*.kt") })
     inputs.files("vendor/android-share-ui/catalog/check-components.mjs","vendor/android-share-ui/COMPONENTS.md")
-    inputs.file(rootProject.file("../frontend/src/app/router.js"))
+    inputs.file("parity/vue-contract.json")
+    inputs.files(fileTree("shared/content"), fileTree("texture/web"))
     inputs.file(rootProject.file("../design/visual-exceptions.json"))
     commandLine("node", "scripts/architecture.mjs")
 }

@@ -1,3 +1,15 @@
 gradlew text eol=lf
 gradlew.bat text eol=crlf
 *.jar binary
+shared/content/** text eol=lf
+shared/content/**/*.webp binary
+texture/web/basis_transcoder.* binary linguist-vendored
+texture/web/three.txt binary linguist-vendored
+texture/web/checksums.json text eol=lf
+fixtures/maps/*.glb binary
+fixtures/maps/*.ktx2 binary
+decals/sources/*.svg text eol=lf
+decals/images.json text eol=lf
+scripts/worker.js text eol=lf
+shared/src/wasmJsMain/resources/*.js text eol=lf
+shared/src/wasmJsMain/resources/*.html text eol=lf

@@ -31,6 +31,7 @@ export const features = {
 
 // Стабильный ID, приоритет, оценки, ожидаемое поведение / незакрытая проверка, тесты, сцены, элементы листа.
 export const scenarios = [
+  ['shell.standalone',1,'~+~~','Собрать без каталога frontend. Сверить общие ресурсы APK и Wasm, версию офлайн-кэша, зависимости и автономные проверки.',''],
   ['shell.start',1,'~???','После входа открываются персонажи, гость видит справочник. Не возвращать старую главную. Проверить холодный запуск и выход.','menu','home'],
   ['shell.links',1,'~???','Проверить стек и параметры ссылок. В Preview Android autoVerify выключен. Проверить ассоциацию домена и Universal Links на iPhone.','systems'],
   ['shell.menu',1,'~?~~','Общее меню, жест от края, якорь, плавное закрытие и возврат фокуса.','menu'],
@@ -159,12 +160,13 @@ const tests = 'compose/rules/src/jvmTest/kotlin/ru/dndshare/client/'
 const matrix = 'compose/parity/wizard/WizardMatrixTest.kt'
 const advancement = 'compose/parity/wizard/AdvancementMatrixTest.kt'
 export const evidence = {
+  'shell.standalone': {0:['compose/shared/build.gradle.kts','compose/scripts/pack-content.mjs'],1:['compose/scripts/verify_content.py','compose/scripts/test_verify_content.py','compose/scripts/standalone.test.mjs','compose/parity/compare-vue-inputs.mjs'],3:['scripts/release/web-switch-smoke.mjs','compose/scripts/smoke.mjs']},
   'sheet.hp-events': {0:['compose/scripts/dnd-controls-smoke.mjs','compose/data/src/jvmTest/kotlin/ru/dndshare/data/ClientContractsTest.kt'],1:[tests+'HealthChangeTest.kt','internal/web/document_mutations_integration_test.go'],3:['compose/scripts/dnd-controls-smoke.mjs']},
   'sheet.hp': {1:[tests+'HealthChangeTest.kt'],3:['compose/scripts/dnd-controls-smoke.mjs']},
   'sheet.stats': {1:[tests+'character/StatDraftTest.kt','internal/sheetrules/checks_test.go'],3:['compose/scripts/stat-smoke.mjs']},
   'sheet.navigation': {1: ['compose/shared/src/commonTest/kotlin/ru/dndshare/preview/SheetNavigationTest.kt','compose/shared/src/commonTest/kotlin/ru/dndshare/preview/NavigationTest.kt','compose/vendor/android-share-ui/ui/src/commonTest/kotlin/ru/sylvieshare/ui/IconTabsTest.kt'],3:['compose/scripts/sheet-motion-smoke.mjs','compose/scripts/measure-android.ps1']},
   'sheet.battle': {1:['compose/shared/src/commonTest/kotlin/ru/dndshare/preview/SheetNavigationTest.kt']},
-  'sheet.cover': {0: ['frontend/src/features/character-editor/components/CharacterCoverControls.vue','frontend/src/platform/coverDisplay.js','compose/README.md']},
+  'sheet.cover': {0: ['compose/parity/vue-contract.json','compose/README.md']},
   'books.concurrent': {1: ['internal/store/edit_version_integration_test.go','compose/data/src/jvmTest/kotlin/ru/dndshare/data/CatalogueEditsTest.kt'], 3: ['compose/scripts/catalogue-record-smoke.mjs']},
   'story.concurrent': {1: ['internal/store/edit_version_integration_test.go','compose/data/src/commonMain/kotlin/ru/dndshare/data/Story.kt','compose/data/src/jvmTest/kotlin/ru/dndshare/data/SessionWorldTest.kt']},
   'sync.forms': {1: ['compose/data/src/jvmTest/kotlin/ru/dndshare/data/FormDraftsTest.kt','compose/data/src/jvmTest/kotlin/ru/dndshare/data/ClientContractsTest.kt'], 3: ['compose/scripts/catalogue-record-smoke.mjs','compose/scripts/catalogue-smoke.mjs','compose/scripts/world-smoke.mjs']},
@@ -181,7 +183,7 @@ export const evidence = {
   'sheet.resource-events': {0:['compose/scripts/abilities-smoke.mjs','compose/scripts/spell-smoke.mjs'],1:[tests+'character/SheetEventsTest.kt','compose/data/src/jvmTest/kotlin/ru/dndshare/data/ClientContractsTest.kt'],3:['compose/scripts/abilities-smoke.mjs']},
   'sheet.weapons': {1: [tests+'WeaponUseAndFormulaTest.kt'], 3: ['compose/scripts/weapon-smoke.mjs']},
   'dice.roll': {1: ['compose/data/src/jvmTest/kotlin/ru/dndshare/data/SessionRollTest.kt']},
-  'systems.print': {1: ['frontend/src/features/character-editor/pages/ViewCharacterPrint.vue','internal/sheetrules/checks.go','compose/shared/src/commonMain/kotlin/ru/dndshare/preview/characters/PrintFront.kt']},
+  'systems.print': {1: ['compose/parity/vue-contract.json','internal/sheetrules/checks.go','compose/shared/src/commonMain/kotlin/ru/dndshare/preview/characters/PrintFront.kt']},
   'books.weapon': {0: ['compose/scripts/special-weapon-smoke.mjs'], 1: ['compose/shared/src/commonTest/kotlin/ru/dndshare/preview/WeaponPropertyEditorTest.kt', tests+'WeaponUseAndFormulaTest.kt', tests+'WeaponTargetSelectionsTest.kt']},
   'books.stocks': {0: ['compose/scripts/stock-editor-smoke.mjs'], 1: ['compose/shared/src/commonTest/kotlin/ru/dndshare/preview/ItemResourceEditorTest.kt']},
   'books.choices': {0: ['compose/scripts/choice-editor-smoke.mjs'], 1: ['compose/shared/src/commonTest/kotlin/ru/dndshare/preview/AbilityChoicesTest.kt']},

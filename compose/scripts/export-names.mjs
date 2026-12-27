@@ -2,7 +2,7 @@ import {readFileSync,writeFileSync} from 'node:fs'
 import {dndNameProfile,randomDndName} from '../../frontend/src/shared/lib/dndNames.js'
 import assert from 'node:assert/strict'
 
-// Vue owns these word lists. Generate deterministic Kotlin data, without
+// Migration-only comparison with the old name lists. Generate deterministic Kotlin data, without
 // bundling an interpreter or including executable JS in the native client.
 const source=readFileSync(new URL('../../frontend/src/shared/lib/dndNames.js',import.meta.url),'utf8')
 const profiles=[...source.matchAll(/aliases:\s*\[([^\]]+)\]/g)].map(([,row])=>{

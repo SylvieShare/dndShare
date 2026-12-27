@@ -1,0 +1,4 @@
+<!-- Source: frontend/public/static/tab-actions.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+  <path android:fillColor="#FFFFFFFF" android:fillAlpha="0" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeAlpha="1" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M13 2 4 14h7l-1 8 10-12h-7l1-8Z"/>
+</vector>

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {fileURLToPath} from 'node:url'
 
-const image = fileURLToPath(new URL('../../frontend/public/brand-mark.webp', import.meta.url))
+const image = fileURLToPath(new URL('../shared/content/illustrations/brand_mark.webp', import.meta.url))
 
 /** Runs only against a synthetic account. Do not send images to the production API. */
 export async function creationSmoke(page, url, requests) {

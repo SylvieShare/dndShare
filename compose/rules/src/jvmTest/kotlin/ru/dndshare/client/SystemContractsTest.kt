@@ -51,12 +51,9 @@ class SystemContractsTest {
 
     @Test fun generatedRulesAndAllStartingKitsUseTheActualCoreCatalogue() {
         val root = Path.of("..").toAbsolutePath().normalize()
-        val out = root.resolve("rules/build/test-red")
-        Files.createDirectories(out)
-        val export = ProcessBuilder("node", "scripts/export-rules.mjs",
-            "../frontend/src/features/handbook/rules", out.toString()).directory(root.toFile()).inheritIO().start()
-        assertEquals(0, export.waitFor())
-        val core = RedCore(WireJson.parseToJsonElement(Files.readString(out.resolve("red.json"))).jsonObject)
+        val out = Files.createDirectories(root.resolve("rules/build/test-red"))
+        val profiles = Path.of(requireNotNull(System.getProperty("creation.profiles")))
+        val core = RedCore(WireJson.parseToJsonElement(Files.readString(profiles.resolve("red.json"))).jsonObject)
         val items = WireJson.parseToJsonElement(Files.readString(root.resolve("../internal/cyberpunkred/core.json")))
             .jsonObject.getValue("items").jsonArray.mapIndexed { i, raw ->
                 val row = raw.jsonObject

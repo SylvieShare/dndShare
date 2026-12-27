@@ -2,7 +2,7 @@
 import {createRequire} from 'node:module'
 import {writeFileSync,mkdirSync} from 'node:fs'
 import {strict as assert} from 'node:assert'
-const {chromium}=createRequire(new URL('../../frontend/package.json',import.meta.url))('playwright')
+const {chromium}=createRequire(import.meta.url)('playwright')
 const origin='http://127.0.0.1:18645'
 const browser=await chromium.launch({executablePath:process.env.DND_TEST_CHROMIUM||undefined,
   args:['--enable-unsafe-swiftshader']})

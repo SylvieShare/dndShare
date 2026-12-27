@@ -18,10 +18,11 @@ function members(name,prefix='') {
 const scripts = fs.readdirSync(path.join(root,'compose/scripts'))
 const keys = (file,re) => [...read(file).matchAll(re)].map(m=>m[1])
 const dirs = dir => fs.readdirSync(path.join(root,dir),{withFileTypes:true}).filter(x=>x.isDirectory()).map(x=>x.name)
+const baseline = JSON.parse(read('compose/parity/vue-contract.json'))
 export const inventory = {
-  vue: dirs('frontend/src/features'),
+  vue: baseline.vue,
   ui: dirs(ui),
-  routes: keys('frontend/src/app/router.js',/^\s*path:\s*['"]([^'"]+)['"]/gm),
+  routes: baseline.routes,
   smoke: scripts.filter(x=>x.endsWith('-smoke.mjs')).map(x=>x.slice(0,-10)),
   scenes: [...Object.keys(wizardScenes),...cases.map(([key])=>key),
     ...keys('compose/scripts/character-states.mjs',/await capture\('([^']+)'/g),
@@ -42,6 +43,8 @@ export function validate(groups=areas, entries=scenarios, proofs=evidence, expec
   }
   const exceptions=JSON.parse(read('design/visual-exceptions.json')).exceptions
   const approved=new Set(exceptions.filter(row=>['compose-dnd-sheet','compose-sheets'].includes(row.feature)).flatMap(row=>row.states))
+  for (const name of baseline.roots) if (!Object.values(groups).some(group=>group[2]===name))
+    errors.push('Untracked Vue root '+name)
   const coverage = {routes:[],smoke:[],scenes:[],sheet:[],vue:[],ui:[]}
   for (const [area,list] of Object.entries(features)) {
     if (!Object.hasOwn(groups,area)) errors.push('Orphan feature '+area)
@@ -53,7 +56,7 @@ export function validate(groups=areas, entries=scenarios, proofs=evidence, expec
   for (const [key,[name,ref,vue,view,owner,routes]] of Object.entries(groups)) {
     if (!name || !ref || !entries.some(([id])=>id.startsWith(key+'.'))) errors.push('Empty area '+key)
     if (['sheet','dice','systems'].includes(key) && ref!=='Новый лист') errors.push('Wrong sheet baseline '+key)
-    exists('frontend/src/'+vue)
+    if (!baseline.roots.includes(vue)) errors.push('Unknown Vue source '+vue)
     exists(ui+view)
     if (view.includes("/")) coverage.ui.push(view.split("/")[0])
     const [module,...parts]=owner.split('/')
@@ -97,4 +100,7 @@ export function check() {
   console.log('Parity registry: '+scenarios.length+' scenarios, '+Object.keys(areas).length+' areas. '+
     Object.entries(inventory).map(([k,v])=>k+' '+v.length).join(', '))
 }
-if (path.resolve(process.argv[1]||'')===fileURLToPath(import.meta.url)) check()
+if (path.resolve(process.argv[1]||'')===fileURLToPath(import.meta.url)) {
+  check()
+  if (process.argv.includes('--compare-vue')) await import('./compare-vue-inputs.mjs')
+}

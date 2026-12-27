@@ -1,0 +1,7 @@
+<!-- Source: frontend/public/static/container-box.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="18" android:viewportHeight="18">
+  <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.14" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.25" android:strokeAlpha="1" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M3.2 5.6 9 2.8l5.8 2.8L9 8.4 3.2 5.6Z"/>
+  <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.08" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.25" android:strokeAlpha="1" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M3.2 5.6v6.7c0 .5.3 1 .8 1.2L9 16l5-2.5c.5-.2.8-.7.8-1.2V5.6"/>
+  <path android:fillColor="#FFFFFFFF" android:fillAlpha="0" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.25" android:strokeAlpha="1" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M9 8.4V16"/>
+  <path android:fillColor="#FFFFFFFF" android:fillAlpha="0" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.05" android:strokeAlpha="0.65" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="m5.7 4.4 5.8 2.8"/>
+</vector>

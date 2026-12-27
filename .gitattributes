@@ -13,3 +13,7 @@ frontend/public/static/fonts/*.woff2 binary
 native/androidApp/src/main/cpp/basis/* linguist-vendored whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
 native/androidApp/src/main/cpp/meshoptimizer/* linguist-vendored whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
 native/androidApp/src/main/cpp/zstd/* linguist-vendored whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
+
+# Compose copies these resources directly into Android, iOS and the Wasm offline manifest.
+native/androidApp/src/main/res/drawable/lucide_*.xml text eol=lf
+native/androidApp/src/main/assets/licenses/*.txt text eol=lf

@@ -3,7 +3,7 @@ import {fileURLToPath} from 'node:url'
 
 export async function catalogueImagesSmoke(page,url,capture,requests) {
   assert.equal(new URL(url).hostname,'127.0.0.1')
-  const image=fileURLToPath(new URL('../../frontend/public/brand-mark.webp',import.meta.url))
+  const image=fileURLToPath(new URL('../shared/content/illustrations/brand_mark.webp',import.meta.url))
   const tap=async(x,y)=>{await page.mouse.click(x,y);await page.waitForTimeout(540)}
   const pick=async(x,y)=>{
     const chooser=page.waitForEvent('filechooser',{timeout:4500})

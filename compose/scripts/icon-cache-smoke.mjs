@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {fileURLToPath} from 'node:url'
 
-const image = fileURLToPath(new URL('../../frontend/public/brand-mark.webp', import.meta.url))
+const image = fileURLToPath(new URL('../shared/content/illustrations/brand_mark.webp', import.meta.url))
 
 export async function iconCacheSmoke(page, url, capture) {
   assert.equal(new URL(url).hostname, '127.0.0.1')

@@ -1,0 +1,68 @@
+// Migration-only differential check. Never imported by the application build.
+import assert from 'node:assert/strict'
+import {execFileSync} from 'node:child_process'
+import {mkdtempSync,readFileSync,readdirSync,statSync,rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join,resolve} from 'node:path'
+import {fileURLToPath} from 'node:url'
+
+const root=fileURLToPath(new URL('../../',import.meta.url))
+const compose=join(root,'compose')
+const src=join(root,'frontend/src')
+const content=join(compose,'shared/content')
+const contract=JSON.parse(readFileSync(join(compose,'parity/vue-contract.json'),'utf8'))
+const text=file=>readFileSync(file,'utf8').replaceAll('\r\n','\n')
+const same=(a,b)=>assert.ok(readFileSync(a).equals(readFileSync(b)), 'Content differs: '+b)
+const files=dir=>readdirSync(dir).sort()
+const script=(name,...args)=>execFileSync(process.execPath,[join(compose,'scripts',name+'.mjs'),...args],{stdio:'inherit'})
+const dir=mkdtempSync(join(tmpdir(),'dndshare-compare-'))
+try {
+  assert.deepEqual(readdirSync(join(src,'features'),{withFileTypes:true}).filter(e=>e.isDirectory()).map(e=>e.name).sort(),[...contract.vue].sort())
+  assert.deepEqual([...text(join(src,'app/router.js')).matchAll(/^\s*path:\s*['"]([^'"]+)['"]/gm)].map(m=>m[1]),contract.routes)
+  for(const name of contract.roots) assert.ok(statSync(resolve(src,name)).isDirectory(),name)
+  for(const name of contract.references) assert.ok(statSync(resolve(root,name)).isFile(),name)
+  const revision=text(join(src,'features/tutorials/lib/tutorialIdentity.js')).match(/TUTORIAL_REVISION\s*=\s*(\d+)/)?.[1]
+  assert.equal(revision,text(join(content,'tutorial-revision.txt')).trim())
+  const handbook=join(src,'features/handbook/rules')
+  script('export-rules',handbook,join(dir,'vue'))
+  script('pack-content',join(content,'rules'),join(dir,'compose'))
+  script('export-icons',join(dir,'icons'))
+  for(const [a,b] of [[join(dir,'vue'),join(dir,'compose')],[join(dir,'icons'),join(content,'vectors')]]) {
+    assert.deepEqual(files(a),files(b))
+    for(const file of files(a))same(join(a,file),join(b,file))
+    console.log(files(a).length,'matching files in',b)
+  }
+  const images=join(content,'illustrations')
+  for(const name of files(images)){
+    const source=name.startsWith('game_loop_')?join(handbook,'assets'):
+      name.startsWith('spell_stat_')?join(src,'assets/ui'):join(root,'frontend/public')
+    same(join(source,name.replaceAll('_','-')),join(images,name))
+  }
+  const decals=join(compose,'decals/sources')
+  for(const name of files(decals)) assert.equal(text(join(decals,name)),text(join(root,'frontend/public/images/maps/decals',name)))
+  script('export-decals','--check')
+  script('export-names','--check')
+  const three=join(root,'frontend/node_modules/three')
+  const decoder=join(compose,'texture/web')
+  for(const name of ['basis_transcoder.js','basis_transcoder.wasm'])same(join(three,'examples/jsm/libs/basis',name),join(decoder,name))
+  same(join(three,'LICENSE'),join(decoder,'three.txt'))
+  const fixtures=join(root,'frontend/tests/maps/fixtures/data')
+  const maps=join(compose,'fixtures/maps')
+  assert.deepEqual(files(fixtures),files(maps))
+  for(const name of files(maps)){
+    if(/\.(glb|ktx2)$/.test(name))same(join(fixtures,name),join(maps,name))
+    else assert.equal(text(join(fixtures,name)),text(join(maps,name)))
+  }
+  const patch=text(join(src,'shared/lib/documentPatch.js'))
+  const fixture=text(join(compose,'scripts/fixture-patch.mjs'))
+  for (const [start,end] of [['const blocked','export function sameDocument'],['const identity','export function collectionIdentity'],
+    ['export function documentTarget','// Rebase only']]){
+    const a=patch.indexOf(start), b=patch.indexOf(end,a)
+    assert.ok(a>=0 && b>a,'Missing reference patch operation '+start)
+    assert.ok(fixture.includes(patch.slice(a,b).trim().replace('export const copyDocument','const copyDocument')
+      .replace('export function documentTarget','function documentTarget')),start)
+  }
+  console.log('Verified routes, feature roots, references, guide revision, illustrations, decoder, licence and fixtures.')
+} finally {
+  rmSync(dir,{recursive:true,force:true})
+}

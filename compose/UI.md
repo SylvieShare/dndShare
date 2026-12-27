@@ -45,9 +45,9 @@ APK с пакетом `ru.sylvieshare.catalog` открывается без а�
 
 ## Цикл проверки
 
-Нужны зависимости из [инструкции Compose](README.md), Chromium для Playwright
-и установленный `frontend/node_modules`. Путь к Chromium можно задать
-в `DND_TEST_CHROMIUM`. Команды выполняются из корня репозитория.
+Нужны зависимости из [инструкции Compose](README.md), `npm ci --prefix compose/scripts` и Chromium для Playwright. Путь к Chromium можно задать в `DND_TEST_CHROMIUM`. Команды выполняются из корня репозитория.
+
+Для парных снимков укажите `--vue-dist <каталог>` с ранее собранным эталоном. Без этого аргумента ui_cycle собирает эталон из frontend и сверяет исходные данные командой `node compose/parity/check.mjs --compare-vue`. Только для этой сверки и пересборки Vue дополнительно нужен `npm ci --prefix frontend`. У автономного smoke и Gradle такой зависимости нет.
 
 | Команда | Состав |
 | --- | --- |
