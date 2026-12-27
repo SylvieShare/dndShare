@@ -123,7 +123,7 @@ internal fun BattleDesk(desk: EncounterSession, source: String? = null) {
                         .toggleable(chosen, role = Role.Checkbox) { state.toggle(uid) }, contentAlignment = Alignment.Center) {
                         ShareCheckbox(chosen, null)
                     }
-                    Column(Modifier.weight(1f)) {
+                    ChallengeRow(desk, row, label(row)) {
                         val health: @Composable () -> Unit = {
                             if (npc) EncounterHealthBar(row, item) { healthId = uid }
                             else if (player != null) ParticipantHealth(view, player)

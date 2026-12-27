@@ -21,6 +21,12 @@ import ru.sylvieshare.ui.*
 
 /** Owned by the session, never by a row or a particular screen width. */
 internal class EncounterSelection {
+    var challengeSetup by mutableStateOf<Set<String>?>(null)
+    var rollingAgain by mutableStateOf(false)
+    var rollingSave by mutableStateOf(false)
+    var rollingTitle by mutableStateOf("")
+    var rolling by mutableStateOf(emptySet<String>())
+    var challengeError by mutableStateOf<String?>(null)
     var edit by mutableStateOf<NpcCommand?>(null)
     var home by mutableStateOf(DefaultReserve)
     var selected by mutableStateOf(emptySet<String>())
@@ -155,6 +161,9 @@ internal fun EncounterActions(
             Text(label, Modifier.semantics { contentDescription = "Выбрано участников: " + targets.rows.size },
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        if (board.challenge != null) ShareIconButton({ save(board.clearChallenge()); state.challengeError = null }, enabled = enabled) {
+            Icon(painterResource(Res.drawable.lucide_dices), "Убрать испытание", tint = Share.colors.highlight)
+        }
         if (targets.rows.isNotEmpty()) {
             ShareTextButton({ open = true }, enabled = enabled) { Text("Действия") }
             ShareIconButton(state::clear) { Icon(painterResource(Res.drawable.lucide_x), "Сбросить выбор") }
@@ -172,6 +181,12 @@ internal fun EncounterActions(
                 save(board.move(ids, target, roll))
                 open = false
             }
+        }
+        val eligible = targets.moving("dead")
+        if (eligible.isNotEmpty()) ShareActionItem("Испытание · " + eligible.size, enabled = enabled,
+            icon = { Icon(painterResource(Res.drawable.lucide_dices), null) }) {
+            state.challengeSetup = eligible
+            open = false
         }
         ReserveDestination(reserves, targets.npcs, enabled, { open = false }, save)
         if (targets.npcs.isNotEmpty()) ShareActionItem("Удалить NPC · " + targets.npcs.size, enabled = enabled, danger = true,

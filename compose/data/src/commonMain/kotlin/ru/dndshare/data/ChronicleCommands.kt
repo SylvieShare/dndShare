@@ -110,20 +110,10 @@ class ChronicleCommands internal constructor(
     }
 
     private suspend fun roll(view:SessionView,row:TableRoll):JsonObject {
-        val response=http.json(root(view)+"/d20","POST",buildJsonObject {
-            put("requestId",row.requestId)
-            put("kind","saving_throw")
-            put("mode",row.plan.mode)
-            for (field in listOf("charUuid","npcUid")) row.target[field]?.let { put(field,it) }
-        })
-        val dice=response["rolls"].arrayValue().map { it.number() }
-        if (dice.size!=(if(row.plan.mode=="normal") 1 else 2) || dice.any { it !in 1..20 })
-            throw Problem(502,"Сервер не подтвердил бросок.")
-        val result=resolvePreparedD20(row.plan,dice)
-        val karma=if (response["karmic"]==JsonPrimitive(true)) buildJsonObject {
-            put("before",response["balanceBefore"] ?: JsonNull)
-            put("after",response["balanceAfter"] ?: JsonNull)
-        } else null
+        val response = http.tableD20(view, row.requestId, "saving_throw", row.plan.mode,
+            row.target.text("charUuid").ifBlank { null }, row.target.text("npcUid").ifBlank { null })
+        val result = resolvePreparedD20(row.plan, response.dice)
+        val karma = response.karma
         return buildJsonObject {
             put("target",row.target)
             put("result",diceResultData(result.copy(karmicDice=karma)))

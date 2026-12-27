@@ -51,6 +51,8 @@ func TestDocumentMutationsPostgres(t *testing.T) {
 	server.routesCharacterMutations(mux)
 	server.routesMapMutations(mux)
 	server.routesEncounterMutations(mux)
+	server.routesSessionKarmicDice(mux)
+	mux.HandleFunc("POST /api/sessions/{uuid}/events", server.handleCreateSessionEvent)
 	server.routesGlobalMaps(mux)
 	request := func(user int64, method, path string, body string) *httptest.ResponseRecorder {
 		t.Helper()
@@ -266,6 +268,7 @@ func TestDocumentMutationsPostgres(t *testing.T) {
 		testEncounterReserveMetadata(t, st, request)
 		testEncounterHealthLifecycle(t, st, request)
 		testEncounterHomeTabs(t, st, request)
+		testEncounterChallenge(t, st, request)
 	})
 	t.Run("master sheet permission lifecycle", func(t *testing.T) {
 		const target = "/api/char/61000000-0000-4000-8000-000000000002"

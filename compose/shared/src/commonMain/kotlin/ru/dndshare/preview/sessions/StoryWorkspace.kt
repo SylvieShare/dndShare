@@ -144,7 +144,7 @@ internal fun ColumnScope.ReserveRoster(desk: EncounterSession, player: Boolean, 
                                 .toggleable(selected, role = Role.Checkbox) { state.toggle(uid) }, contentAlignment = Alignment.Center) {
                                 ShareCheckbox(selected, null)
                             }
-                            Column(Modifier.weight(1f)) {
+                            ChallengeRow(desk, row, title) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     if (!player) NpcMark(row)
                                     Text(title,Modifier.weight(1f))

@@ -490,6 +490,12 @@ its independent collapsed-state preference are removed; one sidebar owns collaps
 `ArmorClassChip` and `SessionHpBar` remain the compact AC/HP presentations for
 chronicle result rows and target pickers. Sidebar/scene summaries use `SheetHealth`.
 
+## Групповые испытания Compose
+
+Мастер запускает проверку или спасбросок по общему выбору, включая домашние группы вне сцены. Подготовка использует [профили целей](../../../compose/shared/src/commonMain/kotlin/ru/dndshare/preview/sessions/SaveProfiles.kt). [Очередь испытаний](../../../compose/data/src/commonMain/kotlin/ru/dndshare/data/EncounterChallenges.kt) запрашивает серверный d20 для каждого участника D&D, до четырёх запросов одновременно. Доброс передаёт поле previous с прежним натуральным результатом. У RED d10 и дополнительная кость определяются локально до отправки и входят в сохраняемую команду.
+
+Для каждого участника создаётся событие dice_roll. Результаты записываются в поле challenge документа боя одним версионным пакетом. При окончательном отказе для отдельной цели принятые результаты остальных сохраняются. Повтор после обрыва использует те же идентификаторы, а после подтверждения событий повторяется только запись документа. Очистка удаляет поле challenge без удаления событий. [Интерфейс и действия](../../../compose/README.md#групповые-испытания).
+
 ## Меню участника в Compose
 
 Нажатие на строку открывает меню рядом с участником. В нём доступны

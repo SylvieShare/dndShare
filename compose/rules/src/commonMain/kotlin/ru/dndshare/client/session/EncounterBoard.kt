@@ -141,7 +141,9 @@ data class EncounterBoard(val data: JsonObject) {
     }
 
     fun patches(previous: JsonObject): List<SheetPatch> =
-        listOf("active","round","turnIndex","reserveTabs","combatants").mapNotNull { field ->
+        listOf("active","round","turnIndex","reserveTabs","combatants","challenge").mapNotNull { field ->
+            if (field == "challenge" && field in previous && field !in data)
+                return@mapNotNull SheetPatch(op = "remove", path = sheetPath(field))
             val value = data[field] ?: return@mapNotNull null
             if (previous[field] == value) null else SheetPatch(path = sheetPath(field), value = value)
         }
