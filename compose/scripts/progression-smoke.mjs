@@ -68,7 +68,7 @@ export async function progressionSmoke(page,url,capture,requests) {
   await capture('progression-reopened')
   await tap(340,376)
   await tap(288,505)
-  const sent=page.waitForResponse(r=>r.request().method()==='PUT'&&r.url()===url+'api/items/117',{timeout:8500})
+  const sent=page.waitForResponse(r=>r.request().method()==='PUT'&&r.url().split('?')[0]===url+'api/items/117',{timeout:8500})
   await tap(321,884)
   const result=await sent
   assert.ok(result.ok())

@@ -155,7 +155,19 @@ async function check(){
       return
     }
     if (process.argv.includes('--dev') && process.argv.includes('--signed-in')) {
-      const auditProbes = [['--queue',queueSmoke], ['--recovery',recoverySmoke], ['--reconnect',reconnectSmoke]]
+      if (process.argv.includes('--edit-conflict')) {
+        await catalogueRecordSmoke(page,url,capture,api.requests)
+        assert.equal(errors.length,1)
+        assert.ok(errors[0].startsWith('409 '+url+'api/items/117?expectedVersion='))
+        return
+      }
+      if (process.argv.includes('--world-conflict')) {
+        await worldSmoke(page,url,capture,api.requests)
+        assert.equal(errors.length,1)
+        assert.ok(errors[0].startsWith('409 '+url+'api/sessions/table/locations/41?expectedVersion='))
+        return
+      }
+      const auditProbes = [['--world',worldSmoke], ['--queue',queueSmoke], ['--recovery',recoverySmoke], ['--reconnect',reconnectSmoke]]
         .filter(([flag])=>process.argv.includes(flag))
       if (auditProbes.length) {
         assert.equal(auditProbes.length,1,'Run each sync scenario with a fresh fixture')

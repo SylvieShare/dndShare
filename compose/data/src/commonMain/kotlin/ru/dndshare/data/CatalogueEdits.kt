@@ -32,13 +32,27 @@ class CatalogueEdits internal constructor(
     fun canPublish(owner: Long?) = curator && owner != null
     private fun valid(id: Long) = id.also { require(it > 0) }
 
-    private suspend fun unchanged(before: CatalogueItem) {
+    private fun ItemForm.snapshot() = buildJsonObject {
+        put("name",name.trim())
+        put("nameEn",english.trim())
+        put("data",data)
+        put("hidden",hidden)
+        put("contentSourceIds",JsonArray(books.distinct().sorted().map(::JsonPrimitive)))
+    }
+
+    private suspend fun unchanged(before: CatalogueItem, draft:ItemForm?=null):Boolean {
         val current = catalogue.item(valid(before.id))
         if (current.typeId != before.typeId || current.userId != before.userId || current.changedAt != before.changedAt ||
             current.iconImageUrl != before.iconImageUrl || current.coverImageUrl != before.coverImageUrl ||
             current.data != before.data || current.name != before.name || current.nameEn != before.nameEn ||
-            current.hidden != before.hidden || current.contentSources.map { it.id }.toSet() != before.contentSources.map { it.id }.toSet())
-            throw Problem(409,"Эту запись уже изменили. Скопируйте нужные правки и откройте актуальную версию.")
+            current.hidden != before.hidden || current.contentSources.map { it.id }.toSet() != before.contentSources.map { it.id }.toSet()) {
+            val desired=(draft ?: ItemForm.from(before)).snapshot()
+            val remote=ItemForm.from(current).snapshot()
+            if (draft!=null && desired==remote && current.userId==before.userId && current.typeId==before.typeId &&
+                current.iconImageUrl==before.iconImageUrl && current.coverImageUrl==before.coverImageUrl) return false
+            throw EditConflict(desired,remote)
+        }
+        return true
     }
 
     suspend fun save(context: GameContext,type: ItemType,before: CatalogueItem?,form: ItemForm): Long = writer.withLock {
@@ -68,8 +82,11 @@ class CatalogueEdits internal constructor(
         }
         if (before == null) valid(http.json("/items","POST",payload).text("id").toLong())
         else {
-            unchanged(before)
-            http.call("/items/" + before.id,"PUT",payload)
+            if (!unchanged(before,form)) return@withLock before.id
+            val path=("/items/" + before.id).guardedBy(before.changedAt)
+            compareOnConflict(form.snapshot(),{ItemForm.from(catalogue.item(before.id)).snapshot()}) {
+                http.call(path,"PUT",payload)
+            }
             before.id
         }
     }
@@ -97,13 +114,13 @@ class CatalogueEdits internal constructor(
     suspend fun publish(item: CatalogueItem) = writer.withLock {
         require(canPublish(item.userId))
         unchanged(item)
-        http.call("/items/" + valid(item.id) + "/make-base","POST")
+        http.call(("/items/" + valid(item.id) + "/make-base").guardedBy(item.changedAt),"POST")
     }
 
     suspend fun delete(item: CatalogueItem) = writer.withLock {
         require(canDelete(item))
         unchanged(item)
-        http.call("/items/" + valid(item.id),"DELETE")
+        http.call(("/items/" + valid(item.id)).guardedBy(item.changedAt),"DELETE")
     }
 
     private suspend fun unchanged(word: Suggest) {

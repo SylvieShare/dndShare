@@ -23,7 +23,7 @@ interface LocalStore {
     suspend fun clear(prefix: String)
 }
 
-class Problem(val status: Int, message: String) : Exception(message)
+open class Problem(val status: Int, message: String) : Exception(message)
 
 fun Throwable.explanation() = when (this) {
     is Problem -> message.orEmpty()

@@ -29,7 +29,7 @@ export async function catalogueRowsSmoke(page,url,capture,requests) {
     }
   }
   async function submit(method,path) {
-    const sent=page.waitForResponse(r=>r.request().method()===method && r.url()===url+'api/'+path,{timeout:8500})
+    const sent=page.waitForResponse(r=>r.request().method()===method && r.url().split('?')[0]===url+'api/'+path,{timeout:8500})
     await tap(321,884)
     const result=await sent
     assert.ok(result.ok())

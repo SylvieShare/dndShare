@@ -102,12 +102,34 @@ export async function worldSmoke(page,url,capture,requests) {
     await r.fulfill({json:data})
   }
   await page.route(endpoint+'world',intercept,{times:1})
-  const save=page.waitForResponse(r=>r.request().method()==='PATCH'&&r.url()===endpoint+'locations/41',{timeout:8500})
+  const conflict=process.argv.includes('--world-conflict')
+  if (conflict) {
+    await page.route(endpoint+'locations/41?*',async route=>{
+      const other=await page.request.patch(endpoint+'locations/41',{data:{
+        ...route.request().postDataJSON(),name:'Другая пристань',editVersion:'fixture-v2',
+      }})
+      assert.ok(other.ok())
+      await route.continue()
+    },{times:1})
+  }
+  const save=page.waitForResponse(r=>r.request().method()==='PATCH'&&r.url().split('?')[0]===endpoint+'locations/41',{timeout:8500})
   await tap(946,243)
-  const update=(await save).request().postDataJSON()
+  const response=await save
+  const sent=response.request()
+  assert.equal(new URL(sent.url()).searchParams.get('expectedVersion'),actor.editVersion)
+  const update=sent.postDataJSON()
   assert.equal(update.description,newer)
   assert.equal(update.name,'Dock')
   assert.deepEqual(update.relations,actor.relations)
+  if (conflict) {
+    assert.equal(response.status(),409)
+    await capture('world-conflict',1200)
+    const actual=await (await page.request.get(endpoint+'world')).json()
+    assert.equal(actual.locations.find(r=>r.id===41).name,'Другая пристань')
+    assert.equal(writes().length,start+3)
+    return
+  }
+  assert.ok(response.ok())
   assert.equal(writes().length,start+2)
   await capture('world-saved')
   // An old link owned by a GM must not load GM data for an ordinary player.

@@ -115,7 +115,7 @@ export async function stockEditorSmoke(page,url,capture,requests) {
   await capture('stock-activation')
   await tap(92,736)
   await capture('stock-confirmed')
-  const sent=page.waitForResponse(r=>r.request().method()==='PUT'&&r.url()===url+'api/items/117',{timeout:8500})
+  const sent=page.waitForResponse(r=>r.request().method()==='PUT'&&r.url().split('?')[0]===url+'api/items/117',{timeout:8500})
   await tap(321,884)
   const updated=await sent
   assert.ok(updated.ok())

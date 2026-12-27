@@ -70,7 +70,7 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure} 
     if(p==='/items'&&signedIn&&req.method==='POST'){
       while(items.some(row=>row.id===nextItemId)) nextItemId++
       const id=nextItemId++
-      const row={id,name:body.name,userId:user.id,typeId:body.typeId,data:body.data,changedAt:'2026-12-01',
+      const row={id,name:body.name,userId:user.id,typeId:body.typeId,data:body.data,changedAt:'2026-12-01T00:00:00.123456Z',
         compatibility:body.compatibility,contentSources:[]}
       items.push(row)
       return reply(row)
@@ -84,6 +84,8 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure} 
     if(p==='/items/117'&&signedIn&&req.method==='PUT'){
       const target=items.find(r=>r.id===117)
       if(!target)return reply({},404)
+      if(url.searchParams.has('expectedVersion') && url.searchParams.get('expectedVersion')!==target.changedAt)
+        return reply({desc:'stale version'},409)
       Object.assign(target,body)
       return reply({},204)
     }
@@ -395,15 +397,21 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure} 
       if(body.width!=null)record.width=Math.min(640,Math.max(220,body.width))
       return reply(record)
     }
-    if(p==='/sessions/table/world')return reply(world)
+    if(p==='/sessions/table/world'){
+      for(const rows of [world.locations,world.npcs,world.quests,materials])
+        for(const row of rows??[])row.editVersion??='fixture-v1'
+      return reply(world)
+    }
     if(p==='/session-images')return reply({images:[]})
-    if(p==='/sessions/table/materials'&&req.method==='GET')return reply({materials})
+    if(p==='/sessions/table/materials'&&req.method==='GET')return reply({materials:materials.map(row=>({editVersion:'fixture-v1',...row}))})
     const entity=p.match(/^\/sessions\/table\/(locations|npcs|quests|materials)(?:\/(\d+))?(\/move)?$/)
     if(entity && req.method!=='GET') {
       const [,section,id,move]=entity
       const catalog={...world,materials}, list=catalog[section],type=section.slice(0,-1)
       let row=list.find(r=>r.id===Number(id))
       if(!row && req.method!=='POST')return reply({},404)
+      if(id && !move && url.searchParams.has('expectedVersion') && url.searchParams.get('expectedVersion')!==(row.editVersion??'fixture-v1'))
+        return reply({desc:'stale version'},409)
       if(move){
         if(section!=='locations'||req.method!=='PATCH')return reply({},400)
         const rest=list.filter(item=>item!==row&&(item.parentLocationId??null)===body.parentLocationId)

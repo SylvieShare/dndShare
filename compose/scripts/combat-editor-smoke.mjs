@@ -91,7 +91,7 @@ export async function combatEditorSmoke(page,url,capture,requests) {
   await capture('combat-widget-options')
   await tap(86,681)
   await capture('combat-widget')
-  const sent=page.waitForResponse(r=>r.request().method()==='PUT'&&r.url()===url+'api/items/117',{timeout:8500})
+  const sent=page.waitForResponse(r=>r.request().method()==='PUT'&&r.url().split('?')[0]===url+'api/items/117',{timeout:8500})
   await tap(320,884)
   const result=await sent
   assert.ok(result.ok())

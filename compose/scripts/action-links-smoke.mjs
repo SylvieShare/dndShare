@@ -82,7 +82,7 @@ export async function actionLinksSmoke(page,url,capture,requests) {
   await tap(87,810)
   await capture('links-chosen')
   async function save(method,path) {
-    const sent=page.waitForResponse(r=>r.request().method()===method && r.url()===url+'api/'+path,{timeout:8500})
+    const sent=page.waitForResponse(r=>r.request().method()===method && r.url().split('?')[0]===url+'api/'+path,{timeout:8500})
     await tap(315,885)
     const result=await sent
     assert.ok(result.ok())

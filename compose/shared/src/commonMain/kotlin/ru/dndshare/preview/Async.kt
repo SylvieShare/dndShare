@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import kotlinx.coroutines.*
 import ru.dndshare.data.explanation
+import ru.dndshare.data.EditConflict
 import ru.sylvieshare.ui.*
 
 internal val LocalOffline = staticCompositionLocalOf { false }
@@ -53,13 +54,16 @@ internal fun <T> rememberRequest(
 internal class Action(private val scope: CoroutineScope,private val issues:ClientIssues?=null) {
     var busy by mutableStateOf(false)
         private set
+    var conflict by mutableStateOf<EditConflict?>(null)
     var error by mutableStateOf<String?>(null)
     fun run(job: suspend () -> Unit) {
         if (busy) return
         busy = true
         error = null
+        conflict = null
         scope.launch {
             try { job() }
+            catch (e: EditConflict) { conflict=e;error=e.message }
             catch (e: Exception) { issues?.error("Действие",e);error = e.explanation() }
             finally { busy = false }
         }
@@ -75,7 +79,10 @@ internal fun rememberAction(): Action {
 
 @Composable
 internal fun Feedback(action: Action) {
-    action.error?.let { Text(it, color = Share.colors.danger) }
+    action.error?.let {
+        Text(it, color = Share.colors.danger)
+        action.conflict?.let { conflict -> ConflictReview(conflict) }
+    }
 }
 
 @Composable

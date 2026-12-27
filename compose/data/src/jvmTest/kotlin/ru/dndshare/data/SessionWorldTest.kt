@@ -59,7 +59,7 @@ class SessionWorldTest {
 
     @Test fun editsMergeFreshUnrelatedFieldsAndRejectAStaleNameOrDeletion() = runTest {
         val original=catalogue.index.getValue(person).value
-        var latest=JsonObject(original+("role" to JsonPrimitive("Капитан")))
+        var latest=JsonObject(original+mapOf("role" to JsonPrimitive("Капитан"),"editVersion" to JsonPrimitive("fresh")))
         val writes=mutableListOf<JsonObject>()
         val story=Story(Transport { path,method,body ->
             if (method=="GET") {
@@ -67,7 +67,7 @@ class SessionWorldTest {
                 Response(200,buildJsonObject { put("npcs",JsonArray(listOf(latest))) }.toString())
             } else {
                 assertEquals("PATCH",method)
-                assertEquals("/api/sessions/table/npcs/7",path)
+                assertEquals("/api/sessions/table/npcs/7?expectedVersion=fresh",path)
                 writes.add(json(requireNotNull(body)))
                 Response(200)
             }
@@ -94,6 +94,49 @@ class SessionWorldTest {
         for (change in listOf(json("""{"kind":"text"}"""),buildJsonObject { put("relations",JsonArray(listOf(root.relation()))) })) {
             assertEquals(409,assertFailsWith<Problem> { story.save(StoryKind.Material,null,note,change) }.status)
         }
+    }
+
+    @Test fun concurrentWriteAfterReadKeepsBothVersionsAndRetryIsSafe()=runTest {
+        val original=catalogue.index.getValue(person).value
+        var latest=JsonObject(original+("editVersion" to JsonPrimitive("v1")))
+        var writes=0
+        val story=Story(Transport { path,method,_ ->
+            if (method=="GET") Response(200,buildJsonObject { put("npcs",JsonArray(listOf(latest))) }.toString())
+            else {
+                assertEquals("/api/sessions/table/npcs/7?expectedVersion=v1",path)
+                writes++
+                latest=JsonObject(latest+("name" to JsonPrimitive("Ира")))
+                Response(409)
+            }
+        },dm)
+        val changes=json("""{"name":"Ина"}""")
+        val problem=assertFailsWith<EditConflict> {story.save(person.kind,null,original,changes)}
+        assertEquals(FieldDifference(listOf(JsonPrimitive("name")),JsonPrimitive("Ина"),JsonPrimitive("Ира")),problem.differences.single { it.path==listOf(JsonPrimitive("name")) })
+        latest=JsonObject(latest+changes)
+        assertEquals(7L,story.save(person.kind,null,original,changes))
+        assertEquals(1,writes)
+    }
+
+    @Test fun staleDeleteIsGuardedAndCannotSilentlyDowngradeToUnconditional()=runTest {
+        val original=catalogue.index.getValue(person).value
+        var latest=original
+        var deletes=0
+        val story=Story(Transport { path,method,_ ->
+            if (method=="GET") Response(200,buildJsonObject { put("npcs",JsonArray(listOf(latest))) }.toString())
+            else {
+                assertEquals("DELETE",method)
+                assertEquals("/api/sessions/table/npcs/7?expectedVersion=abc",path)
+                deletes++
+                latest=JsonObject(latest+("name" to JsonPrimitive("Капитан")))
+                Response(409)
+            }
+        },dm)
+        assertEquals(409,assertFailsWith<Problem> { story.deleteRecord(person.kind,original) }.status)
+        assertEquals(0,deletes)
+        latest=JsonObject(original+("editVersion" to JsonPrimitive("abc")))
+        val conflict=assertFailsWith<EditConflict> { story.deleteRecord(person.kind,original) }
+        assertEquals(1,deletes)
+        assertEquals(JsonPrimitive("Капитан"),conflict.differences.single().server)
     }
 
     @Test fun locationMoveSendsOnlyParentAndInsertionAnchor()=runTest {

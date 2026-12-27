@@ -18,6 +18,27 @@ class CatalogueEditsTest {
 
     private fun edits(user: User?,http: Transport) = CatalogueEdits(http,Catalogue(http,Memory()),user)
 
+    @Test fun writesUseObservedVersionAndRecognizeALostAcknowledgement()=runTest {
+        var current=personal
+        var puts=0
+        val service=edits(player,Transport { path,method,_ ->
+            if (method=="GET") Response(200,buildJsonObject { put("items",WireJson.encodeToJsonElement(listOf(current))) }.toString())
+            else {
+                assertEquals("/api/items/81?expectedVersion=2026-01-03T02%3A04%3A00Z",path)
+                puts++
+                current=personal.copy(name="Новая",changedAt="2026-01-03T02:05:00Z")
+                Response(0)
+            }
+        })
+        val form=ItemForm.from(personal).copy(name="Новая")
+        assertFailsWith<Problem> { service.save(context,type,personal,form) }
+        assertEquals(81L,service.save(context,type,personal,form))
+        assertEquals(1,puts)
+        val conflict=assertFailsWith<EditConflict> {service.save(context,type,personal,form.copy(name="Другая"))}
+        assertEquals(FieldDifference(listOf(JsonPrimitive("name")),JsonPrimitive("Другая"),JsonPrimitive("Новая")),conflict.differences.single())
+        assertEquals(1,puts)
+    }
+
     @Test fun writeCapabilitiesArePerRecordAndDifferentForDictionaries() = runTest {
         val never = Transport { _,_,_ -> error("no network") }
         val guest = edits(null,never)

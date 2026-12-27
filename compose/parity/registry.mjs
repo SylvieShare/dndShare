@@ -41,6 +41,7 @@ export const scenarios = [
   ['account.guide',2,'~~??','Обучение по роли, устройству и редакции. Проверить повтор отдельного шага.','guide'],
   ['account.context',1,'~???','Выбор системы и редакции, смена пользователя без утечки состояния.','systems'],
   ['books.index',1,'~?~~','Группы, поиск, составные фильтры, книги и возврат в список на прежнее место.','catalogue handbook-results','index'],
+  ['books.concurrent',1,'~+~~','Версия при изменении, публикации и удалении. Атомарное сохранение книг. Отдельно проверить параллельную замену изображений.','catalogue-record'],
   ['books.results',1,'++~+','Поиск за пределами первых 30 записей, следующая страница и возврат из карточки к той же строке.','handbook-results'],
   ['books.filters',1,'~~??','Книги по редакции, независимое снятие фильтров, группировка и источники состояний онлайн и офлайн.','handbook-results handbook-offline'],
   ['books.dictionary',1,'~???','Словари, связи, типы, иллюстрации и редактирование.','catalogue','dict'],
@@ -122,7 +123,7 @@ export const scenarios = [
   ['party.events',1,'~~?~','Хроника, броски, подтверждения и повторное подключение без дублей.','chronicle reconnect'],
   ['party.diary',2,'~???','Дневник сессии, календарь и записи с разными уровнями доступа.','diary'],
   ['story.graph',1,'~???','Арки, сцены, переходы и редактирование графа блоков. Проверить сохранение после возврата.','story-blocks','blocks'],
-  ['story.concurrent',1,'~~??','Два мастера меняют одно поле между последним чтением и PATCH. Нужна проверка версии при записи, конфликт должен сохранить обе правки для разбора.','world'],
+  ['story.concurrent',1,'~+?~','Конфликт изменения и удаления мира, включая обратные связи. Проверить на двух устройствах и при смене роли.','world'],
   ['story.places',2,'~~??','Места, связанные записи, вложенность и прямые ссылки.','world','ports'],
   ['story.people',2,'~???','Персонажи мира, изображения, связи и видимость для участников.','world','contact'],
   ['story.goals',2,'~???','Задания, статусы и привязка к сценам.','world','goal'],
@@ -146,7 +147,8 @@ const tests = 'compose/rules/src/jvmTest/kotlin/ru/dndshare/client/'
 const matrix = 'compose/parity/wizard/WizardMatrixTest.kt'
 export const evidence = {
   'sheet.cover': {0: ['frontend/src/features/character-editor/components/CharacterCoverControls.vue','frontend/src/platform/coverDisplay.js','compose/README.md']},
-  'story.concurrent': {1: ['compose/data/src/commonMain/kotlin/ru/dndshare/data/Story.kt','compose/data/src/jvmTest/kotlin/ru/dndshare/data/SessionWorldTest.kt']},
+  'books.concurrent': {1: ['internal/store/edit_version_integration_test.go','compose/data/src/jvmTest/kotlin/ru/dndshare/data/CatalogueEditsTest.kt'], 3: ['compose/scripts/catalogue-record-smoke.mjs']},
+  'story.concurrent': {1: ['internal/store/edit_version_integration_test.go','compose/data/src/commonMain/kotlin/ru/dndshare/data/Story.kt','compose/data/src/jvmTest/kotlin/ru/dndshare/data/SessionWorldTest.kt']},
   'sync.queue': {1: ['compose/data/src/jvmTest/kotlin/ru/dndshare/data/QueueRaceTest.kt'], 3: ['compose/scripts/queue-smoke.mjs','compose/scripts/recovery-smoke.mjs']},
   'books.offline': {1: ['compose/data/src/jvmTest/kotlin/ru/dndshare/data/HandbookSyncTest.kt'], 3: ['compose/scripts/handbook-offline-smoke.mjs']},
   'party.events': {1: ['compose/data/src/jvmTest/kotlin/ru/dndshare/data/LiveSessionTest.kt'], 3: ['compose/scripts/reconnect-smoke.mjs']},
