@@ -79,7 +79,7 @@ internal fun actionIssue(action: JsonObject, owner: JsonObject): String? {
 
 internal fun ruleTargets(kind: String, id: Long, name: String, data: JsonObject): List<RuleTarget> = buildList {
     if (kind == "widget") {
-        for (panel in data.combatRows("sheet_widgets")) {
+        for (panel in data.objectRows("sheet_widgets")) {
             if (panel.text("kind")!="note" && panel.text("key").isNotBlank())
                 add(RuleTarget(id,name,panel.text("key"),panel.rowName().ifBlank { panel.text("key") },"Панель листа"))
         }
@@ -112,7 +112,7 @@ internal fun ruleTargets(kind: String, id: Long, name: String, data: JsonObject)
 
 /** Ignore moves, deletes and ambiguous renames. Only rewrite references owned by this item. */
 internal fun followRuleRename(before: JsonObject, after: JsonObject, bucket: String, owner: Long): JsonObject {
-    if (bucket !in setOf("weapon_damage","use_resources","status_effects")) return after
+    if (bucket !in setOf("weapon_damage","use_resources","status_effects","choices")) return after
     fun keys(data: JsonObject) = data[bucket].arrayValue().map { it.objectValue().text("key") }
     val old = keys(before)
     val next = keys(after)
@@ -129,6 +129,15 @@ internal fun followRuleRename(before: JsonObject, after: JsonObject, bucket: Str
         })
     }
     when (bucket) {
+        "choices" -> {
+            rewrite("choices","depends_on_choice")
+            rewrite("choices","casting_ability_choice_key")
+            rewrite("derived_effects","choice_key")
+            rewrite("choice_defenses","choice_key") { (it["source_item_id"].referenceId() ?: 0L) in setOf(0L,owner) }
+            rewrite("granted_spells","ability_choice_key") { (it["ability_choice_source"].referenceId() ?: 0L) in setOf(0L,owner) }
+            if (after.text("unique_choice_key")==from) result["unique_choice_key"]=JsonPrimitive(to)
+            result["choices"]=JsonArray(afterChoiceLinks(result.getValue("choices"),from,to))
+        }
         "weapon_damage" -> {
             rewrite("sheet_widgets","weapon_damage_key") { it.text("value_source") == "weapon_damage" }
             rewrite("status_effects","weapon_damage_key")
@@ -139,4 +148,10 @@ internal fun followRuleRename(before: JsonObject, after: JsonObject, bucket: Str
             rewrite(section,"resource_key") { (it["resource_item_id"].referenceId() ?: 0L) in setOf(0L,owner) }
     }
     return JsonObject(result)
+}
+
+private fun afterChoiceLinks(rows:JsonElement,from:String,to:String) = rows.arrayValue().map { row ->
+    val filter=row.objectValue()["item_filter_from_choice"] as? JsonObject
+    if (filter?.text("choice_key")==from) JsonObject(row.objectValue()+("item_filter_from_choice" to
+        JsonObject(filter+("choice_key" to JsonPrimitive(to))))) else row
 }

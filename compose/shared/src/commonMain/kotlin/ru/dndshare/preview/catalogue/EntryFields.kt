@@ -97,6 +97,11 @@ internal fun EntryFields(scope: FormScope,schema: List<JsonObject>,data: JsonObj
         key(name) {
             val value=data[name] ?: if (path=="caster_progression") data["spellcasting"].objectValue()["progression"] else null
             val label=when (path) {
+                "choices.text" -> "Вопрос игроку"
+                "choices.count" -> "Сколько вариантов выбрать"
+                "choices.source" -> "Откуда выбирать"
+                "choices.options.value" -> "Ключ варианта"
+                "granted_spells.cast_level","choices.cast_level" -> "Круг сотворения"
                 "weapon_damage.dice_count_level_divisor" -> "Одна кость на каждые N уровней"
                 "weapon_damage.dice_count_rounding" -> "Неполная группа уровней"
                 "weapon_damage.label" -> "Название переключателя"
@@ -112,6 +117,8 @@ internal fun EntryFields(scope: FormScope,schema: List<JsonObject>,data: JsonObj
                 change(if (depth == 0) followRuleRename(data,changed,name,scope.itemId) else changed)
             }
             when {
+                path in namedReferences -> ProfileReference(scope,field,label,value,::put)
+                path in choiceControls -> ChoiceControl(scope,path,data,::put)
                 path in combatControls || path=="sheet_widgets.key" && data.text("kind")=="note" ->
                     CombatControl(scope,path,field,data,change)
                 progression && name == "scaling" -> ProgressionEditor(data,schema.any { it.text("key")=="display_scaling" && !it.fixed() },branch,change)
@@ -147,7 +154,7 @@ internal fun EntryFields(scope: FormScope,schema: List<JsonObject>,data: JsonObj
                 }
                 kind == "description" -> DescriptionField(data.text(name),label) { put(JsonPrimitive(it)) }
                 kind in setOf("string","text","textarea","color","url","dice","short_text") -> {
-                    val multi = kind in setOf("textarea","text") && name !in setOf("key","title","label","name") && rowKey(branch.path,schema) != name
+                    val multi = path!="choices.text" && kind in setOf("textarea","text") && name !in setOf("key","title","label","name") && rowKey(branch.path,schema) != name
                     ShareField(data.text(name),{ typed ->
                         val stored = if (kind=="dice" && typed.toLongOrNull()!=null) JsonPrimitive(typed.toLong())
                             else JsonPrimitive(typed)
@@ -163,7 +170,7 @@ internal fun EntryFields(scope: FormScope,schema: List<JsonObject>,data: JsonObj
             val showHint = when (path) {
                 "weapon_damage.attack_mode" -> data.text(name).isNotBlank()
                 "weapon_damage.uses_resource" -> data.spendsDamage()
-                "weapon_damage.requires_damage_key" -> scope.root.combatRows("weapon_damage").size > 1
+                "weapon_damage.requires_damage_key" -> scope.root.objectRows("weapon_damage").size > 1
                 else -> true
             }
             if (showHint && field.text("hint").isNotBlank()) ShareHint(field.text("hint"))

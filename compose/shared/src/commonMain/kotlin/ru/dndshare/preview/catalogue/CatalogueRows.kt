@@ -5,9 +5,11 @@ import kotlinx.serialization.json.*
 import ru.dndshare.client.model.*
 import ru.dndshare.client.character.*
 
+internal fun JsonObject.objectRows(key:String) = this[key].arrayValue().filterIsInstance<JsonObject>()
+
 private val optionalKeys = setOf("feature_actions","feature_actions.menu_effects","weapon_damage","status_effects","sheet_widgets")
 private val keyFields = optionalKeys.associateWith { "key" } + mapOf(
-    "use_resources" to "key",
+    "use_resources" to "key", "choices" to "key", "choices.options" to "value",
     "class_resources" to "key", "weapon_notes" to "key", "variants" to "value",
     "item_choices" to "key", "item_creation" to "key",
 )
@@ -19,6 +21,7 @@ private val names = listOf("title","label","name")
 internal fun JsonObject.rowName(): String = names.firstNotNullOfOrNull { text(it).trim().ifBlank { null } }.orEmpty()
 
 internal fun rowDefaults(fields: List<JsonObject>, path: String = "") = buildJsonObject {
+    if (path == "prereq.min_stats") put("value",13)
     if (path == "feature_actions.menu_effects") {
         put("kind","adjust_counter")
         put("delta",1)
@@ -81,9 +84,10 @@ internal class EntryBranch(val path: String = "", val fresh: Boolean = false) {
             return JsonObject(after + (key to JsonPrimitive(uniqueEntryKey(after.rowName(),used))))
         }
         if (automatic == null) automatic = before[key] == null || before[key] == JsonNull
-        if (automatic != true || effectName == null && before.rowName() == after.rowName()) return after
+        fun title(row:JsonObject) = if (path=="choices") row.text("text").trim() else row.rowName()
+        if (automatic != true || effectName == null && title(before) == title(after)) return after
         val used = siblings.mapIndexedNotNull { i, row -> if (i == index) null else (row as? JsonObject)?.text(key) }.toSet()
-        return JsonObject(after + (key to JsonPrimitive(uniqueEntryKey(effectName ?: after.rowName(),used))))
+        return JsonObject(after + (key to JsonPrimitive(uniqueEntryKey(effectName ?: title(after),used))))
     }
 }
 

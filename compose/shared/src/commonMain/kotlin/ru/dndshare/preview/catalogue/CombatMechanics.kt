@@ -4,7 +4,6 @@ import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 
-internal fun JsonObject.combatRows(key:String) = this[key].arrayValue().filterIsInstance<JsonObject>()
 internal fun JsonObject.scaledDamage() = this["dice_count_level_divisor"]?.let { it != JsonNull } == true
 internal fun JsonObject.spendsDamage() = text("uses_resource") in setOf("true","1") || text("resource_key").isNotBlank()
 
@@ -48,9 +47,9 @@ internal fun combatChange(path:String, text:String, next:MutableMap<String,JsonE
 }
 
 internal fun combatIssue(data:JsonObject):String? {
-    val damage = data.combatRows("weapon_damage")
+    val damage = data.objectRows("weapon_damage")
     val rules = damage.associateBy { it.text("key") }
-    val resources = data.combatRows("use_resources").map { it.text("key") }.toSet()
+    val resources = data.objectRows("use_resources").map { it.text("key") }.toSet()
     if (rules.size != damage.size) return "Дополнительный урон · ключи должны различаться."
     for ((i,rule) in damage.withIndex()) {
         val label = "Дополнительный урон №" + (i+1) + " · "
@@ -76,29 +75,29 @@ internal fun combatIssue(data:JsonObject):String? {
             (!rule.spendsDamage() || (rule.text("resource_units_max").toIntOrNull() ?: 0) !in 2..20))
             return label + "включите расход и задайте от 2 до 20 ячеек."
     }
-    for ((i,panel) in data.combatRows("sheet_widgets").withIndex()) {
+    for ((i,panel) in data.objectRows("sheet_widgets").withIndex()) {
         val label = "Панель №" + (i+1) + " · "
         if (panel.text("kind")=="note") {
             if (panel.text("key").isBlank()) return label + "выберите панель для дополнения."
             continue
         }
-        if (panel.text("kind")=="toggle" && data.combatRows("status_effects").none {
+        if (panel.text("kind")=="toggle" && data.objectRows("status_effects").none {
                 it.text("target")!="other" && it.text("key").isNotBlank() && it.text("key")==panel.text("status_effect_key")
             }) return label + "выберите связанный эффект для персонажа."
         if (panel.text("value_source")=="weapon_damage" && panel.text("weapon_damage_key") !in rules)
             return label + "выберите существующее правило урона."
-        if (panel.text("value_source")=="scaling" && data.combatRows("scaling").isEmpty())
+        if (panel.text("value_source")=="scaling" && data.objectRows("scaling").isEmpty())
             return label + "добавьте таблицу развития с уровнем."
         if (panel.text("resource_key").isNotBlank() && panel.text("resource_key") !in resources)
             return label + "выберите доступный ресурс."
     }
-    for (row in data.combatRows("defenses")) {
+    for (row in data.objectRows("defenses")) {
         if (row.text("kind").isBlank() || (row["damage_type"].referenceId() ?: 0L) <= 0L)
             return "Защита · выберите вид защиты и тип урона."
     }
-    for (trigger in data.combatRows("roll_triggers")) {
+    for (trigger in data.objectRows("roll_triggers")) {
         val key = trigger.text("use_key")
-        if (key.isNotBlank() && data.combatRows("confirmed_uses").none { it.text("key")==key })
+        if (key.isNotBlank() && data.objectRows("confirmed_uses").none { it.text("key")==key })
             return "Переброс · выберите существующее применение предмета."
     }
     return null

@@ -10,7 +10,6 @@ internal fun validCatalogueFormula(value: String): Boolean {
     return clean.length in 1..100 && clean.split('+').all(termPattern::matches)
 }
 
-private fun JsonObject.rows(key: String) = get(key).arrayValue().filterIsInstance<JsonObject>()
 private fun JsonObject.positive(key: String) = (text(key).toDoubleOrNull() ?: 0.0) > 0
 private fun JsonObject.flag(key: String) = text(key) in setOf("true","1")
 private fun JsonObject.inverted(low: String,high: String): Boolean {
@@ -20,21 +19,22 @@ private fun JsonObject.inverted(low: String,high: String): Boolean {
 }
 
 internal fun catalogueProfileIssue(type: Long, data: JsonObject): String? {
+    choiceIssue(data)?.let { return it }
     combatIssue(data)?.let { return it }
-    for ((i,action) in data.rows("feature_actions").withIndex()) {
+    for ((i,action) in data.objectRows("feature_actions").withIndex()) {
         actionIssue(action,data)?.let { return "Действие №" + (i+1) + " · " + it }
     }
     if (data.text("level_source") == "class" && (data["level_class_id"].referenceId() ?: 0L) <= 0)
         return "Выберите класс для расчётов способности."
-    for ((i,rule) in data.rows("derived_effects").withIndex()) {
+    for ((i,rule) in data.objectRows("derived_effects").withIndex()) {
         val label = "Изменение показателя №" + (i+1) + " · "
         if (rule.text("kind").isBlank()) return label + "выберите показатель."
         if ((rule.flag("target_from_choice") || rule["choice_values"].arrayValue().isNotEmpty()) && rule.text("choice_key").isBlank())
             return label + "выберите связанный выбор игрока."
         if (rule.flag("requires_armor") && rule.flag("requires_no_armor")) return label + "проверьте условия ношения доспеха."
     }
-    val damageKeys = data.rows("weapon_damage").map { it.text("key") }.toSet()
-    for ((i,link) in data.rows("status_effects").withIndex()) {
+    val damageKeys = data.objectRows("weapon_damage").map { it.text("key") }.toSet()
+    for ((i,link) in data.objectRows("status_effects").withIndex()) {
         val label = "Эффект №" + (i+1) + " · "
         if ((link["effect"].referenceId() ?: 0) <= 0) return label + "выберите эффект."
         if (link.text("weapon_damage_key").isNotBlank() && link.text("weapon_damage_key") !in damageKeys)
@@ -42,8 +42,8 @@ internal fun catalogueProfileIssue(type: Long, data: JsonObject): String? {
         val duration = link["duration"].objectValue()
         if (duration.text("kind") in setOf("rounds","minutes","hours","days") &&
             duration.text("formula").isBlank() && !duration.positive("value")) return label + "укажите длительность."
-        for (binding in link.rows("parameter_bindings")) {
-            if (binding.text("source") == "scaling_value" && data.rows("scaling").isEmpty())
+        for (binding in link.objectRows("parameter_bindings")) {
+            if (binding.text("source") == "scaling_value" && data.objectRows("scaling").isEmpty())
                 return label + "добавьте прогрессию для расчёта параметра."
             if (binding.inverted("minimum","maximum")) return label + "минимум параметра выше максимума."
             if (binding["step"] != null && !binding.positive("step")) return label + "шаг должен быть больше нуля."
@@ -59,7 +59,7 @@ internal fun catalogueProfileIssue(type: Long, data: JsonObject): String? {
     val cost = data["cost"].objectValue()
     if (data.flag("available_in_starting_shop") && ("min" in cost || "max" in cost) && cost.text("value").isBlank())
         return "Для продажи при создании персонажа укажите точную цену."
-    for ((i,note) in data.rows("weapon_notes").withIndex()) {
+    for ((i,note) in data.objectRows("weapon_notes").withIndex()) {
         if (note.text("title").isBlank() || note.text("description").replace(Regex("<[^>]*>"),"").isBlank() ||
             note.text("kind") !in setOf("rule","curse") || note.text("when") !in setOf("active","attuned","always"))
             return "Памятка №" + (i+1) + " · заполните название, описание, тип и условие показа."
@@ -74,8 +74,8 @@ internal fun catalogueProfileIssue(type: Long, data: JsonObject): String? {
 
 private fun spellIssue(data: JsonObject): String? {
     val damage = data["damage"].objectValue()
-    for (rule in listOf(damage) + data.rows("rolls").filter { it.text("kind") == "damage" }) {
-        val parts = rule.rows("dices") + rule.rows("addon")
+    for (rule in listOf(damage) + data.objectRows("rolls").filter { it.text("kind") == "damage" }) {
+        val parts = rule.objectRows("dices") + rule.objectRows("addon")
         if (rule["type_choices"].arrayValue().isNotEmpty() && parts.isNotEmpty() &&
             parts.all { it.text("type") !in setOf("","0") || it["type"] is JsonObject })
             return "Оставьте тип урона пустым хотя бы у одной составляющей формулы для выбора при броске."
@@ -86,7 +86,7 @@ private fun spellIssue(data: JsonObject): String? {
         if (damage["type_choices"].arrayValue().isNotEmpty())
             return "Выберите один способ определения типа урона — свободный выбор или таблицу."
         val sides = table.text("sides").toIntOrNull() ?: 0
-        val rows = table.rows("rows")
+        val rows = table.objectRows("rows")
         if (sides !in 2..100 || count !in 1..10 || rows.size != sides ||
             rows.map { it.text("value").toIntOrNull() }.toSet() != (1..sides).toSet() ||
             rows.any { it.text("damage_type") in setOf("","0") && it["damage_type"] !is JsonObject })
@@ -95,10 +95,10 @@ private fun spellIssue(data: JsonObject): String? {
     if (damage["attack_chain"].objectValue().text("trigger") == "matching_damage" &&
         (table == null || table.text("source") == "separate" || count < 2))
         return "Для совпадения нужны хотя бы две кости из броска урона."
-    val creation = data.rows("item_creation")
+    val creation = data.objectRows("item_creation")
     if (creation.isNotEmpty() && data.flag("concentration"))
         return "Создание переносимых предметов с концентрацией не поддерживается."
-    if (creation.any { it.flag("choose_count") && it.rows("outputs").size != 1 })
+    if (creation.any { it.flag("choose_count") && it.objectRows("outputs").size != 1 })
         return "Для выбора количества оставьте один вид создаваемых предметов."
     val time = data["time"].objectValue()
     if (time.text("kind") in setOf("rounds","minutes","hours","days") && (time.text("value").toIntOrNull() ?: 0) <= 0)

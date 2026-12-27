@@ -15,7 +15,7 @@ import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
 internal data class FormScope(val game: GameContext,val library: Library?,val catalogue: Catalogue,val names: Map<String,String>,
-                              val itemId:Long,val root:JsonObject,val typeId:Long,val pickedNames:MutableMap<String,String>)
+                              val itemId:Long,val root:JsonObject,val typeId:Long,val pickedNames:MutableMap<String,String>,val index:Index?)
 
 @Composable
 internal fun ItemEditor(
@@ -108,7 +108,7 @@ internal fun ItemEditor(
                             form=form.copy(books=if (id in form.books) form.books-id else form.books+id)
                         }
                     }
-                    val scope = FormScope(context,library,space.catalogue,resolved.value.orEmpty(),item?.id ?: 0L,form.data,type.id,pickedNames)
+                    val scope = FormScope(context,library,space.catalogue,resolved.value.orEmpty(),item?.id ?: 0L,form.data,type.id,pickedNames,index)
                     EntryFields(scope,schema,form.data,0,branch) { form=form.copy(data=it) }
                     if (item != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {

@@ -141,7 +141,7 @@ internal fun CombatControl(scope:FormScope,path:String,field:JsonObject,row:Json
         }
         else -> {
             val (bucket,label) = links.getValue(path)
-            val choices = scope.root.combatRows(bucket).filter {
+            val choices = scope.root.objectRows(bucket).filter {
                 it.text("key").isNotBlank() && (name!="requires_damage_key" || it.text("key")!=row.text("key")) &&
                     (bucket!="status_effects" || it.text("target")!="other")
             }.map { option ->

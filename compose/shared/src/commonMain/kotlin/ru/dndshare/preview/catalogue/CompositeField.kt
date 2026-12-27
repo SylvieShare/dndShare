@@ -27,7 +27,17 @@ internal fun CompositeField(
     val required = field["required"] == JsonPrimitive(true)
     val fields = field.children()
     val keyName = if (multiple) rowKey(path,fields) else null
-    val ordered = combatOrder(path,if (keyName == null) fields else fields.sortedBy { it.text("key") !in listOf("title","name","label") })
+    val ordered = when (path) {
+        "choices" -> fields.sortedBy { when (it.text("key")) {
+            "text" -> 0
+            "grant_spells" -> 2
+            "casting_ability_choice_key","casting_ability","slotless","cast_level" -> 3
+            "level" -> 4
+            else -> 1
+        } }
+        "granted_spells" -> fields.sortedBy { it.text("key")!="spell" }
+        else -> combatOrder(path,if (keyName == null) fields else fields.sortedBy { it.text("key") !in listOf("title","name","label") })
+    }
     val members = if (multiple) value.arrayValue() else listOfNotNull(value as? JsonObject)
     val expanded = parent.expanded[name] ?: (required || members.isNotEmpty())
     var remove by remember { mutableStateOf<Int?>(null) }
@@ -47,6 +57,11 @@ internal fun CompositeField(
     val noun = field.text("rowName").ifBlank { "Запись" }
     fun title(i: Int): String {
         val row = rows[i] as? JsonObject ?: return "$noun №" + (i+1)
+        if (path=="choices" && row.text("text").isNotBlank()) return row.text("text")
+        if (path=="granted_spells") {
+            val id=row["spell"].referenceId()?.toString()
+            if (id!=null) return scope.pickedNames[id] ?: scope.names[id] ?: "Заклинание №$id"
+        }
         if (path=="roll_triggers" && row.rowName().isBlank()) {
             return fields.find { it.text("key")=="event" }?.option(row.text("event"))?.ifBlank { "Переброс" } ?: "Переброс"
         }
