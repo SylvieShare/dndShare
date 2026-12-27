@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -14,6 +15,8 @@ var (
 )
 
 type SessionLocation struct {
+	EditVersion      string `json:"editVersion,omitempty"`
+	changedAt        time.Time
 	ID               int64                   `json:"id"`
 	SessionID        int64                   `json:"sessionId"`
 	ParentLocationID *int64                  `json:"parentLocationId,omitempty"`
@@ -29,6 +32,8 @@ type SessionLocation struct {
 }
 
 type SessionNPC struct {
+	EditVersion      string `json:"editVersion,omitempty"`
+	changedAt        time.Time
 	ID               int64                   `json:"id"`
 	SessionID        int64                   `json:"sessionId"`
 	Name             string                  `json:"name"`
@@ -61,6 +66,8 @@ type SessionScenarioUsage struct {
 }
 
 type SessionQuest struct {
+	EditVersion    string `json:"editVersion,omitempty"`
+	changedAt      time.Time
 	ID             int64                   `json:"id"`
 	SessionID      int64                   `json:"sessionId"`
 	Name           string                  `json:"name"`
@@ -134,7 +141,7 @@ func scanSessionLocation(row pgx.Row) (SessionLocation, error) {
 	err := row.Scan(
 		&location.ID, &location.SessionID, &location.ParentLocationID,
 		&location.Name, &location.Kind, &location.Description,
-		&location.ImageID, &location.ImageURL, &location.ImageCatalogKey, &location.SortOrder,
+		&location.ImageID, &location.ImageURL, &location.ImageCatalogKey, &location.SortOrder, &location.changedAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return SessionLocation{}, ErrNotFound
@@ -148,7 +155,7 @@ func scanSessionNPC(row pgx.Row) (SessionNPC, error) {
 		&npc.ID, &npc.SessionID, &npc.Name, &npc.RaceItemID,
 		&npc.Role, &npc.Description, &npc.Color, &npc.SortOrder, &npc.RaceName,
 		&npc.ImageID, &npc.ImageURL, &npc.ImageCatalogKey, &npc.ImageFocalX, &npc.ImageFocalY,
-		&npc.BestiaryItemID, &npc.BestiaryItemName,
+		&npc.BestiaryItemID, &npc.BestiaryItemName, &npc.changedAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return SessionNPC{}, ErrNotFound
@@ -160,7 +167,7 @@ func (s *Store) GetSessionLocation(ctx context.Context, id int64) (SessionLocati
 	return scanSessionLocation(s.pool.QueryRow(ctx, `
 		SELECT location.id, location.session_id, location.parent_location_id, location.name,
 		       location.kind, location.description, location.image_id, COALESCE(image.url, ''), catalog.catalog_key,
-		       location.sort_order
+		       location.sort_order, location.changed_at
 		FROM dndshare.session_location location
 		LEFT JOIN dndshare.storage_image image ON image.id = location.image_id AND image.deleted = false
 		LEFT JOIN dndshare.session_image_catalog catalog ON catalog.image_id = location.image_id
@@ -172,7 +179,7 @@ func (s *Store) GetSessionNPC(ctx context.Context, id int64) (SessionNPC, error)
 		SELECT npc.id, npc.session_id, npc.name, npc.race_item_id, npc.role,
 		       npc.description, npc.color, npc.sort_order, race.name,
 		       npc.image_id, COALESCE(image.url, ''), catalog.catalog_key, npc.image_focal_x, npc.image_focal_y,
-		       npc.bestiary_item_id, bestiary.name
+		       npc.bestiary_item_id, bestiary.name, npc.changed_at
 		FROM dndshare.session_npc npc
 		LEFT JOIN dndshare.active_item race ON race.id = npc.race_item_id
 		LEFT JOIN dndshare.active_item bestiary ON bestiary.id = npc.bestiary_item_id
@@ -192,7 +199,7 @@ func (s *Store) GetSessionWorld(ctx context.Context, sessionID int64) (SessionWo
 	locationRows, err := s.pool.Query(ctx, `
 		SELECT location.id, location.session_id, location.parent_location_id, location.name,
 		       location.kind, location.description, location.image_id, COALESCE(image.url, ''), catalog.catalog_key,
-		       location.sort_order
+		       location.sort_order, location.changed_at
 		FROM dndshare.session_location location
 		LEFT JOIN dndshare.storage_image image ON image.id = location.image_id AND image.deleted = false
 		LEFT JOIN dndshare.session_image_catalog catalog ON catalog.image_id = location.image_id
@@ -219,7 +226,7 @@ func (s *Store) GetSessionWorld(ctx context.Context, sessionID int64) (SessionWo
 		SELECT npc.id, npc.session_id, npc.name, npc.race_item_id, npc.role,
 		       npc.description, npc.color, npc.sort_order, race.name,
 		       npc.image_id, COALESCE(image.url, ''), catalog.catalog_key, npc.image_focal_x, npc.image_focal_y,
-		       npc.bestiary_item_id, bestiary.name
+		       npc.bestiary_item_id, bestiary.name, npc.changed_at
 		FROM dndshare.session_npc npc
 		LEFT JOIN dndshare.active_item race ON race.id = npc.race_item_id
 		LEFT JOIN dndshare.active_item bestiary ON bestiary.id = npc.bestiary_item_id
@@ -245,7 +252,7 @@ func (s *Store) GetSessionWorld(ctx context.Context, sessionID int64) (SessionWo
 	npcRows.Close()
 
 	questRows, err := s.pool.Query(ctx, `
-		SELECT id, session_id, name, status, goal, condition_text, reward, consequences, notes, sort_order
+		SELECT id, session_id, name, status, goal, condition_text, reward, consequences, notes, sort_order, changed_at
 		FROM dndshare.session_quest
 		WHERE session_id = $1
 		ORDER BY sort_order, id`, sessionID)
@@ -256,7 +263,7 @@ func (s *Store) GetSessionWorld(ctx context.Context, sessionID int64) (SessionWo
 		quest := SessionQuest{Relations: []SessionEntityRelation{}}
 		if err := questRows.Scan(
 			&quest.ID, &quest.SessionID, &quest.Name, &quest.Status,
-			&quest.Goal, &quest.Condition, &quest.Reward, &quest.Consequences, &quest.Notes, &quest.SortOrder,
+			&quest.Goal, &quest.Condition, &quest.Reward, &quest.Consequences, &quest.Notes, &quest.SortOrder, &quest.changedAt,
 		); err != nil {
 			questRows.Close()
 			return SessionWorld{}, err
@@ -307,6 +314,18 @@ func (s *Store) GetSessionWorld(ctx context.Context, sessionID int64) (SessionWo
 	}
 	if err := s.fillSessionWorldScenarioUsages(ctx, sessionID, &world); err != nil {
 		return SessionWorld{}, err
+	}
+	for i := range world.Locations {
+		v := &world.Locations[i]
+		v.EditVersion = worldEditVersion(v.changedAt, v.Relations)
+	}
+	for i := range world.NPCs {
+		v := &world.NPCs[i]
+		v.EditVersion = worldEditVersion(v.changedAt, v.Relations)
+	}
+	for i := range world.Quests {
+		v := &world.Quests[i]
+		v.EditVersion = worldEditVersion(v.changedAt, v.Relations)
 	}
 	return world, nil
 }

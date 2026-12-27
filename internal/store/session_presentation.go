@@ -9,6 +9,7 @@ import (
 )
 
 type SessionMaterial struct {
+	EditVersion    string                  `json:"editVersion,omitempty"`
 	ID             int64                   `json:"id"`
 	SessionID      int64                   `json:"sessionId"`
 	Kind           string                  `json:"kind"`
@@ -113,7 +114,14 @@ func (s *Store) loadSessionMaterialRelations(ctx context.Context, sessionID int6
 		materials[index].Relations = []SessionEntityRelation{}
 		byID[materials[index].ID] = &materials[index]
 	}
-	return s.loadSessionMaterialEntityRelations(ctx, sessionID, materials, byID)
+	if err := s.loadSessionMaterialEntityRelations(ctx, sessionID, materials, byID); err != nil {
+		return err
+	}
+	for i := range materials {
+		v := &materials[i]
+		v.EditVersion = worldEditVersion(v.ChangedAt, v.Relations)
+	}
+	return nil
 }
 
 func (s *Store) loadSessionMaterialEntityRelations(
@@ -171,6 +179,9 @@ func (s *Store) CreateSessionMaterial(
 		return SessionMaterial{}, err
 	}
 	defer tx.Rollback(ctx)
+	if err := lockWorldWriter(ctx, tx, sessionID); err != nil {
+		return SessionMaterial{}, err
+	}
 	var id int64
 	err = tx.QueryRow(ctx, `
 		INSERT INTO dndshare.session_material
@@ -197,18 +208,22 @@ func (s *Store) UpdateSessionMaterial(
 	caption, content, noteStyle *string,
 	assetID *int64,
 	relations []SessionEntityRelation,
+	expected string,
 ) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
+	if err := checkWorldEdit(ctx, tx, sessionID, SessionEntityMaterial, id, expected); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, `
 		UPDATE dndshare.session_material
 		SET kind = $2, "name" = $3, caption = $4, content = $5, note_style = $6, asset_id = $7,
 		    map_data = CASE WHEN $2 = 'map' THEN COALESCE(map_data, '{}'::jsonb) ELSE NULL END,
-		    changed_at = now()
-		WHERE id = $1`, id, kind, name, caption, content, noteStyle, assetID); err != nil {
+		    changed_at = GREATEST(clock_timestamp(),changed_at + interval '1 microsecond')
+		WHERE id = $1 AND session_id=$8`, id, kind, name, caption, content, noteStyle, assetID, sessionID); err != nil {
 		return err
 	}
 	if err := replaceSessionEntityRelationsTx(ctx, tx, sessionID, SessionEntityMaterial, id, relations); err != nil {
@@ -217,12 +232,15 @@ func (s *Store) UpdateSessionMaterial(
 	return tx.Commit(ctx)
 }
 
-func (s *Store) DeleteSessionMaterial(ctx context.Context, sessionID, id int64) error {
+func (s *Store) DeleteSessionMaterial(ctx context.Context, sessionID, id int64, expected string) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
+	if err := checkWorldEdit(ctx, tx, sessionID, SessionEntityMaterial, id, expected); err != nil {
+		return err
+	}
 	if err := deleteSessionEntityRelationsTx(ctx, tx, sessionID, SessionEntityMaterial, id); err != nil {
 		return err
 	}

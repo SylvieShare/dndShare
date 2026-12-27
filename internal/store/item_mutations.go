@@ -106,6 +106,11 @@ func (s *Store) Create(ctx context.Context, userID int64, name string, data json
 
 // Update — обновить предмет; isAdmin снимает проверку владельца.
 func (s *Store) Update(ctx context.Context, id, userID int64, isAdmin bool, name string, nameEn *string, data json.RawMessage, automation ItemMetadataPatch) error {
+	return s.UpdateItemChecked(ctx, id, userID, isAdmin, name, nameEn, data, automation, nil, nil)
+}
+
+func (s *Store) UpdateItemChecked(ctx context.Context, id, userID int64, isAdmin bool, name string, nameEn *string,
+	data json.RawMessage, automation ItemMetadataPatch, sources *[]int64, expected *time.Time) error {
 	if err := automation.Validate(); err != nil {
 		return err
 	}
@@ -114,10 +119,13 @@ func (s *Store) Update(ctx context.Context, id, userID int64, isAdmin bool, name
 		return err
 	}
 	defer tx.Rollback(ctx)
-	if automation.Compatibility != nil || automation.DerivedFromItemID != nil || automation.ParentID != nil || automation.Hidden != nil {
+	if expected != nil || automation.Compatibility != nil || automation.DerivedFromItemID != nil || automation.ParentID != nil || automation.Hidden != nil {
 		if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(1145980229)`); err != nil {
 			return err
 		}
+	}
+	if err := checkItemEdit(ctx, tx, id, userID, isAdmin, expected); err != nil {
+		return err
 	}
 	data = canonicalItemData(data)
 	result, err := tx.Exec(ctx,
@@ -156,6 +164,11 @@ func (s *Store) Update(ctx context.Context, id, userID int64, isAdmin bool, name
 	if err = validateItemEditionGraph(ctx, tx, id); err != nil {
 		return err
 	}
+	if sources != nil {
+		if err := setItemContentSourcesTx(ctx, tx, id, userID, isAdmin, *sources); err != nil {
+			return err
+		}
+	}
 	return tx.Commit(ctx)
 }
 
@@ -188,12 +201,19 @@ func setItemParent(ctx context.Context, tx pgx.Tx, id int64, parentID *int64) er
 
 // MakeBase — сделать предмет базовым (user_id = NULL).
 func (s *Store) MakeBase(ctx context.Context, id int64) error {
+	return s.MakeBaseChecked(ctx, id, nil)
+}
+
+func (s *Store) MakeBaseChecked(ctx context.Context, id int64, expected *time.Time) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(1145980229)`); err != nil {
+		return err
+	}
+	if err := checkItemEdit(ctx, tx, id, 0, true, expected); err != nil {
 		return err
 	}
 	var imageID, coverImageID *int64
@@ -228,24 +248,32 @@ func (s *Store) MakeBase(ctx context.Context, id int64) error {
 
 // Delete marks an item as deleted; retained rows keep their media references.
 func (s *Store) Delete(ctx context.Context, id, userID int64, isAdmin bool) (ItemIconRefs, error) {
-	var refs ItemIconRefs
-	var err error
-	if isAdmin {
-		err = s.pool.QueryRow(ctx,
-			"UPDATE dndshare.item SET deleted = true WHERE id = $1 AND NOT deleted RETURNING icon_svg_id, icon_image_id, cover_image_id",
-			id,
-		).Scan(&refs.SVGID, &refs.ImageID, &refs.CoverImageID)
-	} else {
-		err = s.pool.QueryRow(ctx,
-			"UPDATE dndshare.item SET deleted = true WHERE id = $1 AND user_id = $2 AND NOT deleted RETURNING icon_svg_id, icon_image_id, cover_image_id",
-			id, userID,
-		).Scan(&refs.SVGID, &refs.ImageID, &refs.CoverImageID)
+	return s.DeleteItemChecked(ctx, id, userID, isAdmin, nil)
+}
+
+func (s *Store) DeleteItemChecked(ctx context.Context, id, userID int64, isAdmin bool, expected *time.Time) (ItemIconRefs, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return ItemIconRefs{}, err
 	}
-	if errors.Is(err, pgx.ErrNoRows) {
+	defer tx.Rollback(ctx)
+	if expected != nil {
+		if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(1145980229)"); err != nil {
+			return ItemIconRefs{}, err
+		}
+		if err = checkItemEdit(ctx, tx, id, userID, isAdmin, expected); err != nil {
+			return ItemIconRefs{}, err
+		}
+	}
+	tag, err := tx.Exec(ctx, "UPDATE dndshare.item SET deleted=true WHERE id=$1 AND NOT deleted AND ($3 OR user_id=$2)", id, userID, isAdmin)
+	if err != nil {
+		return ItemIconRefs{}, err
+	}
+	if tag.RowsAffected() == 0 {
 		return ItemIconRefs{}, ErrNotFound
 	}
-	// No media became unreferenced: the retained item still owns it.
-	return ItemIconRefs{}, err
+	// Soft-deleted items still own their media.
+	return ItemIconRefs{}, tx.Commit(ctx)
 }
 
 func jsonOrEmpty(data json.RawMessage) string {

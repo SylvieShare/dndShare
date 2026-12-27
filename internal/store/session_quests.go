@@ -28,6 +28,9 @@ func (s *Store) CreateSessionQuest(ctx context.Context, sessionID int64, mutatio
 		return 0, err
 	}
 	defer tx.Rollback(ctx)
+	if err := lockWorldWriter(ctx, tx, sessionID); err != nil {
+		return 0, err
+	}
 	if err := validateSessionEntityRelationsTx(ctx, tx, sessionID, SessionEntityQuest, 0, mutation.Relations); err != nil {
 		return 0, err
 	}
@@ -52,19 +55,22 @@ func (s *Store) CreateSessionQuest(ctx context.Context, sessionID int64, mutatio
 	return id, nil
 }
 
-func (s *Store) UpdateSessionQuest(ctx context.Context, sessionID, questID int64, mutation SessionQuestMutation) error {
+func (s *Store) UpdateSessionQuest(ctx context.Context, sessionID, questID int64, mutation SessionQuestMutation, expected string) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
+	if err := checkWorldEdit(ctx, tx, sessionID, SessionEntityQuest, questID, expected); err != nil {
+		return err
+	}
 	if err := validateSessionEntityRelationsTx(ctx, tx, sessionID, SessionEntityQuest, questID, mutation.Relations); err != nil {
 		return err
 	}
 	result, err := tx.Exec(ctx, `
 		UPDATE dndshare.session_quest
 		SET name = $3, status = $4, goal = $5, condition_text = $6,
-		    reward = $7, consequences = $8, notes = $9, changed_at = now()
+		    reward = $7, consequences = $8, notes = $9, changed_at = GREATEST(clock_timestamp(),changed_at + interval '1 microsecond')
 		WHERE id = $1 AND session_id = $2`, questID, sessionID, mutation.Name, mutation.Status,
 		mutation.Goal, mutation.Condition, mutation.Reward, mutation.Consequences, mutation.Notes)
 	if err != nil {
@@ -79,12 +85,15 @@ func (s *Store) UpdateSessionQuest(ctx context.Context, sessionID, questID int64
 	return tx.Commit(ctx)
 }
 
-func (s *Store) DeleteSessionQuest(ctx context.Context, sessionID, questID int64) error {
+func (s *Store) DeleteSessionQuest(ctx context.Context, sessionID, questID int64, expected string) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
+	if err := checkWorldEdit(ctx, tx, sessionID, SessionEntityQuest, questID, expected); err != nil {
+		return err
+	}
 	if err := ensureSessionEntityNotUsedBySceneTx(ctx, tx, sessionID, SessionEntityQuest, questID); err != nil {
 		return err
 	}

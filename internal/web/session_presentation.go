@@ -210,9 +210,9 @@ func (s *Server) handleUpdateSessionMaterial(w http.ResponseWriter, r *http.Requ
 	}
 	if err := s.store.UpdateSessionMaterial(
 		r.Context(), session.ID, previous.ID, req.Kind, req.Name, req.Caption, req.Content, req.NoteStyle,
-		req.AssetID, req.Relations,
+		req.AssetID, req.Relations, editVersion(r),
 	); err != nil {
-		serverError(w, err)
+		writeSessionWorldStoreError(w, err)
 		return
 	}
 	if previous.AssetID != nil && (req.AssetID == nil || *previous.AssetID != *req.AssetID) {
@@ -240,11 +240,11 @@ func (s *Server) handleDeleteSessionMaterial(w http.ResponseWriter, r *http.Requ
 	if !ok {
 		return
 	}
-	if err := s.store.DeleteSessionMaterial(r.Context(), session.ID, material.ID); err != nil {
+	if err := s.store.DeleteSessionMaterial(r.Context(), session.ID, material.ID, editVersion(r)); err != nil {
 		if store.IsForeignKeyViolation(err) {
 			conflict(w, "Материал используется в сценарии")
 		} else {
-			serverError(w, err)
+			writeSessionWorldStoreError(w, err)
 		}
 		return
 	}
