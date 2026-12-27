@@ -24,7 +24,12 @@ internal fun Counter(label: String, value: Int, limits: IntRange, update: (Int) 
     ShareCounter(label, value, limits, onChange = update)
 
 @Composable
-internal fun ChooseRow(label: String, rows: List<Pair<String, String>>, selected: List<String>, choose: (String) -> Unit) {
+internal fun ChooseRow(label: String, rows: List<Pair<String, String>>, selected: List<String>, choose: (String) -> Unit) =
+    ChooseRow(label,rows,selected,emptyMap(),choose)
+
+@Composable
+internal fun ChooseRow(label:String,rows:List<Pair<String,String>>,selected:List<String>,
+    unavailable:Map<String,String>,choose:(String)->Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         val chosen = rows.filter { it.first in selected }
@@ -42,7 +47,11 @@ internal fun ChooseRow(label: String, rows: List<Pair<String, String>>, selected
                 if (filtered.isEmpty()) ShareHint(if (rows.isEmpty()) "Нет доступных вариантов" else "Ничего не найдено")
                 LazyColumn {
                     items(filtered) { (key,title) ->
-                        ShareValueRow(title,"",filled=key in selected,onClick={ open=false; choose(key) }) {
+                        val reason=unavailable[key]
+                        if (reason!=null) Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                            Text(title,color=Share.colors.muted)
+                            ShareHint(reason)
+                        } else ShareValueRow(title,"",filled=key in selected,onClick={ open=false; choose(key) }) {
                             if (key in selected) Icon(painterResource(Res.drawable.lucide_circle_check),
                                 "Выбрано",Modifier.size(18.dp),tint=Share.colors.highlight)
                         }

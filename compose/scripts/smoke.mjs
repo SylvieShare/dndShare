@@ -155,6 +155,12 @@ async function check(){
       return
     }
     if (process.argv.includes('--dev') && process.argv.includes('--signed-in')) {
+      if (process.argv.includes('--level-up')) {
+        const {levelSmoke}=await import('./level-up-smoke.mjs')
+        await levelSmoke(page,url,capture,api.requests)
+        assert.deepEqual(errors,[])
+        return
+      }
       if (process.argv.includes('--edit-conflict')) {
         await catalogueRecordSmoke(page,url,capture,api.requests)
         assert.equal(errors.length,1)

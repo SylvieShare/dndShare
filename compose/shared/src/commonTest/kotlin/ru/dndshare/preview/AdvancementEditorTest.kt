@@ -10,6 +10,17 @@ class AdvancementEditorTest {
     private val sheet = CharacterSheet("DND5", 1,
         Json.parseToJsonElement("""{"values":{"lvl":{"level":2,"exp":930},"classes":[{"id":11,"level":2}]}}""").jsonObject, 5)
 
+    @Test fun switchingHealthModesPreservesManualInputButRequiresAnotherRoll() {
+        val manual=nextLevelInput(sheet,initialLevelInput(sheet),"hpManual",JsonPrimitive("9"))
+        val roll=nextLevelInput(sheet,manual,"hpMethod",JsonPrimitive("roll"))
+        val rolled=nextLevelInput(sheet,roll,"hpRoll",JsonPrimitive(7))
+        assertEquals(rolled,nextLevelInput(sheet,rolled,"hpMethod",JsonPrimitive("roll")))
+        val back=nextLevelInput(sheet,rolled,"hpMethod",JsonPrimitive("manual"))
+        assertEquals("9",back.text("hpManual"))
+        assertFalse("hpRoll" in back)
+        assertFalse("hpManual" in nextLevelInput(sheet,back,"classId",JsonPrimitive(42)))
+    }
+
     @Test fun differentClassClearsDependentChoicesAndPreservesExperience() {
         val original = initialLevelInput(sheet)
         assertEquals("11", original.text("classId"))

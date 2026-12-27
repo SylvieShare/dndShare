@@ -121,8 +121,8 @@ internal fun SheetPage(
             var leveling by remember(sheet.version) { mutableStateOf(false) }
             var experienceFloor by remember(sheet.version) { mutableStateOf<Int?>(null) }
             val level = sheet.values["lvl"].objectValue()["level"].number(1)
-            val canAdvance = dnd && editor.enabled && !saved.pending && level < 20 && sheet.sourceVersionId != null
-            if (leveling && canAdvance) LevelUp(editor, experienceFloor) {
+            val canAdvance = dnd && editor.enabled && !saved.pending && level in 1..19
+            if (leveling && dnd && editor.owner && !saved.pending && level in 1..19) LevelUp(editor, experienceFloor) {
                 leveling = false
                 experienceFloor = null
             }
@@ -321,6 +321,14 @@ internal class SheetEditor(
         if (next!=outcome.before) show(repo.edit(id,saved,listOf(
             SheetPatch(path=sheetPath("values","states"),value=next))))
     }
+    suspend fun advance(patches:List<SheetPatch>,content:Library?) {
+        if (!enabled || saved.pending) throw Problem(409,"Сначала дождитесь сохранения листа.")
+        val edits=if (content==null) patches else withContext(Dispatchers.Default) {
+            reconcileFeatures(sheet,patches,library?.entries.orEmpty()+content.entries,content.metadata)
+        }
+        show(repo.edit(id,saved,edits))
+    }
+
     fun send() = action.run { show(repo.syncSnapshot(id,saved)) }
     fun history(redo: Boolean) = action.run { show(repo.undo(id, saved, redo)) }
     fun apply(patches: List<SheetPatch>, committed: () -> Unit) = checked(committed) { patches }

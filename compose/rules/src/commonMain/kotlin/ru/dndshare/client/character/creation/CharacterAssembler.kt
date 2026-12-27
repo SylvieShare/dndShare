@@ -193,12 +193,7 @@ fun assembleCharacter(
         values["abilities_feats"] = JsonArray(featSelections.map { creationFeatEntry(it, values) })
     val variantDefenses = context.variant?.get("defenses").arrayValue()
     if (variantDefenses.isNotEmpty()) values["defenses"] = JsonArray(variantDefenses)
-    val face =
-        context.classData
-            .lastOrNull { it["hit_die"] != null }
-            ?.text("hit_die")
-            ?.filter(Char::isDigit)
-            ?.toIntOrNull() ?: 8
+    val face = context.classData.classHitDie() ?: 8
     val hp = face + abilityModifier(finalScores["CON"] ?: 10)
     values["hp"] = buildJsonObject {
         put(

@@ -43,7 +43,7 @@ suspend fun advancementPolicy(sheet:CharacterSheet,items:Map<Long,CatalogueItem>
                         put("name",item.nameEn.orEmpty())
                         put("subclass",item.typeId==17L)
                         put("levels",item.data.text("asi_levels"))
-                        put("die",item.data.text("hit_die").filter(Char::isDigit).toIntOrNull() ?: 0)
+                        put("die",item.data.text("hit_die").hitDieFace() ?: 0)
                     })
                 }
             })

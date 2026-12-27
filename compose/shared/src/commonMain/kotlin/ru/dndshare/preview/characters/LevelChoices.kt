@@ -63,7 +63,7 @@ internal fun LevelFeatures(plan: LevelAdvancement, set: (String, JsonElement) ->
                 }
             }
             if (description) RichDescription(text)
-            FeatureChoices(feature,plan.choices(feature),plan.items,plan.metadata) { next ->
+            FeatureChoices(feature,plan.choices(feature),plan.items,plan.metadata,plan.sheet.takeIf { feature.typeId==7L }) { next ->
                 set("choices", nested(plan, "choices", feature.id, next))
             }
         }

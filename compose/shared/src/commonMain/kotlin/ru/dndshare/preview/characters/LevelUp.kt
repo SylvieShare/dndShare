@@ -4,6 +4,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -27,9 +32,10 @@ internal fun initialLevelInput(sheet: CharacterSheet) = buildJsonObject {
 internal fun nextLevelInput(
     sheet: CharacterSheet, current: JsonObject, key: String, value: JsonElement,
 ): JsonObject {
+    if (current[key]==value) return current
     if (key == "classId") return JsonObject(initialLevelInput(sheet) + current.filterKeys { it == "exp" } + (key to value))
     val reset = when (key) {
-        "subclassId" -> setOf("spells", "selections", "choices", "hpRoll")
+        "subclassId" -> setOf("spells", "selections", "choices", "hpRoll", "hpManual")
         "asiMode" -> setOf("asi", "featId")
         "hpMethod" -> setOf("hpRoll")
         else -> emptySet()
@@ -57,12 +63,16 @@ internal suspend fun availableLevels(space: Workspace, sheet: CharacterSheet): L
     return content.copy(entries = content.entries.filterValues { it.id in owned || contentSourceEligible(it, settings) })
 }
 
+private data class LevelCheck(val patches:List<SheetPatch>?=null,val issue:String?=null)
+
 @Composable
 internal fun LevelUp(editor: SheetEditor, experienceFloor: Int?, dismiss: () -> Unit) {
     val space = LocalSpace.current
     val sheet = editor.sheet
     val engine=LocalSheetEngine.current
-    val request=rememberRequest(space,sheet.sourceVersionId,sheet.data,engine) {
+    val save=rememberAction()
+    var plain by remember(sheet) { mutableStateOf(sheet.sourceVersionId==null) }
+    val request=if (sheet.sourceVersionId==null) null else rememberRequest(space,sheet.sourceVersionId,sheet.data,engine) {
         val content=availableLevels(space,sheet)
         content to advancementPolicy(sheet,content.entries,engine)
     }
@@ -71,22 +81,40 @@ internal fun LevelUp(editor: SheetEditor, experienceFloor: Int?, dismiss: () -> 
         val exp = maxOf(original["exp"].number(), experienceFloor ?: 0)
         mutableStateOf(JsonObject(original + ("exp" to JsonPrimitive(exp))))
     }
-    var issue by remember { mutableStateOf<String?>(null) }
-    val library = request.value?.first
-    val plan = remember(sheet, input, library) {
-        library?.let { LevelAdvancement(sheet,input,it.entries,requireNotNull(request.value).second,it.metadata) }
+    val loaded=request?.value
+    val plan = remember(sheet,input,loaded) {
+        loaded?.let { (library,policy) -> LevelAdvancement(sheet,input,library.entries,policy,library.metadata) }
     }
+    // Validate the exact immutable patch set that will be submitted, including dependent choices.
+    val prepared=if (!plain && plan?.charClass!=null && plan.missingRequirements.isEmpty() && plan.health.gain!=null)
+        key(plan) {
+            produceState(LevelCheck()) {
+                value=withContext(Dispatchers.Default) {
+                    try { LevelCheck(patches=levelAdvancementPatches(plan)) }
+                    catch (e:CancellationException) { throw e }
+                    catch (e:IllegalArgumentException) { LevelCheck(issue=e.message ?: "Проверьте выбранные значения.") }
+                    catch (e:IllegalStateException) { LevelCheck(issue=e.message ?: "Проверьте доступность способностей.") }
+                }
+            }.value
+        } else null
     val change: (String, JsonElement) -> Unit = { key, value ->
         input = nextLevelInput(sheet, input, key, value)
-        issue = null
+        save.error = null
     }
     FormDialog(
-        onDismissRequest = dismiss,
+        onDismissRequest = { if (!save.busy) dismiss() },
         title = { ShareHeading("Повышение уровня · " + (sheet.values["lvl"].objectValue()["level"].number(1) + 1)) },
         text = {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Loaded(request) {
+                if (request!=null) ScrollTabs(listOf("Класс","Только уровень"),if (plain) 1 else 0) {
+                    if (!save.busy) { plain=it==1;save.error=null }
+                }
+                if (plain) {
+                    val current=sheet.values["lvl"].objectValue()["level"].number(1)
+                    ShareValueRow("Уровень листа","$current → "+(current+1))
+                    ShareHint("Классы, хиты, заклинания и способности останутся без изменений.")
+                } else if (request!=null) Loaded(request) {
                     if (plan != null) {
                         LevelClass(plan, change)
                         for (message in plan.missingRequirements) Text(message,color=Share.colors.danger)
@@ -98,27 +126,22 @@ internal fun LevelUp(editor: SheetEditor, experienceFloor: Int?, dismiss: () -> 
                         }
                     }
                 }
-                issue?.let { Text(it, color = Share.colors.danger) }
+                prepared?.issue?.let { Text(it,color=Share.colors.warning) }
+                Feedback(save)
             }
         },
         confirmButton = {
             ShareButton({
-                if (plan != null && plan.charClass != null) {
-                    val patches = try {
-                        levelAdvancementPatches(plan)
-                    } catch (e: IllegalArgumentException) {
-                        issue = e.message ?: "Проверьте выбранные значения."
-                        return@ShareButton
-                    } catch (e: IllegalStateException) {
-                        issue = e.message ?: "Проверьте доступность способностей."
-                        return@ShareButton
-                    }
-                    editor.edit { patches }
+                val onlyLevel=plain
+                val patches=if (onlyLevel) levelOnlyPatches(sheet,input["exp"].number())
+                    else prepared?.patches ?: return@ShareButton
+                save.run {
+                    editor.advance(patches,if (onlyLevel) null else requireNotNull(loaded).first)
                     dismiss()
                 }
-            }, enabled = editor.enabled && plan?.charClass != null && plan.missingRequirements.isEmpty()) { Text("Повысить уровень") }
+            },busy=save.busy,enabled=editor.enabled && (plain || prepared?.patches!=null)) { Text("Повысить уровень") }
         },
-        dismissButton = { ShareTextButton(dismiss) { Text("Отмена") } },
+        dismissButton = { ShareTextButton(dismiss,enabled=!save.busy) { Text("Отмена") } },
     )
 }
 
@@ -159,16 +182,50 @@ private fun LevelClass(plan: LevelAdvancement, set: (String, JsonElement) -> Uni
 
 @Composable
 private fun LevelHealth(plan: LevelAdvancement, set: (String, JsonElement) -> Unit) {
-    val roll = plan.input.text("hpMethod") == "roll"
-    ShareHeading("Хиты")
-    ScrollTabs(listOf("Среднее", "Бросок к" + plan.face), if (roll) 1 else 0) {
-        set("hpMethod", JsonPrimitive(if (it == 0) "average" else "roll"))
+    val hp=plan.health
+    val modes=listOf("average","roll","manual")
+    val gain=hp.gain
+    val roll=hp.method=="roll"
+    ShareTile(Modifier.fillMaxWidth(),color=Share.colors.raised,padding=PaddingValues(14.dp),gap=10.dp) {
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+            Text(gain?.let { "+$it" } ?: "—",color=Share.colors.success,
+                fontSize=30.sp,lineHeight=34.sp,fontWeight=FontWeight.Bold)
+            Column(Modifier.weight(1f)) {
+                Text("К максимуму хитов",fontWeight=FontWeight.SemiBold)
+                ShareHint(if (gain!=null) hp.maximum.toString()+" → "+(hp.maximum+gain)
+                    else hp.issue.orEmpty())
+            }
+        }
+        ScrollTabs(listOf("Среднее","Бросок","Вручную"),modes.indexOf(hp.method).coerceAtLeast(0)) {
+            set("hpMethod",JsonPrimitive(modes[it]))
+        }
+        if (hp.method=="manual") {
+            ShareField(hp.manual,{ value ->
+                if (value.length<=2 && value.all { it in '0'..'9' }) set("hpManual",JsonPrimitive(value))
+            },Modifier.fillMaxWidth(),singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),
+                label={ Text("Итоговый прирост") })
+            ShareHint("Укажите от 1 до 99 хитов уже с учётом Телосложения.")
+        } else {
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp,Alignment.CenterHorizontally),
+                verticalAlignment=Alignment.CenterVertically) {
+                Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                    SystemDie(hp.face,38.dp,face=hp.die,tint=Share.colors.danger)
+                    ShareHint((if (roll) "Бросок" else "Среднее")+" к"+hp.face)
+                }
+                Text(if (hp.constitution<0) "−" else "+",fontSize=22.sp)
+                Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                    Text(kotlin.math.abs(hp.constitution).toString(),fontSize=26.sp,lineHeight=38.sp,
+                        fontWeight=FontWeight.Bold)
+                    ShareHint("Мод. ТЕЛ")
+                }
+            }
+            if (roll) ShareSecondaryButton({ set("hpRoll",JsonPrimitive(Random.nextInt(1,hp.face+1))) },
+                Modifier.fillMaxWidth(),enabled=hp.face in 1..1000) {
+                Text(if (hp.die!=null) "Перебросить" else "Бросить к"+hp.face)
+            }
+            if (hp.die?.let { it+hp.constitution<1 }==true) ShareHint("Минимальный прирост — 1 хит.")
+        }
     }
-    if (roll) ShareSecondaryButton({ set("hpRoll", JsonPrimitive(Random.nextInt(1, plan.face + 1))) },
-        enabled = plan.face in 1..1000) {
-        Text(if ("hpRoll" in plan.input) "Выпало " + plan.input.text("hpRoll") + " · перебросить" else "Бросить")
-    }
-    if (!roll || "hpRoll" in plan.input) ShareValueRow("Прибавка с учётом Телосложения", "+" + plan.hpGain.coerceAtLeast(1))
 }
 
 @Composable
@@ -180,8 +237,16 @@ private fun LevelImprovement(plan: LevelAdvancement, set: (String, JsonElement) 
         set("asiMode", JsonPrimitive(modes[it]))
     }
     if (mode == "feat") {
-        val feats = plan.items.values.filter { it.typeId == 7L }
-        ChooseRow("Черта", feats.map { it.id.toString() to it.name }, listOfNotNull(plan.feat?.id?.toString())) {
+        val (feats,unavailable)=remember(plan.sheet,plan.items,plan.classId,plan.subclassId,plan.metadata) {
+            val options=plan.items.values.filter { it.typeId==7L }
+            val reasons=options.mapNotNull { item ->
+                val issues=plan.featIssues(item)
+                if (issues.isEmpty()) null else item.id.toString() to issues.joinToString(" · ")
+            }.toMap()
+            options.sortedWith(compareBy<CatalogueItem> { it.id.toString() in reasons }.thenBy { it.name })
+                .map { it.id.toString() to it.name } to reasons
+        }
+        ChooseRow("Черта",feats,listOfNotNull(plan.feat?.id?.toString()),unavailable) {
             set("featId", JsonPrimitive(it.toLong()))
         }
     } else if (mode != "skip") {

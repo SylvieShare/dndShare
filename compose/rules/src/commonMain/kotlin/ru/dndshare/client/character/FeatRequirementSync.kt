@@ -10,19 +10,7 @@ fun sheetFeatRequirements(
     items: Map<Long, CatalogueItem>,
     metadata: HandbookMetadata,
 ): List<String> {
-    val labels =
-        sheet.values["proficiencies"]
-            .objectValue()["Доспехи"]
-            .arrayValue()
-            .mapNotNull { (it as? JsonPrimitive)?.content?.lowercase() }
-            .toSet()
-    val armor =
-        metadata.suggests["3"]
-            .orEmpty()
-            .filter { it.value.lowercase() in labels }
-            .map { it.id }
-            .toMutableSet()
-    DndDerivedValues(sheet, items, metadata).grantedTargets("armor_proficiency").mapNotNullTo(armor, String::toLongOrNull)
+    val armor=featArmorProficiencies(sheet,items,metadata)
     return featRequirements(
         item,
         creationStats.associateWith(sheet::statScore),
@@ -74,4 +62,22 @@ fun featRequirementPatches(
         patches.add(patch)
     }
     return patches.asReversed().distinctBy { it.path }.asReversed()
+}
+
+internal fun featArmorProficiencies(sheet:CharacterSheet,items:Map<Long,CatalogueItem>,
+    metadata:HandbookMetadata):Set<Long> {
+    val labels =
+        sheet.values["proficiencies"]
+            .objectValue()["Доспехи"]
+            .arrayValue()
+            .mapNotNull { (it as? JsonPrimitive)?.content?.lowercase() }
+            .toSet()
+    val armor =
+        metadata.suggests["3"]
+            .orEmpty()
+            .filter { it.value.lowercase() in labels }
+            .map { it.id }
+            .toMutableSet()
+    DndDerivedValues(sheet, items, metadata).grantedTargets("armor_proficiency").mapNotNullTo(armor, String::toLongOrNull)
+    return armor
 }
