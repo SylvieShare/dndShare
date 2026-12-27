@@ -47,10 +47,11 @@ internal fun WorldDetail(
         guard.saving=action.busy
         onDispose { guard.editing=false;guard.saving=false }
     }
-    fun save(before:WorldRow,changes:JsonObject) {
+    fun save(before:WorldRow,changes:JsonObject,recovery:DraftRecovery?=null) {
         if (busy) return
         action.run {
             repo.save(kind,null,before.value,changes)
+            recovery?.finish()
             active=null
             refresh()
         }
@@ -64,10 +65,17 @@ internal fun WorldDetail(
     @Composable fun field(key:String,title:String,max:Int=160,options:Map<String,String>?=null,card:Boolean=false) {
         val raw=item.text(key)
         val primary=key=="name"
-        val body:@Composable ()->Unit={
+        val body:@Composable ()->Unit=body@{
             if (active==key) {
                 val before=remember { record }
                 var text by remember { mutableStateOf(raw) }
+                val drafts=LocalSpace.current.formDrafts
+                val slot=remember(drafts,repo.session.uuid,ref,key) {
+                    drafts.world(repo.session.uuid,kind,ref.id,field=key)
+                }
+                val recovery=rememberRecovery(slot,buildJsonObject { put(key,raw) },
+                    { buildJsonObject { put(key,text) } },{ active=null }) { text=it.text(key) }
+                if (!recovery.ready) return@body
                 if (options!=null) ChooseRow(title,options.toList(),listOf(text)) { text=it }
                 else if (primary && kind==StoryKind.Npc) DndNameField(text,item.text("raceName"),"Имя",!busy) { text=it.take(max) }
                 else ShareField(text,{ text=it.take(max) },Modifier.fillMaxWidth(),enabled=!busy,
@@ -75,15 +83,16 @@ internal fun WorldDetail(
                 if (key=="color") Tint(text) { text=it }
                 Feedback(action)
                 Row {
-                    ShareIconButton({ active=null;action.error=null },enabled=!busy) {
+                    ShareIconButton({ action.run { recovery.finish();active=null } },enabled=!busy) {
                         Icon(painterResource(Res.drawable.lucide_x),"Отменить")
                     }
-                    ShareIconButton({ save(before,buildJsonObject { put(key,text.trim()) }) },
+                    ShareIconButton({ save(before,buildJsonObject { put(key,text.trim()) },recovery) },
                         enabled=!busy && (!primary || text.isNotBlank()) && (key!="content" || text.isNotBlank()) &&
                             (key!="color" || Regex("#[a-fA-F0-9]{6}").matches(text))) {
                         Icon(painterResource(Res.drawable.lucide_circle_check),"Сохранить",tint=Share.colors.success)
                     }
                 }
+                recovery.Notice()
             } else {
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                     when {

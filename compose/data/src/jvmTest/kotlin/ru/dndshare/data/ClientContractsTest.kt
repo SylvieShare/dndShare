@@ -115,6 +115,30 @@ class ClientContractsTest {
         assertTrue(db.rows.isEmpty())
     }
 
+    @Test fun rejectedWriteRequiresConfirmedLossBeforeDeletingPendingSheet() = runTest {
+        val db=Memory()
+        var read=Response(200,WireJson.encodeToString(initial))
+        val repo=login(Transport { path,method,_ ->
+            when {
+                path.endsWith("checkAuth") -> alice
+                method=="PATCH" -> Response(403)
+                else -> read
+            }
+        },db).second.characters
+        repo.edit("sheet",repo.open("sheet"),rename)
+        for (result in listOf(read,Response(0),Response(503))) {
+            read=result
+            assertFailsWith<Problem> { repo.flush("sheet") }
+            assertTrue(requireNotNull(repo.cached("sheet")).pending)
+            assertNotNull(db.rows["account:7:pending"])
+        }
+        read=Response(403)
+        assertFailsWith<Problem> { repo.flush("sheet") }
+        assertNull(repo.cached("sheet"))
+        assertNull(db.rows["account:7:pending"])
+        assertNotNull(db.rows["profile"])
+    }
+
     @Test fun lostResponseReusesPacketAfterRestart() = runTest {
         val memory = Memory()
         val attempts = mutableListOf<String>()

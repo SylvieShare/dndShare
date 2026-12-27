@@ -75,6 +75,14 @@ export async function worldSmoke(page,url,capture,requests) {
   await tap(1004,194)
   await page.keyboard.press('Control+a')
   await page.keyboard.type('Dock',{delay:45})
+  if (process.argv.includes('--restore-form')) {
+    await page.waitForTimeout(350)
+    await reload()
+    await address(port)
+    await tap(1250,186)
+    await capture('world-restored',600)
+    assert.equal(writes().length,start+1)
+  }
   await tap(398,36)
   await capture('world-combat')
   assert.equal(page.url(),port)

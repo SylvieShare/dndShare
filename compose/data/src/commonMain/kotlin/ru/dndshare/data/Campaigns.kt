@@ -20,10 +20,10 @@ data class SessionView(
     val master get() = myRole == "gm"
 }
 
-class Sessions internal constructor(private val http: Transport, private val stream: EventStream?) {
+class Sessions internal constructor(private val http: Transport, private val stream: EventStream?, private val drafts:FormDrafts?=null) {
     fun screenEvents(id: String,channel: ScreenChannel) = refreshEvents(stream,id,channel)
     fun live(id: String) = sessionStream(stream, id)
-    fun story(view: SessionView) = Story(http, view)
+    fun story(view: SessionView) = Story(http, view, drafts)
     suspend fun setting(view: SessionView, key: String, enabled: Boolean) {
         require(view.master)
         http.call(path(view.session.uuid) + "/settings", "PATCH", buildJsonObject { put("key", key); put("value", enabled) })
@@ -46,7 +46,14 @@ class Sessions internal constructor(private val http: Transport, private val str
     suspend fun list(): List<SessionView> =
         WireJson.decodeFromJsonElement(http.json("/sessions").getValue("sessions"))
 
-    suspend fun get(id: String) = http.get<SessionView>(path(id))
+    suspend fun get(id: String):SessionView {
+        val view = try { http.get<SessionView>(path(id)) } catch (error:Problem) {
+            if (error.status==403 || error.status==404) drafts?.forgetWorld(id)
+            throw error
+        }
+        if (!view.master) drafts?.forgetWorld(id)
+        return view
+    }
     suspend fun create(name: String, description: String, context: GameContext) =
         segment(http.json("/sessions", "POST", buildJsonObject {
             put("name", name.trim())

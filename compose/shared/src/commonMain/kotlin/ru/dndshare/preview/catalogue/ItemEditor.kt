@@ -33,6 +33,19 @@ internal fun ItemEditor(
             type.fields.arrayValue().filterIsInstance<JsonObject>().filter { it.text("key") in setOf("attunement","activation") }))
     }
     var form by remember(item,type) { mutableStateOf(initialForm) }
+    val slot=remember(space,context.sourceVersionId,type.id,item?.id,item?.userId) {
+        space.formDrafts.item(context.sourceVersionId,type.id,item?.id,item!=null && item.userId!=space.user?.id)
+    }
+    val original=remember(initialForm) { WireJson.encodeToJsonElement(initialForm).jsonObject }
+    val recovery=rememberRecovery(slot,original,{ WireJson.encodeToJsonElement(form).jsonObject },close,
+        latestBase=item?.let { before -> suspend {
+            val fresh=space.catalogue.item(before.id)
+            if (!service.canEdit(fresh)) throw Problem(403,"Нет доступа к записи.")
+            WireJson.encodeToJsonElement(ItemForm.from(fresh)).jsonObject
+        } }) {
+        form=WireJson.decodeFromJsonElement<ItemForm>(it)
+    }
+    if (!recovery.ready) return
     var confirm by remember { mutableStateOf("") }
     var tab by remember { mutableStateOf(0) }
     val pickedNames = remember(item) { mutableStateMapOf<String,String>() }
@@ -67,6 +80,7 @@ internal fun ItemEditor(
         }
     }
     suspend fun complete(id: Long?) {
+        recovery.finish()
         space.catalogue.refreshAfterEdit(context.sourceId)
         done(id)
     }
@@ -76,7 +90,7 @@ internal fun ItemEditor(
             try {
                 complete(submission.submit(service))
             } catch (e: Exception) {
-                if (submission.partiallySaved) retry = submission
+                if (submission.partiallySaved) { recovery.finish();retry = submission }
                 throw e
             }
         }
@@ -92,6 +106,7 @@ internal fun ItemEditor(
                     Feedback(action)
                     return@Column
                 }
+                recovery.Notice()
                 val tabs = listOf("Поля","Просмотр") + if (LocalPhotos.current != null)
                     listOf("Рисунки") else emptyList()
                 ScrollTabs(tabs,tab) { if (!action.busy) tab = it }
@@ -151,7 +166,7 @@ internal fun ItemEditor(
                 val op = confirm
                 confirm=""
                 when(op) {
-                    "cancel" -> if (retry == null) close() else action.run { complete(retry?.savedId) }
+                    "cancel" -> if (retry == null) action.run { recovery.finish();close() } else action.run { complete(retry?.savedId) }
                     "save" -> save()
                     "delete" -> action.run { service.delete(requireNotNull(item));complete(null) }
                     "publish" -> action.run { val row=requireNotNull(item);service.publish(row);complete(row.id) }
@@ -168,14 +183,30 @@ internal fun DictionaryEditor(type: Long,word: Suggest?,close: () -> Unit,done: 
     val source = LocalEdition.current?.sourceId ?: return
     if (!service.signedIn || word != null && !service.canEdit(word)) return
     val action = rememberAction()
-    var form by remember(word) { mutableStateOf(WordForm(word?.value.orEmpty(),word?.desc.orEmpty(),
-        word?.code.orEmpty(),word?.color.orEmpty())) }
+    val initial=remember(word) { WordForm(word?.value.orEmpty(),word?.desc.orEmpty(),
+        word?.code.orEmpty(),word?.color.orEmpty()) }
+    var form by remember(word) { mutableStateOf(initial) }
+    val slot=remember(space,source,type,word) {
+        space.formDrafts.word(source,type,word?.id,word!=null && word.userId!=space.user?.id)
+    }
+    val original=remember(initial) { WireJson.encodeToJsonElement(initial).jsonObject }
+    val recovery=rememberRecovery(slot,original,{ WireJson.encodeToJsonElement(form).jsonObject },close,
+        latestBase=word?.let { before -> suspend {
+            val fresh=space.catalogue.dictionary(type).singleOrNull { it.id==before.id }
+            if (fresh==null || !service.canEdit(fresh)) throw Problem(403,"Нет доступа к значению.")
+            WireJson.encodeToJsonElement(WordForm(fresh.value,fresh.desc.orEmpty(),
+                fresh.code.orEmpty(),fresh.color.orEmpty())).jsonObject
+        } }) {
+        form=WireJson.decodeFromJsonElement<WordForm>(it)
+    }
+    if (!recovery.ready) return
     var confirm by remember { mutableStateOf("") }
-    suspend fun complete() { space.catalogue.refreshAfterEdit(source);done() }
+    suspend fun complete() { recovery.finish();space.catalogue.refreshAfterEdit(source);done() }
     fun save() { action.run { service.word(type,word,form);complete() } }
     FormDialog(onDismissRequest={ if (!action.busy) close() },
         title={ ShareHeading(if (word == null) "Новое значение" else "Изменить значение") },text={
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                recovery.Notice()
                 ShareLabeledField(form.value,{ form=form.copy(value=it) },"Значение")
                 ShareLabeledField(form.code,{ form=form.copy(code=it) },"Код")
                 ShareLabeledField(form.color,{ form=form.copy(color=it) },"Цвет")
@@ -190,7 +221,7 @@ internal fun DictionaryEditor(type: Long,word: Suggest?,close: () -> Unit,done: 
         },
         confirmButton={ ShareButton({ if (word != null && word.userId==null) confirm="save" else save() },
             enabled = form.value.isNotBlank(),busy=action.busy) { Text("Сохранить") } },
-        dismissButton={ ShareTextButton(close,enabled=!action.busy) { Text("Отмена") } })
+        dismissButton={ ShareTextButton({ action.run { recovery.finish();close() } },enabled=!action.busy) { Text("Отмена") } })
     if (word != null && confirm.isNotBlank()) ShareDialog(onDismissRequest={ confirm="" },
         title={ ShareHeading(when(confirm) {
             "publish" -> "Сделать общим?"

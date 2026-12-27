@@ -1,5 +1,8 @@
 package ru.dndshare.data
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.*
@@ -38,29 +41,73 @@ class Account internal constructor(
             throw Problem(0, "Не удалось прочитать локальный профиль.")
         }
         val visitor = store.record<GameContext>("guest:edition")
-        if (profile != null && profile.expires > now()) {
-            if (current.user?.id != profile.user.id) {
-                mutable.value = AccountState(profile.user, checking = true, offline = true, revision = current.revision + 1)
-            }
-        } else if (profile != null || current.user != null) {
-            mutable.value = AccountState(checking = true, edition = visitor, revision = current.revision + 1)
-            if (profile != null) clearProfile(profile.user.id)
+        val usable = profile?.takeIf { it.expires > now() }
+        suspend fun detach(includeProfile:Boolean=true) {
+            val old = current.user?.id
+            mutable.value = AccountState(checking = false, edition = visitor,
+                revision = current.revision + if (old == null) 0 else 1)
+            for (id in listOfNotNull(old,profile?.user?.id?.takeIf { includeProfile }).distinct()) clearProfile(id)
         }
-        try {
-            val reply = http.get<AuthReply>("/user/checkAuth")
-            if (reply.auth && reply.user != null) {
-                val user = requireNotNull(reply.user)
-                if (profile != null && user.id != profile.user.id) clearProfile(profile.user.id)
-                accept(user, profile?.takeIf { it.user.id == user.id && it.expires > now() }?.expires)
-            } else {
-                if (profile != null) clearProfile(profile.user.id)
-                val switched = current.user != null
-                mutable.value = AccountState(checking = false, edition = visitor,
-                    revision = if (switched) current.revision + 1 else current.revision)
-            }
+        // Never paint a previous account or start its outbox while checkAuth is unresolved.
+        if (profile != usable || current.user?.id != null && current.user?.id != usable?.user?.id) {
+            detach(includeProfile=usable==null)
+            mutable.value = current.copy(checking = true)
+        }
+        val beforeCheck=store.record<Profile>("profile")
+        // Another window can sign in or out while the network request is in flight.
+        suspend fun superseded():Boolean {
+            if (store.record<Profile>("profile")?.user?.id==beforeCheck?.user?.id) return false
+            mutable.value=AccountState(checking=false,edition=visitor,revision=current.revision+1)
+            return true
+        }
+        val reply = try {
+            http.get<AuthReply>("/user/checkAuth")
         } catch (error: Exception) {
             error.explanation()
-            mutable.value = current.copy(checking = false, offline = true, edition = current.edition ?: visitor)
+            if (superseded()) return@withLock
+            if (error is Problem && error.status in setOf(401,403)) {
+                detach()
+                return@withLock
+            }
+            val transient=error is Problem && (error.status in setOf(0,408,429) || error.status in 500..599)
+            if (!transient) {
+                mutable.value=AccountState(checking=false,edition=visitor,revision=current.revision+1)
+                throw error
+            }
+            val cached = usable?.takeIf { it.expires > now() && store.record<Profile>("profile")==it }
+            if (cached == null && current.user != null) detach()
+            mutable.value = AccountState(cached?.user, checking = false, offline = true,
+                edition = cached?.user?.gameContext?.takeIf { it.sourceVersionId>0 } ?: visitor,
+                revision = current.revision + if (current.user == cached?.user) 0 else 1)
+            return@withLock
+        }
+        if (superseded()) return@withLock
+        val user = reply.user?.takeIf { reply.auth }
+        if (user == null) {
+            detach()
+        } else {
+            if (usable!=null && user.id!=usable.user.id) detach()
+            if (usable?.user?.id==user.id && (usable.user.roles-user.roles.toSet()).any { it in setOf("ADMIN","HANDBOOK_ADMIN") })
+                store.clear("account:"+user.id+":form:admin:")
+            accept(user, usable?.takeIf { it.user.id==user.id }?.expires)
+        }
+    }
+
+    // Local writes cannot finish after a logout cleanup in this client.
+    internal suspend fun <T> writeFor(revision:Int, write:suspend ()->T):T = gate.withLock {
+        if (current.revision!=revision) throw CancellationException("Сменился аккаунт")
+        val id=current.user?.id
+        if (id!=null && store.record<Profile>("profile")?.let { it.user.id==id && it.expires>now() }!=true)
+            throw CancellationException("Сменился аккаунт")
+        write()
+    }
+
+    internal suspend fun verifyOwner(revision:Int,id:Long) {
+        if (current.revision!=revision) throw CancellationException("Сменился аккаунт")
+        val profile=store.record<Profile>("profile")
+        if (profile?.user?.id!=id || profile.expires<=now()) {
+            rejected(revision)
+            throw CancellationException("Сменился аккаунт")
         }
     }
 
@@ -125,12 +172,12 @@ class Account internal constructor(
         mutable.update { it.copy(user = it.user?.copy(hasCharacters = present)) }
     }
 
-    private suspend fun clearProfile(id: Long) {
-        store.clear("account:$id:")
+    private suspend fun clearProfile(id: Long) = withContext(NonCancellable) {
         val saved = store.read("profile")
         if (saved != null && WireJson.decodeFromString<Profile>(saved).user.id == id) {
             store.commit("profile", saved, null)
         }
+        store.clear("account:$id:")
     }
 
     /** The warning is invalidated if a new unconfirmed command arrives before logout. */

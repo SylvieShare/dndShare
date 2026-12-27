@@ -177,7 +177,7 @@ internal fun AccountPage(account: Account, state: AccountState, sources: List<Ga
         ShareDialog(
             onDismissRequest = { logout = false }, title = { ShareHeading("Выйти из аккаунта?") },
             text = { Loaded(check) {
-                if (pending.isEmpty()) Text("Локальная копия данных будет очищена. Неотправленные правки листов и карт блокируют выход.")
+                if (pending.isEmpty()) Text("При выходе удалятся локальные копии и черновики форм. Неотправленные правки листов и карт блокируют выход.")
                 else Text("Действий в сессиях без подтверждения · " + pending.size +
                     ". Проверьте обмен и карты. При выходе клиент удалит эти запросы с устройства. Уже выполненные действия на сервере сохранятся.")
             } },

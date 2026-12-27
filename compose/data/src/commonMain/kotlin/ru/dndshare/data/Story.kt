@@ -66,7 +66,7 @@ internal fun storyPayload(kind: StoryKind, previous: JsonObject?, fields: JsonOb
 }
 
 /** Only instantiate for an owner view. Private graph content is never put in the public player projection. */
-class Story internal constructor(private val http: Transport, view: SessionView) {
+class Story internal constructor(private val http: Transport, view: SessionView, private val drafts:FormDrafts?=null) {
     init { require(view.master) }
     val session = view.session
     private val base = "/sessions/" + segment(view.session.uuid)
@@ -78,8 +78,14 @@ class Story internal constructor(private val http: Transport, view: SessionView)
     suspend fun chapters() = http.json("$base/chapter-graph")
     suspend fun scenes(chapter: Long) = http.json("$base/chapters/${valid(chapter)}/scene-graph")
     suspend fun blocks(scene: Long) = http.json("$base/scenes/${valid(scene)}/block-graph")
-    suspend fun world() = http.json("$base/world")
-    suspend fun materials() = http.json("$base/materials")
+    private suspend fun worldData(path:String) = try {
+        http.json("$base/$path")
+    } catch (error:Problem) {
+        if (error.status==403) drafts?.forgetWorld(session.uuid)
+        throw error
+    }
+    suspend fun world() = worldData("world")
+    suspend fun materials() = worldData("materials")
     suspend fun images(npc: Boolean) = http.json("/session-images?scope=" + if (npc) "npc" else "story")
         .getValue("images").arrayValue().map { it.jsonObject }
 

@@ -202,10 +202,13 @@ class Characters internal constructor(
         val saved = prev?.let { WireJson.decodeFromString<SavedSheet>(it) }
         if (saved?.pending == true) return@withLock saved
         val remote = try { http.get<CharacterSheet>(path(id)) } catch (e: Problem) {
-            if ((e.status == 403 || e.status == 404) && local.replace(key, prev, null)) local.forgetSheetLibrary(id)
+            if ((e.status == 403 || e.status == 404) && local.replace(key, prev, null)) {
+                local.forgetSheetLibrary(id)
+                updateCard(id,null)
+            }
             throw e
         }
-        val fresh = SavedSheet(remote, saved?.draft ?: SheetDraft())
+        val fresh = SavedSheet(remote, saved?.takeIf { it.sheet.userId==remote.userId }?.draft ?: SheetDraft())
         // Only owned sheets are available persistently. Guests and guests of a session retain no foreign copy.
         if (remote.userId == account.state.value.user?.id) local.commit(key, prev, WireJson.encodeToString(fresh))
         else if (prev!=null && local.replace(key,prev,null)) local.forgetSheetLibrary(id)
@@ -244,9 +247,20 @@ class Characters internal constructor(
             if (after.pending) sheetConditions(id) else emptyMap())
 
     private suspend fun owned(id: String): CharacterSheet {
-        val fresh = http.get<CharacterSheet>(path(id))
-        if (fresh.userId != account.state.value.user?.id) throw Problem(403, "Владелец листа изменился.")
-        return fresh
+        val key="sheet:$id"
+        val previous=local.read(key)
+        try {
+            val fresh = http.get<CharacterSheet>(path(id))
+            if (fresh.userId != account.state.value.user?.id) throw Problem(403, "Владелец листа изменился.")
+            return fresh
+        } catch (error:Problem) {
+            if (error.status==403 || error.status==404) {
+                queue.commit(id,LocalChange(key,previous,null),false)
+                local.forgetSheetLibrary(id)
+                updateCard(id,null)
+            }
+            throw error
+        }
     }
 
     suspend fun review(id: String, displayed: SavedSheet): SheetReview = lock.withLock {
@@ -293,6 +307,11 @@ class Characters internal constructor(
                 acknowledge(saved, receipt)
             } catch (error: Problem) {
                 when (error.status) {
+                    403,404 -> {
+                        // A rejected write alone is not proof that read access was revoked.
+                        owned(id)
+                        throw error
+                    }
                     409 -> {
                         if (retries++ >= 2) throw error
                         rebase(saved, owned(id))

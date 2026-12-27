@@ -72,7 +72,15 @@ private fun Editing.initial(): JsonObject {
 internal fun RecordDialog(
     story: Story, edit: Editing, close: () -> Unit, refresh: (Long?) -> Unit,
 ) {
-    var values by remember(edit) { mutableStateOf(edit.initial()) }
+    val initial=remember(edit) { edit.initial() }
+    var values by remember(edit) { mutableStateOf(initial) }
+    val drafts=LocalSpace.current.formDrafts
+    val slot=remember(drafts,story.session.uuid,edit) {
+        if (edit.delete || edit.kind !in worldKinds) null
+        else drafts.world(story.session.uuid,edit.kind,edit.previous?.recordId(),edit.parent)
+    }
+    val recovery=rememberRecovery(slot,initial,{ values },close) { values=it }
+    if (!recovery.ready) return
     var removing by remember(edit) { mutableStateOf(edit.delete) }
     val action = rememberAction()
     val key = if (edit.kind == StoryKind.Block) "title" else "name"
@@ -93,6 +101,7 @@ internal fun RecordDialog(
         text = {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                recovery.Notice()
                 if (removing) {
                     Text("После удаления «" + values.text(key) + "» восстановить запись из приложения не получится.")
                 } else {
@@ -186,6 +195,7 @@ internal fun RecordDialog(
                         val next = if (kind==StoryKind.Block) prepareBlock(values,current) else values
                         story.save(kind, edit.parent, current, next)
                     }
+                    recovery.finish()
                     close()
                     refresh(saved)
                 }
@@ -194,7 +204,7 @@ internal fun RecordDialog(
                 Text(if (removing) "Удалить" else "Сохранить")
             }
         },
-        dismissButton = { ShareTextButton({ if (removing && !edit.delete) removing = false else close() }, enabled = !action.busy) {
+        dismissButton = { ShareTextButton({ if (removing && !edit.delete) removing = false else action.run { recovery.finish();close() } }, enabled = !action.busy) {
             Text("Отмена")
         } },
     )

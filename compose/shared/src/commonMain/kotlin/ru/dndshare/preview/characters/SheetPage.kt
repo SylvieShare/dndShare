@@ -85,7 +85,15 @@ internal fun SheetPage(
                 if (latest.pending && latest.draft.blocked==null) {
                     while (true) {
                         if (!action.busy) action.run {
-                            request.value=repo.syncSnapshot(id,request.value)
+                            try {
+                                request.value=repo.syncSnapshot(id,request.value)
+                            } catch (error:Problem) {
+                                if (error.status in setOf(403,404) && repo.cached(id)==null) {
+                                    request.failure=error.explanation()
+                                    request.value=null
+                                }
+                                throw error
+                            }
                         }
                         delay(30000)
                     }

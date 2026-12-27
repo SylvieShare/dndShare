@@ -12,7 +12,8 @@ class Client(
         if (picker==null || state.user==null) return null
         val revision=state.revision
         return UploadPicker { kind ->
-            fun active() {
+            suspend fun active() {
+                account.verifyOwner(revision,state.user.id)
                 if (account.state.value.revision!=revision) throw CancellationException("Сменился аккаунт")
             }
             active()
@@ -30,8 +31,10 @@ class Client(
         }
         val bound = Transport { path, method, body ->
             checkActive()
+            state.user?.let { account.verifyOwner(revision,it.id) }
             val response = transport.exchange(path, method, body)
             checkActive()
+            state.user?.let { account.verifyOwner(revision,it.id) }
             if (response.status == 401 && state.user != null) account.rejected(revision)
             response
         }
@@ -39,25 +42,28 @@ class Client(
         val local = object : LocalStore {
             override suspend fun read(key: String): String? {
                 checkActive()
+                if (key.startsWith("form:")) state.user?.let { account.verifyOwner(revision,it.id) }
                 return storage.read(accountPrefix + key).also { checkActive() }
             }
             override suspend fun replace(key: String, expected: String?, value: String?): Boolean {
                 checkActive()
-                return storage.replace(accountPrefix + key, expected, value).also { checkActive() }
+                return account.writeFor(revision) { storage.replace(accountPrefix + key, expected, value) }
             }
             override suspend fun replacePair(first: LocalChange, second: LocalChange, checks: Map<String,String?>): Boolean {
                 checkActive()
                 fun owned(change: LocalChange) = change.copy(key = accountPrefix + change.key)
-                return storage.replacePair(owned(first),owned(second),checks.mapKeys { accountPrefix+it.key }).also { checkActive() }
+                return account.writeFor(revision) { storage.replacePair(owned(first),owned(second),checks.mapKeys { accountPrefix+it.key }) }
             }
             override suspend fun clear(prefix: String) {
                 checkActive()
-                storage.clear(accountPrefix + prefix)
+                account.writeFor(revision) { storage.clear(accountPrefix + prefix) }
             }
         }
         val upload = if (photos != null && state.user != null) PhotoUpload { png, target ->
             checkActive()
+            account.verifyOwner(revision,state.user.id)
             val response = photos.post(png, target)
+            account.verifyOwner(revision,state.user.id)
             checkActive()
             if (response.status == 401) account.rejected(revision)
             response
@@ -72,6 +78,7 @@ class Workspace internal constructor(
     private val account: Account,
     val user: User?, events: EventStream?, upload: PhotoUpload?, prior: PriorStorage? = null,
 ) {
+    val formDrafts = FormDrafts(local)
     val recovery = Recovery(prior,user?.id,network,local)
     val artwork = ArtworkCache(if (user == null) null else local)
     val photos = Photos(upload)
@@ -83,7 +90,7 @@ class Workspace internal constructor(
     val redRolls = RemoteRolls(network,local,characters,red = true)
     val formulaEvents=FormulaEvents(network,local)
     val d20Rolls = RemoteRolls(network,local,characters,red = false)
-    val sessions = Sessions(network, events)
+    val sessions = Sessions(network, events, formDrafts)
     val worldPositions = WorldPositions(local)
     val encounters = Encounters(network, local)
     val sequences = SequenceCommands(network,local,user,encounters)

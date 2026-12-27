@@ -10,7 +10,7 @@ import kotlinx.serialization.json.*
 import ru.dndshare.data.EditConflict
 import ru.sylvieshare.ui.*
 
-private val fieldLabels=mapOf("name" to "Название","nameEn" to "Название на английском","description" to "Описание",
+private val fieldLabels=mapOf("name" to "Название","english" to "Название на английском","value" to "Значение","nameEn" to "Название на английском","description" to "Описание",
     "role" to "Роль","content" to "Содержание","relations" to "Связи","contentSourceIds" to "Книги",
     "kind" to "Вид","title" to "Заголовок","hidden" to "Скрыто","status" to "Статус","notes" to "Заметки")
 

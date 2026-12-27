@@ -64,6 +64,15 @@ export async function dictionarySmoke(page,url,capture,requests) {
   await capture('catalogue-word-form')
   await tap(128,443)
   await page.keyboard.type('Dialects',{delay:40})
+  if (process.argv.includes('--restore-form')) {
+    await page.waitForTimeout(420)
+    await page.reload()
+    await page.waitForSelector('canvas')
+    await page.waitForTimeout(1900)
+    await tap(346,90)
+    await capture('dictionary-restored')
+    assert.equal(requests.filter(r=>r==='POST /suggest/1').length,0)
+  }
   const sent=page.waitForResponse(r=>r.request().method()==='POST'&&r.url()===url+'api/suggest/1',{timeout:8500})
   await tap(320,882)
   const result=await sent

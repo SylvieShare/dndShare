@@ -5,7 +5,7 @@ import androidx.compose.runtime.*
 import ru.sylvieshare.ui.*
 
 /** Keep a pending field mounted when combat is temporarily opened.
- * Only explicit discard lets the editor navigate away from an unfinished field. */
+ * Navigation keeps the draft on this device until explicit cancellation or save. */
 internal class WorldGuard {
     var editing by mutableStateOf(false)
     var saving by mutableStateOf(false)
@@ -26,8 +26,8 @@ internal class WorldGuard {
     fun Dialog() {
         val proceed=target ?: return
         ShareDialog(onDismissRequest={ target=null },title={ ShareHeading("Оставить правку?") },
-            text={ Text("Изменения поля ещё не сохранены. Можно вернуться к редактированию или уйти без сохранения.") },
-            confirmButton={ ShareButton({ target=null;proceed() },destructive=true) { Text("Уйти без сохранения") } },
+            text={ Text("Изменения поля ещё не сохранены. Открыть черновик можно на этом устройстве при следующем редактировании поля.") },
+            confirmButton={ ShareButton({ target=null;proceed() }) { Text("Выйти из редактора") } },
             dismissButton={ ShareTextButton({ target=null }) { Text("Вернуться") } })
     }
 }

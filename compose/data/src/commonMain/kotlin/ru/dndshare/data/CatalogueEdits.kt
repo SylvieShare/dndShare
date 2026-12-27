@@ -5,6 +5,7 @@ import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 
+@kotlinx.serialization.Serializable
 data class ItemForm(
     val name: String = "",val english: String = "",val data: JsonObject = buildJsonObject {},
     val hidden: Boolean = false,val books: List<Long> = emptyList(),
@@ -15,6 +16,7 @@ data class ItemForm(
     }
 }
 
+@kotlinx.serialization.Serializable
 data class WordForm(val value: String,val desc: String = "",val code: String = "",val color: String = "")
 
 class CatalogueEdits internal constructor(
