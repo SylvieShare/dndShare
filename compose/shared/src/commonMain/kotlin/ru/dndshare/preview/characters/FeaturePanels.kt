@@ -36,7 +36,7 @@ private fun FeatureWidget.tone() = when (definition.text("tone")) {
 @Composable
 internal fun WidgetToggle(editor: SheetEditor, derived: DndDerivedValues, widget: FeatureWidget) {
     val tint = widget.tone()
-    if (!editor.owner) {
+    if (!editor.canEdit) {
         Text(if (widget.active) "Активно" else "Неактивно", color = tint, fontSize = 13.sp)
         return
     }

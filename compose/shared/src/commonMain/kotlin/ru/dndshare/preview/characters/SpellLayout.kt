@@ -44,10 +44,10 @@ internal fun SpellPools(page: SpellPage, pools: JsonObject, edit: () -> Unit) {
     val active = pools.filterValues { rows -> rows.arrayValue().any { it.objectValue()["total"].number() > 0 } }
     ShareTile(Modifier.fillMaxWidth(), padding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), gap = 0.dp) {
         Row(Modifier.heightIn(min = 40.dp).clip(MaterialTheme.shapes.small)
-            .clickable(enabled = editor.enabled && editor.owner, onClick = edit),
+            .clickable(enabled = editor.enabled && editor.canEdit, onClick = edit),
             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("ЯЧЕЙКИ ЗАКЛИНАНИЙ", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Share.colors.muted)
-            if (editor.owner) Icon(painterResource(Res.drawable.lucide_pencil), "Изменить ячейки",
+            if (editor.canEdit) Icon(painterResource(Res.drawable.lucide_pencil), "Изменить ячейки",
                 Modifier.size(14.dp), tint = Share.colors.muted)
         }
         for ((pool, entries) in active) {
@@ -58,7 +58,7 @@ internal fun SpellPools(page: SpellPage, pools: JsonObject, edit: () -> Unit) {
                 val total = row["total"].number()
                 if (total <= 0) continue
                 val left = (total - row["used"].number()).coerceIn(0, total)
-                val editable = editor.owner && editor.enabled && pool in setOf("short_rest", "long_rest")
+                val editable = editor.canEdit && editor.enabled && pool in setOf("short_rest", "long_rest")
                 fun change(next: Int) {
                     editor.changeSlot(pool,level,total-next)
                 }
@@ -107,7 +107,7 @@ internal fun BookTabs(page: SpellPage, tabs: List<JsonObject>, active: Int, sele
                 }
             }
         }
-        if (page.editor.owner) ShareIconButton(add, Modifier.dashedControl(), enabled = page.editor.enabled) {
+        if (page.editor.canEdit) ShareIconButton(add, Modifier.dashedControl(), enabled = page.editor.enabled) {
             Icon(painterResource(Res.drawable.lucide_plus), "Добавить вкладку", Modifier.size(20.dp))
         }
     }
@@ -125,7 +125,7 @@ internal fun CasterSummary(page: SpellPage, tab: JsonObject, adjust: () -> Unit)
         val narrow = maxWidth <= 560.dp
         val columns = if (narrow) 2 else 4
         val height = if (narrow) SpellStatCompactHeight else SpellStatTileHeight
-        val count = if (page.editor.owner && tab.text("key").isNotBlank()) 4 else 3
+        val count = if (page.editor.canEdit && tab.text("key").isNotBlank()) 4 else 3
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (line in (0 until count).chunked(columns)) Row(Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {

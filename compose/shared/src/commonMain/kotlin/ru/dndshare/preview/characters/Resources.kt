@@ -46,7 +46,7 @@ internal fun ChargeRow(editor: SheetEditor, derived: DndDerivedValues, resource:
                 val next=resourcePosition(resource,p)
                 ChargeOrb(resource.title, color, filled, next, maximum, editor.enabled, select = ::adjust)
             }
-        } else if (editor.owner && maximum>30) Counter("Осталось",amount,0..maximum,::adjust)
+        } else if (editor.canEdit && maximum>30) Counter("Осталось",amount,0..maximum,::adjust)
     }
 }
 
@@ -61,7 +61,7 @@ internal fun ResourceRows(editor: SheetEditor, derived: DndDerivedValues, pools:
     ShareTile(Modifier.fillMaxWidth(), padding = PaddingValues(10.dp), gap = 5.dp) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { Kicker("Ресурсы") }
-            if (editor.owner) ShareIconButton(edit, Modifier.size(32.dp), enabled = editor.enabled) {
+            if (editor.canEdit) ShareIconButton(edit, Modifier.size(32.dp), enabled = editor.enabled) {
                 Icon(painterResource(Res.drawable.lucide_pencil), "Изменить ресурсы", Modifier.size(18.dp))
             }
         }

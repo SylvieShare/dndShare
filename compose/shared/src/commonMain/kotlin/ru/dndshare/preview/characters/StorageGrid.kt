@@ -85,7 +85,7 @@ internal fun StorageGrid(editor: SheetEditor, derived: DndDerivedValues) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ShareTitle(section.text("name").ifBlank { "Рюкзак" }, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             ShareHint(weight.toString().removeSuffix(".0") + " фн.")
-            if (editor.owner) ShareIconButton({ editing = id }, enabled = editor.enabled) {
+            if (editor.canEdit) ShareIconButton({ editing = id }, enabled = editor.enabled) {
                 Icon(painterResource(Res.drawable.lucide_pencil), "Изменить хранилище", Modifier.size(16.dp))
             }
         }
@@ -171,7 +171,7 @@ internal fun StorageGrid(editor: SheetEditor, derived: DndDerivedValues) {
             }
         }
     }
-    if (editor.owner) ShareSecondaryButton({ editing = "" }, Modifier.fillMaxWidth(), enabled = editor.enabled) {
+    if (editor.canEdit) ShareSecondaryButton({ editing = "" }, Modifier.fillMaxWidth(), enabled = editor.enabled) {
         Text("+   Добавить секцию")
     }
     editing?.let { id ->

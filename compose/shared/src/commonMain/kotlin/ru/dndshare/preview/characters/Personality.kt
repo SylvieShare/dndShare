@@ -32,7 +32,7 @@ internal fun Personality(editor:SheetEditor) {
     val values=editor.sheet.values
     val portrait=editor.sheet.portrait
     val wide=LocalWindow.current==ShareWindow.Desktop
-    fun visible(id:String)=editor.owner || values.text(id).isNotBlank()
+    fun visible(id:String)=editor.canEdit || values.text(id).isNotBlank()
     fun fields(input:List<Pair<String,String>>) = input.filter { visible(it.first) }
     val main=fields(origin)
     val details=fields(appearance)

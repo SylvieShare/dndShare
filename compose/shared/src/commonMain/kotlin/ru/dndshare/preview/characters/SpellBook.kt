@@ -107,7 +107,7 @@ internal fun Spells(id: String,editor: SheetEditor,derived: DndDerivedValues,inS
     var addTab by remember { mutableStateOf(false) }
     if (editSlots) PoolEditor(page) { editSlots = false }
     if (addTab) BookEditor(page, null) { addTab = false }
-    if (editor.owner || pools.values.any { it.arrayValue().isNotEmpty() }) {
+    if (editor.canEdit || pools.values.any { it.arrayValue().isNotEmpty() }) {
         SpellPools(page, pools) { editSlots = true }
     }
     val assigned = tabs.map { it.text("key") }.toSet()
@@ -119,7 +119,7 @@ internal fun Spells(id: String,editor: SheetEditor,derived: DndDerivedValues,inS
         SpellGroups(page, other, null, held.value)
     }
     BookTabs(page, tabs, active, { selected = tabs[it].text("key") }) { addTab = true }
-    if (tabs.isEmpty()) ShareHint(if (editor.owner) "Создай вкладку магии, чтобы добавлять заклинания." else "Нет книг заклинаний")
+    if (tabs.isEmpty()) ShareHint(if (editor.canEdit) "Создай вкладку магии, чтобы добавлять заклинания." else "Нет книг заклинаний")
     val bookMotion = Modifier.sharePageTransition(tabs.getOrNull(active)?.text("key"), active)
     Column(Modifier.fillMaxWidth().then(bookMotion), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         tabs.getOrNull(active)?.let { tab ->
@@ -137,7 +137,7 @@ internal fun Spells(id: String,editor: SheetEditor,derived: DndDerivedValues,inS
                 if (panel == "adjust") BookEditor(page,tab) { panel = "" }
                 if (own.isEmpty() && extra.isEmpty()) ShareHint("Нет заклинаний")
                 SpellGroups(page, own + extra, tab, held.value)
-                if (editor.owner && key.isNotBlank()) ShareSecondaryButton({ panel = "add" }, Modifier.fillMaxWidth(),
+                if (editor.canEdit && key.isNotBlank()) ShareSecondaryButton({ panel = "add" }, Modifier.fillMaxWidth(),
                     enabled = editor.enabled && editor.sheet.sourceVersionId != null) { Text("+   Найти заклинание") }
             }
         }

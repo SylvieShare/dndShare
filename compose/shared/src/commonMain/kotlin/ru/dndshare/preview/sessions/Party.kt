@@ -82,7 +82,7 @@ internal fun PartyMembers(view: SessionView, players: List<JsonObject>, refresh:
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 if (canOpen) ShareTextButton({
                     expanded=false
-                    nav.go("/char/" + player.text("charUuid"))
+                    nav.go(participantSheetAddress(view, player))
                 }) { Text("Открыть лист") }
                 if (view.master) {
                     ChooseRow("Метка",palette,listOf(player.text("color"))) {
@@ -118,4 +118,10 @@ internal fun PartyMembers(view: SessionView, players: List<JsonObject>, refresh:
             }, destructive = true, busy = action.busy) { Text(if (view.master) "Исключить" else "Выйти") } },
             dismissButton = { ShareTextButton({ confirming = null }) { Text("Отмена") } })
     }
+}
+
+internal fun participantSheetAddress(view: SessionView, player: JsonObject): String {
+    val path = "/char/" + player.text("charUuid")
+    return if (view.master && player["canOpenSheet"] == JsonPrimitive(true))
+        path + "?session=" + view.session.uuid else path
 }

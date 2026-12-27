@@ -177,7 +177,7 @@ internal fun SheetRollPanel(
 
     var editing by remember(id) { mutableStateOf<StatTarget?>(null) }
     editing?.let { target ->
-        if (editor.owner) StatEditor(editor, derived, target.id, target.skill, target.save) { editing = null }
+        if (editor.canEdit) StatEditor(editor, derived, target.id, target.skill, target.save) { editing = null }
     }
 
     rolls.spellAttack?.let { spell ->

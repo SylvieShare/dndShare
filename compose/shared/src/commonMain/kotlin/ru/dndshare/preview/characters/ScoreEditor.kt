@@ -18,7 +18,7 @@ internal fun ScoreEditor(editor:SheetEditor,field:String,label:String,amount:Lon
     val clickable=editor.enabled && score!=null
     ShareValueRow(label,amount?.toString() ?: "Проверьте значение",filled=true,
         onClick=if (clickable) ({ editing=true }) else null)
-    if (!editing || !editor.owner) return
+    if (!editing || !editor.canEdit) return
     val original=remember { raw }
     var draft by remember { mutableStateOf(ScoreDraft.read(original)!!) }
     val total=draft.total

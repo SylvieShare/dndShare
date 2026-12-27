@@ -52,12 +52,16 @@ internal fun SheetPage(
 ) = CompositionLocalProvider(LocalOverscrollFactory provides null) {
     // At a scroll boundary the sheet stops after its fling, without a second stretch animation.
     val space = LocalSpace.current
+    val nav = LocalNav.current
+    val session = linkArgument(nav.current, "session")
+    val master = remember(space, id, preview, session) {
+        if (session != null && preview == null && space.user != null) space.characters.masterSheet(id, session) else null
+    }
     val repo = space.characters
-    val request = rememberRequest(repo, id, preview, cache = { preview?.saved ?: repo.cached(id) }) {
-        preview?.saved ?: repo.open(id)
+    val request = rememberRequest(repo, id, preview, master, cache = { preview?.saved ?: repo.cached(id) }) {
+        preview?.saved ?: master?.open() ?: repo.open(id)
     }
     val action = rememberAction()
-    val nav = LocalNav.current
     val memory = LocalSheetDisplayMemory.current
     val entry = memory.entry?.takeIf { it.id == id }
     val template = request.value?.sheet?.templateName ?: entry?.template
@@ -67,14 +71,26 @@ internal fun SheetPage(
     val loading: @Composable (CharacterSheet?) -> Unit = {
         if (showLoading) SheetLoading(it, entry, template, selected, preview != null, tabMotion) { next -> selected = next.name }
     }
+    val registry = androidx.compose.runtime.saveable.LocalSaveableStateRegistry
+    CompositionLocalProvider(registry provides if (master != null && request.value?.sheet?.userId != space.user?.id) null else registry.current) {
     SheetPalette(template=="CYBERPUNK_RED") {
     Column(Modifier.fillMaxSize()) {
         if (request.value == null && request.loading) {
             loading(null)
             return@Column
         }
+        if (master != null && master.revoked.collectAsState().value) {
+            ShareHint("Доступ мастера к листу закрыт.")
+            ShareTextButton(nav::back) { Text("Вернуться") }
+            return@Column
+        }
         Loaded(request) { latest ->
             val live=remember(latest) { latest.displayed }
+            val repo = master?.repository(live) ?: space.characters
+            val offline = LocalOffline.current
+            if (master != null && repo.masterSession != null) {
+                MasterNotice(master, latest, action, offline) { action.run { request.value = repo.syncSnapshot(id, latest) } }
+            }
             val editable=preview==null && live.userId==space.user?.id
             val rolls=remember(repo,id,editable) { RollPanelState() }
             val referenceIds=remember(live.data) { space.catalogue.referenceIds(live.data) }
@@ -108,17 +124,16 @@ internal fun SheetPage(
             val display=sheetDisplay(id,latest,live,sources,editable,memory) { loading(live) } ?: return@Loaded
             val (saved,derived,data)=display
             val sheet=derived.sheet
-            val current=latest==saved && sources.value==data
+            val current=latest==saved && sources.value==data && (repo.masterSession == null || !offline && !latest.pending)
             val dnd = sheet.templateName == "DND5"
             val memberships = rememberRequest(id,space,editable,dnd) {
                 if (dnd && editable) repo.sessions(id) else emptyList()
             }
-            val session=linkArgument(nav.current,"session")
             LaunchedEffect(session,memberships.value) {
                 if (session!=null && rolls.chosen==null && memberships.value.orEmpty().any { it.uuid==session })
                     rolls.chosen=session
             }
-            val eventSession=activeSheetSession(memberships.value.orEmpty(),rolls.chosen ?: session)
+            val eventSession=repo.masterSession ?: activeSheetSession(memberships.value.orEmpty(),rolls.chosen ?: session)
             val editor=remember(repo,id,saved,editable,data,current,eventSession) {
                 SheetEditor(saved,editable,action,repo,id,{ request.value=it },rolls,data,current,eventSession)
             }
@@ -129,14 +144,14 @@ internal fun SheetPage(
             val red = sheet.templateName == "CYBERPUNK_RED"
             val window = LocalWindow.current
             val wide = dnd && LocalSheetSidePanels.current
-            val tabs = availableSheetTabs(dnd, wide, preview != null, selected, editable)
+            val tabs = availableSheetTabs(dnd, wide, preview != null, selected, editor.canEdit)
             val guide = sheetGuide(sheet, editable, data != null && !request.loading && !saved.pending, wide)
             val shown = guide.page?.tab ?: selected
             val tab = tabs.find { it.name == shown } ?: tabs.first()
             var leveling by remember(sheet.version) { mutableStateOf(false) }
             var experienceFloor by remember(sheet.version) { mutableStateOf<Int?>(null) }
             val level = sheet.values["lvl"].objectValue()["level"].number(1)
-            val canAdvance = dnd && editor.enabled && !saved.pending && level in 1..19
+            val canAdvance = dnd && editor.owner && editor.enabled && !saved.pending && level in 1..19
             if (leveling && dnd && editor.owner && !saved.pending && level in 1..19) LevelUp(editor, experienceFloor) {
                 leveling = false
                 experienceFloor = null
@@ -180,7 +195,7 @@ internal fun SheetPage(
                 }
             }
             if (sources.failure != null && !saved.pending) ShareTextButton(sources::retry) { Text("Обновить данные справочника для расчётов") }
-            val viewer=preview==null && !editable
+            val viewer=preview==null && !editor.canEdit
             if (viewer && (!dnd || wide)) ViewerNote()
             if (red || sheet.templateName == "VTM20") {
                 if (tab == SheetTab.History) {
@@ -212,7 +227,7 @@ internal fun SheetPage(
                                     SheetTab.Magic -> Spells(id,editor,derived,!memberships.value.isNullOrEmpty())
                                     SheetTab.Personality -> Personality(editor)
                                     SheetTab.Diary -> {
-                                        if (dnd && (editor.owner || sheet.values.text("notes").isNotBlank())) {
+                                        if (dnd && (editor.canEdit || sheet.values.text("notes").isNotBlank())) {
                                             ShareTile(Modifier.fillMaxWidth()) { PersonalValue(editor, "notes", "Заметки", true) }
                                         }
                                         if (tab == page) JournalPage(editor, space.journal)
@@ -240,6 +255,8 @@ internal fun SheetPage(
         }
     }
 }
+}
+
 }
 
 /** The old revision stays mounted during a recalculation. A response for a
@@ -302,9 +319,10 @@ internal class SheetEditor(
     val sheetItems get()=library?.entries.orEmpty()
     fun pauseEdits()=SheetEditor(saved,owner,action,repo,id,show,rolls,library,false)
     val sheet get() = saved.displayed
-    val enabled get() = current && owner && !action.busy && !rolls.busy && !rolls.pending && !rolls.applying && saved.draft.blocked == null
+    val canEdit get() = owner || repo.masterSession != null
+    val enabled get() = current && canEdit && !action.busy && !rolls.busy && !rolls.pending && !rolls.applying && saved.draft.blocked == null
     fun applyToSheet(api:SheetApplications,task:Action,complete:()->Unit,job:suspend ()->ApplicationReceipt) {
-        if (!enabled || saved.pending || task.busy) return
+        if (!owner || !enabled || saved.pending || task.busy) return
         task.run {
             rolls.applying=true
             try {

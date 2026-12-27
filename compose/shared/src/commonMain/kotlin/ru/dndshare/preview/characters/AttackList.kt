@@ -61,7 +61,7 @@ internal fun AttackList(editor: SheetEditor, derived: DndDerivedValues) {
                 else WeaponPanel(editor, derived, view, sources[entry.text("uid")].orEmpty())
             }
         }
-        if (editor.owner && sheet.sourceVersionId != null) ShareSecondaryButton({ adding = true }, Modifier.fillMaxWidth(),
+        if (editor.canEdit && sheet.sourceVersionId != null) ShareSecondaryButton({ adding = true }, Modifier.fillMaxWidth(),
             enabled = editor.enabled) {
             Icon(painterResource(Res.drawable.lucide_plus), null, Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))

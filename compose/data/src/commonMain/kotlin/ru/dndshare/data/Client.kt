@@ -35,7 +35,18 @@ class Client(
             val response = transport.exchange(path, method, body)
             checkActive()
             state.user?.let { account.verifyOwner(revision,it.id) }
-            if (response.status == 401 && state.user != null) account.rejected(revision)
+            if (response.status == 401 && state.user != null) {
+                // Older sheet and session handlers also use 401 for a revoked role.
+                // Do not invalidate an authenticated player's local workspace in that case.
+                if (path.startsWith("/api/char/") || path.startsWith("/api/sessions/")) {
+                    val identity = try { transport.get<AuthReply>("/user/checkAuth") }
+                    catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { null }
+                    checkActive()
+                    if (identity?.auth == true && identity.user?.id == state.user.id) return@Transport Response(403)
+                }
+                account.rejected(revision)
+            }
             response
         }
         val accountPrefix = state.user?.let { "account:${it.id}:" } ?: "guest:"

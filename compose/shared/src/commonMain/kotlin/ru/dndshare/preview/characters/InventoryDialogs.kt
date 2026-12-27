@@ -179,11 +179,11 @@ internal fun InventoryDetail(
         else -> null
     }
     SheetMenu(title, item?.iconImageUrl, Res.drawable.lucide_box, close, summary, openDescription) {
-        if (editor.owner && manual) SheetCommand("Изменить", Res.drawable.lucide_pencil, editor.enabled) { editing = true }
+        if (editor.canEdit && manual) SheetCommand("Изменить", Res.drawable.lucide_pencil, editor.enabled) { editing = true }
         if (original != null) SourceActions(editor, derived, "magic_items", uid, original, "")
         ItemUseButton(editor, derived, "items", entry, close)
         if (item?.typeId == 14L && editor.owner) ToolCheck(editor, derived, uid, close)
-        if (editor.owner) {
+        if (editor.canEdit) {
             if (worn || canEquipInventoryItem(item)) {
                 SheetCommand(if (worn) "Снять" else "Экипировать", Res.drawable.lucide_shield_check,
                     editor.enabled) { perform("inventory-equip") }
@@ -192,7 +192,7 @@ internal fun InventoryDetail(
                 SheetCommand("Перенести в оружие", Res.drawable.lucide_swords, editor.enabled) {
                     editor.checked(close, original) { editor.sheet.equipAttack(uid, derived.items) }
                 }
-            for (use in confirmedItemUses(editor.sheet, derived.items, uid)) {
+            if (editor.owner) for (use in confirmedItemUses(editor.sheet, derived.items, uid)) {
                 SheetCommand(use.rule.text("title").ifBlank { "Использовать" }, Res.drawable.lucide_zap,
                     editor.enabled && use.error.isBlank(), value = "−" + use.cost) {
                     editor.confirmUse(use,derived.items,close)
@@ -203,7 +203,7 @@ internal fun InventoryDetail(
         MagicItemActions(editor, derived, entry, worn, close)
         CreationLifetime(editor, entry, close)
         LastCharge(editor, uid)
-        if (editor.owner) {
+        if (editor.canEdit) {
             ShareMenuDivider()
             if (original != null || entry["magic_item_id"].referenceId() != null) {
                 if (count > 1) SheetMenuHint("Параметры относятся ко всей стопке.")

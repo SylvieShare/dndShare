@@ -20,7 +20,7 @@ internal fun AbilityPicker(editor: SheetEditor, derived: DndDerivedValues, paren
     val sheet = editor.sheet
     val slots = abilitySelectionCount(parent,sheet)
     val existing = selectedAbilityEntries(sheet,parent.id,derived.items)
-    if (!editor.owner || existing.size >= slots || sheet.sourceVersionId == null) {
+    if (!editor.canEdit || existing.size >= slots || sheet.sourceVersionId == null) {
         LaunchedEffect(Unit) { close() }
         return
     }

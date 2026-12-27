@@ -84,7 +84,10 @@ const historyEvents=chronicle?[saveEvent]:[]
 const api = fixtureApi(process.argv.includes('--signed-in'),{
   chronicle:historyEvents,
   recordSheetEvents:process.argv.includes('--dawn') || process.argv.includes('--inventory-events') || process.argv.includes('--resource-events'),
-  configure: process.argv.includes('--spell-creation') ? data=>{
+  configure: process.argv.includes('--master-sheet') ? data=>{
+    data.hero.userId=8
+    data.hero.publicVisible=true
+  } : process.argv.includes('--spell-creation') ? data=>{
     data.spark.name='Чудо-ягоды'
     data.items.push({...data.items[0],id:902,typeId:10,name:'Волшебная ягода',data:{}})
     data.spark.data.concentration=false
@@ -200,6 +203,12 @@ async function check(){
       if (process.argv.includes('--journal-quest')) {
         const {questSmoke}=await import('./diary-smoke.mjs')
         await questSmoke(page,url,capture,api.requests)
+        assert.deepEqual(errors,[])
+        return
+      }
+      if (process.argv.includes('--master-sheet')) {
+        const {masterSheetSmoke}=await import('./master-sheet-smoke.mjs')
+        await masterSheetSmoke(page,url,capture,api.requests)
         assert.deepEqual(errors,[])
         return
       }

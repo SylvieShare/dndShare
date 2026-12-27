@@ -21,7 +21,7 @@ internal fun EditableText(editor: SheetEditor, label: String, keys: List<String>
         return
     }
     var text by remember(original) { mutableStateOf(original) }
-    if (editor.owner) {
+    if (editor.canEdit) {
         if (multiline && editor.sheet.templateName=="DND5") DescriptionField(text,label,minLines=6) { text=it }
         else ShareField(text, { text = it }, Modifier.fillMaxWidth(), singleLine = !multiline,
             minLines = if (multiline) 6 else 1, label = { Text(label) })

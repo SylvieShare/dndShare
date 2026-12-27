@@ -32,7 +32,7 @@ internal fun HitTools(editor:SheetEditor,derived:DndDerivedValues) {
         Spacer(Modifier.weight(1f))
         MaximumHistory(derived,maximum,base)
     }
-    if (!editor.owner) {
+    if (!editor.canEdit) {
         for (pool in pools) ShareValueRow("Кость к"+pool.sides,pool.remaining.toString()+" / "+pool.total)
         return
     }

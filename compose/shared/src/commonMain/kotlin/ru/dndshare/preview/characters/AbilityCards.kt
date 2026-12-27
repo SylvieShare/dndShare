@@ -28,7 +28,7 @@ internal fun Abilities(editor: SheetEditor, derived: DndDerivedValues) {
     if (!LocalSheetSidePanels.current) SheetUtilities(editor, derived)
     var manager by remember { mutableStateOf<FeatureSection?>(null) }
     val sheet = editor.sheet
-    val manage = editor.owner && sheet.sourceVersionId != null
+    val manage = editor.canEdit && sheet.sourceVersionId != null
     val pools = remember(derived) {
         resourceControls(sheet, derived.items, limits = derived.metrics.rest.pools)
             .groupBy { pool -> pool.owner?.let { it.valueId to it.entryKey } }
@@ -101,7 +101,7 @@ private fun AbilityCard(
     val entry = feature.entry
     val sheet = editor.sheet
     val nav = LocalNav.current
-    val canManage = editor.owner && sheet.sourceVersionId != null
+    val canManage = editor.canEdit && sheet.sourceVersionId != null
     val nested = entry["selection_source"].referenceId() != null || item.data["selection_parent_id"].referenceId() != null
     val parent = item.data["ability_selection"] is JsonObject
     val slots = if (parent) abilitySelectionCount(item, sheet) else 0
@@ -187,13 +187,13 @@ private fun AbilityCard(
             menu = false
             nav.go(itemAddress(item.id, sheet.sourceVersionId))
         }) {
-            if (editor.owner && !inactive) for (toggle in toggles) {
+            if (editor.canEdit && !inactive) for (toggle in toggles) {
                 SheetCommand(toggle.buttonLabel(), Res.drawable.lucide_zap, editor.enabled && toggle.canToggle()) {
                     menu = false
                     editor.toggleFeature(toggle,derived.items)
                 }
             }
-            if (editor.owner && !inactive) for (pool in pools.filterNot { pool -> toggles.any { it.resource?.key == pool.key } }) {
+            if (editor.canEdit && !inactive) for (pool in pools.filterNot { pool -> toggles.any { it.resource?.key == pool.key } }) {
                 SheetCommand(if (pools.size == 1) "Использовать" else pool.title, Res.drawable.lucide_zap,
                     editor.enabled && pool.value > 0, value = "${pool.value} / ${pool.total}") {
                     menu = false
@@ -244,7 +244,7 @@ private fun AbilityEffects(editor: SheetEditor, derived: DndDerivedValues, featu
         if (toggles.any { it.link == link }) continue
         val effect = derived.items[statusEffectId(link)]
         val name = effect?.name ?: "Состояние №" + statusEffectId(link)
-        if (!editor.owner || link.text("target") == "other") {
+        if (!editor.canEdit || link.text("target") == "other") {
             ShareHint(if (link.text("target") == "other") "На цель · $name" else name)
             continue
         }

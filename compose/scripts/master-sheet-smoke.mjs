@@ -1,0 +1,89 @@
+import assert from 'node:assert/strict'
+
+export async function masterSheetSmoke(page,url,capture,requests) {
+  assert.equal(new URL(url).hostname,'127.0.0.1')
+  await page.setViewportSize({width:390,height:915})
+  const base=url+'api/char/hero'
+  const room=url+'api/sessions/table'
+  const tap=async(x,y)=>{await page.mouse.click(x,y);await page.waitForTimeout(540)}
+  async function open(query) {
+    await page.goto('about:blank')
+    const ready=page.waitForResponse(r=>r.url()===base&&r.ok())
+    await page.goto(url+'#/char/hero'+query)
+    await ready
+    await page.waitForSelector('canvas')
+    await page.waitForTimeout(1800)
+  }
+  await open('')
+  await capture('master-public')
+  assert.ok(!requests.includes('GET /sessions/table'))
+  let revoked=false, checks=0
+  await page.route(room,async route=>{
+    checks++
+    if (revoked) return route.fulfill({json:{session:{uuid:'table',name:'Игра',status:'active'},
+      myRole:'player',participants:[{charUuid:'hero',canOpenSheet:true}]}})
+    return route.continue()
+  })
+  await open('?session=table')
+  await capture('master-sheet')
+  assert.ok(checks>0)
+  await tap(358,73)
+  await page.waitForTimeout(500)
+  await capture('master-settings')
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(600)
+  await tap(171,81)
+  await capture('master-health')
+  await tap(148,540)
+  // Drop only the acknowledgement. The fixture has committed the change.
+  const packets=[]
+  await page.route(base+'/data',async route=>{
+    packets.push(route.request().postData())
+    if (packets.length===1) {
+      const committed=await route.fetch()
+      assert.ok(committed.ok())
+      await route.abort()
+    } else await route.continue()
+  })
+  await tap(70,754)
+  await page.waitForTimeout(800)
+  await page.keyboard.press('Escape')
+  await capture('master-pending')
+  await tap(27,85)
+  await capture('master-exit')
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(500)
+  const write=page.waitForResponse(r=>r.request().method()==='PATCH'&&r.url()===base+'/data',{timeout:8500})
+  await tap(336,25)
+  const result=await write
+  assert.equal(packets.length,2)
+  assert.equal(packets[0],packets[1])
+  assert.ok(result.ok())
+  const event=result.request().postDataJSON().metadata[0].events[0]
+  assert.equal(event.sessionUuid,'table')
+  assert.equal(event.data.after.current,15)
+  assert.ok(checks>=2)
+  await capture('master-damage')
+  await tap(171,81)
+  await tap(148,540)
+  revoked=true
+  const deny=page.waitForResponse(r=>r.url()===room&&r.ok(),{timeout:8500})
+  await tap(70,754)
+  await deny
+  await page.waitForTimeout(600)
+  await capture('master-revoked')
+  assert.equal(requests.filter(r=>r==='PATCH /char/hero/data').length,2)
+  assert.ok(!requests.includes('GET /char/hero/sessions'))
+  const stored=await page.evaluate(async()=>{
+    const read=req=>new Promise((resolve,reject)=>{
+      req.onsuccess=()=>resolve(req.result)
+      req.onerror=()=>reject(req.error)
+    })
+    const db=await read(indexedDB.open('dndshare-compose'))
+    try {
+      const records=db.transaction('records','readonly').objectStore('records')
+      return await Promise.all(['sheet:hero','pending'].map(key=>read(records.get('account:7:'+key))))
+    } finally {db.close()}
+  })
+  assert.ok(stored.every(value=>!value||!value.includes('hero')))
+}

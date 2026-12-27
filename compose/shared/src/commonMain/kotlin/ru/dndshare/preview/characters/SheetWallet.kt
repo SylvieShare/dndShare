@@ -28,7 +28,7 @@ internal fun Wallet(editor: SheetEditor, metadata: HandbookMetadata) {
     var open by remember { mutableStateOf(false) }
     val visible = coins.filter { it.amount != 0L }.asReversed()
     ShareTile(Modifier.fillMaxWidth(), padding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
-        onClick = if (editor.owner) ({ open = true }) else null) {
+        onClick = if (editor.canEdit) ({ open = true }) else null) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             Icon(painterResource(Res.drawable.lucide_coins), "Кошелёк", Modifier.size(21.dp), tint = Share.colors.warning)
             if (visible.isEmpty()) Text("Кошелёк пуст", Modifier.weight(1f), color = Share.colors.secondary)
@@ -36,11 +36,11 @@ internal fun Wallet(editor: SheetEditor, metadata: HandbookMetadata) {
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (coin in visible) CoinLabel(coin)
             }
-            if (editor.owner) Icon(painterResource(Res.drawable.lucide_chevron_right), "Открыть кошелёк",
+            if (editor.canEdit) Icon(painterResource(Res.drawable.lucide_chevron_right), "Открыть кошелёк",
                 Modifier.size(18.dp), tint = Share.colors.muted)
         }
     }
-    if (open && editor.owner) WalletCalculator(editor, coins) { open = false }
+    if (open && editor.canEdit) WalletCalculator(editor, coins) { open = false }
 }
 
 @Composable
@@ -52,7 +52,7 @@ internal fun CurrencyRows(editor: SheetEditor, order: List<String>, names: Map<S
             runCatching { walletAmount(amounts, id) }.getOrNull())
         ShareValueRow(coin.title, coin.amount?.toString() ?: "Проверьте значение", filled = true,
             onClick = if (editor.enabled) ({ selected = id }) else null)
-        if (selected == id && editor.owner) WalletCalculator(editor, listOf(coin)) { selected = null }
+        if (selected == id && editor.canEdit) WalletCalculator(editor, listOf(coin)) { selected = null }
     }
 }
 

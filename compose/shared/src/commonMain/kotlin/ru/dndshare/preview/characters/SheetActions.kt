@@ -29,10 +29,10 @@ internal fun StatusList(editor: SheetEditor, derived: DndDerivedValues,embedded:
     val sheet = editor.sheet
     val rows = sheet.values["states"].arrayValue().filterIsInstance<JsonObject>()
     var menu by remember { mutableStateOf(false) }
-    if (!embedded || editor.owner) {
+    if (!embedded || editor.canEdit) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             if (!embedded) ShareHeading("Состояния", Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
-            if (editor.owner) ShareTextButton({ menu = true }, enabled = editor.enabled) {
+            if (editor.canEdit) ShareTextButton({ menu = true }, enabled = editor.enabled) {
                 Icon(painterResource(if (rows.isEmpty()) Res.drawable.lucide_plus else Res.drawable.lucide_pencil),
                     null, Modifier.size(16.dp))
                 Text(if (rows.isEmpty()) " Добавить" else " Изменить список")
@@ -60,8 +60,8 @@ internal fun StatusList(editor: SheetEditor, derived: DndDerivedValues,embedded:
 @Composable
 internal fun HeaderStates(editor: SheetEditor, derived: DndDerivedValues, close: () -> Unit) {
     val count = editor.sheet.values["states"].arrayValue().size
-    val startWithPicker = remember { editor.owner && count == 0 }
-    if (startWithPicker && editor.owner) {
+    val startWithPicker = remember { editor.canEdit && count == 0 }
+    if (startWithPicker && editor.canEdit) {
         StatePicker(editor, derived, close)
         return
     }
@@ -139,7 +139,7 @@ internal fun ActionGroups(
     ShareTile(Modifier.fillMaxWidth(),color=Share.colors.surface,padding=PaddingValues(12.dp),gap=6.dp) {
         Row(verticalAlignment=Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { Kicker("Свои действия") }
-            if (editor.owner) ShareIconButton(add,Modifier.size(32.dp),enabled=editor.enabled) {
+            if (editor.canEdit) ShareIconButton(add,Modifier.size(32.dp),enabled=editor.enabled) {
                 Icon(painterResource(Res.drawable.lucide_plus),"Своё действие",Modifier.size(18.dp),tint=Share.colors.highlight)
             }
         }
@@ -182,12 +182,12 @@ internal fun ActionCard(
                     Text(action.title, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 18.sp)
             }
             action.resource?.let { RecoveryIcons(derived, listOf(it)) }
-            if (action.manualIndex!=null && editor.owner && !inlineEdit) ShareIconButton({ editing=true },
+            if (action.manualIndex!=null && editor.canEdit && !inlineEdit) ShareIconButton({ editing=true },
                 Modifier.size(34.dp),enabled=editor.enabled) {
                 Icon(painterResource(Res.drawable.lucide_pencil),"Изменить "+action.title,Modifier.size(15.dp))
             }
         }
-        val manual = action.manualIndex != null && editor.owner
+        val manual = action.manualIndex != null && editor.canEdit
         if (!showHeader && !embedded && (manual || action.resource != null)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 action.resource?.let { RecoveryIcons(derived, listOf(it)) }
@@ -232,11 +232,11 @@ internal fun ActionCard(
         if (showResource) action.resource?.let { resource ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { ChargeRow(editor, derived, resource, action.title) }
-                if (resource.title.equals(action.title, ignoreCase = true) && (resource.total <= 30 || !editor.owner))
+                if (resource.title.equals(action.title, ignoreCase = true) && (resource.total <= 30 || !editor.canEdit))
                     ShareHint("${resource.value} / ${resource.total}")
             }
         }
-        if (editor.owner) {
+        if (editor.canEdit) {
             action.definition["menu_effects"].arrayValue().forEachIndexed { index, raw ->
                 val effect = raw.objectValue()
                 if (effect.text("kind") == "adjust_counter") {

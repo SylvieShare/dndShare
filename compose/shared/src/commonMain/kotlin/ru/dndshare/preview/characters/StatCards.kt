@@ -41,7 +41,7 @@ internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
         val tint = meta?.color?.removePrefix("#")?.takeIf { it.length==6 }?.toIntOrNull(16)
             ?.let { Color(it or 0xff000000.toInt()) } ?: statPalette[creationStats.indexOf(id)]
         var editing by remember { mutableStateOf<String?>(null) }
-        if (editing!=null && editor.owner) {
+        if (editing!=null && editor.canEdit) {
             StatEditor(editor,derived,id,editing?.takeIf(String::isNotBlank)) { editing=null }
         }
         val compact = LocalWindow.current != ShareWindow.Desktop
@@ -53,7 +53,7 @@ internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
                 }
                 Column(Modifier.weight(1f)) {
                     BasicText(title.uppercase(), Modifier.fillMaxWidth().clickable(
-                        enabled = editor.enabled && editor.owner, onClickLabel = "Изменить · $title"
+                        enabled = editor.enabled && editor.canEdit, onClickLabel = "Изменить · $title"
                     ) { editing = "" },
                         style = LocalTextStyle.current.copy(color = Share.colors.muted,
                             lineHeight = 16.sp, fontWeight = FontWeight.Bold),
@@ -92,7 +92,7 @@ internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
                         }
                         if (showing) ActionMenu({ showing=false },anchored=true,title={ ShareHeading(skill.title) },
                             confirmButton={
-                                if(editor.owner) ShareTextButton({ showing=false; editing=code },enabled=editor.enabled) {
+                                if(editor.canEdit) ShareTextButton({ showing=false; editing=code },enabled=editor.enabled) {
                                     Text("Редактировать")
                                 }
                                 ShareButton({ showing=false; editor.rolls.prompt(skill, stat = StatTarget(id, code)) }) { Text("Проверка") }

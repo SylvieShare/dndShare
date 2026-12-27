@@ -27,7 +27,7 @@ internal fun SheetUtilities(editor: SheetEditor, derived: DndDerivedValues) {
     val training = remember(derived) { derived.proficiencyGroups() }
     var editing by remember { mutableStateOf<UtilityEditor?>(null) }
     var menu by remember { mutableStateOf(false) }
-    if (!LocalSheetSidePanels.current && !editor.owner && sheet.values["states"].arrayValue().isNotEmpty())
+    if (!LocalSheetSidePanels.current && !editor.canEdit && sheet.values["states"].arrayValue().isNotEmpty())
         StatusList(editor, derived)
     FeatureControls(editor, derived)
     ResourceRows(editor, derived, resources) { editing = UtilityEditor.Resources }
@@ -49,7 +49,7 @@ internal fun SheetUtilities(editor: SheetEditor, derived: DndDerivedValues) {
             Text(tags.filter { it.isNotBlank() }.distinct().joinToString(" · "))
         }
     }
-    if (!editor.owner) return
+    if (!editor.canEdit) return
     Box {
         ShareTextButton({ menu = true }, enabled = editor.enabled) {
             Icon(painterResource(Res.drawable.lucide_settings), null, Modifier.size(16.dp))
@@ -82,7 +82,7 @@ private fun UtilityCard(title: String, editor: SheetEditor, edit: () -> Unit, co
     ShareTile(Modifier.fillMaxWidth(), padding = PaddingValues(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { Kicker(title) }
-            if (editor.owner) ShareIconButton(edit, Modifier.size(32.dp), enabled = editor.enabled) {
+            if (editor.canEdit) ShareIconButton(edit, Modifier.size(32.dp), enabled = editor.enabled) {
                 Icon(painterResource(Res.drawable.lucide_pencil), "Изменить · " + title, Modifier.size(16.dp))
             }
         }

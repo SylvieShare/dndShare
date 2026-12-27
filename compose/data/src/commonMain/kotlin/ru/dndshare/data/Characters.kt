@@ -25,7 +25,13 @@ data class SavedSheet(
 class Characters internal constructor(
     private val http: Transport, private val local: LocalStore, private val account: Account,
     private val photos: Photos = Photos(null),
+    private val grant: MasterSheet? = null,
 ) {
+    fun masterSheet(id: String, room: String) = MasterSheet(segment(id), segment(room), http, account, this)
+    val masterSession get() = grant?.room
+    private fun writable(id: String, sheet: CharacterSheet) =
+        grant?.permits(id, sheet) ?: (sheet.userId == account.state.value.user?.id)
+
     private val lock = Mutex()
     private val queue = DocumentQueue(local, "pending")
 
@@ -197,7 +203,7 @@ class Characters internal constructor(
     suspend fun history(id: String, before: Long? = null): List<JsonObject> {
         require(before == null || before > 0)
         val owner = account.state.value.user?.id ?: throw Problem(401, "Войдите, чтобы просмотреть историю.")
-        if (cached(id)?.sheet?.userId != owner) throw Problem(403, "История доступна владельцу листа.")
+        if (cached(id)?.sheet?.let { writable(id, it) } != true) throw Problem(403, "Нет доступа к истории листа.")
         val result = http.json(path(id) + "/history" + (before?.let { "?before=$it" } ?: ""))
         val rows = result["changes"] as? JsonArray ?: throw Problem(502, "Не удалось получить историю.")
         var cursor = before
@@ -228,13 +234,14 @@ class Characters internal constructor(
         }
         val fresh = SavedSheet(remote, saved?.takeIf { it.sheet.userId==remote.userId }?.draft ?: SheetDraft())
         // Only owned sheets are available persistently. Guests and guests of a session retain no foreign copy.
-        if (remote.userId == account.state.value.user?.id) local.commit(key, prev, WireJson.encodeToString(fresh))
+        if (writable(id, remote)) local.commit(key, prev, WireJson.encodeToString(fresh))
         else if (prev!=null && local.replace(key,prev,null)) local.forgetSheetLibrary(id)
         fresh
     }
 
     suspend fun edit(id: String, previous: SavedSheet, patches: List<SheetPatch>, metadata:List<JsonObject> = emptyList()): SavedSheet =
         change(id, previous) { doc, draft ->
+            grant?.validate(metadata)
             val edit = createSheetEdit(doc, patches, metadata)
             val history = sheetHistoryStep(doc, patches)
             draft.copy(edits = draft.edits + edit, undo = (draft.undo + history).takeLast(50), redo = emptyList())
@@ -252,7 +259,7 @@ class Characters internal constructor(
 
     private suspend fun change(id: String, previous: SavedSheet, amend: (JsonObject, SheetDraft) -> SheetDraft) =
         lock.withLock {
-            require(previous.sheet.userId == account.state.value.user?.id && previous.draft.blocked == null)
+            require(writable(id, previous.sheet) && previous.draft.blocked == null)
             if (actionPending(segment(id)))
                 throw Problem(409, "Сначала получите результат предыдущего действия.")
             val next = previous.copy(draft = amend(previous.displayed.data, previous.draft))
@@ -269,7 +276,7 @@ class Characters internal constructor(
         val previous=local.read(key)
         try {
             val fresh = http.get<CharacterSheet>(path(id))
-            if (fresh.userId != account.state.value.user?.id) throw Problem(403, "Владелец листа изменился.")
+            if (!writable(id, fresh)) throw Problem(403, "Владелец листа изменился.")
             return fresh
         } catch (error:Problem) {
             if (error.status==403 || error.status==404) {
@@ -310,7 +317,7 @@ class Characters internal constructor(
     /** The immutable packet is persisted before I/O, including the original mutation id. */
     suspend fun flush(id: String): SavedSheet = lock.withLock {
         var saved = requireNotNull(cached(id))
-        require(saved.sheet.userId == account.state.value.user?.id)
+        require(writable(id, saved.sheet))
         var retries = 0
         while (saved.pending && saved.draft.blocked == null) {
             val edit = saved.draft.edits.first()
@@ -326,6 +333,7 @@ class Characters internal constructor(
             } catch (error: Problem) {
                 when (error.status) {
                     403,404 -> {
+                        if (grant != null) throw error
                         // A rejected write alone is not proof that read access was revoked.
                         owned(id)
                         throw error

@@ -47,7 +47,7 @@ internal suspend fun choiceCatalogue(
 @Composable
 internal fun FeatureManager(editor:SheetEditor,derived:DndDerivedValues,chosenGroup:FeatureSection?,close:()->Unit) {
     val sheet=editor.sheet
-    if (!editor.owner || sheet.sourceVersionId==null) return
+    if (!editor.canEdit || sheet.sourceVersionId==null) return
     val space=LocalSpace.current
     val sync=remember(derived) {
         if (sheet.values["abilities_feats"].arrayValue().isEmpty()) emptyList()

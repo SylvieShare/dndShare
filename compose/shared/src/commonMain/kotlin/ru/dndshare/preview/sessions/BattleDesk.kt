@@ -132,7 +132,7 @@ internal fun BattleDesk(view: SessionView, participants: List<JsonObject>,source
                         ShareHint("Временные хиты · " + row["hpTemp"].number())
                     } else if (player != null && player["canOpenSheet"] == JsonPrimitive(true)) {
                         val nav = LocalNav.current
-                        ShareTextButton({ expanded=false;nav.go("/char/" + player.text("charUuid")) }) { Text("Открыть лист") }
+                        ShareTextButton({ expanded=false;nav.go(participantSheetAddress(view, player)) }) { Text("Открыть лист") }
                     }
                     if (position != "dead") {
                         Counter("Инициатива",row["initiative"].number(),-1000..1000) { n ->

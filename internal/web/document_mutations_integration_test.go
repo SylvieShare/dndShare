@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -263,6 +264,28 @@ func TestDocumentMutationsPostgres(t *testing.T) {
 			t.Fatal(version, string(data), err)
 		}
 		testEncounterReserveMetadata(t, st, request)
+	})
+	t.Run("master sheet permission lifecycle", func(t *testing.T) {
+		const target = "/api/char/61000000-0000-4000-8000-000000000002"
+		var base int64
+		if err := pool.QueryRow(ctx, `SELECT version FROM dndshare."char" WHERE id=2`).Scan(&base); err != nil {
+			t.Fatal(err)
+		}
+		payload := strings.NewReplacer(`"baseVersion":1`, `"baseVersion":`+strconv.FormatInt(base, 10),
+			"62000000-", "72000000-", "63000000-", "73000000-").Replace(mutation)
+		if w := request(2, "PATCH", target+"/data", payload); w.Code != 200 {
+			t.Fatal("master write", w.Code, w.Body.String())
+		}
+		exec(`DELETE FROM dndshare.session_participant WHERE session_id=10 AND char_id=2`)
+		if w := request(2, "PATCH", target+"/data", payload); w.Code != 401 && w.Code != 403 {
+			t.Fatal("revoked replay", w.Code)
+		}
+		if w := request(2, "GET", target+"/history", ""); w.Code != 401 && w.Code != 403 {
+			t.Fatal("revoked history", w.Code)
+		}
+		if w := request(3, "GET", target+"/history", ""); w.Code != 200 {
+			t.Fatal("owner history", w.Code)
+		}
 	})
 }
 

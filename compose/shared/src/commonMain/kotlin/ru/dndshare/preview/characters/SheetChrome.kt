@@ -237,8 +237,8 @@ internal fun SheetHeader(
             }
     }, actions = {
             if (dnd && !preview) {
-                party()
-                if ((wide || tablet) && editor.owner) ShareIconButton({ panel = "Отдых" }) {
+                if (editor.owner) party()
+                if ((wide || tablet) && editor.canEdit) ShareIconButton({ panel = "Отдых" }) {
                     Icon(painterResource(Res.drawable.lucide_moon),"Отдых")
                 }
             }
@@ -255,7 +255,7 @@ internal fun SheetHeader(
         val ready = editor.enabled && !editor.saved.pending
         ShareActionMenu(close, anchor = ShareMenuAnchor.Pointer, width = 280.dp, maxHeight = 620.dp,
             footer = {
-                if (settings && editor.owner && editor.saved.pending) {
+                if (settings && editor.canEdit && editor.saved.pending) {
                     ShareMenuDivider()
                     Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -276,24 +276,24 @@ internal fun SheetHeader(
                 ShareMenuDivider()
                 if (canChangeIcon) SheetAction("Изменить иконку", Res.drawable.lucide_image) { panel = "Иконка персонажа" }
             }
-            if (editor.owner && dnd) SheetAction("Изменить имя", Res.drawable.lucide_pencil) { panel = "Имя" }
+            if (editor.canEdit && dnd) SheetAction("Изменить имя", Res.drawable.lucide_pencil) { panel = "Имя" }
             if (dnd) {
                 val xp = sheet.values["lvl"].objectValue()["exp"].number()
-                if (editor.owner) SheetAction("Опыт и уровень · $xp", Res.drawable.lucide_award) { panel = "Опыт и уровень" }
+                if (editor.canEdit) SheetAction("Опыт и уровень · $xp", Res.drawable.lucide_award) { panel = "Опыт и уровень" }
                 else ShareValueRow("Опыт", xp.toString())
             }
             if (levelUp != null) SheetAction("Повысить уровень", Res.drawable.lucide_plus) { close(); levelUp(null) }
             if (!settings) {
                 if (hp.isNotEmpty()) {
-                    val label=if (editor.owner) "Изменить хиты" else "Здоровье"
+                    val label=if (editor.canEdit) "Изменить хиты" else "Здоровье"
                     SheetAction("$label · $current / $max",Res.drawable.lucide_heart) { panel="Хиты" }
                 }
                 if (dnd) PassiveChecks(derived)
                 SheetAction("Состояния и эффекты", Res.drawable.lucide_activity) { panel = "Состояния" }
             } else {
-                if (editor.owner) {
+                if (editor.canEdit) {
                     if (dnd) SheetAction("Отдых", Res.drawable.lucide_moon) { panel = "Отдых" }
-                    if (dnd && sheet.sourceVersionId != null) {
+                    if (editor.owner && dnd && sheet.sourceVersionId != null) {
                         SheetAction("Сменить редакцию", Res.drawable.lucide_book_open, ready) { panel = "Редакция" }
                     }
                     ShareMenuDivider()
@@ -306,9 +306,9 @@ internal fun SheetHeader(
                             editor.enabled && editor.saved.draft.redo.isNotEmpty()) { done(); editor.history(true) }
                         SheetAction("История изменений", Res.drawable.lucide_clock_3) { done(); history() }
                     }
-                    SheetAction(if (sheet.publicVisible) "Закрыть доступ" else "Открыть доступ по ссылке",
+                    if (editor.owner) SheetAction(if (sheet.publicVisible) "Закрыть доступ" else "Открыть доступ по ссылке",
                         Res.drawable.lucide_link, ready) { close(); visibility() }
-                    SheetAction("Создать копию", Res.drawable.lucide_copy, ready) { close(); clone() }
+                    if (editor.owner) SheetAction("Создать копию", Res.drawable.lucide_copy, ready) { close(); clone() }
                 } else if (!preview) {
                     SheetAction(if (signedIn) "Клонировать себе" else "Войти для копирования", Res.drawable.lucide_copy) {
                         close()

@@ -25,7 +25,7 @@ internal fun AttackSettings(editor: SheetEditor, derived: DndDerivedValues, view
     val uid = entry.text("uid")
     val sheet = editor.sheet
     var panel by remember { mutableStateOf("") }
-    val editable = editor.owner && uid.isNotBlank()
+    val editable = editor.canEdit && uid.isNotBlank()
     when (panel) {
         "edit" -> WeaponEditor(editor, derived, view, close)
         "info" -> FormDialog(onDismissRequest = close, scrollable = true,

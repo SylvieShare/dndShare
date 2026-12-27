@@ -19,7 +19,7 @@ import ru.sylvieshare.ui.*
 
 @Composable
 internal fun ChangeList(editor: SheetEditor, repo: Characters) {
-    if (!editor.owner) return
+    if (!editor.canEdit) return
     val id = editor.id
     var cursors by remember(repo, id, editor.sheet.version) { mutableStateOf(emptyList<Long>()) }
     val before = cursors.lastOrNull()

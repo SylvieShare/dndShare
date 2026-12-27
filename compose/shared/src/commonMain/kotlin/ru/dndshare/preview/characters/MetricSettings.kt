@@ -85,7 +85,7 @@ internal fun MetricSettings(metric: HeaderMetric, editor: SheetEditor, derived: 
     }
     var score by remember { mutableStateOf(initial) }
     val draft = score
-    val editable = editor.owner && draft != null && (original == null || original == JsonNull ||
+    val editable = editor.canEdit && draft != null && (original == null || original == JsonNull ||
         original is JsonObject || initiative && (original as? JsonPrimitive)?.intOrNull != null)
     val enabled = editor.enabled && !changed
     val limits = when (metric) {

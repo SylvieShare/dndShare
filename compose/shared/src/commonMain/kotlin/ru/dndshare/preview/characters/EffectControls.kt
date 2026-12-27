@@ -68,7 +68,7 @@ internal fun LastCharge(editor: SheetEditor,uid: String) {
                 }
             }
         }
-        if (editor.owner) {
+        if (editor.canEdit) {
             if (pending) SheetCommand("Проверить последний заряд", Res.drawable.lucide_dices,
                 editor.enabled, value = "d$sides", dismiss = false) {
                 val roll = rollDice(rule.text("dice"))
@@ -84,7 +84,7 @@ internal fun LastCharge(editor: SheetEditor,uid: String) {
                 Res.drawable.lucide_undo_2, editor.enabled, dismiss = false) { confirm=true }
         } else if (pending) ShareHint("Ожидает броска владельца персонажа")
     }
-    if (confirm && editor.owner) {
+    if (confirm && editor.canEdit) {
         ShareConfirmation("Отменить проверку?", "Проверка и её последствия будут отменены. Потраченные заряды не вернутся.",
             "Отменить проверку", "Назад", { confirm=false }, enabled=editor.enabled) {
             val event = lastChargeEvent(editor.sheet, uid, null)
@@ -110,7 +110,7 @@ internal fun ToolCheck(editor: SheetEditor,derived: DndDerivedValues,uid: String
 
 @Composable
 internal fun EffectPanel(editor: SheetEditor,derived: DndDerivedValues,mechanic: StatusMechanic,close: () -> Unit) {
-    if (!editor.owner) return
+    if (!editor.canEdit) return
     val status = mechanic.uid
     val record = mechanic.effect
     val sheet = editor.sheet
@@ -192,7 +192,7 @@ internal fun CreationLifetime(editor: SheetEditor,entry: JsonObject,close: () ->
         Text(if (expired) "Магия закончилась" else "Создано магией · "+statusDurationLabel(duration),
             color=if (expired) Share.colors.secondary else Share.colors.highlight)
         if (vanish) ShareHint("Когда срок закончится, предмет исчезнет.")
-        if (editor.owner && uid.isNotBlank() && duration.text("kind")!="permanent") {
+        if (editor.canEdit && uid.isNotBlank() && duration.text("kind")!="permanent") {
             if (confirm) {
                 val count = entry["count"].number(1)
                 Text("Срок по игровому времени закончился? Из этой ячейки исчезнет вся стопка · $count шт.")

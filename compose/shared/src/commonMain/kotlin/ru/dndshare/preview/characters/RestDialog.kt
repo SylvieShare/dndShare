@@ -19,7 +19,7 @@ private val rests=linkedMapOf("short" to "Короткий отдых","long" to
 
 @Composable
 internal fun RestControls(editor:SheetEditor,derived:DndDerivedValues) {
-    if (!editor.owner) return
+    if (!editor.canEdit) return
     var rest by remember { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         for ((key,name) in rests) ShareSecondaryButton({ rest=key }, Modifier.fillMaxWidth(), enabled=editor.enabled) {
