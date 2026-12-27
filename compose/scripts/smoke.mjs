@@ -155,6 +155,14 @@ async function check(){
       return
     }
     if (process.argv.includes('--dev') && process.argv.includes('--signed-in')) {
+      const auditProbes = [['--queue',queueSmoke], ['--recovery',recoverySmoke], ['--reconnect',reconnectSmoke]]
+        .filter(([flag])=>process.argv.includes(flag))
+      if (auditProbes.length) {
+        assert.equal(auditProbes.length,1,'Run each sync scenario with a fresh fixture')
+        await auditProbes[0][1](page,url,capture,api.requests)
+        assert.deepEqual(errors,[])
+        return
+      }
       const handbookProbes = [
         ['--search',searchSmoke], ['--catalogue-record',catalogueRecordSmoke],
         ['--catalogue',catalogueSmoke], ['--dictionary',dictionarySmoke],

@@ -21,11 +21,11 @@ export async function weaponSmoke(page, url, capture, requests) {
   const tap = async (x,y) => { await page.mouse.click(x,y); await page.waitForTimeout(580) }
   const start = requests.length
   await page.setViewportSize({width:390,height:915})
-  await page.goto(url + '#/char/hero')
+  await page.goto(url + '#/char/hero?tab=weapons')
   await page.reload()
   await page.waitForSelector('canvas')
   await page.waitForTimeout(2000)
-  await tap(112,178)
+  assert.ok(requests.slice(start).includes('GET /char/hero'),page.url())
   await capture('weapon-card')
   await tap(135,254)
   await capture('weapon-menu')

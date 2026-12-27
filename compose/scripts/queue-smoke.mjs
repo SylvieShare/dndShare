@@ -56,7 +56,7 @@ export async function queueSmoke(page,url,capture) {
   async function mark(editor,x) {
     await editor.mouse.click(171,51,{delay:55})
     await editor.waitForTimeout(650)
-    await editor.mouse.click(x,580,{delay:55})
+    await editor.mouse.click(x,315,{delay:55})
   }
   async function packet(task) {
     let timer
@@ -75,7 +75,7 @@ export async function queueSmoke(page,url,capture) {
     await page.waitForSelector('canvas')
     await page.waitForTimeout(1700)
     await page.route(endpoint,paused)
-    await mark(page,211)
+    await mark(page,252)
     const a=await packet(first)
     assert.equal(a.baseVersion,4)
     await check({version:4,count:1,pending:true,token:a.mutationId})
@@ -88,7 +88,7 @@ export async function queueSmoke(page,url,capture) {
     await check({version:5,count:0,pending:false,marks:1})
     await sibling.waitForTimeout(1200)
     await sibling.route(endpoint,later)
-    await mark(sibling,261)
+    await mark(sibling,300)
     const b=await packet(second)
     assert.equal(b.baseVersion,5)
     assert.notEqual(a.mutationId,b.mutationId)

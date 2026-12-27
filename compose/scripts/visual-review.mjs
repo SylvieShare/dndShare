@@ -79,23 +79,35 @@ try {
       for(const [width,height] of sizes) {
         const scale = width===312 ? 1.25 : 1
         const save=async(page,key,title,warnings)=>{
+          if (client===0 && key==='wizard') {
+            const retry=page.getByRole('alert').filter({hasText:'Повторить загрузку'})
+            if (await retry.first().isVisible()) warnings.push('Vue wizard: bootstrap error')
+          }
           const file=['vue','compose'][client]+'-'+key+'-'+width+'.png'
           const buffer=await page.screenshot({path:path.join(output,file),scale:"css"})
           samples.push({key,reference:referenceFor(key),title,width,height,scale,client,file,warnings:[...new Set(warnings)],image:buffer.toString('base64')})
         }
-        const page=await browser.newPage({locale:'ru-RU',viewport:{width,height},deviceScaleFactor:scale,serviceWorkers:'block'})
-        await page.route('**/*',r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort())
         let warnings=[]
-        page.on('pageerror',err=>warnings.push(err.message.slice(0,120)))
-        page.on('response',response=>{
-          const {pathname}=new URL(response.url())
-          if(response.status()>=400 && !pathname.endsWith('favicon.ico'))warnings.push(response.status()+' '+pathname)
-        })
+        async function openPage() {
+          const page=await browser.newPage({locale:'ru-RU',viewport:{width,height},deviceScaleFactor:scale,serviceWorkers:'block'})
+          await page.route('**/*',r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort())
+          page.on('pageerror',err=>warnings.push(err.message.slice(0,120)))
+          page.on('response',response=>{
+            const {pathname}=new URL(response.url())
+            if(response.status()>=400 && !pathname.endsWith('favicon.ico'))warnings.push(response.status()+' '+pathname)
+          })
+          return page
+        }
+        const sharedPage=await openPage()
+        let wizardPage
         try {
           // A single catalogue per browser context. Vue can reuse the first
           // model list when navigating from one editor sample to another.
-          const maps=mapsNeeded ? await normalScene(page,origin+'/') : null
+          const maps=mapsNeeded ? await normalScene(sharedPage,origin+'/') : null
           for(const [key,title,route] of scenes) {
+            // The wizard can show a bootstrap error after a session scene in a shared context.
+            if(key==='wizard') wizardPage=await openPage()
+            const page=key==='wizard'?wizardPage:sharedPage
             api=fixtureApi(true,{thumbnail,configure:selected ? reviewCharacter : undefined})
             warnings=[]
             const scene=key==='relief'?maps:null
@@ -141,6 +153,7 @@ try {
           }
           await maps?.close()
           if(selected?.includes('swipe')) {
+            const page=sharedPage
             api=fixtureApi(true,{thumbnail,configure:reviewCharacter})
             warnings=[]
             await page.goto(origin+(client?'/#/':'/')+'char/hero')
@@ -153,7 +166,7 @@ try {
             api=fixtureApi(true,{thumbnail})
             await characterStates({browser,origin,client,width,height,save})
           }
-        }finally{await page.close()}
+        }finally{await wizardPage?.close();await sharedPage.close()}
       }
     }finally{server.closeAllConnections();server.close()}
   }
