@@ -15,7 +15,7 @@ import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
 internal data class FormScope(val game: GameContext,val library: Library?,val catalogue: Catalogue,val names: Map<String,String>,
-                              val itemId:Long,val root:JsonObject,val typeId:Long)
+                              val itemId:Long,val root:JsonObject,val typeId:Long,val pickedNames:MutableMap<String,String>)
 
 @Composable
 internal fun ItemEditor(
@@ -30,6 +30,7 @@ internal fun ItemEditor(
     var form by remember(item) { mutableStateOf(ItemForm.from(item)) }
     var confirm by remember { mutableStateOf("") }
     var tab by remember { mutableStateOf(0) }
+    val pickedNames = remember(item) { mutableStateMapOf<String,String>() }
     val branch = remember(item) { EntryBranch() }
     val images = remember(item) { mutableStateMapOf<ItemImage, PendingArt>() }
     val dirty = form != ItemForm.from(item) || images.isNotEmpty()
@@ -107,7 +108,7 @@ internal fun ItemEditor(
                             form=form.copy(books=if (id in form.books) form.books-id else form.books+id)
                         }
                     }
-                    val scope = FormScope(context,library,space.catalogue,resolved.value.orEmpty(),item?.id ?: 0L,form.data,type.id)
+                    val scope = FormScope(context,library,space.catalogue,resolved.value.orEmpty(),item?.id ?: 0L,form.data,type.id,pickedNames)
                     EntryFields(scope,schema,form.data,0,branch) { form=form.copy(data=it) }
                     if (item != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {

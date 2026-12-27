@@ -5,7 +5,9 @@ import kotlinx.serialization.json.*
 import ru.dndshare.client.model.*
 import ru.dndshare.client.character.*
 
-private val keyFields = mapOf(
+private val optionalKeys = setOf("feature_actions","feature_actions.menu_effects","weapon_damage","status_effects","sheet_widgets")
+private val keyFields = optionalKeys.associateWith { "key" } + mapOf(
+    "use_resources" to "key",
     "class_resources" to "key", "weapon_notes" to "key", "variants" to "value",
     "item_choices" to "key", "item_creation" to "key",
 )
@@ -16,7 +18,13 @@ private val names = listOf("title","label","name")
 
 internal fun JsonObject.rowName(): String = names.firstNotNullOfOrNull { text(it).trim().ifBlank { null } }.orEmpty()
 
-internal fun rowDefaults(fields: List<JsonObject>) = buildJsonObject {
+internal fun rowDefaults(fields: List<JsonObject>, path: String = "") = buildJsonObject {
+    if (path == "feature_actions.menu_effects") {
+        put("kind","adjust_counter")
+        put("delta",1)
+        put("min",0)
+        put("tone","accent")
+    }
     for (field in fields) {
         val key = field.text("key")
         if (key.isEmpty() || field.fixed()) continue
@@ -63,13 +71,13 @@ internal class EntryBranch(val path: String = "", val fresh: Boolean = false) {
         return list
     }
 
-    fun update(before: JsonObject, after: JsonObject, key: String?, siblings: List<JsonElement>, index: Int): JsonObject {
+    fun update(before: JsonObject, after: JsonObject, key: String?, siblings: List<JsonElement>, index: Int, effectName: String? = null): JsonObject {
         if (key == null) return after
         if (before[key] != after[key]) automatic = false
         if (automatic == null) automatic = before[key] == null || before[key] == JsonNull
-        if (automatic != true || before.rowName() == after.rowName()) return after
+        if (automatic != true || effectName == null && before.rowName() == after.rowName()) return after
         val used = siblings.mapIndexedNotNull { i, row -> if (i == index) null else (row as? JsonObject)?.text(key) }.toSet()
-        return JsonObject(after + (key to JsonPrimitive(uniqueEntryKey(after.rowName(),used))))
+        return JsonObject(after + (key to JsonPrimitive(uniqueEntryKey(effectName ?: after.rowName(),used))))
     }
 }
 
@@ -85,8 +93,8 @@ internal fun repeatedIssue(path: String, fields: List<JsonObject>, rows: JsonArr
         val n = i + 1
         if (key != null) {
             val value = row.text(key).trim()
-            if (value.isEmpty()) return "Строка $n · укажите ключ."
-            unique(value,n,"ключ «$value»")?.let { return it }
+            if (value.isEmpty() && path !in optionalKeys) return "Строка $n · укажите ключ."
+            if (value.isNotEmpty()) unique(value,n,"ключ «$value»")?.let { return it }
         }
         if (path in progressions) {
             val level = row.text("level").toIntOrNull()

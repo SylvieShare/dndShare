@@ -20,6 +20,25 @@ private fun JsonObject.inverted(low: String,high: String): Boolean {
 }
 
 internal fun catalogueProfileIssue(type: Long, data: JsonObject): String? {
+    for ((i,action) in data.rows("feature_actions").withIndex()) {
+        actionIssue(action,data)?.let { return "Действие №" + (i+1) + " · " + it }
+    }
+    val damageKeys = data.rows("weapon_damage").map { it.text("key") }.toSet()
+    for ((i,link) in data.rows("status_effects").withIndex()) {
+        val label = "Эффект №" + (i+1) + " · "
+        if ((link["effect"].referenceId() ?: 0) <= 0) return label + "выберите эффект."
+        if (link.text("weapon_damage_key").isNotBlank() && link.text("weapon_damage_key") !in damageKeys)
+            return label + "выберите существующий дополнительный урон."
+        val duration = link["duration"].objectValue()
+        if (duration.text("kind") in setOf("rounds","minutes","hours","days") &&
+            duration.text("formula").isBlank() && !duration.positive("value")) return label + "укажите длительность."
+        for (binding in link.rows("parameter_bindings")) {
+            if (binding.text("source") == "scaling_value" && data.rows("scaling").isEmpty())
+                return label + "добавьте прогрессию для расчёта параметра."
+            if (binding.inverted("minimum","maximum")) return label + "минимум параметра выше максимума."
+            if (binding["step"] != null && !binding.positive("step")) return label + "шаг должен быть больше нуля."
+        }
+    }
     if (type == 5L) spellIssue(data)?.let { return it }
     if (type == 19L) when (data.text("type")) {
         "оружие" -> if (data["weapon"] !is JsonObject) return "Выберите оружейную основу."

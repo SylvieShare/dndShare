@@ -47,7 +47,10 @@ internal fun CompositeField(
     val noun = field.text("rowName").ifBlank { "Запись" }
     fun title(i: Int): String {
         val row = rows[i] as? JsonObject ?: return "$noun №" + (i+1)
-        val title = row.rowName()
+        val title = row.rowName().ifBlank {
+            val effect = row["effect"].referenceId()?.toString()
+            if (effect == null) "" else scope.pickedNames[effect] ?: scope.names[effect].orEmpty()
+        }
         if (title.isNotBlank() && (duplicates[title] ?: 0) > 1)
             return title + " · №" + (i+1)
         return title.ifBlank {
@@ -71,7 +74,9 @@ internal fun CompositeField(
                 drawLine(rail,Offset.Zero,Offset(0f,size.height),2.dp.toPx())
             }.padding(start=10.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 EntryFields(scope,ordered,item,depth+1,branch) { changed ->
-                    val updated = branch.update(item,changed,keyName,rows,i)
+                    val effectName = if (path == "status_effects" && item["effect"] != changed["effect"])
+                        changed["effect"].referenceId()?.let { scope.pickedNames[it.toString()] } else null
+                    val updated = branch.update(item,changed,keyName,rows,i,effectName)
                     if (multiple) put(JsonArray(rows.toMutableList().apply { set(i,updated) }))
                     else put(updated)
                 }
@@ -94,7 +99,7 @@ internal fun CompositeField(
     if (error != null) Text(error,style=MaterialTheme.typography.bodySmall,color=Share.colors.danger)
     if (multiple) ShareSecondaryButton({
         identities.add(EntryBranch(path,fresh=true))
-        put(JsonArray(rows+rowDefaults(fields)))
+        put(JsonArray(rows+rowDefaults(fields,path)))
     }) { Text("+ Добавить") }
     remove?.let { index ->
         ShareDialog(onDismissRequest={ remove=null },title={ ShareHeading("Убрать запись?") },

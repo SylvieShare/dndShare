@@ -68,7 +68,7 @@ internal fun StringsField(label:String,values:List<String>,put:(JsonElement?)->U
     ShareTextButton({update(values+"")}) { Text("+ Значение") }
 }
 
-private val ruleKeys=mapOf("weapon_damage_key" to "weapon_damage","resource_key" to "resource",
+private val ruleKeys=mapOf("requires_damage_key" to "weapon_damage","weapon_damage_key" to "weapon_damage","resource_key" to "resource",
     "resource_pool_key" to "resource_pool","status_effect_code" to "status","choice_key" to "choice",
     "unique_choice_key" to "choice","depends_on_choice" to "choice","casting_ability_choice_key" to "choice",
     "status_effect_key" to "effect_link")

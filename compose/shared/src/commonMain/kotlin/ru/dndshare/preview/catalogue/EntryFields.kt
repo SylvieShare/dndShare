@@ -97,9 +97,23 @@ internal fun EntryFields(scope: FormScope,schema: List<JsonObject>,data: JsonObj
             val label=field.caption() + if (field.required()) " *" else ""
             val kind=field.text("type")
             fun put(next: JsonElement?) {
-                change(changedField(data,scope.typeId,path,next))
+                val changed = changedField(data,scope.typeId,path,next)
+                change(if (depth == 0) followRuleRename(data,changed,name,scope.itemId) else changed)
             }
             when {
+                path=="status_effects.parameter_bindings" -> EffectBindings(scope,data,field,depth,branch,::put)
+                path=="feature_actions.menu_effects.kind" -> {
+                    var picking by remember { mutableStateOf(false) }
+                    ShareValueRow("Показатель персонажа","Выбрать",filled=true,onClick={picking=true})
+                    if (picking) RulePicker(scope,"counter","Показатель персонажа",{ picking=false }) { ref ->
+                        change(JsonObject(data + mapOf("kind" to JsonPrimitive("adjust_counter"),
+                            "counter_key" to JsonPrimitive(ref.key),"value_id" to JsonPrimitive(ref.valueId))))
+                        picking=false
+                    }
+                }
+                path=="feature_actions.uses_resource" -> ActionSpend(scope,data,change)
+                path=="feature_actions.required_status_codes" -> StatusLinks(scope,data,true,::put)
+                path=="feature_actions.status_effect_code" -> StatusLinks(scope,data,false,::put)
                 kind=="bool" || kind=="boolean" -> Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(label,Modifier.weight(1f))
                     ShareSwitch(value == JsonPrimitive(true) || value == JsonPrimitive(1),{ put(JsonPrimitive(it)) })
@@ -170,7 +184,7 @@ private fun ReferenceField(
     val selected = remember(rows,scope) {
         rows.map {
             val id = identity(it)
-            val word = if (dictionary) scope.names["word:" + field.text("suggest_id") + ":" + id] else scope.names[id]
+            val word = if (dictionary) scope.names["word:" + field.text("suggest_id") + ":" + id] else scope.pickedNames[id] ?: scope.names[id]
             word ?: (it as? JsonObject)?.label()?.takeIf(String::isNotBlank) ?: id
         }
     }
@@ -190,7 +204,7 @@ private fun ReferenceField(
                     ?: if (id!=null) scope.catalogue.families(scope.game,setOf(id))
                         else { kotlinx.coroutines.delay(240); scope.catalogue.page(scope.game,null,query.trim(),null,0) }
                 list.filterNot { it.hidden }.map { row ->
-                    Choice(row.id.toString(),row.name,if (multiple) buildJsonObject { put("id",row.id) } else JsonPrimitive(row.id))
+                    Choice(row.id.toString(),row.name,if (multiple || field.text("reference_shape") == "object") buildJsonObject { put("id",row.id) } else JsonPrimitive(row.id))
                 }
             }
             dictionary && id!=null -> {
@@ -203,6 +217,7 @@ private fun ReferenceField(
     Loaded(options) { list ->
         ChooseRow("Варианты",list.map { it.key to it.title },keys) { key ->
             val choice=list.first { it.key==key }
+            if (item) scope.pickedNames[choice.key]=choice.title
             if (multiple) put(JsonArray(if (key in keys) rows.filterNot { identity(it)==key } else rows+choice.value))
             else { put(choice.value);selecting=false }
         }

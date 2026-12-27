@@ -29,6 +29,15 @@ internal fun editorField(field:JsonObject,type:Long,path:String):JsonObject {
 
 internal fun JsonObject.shownInEditor(row:JsonObject,type:Long,path:String,root:JsonObject):Boolean {
     if (!isVisible(row)) return false
+    when (path) {
+        "feature_actions.time" -> return row.text("action_type") == "timed"
+        "feature_actions.time.value" -> return row.text("kind") in timed
+        "feature_actions.time.text" -> return row.text("kind") == "custom"
+        "feature_actions.suggest_action_codes" -> return row["suggest_action_codes"].arrayValue().isNotEmpty()
+        "feature_actions.resource_item_id","feature_actions.resource_pool_key","feature_actions.resource_key" -> return false
+        "feature_actions.resource_cost" -> return row.spend() != Spend.None
+        "feature_actions.status_effect_code","feature_actions.target_parameter" -> return row.text("target_kind") == "weapon"
+    }
     val kind = row.text("kind")
     if (type == 5L) when (path) {
         "rolls.type_choices" -> return kind == "damage"
@@ -75,6 +84,13 @@ internal fun changedField(row:JsonObject,type:Long,path:String,value:JsonElement
     val text = (value as? JsonPrimitive)?.contentOrNull.orEmpty()
     fun clear(vararg fields:String) { fields.forEach { next.remove(it) } }
     when {
+        path == "status_effects.effect" && row[key].referenceId() != value.referenceId() -> clear("parameter_bindings")
+        path == "feature_actions.action_type" && text != "timed" -> clear("time")
+        path == "feature_actions.time.kind" -> {
+            if (text !in timed) clear("value")
+            if (text != "custom") clear("text")
+        }
+        path == "feature_actions.target_kind" && text != "weapon" -> clear("status_effect_code","target_parameter")
         type == 5L && path == "range.kind" -> {
             if (text != "ranged") clear("distance","unit")
             if (text != "custom") clear("text") else clear("shape","size","area_unit")
