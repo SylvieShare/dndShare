@@ -14,6 +14,48 @@ class PhotosTest {
         }
     }
 
+    @Test fun catalogueRetriesOnlyUnconfirmedImagesAndRejectsConcurrentReplacement() = runTest {
+        val game = GameContext(1,"DND5e",2,"2024")
+        val type = ItemType(8,"Раса")
+        var row = CatalogueItem(81,8,"Тест",userId=11)
+        val writes = mutableListOf<String>()
+        val http = Transport { path,method,_ ->
+            when (method) {
+                "GET" -> Response(200,buildJsonObject { put("items",WireJson.encodeToJsonElement(listOf(row))) }.toString())
+                "POST" -> { writes += path; Response(200,"""{"id":81}""") }
+                else -> error("Unexpected write: " + method)
+            }
+        }
+        var offline = true
+        val photos = Photos(PhotoUpload { _,target ->
+            writes += target.path
+            if (target.path.endsWith("icon-image")) {
+                row = row.copy(iconImageUrl="/api/storage/images/5",changedAt="v2")
+                Response(200,"""{"iconImageId":5,"iconImageUrl":"/api/storage/images/5"}""")
+            } else if (offline) Response(503)
+            else Response(200,"""{"coverImageId":6,"coverImageUrl":"/api/storage/images/6"}""")
+        })
+        val edits = CatalogueEdits(http,Catalogue(http,Memory()),User(11,"Гость"),photos)
+        val form = ItemForm.from(row)
+        fun draft(width:Int) = CatalogueSubmission(game,type,null,form,
+            mapOf(ItemImage.Cover to header(width,512),ItemImage.Icon to header(256,256)))
+        assertFailsWith<Problem> { draft(2049).submit(edits) }
+        assertTrue(writes.isEmpty())
+        val submission = draft(640)
+        assertFailsWith<Problem> { submission.submit(edits) }
+        assertEquals(81L,submission.savedId)
+        assertEquals(setOf(ItemImage.Cover),submission.pending)
+        offline = false
+        row = row.copy(coverImageUrl="/api/storage/images/99")
+        assertEquals(409,assertFailsWith<Problem> { submission.submit(edits) }.status)
+        row = row.copy(coverImageUrl=null)
+        assertEquals(81L,submission.submit(edits))
+        assertEquals(81L,submission.submit(edits))
+        assertTrue(submission.pending.isEmpty())
+        assertEquals(listOf("/api/items","/api/items/81/icon-image","/api/items/81/cover-image",
+            "/api/items/81/cover-image"),writes)
+    }
+
     @Test fun invalidShapesNeverReachStorage() = runTest {
         val photos = Photos(PhotoUpload { _, _ -> error("unexpected request") })
         for (png in listOf(byteArrayOf(), header(900, 900), header(245, 246), header(-3, -3))) {

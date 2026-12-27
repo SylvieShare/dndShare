@@ -1,11 +1,12 @@
 import {catalogueRecordSmoke} from './catalogue-record-smoke.mjs'
+import {formulaSmoke} from './formula-smoke.mjs'
 import assert from 'node:assert/strict'
 import {fileURLToPath} from 'node:url'
 
 const image = fileURLToPath(new URL('../../frontend/public/brand-mark.webp', import.meta.url))
 
 export async function catalogueSmoke(page,url,capture,requests) {
-  const {tap,mutate}=await catalogueRecordSmoke(page,url,capture,requests)
+  const {tap}=await catalogueRecordSmoke(page,url,capture,requests)
   async function pick(x,y) {
     const picking = page.waitForEvent('filechooser',{timeout:6000})
     await tap(x,y)
@@ -26,7 +27,7 @@ export async function catalogueSmoke(page,url,capture,requests) {
   await pick(126,815)
   await capture('catalogue-art')
   assert.ok(!requests.some(r=>r.endsWith('cover-image')))
-  const art=await confirm('items/117/cover-image',277,590)
+  const art=await confirm('items/117/cover-image',315,883)
   assert.ok(art.coverImageId>0)
   await capture('catalogue-saved')
   const fetches=()=>requests.filter(r=>r==='GET /storage/images/'+art.coverImageId).length
@@ -47,35 +48,27 @@ export async function catalogueSmoke(page,url,capture,requests) {
   await capture('character-icon')
   assert.ok(icon.iconImageId>0)
   assert.ok(requests.slice(requests.lastIndexOf('POST /char/hero/icon-image')+1).includes('GET /char/hero'))
+  await dictionarySmoke(page,url,capture,requests)
+  await formulaSmoke(page,url,capture,requests,118)
+}
+
+export async function dictionarySmoke(page,url,capture,requests) {
+  assert.equal(new URL(url).hostname,'127.0.0.1')
+  await page.setViewportSize({width:390,height:915})
+  const tap=async(x,y)=>{await page.mouse.click(x,y);await page.waitForTimeout(500)}
   await page.goto(url+'#/handbook/dictionary/1')
-  await page.waitForTimeout(1100)
+  await page.reload()
+  await page.waitForSelector('canvas')
+  await capture('catalogue-dictionary',1900)
   await tap(346,90)
-  await tap(128,558)
+  await capture('catalogue-word-form')
+  await tap(128,443)
   await page.keyboard.type('Dialects',{delay:40})
-  const word=await mutate('POST','suggest/1',320,882)
+  const sent=page.waitForResponse(r=>r.request().method()==='POST'&&r.url()===url+'api/suggest/1',{timeout:8500})
+  await tap(320,882)
+  const result=await sent
+  assert.ok(result.ok())
+  const word=result.request().postDataJSON()
   assert.equal(word.value,'Dialects')
   await capture('catalogue-word')
-  await page.goto(url+'#/handbook/objects/8')
-  await page.waitForTimeout(1250)
-  await tap(346,94)
-  await tap(114,580)
-  await page.keyboard.type('Test',{delay:30})
-  await tap(105,775)
-  await page.keyboard.type('Record ',{delay:30})
-  await tap(349,784)
-  await tap(173,586)
-  await tap(123,162)
-  await page.keyboard.type('max(1, casting_mod)',{delay:35})
-  await capture('formula-new')
-  await tap(288,861)
-  await capture('formula-edit')
-  await tap(276,735)
-  await capture('formula-confirm',700)
-  const rich=await mutate('POST','items',320,883)
-  assert.ok(rich.data.desc.includes('data-rich-node="calculation"'))
-  const payload=rich.data.desc.match(/data-rich-payload="([^"]+)"/)[1]
-  assert.equal(JSON.parse(decodeURIComponent(payload)).formula,'max(1, casting_mod)')
-  await page.waitForURL(url+'#/handbook/objects/8?item=118&sourceVersionId=1',{timeout:5500})
-  await capture('formula-saved')
-  assert.ok(!requests.some(r=>r.endsWith('make-base')))
 }

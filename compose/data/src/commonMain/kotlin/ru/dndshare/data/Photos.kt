@@ -33,6 +33,8 @@ private val pngHeader = byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10)
 fun checkPortrait(bytes: ByteArray, icon: Boolean) =
     checkPng(bytes, if (icon) 5 else 8, if (icon) 256 else 1600, icon)
 
+fun validateItemImage(bytes: ByteArray) = checkPng(bytes, 5, 2048, false)
+
 private fun checkPng(bytes: ByteArray, limit: Int, max: Int, square: Boolean) {
     if (bytes.size !in 24..limit * 1024 * 1024 || !bytes.copyOfRange(0, 8).contentEquals(pngHeader)) {
         throw Problem(400, "Выберите изображение PNG до $limit МБ.")
@@ -84,7 +86,7 @@ class Photos internal constructor(private val sender: PhotoUpload?) {
     }
 
     internal suspend fun item(bytes: ByteArray, id: Long, cover: Boolean) {
-        checkPng(bytes, 5, 2048, false)
+        validateItemImage(bytes)
         val slot = if (cover) "cover" else "icon"
         send(bytes, PhotoDestination.item(id,cover), slot + "ImageId", slot + "ImageUrl")
     }

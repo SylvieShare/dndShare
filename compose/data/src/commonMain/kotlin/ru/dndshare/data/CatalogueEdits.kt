@@ -74,6 +74,16 @@ class CatalogueEdits internal constructor(
         }
     }
 
+    internal suspend fun imageTarget(id: Long, type: Long, original: CatalogueItem?, cover: Boolean): CatalogueItem {
+        val current = catalogue.item(id)
+        val sameOwner = if (original == null) owns(current.userId) else original.userId == current.userId
+        val sameImage = if (cover) current.coverImageUrl == original?.coverImageUrl
+            else current.iconImageUrl == original?.iconImageUrl && current.svg == original?.svg
+        if (!sameOwner || !sameImage || current.typeId != type)
+            throw Problem(409, "Изображение или владелец изменились. Откройте запись заново.")
+        return current
+    }
+
     suspend fun artwork(item: CatalogueItem, cover: Boolean, png: ByteArray?) = writer.withLock {
         require(canEdit(item))
         unchanged(item)

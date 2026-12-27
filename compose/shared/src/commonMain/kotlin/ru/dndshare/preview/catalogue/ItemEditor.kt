@@ -30,6 +30,9 @@ internal fun ItemEditor(
     var form by remember(item) { mutableStateOf(ItemForm.from(item)) }
     var confirm by remember { mutableStateOf("") }
     var tab by remember { mutableStateOf(0) }
+    val images = remember(item) { mutableStateMapOf<ItemImage, PendingArt>() }
+    val dirty = form != ItemForm.from(item) || images.isNotEmpty()
+    var retry by remember(item) { mutableStateOf<CatalogueSubmission?>(null) }
     val fields = type.fields.arrayValue().filterIsInstance<JsonObject>()
     val schema = if (fields.isNotEmpty()) fields else listOf(buildJsonObject {
         put("key","desc"); put("type","description"); put("name","Описание")
@@ -50,25 +53,41 @@ internal fun ItemEditor(
     val shared = item != null && item.userId == null
     fun cancel() {
         if (!action.busy) {
-            if (form == ItemForm.from(item)) close() else confirm = "cancel"
+            if (!dirty) close() else confirm = "cancel"
         }
     }
     suspend fun complete(id: Long?) {
         space.catalogue.refreshAfterEdit(context.sourceId)
         done(id)
     }
-    fun save() { action.run { complete(service.save(context,type,item,form)) } }
+    fun save() {
+        val submission = retry ?: CatalogueSubmission(context,type,item,form,images.mapValues { it.value.bytes })
+        action.run {
+            try {
+                complete(submission.submit(service))
+            } catch (e: Exception) {
+                if (submission.partiallySaved) retry = submission
+                throw e
+            }
+        }
+    }
     FormDialog(onDismissRequest = ::cancel,title = { ShareHeading(if (item == null) "Новая запись" else "Изменить запись") },
         text = {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                val tabs = listOf("Поля","Просмотр") + if (item != null && LocalPhotos.current != null)
+                retry?.let { submission ->
+                    ShareTitle(form.name)
+                    ShareHint("Запись сохранена. Осталось отправить рисунки.")
+                    for (slot in submission.pending) Text(slot.label)
+                    Feedback(action)
+                    return@Column
+                }
+                val tabs = listOf("Поля","Просмотр") + if (LocalPhotos.current != null)
                     listOf("Рисунки") else emptyList()
                 ScrollTabs(tabs,tab) { if (!action.busy) tab = it }
                 ShareHint(type.name + " · " + if (shared) "Общая запись" else "Личная запись")
-                if (tab == 2 && item != null) {
-                    if (form == ItemForm.from(item)) ItemArt(item,action) { complete(item.id) }
-                    else ShareHint("Сохраните изменения полей перед заменой изображений.")
+                if (tab == 2) {
+                    ItemArt(item,action,images)
                 } else if (tab == 1) {
                     val display=(item ?: CatalogueItem(0,type.id,form.name)).copy(
                         data=form.data,name=form.name.ifBlank { "Новая запись" },nameEn=form.english)
@@ -103,14 +122,14 @@ internal fun ItemEditor(
             }
         },
         confirmButton = { ShareButton({
-            if (shared) confirm="save" else save()
-        },enabled = form.name.isNotBlank() && validation==null && form != ItemForm.from(item),busy = action.busy) {
-            Text("Сохранить")
+            if (shared && retry == null) confirm="save" else save()
+        },enabled = form.name.isNotBlank() && validation==null && dirty,busy = action.busy) {
+            Text(if (retry == null) "Сохранить" else "Повторить")
         } },
-        dismissButton = { ShareTextButton(::cancel,enabled=!action.busy) { Text(if (tab == 2) "Закрыть" else "Отмена") } })
+        dismissButton = { ShareTextButton(::cancel,enabled=!action.busy) { Text(if (retry != null) "Закрыть" else "Отмена") } })
     if (confirm.isNotBlank()) {
         val label = when (confirm) {
-            "cancel" -> "Отменить правки?"
+            "cancel" -> if (retry != null) "Закрыть без оставшихся рисунков?" else "Отменить правки?"
             "delete" -> "Удалить запись?"
             "publish" -> "Сделать запись общей?"
             else -> "Изменить общую запись?"
@@ -121,7 +140,7 @@ internal fun ItemEditor(
                 val op = confirm
                 confirm=""
                 when(op) {
-                    "cancel" -> close()
+                    "cancel" -> if (retry == null) close() else action.run { complete(retry?.savedId) }
                     "save" -> save()
                     "delete" -> action.run { service.delete(requireNotNull(item));complete(null) }
                     "publish" -> action.run { val row=requireNotNull(item);service.publish(row);complete(row.id) }

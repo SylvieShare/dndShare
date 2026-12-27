@@ -45,7 +45,9 @@ export const scenarios = [
   ['books.filters',1,'~~??','Книги по редакции, независимое снятие фильтров, группировка и источники состояний онлайн и офлайн.','handbook-results handbook-offline'],
   ['books.dictionary',1,'~???','Словари, связи, типы, иллюстрации и редактирование.','catalogue','dict'],
   ['books.card',1,'~~??','Специализированные карточки типов, встроенные расчёты и ссылки из описаний.','catalogue structure','rich'],
-  ['books.edit',1,'~~??','Базовая запись проверяется отдельно. Повторно проверить изображения и таблицы после смены редактора, повторяемые секции и права.','catalogue-record catalogue structure'],
+  ['books.edit',1,'~~??','Редактор записи, повторяемые секции, профильные поля, права и сохранение.','catalogue-record catalogue structure'],
+  ['books.media',1,'++~~','Создание с иконкой и обложкой, проверка конфликтов и повтор после частичного сохранения.','catalogue-images catalogue'],
+  ['books.rich',1,'+~~~','Таблица с объединённым заголовком и встроенная формула с модификатором заклинателя.','structure formula'],
   ['books.offline',1,'~???','Первая загрузка, обновление версии, разрыв сети и возврат к последнему полному снимку.','handbook-offline icon-cache'],
   ['rules.2014',2,'~???','Навигация по главам и якорям D&D 2014, поиск, сохранение позиции и таблицы.','search','rules'],
   ['rules.editions',2,'~???','D&D 2024, RED, V20, неизвестная редакция и совместимость старых ссылок.','systems'],
@@ -134,6 +136,8 @@ export const scenarios = [
 const tests = 'compose/rules/src/jvmTest/kotlin/ru/dndshare/client/'
 const matrix = 'compose/parity/wizard/WizardMatrixTest.kt'
 export const evidence = {
+  'books.media': {0: ['compose/scripts/catalogue-images-smoke.mjs'], 1: ['compose/data/src/jvmTest/kotlin/ru/dndshare/data/PhotosTest.kt']},
+  'books.rich': {0: ['compose/scripts/structure-smoke.mjs','compose/scripts/formula-smoke.mjs']},
   'books.results': {0: ['compose/scripts/handbook-results-smoke.mjs'], 1: ['compose/data/src/jvmTest/kotlin/ru/dndshare/data/CatalogueFiltersTest.kt'], 3: ['compose/scripts/handbook-results-smoke.mjs']},
   'wizard.feat-commit': {0: ['compose/scripts/wizard-choices-smoke.mjs'], 1: [tests+'CreationFeatureParityTest.kt'], 3: ['compose/scripts/wizard-choices-smoke.mjs']},
   'wizard.ability-gate': {1: [tests+'CreationValidationTest.kt']},

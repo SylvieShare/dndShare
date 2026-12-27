@@ -21,8 +21,10 @@ import {equipmentSmoke} from './equipment-smoke.mjs'
 import {effectsSmoke} from './effects-smoke.mjs'
 import {rollSmoke} from './roll-smoke.mjs'
 import {diarySmoke} from './diary-smoke.mjs'
+import {catalogueImagesSmoke} from './catalogue-images-smoke.mjs'
+import {formulaSmoke} from './formula-smoke.mjs'
 import {catalogueRecordSmoke} from './catalogue-record-smoke.mjs'
-import {catalogueSmoke} from './catalogue-smoke.mjs'
+import {catalogueSmoke,dictionarySmoke} from './catalogue-smoke.mjs'
 import {guideSmoke} from './guide-smoke.mjs'
 import {adminSmoke} from './admin-smoke.mjs'
 import {musicSmoke} from './music-smoke.mjs'
@@ -146,12 +148,17 @@ async function check(){
       return
     }
     if (process.argv.includes('--dev') && process.argv.includes('--signed-in')) {
-      for (const [flag,probe] of [['--search',searchSmoke],['--catalogue-record',catalogueRecordSmoke],['--catalogue',catalogueSmoke],['--structure',structureSmoke]]) {
-        if (process.argv.includes(flag)) {
-          await probe(page,url,capture,api.requests)
-          assert.deepEqual(errors,[])
-          return
-        }
+      const handbookProbes = [
+        ['--search',searchSmoke], ['--catalogue-record',catalogueRecordSmoke],
+        ['--catalogue',catalogueSmoke], ['--dictionary',dictionarySmoke],
+        ['--structure',structureSmoke], ['--formula',formulaSmoke],
+        ['--catalogue-images',catalogueImagesSmoke],
+      ].filter(([flag])=>process.argv.includes(flag))
+      if (handbookProbes.length) {
+        assert.equal(handbookProbes.length,1,'Run each handbook scenario with a fresh fixture')
+        await handbookProbes[0][1](page,url,capture,api.requests)
+        assert.deepEqual(errors,[])
+        return
       }
       if (process.argv.includes('--wizard-choices')) {
         await choiceSmoke(page,url,capture,api.requests)
