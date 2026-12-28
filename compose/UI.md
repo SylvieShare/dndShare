@@ -15,6 +15,8 @@
 
 | Задача в DnD Share | Точка входа | Граница ответственности |
 | --- | --- | --- |
+| Выбор записи в форме | [CataloguePick](shared/src/commonMain/kotlin/ru/dndshare/preview/CataloguePick.kt) и [CataloguePickerPanel](shared/src/commonMain/kotlin/ru/dndshare/preview/catalogue/CataloguePicker.kt) | Форма задаёт редакцию, типы, исключения, ограничения и обработчик подтверждения. Подключайте через `LocalCataloguePicker`. Каталог, фильтры, карточки и навигация внутри выбора общие. |
+| Словарное значение | [DictionaryRow](shared/src/commonMain/kotlin/ru/dndshare/preview/catalogue/DictionaryRow.kt) | Одна строка с цветом, изображением, кодом и описанием для чтения и выбора. Права на правку проверяет владелец формы. |
 | Раскрываемая группа записей | [SectionHeading](shared/src/commonMain/kotlin/ru/dndshare/preview/Controls.kt) | Без обработчика это обычный заголовок раздела. С обработчиком вся строка становится кнопкой, шеврон и состояние для чтения с экрана следуют за раскрытием. Список хранит состояние групп и выводит только видимые строки. |
 | Ошибка расчёта листа | [calculationFailed](shared/src/commonMain/kotlin/ru/dndshare/preview/characters/SheetFallback.kt) и [PageNotice](shared/src/commonMain/kotlin/ru/dndshare/preview/Async.kt) | Для D&D, RED и V20 используйте одно сообщение с причиной, возвратом и повтором. Пока идёт повтор, кнопка расчёта недоступна, выход остаётся активным. |
 | Мастер с произвольным числом шагов | `ShareWizardFrame` и `ShareWizardActions` | Общий каркас управляет расположением, прокруткой и нижними кнопками. Доступность шага определяет продукт. |

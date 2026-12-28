@@ -52,7 +52,7 @@ internal fun StorageName(editor: SheetEditor, previous: JsonObject?, model: Json
 @Composable
 internal fun NewInventoryItem(editor: SheetEditor, slot: CellAddress, close: () -> Unit) {
     val sheet = editor.sheet
-    val space = LocalSpace.current
+    var browsing by remember { mutableStateOf(false) }
     var manual by remember { mutableStateOf(false) }
     var custom by remember { mutableStateOf(ManualItem("")) }
     var count by remember { mutableIntStateOf(1) }
@@ -79,23 +79,7 @@ internal fun NewInventoryItem(editor: SheetEditor, slot: CellAddress, close: () 
                 }
                 if (manual) ManualFields(custom) { custom=it }
                 else {
-                    val options = rememberRequest(sheet.sourceVersionId) {
-                        val ctx = GameContext(sheet.sourceId, sheet.sourceName, requireNotNull(sheet.sourceVersionId), sheet.sourceVersion)
-                        val offline = space.catalogue.offline(ctx.sourceId)
-                        val types = offline?.metadata?.types ?: (space.catalogue.cachedIndex(ctx.sourceVersionId)
-                            ?: space.catalogue.index(ctx)).types
-                        val allowed = inventoryTypeIds(types).toSet() + setOf(10L, 12L, 13L, 14L, 19L)
-                        val stock = offline?.filter(ctx.sourceVersionId, null, "")?.filter { it.typeId in allowed }
-                            ?: space.catalogue.families(ctx, allowed)
-                        stock.filter { !it.hidden && contentSourceEligible(it, sheet.data["settings"].objectValue()["contentSources"].objectValue()) }
-                            .sortedBy { it.name }
-                    }
-                    Loaded(options) { rows ->
-                        ChooseRow("Предмет", rows.map { it.id.toString() to it.name }, listOfNotNull(record?.id?.toString())) { key ->
-                            record = rows.firstOrNull { it.id == key.toLong() }
-                            if (record?.typeId==19L) count=count.coerceAtMost(999)
-                        }
-                    }
+                    ShareValueRow("Предмет",record?.name ?: "Выбрать",filled=true,onClick={browsing=true})
                 }
                 if (!manual && magic==null) record?.let { row ->
                     ChargeSetup(row,charges) { key,amount -> charges=charges+(key to amount) }
@@ -113,6 +97,16 @@ internal fun NewInventoryItem(editor: SheetEditor, slot: CellAddress, close: () 
         } == true)) { Text(if (magic!=null) "Далее" else "Добавить") } },
         dismissButton = { ShareTextButton(close) { Text("Отмена") } },
     )
+    if (browsing) LocalCataloguePicker.current(CataloguePick("Выбрать предмет",sheet.catalogueContext(),{ types ->
+        val allowed=inventoryTypeIds(types)+listOf(10L,12L,13L,14L,19L)
+        val published=types.map { it.id }.toSet()
+        allowed.filter { it in published }.ifEmpty { allowed }
+    },{browsing=false},sources=sheet.catalogueSources(),initialType=record?.typeId,
+        enabled=editor.enabled) { item ->
+        record=item
+        if (item.typeId==19L) count=count.coerceAtMost(999)
+        browsing=false
+    })
 }
 
 @Composable

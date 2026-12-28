@@ -64,9 +64,15 @@ internal fun EntryCard(repo:Catalogue,local:Library?,item:CatalogueItem,type:Ite
         local?.metadata?.suggests ?: repo.suggestions(dicts)
     }
     val card=remember(item,type,dictionaries.value) { CardData(item,type,dictionaries.value.orEmpty()) }
+    val link=LocalReferenceLink.current
     val reader=CardReader(card,related.value.orEmpty(),related.loading || dictionaries.loading,rows,
-        { if (!preview && it.id!=item.id && !it.hidden) open(it) },
-        { kind,id->if(!preview) nav.go("/handbook/dictionary/$kind/$id") })
+        { if (it.id!=item.id && !it.hidden) {
+            if (link!=null) link("/handbook/item/"+it.id) else if (!preview) open(it)
+        } },
+        { kind,id ->
+            val route="/handbook/dictionary/$kind/$id"
+            if (link!=null) link(route) else if (!preview) nav.go(route)
+        })
     val summary=remember(card) { card.spell?.let { card.spellSummary(it) } ?: card.summary() }
     card.Cover(summary)
     Column(Modifier.fillMaxWidth().padding(horizontal=if(LocalWindow.current==ShareWindow.Phone) 14.dp else 20.dp)

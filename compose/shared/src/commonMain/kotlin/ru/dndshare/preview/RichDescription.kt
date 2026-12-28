@@ -184,12 +184,16 @@ internal fun RichDescription(raw: String, context: CalculationContext = Calculat
     }
 }
 
+// Forms can keep reference navigation inside a reader without replacing the active editor.
+internal val LocalReferenceLink=compositionLocalOf<((String)->Unit)?> { null }
+
 @Composable
 internal fun RichParagraph(raw:String,context:CalculationContext) {
     val nav = LocalNav.current
     val accent = Share.colors.highlight
     var result by remember(raw) { mutableStateOf<String?>(null) }
-    val (text, nodes) = remember(raw, nav, accent, context) {
+    val referenceLink=LocalReferenceLink.current
+    val (text, nodes) = remember(raw, nav, accent, context, referenceLink) {
         val inline = mutableMapOf<String, InlineTextContent>()
         val formatted = annotatedDescription(raw, TextLinkStyles(SpanStyle(color = accent, textDecoration = TextDecoration.Underline)), context, inline) { target ->
             if (target.startsWith("roll:")) {
@@ -198,7 +202,7 @@ internal fun RichParagraph(raw:String,context:CalculationContext) {
                     val roll = rollDice(formula.lowercase().replace('к', 'd'))
                     formula + "   →   " + roll.total
                 }.getOrDefault("Проверьте формулу броска")
-            } else nav.go(target)
+            } else if (referenceLink!=null) referenceLink(target) else nav.go(target)
         }
         formatted to inline
     }

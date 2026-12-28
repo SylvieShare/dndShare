@@ -20,6 +20,7 @@ import {timerWindowsSmoke} from './timer-windows-smoke.mjs'
 import {priorSessionSmoke} from './prior-session-smoke.mjs'
 import {priorWizardSmoke} from './prior-wizard-smoke.mjs'
 import {recoveryLockSmoke} from './recovery-lock-smoke.mjs'
+import {pickerFixture,cataloguePickerSmoke} from './catalogue-picker-smoke.mjs'
 import {groupFixture,handbookGroupsSmoke} from './handbook-groups-smoke.mjs'
 import {sheetEngineSmoke,sheetRecoverySmoke} from './sheet-engine-smoke.mjs'
 import {statSmoke} from './stat-smoke.mjs'
@@ -94,7 +95,13 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
   chronicle:historyEvents,
   thumbnail:process.argv.includes('--cover') ? fs.readFileSync(path.join(root,'shared/build/generated/dndArtwork/drawable/character_placeholder.png')) : undefined,
   recordSheetEvents:process.argv.includes('--dawn') || process.argv.includes('--inventory-events') || process.argv.includes('--resource-events'),
-  configure: process.argv.includes('--handbook-groups') ? groupFixture : process.argv.includes('--world-links') ? data=>{
+  configure: process.argv.includes('--catalogue-picker') ? pickerFixture : process.argv.includes('--equipment') ? data=>{
+    data.types.push({id:1,name:'Оружие',parentTypeId:2},{id:19,name:'Магические предметы',fields:[
+      {key:'activation',name:'Активация',type:'string',group:true},
+      {key:'attunement',name:'Настройка',filter:true,filter_values:['required','none'],
+        filter_labels:{required:'Требуется',none:'Не требуется'}},
+    ]})
+  } : process.argv.includes('--handbook-groups') ? groupFixture : process.argv.includes('--world-links') ? data=>{
     Object.assign(data.world.locations.find(row=>row.id===41),{imageId:4101,imageUrl:'/api/storage/images/4101'})
   } : process.argv.includes('--world-scene') ? data=>{
     Object.assign(data.blocks.items[0],{title:'Смотрительница',type:'npc',data:{referenceId:53}})
@@ -278,6 +285,11 @@ async function check(){
     if (process.argv.includes('--prior-preferences')) {
       const {preferencesSmoke}=await import('./prior-preferences-smoke.mjs')
       await preferencesSmoke(page,capture,api.requests)
+      assert.deepEqual(errors,[])
+      return
+    }
+    if (process.argv.includes('--signed-in') && process.argv.includes('--catalogue-picker')) {
+      await cataloguePickerSmoke(page,url,capture,api.requests)
       assert.deepEqual(errors,[])
       return
     }

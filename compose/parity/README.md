@@ -14,6 +14,10 @@
 
 Автономный прогон начинается с отдельной копии Git без каталога frontend. Подмодуль UI берётся из закреплённой ревизии. Соберите APK и Wasm по [инструкции](../README.md), запустите `python -B compose/scripts/verify_content.py` из корня. Проверьте `--guest-wizard` без входа, `--wizard-flow`, `--catalogue-images`, `--dawn`, `--inventory-events` и `--queue` с входом в dev, затем `--reading` в production. Для проверки split и отката выполните `node scripts/release/web-switch-smoke.mjs <путь-к-готовому-Vue-dist>`. Эти проверки не меняют домены или данные пользователей.
 
+## Выбор записей внутри формы
+
+Из compose запустите `node scripts/smoke.mjs --dev --signed-in --catalogue-picker`. [Сценарий](../scripts/catalogue-picker-smoke.mjs) открывает форму, отключает сеть, меняет ширину окна 390 → 980 → 1440 → 390, выбирает словарное значение по коду и проверяет отправленный документ после восстановления сети. Вторая часть добавляет заклинание выбранного круга. С флагом `--equipment` вместо `--catalogue-picker` проверьте просмотр основы предмета, два экземпляра магической вещи и добавление оружия. [Android-тест](../androidApp/src/androidTest/kotlin/ru/dndshare/preview/CataloguePickerTest.kt) использует стенд `--dev --signed-in --catalogue-picker --serve` и класс `ru.dndshare.preview.CataloguePickerTest`.
+
 ## Группы справочника
 
 Из compose запустите [группировку](../scripts/handbook-groups-smoke.mjs) командой `node scripts/smoke.mjs --dev --handbook-groups`, затем добавьте `--signed-in` для локального снимка с отключённым API. Оба прогона проверяют порядок дробных значений, возврат из карточки, смену и снятие группировки. Для [Android](../androidApp/src/androidTest/kotlin/ru/dndshare/preview/CatalogueGroupsTest.kt) запускайте стенд с флагами `--dev --signed-in --handbook-groups --serve` и класс `ru.dndshare.preview.CatalogueGroupsTest` по инструкции SheetLinksTest ниже.

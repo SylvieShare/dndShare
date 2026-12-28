@@ -12,6 +12,8 @@ import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
+import org.jetbrains.compose.resources.painterResource
+import ru.dndshare.resources.*
 
 private val numbers = setOf("int","integer","number","float","decimal")
 private val choices = setOf("suggest","suggest_array","item","item_array","option_array","enum_array","enum","select")
@@ -232,53 +234,33 @@ private fun ReferenceField(
         }
         return
     }
-    var selecting by remember { mutableStateOf(false) }
-    val selected = remember(rows,scope) {
-        rows.map {
-            val id = identity(it)
-            val word = if (dictionary) scope.names["word:" + field.text("suggest_id") + ":" + id] else scope.pickedNames[id] ?: scope.names[id]
-            word ?: (it as? JsonObject)?.label()?.takeIf(String::isNotBlank) ?: id
-        }
+    val typeKeys=if (item) listOf("item_type","item_type_id","itemTypeId") else
+        listOf("suggest_id","suggest_type_id","suggestTypeId")
+    val type=typeKeys.firstNotNullOfOrNull { field[it].referenceId() }
+    fun nameKey(key:String)=if (dictionary) "word:$type:$key" else key
+    fun display(row:JsonElement):String {
+        val key=identity(row)
+        val name=nameKey(key)
+        return scope.pickedNames[name] ?: scope.names[name] ?:
+            (row as? JsonObject)?.label()?.takeIf(String::isNotBlank) ?: key
     }
-    ShareValueRow(label,if (rows.isEmpty()) "Выбрать" else if (multiple) "Выбрано · " + rows.size else selected.first(),
-        filled=true,onClick={ selecting=!selecting })
-    if (!selecting) return
-    var query by remember { mutableStateOf("") }
-    val anyType = item && listOf("item_type","item_type_id","itemTypeId").all { field[it].referenceId() == null }
-    if (anyType && scope.library == null) SearchField(query,"Найти запись") { query = it }
-    val options = rememberRequest(field,scope,query) {
-        val type = if (item) listOf("item_type","item_type_id","itemTypeId") else
-            listOf("suggest_id","suggest_type_id","suggestTypeId")
-        val id=type.firstNotNullOfOrNull { field[it].referenceId() }
-        when {
-            item -> {
-                val list=scope.library?.filter(scope.game.sourceVersionId,id,"")
-                    ?: if (id!=null) scope.catalogue.families(scope.game,setOf(id))
-                        else { kotlinx.coroutines.delay(240); scope.catalogue.page(scope.game,null,query.trim(),null,0) }
-                list.filterNot { it.hidden }.map { row ->
-                    Choice(row.id.toString(),row.name,if (multiple || field.text("reference_shape") == "object") buildJsonObject { put("id",row.id) } else JsonPrimitive(row.id))
-                }
-            }
-            dictionary && id!=null -> {
-                val words=scope.library?.metadata?.suggests?.get(id.toString()) ?: scope.catalogue.dictionary(id)
-                words.map { Choice(it.id.toString(),it.value,JsonPrimitive(it.id)) }
-            }
-            else -> emptyList()
-        }
+    fun choose(id:Long,title:String) {
+        val key=id.toString()
+        scope.pickedNames[nameKey(key)]=title
+        val ref=if (item && (multiple || field.text("reference_shape")=="object")) buildJsonObject { put("id",id) }
+            else JsonPrimitive(id)
+        if (multiple) put(JsonArray(if (key in keys) rows.filterNot { identity(it)==key } else rows+ref))
+        else put(ref)
     }
-    Loaded(options) { list ->
-        ChooseRow("Варианты",list.map { it.key to it.title },keys) { key ->
-            val choice=list.first { it.key==key }
-            if (item) scope.pickedNames[choice.key]=choice.title
-            if (multiple) put(JsonArray(if (key in keys) rows.filterNot { identity(it)==key } else rows+choice.value))
-            else { put(choice.value);selecting=false }
-        }
-        for (row in rows) {
-            val key=identity(row)
-            val name=list.firstOrNull { it.key==key }?.title ?: scope.names[key] ?: key
-            if (multiple || !field.required()) ShareTextButton({
-                put(if (multiple) JsonArray(rows-row) else null)
-            }) { Text("$name ×") }
-        }
+    ShareValueRow(label,if (rows.isEmpty()) "Выбрать" else if (multiple) "Выбрано · " + rows.size else display(rows.first()),
+        filled=true,onClick={
+            scope.references.open(label,item,type,keys,multiple,::choose)
+        },trailing=if (!multiple && rows.isNotEmpty() && !field.required()) ({
+            ShareIconButton({ put(null) },Modifier.size(36.dp)) {
+                Icon(painterResource(Res.drawable.lucide_x),"Снять выбор · $label",Modifier.size(16.dp))
+            }
+        }) else null)
+    if (multiple && rows.isNotEmpty()) FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        for (row in rows) ShareChip(true,{put(JsonArray(rows-row))}) {Text(display(row)+" ×")}
     }
 }

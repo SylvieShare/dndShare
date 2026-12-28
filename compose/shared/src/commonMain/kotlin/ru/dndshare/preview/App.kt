@@ -168,6 +168,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
             LocalDieClock provides rememberDieClock(),
             LocalArtworkMemory provides artworkMemory,
             LocalSheetDisplayMemory provides sheetMemory,
+            LocalCataloguePicker provides { CataloguePickerPanel(it) },
             LocalSheetEngine provides engine, LocalSpace provides space, LocalMedia provides media, LocalUploads provides uploader, LocalPhotos provides photos, LocalNav provides navigation, LocalEdition provides edition,
             LocalForeground provides foreground, LocalOffline provides state.offline, LocalPrinter provides printer, LocalIssues provides issues,
         ) {

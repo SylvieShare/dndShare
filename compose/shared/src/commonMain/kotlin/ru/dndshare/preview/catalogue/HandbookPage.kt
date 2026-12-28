@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.material3.*
@@ -214,24 +213,7 @@ private fun Dictionary(repo: Catalogue, source: Long, updated: Int, id: Long, se
                 .sortedByDescending { it.id == selected }
             if (rows.isEmpty()) item { ShareHint("Ничего не найдено") }
             items(rows, key = { it.id }) { row ->
-                ShareTile(Modifier.fillMaxWidth(), selected = row.id == selected) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        val accent=row.color?.removePrefix("#")?.takeIf { it.length==6 }?.toIntOrNull(16)
-                            ?.let { Color(it or 0xff000000.toInt()) } ?: Share.colors.highlight
-                        Box(Modifier.width(3.dp).height(32.dp).background(accent,MaterialTheme.shapes.small))
-                        if (!row.iconImageUrl.isNullOrBlank()) {
-                            Artwork(row.iconImageUrl,row.value,Modifier.padding(start=10.dp).size(34.dp),handbook=true,fit=true)
-                        }
-                        Column(Modifier.weight(1f).padding(start=10.dp)) {
-                            Text(row.value,fontWeight=FontWeight.Bold)
-                            row.code?.takeIf { it.isNotBlank() && it!=row.value }?.let { SmallLabel(it,accent) }
-                        }
-                        if (edits.canEdit(row)) ShareIconButton({ editing = row }) {
-                            Icon(painterResource(Res.drawable.lucide_pencil),"Изменить значение")
-                        }
-                    }
-                    if (!row.desc.isNullOrBlank()) RichDescription(row.desc.orEmpty())
-                }
+                DictionaryRow(row,row.id==selected,edit=if (edits.canEdit(row)) ({editing=row}) else null)
             }
         }
     }
@@ -252,22 +234,7 @@ internal fun Collection(context: GameContext, repo: Catalogue, index: Index?, ty
         }
     }
     val selection=remember(nav.current) { ListSelection.read(nav.current) }
-    var menu by remember { mutableStateOf(false) }
-    val filterAction = rememberAction()
-    val current = index?.types?.find { it.id == type }
-    val words=rememberRequest(repo,type,local) {
-        val wanted=when(type) {
-            6L->setOf(18L,19L)
-            5L->setOf(7L)
-            else->emptySet()
-        }
-        local?.metadata?.suggests ?: repo.suggestions(wanted)
-    }
-    val controls=remember(current) { catalogueControls(current) }
-    val grouping=controls.groups.find { it.path==selection.group }
-    val labels=rememberRequest(context,grouping,local) {
-        if (grouping==null) emptyList() else catalogueOptions(repo,context,listOf(grouping),local)[grouping.path].orEmpty()
-    }
+    val current=index?.types?.find { it.id==type }
     var creating by remember { mutableStateOf(false) }
     if (current != null) {
         if (creating) ItemEditor(current,null,index,local,{ creating = false }) { id ->
@@ -275,118 +242,10 @@ internal fun Collection(context: GameContext, repo: Catalogue, index: Index?, ty
             if (id!=null) open(id,term)
         }
     }
-    fun apply(next: ListSelection) {
-        val link = next.route(type, context.sourceVersionId, term)
-        if (link.length > 1024 || filterAction.busy) return
-        filterAction.run {
-            if (type != null && selection.books != next.books) repo.saveBooks(context.sourceVersionId, next.books)
-            menu = false
-            nav.replace(link)
-        }
-    }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) { SearchField(term, "Поиск по названию") { term = it.take(256) } }
-        Box {
-            ShareIconButton({ menu = true }) {
-                Icon(painterResource(Res.drawable.lucide_list_filter), "Фильтры и книги",
-                    tint = if (selection.size > 0) Share.colors.highlight else Share.colors.text)
-            }
-            if (menu) FilterDialog(context, index, type, controls, local, selection, term, filterAction, ::apply) { menu = false }
-        }
-        if (current != null && LocalSpace.current.catalogueEdits.signedIn) ShareIconButton({ creating = true }) {
-            Icon(painterResource(Res.drawable.lucide_plus), "Добавить запись", tint = Share.colors.highlight)
-        }
-    }
-    if (!menu) Feedback(filterAction)
-    if (selection.size > 0) ActiveFilters(context, selection, controls, index, local, ::apply)
-    if (type == null && term.trim().isEmpty()) {
-        ShareHint("Ищите по всем разделам выбранной системы.")
-        return
-    }
-    val updated by repo.revision.collectAsState()
-    key(term.trim(), selection) {
-        var expanded by rememberSaveable { mutableStateOf(listOf<String>()) }
-        val scroll = rememberLazyListState()
-        var requested by rememberSaveable { mutableIntStateOf(40) }
-        key(local, updated) {
-            val scope = rememberCoroutineScope()
-            val query = term.trim()
-            val books = selection.books
-            val rows = remember { mutableStateListOf<CatalogueItem>() }
-            var loading by remember { mutableStateOf(true) }
-            var more by remember { mutableStateOf(true) }
-            var failure by remember { mutableStateOf<String?>(null) }
-            var complete by remember { mutableStateOf<List<CatalogueItem>?>(null) }
-            var initial by remember { mutableStateOf(true) }
-            suspend fun append() {
-                if (!initial && (loading || !more)) return
-                loading = true
-                failure = null
-                try {
-                    val library = local?.takeUnless { repo.needsRefresh(context.sourceId) }
-                    if (library != null || type == null) {
-                        val all = complete ?: withContext(Dispatchers.Default) {
-                            library?.filter(context.sourceVersionId, type, query, books = books, filters = selection.fields)
-                                ?: repo.allMatches(context, query, books)
-                        }.also { complete = it }
-                        val end = if (grouping != null) all.size else maxOf(requested, rows.size + 40).coerceAtMost(all.size)
-                        rows.addAll(all.subList(rows.size, end))
-                        more = end < all.size
-                    } else {
-                        val known = rows.mapTo(mutableSetOf()) { it.id }
-                        do {
-                            val offset = rows.size
-                            val limit = if (grouping == null) (requested - offset).coerceIn(40, 500) else 500
-                            val batch = withContext(Dispatchers.Default) {
-                                repo.page(context, type, query, null, offset, limit, books, selection.fields)
-                            }
-                            val extra = batch.filter { known.add(it.id) }
-                            rows.addAll(extra)
-                            more = batch.size == limit && extra.isNotEmpty()
-                        } while (more && (grouping != null || rows.size < requested))
-                    }
-                    requested = rows.size.coerceAtLeast(40)
-                } catch (e: Exception) { failure = e.explanation() }
-                finally { loading = false; initial = false }
-            }
-            LaunchedEffect(Unit) { if (query.isNotBlank()) delay(260); append() }
-            val groups = remember(rows.size, grouping, labels.value) {
-                catalogueGroups(rows.toList(), grouping, labels.value.orEmpty())
-            }
-            LaunchedEffect(selected,groups) {
-                if (grouping!=null && selected!=null) {
-                    val chosen=groups.firstOrNull { group -> group.entries.any { it.id==selected } }
-                    if (chosen!=null && chosen.key !in expanded) expanded=expanded+chosen.key
-                }
-            }
-            if (initial) {
-                repeat(4) { ShareSkeleton(Modifier.height(64.dp)) }
-            } else
-            LazyColumn(state = scroll, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-                for (group in groups) {
-                    if (grouping!=null) {
-                        val openGroup=group.key in expanded
-                        item(key="group/"+group.key) {
-                            SectionHeading(group.title,group.entries.size,openGroup) {
-                                expanded=if (openGroup) expanded-group.key else expanded+group.key
-                            }
-                        }
-                        if (!openGroup) continue
-                    }
-                    items(group.entries, key = { "entry/"+it.id }) { item ->
-                        CatalogueRow(item,current ?: index?.types?.find { it.id==item.typeId },selected==item.id,words.value.orEmpty()) {
-                            open(item.id,term)
-                        }
-                    }
-                }
-                if (loading) items(4) { ShareSkeleton(Modifier.height(64.dp)) }
-                else if (more) item {
-                    failure?.let { ShareHint(it) }
-                    ShareTextButton({ scope.launch { append() } }, Modifier.fillMaxWidth()) {
-                        Text(if (failure == null) "Показать ещё" else "Повторить")
-                    }
-                } else if (rows.isEmpty()) item { ShareHint("Ничего не найдено") }
-            }
-        }
-    }
+    val create:(()->Unit)?=if (current!=null && LocalSpace.current.catalogueEdits.signedIn) ({creating=true}) else null
+    CollectionList(context,repo,index,type,local,selected,term,{term=it},selection,{ next ->
+        val link=next.route(type,context.sourceVersionId,term)
+        if (type!=null && selection.books!=next.books) repo.saveBooks(context.sourceVersionId,next.books)
+        nav.replace(link)
+    },create) { open(it.id,term) }
 }

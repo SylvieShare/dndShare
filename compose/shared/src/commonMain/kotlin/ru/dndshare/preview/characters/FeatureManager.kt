@@ -59,10 +59,8 @@ internal fun FeatureManager(editor:SheetEditor,derived:DndDerivedValues,chosenGr
     }
     if (chosenGroup==null) return
     var section by remember(chosenGroup) { mutableStateOf<FeatureSection>(chosenGroup) }
-    var query by remember(section) { mutableStateOf("") }
-    var limit by remember(section,query) { mutableIntStateOf(20) }
+    var browsing by remember(section) { mutableStateOf(false) }
     val entries=sheet.values[section.field].arrayValue().filterIsInstance<JsonObject>()
-    val request=rememberRequest(space,section,sheet.sourceVersionId) { featureCatalogue(space.catalogue,sheet,section) }
     var chosen by remember(section) { mutableStateOf<CatalogueItem?>(null) }
     var removing by remember(section) { mutableStateOf<JsonObject?>(null) }
     val remove=removing
@@ -72,7 +70,24 @@ internal fun FeatureManager(editor:SheetEditor,derived:DndDerivedValues,chosenGr
         return
     }
     if (item!=null) {
-        ConfigureFeature(editor,derived,section,item,request.value ?: return,{ chosen=null },{ close() })
+        val request=rememberRequest(space,section,item.id,sheet.sourceVersionId) {
+            featureCatalogue(space.catalogue,sheet,section)
+        }
+        val library=request.value
+        if (library!=null) ConfigureFeature(editor,derived,section,item,library,{ chosen=null },close)
+        else FormDialog({chosen=null},title={ShareHeading(item.name)},text={Loaded(request) {}},
+            confirmButton={ShareTextButton({chosen=null}) { Text("Назад") }})
+        return
+    }
+    if (browsing) {
+        val used=entries.mapNotNull { it.referenceId() }.toSet()
+        LocalCataloguePicker.current(CataloguePick(section.title,sheet.catalogueContext(),{listOf(section.type)},
+            {browsing=false},sources=sheet.catalogueSources(),enabled=editor.enabled,
+            accept={ row -> (row.id !in used || row.data["repeatable"]==JsonPrimitive(true)) &&
+                row.data["selection_parent_id"].referenceId()==null },confirm={"Далее"}) {
+            chosen=it
+            browsing=false
+        })
         return
     }
     FormDialog(onDismissRequest={ close() },title={ ShareHeading("Способности и черты") },text={
@@ -87,20 +102,8 @@ internal fun FeatureManager(editor:SheetEditor,derived:DndDerivedValues,chosenGr
                     onClick=if (nested || existing==null || !editor.enabled) null else ({ removing=entry }))
                 if (existing!=null) for (value in featureChoiceLabels(existing,entry,derived)) ShareHint(value)
             }
-            SearchField(query,"Найти в справочнике") { query=it }
-            Loaded(request) { library ->
-                val options=remember(library,query,entries) {
-                    val used=entries.mapNotNull { it.referenceId() }.toSet()
-                    library.entries.values.filter {
-                        (it.id !in used || it.data["repeatable"]==JsonPrimitive(true)) &&
-                            it.data["selection_parent_id"].referenceId()==null &&
-                            (it.name.contains(query.trim(),true) || it.nameEn.orEmpty().contains(query.trim(),true))
-                    }.sortedBy { it.name.lowercase() }
-                }
-                if (options.isEmpty()) ShareHint("Нет подходящих записей в выбранных книгах.")
-                for (entry in options.take(limit)) ShareValueRow(entry.name,"Добавить",filled=true,
-                    onClick=if (!editor.enabled) null else ({ chosen=entry }))
-                if (options.size>limit) ShareTextButton({ limit+=20 }) { Text("Ещё") }
+            ShareSecondaryButton({browsing=true},Modifier.fillMaxWidth(),enabled=editor.enabled) {
+                Text("Добавить из справочника")
             }
         }
     },confirmButton={ ShareTextButton({ close() }) { Text("Закрыть") } })

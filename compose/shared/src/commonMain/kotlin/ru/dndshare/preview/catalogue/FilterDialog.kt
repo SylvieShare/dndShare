@@ -137,10 +137,12 @@ private fun FilterSection(title: String, options: List<Pair<JsonPrimitive, Strin
 
 @Composable
 internal fun ActiveFilters(context: GameContext, selection: ListSelection, controls: CatalogueControls,
-                           index: Index?, local: Library?, apply: (ListSelection) -> Unit) {
+                           index: Index?, local: Library?, quickPath:String?, apply: (ListSelection) -> Unit) {
     val repo = LocalSpace.current.catalogue
     val facets=controls.filters
-    val active = facets.filter { it.path in selection.fields }
+    val visible=selection.fields.filterKeys { it!=quickPath }
+    if (visible.isEmpty() && selection.books.isEmpty() && selection.group.isBlank()) return
+    val active = facets.filter { it.path in visible }
     val options = rememberRequest(context, active, local) { catalogueOptions(repo, context, active, local) }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -150,7 +152,7 @@ internal fun ActiveFilters(context: GameContext, selection: ListSelection, contr
             val label = book?.code?.ifBlank { book.name } ?: "Книга №$id"
             ShareChip(true, { apply(selection.copy(books = selection.books - id)) }) { Text("$label  ×") }
         }
-        for ((path, value) in selection.fields) {
+        for ((path, value) in visible) {
             val name = facets.find { it.path == path }?.name ?: path
             val suffix = when {
                 value is JsonArray -> {

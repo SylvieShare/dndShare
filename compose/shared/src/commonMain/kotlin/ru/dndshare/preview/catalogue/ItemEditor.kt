@@ -15,7 +15,8 @@ import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
 internal data class FormScope(val game: GameContext,val library: Library?,val catalogue: Catalogue,val names: Map<String,String>,
-                              val itemId:Long,val root:JsonObject,val typeId:Long,val pickedNames:MutableMap<String,String>,val index:Index?)
+                              val itemId:Long,val root:JsonObject,val typeId:Long,val pickedNames:MutableMap<String,String>,val index:Index?,
+                              val references:ReferenceSelection)
 
 @Composable
 internal fun ItemEditor(
@@ -73,6 +74,9 @@ internal fun ItemEditor(
         if (item != null && form == ItemForm.from(item)) null
         else validateForm(schema,form.data,type=type.id) ?: catalogueProfileIssue(type.id,form.data)
     }
+    val references=remember(item,type,space) { ReferenceSelection() }
+    val scope=FormScope(context,library,space.catalogue,resolved.value.orEmpty(),item?.id ?: 0L,
+        form.data,type.id,pickedNames,index,references)
     val shared = item != null && item.userId == null
     fun cancel() {
         if (!action.busy) {
@@ -116,7 +120,9 @@ internal fun ItemEditor(
                 } else if (tab == 1) {
                     val display=(item ?: CatalogueItem(0,type.id,form.name)).copy(
                         data=form.data,name=form.name.ifBlank { "Новая запись" },nameEn=form.english)
-                    EntryCard(space.catalogue,library,display,type,{},preview=true)
+                    ReferenceReader(space.catalogue,index,library) {
+                        EntryCard(space.catalogue,library,display,type,{},preview=true)
+                    }
                 } else {
                     ShareLabeledField(form.name,{ form=form.copy(name=it.take(255)) },"Название")
                     if (item != null) ShareLabeledField(form.english,{ form=form.copy(english=it.take(255)) },"На английском")
@@ -128,7 +134,6 @@ internal fun ItemEditor(
                             form=form.copy(books=if (id in form.books) form.books-id else form.books+id)
                         }
                     }
-                    val scope = FormScope(context,library,space.catalogue,resolved.value.orEmpty(),item?.id ?: 0L,form.data,type.id,pickedNames,index)
                     if (type.id==19L) MagicItemFields(scope,schema,form.data,branch) { form=form.copy(data=it) }
                     else EntryFields(scope,schema,form.data,0,branch) { form=form.copy(data=it) }
                     if (item != null) {
@@ -153,6 +158,7 @@ internal fun ItemEditor(
             Text(if (retry == null) "Сохранить" else "Повторить")
         } },
         dismissButton = { ShareTextButton(::cancel,enabled=!action.busy) { Text(if (retry != null) "Закрыть" else "Отмена") } })
+    references.Panel(scope)
     if (confirm.isNotBlank()) {
         val label = when (confirm) {
             "cancel" -> if (retry != null) "Закрыть без оставшихся рисунков?" else "Отменить правки?"

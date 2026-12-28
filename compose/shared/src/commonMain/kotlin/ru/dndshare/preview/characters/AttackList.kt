@@ -272,51 +272,17 @@ private fun ShareRoughRow.WeaponPanel(editor: SheetEditor, derived: DndDerivedVa
 @Composable
 private fun NewAttack(editor: SheetEditor,close: () -> Unit) {
     val sheet = editor.sheet
-    val space = LocalSpace.current
-    val options = rememberRequest(sheet.sourceVersionId) {
-        val ctx = GameContext(sheet.sourceId,sheet.sourceName,requireNotNull(sheet.sourceVersionId),sheet.sourceVersion)
-        val offline = space.catalogue.offline(ctx.sourceId)
-        val stock = offline?.filter(ctx.sourceVersionId,null,"") ?: space.catalogue.families(ctx,setOf(1L,19L))
-        stock.filter { (it.typeId==1L || MagicEquipmentKind.Weapon in magicBaseKinds(it)) &&
-            !it.hidden && contentSourceEligible(it,
-            sheet.data["settings"].objectValue()["contentSources"].objectValue()) }.sortedBy { it.name }
-    }
-    var search by remember { mutableStateOf("") }
-    var selected by remember { mutableStateOf<CatalogueItem?>(null) }
-    var details by remember(selected) { mutableStateOf(false) }
-    val gear=selected?.takeIf { it.typeId==19L }
-    if (details && gear!=null) {
-        MagicItemForm(editor,gear,null,{ details=false }) { configured ->
+    var magic by remember { mutableStateOf<CatalogueItem?>(null) }
+    LocalCataloguePicker.current(CataloguePick("Добавить оружие",sheet.catalogueContext(),{ listOf(1L,19L) },close,
+        sources=sheet.catalogueSources(),enabled=editor.enabled,
+        accept={ it.typeId==1L || it.typeId==19L && MagicEquipmentKind.Weapon in magicBaseKinds(it) },
+        confirm={ if(it.typeId==19L) "Далее" else "Добавить" }) { item ->
+        if (item.typeId==19L) magic=item else editor.checked(close) { listOf(sheet.addAttack(item)) }
+    })
+    val gear=magic
+    if (gear!=null) {
+        MagicItemForm(editor,gear,null,{ magic=null }) { configured ->
             editor.checked(close,gear) { listOf(sheet.addMagicAttack(configured,gear)) }
         }
-        return
     }
-    FormDialog(onDismissRequest = close,title = { ShareHeading("Добавить оружие") },text = {
-        Loaded(options) { rows ->
-            if (rows.isEmpty()) ShareHint("Нет записей для этой редакции и набора книг.")
-            else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SearchField(search, "Найти оружие") { search = it }
-                val filtered = rows.filter { it.name.contains(search.trim(), true) || it.nameEn.orEmpty().contains(search.trim(), true) }
-                if (filtered.isEmpty()) ShareHint("Ничего не найдено")
-                androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(filtered.size, key = { filtered[it].id }) { index ->
-                        val item = filtered[index]
-                        ShareTile(Modifier.fillMaxWidth(), selected = selected?.id == item.id,
-                            color = Share.colors.raised, onClick = { selected = item }, padding = PaddingValues(8.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Artwork(item.iconImageUrl, item.name, Modifier.size(38.dp), handbook = true, fit = true)
-                                ShareTitle(item.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                                if (item.id == selected?.id) Icon(painterResource(Res.drawable.lucide_circle_check), "Выбрано",
-                                    Modifier.size(19.dp), tint = Share.colors.highlight)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    },confirmButton = { ShareButton({
-        if (gear!=null) details=true else editor.checked(close) { listOf(sheet.addAttack(requireNotNull(selected))) }
-    },enabled = selected != null && editor.enabled) { Text(if (gear==null) "Добавить" else "Далее") } },
-        dismissButton = { ShareTextButton(close) { Text("Отмена") } })
 }
