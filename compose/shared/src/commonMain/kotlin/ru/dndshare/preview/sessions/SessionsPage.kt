@@ -136,7 +136,7 @@ internal fun sessionTab(view:SessionView,path:String,mark:WorldBookmark,last:Lis
     val recent=last.takeIf { it.size==3 && it[0]==view.myRole && it[1]==path && '?' !in path }?.last()
     if (!view.master) return recent?.takeIf { it in playerTabs } ?: "Партия"
     return sessionModes[path.substringAfter("?view=","").substringBefore('&')] ?:
-        recent ?: worldTabs[mark.section] ?: "Сюжет"
+        recent ?: worldTabs[mark.section] ?: sessionModes[mark.primary] ?: "Сюжет"
 }
 
 @Composable
@@ -242,9 +242,10 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
                     battleOverWorld=false
                 }
             }
-            LaunchedEffect(mark,view.myRole) {
+            LaunchedEffect(mark,tab,view.myRole) {
                 if (view.master) {
-                    try { positions.save(view,mark) } catch (e:Exception) { e.explanation() }
+                    val primary=sessionModes.entries.firstOrNull { it.value==tab }?.key
+                    try { positions.save(view,mark.copy(primary=primary)) } catch (e:Exception) { e.explanation() }
                 }
             }
             val canvas = remember(view.session.uuid,view.myRole) { StoryCanvasState() }

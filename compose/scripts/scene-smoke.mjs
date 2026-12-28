@@ -3,6 +3,25 @@ import assert from 'node:assert/strict'
 // All writes in this test go to an ephemeral loopback map.
 export async function sceneSmoke(page,url,capture,requests) {
   assert.equal(new URL(url).hostname,'127.0.0.1')
+  // Use one verified GLB at two addresses so only the selected tier changes.
+  const detailed=[],light=[]
+  page.on('request',req=>{
+    const address=new URL(req.url())
+    if(address.pathname.startsWith('/api/maps/models/') && address.pathname.endsWith('/lod'))light.push(req.url())
+  })
+  await page.route(url+'api/maps/models',async route=>{
+    const response=await route.fetch()
+    const rows=await response.json()
+    for(const row of rows) if(row.lodUrl)row.renderUrl=row.lodUrl.replace('/lod?','/render?')
+    await route.fulfill({response,json:rows})
+  })
+  await page.route('**/api/maps/models/*/render?*',async route=>{
+    const address=route.request().url()
+    detailed.push(address)
+    const response=await route.fetch({url:address.replace('/render?','/lod?')})
+    assert.ok(response.ok())
+    await route.fulfill({response})
+  })
   await page.setViewportSize({width:390,height:915})
   await page.goto(url+'#/maps/editor/library')
   await page.reload()
@@ -81,6 +100,16 @@ export async function sceneSmoke(page,url,capture,requests) {
     }
   }))
   assert.ok(cached.some(key=>String(key).startsWith('account:7:art:v1:m:')))
+  assert.deepEqual(detailed,[])
+  const initialLight=light.slice()
+  assert.ok(initialLight.length>0)
+  for(let i=0;i<10 && !detailed.length;i++)await tap(300,876)
+  await capture('map-detailed',850)
+  assert.ok(detailed.some(address=>address.includes('00000000-0000-0000-0000-000000000023/render?')))
+  assert.equal(writes(),before+1)
+  await tap(256,876)
+  await capture('map-detail-reset')
+  assert.deepEqual(light,initialLight)
   const recent = requests.length
   await page.goto(url+'#/map-screen/DEMO')
   await capture('map-public',1500)

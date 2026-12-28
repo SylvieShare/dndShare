@@ -47,6 +47,7 @@ data class WorldBookmark(
     val focus:WorldRef?=null,
     val trail:List<WorldRef> = emptyList(),
     val expanded:Set<Long> = emptySet(),
+    val primary:String?=null,
 ) {
     init {
         require(section==null || section in worldKinds)
@@ -54,8 +55,8 @@ data class WorldBookmark(
         require(trail.size<=10 && expanded.size<=4096 && expanded.all { it>0 })
     }
 
-    fun select(kind:StoryKind?,target:WorldRef?=null) = copy(section=kind,focus=target,trail=emptyList())
-    fun follow(ref:WorldRef) = if (ref==focus) this else copy(section=ref.kind,focus=ref,
+    fun select(kind:StoryKind?,target:WorldRef?=null) = copy(section=kind,focus=target,trail=emptyList(),primary=null)
+    fun follow(ref:WorldRef) = if (ref==focus) this else copy(section=ref.kind,focus=ref,primary=null,
         trail=(trail+listOfNotNull(focus)).takeLast(10))
 
     fun back(known:Set<WorldRef>):WorldBookmark {
@@ -67,7 +68,7 @@ data class WorldBookmark(
     fun toggle(id:Long) = if (id in expanded) copy(expanded=expanded-id) else openBranch(listOf(id))
 }
 
-class WorldPositions internal constructor(private val local:LocalStore) {
+class WorldPositions internal constructor(private val local:LocalStore,private val prior:PriorSession?=null) {
     private fun key(view:SessionView):String {
         require(view.master)
         return "world-position:"+segment(view.session.uuid)
@@ -75,7 +76,13 @@ class WorldPositions internal constructor(private val local:LocalStore) {
 
     suspend fun read(view:SessionView):WorldBookmark {
         val name = key(view)
-        return try { local.record<WorldBookmark>(name) ?: WorldBookmark() }
+        return try {
+            local.record<WorldBookmark>(name)?.let { return it }
+            val inherited=prior?.position(view) ?: return WorldBookmark()
+            if (inherited==WorldBookmark()) return inherited
+            if (local.replace(name,null,WireJson.encodeToString(inherited))) inherited
+            else local.record<WorldBookmark>(name) ?: WorldBookmark()
+        }
         catch (e:CancellationException) { throw e }
         catch (_:Exception) { WorldBookmark() }
     }

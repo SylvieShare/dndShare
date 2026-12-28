@@ -82,6 +82,39 @@ class SessionWorldTest {
         assertEquals(WorldBookmark(),positions.read(dm))
     }
 
+    @Test fun previousWorkspaceIsRestrictedToTheMasterAndTheCurrentSession() = runTest {
+        val memory=Memory()
+        var reads=0
+        val prior=PriorSession(PriorSessionStorage { owner,session,field ->
+            assertEquals(7L,owner)
+            assertEquals("table",session)
+            reads++
+            when(field) {
+                SessionPreference.View -> "npcs"
+                SessionPreference.History -> """[{"type":"location","id":7,"title":"private"},{"type":"bad","id":2}]"""
+                SessionPreference.Locations -> """[7,-1,7,{},null,"8"]"""
+                SessionPreference.Journal -> "42"
+            }
+        },7)
+        val positions=WorldPositions(memory,prior)
+        val player=dm.copy(myRole="player")
+        val schedule=Schedule(Transport { _,_,_ -> error("no network") },memory,prior)
+        assertFailsWith<IllegalArgumentException> { positions.read(player) }
+        assertFailsWith<IllegalArgumentException> { schedule.selected(player) }
+        assertEquals(0,reads)
+        val saved=positions.read(dm)
+        assertEquals(StoryKind.Npc,saved.section)
+        assertEquals(listOf(root),saved.trail)
+        assertEquals(setOf(7L,8L),saved.expanded)
+        assertFalse(memory.rows.values.single().contains("private"))
+        assertEquals(42L,schedule.selected(dm))
+        positions.save(dm,WorldBookmark(primary="music"))
+        schedule.rememberSelection(dm,19)
+        assertEquals("music",positions.read(dm).primary)
+        assertEquals(19L,schedule.selected(dm))
+        assertEquals(4,reads)
+    }
+
     @Test fun editsMergeFreshUnrelatedFieldsAndRejectAStaleNameOrDeletion() = runTest {
         val original=catalogue.index.getValue(person).value
         var latest=JsonObject(original+mapOf("role" to JsonPrimitive("Капитан"),"editVersion" to JsonPrimitive("fresh")))

@@ -11,6 +11,15 @@ class SessionAddressTest {
     private val story=listOf("gm",base,"Сюжет")
     private val mark=WorldBookmark()
 
+    @Test fun masterViewSurvivesRestartButCannotOverrideALinkOrRoleChange() {
+        val music=mark.copy(primary="music")
+        assertEquals("Музыка",sessionTab(gm,base,music))
+        assertEquals("Партия",sessionTab(player,base,music))
+        assertEquals("Сюжет",sessionTab(gm,base+"?view=story",music))
+        assertEquals("NPC",sessionTab(gm,base+"?view=npcs",music.atAddress(base+"?view=npcs")))
+        assertEquals("Сюжет",sessionTab(gm,base,mark.copy(primary="unknown")))
+    }
+
     @Test fun explicitSessionViewWinsWhenReturningFromAnotherPage() {
         for (kind in worldKinds) {
             val url=base+"?view="+kind.endpoint+"&"+kind.relationKey+"=41"

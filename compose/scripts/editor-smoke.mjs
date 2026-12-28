@@ -33,7 +33,7 @@ export async function editorSmoke(page,url,capture,requests) {
       getter.onsuccess=()=>{db.close();resolve(getter.result?JSON.parse(getter.result):null)}
       getter.onerror=()=>{db.close();reject(getter.error)}
     }
-  }),'account:7:'+key+id)
+  }),key.startsWith('device:')?key:'account:7:'+key+id)
   const waitDraft=async count=>{
     for (let i=0;i<42;i++){
       const saved=await read()
@@ -66,6 +66,7 @@ export async function editorSmoke(page,url,capture,requests) {
   }
   const start=requests.length
   try {
+    await page.evaluate(()=>localStorage.setItem('dndshare.maps.force-lod','true'))
     await page.goto(url+'#/maps/editor/'+id)
     await reload(390,915)
     await capture('editor-iso',160)
@@ -147,9 +148,15 @@ export async function editorSmoke(page,url,capture,requests) {
     await tap(352,876)
     await tap(39,611)
     await capture('editor-performance')
+    assert.equal(await read('device:maps:force-lod'),true)
+    await tap(302,245)
+    assert.equal(await read('device:maps:force-lod'),false)
+    await capture('editor-automatic')
     await page.keyboard.press('Escape')
     await reload(1440,980)
     await capture('editor-shelf')
+    assert.equal(await read('device:maps:force-lod'),false)
+    assert.equal(await page.evaluate(()=>localStorage.getItem('dndshare.maps.force-lod')),'true')
     await drag([202,282],[807,245],110,'editor-shelf-preview')
     const [created]=await waitDraft(1)
     assert.equal(created.op,'insert')

@@ -128,10 +128,15 @@ private external fun localRecord(owner:String,key:String,limit:Int):Promise<JsSt
 @JsFun("""key => {try{return localStorage.getItem(key)}catch{return null}}""")
 private external fun preference(key:String):String?
 
-internal object BrowserPriorStorage : PriorStorage, PriorWizardStorage, PriorSheetStorage, PriorPreferenceStorage {
+internal object BrowserPriorStorage : PriorStorage, PriorWizardStorage, PriorSheetStorage, PriorPreferenceStorage, PriorSessionStorage {
+    override suspend fun preference(owner:Long,session:String,field:SessionPreference):String? {
+        require(owner>0 && session.matches(Regex("[a-zA-Z0-9_-]{1,128}")))
+        val key="dnd-share:session-${field.suffix}:v1:$session"
+        return readLocal(owner,key,1)?.value
+    }
     override val preferences by lazy {
         PriorPreferences.read(preference("dndshare.gameContext.sourceVersionId"),
-            preference("dndshare.handbook.contentSourceIds"))
+            preference("dndshare.handbook.contentSourceIds")).copy(forceLod=preference("dndshare.maps.force-lod")=="true")
     }
 
     override suspend fun wizard(owner:Long?,kind:PriorWizardKind)=readLocal(owner,kind.storageKey,2)

@@ -8,6 +8,7 @@ class Client(
     private val photos: PhotoUpload? = null, private val prior: PriorStorage? = null,
 ) {
     val account = Account(transport, storage)
+    private val quality=MapQuality(storage,(prior as? PriorPreferenceStorage)?.preferences?.forceLod==true)
     fun bindUploads(picker:UploadPicker?,state:AccountState):UploadPicker? {
         if (picker==null || state.user==null) return null
         val revision=state.revision
@@ -91,7 +92,7 @@ class Client(
             response
         } else null
         val user = if (state.offline) state.user?.copy(roles=emptyList()) else state.user
-        return Workspace(bound, local, account, user, events, upload,prior)
+        return Workspace(bound, local, account, user, events, upload,prior,quality)
     }
 }
 
@@ -100,6 +101,7 @@ class Workspace internal constructor(
     private val local: LocalStore,
     private val account: Account,
     val user: User?, events: EventStream?, upload: PhotoUpload?, prior: PriorStorage? = null,
+    val mapQuality:MapQuality=MapQuality(local),
 ) {
     val priorPreferences = (prior as? PriorPreferenceStorage)?.preferences
     val formDrafts = FormDrafts(local)
@@ -118,7 +120,8 @@ class Workspace internal constructor(
     val d20Rolls = RemoteRolls(network,local,characters,red = false)
     val sessions = Sessions(network, events, formDrafts)
     val invitations = Invitations(sessions,characters)
-    val worldPositions = WorldPositions(local)
+    private val priorSession = if (prior is PriorSessionStorage && user!=null) PriorSession(prior,user.id) else null
+    val worldPositions = WorldPositions(local,priorSession)
     val storyBoards = StoryBoards(local)
     val encounters = Encounters(network, local)
     val experience = RosterExperience(network, local, user)
@@ -131,7 +134,7 @@ class Workspace internal constructor(
     val modelEditor = ModelCatalogue(network,local,user)
     val campaignMaps = CampaignMaps(network, local)
     val journal = Journal(network)
-    val schedule = Schedule(network,local)
+    val schedule = Schedule(network,local,priorSession)
     val library = AccountLibrary(network)
     val administration = Administration(network,user)
     val reporter = IssueReporter(network)

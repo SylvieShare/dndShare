@@ -100,7 +100,9 @@ internal fun BoxScope.EditorViewControls(
 }
 
 @Composable
-internal fun MapWorkload(scene:Scene,meshes:Map<String,Mesh>,frame:RenderedScene?,elapsedMs:Long,close:()->Unit) {
+internal fun MapWorkload(scene:Scene,meshes:Map<String,Mesh>,frame:RenderedScene?,elapsedMs:Long,quality:ru.dndshare.data.MapQuality,close:()->Unit) {
+    val forced by quality.forced.collectAsState()
+    val action=ru.dndshare.preview.rememberAction()
     ShareDialog(onDismissRequest=close,title={ ShareHeading("Нагрузка") },text={
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             fun number(value:Int)=value.toString().reversed().chunked(3).joinToString(" ").reversed()
@@ -110,6 +112,12 @@ internal fun MapWorkload(scene:Scene,meshes:Map<String,Mesh>,frame:RenderedScene
                     Text(value)
                 }
             }
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                Text("Всегда использовать лёгкие модели",Modifier.weight(1f))
+                ShareSwitch(forced==true,{ value -> action.run { quality.set(value) } },enabled=forced!=null && !action.busy)
+            }
+            ShareHint("В автоматическом режиме при приближении загружаются более детальные модели.")
+            ru.dndshare.preview.Feedback(action)
             field("Плитки",number(scene.pieces.count { it.key=="tiles" }))
             field("Объекты",number(scene.pieces.count { it.key=="objects" }))
             field("Источники света",number(scene.lamps.size))

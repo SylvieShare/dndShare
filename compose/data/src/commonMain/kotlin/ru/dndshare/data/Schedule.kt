@@ -63,13 +63,16 @@ fun meetingDate(date: String?,short: Boolean=false): String {
     return day.toInt().toString()+" "+(if (short && name.length>4) name.take(3)+"." else name)+" "+year
 }
 
-class Schedule internal constructor(private val http: Transport,private val local: LocalStore) {
+class Schedule internal constructor(private val http: Transport,private val local: LocalStore,private val prior:PriorSession?=null) {
     private fun path(view: SessionView) = "/sessions/" + segment(view.session.uuid)
     private fun meetings(view: SessionView) = path(view) + "/occurrences"
     private fun key(view: SessionView) = "meeting:" + segment(view.session.uuid)
     private fun positive(id: Long) = id.also { require(it > 0) }
 
-    suspend fun selected(view: SessionView) = local.read(key(view))?.toLongOrNull()
+    suspend fun selected(view: SessionView):Long? {
+        require(view.master)
+        return local.read(key(view))?.toLongOrNull() ?: prior?.meeting(view)
+    }
     suspend fun rememberSelection(view: SessionView,id: Long) {
         require(view.master)
         val name = key(view)

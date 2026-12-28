@@ -4,7 +4,7 @@ import kotlinx.serialization.json.*
 import ru.dndshare.client.model.*
 
 /** Only public catalogue choices. Never use these values to grant access or construct a route. */
-data class PriorPreferences(val edition: Long?, val books: Set<Long>) {
+data class PriorPreferences(val edition: Long?, val books: Set<Long>, val forceLod:Boolean=false) {
     fun guest(state: AccountState, sources: List<GameSource>): GameContext? {
         if (state.checking || state.user != null || state.edition != null || edition == null) return null
         return sources.firstNotNullOfOrNull { source ->

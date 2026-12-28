@@ -34,6 +34,18 @@ class PriorPreferencesTest {
         assertEquals(setOf(7L),repo.selectedBooks(2,setOf(7L),prior))
     }
 
+    @Test fun lightweightModelsRemainADeviceChoiceAfterReload() = runTest {
+        val db=Memory()
+        val quality=MapQuality(db,true)
+        quality.restore()
+        assertEquals(true,quality.forced.value)
+        quality.set(false)
+        val next=MapQuality(db,true)
+        next.restore()
+        assertEquals(false,next.forced.value)
+        assertEquals(setOf("device:maps:force-lod"),db.rows.keys)
+    }
+
     @Test fun existingChoiceInAnotherTabWins() = runTest {
         val db=Memory()
         val account=Account(Transport { _,_,_ -> Response(200,"""{"auth":false}""") },db)

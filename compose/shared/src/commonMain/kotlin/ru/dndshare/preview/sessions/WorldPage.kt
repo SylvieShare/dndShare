@@ -117,7 +117,7 @@ internal fun WorldPage(
                 show(if (parents.isEmpty()) next else next.openBranch(parents))
             }
             LaunchedEffect(row?.ref,catalogue) {
-                if (row!=null && chosen==null && search.isBlank()) change(mark.select(kind,row.ref))
+                if (row!=null && chosen==null && search.isBlank()) change(mark.copy(section=kind,focus=row.ref,primary=null))
                 else if (row!=null && kind==StoryKind.Location && chosen!=null &&
                     catalogue.ancestors(chosen.id).any { it.ref.id !in mark.expanded }) change(mark)
             }

@@ -98,7 +98,11 @@ internal fun MapPlan(
     }
     var focus by remember { mutableStateOf<GridCell?>(null) }
     val geometry=remember(document) { JsonObject(document-"cameras"-"decals") }
-    val meshes = sceneModels(geometry, models, threeD)
+    val quality=ru.dndshare.preview.LocalSpace.current.mapQuality
+    val forced by quality.forced.collectAsState()
+    LaunchedEffect(quality) { quality.restore() }
+    var detailed by remember(quality,threeD) { mutableStateOf<Boolean?>(null) }
+    val meshes = sceneModels(geometry, models, threeD,detailed)
     val scene = remember(geometry, models, meshes, threeD, area) {
         makeScene(geometry, models, meshes, threeD, area)
     }
@@ -149,7 +153,15 @@ internal fun MapPlan(
     }
     var settled by remember { mutableStateOf<MapCamera?>(null) }
     LaunchedEffect(rawCamera,threeD) {
-        if (threeD) { delay(140); settled = rawCamera }
+        if (threeD && viewport.width>0 && viewport.height>0) {
+            if (settled!=null) delay(140)
+            settled = rawCamera
+        } else settled=null
+    }
+    LaunchedEffect(settled,forced,threeD,density) {
+        val camera=settled ?: return@LaunchedEffect
+        val fixed=forced ?: return@LaunchedEffect
+        if (threeD && camera.side>0f) detailed=detailedModels(camera.side/density,detailed,fixed)
     }
     val shadows = remember(scene,width,height,threeD) { if (threeD) shadowMap(scene,width,height) else null }
     val overlay = remember(fog,threeD,public) { if (threeD || fog==null) null else fog.mask(public) }
@@ -166,7 +178,7 @@ internal fun MapPlan(
         else null
     }
     val rendered=measured?.value
-    if (performance) MapWorkload(scene,meshes,rendered,measured?.duration?.inWholeMilliseconds ?: 0L) { performance=false }
+    if (performance) MapWorkload(scene,meshes,rendered,measured?.duration?.inWholeMilliseconds ?: 0L,quality) { performance=false }
     val hoverFrame=rendered?.takeIf { canDecorate && !tool.placing && marker==null &&
         transition==null && layers.isNotEmpty() && tool.drag==null }
     var hover by remember(hoverFrame) { mutableStateOf<Int?>(null) }
