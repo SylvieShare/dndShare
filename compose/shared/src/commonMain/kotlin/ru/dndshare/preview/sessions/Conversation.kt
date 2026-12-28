@@ -12,6 +12,7 @@ import androidx.compose.ui.input.nestedscroll.*
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
+import kotlinx.coroutines.*
 import kotlin.time.Instant
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
@@ -59,27 +60,68 @@ internal fun Conversation(
     val character=view.myCharUuid ?: return
     val repo=LocalSpace.current.exchange
     val changes=remember(events,character,peer) { chatHistory(events,character,peer) }
-    val request=rememberRequest(view.session.uuid,character,peer) { repo.chat(view,peer) }
-    val refreshKey=revision to changes
-    var last by remember { mutableStateOf(refreshKey) }
-    LaunchedEffect(refreshKey) {
-        if (last!=refreshKey) {
-            last=refreshKey
-            request.retry()
+    val request=remember(repo,view.session.uuid,character,peer) { Request<ChatWindow>() }
+    val updates by rememberUpdatedState(revision to changes)
+    val offline=LocalOffline.current
+    var previousClicks by remember(request) { mutableIntStateOf(0) }
+    val list=rememberLazyListState()
+    val scope=rememberCoroutineScope()
+    val atEnd by remember(list) { derivedStateOf { !list.canScrollBackward } }
+    // Serialize paging with live refreshes. A newer signal is collected after the current read.
+    LaunchedEffect(request,offline) {
+        if (offline) {
+            request.failure="Нет связи с сервером."
+            request.loading=false
+            return@LaunchedEffect
+        }
+        var previous:Pair<Int,List<JsonObject>>?=null
+        var retries=-1
+        var loadedClicks=previousClicks
+        snapshotFlow { Triple(updates,request.revision,previousClicks) }.collect { (signal,retry,clicks) ->
+            request.loading=true
+            val prior=request.value ?: ChatWindow(character,peer)
+            val loadOlder=clicks!=loadedClicks
+            val changed=signal.second.filter { it !in previous?.second.orEmpty() }.map { it.recordId() }.toSet()
+            val refresh=previous!=signal || retries!=retry
+            try {
+                val result=withContext(Dispatchers.Default) {
+                    val load:suspend (Long?)->JsonObject={ before -> repo.chat(view,peer,before) }
+                    val current=if (refresh) prior.refresh(changed,load) else prior
+                    if (loadOlder) current.earlier(load) else current
+                }
+                ensureActive()
+                // LazyColumn's key index covers only a neighbourhood around the visible rows.
+                // A reconnect can insert several pages outside that range in one frame.
+                val moved=prior.rows.firstOrNull()?.recordId()!=result.rows.firstOrNull()?.recordId()
+                val anchor=if (moved && !atEnd) prior.rows.getOrNull(list.firstVisibleItemIndex)?.recordId() else null
+                val offset=list.firstVisibleItemScrollOffset
+                request.value=result
+                request.failure=null
+                request.failureStatus=null
+                loadedClicks=clicks
+                previous=signal
+                retries=retry
+                if (moved && result.rows.isNotEmpty()) {
+                    val position=if (anchor==null) -1 else result.rows.indexOfFirst { it.recordId()==anchor }
+                    if (position<0) list.requestScrollToItem(0)
+                    else list.requestScrollToItem(position,offset)
+                }
+            } catch (cancel:CancellationException) {
+                throw cancel
+            } catch (failure:Exception) {
+                request.failure=failure.explanation()
+                request.failureStatus=(failure as? Problem)?.status
+                if (request.failureStatus in setOf(401,403,404)) {
+                    request.value=null
+                    previous=null
+                    loadedClicks=clicks
+                }
+            } finally { request.loading=false }
         }
     }
-    var older by remember { mutableStateOf(emptyList<JsonObject>()) }
-    var more by remember { mutableStateOf<Boolean?>(null) }
-    val fetch=rememberAction()
-    val list=rememberLazyListState()
     ShareHint("Переписку видите вы, собеседник и мастер.")
     Loaded(request) { doc ->
-        val messages=remember(doc,older) {
-            chatHistory(doc["events"].arrayValue().filterIsInstance<JsonObject>()+older,character,peer)
-        }
-        val before=messages.lastOrNull()?.recordId()
-        val latest=messages.firstOrNull()?.recordId()
-        LaunchedEffect(latest) { if (latest!=null) list.scrollToItem(0) }
+        val messages=doc.rows
         if (messages.isEmpty()) ShareHint("Сообщений пока нет.")
         else LazyColumn(Modifier.fillMaxWidth().heightIn(max=300.dp)
             .then(if (inPanel) Modifier.nestedScroll(HistoryBoundary) else Modifier),
@@ -88,17 +130,10 @@ internal fun Conversation(
             items(messages,key={it.recordId()}) { row ->
                 ChatEntry(row,view,enabled,send)
             }
-            if (before!=null && (more ?: (doc["hasMore"]==JsonPrimitive(true)))) item(key="older") {
-                ShareTextButton({ fetch.run {
-                    val previous=repo.chat(view,peer,before)
-                    val page=chatHistory(previous["events"].arrayValue().filterIsInstance<JsonObject>(),character,peer)
-                        .filter { it.recordId()<before }
-                    older=(older+page).distinctBy { it.recordId() }
-                    more=page.isNotEmpty() && previous["hasMore"]==JsonPrimitive(true)
-                } },enabled=!fetch.busy) { Text("Загрузить предыдущие сообщения") }
+            if (doc.hasMore) item(key="older") {
+                ShareTextButton({ previousClicks++ },enabled=!request.loading) { Text("Загрузить предыдущие сообщения") }
             }
         }
-        Feedback(fetch)
         val through by remember(messages,list) { derivedStateOf {
             list.layoutInfo.visibleItemsInfo.mapNotNull { item ->
                 messages.getOrNull(item.index)?.takeIf { it.recordId()==item.key && it.text("type")=="chat_message" &&
@@ -106,8 +141,11 @@ internal fun Conversation(
             }.maxOrNull()
         } }
         val shown=through
-        if (shown!=null) ShareTextButton({ send { repo.read(view,peer,shown) } },enabled=enabled) {
-            Text("Отметить прочитанными")
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            if (shown!=null) ShareTextButton({ send { repo.read(view,peer,shown) } },enabled=enabled) {
+                Text("Отметить прочитанными")
+            }
+            if (!atEnd) ShareTextButton({ scope.launch { list.scrollToItem(0) } }) { Text("К последним") }
         }
     }
     val canSend=enabled && !request.loading && request.value!=null

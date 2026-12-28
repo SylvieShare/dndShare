@@ -326,6 +326,14 @@ async function check(){
       await page.waitForTimeout(ms)
       await page.screenshot({path:path.join(output,name+'.png')})
     }
+    if (process.argv.includes('--chat-history')) {
+      assert.ok(process.argv.includes('--signed-in'))
+      const {chatHistorySmoke}=await import('./party-smoke.mjs')
+      await chatHistorySmoke(page,url,capture,api.requests)
+      const historyUrl=url+'api/char/courier/interactions?sessionUuid=mail&peer=peer'
+      assert.deepEqual(errors,['503 '+historyUrl+'&before=277','403 '+historyUrl])
+      return
+    }
     if (process.argv.includes('--chat-pair')) {
       assert.ok(process.argv.includes('--signed-in'))
       const {partyChatPairSmoke}=await import('./party-smoke.mjs')
