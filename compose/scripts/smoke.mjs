@@ -266,6 +266,12 @@ async function check(){
       return
     }
     if (process.argv.includes('--dev') && process.argv.includes('--signed-in')) {
+      if (process.argv.includes('--schedule')) {
+        const {scheduleSmoke}=await import('./schedule-smoke.mjs')
+        await scheduleSmoke(page,url,capture,api.requests)
+        assert.deepEqual(errors,[])
+        return
+      }
       if (process.argv.includes('--journal-quest')) {
         const {questSmoke}=await import('./diary-smoke.mjs')
         await questSmoke(page,url,capture,api.requests)

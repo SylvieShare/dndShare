@@ -311,6 +311,14 @@ private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate, 
 
     func audioChannel() -> IosAudio { SoundChannel() }
 
+    func localTimestamp(seconds: Double) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ru_RU")
+        formatter.timeZone = .autoupdatingCurrent
+        formatter.dateFormat = "dd.MM.yyyy, HH:mm:ss"
+        return formatter.string(from: Date(timeIntervalSince1970: seconds))
+    }
+
     func localDate() -> String {
         let calendar = Calendar(identifier: .gregorian)
         let date = calendar.dateComponents([.year, .month, .day], from: Date())

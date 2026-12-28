@@ -43,7 +43,7 @@ internal fun ChronicleRow(view:SessionView,event:JsonObject,sequence:@Composable
         }
     }
 
-    ShareTile(Modifier.fillMaxWidth()) {
+    TimelineEntry(event.text("type")) {
         Text(event.text("actorName").ifBlank { event.text("authorName") })
         ShareHint(event.text("action"))
         if (!transfer && data.label().isNotBlank()) Text(data.label())

@@ -184,6 +184,8 @@ internal class AndroidServices(context: Context) : Transport, Media, EventStream
     private val focus = MusicFocus(context.applicationContext)
     override fun channel() = AndroidChannel(focus)
     override fun today() = java.time.LocalDate.now().toString()
+    override fun localTimestamp(seconds: Double) = java.time.Instant.ofEpochSecond(seconds.toLong())
+        .atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy, HH:mm:ss"))
 
     suspend fun uploadFile(kind:UploadKind,filename: String, mime: String, input: java.io.InputStream): Response {
         require(kind.accepts(mime))

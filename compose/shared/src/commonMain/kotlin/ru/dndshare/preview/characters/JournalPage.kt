@@ -32,8 +32,12 @@ internal fun JournalPage(editor: SheetEditor, repo: Journal) {
         ShareTextButton({ nav.login() }) { Text("Войти") }
         return
     }
-    val request = rememberRequest(repo, character, owner, user.id) { repo.forCharacter(character, initialize = owner) }
     val action = rememberAction()
+    var editing by remember(repo,character) { mutableStateOf(false) }
+    var target by remember(repo,character) { mutableStateOf<JsonObject?>(null) }
+    val request = rememberJournalRequest(repo,character,owner,user.id,paused=editing || action.busy || target!=null) {
+        repo.forCharacter(character,initialize=owner)
+    }
     val remembered = remember(repo, character) { mutableStateMapOf<String, Long>() }
     Feedback(action)
     Loaded(request) { response ->
@@ -49,8 +53,6 @@ internal fun JournalPage(editor: SheetEditor, repo: Journal) {
         val sections = journal["sections"].arrayValue().filterIsInstance<JsonObject>()
         val current = journalSelection(sections, remembered[uuid], LocalMedia.current.today())
         val section = sections.getOrNull(current)
-        var target by remember(uuid, manage) { mutableStateOf<JsonObject?>(null) }
-        var editing by remember(uuid) { mutableStateOf(false) }
         val locked = action.busy || editing || target != null || request.loading
         fun select(next: JsonObject?) {
             if (locked || !mayChoose || next?.text("uuid") == uuid) return
@@ -91,11 +93,13 @@ internal fun JournalPage(editor: SheetEditor, repo: Journal) {
                 else -> "Разделов пока нет."
             })
         } else key(uuid, section.text("id")) {
-            SectionHeading(sectionName(section, current), section["events"].arrayValue().size)
-            val date = section.text("date")
-            if (date.isNotBlank()) ShareHint(if (campaign) date.split("-").reversed().joinToString(".") else date)
-            if (manage) ShareTextButton({ target = section }, enabled = !locked) { Text("Изменить раздел") }
-            JournalEntries(journal, section, write, request::retry, context) { editing = it }
+            ShareTile(Modifier.fillMaxWidth(),framed=true,padding=PaddingValues(14.dp)) {
+                SectionHeading(sectionName(section, current), section["events"].arrayValue().size)
+                val date = section.text("date")
+                if (date.isNotBlank()) ShareHint(if (campaign) ru.dndshare.data.meetingDate(date) else date)
+                if (manage) ShareTextButton({ target = section }, enabled = !locked) { Text("Изменить раздел") }
+                JournalEntries(journal, section, write, request::retry, context) { editing = it }
+            }
         }
         if (manage) target?.let { row ->
             JournalDialog(row, journal, repo, { target = null }) { added ->

@@ -15,6 +15,13 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
 import platform.UIKit.UIViewController
+import platform.UIKit.UIApplicationDidEnterBackgroundNotification
+import platform.UIKit.UIApplicationWillEnterForegroundNotification
+import platform.Foundation.NSNotificationCenter
+import platform.Foundation.NSOperationQueue
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import ru.dndshare.data.*
 
 interface IosReply { fun finish(status: Int, body: String) }
@@ -50,6 +57,7 @@ interface IosHost {
     fun storage(operation: String, key: String, expected: String?, value: String?, result: IosReply)
     fun audioChannel(): IosAudio
     fun localDate(): String
+    fun localTimestamp(seconds: Double): String
     fun uploadFile(family:String,result:IosReply)
     fun printPage(title: String, document: String)
     fun pickPhoto(limit: Int, multiple:Boolean, result: IosReply)
@@ -160,6 +168,7 @@ fun dndViewController(host: IosHost, navigation: Navigation, versionName: String
         }
         override fun channel() = AppleChannel(host.audioChannel())
         override fun today() = host.localDate()
+        override fun localTimestamp(seconds: Double) = host.localTimestamp(seconds)
     }
     val events = EventStream { path ->
         callbackFlow {
@@ -175,5 +184,19 @@ fun dndViewController(host: IosHost, navigation: Navigation, versionName: String
     val uploads = UploadPicker { kind -> awaitResult { host.uploadFile(kind.family,it) } }
     val client = Client(transport, AppleStorage(host), events, photos)
     val engine=ru.dndshare.client.character.SheetEngine { host.calculateBook(it) }
-    return ComposeUIViewController { DndApp(client, media, navigation, engine, versionName=versionName, photos = photos, uploads = uploads, platform = "ios", printer = SheetPrinter(host::printPage)) }
+    return ComposeUIViewController {
+        val foreground=remember { mutableStateOf(true) }
+        DisposableEffect(host) {
+            val center=NSNotificationCenter.defaultCenter
+            val enter=center.addObserverForName(UIApplicationWillEnterForegroundNotification,null,NSOperationQueue.mainQueue) {
+                foreground.value=true
+            }
+            val leave=center.addObserverForName(UIApplicationDidEnterBackgroundNotification,null,NSOperationQueue.mainQueue) {
+                foreground.value=false
+            }
+            onDispose { center.removeObserver(enter);center.removeObserver(leave) }
+        }
+        DndApp(client,media,navigation,engine,versionName=versionName,photos=photos,uploads=uploads,platform="ios",
+            foreground=foreground.value,printer=SheetPrinter(host::printPage))
+    }
 }

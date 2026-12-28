@@ -28,7 +28,8 @@ class ScheduleTest {
         val calls = mutableListOf<String>()
         val api = Transport { path,method,text ->
             calls += "$method $path " + text.orEmpty()
-            Response(200,"""{"occurrences":[]}""")
+            if (method=="PATCH") Response(200,"""{"occurrences":[{"id":2,"sectionId":47,"number":11,"name":"Порт","date":"2026-03-16","changedAt":"B"}]}""")
+            else Response(200,"""{"occurrences":[]}""")
         }
         val schedule = Schedule(api,Memory())
         assertFailsWith<IllegalArgumentException> { schedule.journal(player) }
@@ -45,6 +46,40 @@ class ScheduleTest {
         assertEquals(4L,schedule.selected(dm))
         schedule.append(dm,7,3)
         assertEquals("""POST /api/sessions/table/journal/scenario-items/7 {"occurrenceId":3}""",calls.last())
+    }
+
+    @Test fun resolvesSectionByBothKeysAndKeepsLocalDates() {
+        val today=MeetingGroups(rows,"2026-05-04")
+        assertEquals("Сегодня",today.status(rows[3]))
+        assertEquals("Прошла",today.status(rows[1]))
+        assertEquals("Без даты",today.status(rows.first()))
+        assertEquals("Запланирована",today.status(rows[2]))
+        assertEquals("Следующая",MeetingGroups(rows,"2026-05-03").status(rows[3]))
+        assertEquals(4L,today.select(999L)?.id)
+        assertEquals("29 февраля 2024",meetingDate("2024-02-29"))
+        assertEquals("Дата не задана",meetingDate(""))
+        val book=MeetingBook(rows,Json.parseToJsonElement("""{"journal":{"sections":[
+            {"id":47,"occurrenceId":1,"events":[{}]},{"id":48,"occurrenceId":3,"events":[{},{}]}]}}""").jsonObject,null)
+        assertNull(book.section(rows[0]))
+        assertNull(book.section(rows[1]))
+        assertEquals(2,book.count(rows[2]))
+    }
+
+    @Test fun lostSaveRechecksIdentityAndStaleDeletionNeverWrites()=runTest {
+        val calls=mutableListOf<String>()
+        val api=Transport { _,method,_ ->
+            calls+=method
+            if (method!="GET") Response(0) else Response(200,
+                """{"occurrences":[{"id":2,"sectionId":47,"number":11,"name":"Порт","date":"2026-03-16","changedAt":"B","entryCount":2}]}""")
+        }
+        val repo=Schedule(api,Memory())
+        val saved=repo.save(dm,null,11,"Порт","2026-03-16").single()
+        assertEquals(listOf("POST","GET"),calls)
+        assertEquals(2L,saved.id)
+        assertEquals(409,assertFailsWith<Problem> { repo.remove(dm,saved.copy(entryCount=1)) }.status)
+        assertTrue("DELETE" !in calls)
+        assertFailsWith<Problem> { repo.save(dm,rows[2],11,"Порт","2026-03-16") }
+        assertEquals(1,calls.count { it=="PATCH" })
     }
 
     @Test fun journalPreservesRichFieldsAndChecksOrder() = runTest {

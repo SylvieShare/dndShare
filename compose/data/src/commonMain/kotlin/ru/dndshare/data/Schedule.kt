@@ -1,5 +1,6 @@
 package ru.dndshare.data
 
+import kotlinx.coroutines.*
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
@@ -25,7 +26,7 @@ internal fun validDay(value: String): Boolean {
 internal fun <T> preferredDatedEntry(past: List<T>, upcoming: List<T>, today: String, date: (T) -> String?): T? =
     upcoming.firstOrNull()?.takeIf { date(it) == today } ?: past.lastOrNull() ?: upcoming.firstOrNull()
 
-class MeetingGroups(rows: List<Meeting>,today: String) {
+class MeetingGroups(rows: List<Meeting>,private val today: String) {
     private val sorted = rows.sortedWith(compareBy({ it.date ?: "9999-12-31" },{ it.number },{ it.id }))
     private val past = sorted.filter { !it.date.isNullOrEmpty() && it.date < today }
     private val upcoming = sorted.filter { !it.date.isNullOrEmpty() && it.date >= today }
@@ -33,7 +34,33 @@ class MeetingGroups(rows: List<Meeting>,today: String) {
     val sections = listOf("Прошедшие" to past,"Следующая" to upcoming.take(1),
         "Будущие" to upcoming.drop(1),"Без даты" to undated).filter { it.second.isNotEmpty() }
     val preferred = preferredDatedEntry(past, upcoming, today) { it.date } ?: undated.lastOrNull()
+    fun status(row: Meeting): String = when {
+        row.date.isNullOrEmpty() -> "Без даты"
+        row.date==today -> "Сегодня"
+        row.date<today -> "Прошла"
+        row.id==upcoming.firstOrNull()?.id -> "Следующая"
+        else -> "Запланирована"
+    }
+    fun select(id: Long?): Meeting? = sorted.firstOrNull { it.id==id } ?: preferred
     val nextNumber = ((rows.maxOfOrNull { it.number } ?: 0) + 1).coerceIn(1,1_000_000)
+}
+
+/** Never bind a stale section to another meeting by just one of the two identifiers. */
+class MeetingBook(val rows: List<Meeting>, val response: JsonObject, val previous: Long?) {
+    val journal = response["journal"].objectValue()
+    private val sections = journal["sections"].arrayValue().filterIsInstance<JsonObject>()
+        .groupBy { it["occurrenceId"].referenceId() }
+    fun section(row: Meeting) = sections[row.id]?.singleOrNull()?.takeIf { it["id"].referenceId()==row.sectionId }
+    fun count(row: Meeting) = section(row)?.get("events")?.arrayValue()?.size ?: row.entryCount
+}
+
+private val monthNames = listOf("января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря")
+
+fun meetingDate(date: String?,short: Boolean=false): String {
+    if (date.isNullOrBlank() || !validDay(date)) return "Дата не задана"
+    val (year,month,day) = date.split("-")
+    val name = monthNames[month.toInt()-1]
+    return day.toInt().toString()+" "+(if (short && name.length>4) name.take(3)+"." else name)+" "+year
 }
 
 class Schedule internal constructor(private val http: Transport,private val local: LocalStore) {
@@ -53,19 +80,58 @@ class Schedule internal constructor(private val http: Transport,private val loca
         require(view.master)
         return http.json(path(view)+"/journal")
     }
+    suspend fun book(view: SessionView): MeetingBook = coroutineScope {
+        require(view.master)
+        val rows=async { list(view) }
+        val response=async { journal(view) }
+        val previous=selected(view)
+        val data=response.await()
+        val document=data["journal"].objectValue()
+        if (document.isNotEmpty() && (document.text("kind")!="session" || document.text("sessionUuid")!=view.session.uuid))
+            throw Problem(409,"Дневник не относится к этой кампании.")
+        MeetingBook(rows.await(),data,previous)
+    }
+
     suspend fun save(view: SessionView,row: Meeting?,number: Int,title: String,date: String): List<Meeting> {
         require(view.master && number in 1..1_000_000 && title.trim().length in 1..160 && validDay(date))
         val endpoint = meetings(view) + if (row == null) "" else "/"+positive(row.id)
-        val response = http.json(endpoint,if (row == null) "POST" else "PATCH",buildJsonObject {
+        val payload = buildJsonObject {
             put("number",number);put("name",title.trim());put("date",date)
             if (row != null) put("expectedChangedAt",row.changedAt.also { require(it.isNotBlank()) })
-        })
-        return WireJson.decodeFromJsonElement<MeetingList>(response).occurrences
+        }
+        // The API has no clientActionId. Re-read a lost acknowledgement instead of submitting a second create.
+        val rows = try {
+            http.json(endpoint,if (row == null) "POST" else "PATCH",payload).let {
+                WireJson.decodeFromJsonElement<MeetingList>(it).occurrences
+            }
+        } catch (failure: Problem) {
+            if (failure.status!=0 && failure.status!=409 && failure.status !in 500..599) throw failure
+            val actual = list(view)
+            if (actual.none { it.number==number && it.name==title.trim() && it.date==date && (row==null || it.id==row.id) })
+                throw failure
+            actual
+        }
+        val match=rows.singleOrNull { it.number==number }
+        if (match==null || match.name!=title.trim() || match.date!=date || row!=null && match.id!=row.id)
+            throw Problem(409,"Встреча не подтверждена. Обновите календарь.")
+        return rows
     }
     suspend fun remove(view: SessionView,row: Meeting): List<Meeting> {
         require(view.master)
-        val response = http.json(meetings(view) + "/" + positive(row.id),"DELETE")
-        return WireJson.decodeFromJsonElement<MeetingList>(response).occurrences
+        val latest=list(view)
+        val current=latest.singleOrNull { it.id==row.id } ?: return latest
+        if (current!=row) throw Problem(409,"Встреча или число записей изменились. Проверьте раздел перед удалением.")
+        val after=try {
+            val response = http.json(meetings(view) + "/" + positive(row.id),"DELETE")
+            WireJson.decodeFromJsonElement<MeetingList>(response).occurrences
+        } catch (failure: Problem) {
+            if (failure.status!=0 && failure.status!=404 && failure.status !in 500..599) throw failure
+            val actual=list(view)
+            if (actual.any { it.id==row.id }) throw failure
+            actual
+        }
+        if (after.any { it.id==row.id }) throw Problem(409,"Удаление не подтверждено.")
+        return after
     }
     suspend fun append(view: SessionView,item: Long,meeting: Long) {
         require(view.master)

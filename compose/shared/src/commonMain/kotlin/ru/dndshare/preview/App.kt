@@ -35,6 +35,7 @@ import ru.dndshare.client.model.GameContext
 import ru.sylvieshare.ui.*
 
 internal val LocalSheetEngine=staticCompositionLocalOf<ru.dndshare.client.character.SheetEngine> { error("Sheet engine missing") }
+internal val LocalForeground = staticCompositionLocalOf { true }
 internal val LocalWindow = staticCompositionLocalOf { ShareWindow.Phone }
 
 internal val LocalOpenReview = compositionLocalOf<(() -> Unit)?> { null }
@@ -147,7 +148,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
             LocalArtworkMemory provides artworkMemory,
             LocalSheetDisplayMemory provides sheetMemory,
             LocalSheetEngine provides engine, LocalSpace provides space, LocalMedia provides media, LocalUploads provides uploader, LocalPhotos provides photos, LocalNav provides navigation, LocalEdition provides edition,
-            LocalOffline provides state.offline, LocalPrinter provides printer, LocalIssues provides issues,
+            LocalForeground provides foreground, LocalOffline provides state.offline, LocalPrinter provides printer, LocalIssues provides issues,
         ) {
             val targets = remember(space,path.pageKey) { ShareGuideTargets() }
             CompositionLocalProvider(LocalGuideTargets provides targets) {

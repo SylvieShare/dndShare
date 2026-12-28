@@ -6,6 +6,16 @@ import ru.dndshare.data.*
 import ru.dndshare.client.model.*
 
 class NavigationTest {
+    @Test fun meetingLinkReplacesTheCurrentSessionAddress() {
+        val nav=Navigation("/sessions/table?view=schedule&occurrence=21")
+        assertEquals("/sessions/table?view=journal&occurrence=21",nav.current)
+        val count=nav.history().size
+        nav.sessionView("table","?view=journal&occurrence=24")
+        assertEquals("/sessions/table?view=journal&occurrence=24",nav.current)
+        assertEquals(count,nav.history().size)
+        assertEquals("/sessions/table?view=journal",appPath("/sessions/table?view=schedule&occurrence=-2"))
+    }
+
     @Test fun invitationLinksAreBoundedAndNeverAutoJoinFromUrl() {
         for (link in listOf(" ABC-123 ", "https://dndshare.ru/join/ABC-123?ref=123", "#/join/ABC-123/",
             "https://new.dndshare.ru/#/join/ABC-123")) assertEquals("ABC-123",invitationCode(link))

@@ -115,7 +115,13 @@ private external fun basisPixels(bytes: String,level: Int,width: Int,height: Int
 }""")
 private external fun localDate(): String
 
+@JsFun("""seconds => new Date(seconds * 1000).toLocaleString('ru-RU', {
+    day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit', second:'2-digit'
+})""")
+private external fun journalTime(seconds: Double): String
+
 private object BrowserMedia : Media {
+    override fun localTimestamp(seconds: Double) = journalTime(seconds)
     override fun today() = localDate()
     override suspend fun basis(bytes: ByteArray,level: Int,width: Int,height: Int): ByteArray? {
         val value = basisPixels(Base64.encode(bytes),level,width,height).await<JsString>().toString()
@@ -206,7 +212,16 @@ private val issueListener=IssueSource { report->
     remove
 }
 
+@JsFun("""(notify) => {
+    const changed = () => notify(document.visibilityState === 'visible')
+    document.addEventListener('visibilitychange', changed)
+    changed()
+}""")
+private external fun observeForeground(notify: (Boolean) -> Unit)
+
 fun main() {
+    val foreground = androidx.compose.runtime.mutableStateOf(true)
+    observeForeground { foreground.value = it }
     val transport = Transport { path, method, body ->
         require(path.startsWith("/api/"))
         Json.decodeFromString<Response>(fetchApi(path, method, body).await<JsString>().toString())
@@ -222,5 +237,5 @@ fun main() {
         if (active) navigation.report = false
         active
     })
-    ComposeViewport(viewportContainerId = "dnd-root") { DndApp(client, BrowserMedia, navigation, browserSheetEngine, photos = BrowserPhotos, uploads = BrowserUploads, platform = "web", issueSource=issueListener, printer = SheetPrinter(::printPage)) }
+    ComposeViewport(viewportContainerId = "dnd-root") { DndApp(client, BrowserMedia, navigation, browserSheetEngine, photos = BrowserPhotos, uploads = BrowserUploads, platform = "web", foreground=foreground.value, issueSource=issueListener, printer = SheetPrinter(::printPage)) }
 }

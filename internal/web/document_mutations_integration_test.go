@@ -57,6 +57,8 @@ func TestDocumentMutationsPostgres(t *testing.T) {
 	server.routesSessionImpacts(mux)
 	mux.HandleFunc("POST /api/sessions/{uuid}/events", server.handleCreateSessionEvent)
 	server.routesGlobalMaps(mux)
+	server.routesSessionOccurrences(mux)
+	server.routesJournals(mux)
 	server.routesItemTransfers(mux)
 	server.routesMoneyTransfers(mux)
 	mux.HandleFunc("GET /api/sessions/{a}/{b}", server.handleSessionTwoSegGET)
@@ -330,6 +332,7 @@ func TestDocumentMutationsPostgres(t *testing.T) {
 			t.Fatal("owner history", w.Code)
 		}
 	})
+	t.Run("meeting journal access", func(t *testing.T) { testMeetingJournal(t, request) })
 	t.Run("transfer receipts", func(t *testing.T) {
 		exec(`INSERT INTO dndshare.suggest_type(id,name,source_id) VALUES(17,'Монеты',1);
  INSERT INTO dndshare.suggest(type_id,id,value,code) VALUES(17,72,'Кроны','crowns');
