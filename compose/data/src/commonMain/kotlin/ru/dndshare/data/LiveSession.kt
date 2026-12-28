@@ -16,6 +16,7 @@ data class LiveSession(
     val inventory: Long = 0,
     val connected: Boolean = false,
     val reconnecting: Boolean = false,
+    val revoked: Boolean = false,
 )
 
 internal class Projection {
@@ -84,7 +85,7 @@ internal class Projection {
     }
 }
 
-internal fun sessionStream(stream: EventStream?, id: String): Flow<LiveSession> = flow {
+internal fun sessionStream(stream: EventStream?, id: String, checkAccess: (suspend () -> Unit)? = null): Flow<LiveSession> = flow {
     if (stream == null) return@flow
     val projection = Projection()
     var pause = 2000L
@@ -95,6 +96,21 @@ internal fun sessionStream(stream: EventStream?, id: String): Flow<LiveSession> 
             .map { projection.accept(it) }
             .catch { failure -> if (failure is CancellationException) throw failure }
             .collect { pause = 2000; emit(it) }
+        // EventSource does not expose the HTTP status when an existing subscription closes.
+        // Confirm loss of access separately before discarding a disconnected player's view.
+        if (checkAccess != null) {
+            try { checkAccess() }
+            catch (e: CancellationException) { throw e }
+            catch (e: Problem) {
+                if (e.status in setOf(401,403,404)) {
+                    emit(LiveSession(revoked = true))
+                    return@flow
+                }
+            }
+            catch (_: kotlinx.serialization.SerializationException) {
+                // Invalid or incomplete responses cannot prove revocation.
+            }
+        }
         emit(projection.disconnect())
         delay(pause)
         pause = (pause * 2).coerceAtMost(30000)

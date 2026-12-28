@@ -1,6 +1,18 @@
 package ru.dndshare.preview.sessions
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import org.jetbrains.compose.resources.painterResource
+import ru.dndshare.resources.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -79,31 +91,79 @@ internal fun PartyMembers(view: SessionView, players: List<JsonObject>, refresh:
     val ids = players.mapNotNull { it["charId"].referenceId() }
     val palette = listOf("#7c5cff" to "Фиолетовый", "#5c95e8" to "Синий", "#4caf6e" to "Зелёный",
         "#efb858" to "Янтарный", "#df586b" to "Красный", "" to "Без метки")
+    val bounds = remember(ids) { mutableMapOf<Long,Rect>() }
+    var dragging by remember(ids) { mutableStateOf<Long?>(null) }
+    var destination by remember(ids) { mutableStateOf<Long?>(null) }
+    val canMove = view.master && !action.busy && ids.size==players.size && ids.size>1
+    fun move(id: Long, index: Int) {
+        if (!canMove || index !in ids.indices || ids[index]==id) return
+        val next = ids.toMutableList()
+        next.remove(id)
+        next.add(index,id)
+        action.run { repo.reorder(view,next); refresh() }
+    }
     players.forEachIndexed { index, player ->
         val id = player["charId"].referenceId() ?: return@forEachIndexed
-        var expanded by remember(id) { mutableStateOf(false) }
-        val canOpen=player["canOpenSheet"] == JsonPrimitive(true)
-        ShareTile(Modifier.fillMaxWidth(), onClick = if(view.master || canOpen) ({ expanded=true }) else null) {
-            ShareValueRow(player.participantName(), player.text("role") + if (view.master || canOpen) "   …" else "")
-        }
-        if (expanded) ActionMenu({ expanded=false },title={ ShareHeading(player.participantName()) }) {
-            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                if (canOpen) ShareTextButton({
-                    expanded=false
-                    nav.go(participantSheetAddress(view, player))
-                }) { Text("Открыть лист") }
-                if (view.master) {
-                    ChooseRow("Метка",palette,listOf(player.text("color"))) {
-                        action.run { repo.participantColor(view,id,it.ifBlank { null }); refresh() }
+        key(id) {
+            var expanded by remember { mutableStateOf(false) }
+            val canOpen = player["canOpenSheet"] == JsonPrimitive(true)
+            val color = player.text("color")
+            val drag = if (!canMove) Modifier else Modifier.onGloballyPositioned { bounds[id]=it.boundsInRoot() }
+                .pointerInput(ids,id) {
+                    var y = 0f
+                    fun clear() { dragging=null; destination=null }
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = { y=(bounds[id]?.top ?: 0f)+it.y; dragging=id },
+                        onDragCancel = ::clear,
+                        onDragEnd = { destination?.let { move(id,ids.indexOf(it)) }; clear() },
+                    ) { change, delta ->
+                        change.consume()
+                        y+=delta.y
+                        destination = bounds.entries.firstOrNull { y in it.value.top..it.value.bottom }?.key
                     }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        for ((delta,title) in listOf(-1 to "Выше", 1 to "Ниже")) ShareTextButton({
-                            expanded=false
-                            val next = ids.toMutableList()
-                            next.add(index + delta, next.removeAt(index))
-                            action.run { repo.reorder(view,next); refresh() }
-                        }, enabled = !action.busy && ids.size == players.size && index + delta in ids.indices) { Text(title) }
-                        ShareTextButton({ expanded=false; confirming = player }, enabled = !action.busy) { Text("Исключить") }
+                }
+            val border = if (color.isBlank()) Modifier else Modifier.border(2.dp,
+                colorFromHex(color,Share.colors.border),MaterialTheme.shapes.medium)
+            ShareTile(Modifier.fillMaxWidth().then(drag).then(border),selected=destination==id || dragging==id,
+                onClick = if(view.master || canOpen) ({ expanded=true }) else null) {
+                MemberIdentity(player,view.master || canOpen)
+                val data = player["data"].objectValue()
+                val hp = data["values"].objectValue()["hp"].objectValue()
+                if (hp["current"] is JsonPrimitive && hp["max"] != null && data.text("system")!="cyberpunk-red") {
+                    val maximum = CharacterSheet("DND5",0,data,0).hpMaximum()
+                    if (maximum>0) EncounterPools(HealthPools(hp["current"].number(),maximum,hp["temp"].number()),false,null)
+                }
+            }
+            if (expanded) ActionMenu({ expanded=false },title={ MemberIdentity(player,false) }) {
+                Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                    if (canOpen) ShareActionItem("Открыть лист",icon={ Icon(painterResource(Res.drawable.lucide_book_open),null) }) {
+                        expanded=false
+                        nav.go(participantSheetAddress(view, player))
+                    }
+                    if (view.master) {
+                        Kicker("Цвет участника")
+                        FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                            for ((hex,label) in palette) ShareChip(color.equals(hex,true),{
+                                expanded=false
+                                action.run { repo.participantColor(view,id,hex.ifBlank { null }); refresh() }
+                            },enabled=!action.busy) {
+                                if (hex.isNotBlank()) {
+                                    Box(Modifier.size(12.dp).background(colorFromHex(hex,Share.colors.muted),CircleShape))
+                                    Spacer(Modifier.width(5.dp))
+                                }
+                                Text(label)
+                            }
+                        }
+                        if (ids.size>1) Row {
+                            for ((delta,title) in listOf(-1 to "Выше", 1 to "Ниже")) Box(Modifier.weight(1f)) {
+                                ShareActionItem(title,enabled=canMove && index+delta in ids.indices,icon={
+                                    Icon(painterResource(if (delta<0) Res.drawable.lucide_arrow_up else Res.drawable.lucide_arrow_down),null)
+                                }) { expanded=false; move(id,index+delta) }
+                            }
+                        }
+                        ShareActionItem("Исключить",danger=true,enabled=!action.busy,icon={
+                            Icon(painterResource(Res.drawable.lucide_door_open),null)
+                        }) { expanded=false; confirming=player }
                     }
                 }
             }
@@ -112,6 +172,10 @@ internal fun PartyMembers(view: SessionView, players: List<JsonObject>, refresh:
     if (!view.master) ShareSecondaryButton({ confirming = JsonObject(emptyMap()) }) { Text("Покинуть сессию") }
     Feedback(action)
     confirming?.let { row ->
+        if (view.master && players.none { it["charId"]==row["charId"] && it["charUuid"]==row["charUuid"] }) {
+            LaunchedEffect(row) { confirming=null }
+            return@let
+        }
         ShareDialog(onDismissRequest = { confirming = null },
             title = { ShareHeading(if (view.master) "Исключить участника?" else "Покинуть сессию?") },
             text = { Text(if (view.master) row.participantName() + " потеряет доступ к этой сессии." else "Ваш лист останется в списке персонажей.") },
@@ -120,7 +184,7 @@ internal fun PartyMembers(view: SessionView, players: List<JsonObject>, refresh:
                     if (view.master) {
                         repo.kick(view, requireNotNull(row["charId"].referenceId()))
                         refresh()
-                    } else { repo.leave(view); nav.go("/sessions") }
+                    } else { repo.leave(view); nav.replace("/sessions") }
                     confirming = null
                 }
             }, destructive = true, busy = action.busy) { Text(if (view.master) "Исключить" else "Выйти") } },
@@ -132,4 +196,21 @@ internal fun participantSheetAddress(view: SessionView, player: JsonObject): Str
     val path = "/char/" + player.text("charUuid")
     return if (view.master && player["canOpenSheet"] == JsonPrimitive(true))
         path + "?session=" + view.session.uuid else path
+}
+
+@Composable
+internal fun MemberIdentity(player: JsonObject, menu: Boolean, compact: Boolean = false) {
+    val name = player.participantName()
+    val values = player["data"].objectValue()["values"].objectValue()
+    val race = values["race"].objectValue().text("name")
+    val classes = values["classes"].arrayValue().map { it.objectValue().text("name") }.filter(String::isNotBlank)
+    val details = listOf(race,classes.joinToString(" / "),player.text("role")).filter(String::isNotBlank).joinToString(" · ")
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+        Artwork(player.participantImage(),name,Modifier.size(if (compact) 32.dp else 46.dp),fit=true,character=true)
+        Column(Modifier.weight(1f)) {
+            ShareTitle(name,fontWeight=FontWeight.Bold,fontSize=if(compact) 14.sp else 16.sp)
+            if (!compact && details.isNotBlank()) ShareHint(details)
+        }
+        if (menu) Icon(painterResource(Res.drawable.lucide_ellipsis),"Действия · "+name,Modifier.size(19.dp),tint=Share.colors.secondary)
+    }
 }

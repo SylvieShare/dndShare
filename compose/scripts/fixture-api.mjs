@@ -1,3 +1,4 @@
+import {partyServer} from './fixture-party.mjs'
 import {fixtureData} from './fixture-data.mjs'
 import {ritualFixture} from './fixture-sequence.mjs'
 import {fixtureStreams} from './fixture-streams.mjs'
@@ -17,6 +18,7 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure,r
     playUrl,tutorials,uploads,flatMap,mapDisplay,show,tabletop,
   }=data
   const {handle:direct,refresh}=fixtureStreams(data)
+  const peers=data.livePeers?partyServer(data):null
   const requests = []
   let outgoing=[]
   function resolveCast(){
@@ -36,6 +38,7 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure,r
       res.writeHead(code,{'Content-Type':'application/json','Cache-Control':'no-store'})
       res.end(JSON.stringify(data))
     }
+    if(peers&&peers(p,req,res,body,reply)!==false)return
     if(p==='/user/checkAuth') return reply(signedIn?{auth:true,user}:{auth:false})
     if(p==='/user/auth'||p==='/user/registration'){
       signedIn=body.login==='demo' && body.password==='demo'

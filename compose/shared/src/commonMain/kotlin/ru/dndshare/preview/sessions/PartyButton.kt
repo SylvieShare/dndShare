@@ -4,7 +4,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
@@ -33,6 +32,25 @@ internal fun PartyButton(access:PartyAccess) {
         else space.sessions.live(session)
     }
     val live by key(session,offline) { stream.collectAsState(LiveSession()) }
+    val member = live.participants?.singleOrNull { it.text("charUuid")==id }
+    var seen by remember(session,id) { mutableStateOf(false) }
+    if (member!=null) SideEffect { seen=true }
+    val detached = live.revoked || (seen && live.connected && live.participants!=null && member==null)
+    LaunchedEffect(session,detached) {
+        if (session!=null && detached) {
+            open=false
+            access.detached(session)
+        }
+    }
+    if (detached) return
+    val remoteVersion = member?.text("version")?.toLongOrNull()
+    var requested by remember(session,live.reload) { mutableLongStateOf(0L) }
+    LaunchedEffect(session,remoteVersion,access.ready,live.connected) {
+        if (live.connected && access.ready && remoteVersion!=null && remoteVersion>maxOf(access.version,requested)) {
+            requested=remoteVersion
+            access.refresh()
+        }
+    }
     val relevant=remember(live.events) {
         live.events.filter { it.text("type") in setOf("item_transfer","chat_message","rps_challenge") }
     }
@@ -98,11 +116,7 @@ internal fun PartyButton(access:PartyAccess) {
                                 for (person in others) {
                                     val uuid=person.text("charUuid")
                                     ShareTile(Modifier.fillMaxWidth(),gap=4.dp,padding=PaddingValues(10.dp)) {
-                                        Row(verticalAlignment=Alignment.CenterVertically,
-                                            horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                            Artwork(person.participantImage(), person.participantName(), Modifier.size(30.dp), fit = true, character = true)
-                                            Text(person.participantName(),Modifier.weight(1f))
-                                        }
+                                        MemberIdentity(person,menu=false,compact=true)
                                         FlowRow {
                                             ShareTextButton({ openExchange(uuid,0) }) { Text("Написать") }
                                             ShareTextButton({ openExchange(uuid,1) }) { Text("Передать") }

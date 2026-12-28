@@ -22,7 +22,7 @@ data class SessionView(
 
 class Sessions internal constructor(private val http: Transport, private val stream: EventStream?, private val drafts:FormDrafts?=null) {
     fun screenEvents(id: String,channel: ScreenChannel) = refreshEvents(stream,id,channel)
-    fun live(id: String) = sessionStream(stream, id)
+    fun live(id: String) = sessionStream(stream, id) { get(id) }
     fun story(view: SessionView) = Story(http, view, drafts)
     suspend fun setting(view: SessionView, key: String, enabled: Boolean) {
         require(view.master)

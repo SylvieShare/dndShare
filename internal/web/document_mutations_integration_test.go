@@ -328,6 +328,15 @@ func TestDocumentMutationsPostgres(t *testing.T) {
 			t.Fatal("owner history", w.Code)
 		}
 	})
+	t.Run("live party permissions", func(t *testing.T) {
+		exec(`INSERT INTO dndshare.session(id,uuid,owner_user_id,name,system_id,source_version_id,invite_code)
+ VALUES(12,'61000000-0000-4000-8000-000000000012',2,'Стол',1,1,'LIVE');
+ INSERT INTO dndshare."char"(id,uuid,user_id,template_id,source_version_id,data) VALUES
+ (11,'61000000-0000-4000-8000-000000000101',1,1,1,'{"values":{"name":"Mira","notes":"private-owner-notes"}}'),
+ (12,'61000000-0000-4000-8000-000000000102',3,1,1,'{"values":{"name":"Rin","notes":"secret-peer-notes"}}');
+ INSERT INTO dndshare.session_participant(id,session_id,char_id,user_id,sort_order) VALUES (11,12,11,1,1),(12,12,12,3,2);`)
+		testLiveParty(t, server)
+	})
 	t.Run("invitation and transfer", func(t *testing.T) {
 		const next = "61000000-0000-4000-8000-000000000011"
 		exec(`INSERT INTO dndshare.session(id,uuid,owner_user_id,name,system_id,source_version_id,invite_code)

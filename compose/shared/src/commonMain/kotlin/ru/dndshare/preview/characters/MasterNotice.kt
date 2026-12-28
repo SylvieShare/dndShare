@@ -24,12 +24,6 @@ internal fun MasterNotice(grant: MasterSheet, saved: SavedSheet, action: Action,
         }
         onDispose { remove() }
     }
-    LaunchedEffect(grant, offline) {
-        while (!offline && !grant.revoked.value) {
-            delay(30000)
-            try { grant.verify() } catch (e: Exception) { e.explanation() }
-        }
-    }
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Режим мастера", color = Share.colors.secondary, fontSize = 12.sp)
@@ -47,5 +41,31 @@ internal fun MasterNotice(grant: MasterSheet, saved: SavedSheet, action: Action,
             text = { Text("Сервер ещё не подтвердил правку. Если закрыть лист, повторить отправку будет нельзя.") },
             confirmButton = { ShareButton({ exit = null }) { Text("Остаться") } },
             dismissButton = { ShareTextButton({ exit = null; leave() }, enabled = !action.busy) { Text("Закрыть лист") } })
+    }
+}
+
+@Composable
+internal fun WatchMasterSheet(grant: MasterSheet, saved: SavedSheet, offline: Boolean, busy: Boolean, refresh: () -> Unit) {
+    val sessions = LocalSpace.current.sessions
+    val writable = !busy && !saved.pending && !offline
+    val stream = remember(sessions,grant) { sessions.live(grant.room) }
+    val live by stream.collectAsState(LiveSession())
+    var remote by remember(grant) { mutableLongStateOf(0L) }
+    LaunchedEffect(grant,live.participants,live.revoked) {
+        try { remote = grant.observe(live) ?: 0L }
+        catch (error: Problem) { if (!grant.revoked.value) throw error }
+    }
+    var requested by remember(grant,live.reload) { mutableLongStateOf(0L) }
+    LaunchedEffect(grant,remote,writable,live.reload) {
+        if (writable && remote > saved.sheet.version && remote > requested && !grant.revoked.value) {
+            requested = remote
+            refresh()
+        }
+    }
+    LaunchedEffect(grant, offline) {
+        while (!offline && !grant.revoked.value) {
+            delay(30000)
+            try { grant.verify() } catch (e: Exception) { e.explanation() }
+        }
     }
 }

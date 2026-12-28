@@ -80,14 +80,20 @@ internal fun SheetPage(
             return@Column
         }
         if (master != null && master.revoked.collectAsState().value) {
-            ShareHint("Доступ мастера к листу закрыт.")
-            ShareTextButton(nav::back) { Text("Вернуться") }
+            Page {
+                ShareHeading("Доступ к листу закрыт")
+                ShareHint("Участник покинул сессию или изменились ваши права.")
+                ShareButton({ nav.replace("/sessions") }) { Text("К моим сессиям") }
+            }
             return@Column
         }
         Loaded(request) { latest ->
             val live=remember(latest) { latest.displayed }
             val repo = master?.repository(live) ?: space.characters
             val offline = LocalOffline.current
+            if (master != null && live.userId != space.user?.id) {
+                WatchMasterSheet(master,latest,offline,action.busy || request.loading,request::retry)
+            }
             if (master != null && repo.masterSession != null) {
                 MasterNotice(master, latest, action, offline) { action.run { request.value = repo.syncSnapshot(id, latest) } }
             }
@@ -126,8 +132,11 @@ internal fun SheetPage(
             val sheet=derived.sheet
             val current=latest==saved && sources.value==data && (repo.masterSession == null || !offline && !latest.pending)
             val dnd = sheet.templateName == "DND5"
-            val memberships = rememberRequest(id,space,editable,dnd) {
-                if (dnd && editable) repo.sessions(id) else emptyList()
+            // An old membership reply may race a closed stream. Do not reopen a rejected room
+            // during this visit. A transfer to another room should still be discovered immediately.
+            var detached by remember(id,space) { mutableStateOf(emptySet<String>()) }
+            val memberships = rememberRequest(id,space,editable,dnd,detached) {
+                if (dnd && editable) repo.sessions(id).filterNot { it.uuid in detached } else emptyList()
             }
             LaunchedEffect(session,memberships.value) {
                 if (session!=null && rolls.chosen==null && memberships.value.orEmpty().any { it.uuid==session })
@@ -165,7 +174,8 @@ internal fun SheetPage(
                 action.run { nav.go("/char/" + repo.clone(id)) }
             }, history = { selected = SheetTab.History.name }, party = {
                 if (editable && dnd) party(PartyAccess(id,memberships,rolls.chosen,{ rolls.chosen=it },
-                    editor.enabled && !saved.pending && !request.loading,{ request.retry() }))
+                    { room -> rolls.chosen=null; detached=detached+room },
+                    editor.enabled && !saved.pending && !request.loading && !action.busy,sheet.version,{ request.retry() }))
             })
             if (dnd) {
                 SheetRollPanel(id,editor,derived,memberships,session) { request.value = it }

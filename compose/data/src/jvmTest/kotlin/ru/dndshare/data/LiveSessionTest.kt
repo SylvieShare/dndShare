@@ -24,6 +24,28 @@ class LiveSessionTest {
         assertFailsWith<IllegalStateException> { projection.accept(second) }
     }
 
+    @Test fun revokedConnectionDropsPrivateStateAndStopsRetrying() = runTest {
+        for (code in listOf(401,403,404)) {
+            var checks=0
+            val stream=EventStream { flowOf(first) }
+            val frames=sessionStream(stream,"room") { checks++;throw Problem(code,"closed") }.take(3).toList()
+            assertEquals(1,checks)
+            assertEquals(2,frames.size)
+            assertEquals(LiveSession(revoked=true),frames.last())
+        }
+    }
+
+    @Test fun networkLossPreservesCursorAndDoesNotRevokeAccess() = runTest {
+        val paths=mutableListOf<String>()
+        val frames=sessionStream(EventStream { paths+=it; flowOf(first) },"room") {
+            throw Problem(0,"offline")
+        }.take(3).toList()
+        assertTrue(frames[1].reconnecting)
+        assertFalse(frames[1].revoked)
+        assertEquals(frames.first().events,frames[1].events)
+        assertEquals("/api/sessions/room/live?after=12",paths.last())
+    }
+
     @Test fun reconnectFromLastDeliveredCursor() = runTest {
         val urls = mutableListOf<String>()
         val frames = sessionStream(EventStream { path ->

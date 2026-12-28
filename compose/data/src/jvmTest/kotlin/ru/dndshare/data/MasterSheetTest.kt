@@ -116,6 +116,24 @@ class MasterSheetTest {
         assertTrue(writes.isEmpty())
     }
 
+    @Test fun rosterRemovalErasesUnsentForeignChangesWithoutWaitingForNextWrite() = runTest {
+        val personal=workspace().characters
+        val grant=personal.masterSheet("hero","table")
+        val saved=grant.open()
+        grant.characters.edit("hero",saved,rename)
+        val frame=LiveSession(participants=listOf(buildJsonObject {
+            put("charUuid","hero");put("canOpenSheet",true);put("version",4)
+        }),connected=true)
+        assertEquals(4L,grant.observe(frame))
+        assertNull(grant.observe(LiveSession(reconnecting=true)))
+        assertTrue(assertNotNull(grant.characters.cached("hero")).pending)
+        assertFailsWith<Problem> { grant.observe(frame.copy(participants=emptyList())) }
+        assertTrue(grant.revoked.value)
+        assertNull(grant.characters.cached("hero"))
+        assertNull(personal.cached("hero"))
+        assertTrue(writes.isEmpty())
+    }
+
     @Test fun roleLossDoesNotSignOutTheMaster() = runTest {
         val personal = workspace().characters
         val grant = personal.masterSheet("hero", "table")

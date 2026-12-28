@@ -149,12 +149,27 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
     }
     val stream = remember(repo, id) { repo.live(id) }
     val live by stream.collectAsState(LiveSession())
+    if (live.revoked) {
+        Page {
+            ShareHeading("Доступ к сессии закрыт")
+            ShareHint("Ваши персонажи остались в аккаунте.")
+            ShareButton({ nav.replace("/sessions") }) { Text("К моим сессиям") }
+        }
+        return
+    }
     LaunchedEffect(live.reload) { if (live.reload > 0) request.retry() }
     val action = rememberAction()
     Column(Modifier.fillMaxSize()) {
         Loaded(request) { (view,saved) ->
             val session = view.session
             val participants = live.participants ?: view.participants
+            val missing = !view.master && view.myCharUuid != null && live.connected &&
+                participants.none { it.text("charUuid") == view.myCharUuid }
+            LaunchedEffect(missing) { if (missing) request.retry() }
+            if (missing) {
+                Page { ShareHint("Состав партии изменился."); ShareTextButton(request::retry) { Text("Обновить") } }
+                return@Loaded
+            }
             var mark by remember(id,view.myRole) { mutableStateOf(saved.atAddress(nav.current)) }
             var last by rememberSaveable(id,view.myRole) { mutableStateOf(emptyList<String>()) }
             var tab by remember(id,view.myRole) { mutableStateOf(sessionTab(view,nav.current,mark,last)) }

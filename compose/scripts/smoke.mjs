@@ -144,6 +144,10 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
     Object.assign(data.battle.data,{active:true,round:2})
     data.battle.data.combatants.push({uid:'npc-2',type:'npc',position:'combat',initiative:7,
       override:{name:'Дозорный',hp:14},hpCurrent:10,hpTemp:0,side:'enemy',tieBreak:2})
+  } : process.argv.includes('--party-peers') ? data=>{
+    data.hero.userId=8
+    data.hero.publicVisible=false
+    data.livePeers=true
   } : process.argv.includes('--master-sheet') ? data=>{
     data.hero.userId=8
     data.hero.publicVisible=true
@@ -323,6 +327,12 @@ async function check(){
       if (process.argv.includes('--encounter-health')) {
         const {encounterHealthSmoke}=await import('./encounter-health-smoke.mjs')
         await encounterHealthSmoke(page,url,capture,api.requests)
+        assert.deepEqual(errors,[])
+        return
+      }
+      if (process.argv.includes('--party-peers')) {
+        const {partyPeers}=await import('./party-peers-smoke.mjs')
+        await partyPeers(page,url,capture,output)
         assert.deepEqual(errors,[])
         return
       }

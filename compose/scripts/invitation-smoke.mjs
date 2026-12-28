@@ -15,6 +15,10 @@ export async function invitationSmoke(page,url,capture,requests){
     for(const entry of list.chars)if(attached.has(entry.id))list.sessionsByChar[entry.uuid]=[target]
     await route.fulfill({response,json:list})
   })
+  await page.route(root+'sessions/island',route=>route.fulfill({json:{
+    session:{...target,status:'active'},myRole:'player',myCharUuid:'hero',
+    participants:[{charId:27,charUuid:'hero',canOpenSheet:true}]
+  }}))
   await page.route(root+'sessions/island/live*',route=>route.fulfill({
     status:200,contentType:'text/event-stream',body:'retry: 30000\n\n'
   }))

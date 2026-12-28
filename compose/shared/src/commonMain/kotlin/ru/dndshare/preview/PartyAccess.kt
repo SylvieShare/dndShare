@@ -10,7 +10,9 @@ internal data class PartyAccess(
     val sessions:Request<List<CharacterSession>>,
     val selected:String?,
     val select:(String)->Unit,
+    val detached:(String)->Unit,
     val ready:Boolean,
+    val version:Long,
     val refresh:()->Unit,
 )
 

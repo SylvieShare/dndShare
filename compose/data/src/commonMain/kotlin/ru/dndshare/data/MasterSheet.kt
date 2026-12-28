@@ -45,8 +45,9 @@ class MasterSheet internal constructor(
         if (owner.value == null) {
             val original = personal.open(id)
             val sheet = original.sheet
-            if (sheet.userId == actor || sheet.templateName != "DND5") return original
+            if (sheet.userId == actor) return original
             verify()
+            if (sheet.templateName != "DND5") return original
             owner.compareAndSet(null, sheet.userId)
             if (!permits(id, sheet)) revoke()
             val initial = SavedSheet(sheet)
@@ -63,6 +64,15 @@ class MasterSheet internal constructor(
             if (events.any { (it as? JsonObject)?.text("sessionUuid") != room })
                 throw Problem(403, "Событие относится к другой сессии.")
         }
+    }
+
+    /** The stream is room-scoped. A missing participant cannot keep an earlier permission alive. */
+    suspend fun observe(live: LiveSession): Long? {
+        if (live.revoked || expired.value || actor == null || actor != accountState.value.user?.id) revoke()
+        val roster = live.participants ?: return null
+        val row = roster.singleOrNull { it.text("charUuid") == id }
+        if (row?.get("canOpenSheet") != JsonPrimitive(true)) revoke()
+        return row.text("version").toLongOrNull()
     }
 
     suspend fun verify() {
