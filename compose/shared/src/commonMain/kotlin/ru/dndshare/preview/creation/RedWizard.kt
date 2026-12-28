@@ -53,8 +53,13 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
             else if (core.validate(draft,3)!=null) null
             else core.loadoutIssue(draft,versions)
         }
-        val issues=remember(core,draft,loadout) { steps.indices.map { index ->
-            if (index==5) loadout else core.validate(draft,index)
+        val recipes = remember(core, draft.role, draft.roleChoices, versions) { core.recipeSelection(draft, versions) }
+        val issues=remember(core,draft,loadout,recipes) { steps.indices.map { index ->
+            when (index) {
+                0 -> recipes.issue ?: core.validate(draft, 0)
+                5 -> loadout
+                else -> core.validate(draft, index)
+            }
         } }
         fun invalid(index:Int)=issues[index]
         fun move(to: Int) {
@@ -101,7 +106,7 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
             val partial = confirmation == "partial"
             WizardConfirmation(
                 if (partial) "Создать неполный лист?" else "Сбросить создание?",
-                if (partial) "Лист будет отмечен как неполный. Несовместимые покупки и импланты могут быть исключены."
+                if (partial) "Лист будет отмечен как неполный. Недоступные рецепты, несовместимые покупки и импланты могут быть исключены."
                 else "Параметры, история и содержимое корзины будут очищены.",
                 if (partial) "Создать" else "Сбросить",{ confirmation="" },destructive=!partial,
             ) { if (partial) finish(true) else update(RedDraft()) }
@@ -122,7 +127,10 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
                 Kicker("Cyberpunk RED · Core 1.25")
                 Display(steps[step], 28f)
                 when (step) {
-                    0 -> RedRole(core, draft, versions, ::update)
+                    0 -> {
+                        RedRole(core, draft, versions, recipes, ::update)
+                        if (recipes.issue != null && catalogue.failure != null) Loaded(catalogue) {}
+                    }
                     1 -> LifePath(core, draft, ::update)
                     2 -> {
                         var requested by remember { mutableStateOf<String?>(null) }

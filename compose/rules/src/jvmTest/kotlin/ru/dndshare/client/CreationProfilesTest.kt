@@ -117,6 +117,41 @@ class CreationProfilesTest {
         assertEquals(listOf(12, 12), creationScores(assigned).values.toList())
     }
 
+    @Test fun restoredRecipesRespectTheCurrentCatalogueWithoutLosingPendingSelections() {
+        val core = RedCore(profile("red"))
+        fun recipe(key: String) = CatalogueItem(5, 1, key, data = buildJsonObject {
+            put("red_key", key); put("red_kind", "pharmaceutical")
+        })
+        val a = recipe("a")
+        val b = recipe("b")
+        val draft = RedDraft(role = "medtech", roleChoices = WireJson.parseToJsonElement(
+            """{"surgery":1,"pharmaceuticals":2,"cryosystem":1,"knownRecipes":["b","a"]}""").jsonObject)
+        val pending = core.recipeSelection(draft, emptyList())
+        assertNotNull(pending.issue)
+        assertEquals(draft.roleChoices, pending.repairedChoices)
+        val stale = core.recipeSelection(draft, listOf(a,a,b.copy(hidden = true)))
+        assertEquals(listOf(a), stale.available)
+        assertNotNull(stale.issue)
+        assertFalse(stale.enabled(a))
+        val repaired = draft.copy(roleChoices = stale.repairedChoices)
+        val allowed = core.recipeSelection(repaired, listOf(a,b))
+        assertEquals(listOf("a"), allowed.selected)
+        assertNull(allowed.issue)
+        assertTrue(allowed.enabled(b))
+        assertEquals(1, core.roleChoices(repaired)["surgery"].number())
+        val reduced = core.updateRolePoints(draft, "pharmaceuticals", 1)
+        val one = core.recipeSelection(reduced, listOf(a,b))
+        assertEquals(listOf("b"), one.selected)
+        assertFalse(one.enabled(a))
+        assertTrue(one.enabled(b))
+        val duplicate = draft.copy(roleChoices = WireJson.parseToJsonElement(
+            """{"pharmaceuticals":2,"knownRecipes":["a","a"]}""").jsonObject)
+        assertNotNull(core.validate(duplicate,0))
+        assertEquals(listOf(JsonPrimitive("a")), core.recipeSelection(duplicate,listOf(a))
+            .repairedChoices["knownRecipes"].arrayValue())
+        assertFailsWith<IllegalArgumentException> { core.assemble(draft, listOf(a), false) }
+    }
+
     @Test fun rolesAndRecipesFollowTheExportedProfiles() {
         val core = RedCore(profile("red"))
         for (role in core.roles) for (method in listOf("complete", "streetrat", "edgerunner")) {

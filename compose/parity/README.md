@@ -413,6 +413,35 @@ node scripts/smoke.mjs --dev --signed-in --wizard-choices --wizard-grant
 документа должны совпасть. Кадр сохраняется в `compose/build/smoke/wizard-result-vue.png`.
 Проверка выполнена с Vue 0.3.266 для тестового персонажа редакции 2014.
 
+### Повторное открытие и роли RED
+
+Preview 0.2.184. В режиме `DND_TEST_VUE_DIST` сценарии `--wizard-flow` и
+`--wizard-choices --wizard-grant` открывают результат дважды в замороженном клиенте.
+Повторная загрузка не должна патчить лист. У D&D проверяются оружие или два источника
+заклинания и все шесть модификаторов. В RED проверяются псевдоним, роль, ранг и десять
+характеристик, включая эмпатию с учётом текущей человечности. Данные RED должны совпасть
+целиком. Запросы направляются только в локальный стенд.
+
+Для [проверки всех ролей](../scripts/red-rollback-smoke.mjs) подготовьте снимок
+справочника и `:shared:uiDev`. Из каталога compose выполните команды ниже.
+[SystemContractsTest](../rules/src/jvmTest/kotlin/ru/dndshare/client/SystemContractsTest.kt)
+записывает документы в `rules/build/test-red`. Используйте свежие документы после изменения правил.
+Успешное чтение не проверяет обратную запись из Vue или существующих персонажей пользователя.
+
+```sh
+./gradlew :rules:jvmTest --tests "*SystemContractsTest" --rerun-tasks
+node scripts/red-rollback-smoke.mjs
+node scripts/smoke.mjs --dev --signed-in --wizard-flow --wizard-background
+node scripts/smoke.mjs --dev --signed-in --wizard-flow --edition-2024 --wizard-background
+node scripts/smoke.mjs --dev --signed-in --wizard-flow --red-flow
+node scripts/smoke.mjs --dev --signed-in --wizard-flow --red-flow --red-recipes --wizard-layout
+```
+
+[Сценарий медика](../scripts/wizard-flow-smoke.mjs) восстанавливает черновик с недоступным рецептом,
+проверяет блокировку, явное исправление, уменьшение ранга с двух до одного, замену выбора,
+нулевой лимит и повторное открытие без записи персонажа. Кадры `flow-red-recipe-*`
+сохраняются в `compose/build/smoke`. На устройстве ещё нужны проверки жестов и возврата.
+
 ## Повторяемая сверка создания
 
 Нужны Node из проектного окружения, зависимости frontend и Gradle. Первая команда читает только публичные данные dndshare.ru без аккаунта. Снимок хранится в `compose/build/creation-parity`. Для повтора с теми же данными запустить без `--refresh`. Затем выполнить целевой тест, в Windows через `gradlew.bat`.

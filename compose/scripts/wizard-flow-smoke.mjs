@@ -35,9 +35,10 @@ export async function wizardFlow(page,url,capture,requests,review=null) {
   assert(!(red&&revised))
   const screen=async(w,h)=>{await page.setViewportSize({width:w,height:h});await page.waitForTimeout(500)}
   await screen(390,915)
+  let redCatalogue
   if(red){
     const snapshot=JSON.parse(fs.readFileSync(new URL('../build/creation-parity/snapshot.json',import.meta.url)))
-    const items=snapshot.red.map(i=>({...i,iconImageUrl:null,coverImageUrl:null}))
+    const items=redCatalogue=snapshot.red.map(i=>({...i,iconImageUrl:null,coverImageUrl:null}))
     await page.route(url+'api/cyberpunk-red/catalogue',route=>route.fulfill({json:{items}}))
   }
   await page.goto(url+'#/chars/new'+(red?'?system=cyberpunk-red':''))
@@ -72,6 +73,65 @@ export async function wizardFlow(page,url,capture,requests,review=null) {
   }),savedKey)
   const created=()=>requests.filter(r=>r==='POST /chars').length
   assert.equal(created(),0)
+  if(process.argv.includes('--red-recipes')){
+    assert(red)
+    const restore=async knownRecipes=>{
+      await page.evaluate(({key,knownRecipes})=>new Promise((resolve,reject)=>{
+        const db=indexedDB.open('dndshare-compose')
+        db.onerror=()=>reject(db.error)
+        db.onsuccess=()=>{
+          const tx=db.result.transaction('records','readwrite')
+          tx.objectStore('records').put(JSON.stringify({role:'medtech',step:0,name:'Медик',
+            roleChoices:{surgery:1,pharmaceuticals:2,cryosystem:1,knownRecipes}}),key)
+          tx.oncomplete=()=>{db.result.close();resolve()}
+          tx.onerror=()=>reject(tx.error)
+        }
+      }),{key:savedKey,knownRecipes})
+      await page.reload()
+      await page.waitForSelector('canvas')
+      await page.waitForTimeout(2100)
+      await page.mouse.move(151,643)
+      await page.mouse.wheel(0,600)
+      await shot('recipe-gallery')
+      await tap(142,530)
+      await page.mouse.move(157,652)
+      await page.mouse.wheel(0,1500)
+      await shot('recipe-role')
+    }
+    await restore(['pharma-speedheal','pharma-retired'])
+    const choices=async()=>(await draft()).roleChoices
+    assert.deepEqual((await choices()).knownRecipes,['pharma-speedheal','pharma-retired'])
+    await next()
+    assert.equal((await draft()).step??0,0,'Stale recipe must block advancing')
+    await shot('recipe-blocked')
+    await tap(144,689)
+    assert.deepEqual((await choices()).knownRecipes,['pharma-speedheal'])
+    await tap(202,744)
+    assert.deepEqual((await choices()).knownRecipes,['pharma-speedheal','pharma-rapid-detox'])
+    await tap(257,565)
+    await shot('recipe-reduced')
+    assert.deepEqual(await choices(),{surgery:1,pharmaceuticals:1,cryosystem:1,knownRecipes:['pharma-speedheal']})
+    await tap(88,745)
+    assert.deepEqual((await choices()).knownRecipes,['pharma-speedheal'],'A full list must reject another selection')
+    await tap(71,797)
+    assert.deepEqual((await choices()).knownRecipes,[])
+    await tap(88,745)
+    assert.deepEqual((await choices()).knownRecipes,['pharma-antibiotic'])
+    await tap(258,565)
+    await stage('recipe-empty')
+    assert.deepEqual((await choices()).knownRecipes,[])
+    assert.equal((await choices()).pharmaceuticals,0)
+    await next()
+    assert.equal((await draft()).step,1)
+    await page.reload()
+    await page.waitForSelector('canvas')
+    await page.waitForTimeout(2100)
+    assert.deepEqual((await choices()).knownRecipes,[])
+    assert.equal((await choices()).pharmaceuticals,0)
+    assert.equal((await draft()).name,'Медик')
+    assert.equal(created(),0)
+    return
+  }
   if(revised){await tap(142,366);await page.waitForTimeout(1350)}
   await stage('start')
   if(red){
@@ -235,4 +295,8 @@ export async function wizardFlow(page,url,capture,requests,review=null) {
   assert.equal(created(),1)
   const stored=await (await page.request.get(url+'api/char/'+uuid)).json()
   assert.deepEqual(stored.data.values,values)
+  if(!review && process.env.DND_TEST_VUE_DIST){
+    const {openWizardResultInVue}=await import('./wizard-result-vue.mjs')
+    await openWizardResultInVue(page,url,uuid,stored,{redCatalogue,kind:red?'red':revised?'2024':'2014'})
+  }
 }

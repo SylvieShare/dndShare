@@ -93,17 +93,6 @@ class RedCore(val data: JsonObject) {
         return next
     }
 
-    fun toggleStartingRecipe(draft: RedDraft, recipe: CatalogueItem): RedDraft {
-        val fields = roleChoices(draft)
-        require("pharmaceuticals" in roleCosts(draft.role) && recipe.redKind == "pharmaceutical" &&
-            recipe.redKey.isNotBlank() && !recipe.hidden)
-        val known = fields["knownRecipes"].arrayValue().toList()
-        val key = JsonPrimitive(recipe.redKey)
-        val next = if (key in known) known - key else known + key
-        require(next.size <= fields["pharmaceuticals"].number())
-        return draft.copy(roleChoices = JsonObject(fields + ("knownRecipes" to JsonArray(next))))
-    }
-
     fun attributes(draft: RedDraft): Map<String, Int> {
         val tables = template(draft)["tables"].arrayValue()
         return stats.mapIndexed { index, stat ->
@@ -157,8 +146,11 @@ class RedCore(val data: JsonObject) {
                     return "Неверный ранг способности роли."
                 if (costs.entries.sumOf { (key, cost) -> cost * choices[key].number() } > cap)
                     return "Превышен бюджет роли."
-                if (draft.role == "medtech" && choices["knownRecipes"].arrayValue().size > choices["pharmaceuticals"].number())
-                    return "Слишком много рецептов."
+                if ("pharmaceuticals" in costs) {
+                    val recipes = choices["knownRecipes"].arrayValue()
+                    if (recipes.size > choices["pharmaceuticals"].number()) return "Слишком много рецептов."
+                    if (recipes.distinct().size != recipes.size) return "Рецепты не должны повторяться."
+                }
             }
             1 -> if (draft.language.isBlank() || draft.language.trim().equals("Streetslang", true))
                 return "Укажите родной язык, отличный от Streetslang."
@@ -196,7 +188,9 @@ class RedCore(val data: JsonObject) {
     }
 
     fun assemble(draft: RedDraft, items: List<CatalogueItem>, incomplete: Boolean): JsonObject {
+        val recipes = recipeSelection(draft, items)
         if (!incomplete) {
+            require(recipes.issue == null) { recipes.issue.orEmpty() }
             for (step in 0..6) validate(draft, step)?.let { throw IllegalArgumentException(it) }
         }
         val template = template(draft)
@@ -213,7 +207,9 @@ class RedCore(val data: JsonObject) {
         values["roles"] = buildJsonArray {
             add(buildJsonObject {
                 put("uid", Uuid.random().toString()); put("key", draft.role); put("rank", 4)
-                put("choices", roleChoices(draft))
+                val choices = if (recipes.issue == null) roleChoices(draft) else recipes.repairedChoices
+                put("choices", if (incomplete && validate(draft.copy(roleChoices = choices), 0) != null)
+                    JsonObject(emptyMap()) else choices)
             })
         }
         values["creation"] = buildJsonObject {

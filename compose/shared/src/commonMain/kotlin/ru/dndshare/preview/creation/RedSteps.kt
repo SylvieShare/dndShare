@@ -20,7 +20,7 @@ import ru.sylvieshare.ui.*
 import kotlin.random.Random
 
 @Composable
-internal fun RedRole(core: RedCore, draft: RedDraft, items: List<CatalogueItem>, change: (RedDraft) -> Unit) {
+internal fun RedRole(core: RedCore, draft: RedDraft, items: List<CatalogueItem>, recipes: StartingRecipes, change: (RedDraft) -> Unit) {
     var choosing by rememberSaveable { mutableStateOf(true) }
     var requested by remember { mutableStateOf<String?>(null) }
     val nav = LocalNav.current
@@ -62,25 +62,31 @@ internal fun RedRole(core: RedCore, draft: RedDraft, items: List<CatalogueItem>,
     val remaining = core.roleBudget(draft) - costs.entries.sumOf { (key,cost) -> choices[key].number() * cost }
     if (costs.isNotEmpty()) ShareSection("Специальности роли") {
         ShareHint("Осталось очков · " + remaining + " из " + core.roleBudget(draft))
+        val invalid = core.validate(draft, 0) != null
+        if (invalid && recipes.issue == null) ShareTextButton({ change(draft.copy(roleChoices = null)) }) {
+            Text("Вернуть начальное распределение")
+        }
         for ((key, cost) in costs) {
             val n = choices[key].number()
             val maximum = (n + remaining / cost).coerceIn(0, core.roleLimit(key))
-            Counter(redRoleLabels.getValue(key) + if (cost > 1) " · ×$cost" else "", n, 0..maximum) { points ->
+            ShareCounter(redRoleLabels.getValue(key) + if (cost > 1) " · ×$cost" else "", n, 0..maximum,
+                enabled = !invalid) { points ->
                 change(core.updateRolePoints(draft, key, points))
             }
         }
     }
     if ("pharmaceuticals" in costs) {
-        val known = choices["knownRecipes"].arrayValue()
-        val limit = choices["pharmaceuticals"].number()
-        ShareSection("Рецепты · " + known.size + " / " + limit) {
-            if (limit == 0) ShareHint("Вложите очки в фармацевтику, чтобы выбрать рецепты.")
-            val recipes = items.filter { it.redKind == "pharmaceutical" && it.redKey.isNotBlank() && !it.hidden }
-            if (recipes.isEmpty()) ShareHint("В справочнике пока нет доступных рецептов.")
+        ShareSection("Рецепты · " + recipes.selected.size + " / " + recipes.limit) {
+            if (recipes.issue != null) {
+                ShareHint(recipes.issue.orEmpty())
+                if (items.isNotEmpty()) ShareSecondaryButton({
+                    change(draft.copy(roleChoices = recipes.repairedChoices))
+                }) { Text("Оставить доступные рецепты") }
+            } else if (recipes.limit == 0) ShareHint("Вложите очки в фармацевтику, чтобы выбрать рецепты.")
+            if (recipes.available.isEmpty()) ShareHint("В справочнике пока нет доступных рецептов.")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (recipe in recipes) {
-                    val picked = JsonPrimitive(recipe.redKey) in known
-                    ShareChip(selected = picked, enabled = picked || known.size < limit,
+                for (recipe in recipes.available) {
+                    ShareChip(selected = recipe.redKey in recipes.selected, enabled = recipes.enabled(recipe),
                         onClick = { change(core.toggleStartingRecipe(draft, recipe)) }) { Text(recipe.name) }
                 }
             }
