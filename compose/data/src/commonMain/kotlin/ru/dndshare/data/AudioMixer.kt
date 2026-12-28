@@ -34,7 +34,7 @@ class AudioMixer(factory: AudioFactory) {
     val seconds get() = if (phase == AudioPhase.Loading) target else current.position
     val duration get() = current.duration
 
-    fun play(url: String, offset: Double, volume: Float, crossfade: Float) {
+    fun play(url: String, offset: Double, volume: Float, crossfade: Float, elapsed: Double = 0.0) {
         require(url.startsWith("https://") && offset.isFinite() && offset >= 0.0)
         if (phase == AudioPhase.Loading && transition) {
             current.close()
@@ -48,7 +48,11 @@ class AudioMixer(factory: AudioFactory) {
         target = offset
         fade = crossfade.coerceIn(0f,15f)
         transition = previous.phase == AudioPhase.Playing
-        fraction = if (transition) 0f else 1f
+        fraction = when {
+            !transition -> 1f
+            fade <= 0f -> 0f
+            else -> (elapsed.toFloat()/fade).coerceIn(0f,1f)
+        }
         previousPosition = offset
         current.open(url,offset,level*fraction)
     }

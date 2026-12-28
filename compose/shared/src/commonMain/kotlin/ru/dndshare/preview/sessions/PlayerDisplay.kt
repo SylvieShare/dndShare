@@ -30,7 +30,7 @@ import kotlin.time.TimeSource
 
 /** Only consume the server's public projection. Blackout disposes all media immediately. */
 @Composable
-internal fun PlayerDisplay(code: String, audio: @Composable (String) -> Unit) {
+internal fun PlayerDisplay(code: String, audio: @Composable (String, Int) -> Unit) {
     val repo = LocalSpace.current.sessions
     val nav = LocalNav.current
     val latestPolicy = remember(code) { mutableStateOf<JsonObject?>(null) }
@@ -42,7 +42,8 @@ internal fun PlayerDisplay(code: String, audio: @Composable (String) -> Unit) {
             repo.display(code) else null
         presentation to combat
     }
-    ScreenUpdates(code,ScreenChannel.Players,snapshot,3000L)
+    var audioRevision by remember(code) { mutableIntStateOf(0) }
+    ScreenUpdates(code,ScreenChannel.Players,snapshot,3000L) { audioRevision++ }
     val previous = snapshot.value
     val policy = latestPolicy.value
     val data = if (previous != null && policy != null && policy["visible"] != JsonPrimitive(true))
@@ -96,8 +97,8 @@ internal fun PlayerDisplay(code: String, audio: @Composable (String) -> Unit) {
             }
         }
         if (state["broadcastMusic"]==JsonPrimitive(true))
-            Column(Modifier.align(Alignment.TopStart).background(Share.colors.header.copy(alpha=.86f),MaterialTheme.shapes.medium)) {
-                audio(code)
+            Column(Modifier.align(Alignment.TopStart).padding(end=52.dp).background(Share.colors.header.copy(alpha=.92f),MaterialTheme.shapes.medium)) {
+                audio(code,audioRevision)
             }
         ShareIconButton(nav::back,Modifier.align(Alignment.TopEnd).background(Color.Black.copy(alpha=.34f),MaterialTheme.shapes.medium)) {
             Icon(painterResource(Res.drawable.lucide_arrow_left),"Закрыть экран",tint=Color.White)

@@ -72,6 +72,10 @@ internal fun MusicPage(view: SessionView? = null,active: Boolean = true,open: ()
                 Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp),verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (playback.state.trackId != null) Player(playback,shelf)
                     playback.error?.let { Text(it,color = Share.colors.danger) }
+                    playback.transmission?.let { ShareHint(it) }
+                    if (playback.retryAvailable || playback.setupFailed) {
+                        ShareTextButton(playback::retry) { Text("Повторить") }
+                    }
                     if (album != null || tag != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             ShareIconButton({ albumId = null; tagId = null; query = "" }) {

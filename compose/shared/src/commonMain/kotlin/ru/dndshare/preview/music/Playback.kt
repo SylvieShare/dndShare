@@ -2,7 +2,6 @@ package ru.dndshare.preview.music
 
 import androidx.compose.runtime.*
 import kotlinx.coroutines.*
-import kotlinx.coroutines.channels.Channel
 import ru.dndshare.data.*
 import ru.dndshare.preview.*
 import kotlin.math.max
@@ -17,7 +16,13 @@ internal class Playback(
     val currentName get() = queue.firstOrNull { it.id==state.trackId }?.name
     private var opening: Job? = null
     private var loadedId: Long? = null
-    private val updates = Channel<SoundState>(Channel.CONFLATED)
+    private val updates = MusicDelivery()
+    var transmission by mutableStateOf<String?>(null)
+        private set
+    var retryAvailable by mutableStateOf(false)
+        private set
+    var setupFailed by mutableStateOf(false)
+        private set
     private var transitioning = false
     private var revision = 0
     private var opened = TimeSource.Monotonic.markNow()
@@ -39,6 +44,8 @@ internal class Playback(
 
     suspend fun setup() {
         val session = view ?: return
+        setupFailed = false
+        error = null
         try {
             val saved = service.state(session)
             val album = saved.albumId
@@ -46,20 +53,51 @@ internal class Playback(
             val length = queue.firstOrNull { it.id == saved.trackId }?.durationSec?.toDouble() ?: 0.0
             duration = length
             state = saved.copy(playing = false,positionSec = saved.offset(length))
-        } catch (e: Exception) { error = e.explanation() }
-        finally { ready = true }
+            ready = true
+        } catch (e: Exception) {
+            error = e.explanation()
+            setupFailed = true
+        }
     }
 
     private fun publish() {
-        if (view != null && ready && phase != AudioPhase.Loading) updates.trySend(state)
+        if (view != null && ready && phase != AudioPhase.Loading) updates.changed()
     }
 
     suspend fun synchronize() {
         val session = view ?: return
-        for (next in updates) {
-            try { service.save(session,next) }
-            catch (e: Exception) { error = "Состояние плеера не передано. " + e.explanation() }
+        updates.run(
+            current = {
+                if (!ready || phase == AudioPhase.Loading) null
+                else if (state.playing && mixer.phase == AudioPhase.Playing) state.copy(positionSec=mixer.seconds)
+                else state
+            },
+            save = { service.save(session,it) },
+        ) { problem, retrying ->
+            val lost = problem?.status in setOf(401,403,404)
+            retryAvailable = problem != null && !retrying && !lost
+            transmission = when {
+                problem == null -> null
+                retrying -> "Восстанавливаем связь с плеером сессии…"
+                lost -> requireNotNull(problem).explanation()
+                else -> "Состояние плеера не передано. " + problem.explanation()
+            }
+            if (lost) {
+                ready=false
+                stop()
+                state=SoundState()
+                queue=emptyList()
+                setupFailed=true
+            }
         }
+    }
+
+    fun retry() {
+        if (setupFailed) {
+            setupFailed=false
+            transmission=null
+            scope.launch { setup() }
+        } else if (retryAvailable) publish()
     }
 
     fun queue(track: Track?) {
@@ -92,6 +130,7 @@ internal class Playback(
     }
 
     fun play(track: Track, tracks: List<Track>, album: Album?) {
+        if (!ready) return
         queue = tracks
         open(track.id,album?.id,0.0,manual = true)
     }
@@ -212,7 +251,7 @@ internal fun rememberPlayback(view: SessionView?): Playback {
     val service = LocalSpace.current.music
     val media = LocalMedia.current
     val scope = rememberCoroutineScope()
-    val controller = remember(service,media,view?.session?.uuid) { Playback(service,media,view,scope) }
+    val controller = remember(service,media,view?.session?.uuid,view?.myRole) { Playback(service,media,view,scope) }
     DisposableEffect(controller) { onDispose(controller::close) }
     val sessions = LocalSpace.current.sessions
     LaunchedEffect(controller) { controller.setup() }

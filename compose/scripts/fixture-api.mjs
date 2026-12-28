@@ -800,7 +800,11 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure,r
       return reply({tags})
     }
     if(p==='/sessions/table/music'){
-      if(req.method==='PUT'){sound={...body,syncedAt:Date.now()};return reply({},204)}
+      if(req.method==='PUT'){
+        sound={...body,syncedAt:Date.now()}
+        refresh('/public/sessions/DEMO/presentation/events')
+        return reply({},204)
+      }
       return reply({...sound,serverTime:Date.now()})
     }
     if(p==='/public/sessions/DEMO/presentation/music')return reply({...sound,enabled:presentation.broadcastMusic,

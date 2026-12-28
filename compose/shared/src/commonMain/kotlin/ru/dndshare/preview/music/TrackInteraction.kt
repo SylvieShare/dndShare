@@ -31,6 +31,7 @@ internal fun trackRange(rows: List<Track>,anchor: Long?,target: Long): Set<Long>
 
 @Composable
 internal fun MiniPlayer(player: Playback,open: () -> Unit) {
+    player.transmission?.let { ShareTextButton(open) { Text(it) } }
     if (player.state.trackId==null || player.phase==AudioPhase.Idle) return
     Row(Modifier.fillMaxWidth().background(Share.colors.surface).padding(horizontal=10.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {

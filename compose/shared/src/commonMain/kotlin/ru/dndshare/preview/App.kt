@@ -160,7 +160,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
                                     CompositionLocalProvider(LocalWindow provides DndSizes.window(maxWidth)) {
                                         val pageMotion = Modifier.sharePageTransition(path.pageKey, history.size)
                                         if (path.startsWith("/screen/")) {
-                                            key(space, path) { PlayerDisplay(path.substringAfterLast('/')) { code -> BroadcastPlayer(code) } }
+                                            key(space, path) { PlayerDisplay(path.substringAfterLast('/')) { code,revision -> BroadcastPlayer(code,revision) } }
                                         } else if (path.startsWith("/map-screen/")) {
                                             key(space, path) { MapPage(path.substringAfterLast('/'), public = true) }
                                         } else PageFrame(state,path,creation,platform=="web") {

@@ -40,7 +40,7 @@ data class SoundState(
     fun offset(duration: Double): Double = when {
         duration <= 0.0 -> positionSec
         loopMode == "track" -> positionSec % duration
-        else -> min(positionSec,duration)
+        else -> min(positionSec,max(0.0,duration - 0.05))
     }
 
     fun adjacent(tracks: List<Track>, direction: Int): Long? {
@@ -52,7 +52,7 @@ data class SoundState(
 }
 
 @Serializable
-data class Broadcast(val state: SoundState, val url: String?, val next: String?, val stamp: Long)
+data class Broadcast(val state: SoundState, val url: String?, val next: String?, val stamp: Long, val ageSec: Double = 0.0)
 
 private fun signed(url: String) = url.takeIf {
     it.startsWith("https://") && it.length > 10 && !it.substringAfter("://").substringBefore("/").contains('@')
@@ -143,7 +143,9 @@ class Music internal constructor(private val http: Transport) {
     suspend fun broadcast(code: String): Broadcast? {
         val raw = http.json("/public/sessions/" + segment(code) + "/presentation/music")
         if (raw["enabled"] != JsonPrimitive(true)) return null
+        val stamp = raw.text("syncedAt").toLongOrNull() ?: 0L
+        val now = raw.text("serverTime").toLongOrNull() ?: stamp
         return Broadcast(musicSnapshot(raw),signed(raw.text("trackUrl")),signed(raw.text("nextTrackUrl")),
-            raw.text("syncedAt").toLongOrNull() ?: 0L)
+            stamp,if (stamp > 0) max(0L,now-stamp)/1000.0 else 0.0)
     }
 }

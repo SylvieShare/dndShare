@@ -485,6 +485,12 @@ async function check(){
         assert.deepEqual(errors,[])
         return
       }
+      if (process.argv.includes('--music-recovery')) {
+        await musicSmoke(page,url,capture,api.requests,true)
+        assert.deepEqual(errors,['503 '+url+'api/sessions/table/music',
+          '503 '+url+'api/public/sessions/DEMO/presentation/music'])
+        return
+      }
       if (process.argv.includes('--map-collision')) {
         const {mapCollisionSmoke}=await import('./map-collision-smoke.mjs')
         await mapCollisionSmoke(page,url,capture)

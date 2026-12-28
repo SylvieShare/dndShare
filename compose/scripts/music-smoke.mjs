@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {checkScreenRecovery} from './music-recovery-smoke.mjs'
 
 // This fixture uses real browser audio elements and a silent PCM buffer, with no external media requests.
 async function syntheticTrack(page) {
@@ -28,7 +29,7 @@ async function syntheticTrack(page) {
   return buffer
 }
 
-export async function musicSmoke(page,url,capture,requests) {
+export async function musicSmoke(page,url,capture,requests,recovery=false) {
   assert.equal(new URL(url).hostname,'127.0.0.1')
   await page.setViewportSize({width:390,height:915})
   const buffer=await syntheticTrack(page)
@@ -87,12 +88,22 @@ export async function musicSmoke(page,url,capture,requests) {
   assert.equal(state.trackId,12)
   await capture('music-active')
   await page.waitForFunction(()=>window.channels.at(-1)?.currentTime>0.15 && !window.channels.at(-1)?.paused,null,{timeout:5000})
+  const endpoint=url+'api/sessions/table/music'
+  if(recovery) await page.route(endpoint,route=>route.fulfill({status:503,json:{}}),{times:1})
   const pause=expectResponse('sessions/table/music','PUT')
   await tap(120,347)
   const paused=(await pause).request().postDataJSON()
   assert.equal(paused.playing,false)
   assert.ok(paused.positionSec>0)
   assert.ok(await page.evaluate(()=>window.channels.at(-1).paused))
+  if(recovery) {
+    assert.equal((await pause).status(),503)
+    const retry=expectResponse('sessions/table/music','PUT')
+    await capture('music-paused-offline',120)
+    assert.equal((await retry).status(),204)
+    assert.deepEqual((await retry).request().postDataJSON(),paused)
+    assert.equal((await (await page.request.get(endpoint)).json()).playing,false)
+  }
   const resume=expectResponse('sessions/table/music','PUT')
   await tap(120,347)
   assert.equal((await resume).request().postDataJSON().playing,true)
@@ -119,6 +130,7 @@ export async function musicSmoke(page,url,capture,requests) {
   await tap(70,26)
   await page.waitForFunction(()=>window.channels.length>1 && window.channels.at(-1).currentTime>1 &&
      !window.channels.at(-1).paused && window.channels.at(-1).volume>0,null,{timeout:7000})
+  if(recovery) await checkScreenRecovery(page,url,capture,endpoint,state)
   const display=requests.slice(before)
   assert.ok(display.includes('GET /public/sessions/DEMO/presentation/music'))
   assert.ok(!display.some(r=>r.startsWith('GET /music/')||r.startsWith('GET /sessions/table/music')))
