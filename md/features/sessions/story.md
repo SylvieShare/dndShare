@@ -134,7 +134,10 @@ The previous fight-only TV page is now the session's anonymous player display
 at `/screen/:code`. Its live state is one of `idle`, `material` or `combat` and
 is kept separately from encounter JSON. Starting and finishing
 combat switches this state automatically. A blackout hides current content
-without discarding it, so the header control can reveal it again; `cut` and
+without discarding the master's selection. During blackout the anonymous
+response omits the material, including its text and asset URL. This cannot
+recall a previously delivered file or invalidate its external URL. The master
+can reveal the material again after checking the latest version. `cut` and
 `fade` are the deliberately small transition set. Rain, fog, embers, snow and
 storm are visual layers rendered only by the player display. `Очистить` returns
 the display to a visible idle state with the shared flat background.

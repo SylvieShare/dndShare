@@ -59,7 +59,7 @@ class SessionMediaTest {
     }
 
     @Test fun directBroadcastPreservesDisplayChoicesAndRejectsChangedContentOrPlayers()=runTest {
-        var current=note
+        var current=JsonObject(note+("editVersion" to JsonPrimitive("m7")))
         val writes=mutableListOf<JsonObject>()
         val display=json("""{"mode":"combat","visible":false,"broadcastMusic":true,"displayScale":110,
             "effect":"snow","transition":"fade","revision":9}""")
@@ -80,6 +80,12 @@ class SessionMediaTest {
         assertEquals(JsonPrimitive(true),sent["visible"])
         assertEquals(JsonPrimitive(7),sent["materialId"])
         assertNull(sent["revision"])
+        assertEquals(JsonPrimitive(9),sent["expectedRevision"])
+        assertEquals(JsonPrimitive("m7"),sent["expectedMaterialVersion"])
+        val showing=json("""{"mode":"material","visible":true,"materialId":7,"revision":9}""")
+        assertFailsWith<Problem> { service.present(dm,showing,note) }
+        assertFailsWith<Problem> { service.present(dm,showing,JsonObject(current+("id" to JsonPrimitive(8)))) }
+        assertFailsWith<Problem> { service.present(dm,JsonObject(showing-"revision"),current) }
         for (key in listOf("broadcastMusic","displayScale","effect","transition")) assertEquals(display[key],sent[key])
         current=JsonObject(note+("content" to JsonPrimitive("Секрет")))
         assertEquals(409,assertFailsWith<Problem> { service.showMaterial(dm,note) }.status)

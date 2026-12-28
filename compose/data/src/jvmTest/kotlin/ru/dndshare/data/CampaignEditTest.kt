@@ -112,7 +112,7 @@ class CampaignEditTest {
         assertFailsWith<IllegalArgumentException> { repo.leave(master) }
         assertTrue(calls.isEmpty())
         repo.present(master, buildJsonObject {
-            put("mode","idle"); put("visible",false); put("material",buildJsonObject { put("note","secret") })
+            put("mode","idle"); put("visible",false); put("revision",0); put("material",buildJsonObject { put("note","secret") })
         })
         repo.story(master).move(StoryKind.Block,8,BoardMove(listOf(BoardShift(3,BoardPoint(0f,0f),BoardPoint(10f,24f)))),
             Json.parseToJsonElement("""{"items":[{"id":3}]}""").jsonObject)

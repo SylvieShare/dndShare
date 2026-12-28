@@ -85,6 +85,8 @@ internal fun DisplaySettings(view: SessionView) {
             set("mode",JsonPrimitive(modes[it]))
             if (it != 1) set("materialId", JsonNull)
         }
+        val selected=materials.value?.get("materials").arrayValue().filterIsInstance<JsonObject>()
+            .firstOrNull { it["id"]==form["materialId"] }
         if (mode == "material") Loaded(materials) { doc ->
             EntityPicker("Материал", doc["materials"].arrayValue(), form["materialId"]) { set("materialId", it) }
         }
@@ -113,8 +115,8 @@ internal fun DisplaySettings(view: SessionView) {
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             ShareButton({
-                action.run { state.value = sessions.present(view, form) }
-            }, enabled = form != original && (mode != "material" || form["materialId"].referenceId() != null),
+                action.run { state.value = sessions.present(view, form, selected) }
+            }, enabled = form != original && (mode != "material" || selected!=null && !materials.loading),
                 busy = action.busy) { Text("Применить") }
             ShareSecondaryButton({
                 action.run {
@@ -123,7 +125,7 @@ internal fun DisplaySettings(view: SessionView) {
                     state.value = updated
                 }
             }, enabled = !action.busy) { Text("Затемнить экран") }
-            ShareTextButton({ form = original; state.retry() }, enabled = !action.busy) { Text("Обновить") }
+            ShareTextButton({ form = original; state.retry(); materials.retry() }, enabled = !action.busy) { Text("Обновить") }
         }
     }
 }

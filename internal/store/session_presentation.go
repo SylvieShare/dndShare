@@ -269,10 +269,40 @@ func (s *Store) GetSessionPresentation(ctx context.Context, sessionID int64) (Se
 	if state.MaterialID != nil {
 		material, lookupErr := s.GetSessionMaterial(ctx, *state.MaterialID)
 		if lookupErr == nil {
-			state.Material = &material
+			if material.SessionID == sessionID {
+				state.Material = &material
+			}
 		} else if !errors.Is(lookupErr, ErrNotFound) {
 			return state, lookupErr
 		}
+	}
+	return state, nil
+}
+
+// GetPublicSessionPresentation reads the screen and its authorized payload in
+// one snapshot. A blackout keeps the owner's selection but reads no material.
+func (s *Store) GetPublicSessionPresentation(ctx context.Context, sessionID int64) (SessionPresentationState, error) {
+	var state SessionPresentationState
+	var m SessionMaterial
+	err := s.pool.QueryRow(ctx, `
+        SELECT p.mode,p.visible,p.broadcast_music,p.show_health,p.health_display,p.show_graveyard,
+               p.display_scale,p.effect,p.transition,p.revision,
+               COALESCE(m.id,0),COALESCE(m.kind,''),COALESCE(m.name,''),m.caption,m.content,m.note_style,COALESCE(a.url,'')
+        FROM dndshare.session_presentation_state p
+        LEFT JOIN dndshare.session_material m ON p.visible AND p.mode='material'
+            AND m.id=p.material_id AND m.session_id=p.session_id
+        LEFT JOIN dndshare.storage_image a ON a.id=m.asset_id AND NOT a.deleted
+        WHERE p.session_id=$1`, sessionID).Scan(&state.Mode, &state.Visible, &state.BroadcastMusic, &state.ShowHealth,
+		&state.HealthDisplay, &state.ShowGraveyard, &state.DisplayScale, &state.Effect, &state.Transition, &state.Revision,
+		&m.ID, &m.Kind, &m.Name, &m.Caption, &m.Content, &m.NoteStyle, &m.AssetURL)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return SessionPresentationState{Mode: "idle", HealthDisplay: "numbers", DisplayScale: 100, Effect: "none", Transition: "fade"}, nil
+	}
+	if err != nil {
+		return SessionPresentationState{}, err
+	}
+	if m.ID != 0 {
+		state.Material = &m
 	}
 	return state, nil
 }
@@ -289,22 +319,42 @@ func (s *Store) SaveSessionPresentation(
 	showGraveyard bool,
 	displayScale int,
 	effect, transition string,
+	expectedRevision *int64, expectedMaterial string,
 ) (SessionPresentationState, error) {
-	_, err := s.pool.Exec(ctx, `
-		INSERT INTO dndshare.session_presentation_state
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return SessionPresentationState{}, err
+	}
+	defer tx.Rollback(ctx)
+	if materialID != nil {
+		if err := checkWorldEdit(ctx, tx, sessionID, SessionEntityMaterial, *materialID, expectedMaterial); err != nil {
+			return SessionPresentationState{}, err
+		}
+	}
+	result, err := tx.Exec(ctx, `
+		INSERT INTO dndshare.session_presentation_state AS current_screen
 		    (session_id, mode, visible, material_id, broadcast_music, show_health,
 		     health_display, show_graveyard, display_scale, effect, transition, revision)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 1)
+		SELECT $1::bigint, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 1
+        WHERE $12::bigint IS NULL OR $12=0 OR EXISTS (
+            SELECT 1 FROM dndshare.session_presentation_state WHERE session_id=$1 AND revision=$12)
 		ON CONFLICT (session_id) DO UPDATE SET
 		    mode = EXCLUDED.mode, visible = EXCLUDED.visible,
 		    material_id = EXCLUDED.material_id, broadcast_music = EXCLUDED.broadcast_music,
 		    show_health = EXCLUDED.show_health, health_display = EXCLUDED.health_display,
 		    show_graveyard = EXCLUDED.show_graveyard, display_scale = EXCLUDED.display_scale,
 		    effect = EXCLUDED.effect, transition = EXCLUDED.transition,
-		    revision = dndshare.session_presentation_state.revision + 1,
-		    changed_at = now()`, sessionID, mode, visible, materialID, broadcastMusic,
-		showHealth, healthDisplay, showGraveyard, displayScale, effect, transition)
+		    revision = current_screen.revision + 1,
+		    changed_at = now()
+        WHERE $12::bigint IS NULL OR current_screen.revision=$12`, sessionID, mode, visible, materialID, broadcastMusic,
+		showHealth, healthDisplay, showGraveyard, displayScale, effect, transition, expectedRevision)
 	if err != nil {
+		return SessionPresentationState{}, err
+	}
+	if result.RowsAffected() != 1 {
+		return SessionPresentationState{}, ErrEditConflict
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return SessionPresentationState{}, err
 	}
 	return s.GetSessionPresentation(ctx, sessionID)

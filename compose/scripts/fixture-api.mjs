@@ -583,17 +583,32 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure,r
       return reply(section==='materials'?row:{world,id:row.id})
     }
     if(p==='/sessions/table/presentation'){
-      if(req.method==='PUT')refresh('/public/sessions/DEMO/presentation/events')
-      if(req.method==='PUT')presentation={...body,revision:presentation.revision+1}
+      if(req.method==='PUT'){
+        const {expectedRevision,expectedMaterialVersion,...next}=body
+        if(expectedRevision!=null&&expectedRevision!==presentation.revision)return reply({},409)
+        const selected=materials.find(m=>m.id===next.materialId)
+        if(expectedMaterialVersion!=null&&(!selected||expectedMaterialVersion!==(selected.editVersion??'fixture-v1')))return reply({},409)
+        presentation={...next,revision:presentation.revision+1}
+        refresh('/public/sessions/DEMO/presentation/events')
+      }
       return reply(presentation)
     }
     if(p==='/public/sessions/SHOW/presentation')return reply({...show,timers:[],serverTime:Date.now()})
     if(p==='/public/sessions/SHOW/encounter')return reply(tabletop)
-    if(p==='/public/sessions/DEMO/presentation'&&presentation.mode==='material'&&presentation.materialId===44)
-      return reply({...presentation,sessionName:party.session.name,timers:[],serverTime:Date.now(),
-        material:{id:44,kind:'video',name:'Проверка',assetUrl:'https://storage.yandexcloud.net/dndshare/fixtures/clip.webm'}})
-    if(p==='/public/sessions/DEMO/presentation')return reply({...presentation,sessionName:party.session.name,
-      material:presentation.visible&&presentation.mode==='material'?materials.find(m=>m.id===presentation.materialId):null,timers:[]})
+    if(p==='/public/sessions/DEMO/presentation'){
+      const {materialId,material:privateMaterial,displayCode,...state}=presentation
+      const screen={...state,sessionName:party.session.name,timers:[],serverTime:Date.now()}
+      if(state.visible&&state.mode==='material'){
+        const source=materialId===44
+          ? {id:44,kind:'video',name:'Проверка',assetUrl:'https://storage.yandexcloud.net/dndshare/fixtures/clip.webm'}
+          : materials.find(m=>m.id===materialId)
+        if(source){
+          const {id,kind,name,caption,content,noteStyle,assetUrl}=source
+          screen.material={id,kind,name,caption,content,noteStyle,assetUrl}
+        }
+      }
+      return reply(screen)
+    }
     if(p==='/sessions/table/timers')return reply({timers:[],serverTime:Date.now()})
     if(p==='/sessions/table/map-images'&&req.method==='POST') {
       const png=uploads.get(body.imageId)

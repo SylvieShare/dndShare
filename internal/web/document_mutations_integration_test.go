@@ -62,6 +62,7 @@ func TestDocumentMutationsPostgres(t *testing.T) {
 	mux.HandleFunc("POST /api/sessions/{uuid}/chapter-edges", server.handleCreateChapterEdge)
 	mux.HandleFunc("PATCH /api/sessions/{uuid}/chapter-edges/{edgeId}", server.handleUpdateChapterEdge)
 	mux.HandleFunc("DELETE /api/sessions/{uuid}/chapter-edges/{edgeId}", server.handleDeleteChapterEdge)
+	server.routesSessionPresentation(mux)
 	server.routesSessionOccurrences(mux)
 	server.routesJournals(mux)
 	server.routesItemTransfers(mux)
@@ -234,7 +235,7 @@ func TestDocumentMutationsPostgres(t *testing.T) {
 		if w := request(2, "PATCH", path, packet); w.Code != 200 {
 			t.Fatal("retry", w.Code, w.Body.String())
 		}
-		if w := request(1, "PATCH", path, packet); w.Code != 401 {
+		if w := request(1, "PATCH", path, packet); w.Code != 403 {
 			t.Fatal("permission", w.Code, w.Body.String())
 		}
 	})
@@ -252,11 +253,12 @@ func TestDocumentMutationsPostgres(t *testing.T) {
 		if w := request(2, "PATCH", path, packet); w.Code != 200 {
 			t.Fatal("retry", w.Code, w.Body.String())
 		}
-		if w := request(1, "PATCH", path, packet); w.Code != 401 {
+		if w := request(1, "PATCH", path, packet); w.Code != 403 {
 			t.Fatal("permission", w.Code, w.Body.String())
 		}
 	})
 
+	t.Run("presentation_privacy", func(t *testing.T) { checkPresentationPrivacy(t, request, exec) })
 	t.Run("encounter", func(t *testing.T) {
 		path := "/api/sessions/" + documentTestSession + "/encounter"
 		packet := `{"baseVersion":0,"mutationId":"65000000-0000-4000-8000-000000000001","patches":[{"op":"set","path":["round"],"value":1},{"op":"set","path":["active"],"value":true}]}`

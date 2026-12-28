@@ -107,13 +107,29 @@ class Sessions internal constructor(private val http: Transport, private val str
         require(view.master)
         return http.json(path(view.session.uuid) + "/presentation")
     }
-    suspend fun present(view: SessionView, state: JsonObject): JsonObject {
+    suspend fun present(view: SessionView, state: JsonObject, selected:JsonObject?=null): JsonObject {
         require(view.master)
         require(state.text("mode") in setOf("idle", "combat", "material"))
         val keys = setOf("mode","visible","materialId","broadcastMusic","showHealth","healthDisplay",
             "showGraveyard","displayScale","effect","transition")
-        val payload = JsonObject(state.filterKeys { it in keys })
-        return http.json(path(view.session.uuid) + "/presentation", "PUT", payload)
+        val revision=state.text("revision").toLongOrNull()?.takeIf { it>=0 }
+            ?: throw Problem(409,"Обновите настройки экрана перед показом.")
+        val payload=buildJsonObject {
+            for (key in keys) state[key]?.let { put(key,it) }
+            put("expectedRevision",revision)
+            if (state.text("mode")=="material" && state["visible"]!=JsonPrimitive(false)) {
+                if (selected==null || selected["id"]!=state["materialId"] || selected.text("editVersion").isBlank())
+                    throw Problem(409,"Обновите список материалов и проверьте выбранную карточку.")
+                put("expectedMaterialVersion",selected.text("editVersion"))
+            }
+        }
+        return try {
+            http.json(path(view.session.uuid) + "/presentation", "PUT", payload)
+        } catch (e:Problem) {
+            if (e.status==409) throw Problem(409,"Экран или материал изменился. Обновите данные и проверьте содержимое.")
+            if (e.status==403) drafts?.forgetWorld(view.session.uuid)
+            throw e
+        }
     }
     /** Recheck the disclosed content and preserve every other display setting. */
     suspend fun showMaterial(view:SessionView,selected:JsonObject) {
@@ -126,7 +142,7 @@ class Sessions internal constructor(private val http: Transport, private val str
         if (listOf("name","kind","assetId","assetUrl","content","caption","noteStyle").any { selected[it]!=current[it] })
             throw Problem(409,"Содержимое изменилось. Обновите карточку и проверьте её перед показом.")
         present(view,JsonObject(state+mapOf("visible" to JsonPrimitive(true),"mode" to JsonPrimitive("material"),
-            "materialId" to JsonPrimitive(id))))
+            "materialId" to JsonPrimitive(id))),current)
     }
     suspend fun addMap(view: SessionView, mapId: String) {
         require(view.master)

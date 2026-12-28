@@ -145,6 +145,12 @@ World records returned by `GET /api/sessions/{uuid}/world` (locations, NPCs and 
   `fog`, `embers`, `snow`, `storm`; transitions are `cut` or `fade`. An explicit
   `idle,visible:true` is the cleared player display, while `visible:false` is the
   intentional blackout.
+  A PUT may include `expectedRevision` (nonnegative screen revision) and
+  `expectedMaterialVersion` (the editVersion of the selected material).
+  When provided, both checks run in the write transaction. HTTP 409 means
+  the client must reload the screen and review its selection before retrying.
+  An authenticated user without the master role receives 403 on master-only
+  scene and presentation endpoints. Missing authentication returns 401.
   The GET and PUT responses also include the permanent `displayCode` for the
   standalone display link.
 - `GET /api/sessions/{uuid}/presentation-connections` is an owner-only,
@@ -153,7 +159,9 @@ World records returned by `GET /api/sessions/{uuid}/world` (locations, NPCs and 
 - `GET /api/public/sessions/{code}/presentation` is the anonymous no-store safe
   projection used by `/screen/:code`; `code` is the session's unique
   case-insensitive `ABC-123` display code (ASCII letters/digits). Its material
-  projection exposes only
+  projection is omitted during blackout, idle and combat. Only a visible
+  material in this session is joined to the current screen snapshot. The
+  response never includes the private selection ID. A visible object exposes only
   `{id,kind,name,caption,content,noteStyle,assetUrl}` required for playback. It
   also returns the combat display settings, `serverTime` and only the timers
   whose individual `broadcast` flag is enabled;

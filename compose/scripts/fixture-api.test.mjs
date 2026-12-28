@@ -74,3 +74,22 @@ test('manual impact is atomic, repeated receipts do not duplicate NPC history',a
   assert.equal(row.hpCurrent,6)
   assert.equal(row.impactHistory.length,1)
 })
+
+test('screen keeps the owner selection private and rejects an outdated show request',async t=>{
+  const api=await localApi(t)
+  const endpoint='sessions/table/presentation'
+  const original=await (await api(endpoint)).json()
+  const put=changes=>api(endpoint,{method:'PUT',body:JSON.stringify({...original,...changes})})
+  const publicScreen=async()=> (await api('public/sessions/DEMO/presentation')).json()
+  const v=original.revision
+  assert.equal((await put({visible:false,expectedRevision:v})).status,200)
+  const hidden=await publicScreen()
+  assert.ok(!('material' in hidden)&&!('materialId' in hidden))
+  assert.equal((await put({visible:true,expectedRevision:v})).status,409)
+  assert.equal((await put({visible:true,expectedRevision:v+1,expectedMaterialVersion:'stale'})).status,409)
+  assert.equal((await publicScreen()).visible,false)
+  assert.equal((await put({visible:true,expectedRevision:v+1,expectedMaterialVersion:'fixture-v1'})).status,200)
+  const {material}=await publicScreen()
+  assert.equal(material.id,22)
+  for(const field of ['relations','editVersion','assetId','scenarioUsages'])assert.ok(!(field in material))
+})

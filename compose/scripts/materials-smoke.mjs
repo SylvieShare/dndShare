@@ -83,6 +83,8 @@ export async function materialsSmoke(page,url,capture,requests) {
     await tap(280,534)
     const display=(await sent).request().postDataJSON()
     assert.deepEqual([display.mode,display.visible,display.materialId],['material',true,id])
+    assert.equal(display.expectedRevision,original.revision)
+    assert.equal(display.expectedMaterialVersion,'fixture-v1')
     for(const key of ['effect','transition','displayScale','broadcastMusic','showHealth','healthDisplay','showGraveyard'])
       assert.equal(display[key],original[key],key)
     assert.deepEqual(changes(),[...uploads,'POST /sessions/table/materials','PUT /sessions/table/presentation'])

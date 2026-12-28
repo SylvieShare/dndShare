@@ -86,6 +86,9 @@ export async function displaySmoke(page,url,capture,requests) {
     assert.equal(videoRequests,1,'A refresh restarted the same video')
     await update({mode:'material',materialId:44,visible:false})
     await page.waitForFunction(()=>!document.querySelector('video'),null,{timeout:2750})
+    const hidden=await (await page.request.get(url+'api/public/sessions/DEMO/presentation')).json()
+    assert.equal(hidden.visible,false)
+    assert.ok(!('material' in hidden)&&!('materialId' in hidden))
     await capture('display-blackout')
   } finally {
     await update({})

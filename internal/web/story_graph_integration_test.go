@@ -50,11 +50,7 @@ func testStoryGraphLevels(t *testing.T, request func(int64, string, string, stri
 		}
 		// The second row conflicts after the first update. The whole batch must roll back.
 		call(2, "PATCH", move, guarded(777, 71), 409)
-		denied := 403
-		if tc.level != "chapters" {
-			denied = 401
-		} // requireSceneDm uses the legacy unauthorized response.
-		call(1, "POST", tc.edges, edge(a, b, false), denied)
+		call(1, "POST", tc.edges, edge(a, b, false), 403)
 		created := call(2, "POST", tc.edges, edge(a, b, false), 200)
 		id := int(created["id"].(float64))
 		path := fmt.Sprintf("%s/%d", tc.edges, id)

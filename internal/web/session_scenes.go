@@ -40,14 +40,15 @@ func (s *Server) requireSceneSession(w http.ResponseWriter, r *http.Request) (st
 	return sess, true
 }
 
-// requireDm — сессия с проверкой владельца (порт requireDm): не владелец → 401.
+// requireSceneDm проверяет права мастера после аутентификации.
 func (s *Server) requireSceneDm(w http.ResponseWriter, r *http.Request, userID int64) (store.SceneSession, bool) {
 	sess, ok := s.requireSceneSession(w, r)
 	if !ok {
 		return store.SceneSession{}, false
 	}
 	if sess.OwnerUserID != userID {
-		unauthorized(w)
+		// Authentication succeeded. A role denial must not expire the account.
+		forbidden(w)
 		return store.SceneSession{}, false
 	}
 	return sess, true
@@ -65,7 +66,7 @@ func (s *Server) requireChapterInSession(w http.ResponseWriter, r *http.Request,
 		return false
 	}
 	if ch.SessionID != sessionID {
-		unauthorized(w)
+		forbidden(w)
 		return false
 	}
 	return true
@@ -92,7 +93,7 @@ func (s *Server) requireSceneInSession(w http.ResponseWriter, r *http.Request, s
 		return store.SessionScene{}, false
 	}
 	if ch.SessionID != sessionID {
-		unauthorized(w)
+		forbidden(w)
 		return store.SessionScene{}, false
 	}
 	return scene, true
@@ -380,7 +381,7 @@ func (s *Server) handleUpdateSceneItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if item.SceneID != sceneID {
-		unauthorized(w)
+		forbidden(w)
 		return
 	}
 	var req struct {
@@ -531,7 +532,7 @@ func (s *Server) handleDeleteSceneItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if item.SceneID != sceneID {
-		unauthorized(w)
+		forbidden(w)
 		return
 	}
 	if err := s.store.DeleteSceneItem(r.Context(), itemID); err != nil {

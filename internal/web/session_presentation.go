@@ -276,16 +276,18 @@ func (s *Server) handleGetSessionPresentation(w http.ResponseWriter, r *http.Req
 }
 
 type sessionPresentationRequest struct {
-	Mode           string `json:"mode"`
-	Visible        *bool  `json:"visible"`
-	MaterialID     *int64 `json:"materialId"`
-	BroadcastMusic bool   `json:"broadcastMusic"`
-	ShowHealth     bool   `json:"showHealth"`
-	HealthDisplay  string `json:"healthDisplay"`
-	ShowGraveyard  bool   `json:"showGraveyard"`
-	DisplayScale   int    `json:"displayScale"`
-	Effect         string `json:"effect"`
-	Transition     string `json:"transition"`
+	ExpectedRevision        *int64  `json:"expectedRevision"`
+	ExpectedMaterialVersion *string `json:"expectedMaterialVersion"`
+	Mode                    string  `json:"mode"`
+	Visible                 *bool   `json:"visible"`
+	MaterialID              *int64  `json:"materialId"`
+	BroadcastMusic          bool    `json:"broadcastMusic"`
+	ShowHealth              bool    `json:"showHealth"`
+	HealthDisplay           string  `json:"healthDisplay"`
+	ShowGraveyard           bool    `json:"showGraveyard"`
+	DisplayScale            int     `json:"displayScale"`
+	Effect                  string  `json:"effect"`
+	Transition              string  `json:"transition"`
 }
 
 func sessionPresentationVisible(mode string, requested *bool) bool {
@@ -313,6 +315,18 @@ func (s *Server) handleSaveSessionPresentation(w http.ResponseWriter, r *http.Re
 	if decodeJSON(r, &req) != nil {
 		badRequest(w, "Некорректный запрос")
 		return
+	}
+	var expectedMaterial string
+	if req.ExpectedRevision != nil && *req.ExpectedRevision < 0 {
+		badRequest(w, "Некорректная версия экрана")
+		return
+	}
+	if req.ExpectedMaterialVersion != nil {
+		expectedMaterial = *req.ExpectedMaterialVersion
+		if req.Mode != "material" || strings.TrimSpace(expectedMaterial) == "" {
+			badRequest(w, "Некорректная версия материала")
+			return
+		}
 	}
 	visible := sessionPresentationVisible(req.Mode, req.Visible)
 	switch req.Mode {
@@ -351,8 +365,12 @@ func (s *Server) handleSaveSessionPresentation(w http.ResponseWriter, r *http.Re
 	}
 	state, err := s.store.SaveSessionPresentation(
 		r.Context(), session.ID, req.Mode, visible, req.MaterialID, req.BroadcastMusic,
-		req.ShowHealth, req.HealthDisplay, req.ShowGraveyard, req.DisplayScale, req.Effect, req.Transition,
+		req.ShowHealth, req.HealthDisplay, req.ShowGraveyard, req.DisplayScale, req.Effect, req.Transition, req.ExpectedRevision, expectedMaterial,
 	)
+	if errors.Is(err, store.ErrEditConflict) || errors.Is(err, store.ErrNotFound) {
+		conflict(w, "Экран или материал изменился. Проверьте содержимое перед показом.")
+		return
+	}
 	if err != nil {
 		serverError(w, err)
 		return
@@ -396,7 +414,7 @@ func (s *Server) handleGetPublicPresentation(w http.ResponseWriter, r *http.Requ
 	if !ok {
 		return
 	}
-	state, err := s.store.GetSessionPresentation(r.Context(), session.ID)
+	state, err := s.store.GetPublicSessionPresentation(r.Context(), session.ID)
 	if err != nil {
 		serverError(w, err)
 		return
