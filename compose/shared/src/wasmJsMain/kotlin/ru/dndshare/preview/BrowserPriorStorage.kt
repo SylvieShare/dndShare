@@ -131,8 +131,16 @@ private external fun preference(key:String):String?
 internal object BrowserPriorStorage : PriorStorage, PriorWizardStorage, PriorSheetStorage, PriorPreferenceStorage, PriorSessionStorage {
     override suspend fun preference(owner:Long,session:String,field:SessionPreference):String? {
         require(owner>0 && session.matches(Regex("[a-zA-Z0-9_-]{1,128}")))
-        val key="dnd-share:session-${field.suffix}:v1:$session"
+        val key=when(field) {
+            SessionPreference.Arc -> "chapter-graph:last-arc:$session"
+            SessionPreference.Workspace -> "session-workspace:v1:$session"
+            else -> "dnd-share:session-${field.suffix}:v1:$session"
+        }
         return readLocal(owner,key,1)?.value
+    }
+    override suspend fun camera(owner:Long,session:String,kind:StoryKind,parent:Long):String? {
+        require(owner>0 && session.matches(Regex("[a-zA-Z0-9_-]{1,128}")) && kind.level.isNotBlank() && parent>0)
+        return readLocal(owner,"nested-graph:view:${kind.level}:$session:$parent",1)?.value
     }
     override val preferences by lazy {
         PriorPreferences.read(preference("dndshare.gameContext.sourceVersionId"),

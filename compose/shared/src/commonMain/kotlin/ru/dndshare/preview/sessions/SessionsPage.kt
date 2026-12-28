@@ -140,14 +140,18 @@ internal fun sessionTab(view:SessionView,path:String,mark:WorldBookmark,last:Lis
 }
 
 @Composable
-private fun SessionSurface(owner:String?,content:@Composable ColumnScope.()->Unit) {
+private fun SessionSurface(owner:String?,view:SessionView?,content:@Composable ColumnScope.(TimerDeck?)->Unit) {
     val scope=rememberCoroutineScope()
     val memory=remember(owner) {
         owner?.let { ArtworkMemory<ImageBitmap>(scope) { image -> image.width.toLong()*image.height*4 } }
     }
     DisposableEffect(memory) { onDispose { memory?.clear() } }
     CompositionLocalProvider(LocalSessionArtwork provides memory) {
-        Column(Modifier.fillMaxSize(),content=content)
+        val timers=if (owner!=null && view!=null && view.master) key(owner) { rememberTimers(view) } else null
+        Box(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize()) { content(timers) }
+            if (timers!=null) TimerWindows(timers)
+        }
     }
 }
 
@@ -176,7 +180,7 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
     LaunchedEffect(live.reload) { if (live.reload > 0) request.retry() }
     val action = rememberAction()
     val owner=request.value?.takeIf { (view,_,epoch) -> view.master && epoch==currentEpochs[id] }?.first?.session?.uuid
-    SessionSurface(owner) {
+    SessionSurface(owner,request.value?.first) { timers ->
         Loaded(request) { (view,saved,_) ->
             if (view.master && owner==null) {
                 Page {
@@ -249,6 +253,15 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
                 }
             }
             val canvas = remember(view.session.uuid,view.myRole) { StoryCanvasState() }
+            val boards=LocalSpace.current.storyBoards
+            LaunchedEffect(canvas,canvas.restored,canvas.arcId,canvas.chapter,canvas.scene) {
+                if (view.master && (canvas.restored || canvas.chapter!=null || canvas.arcId!=null)) {
+                    canvas.restored=true
+                    val arc=canvas.chapter?.get("arcId").referenceId() ?: canvas.arcId
+                    val position=StoryPosition(arc,canvas.chapter?.recordId(),canvas.scene?.recordId())
+                    try { boards.save(view,position) } catch (e:Exception) { e.explanation() }
+                }
+            }
             val guide = rememberGuide(sessionProfile(view),sessionPages(view.master),!request.loading)
             // Manual replay may start over an unsaved graph layout. Leave its editor mounted.
             val temporaryTab = guide.page?.tab?.takeUnless { guide.manual }
@@ -341,7 +354,7 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
                                 ChronicleEvents(view,live.events.asReversed())
                             } else SessionHistory(view,repo)
                             "Кубики" -> Dice()
-                            "Таймеры" -> Timers(id, repo)
+                            "Таймеры" -> if (timers!=null) Timers(timers)
                             "Общение", "Инвентарь" -> ExchangePage(view, participants, live)
                         }
                     }

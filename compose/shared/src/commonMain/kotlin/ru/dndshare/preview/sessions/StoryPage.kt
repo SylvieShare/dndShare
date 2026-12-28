@@ -21,6 +21,22 @@ internal fun StoryPage(view: SessionView, state: StoryCanvasState, refresh: () -
                        ready:Boolean, showWorld:(WorldBookmark)->Unit, battle:suspend (JsonObject)->Unit) {
     val sessions = LocalSpace.current.sessions
     val repo = remember(view.session) { sessions.story(view) }
+    if (!state.restored && state.chapter==null && state.arcId==null) {
+        val boards=LocalSpace.current.storyBoards
+        val opening=rememberRequest(state,repo) { boards.restore(view,repo) }
+        Loaded(opening) { saved ->
+            LaunchedEffect(state,saved) {
+                if (!state.restored && state.chapter==null && state.arcId==null) {
+                    state.arcId=saved.arc
+                    state.chapter=saved.chapter
+                    state.scene=saved.scene
+                    state.restored=true
+                }
+            }
+        }
+        if (opening.failure!=null) ShareTextButton({ state.restored=true }) { Text("К списку глав") }
+        return
+    }
     val chapter = state.chapter?.recordId()
     val scene = state.scene?.recordId()
     val kind = when {

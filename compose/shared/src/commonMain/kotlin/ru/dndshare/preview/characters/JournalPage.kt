@@ -35,7 +35,7 @@ internal fun JournalPage(editor: SheetEditor, repo: Journal) {
     val action = rememberAction()
     var editing by remember(repo,character) { mutableStateOf(false) }
     var target by remember(repo,character) { mutableStateOf<JsonObject?>(null) }
-    val request = rememberJournalRequest(repo,character,owner,user.id,paused=editing || action.busy || target!=null) {
+    val request = rememberForegroundRequest(repo,character,owner,user.id,paused=editing || action.busy || target!=null) {
         repo.forCharacter(character,initialize=owner)
     }
     val remembered = remember(repo, character) { mutableStateMapOf<String, Long>() }

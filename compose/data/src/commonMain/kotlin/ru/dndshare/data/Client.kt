@@ -122,7 +122,8 @@ class Workspace internal constructor(
     val invitations = Invitations(sessions,characters)
     private val priorSession = if (prior is PriorSessionStorage && user!=null) PriorSession(prior,user.id) else null
     val worldPositions = WorldPositions(local,priorSession)
-    val storyBoards = StoryBoards(local)
+    val storyBoards = StoryBoards(local,priorSession)
+    val timerPositions = TimerPositions(local,priorSession)
     val encounters = Encounters(network, local)
     val experience = RosterExperience(network, local, user)
     val impacts = EncounterImpacts(network, local, user, encounters)

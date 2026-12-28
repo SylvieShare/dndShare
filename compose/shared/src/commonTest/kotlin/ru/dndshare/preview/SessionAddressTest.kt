@@ -3,6 +3,7 @@ package ru.dndshare.preview
 import kotlin.test.*
 import ru.dndshare.data.*
 import ru.dndshare.preview.sessions.sessionTab
+import ru.dndshare.preview.sessions.inFrame
 
 class SessionAddressTest {
     private val gm=SessionView(Campaign("table","Порт","active"),"gm")
@@ -10,6 +11,11 @@ class SessionAddressTest {
     private val base="/sessions/table"
     private val story=listOf("gm",base,"Сюжет")
     private val mark=WorldBookmark()
+
+    @Test fun timerClampsForSplitScreenAndNeverLeavesTheReachableArea() {
+        assertEquals(BoardPoint(74f,105f),BoardPoint(640f,512f).inFrame(390f,280f,306f,165f))
+        assertEquals(BoardPoint(10f,10f),BoardPoint(-64f,52f).inFrame(100f,98f,120f,100f))
+    }
 
     @Test fun masterViewSurvivesRestartButCannotOverrideALinkOrRoleChange() {
         val music=mark.copy(primary="music")

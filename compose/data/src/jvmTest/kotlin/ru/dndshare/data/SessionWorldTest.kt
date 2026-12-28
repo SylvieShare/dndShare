@@ -94,6 +94,7 @@ class SessionWorldTest {
                 SessionPreference.History -> """[{"type":"location","id":7,"title":"private"},{"type":"bad","id":2}]"""
                 SessionPreference.Locations -> """[7,-1,7,{},null,"8"]"""
                 SessionPreference.Journal -> "42"
+                SessionPreference.Arc,SessionPreference.Workspace,SessionPreference.Timers -> null
             }
         },7)
         val positions=WorldPositions(memory,prior)

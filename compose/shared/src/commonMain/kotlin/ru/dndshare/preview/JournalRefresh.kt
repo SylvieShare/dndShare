@@ -4,9 +4,9 @@ import androidx.compose.runtime.*
 import kotlinx.coroutines.*
 import ru.dndshare.data.*
 
-/** One reader per open diary. A foreground change or an editor cancels an older network read. */
+/** One reader per visible resource. A foreground change or an editor cancels an older network read. */
 @Composable
-internal fun <T> rememberJournalRequest(vararg keys: Any?, paused: Boolean=false, load: suspend () -> T): Request<T> {
+internal fun <T> rememberForegroundRequest(vararg keys: Any?, paused: Boolean=false, load: suspend () -> T): Request<T> {
     val request=remember(*keys) { Request<T>() }
     val foreground=LocalForeground.current
     val offline=LocalOffline.current

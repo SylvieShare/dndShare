@@ -50,7 +50,7 @@ private fun MeetingRow(row: Meeting, status: String, selected: Boolean = false, 
 internal fun MeetingSchedule(view: SessionView) {
     val schedule = LocalSpace.current.schedule
     val media = LocalMedia.current
-    val request = rememberJournalRequest(view.session.uuid) {
+    val request = rememberForegroundRequest(view.session.uuid) {
         val meetings = schedule.list(view)
         meetings to media.today()
     }
@@ -84,7 +84,7 @@ internal fun SessionDiary(view: SessionView, requested: Long?) {
     var deleting by remember { mutableStateOf<Meeting?>(null) }
     var writing by remember { mutableStateOf(false) }
     val locked=action.busy || writing || creating || editing!=null || deleting!=null
-    val request=rememberJournalRequest(room,paused=locked) { service.book(view) }
+    val request=rememberForegroundRequest(room,paused=locked) { service.book(view) }
     fun select(id: Long?) {
         selected=id
         applied=id

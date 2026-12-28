@@ -26,24 +26,43 @@ data class BoardMove(val changes:List<BoardShift>,val token:String=Uuid.random()
     init { require(changes.size in 1..200 && changes.distinctBy { it.id }.size==changes.size) }
 }
 
-data class BoardState(val camera:BoardCamera?,val pending:BoardMove?)
+data class PriorCamera(val scale:Float,val pan:BoardPoint)
+data class BoardState(val camera:BoardCamera?,val pending:BoardMove?,val inherited:PriorCamera?=null)
 enum class BoardMatch { Original, Applied, Changed, Missing }
 
 /** Only positions and the camera are persisted, never the text or assets of a private graph. */
-class StoryBoards internal constructor(private val local: LocalStore) {
+class StoryBoards internal constructor(private val local: LocalStore, private val prior:PriorSession?=null) {
+    private fun positionKey(view:SessionView):String {
+        require(view.master)
+        return "story-position:"+segment(view.session.uuid)
+    }
+
+    suspend fun restore(view:SessionView,story:Story):StoryOpening {
+        val key=positionKey(view)
+        require(story.session.uuid==view.session.uuid)
+        val saved=try { local.record<StoryPosition>(key) }
+        catch (_:IllegalArgumentException) { StoryPosition() }
+        return (saved ?: prior?.story(view) ?: StoryPosition()).open(story)
+    }
+
+    suspend fun save(view:SessionView,position:StoryPosition) = local.cache(positionKey(view),position)
+
     fun board(view:SessionView,kind:StoryKind,parent:Long):StoryBoard {
         require(view.master && parent>0 && kind.level.isNotBlank())
-        return StoryBoard(local,"story-board:"+segment(view.session.uuid)+":"+kind.level+":"+parent,kind,parent,view.session.uuid)
+        return StoryBoard(local,"story-board:"+segment(view.session.uuid)+":"+kind.level+":"+parent,kind,parent,view.session.uuid,prior)
     }
 }
 
 class StoryBoard internal constructor(
-    private val local:LocalStore, private val key:String,val kind:StoryKind,val parent:Long,private val room:String,
+    private val local:LocalStore, private val key:String,val kind:StoryKind,val parent:Long,private val room:String,private val prior:PriorSession?=null,
 ) {
     private val moves="$key:move"
     private val camera="$key:camera"
     private fun encode(command:BoardMove)=WireJson.encodeToString(command)
-    suspend fun state()=BoardState(local.record(camera),local.record(moves))
+    suspend fun state():BoardState {
+        val current=local.record<BoardCamera>(camera)
+        return BoardState(current,local.record(moves),if (current==null) prior?.camera(room,kind,parent) else null)
+    }
     suspend fun saveCamera(value:BoardCamera) {
         val raw=local.read(camera)
         local.replace(camera,raw,WireJson.encodeToString(value))

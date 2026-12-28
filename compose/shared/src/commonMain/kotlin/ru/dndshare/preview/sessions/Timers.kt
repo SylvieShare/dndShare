@@ -13,15 +13,44 @@ import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 import ru.dndshare.data.*
 import ru.sylvieshare.ui.*
+import kotlin.time.TimeSource
+
+internal class TimerSnapshot(val doc:JsonObject) {
+    val origin=TimeSource.Monotonic.markNow()
+    val rows=doc["timers"].arrayValue().filterIsInstance<JsonObject>()
+    val server=doc.text("serverTime").toLongOrNull()
+}
+
+internal class TimerDeck(val view:SessionView,val repo:Sessions,val request:Request<TimerSnapshot>,val action:Action) {
+    val id=view.session.uuid
+    var listing by mutableStateOf(false)
+    var deleting by mutableStateOf<String?>(null)
+    fun change(block:suspend Sessions.()->Unit) = action.run {
+        repo.block()
+        request.retry()
+    }
+}
 
 @Composable
-internal fun Timers(id: String, repo: Sessions) {
-    val request = rememberRequest(id) { repo.timers(id) }
+internal fun rememberTimers(view:SessionView):TimerDeck {
+    val repo=LocalSpace.current.sessions
+    val action=rememberAction()
+    val id=view.session.uuid
+    val request=rememberForegroundRequest(repo,id,paused=action.busy) { TimerSnapshot(repo.timers(id)) }
+    return remember(request) { TimerDeck(view,repo,request,action) }
+}
+
+@Composable
+internal fun Timers(deck:TimerDeck) {
+    DisposableEffect(deck) {
+        deck.listing=true
+        onDispose { deck.listing=false }
+    }
+    val action=deck.action
+    val request=deck.request
     var name by remember { mutableStateOf("") }
     var seconds by remember { mutableStateOf("60") }
     var broadcast by remember { mutableStateOf(false) }
-    val action = rememberAction()
-    var deleting by remember { mutableStateOf<String?>(null) }
     ShareField(name, { name = it.take(160) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Таймер") })
     ShareField(seconds, { seconds = it.filter(Char::isDigit).take(5) }, Modifier.fillMaxWidth(),
         singleLine = true, label = { Text("Длительность в секундах") })
@@ -29,39 +58,16 @@ internal fun Timers(id: String, repo: Sessions) {
         Text("Показывать игрокам", Modifier.weight(1f))
         ShareSwitch(broadcast, { broadcast = it })
     }
-    ShareButton({ action.run { repo.createTimer(id, name, seconds.toInt(), broadcast); name = ""; request.retry() } },
+    ShareButton({ deck.change { createTimer(deck.id,name,seconds.toInt(),broadcast); name="" } },
         enabled = name.isNotBlank() && (seconds.toIntOrNull() ?: 0) in 5..86400 &&
-            (request.value?.get("timers").arrayValue().size<12), busy = action.busy) { Text("Запустить") }
+            ((request.value?.rows?.size ?: 12)<12), busy = action.busy) { Text("Запустить") }
     Feedback(action)
-    Loaded(request) { doc ->
-        val elapsed = elapsedTimerTime(doc)
-        val server = doc.text("serverTime").toLongOrNull()
-        for (row in doc["timers"].arrayValue().map { it.jsonObject }) {
-            val paused = row["paused"] == JsonPrimitive(true)
-            val left = timerLeft(row,server,elapsed)
+    Loaded(request) { snapshot ->
+        val elapsed=timerElapsed(snapshot)
+        for (row in snapshot.rows) key(row.text("id")) {
             ShareTile(Modifier.fillMaxWidth()) {
-                ShareValueRow(row.text("description"), timerCaption(left))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    ShareTextButton({ action.run { repo.adjustTimer(id, row.text("id"), 60); request.retry() } },
-                        enabled = !action.busy) { Text("+1 мин") }
-                    ShareTextButton({ action.run { repo.adjustTimer(id, row.text("id"), -60); request.retry() } },
-                        enabled = !action.busy && left > 0) { Text("−1 мин") }
-                    ShareTextButton({ deleting = row.text("id") }, enabled = !action.busy) { Text("Удалить") }
-                }
-                if (left > 0) ShareTextButton({
-                    action.run { repo.pauseTimer(id, row.text("id"), !paused); request.retry() }
-                }, enabled = !action.busy) { Text(if (paused) "Продолжить" else "Пауза") }
+                TimerContent(deck,row,timerLeft(row,snapshot.server,elapsed))
             }
         }
-    }
-    deleting?.let { timer ->
-        ShareDialog(onDismissRequest = { deleting = null }, title = { ShareHeading("Удалить таймер?") },
-            text = { Text("Отсчёт остановится и исчезнет с экрана игроков.") },
-            confirmButton = { ShareButton({ action.run {
-                repo.deleteTimer(id, timer)
-                deleting = null
-                request.retry()
-            } }, busy = action.busy, destructive = true) { Text("Удалить") } },
-            dismissButton = { ShareTextButton({ deleting = null }) { Text("Отмена") } })
     }
 }

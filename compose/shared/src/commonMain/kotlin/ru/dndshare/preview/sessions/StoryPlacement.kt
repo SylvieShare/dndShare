@@ -24,7 +24,10 @@ internal class StoryPlacement(
     suspend fun restore() {
         val state=storage.state()
         layout.positions.clear()
-        if (layout.camera==null) layout.camera=state.camera
+        if (layout.camera==null) {
+            layout.camera=state.camera
+            layout.inherited=state.inherited
+        }
         pending=state.pending
         val command=state.pending
         val graph=request.value
