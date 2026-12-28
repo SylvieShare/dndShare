@@ -7,12 +7,14 @@ import android.database.sqlite.SQLiteOpenHelper
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import ru.dndshare.data.ProfileRead
+import ru.dndshare.data.ProfileReader
 import ru.dndshare.data.LocalChange
 import ru.dndshare.data.LocalStore
 
 /** Small chunks keep full sheets and catalogue pages below Android's CursorWindow limit. */
 internal class AndroidStorage(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, "workspace.db", null, 1), LocalStore {
+    SQLiteOpenHelper(context.applicationContext, "workspace.db", null, 1), LocalStore, ProfileReader {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE parts (k TEXT NOT NULL, n INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY(k,n))")
     }
@@ -29,6 +31,11 @@ internal class AndroidStorage(context: Context) :
         }
 
     override suspend fun read(key: String) = withContext(Dispatchers.IO) { load(readableDatabase, key) }
+
+    override suspend fun readWithProfile(key:String)=withContext(Dispatchers.IO) {
+        val db=readableDatabase
+        ProfileRead(load(db,key),load(db,"profile"))
+    }
 
     override suspend fun replace(key: String, expected: String?, value: String?) =
         transaction(listOf(LocalChange(key, expected, value)))

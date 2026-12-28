@@ -65,17 +65,29 @@ class Client(
         val local = object : LocalStore {
             override suspend fun read(key: String): String? {
                 checkActive()
-                if (key.startsWith("form:")) state.user?.let { account.verifyOwner(revision,it.id) }
-                return storage.read(accountPrefix + key).also { checkActive() }
+                val owner=state.user?.id
+                val name=accountPrefix+key
+                if (owner==null) return storage.read(name).also { checkActive() }
+                val record=if (storage is ProfileReader) storage.readWithProfile(name)
+                    else ProfileRead(storage.read(name),storage.read("profile"))
+                account.verifySnapshot(revision,owner,record.profile)
+                return record.value.also { checkActive() }
             }
             override suspend fun replace(key: String, expected: String?, value: String?): Boolean {
                 checkActive()
-                return account.writeFor(revision) { storage.replace(accountPrefix + key, expected, value) }
+                return account.writeFor(revision) { profile ->
+                    val name=accountPrefix+key
+                    if (profile==null) storage.replace(name,expected,value)
+                    else storage.replacePair(LocalChange(name,expected,value),LocalChange("profile",profile,profile))
+                }
             }
             override suspend fun replacePair(first: LocalChange, second: LocalChange, checks: Map<String,String?>): Boolean {
                 checkActive()
                 fun owned(change: LocalChange) = change.copy(key = accountPrefix + change.key)
-                return account.writeFor(revision) { storage.replacePair(owned(first),owned(second),checks.mapKeys { accountPrefix+it.key }) }
+                return account.writeFor(revision) { profile ->
+                    val guards=checks.mapKeys { accountPrefix+it.key }
+                    storage.replacePair(owned(first),owned(second),if (profile==null) guards else guards+("profile" to profile))
+                }
             }
             override suspend fun clear(prefix: String) {
                 checkActive()

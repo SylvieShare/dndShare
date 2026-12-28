@@ -12,6 +12,13 @@ fun interface Transport {
     suspend fun exchange(path: String, method: String, body: String?): Response
 }
 
+/** Read a private value and the profile authorizing it in a single storage round trip. */
+data class ProfileRead(val value:String?,val profile:String?)
+
+interface ProfileReader {
+    suspend fun readWithProfile(key:String):ProfileRead
+}
+
 data class LocalChange(val key: String, val expected: String?, val value: String?)
 
 /** Atomic writes. Null means missing. A failed comparison must not alter any row. */

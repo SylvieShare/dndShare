@@ -47,9 +47,20 @@ class Characters internal constructor(
 
     private fun path(id: String) = "/char/" + segment(id)
 
-    suspend fun cachedList(): CharactersReply? = local.record("chars")
+    private fun CharactersReply.ownedBy(id:Long):Boolean {
+        if (chars.any { it.userId!=id }) return false
+        val ids=chars.mapTo(mutableSetOf()) { it.uuid }
+        return sessionsByChar.keys.all { it in ids }
+    }
+
+    suspend fun cachedList():CharactersReply? {
+        val id=account.state.value.user?.id ?: return null
+        return local.record<CharactersReply>("chars")?.takeIf { it.ownedBy(id) }
+    }
     suspend fun list(): CharactersReply {
+        val owner=account.state.value.user?.id ?: throw Problem(401,"Войдите в аккаунт.")
         val reply = http.get<CharactersReply>("/chars")
+        if (!reply.ownedBy(owner)) throw Problem(403,"Список относится к другому аккаунту. Войдите заново.")
         local.cache("chars", reply)
         account.charactersChanged(reply.chars.isNotEmpty())
         return reply
@@ -231,12 +242,13 @@ class Characters internal constructor(
         if (account.state.value.user?.id != owner) throw Problem(403, "Аккаунт изменился.")
         return changes
     }
-    suspend fun cached(id: String): SavedSheet? = local.record("sheet:$id")
+    suspend fun cached(id: String): SavedSheet? =
+        local.record<SavedSheet>("sheet:$id")?.takeIf { writable(id,it.sheet) }
 
     suspend fun open(id: String): SavedSheet = lock.withLock {
         val key = "sheet:$id"
         val prev = local.read(key)
-        val saved = prev?.let { WireJson.decodeFromString<SavedSheet>(it) }
+        val saved = prev?.let { WireJson.decodeFromString<SavedSheet>(it) }?.takeIf { writable(id,it.sheet) }
         if (saved?.pending == true) return@withLock saved
         val remote = try { http.get<CharacterSheet>(path(id)) } catch (e: Problem) {
             if ((e.status == 403 || e.status == 404) && local.replace(key, prev, null)) {

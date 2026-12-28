@@ -59,6 +59,7 @@ private external fun fetchApi(path: String, method: String, body: String?, contr
         const tx = db.transaction('records',op==='read'?'readonly':'readwrite')
         const store = tx.objectStore('records')
         let output = null
+        const profile=op==='read' && other==='profile' ? store.get('profile') : null
         if (op==='clear') store.delete(IDBKeyRange.bound(key,key+'\uffff'))
         else {
             const write = (k,old,v) => {
@@ -69,7 +70,7 @@ private external fun fetchApi(path: String, method: String, body: String?, contr
             const req = store.get(key)
             req.onsuccess = () => {
                 const before = req.result ?? null
-                if (op==='read') { output=before; return }
+                if (op==='read') { output=profile ? [before,profile.result??null] : before; return }
                 if (before!==expected) return
                 if (other===null) {
                     write(key,expected,value)
@@ -102,13 +103,35 @@ private external fun fetchApi(path: String, method: String, body: String?, contr
 private external fun transact(op: String, key: String, expected: String?, value: String?,
     other: String?, prior: String?, next: String?, guards:String?): Promise<JsString>
 
-private object BrowserStore : LocalStore {
+@JsFun("""notify => {
+    try {
+        const channel=new BroadcastChannel('dndshare-compose-profile')
+        channel.onmessage=()=>notify()
+        return channel
+    } catch {return null}
+}""")
+private external fun profileChannel(notify:()->Unit):JsAny?
+
+@JsFun("""channel => {try{channel?.postMessage(null)}catch{}}""")
+private external fun notifyProfile(channel:JsAny?)
+
+private object BrowserStore : LocalStore,ProfileReader {
+    var channel:JsAny?=null
+    override suspend fun readWithProfile(key:String):ProfileRead {
+        val raw=transact("read",key,null,null,"profile",null,null,null).await<JsString>().toString()
+        if (raw=="error") throw Problem(0,"Недоступно хранилище браузера.")
+        val pair=Json.decodeFromString<List<String?>>(raw)
+        return ProfileRead(pair[0],pair[1])
+    }
+
     private suspend fun access(op: String, key: String, expected: String? = null, value: String? = null,
         second: LocalChange? = null,checks:Map<String,String?> = emptyMap()): String? {
         val guards=if (checks.isEmpty()) null else Json.encodeToString(checks)
         val raw = transact(op, key, expected, value, second?.key, second?.expected, second?.value,guards).await<JsString>().toString()
         if (raw == "error") throw Problem(0, "Недоступно хранилище браузера.")
-        return Json.decodeFromString<String?>(raw)
+        val result=Json.decodeFromString<String?>(raw)
+        if (result=="ok" && op=="write" && key=="profile" && expected!=value) notifyProfile(channel)
+        return result
     }
 
     override suspend fun read(key: String) = access("read", key)
@@ -276,6 +299,8 @@ private external fun observeMotion(notify:(Boolean)->Unit)
 private external fun requestWorkspaceFocus()
 
 fun main() {
+    val profileSignal=androidx.compose.runtime.mutableIntStateOf(0)
+    BrowserStore.channel=profileChannel { profileSignal.intValue++ }
     val reducedMotion=androidx.compose.runtime.mutableStateOf(false)
     observeMotion { reducedMotion.value=it }
     val foreground = androidx.compose.runtime.mutableStateOf(true)
@@ -300,7 +325,7 @@ fun main() {
     })
     ComposeViewport(viewportContainerId = "dnd-root") {
         CompositionLocalProvider(LocalTableFullscreen provides browserFullscreen,LocalReducedMotion provides reducedMotion.value,
-            LocalWorkspaceFocus provides { requestWorkspaceFocus() }) {
+            LocalProfileSignal provides profileSignal.intValue,LocalWorkspaceFocus provides { requestWorkspaceFocus() }) {
             DndApp(client, BrowserMedia, navigation, browserSheetEngine, photos = BrowserPhotos, uploads = BrowserUploads, platform = "web", foreground=foreground.value, issueSource=issueListener, printer = SheetPrinter(::printPage))
         }
     }

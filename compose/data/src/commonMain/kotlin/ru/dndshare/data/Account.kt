@@ -44,18 +44,18 @@ class Account internal constructor(
         }
         val visitor = store.record<GameContext>("guest:edition")
         val usable = profile?.takeIf { it.expires > now() }
-        suspend fun detach(includeProfile:Boolean=true) {
+        suspend fun detach(includeProfile:Boolean=true,checking:Boolean=false) {
             val old = current.user?.id
-            mutable.value = AccountState(checking = false, edition = visitor,
+            mutable.value = AccountState(checking = checking, edition = visitor,
                 revision = current.revision + if (old == null) 0 else 1)
             for (id in listOfNotNull(old,profile?.user?.id?.takeIf { includeProfile }).distinct()) clearProfile(id)
         }
         // Never paint a previous account or start its outbox while checkAuth is unresolved.
         if (profile != usable || current.user?.id != null && current.user?.id != usable?.user?.id) {
-            detach(includeProfile=usable==null)
-            mutable.value = current.copy(checking = true)
+            detach(includeProfile=usable==null,checking=true)
         }
-        val beforeCheck=store.record<Profile>("profile")
+        val expected=store.read("profile")
+        val beforeCheck=expected?.let { WireJson.decodeFromString<Profile>(it) }
         // Another window can sign in or out while the network request is in flight.
         suspend fun superseded(confirmed:User?=null):Boolean {
             val latest=store.record<Profile>("profile")
@@ -97,9 +97,20 @@ class Account internal constructor(
         if (user == null) {
             detach()
         } else {
-            if (usable!=null && user.id!=usable.user.id) detach()
-            if (usable?.user?.id==user.id) clearLostForms(usable.user,user.roles)
-            accept(user, usable?.takeIf { it.user.id==user.id }?.expires)
+            val previous=beforeCheck?.user?.takeIf { it.id!=user.id }
+            if (previous!=null) {
+                // A verified account change must never briefly publish a signed-out UI.
+                mutable.value=AccountState(checking=true,edition=visitor,revision=current.revision+1)
+            }
+            if (beforeCheck?.user?.id==user.id) clearLostForms(beforeCheck.user,user.roles)
+            val until=beforeCheck?.takeIf { it.user.id==user.id && it.expires>now() }?.expires
+            try {
+                accept(user,until,expected)
+            } catch (failure:Exception) {
+                mutable.value=AccountState(checking=false,edition=visitor,revision=current.revision+1)
+                throw failure
+            }
+            if (previous!=null) withContext(NonCancellable) { store.clear("account:"+previous.id+":") }
         }
     }
 
@@ -160,21 +171,38 @@ class Account internal constructor(
     }
 
     // Local writes cannot finish after a logout cleanup in this client.
-    internal suspend fun <T> writeFor(revision:Int, write:suspend ()->T):T = gate.withLock {
+    internal suspend fun <T> writeFor(revision:Int, write:suspend (String?)->T):T = gate.withLock {
         if (current.revision!=revision) throw CancellationException("Сменился аккаунт")
         val id=current.user?.id
+        val raw=if (id!=null) store.read("profile") else null
         if (id!=null) {
-            val saved=store.record<Profile>("profile")
+            val saved=raw?.let { WireJson.decodeFromString<Profile>(it) }
             if (saved?.user?.id!=id || saved.expires<=now()) throw CancellationException("Сменился аккаунт")
             applyRoles(requireNotNull(current.user),saved.user.roles)
             if (current.revision!=revision) throw CancellationException("Изменились права")
         }
-        write()
+        write(raw)
+    }
+
+    /** Browser profile-change notifications contain no account data. Check the actual store. */
+    suspend fun checkLocalSession(revision:Int) {
+        val user=current.user ?: return
+        verifyOwner(revision,user.id)
     }
 
     internal suspend fun verifyOwner(revision:Int,id:Long) {
+        verifySnapshot(revision,id,store.read("profile"))
+    }
+
+    internal suspend fun verifySnapshot(revision:Int,id:Long,raw:String?) {
         if (current.revision!=revision) throw CancellationException("Сменился аккаунт")
-        val profile=store.record<Profile>("profile")
+        val profile=try { raw?.let { WireJson.decodeFromString<Profile>(it) } }
+        catch (_:IllegalArgumentException) {
+            gate.withLock {
+                if (current.revision==revision) mutable.value=AccountState(checking=false,revision=revision+1)
+            }
+            throw CancellationException("Не удалось подтвердить аккаунт")
+        }
         if (profile?.user?.id!=id || profile.expires<=now()) {
             rejected(revision)
             throw CancellationException("Сменился аккаунт")
@@ -190,9 +218,11 @@ class Account internal constructor(
         if (current.revision!=revision) throw CancellationException("Изменились права")
     }
 
-    private suspend fun accept(user: User, expires: Long? = null) {
+    private suspend fun accept(user:User)=accept(user,null,store.read("profile"))
+
+    private suspend fun accept(user:User,expires:Long?,expected:String?) {
         val until = expires ?: (now() + 30L * 86400000L)
-        store.cache("profile", Profile(user, until))
+        store.commit("profile",expected,WireJson.encodeToString(Profile(user,until)))
         val same = current.user == user
         mutable.value = AccountState(user, checking = false, revision = if (same) current.revision else current.revision + 1)
     }

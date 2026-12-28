@@ -284,6 +284,12 @@ async function check(){
       assert.deepEqual(errors,[])
       return
     }
+    if (process.argv.includes('--signed-in') && process.argv.includes('--profile-boundary')) {
+      const {profileBoundarySmoke}=await import('./profile-boundary-smoke.mjs')
+      await profileBoundarySmoke(page,url,capture,api.requests,output)
+      assert.deepEqual(errors,[])
+      return
+    }
     if (process.argv.includes('--signed-in') && process.argv.includes('--sheet-loading')) {
       const {sheetLoadingSmoke}=await import('./sheet-loading-smoke.mjs')
       await sheetLoadingSmoke(page,url,capture)
@@ -297,6 +303,11 @@ async function check(){
       return
     }
     if (process.argv.includes('--dev') && process.argv.includes('--signed-in')) {
+      if (process.argv.includes('--collections')) {
+        await collectionSmoke(page,url,capture,api.requests)
+        assert.deepEqual(errors,[])
+        return
+      }
       if (process.argv.includes('--gallery')) {
         await gallerySmoke(page,url,capture,api.requests,output)
         assert.deepEqual(errors,[])

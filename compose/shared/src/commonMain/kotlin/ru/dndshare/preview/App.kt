@@ -38,6 +38,7 @@ internal val LocalSheetEngine=staticCompositionLocalOf<ru.dndshare.client.charac
 internal val LocalWorkspaceFocus = staticCompositionLocalOf<()->Unit> { {} }
 internal val LocalReducedMotion = staticCompositionLocalOf { false }
 val LocalGalleryDisplay=staticCompositionLocalOf<GalleryDisplay?> { null }
+internal val LocalProfileSignal=compositionLocalOf { 0 }
 internal val LocalForeground = staticCompositionLocalOf { true }
 internal val LocalWindow = staticCompositionLocalOf { ShareWindow.Phone }
 
@@ -122,6 +123,15 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
                 delay(60000)
                 start.run { account.restore(); sources.retry() }
             }
+        }
+    }
+    LaunchedEffect(space,foreground,state.checking,LocalProfileSignal.current) {
+        if (state.user==null || state.checking) return@LaunchedEffect
+        while (true) {
+            try { account.checkLocalSession(state.revision) }
+            catch (e:Exception) { e.explanation() }
+            if (!foreground) break
+            delay(30000)
         }
     }
     val inPanel = path.substringBefore('?')=="/admin"

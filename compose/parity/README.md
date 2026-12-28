@@ -14,6 +14,14 @@
 
 Автономный прогон начинается с отдельной копии Git без каталога frontend. Подмодуль UI берётся из закреплённой ревизии. Соберите APK и Wasm по [инструкции](../README.md), запустите `python -B compose/scripts/verify_content.py` из корня. Проверьте `--guest-wizard` без входа, `--wizard-flow`, `--catalogue-images`, `--dawn`, `--inventory-events` и `--queue` с входом в dev, затем `--reading` в production. Для проверки split и отката выполните `node scripts/release/web-switch-smoke.mjs <путь-к-готовому-Vue-dist>`. Эти проверки не меняют домены или данные пользователей.
 
+## Граница аккаунта в Preview 0.2.171
+
+[Две вкладки](../scripts/profile-boundary-smoke.mjs) открывают список владельца, повторно загружают его с отключённым API и меняют аккаунт во второй вкладке. Для запуска из compose используйте `node scripts/smoke.mjs --dev --signed-in --profile-boundary`. На оптимизированной сборке повторите команду без `--dev`, чтобы проверить перезапуск с полностью отключённой сетью после установки service worker. Проверяются скрытие прежнего списка, отсутствие окна входа поверх подтверждённого профиля и очистка ключей прежнего владельца.
+
+[Проверка действий с персонажем](../scripts/collection-smoke.mjs) запускается через `node scripts/smoke.mjs --dev --signed-in --collections`. Она меняет редакцию только у копии, отменяет удаление и повторно читает исходный лист. После подтверждения удаления список должен полностью совпасть с исходным.
+
+[Проверки хранилища](../data/src/jvmTest/kotlin/ru/dndshare/data/ProfileBoundaryTest.kt) воспроизводят смену аккаунта во время чтения и записи, повреждённый или истёкший профиль, попытку прочитать чужой черновик, сетевой просмотр публичного листа и повторное открытие без сети. [Android-тест](../androidApp/src/androidTest/kotlin/ru/dndshare/preview/ProfileStorageTest.kt) работает только в пакете smoke на одноразовом эмуляторе. Он закрывает SQLite, открывает заново и проверяет смену аккаунта через второе соединение. После установки обоих тестовых APK выполните `adb -s $Serial shell am instrument -w -e class ru.dndshare.preview.ProfileStorageTest ru.dndshare.preview.smoke.test/androidx.test.runner.AndroidJUnitRunner`. Внешняя сеть и учётная запись не требуются.
+
 ## Внешний экран в Preview 0.2.170
 
 [Проверки проигрывателя](../data/src/jvmTest/kotlin/ru/dndshare/data/CoverPlayerTest.kt) используют виртуальное время. Они охватывают отбор фотографий, смену кадра через минуту, поворот, паузу, ошибку и отмену во время загрузки. В браузере `node scripts/smoke.mjs --dev --signed-in --gallery` проверяет загрузку, скачивание, просмотр, удаление, отмену и чужой лист.
