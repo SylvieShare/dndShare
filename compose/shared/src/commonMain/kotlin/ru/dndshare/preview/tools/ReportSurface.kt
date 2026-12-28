@@ -57,13 +57,14 @@ internal fun ReportSurface(platform: String,content: @Composable () -> Unit) {
     val space = LocalSpace.current
     val issue = nav.report
     val path = nav.current
-    val layer = rememberGraphicsLayer()
+    val layer = if (issue) key(space,path) { rememberGraphicsLayer() } else null
+    val foreground = LocalForeground.current
     val focus = remember { FocusRequester() }
     val window = LocalWindowInfo.current
     var size by remember { mutableStateOf(IntSize.Zero) }
     var sent by remember(space) { mutableStateOf<Long?>(null) }
     fun begin() {
-        if (!nav.auth && !nav.report && !nav.picker && !nav.search && !nav.settings && sent == null) nav.report = true
+        if (foreground && !nav.auth && !nav.report && !nav.picker && !nav.search && !nav.settings && sent == null) nav.report = true
     }
     LaunchedEffect(space, path) { nav.report = false }
     LaunchedEffect(Unit) { focus.requestFocus() }
@@ -76,8 +77,8 @@ internal fun ReportSurface(platform: String,content: @Composable () -> Unit) {
                 else -> false
             }
         }.focusRequester(focus).focusable()
-        .pointerInput(window.isWindowFocused, path, space) {
-            if (window.isWindowFocused) awaitEachGesture {
+        .pointerInput(window.isWindowFocused,foreground,path,space,issue) {
+            if (foreground && !issue && window.isWindowFocused) awaitEachGesture {
                 var ready = false
                 var invalid = false
                 do {
@@ -97,14 +98,14 @@ internal fun ReportSurface(platform: String,content: @Composable () -> Unit) {
             { opened.value=true }
         } else null
         Box(Modifier.fillMaxSize().drawWithContent {
-            if (issue) {
+            if (layer != null) {
                 layer.record { this@drawWithContent.drawContent() }
                 drawLayer(layer)
             } else drawContent()
         }) { CompositionLocalProvider(LocalReviewCount provides review?.value?.size,LocalOpenReview provides openReview) { content() } }
         if (!issue && !nav.auth && !nav.picker && !nav.search && !nav.settings && sent==null && review!=null)
             ReviewPanel(review,Modifier.align(Alignment.BottomStart).safeDrawingPadding(),opened,floating=!inWorkspace)
-        if (issue) {
+        if (layer != null) key(space,path) {
             var target by remember { mutableStateOf<Target?>(null) }
             val hit = target
             if (hit == null) {
@@ -116,7 +117,7 @@ internal fun ReportSurface(platform: String,content: @Composable () -> Unit) {
                 }) {
                     Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Share.colors.popup)
                         .padding(12.dp).safeDrawingPadding(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Коснитесь места ошибки",Modifier.weight(1f))
+                        Text("Коснитесь места ошибки",Modifier.weight(1f),color=Share.colors.text)
                         ShareTextButton({ nav.report = false }) { Text("Отмена") }
                     }
                 }
@@ -146,16 +147,19 @@ private fun IssueDialog(
     val action = rememberAction()
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
-    var ratio by remember { mutableFloatStateOf(.70f) }
-    var attach by remember { mutableStateOf(true) }
+    val native = client=="android" || client=="ios"
+    var ratio by remember { mutableFloatStateOf(if (native) 1f else .70f) }
+    val privateScreen = path.substringBefore('?').trimStart('/').substringBefore('/') in
+        setOf("join","screen","map-screen","account","admin")
+    var attach by remember { mutableStateOf(!privateScreen) }
     val window = when (LocalWindow.current) {
         ShareWindow.Phone -> "mobile"
         ShareWindow.Tablet -> "tablet"
         ShareWindow.Desktop -> "desktop"
     }
     val bitmap = frame.value
-    val crop = rememberRequest(target,bitmap,ratio) {
-        if (bitmap == null || encoder == null) null else capture(bitmap,target,ratio,encoder)
+    val crop = rememberRequest(target,bitmap,ratio,attach) {
+        if (!attach || bitmap == null || encoder == null) null else capture(bitmap,target,ratio,encoder)
     }
     val waiting = attach && (frame.loading || crop.loading)
     ShareDialog(onDismissRequest = { if (!action.busy) close() },title = { ShareHeading("Сообщить об ошибке") },
@@ -163,16 +167,17 @@ private fun IssueDialog(
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (waiting) ShareHint("Готовим снимок…")
                 val preview = crop.value
-                if (preview != null) {
-                    if (attach) Image(preview.image,"Отправляемый фрагмент",Modifier.fillMaxWidth().heightIn(max=206.dp))
+                if (!attach) {
+                    ShareTextButton({ attach=true },enabled=!action.busy) { Text("Приложить снимок") }
+                } else if (preview != null) {
+                    if (native) ShareHint(if (ratio>=.999f) "Видимая область экрана" else "Выбранный фрагмент")
+                    Image(preview.image,"Предпросмотр снимка",Modifier.fillMaxWidth().heightIn(max=206.dp))
                     FlowRow {
-                        if (attach) {
-                            ShareTextButton({ ratio = (ratio-.15f).coerceAtLeast(.25f) },enabled = ratio > .25f) { Text("Меньше") }
-                            ShareTextButton({ ratio = (ratio+.15f).coerceAtMost(1f) },enabled = ratio < 1f) { Text("Больше") }
-                        }
-                        ShareTextButton({ attach = !attach }) { Text(if (attach) "Убрать снимок" else "Приложить снимок") }
+                        ShareTextButton({ ratio = (ratio-.15f).coerceAtLeast(.25f) },enabled = !action.busy && ratio > .25f) { Text("Меньше") }
+                        ShareTextButton({ ratio = (ratio+.15f).coerceAtMost(1f) },enabled = !action.busy && ratio < 1f) { Text("Больше") }
+                        ShareTextButton({ attach=false },enabled=!action.busy) { Text("Убрать снимок") }
                     }
-                    if (attach) ShareHint("Проверьте, что на снимке нет личных данных.")
+                    ShareHint("Проверьте, что на снимке нет личных данных.")
                 } else if (!waiting) ShareHint("Снимок недоступен. Можно отправить описание.")
                 ShareLabeledField(title,{ title = it.take(160) },"Заголовок")
                 ShareField(description,{ description = it.take(4000) },Modifier.fillMaxWidth(),
@@ -181,7 +186,8 @@ private fun IssueDialog(
             }
         },confirmButton = { ShareButton({
             val report = UiIssue(path,window,client,target.point.x,target.point.y,target.size.width,target.size.height,
-                title,description,if (attach) crop.value?.png else null)
+                title,description,if (attach) crop.value?.png else null,
+                viewport=native && ratio>=.999f && attach && crop.value!=null)
             action.run { sent(service.submit(report)) }
         },enabled = !waiting && description.isNotBlank(),busy = action.busy) { Text("Отправить") } },
         dismissButton = { ShareTextButton(close,enabled = !action.busy) { Text("Отмена") } })

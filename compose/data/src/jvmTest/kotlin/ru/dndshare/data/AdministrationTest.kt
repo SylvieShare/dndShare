@@ -161,6 +161,45 @@ class AdministrationTest {
         assertTrue(ReportDecision.Archive !in admin.decisions(buildJsonObject { put("status","OPEN") }))
     }
 
+    @Test fun nativeViewportAndCropAreExclusiveAndPrivateLinksAreRedacted() {
+        val bytes=byteArrayOf(-119,80,78,71,13,10,26,10)
+        val native=UiIssue("/screen/secret?token=hidden#room","mobile","android",300,220,390,915,
+            "Сцена","Ошибка",bytes,viewport=true)
+        for (client in listOf("android","ios")) {
+            for (route in listOf("join","screen","map-screen")) {
+                val body=native.copy(path="/$route/private-key?token=hidden#room",client=client).payload()
+                assertEquals("/$route",body.text("pageUrl"))
+                assertTrue(body.text("viewportScreenshot").startsWith("data:image/png;base64,"))
+                assertFalse("screenshot" in body)
+                for (secret in listOf("private-key","hidden","room","outerHTML","value")) {
+                    assertFalse(secret in body.toString())
+                }
+            }
+        }
+        val crop=native.copy(viewport=false).payload()
+        assertTrue("screenshot" in crop)
+        assertFalse("viewportScreenshot" in crop)
+        assertFailsWith<IllegalArgumentException> { native.copy(client="web").payload() }
+        val plain=native.copy(screenshot=null).payload()
+        assertFalse("viewportScreenshot" in plain || "screenshot" in plain)
+    }
+
+    @Test fun reportImagesAndTransitionsFollowCurrentRole() = runTest {
+        val calls=mutableListOf<String>()
+        val network=Transport { path,method,_ -> calls+="$method $path";Response(204) }
+        val review=Administration(network,editor)
+        val admin=Administration(network,owner)
+        assertEquals("/api/error-report-review/reports/7/viewport-screenshot",review.image(7,true))
+        assertEquals("/api/admin-panel/error-reports/7/screenshot",admin.image(7,false))
+        assertFailsWith<IllegalArgumentException> { Administration(network,guest).image(7,true) }
+        assertFailsWith<IllegalArgumentException> { review.decide(7,ReportDecision.Reopen) }
+        assertFailsWith<IllegalArgumentException> { review.decide(7,ReportDecision.Serious) }
+        assertFailsWith<IllegalArgumentException> { review.decide(7,ReportDecision.Delete) }
+        review.decide(7,ReportDecision.Archive)
+        admin.decide(7,ReportDecision.Reopen)
+        assertEquals(listOf("POST /api/error-report-review/reports/7/archive","POST /api/admin-panel/error-reports/7/reopen"),calls)
+    }
+
     @Test fun reportExcludesQueryCredentialsAndInviteCodeAndRequiresDescription() = runTest {
         val guestIssue = UiIssue("/join/private-code?token=secret","mobile","android",16,27,390,915,"","Поле")
         val payload = guestIssue.payload()

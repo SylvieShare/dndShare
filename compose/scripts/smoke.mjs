@@ -485,6 +485,12 @@ async function check(){
         assert.deepEqual(errors,[])
         return
       }
+      if (process.argv.includes('--report-review')) {
+        const {reportReviewSmoke}=await import('./report-review-smoke.mjs')
+        await reportReviewSmoke(page,url,capture,api.requests)
+        assert.deepEqual(errors,['503 '+url+'api/error-reports'])
+        return
+      }
       if (process.argv.includes('--admin-access')) {
         const {adminAccessSmoke}=await import('./admin-access-smoke.mjs')
         await adminAccessSmoke(page,url,capture,api.requests)

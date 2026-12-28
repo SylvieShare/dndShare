@@ -24,7 +24,9 @@ internal fun ReportCard(
 ) {
     val id = row.numberId()
     val title = row.text("title").ifEmpty { row.text("description").take(100) }
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by remember(id) { mutableStateOf(false) }
+    val messages=row.records("messages")
+    var answer by remember(id,messages.lastOrNull()?.text("id"),row.yes("waitingForAnswer")) { mutableStateOf("") }
     val status = when {
         row.yes("waitingForAnswer") -> "Нужен ответ"
         row.yes("waitingForSeriousApproval") -> "Нужно подтверждение"
@@ -41,17 +43,17 @@ internal fun ReportCard(
             ShareHint(row.text("pageUrl"))
             val element = row["element"].objectValue()
             ShareHint(listOf("client","platform","selector").map { element.text(it) }.filter { it.isNotBlank() }.joinToString(" · "))
-            if (row.yes("hasScreenshot")) Artwork(service.image(id,false),"Снимок",Modifier.fillMaxWidth().height(220.dp))
-            if (row.yes("hasViewportScreenshot")) Artwork(service.image(id,true),"Экран",Modifier.fillMaxWidth().height(260.dp))
+            if (row.yes("hasScreenshot")) ReportAttachment(service,id,false)
+            if (row.yes("hasViewportScreenshot")) ReportAttachment(service,id,true)
             row.text("resolution").takeIf { it.isNotBlank() }?.let { Text(it,color = Share.colors.success) }
             row.text("resolvedCommitSha").takeIf { it.isNotBlank() }?.let { ShareHint("Коммит " + it.take(12)) }
             row.text("seriousChangeReason").takeIf { it.isNotBlank() }?.let { Text(it) }
-            for (message in row.records("messages")) {
-                ShareHint(message.text("adminUserLogin").ifBlank { message.text("sender") })
+            for (message in messages) {
+                val author=message.text("adminUserLogin").ifBlank { if (message.text("sender")=="AI") "Ассистент" else "Администратор" }
+                ShareHint(listOf(author,message.text("createdAt").take(16).replace('T',' ')).filter { it.isNotBlank() }.joinToString(" · "))
                 Text(message.text("message"))
             }
             if (row.yes("waitingForAnswer")) {
-                var answer by remember { mutableStateOf("") }
                 val action = rememberAction()
                 ShareField(answer,{ answer = it.take(4000) },Modifier.fillMaxWidth(),minLines = 2,
                     label = { Text("Ответ") })
@@ -59,6 +61,7 @@ internal fun ReportCard(
                 ShareButton({ action.run { service.answer(id,answer); answer = ""; refresh() } },
                     enabled = answer.isNotBlank(),busy = action.busy) { Text("Отправить ответ") }
             }
+            ReportDiagnostics(element)
             ReportTiming(row["timing"].objectValue())
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 for (decision in service.decisions(row)) {

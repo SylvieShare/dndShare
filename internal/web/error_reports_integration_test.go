@@ -26,6 +26,42 @@ func reportTool(t *testing.T, s *Server, name string, args map[string]any) any {
 	return result
 }
 
+func TestErrorReportViewportAccessPostgres(t *testing.T) {
+	f := newAuthHTTPFixture(t)
+	guest, reader := authClient(t), authClient(t)
+	const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jXioAAAAASUVORK5CYII="
+	created, _ := f.request(guest, "POST", "/api/error-reports",
+		fmt.Sprintf(`{"description":"Снимок","pageUrl":"/maps","element":{"selector":"compose:maps@15,20","client":"android","platform":"mobile"},"viewportScreenshot":"data:image/png;base64,%s"}`, png), 201)
+	id := int64(created["id"].(float64))
+	review := fmt.Sprintf("/api/error-report-review/reports/%d/viewport-screenshot", id)
+	f.request(guest, "GET", review, "", 401)
+	user, _ := f.request(reader, "POST", "/api/user/registration", `{"login":"observer","password":"valid-pass"}`, 200)
+	uid := int64(user["id"].(float64))
+	f.request(reader, "GET", review, "", 401)
+	if _, err := f.pool.Exec(t.Context(), `INSERT INTO dndshare.role(name) VALUES('ERROR_REPORT_REVIEWER')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.AddRole(t.Context(), uid, RoleErrorReportReviewer); err != nil {
+		t.Fatal(err)
+	}
+	f.request(reader, "GET", fmt.Sprintf("/api/admin-panel/error-reports/%d/viewport-screenshot", id), "", 401)
+	f.request(reader, "GET", fmt.Sprintf("/api/error-report-review/reports/%d/screenshot", id), "", 404)
+	response, err := reader.Get(f.url + review)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := io.ReadAll(response.Body)
+	response.Body.Close()
+	if err != nil || response.StatusCode != 200 || response.Header.Get("Cache-Control") != "private, no-store" ||
+		response.Header.Get("Content-Type") != "image/png" || base64.StdEncoding.EncodeToString(data) != png {
+		t.Fatalf("unexpected viewport response: %d %v %v", response.StatusCode, response.Header, err)
+	}
+	if err := f.store.RemoveRole(t.Context(), uid, RoleErrorReportReviewer); err != nil {
+		t.Fatal(err)
+	}
+	f.request(reader, "GET", review, "", 401)
+}
+
 func TestErrorReportHTTPAndMCPLifecyclePostgres(t *testing.T) {
 	f := newAuthHTTPFixture(t)
 	guest, admin := authClient(t), authClient(t)

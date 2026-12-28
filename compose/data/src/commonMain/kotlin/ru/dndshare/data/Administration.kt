@@ -122,6 +122,7 @@ data class UiIssue(
     val path: String, val platform: String, val client: String, val x: Int, val y: Int,
     val width: Int, val height: Int, val title: String, val description: String,
     val screenshot: ByteArray? = null,
+    val viewport: Boolean = false,
 ) {
     internal fun payload(): JsonObject {
         require(description.trim().length in 1..4000 && title.trim().length <= 160)
@@ -144,7 +145,8 @@ data class UiIssue(
             })
             if (screenshot != null) {
                 require(screenshot.size in 8..(2*1024*1024-2))
-                put("screenshot","data:image/png;base64," + Base64.encode(screenshot))
+                require(!viewport || client=="android" || client=="ios")
+                put(if (viewport) "viewportScreenshot" else "screenshot","data:image/png;base64," + Base64.encode(screenshot))
             }
         }
     }

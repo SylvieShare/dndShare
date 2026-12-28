@@ -164,7 +164,7 @@ export const scenarios = [
   ['music.player',2,'~~~~','Библиотека, повтор отправки паузы, восстановление трансляции, часы и события экрана. Проверить звонок, запуск после выгрузки и длинные переходы на устройствах.','music music-recovery'],
   ['admin.settings',1,'~~~?','Права, настройки, загрузка, каталог и статистика. Проверить запрет действий для обычного пользователя.','admin','admin'],
   ['admin.security',1,'~~~~','Отзыв ADMIN и проверки заявок, защита личных данных и повторный вход по ссылкам. Проверить возврат из фона на телефоне.','admin admin-access'],
-  ['admin.reports',2,'~???','Отчёт об ошибке, диагностические данные и запуск жестом на устройстве.','admin'],
+  ['admin.reports',2,'~~~~','Просмотр вложений, переписка и отправка без снимка. Нужна проверка жеста и снимка экрана на устройстве.','admin report-review'],
 ]
 
 // Ссылки на проверки для конкретных критериев. Связанный smoke сам по себе ничего не закрывает.
@@ -201,6 +201,7 @@ export const evidence = {
   'maps.editor': {0:['compose/scripts/editor-smoke.mjs','compose/scripts/map-peers-smoke.mjs'],1:['compose/data/src/jvmTest/kotlin/ru/dndshare/data/MapDeliveryTest.kt'],3:['compose/scripts/map-peers-smoke.mjs']},
   'maps.render': {1:['compose/shared/src/androidHostTest/kotlin/ru/dndshare/preview/SceneElevationTest.kt'],3:['compose/scripts/scene-profile.mjs']},
   'maps.atlas': {0:['compose/scripts/map-collision-smoke.mjs','compose/scripts/atlas-smoke.mjs','compose/scripts/image-map-smoke.mjs'],1:['compose/rules/src/jvmTest/kotlin/ru/dndshare/client/RouteGeometryTest.kt','compose/data/src/jvmTest/kotlin/ru/dndshare/data/CampaignMapsTest.kt','internal/store/session_global_maps_integration_test.go'],3:['compose/scripts/atlas-smoke.mjs']},
+  'admin.reports': {0:['compose/scripts/admin-smoke.mjs','compose/scripts/report-review-smoke.mjs'],1:['compose/data/src/jvmTest/kotlin/ru/dndshare/data/AdministrationTest.kt','internal/web/error_reports_integration_test.go']},
   'admin.security': {0:['compose/scripts/admin-access-smoke.mjs'],1:['compose/data/src/jvmTest/kotlin/ru/dndshare/data/AdministrationTest.kt','compose/shared/src/commonTest/kotlin/ru/dndshare/preview/NavigationTest.kt','internal/web/auth_integration_test.go']},
   'music.player': {0:['compose/scripts/music-smoke.mjs','compose/scripts/music-recovery-smoke.mjs'],1:['compose/data/src/jvmTest/kotlin/ru/dndshare/data/MusicTest.kt','internal/web/music_authorization_test.go'],3:['compose/scripts/music-smoke.mjs']},
   'maps.screen': {0:['compose/scripts/camera-smoke.mjs','compose/scripts/table-smoke.mjs'],1:['compose/rules/src/jvmTest/kotlin/ru/dndshare/client/TableCameraTest.kt','compose/scripts/image-map-smoke.mjs'],3:['compose/scripts/table-smoke.mjs','compose/scripts/ground-smoke.mjs']},
