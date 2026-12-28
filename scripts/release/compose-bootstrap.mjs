@@ -47,6 +47,20 @@ function fail(message) {
     const alternate=document.createElement('a')
     alternate.style.color='#cbb3ff'
     alternate.href=href
+    const target=new URL(href)
+    const item=target.searchParams.get('item')
+    if(target.pathname==='/handbook/objects' && /^\d+$/.test(item) && !target.searchParams.has('type')){
+      // A direct Compose item link has no collection. Older Vue requires one.
+      fetch('/api/items/by-ids?ids='+item,{credentials:'same-origin',cache:'no-store'})
+        .then(response=>response.ok?response.json():null)
+        .then(data=>{
+          const row=data?.items?.find(entry=>String(entry.id)===item)
+          if(Number.isSafeInteger(row?.typeId) && row.typeId>0){
+            target.searchParams.set('type',String(row.typeId))
+            alternate.href=target.href
+          }
+        }).catch(()=>{}) // A failed lookup still leaves a link to the handbook.
+    }
     alternate.textContent='Открыть прежнюю версию'
     box.append(alternate)
   }

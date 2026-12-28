@@ -163,6 +163,9 @@ try {
     await link.waitFor({state:'visible'})
     assert.equal(await link.getAttribute('href'),expected+'/char/example?tab=magic&session=table')
     assert.equal(await unsupportedPrimary.locator('canvas').count(),0)
+    await unsupportedPrimary.goto(mainOrigin+'/handbook/item/54?sourceVersionId=1')
+    await unsupportedPrimary.waitForFunction(()=>document.querySelector('a')?.href.endsWith('sourceVersionId=1&item=54&type=3'))
+    assert.equal(await link.getAttribute('href'),expected+'/handbook/objects?sourceVersionId=1&item=54&type=3')
     await main.screenshot({path:path.join(output,'primary.png')})
     await legacy.screenshot({path:path.join(output,'legacy.png')})
   } finally {await legacy.close();await unsupportedPrimary.close()}

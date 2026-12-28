@@ -44,3 +44,11 @@ internal fun cataloguePath(route:String, target:String):String? {
 }
 
 internal fun itemAddress(id:Long,version:Long?)="/handbook/item/$id"+(version?.let { "?sourceVersionId=$it" } ?: "")
+
+/** Vue selects a collection before resolving an item. Keep the edition from the direct link. */
+internal fun legacyRoute(route: String, type: Long?): String {
+    if (!route.startsWith("/handbook/item/") || type==null || type<=0) return route
+    val item=route.substringBefore('?').substringAfterLast('/').toLongOrNull() ?: return route
+    val edition=linkArgument(route,"sourceVersionId")?.toLongOrNull()?.takeIf { it>0 }
+    return "/handbook/objects/$type?item=$item"+(edition?.let { "&sourceVersionId=$it" } ?: "")
+}

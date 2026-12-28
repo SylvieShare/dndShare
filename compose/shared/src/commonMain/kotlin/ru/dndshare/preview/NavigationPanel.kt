@@ -88,7 +88,7 @@ internal fun Sidebar(state: AccountState, expanded: Boolean, overlay: Boolean, t
                     }
                 }
             }
-            val legacy = if (web) nav.legacyPage?.invoke(nav.current) else null
+            val legacy = if (web) nav.legacyPage?.invoke(legacyRoute(nav.current,nav.collectionTitle?.id)) else null
             if (!legacy.isNullOrEmpty()) {
                 val browser=androidx.compose.ui.platform.LocalUriHandler.current
                 entry("Старая версия",Res.drawable.lucide_globe,"") { browser.openUri(legacy) }

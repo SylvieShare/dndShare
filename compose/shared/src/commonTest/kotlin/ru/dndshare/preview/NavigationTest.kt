@@ -6,6 +6,13 @@ import ru.dndshare.data.*
 import ru.dndshare.client.model.*
 
 class NavigationTest {
+    @Test fun legacyLinkIncludesTypeAndEditionOnlyForDirectItems() {
+        val link="/handbook/item/54?sourceVersionId=1"
+        assertEquals("/handbook/objects/3?item=54&sourceVersionId=1",legacyRoute(link,3L))
+        assertEquals(link,legacyRoute(link,null))
+        assertEquals("/char/hero?tab=magic",legacyRoute("/char/hero?tab=magic",3L))
+    }
+
     @Test fun revokedAdminRoutesAreRemovedFromBackAndRestoredLinks() {
         val replaced=mutableListOf<String>()
         val nav=Navigation("/chars") { replaced+=it }

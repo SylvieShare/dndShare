@@ -85,7 +85,7 @@ internal fun ItemPage(repo: Catalogue,id:Long,local:Library?,index:Index?,revisi
     Loaded(request) { item ->
         val category=index?.types?.find { it.id==item.typeId } ?: local?.metadata?.types?.find { it.id==item.typeId }
         val displayType=category ?: ItemType(item.typeId,"Запись справочника")
-        if(onDeleted==null && category!=null) HandbookTitle(category)
+        if(onDeleted==null && (category!=null || nav.legacyPage!=null)) HandbookTitle(displayType)
         val allowed=category!=null && service.canEdit(item)
         if(editing && allowed) ItemEditor(displayType,item,index,local,{editing=false}) { saved->
             editing=false
