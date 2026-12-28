@@ -4,7 +4,8 @@ import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const dist = path.join(root, process.argv.includes('--dev') ? 'build/ui-dev' : 'shared/build/dist/wasmJs/productionExecutable')
+const dist = process.argv.includes('--dev') ? path.join(root,'build/ui-dev')
+  : path.resolve(root,process.env.DND_TEST_COMPOSE_DIST || 'shared/build/dist/wasmJs/productionExecutable')
 const types = {'.js':'application/javascript','.html':'text/html','.wasm':'application/wasm','.xml':'application/xml',
   '.ttf':'font/ttf','.webp':'image/webp','.json':'application/json'}
 

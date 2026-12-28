@@ -277,10 +277,8 @@ async function check(){
   try {
     fs.mkdirSync(output,{recursive:true})
     const errors=[]
-    const missing=[]
     const context=await browser.newContext({locale:'ru-RU',viewport:{width:412,height:915}})
     const page=await context.newPage()
-    page.on('requestfailed', req=>{const url=new URL(req.url()); if(!url.pathname.startsWith('/api/')) missing.push(url.pathname+url.search)})
     page.on('pageerror',err=>errors.push(err.message))
     // Install Chromium's file chooser interception before the first navigation and retain it across reloads.
     page.on('filechooser',()=>{})
@@ -391,6 +389,13 @@ async function check(){
       assert.deepEqual(errors,[])
       return
     }
+    if (process.argv.includes('--master-pair')) {
+      assert(process.argv.includes('--signed-in'))
+      const {masterPair}=await import('./master-pair.mjs')
+      await masterPair(page,url,capture,output,api.requests)
+      assert.deepEqual(errors,process.argv.includes('--master-conflict')?['409 '+url+'api/char/hero/data']:[])
+      return
+    }
     if (process.argv.includes('--dev') && process.argv.includes('--signed-in')) {
       if (process.argv.includes('--collections')) {
         await collectionSmoke(page,url,capture,api.requests)
@@ -478,12 +483,6 @@ async function check(){
         const {partyPeers}=await import('./party-peers-smoke.mjs')
         await partyPeers(page,url,capture,output)
         assert.deepEqual(errors,[])
-        return
-      }
-      if (process.argv.includes('--master-pair')) {
-        const {masterPair}=await import('./master-pair.mjs')
-        await masterPair(page,url,capture,output,api.requests)
-        assert.deepEqual(errors,process.argv.includes('--master-conflict')?['409 '+url+'api/char/hero/data']:[])
         return
       }
       if (process.argv.includes('--master-sheet')) {
@@ -916,14 +915,35 @@ async function check(){
     if (process.argv.includes('--offline-desktop')) await page.setViewportSize({width:1440,height:980})
     await page.goto(url+'#/rules/dnd5e/2014/basics')
     await page.waitForTimeout(500)
-    missing.length = 0
-    await page.context().setOffline(true)
-    const asset=page.waitForResponse(r=>r.url().endsWith('/files/rules-2014.json') && r.fromServiceWorker(),{timeout:15000})
-    await page.reload()
-    await page.waitForSelector('canvas',{timeout:15000})
+    // Track only the cold offline document. Cancelling an in-flight image on the
+    // old page is indistinguishable from a missing file in a shared request log.
+    const offline=await context.newPage()
+    await offline.setViewportSize(page.viewportSize())
+    const missing=[]
+    offline.on('requestfailed',req=>{
+      const address=new URL(req.url())
+      if(!address.pathname.startsWith('/api/'))missing.push([address.pathname,req.failure()?.errorText])
+    })
+    offline.on('pageerror',err=>errors.push(err.message))
+    offline.on('response',r=>{if(r.status()>=400 && !r.url().endsWith('favicon.ico'))errors.push(r.status()+' '+r.url())})
+    await page.goto('about:blank')
+    await context.setOffline(true)
+    const asset=offline.waitForResponse(r=>r.url().endsWith('/files/rules-2014.json') && r.fromServiceWorker(),{timeout:15000})
+    const shell=await offline.goto(url+'#/rules/dnd5e/2014/basics')
+    assert.ok(shell?.fromServiceWorker())
+    await offline.waitForSelector('canvas',{timeout:15000})
     await asset
-    await capture('offline-rules',2000)
-    await sheetEngineSmoke(page)
+    await offline.waitForTimeout(2000)
+    await offline.screenshot({path:path.join(output,'offline-rules.png')})
+    await sheetEngineSmoke(offline)
+    for(const file of ['game_loop_1_situation.webp','lucide_sparkles.xml']){
+      const address=url+'composeResources/ru.dndshare.resources/drawable/'+file
+      const [response,bytes]=await Promise.all([
+        offline.waitForResponse(r=>r.url()===address && r.fromServiceWorker(),{timeout:5000}),
+        offline.evaluate(async address=>(await (await fetch(address)).arrayBuffer()).byteLength,address),
+      ])
+      assert.ok(response.ok() && bytes>0,file)
+    }
     console.log('Offline requests failed',missing.slice(0,12))
     assert.deepEqual(missing,[])
     await page.context().setOffline(false)
