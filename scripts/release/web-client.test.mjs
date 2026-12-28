@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import fs from 'node:fs'
 import {createHash} from 'node:crypto'
+import {brotliDecompressSync,gunzipSync} from 'node:zlib'
 import path from 'node:path'
 import os from 'node:os'
 import {stageWebClient, stageComposeBundle, webClient} from './web-client.mjs'
@@ -83,7 +84,7 @@ test('rehearsal keeps Vue assets, separates Wasm by content and separates the or
   assert.ok(!entry.includes('/static/index-aa.js'))
   assert.equal(fs.readFileSync(path.join(input.assets,'static/index-aa.js'),'utf8'),'// Vue')
   assert.deepEqual(fs.readdirSync(out).sort(),[
-    'a.wasm','b.wasm','basis.js','basis_transcoder.js','basis_transcoder.wasm','composeResources','dndshare.js','sheet-go.js','sheet-loader.js','sheet-worker.js','sheet.wasm','start.js'
+    'a.wasm','b.wasm','basis.js','basis_transcoder.js','basis_transcoder.wasm','composeResources','dndshare.js','sheet-go.js','sheet-loader.js','sheet-worker.js','sheet.wasm','start.js','start.js.br','start.js.gz'
   ])
   const second = fixture(t)
   fs.appendFileSync(path.join(input.compose,'composeResources/logo.webp'),'changed')
@@ -196,4 +197,27 @@ test('primary isolates the old entry and standalone refuses to ship browser asse
   assert.deepEqual(fs.readdirSync(bare).sort(),['build-info.json','compose.html','dnd-worker.js','static'])
   assert.deepEqual(fs.readdirSync(path.join(bare,'static')),[retired.prefix.slice(7)])
   assert.match(fs.readFileSync(path.join(bare,'compose.html'),'utf8'),/data-alternate=""/)
+})
+
+test('encoded siblings decode exactly, stay outside the worker manifest and hint only the startup pair',t=>{
+  const input=fixture(t)
+  prepare(input.compose)
+  const font='composeResources/body.ttf'
+  const rules='composeResources/ru.dndshare.resources/files/creation.json'
+  fs.writeFileSync(path.join(input.compose,font),Buffer.alloc(5000,17))
+  fs.writeFileSync(path.join(input.compose,rules),JSON.stringify({name:'abc'.repeat(2200)}))
+  fs.appendFileSync(path.join(input.compose,'dndshare.js'),'x'.repeat(5100))
+  manifest(input.compose)
+  const {prefix}=stageWebClient({...input,client:'split'})
+  const read=name=>fs.readFileSync(path.join(input.assets,prefix,name))
+  const worker=fs.readFileSync(path.join(input.assets,'dnd-worker.js'),'utf8')
+  for(const file of [font,rules,'start.js','dndshare.js']){
+    assert.deepEqual(brotliDecompressSync(read(file+'.br')),read(file))
+    assert.deepEqual(gunzipSync(read(file+'.gz')),read(file))
+    assert.ok(!worker.includes(file+'.br') && !worker.includes(file+'.gz'))
+  }
+  const start=read('start.js').toString()
+  assert.match(start,/for\(const file of \["a\.wasm","b\.wasm"\]\)/)
+  assert.ok(start.indexOf('WebAssembly.validate')<start.indexOf("hint.rel='preload'"))
+  assert.ok(!start.includes('sheet.wasm') && !start.includes('basis_transcoder.wasm'))
 })

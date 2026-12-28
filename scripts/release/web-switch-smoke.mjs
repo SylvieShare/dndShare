@@ -50,9 +50,12 @@ assert.notEqual(next.prefix,prefix)
 fs.cpSync(path.join(standalone,next.prefix),path.join(output,'retained',next.prefix),{recursive:true})
 const host=await browserHost(root,output)
 let active = 'vue'
+const bootRequests=[]
 const server=http.createServer((req,res)=>{
   if(req.url.startsWith('/api/'))return api.handle(req,res)
   const domain=req.headers.host.startsWith('127.0.0.1:')?'new.dndshare.ru':'dndshare.ru'
+  if(domain==='new.dndshare.ru' && req.url.startsWith('/'+prefix+'/') && /^[a-f0-9]+\.wasm$/.test(req.url.split('/').pop()))
+    bootRequests.push(req.url)
   host.serve(req,res,active,domain)
 })
 const legacyServer=http.createServer((req,res)=>{
@@ -191,7 +194,11 @@ try {
   console.log('Main switched to Compose with separate legacy origin, offline navigation and rollback to split OK')
   const wasmLoad = page.waitForResponse(r=>r.url().endsWith('.wasm') && r.headers()['content-type']==='application/wasm')
   await check('/','#dnd-root canvas','compose')
-  await wasmLoad
+  assert.equal((await wasmLoad).headers()['content-encoding'],'br')
+  const expectedWasm=fs.readdirSync(path.join(output,'split',prefix)).filter(name=>/^[a-f0-9]+\.wasm$/.test(name))
+  assert.equal(expectedWasm.length,2)
+  assert.deepEqual(bootRequests.slice().sort(),expectedWasm.map(name=>'/'+prefix+'/'+name).sort())
+  console.log('Both startup Wasm files fetched once with Brotli')
   await check('/handbook','#dnd-root canvas','direct')
   const search=page.waitForRequest(req=>{const url=new URL(req.url());return url.pathname==='/api/items/search'&&url.searchParams.get('q')==='Огонь'&&url.searchParams.get('typeId')==='5'&&url.searchParams.get('sourceVersionId')==='2'})
   await check('/handbook/objects?type=5&q='+encodeURIComponent('Огонь')+'&sourceVersionId=2','#dnd-root canvas','query')

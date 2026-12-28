@@ -118,10 +118,14 @@ export async function recoverMasterWorkspace(browser,origin,output,requests,sele
     const chapter=vue.getByText('Архив',{exact:true}).first()
     await chapter.waitFor()
     const head=vue.locator('.session-timer-card-head').first()
-    await head.waitFor()
-    await head.scrollIntoViewIfNeeded()
-    const box=await head.boundingBox()
-    await drag(vue,box.x+70,box.y+15,930,295)
+    // During Vue's entry animation the header can already be visible but
+    // still covered by the outgoing pane. Wait for a real pointer target.
+    await head.hover({position:{x:70,y:15}})
+    await vue.mouse.down()
+    try {
+      await vue.locator('.session-timer-card--dragging').waitFor({timeout:3000})
+      await vue.mouse.move(930,295,{steps:14})
+    } finally {await vue.mouse.up()}
     await vue.waitForFunction(key=>!!localStorage.getItem(key),keys[3])
     await chapter.dblclick()
     await vue.getByText('Встреча в гавани',{exact:true}).first().dblclick()

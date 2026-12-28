@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import {gzipSync} from 'node:zlib'
+import {brotliCompressSync,constants,gzipSync} from 'node:zlib'
 import {createHash} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
 
@@ -77,6 +77,24 @@ export function stageWebClient({client, assets, compose}) {
   return {client:choice,...bundle}
 }
 
+// A switch rehearsal stages identical Wasm for several hosts. Reuse the encoded
+// bytes within that process and keep them out of the offline asset inventory.
+const encodings=new Map()
+function compressAsset(destination,bytes) {
+  if(bytes.length<=4096 || !/\.(?:js|wasm|ttf|json)$/.test(destination))return
+  const hash=createHash('sha256').update(bytes).digest('hex')
+  if(!encodings.has(hash)){
+    const br=brotliCompressSync(bytes,{params:{
+      [constants.BROTLI_PARAM_QUALITY]:11,
+      [constants.BROTLI_PARAM_LGWIN]:24,
+    }})
+    encodings.set(hash,{br,gz:gzipSync(bytes,{level:9})})
+  }
+  for(const [suffix,body] of Object.entries(encodings.get(hash))) {
+    if(body.length<bytes.length)fs.writeFileSync(destination+'.'+suffix,body,{flag:'wx'})
+  }
+}
+
 // Produce the complete host-specific Compose entry without loading or rewriting a Vue file.
 // The server selects compose.html and dnd-worker.js together. No alternate after retirement.
 export function stageComposeBundle({assets,compose,alternate='none'}) {
@@ -114,6 +132,7 @@ export function stageComposeBundle({assets,compose,alternate='none'}) {
     throw new Error('Invalid sheet engine')
   verifyDistribution(compose,names)
   const loader = fs.readFileSync(new URL('./compose-bootstrap.mjs',import.meta.url),'utf8')
+    .replace('/* application wasm */',wasm.map(file=>JSON.stringify(file)).join(','))
   const worker = fs.readFileSync(new URL('./compose-worker.js',import.meta.url),'utf8')
   const digest = createHash('sha256').update(loader).update(worker).update(template)
   for (const file of names) {
@@ -129,12 +148,10 @@ export function stageComposeBundle({assets,compose,alternate='none'}) {
     const destination = path.join(target, file)
     fs.mkdirSync(path.dirname(destination), {recursive: true})
     fs.copyFileSync(path.join(compose, file), destination, fs.constants.COPYFILE_EXCL)
-    if (file.endsWith('.wasm') || file.endsWith('.js')) {
-      const bytes=fs.readFileSync(destination)
-      if (bytes.length>4096) fs.writeFileSync(destination+'.gz',gzipSync(bytes,{level:9}),{flag:'wx'})
-    }
+    compressAsset(destination,fs.readFileSync(destination))
   }
   fs.writeFileSync(path.join(target, 'start.js'), loader, {flag: 'wx'})
+  compressAsset(path.join(target,'start.js'),Buffer.from(loader))
   const precache=[...names,'start.js'].map(name=>'/'+prefix+'/'+name)
   fs.writeFileSync(path.join(assets,'dnd-worker.js'),
     'self.bundle='+JSON.stringify(prefix)+'\nself.assets='+JSON.stringify(precache)+'\n'+worker,{flag:'wx'})

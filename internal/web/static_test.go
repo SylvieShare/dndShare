@@ -162,3 +162,75 @@ func TestComposePrimaryAndStandalone(t *testing.T) {
 		}
 	}
 }
+
+func TestSPAEncodingNegotiation(t *testing.T) {
+	files := fstest.MapFS{
+		"static/app.wasm":     {Data: []byte("original")},
+		"static/app.wasm.gz":  {Data: []byte("gzip")},
+		"static/app.wasm.br":  {Data: []byte("br")},
+		"static/font.ttf":     {Data: []byte("font")},
+		"static/font.ttf.br":  {Data: []byte("font-br")},
+		"static/data.json":    {Data: []byte("{}")},
+		"static/data.json.gz": {Data: []byte("json-gzip")},
+	}
+	for _, retained := range []bool{false, true} {
+		handler := newSPAHandler(files, nil)
+		if retained {
+			handler = newSPAHandler(fstest.MapFS{}, files)
+		}
+		for _, tc := range []struct {
+			enc, expected string
+			code          int
+		}{
+			{"", "", 200}, {"gzip, br", "br", 200}, {"BR;Q=1, GZIP", "br", 200},
+			{"gzip;q=1, br;q=0.4", "gzip", 200}, {"br;q=0, gzip", "gzip", 200},
+			{"br;q=0, gzip;q=0", "", 200}, {"br;q=NaN, gzip;q=2", "", 200},
+			{"*;q=1, br;q=0", "gzip", 200}, {"gzip;q=0, br;q=0, *;q=1", "", 200},
+			{"identity, br;q=0.4", "", 200}, {"identity;q=0", "", 406},
+			{"*;q=0, gzip;q=0.3", "gzip", 200}, {"*;q=0", "", 406},
+		} {
+			r := httptest.NewRequest("GET", "/static/app.wasm", nil)
+			r.Header.Set("Accept-Encoding", tc.enc)
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, r)
+			if w.Code != tc.code || w.Header().Get("Content-Encoding") != tc.expected || w.Header().Get("Vary") != "Accept-Encoding" {
+				t.Errorf("retained=%t header=%q status=%d headers=%v", retained, tc.enc, w.Code, w.Header())
+			}
+			if tc.code != 200 {
+				continue
+			}
+			want := tc.expected
+			if want == "" {
+				want = "original"
+			}
+			if w.Body.String() != want || w.Header().Get("Content-Type") != "application/wasm" {
+				t.Errorf("%q body=%q type=%s", tc.enc, w.Body.String(), w.Header().Get("Content-Type"))
+			}
+		}
+		for _, tc := range []struct{ path, enc, body, mime string }{
+			{"/static/font.ttf", "gzip, br;q=0.8", "font-br", "font/ttf"},
+			{"/static/data.json", "br, gzip", "json-gzip", "application/json"},
+			{"/static/font.ttf", "gzip", "font", "font/ttf"},
+		} {
+			r := httptest.NewRequest("GET", tc.path, nil)
+			r.Header.Set("Accept-Encoding", tc.enc)
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, r)
+			if w.Code != 200 || w.Body.String() != tc.body || !strings.HasPrefix(w.Header().Get("Content-Type"), tc.mime) {
+				t.Errorf("path=%s status=%d type=%s body=%q", tc.path, w.Code, w.Header().Get("Content-Type"), w.Body.String())
+			}
+		}
+	}
+}
+
+func TestSPAEncodedSiblingMustComeFromSameBuild(t *testing.T) {
+	current := fstest.MapFS{"static/app.js": {Data: []byte("new")}}
+	archive := fstest.MapFS{"static/app.js.br": {Data: []byte("old")}}
+	r := httptest.NewRequest("GET", "/static/app.js", nil)
+	r.Header.Set("Accept-Encoding", "br")
+	w := httptest.NewRecorder()
+	newSPAHandler(current, archive).ServeHTTP(w, r)
+	if w.Body.String() != "new" || w.Header().Get("Content-Encoding") != "" {
+		t.Fatal("mixed releases")
+	}
+}

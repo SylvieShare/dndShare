@@ -2,7 +2,6 @@ package web
 
 import (
 	"io/fs"
-	"mime"
 	"net"
 	"net/http"
 	"os"
@@ -75,43 +74,93 @@ func newSPAHandler(current, retained fs.FS) http.Handler {
 	})
 }
 
+// Do not depend on host-specific file associations for fonts or WebAssembly.
+var encodedAssetTypes = map[string]string{
+	".wasm": "application/wasm",
+	".ttf":  "font/ttf",
+	".json": "application/json",
+	".js":   "text/javascript; charset=utf-8",
+	".css":  "text/css; charset=utf-8",
+}
+
 func serveAsset(w http.ResponseWriter, r *http.Request, files fs.FS, name string) {
 	if strings.HasPrefix(name, "static/") {
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	}
-	if ext := path.Ext(name); ext == ".js" || ext == ".css" || ext == ".wasm" {
+	ext := path.Ext(name)
+	if media, compressible := encodedAssetTypes[ext]; compressible {
+		w.Header().Set("Content-Type", media)
 		w.Header().Set("Vary", "Accept-Encoding")
-		if acceptsGzip(r.Header.Get("Accept-Encoding")) && fileExists(files, name+".gz") {
-			w.Header().Set("Content-Encoding", "gzip")
-			w.Header().Set("Content-Type", mime.TypeByExtension(ext))
+		encoding, suffix, ok := assetEncoding(files, name, r.Header.Values("Accept-Encoding"))
+		if !ok {
+			w.Header().Set("Cache-Control", "no-store")
+			w.WriteHeader(http.StatusNotAcceptable)
+			return
+		}
+		if suffix != "" {
+			w.Header().Set("Content-Encoding", encoding)
 			copy := r.Clone(r.Context())
-			copy.URL.Path = "/" + name + ".gz"
+			copy.URL.Path = "/" + name + suffix
 			r = copy
 		}
 	}
 	http.FileServer(http.FS(files)).ServeHTTP(w, r)
 }
 
-func acceptsGzip(header string) bool {
-	for _, entry := range strings.Split(header, ",") {
-		parts := strings.Split(strings.TrimSpace(entry), ";")
-		if !strings.EqualFold(strings.TrimSpace(parts[0]), "gzip") {
-			continue
-		}
-		quality := 1.0
-		for _, parameter := range parts[1:] {
-			pair := strings.SplitN(strings.TrimSpace(parameter), "=", 2)
-			if len(pair) == 2 && strings.EqualFold(pair[0], "q") {
-				value, err := strconv.ParseFloat(pair[1], 64)
-				if err != nil {
-					return false
-				}
-				quality = value
-			}
-		}
-		return quality > 0
+// Pick a representation in the same release as the original file. Never borrow
+// an encoded sibling from another build. An absent header requests the original.
+func assetEncoding(files fs.FS, name string, headers []string) (string, string, bool) {
+	if len(headers) == 0 {
+		return "", "", true
 	}
-	return false
+	weights := map[string]float64{}
+	for _, header := range headers {
+		for _, entry := range strings.Split(header, ",") {
+			parts := strings.Split(entry, ";")
+			key := strings.ToLower(strings.TrimSpace(parts[0]))
+			switch key {
+			case "br", "gzip", "identity", "*":
+			default:
+				continue
+			}
+			q := 1.0
+			if len(parts) > 1 {
+				field, value, found := strings.Cut(parts[1], "=")
+				parsed, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+				if len(parts) != 2 || !found || !strings.EqualFold(strings.TrimSpace(field), "q") ||
+					err != nil || !(parsed >= 0 && parsed <= 1) {
+					q = 0
+				} else {
+					q = parsed
+				}
+			}
+			weights[key] = q
+		}
+	}
+	weight := func(key string) float64 {
+		if q, ok := weights[key]; ok {
+			return q
+		}
+		return weights["*"]
+	}
+	identity, explicit := weights["identity"]
+	wildcard, hasWildcard := weights["*"]
+	allowed := identity > 0 || (!explicit && (!hasWildcard || wildcard > 0))
+	type variant struct {
+		coding, suffix string
+		q              float64
+	}
+	preferred := variant{"br", ".br", weight("br")}
+	alternative := variant{"gzip", ".gz", weight("gzip")}
+	if alternative.q > preferred.q {
+		preferred, alternative = alternative, preferred
+	}
+	for _, v := range [...]variant{preferred, alternative} {
+		if v.q > 0 && v.q >= identity && fileExists(files, name+v.suffix) {
+			return v.coding, v.suffix, true
+		}
+	}
+	return "", "", allowed
 }
 
 func fileExists(fsys fs.FS, name string) bool {

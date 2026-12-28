@@ -83,6 +83,17 @@ async function start() {
     fail('Браузер не поддерживает WebAssembly GC. Обновите браузер и повторите попытку.')
     return
   }
+  // Start the executable downloads alongside the bridges. Webpack fetches
+  // the same URLs with same-origin credentials when instantiating the modules.
+  for(const file of [/* application wasm */]){
+    const hint=document.createElement('link')
+    hint.rel='preload'
+    hint.as='fetch'
+    hint.crossOrigin='anonymous'
+    hint.type='application/wasm'
+    hint.href=new URL(file,base.href).href
+    document.head.append(hint)
+  }
   // Existing shared links keep their path and query until navigation changes the screen.
   await Promise.all([load('basis.js'),load('sheet-loader.js')])
   if(typeof window.dndDecodeBasis!=='function'||typeof window.dndSheet!=='function')throw Error('Missing runtime')
@@ -94,8 +105,8 @@ async function start() {
       !!(node.shadowRoot && mounted(node.shadowRoot))
   }
   for(let i=0;!mounted(root);i++){
-    if(i===240)throw Error('Viewport unavailable')
-    await new Promise(resolve=>setTimeout(resolve,250))
+    if(i===352)throw Error('Viewport unavailable')
+    await new Promise(resolve=>setTimeout(resolve,i<120?16:250))
   }
   document.getElementById('dnd-loading')?.remove()
   if('serviceWorker' in navigator){
