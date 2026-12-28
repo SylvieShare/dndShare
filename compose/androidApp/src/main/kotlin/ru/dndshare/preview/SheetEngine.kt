@@ -8,8 +8,8 @@ internal object SheetEngine:Engine {
     private external fun calculate(input:ByteArray):ByteArray?
     override suspend fun calculate(input:String):String = try {
         library
-        checkNotNull(calculate(input.encodeToByteArray())).decodeToString()
+        calculate(input.encodeToByteArray())?.decodeToString() ?: """{"error":"unavailable"}"""
     } catch (e:LinkageError) {
-        throw IllegalStateException("Не удалось загрузить расчёт заклинаний.",e)
+        """{"error":"unavailable"}"""
     }
 }

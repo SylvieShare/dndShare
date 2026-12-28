@@ -21,7 +21,7 @@ data class AdvancementPolicy(
 /** Project static class rules and permanent stats exactly once when opening the wizard. */
 suspend fun advancementPolicy(sheet:CharacterSheet,items:Map<Long,CatalogueItem>,engine:SheetEngine):AdvancementPolicy {
     val input=buildJsonObject {
-        put("version",1)
+        put("version",SheetProtocol)
         put("system","DND5")
         put("values",buildJsonObject {
             put("lvl",buildJsonObject { put("level",sheet.values["lvl"].objectValue()["level"].number(1)) })
@@ -49,7 +49,6 @@ suspend fun advancementPolicy(sheet:CharacterSheet,items:Map<Long,CatalogueItem>
             })
         })
     }
-    val raw=WireJson.parseToJsonElement(engine.calculate(input.toString())).jsonObject
-    check(raw["version"].number()==1 && raw["advance"] is JsonObject) { "Не удалось рассчитать повышение уровня." }
+    val raw=engine.result(input,"advance")
     return WireJson.decodeFromJsonElement<AdvancementPolicy>(raw.getValue("advance"))
 }

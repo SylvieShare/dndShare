@@ -74,11 +74,7 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload:
         val engine=LocalSheetEngine.current
         val projection=rememberRequest(actor,engine) { actor.modifiers(engine) }
         var previous by remember(id,engine) { mutableStateOf<Pair<RedPlay,RedModifiers>?>(null) }
-        if (projection.failure!=null) {
-            ShareHint("Не удалось пересчитать лист RED.")
-            ShareTextButton(projection::retry) { Text("Повторить") }
-            return@Loaded
-        }
+        if (calculationFailed(projection)) return@Loaded
         val snapshot=projection.value?.let { actor to it } ?: previous
         if (snapshot==null) {
             Loaded(projection) {}

@@ -4,10 +4,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import ru.dndshare.client.model.*
 
-fun interface SheetEngine {
-    suspend fun calculate(input:String):String
-}
-
 @Serializable
 data class CastingScore(val modifier:Int,val attack:Int,val calculated:Int,val save:Int)
 
@@ -53,7 +49,7 @@ class SheetProjection(private val derived:DndDerivedValues,private val partial:B
             }
         }
         return buildJsonObject {
-            put("version",1)
+            put("version",SheetProtocol)
             put("system","DND5")
             put("profile",derived.profile())
             put("entries",JsonObject(this@SheetProjection.entries))
@@ -90,11 +86,7 @@ class SheetProjection(private val derived:DndDerivedValues,private val partial:B
 
     suspend fun calculate(engine:SheetEngine):SheetTotals {
         val snapshot=input(items)
-        val response=WireJson.parseToJsonElement(engine.calculate(snapshot.toString())).jsonObject
-        check(response.text("error")!="missing_effect") { "Не загружены данные активного состояния. Обновите лист." }
-        check(response["version"].number()==1 && response["metrics"] is JsonObject) {
-            "Не удалось рассчитать показатели листа."
-        }
+        val response=engine.result(snapshot,"metrics")
         val result=WireJson.decodeFromJsonElement<SheetTotals>(response)
         check(result.spells.keys==entries.keys && result.metrics.stats.keys==ru.dndshare.client.character.creation.creationStats.toSet())
         return result

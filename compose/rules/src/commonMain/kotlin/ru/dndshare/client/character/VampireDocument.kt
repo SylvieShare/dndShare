@@ -21,7 +21,7 @@ data class VampireTotals(
 
 suspend fun vampireTotals(values:JsonObject,engine:SheetEngine):VampireTotals {
     val input=buildJsonObject {
-        put("version",1)
+        put("version",SheetProtocol)
         put("system","VTM20")
         put("values",buildJsonObject {
             val blood=values["blood_pool"].objectValue()
@@ -37,8 +37,7 @@ suspend fun vampireTotals(values:JsonObject,engine:SheetEngine):VampireTotals {
             }
         })
     }
-    val raw=WireJson.parseToJsonElement(engine.calculate(input.toString())).jsonObject
-    check(raw["version"].number()==1 && raw["vampire"] is JsonObject) { "Не удалось рассчитать показатели V20." }
+    val raw=engine.result(input,"vampire")
     val result=WireJson.decodeFromJsonElement<VampireTotals>(raw.getValue("vampire"))
     check(result.maximum>=1 && result.current in 0..result.maximum && result.nextMarks.size==woundLevels.size)
     return result

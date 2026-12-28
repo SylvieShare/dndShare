@@ -111,7 +111,7 @@ internal fun <T> Loaded(request: Request<T>, content: @Composable (T) -> Unit) {
 }
 
 @Composable
-internal fun PageNotice(title:String,detail:String,button:String,click:()->Unit,
+internal fun PageNotice(title:String,detail:String,button:String,click:()->Unit,enabled:Boolean=true,
                                  secondary:(@Composable ()->Unit)?=null) {
     Box(Modifier.fillMaxWidth().padding(top=24.dp),contentAlignment=Alignment.TopCenter) {
         ShareTile(Modifier.widthIn(max=460.dp).fillMaxWidth(),padding=PaddingValues(20.dp)) {
@@ -119,7 +119,7 @@ internal fun PageNotice(title:String,detail:String,button:String,click:()->Unit,
             ShareHint(detail)
             FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp,Alignment.End)) {
                 secondary?.invoke()
-                ShareButton(click) { Text(button) }
+                ShareButton(click,enabled=enabled) { Text(button) }
             }
         }
     }

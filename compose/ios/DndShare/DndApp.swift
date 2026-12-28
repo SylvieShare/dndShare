@@ -48,7 +48,7 @@ private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate, 
         let bytes = Data(input.utf8)
         guard let count = Int32(exactly: bytes.count) else { return "{}" }
         return bytes.withUnsafeBytes { (buffer: UnsafeRawBufferPointer) -> String in
-            guard let value = DndSheetRules(buffer.baseAddress, count) else { return "{}" }
+            guard let value = DndSheetRules(buffer.baseAddress, count) else { return #"{"error":"unavailable"}"# }
             defer { free(value) }
             return String(cString: value)
         }

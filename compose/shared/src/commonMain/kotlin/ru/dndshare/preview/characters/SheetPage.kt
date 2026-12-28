@@ -309,11 +309,7 @@ private fun sheetDisplay(id:String,saved:SavedSheet,sheet:CharacterSheet,sources
         if (sheet.templateName=="VTM20") raw to vampireTotals(sheet.values,engine)
         else raw.evaluate(engine,partial=true) to null
     }
-    if (calculated.failure!=null) {
-        ShareHint("Не удалось обновить расчёты персонажа.")
-        ShareTextButton(calculated::retry) { Text("Повторить расчёт") }
-        return previous
-    }
+    if (calculationFailed(calculated)) return null
     val value=calculated.value
     if (value==null || !artworkReady) {
         if (previous==null) loading()

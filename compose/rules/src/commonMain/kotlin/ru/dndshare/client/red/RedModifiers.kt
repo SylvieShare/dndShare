@@ -53,7 +53,7 @@ suspend fun RedPlay.modifiers(engine:SheetEngine):RedModifiers {
         }}))
     }
     val request=buildJsonObject {
-        put("version",1)
+        put("version",SheetProtocol)
         put("system","CYBERPUNK_RED")
         put("values",projection)
         put("red",buildJsonObject {
@@ -67,8 +67,7 @@ suspend fun RedPlay.modifiers(engine:SheetEngine):RedModifiers {
             })
         })
     }
-    val raw=WireJson.parseToJsonElement(engine.calculate(request.toString())).jsonObject
-    check(raw["version"].number()==1 && raw["red"] is JsonObject) { "Не удалось рассчитать показатели RED." }
+    val raw=engine.result(request,"red")
     return WireJson.decodeFromJsonElement<RedModifiers>(raw.getValue("red"))
 }
 

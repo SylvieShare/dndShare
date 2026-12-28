@@ -25,38 +25,14 @@ export async function queueSmoke(page,url,capture) {
   }
   const paused=route=>hold(route,first,releaseFirst)
   const later=route=>hold(route,second,releaseSecond)
-  const state=async()=>page.evaluate(async()=>{
-    const db=await new Promise((ok,fail)=>{
-      const req=indexedDB.open('dndshare-compose')
-      req.onsuccess=()=>ok(req.result)
-      req.onerror=()=>fail(req.error)
-    })
-    try {
-      const t=db.transaction('records','readonly')
-      const get=key=>new Promise((ok,fail)=>{
-        const req=t.objectStore('records').get('account:7:'+key)
-        req.onsuccess=()=>ok(JSON.parse(req.result??'null'))
-        req.onerror=()=>fail(req.error)
-      })
-      const [doc,ids]=await Promise.all([get('sheet:concurrent'),get('pending')])
-      return {version:doc?.sheet?.version,pending:ids?.includes('concurrent')??false,
-        count:doc?.draft?.edits?.length,token:doc?.draft?.sending?.mutationId,
-        marks:doc?.sheet?.data?.values?.hp?.ds_success}
-    } finally {db.close()}
-  })
   async function check(expected) {
     let last
     for(let i=0;i<60;i++) {
-      last=await state()
+      last=await concurrentSheetState(page)
       if(Object.entries(expected).every(([key,v])=>v===last[key])) return
       await page.waitForTimeout(100)
     }
     assert.fail(JSON.stringify({expected,last}))
-  }
-  async function mark(editor,x) {
-    await editor.mouse.click(171,51,{delay:55})
-    await editor.waitForTimeout(950)
-    await editor.mouse.click(x,315,{delay:55})
   }
   async function packet(task) {
     let timer
@@ -76,7 +52,7 @@ export async function queueSmoke(page,url,capture) {
     await page.waitForSelector('canvas')
     await page.waitForTimeout(950)
     await page.route(endpoint,paused)
-    await mark(page,252)
+    await markDeathSave(page,252)
     const a=await packet(first)
     assert.equal(a.baseVersion,4)
     await check({version:4,count:1,pending:true,token:a.mutationId})
@@ -91,7 +67,7 @@ export async function queueSmoke(page,url,capture) {
     await (await siblingReady).finished()
     await sibling.waitForTimeout(1200)
     await sibling.route(endpoint,later)
-    await mark(sibling,300)
+    await markDeathSave(sibling,300)
     const b=await packet(second)
     assert.equal(b.baseVersion,5)
     assert.notEqual(a.mutationId,b.mutationId)
@@ -116,4 +92,30 @@ export async function queueSmoke(page,url,capture) {
     await page.unroute(endpoint,paused)
     if(!sibling.isClosed()) await sibling.close()
   }
+}
+
+export const concurrentSheetState=async page=>page.evaluate(async()=>{
+  const db=await new Promise((ok,fail)=>{
+    const req=indexedDB.open('dndshare-compose')
+    req.onsuccess=()=>ok(req.result)
+    req.onerror=()=>fail(req.error)
+  })
+  try {
+    const t=db.transaction('records','readonly')
+    const get=key=>new Promise((ok,fail)=>{
+      const req=t.objectStore('records').get('account:7:'+key)
+      req.onsuccess=()=>ok(JSON.parse(req.result??'null'))
+      req.onerror=()=>fail(req.error)
+    })
+    const [doc,ids]=await Promise.all([get('sheet:concurrent'),get('pending')])
+    return {version:doc?.sheet?.version,pending:ids?.includes('concurrent')??false,
+      count:doc?.draft?.edits?.length,token:doc?.draft?.sending?.mutationId,
+      marks:doc?.sheet?.data?.values?.hp?.ds_success}
+  } finally {db.close()}
+})
+
+export async function markDeathSave(editor,x) {
+  await editor.mouse.click(171,51,{delay:55})
+  await editor.waitForTimeout(950)
+  await editor.mouse.click(x,315,{delay:55})
 }

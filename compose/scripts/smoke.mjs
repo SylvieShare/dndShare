@@ -310,6 +310,12 @@ async function check(){
       assert.deepEqual(errors,[])
       return
     }
+    if (process.argv.includes('--signed-in') && process.argv.includes('--sheet-failure')) {
+      const {sheetFailureSmoke}=await import('./sheet-failure-smoke.mjs')
+      await sheetFailureSmoke(page,url,api.requests,output)
+      assert.deepEqual(errors,[])
+      return
+    }
     if (process.argv.includes('--signed-in') && process.argv.includes('--sheet-loading')) {
       const {sheetLoadingSmoke}=await import('./sheet-loading-smoke.mjs')
       await sheetLoadingSmoke(page,url,capture)

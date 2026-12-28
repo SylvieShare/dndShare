@@ -33,7 +33,7 @@ interface LocalStore {
 open class Problem(val status: Int, message: String) : Exception(message)
 
 fun Throwable.explanation() = when (this) {
-    is Problem -> message.orEmpty()
+    is Problem, is ru.dndshare.client.character.SheetCalculationFailure -> message.orEmpty()
     is CancellationException -> throw this
     else -> "Не удалось получить данные. Проверьте соединение и повторите попытку."
 }

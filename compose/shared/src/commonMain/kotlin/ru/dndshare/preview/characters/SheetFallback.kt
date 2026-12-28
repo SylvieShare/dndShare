@@ -29,6 +29,21 @@ internal fun Navigation.sheetExit(signedIn:Boolean,revoked:Boolean=false):SheetE
     return SheetExit(destination,title)
 }
 
+/** Keep retry local to the projection. Reloading the character here can replace a pending draft. */
+@Composable
+internal fun calculationFailed(request:Request<*>):Boolean {
+    if (request.failure==null && !(request.loading && request.revision>0)) return false
+    val nav=LocalNav.current
+    val exit=nav.sheetExit(LocalSpace.current.user!=null)
+    Page {
+        PageNotice("Не удалось рассчитать показатели",request.failure ?: "Повторяем расчёт…",
+            "Повторить расчёт",request::retry,enabled=!request.loading) {
+            ShareTextButton({ nav.replace(exit.route) }) { Text(exit.title) }
+        }
+    }
+    return true
+}
+
 @Composable
 internal fun SheetFallback(request:Request<*>,revoked:Boolean=false) {
     val nav=LocalNav.current
