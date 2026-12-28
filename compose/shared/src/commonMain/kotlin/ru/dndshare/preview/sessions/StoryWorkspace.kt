@@ -27,14 +27,15 @@ import ru.sylvieshare.ui.*
 @Composable
 internal fun StoryWorkspace(
     desk: EncounterSession, state: StoryCanvasState,
-    refresh: () -> Unit, select: (String) -> Unit, content: (@Composable () -> Unit)?=null,
+    refresh: () -> Unit, select: (String) -> Unit, showWorld:(WorldBookmark)->Unit, content: (@Composable () -> Unit)?=null,
 ) {
     val wide = LocalWindow.current == ShareWindow.Desktop
     val space = LocalSpace.current
     val view = desk.view
     val ready = desk.ready
-    var panel by remember(wide) { mutableIntStateOf(desk.state.panel ?: if (wide) 1 else 0) }
-    SideEffect { desk.state.panel = panel }
+    // The pinned desktop roster is independent of the temporary narrow-screen overlay.
+    var panel by remember(desk.state,wide) { mutableIntStateOf(if (wide) desk.state.panel ?: 1 else 0) }
+    if (wide) SideEffect { desk.state.panel = panel }
     var adding by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxSize()) {
         Column(Modifier.width(76.dp).fillMaxHeight().background(Share.colors.header).verticalScroll(rememberScrollState())
@@ -72,7 +73,7 @@ internal fun StoryWorkspace(
         if (wide && panel != 0) drawer()
         Box(Modifier.weight(1f).fillMaxHeight()) {
             if (content!=null) content()
-            else StoryPage(view,state,refresh,ready) { block ->
+            else StoryPage(view,state,refresh,ready,showWorld) { block ->
                 val ids=block.blockEntries().mapNotNull { it["itemId"].referenceId() }.toSet()
                 val items=space.catalogue.itemsByIds(ids)
                 desk.importBlock(block,items)

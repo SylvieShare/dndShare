@@ -45,7 +45,23 @@ internal fun JsonObject.ends(kind: StoryKind): Pair<Long?,Long?> {
 internal class StoryCanvasState {
     val encounter = EncounterSelection()
     var chapter by mutableStateOf<JsonObject?>(null)
-    var scene by mutableStateOf<JsonObject?>(null)
+    var origin by mutableStateOf<WorldBookmark?>(null)
+        private set
+    private var selectedScene by mutableStateOf<JsonObject?>(null)
+    var scene:JsonObject?
+        get()=selectedScene
+        set(value) {
+            if (value?.recordId()!=selectedScene?.recordId()) origin=null
+            selectedScene=value
+        }
+
+    fun enterFromWorld(chapter:JsonObject,scene:JsonObject,from:WorldBookmark) {
+        this.chapter=chapter
+        arcId=chapter["arcId"]?.jsonPrimitive?.longOrNull
+        this.scene=scene
+        origin=from
+    }
+
     var arcId by mutableStateOf<Long?>(null)
     var combatSource by mutableStateOf<String?>(null)
     private val boards = mutableMapOf<Pair<StoryKind,Long>,StoryLayout>()

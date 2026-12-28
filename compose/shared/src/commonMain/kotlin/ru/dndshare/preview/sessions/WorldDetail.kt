@@ -254,15 +254,23 @@ internal fun WorldDetail(
                         }
                     }
                 }
-                val usages=item["scenarioUsages"].arrayValue().filterIsInstance<JsonObject>()
-                    .groupBy { it["sceneId"].referenceId() }.filterKeys { it!=null && it in all.scenes }
-                if (usages.isNotEmpty()) SectionHeading("На холстах сценариев",usages.size)
-                for ((id,blocks) in usages) {
-                    val source=all.scenes[id] ?: continue
-                    ShareTile(Modifier.fillMaxWidth(),onClick={ scene(requireNotNull(id)) },enabled=active==null && !busy,
+                val usages=remember(all,record) { all.usages(record) }
+                SectionHeading("На холстах сценариев",usages.size)
+                if (usages.isEmpty()) ShareHint("Объект ещё не добавлен на холст сценария.")
+                for (usage in usages) {
+                    ShareTile(Modifier.fillMaxWidth(),onClick={ scene(usage.id) },enabled=active==null && !busy,
                         color=Share.colors.raised) {
-                        Text(source.recordTitle())
-                        ShareHint(source.text("chapterName")+" · Блоков "+blocks.sumOf { it["blockCount"].number(1) })
+                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                            val image=usage.scene.text("imageUrl")
+                            if (image.isNotBlank()) Artwork(image,usage.scene.recordTitle(),Modifier.size(44.dp).clip(MaterialTheme.shapes.small))
+                            else Icon(painterResource(Res.drawable.lucide_scroll_text),null,Modifier.size(24.dp),tint=accent)
+                            Column(Modifier.weight(1f)) {
+                                Text(usage.scene.recordTitle(),fontWeight=FontWeight.SemiBold)
+                                if (usage.context.isNotEmpty()) ShareHint(usage.context)
+                            }
+                            ShareHint("Блоков · "+usage.blocks)
+                            Icon(painterResource(Res.drawable.lucide_chevron_right),null,Modifier.size(16.dp))
+                        }
                     }
                 }
             }

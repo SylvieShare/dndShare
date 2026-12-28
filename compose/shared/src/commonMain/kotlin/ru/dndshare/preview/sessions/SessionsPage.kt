@@ -252,11 +252,9 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
                 key(view.myRole, if (kind==null) label else "world") {
                     if (view.master && kind!=null) {
                         Box(Modifier.fillMaxSize()) {
-                            StoryWorkspace(requireNotNull(desk),canvas,request::retry,::select) {
+                            StoryWorkspace(requireNotNull(desk),canvas,request::retry,::select,::show) {
                                 WorldPage(view,kind,mark,request.revision,guard,::show) { chapter,scene ->
-                                    canvas.chapter=chapter
-                                    canvas.arcId=chapter["arcId"].referenceId()
-                                    canvas.scene=scene
+                                    canvas.enterFromWorld(chapter,scene,mark)
                                     select("Сюжет")
                                 }
                             }
@@ -266,7 +264,7 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
                             }
                         }
                     } else if (view.master && label == "Сюжет") {
-                        StoryWorkspace(requireNotNull(desk),canvas,request::retry,::select)
+                        StoryWorkspace(requireNotNull(desk),canvas,request::retry,::select,::show)
                     } else if (view.master && label == "Дневник") {
                         SessionDiary(view,requested)
                     } else if (view.master && label in setOf("Карты", "Мир")) {

@@ -19,6 +19,31 @@ class SessionWorldTest {
     }""")
     private val catalogue=WorldCatalogue(world,json("""{"materials":[{"id":7,"name":"Письмо","kind":"note"}]}"""))
 
+    @Test fun blockTargetsUseTheRightNamespaceAndIgnoreBrokenLinks() {
+        for ((type,kind) in mapOf("npc" to StoryKind.Npc,"location" to StoryKind.Location,"quest" to StoryKind.Quest,
+            "material" to StoryKind.Material,"image" to StoryKind.Material)) {
+            val row=json("""{"type":"$type","data":{"referenceId":7},"materialId":13}""")
+            assertEquals(WorldRef(kind,if(kind==StoryKind.Material) 13L else 7L),WorldRef.fromBlock(row))
+        }
+        assertNull(WorldRef.fromBlock(json("""{"type":"text","data":{"referenceId":7}}""")))
+        assertNull(WorldRef.fromBlock(json("""{"type":"npc","data":{"referenceId":0}}""")))
+        assertNull(WorldRef.fromBlock(json("""{"type":"image","data":{"referenceId":7}}""")))
+    }
+
+    @Test fun sceneUsagesAreResolvedGroupedAndSortedAcrossArcs() {
+        val records=WorldCatalogue(json("""{"scenes":[
+            {"id":9,"name":"Шторм","arcOrder":1,"chapterNumber":"10"},
+            {"id":2,"name":"Рынок","arcOrder":1,"arcName":"Берег","chapterNumber":"2","chapterName":"Порт"},
+            {"id":4,"name":"Архив","arcOrder":0,"chapterNumber":"20"}],
+            "npcs":[{"id":7,"scenarioUsages":[{"sceneId":9,"blockCount":1},{"sceneId":2,"blockCount":2},
+              {"sceneId":4,"blockCount":1},{"sceneId":2,"blockCount":3},{"sceneId":99},{"blockCount":7}]}]}"""),json("{}"))
+        val links=records.usages(records.index.getValue(person))
+        assertEquals(listOf(4L,2L,9L),links.map { it.id })
+        assertEquals("Берег · 2 · Порт",links[1].context)
+        assertEquals(5,links[1].blocks)
+        assertTrue(catalogue.usages(catalogue.index.getValue(root)).isEmpty())
+    }
+
     @Test fun orderFilteringBreadcrumbsCyclesAndSameNumericId() {
         assertEquals(8,catalogue.index.size)
         assertEquals(root,catalogue.index.getValue(person).links.single().first)

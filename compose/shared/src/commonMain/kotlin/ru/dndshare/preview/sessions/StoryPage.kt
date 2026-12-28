@@ -18,7 +18,7 @@ import ru.dndshare.preview.*
 
 @Composable
 internal fun StoryPage(view: SessionView, state: StoryCanvasState, refresh: () -> Unit,
-                       ready:Boolean, battle:suspend (JsonObject)->Unit) {
+                       ready:Boolean, showWorld:(WorldBookmark)->Unit, battle:suspend (JsonObject)->Unit) {
     val sessions = LocalSpace.current.sessions
     val repo = remember(view.session) { sessions.story(view) }
     val chapter = state.chapter?.recordId()
@@ -77,7 +77,7 @@ internal fun StoryPage(view: SessionView, state: StoryCanvasState, refresh: () -
                 list = false
                 inspected = row.recordId()
             }
-            if (chapter!=null) StoryTrail(state,::create) { actions=true }
+            if (chapter!=null) StoryTrail(state,showWorld,::create) { actions=true }
             Box(Modifier.fillMaxSize()) {
                 if (parent == null || rows.isEmpty()) {
                     Column(Modifier.align(Alignment.Center).padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,
@@ -179,6 +179,14 @@ internal fun StoryPage(view: SessionView, state: StoryCanvasState, refresh: () -
                         if (kind==StoryKind.Block) BlockContent(node,refs,true)
                         else if (description.isNotBlank()) RichDescription(description)
                         FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                            if (kind==StoryKind.Block) {
+                                val ref=WorldRef.fromBlock(node)
+                                if (ref!=null && refs.reference(node)!=null) {
+                                    ShareButton({ inspected=null;showWorld((state.origin ?: WorldBookmark()).follow(ref)) },enabled=!action.busy) {
+                                        Text("Открыть карточку")
+                                    }
+                                }
+                            }
                             if (kind == StoryKind.Chapter) {
                                 ShareButton({ inspected = null; state.chapter = node }) { Text("Сцены") }
                                 ShareTextButton({ action.run { sessions.selectChapter(view.session.uuid,nodeId); refresh() } },

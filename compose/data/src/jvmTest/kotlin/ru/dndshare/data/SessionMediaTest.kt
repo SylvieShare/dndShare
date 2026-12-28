@@ -107,11 +107,12 @@ class SessionMediaTest {
 
     @Test fun renameKeepsLatestCaptionButReplacingContentNeedsReview()=runTest {
         val old=json("""{"id":7,"name":"Письмо","kind":"image","assetId":41,"caption":"Старая подпись"}""")
-        var remote=json("""{"id":7,"name":"Письмо","kind":"note","content":"Знак","noteStyle":"letter","caption":"Новая подпись"}""")
+        var remote=json("""{"id":7,"name":"Письмо","kind":"note","content":"Знак","noteStyle":"letter","caption":"Новая подпись","editVersion":"current-7"}""")
         val sent=mutableListOf<JsonObject>()
-        val story=Story(Transport { _,method,body ->
+        val story=Story(Transport { path,method,body ->
             if (method=="GET") Response(200,"""{"materials":[$remote]}""")
             else {
+                assertTrue(path.endsWith("/materials/7?expectedVersion=current-7"),path)
                 sent+=json(requireNotNull(body))
                 Response(200)
             }

@@ -27,15 +27,10 @@ internal data class BlockReferences(
     val world:JsonObject = JsonObject(emptyMap()),
 ) {
     fun reference(row:JsonObject):JsonObject? {
-        val key=when (row.text("type")) {
-            "material","image" -> return materials[row["materialId"].referenceId()]
-            "npc" -> "npcs"
-            "location" -> "locations"
-            "quest" -> "quests"
-            else -> return null
-        }
-        val id=row["data"].objectValue()["referenceId"].referenceId() ?: return null
-        return world[key].arrayValue().filterIsInstance<JsonObject>().firstOrNull { it["id"].referenceId()==id }
+        val ref=WorldRef.fromBlock(row) ?: return null
+        if (ref.kind==StoryKind.Material) return materials[ref.id]
+        return world[ref.kind.endpoint].arrayValue().filterIsInstance<JsonObject>()
+            .firstOrNull { it["id"].referenceId()==ref.id }
     }
 }
 
@@ -165,7 +160,7 @@ internal fun BlockContent(row:JsonObject,refs:BlockReferences,full:Boolean) {
 }
 
 @Composable
-internal fun StoryTrail(state:StoryCanvasState,create:()->Unit,menu:()->Unit) {
+internal fun StoryTrail(state:StoryCanvasState,showWorld:(WorldBookmark)->Unit,create:()->Unit,menu:()->Unit) {
     val chapter=state.chapter ?: return
     val scene=state.scene
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -186,6 +181,16 @@ internal fun StoryTrail(state:StoryCanvasState,create:()->Unit,menu:()->Unit) {
                 if (!roomy) Text((scene ?: chapter).recordTitle(),Modifier.weight(1f),fontSize=12.sp,
                     maxLines=1,overflow=TextOverflow.Ellipsis)
                 else Spacer(Modifier.weight(1f))
+                state.origin?.let { from ->
+                    val label="Вернуться · "+worldTabs[from.section]
+                    if (roomy) ShareTextButton({ showWorld(from) }) {
+                        Icon(painterResource(Res.drawable.lucide_arrow_left),null,Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(label)
+                    } else ShareIconButton({ showWorld(from) }) {
+                        Icon(painterResource(Res.drawable.lucide_book_open),label)
+                    }
+                }
                 ShareIconButton(menu) { Icon(painterResource(Res.drawable.lucide_ellipsis),"Действия") }
                 ShareIconButton(create) { Icon(painterResource(Res.drawable.lucide_plus),
                     if (scene==null) "Новая сцена" else "Новый блок",tint=Share.colors.highlight) }

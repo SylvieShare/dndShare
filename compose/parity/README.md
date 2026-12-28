@@ -14,6 +14,10 @@
 
 Автономный прогон начинается с отдельной копии Git без каталога frontend. Подмодуль UI берётся из закреплённой ревизии. Соберите APK и Wasm по [инструкции](../README.md), запустите `python -B compose/scripts/verify_content.py` из корня. Проверьте `--guest-wizard` без входа, `--wizard-flow`, `--catalogue-images`, `--dawn`, `--inventory-events` и `--queue` с входом в dev, затем `--reading` в production. Для проверки split и отката выполните `node scripts/release/web-switch-smoke.mjs <путь-к-готовому-Vue-dist>`. Эти проверки не меняют домены или данные пользователей.
 
+## Карточки мира и сцены в Preview 0.2.150
+
+Из каталога compose после `:shared:uiDev` запустите `node scripts/smoke.mjs --dev --signed-in --world-scene`. [Проверка](../scripts/world-scene-smoke.mjs) идёт от порта к сцене и назад, затем из блока к Мирре и через историю к порту. Сверяются адреса, запрос графа и отсутствие записи в сессию. [Тесты данных](../data/src/jvmTest/kotlin/ru/dndshare/data/SessionWorldTest.kt) проверяют типы ссылок, устаревшие цели, количество блоков и порядок глав. Нужна отдельная проверка на реальных устройствах.
+
 ## Конкурирующие записи в Preview 0.2.149
 
 В изолированной PostgreSQL [две команды перемещения](../../internal/web/story_graph_integration_test.go) используют одни исходные координаты. На каждом из трёх уровней графа сохраняется одна полная группа, вторая получает 409. [Два переноса](../../internal/web/document_mutations_integration_test.go) одного героя в разные сессии требуют совпадения исходной партии. Повтор в выбранную сессию идемпотентен. [Удаление встречи](../../internal/web/meeting_journal_integration_test.go) отклоняется после добавления или изменения записи, даже при неизменном количестве записей.

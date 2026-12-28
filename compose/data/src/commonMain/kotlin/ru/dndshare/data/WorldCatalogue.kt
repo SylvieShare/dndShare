@@ -20,6 +20,18 @@ data class WorldRef(val kind:StoryKind,val id:Long) {
     }
 
     companion object {
+        fun fromBlock(row:JsonObject):WorldRef? {
+            val kind=when (row.text("type")) {
+                "image","material" -> StoryKind.Material
+                "npc" -> StoryKind.Npc
+                "location" -> StoryKind.Location
+                "quest" -> StoryKind.Quest
+                else -> return null
+            }
+            val key=if (kind==StoryKind.Material) row["materialId"] else (row["data"] as? JsonObject)?.get("referenceId")
+            return key.referenceId()?.takeIf { it>0 }?.let { WorldRef(kind,it) }
+        }
+
         fun read(row:JsonObject):WorldRef? {
             val kind=worldKinds.firstOrNull { it.relationKey==row.text("type") } ?: return null
             return row["id"].referenceId()?.takeIf { it>0 }?.let { WorldRef(kind,it) }
@@ -85,6 +97,11 @@ data class WorldRow(val ref:WorldRef, val value:JsonObject) {
     }
 }
 
+data class SceneUsage(val id:Long,val scene:JsonObject,val blocks:Int) {
+    val context get()=listOf("arcName","chapterNumber","chapterName").map { scene.text(it) }
+        .filter(String::isNotBlank).joinToString(" · ")
+}
+
 data class WorldLine(val row:WorldRow, val depth:Int=0)
 data class LocationMove(val parent:Long?,val before:Long?)
 enum class LocationDrop { Before, Inside, After }
@@ -102,6 +119,18 @@ class WorldCatalogue(world:JsonObject,materials:JsonObject) {
     private val places=rows.filter { it.ref.kind==StoryKind.Location }.associateBy { it.ref.id }
     private val children=places.values.sortedWith(compareBy<WorldRow> { it.value.text("sortOrder").toIntOrNull() ?: 0 }
         .thenBy { it.ref.id }).groupBy { it.parent?.takeIf { parent -> parent!=it.ref.id && parent in places } }
+
+    fun usages(row:WorldRow):List<SceneUsage> = row.value.rows("scenarioUsages")
+        .groupBy { it["sceneId"].referenceId() }
+        .mapNotNull { (id,links) ->
+            if (id==null || id<=0) return@mapNotNull null
+            val scene=scenes[id] ?: return@mapNotNull null
+            SceneUsage(id,scene,links.sumOf { it.text("blockCount").toIntOrNull()?.coerceAtLeast(1) ?: 1 })
+        }.sortedWith(compareBy<SceneUsage> { it.scene.text("arcOrder").toIntOrNull() ?: 0 }
+            .thenBy { it.scene.text("chapterNumber").toIntOrNull() ?: Int.MAX_VALUE }
+            .thenBy { it.scene.text("chapterNumber").lowercase() }
+            .thenBy { it.scene.text("name").lowercase() }
+            .thenBy { it.id })
 
     fun children(id:Long?)=children[id].orEmpty()
 
