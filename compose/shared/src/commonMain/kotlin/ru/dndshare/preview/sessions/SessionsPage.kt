@@ -5,6 +5,7 @@ import ru.dndshare.preview.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.*
@@ -139,13 +140,28 @@ internal fun sessionTab(view:SessionView,path:String,mark:WorldBookmark,last:Lis
 }
 
 @Composable
+private fun SessionSurface(owner:String?,content:@Composable ColumnScope.()->Unit) {
+    val scope=rememberCoroutineScope()
+    val memory=remember(owner) {
+        owner?.let { ArtworkMemory<ImageBitmap>(scope) { image -> image.width.toLong()*image.height*4 } }
+    }
+    DisposableEffect(memory) { onDispose { memory?.clear() } }
+    CompositionLocalProvider(LocalSessionArtwork provides memory) {
+        Column(Modifier.fillMaxSize(),content=content)
+    }
+}
+
+@Composable
 internal fun SessionPage(id: String, requested: Long?, music: @Composable (SessionView, Boolean, () -> Unit) -> Unit, maps: @Composable (SessionView, MapBook) -> Unit) {
     val nav = LocalNav.current
     val repo = LocalSpace.current.sessions
     val positions = LocalSpace.current.worldPositions
+    val epochs=LocalSpace.current.formDrafts.worldEpochs
+    val currentEpochs by epochs.collectAsState()
     val request = rememberRequest(repo,id) {
+        val epoch=epochs.value[id]
         val session = repo.get(id)
-        session to if (session.master) positions.read(session) else WorldBookmark()
+        Triple(session,if (session.master) positions.read(session) else WorldBookmark(),epoch)
     }
     val stream = remember(repo, id) { repo.live(id) }
     val live by stream.collectAsState(LiveSession())
@@ -159,8 +175,17 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
     }
     LaunchedEffect(live.reload) { if (live.reload > 0) request.retry() }
     val action = rememberAction()
-    Column(Modifier.fillMaxSize()) {
-        Loaded(request) { (view,saved) ->
+    val owner=request.value?.takeIf { (view,_,epoch) -> view.master && epoch==currentEpochs[id] }?.first?.session?.uuid
+    SessionSurface(owner) {
+        Loaded(request) { (view,saved,_) ->
+            if (view.master && owner==null) {
+                Page {
+                    ShareHeading("Доступ к материалам мастера изменился")
+                    ShareButton(request::retry,enabled=!request.loading) { Text("Проверить доступ") }
+                    ShareTextButton({ nav.replace("/sessions") }) { Text("К моим сессиям") }
+                }
+                return@Loaded
+            }
             val session = view.session
             val participants = live.participants ?: view.participants
             val missing = !view.master && view.myCharUuid != null && live.connected &&

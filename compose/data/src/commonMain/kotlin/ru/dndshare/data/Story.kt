@@ -119,9 +119,13 @@ class Story internal constructor(private val http: Transport, view: SessionView,
             val before = storyPayload(kind,previous,previous)
             val next = storyPayload(kind,previous,fields)
             val remote = storyPayload(kind,fresh,fresh)
-            val changes = next.filter { (name,value) -> value!=before[name] && value!=remote[name] }
+            val changes = next.filter { (name,value) -> name!="relations" && value!=before[name] && value!=remote[name] }.toMutableMap()
+            if (next["relations"]!=before["relations"]) {
+                val links=mergeWorldLinks(before,next,remote)
+                if (links!=remote["relations"]) changes["relations"]=links
+            }
             if (changes.isEmpty()) return id
-            if (changes.keys.any { remote[it]!=before[it] })
+            if (changes.keys.any { it!="relations" && remote[it]!=before[it] })
                 throw EditConflict(next,remote)
             // Changing material kind also determines which content and asset survive.
             if (kind==StoryKind.Material) {

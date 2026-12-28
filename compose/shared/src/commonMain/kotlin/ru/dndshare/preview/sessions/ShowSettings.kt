@@ -68,7 +68,7 @@ internal fun DisplaySettings(view: SessionView) {
     val nav = LocalNav.current
     val action = rememberAction()
     val state = rememberRequest(view.session.uuid) { sessions.presentation(view) }
-    val materials = rememberRequest(view.session.uuid) { sessions.materials(view.session.uuid) }
+    val materials = rememberRequest(view.session.uuid) { sessions.story(view).materials() }
     ShareHeading("Экран игроков")
     ShareValueRow("Код экрана", view.session.displayCode, filled = true)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

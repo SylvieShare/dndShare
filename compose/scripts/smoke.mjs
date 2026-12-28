@@ -85,7 +85,9 @@ const historyEvents=chronicle?[saveEvent]:[]
 const api = fixtureApi(process.argv.includes('--signed-in'),{
   chronicle:historyEvents,
   recordSheetEvents:process.argv.includes('--dawn') || process.argv.includes('--inventory-events') || process.argv.includes('--resource-events'),
-  configure: process.argv.includes('--world-scene') ? data=>{
+  configure: process.argv.includes('--world-links') ? data=>{
+    Object.assign(data.world.locations.find(row=>row.id===41),{imageId:4101,imageUrl:'/api/storage/images/4101'})
+  } : process.argv.includes('--world-scene') ? data=>{
     Object.assign(data.blocks.items[0],{title:'Смотрительница',type:'npc',data:{referenceId:53}})
   } : process.argv.includes('--story-graph') ? data=>{
     data.graph.chapters[1].positionX=410
@@ -432,6 +434,12 @@ async function check(){
         await catalogueRecordSmoke(page,url,capture,api.requests)
         assert.equal(errors.length,1)
         assert.ok(errors[0].startsWith('409 '+url+'api/items/117?expectedVersion='))
+        return
+      }
+      if (process.argv.includes('--world-links')) {
+        const {worldLinksSmoke}=await import('./world-links-smoke.mjs')
+        await worldLinksSmoke(page,url,capture,api.requests)
+        assert.deepEqual(errors,['403 '+url+'api/sessions/table/locations/41?expectedVersion=fixture-v1'])
         return
       }
       if (process.argv.includes('--world-conflict')) {

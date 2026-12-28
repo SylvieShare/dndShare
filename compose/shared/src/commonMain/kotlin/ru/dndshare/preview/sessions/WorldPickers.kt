@@ -5,6 +5,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -17,13 +18,15 @@ import ru.sylvieshare.ui.*
 
 @Composable
 internal fun WorldRelationDialog(
-    before:WorldRow,all:WorldCatalogue,original:WorldRef?,remove:Boolean,action:Action,
+    source:WorldRef?,fields:JsonObject,all:WorldCatalogue,original:WorldRef?,remove:Boolean,action:Action,
+    draft:Boolean=false,
     close:()->Unit,save:(List<JsonObject>)->Unit,
 ) {
-    val existing=before.value["relations"].arrayValue().filterIsInstance<JsonObject>()
-    val taken=existing.mapNotNull(WorldRef::read).toSet()+before.ref
+    val existing=fields["relations"].arrayValue().filterIsInstance<JsonObject>()
+    val taken=existing.mapNotNull(WorldRef::read).toSet()+listOfNotNull(source)
     var choice by remember { mutableStateOf(original) }
-    var note by remember { mutableStateOf(before.links.firstOrNull { it.first==original }?.second.orEmpty()) }
+    val initialNote=existing.firstOrNull { WorldRef.read(it)==original }?.text("note").orEmpty()
+    var note by remember { mutableStateOf(initialNote) }
     var search by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf<StoryKind?>(null) }
     FormDialog(onDismissRequest={ if (!action.busy) close() },title={
@@ -42,12 +45,12 @@ internal fun WorldRelationDialog(
                 var limit by remember(search,filter) { mutableIntStateOf(30) }
                 for (option in options.take(limit)) ShareTile(Modifier.fillMaxWidth(),selected=choice==option.ref,
                     onClick={ choice=option.ref },enabled=!action.busy,padding=PaddingValues(8.dp)) {
-                    Text(option.name)
-                    ShareHint(worldTabs.getValue(option.ref.kind))
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp),
+                        verticalAlignment=Alignment.CenterVertically) { WorldRowLabel(option,includeKind=true) }
                 }
                 if (options.size>limit) ShareTextButton({ limit+=30 }) { Text("Показать ещё") }
             }
-            choice?.let { target -> Text(before.name+"  ↔  "+(all.index[target]?.name ?: "Запись недоступна")) }
+            choice?.let { target -> Text(fields.text("name").ifBlank { "Новая запись" }+"  ↔  "+(all.index[target]?.name ?: "Запись недоступна")) }
             if (!remove) ShareField(note,{ note=it.take(500) },Modifier.fillMaxWidth(),enabled=!action.busy,
                 minLines=2,label={ Text("Заметка") })
             Feedback(action)
@@ -61,7 +64,7 @@ internal fun WorldRelationDialog(
                 else -> existing.map { if (WorldRef.read(it)==target) target.relation(note) else it }
             }
             save(links)
-        },enabled=choice!=null,busy=action.busy,destructive=remove) { Text(if (remove) "Убрать" else "Сохранить") }
+        },enabled=choice!=null && (remove || original==null || note.trim()!=initialNote.trim()),busy=action.busy,destructive=remove) { Text(if (remove) "Убрать" else if (draft) "Добавить" else "Сохранить") }
     },dismissButton={ ShareTextButton(close,enabled=!action.busy) { Text("Отмена") } })
 }
 

@@ -3,6 +3,7 @@ package ru.dndshare.preview.sessions
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
@@ -28,38 +29,32 @@ private val entityLabels = mapOf("location" to "Локация", "npc" to "Пе�
 
 @Composable
 internal fun EntityRelations(story: Story, kind: StoryKind, previous: JsonObject?, values: JsonObject, set: SetStoryField) {
-    val request = rememberRequest(story) { story.world() to story.materials() }
-    Loaded(request) { (world, library) ->
-        val targets = remember(world, library, kind, previous) {
-            buildMap {
-                for ((type, key) in entities) {
-                    val source = if (type == "material") library else world
-                    for (row in source[key].arrayValue().filterIsInstance<JsonObject>()) {
-                        if (kind.endpoint == key && row.text("id") == previous?.text("id")) continue
-                        put(type + "/" + row.text("id"), entityLabels.getValue(type) + " · " + row.recordTitle())
-                    }
-                }
-            }
+    val request = rememberRequest(story) { story.catalogue() }
+    Loaded(request) { all ->
+        val source=previous?.get("id").referenceId()?.let { WorldRef(kind,it) }
+        val active=values["relations"].arrayValue().filterIsInstance<JsonObject>()
+        var picking by remember { mutableStateOf(false) }
+        val action=rememberAction()
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            ShareHeading("Связи")
+            Spacer(Modifier.weight(1f))
+            ShareTextButton({ picking=true }) { Text("+ Добавить связь") }
         }
-        val active = values["relations"].arrayValue().filterIsInstance<JsonObject>()
-        fun code(row: JsonObject) = row.text("type") + "/" + row.text("id")
-        ShareHeading("Связи")
-        for (row in active) {
-            val label = targets[code(row)] ?: "Связь №" + row.text("id")
-            ShareTile(Modifier.fillMaxWidth(), color = Share.colors.raised) {
-                Text(label)
+        for (row in active) key(WorldRef.read(row)) {
+            val target=all.index[WorldRef.read(row)]
+            ShareTile(Modifier.fillMaxWidth(),color=Share.colors.raised) {
+                if (target!=null) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp),
+                    verticalAlignment=Alignment.CenterVertically) { WorldRowLabel(target,includeKind=true) }
+                else ShareHint("Запись недоступна")
                 ShareField(row.text("note"), { note ->
-                    set("relations", JsonArray(active.map { if (it === row) JsonObject(it + ("note" to JsonPrimitive(note.take(500)))) else it }))
-                }, Modifier.fillMaxWidth(), label = { Text("Заметка о связи") })
-                ShareTextButton({ set("relations", JsonArray(active - row)) }) { Text("Убрать связь") }
+                    set("relations",JsonArray(active.map { if (it === row) JsonObject(it+("note" to JsonPrimitive(note.take(500)))) else it }))
+                },Modifier.fillMaxWidth(),label={ Text("Заметка о связи") })
+                ShareTextButton({ set("relations",JsonArray(active-row)) }) { Text("Убрать связь") }
             }
         }
-        val options = targets.filterKeys { key -> active.none { code(it) == key } }
-        if (options.isNotEmpty()) ChooseRow("Связать с записью", options.toList(), emptyList()) { value ->
-            val linked = buildJsonObject {
-                put("type", value.substringBefore('/')); put("id", value.substringAfter('/').toLong()); put("note", JsonNull)
-            }
-            set("relations", JsonArray(active + linked))
+        if (picking) WorldRelationDialog(source,values,all,null,false,action,draft=true,close={ picking=false }) {
+            set("relations",JsonArray(it))
+            picking=false
         }
     }
 }

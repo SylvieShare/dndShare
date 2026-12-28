@@ -12,6 +12,9 @@ import ru.dndshare.client.model.WireJson
 class FormDrafts internal constructor(private val local:LocalStore) {
     private val worldLock=Mutex()
     private val epochs=kotlinx.coroutines.flow.MutableStateFlow(emptyMap<String,Int>())
+    /** Active screens compare their permission snapshot with this generation. */
+    val worldEpochs:kotlinx.coroutines.flow.StateFlow<Map<String,Int>> get()=epochs
+
     fun item(edition:Long,type:Long,id:Long?,privileged:Boolean=false) =
         entry("item",edition,type,id,privileged)
     fun word(source:Long,type:Long,id:Long?,privileged:Boolean=false) =

@@ -14,6 +14,10 @@ internal val LocalArtworkMemory = staticCompositionLocalOf<ArtworkMemory<ImageBi
     error("Artwork memory is missing")
 }
 
+// Session attachments live only for the lifetime of the authorized GM view.
+// Portraits and dictionary icons continue to use the account pool.
+internal val LocalSessionArtwork = staticCompositionLocalOf<ArtworkMemory<ImageBitmap>?> { null }
+
 /** Owned by one workspace. All map access happens on the UI dispatcher.
  * A screen can stop waiting without cancelling a load needed by another screen. */
 internal class ArtworkMemory<T : Any>(

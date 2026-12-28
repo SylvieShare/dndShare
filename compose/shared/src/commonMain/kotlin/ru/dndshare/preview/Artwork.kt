@@ -33,7 +33,8 @@ internal fun Artwork(url: String?, name: String, modifier: Modifier = Modifier.s
 ) {
     val media = LocalMedia.current
     val cache = if (handbook) LocalSpace.current.artwork else null
-    val memory = LocalArtworkMemory.current
+    val memory = if (handbook || character) LocalArtworkMemory.current
+        else LocalSessionArtwork.current ?: LocalArtworkMemory.current
     val address = url?.let(::printImageAddress)
     val picture by key(memory, url, cache) {
         produceState(address?.let(memory::peek)) {

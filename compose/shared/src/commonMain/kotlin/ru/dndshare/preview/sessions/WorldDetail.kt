@@ -159,7 +159,7 @@ internal fun WorldDetail(
 
     BoxWithConstraints(modifier.clip(MaterialTheme.shapes.medium).background(Share.colors.surface)) {
         val compact=maxWidth<480.dp
-        val stackButtons=maxWidth<380.dp || active!=null || kind==StoryKind.Material && maxWidth<570.dp
+        val stackButtons=maxWidth<380.dp || active in setOf("name","status","kind","noteStyle") || kind==StoryKind.Material && maxWidth<570.dp
         val scrolling=if (constraints.hasBoundedHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier
         val inset=if (compact) 16.dp else 24.dp
         Column(Modifier.fillMaxWidth().then(scrolling).imePadding()) {
@@ -278,7 +278,7 @@ internal fun WorldDetail(
     }
     if (active in setOf("relations","unlink")) {
         val before=remember { record }
-        WorldRelationDialog(before,all,relation,active=="unlink",action,{ active=null }) { links ->
+        WorldRelationDialog(before.ref,before.value,all,relation,active=="unlink",action,close={ active=null }) { links ->
             save(before,buildJsonObject { put("relations",JsonArray(links)) })
         }
     }
@@ -288,11 +288,17 @@ internal fun WorldDetail(
 private fun LinkedRow(row:WorldRow,enabled:Boolean,onClick:()->Unit) {
     Row(Modifier.fillMaxWidth().clickable(enabled=enabled,onClick=onClick).padding(5.dp),
         horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.CenterVertically) {
-        RecordIcon(row,Modifier.size(40.dp))
-        Column(Modifier.weight(1f)) {
-            Text(row.name,fontWeight=FontWeight.Bold)
-            ShareHint(row.subtitle())
-        }
+        WorldRowLabel(row)
         Icon(painterResource(Res.drawable.lucide_chevron_right),null,Modifier.size(18.dp))
+    }
+}
+
+@Composable
+internal fun RowScope.WorldRowLabel(row:WorldRow,includeKind:Boolean=false) {
+    RecordIcon(row,Modifier.size(40.dp))
+    Column(Modifier.weight(1f)) {
+        Text(row.name,fontWeight=FontWeight.Bold)
+        val details=listOfNotNull(if (includeKind) worldTabs[row.ref.kind] else null,row.subtitle().takeIf(String::isNotBlank))
+        if (details.isNotEmpty()) ShareHint(details.joinToString(" · "))
     }
 }

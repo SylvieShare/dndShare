@@ -108,7 +108,7 @@ class SessionWorldTest {
         assertEquals(1,writes.size)
     }
 
-    @Test fun relationAndMaterialConflictsNeverReplaceRemoteWork() = runTest {
+    @Test fun changingMaterialKindRejectsRemoteContentAndMissingVersionPreventsLinkWrites() = runTest {
         val note=json("""{"id":7,"kind":"note","content":"А","name":"Письмо","noteStyle":"letter","relations":[]}""")
         val response="""{"materials":[{"id":7,"kind":"note","content":"Б","name":"Письмо","noteStyle":"letter","relations":[{"type":"npc","id":7}]}]}"""
         val story=Story(Transport { path,method,_ ->
@@ -119,6 +119,39 @@ class SessionWorldTest {
         for (change in listOf(json("""{"kind":"text"}"""),buildJsonObject { put("relations",JsonArray(listOf(root.relation()))) })) {
             assertEquals(409,assertFailsWith<Problem> { story.save(StoryKind.Material,null,note,change) }.status)
         }
+    }
+
+    @Test fun changesToIndependentLinksMergeByKindAndIdAndRetryWithoutWritingAgain()=runTest {
+        val note=json("""{"id":7,"kind":"note","content":"А","name":"Письмо","noteStyle":"letter",
+            "relations":[{"type":"location","id":7},{"type":"quest","id":7,"note":"Снять"}]}""")
+        var remote=json("""{"id":7,"kind":"note","content":"Б","name":"Письмо","noteStyle":"letter","editVersion":"v2",
+            "relations":[{"type":"npc","id":7,"note":"Другая правка"},{"type":"quest","id":7,"note":"Снять"},
+            {"type":"location","id":7,"note":null}]}""")
+        var writes=0
+        val story=Story(Transport { path,method,body ->
+            if (method=="GET") Response(200,"""{"materials":[$remote]}""")
+            else {
+                assertEquals("/api/sessions/table/materials/7?expectedVersion=v2",path)
+                writes++
+                remote=JsonObject(remote+json(requireNotNull(body)))
+                Response(200)
+            }
+        },dm)
+        val changed=buildJsonObject { put("relations",JsonArray(listOf(root.relation("Моя заметка")))) }
+        repeat(2) { assertEquals(7L,story.save(StoryKind.Material,null,note,changed)) }
+        assertEquals(1,writes)
+        assertEquals(JsonPrimitive("Б"),remote["content"])
+        assertEquals(JsonArray(listOf(person.relation("Другая правка"),root.relation("Моя заметка"))),remote["relations"])
+    }
+
+    @Test fun sameTargetEditDeleteAndDuplicateCannotSilentlyOverwrite() {
+        fun links(vararg notes:String)=buildJsonObject { put("relations",JsonArray(notes.map { person.relation(it) })) }
+        for ((mine,theirs) in listOf(links() to links("Б"),links("Б") to links(),links("В") to links("Б"))) {
+            val conflict=assertFailsWith<EditConflict> { mergeWorldLinks(links("А"),mine,theirs) }
+            assertEquals(listOf(JsonPrimitive("relations"),JsonPrimitive("Персонаж №7")),conflict.differences.single().path)
+        }
+        assertEquals(JsonArray(emptyList()),mergeWorldLinks(links("А"),links(),links()))
+        assertFailsWith<Problem> { mergeWorldLinks(links(),links("А","Б"),links()) }
     }
 
     @Test fun concurrentWriteAfterReadKeepsBothVersionsAndRetryIsSafe()=runTest {

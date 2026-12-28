@@ -23,7 +23,21 @@ data class SessionView(
 class Sessions internal constructor(private val http: Transport, private val stream: EventStream?, private val drafts:FormDrafts?=null) {
     fun screenEvents(id: String,channel: ScreenChannel) = refreshEvents(stream,id,channel)
     fun live(id: String) = sessionStream(stream, id) { get(id) }
-    fun story(view: SessionView) = Story(http, view, drafts)
+    fun story(view: SessionView):Story {
+        val id=view.session.uuid
+        val checked=Transport { path,method,body ->
+            val response=http.exchange(path,method,body)
+            if (method!="GET" && response.status in setOf(403,404)) {
+                // A missing entity or denied attachment alone says nothing about the owner's role.
+                // Recheck the session before invalidating other private forms.
+                try { get(id) }
+                catch (cancel:kotlinx.coroutines.CancellationException) { throw cancel }
+                catch (_:Exception) { /* Keep the original refusal, including during network loss. */ }
+            }
+            response
+        }
+        return Story(checked,view,drafts)
+    }
     suspend fun setting(view: SessionView, key: String, enabled: Boolean) {
         require(view.master)
         http.call(path(view.session.uuid) + "/settings", "PATCH", buildJsonObject { put("key", key); put("value", enabled) })
@@ -106,7 +120,7 @@ class Sessions internal constructor(private val http: Transport, private val str
         require(view.master)
         val id=selected.text("id").toLongOrNull()?.takeIf { it>0 } ?: throw Problem(400,"Не выбран материал.")
         val state=presentation(view)
-        val available=materials(view.session.uuid)["materials"] as? JsonArray
+        val available=story(view).materials()["materials"] as? JsonArray
         val current=available?.filterIsInstance<JsonObject>()?.singleOrNull { it.text("id")==id.toString() }
             ?: throw Problem(404,"Материал больше недоступен.")
         if (listOf("name","kind","assetId","assetUrl","content","caption","noteStyle").any { selected[it]!=current[it] })
@@ -154,7 +168,6 @@ class Sessions internal constructor(private val http: Transport, private val str
         http.call(path(view.session.uuid) + "/leave", "DELETE")
     }
     suspend fun inventory(id: String) = http.json(path(id) + "/inventory")
-    suspend fun materials(id: String) = http.json(path(id) + "/materials")
     suspend fun timers(id: String) = http.json(path(id) + "/timers")
 }
 

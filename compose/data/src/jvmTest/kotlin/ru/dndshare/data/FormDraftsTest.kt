@@ -58,6 +58,36 @@ class FormDraftsTest {
         assertNull(slot().open(base))
     }
 
+    @Test fun rejectedAttachmentRechecksRoleBeforeClosingPrivateDrafts()=runTest {
+        val drafts=FormDrafts(Memory())
+        val dm=SessionView(Campaign("s","A","active"),"gm")
+        var access=Response(503)
+        val api=Sessions(Transport { path,method,_ ->
+            when {
+                path=="/api/sessions/s" -> access
+                path=="/api/sessions/s/materials" && method=="POST" -> Response(403)
+                else -> error(path)
+            }
+        },null,drafts)
+        val slot=drafts.world("s",StoryKind.Material,null)
+        slot.open(base);slot.save(edit)
+        val body=buildJsonObject { put("name","Карта");put("kind","image");put("assetId",9) }
+        suspend fun submit() {
+            assertEquals(403,assertFailsWith<Problem> { api.story(dm).save(StoryKind.Material,null,null,body) }.status)
+        }
+        submit()
+        assertEquals(edit,slot.open(base))
+        access=Response(200,"""{"session":{"uuid":"s","name":"A","status":"active"},"myRole":"gm"}""")
+        submit()
+        assertEquals(edit,slot.open(base))
+        assertNull(drafts.worldEpochs.value["s"])
+        access=Response(403)
+        submit()
+        assertEquals(1,drafts.worldEpochs.value["s"])
+        slot.save(fields("late"))
+        assertNull(drafts.world("s",StoryKind.Material,null).open(base))
+    }
+
     @Test fun lostRoleClearsOnlyThisWorldAndStopsLateWrites() = runTest {
         val drafts=FormDrafts(Memory())
         val old=drafts.world("s",StoryKind.Npc,1)
