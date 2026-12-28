@@ -138,17 +138,19 @@ internal fun SessionDiary(view: SessionView, requested: Long?) {
                         if (current!=null) key(current.id) {
                             val section=book.section(current)
                             ShareTile(Modifier.fillMaxWidth().weight(1f),framed=true) {
-                                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-                                    verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                                val heading: @Composable ColumnScope.() -> Unit = {
                                     MeetingHeader(current,groups.status(current),book,enabled,
                                         { editing=current },{ deleting=current }) { allow ->
                                         action.run { space.journal.editing(view,book.journal,allow);request.retry() }
                                     }
                                     HorizontalDivider(color=Share.colors.border)
-                                    if (section==null) ShareHint("Раздел встречи недоступен. Обновите дневник.")
-                                    else JournalEntries(book.journal,section,book.response["canEdit"]==JsonPrimitive(true),
-                                        request::retry,sessionContext(view.session)) { writing=it }
                                 }
+                                if (section==null) Column(Modifier.verticalScroll(rememberScrollState()),
+                                    verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                                    heading()
+                                    ShareHint("Раздел встречи недоступен. Обновите дневник.")
+                                } else JournalEntries(book.journal,section,book.response["canEdit"]==JsonPrimitive(true),
+                                    request::retry,sessionContext(view.session),heading=heading) { writing=it }
                             }
                         }
                     }

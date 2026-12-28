@@ -347,3 +347,56 @@ export async function journalConflictSmoke(page,url,capture){
   await capture('journal-reloaded')
   assert.deepEqual(actions,['source','patch','compare','source','move','source'])
 }
+
+// Compare only the reading area. The sheet chrome contains intentionally animated controls.
+export async function longJournalSmoke(page,url,capture){
+  assert.equal(new URL(url).hostname,'127.0.0.1')
+  const master=process.argv.includes('--meeting')
+  const label=master?'meeting-long-':'journal-long-'
+  await page.setViewportSize({width:master?1440:390,height:915})
+  const source=url+(master?'api/sessions/table/journal':'api/char/hero/journal')
+  const events=Array.from({length:1000},(_,i)=>({
+    id:i+1,type:'event',title:'Переход №'+(i+1),changedAt:'2026-12-27T18:22:00Z',
+    desc:'<p>Запись об экспедиции <b>у перевала</b>. '+('Обоз прибыл к ночи. '.repeat(1+i%5))+'</p>',
+  }))
+  const journal={uuid:'own',kind:'personal',name:'Путевой дневник',graph:{revision:7},
+    sections:[{id:21,title:'В горах',events}]}
+  if(master){
+    const fixture=await (await page.request.get(source)).json()
+    Object.assign(journal,fixture.journal)
+    journal.sections[0].events=events
+  }
+  let reads=0
+  await page.route(source,route=>{
+    assert.equal(route.request().method(),'GET')
+    reads++
+    if(reads===2)events.push({...events[0],id:1001,title:'Новая запись спутника'})
+    return route.fulfill({json:{journal,sources:[],canEdit:true,canSelectSource:!master,canManage:master}})
+  })
+  const ready=page.waitForResponse(r=>r.url()===source && r.ok())
+  await page.goto(url+(master?'#/sessions/table?view=journal&occurrence=12':'#/char/hero?tab=journal'))
+  await ready
+  await page.waitForTimeout(1700)
+  const region=()=>page.screenshot({clip:master?{x:700,y:260,width:480,height:550}:{x:25,y:242,width:334,height:628}})
+  await capture(label+'first')
+  await page.mouse.move(0,0)
+  await page.waitForTimeout(300)
+  const opening=await region()
+  await page.mouse.move(master?810:160,610)
+  await page.mouse.wheel(0,4800)
+  await page.waitForTimeout(1300)
+  await capture(label+'reading')
+  const before=await region()
+  assert.ok(!before.equals(opening),'Scroll did not move the feed')
+  assert.equal(reads,1)
+  await page.waitForResponse(r=>r.url()===source && r.ok(),{timeout:17000})
+  await page.waitForTimeout(1500)
+  await capture(label+'refresh')
+  assert.ok(before.equals(await region()),'A new entry displaced the current reading position')
+  await page.mouse.wheel(0,-12000)
+  await page.mouse.move(0,0)
+  await page.waitForTimeout(1300)
+  await capture(label+'new')
+  assert.ok(!opening.equals(await region()),'New entry did not appear at the top')
+  assert.equal(reads,2)
+}

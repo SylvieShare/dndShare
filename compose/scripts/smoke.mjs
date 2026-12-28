@@ -530,6 +530,12 @@ async function check(){
         assert.deepEqual(errors,[])
         return
       }
+      if (process.argv.includes('--journal-long')) {
+        const {longJournalSmoke}=await import('./diary-smoke.mjs')
+        await longJournalSmoke(page,url,capture)
+        assert.deepEqual(errors,[])
+        return
+      }
       if (process.argv.includes('--journal-conflict')) {
         const {journalConflictSmoke}=await import('./diary-smoke.mjs')
         await journalConflictSmoke(page,url,capture)

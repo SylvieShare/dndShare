@@ -25,16 +25,20 @@ import ru.sylvieshare.ui.*
 @Composable
 internal fun JournalEntries(
     journal: JsonObject,section: JsonObject,write: Boolean,refresh: () -> Unit,
-    context: GameContext?, editing: (Boolean) -> Unit = {},
+    context: GameContext?, prefix: (@Composable () -> Unit)? = null,
+    heading: @Composable ColumnScope.() -> Unit, editing: (Boolean) -> Unit = {},
 ) {
     val repo = LocalSpace.current.journal
-    val entries = section["events"].arrayValue().filterIsInstance<JsonObject>()
-    val ids = entries.map { it.text("id").toLong() }
+    val entries = remember(section) { section["events"].arrayValue().filterIsInstance<JsonObject>() }
+    val ids = remember(entries) { entries.map { it.text("id").toLong() } }
     val sectionId = section.text("id").toLong()
     var editor by remember(sectionId) { mutableStateOf<JsonObject?>(null) }
     var removing by remember(sectionId) { mutableStateOf<JsonObject?>(null) }
     var filter by remember(sectionId) { mutableStateOf("") }
-    val filters = listOf("" to "Все") + journalTypes.filterKeys { type -> entries.any { it.text("type") == type } }.toList()
+    val filters = remember(entries) {
+        val types = entries.mapTo(mutableSetOf()) { it.text("type") }
+        listOf("" to "Все") + journalTypes.filterKeys { it in types }.toList()
+    }
     val shown = filter.takeIf { selected -> filters.size > 2 && filters.any { it.first == selected } }.orEmpty()
     val action = rememberAction()
     var ordering by remember(sectionId,write,shown) { mutableStateOf(false) }
@@ -45,22 +49,6 @@ internal fun JournalEntries(
     SideEffect { editing(locked) }
     DisposableEffect(sectionId) { onDispose { editing(false) } }
     LaunchedEffect(write) { if (!write) { editor = null; removing = null } }
-    if (write) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
-        horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        if (ordering) ShareTextButton({ ordering=false },enabled=!locked) { Text("Готово") }
-        else ShareSecondaryButton({ action.error = null; editor = buildJsonObject {} },enabled = !locked) { Text("Добавить запись") }
-        if (entries.size>1 && !ordering) ShareTextButton({ ordering=true },enabled=!locked && shown.isBlank()) {
-            Icon(painterResource(Res.drawable.lucide_list),null,Modifier.size(17.dp))
-            Spacer(Modifier.width(5.dp))
-            Text("Порядок")
-        }
-    }
-    if (ordering) ShareHint("Удерживайте заголовок и перетащите запись или используйте стрелки.")
-    if (entries.isEmpty()) ShareHint("Записей пока нет.")
-    if (filters.size > 2) ScrollTabs(filters.map { it.second }, filters.indexOfFirst { it.first == shown }) { i ->
-        if (!locked && !ordering) filter = filters[i].first
-    }
-    if (!locked) Feedback(action)
     suspend fun updateFeed(change: suspend () -> Unit) {
         try {
             change()
@@ -76,62 +64,83 @@ internal fun JournalEntries(
             updateFeed { repo.reorder(journal,sectionId,ids,from,to) }
         }
     }
-    for (index in entries.indices.reversed()) {
+    val visible = remember(entries,shown) {
+        entries.indices.reversed().filter { shown.isBlank() || entries[it].text("type") == shown }
+    }
+    JournalFeed(visible,ids,prefix,controls = {
+        heading()
+        if (write) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
+            horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            if (ordering) ShareTextButton({ ordering=false },enabled=!locked) { Text("Готово") }
+            else ShareSecondaryButton({ action.error = null; editor = buildJsonObject {} },enabled = !locked) { Text("Добавить запись") }
+            if (entries.size>1 && !ordering) ShareTextButton({ ordering=true },enabled=!locked && shown.isBlank()) {
+                Icon(painterResource(Res.drawable.lucide_list),null,Modifier.size(17.dp))
+                Spacer(Modifier.width(5.dp))
+                Text("Порядок")
+            }
+        }
+        if (ordering) ShareHint("Удерживайте заголовок и перетащите запись или используйте стрелки.")
+        if (entries.isEmpty()) ShareHint("Записей пока нет.")
+        if (filters.size > 2) ScrollTabs(filters.map { it.second }, filters.indexOfFirst { it.first == shown }) { i ->
+            if (!locked && !ordering) filter = filters[i].first
+        }
+        if (!locked) Feedback(action)
+    }) { index ->
         val row = entries[index]
-        if (shown.isNotBlank() && row.text("type") != shown) continue
-        key(ids[index]) {
-            val type = row.text("type")
-            val title = row.text("title")
-            val region = if (ordering) Modifier.onGloballyPositioned { bounds[index]=it.boundsInRoot() } else Modifier
-            val header = if (!ordering || action.busy) Modifier else Modifier.pointerInput(ids,index) {
-                var y=0f
-                fun reset() { dragged=null; destination=null }
-                detectDragGesturesAfterLongPress(
-                    onDragStart={ y=(bounds[index]?.top ?: 0f)+it.y; dragged=index },
-                    onDragCancel=::reset,
-                    onDragEnd={ destination?.let { move(index,it) };reset() },
-                ) { change,delta ->
-                    change.consume()
-                    y+=delta.y
-                    destination=bounds.entries.firstOrNull { y in it.value.top..it.value.bottom }?.key
+        if (ordering) DisposableEffect(bounds,index) {
+            onDispose { bounds.remove(index) }
+        }
+        val type = row.text("type")
+        val title = row.text("title")
+        val region = if (ordering) Modifier.onGloballyPositioned { bounds[index]=it.boundsInRoot() } else Modifier
+        val header = if (!ordering || action.busy) Modifier else Modifier.pointerInput(ids,index) {
+            var y=0f
+            fun reset() { dragged=null; destination=null }
+            detectDragGesturesAfterLongPress(
+                onDragStart={ y=(bounds[index]?.top ?: 0f)+it.y; dragged=index },
+                onDragCancel=::reset,
+                onDragEnd={ destination?.let { move(index,it) };reset() },
+            ) { change,delta ->
+                change.consume()
+                y+=delta.y
+                destination=bounds.entries.firstOrNull { y in it.value.top..it.value.bottom }?.key
+            }
+        }
+        val tint=if (destination==index || dragged==index) Share.colors.selection else androidx.compose.ui.graphics.Color.Transparent
+        TimelineEntry(type,region.background(tint)) {
+            Row(Modifier.fillMaxWidth().then(header),verticalAlignment=Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { Kicker(journalTypes[type] ?: type) }
+                if (write && ordering) {
+                    ShareIconButton({ move(index,index+1) },enabled=index<entries.lastIndex && !locked) {
+                        Icon(painterResource(Res.drawable.lucide_arrow_up),"Поднять запись",Modifier.size(17.dp))
+                    }
+                    ShareIconButton({ move(index,index-1) },enabled=index>0 && !locked) {
+                        Icon(painterResource(Res.drawable.lucide_arrow_down),"Опустить запись",Modifier.size(17.dp))
+                    }
+                }
+                if (write && !ordering) ShareIconButton({ action.error = null; editor=row },enabled=!locked) {
+                    Icon(painterResource(Res.drawable.lucide_pencil),"Изменить запись",Modifier.size(17.dp))
+                }
+                if (!ordering) JournalAudit(row)
+                if (write && !ordering) ShareIconButton({ removing=row },enabled=!locked) {
+                    Icon(painterResource(Res.drawable.lucide_trash),"Удалить запись",Modifier.size(17.dp),tint=Share.colors.danger)
                 }
             }
-            val tint=if (destination==index || dragged==index) Share.colors.selection else androidx.compose.ui.graphics.Color.Transparent
-            TimelineEntry(type,region.background(tint)) {
-                Row(Modifier.fillMaxWidth().then(header),verticalAlignment=Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { Kicker(journalTypes[type] ?: type) }
-                    if (write && ordering) {
-                        ShareIconButton({ move(index,index+1) },enabled=index<entries.lastIndex && !locked) {
-                            Icon(painterResource(Res.drawable.lucide_arrow_up),"Поднять запись",Modifier.size(17.dp))
-                        }
-                        ShareIconButton({ move(index,index-1) },enabled=index>0 && !locked) {
-                            Icon(painterResource(Res.drawable.lucide_arrow_down),"Опустить запись",Modifier.size(17.dp))
-                        }
-                    }
-                    if (write && !ordering) ShareIconButton({ action.error = null; editor=row },enabled=!locked) {
-                        Icon(painterResource(Res.drawable.lucide_pencil),"Изменить запись",Modifier.size(17.dp))
-                    }
-                    if (!ordering) JournalAudit(row)
-                    if (write && !ordering) ShareIconButton({ removing=row },enabled=!locked) {
-                        Icon(painterResource(Res.drawable.lucide_trash),"Удалить запись",Modifier.size(17.dp),tint=Share.colors.danger)
-                    }
-                }
-                if (title.isNotBlank()) {
-                    if (type == "newday" || type == "header") Display(title, 23f) else ShareHeading(title)
-                }
-                if (row.text("desc").isNotBlank()) RichDescription(row.text("desc"))
-                if (type == "dialog") {
-                    val lines = remember(row) { dialogueRows(dialogueForEditor(row)) }
-                    for (line in lines) DialogueLine(if (line.text("left").isBlank())
-                        JsonObject(line + ("left" to JsonPrimitive("Рассказчик"))) else line)
-                }
-                if (type == "battle") JournalCombatants(row)
-                if (type == "quest") {
-                    val quest = remember(row) { JournalQuest.read(row) }
-                    QuestProgress(quest, write && !locked && !ordering && quest.valid) { next ->
-                        action.run {
-                            updateFeed { repo.event(journal, sectionId, row, type, title, row.text("desc"), "", quest = next) }
-                        }
+            if (title.isNotBlank()) {
+                if (type == "newday" || type == "header") Display(title, 23f) else ShareHeading(title)
+            }
+            if (row.text("desc").isNotBlank()) RichDescription(row.text("desc"))
+            if (type == "dialog") {
+                val lines = remember(row) { dialogueRows(dialogueForEditor(row)) }
+                for (line in lines) DialogueLine(if (line.text("left").isBlank())
+                    JsonObject(line + ("left" to JsonPrimitive("Рассказчик"))) else line)
+            }
+            if (type == "battle") JournalCombatants(row)
+            if (type == "quest") {
+                val quest = remember(row) { JournalQuest.read(row) }
+                QuestProgress(quest, write && !locked && !ordering && quest.valid) { next ->
+                    action.run {
+                        updateFeed { repo.event(journal, sectionId, row, type, title, row.text("desc"), "", quest = next) }
                     }
                 }
             }

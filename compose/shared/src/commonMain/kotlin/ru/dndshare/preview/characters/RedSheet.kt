@@ -99,7 +99,9 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, master:
         val ready=allowed && projection.value!=null && catalogue.value!=null
         CompositionLocalProvider(LocalRedDictionary provides dictionary) {
         ShareTabPager(tabs.indices.toList(), tab, { select(it) }, swipeEnabled = LocalWindow.current != ShareWindow.Desktop, tabMotion = tabMotion) { page ->
-            Page(horizontal = if (LocalWindow.current == ShareWindow.Phone) 12.dp else 16.dp) {
+            if (page == 8) {
+                if (!preview && tab == 8) JournalPage(editor,space.journal)
+            } else Page(horizontal = if (LocalWindow.current == ShareWindow.Phone) 12.dp else 16.dp) {
                 if (catalogue.failure!=null && page in listOf(0,1,2)) {
                     ShareTextButton(catalogue::retry) { Text("Обновить справочник RED") }
                 }
@@ -133,7 +135,6 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, master:
                         }
                         EditableText(editor, "Заметки", listOf("lifepath","notes"), true)
                     }
-                    8 -> if (!preview && tab == 8) JournalPage(editor, space.journal)
                 }
             }
         }

@@ -258,7 +258,10 @@ internal fun SheetPage(
                             ShareTabPager(tabs,tab,::selectTab, swipeEnabled = !wide && guide.page == null,
                                 tabMotion = tabMotion, warmFirstNeighbor = dnd && !wide && guide.page==null &&
                                     tabs.firstOrNull()==SheetTab.Stats && tabs.getOrNull(1)==SheetTab.Actions) { page ->
-                                Page(vertical = if (page == SheetTab.Actions) 0.dp else 16.dp) {
+                                if (page == SheetTab.Diary) {
+                                    JournalPage(editor,space.journal,walkthrough=guide.page!=null,active=tab==page,
+                                        notes=dnd && (editor.canEdit || sheet.values.text("notes").isNotBlank()))
+                                } else Page(vertical = if (page == SheetTab.Actions) 0.dp else 16.dp) {
                                     when (page) {
                                         SheetTab.Stats -> if (dnd) StatCards(editor, derived) else ShareHint("Шаблон недоступен.")
                                         SheetTab.Actions -> Actions(editor, derived)
@@ -266,12 +269,7 @@ internal fun SheetPage(
                                         SheetTab.Inventory -> Inventory(editor, derived)
                                         SheetTab.Magic -> Spells(id,editor,derived,!memberships.value.isNullOrEmpty())
                                         SheetTab.Personality -> Personality(editor)
-                                        SheetTab.Diary -> {
-                                            if (dnd && (editor.canEdit || sheet.values.text("notes").isNotBlank())) {
-                                                ShareTile(Modifier.fillMaxWidth()) { PersonalValue(editor, "notes", "Заметки", true) }
-                                            }
-                                            if (tab == page) JournalPage(editor, space.journal, walkthrough = guide.page != null)
-                                        }
+                                        SheetTab.Diary -> Unit
                                         SheetTab.History -> if (tab == page) ChangeList(editor, repo)
                                         SheetTab.Reference -> CombatTab(editor, derived)
                                     }

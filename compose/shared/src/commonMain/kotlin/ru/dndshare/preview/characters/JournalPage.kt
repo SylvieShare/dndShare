@@ -20,7 +20,19 @@ private fun sectionName(section: JsonObject, index: Int): String =
     section.text("title").ifBlank { "Раздел ${index + 1}" }
 
 @Composable
-internal fun JournalPage(editor: SheetEditor, repo: Journal, walkthrough: Boolean = false) {
+internal fun JournalPage(
+    editor: SheetEditor, repo: Journal, walkthrough: Boolean = false, active: Boolean = true, notes: Boolean = false,
+) {
+    val state = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    val intro: @Composable () -> Unit = {
+        if (notes) state.SaveableStateProvider("notes") {
+            ShareTile(Modifier.fillMaxWidth()) { PersonalValue(editor,"notes","Заметки",true) }
+        }
+    }
+    if (!active) {
+        Page { intro() }
+        return
+    }
     val character = editor.id
     val owner = editor.owner && !walkthrough
     val sheet = editor.sheet
@@ -28,8 +40,11 @@ internal fun JournalPage(editor: SheetEditor, repo: Journal, walkthrough: Boolea
     val user = LocalSpace.current.user
     val nav = LocalNav.current
     if (user == null) {
-        ShareHint("Войдите, чтобы проверить доступ к дневнику.")
-        ShareTextButton({ nav.login() }) { Text("Войти") }
+        Page {
+            intro()
+            ShareHint("Войдите, чтобы проверить доступ к дневнику.")
+            ShareTextButton({ nav.login() }) { Text("Войти") }
+        }
         return
     }
     val action = rememberAction()
@@ -39,8 +54,12 @@ internal fun JournalPage(editor: SheetEditor, repo: Journal, walkthrough: Boolea
         repo.forCharacter(character,initialize=owner)
     }
     val remembered = remember(repo, character) { mutableStateMapOf<String, Long>() }
-    Feedback(action)
-    Loaded(request) { response ->
+    if (request.value == null) {
+        Page { intro(); Feedback(action); Loaded(request) {} }
+        return
+    }
+    Column(Modifier.widthIn(max=1320.dp).fillMaxSize()) {
+        val response = request.value ?: return@Column
         val journal = response["journal"].objectValue()
         val uuid = journal.text("uuid")
         val sources = response["sources"].arrayValue().filterIsInstance<JsonObject>()
@@ -61,45 +80,52 @@ internal fun JournalPage(editor: SheetEditor, repo: Journal, walkthrough: Boolea
                 request.retry()
             }
         }
-        ShareTile(Modifier.fillMaxWidth(), padding = PaddingValues(14.dp)) {
-            Kicker(if (campaign) "Дневник кампании" else "Разделов · ${sections.size}")
-            Display(journal.text("sessionName").ifBlank { journal.label().ifBlank { "Начало вашей истории" } }, 23f)
-            if (mayChoose && campaigns.isNotEmpty()) {
-                ScrollTabs(listOf("Личный", "Сессии"), if (campaign) 1 else 0) { index ->
-                    select(if (index == 0) personal else campaigns.first())
+        val prefix: @Composable () -> Unit = {
+            intro()
+            Feedback(action)
+            if (request.failure != null) Loaded(request) {}
+            ShareTile(Modifier.fillMaxWidth(), padding = PaddingValues(14.dp)) {
+                Kicker(if (campaign) "Дневник кампании" else "Разделов · ${sections.size}")
+                Display(journal.text("sessionName").ifBlank { journal.label().ifBlank { "Начало вашей истории" } }, 23f)
+                if (mayChoose && campaigns.isNotEmpty()) {
+                    ScrollTabs(listOf("Личный", "Сессии"), if (campaign) 1 else 0) { index ->
+                        select(if (index == 0) personal else campaigns.first())
+                    }
+                    if (!locked && campaign && campaigns.size > 1) {
+                        ChooseRow("Кампания", campaigns.map { it.text("uuid") to it.text("sessionName").ifBlank { it.label() } },
+                            listOf(uuid)) { value -> campaigns.find { it.text("uuid") == value }?.let { select(it) } }
+                    }
                 }
-                if (!locked && campaign && campaigns.size > 1) {
-                    ChooseRow("Кампания", campaigns.map { it.text("uuid") to it.text("sessionName").ifBlank { it.label() } },
-                        listOf(uuid)) { value -> campaigns.find { it.text("uuid") == value }?.let { select(it) } }
+                if (manage) ShareTextButton({ target = buildJsonObject {} }, enabled = !locked) { Text("+ Новый раздел") }
+                if (sections.size > 1) {
+                    ScrollTabs(sections.mapIndexed { i, row ->
+                        val n = row["number"].referenceId()?.let { "#$it" } ?: (i+1).toString().padStart(2,'0')
+                        "$n · " + sectionName(row, i)
+                    }, current) { i ->
+                        if (!locked) sections[i]["id"].referenceId()?.let { remembered[uuid] = it }
+                    }
                 }
+                if (!write && journal.isNotEmpty()) ShareHint("Только чтение")
+                if (editing) ShareHint("Сохраните или отмените правку, чтобы перейти к другому разделу.")
             }
-            if (manage) ShareTextButton({ target = buildJsonObject {} }, enabled = !locked) { Text("+ Новый раздел") }
-            if (sections.size > 1) {
-                ScrollTabs(sections.mapIndexed { i, row ->
-                    val n = row["number"].referenceId()?.let { "#$it" } ?: (i+1).toString().padStart(2,'0')
-                    "$n · " + sectionName(row, i)
-                }, current) { i ->
-                    if (!locked) sections[i]["id"].referenceId()?.let { remembered[uuid] = it }
-                }
-            }
-            if (!write && journal.isNotEmpty()) ShareHint("Только чтение")
-            if (editing) ShareHint("Сохраните или отмените правку, чтобы перейти к другому разделу.")
         }
         if (section == null) {
-            ShareHint(when {
-                journal.isEmpty() -> "Нет доступного дневника."
-                campaign -> "Разделы появятся вместе со встречами в расписании кампании."
-                manage -> "Создайте первый раздел, чтобы добавить запись."
-                else -> "Разделов пока нет."
-            })
+            Page {
+                prefix()
+                ShareHint(when {
+                    journal.isEmpty() -> "Нет доступного дневника."
+                    campaign -> "Разделы появятся вместе со встречами в расписании кампании."
+                    manage -> "Создайте первый раздел, чтобы добавить запись."
+                    else -> "Разделов пока нет."
+                })
+            }
         } else key(uuid, section.text("id")) {
-            ShareTile(Modifier.fillMaxWidth(),framed=true,padding=PaddingValues(14.dp)) {
+            JournalEntries(journal,section,write,request::retry,context,prefix,heading = {
                 SectionHeading(sectionName(section, current), section["events"].arrayValue().size)
                 val date = section.text("date")
                 if (date.isNotBlank()) ShareHint(if (campaign) ru.dndshare.data.meetingDate(date) else date)
                 if (manage) ShareTextButton({ target = section }, enabled = !locked) { Text("Изменить раздел") }
-                JournalEntries(journal, section, write, request::retry, context) { editing = it }
-            }
+            }) { editing = it }
         }
         if (manage) target?.let { row ->
             JournalDialog(row, journal, repo, { target = null }) { added ->
