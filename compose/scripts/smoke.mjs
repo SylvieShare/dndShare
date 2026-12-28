@@ -179,6 +179,8 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
     values.items={equipped:[],sections:[{id:'pouch',name:'Сумка',slots:{amber:0},items:[
       {uid:'amber',item_id:879,count:1,params:{magic:{resource_counts:{sun:0},use_cooldowns:{flash:1},
         last_charge_check:{id:'check-amber',status:'pending',rule,source_name:'Янтарь'}}}}]}]}
+  } : process.argv.includes('--sheet-transfer') ? data=>{
+    data.courier.data.values.weapon=[{uid:'blade',item_id:232,proficient:true,params:{magic_bonus:1}}]
   } : process.argv.includes('--coins') ? data=>{
     data.courier.data.values.money={order:[72],amounts:{72:4000000001}}
     data.reviewSuggests={17:[{id:15,typeId:17,value:'Драгоценные камни'},{id:72,typeId:17,value:'Кроны',color:'#ffca59'}]}
@@ -363,6 +365,18 @@ async function check(){
       if (process.argv.includes('--dawn')) {
         const {dawnSmoke}=await import('./abilities-smoke.mjs')
         await dawnSmoke(page,url,capture,api.requests,historyEvents)
+        assert.deepEqual(errors,[])
+        return
+      }
+      if (process.argv.includes('--transfer-decision')) {
+        const {transferDecisionSmoke}=await import('./sheet-transfer-smoke.mjs')
+        await transferDecisionSmoke(page,url,capture,api.requests)
+        assert.deepEqual(errors,[])
+        return
+      }
+      if (process.argv.includes('--sheet-transfer')) {
+        const {sheetTransferSmoke}=await import('./sheet-transfer-smoke.mjs')
+        await sheetTransferSmoke(page,url,capture,api.requests)
         assert.deepEqual(errors,[])
         return
       }

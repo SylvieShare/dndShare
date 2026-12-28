@@ -51,7 +51,13 @@ internal fun ExchangePage(
     if (pending.failure != null) ShareTextButton(pending::retry) { Text("Проверить отправки") }
     if (active != null) {
         ShareHint("Нет подтверждения · " + active.description)
-        ShareButton({ send { repo.retry(view, active);delivered=active } }, busy = action.busy,enabled=allowed) { Text("Повторить отправку") }
+        ShareButton({
+            send {
+                val receipt=repo.retry(view,active)
+                if (receipt?.text("purpose")=="use") applied=receipt
+                delivered=active
+            }
+        },busy=action.busy,enabled=allowed) { Text("Проверить отправку") }
     }
     if (view.master) {
         val stock = rememberRequest(session, revision, live.inventory) { space.sessions.inventory(session) }
@@ -77,8 +83,7 @@ internal fun ExchangePage(
             if (rows.isEmpty()) ShareHint("Нет ожидающих предложений.")
             for (row in rows) {
                 ShareTile(Modifier.fillMaxWidth()) {
-                    ShareHeading(row.text("itemName"))
-                    ShareHint(row.text("senderName") + " → " + row.text("recipientName"))
+                    TransferSummary(row,character,participants)
                     val use=row.text("purpose")=="use"
                     if (use) ApplicationDecision(row)
                     fun decide(accept:Boolean) = send {
@@ -219,6 +224,10 @@ private fun OfferItem(view: SessionView, peer: Pair<String,String>, id: String, 
             }
         }
         ShareHeading("Предметы")
+        if (!view.allowsApplications("items")) {
+            ShareHint("Мастер отключил передачу предметов.")
+            return@Loaded
+        }
         for ((key,rows) in listOf("items" to stock,"weapon" to sheet.values["weapon"].arrayValue())) {
             for (entry in rows.filterIsInstance<JsonObject>()) {
                 val uid = entry.text("uid").takeIf { it.isNotBlank() } ?: continue
@@ -295,8 +304,7 @@ internal fun Stock(
     if (transfers.isNotEmpty()) ShareHeading("Предложения")
     for (row in transfers) {
         ShareTile(Modifier.fillMaxWidth()) {
-            Text(row.text("itemName"))
-            ShareHint(row.text("senderName") + " → " + row.text("recipientName"))
+            TransferSummary(row,null,view.participants)
             if (row.text("status") == "pending" && row["addressedToDm"] == JsonPrimitive(true)) {
                 ShareButton({ send { repo.approve(view,row.text("eventId").toLong()) } },enabled = enabled) { Text("Принять") }
             }

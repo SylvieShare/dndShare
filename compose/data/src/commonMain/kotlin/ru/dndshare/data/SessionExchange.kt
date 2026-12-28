@@ -8,7 +8,7 @@ import ru.dndshare.client.character.*
 import kotlin.uuid.Uuid
 
 @Serializable
-internal enum class ExchangeKind { Message, Item, Money, Stock, Offer }
+internal enum class ExchangeKind { Message, Item, Money, Stock, Offer, Decision }
 
 @Serializable
 @ConsistentCopyVisibility
@@ -16,6 +16,7 @@ data class PendingExchange internal constructor(
     internal val kind: ExchangeKind, internal val sender: String?, internal val entry: String?,
     internal val body: JsonObject, val description: String,
 ) {
+    val isTransfer get() = kind in setOf(ExchangeKind.Item,ExchangeKind.Money,ExchangeKind.Decision)
     fun matchesMessage(peer:String,text:String) =
         kind==ExchangeKind.Message && body.text("type")=="chat_message" &&
             body.text("recipientCharUuid")==peer && body.text("message")==text.trim()
@@ -31,9 +32,15 @@ class SessionExchange internal constructor(
     private fun key(view: SessionView) = "exchange:" + segment(view.session.uuid) + ":" +
         if (view.master) "gm" else sender(view)
     suspend fun pending(view: SessionView): PendingExchange? = local.record(key(view))
+    suspend fun pendingTransfer(room: String, hero: String): PendingExchange? =
+        local.record<PendingExchange>("exchange:"+segment(room)+":"+segment(hero))?.takeIf { it.isTransfer && it.sender==hero }
 
-    private suspend fun send(view: SessionView, saved: PendingExchange) {
+    private suspend fun send(view: SessionView, saved: PendingExchange): JsonObject? {
         val path = when (saved.kind) {
+            ExchangeKind.Decision -> {
+                require(!view.master && sender(view)==saved.sender && (saved.entry?.toLongOrNull() ?: 0L)>0L)
+                "/char/"+sender(view)+"/item-transfers/"+saved.entry+"/resolve"
+            }
             ExchangeKind.Stock, ExchangeKind.Offer -> {
                 require(view.master)
                 val inventory = session(view) + "/inventory"
@@ -50,13 +57,15 @@ class SessionExchange internal constructor(
             }
         }
         val raw = WireJson.encodeToString(saved)
-        try {
-            http.call(path, "POST", saved.body)
+        val receipt = try {
+            val response = http.call(path, "POST", saved.body)
+            if (saved.isTransfer) saved.transferReceipt(response) else null
         } catch (problem: Problem) {
-            if (problem.status in setOf(400,403,404,409,422)) index.clearCommand(key(view),raw)
+            if (problem.status in setOf(400,403,404,409,413,422)) index.clearCommand(key(view),raw)
             throw problem
         }
         index.clearCommand(key(view),raw)
+        return receipt
     }
 
     private suspend fun submit(
@@ -74,6 +83,7 @@ class SessionExchange internal constructor(
         if (pending(view) != null) throw Problem(409, "Сначала проверьте предыдущую отправку.")
         index.putCommand(key(view),WireJson.encodeToString(command))
         send(view, command)
+        Unit
     }
 
     suspend fun retry(view: SessionView, expected: PendingExchange) = gate.withLock {
@@ -109,11 +119,16 @@ class SessionExchange internal constructor(
     }
 
     suspend fun transfers(view: SessionView) = http.json("/char/" + sender(view) + "/item-transfers")
-    suspend fun resolve(view: SessionView, id: Long, accept: Boolean):JsonObject {
-        require(id > 0)
+    suspend fun resolve(view: SessionView, id: Long, accept: Boolean):JsonObject = gate.withLock {
+        require(!view.master && id > 0)
         sheets.synced(sender(view))
-        return http.json("/char/" + sender(view) + "/item-transfers/$id/resolve","POST",
-            buildJsonObject { put("decision",if (accept) "accept" else "reject") })["transfer"].objectValue()
+        if (pending(view)!=null) throw Problem(409,"Сначала проверьте предыдущую отправку.")
+        // The transfer ID and the decision form the server's idempotency key.
+        val command = PendingExchange(ExchangeKind.Decision,sender(view),id.toString(),
+            buildJsonObject { put("decision",if (accept) "accept" else "reject") },
+            (if (accept) "Принятие" else "Отказ или отзыв") + " · №$id")
+        index.putCommand(key(view),WireJson.encodeToString(command))
+        requireNotNull(send(view,command))
     }
 
     suspend fun applicationTargets(view:SessionView):List<JsonObject> {
@@ -140,7 +155,8 @@ class SessionExchange internal constructor(
     }
 
     suspend fun give(view: SessionView, to: String, version: Long, source: String, uid: String, label: String) {
-        require(source in setOf("weapon","items") && uid.length in 1..200 && to != sender(view))
+        require(source in setOf("weapon","items") && uid.isNotBlank() && uid.encodeToByteArray().size<=200 && to != sender(view))
+        if (!view.allowsApplications("items")) throw Problem(409,"Мастер отключил передачу предметов.")
         verify(view,version)
         submit(view,ExchangeKind.Item,"Передача · $label") {
             put("recipientCharUuid",segment(to)); put("source",source); put("entryUid",uid)

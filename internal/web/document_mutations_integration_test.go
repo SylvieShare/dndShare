@@ -57,6 +57,8 @@ func TestDocumentMutationsPostgres(t *testing.T) {
 	server.routesSessionImpacts(mux)
 	mux.HandleFunc("POST /api/sessions/{uuid}/events", server.handleCreateSessionEvent)
 	server.routesGlobalMaps(mux)
+	server.routesItemTransfers(mux)
+	server.routesMoneyTransfers(mux)
 	mux.HandleFunc("GET /api/sessions/{a}/{b}", server.handleSessionTwoSegGET)
 	mux.HandleFunc("POST /api/sessions/{uuid}/join", server.handleJoinSession)
 	mux.HandleFunc("GET /api/char/{uuid}/sessions", server.handleGetCharSessions)
@@ -327,6 +329,17 @@ func TestDocumentMutationsPostgres(t *testing.T) {
 		if w := request(3, "GET", target+"/history", ""); w.Code != 200 {
 			t.Fatal("owner history", w.Code)
 		}
+	})
+	t.Run("transfer receipts", func(t *testing.T) {
+		exec(`INSERT INTO dndshare.suggest_type(id,name,source_id) VALUES(17,'Монеты',1);
+ INSERT INTO dndshare.suggest(type_id,id,value,code) VALUES(17,72,'Кроны','crowns');
+ INSERT INTO dndshare.session(id,uuid,owner_user_id,name,system_id,source_version_id,invite_code)
+ VALUES(13,'61000000-0000-4000-8000-000000000013',2,'Путь',1,1,'TRADE');
+ INSERT INTO dndshare."char"(id,uuid,user_id,template_id,source_version_id,data) VALUES
+ (21,'61000000-0000-4000-8000-000000000201',1,1,1,'{"values":{"name":"Mira","money":{"amounts":{"72":10}},"items":{"sections":[{"id":"bag","name":"Bag","items":[{"uid":"chalk","count":3,"override":{"name":"Мел"}}]}]}}}'),
+ (22,'61000000-0000-4000-8000-000000000202',3,1,1,'{"values":{"name":"Rin"}}');
+ INSERT INTO dndshare.session_participant(id,session_id,char_id,user_id,sort_order) VALUES (21,13,21,1,1),(22,13,22,3,2);`)
+		testTransferReceipts(t, request)
 	})
 	t.Run("live party permissions", func(t *testing.T) {
 		exec(`INSERT INTO dndshare.session(id,uuid,owner_user_id,name,system_id,source_version_id,invite_code)

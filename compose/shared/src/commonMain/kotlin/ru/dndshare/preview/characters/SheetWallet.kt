@@ -63,6 +63,7 @@ private fun WalletCalculator(editor: SheetEditor, coins: List<Coin>, close: () -
     var selected by remember { mutableStateOf(coins.first().id) }
     val coin = coins.find { it.id == selected } ?: coins.first()
     val balance = coin.amount
+    val transfer = LocalSheetTransfer.current
     FormDialog(onDismissRequest = close, title = { ShareHeading("Кошелёк") }, scrollable = true,
         confirmButton = { ShareTextButton(close) { Text("Готово") } },
         text = {
@@ -85,14 +86,20 @@ private fun WalletCalculator(editor: SheetEditor, coins: List<Coin>, close: () -
                     }
                     val spent = amount?.let { runCatching { adjustedBalance(balance, it, -1) }.getOrNull() }
                     val added = amount?.let { runCatching { adjustedBalance(balance, it, 1) }.getOrNull() }
-                    CalculatorAction("Дать", Share.colors.danger,
+                    CalculatorAction("Списать", Share.colors.danger,
                         amount?.let { if (spent == null) "Не хватает" else "→ $spent" },
                         spent != null && spent in 0 until balance) { set(spent) }
                     CalculatorAction("Задать", Share.colors.highlight, amount?.let { "→ $it" },
                         amount != null && amount != balance) { set(amount) }
-                    CalculatorAction("Взять", Share.colors.success,
+                    CalculatorAction("Добавить", Share.colors.success,
                         amount?.let { if (added == null) "Сверх лимита" else "→ $added" },
                         added != null && added > balance && added <= MAX_WALLET_AMOUNT) { set(added) }
+                    if (transfer != null) CalculatorAction("Передать",Share.colors.highlight,
+                        amount?.let { if (spent==null) "Не хватает" else "→ $spent" },
+                        editor.enabled && !editor.saved.pending && amount!=null && amount in 1..balance) {
+                        transfer.offer(SheetOffer.Coins(editor.sheet.version,coin,requireNotNull(amount)))
+                        close()
+                    }
                 }
             }
         })

@@ -216,7 +216,10 @@ internal fun SheetPage(
                 return@Loaded
             }
             val combat = remember(derived) { CombatActions(derived) }
-            CompositionLocalProvider(LocalCombat provides combat, LocalCombatSession provides !memberships.value.isNullOrEmpty()) {
+            val transferRoom = memberships.value?.firstOrNull { it.uuid==eventSession && !it.isGm }
+            val transfer = if (transferRoom!=null && editor.owner) rememberSheetTransfer(editor,transferRoom) { request.retry() } else null
+            CompositionLocalProvider(LocalCombat provides combat, LocalCombatSession provides !memberships.value.isNullOrEmpty(),
+                LocalSheetTransfer provides transfer) {
                 Row(Modifier.fillMaxSize()) {
                     if (wide) {
                         Column(Modifier.width(SheetStatsWidth).fillMaxHeight().shareGuideAnchor("sheet-stats").verticalScroll(rememberScrollState()).padding(16.dp),

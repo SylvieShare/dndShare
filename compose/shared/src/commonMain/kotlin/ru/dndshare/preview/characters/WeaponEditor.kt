@@ -49,6 +49,7 @@ internal fun AttackSettings(editor: SheetEditor, derived: DndDerivedValues, view
             openDescription = { panel = "info" }) {
             if (editable) SheetCommand("Изменить", Res.drawable.lucide_pencil, editor.enabled) { panel = "edit" }
             ItemUseButton(editor, derived, "weapon", entry, close)
+            TransferCommand(editor,"weapon",entry,view.item.name,view.item.iconImageUrl,close)
             CreationLifetime(editor, entry, close)
             if (editable) {
                 if (entry["item_id"].referenceId() != null) SheetCommand("Перенести в снаряжение",

@@ -227,20 +227,44 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure,r
       if(!(amounts[body.currencyId]>=body.amount))return reply({},409)
       amounts[body.currencyId]-=body.amount
       courier.version++
-      const result={event:{type:'money_transfer',clientActionId:body.clientActionId}}
+      const result={event:{id:977,type:'money_transfer',clientActionId:body.clientActionId,
+        data:{senderCharUuid:'courier',recipientCharUuid:body.recipientCharUuid,currencyId:body.currencyId,amount:body.amount}}}
       receipts.set(body.clientActionId,result)
       return reply(result)
     }
     if(p==='/char/courier/sessions')return reply({sessions:[mailRoom.session]})
+    if(p==='/char/courier/item-transfers' && req.method==='POST') {
+      if(receipts.has(body.clientActionId))return reply(receipts.get(body.clientActionId))
+      const weapon=body.source==='weapon'
+      if(!body.clientActionId||body.sessionUuid!=='mail'||body.recipientCharUuid!==(weapon?'dm':'peer')||body.purpose!=='transfer'||
+        body.version!==courier.version||!['weapon','items'].includes(body.source))return reply({},409)
+      const bag=courier.data.values.items.sections[0]
+      const entries=weapon?courier.data.values.weapon:bag.items
+      const entry=entries.find(e=>e.uid===body.entryUid)
+      if(!entry)return reply({},409)
+      if(weapon)courier.data.values.weapon=entries.filter(e=>e!==entry)
+      else {bag.items=entries.filter(e=>e!==entry);delete bag.slots[entry.uid]}
+      courier.version++
+      const transfer={id:weapon?89:88,eventId:weapon?803:802,senderCharUuid:'courier',recipientCharUuid:weapon?'':'peer',
+        addressedToDm:weapon,senderName:'Аврора',recipientName:weapon?'Мастер':'Мирра',
+        itemName:entry.override?.name??'Клинок',source:body.source,purpose:'transfer',entry,status:'pending'}
+      offers.push(transfer)
+      receipts.set(body.clientActionId,{transfer})
+      return reply({transfer})
+    }
     if(p==='/char/courier/item-transfers' && req.method==='GET')return reply({transfers:offers})
     if(p==='/char/courier/item-transfers/81/resolve' && req.method==='POST') {
+      const previous=receipts.get('courier:81')
+      if(previous)return previous.decision===body.decision?reply({transfer:previous.transfer}):reply({},409)
       if(!offers.length||!['accept','reject'].includes(body.decision))return reply({},409)
       const transfer=offers.shift()
       if(body.decision==='accept'){
         courier.data.values.items.sections[0].items.push({uid:'map',item_id:null,override:{name:transfer.itemName},count:1,params:{}})
         courier.version++
       }
-      return reply({transfer:{...transfer,status:body.decision==='accept'?'accepted':'rejected'}})
+      const resolved={...transfer,status:body.decision==='accept'?'accepted':'rejected'}
+      receipts.set('courier:81',{decision:body.decision,transfer:resolved})
+      return reply({transfer:resolved})
     }
     if(p==='/char/courier/interactions' && req.method==='GET') {
       if(url.searchParams.get('sessionUuid')!=='mail')return reply({},403)

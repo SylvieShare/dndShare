@@ -46,15 +46,12 @@ internal fun ChronicleRow(view:SessionView,event:JsonObject,sequence:@Composable
     ShareTile(Modifier.fillMaxWidth()) {
         Text(event.text("actorName").ifBlank { event.text("authorName") })
         ShareHint(event.text("action"))
-        if (data.label().isNotBlank()) Text(data.label())
+        if (!transfer && data.label().isNotBlank()) Text(data.label())
         if (event.text("type")=="chat_message") Text(data.text("message"))
         when {
             transfer && use -> ApplicationDecision(current)
-            transfer -> Text(when(current.text("status")) {
-                "accepted" -> "Передача принята"
-                "rejected" -> "Передача отменена"
-                else -> "Ожидает решения · "+data.text("recipientName")
-            })
+            transfer -> TransferSummary(JsonObject(data+current),null,view.participants,
+                event.text("recipientImageUrl"),chronicle=true)
             data["applicationResult"] is JsonObject -> ApplicationSummary(data["applicationResult"].objectValue())
         }
         ChronicleChanges(event.text("type"),data)

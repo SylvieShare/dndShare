@@ -73,7 +73,16 @@ class PartyInboxTest {
                 path=="/api/char/hero" -> Response(200,WireJson.encodeToString(sheet))
                 path=="/api/char/hero/money-transfers" -> {
                     sent.add(requireNotNull(body))
-                    if (sent.size==1) Response(0) else Response(200,"{}")
+                    if (sent.size==1) Response(0) else {
+                        val packet=Json.parseToJsonElement(requireNotNull(body)).jsonObject
+                        Response(200,buildJsonObject {
+                            put("event",buildJsonObject {
+                                put("id",9); put("type","money_transfer")
+                                put("clientActionId",packet.text("clientActionId"))
+                                put("data",JsonObject(packet+("senderCharUuid" to JsonPrimitive("hero"))))
+                            })
+                        }.toString())
+                    }
                 }
                 else -> error(path)
             }
@@ -93,6 +102,80 @@ class PartyInboxTest {
         assertEquals(4000000001L,payload.getValue("amount").jsonPrimitive.long)
         assertEquals(72L,payload.getValue("currencyId").jsonPrimitive.long)
         assertTrue(payload.text("clientActionId").isNotBlank())
+    }
+
+    @Test fun lostTransferDecisionResumesExactlyTheSameActionAndChecksTheRecipient()=runTest {
+        for ((actor,accept) in listOf("recipient" to true,"recipient" to false,"sender" to false)) {
+            val db=Memory()
+            val writes=mutableListOf<String>()
+            val view=SessionView(Campaign("table","Партия","active"),"player",actor)
+            val api=Transport { path,method,raw ->
+                when {
+                    path.endsWith("checkAuth") -> alice
+                    path=="/api/char/$actor/item-transfers/87/resolve" && method=="POST" -> {
+                        writes+=requireNotNull(raw)
+                        val status=if (accept) "accepted" else "rejected"
+                        val id=if (writes.size==2) 99 else 87
+                        if (writes.size==1) Response(0) else Response(200,
+                            """{"transfer":{"id":$id,"recipientCharUuid":"recipient","senderCharUuid":"sender","status":"$status"}}""")
+                    }
+                    else -> error(path)
+                }
+            }
+            val repo=login(api,db).second.exchange
+            assertEquals(0,assertFailsWith<Problem> { repo.resolve(view,87,accept) }.status)
+            val next=login(api,db).second.exchange
+            val pending=assertNotNull(next.pendingTransfer("table",actor))
+            assertNull(next.pendingTransfer("another",actor))
+            assertEquals(409,assertFailsWith<Problem> { next.resolve(view,88,false) }.status)
+            assertEquals(502,assertFailsWith<Problem> { next.retry(view,pending) }.status)
+            assertEquals(pending,next.pending(view))
+            val receipt=assertNotNull(next.retry(view,pending))
+            assertEquals(87L,receipt["id"].referenceId())
+            assertEquals(3,writes.size)
+            assertEquals(if(accept) "accept" else "reject",Json.parseToJsonElement(writes.distinct().single()).jsonObject.text("decision"))
+            assertNull(next.pending(view))
+            assertEquals(409,assertFailsWith<Problem> { next.retry(view,pending) }.status)
+        }
+    }
+
+    @Test fun unverifiableTransfersStayPendingUntilTheCorrectReceiptArrives()=runTest {
+        val db=Memory()
+        val sheet=CharacterSheet("DND5",7,Json.parseToJsonElement(
+            """{"values":{"money":{"amounts":{"72":10}},"weapon":[{"uid":"blade"}]}}""").jsonObject,1)
+        val view=SessionView(Campaign("table","Партия","active"),"player","hero")
+        val item=mutableListOf<String>()
+        val money=mutableListOf<String>()
+        val api=Transport { path,_,raw ->
+            when {
+                path.endsWith("checkAuth") -> alice
+                path=="/api/char/hero" -> Response(200,WireJson.encodeToString(sheet))
+                path.endsWith("/item-transfers") -> {
+                    item+=requireNotNull(raw)
+                    val uid=if (item.size==1) "other" else "blade"
+                    Response(200,"""{"transfer":{"id":17,"status":"pending","source":"weapon","entry":{"uid":"$uid"},
+                        "purpose":"transfer","senderCharUuid":"hero","recipientCharUuid":"","addressedToDm":true}}""")
+                }
+                path.endsWith("/money-transfers") -> {
+                    money+=requireNotNull(raw)
+                    val token=Json.parseToJsonElement(raw).jsonObject.text("clientActionId")
+                    val amount=if (money.size==1) 3 else 4
+                    Response(200,"""{"event":{"id":91,"type":"money_transfer","clientActionId":"$token",
+                        "data":{"senderCharUuid":"hero","recipientCharUuid":"peer","currencyId":72,"amount":$amount}}}""")
+                }
+                else -> error(path)
+            }
+        }
+        val repo=login(api,db).second.exchange
+        assertEquals(502,assertFailsWith<Problem> { repo.give(view,"dm",1,"weapon","blade","Клинок") }.status)
+        repo.retry(view,assertNotNull(repo.pending(view)))
+        assertEquals(item.first(),item.last())
+        assertNull(repo.pending(view))
+        assertEquals(502,assertFailsWith<Problem> { repo.coins(view,"peer",1,72,4) }.status)
+        val again=login(api,db).second.exchange
+        again.retry(view,assertNotNull(again.pending(view)))
+        assertEquals(money.first(),money.last())
+        assertNull(again.pending(view))
     }
 
     @Test fun retryCanClearOnlyTheSameRecipientsUnchangedDraft() {
