@@ -143,8 +143,7 @@ fun creationChoices(context: CreationContext, step: Int): List<CreationChoice> =
         }
     }
     if (step == 3) {
-        val bg = context.item("background")?.data.objectValue()
-        if (context.draft.version == "2024" && bg["origin_feat_id"].referenceId() == null)
+        if (context.draft.version == "2024" && context.fixedOriginId == null)
             featChoice("originFeat", "Черта происхождения", 1)
         addAll(context.backgroundGrants.choices)
     }

@@ -86,7 +86,7 @@ fun CreationContext.summaryFor(candidate: CatalogueItem, selected: Boolean = fal
                 replacements.map { it.second })
         } else fact("Инструменты", names("tool_prof", "5"))
         if (data.text("feature").isNotBlank()) add("Умение" to data.text("feature"))
-        data["origin_feat_id"].referenceId()?.let { items[it]?.name }?.let { add("Черта" to it) }
+        availableItem(data["origin_feat_id"].referenceId())?.takeIf { it.typeId == 7L }?.name?.let { add("Черта" to it) }
         val selectedLabels = if (selected) (features(true) + features(false)).flatMap { feature ->
             itemChoices(feature).flatMap { picked(feature.id.toString() + "|" + it.text("key")) }
         }.toSet() else emptySet()

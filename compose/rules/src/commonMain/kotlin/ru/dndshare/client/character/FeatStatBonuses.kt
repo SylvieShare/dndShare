@@ -4,6 +4,34 @@ import kotlinx.serialization.json.*
 import ru.dndshare.client.character.creation.*
 import ru.dndshare.client.model.*
 
+/** The wizard, level-up and subsequent edits must cap the same ordered set of increases. */
+internal data class FeatIncrease(val stat: String, val amount: Int, val maximum: Int, val title: String) {
+    fun applyTo(score: Int): Int = amount.coerceIn(0, (maximum - score).coerceAtLeast(0))
+
+    fun row(delta: Int, owner: String) = buildJsonObject {
+        put("name", title)
+        put("title", title)
+        put("value", delta)
+        put("readonly", true)
+        put("sourceFeatKey", owner)
+    }
+}
+
+internal fun featAbilityBonuses(item: CatalogueItem, choices: JsonObject): List<FeatIncrease> = buildList {
+    val maximum = if (item.data.text("category") == "epic_boon") 30 else 20
+    fun increase(ability: JsonElement?, amount: Int) {
+        val stat = creationStats.getOrNull(ability.number() - 1) ?: return
+        if (amount > 0) add(FeatIncrease(stat, amount, maximum, item.name.ifBlank { "Черта" }))
+    }
+    for (row in item.data["asi"].arrayValue().map { it.objectValue() })
+        increase(row["ability"], row["bonus"].number())
+    val asi = item.data["asi_choice"].objectValue()
+    if (asi.isNotEmpty()) for (id in choices[asi.text("choice_key").ifBlank { "ability" }].arrayValue())
+        increase(id, asi["bonus"].number())
+    for (choice in itemChoices(item)) for (id in choices[choice.text("key")].arrayValue())
+        increase(id, choice["ability_bonus"].number())
+}
+
 /** Only bonuses owned by this exact feat instance are replaced. Manual bonuses survive. */
 fun featStatBonusPatches(
     sheet: CharacterSheet,
@@ -13,35 +41,9 @@ fun featStatBonusPatches(
 ): List<SheetPatch> {
     val patches = mutableListOf<SheetPatch>()
     val previousKey = "feat:${before.text("uid").ifBlank { before.text("id") }}"
-    val bonuses = mutableMapOf<String, Int>()
-    if (item != null && after != null && after["requirements_met"] != JsonPrimitive(false)) {
-        val rows = item.data["asi"].arrayValue().map { it.objectValue() }.toMutableList()
-        val choices = after["choices"].objectValue()
-        val asi = item.data["asi_choice"].objectValue()
-        for (id in choices[asi.text("choice_key").ifBlank { "ability" }].arrayValue()) if (
-            asi.isNotEmpty()
-        )
-            rows.add(
-                buildJsonObject {
-                    put("ability", id)
-                    put("bonus", asi["bonus"].number())
-                }
-            )
-        for (choice in itemChoices(item)) for (id in choices[choice.text("key")].arrayValue()) if (
-            choice["ability_bonus"].number() != 0
-        )
-            rows.add(
-                buildJsonObject {
-                    put("ability", id)
-                    put("bonus", choice["ability_bonus"].number())
-                }
-            )
-        rows.forEach { row ->
-            creationStats.getOrNull(row["ability"].number() - 1)?.let {
-                bonuses[it] = (bonuses[it] ?: 0) + row["bonus"].number()
-            }
-        }
-    }
+    val bonuses = if (item != null && after != null && after["requirements_met"] != JsonPrimitive(false))
+        featAbilityBonuses(item, after["choices"].objectValue())
+    else emptyList()
     for (stat in creationStats) {
         val block = sheet.values[stat].objectValue()
         val raw = block["value"]
@@ -50,22 +52,15 @@ fun featStatBonusPatches(
             value["bonuses"].arrayValue().filterNot {
                 it.objectValue().text("sourceFeatKey") == previousKey
             }
-        val total = value["base"].number(10) + JsonArray(next).bonusTotal()
-        val maximum=if (item?.data?.text("category")=="epic_boon") 30 else 20
-        val bonus = (bonuses[stat] ?: 0).coerceAtMost((maximum - total).coerceAtLeast(0))
-        if (bonus > 0 && item != null)
-            next =
-                next +
-                    buildJsonObject {
-                        put("name", item.name)
-                        put("title", item.name)
-                        put("value", bonus)
-                        put("readonly", true)
-                        put(
-                            "sourceFeatKey",
-                            "feat:${after!!.text("uid").ifBlank { item.id.toString() }}",
-                        )
-                    }
+        var total = value["base"].number(10) + JsonArray(next).bonusTotal()
+        for (increase in bonuses) {
+            if (increase.stat != stat) continue
+            val bonus = increase.applyTo(total)
+            if (bonus == 0) continue
+            val owner = requireNotNull(after).text("uid").ifBlank { requireNotNull(item).id.toString() }
+            next = next + increase.row(bonus, "feat:$owner")
+            total += bonus
+        }
         if (next != value["bonuses"].arrayValue())
             patches.add(
                 SheetPatch(

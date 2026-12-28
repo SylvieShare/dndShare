@@ -195,6 +195,8 @@ try {
   const {buildCharacterData}=await server.ssrLoadModule('/src/features/character-editor/settings/dnd/creation/buildCharacter.js')
   const {grantedSpellsAt}=await server.ssrLoadModule('/src/features/character-editor/blocks/dnd/lib/levelUp.js')
   const spellRules=await server.ssrLoadModule('/src/features/character-editor/blocks/dnd/lib/abilitySpellGrants.js')
+  const choices=await server.ssrLoadModule('/src/features/items/lib/itemChoices.js')
+  const {featCases}=await import('./feat-cases.mjs')
   const backgroundRules=await server.ssrLoadModule('/src/features/character-editor/settings/dnd/creation/backgroundEquipment.js')
   const equipment=await server.ssrLoadModule('/src/features/character-editor/settings/dnd/creation/startingEquipment.js')
   for(const edition of sample.editions) {
@@ -210,6 +212,8 @@ try {
       return {id:row.id,fixed:parts(profile.fixed,profile.fixedPicks,profile.gold),
         groups:profile.groups.map(group=>[group.id,group.options.map(o=>[o.id,parts(o.items,o.picks,o.gold)])])}
     })
+    edition.featCases=featCases(edition,sample.suggests,choices,buildCharacterData,spellRules)
+    console.log(edition.version,edition.featCases.length,'feat assembly cases')
     edition.possessions=possessionCases(edition,pool,equipment,backgroundRules,buildCharacterData,sample.suggests)
     console.log(edition.version,edition.possessions.length,'inventory cases')
     console.log(edition.version,edition.kits.length,'kits',edition.kits.flatMap(k=>k.groups.flatMap(g=>g[1])).length,'branches')

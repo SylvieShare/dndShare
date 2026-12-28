@@ -2,6 +2,7 @@ package ru.dndshare.client.character
 
 import kotlinx.serialization.json.*
 import kotlin.test.*
+import ru.dndshare.client.character.creation.*
 import ru.dndshare.client.model.*
 
 class OwnedFeatureEditsTest {
@@ -96,6 +97,48 @@ class OwnedFeatureEditsTest {
         assertFailsWith<IllegalArgumentException> { removeOwnedFeature(owned,FeatureSection.Feat,owned.feats().first(),emptyMap(),metadata) }
         val edit=listOf(owned.manualStatPatch("DEX",13))
         assertEquals(edit,reconcileFeatures(owned,edit,emptyMap(),metadata))
+    }
+
+    @Test fun repeatSpellOwnersRemainIndependentAndGeneratedCopiesAreRetired() {
+        val spellFeat = feat.copy(data = json("""{"repeatable":true,"choices":[{"key":"spell",
+            "source":"item","from_item_type_id":5,"grant_spells":true,"slotless":true,"cast_level":1}]}"""))
+        val catalogue = mapOf(71L to spellFeat)
+        val current = sheet("""{"lvl":{"level":1},"abilities_feats":[{"id":71,"uid":"a","choices":{"spell":[90]}},
+            {"id":71,"uid":"b","choices":{"spell":[90]}}],"spells":{"grants":[
+            {"key":"feat:71:spell:90","id":90,"source":{"kind":"feat","item_id":71,"label":"Знак"}},
+            {"key":"feat:71:spell:91","id":91,"note":"сохранить","source":{"kind":"feat","item_id":71}},
+            {"key":"manual","id":90,"source":{"kind":"manual"}}]}}""")
+        assertTrue(abilitySpellGrantPatches(current, emptyMap()).isEmpty())
+        val synced = current.applyList(abilitySpellGrantPatches(current,catalogue))
+        assertEquals(listOf("feat:71:spell:91","manual","ability:71:a:spell:90","ability:71:b:spell:90"),
+            synced.grants().map { it.jsonObject.text("key") })
+        assertTrue(abilitySpellGrantPatches(synced,catalogue).isEmpty())
+        val removed = synced.applyList(removeOwnedFeature(synced,FeatureSection.Feat,synced.feats().first(),catalogue,metadata))
+        assertEquals(listOf("feat:71:spell:91","manual","ability:71:b:spell:90"),
+            removed.grants().map { it.jsonObject.text("key") })
+    }
+
+    @Test fun chosenLanguageFollowsTheFeatAndDoesNotBecomePermanent() {
+        val linguist = feat.copy(data = json("""{"choices":[{"key":"languages","from_suggest_id":6}],
+            "derived_effects":[{"kind":"language_proficiency","choice_key":"languages","target_from_choice":true}]}"""))
+        val meta = HandbookMetadata(suggests = mapOf("6" to listOf(Suggest(8,6,"Орочий"))))
+        val draft = CreationDraft(choices = mapOf("feats" to listOf("71"), "71|languages" to listOf("8")))
+        val ctx = CreationContext(draft,listOf(linguist),meta,empty)
+        val created = creationEvaluation(ctx)
+        assertEquals(listOf("Орочий"),DndDerivedValues(created,ctx.items,meta).proficiencyGroups()["Языки"])
+        val removed = created.applyList(removeOwnedFeature(created,FeatureSection.Feat,created.feats().single(),ctx.items,meta))
+        assertNull(DndDerivedValues(removed,ctx.items,meta).proficiencyGroups()["Языки"])
+    }
+
+    @Test fun unavailableFixedOriginCannotBeReplacedByAnOldChoice() {
+        val bg = CatalogueItem(88,11,"Фон",data=json("""{"origin_feat_id":71}"""))
+        val draft = CreationDraft(version="2024",selected=mapOf("background" to 88L),
+            choices=mapOf("originFeat" to listOf("72")),contentSources=json("""{"mode":"selected","ids":[5]}"""))
+        val ctx = CreationContext(draft,listOf(bg,feat.copy(contentSources=listOf(Book(7,"Книга"))),
+            feat.copy(id=72)),metadata,empty)
+        assertTrue(creationErrors(ctx,3).any { it.contains("Черта предыстории недоступна") })
+        assertTrue(creationFeats(ctx).isEmpty())
+        assertNull(ctx.originFeat)
     }
 
     @Test fun epicBoonAndNormalFeatHaveDifferentScoreCaps() {

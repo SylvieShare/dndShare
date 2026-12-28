@@ -12,9 +12,12 @@ internal fun applyCreationAttributes(
     val draft = context.draft
     val scoreInputs = creationScores(draft)
     val finalScores = linkedMapOf<String, Int>()
+    val increases = feats.flatMap { selection ->
+        featAbilityBonuses(selection.item, selection.choices).map { it to "feat:${selection.uid}" }
+    }
     for ((index, stat) in creationStats.withIndex()) {
         val base = scoreInputs[stat] ?: 10
-        var bonus =
+        val bonus =
             if (draft.version == "2024") draft.backgroundAsi[stat] ?: 0
             else
                 context.raceOffers.sumOf { row ->
@@ -45,22 +48,12 @@ internal fun applyCreationAttributes(
                 }
             )
         var score = base + bonus
-        for (selection in feats) {
-            val feat = selection.item
-            bonus =
-                featAbilityBonus(feat, selection.choices, index + 1)
-                    .coerceAtMost((20 - score).coerceAtLeast(0))
-            if (bonus != 0) {
-                score += bonus
-                bonuses.add(
-                    buildJsonObject {
-                        put("name", feat.name)
-                        put("title", feat.name)
-                        put("value", bonus)
-                        put("readonly", true)
-                        put("sourceFeatKey", "feat:${selection.uid}")
-                    }
-                )
+        for ((increase, owner) in increases) {
+            if (increase.stat != stat) continue
+            val delta = increase.applyTo(score)
+            if (delta > 0) {
+                score += delta
+                bonuses.add(increase.row(delta, owner))
             }
         }
         values[stat] = buildJsonObject {
@@ -75,24 +68,4 @@ internal fun applyCreationAttributes(
         finalScores[stat] = score
     }
     return finalScores
-}
-
-private fun featAbilityBonus(feat: CatalogueItem, choices: JsonObject, ability: Int): Int {
-    var total =
-        feat.data["asi"].arrayValue().sumOf {
-            val row = it.objectValue()
-            if (row["ability"].number() == ability) row["bonus"].number() else 0
-        }
-    val asi = feat.data["asi_choice"].objectValue()
-    if (
-        choices[asi.text("choice_key").ifBlank { "ability" }].arrayValue().any {
-            it.number() == ability
-        }
-    )
-        total += asi["bonus"].number()
-    for (choice in itemChoices(feat)) if (
-        choices[choice.text("key")].arrayValue().any { it.number() == ability }
-    )
-        total += choice["ability_bonus"].number()
-    return total
 }

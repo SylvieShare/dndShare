@@ -29,6 +29,8 @@ fun creationErrors(context: CreationContext, step: Int): List<String> = buildLis
     )
         add("Выберите подкласс.")
     if (step == 3 && context.item("background") == null) add("Выберите предысторию.")
+    if (step == 3 && context.fixedOriginId != null && context.originFeat == null)
+        add("Черта предыстории недоступна. Проверьте выбранные книги или измените предысторию.")
     if (step == 3 && context.backgroundGrants.missingEquipment)
         add("Часть снаряжения предыстории недоступна. Проверьте выбранные книги или возьмите золото.")
     if (step == 4) {
@@ -52,9 +54,7 @@ fun creationErrors(context: CreationContext, step: Int): List<String> = buildLis
     if (step == 5 && draft.name.isBlank()) add("Введите имя персонажа.")
     if (step == 4) {
         if (context.draft.version == "2024") {
-            val origin =
-                context.item("background")?.data?.get("origin_feat_id").referenceId()
-                    ?: context.picked("originFeat").firstOrNull()?.toLongOrNull()
+            val origin = context.originFeat?.id
             if (
                 origin != null &&
                     context.picked("feats").any { it.toLongOrNull() == origin } &&

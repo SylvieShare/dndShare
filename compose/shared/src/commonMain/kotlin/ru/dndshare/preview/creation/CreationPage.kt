@@ -292,7 +292,7 @@ private fun ColumnScope.Wizard(
                 }
                 3 -> IllustratedStage(ctx, "background", 11L, "Предыстория", "О предыстории", change) {
                     val bg = ctx.item("background")
-                    val origin = ctx.items[bg?.data?.get("origin_feat_id").referenceId()]
+                    val origin = ctx.originFeat?.takeIf { bg?.data?.get("origin_feat_id").referenceId() != null }
                     if (origin != null) FeatureSummary(listOf(origin), "Черта происхождения")
                     if (bg != null && bg.data.text("feature_desc").isNotBlank())
                         ShareSection(bg.data.text("feature").ifBlank { "Особенность" }) { RichDescription(bg.data.text("feature_desc")) }

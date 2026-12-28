@@ -8,7 +8,6 @@ fun creationSpellbook(
     context: CreationContext,
     values: JsonObject,
     stableIds: Boolean = false,
-    feats: List<CreationFeatSelection> = emptyList(),
 ): JsonObject {
     val charClass = context.item("charClass")
     val casting =
@@ -60,26 +59,6 @@ fun creationSpellbook(
             )
         else emptyList()
     val grants = mutableListOf<JsonElement>()
-    for (selection in feats) for (choice in
-        itemChoices(selection.item).filter { it["grant_spells"] == JsonPrimitive(true) }) {
-        for (selected in selection.choices[choice.text("key")].arrayValue()) {
-            val id = selected.referenceId() ?: continue
-            grants.add(
-                buildJsonObject {
-                    put("key", "feat:" + selection.item.id + ":spell:" + id)
-                    put("id", id)
-                    put(
-                        "source",
-                        buildJsonObject {
-                            put("kind", "feat")
-                            put("item_id", selection.item.id)
-                            put("label", selection.item.name)
-                        },
-                    )
-                }
-            )
-        }
-    }
     val labels = values.featureChoiceLabels()
     val seen = mutableSetOf<Long>()
     for (source in listOfNotNull(context.item("subclass"), charClass)) {

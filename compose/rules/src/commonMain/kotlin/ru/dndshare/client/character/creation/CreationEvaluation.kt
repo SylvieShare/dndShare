@@ -33,8 +33,7 @@ internal class CreationFeatRequirements(private val context: CreationContext, pr
 
     fun blocked(feat: CatalogueItem, origin: Boolean): List<String> {
         val opposite = if (origin) context.picked("feats").mapNotNull(String::toLongOrNull)
-            else listOfNotNull(context.item("background")?.data?.get("origin_feat_id").referenceId()
-                ?: context.picked("originFeat").firstOrNull()?.toLongOrNull())
+            else listOfNotNull(context.originFeat?.id)
         if (feat.id in opposite && feat.data["repeatable"] != JsonPrimitive(true))
             return listOf("Черта уже получена из другого источника.")
         return featLevelRequirements(feat, 1, category)

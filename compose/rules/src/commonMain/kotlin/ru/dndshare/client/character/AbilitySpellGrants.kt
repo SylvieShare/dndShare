@@ -4,6 +4,18 @@ import kotlinx.serialization.json.*
 import ru.dndshare.client.character.creation.itemChoices
 import ru.dndshare.client.model.*
 
+// Only the generated, undecorated row from the old wizard is redundant.
+// Preserve custom records, unknown sources and incomplete offline snapshots.
+private fun JsonObject.isWizardFeatGrant(items: Map<Long, CatalogueItem>): Boolean {
+    val source = this["source"].objectValue()
+    if (source.text("kind") != "feat" || keys.any { it !in setOf("id", "key", "source") } ||
+        source.keys.any { it !in setOf("kind", "item_id", "label") }) return false
+    val owner = items[source["item_id"].referenceId()] ?: return false
+    val spell = this["id"].referenceId() ?: return false
+    return owner.typeId == 7L && text("key") == "feat:${owner.id}:spell:$spell" &&
+        itemChoices(owner).any { it["grant_spells"] == JsonPrimitive(true) }
+}
+
 /** Rebuild only grants whose complete ability owners are cached. Other grants remain untouched. */
 fun syncAbilitySpellGrants(
     sheet: CharacterSheet,
@@ -14,11 +26,13 @@ fun syncAbilitySpellGrants(
     val ids = featureOwnerIds(sheet)
     // Incomplete local catalogue data must never delete an owner's spells.
     if (ids.any { it !in items }) return JsonArray(grants)
+    val canRebuildFeatGrants = sheet.values["lvl"].objectValue()["level"].number() > 0
     val retained =
         grants
             .filter { raw ->
                 val source = raw.objectValue()["source"].objectValue()
-                source.text("kind") !in setOf("ability", "magic_item")
+                source.text("kind") !in setOf("ability", "magic_item") &&
+                    !(canRebuildFeatGrants && raw.objectValue().isWizardFeatGrant(items))
             }
             .toMutableList()
     val entries =
@@ -29,7 +43,12 @@ fun syncAbilitySpellGrants(
     val seenItemOwners = mutableSetOf<Long>()
     for (feature in features) {
         val item = feature.item
-        if (item.typeId != 19L && !seenItemOwners.add(item.id)) continue
+        val instanceKey = when (item.typeId) {
+            19L -> feature.instance.text("uid")
+            7L -> feature.entry.text("uid")
+            else -> ""
+        }
+        if (instanceKey.isBlank() && !seenItemOwners.add(item.id)) continue
         if (item.typeId == 19L && !magicActive(item, feature.instance, feature.equipped, sheet))
             continue
         val entry = feature.entry
@@ -87,7 +106,7 @@ fun syncAbilitySpellGrants(
                         ?.toInt()
             val magic = item.typeId == 19L
             val kind = if (magic) "magic_item" else "ability"
-            val uid = if (magic) feature.instance.text("uid") else ""
+            val uid = instanceKey
             val key = "$kind:${item.id}${if(uid.isNotBlank())":$uid" else ""}:spell:$id"
             val source = buildJsonObject {
                 put("kind", kind)

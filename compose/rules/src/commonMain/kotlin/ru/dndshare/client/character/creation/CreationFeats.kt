@@ -24,20 +24,22 @@ fun creationChoiceSelections(context: CreationContext, prefix: String): JsonObje
             }
     )
 
+internal val CreationContext.fixedOriginId: Long?
+    get() = if (draft.version == "2024") item("background")?.data?.get("origin_feat_id").referenceId() else null
+
+val CreationContext.originFeat: CatalogueItem?
+    get() {
+        if (draft.version != "2024") return null
+        val id = fixedOriginId ?: picked("originFeat").singleOrNull()?.toLongOrNull()
+        return availableItem(id)?.takeIf { it.typeId == 7L }
+    }
+
 fun creationFeatSelections(
     context: CreationContext,
     stableIds: Boolean = false,
 ): List<CreationFeatSelection> {
-    val race = context.selectedItems("feats")
-    val origin =
-        if (context.draft.version == "2024")
-            context
-                .item("background")
-                ?.data
-                ?.get("origin_feat_id")
-                .referenceId()
-                ?.let(context.items::get) ?: context.selectedItems("originFeat").firstOrNull()
-        else null
+    val race = context.selectedItems("feats").filter { it.typeId == 7L }
+    val origin = context.originFeat
     fun entry(item: CatalogueItem, background: Boolean, index: Int): CreationFeatSelection {
         val prefix = if (background) "origin:" + item.id else item.id.toString()
         val uid =

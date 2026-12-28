@@ -238,7 +238,7 @@ fun assembleCharacter(
             values["notes"] = JsonPrimitive(notes.filter(String::isNotBlank).joinToString("\n\n"))
         }
     }
-    val spells = creationSpellbook(context, JsonObject(values), stableIds, featSelections)
+    val spells = creationSpellbook(context, JsonObject(values), stableIds)
     if (
         spells["tabs"].arrayValue().isNotEmpty() ||
             spells["grants"].arrayValue().isNotEmpty() ||

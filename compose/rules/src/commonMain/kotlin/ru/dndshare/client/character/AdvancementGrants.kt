@@ -47,31 +47,14 @@ internal fun applyAdvancementFeat(
     sheet: CharacterSheet,
     sourceKey: String = "feat:${feat.id}",
 ) {
-    val bonuses = feat.data["asi"].arrayValue().map { it.objectValue() }.toMutableList()
-    val asi = feat.data["asi_choice"].objectValue()
-    if (asi.isNotEmpty())
-        for (id in choices[asi.text("choice_key").ifBlank { "ability" }].arrayValue()) bonuses.add(
-            buildJsonObject {
-                put("ability", id)
-                put("bonus", asi["bonus"].number())
-            }
-        )
-    for (choice in itemChoices(feat)) if (choice["ability_bonus"].number() != 0)
-        for (id in choices[choice.text("key")].arrayValue()) bonuses.add(
-            buildJsonObject {
-                put("ability", id)
-                put("bonus", choice["ability_bonus"].number())
-            }
-        )
-    for (bonus in bonuses) {
-        val stat = creationStats.getOrNull(bonus["ability"].number() - 1) ?: continue
+    for (increase in featAbilityBonuses(feat, choices)) {
+        val stat = increase.stat
         val current =
             sheet
                 .copy(data = JsonObject(sheet.data + ("values" to JsonObject(values))))
                 .statScore(stat)
-        val maximum = if (feat.data.text("category")=="epic_boon") 30 else 20
-        val delta = bonus["bonus"].number().coerceIn(0, (maximum - current).coerceAtLeast(0))
-        if (delta > 0) appendAdvancementBonus(values, stat, delta, feat.name, sourceKey)
+        val delta = increase.applyTo(current)
+        if (delta > 0) appendAdvancementBonus(values, stat, delta, increase.title, sourceKey)
     }
     val grants = featGrants(feat, choices)
     // Proficiency labels come from the same suggestions captured in the form, not guessed ids.
