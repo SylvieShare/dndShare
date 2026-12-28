@@ -16,6 +16,8 @@ import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 import ru.dndshare.client.session.*
+import org.jetbrains.compose.resources.painterResource
+import ru.dndshare.resources.*
 import ru.dndshare.data.SessionView
 import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
@@ -29,22 +31,69 @@ internal fun EncounterHealthBar(row: JsonObject, item: CatalogueItem?, open: (()
 internal fun ParticipantHealth(desk: EncounterSession, player: JsonObject) {
     val view = desk.view
     if (!view.master || player["canOpenSheet"] != JsonPrimitive(true)) return
-    val data = player["data"].objectValue()
-    val values = data["values"].objectValue()
-    val hp = values["hp"] as? JsonObject ?: return
-    if (data.text("system") == "cyberpunk-red" || view.session.systemName == "Cyberpunk") return
-    val maximum = CharacterSheet("DND5", 0, data, 0).hpMaximum()
-    if (maximum <= 0 || hp["current"] == null) return
-    val nav = LocalNav.current
-    val pools = desk.state.confirmedHealth[player.text("charUuid")]?.takeIf { it.first == player }?.second
-        ?: HealthPools(hp["current"].number(), maximum, hp["temp"].number())
-    EncounterPools(pools, false, {
-        nav.go(participantSheetAddress(view, player) + "&tab=health")
-    }, if (pools.current <= 0) "✓ " + hp["ds_success"].number() + "   × " + hp["ds_failure"].number() else null)
+    val confirmed = desk.state.confirmedHealth[player.text("charUuid")]?.takeIf { it.first == player }?.second
+    MemberHealth(view, player, desk.redRules, confirmed)
 }
 
 @Composable
-internal fun EncounterPools(hp: HealthPools?, dead: Boolean, open: (() -> Unit)?, saves: String? = null) {
+internal fun rememberRedRules(view: SessionView, players: List<JsonObject>): Request<RedEncounterRules>? {
+    if (!view.master || view.session.systemName != "Cyberpunk" || players.none { it["canOpenSheet"] == JsonPrimitive(true) }) return null
+    val space = LocalSpace.current
+    return rememberRequest(space, view.session.uuid) { space.catalogue.redEncounterRules() }
+}
+
+@Composable
+internal fun MemberHealth(view: SessionView, player: JsonObject, rules: Request<RedEncounterRules>?, confirmed: HealthPools? = null) {
+    val data = player["data"].objectValue()
+    val values = data["values"].objectValue()
+    val nav = LocalNav.current
+    val editable = view.master && player["canOpenSheet"] == JsonPrimitive(true)
+    if (view.session.systemName == "Cyberpunk" || data.text("system") == "cyberpunk-red") {
+        if (!editable || rules == null) return
+        val health = values["health"] as? JsonObject ?: return
+        if (health["current"] == null) return
+        val open = { nav.go(participantSheetAddress(view, player) + "&tab=base") }
+        val engine = LocalSheetEngine.current
+        val source = rules.value
+        val stats = if (source != null) rememberRequest(source, values, engine) { source.modifiers(values, engine) } else null
+        val maximum = stats?.value?.maximum
+        val current = confirmed?.current ?: health["current"].number()
+        val dead = health["dead"] == JsonPrimitive(true)
+        if (maximum == null && confirmed == null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ShareTextButton({ open() }) { Text("Здоровье · $current") }
+                if (rules.failure != null || stats?.failure != null)
+                    ShareTextButton({ if (source == null) rules.retry() else stats?.retry() }) { Text("Повторить") }
+            }
+        } else {
+            val pools = confirmed ?: HealthPools(current, requireNotNull(maximum), 0)
+            EncounterPools(pools, dead, { open() }) {
+                if (!dead && current <= 0) Text("Проверка смерти · d10", Modifier.weight(2f), color = Share.colors.secondary)
+            }
+        }
+        return
+    }
+    val hp = values["hp"] as? JsonObject ?: return
+    val maximum = CharacterSheet("DND5", 0, data, 0).hpMaximum()
+    if (maximum <= 0 || hp["current"] == null) return
+    val pools = confirmed
+        ?: HealthPools(hp["current"].number(), maximum, hp["temp"].number())
+    val open: (() -> Unit)? = if (editable) ({ nav.go(participantSheetAddress(view, player) + "&tab=health") }) else null
+    EncounterPools(pools, false, open) {
+        if (pools.current <= 0) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(painterResource(Res.drawable.lucide_circle_check), "Успехи", Modifier.size(16.dp), tint = Share.colors.success)
+                Text(hp["ds_success"].number().toString())
+                Spacer(Modifier.width(2.dp))
+                Icon(painterResource(Res.drawable.lucide_x), "Провалы", Modifier.size(16.dp), tint = Share.colors.danger)
+                Text(hp["ds_failure"].number().toString())
+            }
+        }
+    }
+}
+
+@Composable
+internal fun EncounterPools(hp: HealthPools?, dead: Boolean, open: (() -> Unit)?, saves: @Composable RowScope.() -> Unit = {}) {
     val fraction = if (hp == null || dead) 0f else (hp.current.toFloat() / hp.maximum).coerceIn(0f, 1f)
     val tint = when {
         fraction > .5f -> Share.colors.success
@@ -65,7 +114,7 @@ internal fun EncounterPools(hp: HealthPools?, dead: Boolean, open: (() -> Unit)?
             if (!dead && shield > 0) Box(Modifier.fillMaxHeight().fillMaxWidth(fraction + shield).background(Share.colors.info))
             if (fraction > 0) Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(tint))
         }
-        if (saves != null) Text(saves, color = Share.colors.secondary)
+        saves()
         Text(if (dead) "Выбыл" else "${hp.current} / ${hp.maximum}", color = tint, fontWeight = FontWeight.Bold)
         if (!dead && hp.temporary > 0) Text("+${hp.temporary}", color = Share.colors.info)
     }

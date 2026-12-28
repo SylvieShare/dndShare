@@ -183,6 +183,16 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
       systemName:data.hero.sourceName,rulesVersion:data.hero.sourceVersion})
     data.livePeers=true
     data.masterPair=true
+    if(process.argv.includes('--master-vitals')){
+      if(alt===data.runner){
+        data.tutorials.push({flowId:'session-dm',sourceKey:'source:3',device:'mobile',revision:57,status:'dismissed'})
+        data.hero.data.values.health={current:0,deathSavePenalty:2,dead:!process.argv.includes('--master-death'),injuries:[],conditions:[]}
+      } else {
+        Object.assign(data.hero.data.values.hp,{current:0,temp:2,ds_success:1,ds_failure:2})
+      }
+      data.battle.data.combatants=[{uid:'p-27',type:'player',charId:27,charUuid:'hero',position:'combat',initiative:14,tieBreak:1}]
+      Object.assign(data.battle.data,{active:true,round:2})
+    }
   } : process.argv.includes('--party-peers') ? data=>{
     data.hero.userId=8
     data.hero.publicVisible=false

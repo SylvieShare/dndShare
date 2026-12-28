@@ -261,7 +261,7 @@ does not render a textual health category or hit-die availability. Maximum HP is
 with base and bonus totals, compact read-only ability contributions, and hit-die
 pools with their type, remaining count and spend/restore controls. Single-class
 and multiclass characters use the same pool layout; there is no die-type picker.
-Base editing and manual bonuses live under **Настройка хитов**.
+Base editing and manual bonuses live under **Настройка хитов**. In Compose, restoring positive HP from zero clears both death save counters in the same edit. Temporary HP alone preserves them.
 The calculator’s **Урон** and **Лечение** buttons queue `hp_changed` in the
 active session chronicle, atomically with the sheet save. The event records
 the requested amount, actual HP change, temporary-HP absorption and before/after

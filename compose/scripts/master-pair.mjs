@@ -79,6 +79,76 @@ export async function masterPair(page,url,capture,output,requests){
       return updated
     }
     await isolated()
+    if(process.argv.includes('--master-vitals')){
+      await page.goto(url+'#/sessions/table?view=combat')
+      await page.waitForTimeout(2100)
+      await shot('vitals')
+      await tap(page,232,500)
+      await page.waitForTimeout(1400)
+      await shot('health')
+      const [address,query]=new URL(page.url()).hash.split('?')
+      assert.equal(address,'#/char/hero')
+      assert.equal(new URLSearchParams(query).get('session'),'table')
+      assert.equal(new URLSearchParams(query).get('tab'),red?'base':'health')
+      if(red){
+        await tap(page,82,516)
+        if(process.argv.includes('--master-death')){
+          await shot('death')
+          const [rolled]=await Promise.all([
+            page.waitForResponse(r=>r.request().method()==='POST'&&r.url()===base+'/red-roll',{timeout:9000}),
+            tap(page,281,511)
+          ])
+          assert.ok(rolled.ok())
+          const packet=rolled.request().postDataJSON()
+          assert.equal(packet.kind,'death')
+          assert.equal(packet.sessionUuid,'table')
+          assert.equal(packet.luck??0,0)
+          const failed=await (await player.request.get(base)).json()
+          assert.deepEqual(failed.data.values.health,{...original.data.values.health,deathSavePenalty:3,dead:true})
+          await shot('failed')
+          await tap(page,82,516)
+        }
+        await shot('revive')
+        await tap(page,128,426)
+        await page.keyboard.press('Control+a')
+        await page.waitForTimeout(200)
+        await page.keyboard.insertText('5')
+        await shot('selected-hp')
+        const [response]=await Promise.all([
+          page.waitForResponse(r=>r.request().method()==='PATCH'&&r.url()===base+'/data',{timeout:9000}),
+          tap(page,275,543)
+        ])
+        assert.ok(response.ok())
+        await shot('restored')
+        const health=(await (await player.request.get(base)).json()).data.values.health
+        assert.deepEqual(health,{...original.data.values.health,current:5,dead:false,deathSavePenalty:0})
+      }else{
+        await tap(page,150,602)
+        const [response]=await Promise.all([
+          page.waitForResponse(r=>r.request().method()==='PATCH'&&r.url()===base+'/data',{timeout:9000}),
+          tap(page,187,749)
+        ])
+        assert.ok(response.ok())
+        await shot('restored')
+        const hp=(await (await player.request.get(base)).json()).data.values.hp
+        assert.deepEqual(hp,{...original.data.values.hp,current:5,ds_success:0,ds_failure:0})
+      }
+      await isolated()
+      const restored=await (await player.request.get(base)).json()
+      assert.equal(restored.version,original.version+1+Number(red && process.argv.includes('--master-death')))
+      const deadline=Date.now()+10000
+      let record
+      do{
+        record=JSON.parse((await stored(player,8))[0]??'null')
+        if(record?.sheet?.version===restored.version)break
+        await player.waitForTimeout(150)
+      }while(Date.now()<deadline)
+      assert.equal(record?.sheet?.version,restored.version)
+      assert.deepEqual(record.sheet.data,restored.data)
+      assert.deepEqual(errors,[])
+      console.log(prefix,'restored and observed on the owner sheet')
+      return
+    }
     if(red && process.argv.includes('--master-roll')){
       await tap(page,118,146)
       await shot('skills')

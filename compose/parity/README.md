@@ -582,6 +582,14 @@ node scripts/smoke.mjs --dev --signed-in --master-pair --master-red --master-rol
 Кадры `gm-*.png` сохраняются в `compose/build/smoke`. На физических устройствах
 нужно повторить сворачивание приложения при открытом чужом листе.
 
+Для проверки здоровья участника запустите из compose два профиля Chromium с общим локальным API. Мастер нажимает на шкалу в бою, а тест проверяет версию и полный документ в IndexedDB владельца, сохранность временных хитов и отсутствие чужого листа в хранилище мастера.
+
+```sh
+node scripts/smoke.mjs --dev --signed-in --master-pair --master-vitals
+node scripts/smoke.mjs --dev --signed-in --master-pair --master-vitals --master-red
+node scripts/smoke.mjs --dev --signed-in --master-pair --master-vitals --master-red --master-death
+```
+
 #### Android и браузер в одной сессии
 
 На тестовом эмуляторе API 37 проверен RED с мастером в Android и владельцем в

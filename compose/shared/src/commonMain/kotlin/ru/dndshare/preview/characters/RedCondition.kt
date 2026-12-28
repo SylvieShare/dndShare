@@ -107,3 +107,27 @@ internal fun DamageDialog(hp: RedHealth,editor: SheetEditor,close: () -> Unit) {
     },enabled=editor.enabled && change?.edits?.isNotEmpty()==true) { Text("Применить") } },
         dismissButton={ ShareTextButton(close) { Text("Отмена") } })
 }
+
+@Composable
+internal fun ReviveRed(editor: SheetEditor, hp: RedHealth, allowed: Boolean) {
+    var original by remember { mutableStateOf<RedHealth?>(null) }
+    ShareButton({ original = hp }, enabled = allowed) { Text("Воскресить") }
+    val before = original ?: return
+    val stale = before.health != hp.health || before.stats.maximum != hp.stats.maximum
+    var input by remember { mutableStateOf("1") }
+    val amount = input.toIntOrNull()
+    val valid = !stale && amount != null && amount in 1..hp.stats.maximum
+    ShareDialog(onDismissRequest = { original = null }, title = { ShareHeading("Воскресить персонажа?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ShareLabeledField(input, { input = it.filter(Char::isDigit).take(7) }, "Хиты после возвращения",
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
+                ShareHint(if (stale) "Здоровье изменилось. Откройте окно заново."
+                    else "От 1 до ${hp.stats.maximum}. Штраф проверок смерти сбросится. Травмы сохранятся.")
+            }
+        },
+        confirmButton = { ShareButton({
+            if (valid) editor.checked({ original = null }) { hp.revive(requireNotNull(amount)) }
+        }, enabled = allowed && valid) { Text("Воскресить") } },
+        dismissButton = { ShareTextButton({ original = null }) { Text("Отмена") } })
+}

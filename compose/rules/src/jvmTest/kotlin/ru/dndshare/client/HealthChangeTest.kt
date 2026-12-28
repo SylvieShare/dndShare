@@ -9,6 +9,24 @@ class HealthChangeTest {
     private fun sheet(current:Int=10,temp:Int=3) = CharacterSheet("DND5",1,
         WireJson.parseToJsonElement("""{"values":{"hp":{"current":$current,"temp":$temp,"max":{"base":12,"bonuses":[]}}}}""").jsonObject,3)
 
+    @Test fun onlyReturningToPositiveHpClearsDeathSaves() {
+        val hero=CharacterSheet("DND5",1,WireJson.parseToJsonElement(
+            """{"values":{"hp":{"current":0,"temp":2,"ds_success":1,"ds_failure":3,"max":12,"extra":"kept"}}}""").jsonObject,3)
+        fun after(op:HealthOperation):JsonObject {
+            val change=assertNotNull(hero.healthChange(op,5,12))
+            return applySheetPatches(hero.data,change.patches)["values"].objectValue()["hp"].objectValue()
+        }
+        val shield=after(HealthOperation.Temporary)
+        assertEquals(1,shield["ds_success"].number())
+        assertEquals(3,shield["ds_failure"].number())
+        val healed=after(HealthOperation.Heal)
+        assertEquals(0,healed.getValue("ds_success").number())
+        assertEquals(0,healed.getValue("ds_failure").number())
+        assertEquals(5,healed["current"].number())
+        assertEquals(2,healed["temp"].number())
+        assertEquals("kept",healed.text("extra"))
+    }
+
     @Test fun calculatorMatchesChronicleExamples() {
         val change=assertNotNull(sheet().healthChange(HealthOperation.Damage,8,12))
         val event=change.metadata("table").single()["events"].arrayValue().single().jsonObject

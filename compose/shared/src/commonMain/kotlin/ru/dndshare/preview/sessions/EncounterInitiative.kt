@@ -8,6 +8,13 @@ import ru.dndshare.client.session.*
 import ru.dndshare.data.*
 import ru.dndshare.preview.redCore
 
+internal class RedEncounterRules(private val core: RedCore, private val items: Map<String,CatalogueItem>) {
+    suspend fun modifiers(values: JsonObject, engine: SheetEngine) = RedPlay(values, core, items).modifiers(engine)
+}
+
+internal suspend fun Catalogue.redEncounterRules() =
+    RedEncounterRules(redCore(), (cachedRed() ?: red()).associateBy { it.redKey })
+
 /** Resolve only the actors for which this command actually needs dice. */
 internal suspend fun prepareInitiatives(
     view: SessionView, participants: List<JsonObject>, rows: List<JsonObject>, repo: Catalogue, engine: SheetEngine,
@@ -16,15 +23,13 @@ internal suspend fun prepareInitiatives(
     val models = repo.sheetItems(rows.mapNotNull { it["itemId"].referenceId() }.toSet())
     val actors = combatActors(rows, roster, models)
     if (view.session.systemName == "Cyberpunk") {
-        val core = redCore()
-        val items = if (rows.any { it.text("type") == "player" })
-            (repo.cachedRed() ?: repo.red()).associateBy { it.redKey } else emptyMap()
+        val rules = if (rows.any { it.text("type") == "player" }) repo.redEncounterRules() else null
         return rows.associate { row ->
             val actor = actors.getValue(row.text("uid"))
             val bonus = if (actor.charUuid == null) row["override"].objectValue()["redStats"].objectValue()["REF"].number()
             else {
                 val data = roster.getValue(row["charId"].referenceId())["data"].objectValue()
-                RedPlay(data["values"].objectValue(), core, items).modifiers(engine).initiative
+                requireNotNull(rules).modifiers(data["values"].objectValue(), engine).initiative
             }
             actor.uid to EncounterRoll(actor, redStatRoll("Инициатива RED", bonus), SheetRollRequest("Инициатива RED","initiative"), true)
         }

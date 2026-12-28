@@ -467,6 +467,12 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure,r
       if(body.version!==entry.version || !body.actionId)return reply({},409)
       entry.data.values.luck.current-=body.luck||0
       const result={version:++entry.version,roll:{total:16,dice:[6],base:10,title:body.title,luckSpent:body.luck||0}}
+      if(data.masterPair && body.kind==='death'){
+        const health=entry.data.values.health
+        Object.assign(result.roll,{dice:[10],base:health.deathSavePenalty,total:10+health.deathSavePenalty,success:false})
+        health.deathSavePenalty++
+        health.dead=true
+      }
       receipts.set(body.actionId,result)
       return reply(result)
     }

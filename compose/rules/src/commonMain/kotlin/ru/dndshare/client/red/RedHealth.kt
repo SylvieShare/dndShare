@@ -68,6 +68,12 @@ class RedHealth(val actor: RedPlay,val stats: RedModifiers) {
         return RedHealthChange(loss,resistance,ablation,edits)
     }
 
+    fun revive(amount: Int): List<SheetPatch> {
+        require(dead && amount in 1..stats.maximum) { "Проверьте состояние и количество хитов." }
+        return listOf(redPatch("health",health.set("current" to JsonPrimitive(amount),
+            "dead" to JsonPrimitive(false),"deathSavePenalty" to JsonPrimitive(0))))
+    }
+
     fun stabilize(): List<SheetPatch> {
         require(!dead) { "Персонаж погиб." }
         return listOf(redPatch("health",health.set("current" to JsonPrimitive(maxOf(1,current)),

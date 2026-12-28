@@ -16,6 +16,22 @@ class RedHealthTest {
         """{"facts":{"bodySP":11,"headSP":0},"red_kind":"armor","red_key":"jacket"}""").jsonObject))
     private fun game(doc: JsonObject)=testRedHealth(RedPlay(doc.getValue("values").jsonObject,RedCore(JsonObject(emptyMap())),items))
 
+    @Test fun reviveKeepsInjuriesAndRestoresOnlyTheSelectedHealth() {
+        val hp=WireJson.parseToJsonElement(
+            """{"dead":true,"current":0,"deathSavePenalty":3,"injuries":[{"key":"scar"}],"extension":1}""")
+        val doc=applySheetPatches(source,listOf(SheetPatch(path=sheetPath("values","health"),value=hp)))
+        val actor=game(doc)
+        assertFailsWith<IllegalArgumentException>{ actor.revive(0) }
+        assertFailsWith<IllegalArgumentException>{ actor.revive(actor.stats.maximum+1) }
+        val restored=game(applySheetPatches(doc,actor.revive(4)))
+        assertFalse(restored.dead)
+        assertEquals(4,restored.current)
+        assertEquals(0,restored.health.getValue("deathSavePenalty").number())
+        assertEquals(1,restored.health["extension"].number())
+        assertEquals(actor.injuries,restored.injuries)
+        assertFailsWith<IllegalArgumentException>{ restored.revive(4) }
+    }
+
     @Test fun wearAndRoleStateAreCommittedWithHealthAndTurnReset() {
         val hero = game(source)
         assertEquals(11,hero.armor("body"))

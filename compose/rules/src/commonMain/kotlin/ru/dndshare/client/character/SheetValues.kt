@@ -44,6 +44,11 @@ fun CharacterSheet.hpPatches(current: Int, temp: Int, maximumBase: Int): List<Sh
     val oldBase = if (maximum is JsonObject) maximum["base"].number() else maximum.number()
     val patches = mutableListOf<SheetPatch>()
     if (current != hp["current"].number()) patches += SheetPatch(path = sheetPath("values", "hp", "current"), value = JsonPrimitive(current))
+    if (current > 0 && hp["current"].number() <= 0) {
+        for (field in listOf("ds_success", "ds_failure")) {
+            if (hp[field].number() != 0) patches += SheetPatch(path = sheetPath("values", "hp", field), value = JsonPrimitive(0))
+        }
+    }
     if (temp != hp["temp"].number()) patches += SheetPatch(path = sheetPath("values", "hp", "temp"), value = JsonPrimitive(temp))
     if (maximumBase != oldBase) {
         val history=appendHealthHistory(hp,buildJsonObject {

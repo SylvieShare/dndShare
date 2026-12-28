@@ -42,6 +42,7 @@ internal fun RedDashboard(
                 RedIcon(Res.drawable.lucide_footprints)
                 Text((hp.stats.score("MOVE")*2).toString()+" м",fontSize=14.sp)
             }
+            if (hp.dead && editor.canEdit) ReviveRed(editor,hp,allowed)
             if (hp.dead && editor.owner) {
                 var confirm by remember { mutableStateOf(false) }
                 ShareSecondaryButton({ confirm=true },enabled=editor.enabled) { Text("Исправить отметку смерти") }
@@ -53,7 +54,7 @@ internal fun RedDashboard(
                     },enabled=editor.enabled) { Text("Убрать отметку") } },
                     dismissButton={ ShareTextButton({confirm=false}) { Text("Отмена") } })
             }
-            if (hp.current<=0 && !hp.dead && editor.owner) {
+            if (hp.current<=0 && !hp.dead && editor.canEdit) {
                 ShareButton({ roll(buildJsonObject { put("kind","death");put("title","Проверка смерти") }) },
                     enabled=allowed) {Text("Проверка смерти")}
             }

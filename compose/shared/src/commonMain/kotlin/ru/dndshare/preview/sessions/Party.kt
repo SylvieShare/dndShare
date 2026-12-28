@@ -88,6 +88,7 @@ internal fun PartyMembers(view: SessionView, players: List<JsonObject>, refresh:
     val action = rememberAction()
     var confirming by remember { mutableStateOf<JsonObject?>(null) }
     ShareHeading("Участники · " + players.size)
+    val redRules = rememberRedRules(view, players)
     val ids = players.mapNotNull { it["charId"].referenceId() }
     val palette = listOf("#7c5cff" to "Фиолетовый", "#5c95e8" to "Синий", "#4caf6e" to "Зелёный",
         "#efb858" to "Янтарный", "#df586b" to "Красный", "" to "Без метки")
@@ -127,12 +128,7 @@ internal fun PartyMembers(view: SessionView, players: List<JsonObject>, refresh:
             ShareTile(Modifier.fillMaxWidth().then(drag).then(border),selected=destination==id || dragging==id,
                 onClick = if(view.master || canOpen) ({ expanded=true }) else null) {
                 MemberIdentity(player,view.master || canOpen)
-                val data = player["data"].objectValue()
-                val hp = data["values"].objectValue()["hp"].objectValue()
-                if (hp["current"] is JsonPrimitive && hp["max"] != null && data.text("system")!="cyberpunk-red") {
-                    val maximum = CharacterSheet("DND5",0,data,0).hpMaximum()
-                    if (maximum>0) EncounterPools(HealthPools(hp["current"].number(),maximum,hp["temp"].number()),false,null)
-                }
+                MemberHealth(view, player, redRules)
             }
             if (expanded) ActionMenu({ expanded=false },title={ MemberIdentity(player,false) }) {
                 Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)) {

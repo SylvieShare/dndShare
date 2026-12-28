@@ -18,6 +18,7 @@ internal class EncounterSession(
     private val action: Action, private val notices: NoticeCenter, private val challenges: EncounterChallenges,
     val experienceQueue: Request<List<ExperienceBatch>>, private val experience: RosterExperience,
     private val impacts: EncounterImpacts, private val damageQueue: Request<List<PendingImpact>>,
+    val redRules: Request<RedEncounterRules>?,
     private val pending: Request<List<PendingChallenge>>, private val catalogue: Catalogue, private val engine: SheetEngine,
 ) {
     val visibleChallenge get() = pending.value?.singleOrNull()?.takeIf { it.results.isNotEmpty() }?.document() ?: board?.challenge
@@ -244,8 +245,9 @@ internal fun rememberEncounter(view: SessionView, participants: List<JsonObject>
     val request = rememberRequest(repo, view.session.uuid) { repo.load(view) }
     val queued = rememberRequest(repo, view.session.uuid) { listOfNotNull(repo.pending(view)) }
     val action = rememberAction()
-    val desk = remember(view, participants, request, request.value, state, engine, notices) {
-        EncounterSession(view, participants, state, repo, request, queued, action, notices, space.challenges, experienceQueue, space.experience, space.impacts, damageQueue, pending, space.catalogue, engine)
+    val redRules = rememberRedRules(view, participants)
+    val desk = remember(view, participants, request, request.value, state, engine, notices, redRules) {
+        EncounterSession(view, participants, state, repo, request, queued, action, notices, space.challenges, experienceQueue, space.experience, space.impacts, damageQueue, redRules, pending, space.catalogue, engine)
     }
     LaunchedEffect(participants) {
         val members = participants.associateBy { it.text("charUuid") }
