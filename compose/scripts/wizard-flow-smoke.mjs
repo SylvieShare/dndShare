@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
+import {redFixture} from './red-fixture.mjs'
 
 export function wizardFixture(data){
   if(process.argv.includes('--edition-2024')){
@@ -37,8 +37,7 @@ export async function wizardFlow(page,url,capture,requests,review=null) {
   await screen(390,915)
   let redCatalogue
   if(red){
-    const snapshot=JSON.parse(fs.readFileSync(new URL('../build/creation-parity/snapshot.json',import.meta.url)))
-    const items=redCatalogue=snapshot.red.map(i=>({...i,iconImageUrl:null,coverImageUrl:null}))
+    const items=redCatalogue=redFixture()
     await page.route(url+'api/cyberpunk-red/catalogue',route=>route.fulfill({json:{items}}))
   }
   await page.goto(url+'#/chars/new'+(red?'?system=cyberpunk-red':''))

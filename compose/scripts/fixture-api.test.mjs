@@ -1,12 +1,12 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import http from 'node:http'
+import {fixtureServer} from './fixture-server.mjs'
 import fs from 'node:fs'
 import {fixtureApi} from './fixture-api.mjs'
 
 async function localApi(t,options) {
   const api=fixtureApi(true,options)
-  const server=http.createServer((req,res)=>api.handle(req,res))
+  const server=fixtureServer(api)
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
   t.after(()=>{server.closeAllConnections();server.close()})
   const origin='http://127.0.0.1:'+server.address().port

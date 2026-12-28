@@ -1,4 +1,4 @@
-import fs from 'node:fs'
+import {redFixture} from './red-fixture.mjs'
 import {wizardFlow} from './wizard-flow-smoke.mjs'
 
 export const wizardScenes={
@@ -22,8 +22,7 @@ export async function wizardReview(page,origin,client,red,save,requests) {
     return
   }
   if(red){
-    const snapshot=JSON.parse(fs.readFileSync(new URL('../build/creation-parity/snapshot.json',import.meta.url)))
-    const items=snapshot.red.map(i=>({...i,iconImageUrl:null,coverImageUrl:null}))
+    const items=redFixture()
     await page.route(origin+'/api/cyberpunk-red/catalogue',r=>r.fulfill({json:{items}}))
   }
   await page.goto(origin+'/chars/new'+(red?'?system=cyberpunk-red':''))

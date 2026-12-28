@@ -5,6 +5,7 @@ import {mkdtempSync,readFileSync,readdirSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
+import {redFixture,projectedRedStats} from './red-fixture.mjs'
 import {applyDocumentPatches} from './fixture-patch.mjs'
 
 const root=fileURLToPath(new URL('../',import.meta.url))
@@ -40,4 +41,29 @@ test('the isolated document fixture preserves selector, insertion and ordering s
   assert.deepEqual(result.items,[{uid:'b',count:4},{uid:'c',count:2}])
   assert.throws(()=>applyDocumentPatches(result,[{op:'remove',path:['items',target('a')]}]))
   assert.throws(()=>applyDocumentPatches(result,[{op:'set',path:['__proto__'],value:1}]))
+})
+
+test('RED scenarios use a fresh local catalogue and effective Go stats',()=>{
+  const items=redFixture()
+  const core=JSON.parse(readFileSync(join(root,'../internal/cyberpunkred/core.json')))
+  assert.equal(items.length,core.items.length)
+  assert.equal(new Set(items.map(i=>i.id)).size,items.length)
+  const rows=new Map(items.map(item=>[item.data.red_key,item]))
+  assert.equal(rows.size,items.length)
+  for(const item of core.items){
+    const row=rows.get(item.key)
+    assert.ok(row.typeId && row.name===item.name && row.data.red_revision===core.revision)
+    assert.deepEqual(row.data.facts,item.facts)
+    assert.equal(row.iconImageUrl,null)
+    assert.equal(row.coverImageUrl,null)
+  }
+  const armor=items.find(i=>i.data.red_kind==='armor' && i.data.facts.penalty>0)
+  assert.ok(armor)
+  const stats={INT:6,REF:6,DEX:6,TECH:6,COOL:6,WILL:6,LUCK:6,MOVE:6,BODY:6,EMP:6}
+  const values={stats,humanity:{current:39},health:{current:30},cyberware:{},
+    inventory:{entries:[{key:armor.data.red_key,equipped:true}]}}
+  const adjusted=6-armor.data.facts.penalty
+  assert.deepEqual(projectedRedStats(values,items),{...stats,EMP:3,REF:adjusted,DEX:adjusted,MOVE:adjusted})
+  armor.data.facts.penalty=0
+  assert.deepEqual(projectedRedStats(values,redFixture()),{...stats,EMP:3,REF:adjusted,DEX:adjusted,MOVE:adjusted})
 })

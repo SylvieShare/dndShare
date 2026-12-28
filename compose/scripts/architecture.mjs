@@ -18,6 +18,14 @@ for(const file of ['build.gradle.kts','settings.gradle.kts',...['androidApp','ca
   if(/\b(?:frontend|native)[\\/]/.test(fs.readFileSync(path.join(root,file),'utf8')))
     problems.push('Legacy client input in '+file)
 }
+// Comparisons and one-off importers may read Vue. Standalone smoke tools must
+// work from a clean checkout with only the frozen release for rollback.
+for(const file of fs.readdirSync(path.join(root,'scripts'))){
+  if(!file.endsWith('.mjs') || /^(?:export-|compare-|audit-frontend\.|vue-rules\.)/.test(file))continue
+  const source=fs.readFileSync(path.join(root,'scripts',file),'utf8')
+  if(/['"`](?:[.\w-]+[\\/])*(?:(?:frontend|native)[\\/]|frontend['"`]|creation-parity[\\/]snapshot\.json|vue-rules\.mjs['"`])/.test(source))
+    problems.push('Legacy client input in scripts/'+file)
+}
 console.log('Shared UI documentation:',checkComponents(),'public functions')
 const graph = {catalog: ['shared'], rules: [], data: ['rules'], shared: ['share-ui','data'], androidApp: ['shared']}
 const manifest = fs.readFileSync(path.join(root,'androidApp/src/main/AndroidManifest.xml'), 'utf8')

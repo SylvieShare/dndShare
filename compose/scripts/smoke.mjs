@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import http from 'node:http'
+import {fixtureServer} from './fixture-server.mjs'
 import assert from 'node:assert/strict'
 import {createRequire} from 'node:module'
 import {fileURLToPath} from 'node:url'
@@ -86,10 +86,7 @@ import {worldSceneSmoke} from './world-scene-smoke.mjs'
 import {sessionSmoke} from './session-smoke.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const dist = path.join(root, process.argv.includes('--dev') ? 'build/ui-dev' : 'shared/build/dist/wasmJs/productionExecutable')
 const output = path.join(root,'build/smoke')
-const types = {'.js':'application/javascript','.html':'text/html','.wasm':'application/wasm','.xml':'application/xml',
-  '.ttf':'font/ttf','.webp':'image/webp','.json':'application/json'}
 const chronicle=process.argv.includes('--signed-in') && process.argv.includes('--chronicle')
 const offlineHandbook = process.argv.includes('--offline-handbook')
 const historyEvents=chronicle?[saveEvent]:[]
@@ -248,13 +245,7 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
     data.spark.iconImageUrl='/api/storage/images/9207'
   } : undefined,
 })
-const server = http.createServer((req,res)=>{
-  if(req.url.startsWith('/api/')) return api.handle(req,res)
-  const filename=path.resolve(dist,'.'+(req.url==='/'?'/index.html':req.url.split('?')[0]))
-  if (!filename.startsWith(dist+path.sep) || !fs.existsSync(filename) || !fs.statSync(filename).isFile()) return res.writeHead(404).end()
-  res.setHeader('content-type',types[path.extname(filename)]||'application/octet-stream')
-  fs.createReadStream(filename).pipe(res)
-})
+const server = fixtureServer(api)
 const serve = process.argv.includes('--serve')
 await new Promise(r=>server.listen(serve?18645:0,'127.0.0.1',r))
 if (serve) {

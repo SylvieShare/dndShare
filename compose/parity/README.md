@@ -422,8 +422,7 @@ Preview 0.2.184. В режиме `DND_TEST_VUE_DIST` сценарии `--wizard-
 характеристик, включая эмпатию с учётом текущей человечности. Данные RED должны совпасть
 целиком. Запросы направляются только в локальный стенд.
 
-Для [проверки всех ролей](../scripts/red-rollback-smoke.mjs) подготовьте снимок
-справочника и `:shared:uiDev`. Из каталога compose выполните команды ниже.
+Для [проверки всех ролей](../scripts/red-rollback-smoke.mjs) нужны Go, Playwright, Chromium и готовая сборка Vue в `DND_TEST_VUE_DIST`. [Локальный каталог](../scripts/red-fixture.mjs) читает `internal/cyberpunkred/core.json` в порядке импорта, а эффективные характеристики рассчитывает `engine/cli` на Go. Исходники Vue, внешний API и снимок справочника для этих проверок не нужны. Для команд `smoke.mjs --dev` дополнительно соберите `:shared:uiDev`. Из каталога compose выполните команды ниже.
 [SystemContractsTest](../rules/src/jvmTest/kotlin/ru/dndshare/client/SystemContractsTest.kt)
 записывает документы в `rules/build/test-red`. Используйте свежие документы после изменения правил.
 Успешное чтение не проверяет обратную запись из Vue или существующих персонажей пользователя.
@@ -444,9 +443,11 @@ node scripts/smoke.mjs --dev --signed-in --wizard-flow --red-flow --red-recipes 
 
 ### Возврат из Vue с офлайн-правкой
 
+Для проверки обратной записи всех 30 документов выполните `node scripts/red-rollback-smoke.mjs --wizard-return` после сборки `:shared:wasmJsBrowserDistribution`. Каждая пара роли и метода открывает отдельный профиль Compose. Проверка сравнивает правку псевдонима в Vue с локальным документом Compose, затем меняет его без сети, перезагружает страницу и сверяет единственную отправленную правку. Снимки сохраняются отдельно по роли и методу.
+
 [Сценарий возврата](../scripts/wizard-return.mjs) использует только отдельный локальный стенд.
 Укажите путь к распакованному каталогу `frontend` замороженной сборки в `DND_TEST_VUE_DIST`,
-подготовьте снимок RED и соберите `:shared:wasmJsBrowserDistribution`. Запускайте из compose.
+соберите `:shared:wasmJsBrowserDistribution`. Запускайте из compose.
 Сборки `:shared:uiDev` и `:shared:wasmJsBrowserDistribution` запускайте в отдельных вызовах
 Gradle. У задач Kotlin/Wasm общий каталог промежуточных файлов, и совместный вызов
 может завершиться ошибкой `implicit dependency`.

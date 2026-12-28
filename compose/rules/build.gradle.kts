@@ -30,6 +30,12 @@ tasks.named<Test>("jvmTest") {
     dependsOn(":shared:exportRules")
     val profiles = rootProject.file("shared/build/generated/playerRules")
     inputs.files(profiles.resolve("creation.json"), profiles.resolve("red.json"))
+    // The test host builds the Go dispatcher outside Kotlin's dependency graph.
+    inputs.files(rootProject.file("../go.mod"), rootProject.file("../internal/cyberpunkred/core.json"))
+    for (source in listOf("engine/cli", "../internal/cyberpunkred", "../internal/sheetrules")) {
+        inputs.files(rootProject.fileTree(source) { include("*.go"); exclude("*_test.go") })
+            .withPathSensitivity(PathSensitivity.RELATIVE)
+    }
     systemProperty("creation.profiles", profiles.absolutePath)
 }
 

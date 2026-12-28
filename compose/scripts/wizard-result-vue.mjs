@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import {projectedRedStats} from './red-fixture.mjs'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 
@@ -30,6 +31,7 @@ export async function openWizardResultInVue(page,url,uuid,original,{kind='grant'
     vue.on('pageerror',err=>failures.push(err.message))
     const red=kind==='red'
     const values=original.data.values
+    const expectedStats=red?projectedRedStats(values,redCatalogue):null
     const name=red?values.identity.handle:values.name
     const route=url+'char/'+uuid+(red?'':kind==='grant'?'?tab=spells':'?tab=weapons')
     const screenshot=kind==='grant'?'wizard-result-vue':'wizard-result-vue-'+caseId
@@ -40,9 +42,7 @@ export async function openWizardResultInVue(page,url,uuid,original,{kind='grant'
       const text=await vue.locator('body').innerText()
       assert.ok(text.includes(name))
       if(red){
-        const {redHumanity}=await import('../../frontend/src/features/character-editor/settings/cyberpunk-red/derived.js')
-        const {empathy}=redHumanity({baseEmpathy:values.stats.EMP,current:values.humanity.current})
-        for(const [key,score] of Object.entries({...values.stats,EMP:empathy})){
+        for(const [key,score] of Object.entries(expectedStats)){
           assert.ok(text.includes(key.toUpperCase()+'\n'+score+'\n'),key+' modifier changed')
         }
         assert.ok(text.includes('Киберимпланты') && text.includes('Роли и развитие'))
@@ -96,7 +96,7 @@ export async function openWizardResultInVue(page,url,uuid,original,{kind='grant'
     }
     if(process.argv.includes('--wizard-return')){
       const {roundTrip}=await import('./wizard-return.mjs')
-      await roundTrip({page,vue,url,uuid,kind,dir,reopened})
+      await roundTrip({page,vue,url,uuid,kind,dir,reopened,caseId})
       assert.deepEqual(failures,[])
     }
     console.log('Vue',info.version,caseId,'opened twice and preserved all Compose values')

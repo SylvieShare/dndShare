@@ -28,7 +28,7 @@ async function localSheet(page,uuid,version,pending=false,blocked=false){
   return pending?row.saved.draft.edits[0]:row.saved.sheet
 }
 
-export async function roundTrip({page,vue,url,uuid,kind,dir,reopened}){
+export async function roundTrip({page,vue,url,uuid,kind,dir,reopened,caseId=kind}){
   assert.equal(new URL(url).hostname,'127.0.0.1')
   const red=kind==='red'
   const tab=red?'personality':'journal'
@@ -48,7 +48,7 @@ export async function roundTrip({page,vue,url,uuid,kind,dir,reopened}){
   async function editVue(next){
     if(!red)await vue.mouse.click(653,216)
     const input=red?vue.getByPlaceholder('Имя / handle'):vue.locator('.desc-editor')
-    await vue.screenshot({path:path.join(dir,'return-'+kind+'-editor.png')})
+    await vue.screenshot({path:path.join(dir,'return-'+caseId+'-editor.png')})
     await input.waitFor({state:'visible',timeout:5000})
     const [reply]=await Promise.all([
       vue.waitForResponse(r=>r.url()===api+'/data'&&r.request().method()==='PATCH'&&
@@ -77,8 +77,8 @@ export async function roundTrip({page,vue,url,uuid,kind,dir,reopened}){
   const cached=await localSheet(page,uuid,remote.version)
   assert.deepEqual(cached.data,expected)
   await page.waitForTimeout(1500)
-  await page.screenshot({path:path.join(dir,'return-'+kind+'-online.png')})
-  console.log('Round trip',kind,before.version,remote.version)
+  await page.screenshot({path:path.join(dir,'return-'+caseId+'-online.png')})
+  console.log('Round trip',caseId,before.version,remote.version)
   if(process.argv.includes('--dev'))return
   const clip=red?{x:22,y:208,width:178,height:29}:{x:29,y:256,width:245,height:30}
   const ink=await page.screenshot({clip})
@@ -101,7 +101,7 @@ export async function roundTrip({page,vue,url,uuid,kind,dir,reopened}){
     assert.ok(shell?.fromServiceWorker(),'Cold navigation did not use the installed application')
     await offline.waitForSelector('canvas',{timeout:15000})
     await offline.waitForTimeout(3300)
-    await offline.screenshot({path:path.join(dir,'return-'+kind+'-offline.png')})
+    await offline.screenshot({path:path.join(dir,'return-'+caseId+'-offline.png')})
     assert.equal(await offline.evaluate(()=>navigator.onLine),false)
     assert.equal(offline.url(),target)
     assert.deepEqual(responses,[])
@@ -116,10 +116,10 @@ export async function roundTrip({page,vue,url,uuid,kind,dir,reopened}){
     await offline.keyboard.press('Control+a')
     await offline.keyboard.type('Nova Frost',{delay:40})
     await offline.waitForTimeout(600)
-    await offline.screenshot({path:path.join(dir,'return-'+kind+'-form.png')})
+    await offline.screenshot({path:path.join(dir,'return-'+caseId+'-form.png')})
     await offline.mouse.click(red?67:318,48+(red?281:490))
     await offline.waitForTimeout(1100)
-    await offline.screenshot({path:path.join(dir,'return-'+kind+'-pending.png')})
+    await offline.screenshot({path:path.join(dir,'return-'+caseId+'-pending.png')})
     const edit=await localSheet(offline,uuid,remote.version,true)
     const field=red?['values','identity','handle']:['values','notes']
     assert.deepEqual(edit.before,[{path:field,exists:true,value:red?next:expected.values.notes}])
@@ -153,12 +153,12 @@ export async function roundTrip({page,vue,url,uuid,kind,dir,reopened}){
       await context.setOffline(false)
       await Promise.all([refused,offline.reload()])
       await offline.waitForTimeout(2100)
-      await offline.screenshot({path:path.join(dir,'return-'+kind+'-conflict.png')})
+      await offline.screenshot({path:path.join(dir,'return-'+caseId+'-conflict.png')})
       assert.deepEqual((await (await vue.request.get(api)).json()).data,rival)
       const tap=async(x,y)=>{await offline.mouse.click(x,y,{delay:40});await offline.waitForTimeout(600)}
       assert.deepEqual(await localSheet(offline,uuid,remote.version,true,true),edit)
       await tap(69,red?146:219)
-      await offline.screenshot({path:path.join(dir,'return-'+kind+'-review.png')})
+      await offline.screenshot({path:path.join(dir,'return-'+caseId+'-review.png')})
       if(kind==='grant'){
         const region={x:57,y:410,width:262,height:24}
         const plain=await offline.screenshot({clip:region})
@@ -184,10 +184,10 @@ export async function roundTrip({page,vue,url,uuid,kind,dir,reopened}){
           sent.push(response.request().postDataJSON())
       })
       await tap(235,keepLocal?583:614)
-      await offline.screenshot({path:path.join(dir,'return-'+kind+'-confirm.png')})
+      await offline.screenshot({path:path.join(dir,'return-'+caseId+'-confirm.png')})
       await tap(274,536)
       await offline.waitForTimeout(1400)
-      await offline.screenshot({path:path.join(dir,'return-'+kind+'-resolved.png')})
+      await offline.screenshot({path:path.join(dir,'return-'+caseId+'-resolved.png')})
       const final=await (await vue.request.get(api)).json()
       assert.equal(final.version,concurrent.version+Number(keepLocal))
       assert.deepEqual(final.data,keepLocal?result:rival)
@@ -219,7 +219,7 @@ export async function roundTrip({page,vue,url,uuid,kind,dir,reopened}){
     // Local JSON stores nullable list-operation fields. HTTP omits them for a scalar set.
     assert.deepEqual(sent[0].patches,[{op:'set',path:field,value:changed}])
     await offline.waitForTimeout(1200)
-    await offline.screenshot({path:path.join(dir,'return-'+kind+'-synced.png')})
+    await offline.screenshot({path:path.join(dir,'return-'+caseId+'-synced.png')})
     const final=await (await vue.request.get(api)).json()
     assert.equal(final.version,remote.version+1)
     assert.deepEqual(final.data,result)
@@ -229,5 +229,5 @@ export async function roundTrip({page,vue,url,uuid,kind,dir,reopened}){
     await offline.close()
     await context.setOffline(false)
   }
-  console.log('Cold offline edit survived reload and synced once',kind)
+  console.log('Cold offline edit survived reload and synced once',caseId)
 }
