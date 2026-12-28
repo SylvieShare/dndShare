@@ -14,6 +14,10 @@
 
 Автономный прогон начинается с отдельной копии Git без каталога frontend. Подмодуль UI берётся из закреплённой ревизии. Соберите APK и Wasm по [инструкции](../README.md), запустите `python -B compose/scripts/verify_content.py` из корня. Проверьте `--guest-wizard` без входа, `--wizard-flow`, `--catalogue-images`, `--dawn`, `--inventory-events` и `--queue` с входом в dev, затем `--reading` в production. Для проверки split и отката выполните `node scripts/release/web-switch-smoke.mjs <путь-к-готовому-Vue-dist>`. Эти проверки не меняют домены или данные пользователей.
 
+## Группы справочника
+
+Из compose запустите [группировку](../scripts/handbook-groups-smoke.mjs) командой `node scripts/smoke.mjs --dev --handbook-groups`, затем добавьте `--signed-in` для локального снимка с отключённым API. Оба прогона проверяют порядок дробных значений, возврат из карточки, смену и снятие группировки. Для [Android](../androidApp/src/androidTest/kotlin/ru/dndshare/preview/CatalogueGroupsTest.kt) запускайте стенд с флагами `--dev --signed-in --handbook-groups --serve` и класс `ru.dndshare.preview.CatalogueGroupsTest` по инструкции SheetLinksTest ниже.
+
 ## Восстановление ядра расчётов
 
 Из compose запустите `node scripts/smoke.mjs --dev --engine-recovery`, затем повторите без `--dev` для собранного production Wasm. [Сценарий](../scripts/sheet-engine-smoke.mjs) запускает настоящий загрузчик в изолированной странице без service worker. Первые три загрузки получают HTTP 503, повреждённый бинарный файл и зависший ответ. Таймаут занимает 20 секунд. Проверяются завершение параллельных запросов, повтор на новом worker, отклонение версий 0 и 2, расчёты D&D, RED, V20 и повтор после перезагрузки. Серверные примеры проверяются из корня через `go test -count=1 ./internal/sheetrules`.

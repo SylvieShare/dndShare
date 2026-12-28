@@ -15,6 +15,7 @@
 
 | Задача в DnD Share | Точка входа | Граница ответственности |
 | --- | --- | --- |
+| Раскрываемая группа записей | [SectionHeading](shared/src/commonMain/kotlin/ru/dndshare/preview/Controls.kt) | Без обработчика это обычный заголовок раздела. С обработчиком вся строка становится кнопкой, шеврон и состояние для чтения с экрана следуют за раскрытием. Список хранит состояние групп и выводит только видимые строки. |
 | Ошибка расчёта листа | [calculationFailed](shared/src/commonMain/kotlin/ru/dndshare/preview/characters/SheetFallback.kt) и [PageNotice](shared/src/commonMain/kotlin/ru/dndshare/preview/Async.kt) | Для D&D, RED и V20 используйте одно сообщение с причиной, возвратом и повтором. Пока идёт повтор, кнопка расчёта недоступна, выход остаётся активным. |
 | Мастер с произвольным числом шагов | `ShareWizardFrame` и `ShareWizardActions` | Общий каркас управляет расположением, прокруткой и нижними кнопками. Доступность шага определяет продукт. |
 | Создание персонажа | [WizardFrame.kt](shared/src/commonMain/kotlin/ru/dndshare/preview/creation/WizardFrame.kt) | Одна обёртка для D&D, V20 и RED задаёт русские подписи, корзину и предпросмотр. Состав шагов приходит из выбранной системы. |

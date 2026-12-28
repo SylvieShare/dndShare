@@ -52,14 +52,15 @@ internal data class ListSelection(val books:Set<Long>,val fields:JsonObject,val 
 }
 
 @Composable
-internal fun FilterDialog(context:GameContext,index:Index?,type:Long?,facets:List<CatalogueFacet>,
+internal fun FilterDialog(context:GameContext,index:Index?,type:Long?,controls:CatalogueControls,
                           local:Library?,original:ListSelection,term:String,action:Action,
                           apply:(ListSelection)->Unit,close:()->Unit) {
     val repo=LocalSpace.current.catalogue
+    val facets=controls.filters
     val options=rememberRequest(context,facets,local) { catalogueOptions(repo,context,facets,local) }
     var selected by remember { mutableStateOf(original) }
     val link=selected.route(type,context.sourceVersionId,term)
-    val grouped=facets.filter { it.grouped && !options.value?.get(it.path).isNullOrEmpty() }
+    val grouped=controls.groups
     val heading: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             ShareHeading("Фильтры", Modifier.weight(1f))
@@ -95,7 +96,7 @@ internal fun FilterDialog(context:GameContext,index:Index?,type:Long?,facets:Lis
                 }
             }
         }
-        if (selected.size == 0 && books.isEmpty() && options.value?.values?.all { it.isEmpty() } == true)
+        if (grouped.isEmpty() && selected.size == 0 && books.isEmpty() && options.value?.values?.all { it.isEmpty() } == true)
             ShareHint("В этой коллекции пока нет фильтров.")
         if (link.length > 1024) ShareHint("Для ссылки выбрано слишком много значений.")
     }
@@ -134,26 +135,11 @@ private fun FilterSection(title: String, options: List<Pair<JsonPrimitive, Strin
     }
 }
 
-internal fun groupedRows(rows:List<CatalogueItem>,field:String,labels:List<Pair<JsonPrimitive,String>>):
-    List<Pair<String,List<CatalogueItem>>> {
-    if(field.isBlank()) return listOf("" to rows)
-    val groups=linkedMapOf<String,MutableList<CatalogueItem>>()
-    for (row in rows) {
-        for(value in row.facetValues(field).ifEmpty { listOf("") }) groups.getOrPut(value) { mutableListOf() }.add(row)
-    }
-    val order=labels.map { it.first.content }
-    val sorted=groups.keys.sortedWith(compareBy<String> { if(it.isBlank()) 2 else if(it in order) 0 else 1 }
-        .thenBy { order.indexOf(it) }.thenBy { it })
-    return sorted.map { k->
-        val title=labels.firstOrNull { it.first.content==k }?.second ?: k.ifBlank { "Без значения" }
-        title to groups.getValue(k)
-    }
-}
-
 @Composable
-internal fun ActiveFilters(context: GameContext, selection: ListSelection, facets: List<CatalogueFacet>,
+internal fun ActiveFilters(context: GameContext, selection: ListSelection, controls: CatalogueControls,
                            index: Index?, local: Library?, apply: (ListSelection) -> Unit) {
     val repo = LocalSpace.current.catalogue
+    val facets=controls.filters
     val active = facets.filter { it.path in selection.fields }
     val options = rememberRequest(context, active, local) { catalogueOptions(repo, context, active, local) }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -180,7 +166,7 @@ internal fun ActiveFilters(context: GameContext, selection: ListSelection, facet
             }
         }
         if (selection.group.isNotBlank()) {
-            val name = facets.find { it.path == selection.group }?.name ?: selection.group
+            val name = controls.groups.find { it.path == selection.group }?.name ?: selection.group
             ShareChip(true, { apply(selection.copy(group = "")) }) { Text("Группа · $name  ×") }
         }
     }

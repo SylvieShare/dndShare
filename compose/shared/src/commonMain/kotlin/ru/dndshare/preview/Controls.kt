@@ -1,5 +1,8 @@
 package ru.dndshare.preview
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.*
@@ -53,13 +56,32 @@ internal fun SearchField(value: String, hint: String = "Поиск", change: (St
 }
 
 @Composable
-internal fun SectionHeading(title: String, count: Int) {
-    Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        ShareTitle(title, style = MaterialTheme.typography.labelLarge)
+internal fun SectionHeading(title:String, count:Int, expanded:Boolean=false, toggle:(()->Unit)?=null) {
+    val label: @Composable () -> Unit = { ShareTitle(title, style = MaterialTheme.typography.labelLarge) }
+    val badge: @Composable () -> Unit = {
         Text(count.toString(), Modifier.background(Share.colors.raised, MaterialTheme.shapes.extraSmall)
             .padding(horizontal = 7.dp, vertical = 3.dp), color = Share.colors.secondary, fontSize = 11.sp, lineHeight = 16.sp)
-        HorizontalDivider(Modifier.weight(1f), color = Share.colors.border)
+    }
+    val spacing=Arrangement.spacedBy(10.dp)
+    if (toggle==null) {
+        Row(Modifier.fillMaxWidth().padding(top=12.dp),horizontalArrangement=spacing,verticalAlignment=Alignment.CenterVertically) {
+            label()
+            badge()
+            HorizontalDivider(Modifier.weight(1f),color=Share.colors.border)
+        }
+    } else {
+        val angle by animateFloatAsState(if (expanded) 90f else 0f,tween(if (LocalReducedMotion.current) 0 else 160))
+        ShareTextButton(toggle,Modifier.fillMaxWidth().semantics {
+            stateDescription=if (expanded) "Развёрнуто" else "Свёрнуто"
+        }) {
+            Icon(painterResource(Res.drawable.lucide_chevron_right),null,Modifier.size(18.dp).rotate(angle))
+            Row(Modifier.weight(1f).padding(horizontal=10.dp),horizontalArrangement=spacing,
+                verticalAlignment=Alignment.CenterVertically) {
+                label()
+                HorizontalDivider(Modifier.weight(1f),color=Share.colors.border)
+            }
+            badge()
+        }
     }
 }
 

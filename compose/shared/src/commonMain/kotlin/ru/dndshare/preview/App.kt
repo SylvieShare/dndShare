@@ -177,7 +177,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
                     ShareMenuHost(Modifier.fillMaxSize()) {
                         ReportSurface(platform) {
                             ShareCanvas {
-                                BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+                                AccountViewport(state) {
                                     CompositionLocalProvider(LocalWindow provides DndSizes.window(maxWidth)) {
                                         val pageMotion = Modifier.sharePageTransition(path.pageKey, history.size)
                                         if (path.startsWith("/screen/")) {
@@ -185,7 +185,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
                                         } else if (path.startsWith("/map-screen/")) {
                                             key(space, path) { MapPage(path.substringAfterLast('/'), public = true) }
                                         } else PageFrame(state,path,creation,platform=="web") {
-                                            key(space, path.pageKey) {
+                                            key(path.pageKey) {
                                                 pages.SaveableStateProvider(path.pageKey) {
                                                     Column(Modifier.fillMaxSize().then(pageMotion)) {
                                                         Feedback(start)
@@ -312,6 +312,17 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
                 }
             }
         }
+    }
+}
+
+// Bind the layout subcomposition to the account before measuring it. A recreated
+// Activity has a new Workspace instance, even when the owner and permissions match.
+private data class PageScope(val owner:Long?, val revision:Int, val offline:Boolean)
+
+@Composable
+private fun AccountViewport(state:AccountState,content:@Composable BoxWithConstraintsScope.()->Unit) {
+    key(PageScope(state.user?.id,state.revision,state.offline)) {
+        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding(),content=content)
     }
 }
 

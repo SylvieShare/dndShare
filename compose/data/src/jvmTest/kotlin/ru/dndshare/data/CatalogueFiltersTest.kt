@@ -10,10 +10,11 @@ class CatalogueFiltersTest {
         val fields=Json.parseToJsonElement("""[{"key":"identity","fields":[
             {"key":"size","name":"Размер","filter":true,"suggestTypeId":19,"type":"suggest_array","group":"true"}]},
             {"key":"classes","filter":true,"filter_item_type":9,"filter_path":"classes.id","type":"object_array"}]""")
-        val facets=catalogueFacets(ItemType(5,"Записи",fields=fields))
+        val controls=catalogueControls(ItemType(5,"Записи",fields=fields))
+        val facets=controls.filters
         assertEquals(listOf("identity.size","classes.id"),facets.map { it.path })
         assertEquals(19L,facets[0].dictionary)
-        assertTrue(facets[0].grouped)
+        assertEquals(listOf("identity.size"),controls.groups.map { it.path })
         assertEquals(JsonPrimitive(23L),facets[1].options(emptyList(),listOf(CatalogueItem(23,9,"Бард"))).single().first)
     }
 

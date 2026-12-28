@@ -9,7 +9,6 @@ data class CatalogueFacet(val path:String,val field:JsonObject) {
     val logical=field.text("type") in setOf("boolean","bool")
     val dictionary=listOf("suggestTypeId","suggest_id","suggest_type_id").firstNotNullOfOrNull { field[it].referenceId() }
     val references=field["filter_item_type"].referenceId()
-    val grouped=field.text("group")=="true"
 
     fun options(words:List<Suggest>,entries:List<CatalogueItem>):List<Pair<JsonPrimitive,String>> {
         val labels=field["filter_labels"].objectValue()
@@ -39,18 +38,23 @@ data class CatalogueFacet(val path:String,val field:JsonObject) {
     }
 }
 
-fun catalogueFacets(type:ItemType?):List<CatalogueFacet> {
-    val result=mutableListOf<CatalogueFacet>()
+data class CatalogueControls(val filters:List<CatalogueFacet>, val groups:List<CatalogueFacet>)
+
+/** The server may expose a virtual filter_path. Grouping always reads the actual document path. */
+fun catalogueControls(type:ItemType?):CatalogueControls {
+    val filters=mutableListOf<CatalogueFacet>()
+    val groups=mutableListOf<CatalogueFacet>()
     fun visit(fields:JsonElement?,prefix:String,depth:Int) {
         if (depth>10) return
         for (row in fields.arrayValue().filterIsInstance<JsonObject>()) {
             val path=prefix+row.text("key")
-            if(row.text("filter")=="true") result.add(CatalogueFacet(row.text("filter_path").ifBlank {path},row))
+            if(row.text("filter")=="true") filters.add(CatalogueFacet(row.text("filter_path").ifBlank {path},row))
+            if(row.text("group")=="true") groups.add(CatalogueFacet(path,row))
             visit(row["fields"],"$path.",depth+1)
         }
     }
     visit(type?.fields,"",0)
-    return result.distinctBy { it.path }
+    return CatalogueControls(filters.distinctBy { it.path },groups.distinctBy { it.path })
 }
 
 private val validFacet=Regex("[a-zA-Z0-9_]+(?:[.][a-zA-Z0-9_]+){0,9}")

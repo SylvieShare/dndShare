@@ -263,8 +263,8 @@ internal fun Collection(context: GameContext, repo: Catalogue, index: Index?, ty
         }
         local?.metadata?.suggests ?: repo.suggestions(wanted)
     }
-    val facets=remember(current) { catalogueFacets(current) }
-    val grouping=facets.find { it.path==selection.group && it.grouped }
+    val controls=remember(current) { catalogueControls(current) }
+    val grouping=controls.groups.find { it.path==selection.group }
     val labels=rememberRequest(context,grouping,local) {
         if (grouping==null) emptyList() else catalogueOptions(repo,context,listOf(grouping),local)[grouping.path].orEmpty()
     }
@@ -291,20 +291,21 @@ internal fun Collection(context: GameContext, repo: Catalogue, index: Index?, ty
                 Icon(painterResource(Res.drawable.lucide_list_filter), "Фильтры и книги",
                     tint = if (selection.size > 0) Share.colors.highlight else Share.colors.text)
             }
-            if (menu) FilterDialog(context, index, type, facets, local, selection, term, filterAction, ::apply) { menu = false }
+            if (menu) FilterDialog(context, index, type, controls, local, selection, term, filterAction, ::apply) { menu = false }
         }
         if (current != null && LocalSpace.current.catalogueEdits.signedIn) ShareIconButton({ creating = true }) {
             Icon(painterResource(Res.drawable.lucide_plus), "Добавить запись", tint = Share.colors.highlight)
         }
     }
     if (!menu) Feedback(filterAction)
-    if (selection.size > 0) ActiveFilters(context, selection, facets, index, local, ::apply)
+    if (selection.size > 0) ActiveFilters(context, selection, controls, index, local, ::apply)
     if (type == null && term.trim().isEmpty()) {
         ShareHint("Ищите по всем разделам выбранной системы.")
         return
     }
     val updated by repo.revision.collectAsState()
-    key(term.trim(), selection, grouping?.path) {
+    key(term.trim(), selection) {
+        var expanded by rememberSaveable { mutableStateOf(listOf<String>()) }
         val scroll = rememberLazyListState()
         var requested by rememberSaveable { mutableIntStateOf(40) }
         key(local, updated) {
@@ -350,15 +351,29 @@ internal fun Collection(context: GameContext, repo: Catalogue, index: Index?, ty
             }
             LaunchedEffect(Unit) { if (query.isNotBlank()) delay(260); append() }
             val groups = remember(rows.size, grouping, labels.value) {
-                groupedRows(rows.toList(), grouping?.path.orEmpty(), labels.value.orEmpty())
+                catalogueGroups(rows.toList(), grouping, labels.value.orEmpty())
+            }
+            LaunchedEffect(selected,groups) {
+                if (grouping!=null && selected!=null) {
+                    val chosen=groups.firstOrNull { group -> group.entries.any { it.id==selected } }
+                    if (chosen!=null && chosen.key !in expanded) expanded=expanded+chosen.key
+                }
             }
             if (initial) {
                 repeat(4) { ShareSkeleton(Modifier.height(64.dp)) }
             } else
             LazyColumn(state = scroll, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-                for ((groupIndex,group) in groups.withIndex()) {
-                    if (group.first.isNotBlank()) item { ShareHeading(group.first+" · "+group.second.size) }
-                    items(group.second, key = { "$groupIndex/"+it.id }) { item ->
+                for (group in groups) {
+                    if (grouping!=null) {
+                        val openGroup=group.key in expanded
+                        item(key="group/"+group.key) {
+                            SectionHeading(group.title,group.entries.size,openGroup) {
+                                expanded=if (openGroup) expanded-group.key else expanded+group.key
+                            }
+                        }
+                        if (!openGroup) continue
+                    }
+                    items(group.entries, key = { "entry/"+it.id }) { item ->
                         CatalogueRow(item,current ?: index?.types?.find { it.id==item.typeId },selected==item.id,words.value.orEmpty()) {
                             open(item.id,term)
                         }
