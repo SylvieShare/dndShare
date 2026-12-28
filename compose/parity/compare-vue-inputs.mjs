@@ -21,6 +21,12 @@ try {
   assert.deepEqual([...text(join(src,'app/router.js')).matchAll(/^\s*path:\s*['"]([^'"]+)['"]/gm)].map(m=>m[1]),contract.routes)
   for(const name of contract.roots) assert.ok(statSync(resolve(src,name)).isDirectory(),name)
   for(const name of contract.references) assert.ok(statSync(resolve(root,name)).isFile(),name)
+  const local=JSON.parse(text(join(compose,'parity/legacy-local.json')))
+  const sites=readdirSync(src,{recursive:true}).map(name=>name.replaceAll('\\','/'))
+    .filter(name=>/\.(?:[cm]?[jt]sx?|vue)$/.test(name) && !/\.(test|spec)\./.test(name))
+    .filter(name=>/\b(?:localStorage|sessionStorage|indexedDB|usePersistedDraft)\b/.test(text(join(src,name))))
+  assert.deepEqual(sites.sort(),Object.values(local).flat().sort(),'Review changed browser storage users before cutover')
+  console.log('Checked',sites.length,'direct browser storage references by source file')
   const revision=text(join(src,'features/tutorials/lib/tutorialIdentity.js')).match(/TUTORIAL_REVISION\s*=\s*(\d+)/)?.[1]
   assert.equal(revision,text(join(content,'tutorial-revision.txt')).trim())
   const handbook=join(src,'features/handbook/rules')

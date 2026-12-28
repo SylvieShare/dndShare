@@ -1,0 +1,28 @@
+{
+  "sync.wizard-import": [
+    "features/character-list/composables/useDndCreateWizard.js",
+    "features/character-list/composables/useRedCreateWizard.js",
+    "shared/composables/usePersistedDraft.js"
+  ],
+  "sync.snapshot-import": [
+    "features/character-editor/lib/characterSnapshots.js"
+  ],
+  "sync.preferences": [
+    "features/handbook/pages/ViewHandbook.vue",
+    "features/maps/composables/useMapRenderSettings.js",
+    "features/narrative-graph/composables/useGraphViewPersistence.js",
+    "features/sessions/components/SessionLocationsWorkspace.vue",
+    "features/sessions/components/SessionTimerStack.vue",
+    "features/sessions/composables/useChapterGraph.js",
+    "features/sessions/composables/useSessionEntityNavigationHistory.js",
+    "features/sessions/composables/useSessionJournal.js",
+    "features/sessions/composables/useSessionPrimaryView.js",
+    "features/sessions/composables/useSessionWorkspace.js",
+    "stores/gameContext.js"
+  ],
+  "sync.queue": [
+    "platform/journal.js",
+    "platform/offline.js",
+    "platform/storage.js"
+  ]
+}
