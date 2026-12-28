@@ -23,11 +23,12 @@ data class LocalChange(val key: String, val expected: String?, val value: String
 
 /** Atomic writes. Null means missing. A failed comparison must not alter any row. */
 interface LocalStore {
+    val draftVault: DraftVault? get() = null
     suspend fun read(key: String): String?
     suspend fun replace(key: String, expected: String?, value: String?): Boolean
     /** Compare both changes and all read-only preconditions before writing either. Ordered stores commit first before second for crash safety. */
     suspend fun replacePair(first: LocalChange, second: LocalChange, checks: Map<String,String?> = emptyMap()): Boolean
-    suspend fun clear(prefix: String)
+    suspend fun clear(prefix: String, retention: DraftRetention? = null)
 }
 
 open class Problem(val status: Int, message: String) : Exception(message)

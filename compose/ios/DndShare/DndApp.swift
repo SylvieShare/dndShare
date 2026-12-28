@@ -1,4 +1,6 @@
 import SwiftUI
+import Security
+import CryptoKit
 import AVFoundation
 import PhotosUI
 import ImageIO
@@ -101,6 +103,26 @@ private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate, 
         }.resume()
     }
 
+    private func draftKey(create: Bool) throws -> SymmetricKey {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "ru.dndshare.preview.drafts",
+            kSecAttrAccount as String: "v1"
+        ]
+        var read = query
+        read[kSecReturnData as String] = true
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(read as CFDictionary, &item)
+        if status == errSecSuccess, let bytes = item as? Data { return SymmetricKey(data: bytes) }
+        guard create && status == errSecItemNotFound else { throw CocoaError(.fileReadNoPermission) }
+        let key = SymmetricKey(size: .bits256)
+        var record = query
+        record[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        record[kSecValueData as String] = key.withUnsafeBytes { Data($0) }
+        guard SecItemAdd(record as CFDictionary, nil) == errSecSuccess else { throw CocoaError(.fileWriteNoPermission) }
+        return key
+    }
+
     func storage(operation: String, key: String, expected: String?, value: String?, result: IosReply) {
         database.async {
             do {
@@ -110,14 +132,33 @@ private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate, 
                 try fm.createDirectory(at: base, withIntermediateDirectories: true)
                 let name = Data(key.utf8).base64EncodedString().replacingOccurrences(of: "/", with: "_")
                 let file = base.appendingPathComponent(name)
-                if operation == "clear" {
+                if operation == "protect" || operation == "recover" {
+                    let secret = try self.draftKey(create: operation == "protect")
+                    guard let value else { throw CocoaError(.fileReadCorruptFile) }
+                    let label = Data(key.utf8)
+                    if operation == "protect" {
+                        let box = try AES.GCM.seal(Data(value.utf8), using: secret, authenticating: label)
+                        guard let bytes = box.combined else { throw CocoaError(.fileWriteUnknown) }
+                        result.finish(status: 200, body: bytes.base64EncodedString())
+                    } else {
+                        guard let bytes = Data(base64Encoded: value) else { throw CocoaError(.fileReadCorruptFile) }
+                        let box = try AES.GCM.SealedBox(combined: bytes)
+                        let plain = try AES.GCM.open(box, using: secret, authenticating: label)
+                        result.finish(status: 200, body: String(decoding: plain, as: UTF8.self))
+                    }
+                    return
+                }
+                if operation == "clear" || operation == "keys" {
+                    var keys: [String] = []
                     for url in try fm.contentsOfDirectory(at: base, includingPropertiesForKeys: nil) {
                         let encoded = url.lastPathComponent.replacingOccurrences(of: "_", with: "/")
-                        if let raw = Data(base64Encoded: encoded), String(decoding: raw, as: UTF8.self).hasPrefix(key) {
-                            try fm.removeItem(at: url)
-                        }
+                        guard let raw = Data(base64Encoded: encoded) else { continue }
+                        let name = String(decoding: raw, as: UTF8.self)
+                        if !name.hasPrefix(key) { continue }
+                        if operation == "keys" { keys.append(name) }
+                        else { try fm.removeItem(at: url) }
                     }
-                    result.finish(status: 200, body: "")
+                    result.finish(status: 200, body: String(decoding: try JSONEncoder().encode(keys), as: UTF8.self))
                     return
                 }
                 let previous = fm.fileExists(atPath: file.path) ? try String(contentsOf: file, encoding: .utf8) : nil

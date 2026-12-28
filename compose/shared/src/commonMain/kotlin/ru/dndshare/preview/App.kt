@@ -148,7 +148,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
     }
     LaunchedEffect(state.revision, path, state.checking, state.offline) {
         if (state.checking) return@LaunchedEffect
-        navigation.resolveOwner(state.user?.id)
+        navigation.resolveOwner(state.user?.id,state.expired)
         if (state.user!=null) navigation.restrictAdministration(state.admin,state.reviewer)
         if (privateRoute(navigation.current) && state.user == null) navigation.login()
     }

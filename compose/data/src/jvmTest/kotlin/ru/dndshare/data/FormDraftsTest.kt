@@ -143,7 +143,8 @@ class FormDraftsTest {
             check.join()
             assertFalse(client.account.state.value.offline)
             assertNull(client.account.state.value.user)
-            assertEquals(setOf("account:9:keep"),db.rows.keys)
+            assertEquals(setOf("account:9:keep","sealed-work:v1:7"),db.rows.keys)
+            assertFalse(db.rows.values.any { it.contains("edit") })
             assertFailsWith<CancellationException> { slot.save(fields("late")) }
         }
     }

@@ -89,7 +89,8 @@ class Client(
                     storage.replacePair(owned(first),owned(second),if (profile==null) guards else guards+("profile" to profile))
                 }
             }
-            override suspend fun clear(prefix: String) {
+            override suspend fun clear(prefix: String, retention: DraftRetention?) {
+                require(retention == null)
                 checkActive()
                 account.writeFor(revision) { storage.clear(accountPrefix + prefix) }
             }

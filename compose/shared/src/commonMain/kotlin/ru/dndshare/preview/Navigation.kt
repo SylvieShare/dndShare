@@ -27,7 +27,11 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
         login()
     }
 
+    private var interrupted by mutableStateOf<Pair<Long,String>?>(null)
+    internal val renewingSession get() = interrupted != null
+
     internal fun cancelAuth() {
+        interrupted = null
         auth = false
         guestWizard = null
     }
@@ -59,12 +63,23 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
 
     /** First resolution keeps incoming links. A known owner leaving also
      * invalidates deferred navigation and overlays from that workspace. */
-    internal fun resolveOwner(id: Long?) {
-        val leaving = owner != null && owner != id
+    internal fun resolveOwner(id: Long?, expired: Boolean = false) {
+        val previous = owner
+        val leaving = previous != null && previous != id
         owner = id
         if (!leaving) {
             setStartPage(id != null)
+            if (id != null && interrupted != null) {
+                val resume = interrupted?.takeIf { it.first == id }?.second
+                cancelAuth()
+                if (resume != null) go(resume)
+            }
             return
+        }
+        // Never put a private return address in a guest URL or a saved navigation stack.
+        val resume = current.takeIf { route ->
+            expired && id == null && (route.startsWith("/char/") && linkArgument(route,"session") == null ||
+                route.startsWith("/chars/new") || route.startsWith("/maps/editor"))
         }
         sequence++
         onLeave = null
@@ -82,6 +97,10 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
         stack.clear()
         stack.add(start)
         replaceAddress(start)
+        if (resume != null) {
+            interrupted = previous to resume
+            login()
+        }
     }
 
     private fun startPage(signedIn: Boolean) = if (signedIn) "/chars" else "/handbook"

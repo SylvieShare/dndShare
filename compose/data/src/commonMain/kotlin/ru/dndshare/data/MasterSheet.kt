@@ -141,7 +141,8 @@ private class SheetMemory : LocalStore {
         apply(second)
         true
     }
-    override suspend fun clear(prefix: String) = gate.withLock {
+    override suspend fun clear(prefix: String, retention: DraftRetention?) = gate.withLock {
+        require(retention == null)
         rows.keys.removeAll { it.startsWith(prefix) }
         Unit
     }

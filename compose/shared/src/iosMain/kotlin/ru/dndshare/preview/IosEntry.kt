@@ -79,7 +79,13 @@ private suspend fun awaitResult(start: (IosReply) -> Unit): Response = suspendCa
 // Each window has its own host. All windows use the same directory.
 private val fileGate = Mutex()
 
-private class AppleStorage(val host: IosHost) : LocalStore {
+private class AppleStorage(val host: IosHost) : LocalStore, DraftVault {
+    override val draftVault get() = this
+    override suspend fun keys(prefix:String) = fileGate.withLock {
+        kotlinx.serialization.json.Json.decodeFromString<List<String>>(access("keys",prefix).body)
+    }
+    override suspend fun protect(label:String,data:String) = access("protect",label,value=data).body
+    override suspend fun recover(label:String,data:String) = access("recover",label,value=data).body
     private suspend fun access(op: String, key: String, old: String? = null, value: String? = null) =
         awaitResult { host.storage(op, key, old, value, it) }.also { check(it.status != 0) }
     private suspend fun get(key: String) = access("get", key).takeIf { it.status == 200 }?.body
@@ -101,7 +107,8 @@ private class AppleStorage(val host: IosHost) : LocalStore {
             true
         }
     }
-    override suspend fun clear(prefix: String) = fileGate.withLock {
+    override suspend fun clear(prefix: String, retention: DraftRetention?) = fileGate.withLock {
+        if (retention != null && get("profile") != retention.profile) return@withLock
         withContext(NonCancellable) { access("clear", prefix); Unit }
     }
 }

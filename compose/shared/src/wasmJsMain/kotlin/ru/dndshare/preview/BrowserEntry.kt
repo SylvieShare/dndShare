@@ -61,6 +61,15 @@ private external fun fetchApi(path: String, method: String, body: String?, contr
         let output = null
         const profile=op==='read' && other==='profile' ? store.get('profile') : null
         if (op==='clear') store.delete(IDBKeyRange.bound(key,key+'\uffff'))
+        else if (op==='keys') {
+            const req=store.getAllKeys(IDBKeyRange.bound(key,key+'\uffff'))
+            req.onsuccess=()=>{output=JSON.stringify(req.result)}
+        } else if (op==='prune') {
+            const owner=store.get('profile')
+            owner.onsuccess=()=>{
+                if ((owner.result??null)===expected) store.delete(IDBKeyRange.bound(key,key+'\uffff'))
+            }
+        }
         else {
             const write = (k,old,v) => {
                 if (old===v) return
@@ -115,7 +124,11 @@ private external fun profileChannel(notify:()->Unit):JsAny?
 @JsFun("""channel => {try{channel?.postMessage(null)}catch{}}""")
 private external fun notifyProfile(channel:JsAny?)
 
-private object BrowserStore : LocalStore,ProfileReader {
+private object BrowserStore : LocalStore,ProfileReader,DraftVault {
+    override val draftVault get() = this
+    override suspend fun keys(prefix: String) = Json.decodeFromString<List<String>>(requireNotNull(access("keys",prefix)))
+    override suspend fun protect(label: String,data: String) = protectDraft(label,data,false).await<JsString>().toString()
+    override suspend fun recover(label: String,data: String) = protectDraft(label,data,true).await<JsString>().toString()
     var channel:JsAny?=null
     override suspend fun readWithProfile(key:String):ProfileRead {
         val raw=transact("read",key,null,null,"profile",null,null,null).await<JsString>().toString()
@@ -141,7 +154,10 @@ private object BrowserStore : LocalStore,ProfileReader {
         require(first.key != second.key)
         return access("write", first.key, first.expected, first.value, second,checks) == "ok"
     }
-    override suspend fun clear(prefix: String) { access("clear", prefix) }
+    override suspend fun clear(prefix: String, retention: DraftRetention?) {
+        if (retention == null) access("clear", prefix)
+        else access("prune", prefix, retention.profile)
+    }
 }
 
 @JsFun("""async (address) => {

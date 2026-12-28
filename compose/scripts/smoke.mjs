@@ -363,6 +363,12 @@ async function check(){
       assert.deepEqual(errors,[])
       return
     }
+    if (process.argv.includes('--signed-in') && process.argv.includes('--profile-expiry')) {
+      const {profileExpirySmoke}=await import('./profile-expiry-smoke.mjs')
+      await profileExpirySmoke(page,url,capture)
+      assert.deepEqual(errors,['401 '+url+'api/char/hero/data'])
+      return
+    }
     if (process.argv.includes('--signed-in') && process.argv.includes('--profile-boundary')) {
       const {profileBoundarySmoke}=await import('./profile-boundary-smoke.mjs')
       await profileBoundarySmoke(page,url,capture,api.requests,output)

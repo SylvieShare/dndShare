@@ -11,10 +11,13 @@ import ru.dndshare.data.ProfileRead
 import ru.dndshare.data.ProfileReader
 import ru.dndshare.data.LocalChange
 import ru.dndshare.data.LocalStore
+import ru.dndshare.data.DraftRetention
 
 /** Small chunks keep full sheets and catalogue pages below Android's CursorWindow limit. */
 internal class AndroidStorage(context: Context) :
     SQLiteOpenHelper(context.applicationContext, "workspace.db", null, 1), LocalStore, ProfileReader {
+    override val draftVault = AndroidDraftVault(this)
+
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE parts (k TEXT NOT NULL, n INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY(k,n))")
     }
@@ -71,9 +74,18 @@ internal class AndroidStorage(context: Context) :
         }
     }
 
-    override suspend fun clear(prefix: String) = withContext(Dispatchers.IO) {
+    override suspend fun clear(prefix: String, retention: DraftRetention?) = withContext(Dispatchers.IO) {
         require(prefix.isNotEmpty())
-        writableDatabase.delete("parts", "substr(k,1,length(?))=?", arrayOf(prefix, prefix))
-        Unit
+        val db = writableDatabase
+        if (retention == null) {
+            db.delete("parts", "substr(k,1,length(?))=?", arrayOf(prefix, prefix))
+            return@withContext
+        }
+        db.beginTransaction()
+        try {
+            if (load(db,"profile") != retention.profile) return@withContext
+            db.delete("parts","substr(k,1,length(?))=?",arrayOf(prefix,prefix))
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
     }
 }

@@ -7,7 +7,20 @@ import kotlin.test.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 
-internal class Memory : LocalStore {
+internal class Memory : LocalStore, DraftVault {
+    override val draftVault get() = this
+    private val sealedRows = mutableMapOf<String,Pair<String,String>>()
+    override suspend fun keys(prefix: String) = rows.keys.filter { it.startsWith(prefix) }
+    override suspend fun protect(label:String,data:String):String {
+        val token="sealed-" + sealedRows.size
+        sealedRows[token]=label to data
+        return token
+    }
+    override suspend fun recover(label:String,data:String):String {
+        val (owner,plain)=sealedRows.getValue(data)
+        require(owner==label)
+        return plain
+    }
     val rows = mutableMapOf<String, String>()
     override suspend fun read(key: String) = rows[key]
     override suspend fun replace(key: String, expected: String?, value: String?): Boolean {
@@ -24,7 +37,10 @@ internal class Memory : LocalStore {
         }
         return true
     }
-    override suspend fun clear(prefix: String) { rows.keys.removeAll { it.startsWith(prefix) } }
+    override suspend fun clear(prefix: String, retention: DraftRetention?) {
+        if (retention != null && rows["profile"] != retention.profile) return
+        rows.keys.removeAll { it.startsWith(prefix) }
+    }
 }
 
 internal val alice = Response(200, """{"auth":true,"user":{"id":7,"login":"alice","roles":["ADMIN"]}}""")
@@ -137,6 +153,86 @@ class ClientContractsTest {
         assertNull(repo.cached("sheet"))
         assertNull(db.rows["account:7:pending"])
         assertNotNull(db.rows["profile"])
+    }
+
+    @Test fun expiryDuringWriteRetainsOnlyTheOwnersWorkUntilTheSameLogin() = runTest {
+        val db=Memory()
+        var identity=alice
+        val packets=mutableListOf<String>()
+        val network=Transport { path,method,raw ->
+            when {
+                path.endsWith("checkAuth") || path.endsWith("/auth") -> identity
+                path.endsWith("/logout") -> Response(204)
+                method=="PATCH" -> {
+                    packets+=requireNotNull(raw)
+                    val id=WireJson.parseToJsonElement(raw).jsonObject.text("mutationId")
+                    if(packets.size==1) {
+                        identity=guest
+                        Response(401)
+                    } else Response(200,WireJson.encodeToString(SheetChange(8,9,id,rename)))
+                }
+                else -> Response(200,WireJson.encodeToString(initial))
+            }
+        }
+        val (client,space)=login(network,db)
+        space.characters.open("clean")
+        val edited=space.characters.edit("hero",space.characters.open("hero"),rename)
+        val wizard=ru.dndshare.client.character.creation.CreationDraft(editionId=4,name="Пепел")
+        space.characters.saveDraft(wizard)
+        db.rows["account:7:form:admin:item:1:2:3"]="privileged"
+        db.rows["account:7:form:world:secret"]="world"
+        db.rows["account:7:chars"]="cache"
+        assertFailsWith<Problem>{space.characters.flush("hero")}
+        assertNull(client.account.state.value.user)
+        assertEquals(setOf("sealed-work:v1:7"),db.rows.keys)
+        assertFailsWith<CancellationException>{space.characters.cached("hero")}
+        val visitor=client.workspace(client.account.state.value)
+        assertNull(visitor.characters.cached("hero"))
+        assertNull(visitor.characters.draft(4))
+        identity=Response(200,"""{"auth":true,"user":{"id":9,"login":"bob"}}""")
+        val (bob,other)=login(network,db)
+        assertNull(other.characters.cached("hero"))
+        assertNull(other.characters.draft(4))
+        other.characters.retryPending()
+        bob.account.logout()
+        assertEquals(1,packets.size)
+        identity=alice
+        val (again,restored)=login(network,db)
+        assertEquals(wizard,restored.characters.draft(4))
+        assertEquals(edited.displayed,restored.characters.open("hero").displayed)
+        assertFailsWith<Problem>{again.account.logout()}
+        restored.characters.retryPending()
+        assertEquals(2,packets.size)
+        assertEquals(packets.first(),packets.last())
+        assertFalse(requireNotNull(restored.characters.cached("hero")).pending)
+        again.account.logout()
+        assertTrue(db.rows.isEmpty())
+    }
+
+    @Test fun authenticatedAccountSwitchAndOfflineExpiryKeepDraftsButDropCleanRows()=runTest {
+        for (switch in listOf(false,true)) {
+            val db=Memory()
+            var now=100L
+            val owner=Account(Transport{_,_,_->alice},db){now}
+            owner.restore()
+            db.rows["account:7:red-wizard:4"]="draft"
+            db.rows["account:7:form:word:1:2:new"]="word"
+            db.rows["account:7:combat-requests"]="[\"room\"]"
+            db.rows["account:7:encounter:room"]="unconfirmed"
+            db.rows["account:7:sheet:clean"]="cache"
+            if(!switch)now+=31L*86400000
+            val account=Account(Transport{_,_,_->if(switch)Response(200,"""{"auth":true,"user":{"id":9,"login":"bob"}}""") else Response(0)},db){now}
+            account.restore()
+            assertEquals(if(switch)9L else null,account.state.value.user?.id)
+            assertNull(db.rows["account:7:sheet:clean"])
+            assertFalse(db.rows.keys.any { it.startsWith("account:7:") })
+            assertNotNull(db.rows["sealed-work:v1:7"])
+            assertFalse(db.rows.values.any { it.contains("draft") || it.contains("unconfirmed") })
+            login(Transport { _,_,_->alice },db)
+            assertEquals("draft",db.rows["account:7:red-wizard:4"])
+            assertEquals("word",db.rows["account:7:form:word:1:2:new"])
+            assertEquals("unconfirmed",db.rows["account:7:encounter:room"])
+        }
     }
 
     @Test fun healthEventAndPatchSurviveRestartAsOnePacket() = runTest {

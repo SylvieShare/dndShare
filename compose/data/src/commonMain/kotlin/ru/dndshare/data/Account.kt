@@ -18,6 +18,7 @@ data class AccountState(
     val user: User? = null,
     val checking: Boolean = true,
     val offline: Boolean = false,
+    val expired: Boolean = false,
     val edition: GameContext? = user?.gameContext?.takeIf { it.sourceVersionId > 0 },
     val revision: Int = 0,
 ) {
@@ -110,7 +111,7 @@ class Account internal constructor(
                 mutable.value=AccountState(checking=false,edition=visitor,revision=current.revision+1)
                 throw failure
             }
-            if (previous!=null) withContext(NonCancellable) { store.clear("account:"+previous.id+":") }
+            if (previous!=null) withContext(NonCancellable) { store.expireAccount(previous.id) }
         }
     }
 
@@ -132,7 +133,7 @@ class Account internal constructor(
         if (revision!=current.revision) return@withLock
         val before=store.record<Profile>("profile")
         if (before?.user?.id!=owner.id || before.expires<=now()) {
-            rejected(revision)
+            rejected(revision, expired = before?.user?.id == owner.id)
             return@withLock
         }
         val identity=try {
@@ -204,7 +205,7 @@ class Account internal constructor(
             throw CancellationException("Не удалось подтвердить аккаунт")
         }
         if (profile?.user?.id!=id || profile.expires<=now()) {
-            rejected(revision)
+            rejected(revision, expired = profile?.user?.id == id)
             throw CancellationException("Сменился аккаунт")
         }
         if (current.user?.roles?.toSet()!=profile.user.roles.toSet()) {
@@ -222,7 +223,7 @@ class Account internal constructor(
 
     private suspend fun accept(user:User,expires:Long?,expected:String?) {
         val until = expires ?: (now() + 30L * 86400000L)
-        store.commit("profile",expected,WireJson.encodeToString(Profile(user,until)))
+        store.acceptProfile(user.id,expected,WireJson.encodeToString(Profile(user,until)))
         val same = current.user == user
         mutable.value = AccountState(user, checking = false, revision = if (same) current.revision else current.revision + 1)
     }
@@ -288,12 +289,12 @@ class Account internal constructor(
         mutable.update { it.copy(user = it.user?.copy(hasCharacters = present)) }
     }
 
-    private suspend fun clearProfile(id: Long) = withContext(NonCancellable) {
+    private suspend fun clearProfile(id: Long, discard: Boolean = false) = withContext(NonCancellable) {
         val saved = store.read("profile")
         if (saved != null && WireJson.decodeFromString<Profile>(saved).user.id == id) {
             store.commit("profile", saved, null)
         }
-        store.clear("account:$id:")
+        if (discard) store.clear("account:$id:") else store.expireAccount(id)
     }
 
     /** The warning is invalidated if a new unconfirmed command arrives before logout. */
@@ -343,17 +344,17 @@ class Account internal constructor(
         if (!discardCommands.containsAll(pendingTableCommands()))
             throw Problem(409,"Не подтверждены действия в сессии. Проверьте отправку перед выходом.")
         http.call("/user/logout", "POST")
-        invalidate(user)
+        invalidate(user, discard = true)
     }
 
-    private suspend fun invalidate(user: User) {
-        mutable.value = AccountState(checking = false, revision = current.revision + 1)
-        clearProfile(user.id)
+    private suspend fun invalidate(user: User, discard: Boolean = false, expired: Boolean = !discard) {
+        mutable.value = AccountState(checking = false, expired = expired, revision = current.revision + 1)
+        clearProfile(user.id, discard)
         mutable.value = current.copy(edition = store.record("guest:edition"))
     }
 
-    internal suspend fun rejected(revision: Int) = gate.withLock {
+    internal suspend fun rejected(revision: Int, expired: Boolean = true) = gate.withLock {
         val user = current.user
-        if (current.revision == revision && user != null) invalidate(user)
+        if (current.revision == revision && user != null) invalidate(user, expired = expired)
     }
 }

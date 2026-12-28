@@ -7,6 +7,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import ru.dndshare.data.*
+import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 import kotlinx.serialization.json.*
 
@@ -72,6 +73,67 @@ class ProfileStorageTest {
         assertEquals(4,routes.size)
         assertEquals(routes.take(2),routes.drop(2))
         assertNotEquals(routes[0].substringBeforeLast('/'),routes[1].substringBefore("/suggest"))
+    }
+
+    @Test fun expiredLoginReopensOnlyPendingWorkInTheOwnersSQLitePartition()=runBlocking {
+        require(context.packageName=="ru.dndshare.preview.smoke")
+        val owner=7256L
+        val id="test-$owner"
+        val prefix="account:$owner:"
+        val changes=listOf(SheetPatch(path=sheetPath("values","name"),value=JsonPrimitive("Черновик")))
+        var expired=false
+        var sent=""
+        val api=Transport { path,method,body ->
+            when {
+                path.endsWith("checkAuth") && expired -> Response(200,"""{"auth":false}""")
+                method=="PATCH" && sent.isEmpty() -> {
+                    sent=requireNotNull(body)
+                    expired=true
+                    Response(401)
+                }
+                method=="PATCH" -> {
+                    assertEquals(sent,body)
+                    val key=WireJson.parseToJsonElement(sent).jsonObject.text("mutationId")
+                    Response(200,WireJson.encodeToString(SheetChange(1,2,key,changes)))
+                }
+                else -> this@ProfileStorageTest.api(owner).exchange(path,method,body)
+            }
+        }
+        AndroidStorage(context).use { storage ->
+            val client=Client(api,storage)
+            client.account.restore()
+            val repo=client.workspace(client.account.state.value).characters
+            repo.list()
+            val draft="z".repeat(300000)
+            assertTrue(storage.replace(prefix+"wizard:2",null,draft))
+            repo.edit(id,repo.open(id),changes)
+            assertEquals(401,(runCatching { repo.flush(id) }.exceptionOrNull() as Problem).status)
+            assertNull(client.account.state.value.user)
+            assertNull(storage.read(prefix+"chars"))
+            assertNull(storage.read(prefix+"wizard:2"))
+            assertNull(storage.read(prefix+"sheet:$id"))
+            val encrypted = requireNotNull(storage.read("sealed-work:v1:$owner"))
+            assertFalse(encrypted.contains("Черновик"))
+            assertTrue(runCatching { storage.draftVault.recover("sealed-work:v1:7257",encrypted) }.isFailure)
+            assertFalse(requireNotNull(storage.read("sealed-work:v1:$owner")).isBlank())
+        }
+        AndroidStorage(context).use { storage ->
+            val other=Client(this@ProfileStorageTest.api(7257),storage)
+            other.account.restore()
+            assertNull(other.workspace(other.account.state.value).characters.cached(id))
+            other.account.logout()
+            expired=false
+            val client=Client(api,storage)
+            client.account.restore()
+            val repo=client.workspace(client.account.state.value).characters
+            assertEquals("z".repeat(300000),storage.read(prefix+"wizard:2"))
+            assertNull(storage.read("sealed-work:v1:$owner"))
+            assertTrue(requireNotNull(repo.cached(id)).pending)
+            assertFalse(repo.flush(id).pending)
+            client.account.logout()
+            assertNull(storage.read(prefix+"wizard:2"))
+            assertNull(storage.read(prefix+"sheet:$id"))
+        }
     }
 
     @Test fun offlineReopenAndOtherAccountCommit()=runBlocking {

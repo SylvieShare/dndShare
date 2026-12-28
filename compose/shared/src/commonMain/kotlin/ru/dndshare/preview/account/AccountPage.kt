@@ -48,6 +48,8 @@ internal fun AuthDialog(account: Account, nav: Navigation) {
         title = { ShareHeading(if (register) "Регистрация" else "Вход в аккаунт") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()).imePadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (nav.renewingSession && !register)
+                    ShareHint("Срок входа истёк. Войдите в тот же аккаунт, чтобы продолжить работу.")
                 ShareField(login, { login = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Логин") })
                 Password(password, "Пароль") { password = it }
                 if (register) {

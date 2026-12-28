@@ -82,6 +82,30 @@ class NavigationTest {
         assertEquals(listOf("/chars", "/char/hero"), nav.history())
     }
 
+    @Test fun expiredLoginOnlyReturnsTheSameOwnerToTheInterruptedEditor() {
+        val path="/char/hero?tab=journal"
+        for (next in listOf(7L,9L)) {
+            val nav=Navigation(path)
+            nav.resolveOwner(7)
+            nav.resolveOwner(null,expired=true)
+            assertTrue(nav.renewingSession && nav.auth)
+            assertEquals(listOf("/handbook"),nav.history())
+            nav.resolveOwner(next)
+            assertEquals(if(next==7L)path else "/chars",nav.current)
+            assertFalse(nav.auth || nav.renewingSession)
+        }
+        val cancelled=Navigation(path)
+        cancelled.resolveOwner(7)
+        cancelled.resolveOwner(null,expired=true)
+        cancelled.cancelAuth()
+        cancelled.resolveOwner(7)
+        assertEquals("/chars",cancelled.current)
+        val gm=Navigation("/char/hero?session=table")
+        gm.resolveOwner(7)
+        gm.resolveOwner(null,expired=true)
+        assertFalse(gm.auth || gm.renewingSession)
+    }
+
     @Test fun leavingOwnerResetsHistoryAndInvalidatesPendingBack() {
         val addresses = mutableListOf<String>()
         val nav = Navigation("/sessions/table") { addresses += it }
