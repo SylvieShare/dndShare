@@ -17,7 +17,7 @@ import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
 
 @Composable
-internal fun ChronicleControls(index:ChronicleIndex,filter:ChronicleFilter,count:Int,change:(ChronicleFilter)->Unit) {
+internal fun ChronicleControls(index:ChronicleIndex,filter:ChronicleFilter,count:Int,latest:(()->Unit)?,change:(ChronicleFilter)->Unit) {
     var open by remember { mutableStateOf(false) }
     val actor=index.actors.firstOrNull { it.first==filter.actor }?.second ?: "Вне ленты"
     fun toggle(category:EventCategory) {
@@ -28,6 +28,7 @@ internal fun ChronicleControls(index:ChronicleIndex,filter:ChronicleFilter,count
             ShareHeading("Хроника")
             ShareHint(if (filter.size==0) "Событий · $count" else "$count из "+index.rows.size)
         }
+        if (latest!=null) ShareTextButton(latest) { Text("К новым") }
         Box {
             ShareTextButton({open=true}) {
                 Text(if (filter.size==0) "Фильтры" else "Фильтры · "+filter.size)

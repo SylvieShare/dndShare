@@ -89,9 +89,10 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const output = path.join(root,'build/smoke')
 const chronicle=process.argv.includes('--signed-in') && process.argv.includes('--chronicle')
 const offlineHandbook = process.argv.includes('--offline-handbook')
+const historyStream=process.argv.includes('--chronicle-long')?{connections:[]}:null
 const historyEvents=chronicle?[saveEvent]:process.argv.includes('--chronicle-filters')?filterEvents():[]
 const api = fixtureApi(process.argv.includes('--signed-in'),{
-  chronicle:historyEvents,
+  chronicle:historyEvents,historyStream,
   thumbnail:process.argv.includes('--cover') ? fs.readFileSync(path.join(root,'shared/build/generated/dndArtwork/drawable/character_placeholder.png')) : undefined,
   recordSheetEvents:process.argv.includes('--dawn') || process.argv.includes('--inventory-events') || process.argv.includes('--resource-events'),
   configure: process.argv.includes('--chat-pair') ? data=>{
@@ -824,6 +825,13 @@ async function check(){
     }
     if (process.argv.includes('--signed-in') && process.argv.includes('--map-preview')) {
       await previewSmoke(page,url,capture)
+      assert.deepEqual(errors,[])
+      return
+    }
+    if (historyStream) {
+      assert.ok(process.argv.includes('--signed-in'))
+      const {longChronicleSmoke}=await import('./chronicle-smoke.mjs')
+      await longChronicleSmoke(page,url,capture,api.requests,historyStream)
       assert.deepEqual(errors,[])
       return
     }

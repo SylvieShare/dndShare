@@ -73,6 +73,11 @@ internal fun ChronicleEvents(view:SessionView,rows:List<JsonObject>) {
     val index=remember(merged,view.myRole,view.myCharUuid) { ChronicleIndex(merged,view) }
     val lines=remember(index,filter) { index.lines(filter) }
     val state=rememberLazyListState()
+    val keys=remember(lines) { lines.map { it.entry.id } }
+    var expired by remember(filter) { mutableStateOf(false) }
+    val atTop by remember(state) { derivedStateOf { !state.canScrollBackward } }
+    KeepFeedPosition(state,keys,filter) { expired=true }
+    LaunchedEffect(atTop) { if (atTop) expired=false }
     val scope=rememberCoroutineScope()
     val transfers=remember(id) { mutableStateMapOf<Long,JsonObject>() }
     val tasks=remember(id) { mutableMapOf<Long,Action>() }
@@ -85,10 +90,11 @@ internal fun ChronicleEvents(view:SessionView,rows:List<JsonObject>) {
         updates.keys.retainAll(retained.map { it.toString() }.toSet())
     }
     Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp)) {
-        ChronicleControls(index,filter,lines.size) {
+        ChronicleControls(index,filter,lines.size,if (atTop) null else ({ state.requestScrollToItem(0) })) {
             filter=it
             state.requestScrollToItem(0)
         }
+        if (expired) ShareHint("Прежняя запись вышла за пределы последних 200 событий.")
         if (lines.isEmpty()) ShareHint(if (filter.size==0) "Событий пока нет." else "Нет событий с такими фильтрами.")
     }
     LazyColumn(Modifier.fillMaxSize(),state=state,contentPadding=PaddingValues(16.dp),

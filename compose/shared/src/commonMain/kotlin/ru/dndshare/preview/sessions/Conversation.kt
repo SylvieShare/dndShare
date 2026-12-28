@@ -90,22 +90,15 @@ internal fun Conversation(
                     if (loadOlder) current.earlier(load) else current
                 }
                 ensureActive()
-                // LazyColumn's key index covers only a neighbourhood around the visible rows.
-                // A reconnect can insert several pages outside that range in one frame.
-                val moved=prior.rows.firstOrNull()?.recordId()!=result.rows.firstOrNull()?.recordId()
-                val anchor=if (moved && !atEnd) prior.rows.getOrNull(list.firstVisibleItemIndex)?.recordId() else null
-                val offset=list.firstVisibleItemScrollOffset
+                val target=feedPosition(prior.rows.map { it.recordId() },result.rows.map { it.recordId() },
+                    list.firstVisibleItemIndex,list.firstVisibleItemScrollOffset)
                 request.value=result
                 request.failure=null
                 request.failureStatus=null
                 loadedClicks=clicks
                 previous=signal
                 retries=retry
-                if (moved && result.rows.isNotEmpty()) {
-                    val position=if (anchor==null) -1 else result.rows.indexOfFirst { it.recordId()==anchor }
-                    if (position<0) list.requestScrollToItem(0)
-                    else list.requestScrollToItem(position,offset)
-                }
+                if (target!=null) list.requestScrollToItem(target.index,target.offset)
             } catch (cancel:CancellationException) {
                 throw cancel
             } catch (failure:Exception) {

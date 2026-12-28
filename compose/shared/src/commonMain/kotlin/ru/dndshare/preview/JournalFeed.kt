@@ -18,6 +18,8 @@ internal fun JournalFeed(
 ) {
     val state = rememberLazyListState()
     val sheet = prefix != null
+    val keys=remember(visible,ids) { visible.map { ids[it] } }
+    KeepFeedPosition(state,keys,Unit,headers=if (sheet) 2 else 1)
     val inset = if (sheet) 14.dp else 0.dp
     val gap = if (sheet) Share.sizes.small else 12.dp
     val surface = Share.colors.surface

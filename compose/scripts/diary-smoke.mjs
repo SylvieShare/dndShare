@@ -370,7 +370,10 @@ export async function longJournalSmoke(page,url,capture){
   await page.route(source,route=>{
     assert.equal(route.request().method(),'GET')
     reads++
-    if(reads===2)events.push({...events[0],id:1001,title:'Новая запись спутника'})
+    if(reads===2){
+      const size=process.argv.includes('--many-entries')?130:1
+      for(let i=1;i<=size;i++)events.push({...events[0],id:1000+i,title:'Новая запись спутника №'+i})
+    }
     return route.fulfill({json:{journal,sources:[],canEdit:true,canSelectSource:!master,canManage:master}})
   })
   const ready=page.waitForResponse(r=>r.url()===source && r.ok())
