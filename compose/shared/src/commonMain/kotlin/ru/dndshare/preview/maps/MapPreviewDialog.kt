@@ -48,7 +48,7 @@ internal fun MapPreviewDialog(row:MapSummary,close:()->Unit,saved:()->Unit) {
 }
 
 @Composable
-private fun SnapshotScene(data:PreviewScene,ready:(RenderedScene)->Unit) {
+internal fun SnapshotScene(data:PreviewScene,ready:(RenderedScene)->Unit) {
     val doc=data.document
     val decals=remember(doc) { doc.rows("decals").take(512).mapNotNull(Decal::read) }
     val images=decals.map { it.imageUrl }.distinct()

@@ -243,25 +243,42 @@ class Maps internal constructor(private val http: Transport, private val local: 
         return SavedMap(MapDraft(updated)).also { write(queued, it) }
     }
 
-    /** Disjoint title and scene edits can be combined. Never merge two scenes cell-by-cell. */
-    private suspend fun reconcile(queued: SavedMap): SavedMap {
-        val fresh = remote(queued.id)
-        if (!fresh.editable) {
-            forget(queued.id, queued)
-            throw Problem(403, "Карта больше недоступна для изменения.")
+    private suspend fun comparison(saved:SavedMap):MapReview {
+        val fresh=try { remote(saved.id) } catch (problem:Problem) {
+            if (problem.status==403 || problem.status==404) forget(saved.id,saved)
+            throw problem
         }
-        val original = queued.draft.remote
-        val scene = queued.draft.document
-        val name = queued.title.trim()
-        val keepScene = scene != original["document"] && scene != fresh.draft.document
-        val keepName = name != original.text("name") && name != fresh.title
-        val conflict = (keepScene && original["document"] != fresh.draft.document) ||
-            (keepName && original.text("name") != fresh.title)
-        val next = if (conflict) queued.copy(sending = null, conflict = true) else fresh.copy(
-            draft = if (keepScene) fresh.draft.copy(edits = queued.draft.edits) else fresh.draft,
-            title = if (keepName) name else fresh.title,
-        )
-        write(queued, next)
+        if (!fresh.editable) {
+            forget(saved.id,saved)
+            throw Problem(403,"Карта больше недоступна для изменения.")
+        }
+        return MapReview(saved,fresh)
+    }
+
+    private suspend fun reconcile(queued: SavedMap): SavedMap {
+        val review=comparison(queued)
+        val next=if (review.conflicts.isEmpty()) review.resolve(emptyMap())
+            else queued.copy(sending=null,conflict=true)
+        write(queued,next)
         return next
+    }
+
+    suspend fun review(saved:SavedMap):MapReview=lock.withLock {
+        require(saved.conflict && saved.sending==null)
+        if (cached(saved.id)!=saved) throw Problem(409,"Черновик изменился в другом окне. Откройте карту заново.")
+        comparison(saved)
+    }
+
+    /** Resolve into a local draft only. A later explicit save uses the reviewed base revision. */
+    suspend fun resolve(review:MapReview,choices:Map<MapPart,MapSource>):SavedMap=lock.withLock {
+        val previous=review.device
+        require(previous.conflict && previous.sending==null)
+        if (cached(previous.id)!=previous) throw Problem(409,"Черновик изменился в другом окне. Откройте карту заново.")
+        val current=comparison(previous)
+        if (current.server.draft.remote!=review.server.draft.remote)
+            throw Problem(409,"Карта снова изменилась. Обновите сравнение.")
+        val next=current.resolve(choices)
+        write(previous,next)
+        next
     }
 }

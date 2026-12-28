@@ -21,6 +21,15 @@ internal data class Scene(
     val pieces: List<Piece>, val lamps: List<JsonObject>, val sun: Vertex, val lighting: Boolean,
     val markers: List<JsonObject>, val approximate: Boolean,
 ) {
+    // Camera-only updates reuse object tints and the five face colours of fallback boxes.
+    val tints by lazy { pieces.map { lit(it) } }
+    val boxColors by lazy {
+        val palette=mutableMapOf<Color,BoxColors>()
+        pieces.mapIndexed { index,piece ->
+            if (piece.mesh!=null) null else palette.getOrPut(tints[index]) { BoxColors(tints[index]) }
+        }
+    }
+
     // Camera motion and shadow passes do not invalidate tangent-space lighting.
     // Only pieces with decoded relief allocate a secondary paint table.
     val litFaces by lazy {
@@ -100,7 +109,24 @@ internal fun makeScene(
         pieces += Piece("tiles", tile.id, tile.x.toFloat(), tile.y.toFloat(), base, base + height,
             tile.width.toFloat(), tile.height.toFloat(), color, tileFaces,frame)
     }
-    val floors = pieces.toList()
+    // Only unanchored props need a ground lookup. Tiles have integral cell bounds.
+    val elevations by lazy {
+        val width=doc["width"].number().coerceIn(1,160)
+        val height=doc["height"].number().coerceIn(1,160)
+        val levels=FloatArray(width*height) { Float.NEGATIVE_INFINITY }
+        for (piece in pieces) if (piece.key=="tiles") {
+            for (row in piece.y.toInt().coerceAtLeast(0) until min(height,(piece.y+piece.height).toInt()))
+                for (col in piece.x.toInt().coerceAtLeast(0) until min(width,(piece.x+piece.width).toInt())) {
+                    val cell=row*width+col
+                    levels[cell]=max(levels[cell],piece.top)
+                }
+        }
+        fun ground(x:Float,y:Float):Float {
+            if (x<0f || y<0f || x>=width || y>=height) return 0f
+            return levels[y.toInt()*width+x.toInt()].takeIf { it.isFinite() } ?: 0f
+        }
+        ::ground
+    }
     for (item in doc.rows("objects")) {
         val x = item.decimal("x")
         val y = item.decimal("y")
@@ -110,8 +136,7 @@ internal fun makeScene(
             val level = supports[tile.id]?.elevation ?: 0f
             runCatching { tile.surface(anchor["point"].number(), level).elevation }.getOrDefault(level)
         } else {
-            floors.asSequence().filter { x >= it.x && x < it.x + it.width && y >= it.y && y < it.y + it.height }
-                .maxOfOrNull { it.top } ?: 0f
+            elevations(x,y)
         }
         val scale = item.decimal("scale", 1f).coerceIn(.25f, 8f)
         val a = item.decimal("rotation") * PI.toFloat() / 180

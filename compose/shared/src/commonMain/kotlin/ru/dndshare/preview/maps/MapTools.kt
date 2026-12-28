@@ -121,6 +121,7 @@ internal fun ColumnScope.MapEditor(initial: SavedMap, request: Request<SavedMap>
     val models = rememberRequest(id, cache = repo::cachedModels) { repo.models() }
     val byId = remember(models.value) { models.value.orEmpty().associateBy { it.id } }
     var confirm by remember { mutableStateOf(false) }
+    var comparing by remember(saved.conflict) { mutableStateOf(saved.conflict) }
     LaunchedEffect(saved.dirty,buffer.writing,buffer.failure) {
         if (!saved.dirty && !buffer.writing && buffer.failure==null) hold=false
     }
@@ -137,6 +138,7 @@ internal fun ColumnScope.MapEditor(initial: SavedMap, request: Request<SavedMap>
         action.run {
             try {
                 val result = repo.save(saved,automatic=afterPause)
+                if (result.dirty && !result.conflict) studio.history=MapHistory()
                 accept(result)
                 if (result.dirty && !result.conflict) action.error = "Объединили изменения. Проверьте и сохраните карту ещё раз."
             } catch (failure: Exception) {
@@ -187,7 +189,7 @@ internal fun ColumnScope.MapEditor(initial: SavedMap, request: Request<SavedMap>
     }
     val message=buffer.failure ?: when {
         buffer.writing -> "Сохраняем на устройстве…"
-        saved.conflict -> "Карта изменена в другом окне. Локальный черновик сохранён."
+        saved.conflict -> "Две версии · сравнить"
         saved.sending!=null -> "Ждём подтверждения сервера. Повторим автоматически."
         saved.dirty && hold && enabled -> "Черновик · сохраните вручную"
         schedule -> "Сохраним после паузы"
@@ -198,7 +200,13 @@ internal fun ColumnScope.MapEditor(initial: SavedMap, request: Request<SavedMap>
         rename={ buffer.stage(buffer.value.copy(title=it)) },
         canSave=valid && !saved.conflict && ready,retry=saved.sending!=null,saving=action.busy,
         save={ save() },openReference={ reference=true },
-        details=if (message==null) null else ({ details=true }))
+        details=if (message==null) null else ({ if (saved.conflict) comparing=true else details=true }))
+    if (comparing && saved.conflict) MapReviewDialog(repo,saved,byId,
+        close={ comparing=false },lost={ request.value=null;request.retry() }) { next ->
+        studio.history=MapHistory()
+        action.error=null
+        accept(next)
+    }
     if (details && message!=null) EditorHistoryMenu(message,ready && saved.sending==null,buffer.failure!=null,
         repeatWrite={ details=false;buffer.stage(buffer.value) },reset={ details=false;confirm=true },close={ details=false })
     LaunchedEffect(message) { if (message==null) details=false }

@@ -126,6 +126,90 @@ class MapDeliveryTest {
         }
     }
 
+    @Test fun remoteGridAndLocalPlacementSurviveOneExplicitRetry()=runTest {
+        var server=map()
+        var writes=0
+        val api=Transport { path,method,body -> when {
+            path.endsWith("checkAuth") -> alice
+            method=="PATCH" -> if (++writes==1) Response(409) else receipt(requireNotNull(body))
+            else -> server
+        } }
+        val repo=login(api,Memory()).second.maps
+        val before=repo.open("room")
+        val edited=before.place()
+        repo.stage(before,edited)
+        server=map("Двор",2,doc=before.draft.grid(false).document)
+        val merged=repo.save(edited)
+        assertFalse(merged.conflict)
+        assertTrue(merged.dirty)
+        assertEquals(1,writes)
+        assertEquals(2L,merged.packet().baseVersion)
+        val sent=repo.save(merged)
+        assertEquals("Двор",sent.title)
+        assertEquals(edited.draft.document["tiles"],sent.draft.document["tiles"])
+        assertEquals(JsonPrimitive(false),sent.draft.document["grid"]!!.jsonObject["visible"])
+        assertFalse(sent.dirty)
+        assertEquals(2,writes)
+    }
+
+    @Test fun reviewRequiresEveryChoiceAndRejectsAnotherChangeOrStaleWindow()=runTest {
+        val db=Memory()
+        var server=map()
+        var writes=0
+        val api=Transport { path,method,body -> when {
+            path.endsWith("checkAuth") -> alice
+            method=="PATCH" -> if (++writes==1) Response(409) else receipt(requireNotNull(body))
+            else -> server
+        } }
+        val repo=login(api,db).second.maps
+        val before=repo.open("room")
+        val edited=before.place().copy(title="Берег")
+        repo.stage(before,edited)
+        val other=JsonObject(newMapDocument(15,15)+("tags" to JsonArray(listOf(JsonPrimitive("туман")))))
+        server=map("Двор",2,doc=other)
+        val pending=repo.save(edited)
+        assertTrue(pending.conflict)
+        val restarted=login(api,db).second.maps
+        val pair=restarted.review(restarted.open("room"))
+        val choices=mapOf(MapPart.Title to MapSource.Server,MapPart.Scene to MapSource.Device)
+        assertEquals(choices.keys,pair.conflicts.toSet())
+        assertFailsWith<IllegalArgumentException>{ restarted.resolve(pair,emptyMap()) }
+        server=map("Порт",3,doc=other)
+        assertEquals(409,assertFailsWith<Problem>{ restarted.resolve(pair,choices) }.status)
+        assertEquals(pending,repo.cached("room"))
+        val actual=repo.review(pending)
+        val result=repo.resolve(actual,choices)
+        assertEquals("Порт",result.title)
+        assertEquals(edited.draft.document["tiles"],result.draft.document["tiles"])
+        assertEquals(other["tags"],result.draft.document["tags"])
+        assertEquals(JsonPrimitive(12),result.draft.document["width"])
+        assertFalse(result.conflict)
+        assertEquals(1,writes)
+        assertEquals(409,assertFailsWith<Problem>{ restarted.resolve(actual,choices) }.status)
+        assertEquals(3L,result.packet().baseVersion)
+        assertFalse(repo.save(result).dirty)
+        assertEquals(2,writes)
+    }
+
+    @Test fun cameraAndTagChoicesAreIndependentAndServerOnlyResolutionDoesNotQueueWrites()=runTest {
+        val original=SavedMap(MapDraft(WireJson.parseToJsonElement(map().body).jsonObject))
+        fun choice(label:String,position:Float):MapDraft {
+            val view=SceneView(Vertex(position,5f,4f),Vertex(3f,0f,1f),Vertex(0f,1f,0f),4f,1f)
+            return original.draft.tags(listOf(label)).change(scene.saveCamera("Обзор",view))
+        }
+        val my=original.copy(draft=choice("Маяк",2f),conflict=true)
+        val serverDoc=choice("Берег",4f).document
+        val remote=SavedMap(MapDraft(WireJson.parseToJsonElement(map(revision=2,doc=serverDoc).body).jsonObject))
+        val review=MapReview(my,remote)
+        assertEquals(setOf(MapPart.Tags,MapPart.Cameras),review.conflicts.toSet())
+        val result=review.resolve(mapOf(MapPart.Tags to MapSource.Server,MapPart.Cameras to MapSource.Device))
+        assertEquals(serverDoc["tags"],result.draft.document["tags"])
+        assertEquals(my.draft.document["cameras"],result.draft.document["cameras"])
+        val clean=review.resolve(review.conflicts.associateWith { MapSource.Server })
+        assertFalse(clean.dirty)
+        assertEquals(remote,clean)
+    }
+
     @Test fun autoSaveNeedsConsentAndDoesNotConvertExistingDrafts() = runTest {
         val db=Memory()
         var writes=0

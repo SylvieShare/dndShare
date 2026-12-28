@@ -206,6 +206,7 @@ class DepthFrame(val width: Int,val height: Int,trackFaces:Boolean=false) {
     /** Both projections are affine. Precompute the basis once, with no objects allocated per pixel. */
     fun finish(camera: MapCamera,grid: Boolean,light: MapCamera? = null,shadow: DepthFrame? = null,
                fog: FogGrid? = null,public: Boolean = false) {
+        if (fog==null && (light==null || shadow==null) && (!grid || camera.side<=6f)) return
         val zero = camera.world(.5f,.5f,0f)
         val u = camera.world(1.5f,.5f,0f)
         val v = camera.world(.5f,1.5f,0f)
@@ -281,6 +282,7 @@ class DepthFrame(val width: Int,val height: Int,trackFaces:Boolean=false) {
         val result = ByteArray(colors.size*4)
         for (i in colors.indices) {
             val pixel = colors[i]
+            if (pixel==0) continue
             result[i*4] = (pixel ushr 16).toByte()
             result[i*4+1] = (pixel ushr 8).toByte()
             result[i*4+2] = pixel.toByte()

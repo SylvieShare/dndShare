@@ -32,7 +32,16 @@ internal class RenderedScene(
     }
 }
 
-private fun DepthFrame.drawBox(camera: MapCamera,p: Piece,tint: Color,id: Int) {
+internal class BoxColors(tint:Color) {
+    val top=tint.toArgb()
+    val north=tint.brightness(.65f).toArgb()
+    val east=tint.brightness(.57f).toArgb()
+    val south=tint.brightness(.74f).toArgb()
+    val west=tint.brightness(.51f).toArgb()
+}
+private val shadowColors=BoxColors(Color.Black)
+
+private fun DepthFrame.drawBox(camera: MapCamera,p: Piece,colors:BoxColors,id: Int) {
     val x = p.x
     val y = p.y
     val r = x + p.width
@@ -45,16 +54,15 @@ private fun DepthFrame.drawBox(camera: MapCamera,p: Piece,tint: Color,id: Int) {
     val t = camera.project(r,y,p.base)
     val q = camera.project(r,b,p.base)
     val s = camera.project(x,b,p.base)
-    fun quad(a: Vertex,b: Vertex,c: Vertex,d: Vertex,color: Color,top: Boolean = false) {
-        val argb = color.toArgb()
+    fun quad(a: Vertex,b: Vertex,c: Vertex,d: Vertex,argb: Int,top: Boolean = false) {
         triangle(a,b,c,argb,id,top)
         triangle(c,d,a,argb,id,top)
     }
-    quad(tl,tr,br,bl,tint,p.key == "tiles")
-    if (tl.x>tr.x) quad(tl,tr,t,l,tint.brightness(.65f))
-    if (tr.x>br.x) quad(tr,br,q,t,tint.brightness(.57f))
-    if (br.x>bl.x) quad(br,bl,s,q,tint.brightness(.74f))
-    if (bl.x>tl.x) quad(bl,tl,l,s,tint.brightness(.51f))
+    quad(tl,tr,br,bl,colors.top,p.key == "tiles")
+    if (tl.x>tr.x) quad(tl,tr,t,l,colors.north)
+    if (tr.x>br.x) quad(tr,br,q,t,colors.east)
+    if (br.x>bl.x) quad(br,bl,s,q,colors.south)
+    if (bl.x>tl.x) quad(bl,tl,l,s,colors.west)
 }
 
 /** Limit transient storage even on high-density phones. Static views reuse the same color/depth buffers. */
@@ -95,9 +103,8 @@ private fun raster(scene: Scene,camera: MapCamera,width: Int,height: Int,shadow:
         val center = camera.project(p.centerX,p.centerY,p.base)
         val r = (p.width+p.height+p.top-p.base+2f)*camera.side
         if (center.x < -r || center.y < -r || center.x > width+r || center.y > height+r) continue
-        val tint = if (shadow) Color.Black else scene.lit(p)
         if (p.mesh == null) {
-            frame.drawBox(camera,p,tint,id)
+            frame.drawBox(camera,p,if(shadow) shadowColors else requireNotNull(scene.boxColors[id]),id)
             continue
         }
         val lit=if (shadow) null else scene.litFaces[id]
@@ -119,7 +126,7 @@ private fun raster(scene: Scene,camera: MapCamera,width: Int,height: Int,shadow:
             val base=face.rgb or 0xff000000.toInt()
             val color=if (material?.unlit==true) base else {
                 val diffuse=if (scene.lighting && scene.lamps.isNotEmpty())
-                    lerp(Color(base),tint,.24f).toArgb() else base
+                    lerp(Color(base),scene.tints[id],.24f).toArgb() else base
                 val surface=SurfaceLight(environment,normal,diffuse,material)
                 if (prepared!=null && (prepared.material.texture!=null || prepared.light!=null || prepared.channels!=null || prepared.shading!=null)) {
                     litPaint=prepared.copy(surface=surface)
