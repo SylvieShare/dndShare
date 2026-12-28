@@ -3,6 +3,32 @@ const base=document.createElement('base')
 base.href=new URL('./',import.meta.url).href
 document.head.prepend(base)
 
+// Menu navigation and the no-Wasm fallback must agree about the old client.
+// Hash routes use the path history expected by Vue. Never let a route pick the origin.
+window.dndLegacyPage = route => {
+  const origin=root.dataset.alternate
+  if(!['https://dndshare.ru','https://legacy.dndshare.ru'].includes(origin)||origin===location.origin)return ''
+  if(!route.startsWith('/')||route.startsWith('//')||route.includes('\\'))return origin+'/'
+  const url=new URL(origin+route)
+  if(url.origin!==origin)return ''
+  const parts=url.pathname.split('/').slice(1)
+  if(parts[0]==='handbook' && ['item','objects','dictionary'].includes(parts[1]) && /^\d+$/.test(parts[2])){
+    const kind=parts[1]
+    url.pathname='/handbook/'+(kind==='item'?'objects':kind)
+    url.searchParams.set(kind==='item'?'item':'type',parts[2])
+    if(kind==='dictionary' && /^\d+$/.test(parts[3]))url.searchParams.set('item',parts[3])
+  }else if(parts[0]==='maps' && parts[1]==='editor' && parts[2]){
+    url.pathname='/maps/editor'
+    url.searchParams.set('id',parts[2])
+  }else if(parts[0]==='chars' && parts[1]==='new' && parts[2]){
+    url.pathname='/chars/new'
+    url.searchParams.set('system',parts[2])
+  }else if(parts[0]==='search')url.pathname='/handbook/objects'
+  else if(parts[0]==='music')url.pathname='/sessions'
+  else if(url.pathname==='/chars/preview')url.pathname='/chars'
+  return url.href
+}
+
 // Only the URL is carried across origins. Both cookies and offline data stay host-local.
 function fail(message) {
   const box=document.createElement('div')
@@ -16,11 +42,11 @@ function fail(message) {
   retry.textContent='Повторить'
   retry.onclick=()=>location.reload()
   box.append(title,reason,retry)
-  const origin=root.dataset.alternate
-  if(origin && origin!==location.origin){
+  const href=window.dndLegacyPage(location.hash.startsWith('#/')?location.hash.slice(1):location.pathname+location.search+location.hash)
+  if(href){
     const alternate=document.createElement('a')
     alternate.style.color='#cbb3ff'
-    alternate.href=origin+location.pathname+location.search+location.hash
+    alternate.href=href
     alternate.textContent='Открыть прежнюю версию'
     box.append(alternate)
   }

@@ -19,6 +19,7 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
         stack.add(start)
         routes.takeLast(63).mapNotNull(::appPath).forEach(::restore)
     }
+    internal var legacyPage: ((String) -> String)? = null
     internal var owner: Long? = null
     internal var guestWizard by mutableStateOf<GuestWizard?>(null)
     internal fun loginForWizard(receipt: GuestWizard) {

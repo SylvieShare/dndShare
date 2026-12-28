@@ -5,9 +5,10 @@ import http from 'node:http'
 import assert from 'node:assert/strict'
 import {createRequire} from 'node:module'
 import {fileURLToPath} from 'node:url'
+import {verifyLegacyLink} from '../../compose/scripts/menu-smoke.mjs'
 import {textureSmoke} from '../../compose/scripts/texture-smoke.mjs'
 import {fixtureApi} from '../../compose/scripts/fixture-api.mjs'
-import {stageWebClient,stageComposeBundle} from './web-client.mjs'
+import {stageWebClient} from './web-client.mjs'
 import {browserHost} from './browser-host.mjs'
 import {seedPriorQueue,recoverySmoke} from '../../compose/scripts/recovery-smoke.mjs'
 import {interruptSheetEdit} from './switch-draft.mjs'
@@ -22,7 +23,7 @@ const output = fs.mkdtempSync(path.join(base,'run-'))
 let api = fixtureApi(false)
 const releases = {}
 const source = fs.readFileSync(path.join(vue, 'index.html'))
-for (const client of ['vue','split']) {
+for (const client of ['vue','split','primary']) {
   const assets = path.join(output,client)
   fs.cpSync(vue,assets,{recursive:true})
   releases[client]=stageWebClient({client,assets,compose})
@@ -33,7 +34,13 @@ assert.deepEqual(source,fs.readFileSync(path.join(output,'vue/index.html')))
 const prefix = releases.split.prefix
 fs.cpSync(path.join(output,'split',prefix),path.join(output,'retained',prefix),{recursive:true})
 const standalone=path.join(output,'standalone')
-const next=stageComposeBundle({assets:standalone,compose})
+fs.mkdirSync(standalone)
+const next=stageWebClient({client:'standalone',assets:standalone,compose})
+assert.deepEqual(source,fs.readFileSync(path.join(output,'primary/legacy.html')))
+assert.ok(!fs.existsSync(path.join(output,'primary/index.html')))
+const primaryPrefix=releases.primary.prefix
+assert.equal(new Set([prefix,primaryPrefix,next.prefix]).size,3)
+fs.cpSync(path.join(output,'primary',primaryPrefix),path.join(output,'retained',primaryPrefix),{recursive:true})
 assert.ok(!fs.existsSync(path.join(standalone,'index.html')))
 assert.notEqual(next.prefix,prefix)
 fs.cpSync(path.join(standalone,next.prefix),path.join(output,'retained',next.prefix),{recursive:true})
@@ -44,8 +51,13 @@ const server=http.createServer((req,res)=>{
   const domain=req.headers.host.startsWith('127.0.0.1:')?'new.dndshare.ru':'dndshare.ru'
   host.serve(req,res,active,domain)
 })
+const legacyServer=http.createServer((req,res)=>{
+  if(req.url.startsWith('/api/'))return api.handle(req,res)
+  host.serve(req,res,active,'legacy.dndshare.ru')
+})
 let browser
 try {
+  await new Promise((resolve,reject)=>legacyServer.once('error',reject).listen(0,'127.0.0.1',resolve))
   await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve))
   const origin='http://127.0.0.1:'+server.address().port
   browser=await chromium.launch({executablePath:process.env.DND_TEST_CHROMIUM || undefined})
@@ -74,8 +86,8 @@ try {
     }
   }
   // Use two real database names with a synthetic record outside all account prefixes.
-  async function draft(write) {
-    return page.evaluate(async write=>{
+  async function draft(write,target=page) {
+    return target.evaluate(async write=>{
       const result=[]
       for(const name of ['dndshare-local','dndshare-compose']){
         result.push(await new Promise((resolve,reject)=>{
@@ -104,6 +116,72 @@ try {
     await keep.put('/proof',new Response('preserved'))
   })
   active='split'
+  const main=await browser.newPage()
+  await main.goto(origin.replace('127.0.0.1','localhost')+'/handbook')
+  await main.locator('.hb-landing').waitFor({state:'visible'})
+  assert.equal(await main.locator('#dnd-root').count(),0)
+  const mainDrafts=await draft(true,main)
+  const mainOrigin=new URL(main.url()).origin
+  const alternateOrigin='http://127.0.0.1:'+legacyServer.address().port
+  // Same main origin before, during and after the migration. Never visit a live site.
+  active='primary'
+  main.on('pageerror',e=>errors.push(e.message))
+  await main.goto(mainOrigin+'/handbook')
+  await main.locator('#dnd-root canvas').first().waitFor({state:'visible'})
+  await main.waitForFunction(()=>navigator.serviceWorker.controller!==null,undefined,{timeout:45000})
+  assert.deepEqual(await draft(false,main),mainDrafts)
+  const expected='https://legacy.dndshare.ru'
+  assert.equal(await main.locator('#dnd-root').getAttribute('data-alternate'),expected)
+  const links=await main.evaluate(()=>[
+    '/char/hero?tab=magic&session=table','/maps/editor/map1','/handbook/dictionary/4/12',
+    '/handbook/objects/5?q=spell','/handbook/item/54?sourceVersionId=1','//untrusted.test','/chars/new/dnd5e',
+  ].map(path=>window.dndLegacyPage(path)))
+  assert.deepEqual(links,[
+    '/char/hero?tab=magic&session=table','/maps/editor?id=map1','/handbook/dictionary?type=4&item=12',
+    '/handbook/objects?q=spell&type=5','/handbook/objects?sourceVersionId=1&item=54','/','/chars/new?system=dnd5e',
+  ].map(path=>expected+path))
+  const menu=await browser.newPage({viewport:{width:390,height:915}})
+  try {
+    await menu.goto(mainOrigin+'/handbook')
+    await menu.locator('#dnd-root canvas').first().waitFor({state:'visible'})
+    await menu.waitForTimeout(1400)
+    await menu.mouse.click(32,34)
+    await menu.waitForTimeout(600)
+    await menu.screenshot({path:path.join(output,'primary-menu.png')})
+    await verifyLegacyLink(menu,expected+'/handbook',false)
+  } finally {await menu.close()}
+  const legacy=await browser.newPage()
+  const unsupportedPrimary=await browser.newPage()
+  try {
+    await legacy.goto(alternateOrigin+'/handbook')
+    await legacy.locator('.hb-landing').waitFor({state:'visible'})
+    assert.equal(await legacy.locator('#dnd-root').count(),0)
+    assert.match(await (await legacy.request.get(alternateOrigin+'/dnd-worker.js')).text(),/registration.unregister/)
+    await unsupportedPrimary.addInitScript(()=>{window.WebAssembly.validate=()=>false})
+    await unsupportedPrimary.goto(mainOrigin+'/#/char/example?tab=magic&session=table')
+    const link=unsupportedPrimary.getByRole('link',{name:'Открыть прежнюю версию'})
+    await link.waitFor({state:'visible'})
+    assert.equal(await link.getAttribute('href'),expected+'/char/example?tab=magic&session=table')
+    assert.equal(await unsupportedPrimary.locator('canvas').count(),0)
+    await main.screenshot({path:path.join(output,'primary.png')})
+    await legacy.screenshot({path:path.join(output,'legacy.png')})
+  } finally {await legacy.close();await unsupportedPrimary.close()}
+  await main.context().setOffline(true)
+  try {
+    await main.goto(mainOrigin+'/char/example')
+    await main.locator('#dnd-root canvas').first().waitFor({state:'visible'})
+    assert.equal(await main.locator('#dnd-root').getAttribute('data-alternate'),expected)
+  } finally {await main.context().setOffline(false)}
+  active='split'
+  await main.evaluate(async()=>{await (await navigator.serviceWorker.ready).update()})
+  await main.waitForFunction(async()=>!(await navigator.serviceWorker.getRegistration())&&
+    !(await caches.keys()).some(k=>k.startsWith('dndshare-shell-')))
+  await main.goto(mainOrigin+'/handbook')
+  await main.locator('.hb-landing').waitFor({state:'visible'})
+  assert.equal((await main.request.get(mainOrigin+'/'+primaryPrefix+'/start.js')).status(),200)
+  assert.deepEqual(await draft(false,main),mainDrafts)
+  await main.close()
+  console.log('Main switched to Compose with separate legacy origin, offline navigation and rollback to split OK')
   const wasmLoad = page.waitForResponse(r=>r.url().endsWith('.wasm') && r.headers()['content-type']==='application/wasm')
   await check('/','#dnd-root canvas','compose')
   await wasmLoad
@@ -112,11 +190,6 @@ try {
   await check('/handbook/objects?type=5&q='+encodeURIComponent('Огонь')+'&sourceVersionId=2','#dnd-root canvas','query')
   await search
   assert.deepEqual(source,fs.readFileSync(path.join(output,'split','index.html')))
-  const main=await browser.newPage()
-  await main.goto(origin.replace('127.0.0.1','localhost')+'/handbook')
-  await main.locator('.hb-landing').waitFor({state:'visible'})
-  assert.equal(await main.locator('#dnd-root').count(),0)
-  await main.close()
   const fallback = await browser.newPage()
   try {
     await fallback.addInitScript(() => { window.WebAssembly.validate = () => false })
@@ -173,6 +246,7 @@ try {
     await unsupported.goto(origin+'/char/example?tab=magic')
     await unsupported.getByRole('button',{name:'Повторить'}).waitFor()
     assert.equal(await unsupported.locator('a').count(),0)
+    assert.equal(await unsupported.evaluate(()=>window.dndLegacyPage('/chars')),'')
   } finally {await unsupported.close()}
   const other=await context.newPage()
   other.on('pageerror',e=>errors.push(e.message))
@@ -239,6 +313,8 @@ try {
 } finally {
   try { await browser?.close() }
   finally {
+    legacyServer.closeAllConnections()
+    legacyServer.close()
     server.closeAllConnections()
     server.close()
     await host.close()

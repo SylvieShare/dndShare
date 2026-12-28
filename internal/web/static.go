@@ -24,15 +24,23 @@ func spaHandler(assetCacheDir string) http.Handler {
 // Current HTML always comes from the binary. Only immutable /static/ assets may
 // fall back to the append-only release archive; missing assets must remain 404.
 func newSPAHandler(current, retained fs.FS) http.Handler {
+	// The embedded inventory is immutable for a release. Vue owns index.html in
+	// vue/split, legacy.html in primary, and neither file in standalone.
+	compose := fileExists(current, "compose.html")
+	primary := compose && !fileExists(current, "index.html")
+	legacy := primary && fileExists(current, "legacy.html")
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
 		host := r.Host
 		if h, _, err := net.SplitHostPort(host); err == nil {
 			host = h
 		}
-		previewHost := strings.EqualFold(strings.TrimSuffix(host, "."), "new.dndshare.ru")
+		host = strings.ToLower(strings.TrimSuffix(host, "."))
 		entry := "index.html"
-		if previewHost && fileExists(current, "compose.html") {
+		switch {
+		case legacy && host == "legacy.dndshare.ru":
+			entry = "legacy.html"
+		case primary || (compose && host == "new.dndshare.ru"):
 			entry = "compose.html"
 		}
 		switch name {

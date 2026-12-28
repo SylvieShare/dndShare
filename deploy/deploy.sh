@@ -55,7 +55,7 @@ prepare() {
 
   echo "==> Сборка веба и Go ($commit)"
   if [[ -n "${1:-}" ]]; then
-    [[ "$client" == split ]] || { echo 'Frozen input requires the split site.' >&2; exit 1; }
+    [[ "$client" != vue ]] || { echo 'Frozen input requires Compose.' >&2; exit 1; }
     # Reuse a signed release without Vite, Capacitor, or a signing key. Never mix
     # updates from two different releases in the Go embed directory.
     local frozen="$output/compatibility" updates="$ROOT_DIR/internal/clientrelease/updates"
@@ -93,21 +93,26 @@ prepare() {
   fi
   mkdir -p "$assets"
   printf '\n' > "$assets/.gitkeep"
-  cp -R "$frontend_dist/." "$assets/"
+  if [[ "$client" == standalone ]]; then
+    # The signed update remains available to installed Capacitor clients.
+    cp "$frontend_dist/build-info.json" "$assets/"
+  else
+    cp -R "$frontend_dist/." "$assets/"
+  fi
   # Android and signed OTA always consume the original Vue dist.
-  if [[ "$client" == split ]]; then
+  if [[ "$client" != vue ]]; then
     git submodule update --init --recursive -- compose/vendor/android-share-ui
     (cd compose && bash ./gradlew :shared:wasmJsBrowserDistribution)
   fi
   node scripts/release/web-client.mjs --stage
-  if [[ -n "${1:-}" ]]; then
+  if [[ -n "${1:-}" || "$client" == primary || "$client" == standalone ]]; then
     npm ci --prefix compose/scripts --prefer-offline --no-audit --no-fund
     node scripts/release/web-switch-smoke.mjs "$frontend_dist" | tee "$output/web-switch.log"
     frontend_checksums | cmp -s "$output/frontend.sha256" ||
       { echo 'Frozen frontend changed during verification.' >&2; exit 1; }
   fi
   site_manifest="$output"
-  if [[ "$client" == split ]]; then
+  if [[ "$client" != vue ]]; then
     # Retention needs the site's full static inventory, while publish rechecks Vue separately.
     site_manifest="$output/site"
     mkdir -p "$site_manifest"

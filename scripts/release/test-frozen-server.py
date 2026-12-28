@@ -1,4 +1,4 @@
-"""Rehearse two trusted split release archives on loopback with an ephemeral PostgreSQL."""
+"""Rehearse two trusted release archives on loopback with an ephemeral PostgreSQL."""
 import hashlib
 import http.client
 import json
@@ -106,13 +106,18 @@ def check_hosts(site, info):
     build = json.loads(site.request("/api/build-info")[0])
     for key in ("frontend", "backend"):
         check(build[key]["commitSha"] == info[key]["commitSha"], "Wrong embedded " + key)
+    mode = info.get("webClient", "split")
+    check(mode in ("split", "primary", "standalone"), "Unexpected release mode")
     for host in ("dndshare.ru", "www.dndshare.ru", "legacy.dndshare.ru", "new.dndshare.ru"):
         html = site.request("/char/example?tab=weapons", host)[0]
-        preview = host == "new.dndshare.ru"
+        preview = (mode == "standalone" or host == "new.dndshare.ru" or
+                   (mode == "primary" and host != "legacy.dndshare.ru"))
         check((b'id="dnd-root"' in html) == preview and (b'id="app"' in html) != preview, "Wrong SPA on " + host)
         worker = site.request("/dnd-worker.js", host)[0]
         check((b"self.bundle=" in worker) == preview, "Wrong worker on " + host)
         if preview:
+            alternate = {"split": "https://dndshare.ru", "primary": "https://legacy.dndshare.ru", "standalone": ""}[mode]
+            check(f'data-alternate="{alternate}"'.encode() in html, "Wrong fallback on " + host)
             script = re.search(rb'src="(/static/compose-[0-9a-f]+/start.js)"', html)
             check(script and b"WebAssembly" in site.request(script[1].decode(), host)[0], "Missing Compose bootstrap")
     return site.request("/api/frontend-updates/latest")[0]

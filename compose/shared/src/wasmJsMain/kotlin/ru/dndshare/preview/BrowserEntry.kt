@@ -247,6 +247,9 @@ private val issueListener=IssueSource { report->
 }""")
 private external fun observeForeground(notify: (Boolean) -> Unit)
 
+@JsFun("""path => window.dndLegacyPage?.(path) || ''""")
+private external fun legacyPage(path: String): String
+
 fun main() {
     val foreground = androidx.compose.runtime.mutableStateOf(true)
     observeForeground { foreground.value = it }
@@ -259,6 +262,7 @@ fun main() {
     val client = Client(transport, BrowserStore, browserEvents, BrowserPhotos, BrowserPriorStorage)
     val navigation = Navigation(route(), ::navigate)
     navigation.replaceAddress=::replaceAddress
+    navigation.legacyPage=::legacyPage
     onChange { navigation.restore(it) }
     reportShortcut({
         if (!navigation.auth && !navigation.settings && !navigation.picker) navigation.report = true

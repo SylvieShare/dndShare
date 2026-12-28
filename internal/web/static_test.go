@@ -123,3 +123,42 @@ func TestVueRetiresComposeWorker(t *testing.T) {
 		t.Fatalf("worker retirement unavailable: %d %q", w.Code, w.Body.String())
 	}
 }
+
+func TestComposePrimaryAndStandalone(t *testing.T) {
+	for _, legacy := range []bool{true, false} {
+		site := fstest.MapFS{
+			"compose.html":  {Data: []byte("shared")},
+			"dnd-worker.js": {Data: []byte("active")},
+		}
+		if legacy {
+			site["legacy.html"] = &fstest.MapFile{Data: []byte("old")}
+		}
+		handle := newSPAHandler(site, nil)
+		for _, host := range []string{"dndshare.ru", "www.dndshare.ru", "new.dndshare.ru", "legacy.dndshare.ru", "LEGACY.DNDSHARE.RU.:443", "legacy.dndshare.ru.example.org"} {
+			old := legacy && (host == "legacy.dndshare.ru" || host == "LEGACY.DNDSHARE.RU.:443")
+			for _, route := range []string{"/", "/index.html", "/char/a?tab=spells", "/dnd-worker.js", "/legacy.html", "/compose.html", "/static/missing.js"} {
+				w := httptest.NewRecorder()
+				handle.ServeHTTP(w, httptest.NewRequest("GET", "https://"+host+route, nil))
+				body := w.Body.String()
+				switch route {
+				case "/legacy.html", "/compose.html", "/static/missing.js":
+					if w.Code != 404 {
+						t.Fatalf("%s%s exposed %d", host, route, w.Code)
+					}
+					continue
+				case "/dnd-worker.js":
+					if old && !strings.Contains(body, "registration.unregister") || !old && body != "active" {
+						t.Fatalf("%s wrong worker: %q", host, body)
+					}
+				default:
+					if old && body != "old" || !old && body != "shared" {
+						t.Fatalf("%s%s wrong shell: %q", host, route, body)
+					}
+				}
+				if w.Code != 200 || w.Header().Get("Cache-Control") != "no-cache" {
+					t.Fatalf("%s%s stale response", host, route)
+				}
+			}
+		}
+	}
+}

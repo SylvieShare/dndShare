@@ -8,7 +8,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url))
 
 export function webClient(value) {
   const name = value.trim()
-  if (name !== 'vue' && name !== 'split') throw new Error('deploy/web-client must contain vue or split')
+  if (!['vue','split','primary','standalone'].includes(name)) throw new Error('Unknown deploy/web-client mode')
   return name
 }
 
@@ -56,6 +56,13 @@ export function stageWebClient({client, assets, compose}) {
   const choice = webClient(client)
   const index = path.join(assets, 'index.html')
   if (choice === 'vue') return {client: choice}
+  const legacy=path.join(assets,'legacy.html')
+  if(fs.existsSync(legacy))throw Error('Legacy entry already staged')
+  if(choice==='standalone'){
+    if(fs.readdirSync(assets).some(name=>!['.gitkeep','build-info.json'].includes(name)))
+      throw Error('Standalone requires an empty web root without legacy assets')
+    return {client:choice,...stageComposeBundle({assets,compose})}
+  }
   const original = fs.readFileSync(index, 'utf8')
   const modules = [...original.matchAll(/<script type="module"[^>]* src="(\/static\/[\w.-]+\.js)"><\/script>/g)]
   const styles = [...original.matchAll(/<link rel="stylesheet"[^>]* href="(\/static\/[\w.-]+\.css)">/g)]
@@ -65,7 +72,9 @@ export function stageWebClient({client, assets, compose}) {
   for (const asset of [modules[0][1], styles[0][1]]) {
     if (!fs.statSync(path.join(assets, asset)).isFile()) throw new Error('Missing Vue asset: ' + asset)
   }
-  return {client:choice,...stageComposeBundle({assets,compose,alternate:'main'})}
+  const bundle=stageComposeBundle({assets,compose,alternate:choice==='primary'?'legacy':'main'})
+  if(choice==='primary')fs.renameSync(index,legacy)
+  return {client:choice,...bundle}
 }
 
 // Produce the complete host-specific Compose entry without loading or rewriting a Vue file.

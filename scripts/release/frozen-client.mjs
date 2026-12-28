@@ -8,6 +8,7 @@ import {gzipSync} from 'node:zlib'
 import {fileURLToPath} from 'node:url'
 import {digest,filesUnder,normalizedSourceBytes,readVersions,root} from './metadata.mjs'
 import {verifyEvolution} from './version-policy.mjs'
+import {webClient} from './web-client.mjs'
 
 const readKey=()=>fs.readFileSync(path.join(root,'release/frontend-ota-public.pem'),'utf8').replaceAll('\r\n','\n')
 const mb=1024*1024
@@ -102,7 +103,8 @@ function prepare(input,output){
   if(!/^\d+\.\d+\.\d+$/.test(backend.version)||!Number.isSafeInteger(backend.build)||backend.build<1||
      !Number.isSafeInteger(backend.apiContract)||backend.apiContract<1)throw Error('Invalid server version')
   materialize(client,output,true)
-  const release={backend,frontend:client.metadata,android:versions.android,publicKey:readKey(),frozenBundle:client.zip}
+  const mode=webClient(fs.readFileSync(path.join(root,'deploy/web-client'),'utf8'))
+  const release={backend,frontend:client.metadata,android:versions.android,publicKey:readKey(),frozenBundle:client.zip,webClient:mode}
   write(output,'release-info.json',JSON.stringify(release)+'\n')
   const fields={BuildCommit:commitSha,BuildVersion:backend.version,BuildNumber:backend.build,BuildAPIContract:backend.apiContract}
   write(output,'go-flags','-s -w '+Object.entries(fields).map(([field,value])=>'-X dndshare/internal/web.'+field+'='+value).join(' ')+'\n')

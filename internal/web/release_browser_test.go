@@ -22,10 +22,10 @@ func TestBrowserReleaseHarness(t *testing.T) {
 	}
 	retained := os.DirFS(filepath.Join(root, "retained"))
 	handlers := map[string]http.Handler{}
-	for _, name := range []string{"vue", "split", "standalone"} {
+	for _, name := range []string{"vue", "split", "primary", "standalone"} {
 		site := os.DirFS(filepath.Join(root, name))
 		entry := "index.html"
-		if name == "standalone" {
+		if name == "primary" || name == "standalone" {
 			entry = "compose.html"
 		}
 		if !fileExists(site, entry) {

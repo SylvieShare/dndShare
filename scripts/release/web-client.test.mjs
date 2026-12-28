@@ -177,3 +177,23 @@ test('obsolete, omitted or unverified assets cannot enter a release', t=>{
     assert.equal(fs.readFileSync(path.join(assets,'index.html'),'utf8'),html)
   }
 })
+
+test('primary isolates the old entry and standalone refuses to ship browser assets from Vue',t=>{
+  const input=fixture(t)
+  prepare(input.compose)
+  const {assets,compose}=input
+  assert.throws(()=>stageWebClient({...input,client:'standalone'}),/empty web root/)
+  const primary=stageWebClient({...input,client:'primary'})
+  assert.equal(fs.readFileSync(path.join(assets,'legacy.html'),'utf8'),html)
+  assert.equal(fs.existsSync(path.join(assets,'index.html')),false)
+  assert.match(fs.readFileSync(path.join(assets,'compose.html'),'utf8'),/data-alternate="https:\/\/legacy\.dndshare\.ru"/)
+  assert.throws(()=>stageWebClient({...input,client:'primary'}),/already staged/)
+  const bare=path.join(path.dirname(assets),'bare')
+  fs.mkdirSync(bare)
+  fs.writeFileSync(path.join(bare,'build-info.json'),'{}')
+  const retired=stageWebClient({client:'standalone',assets:bare,compose})
+  assert.notEqual(retired.prefix,primary.prefix)
+  assert.deepEqual(fs.readdirSync(bare).sort(),['build-info.json','compose.html','dnd-worker.js','static'])
+  assert.deepEqual(fs.readdirSync(path.join(bare,'static')),[retired.prefix.slice(7)])
+  assert.match(fs.readFileSync(path.join(bare,'compose.html'),'utf8'),/data-alternate=""/)
+})
