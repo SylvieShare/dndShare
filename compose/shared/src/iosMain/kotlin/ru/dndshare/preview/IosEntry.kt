@@ -107,6 +107,16 @@ private class AppleStorage(val host: IosHost) : LocalStore {
 }
 
 private class ApplePhotos(val host: IosHost) : PhotoPicker, PhotoUpload {
+    override suspend fun pickSvg():String? {
+        val result=awaitResult { host.uploadFile("svg",it) }
+        return when(result.status) {
+            204 -> null
+            413 -> throw Problem(413,"Выберите SVG до 512 КБ.")
+            200 -> result.body
+            else -> throw Problem(400,"Не удалось открыть SVG.")
+        }
+    }
+
     override suspend fun pick(limit: Int): ByteArray? {
         val result = awaitResult { host.pickPhoto(limit,false,it) }
         return when (result.status) {

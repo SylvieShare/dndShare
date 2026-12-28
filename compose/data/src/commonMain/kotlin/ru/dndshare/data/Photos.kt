@@ -6,7 +6,7 @@ import ru.dndshare.client.maps.DecalImage
 import ru.dndshare.client.maps.decalImage
 
 /** Each adapter can only post to these same-origin API routes. */
-class PhotoDestination private constructor(val path: String, val creationIcon: Boolean = false, val decalName: String? = null,val webp:Boolean=false) {
+class PhotoDestination private constructor(val path: String, val creationIcon: Boolean = false, val decalName: String? = null,val webp:Boolean=false,val svg:Boolean=false) {
     internal companion object {
         fun mapPreview(id:String,signature:String):PhotoDestination {
             require(signature.matches(Regex("[a-f0-9]{64}")))
@@ -18,6 +18,10 @@ class PhotoDestination private constructor(val path: String, val creationIcon: B
         }
         fun storage(icon: Boolean) = PhotoDestination("/api/storage/images", icon)
         fun character(id: String) = PhotoDestination("/api/char/" + segment(id) + "/icon-image")
+        fun dictionary(type:Long,id:Long):PhotoDestination {
+            require(type>0 && id>0)
+            return PhotoDestination("/api/suggest/$type/$id/svg",svg=true)
+        }
         fun item(id: Long, cover: Boolean): PhotoDestination {
             require(id > 0)
             return PhotoDestination("/api/items/$id/" + if (cover) "cover-image" else "icon-image")
@@ -51,6 +55,12 @@ class Photos internal constructor(private val sender: PhotoUpload?) {
     suspend fun upload(bytes: ByteArray, icon: Boolean): JsonObject {
         checkPortrait(bytes, icon)
         return send(bytes, icon)
+    }
+
+    internal suspend fun dictionary(type:Long,id:Long,icon:DictionaryGlyph):Long {
+        val result=post(icon.source.encodeToByteArray(),PhotoDestination.dictionary(type,id))
+        return result.text("svg_id").toLongOrNull()?.takeIf { it>0 }
+            ?: throw Problem(502,"Не удалось подтвердить загрузку значка.")
     }
 
     suspend fun mapPreview(id:String,signature:String,webp:ByteArray):String {

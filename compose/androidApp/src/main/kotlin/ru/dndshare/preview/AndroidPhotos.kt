@@ -16,6 +16,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.*
 import ru.dndshare.data.Problem
+import ru.dndshare.client.model.DictionaryGlyph
 
 /** Owned by the Activity. No filesystem or photo-library permission is required. */
 internal class AndroidPhotos(private val activity: ComponentActivity) : PhotoPicker {
@@ -74,22 +75,31 @@ internal class AndroidPhotos(private val activity: ComponentActivity) : PhotoPic
         }
     }
 
-    override suspend fun pick(limit: Int): ByteArray? {
+    override suspend fun pickSvg():String? {
+        val uri=choose("image/svg+xml") ?: return null
+        return try { readBytes(uri,DictionaryGlyph.MaxBytes).decodeToString(throwOnInvalidSequence=true) }
+        catch (_:java.nio.charset.CharacterCodingException) { throw Problem(400,"Выберите SVG в кодировке UTF-8.") }
+    }
+
+    override suspend fun pick(limit:Int):ByteArray? =
+        choose("image/*")?.let { load(it,limit,2048) }
+
+    private suspend fun choose(mime:String):Uri? {
         check(waiting == null)
         val result = CompletableDeferred<Uri?>()
         waiting = result
         val uri = try {
-            open.launch("image/*")
+            open.launch(mime)
             result.await()
         } finally { waiting = null }
-        return uri?.let { load(it,limit,2048) }
+        return uri
     }
 
-    private suspend fun load(uri:Uri,limit:Int,edge:Int):ByteArray {
+    private suspend fun readBytes(uri:Uri,limit:Int):ByteArray {
         return withContext(Dispatchers.IO) {
             require(uri.scheme == "content")
             val input = activity.contentResolver.openInputStream(uri) ?: throw Problem(400, "Не удалось открыть изображение.")
-            val raw = input.use {
+            input.use {
                 val out = ByteArrayOutputStream()
                 val block = ByteArray(16384)
                 while (true) {
@@ -101,7 +111,12 @@ internal class AndroidPhotos(private val activity: ComponentActivity) : PhotoPic
                 }
                 out.toByteArray()
             }
-            val photo=decodeOriented(raw,edge)
+        }
+    }
+
+    private suspend fun load(uri:Uri,limit:Int,edge:Int):ByteArray {
+        return withContext(Dispatchers.IO) {
+            val photo=decodeOriented(readBytes(uri,limit),edge)
             try { png(photo) } finally { photo.recycle() }
         }
     }

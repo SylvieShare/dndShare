@@ -10,17 +10,24 @@ import kotlinx.coroutines.await
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
 import ru.dndshare.data.*
+import ru.dndshare.client.model.DictionaryGlyph
 
-@JsFun("""multiple => new Promise(resolve => {
+@JsFun("""(multiple,accept) => new Promise(resolve => {
     const input=document.createElement('input')
     input.type='file'
-    input.accept='image/*'
+    input.accept=accept
     input.multiple=multiple
     input.oncancel=()=>resolve([])
     input.onchange=()=>resolve(Array.from(input.files))
     input.click()
 })""")
-private external fun selectPhotos(multiple:Boolean):Promise<JsAny>
+private external fun selectPhotos(multiple:Boolean,accept:String):Promise<JsAny>
+
+@JsFun("""async (files,limit) => {
+    if (files[0].size>limit) return 'size'
+    try {return await files[0].text()} catch {return 'invalid'}
+}""")
+private external fun svgText(files:JsAny,limit:Int):Promise<JsString>
 
 @JsFun("(files) => files.length")
 private external fun fileCount(files:JsAny):Int
@@ -67,7 +74,8 @@ private external fun downloadImage(encoded:String,mime:String,name:String)
         const raw = atob(encoded)
         const buffer = new Uint8Array(raw.length)
         for(let i=0;i<raw.length;i++) buffer[i]=raw.charCodeAt(i)
-        form.append('file', new Blob([buffer], {type:'image/png'}), 'portrait.png')
+        const svg=path.endsWith('/svg')
+        form.append('file',new Blob([buffer],{type:svg?'image/svg+xml':'image/png'}),svg?'icon.svg':'portrait.png')
         if (icon) form.append('purpose','character_icon')
         const r = await fetch(path, {
             method:'POST', body:path.includes('/preview?signature=')?new Blob([buffer],{type:'image/webp'}):form, credentials:'same-origin', cache:'no-store',
@@ -79,13 +87,21 @@ private external fun downloadImage(encoded:String,mime:String,name:String)
 private external fun postPhoto(encoded: String, path: String, icon: Boolean, decalName: String?,controller:JsAny?): Promise<JsString>
 
 internal object BrowserPhotos : PhotoPicker, PhotoUpload {
+    override suspend fun pickSvg():String? {
+        val files=selectPhotos(false,"image/svg+xml,.svg").await<JsAny>()
+        if (fileCount(files)==0) return null
+        val value=svgText(files,DictionaryGlyph.MaxBytes).await<JsString>().toString()
+        if (value=="size") throw Problem(413,"Выберите SVG до 512 КБ.")
+        return value
+    }
+
     override suspend fun pick(limit:Int):ByteArray? {
-        val files=selectPhotos(false).await<JsAny>()
+        val files=selectPhotos(false,"image/*").await<JsAny>()
         return if(fileCount(files)==0) null else load(files,0,limit,2048)
     }
 
     override suspend fun selectGallery(consume:suspend (PhotoInput)->Unit) {
-        val files=selectPhotos(true).await<JsAny>()
+        val files=selectPhotos(true,"image/*").await<JsAny>()
         for (i in 0 until fileCount(files)) {
             consume(PhotoInput(fileName(files,i)) { load(files,i,32*1024*1024,4096) })
         }

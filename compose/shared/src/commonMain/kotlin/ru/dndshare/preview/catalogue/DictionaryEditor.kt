@@ -8,7 +8,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
-import ru.dndshare.client.character.*
+import androidx.compose.ui.graphics.vector.PathParser
 import ru.dndshare.client.model.*
 import ru.dndshare.data.*
 import ru.dndshare.preview.*
@@ -50,7 +50,23 @@ internal fun DictionaryEditor(type: Long,word: Suggest?,operation:WordAction,clo
     val direct=word!=null && operation!=WordAction.Edit && !dirty
     var confirm by remember { mutableStateOf(false) }
     suspend fun complete(id:Long?) { recovery.finish();space.catalogue.refreshAfterEdit(source);done(id) }
-    fun save() { action.run { complete(service.word(type,word,form).id) } }
+    var retry by remember(word,type) { mutableStateOf<WordSubmission?>(null) }
+    fun save() {
+        val submission=retry ?: WordSubmission(type,word,form)
+        action.run {
+            try {
+                complete(submission.submit(service) { recovery.finish() }.id)
+            } catch (error:Exception) {
+                if (submission.pendingIcon) retry=submission
+                throw error
+            }
+        }
+    }
+    fun dismiss() {
+        if (action.busy) return
+        val id=retry?.savedId
+        if (id!=null) action.run { complete(id) } else close()
+    }
     if (direct) {
         val delete=operation==WordAction.Delete
         ShareDialog(onDismissRequest={if(!action.busy)close()},
@@ -67,14 +83,39 @@ internal fun DictionaryEditor(type: Long,word: Suggest?,operation:WordAction,clo
             dismissButton={ShareTextButton(close,enabled=!action.busy){Text("Назад")}})
         return
     }
-    FormDialog(onDismissRequest={ if (!action.busy) close() },
+    FormDialog(onDismissRequest=::dismiss,
         title={ ShareHeading(if (word == null) "Новое значение" else "Изменить значение") },text={
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 recovery.Notice()
                 if (operation!=WordAction.Edit && dirty) ShareHint("Есть черновик. Завершите редактирование перед действием.")
                 val sample=(word ?: Suggest(0,type,"")).copy(value=form.value.ifBlank { "Новое значение" },
-                    code=form.code,color=form.color)
-                DictionaryRow(sample,description=false)
+                    code=form.code,color=form.color,svg=form.svg ?: word?.svg,
+                    iconImageUrl=word?.iconImageUrl?.takeIf { form.svg==null })
+                val picker=LocalPhotos.current
+                DictionaryRow(sample,description=false) {
+                    if (picker!=null && retry==null) {
+                        ShareTextButton({action.run {
+                            val raw=picker.pickSvg() ?: return@run
+                            val icon=DictionaryGlyph.from(raw)
+                            if (icon==null || !validIconPaths(icon)) throw Problem(400,
+                                "Выберите простой одноцветный SVG без скриптов, стилей и внешних ссылок.")
+                            form=form.copy(svg=icon.source,previousSvgId=word?.svgId)
+                        }},enabled=!action.busy) { Text("SVG") }
+                        if (!sample.svg.isNullOrBlank()) ShareIconButton({
+                            form=form.copy(svg=if(word?.svg.isNullOrBlank()) null else "",previousSvgId=word?.svgId)
+                        },Modifier.size(36.dp),enabled=!action.busy) {
+                            Icon(painterResource(Res.drawable.lucide_x),"Убрать SVG",Modifier.size(16.dp))
+                        }
+                    }
+                }
+                if (retry!=null) {
+                    ShareHint(if (retry?.savedId!=null) "Значение сохранено. Осталось прикрепить значок."
+                        else "Значок загружен. Осталось подтвердить изменения.")
+                    Feedback(action)
+                    return@Column
+                }
+                if (form.svg!=null && !word?.iconImageUrl.isNullOrBlank())
+                    ShareHint("Изображение из справочника имеет приоритет над SVG.")
                 ShareLabeledField(form.value,{ form=form.copy(value=it) },"Значение")
                 ShareLabeledField(form.code,{ form=form.copy(code=it) },"Код")
                 ShareLabeledField(form.color,{ form=form.copy(color=it) },"Цвет")
@@ -83,12 +124,20 @@ internal fun DictionaryEditor(type: Long,word: Suggest?,operation:WordAction,clo
                 Feedback(action)
             }
         },
-        confirmButton={ ShareButton({ if (word != null && word.userId==null) confirm=true else save() },
-            enabled = form.value.isNotBlank() && dirty,busy=action.busy) { Text("Сохранить") } },
-        dismissButton={ ShareTextButton({ action.run { recovery.finish();close() } },enabled=!action.busy) { Text("Отмена") } })
+        confirmButton={ ShareButton({ if (retry==null && word != null && word.userId==null) confirm=true else save() },
+            enabled = form.value.isNotBlank() && dirty,busy=action.busy) {
+                Text(if(retry!=null) "Повторить" else "Сохранить")
+            } },
+        dismissButton={ ShareTextButton({
+            if (retry!=null) dismiss() else action.run { recovery.finish();close() }
+        },enabled=!action.busy) { Text(if(retry!=null) "Закрыть" else "Отмена") } })
     if (word != null && confirm) ShareConfirmation("Изменить общий словарь?",word.value,"Подтвердить","Назад",
         {confirm=false},destructive=false) {confirm=false;save()}
 }
+
+private fun validIconPaths(icon:DictionaryGlyph):Boolean = runCatching {
+    displayGlyph(icon.source)?.shapes?.all { !PathParser().parsePathString(it.data).toPath().isEmpty }==true
+}.getOrDefault(false)
 
 @Composable
 private fun WordColors(selected:String,change:(String)->Unit) {

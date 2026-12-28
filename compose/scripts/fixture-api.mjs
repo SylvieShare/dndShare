@@ -23,6 +23,7 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure,r
     publishedAt:'2026-10-10',rating:4.5,ratingCount:2,myRating:0,subscribed:false}
   const copies=[],snapshots=[]
   const requests = []
+  const wordIcons=new Map()
   let outgoing=[]
   function resolveCast(){
     if(!concentration || outgoing.length!==2)throw Error('Missing active group cast')
@@ -34,6 +35,17 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure,r
     const p=url.pathname.slice(4).replace(/^\/sessions\/ritual\/(music|presentation|encounter)$/,'/sessions/table/$1')
     requests.push(req.method+' '+p)
     if(await direct(p,req,res,signedIn,reply)!==false)return
+    if(p==='/suggest/1/88/svg' && req.method==='POST'){
+      const word=glossary.find(w=>w.id===88)
+      if(!signedIn||!word||word.userId!==user.id)return reply({},401)
+      const parts=[]
+      for await (const chunk of req)parts.push(chunk)
+      const bytes=Buffer.concat(parts).toString()
+      const svg=bytes.match(/<svg [^]*?<\/svg>/)?.[0]
+      if(!svg||!bytes.includes('image/svg+xml'))return reply({},400)
+      wordIcons.set(42,svg)
+      return reply({svg_id:42})
+    }
     let raw=''
     for await(const b of req)raw+=b
     const body=raw?JSON.parse(raw):{}
@@ -87,6 +99,11 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure,r
       }
       if(req.method==='DELETE'){glossary.splice(index,1);return reply({},204)}
       if(req.method==='PUT'){
+        if(body.svgChanged){
+          if(body.svgId!=null&&!wordIcons.has(body.svgId))return reply({},400)
+          word.svgId=body.svgId
+          word.svg=wordIcons.get(body.svgId)??null
+        }
         for(const key of ['value','desc','color','code'])word[key]=body[key]
         return reply(word)
       }

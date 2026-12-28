@@ -24,6 +24,8 @@ import ru.sylvieshare.ui.*
 import kotlin.math.*
 
 interface PhotoPicker {
+    /** Read locally. DictionaryGlyph validates and rebuilds the vector before any upload. */
+    suspend fun pickSvg():String?
     /** Returns a downsampled, oriented image. Null means the user cancelled the picker. */
     suspend fun pick(limit: Int): ByteArray?
     fun encode(image: ImageBitmap): ByteArray

@@ -105,8 +105,9 @@ internal class AndroidServices(context: Context) : Transport, Media, EventStream
                 append("--$boundary\r\nContent-Disposition: form-data; name=\"name\"\r\n\r\n$label\r\n")
             }
             if (target.creationIcon) append("--$boundary\r\nContent-Disposition: form-data; name=\"purpose\"\r\n\r\ncharacter_icon\r\n")
-            append("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"portrait.png\"\r\n")
-            append("Content-Type: image/png\r\n\r\n")
+            val filename=if (target.svg) "icon.svg" else "portrait.png"
+            append("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"$filename\"\r\n")
+            append(if (target.svg) "Content-Type: image/svg+xml\r\n\r\n" else "Content-Type: image/png\r\n\r\n")
         }.encodeToByteArray()
         val suffix = "\r\n--$boundary--\r\n".encodeToByteArray()
         val connection = connect(origin + target.path)

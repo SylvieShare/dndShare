@@ -28,7 +28,7 @@ class CatalogueEditsTest {
                 Response(200,buildJsonObject { put("items",WireJson.encodeToJsonElement(listOf(remote))) }.toString())
             } else {
                 writes.add("$method $path")
-                Response(200,WireJson.encodeToJsonElement(remote).toString())
+                Response(200,WireJson.encodeToJsonElement(remote.copy(value="Edit")).toString())
             }
         }
         assertFalse(edits(null,http).canEdit(word))

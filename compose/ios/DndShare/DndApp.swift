@@ -19,19 +19,21 @@ private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate, 
     private let origin = "https://dndshare.ru"
     private let database = DispatchQueue(label: "ru.dndshare.preview.storage")
     private enum FileKind: String {
-        case audio, image, video
+        case audio, image, video, svg
         var type: UTType {
             switch self {
             case .audio: return .audio
             case .image: return .image
             case .video: return .movie
+            case .svg: return .svg
             }
         }
-        var endpoint: String {
+        var endpoint: String? {
             switch self {
             case .audio: return "/api/music/tracks"
             case .image: return "/api/storage/images"
             case .video: return "/api/storage/videos"
+            case .svg: return nil
             }
         }
         var limit: Int {
@@ -39,6 +41,7 @@ private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate, 
             case .audio: return 50 * 1024 * 1024
             case .image: return 15 * 1024 * 1024
             case .video: return 100 * 1024 * 1024
+            case .svg: return 512 * 1024
             }
         }
     }
@@ -272,7 +275,10 @@ private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate, 
         if icon {
             body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"purpose\"\r\n\r\ncharacter_icon\r\n".utf8))
         }
-        body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"portrait.png\"\r\nContent-Type: image/png\r\n\r\n".utf8))
+        let svg = path.hasSuffix("/svg")
+        let name = svg ? "icon.svg" : "portrait.png"
+        let mime = svg ? "image/svg+xml" : "image/png"
+        body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"\(name)\"\r\nContent-Type: \(mime)\r\n\r\n".utf8))
         body.append(data)
         body.append(Data("\r\n--\(boundary)--\r\n".utf8))
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
@@ -352,7 +358,7 @@ private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate, 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         guard let (kind, result) = picking else { return }
         picking = nil
-        guard let source = urls.first, let url = URL(string: origin + kind.endpoint) else {
+        guard let source = urls.first else {
             result.finish(status: 400, body: "")
             return
         }
@@ -365,7 +371,21 @@ private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate, 
             defer { if !submitted { try? manager.removeItem(at: body) } }
             do {
                 let info = try source.resourceValues(forKeys: [.fileSizeKey, .contentTypeKey, .isRegularFileKey])
-                guard info.isRegularFile == true, let mime = info.contentType?.preferredMIMEType,
+                if kind == .svg {
+                    guard info.isRegularFile == true, info.contentType?.conforms(to: .svg) == true else {
+                        result.finish(status: 400, body: "")
+                        return
+                    }
+                    let handle = try FileHandle(forReadingFrom: source)
+                    defer { try? handle.close() }
+                    let data = try handle.read(upToCount: kind.limit + 1) ?? Data()
+                    guard data.count <= kind.limit else { result.finish(status: 413, body: ""); return }
+                    guard let text = String(data: data, encoding: .utf8) else { result.finish(status: 400, body: ""); return }
+                    result.finish(status: 200, body: text)
+                    return
+                }
+                guard let endpoint = kind.endpoint, let url = URL(string: self.origin + endpoint),
+                      info.isRegularFile == true, let mime = info.contentType?.preferredMIMEType,
                       mime.hasPrefix(kind.rawValue + "/"), !mime.contains("\r"), !mime.contains("\n") else {
                     result.finish(status: 400, body: "")
                     return

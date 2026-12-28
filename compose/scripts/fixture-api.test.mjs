@@ -135,3 +135,27 @@ test('dictionary ownership, publication and removal are checked before a write',
   assert.equal(shared.status,200)
   assert.equal((await shared.json()).userId,undefined)
 })
+
+test('dictionary upload stays detached until an explicit edit and clearing preserves the word',async t=>{
+  const send=await localApi(t)
+  const path='suggest/1/88'
+  const upload=()=>{
+    const fd=new FormData()
+    fd.append('file',new Blob(['<svg viewBox="0 0 24 24"><path d="M1 1L4 5"/></svg>'],{type:'image/svg+xml'}),'icon.svg')
+    return send(path+'/svg',{method:'POST',body:fd})
+  }
+  assert.equal((await upload()).status,401)
+  await send('suggest/1',{method:'POST',body:JSON.stringify({value:'Word'})})
+  const {svg_id}=await (await upload()).json()
+  const read=async()=> (await (await send('suggest/1')).json()).items.find(w=>w.id===88)
+  assert.equal((await read()).svg,undefined)
+  const edit=(svgChanged,svgId)=>send(path,{method:'PUT',body:JSON.stringify({value:'Word',svgChanged,svgId})})
+  assert.equal((await edit(true,3445)).status,400)
+  assert.equal((await edit(true,svg_id)).status,200)
+  await edit(false,null)
+  assert.equal((await read()).svgId,svg_id)
+  assert.ok((await read()).svg.startsWith('<svg'))
+  await edit(true,null)
+  assert.equal((await read()).svg,null)
+  assert.equal((await read()).value,'Word')
+})

@@ -16,8 +16,22 @@ data class ItemForm(
     }
 }
 
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @kotlinx.serialization.Serializable
-data class WordForm(val value: String,val desc: String = "",val code: String = "",val color: String = "")
+data class WordForm(val value: String,val desc: String = "",val code: String = "",val color: String = "",
+                    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+                    val svg:String?=null,
+                    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+                    val previousSvgId:Long?=null) {
+    internal fun validate(before:Suggest?) {
+        require(value.isNotBlank())
+        if (svg!=null && previousSvgId!=before?.svgId)
+            throw Problem(409,"Значок изменился. Проверьте его и выберите SVG заново.")
+        val trimmed=color.trim()
+        if (trimmed.isNotEmpty() && trimmed!=before?.color && !trimmed.matches(Regex("#[0-9a-fA-F]{6}")))
+            throw Problem(400,"Укажите цвет в виде #8b5cf6.")
+    }
+}
 
 class CatalogueEdits internal constructor(
     private val http: Transport,private val catalogue: Catalogue,private val user: User?,
@@ -130,20 +144,55 @@ class CatalogueEdits internal constructor(
             throw Problem(409,"Значение словаря изменилось. Обновите список перед сохранением.")
     }
 
-    suspend fun word(type: Long,before: Suggest?,form: WordForm): Suggest = writer.withLock {
+    internal suspend fun uploadWordIcon(word:Suggest,icon:DictionaryGlyph):Long=writer.withLock {
+        require(canEdit(word))
+        unchanged(word)
+        photos.dictionary(word.typeId,word.id,icon)
+    }
+
+    suspend fun word(type: Long,before: Suggest?,form: WordForm): Suggest =
+        writeWord(type,before,form,null)
+
+    internal suspend fun writeWord(type:Long,before:Suggest?,form:WordForm,svgId:Long?):Suggest = writer.withLock {
+        require(form.svg.isNullOrEmpty() || svgId!=null && svgId>0 && before!=null)
         require(signedIn && (before == null || before.typeId == type && canEdit(before)))
-        require(form.value.trim().isNotEmpty())
+        form.validate(before)
         val color = form.color.trim()
-        if (color.isNotEmpty() && color != before?.color && !color.matches(Regex("#[0-9a-fA-F]{6}")))
-            throw Problem(400,"Укажите цвет в виде #8b5cf6.")
-        if (before != null) unchanged(before)
+        fun confirmed(row:Suggest):Boolean {
+            if (row.id<=0 || row.typeId!=type || !canEdit(row)) return false
+            if (before!=null && (row.id!=before.id || row.userId!=before.userId)) return false
+            if (row.value!=form.value.trim() || row.desc.orEmpty()!=form.desc ||
+                row.code.orEmpty()!=form.code.trim() || row.color.orEmpty()!=color) return false
+            return when (form.svg) {
+                null -> row.svgId==before?.svgId
+                "" -> row.svgId==null && row.svg.isNullOrEmpty()
+                else -> row.svgId==svgId
+            }
+        }
+        if (before != null) {
+            val current=catalogue.dictionary(type).singleOrNull { it.id==before.id }
+            if (current!=before) {
+                if (current!=null && confirmed(current)) return@withLock current
+                throw Problem(409,"Значение словаря изменилось. Обновите список перед сохранением.")
+            }
+        }
         val route = "/suggest/" + valid(type) + if (before == null) "" else "/" + valid(before.id)
         val reply = http.json(route,if (before == null) "POST" else "PUT",buildJsonObject {
             put("value",form.value.trim());put("desc",form.desc.ifEmpty { null })
             put("code",form.code.trim().ifEmpty { null });put("color",color.ifEmpty { null })
-            if (before != null) put("svgChanged",false)
+            if (before != null) {
+                put("svgChanged",form.svg!=null)
+                if (form.svg!=null) put("svgId",svgId)
+            }
         })
-        WireJson.decodeFromJsonElement<Suggest>(reply)
+        val result=WireJson.decodeFromJsonElement<Suggest>(reply)
+        if (confirmed(result)) return@withLock result
+        // The server can return the previous DTO if its read after UPDATE failed.
+        if (before!=null) {
+            val fresh=catalogue.dictionary(type).singleOrNull { it.id==before.id }
+            if (fresh!=null && confirmed(fresh)) return@withLock fresh
+        }
+        throw Problem(502,"Не удалось подтвердить сохранение значения. Обновите словарь.")
     }
 
     suspend fun publish(word: Suggest) = writer.withLock {
