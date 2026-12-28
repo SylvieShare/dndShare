@@ -37,7 +37,7 @@ export const scenarios = [
   ['shell.links',1,'~~~~','Ссылки на разделы D&D, RED, V20, возврат из закрытого листа. Проверены фильтры Android и запуск по схеме Preview. Нужны подтверждение доменов релизными идентификаторами и запуск на iOS.','systems sheet-links'],
   ['shell.menu',1,'~?~~','Общее меню, жест от края, якорь, плавное закрытие и возврат фокуса.','menu'],
   ['shell.notifications',2,'~???','Уведомления, входящие запросы, действия и переход к источнику. Проверить срок жизни и дедупликацию.','party'],
-  ['shell.search',2,'~???','Глобальный поиск по статьям, записям и словарям, пустое состояние и переход к результату.','search handbook-results'],
+  ['shell.search',2,'~~~~','Группы, переходы, ввод с клавиатуры, разные задержки источников, отказ словаря. Проверить экранную клавиатуру на устройствах.','search handbook-results'],
   ['account.login',1,'~~~~','Проверены 401 при записи, вход владельца с возвратом в дневник, другой аккаунт, потерянное подтверждение и перезапуск. Проверены смена пароля, отзыв входа в другом окне и возврат из фона Android. Остались iOS и физическое устройство.','guest-wizard profile-expiry password-change','account'],
   ['account.files',2,'~~~~','Проверены права двух владельцев, неизвестный размер, обновление, 31 файл, отмена, лимит изображения и повтор выбора. Общей квоты в DTO нет. Нужна проверка на iOS и физических устройствах.','gallery account-files'],
   ['account.guide',2,'~~~~','Обучение листу и обеим ролям сессии. Остались другие системы, доступность и проверка на устройствах.','guide'],
@@ -61,7 +61,7 @@ export const scenarios = [
   ['books.media',1,'++~~','Создание с иконкой и обложкой, проверка конфликтов и повтор после частичного сохранения.','catalogue-images catalogue'],
   ['books.rich',1,'+~~~','Таблица с объединённым заголовком и встроенная формула с модификатором заклинателя.','structure formula'],
   ['books.offline',1,'~~?~','Первая загрузка, обновление версии, разрыв сети и возврат к последнему полному снимку.','handbook-offline icon-cache'],
-  ['rules.2014',2,'~?~?','Навигация по главам и якорям D&D 2014, поиск, сохранение позиции и таблицы.','search','rules'],
+  ['rules.2014',2,'~~~~','Навигация по главам и якорям D&D 2014, поиск, сохранение позиции и таблицы.','search','rules'],
   ['rules.editions',2,'~???','D&D 2024, RED, V20, неизвестная редакция и совместимость старых ссылок.','systems'],
   ['heroes.list',1,'~?~~','Группировка по системе, портреты и меню. Сохранить новый силуэт и прозрачный фон.','collection icon-cache menu','heroes'],
   ['heroes.states',1,'~~~~','Загрузка, пустой список, 503 и повтор. Проверить физический перезапуск после потери сети.','sheet-loading profile-boundary','loading problem empty'],
@@ -179,6 +179,8 @@ const matrix = 'compose/parity/wizard/WizardMatrixTest.kt'
 const advancement = 'compose/parity/wizard/AdvancementMatrixTest.kt'
 export const evidence = {
   'sync.engine': {0:['scripts/release/switch-engines.mjs','compose/scripts/sheet-engine-smoke.mjs','compose/scripts/sheet-failure-smoke.mjs'],1:[tests+'character/SheetEngineTest.kt','internal/sheetrules/caster_test.go','internal/sheetrules/checks_test.go','internal/sheetrules/vampire_test.go','compose/scripts/sheet-engine-smoke.mjs'],3:['compose/scripts/sheet-engine-smoke.mjs','compose/scripts/sheet-failure-smoke.mjs','compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/SheetCalculationTest.kt']},
+  'shell.search': {0:['compose/scripts/search-smoke.mjs'],1:['compose/shared/src/commonTest/kotlin/ru/dndshare/preview/SearchTest.kt','compose/shared/src/androidHostTest/kotlin/ru/dndshare/preview/RuleRankingTest.kt'],3:['compose/scripts/search-smoke.mjs','compose/scripts/handbook-results-smoke.mjs']},
+  'rules.2014': {0:['compose/scripts/search-smoke.mjs'],1:['compose/parity/rule-search.json','compose/shared/src/androidHostTest/kotlin/ru/dndshare/preview/RuleRankingTest.kt'],3:['compose/scripts/search-smoke.mjs']},
   'shell.start': {0:['compose/scripts/startup-smoke.mjs','compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/StartupTest.kt'],1:['compose/shared/src/commonTest/kotlin/ru/dndshare/preview/NavigationTest.kt','compose/scripts/profile-boundary-smoke.mjs','compose/scripts/startup-smoke.mjs'],3:['compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/StartupTest.kt']},
   'shell.rollout': {0:['scripts/release/switch-engines.mjs','scripts/release/test-frozen-server.py','scripts/release/web-switch-smoke.mjs','internal/web/release_browser_test.go'],1:['scripts/release/compose-worker.test.mjs','scripts/release/web-client.test.mjs','internal/web/static_test.go'],3:['scripts/release/switch-draft.mjs','scripts/release/switch-prior.mjs','compose/scripts/recovery-smoke.mjs']},
   'shell.standalone': {0:['scripts/release/frozen-client.mjs','scripts/release/frozen-client.test.mjs','compose/shared/build.gradle.kts','compose/scripts/pack-content.mjs'],1:['compose/scripts/verify_content.py','compose/scripts/test_verify_content.py','compose/scripts/standalone.test.mjs','compose/parity/compare-vue-inputs.mjs'],3:['scripts/release/web-switch-smoke.mjs','compose/scripts/smoke.mjs']},

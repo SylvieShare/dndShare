@@ -1,0 +1,480 @@
+{
+  "": [
+    "basics",
+    "character-sheet",
+    "checks",
+    "combat-turn",
+    "attacks",
+    "health",
+    "spellcasting",
+    "conditions"
+  ],
+  "Концентрация": [
+    "spellcasting#concentration"
+  ],
+  "  ЁЖ  ": [
+    "basics#three-modes",
+    "conditions",
+    "character-sheet",
+    "health"
+  ],
+  "  ход   действие ": [
+    "basics",
+    "combat-turn"
+  ],
+  "магия": [
+    "spellcasting"
+  ],
+  "как": [
+    "basics#good-intent",
+    "checks#roll-types",
+    "character-sheet",
+    "spellcasting",
+    "attacks",
+    "health",
+    "conditions"
+  ],
+  "атака": [
+    "conditions",
+    "attacks",
+    "checks",
+    "spellcasting"
+  ],
+  "урон": [
+    "attacks#attack-flow",
+    "health"
+  ],
+  "title": [],
+  "section": [],
+  "нетсовпадений": [],
+  "Как проходит игра": [
+    "basics"
+  ],
+  "Основы игры": [
+    "basics"
+  ],
+  "как играть": [
+    "basics"
+  ],
+  "что делает игрок": [
+    "basics"
+  ],
+  "что говорить мастеру": [
+    "basics"
+  ],
+  "можно ли придумать свое действие": [
+    "basics"
+  ],
+  "начало": [
+    "basics"
+  ],
+  "новичок": [
+    "basics"
+  ],
+  "мастер": [
+    "checks#proficiency",
+    "basics",
+    "character-sheet"
+  ],
+  "исследование": [
+    "basics"
+  ],
+  "разговор": [
+    "basics"
+  ],
+  "решение": [
+    "basics"
+  ],
+  "намерение": [
+    "basics"
+  ],
+  "Главный цикл игры": [
+    "basics#core-loop"
+  ],
+  "Три режима, одни и те же решения": [
+    "basics#three-modes"
+  ],
+  "Как формулировать действие": [
+    "basics#good-intent"
+  ],
+  "Как читать лист персонажа": [
+    "character-sheet"
+  ],
+  "Лист персонажа": [
+    "character-sheet"
+  ],
+  "где класс брони": [
+    "character-sheet"
+  ],
+  "что означает плюс рядом с навыком": [
+    "character-sheet"
+  ],
+  "как читать персонажа": [
+    "character-sheet"
+  ],
+  "где мои хиты": [
+    "character-sheet"
+  ],
+  "лист": [
+    "character-sheet"
+  ],
+  "характеристика": [
+    "character-sheet#abilities"
+  ],
+  "модификатор": [
+    "character-sheet#abilities"
+  ],
+  "навык": [
+    "character-sheet"
+  ],
+  "кд": [
+    "character-sheet",
+    "attacks"
+  ],
+  "хиты": [
+    "health#hp",
+    "character-sheet"
+  ],
+  "инициатива": [
+    "character-sheet"
+  ],
+  "скорость": [
+    "character-sheet"
+  ],
+  "мастерство": [
+    "character-sheet"
+  ],
+  "Карта главных значений": [
+    "character-sheet#sheet-map"
+  ],
+  "Характеристика — это основа, модификатор — число для броска": [
+    "character-sheet#abilities"
+  ],
+  "Защита и выживание": [
+    "character-sheet#defence"
+  ],
+  "Готовые числа важнее ручного пересчёта": [
+    "character-sheet#combat-values"
+  ],
+  "Как работает бросок d20": [
+    "checks"
+  ],
+  "Проверки d20": [
+    "checks"
+  ],
+  "что бросать": [
+    "checks",
+    "attacks"
+  ],
+  "что прибавлять к кубу": [
+    "checks"
+  ],
+  "как работает преимущество": [
+    "checks"
+  ],
+  "складываются ли два d20": [
+    "checks"
+  ],
+  "d20": [
+    "checks"
+  ],
+  "проверка": [
+    "checks"
+  ],
+  "сложность": [
+    "checks"
+  ],
+  "бонус": [
+    "checks#proficiency",
+    "spellcasting#bonus-spell",
+    "combat-turn"
+  ],
+  "владение": [
+    "checks"
+  ],
+  "преимущество": [
+    "checks#advantage"
+  ],
+  "помеха": [
+    "checks#advantage"
+  ],
+  "спасбросок": [
+    "checks",
+    "spellcasting"
+  ],
+  "Одна основа для трёх видов броска": [
+    "checks#formula"
+  ],
+  "Как понять, что именно бросается": [
+    "checks#roll-types"
+  ],
+  "Когда добавляется бонус мастерства": [
+    "checks#proficiency"
+  ],
+  "Преимущество и помеха": [
+    "checks#advantage"
+  ],
+  "Что можно сделать в свой ход": [
+    "combat-turn"
+  ],
+  "Ход в бою": [
+    "combat-turn"
+  ],
+  "что можно в ход": [
+    "combat-turn",
+    "basics"
+  ],
+  "сколько действий": [
+    "combat-turn"
+  ],
+  "почему нет бонусного действия": [
+    "combat-turn"
+  ],
+  "когда обновляется реакция": [
+    "combat-turn"
+  ],
+  "бой": [
+    "character-sheet",
+    "combat-turn"
+  ],
+  "ход": [
+    "combat-turn#turn-parts",
+    "basics"
+  ],
+  "раунд": [
+    "combat-turn#round"
+  ],
+  "действие": [
+    "basics#good-intent",
+    "spellcasting#bonus-spell",
+    "combat-turn"
+  ],
+  "бонусное действие": [
+    "combat-turn",
+    "spellcasting"
+  ],
+  "реакция": [
+    "combat-turn"
+  ],
+  "перемещение": [
+    "combat-turn"
+  ],
+  "предмет": [
+    "combat-turn"
+  ],
+  "Состав хода": [
+    "combat-turn#turn-parts"
+  ],
+  "Стандартные действия": [
+    "combat-turn#action-list"
+  ],
+  "Два частых заблуждения": [
+    "combat-turn#bonus-reaction"
+  ],
+  "Раунд и ход — не одно и то же": [
+    "combat-turn#round"
+  ],
+  "Атака, попадание и урон": [
+    "attacks"
+  ],
+  "Атака и урон": [
+    "attacks"
+  ],
+  "как попасть": [
+    "attacks"
+  ],
+  "что такое класс доспеха": [
+    "attacks"
+  ],
+  "когда бросать урон": [
+    "attacks"
+  ],
+  "как работает крит": [
+    "attacks"
+  ],
+  "попадание": [
+    "attacks#attack-flow"
+  ],
+  "крит": [
+    "attacks#damage"
+  ],
+  "оружие": [
+    "attacks"
+  ],
+  "дистанция": [
+    "attacks"
+  ],
+  "укрытие": [
+    "attacks"
+  ],
+  "провоцированная": [
+    "attacks"
+  ],
+  "Сначала попадание, затем урон": [
+    "attacks#attack-flow"
+  ],
+  "Бросок атаки": [
+    "attacks#attack-roll",
+    "checks"
+  ],
+  "Урон и критическое попадание": [
+    "attacks#damage"
+  ],
+  "Позиция меняет бросок": [
+    "attacks#position"
+  ],
+  "Хиты, 0 хитов и отдых": [
+    "health"
+  ],
+  "Хиты и отдых": [
+    "health"
+  ],
+  "упал в 0": [
+    "health"
+  ],
+  "как работают спасброски от смерти": [
+    "health"
+  ],
+  "как лечиться": [
+    "health"
+  ],
+  "что дает короткий отдых": [
+    "health"
+  ],
+  "лечение": [
+    "health"
+  ],
+  "временные хиты": [
+    "health#hp"
+  ],
+  "ноль": [
+    "health"
+  ],
+  "смерть": [
+    "health"
+  ],
+  "стабилизация": [
+    "health"
+  ],
+  "отдых": [
+    "health#rests"
+  ],
+  "кости хитов": [
+    "health"
+  ],
+  "Состояния здоровья": [
+    "health#hp-flow"
+  ],
+  "Обычные и временные хиты": [
+    "health#hp"
+  ],
+  "Спасброски от смерти": [
+    "health#death-saves"
+  ],
+  "Отдых": [
+    "health#rests"
+  ],
+  "Как применять заклинания": [
+    "spellcasting"
+  ],
+  "Заклинания": [
+    "spellcasting#spell-flow"
+  ],
+  "как колдовать": [
+    "spellcasting"
+  ],
+  "нужна ли ячейка": [
+    "spellcasting"
+  ],
+  "два заклинания": [
+    "spellcasting"
+  ],
+  "как работает концентрация": [
+    "spellcasting"
+  ],
+  "что такое компоненты": [
+    "spellcasting"
+  ],
+  "заклинание": [
+    "spellcasting#slots"
+  ],
+  "ячейка": [
+    "spellcasting#slots"
+  ],
+  "заговор": [
+    "spellcasting"
+  ],
+  "подготовка": [
+    "spellcasting"
+  ],
+  "компоненты": [
+    "spellcasting#rituals"
+  ],
+  "концентрация": [
+    "spellcasting#concentration"
+  ],
+  "ритуал": [
+    "spellcasting#rituals"
+  ],
+  "Прочитай строку заклинания слева направо": [
+    "spellcasting#spell-flow"
+  ],
+  "Заклинание и ячейка — разные вещи": [
+    "spellcasting#slots"
+  ],
+  "Кто бросает": [
+    "spellcasting#resolution"
+  ],
+  "Заклинание бонусным действием в редакции 2014": [
+    "spellcasting#bonus-spell"
+  ],
+  "Ритуалы и компоненты": [
+    "spellcasting#rituals"
+  ],
+  "Состояния": [
+    "health#hp-flow",
+    "conditions"
+  ],
+  "что дает состояние": [
+    "conditions"
+  ],
+  "атака по лежащему": [
+    "conditions"
+  ],
+  "как выйти из захвата": [
+    "conditions"
+  ],
+  "что значит недееспособен": [
+    "conditions"
+  ],
+  "состояние": [
+    "conditions"
+  ],
+  "ослеплен": [
+    "conditions"
+  ],
+  "захвачен": [
+    "conditions"
+  ],
+  "невидим": [
+    "conditions"
+  ],
+  "парализован": [
+    "conditions"
+  ],
+  "сбит с ног": [
+    "conditions"
+  ],
+  "напуган": [
+    "conditions"
+  ],
+  "отравлен": [
+    "conditions"
+  ],
+  "Быстрый справочник": [
+    "conditions#condition-grid"
+  ],
+  "Часто путаемые взаимодействия": [
+    "conditions#interactions"
+  ]
+}

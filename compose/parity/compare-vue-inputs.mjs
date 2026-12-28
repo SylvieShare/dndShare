@@ -34,6 +34,10 @@ try {
     'Compose tutorial revision must remain compatible with existing progress')
   const handbook=join(src,'features/handbook/rules')
   script('export-rules',handbook,join(dir,'vue'))
+  const {ruleSearchCases}=await import('./rule-search-cases.mjs')
+  assert.deepEqual(await ruleSearchCases(handbook),JSON.parse(text(join(compose,'parity/rule-search.json'))),
+    'Review Vue search rankings and section anchors')
+  console.log('Verified player rule search against Vue')
   script('pack-content',join(content,'rules'),join(dir,'compose'))
   script('export-icons',join(dir,'icons'))
   for(const [a,b] of [[join(dir,'vue'),join(dir,'compose')],[join(dir,'icons'),join(content,'vectors')]]) {

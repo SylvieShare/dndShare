@@ -149,11 +149,7 @@ internal fun RuleReader(articles: List<JsonObject>, path: String) {
 private fun RuleIndex(articles: List<JsonObject>, path: String, modifier: Modifier) {
     var query by rememberSaveable { mutableStateOf("") }
     val nav = LocalNav.current
-    val rows = remember(articles, query) {
-        val term = query.trim().lowercase().replace('ё', 'е')
-        articles.filter { entry -> listOf("title", "shortTitle", "summary", "questions", "keywords", "sections")
-            .any { key -> entry[key]?.toString()?.lowercase()?.replace('ё', 'е')?.contains(term) == true } }
-    }
+    val rows = remember(articles,query) { rankedRules(articles,query) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (path.startsWith("$base/")) ShareHint("Такой раздел не найден. Ниже — все доступные правила редакции 2014.")
         Kicker("Помощник игрока")
@@ -170,7 +166,8 @@ private fun RuleIndex(articles: List<JsonObject>, path: String, modifier: Modifi
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 for (line in rows.chunked(columns)) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    for (entry in line) {
+                    for (match in line) {
+                        val entry = match.article
                         val number = articles.indexOf(entry) + 1
                         val symbol = when (number) {
                             2 -> Res.drawable.lucide_users
@@ -181,7 +178,7 @@ private fun RuleIndex(articles: List<JsonObject>, path: String, modifier: Modifi
                             else -> Res.drawable.lucide_book_open
                         }
                         ShareTile(Modifier.weight(1f).fillMaxHeight().heightIn(min = 194.dp),
-                            onClick = { nav.go(entry.address()) }, padding = PaddingValues(18.dp), gap = 12.dp) {
+                            onClick = { nav.go(match.address) }, padding = PaddingValues(18.dp), gap = 12.dp) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Icon(painterResource(symbol), null, Modifier.size(40.dp)
                                     .background(Share.colors.selection, MaterialTheme.shapes.medium).padding(10.dp),
@@ -189,6 +186,7 @@ private fun RuleIndex(articles: List<JsonObject>, path: String, modifier: Modifi
                                 Kicker(number.toString().padStart(2, '0'), 11)
                             }
                             Display(entry.text("shortTitle"), 24f)
+                            match.section?.let { Text(it.text("title"),color=Share.colors.highlight) }
                             ShareHint(entry.text("summary"))
                             Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
                                 Kicker(entry.text("readingMinutes") + " мин", 10)

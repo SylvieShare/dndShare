@@ -323,6 +323,13 @@ async function check(){
       await page.waitForTimeout(ms)
       await page.screenshot({path:path.join(output,name+'.png')})
     }
+    if (process.argv.includes('--search-controls')) {
+      assert.ok(!process.argv.includes('--signed-in'),'Use the guest fixture to exercise remote results')
+      const {searchControlsSmoke}=await import('./search-smoke.mjs')
+      await searchControlsSmoke(page,url,capture)
+      assert.deepEqual(errors,['503 '+url+'api/suggest/search?q='+encodeURIComponent('концентрация')+'&limit=12&sourceId=1'])
+      return
+    }
     if (process.argv.includes('--prior-preferences')) {
       const {preferencesSmoke}=await import('./prior-preferences-smoke.mjs')
       await preferencesSmoke(page,capture,api.requests)
