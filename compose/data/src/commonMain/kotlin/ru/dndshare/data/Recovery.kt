@@ -9,7 +9,7 @@ import ru.dndshare.client.model.*
 class PriorItem internal constructor(
     internal val original: String,
     val key: String, val type: PriorType, val id: String, val version: Long, val operations: Int,
-    val fields: List<String>, val available: Boolean, val reason: String?,
+    val fields: List<String>, val available: Boolean, val reason: String?, val synchronized: Boolean = false,
 )
 
 @Serializable
@@ -25,6 +25,7 @@ class Recovery internal constructor(
     val supported get() = source != null && userId != null
     private fun progress(key: String) = "recovery:attempt:$key"
     private fun done(key: String) = "recovery:completed:$key"
+    private fun marker(row: PriorRecord) = "sha256:"+row.fingerprint
     private suspend fun records(): List<PriorRecord> {
         val account = requireNotNull(userId)
         return requireNotNull(source).read(account).filter { priorTarget(it.key,account) != null }
@@ -49,10 +50,41 @@ class Recovery internal constructor(
             val fields = edits.map { p ->
                 p.path.filterIsInstance<JsonPrimitive>().take(3).joinToString(" / ") { it.content }
             }.distinct().take(6)
-            val finished = local.read(done(row.key)) == queue.version.toString()
-            PriorItem(row.value,row.key,target.type,target.id,queue.version,edits.size,fields,!finished,
-                if (finished) "Синхронизировано" else null)
+            val completed = local.read(done(row.key))
+            val reason = when {
+                row.active -> priorEditorMessage
+                completed == marker(row) -> "Синхронизировано"
+                completed == queue.version.toString() -> "Эту версию переносили раньше. Сверьте документ вручную."
+                else -> null
+            }
+            PriorItem(row.value,row.key,target.type,target.id,queue.version,edits.size,fields,reason==null,reason,
+                synchronized = !row.active && completed == marker(row))
         }
+    }
+
+    /** The new editor may write in another tab while the server snapshot is loading.
+     * Reserve each packet only if the corresponding local records are still unchanged. */
+    private suspend fun localInputs(target: PriorTarget): Map<String,String?> {
+        val id=target.id
+        val checks=when (target.type) {
+            PriorType.Character, PriorType.Command -> {
+                val sheet=local.read("sheet:$id")
+                if (sheet!=null && WireJson.decodeFromString<SavedSheet>(sheet).pending)
+                    throw Problem(409,"Сначала сохраните правки этого листа.")
+                sheetConditions(id) + ("sheet:$id" to sheet)
+            }
+            PriorType.Battle -> mapOf("encounter:$id" to null)
+            PriorType.Map -> {
+                val raw=local.read("map:$id")
+                if (raw!=null && WireJson.decodeFromString<SavedMap>(raw).dirty)
+                    throw Problem(409,"Сначала сохраните черновик карты.")
+                mapOf("map:$id" to raw)
+            }
+            PriorType.Table, PriorType.World -> mapOf("table-maps:"+target.endpoint.substringBeforeLast('/') to null)
+        }
+        if (checks.any { (key,value) -> value==null && local.read(key)!=null })
+            throw Problem(409,"Сначала завершите изменения этого документа в приложении.")
+        return checks
     }
 
     private suspend fun current(target: PriorTarget): CurrentSnapshot {
@@ -60,30 +92,23 @@ class Recovery internal constructor(
         val path = target.endpoint
         when (target.type) {
             PriorType.Character, PriorType.Command -> {
-                if (local.record<SavedSheet>("sheet:$id")?.pending == true || local.read("red-roll:$id") != null ||
-                    local.read("d20-roll:$id") != null || local.read("spell-action:$id") != null)
-                    throw Problem(409,"Сначала сохраните правки этого листа в Preview.")
                 val doc = http.get<CharacterSheet>("/char/$id")
                 if (target.type == PriorType.Character && doc.userId != userId) throw Problem(403,"Лист принадлежит другому пользователю.")
                 return CurrentSnapshot(doc.data,doc.version)
             }
             PriorType.Battle -> {
-                if (local.read("encounter:$id") != null) throw Problem(409,"Сначала сохраните текущий бой.")
                 val state = http.get<EncounterSnapshot>(path)
                 return CurrentSnapshot(state.data,state.version)
             }
             else -> {
                 val personal = target.type == PriorType.Map
                 val raw = if (personal) {
-                    if (local.record<SavedMap>("map:$id")?.dirty == true)
-                        throw Problem(409,"Сначала сохраните черновик карты в Preview.")
                     val read = http.json(path)
                     if (read["owned"] != JsonPrimitive(true) || read["publishedAt"] !in listOf(null,JsonNull))
                         throw Problem(403,"Карта недоступна для изменения.")
                     read
                 } else {
                     val parent = path.substringBeforeLast('/')
-                    if (local.read("table-maps:$parent") != null) throw Problem(409,"Сначала сохраните карту сессии.")
                     http.json(parent)["maps"].arrayValue().filterIsInstance<JsonObject>().singleOrNull { it.text("id") == id }
                         ?: throw Problem(404,"Карта не найдена в сессии.")
                 }
@@ -103,15 +128,33 @@ class Recovery internal constructor(
 
     suspend fun synchronize(item: PriorItem) = lock.withLock {
         val target = requireNotNull(priorTarget(item.key,requireNotNull(userId)))
-        val record = records().singleOrNull { it.key == item.key } ?: conflict()
-        if (record.value != item.original) conflict()
+        if (!item.available) conflict()
+        val release = requireNotNull(source).reserve(item.key)
+        try { transfer(item,target) } finally { release() }
+    }
+
+    private suspend fun transfer(item: PriorItem,target: PriorTarget) {
+        suspend fun readOriginal(): PriorRecord {
+            val row = requireNotNull(source).selected(requireNotNull(userId),item.key) ?: conflict()
+            if (row.active || row.key!=item.key || row.value!=item.original) conflict()
+            return row
+        }
+        val record = readOriginal()
         val initial = parse(record,target)
-        if (!item.available || initial.version != item.version || local.read(done(item.key)) == initial.version.toString())
-            conflict()
+        val stamp = marker(record)
+        val completed = local.read(done(item.key))
+        if (initial.version != item.version || completed == stamp || completed == initial.version.toString()) conflict()
         val key = progress(item.key)
         var raw = local.read(key)
         val checkpoint = raw?.let { WireJson.decodeFromString<RecoveryCheckpoint>(it) }
-        if (checkpoint != null && checkpoint.source != record.value) conflict()
+        if (checkpoint != null && checkpoint.source != record.value && checkpoint.source != stamp) conflict()
+        val inputs=localInputs(target)
+        suspend fun save(queue: PriorQueue, beforeSend: Boolean = false) {
+            val next = WireJson.encodeToString(RecoveryCheckpoint(stamp,queue))
+            val checks=if (beforeSend) inputs else emptyMap()
+            if (!local.replacePair(LocalChange(key,raw,next),LocalChange(done(item.key),completed,completed),checks)) conflict()
+            raw = next
+        }
         var pending = checkpoint?.queue ?: initial
         var remote = current(target)
         val map = target.type == PriorType.Table || target.type == PriorType.Map
@@ -129,21 +172,19 @@ class Recovery internal constructor(
                     val groups = pending.queue.take(packet.metadata.size)
                     pending = pending.copy(queue = rest,flight = PriorFlight(groups,packet))
                 }
-                val durable = WireJson.encodeToString(RecoveryCheckpoint(record.value,pending))
-                local.commit(key,raw,durable)
-                raw = durable
+                readOriginal()
+                save(pending,beforeSend=true)
                 val receipt = http.submit(target.endpoint,packet)
                 val acknowledged = canonical(applySheetPatches(remote.data,receipt.patches))
-                if (receipt.version < pending.version || (rest.isNotEmpty() && acknowledged != expected)) conflict()
+                if (receipt.version < pending.version || acknowledged != expected) conflict()
                 remote = CurrentSnapshot(acknowledged,receipt.version)
                 pending = PriorQueue(acknowledged,receipt.version,rest)
             }
-            val saved = WireJson.encodeToString(RecoveryCheckpoint(record.value,pending))
-            local.commit(key,raw,saved)
-            raw = saved
+            save(pending)
         }
-        local.commit(done(item.key),local.read(done(item.key)),initial.version.toString())
-        local.commit(key,raw,null)
-        Unit
+        // The acknowledgement belongs to the reviewed bytes only. Release the checkpoint
+        // even when a non-locking editor has meanwhile replaced its original record.
+        if (!local.replacePair(LocalChange(done(item.key),completed,stamp),LocalChange(key,raw,null))) conflict()
+        readOriginal()
     }
 }

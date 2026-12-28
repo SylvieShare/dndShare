@@ -130,7 +130,7 @@ export const scenarios = [
   ['systems.v20',1,'~~~?','Лист V20, здоровье, кровь, броски, дисциплины и произвольные поля. Проверить сохранение.','vampire tablet','v20'],
   ['systems.print',2,'~~~?','Сверить PDF, длинные таблицы, V20 и RED. Без use_dex старая печать добавляет Ловкость, Compose совпадает с листом и Go.','sheet','print'],
   ['sync.forms',1,'~~?~','Локальные поля справочника и мира, сравнение при повторном открытии и отзыв доступа. Проверить завершение процесса на телефоне.','catalogue-record catalogue world'],
-  ['sync.queue',1,'~~?~','Офлайн-правки, перезапуск, повторная отправка, конфликт версий и изоляция аккаунтов.','queue recovery reconnect'],
+  ['sync.queue',1,'~~?~','Офлайн-правки, повтор, конфликт и перенос очереди из Vue. Отдельно проверить прерывание процесса на телефоне.','queue recovery recovery-lock reconnect'],
   ['sync.engine',1,'~???','Сверка расчётов, смена версии ядра и восстановление обработчика после перезапуска.','sheet-engine'],
   ['party.sessions',1,'~~~~','Список, создание и настройки сессии, приглашение по коду, перенос персонажа и права мастера. Проверен конфликт параллельных переносов. Осталась проверка двух реальных клиентов.','session party invitation','sessions'],
   ['party.table',1,'~~~~','Стол мастера, группа, активный персонаж и обмен. Проверены две локальные роли, отдельно HTTP и PostgreSQL. Остались реальные устройства и визуальное сравнение.','party session party-peers','session'],
@@ -172,7 +172,7 @@ const tests = 'compose/rules/src/jvmTest/kotlin/ru/dndshare/client/'
 const matrix = 'compose/parity/wizard/WizardMatrixTest.kt'
 const advancement = 'compose/parity/wizard/AdvancementMatrixTest.kt'
 export const evidence = {
-  'shell.rollout': {0:['scripts/release/test-frozen-server.py','scripts/release/web-switch-smoke.mjs','internal/web/release_browser_test.go'],1:['scripts/release/compose-worker.test.mjs','scripts/release/web-client.test.mjs','internal/web/static_test.go'],3:['scripts/release/switch-draft.mjs','compose/scripts/recovery-smoke.mjs']},
+  'shell.rollout': {0:['scripts/release/test-frozen-server.py','scripts/release/web-switch-smoke.mjs','internal/web/release_browser_test.go'],1:['scripts/release/compose-worker.test.mjs','scripts/release/web-client.test.mjs','internal/web/static_test.go'],3:['scripts/release/switch-draft.mjs','scripts/release/switch-prior.mjs','compose/scripts/recovery-smoke.mjs']},
   'shell.standalone': {0:['scripts/release/frozen-client.mjs','scripts/release/frozen-client.test.mjs','compose/shared/build.gradle.kts','compose/scripts/pack-content.mjs'],1:['compose/scripts/verify_content.py','compose/scripts/test_verify_content.py','compose/scripts/standalone.test.mjs','compose/parity/compare-vue-inputs.mjs'],3:['scripts/release/web-switch-smoke.mjs','compose/scripts/smoke.mjs']},
   'sheet.hp-events': {0:['compose/scripts/dnd-controls-smoke.mjs','compose/data/src/jvmTest/kotlin/ru/dndshare/data/ClientContractsTest.kt'],1:[tests+'HealthChangeTest.kt','internal/web/document_mutations_integration_test.go'],3:['compose/scripts/dnd-controls-smoke.mjs']},
   'sheet.hp': {1:[tests+'HealthChangeTest.kt'],3:['compose/scripts/dnd-controls-smoke.mjs']},
@@ -188,7 +188,7 @@ export const evidence = {
   'story.people': {1:['compose/data/src/jvmTest/kotlin/ru/dndshare/data/SessionWorldTest.kt'],3:['compose/scripts/world-smoke.mjs','compose/scripts/world-scene-smoke.mjs']},
   'story.concurrent': {3:['compose/scripts/world-links-smoke.mjs'],1: ['internal/store/edit_version_integration_test.go','compose/data/src/commonMain/kotlin/ru/dndshare/data/Story.kt','compose/data/src/jvmTest/kotlin/ru/dndshare/data/SessionWorldTest.kt']},
   'sync.forms': {1: ['compose/data/src/jvmTest/kotlin/ru/dndshare/data/FormDraftsTest.kt','compose/data/src/jvmTest/kotlin/ru/dndshare/data/ClientContractsTest.kt'], 3: ['compose/scripts/catalogue-record-smoke.mjs','compose/scripts/catalogue-smoke.mjs','compose/scripts/world-smoke.mjs']},
-  'sync.queue': {1: ['compose/data/src/jvmTest/kotlin/ru/dndshare/data/QueueRaceTest.kt'], 3: ['compose/scripts/queue-smoke.mjs','compose/scripts/recovery-smoke.mjs']},
+  'sync.queue': {1: ['compose/data/src/jvmTest/kotlin/ru/dndshare/data/RecoveryTest.kt','compose/data/src/jvmTest/kotlin/ru/dndshare/data/QueueRaceTest.kt'], 3: ['compose/scripts/queue-smoke.mjs','compose/scripts/recovery-smoke.mjs','compose/scripts/recovery-lock-smoke.mjs']},
   'books.offline': {1: ['compose/data/src/jvmTest/kotlin/ru/dndshare/data/HandbookSyncTest.kt'], 3: ['compose/scripts/handbook-offline-smoke.mjs']},
   'encounter.initiative': {0:['compose/scripts/encounter-order-smoke.mjs'],1:['compose/rules/src/jvmTest/kotlin/ru/dndshare/client/EncounterOrderTest.kt','internal/web/encounter_order_integration_test.go','internal/store/session_prepared_initiative_integration_test.go','compose/data/src/jvmTest/kotlin/ru/dndshare/data/CampaignEditTest.kt'],3:['compose/scripts/encounter-order-smoke.mjs','compose/scripts/initiative-smoke.mjs','compose/scripts/initiative-red-smoke.mjs']},
   'party.schedule': {0:['compose/scripts/schedule-smoke.mjs'],1:['compose/data/src/jvmTest/kotlin/ru/dndshare/data/ScheduleTest.kt','internal/store/session_occurrences_integration_test.go','internal/web/meeting_journal_integration_test.go'],3:['compose/scripts/diary-smoke.mjs','compose/scripts/schedule-smoke.mjs']},

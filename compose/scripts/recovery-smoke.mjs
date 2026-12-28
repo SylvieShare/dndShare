@@ -31,7 +31,7 @@ export async function seedPriorQueue(page) {
 }
 
 export async function recoverySmoke(page,url,capture,requests,prior) {
-  assert.equal(new URL(url).hostname,'127.0.0.1')
+  assert.ok(['127.0.0.1','localhost'].includes(new URL(url).hostname))
   await page.setViewportSize({width:390,height:915})
   await page.goto(url+'#/account')
   await page.reload()

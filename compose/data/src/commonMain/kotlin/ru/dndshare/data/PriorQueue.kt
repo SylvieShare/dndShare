@@ -6,6 +6,7 @@ import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 import kotlin.uuid.Uuid
 
+const val priorEditorMessage = "Запись открыта в другом окне. Закройте редактор и обновите список."
 const val priorPrefix = "journal:dndshare.document-pending.v1."
 
 enum class PriorType(val title: String) {
@@ -14,11 +15,17 @@ enum class PriorType(val title: String) {
 }
 
 @Serializable
-data class PriorRecord(val key: String, val value: String)
+data class PriorRecord(val key: String, val value: String, val fingerprint: String, val active: Boolean = false) {
+    init { require(fingerprint.matches(Regex("[a-f0-9]{64}"))) }
+}
 
 /** Read-only. The account identifier comes from the current authenticated workspace. */
 fun interface PriorStorage {
     suspend fun read(account: Long): List<PriorRecord>
+
+    /** Hold the same record lock as the previous editor, where supported. */
+    suspend fun reserve(key: String): () -> Unit = {}
+    suspend fun selected(account: Long, key: String): PriorRecord? = read(account).singleOrNull { it.key == key }
 }
 
 fun priorPrefixes(account: Long): List<String> {

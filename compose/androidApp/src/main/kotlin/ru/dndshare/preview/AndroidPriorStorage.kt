@@ -1,6 +1,7 @@
 package ru.dndshare.preview
 
 import android.content.Context
+import java.security.MessageDigest
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
 import kotlinx.coroutines.*
@@ -42,7 +43,8 @@ internal class AndroidPriorStorage(context: Context) : PriorStorage {
                                     offset += data.size
                                 }
                             }
-                            rows += PriorRecord(key,out.decodeToString(throwOnInvalidSequence=true))
+                            rows += PriorRecord(key,out.decodeToString(throwOnInvalidSequence=true),
+                                MessageDigest.getInstance("SHA-256").digest(out).toHexString())
                         }
                     }
                 }

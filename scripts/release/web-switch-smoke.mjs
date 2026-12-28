@@ -12,6 +12,7 @@ import {stageWebClient} from './web-client.mjs'
 import {browserHost} from './browser-host.mjs'
 import {seedPriorQueue,recoverySmoke} from '../../compose/scripts/recovery-smoke.mjs'
 import {interruptSheetEdit} from './switch-draft.mjs'
+import {recoverVueEdit} from './switch-prior.mjs'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const {chromium} = createRequire(path.join(root,'compose/scripts/package.json'))('playwright')
@@ -310,6 +311,10 @@ try {
   assert.equal(recovered.version,JSON.parse(prior.record).version+1)
   assert.equal(recovered.data.values.notes,'test legacy note')
   console.log('Recovered the selected Vue queue only, kept the source and confirmed one server edit')
+  await context.close()
+  api=fixtureApi(true)
+  active='split'
+  await recoverVueEdit(browser,mainOrigin,output,api.requests,mode=>{active=mode})
   assert.deepEqual(errors,[])
   assert.deepEqual(source,fs.readFileSync(path.join(vue,'index.html')))
   console.log('Vue on the main origin, Compose on the preview origin, Vue-only rollback OK',output)

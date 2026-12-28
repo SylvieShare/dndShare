@@ -15,12 +15,10 @@ internal fun RecoveryPanel(service: Recovery,close: () -> Unit) {
     val request = rememberRequest(service) { service.list() }
     val action = rememberAction()
     var selected by remember { mutableStateOf<PriorItem?>(null) }
-    var finished by remember { mutableStateOf(false) }
     ShareDialog(onDismissRequest = { if (!action.busy) close() },
         title = { ShareHeading("Перенос правок") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (finished) ShareHint("Изменения подтверждены. Откройте документ, чтобы увидеть его актуальную версию.")
                 Text("Проверяем только журнал этого аккаунта на устройстве. Серверные данные уже доступны после входа.")
                 Loaded(request) { rows ->
                     if (rows.isEmpty()) ShareHint("Локальных правок прежнего клиента в этом хранилище нет. Отдельная установка Preview не видит данные другого приложения или сайта.")
@@ -34,15 +32,18 @@ internal fun RecoveryPanel(service: Recovery,close: () -> Unit) {
                                 ShareSecondaryButton({ selected = item },enabled = !action.busy && !request.loading) {
                                     Text("Проверить и перенести")
                                 }
+                            } else if (item.synchronized) {
+                                Text(item.reason.orEmpty(),color=Share.colors.success)
+                                ShareHint("Откройте документ, чтобы увидеть обновлённые данные.")
                             } else ShareHint(item.reason.orEmpty())
                         }
                     }
                 }
-                Feedback(action)
+                if (action.error==null || request.value.orEmpty().none { it.reason==action.error }) Feedback(action)
             }
         },
         confirmButton = { ShareTextButton(close,enabled = !action.busy) { Text("Закрыть") } },
-        dismissButton = { ShareTextButton(request::retry,enabled = !request.loading && !action.busy) { Text("Обновить") } })
+        dismissButton = { ShareTextButton({ action.error=null; request.retry() },enabled = !request.loading && !action.busy) { Text("Обновить") } })
     selected?.let { row ->
         ShareDialog(onDismissRequest = { selected = null },
             title = { ShareHeading("Синхронизировать правки?") },
@@ -50,11 +51,12 @@ internal fun RecoveryPanel(service: Recovery,close: () -> Unit) {
                 "\n\nЗакройте прежний редактор. Изменения будут отправлены на сервер после сверки документа. При расхождении клиент остановится. Исходный журнал останется на устройстве.") },
             confirmButton = { ShareButton({
                 selected = null
-                finished = false
                 action.run {
-                    service.synchronize(row)
-                    finished = true
-                    request.retry()
+                    try {
+                        service.synchronize(row)
+                    } finally {
+                        request.retry()
+                    }
                 }
             }) { Text("Синхронизировать") } },
             dismissButton = { ShareTextButton({ selected = null }) { Text("Отмена") } })

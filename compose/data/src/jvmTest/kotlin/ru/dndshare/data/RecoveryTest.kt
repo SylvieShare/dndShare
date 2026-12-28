@@ -1,5 +1,6 @@
 package ru.dndshare.data
 
+import kotlinx.coroutines.*
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.*
 import kotlin.test.*
@@ -14,7 +15,9 @@ class RecoveryTest {
     private val group = PriorGroup(listOf(patch),buildJsonObject { put("action","name") })
     private val flight = PriorFlight(listOf(group),SheetPacket(9,"original",listOf(patch),listOf(group.metadata)))
     private val unsent = PriorQueue(initial,9,listOf(group))
-    private fun record(queue: PriorQueue = unsent) = PriorRecord(key,WireJson.encodeToString(queue))
+    private fun prior(key: String,value: String) = PriorRecord(key,value,
+        java.security.MessageDigest.getInstance("SHA-256").digest(value.encodeToByteArray()).toHexString())
+    private fun record(queue: PriorQueue = unsent) = prior(key,WireJson.encodeToString(queue))
     private fun sheet(version: Long = 9,data: JsonObject = initial,owner: Long = 7) =
         Response(200,WireJson.encodeToString(CharacterSheet("DND5",owner,data,version)))
     private fun receipt(raw: String): Response {
@@ -27,10 +30,10 @@ class RecoveryTest {
 
     @Test fun onlyCurrentAccountAndKnownDocumentShapes() = runTest {
         val encoded = record().value
-        val rows = listOf(record().copy(value=WireJson.encodeToString(encoded)),
-            PriorRecord(priorPrefix + "character:70:hero","{}"),
-            PriorRecord(priorPrefix + "7:map:../invalid","{}"),PriorRecord("identity","{}"),
-            PriorRecord(priorPrefix + "encounter:7:room","invalid"))
+        val rows = listOf(prior(key,WireJson.encodeToString(encoded)),
+            prior(priorPrefix + "character:70:hero","{}"),
+            prior(priorPrefix + "7:map:../invalid","{}"),prior("identity","{}"),
+            prior(priorPrefix + "encounter:7:room","invalid"))
         val reader = PriorStorage { rows }
         val service = Recovery(reader,7,Transport { _,_,_ -> error("Should not send while inspecting") },Memory())
         val result = service.list()
@@ -82,6 +85,124 @@ class RecoveryTest {
             if (same) { repo.synchronize(item); assertFalse(repo.list().single().available) }
             else assertEquals(409,assertFailsWith<Problem> { repo.synchronize(item) }.status)
         }
+    }
+
+    @Test fun receiptBelongsToExactSourceEvenWithSameKeyAndVersion() = runTest {
+        val db=Memory()
+        var row=record()
+        val repo=Recovery(PriorStorage { listOf(row) },7,Transport { _,method,body ->
+            if (method=="GET") sheet() else receipt(requireNotNull(body))
+        },db)
+        repo.synchronize(repo.list().single())
+        assertFalse(repo.list().single().available)
+        assertEquals("sha256:"+row.fingerprint,db.rows["recovery:completed:$key"])
+        assertFalse(db.rows.values.any { it.contains("Алина") })
+        row=record(unsent.copy(queue=listOf(group.copy(patches=listOf(patch.copy(value=JsonPrimitive("Море")))))))
+        assertTrue(repo.list().single().available)
+        db.rows["recovery:completed:$key"]="9"
+        val older=repo.list().single()
+        assertFalse(older.available)
+        assertTrue(older.reason.orEmpty().contains("раньше"))
+    }
+
+    @Test fun activeRecordDoesNotBlockAnotherAndLockSurvivesUntilCancellation() = runTest {
+        val row=record()
+        val other=prior(key+"2",row.value).copy(active=true)
+        var held=false
+        val entered=CompletableDeferred<Unit>()
+        val source=object: PriorStorage {
+            override suspend fun read(account: Long) = listOf(row,other)
+            override suspend fun reserve(key: String): () -> Unit {
+                assertEquals(row.key,key)
+                assertFalse(held)
+                held=true
+                return { held=false }
+            }
+        }
+        val repo=Recovery(source,7,Transport { _,method,_ ->
+            assertTrue(held)
+            if (method=="GET") sheet() else { entered.complete(Unit);awaitCancellation() }
+        },Memory())
+        val list=repo.list()
+        assertTrue(list.first().available)
+        assertFalse(list.last().available)
+        val job=launch { repo.synchronize(list.first()) }
+        entered.await()
+        assertTrue(held)
+        job.cancelAndJoin()
+        assertFalse(held)
+    }
+
+    @Test fun guardSourceAndLocalSheetAcrossNetworkRead() = runTest {
+        for (case in listOf("prior","roll","sheet","completed")) {
+            val db=Memory()
+            var row=record()
+            val repo=Recovery(PriorStorage { listOf(row) },7,Transport { _,method,_ ->
+                assertEquals("GET",method)
+                when (case) {
+                    "prior" -> row=prior(key,row.value+" ")
+                    "roll" -> db.rows["d20-roll:hero"]="unconfirmed"
+                    "sheet" -> db.rows["sheet:hero"]="new draft"
+                    "completed" -> db.rows["recovery:completed:$key"]="confirmed elsewhere"
+                }
+                sheet()
+            },db)
+            assertEquals(409,assertFailsWith<Problem> { repo.synchronize(repo.list().single()) }.status)
+            assertFalse("recovery:attempt:$key" in db.rows)
+            if (case=="completed") assertEquals("confirmed elsewhere",db.rows["recovery:completed:$key"])
+        }
+    }
+
+    @Test fun acceptedOldRecordCannotHideReplacementDuringFlight() = runTest {
+        val db=Memory()
+        var row=record()
+        val previous=row.fingerprint
+        val repo=Recovery(PriorStorage { listOf(row) },7,Transport { _,method,body ->
+            if (method=="GET") sheet() else {
+                row=record(unsent.copy(queue=listOf(group.copy(patches=listOf(patch.copy(value=JsonPrimitive("Море")))))))
+                receipt(requireNotNull(body))
+            }
+        },db)
+        assertEquals(409,assertFailsWith<Problem> { repo.synchronize(repo.list().single()) }.status)
+        assertEquals("sha256:"+previous,db.rows["recovery:completed:$key"])
+        assertFalse("recovery:attempt:$key" in db.rows)
+        assertTrue(repo.list().single().available)
+    }
+
+    @Test fun checkpointFromPreviousVersionRetainsOriginalMutationId() = runTest {
+        val db=Memory()
+        val row=record()
+        val pending=PriorQueue(initial,9,emptyList(),flight)
+        db.rows["recovery:attempt:$key"]=buildJsonObject {
+            put("source",row.value)
+            put("queue",WireJson.encodeToJsonElement(pending))
+        }.toString()
+        val repo=Recovery(PriorStorage { listOf(row) },7,Transport { _,method,raw ->
+            if (method=="GET") sheet() else {
+                val packet=WireJson.parseToJsonElement(requireNotNull(raw)).jsonObject
+                assertEquals("original",packet.text("mutationId"))
+                receipt(raw)
+            }
+        },db)
+        repo.synchronize(repo.list().single())
+        assertTrue(repo.list().single().synchronized)
+    }
+
+    @Test fun wrongFinalReceiptCannotMarkTheTransferComplete() = runTest {
+        val db=Memory()
+        val repo=Recovery(PriorStorage { listOf(record()) },7,Transport { _,method,raw ->
+            if (method=="GET") sheet() else {
+                val packet=WireJson.parseToJsonElement(requireNotNull(raw)).jsonObject
+                Response(200,buildJsonObject {
+                    put("version",10);put("fromVersion",9);put("mutationId",packet.text("mutationId"))
+                    put("patches",JsonArray(emptyList()))
+                }.toString())
+            }
+        },db)
+        assertEquals(409,assertFailsWith<Problem> { repo.synchronize(repo.list().single()) }.status)
+        assertTrue(repo.list().single().available)
+        assertTrue("recovery:attempt:$key" in db.rows)
+        assertFalse("recovery:completed:$key" in db.rows)
     }
 
     @Test fun modifiedSourceAndInvalidPacketCannotBeReplayed() = runTest {
