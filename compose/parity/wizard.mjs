@@ -139,6 +139,49 @@ async function redVectors(server, rows) {
   return vectors
 }
 
+function possessionCases({items,version},pool,gear,bg,build,suggests) {
+  const suggestValue=(type,id)=>suggests[type]?.find(row=>row.id===Number(id))?.value??''
+  const cases=[]
+  const classes=items.filter(i=>i.typeId===9)
+  const backgrounds=items.filter(i=>i.typeId===11)
+  const race=select(items.find(i=>i.typeId===8))
+  const picks=rows=>Object.fromEntries((rows??[]).map(p=>[p.id,Array(p.count??1).fill(p.options[0]?.id)]))
+  const compact=row=>[row.item_id,row.count??1,row.params??{}]
+  for(const [index,origin] of backgrounds.entries()) {
+    const cls=classes[index%classes.length]
+    const profile=gear.resolveStartingEquipmentProfile(gear.startingEquipmentProfile(cls,version),pool)
+    const kit={__fixed:{picks:picks(profile.fixedPicks)}}
+    for(const group of profile.groups) {
+      const o=group.options[0]
+      kit[group.id]={optionId:o.id,picks:picks(o.picks)}
+    }
+    const choices=bg.backgroundChoiceProfile(origin,items)
+    const base=Object.fromEntries((choices?.choices??[]).map(c=>[c.key,c.options[0]?.id]))
+    const variants=[base]
+    for(const choice of choices?.choices??[]) {
+      for(const row of choice.options.slice(1))variants.push({...base,[choice.key]:row.id})
+    }
+    if(version==='2024')variants.push(null)
+    for(const variant of variants) {
+      const grants=variant===null?{items:[],coins:{3:Number(origin.data.starting_gold)||50}}
+        :bg.backgroundStartingEquipment(origin,items,variant)
+      const tools=bg.backgroundToolItems(origin,items,variant??base)
+      const values=build({race,charClass:select(cls),background:select(origin),rulesVersion:version,suggestValue,
+        equipment:gear.selectedStartingEquipment(profile,kit),backgroundEquipment:grants,
+        startingWallet:{3:gear.selectedStartingGold(profile,kit)},
+        backgroundToolProficiencies:bg.backgroundToolProficiencySelections(choices,variant??base),
+        scores:{STR:15,DEX:14,CON:13,INT:12,WIS:10,CHA:8}}).data.values
+      cases.push({cls:cls.id,origin:origin.id,kit,selected:variant??base,takeGold:variant===null,
+        expected:{tools:tools.map(compact),gear:grants.items.map(compact),
+          proficient:[...(values.proficiencies?.['Инструменты']??[])].sort(),
+          weapons:(values.weapon??[]).map(compact),worn:(values.items?.equipped??[]).map(compact),
+          bag:(values.items?.sections??[]).flatMap(s=>s.items.map(compact)),
+          coins:[1,2,3,4,5].map(id=>Number(values.money?.amounts?.[id])||0)}})
+    }
+  }
+  return cases
+}
+
 await fs.mkdir(output,{recursive:true})
 const source=path.join(output,'snapshot.json')
 if(process.argv.includes('--refresh')) {
@@ -152,6 +195,7 @@ try {
   const {buildCharacterData}=await server.ssrLoadModule('/src/features/character-editor/settings/dnd/creation/buildCharacter.js')
   const {grantedSpellsAt}=await server.ssrLoadModule('/src/features/character-editor/blocks/dnd/lib/levelUp.js')
   const spellRules=await server.ssrLoadModule('/src/features/character-editor/blocks/dnd/lib/abilitySpellGrants.js')
+  const backgroundRules=await server.ssrLoadModule('/src/features/character-editor/settings/dnd/creation/backgroundEquipment.js')
   const equipment=await server.ssrLoadModule('/src/features/character-editor/settings/dnd/creation/startingEquipment.js')
   for(const edition of sample.editions) {
     const pool=edition.items.filter(row=>[1,2,12,13,14,19].includes(row.typeId))
@@ -166,6 +210,8 @@ try {
       return {id:row.id,fixed:parts(profile.fixed,profile.fixedPicks,profile.gold),
         groups:profile.groups.map(group=>[group.id,group.options.map(o=>[o.id,parts(o.items,o.picks,o.gold)])])}
     })
+    edition.possessions=possessionCases(edition,pool,equipment,backgroundRules,buildCharacterData,sample.suggests)
+    console.log(edition.version,edition.possessions.length,'inventory cases')
     console.log(edition.version,edition.kits.length,'kits',edition.kits.flatMap(k=>k.groups.flatMap(g=>g[1])).length,'branches')
   }
   for(const edition of sample.editions)edition.cases=vectors(edition,buildCharacterData,grantedSpellsAt,sample.suggests,spellRules)

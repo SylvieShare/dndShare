@@ -29,6 +29,8 @@ fun creationErrors(context: CreationContext, step: Int): List<String> = buildLis
     )
         add("Выберите подкласс.")
     if (step == 3 && context.item("background") == null) add("Выберите предысторию.")
+    if (step == 3 && context.backgroundGrants.missingEquipment)
+        add("Часть снаряжения предыстории недоступна. Проверьте выбранные книги или возьмите золото.")
     if (step == 4) {
         if (draft.method != "point" && draft.assignments.values.distinct().size != draft.assignments.size)
             add("Одно значение нельзя назначить дважды.")

@@ -7,6 +7,15 @@ export function wizardFixture(data){
     data.items.find(i=>i.id===52).data.origin_feat_id=55
     data.items.find(i=>i.id===55).data.category='origin'
   }
+  if(process.argv.includes('--wizard-background')){
+    if(!data.types.some(t=>t.id===2))data.types.push({id:2,name:'Снаряжение',countItems:2})
+    data.items.push({...data.items[0],id:9810,name:'Лютня',nameEn:'Lute',typeId:2,data:{}},
+      {...data.items[0],id:9811,name:'Свеча',nameEn:'Candle',typeId:2,data:{}})
+    Object.assign(data.items.find(i=>i.id===52).data,{
+      tool_items:[{item_id:9810}],equipment_items:[{item_id:9811,count:3}],
+      starting_coins:[{currency_id:2,amount:7},{currency_id:3,amount:8},{currency_id:4,amount:2}]
+    })
+  }
   if(process.argv.includes('--wizard-kit')){
     assert(process.argv.includes('--edition-2024'))
     data.items.find(i=>i.id===51).data.starting_kit={
@@ -135,6 +144,11 @@ export async function wizardFlow(page,url,capture,requests,review=null) {
     await next()
     await stage('background')
     await tap(119,240)
+    if(process.argv.includes('--wizard-background')){
+      await page.mouse.move(165,613)
+      await page.mouse.wheel(0,1250)
+      await stage('background-grants')
+    }
     await next()
     await stage('stats')
     await tap(88,234)
@@ -206,6 +220,12 @@ export async function wizardFlow(page,url,capture,requests,review=null) {
     assert.equal(values.hp.current,10)
     const inventory=[...(values.weapon||[]),...(values.items?.equipped||[]),...(values.items?.sections||[]).flatMap(s=>s.items)]
     assert.ok(inventory.some(i=>i.item_id===9805),'Purchase missing from the created sheet')
+    if(process.argv.includes('--wizard-background')){
+      assert(!inventory.some(i=>i.item_id===9810),'Tool proficiency became an owned item')
+      assert.deepEqual(inventory.filter(i=>i.item_id===9811).map(i=>i.count),revised?[3]:[])
+      assert.equal(values.money.amounts[2],revised?7:0)
+      assert.equal(values.money.amounts[4],revised?2:0)
+    }
     if(revised)assert(values.abilities_feats.some(item=>item.id===55))
   }
   assert.equal(await draft(),null)

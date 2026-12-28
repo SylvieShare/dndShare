@@ -79,7 +79,12 @@ fun CreationContext.summaryFor(candidate: CatalogueItem, selected: Boolean = fal
         fact("Навыки", names("skill_prof", "15"))
         fact("Доспехи", names("armor_prof", "3"))
         fact("Оружие", names("weapon_prof", "4"))
-        fact("Инструменты", names("tool_prof", "5"))
+        if (selected && candidate.id == item("background")?.id) {
+            val replacements = backgroundGrants.proficiencies
+            val removed = replacements.mapNotNull { it.first }
+            fact("Инструменты", refs("tool_prof").filterNot { it in removed }.map { label("5", it) } +
+                replacements.map { it.second })
+        } else fact("Инструменты", names("tool_prof", "5"))
         if (data.text("feature").isNotBlank()) add("Умение" to data.text("feature"))
         data["origin_feat_id"].referenceId()?.let { items[it]?.name }?.let { add("Черта" to it) }
         val selectedLabels = if (selected) (features(true) + features(false)).flatMap { feature ->

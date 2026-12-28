@@ -176,9 +176,23 @@ internal fun Equipment(ctx: CreationContext, change: (CreationDraft) -> Unit) {
 }
 
 @Composable
-internal fun EquipmentSummary(ctx: CreationContext, items: List<JsonObject>, gold: Int) {
-    if (items.isEmpty() && gold <= 0) return
+internal fun BackgroundSummary(ctx: CreationContext) {
+    val grants = ctx.backgroundGrants
     var inspected by remember { mutableStateOf<CatalogueItem?>(null) }
-    ShareSection("Стартовый комплект") { KitContents(ctx, items, gold) { inspected = it } }
+    val inspect: (CatalogueItem) -> Unit = { inspected = it }
+    if (grants.tools.isNotEmpty()) ShareSection("Владения инструментами") {
+        KitContents(ctx, grants.tools, 0, inspect)
+    }
+    if (grants.equipment.isNotEmpty() || grants.missingEquipment) ShareSection("Стартовый комплект") {
+        KitContents(ctx, grants.equipment, 0, inspect)
+        if (grants.missingEquipment) ShareHint("Не все предметы доступны. Проверьте книги или выберите золото.")
+    }
+    if (grants.coins.isNotEmpty()) ShareSection("Кошелёк") {
+        val words = ctx.metadata.suggests["17"].orEmpty().associateBy { it.id.toString() }
+        val amounts = JsonObject(grants.coins.mapValues { JsonPrimitive(it.value) })
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (id in grants.coins.keys.sorted()) CoinLabel(walletCoin(id, words[id], amounts))
+        }
+    }
     inspected?.let { InspectProduct(it, Library(ctx.metadata, ctx.items)) { inspected = null } }
 }

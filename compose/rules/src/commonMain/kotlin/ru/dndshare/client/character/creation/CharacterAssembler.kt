@@ -90,18 +90,7 @@ fun assembleCharacter(
     )
     proficiency("Инструменты", "5", context.picked("classTools").mapNotNull(String::toLongOrNull))
     val bg = context.item("background")?.data.objectValue()
-    val replaced =
-        bg["item_choices"].arrayValue().filter {
-            it.objectValue()["grants_tool_proficiency"] == JsonPrimitive(true)
-        }
-    val tools = replaced.mapNotNull { raw ->
-        val choice = raw.objectValue()
-        val key = "background:" + choice.text("key")
-        val id = context.picked(key).singleOrNull()?.toLongOrNull() ?: return@mapNotNull null
-        if (choice["option_item_ids"].arrayValue().none { it.referenceId() == id }) return@mapNotNull null
-        val tool = context.catalogue.firstOrNull { it.id == id } ?: return@mapNotNull null
-        choice["replace_tool_prof_id"].referenceId() to tool.name
-    }
+    val tools = context.backgroundGrants.proficiencies
     val replacedIds = tools.mapNotNull { it.first }
     proficiency(
         "Инструменты",

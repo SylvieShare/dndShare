@@ -18,8 +18,8 @@ import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 import ru.sylvieshare.ui.*
 
-private val denominations = listOf("мм", "см", "эм", "зм", "пм")
-private val metals = listOf(Color(0xffe59870), Color(0xffc7cfdf), Color(0xff9ad5b9), Color(0xffffca59), Color(0xffa4caff))
+private val denominations = listOf("мм", "см", "зм", "эм", "пм")
+private val metals = listOf(Color(0xffe59870), Color(0xffc7cfdf), Color(0xffffca59), Color(0xff9ad5b9), Color(0xffa4caff))
 
 internal data class Coin(val id: String, val title: String, val image: String?, val color: Color, val amount: Long?)
 

@@ -146,29 +146,7 @@ fun creationChoices(context: CreationContext, step: Int): List<CreationChoice> =
         val bg = context.item("background")?.data.objectValue()
         if (context.draft.version == "2024" && bg["origin_feat_id"].referenceId() == null)
             featChoice("originFeat", "Черта происхождения", 1)
-        for (raw in bg["item_choices"].arrayValue()) {
-            val row = raw.objectValue()
-            val equipment =
-                !(context.draft.buyEquipment && context.draft.version == "2014") &&
-                    context.picked("backgroundGold").firstOrNull() != "yes"
-            if (
-                row["grants_tool_proficiency"] == JsonPrimitive(true) ||
-                    equipment && row["grants_equipment_item"] == JsonPrimitive(true)
-            ) {
-                val ids = row["option_item_ids"].arrayValue().mapNotNull { it.referenceId() }
-                add(
-                    CreationChoice(
-                        "background:${row.text("key")}",
-                        row.text("label").ifBlank { "Предмет предыстории" },
-                        1,
-                        context.catalogue
-                            .filter { it.id in ids }
-                            .map { it.id.toString() to it.name },
-                        itemOptions = true,
-                    )
-                )
-            }
-        }
+        addAll(context.backgroundGrants.choices)
     }
     val allFeats = creationFeatSelections(context, stableIds = true)
     val feats = allFeats.filter { if (step == 1) !it.origin else step == 3 && it.origin }

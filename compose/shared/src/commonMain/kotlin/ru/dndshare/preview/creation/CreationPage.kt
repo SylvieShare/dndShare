@@ -297,7 +297,7 @@ private fun ColumnScope.Wizard(
                     if (bg != null && bg.data.text("feature_desc").isNotBlank())
                         ShareSection(bg.data.text("feature").ifBlank { "Особенность" }) { RichDescription(bg.data.text("feature_desc")) }
                     if (bg != null && draft.version == "2024") {
-                        val gold = bg.data["starting_gold"].number(50)
+                        val gold = ctx.backgroundGrants.goldOption
                         val selected = ctx.picked("backgroundGold").firstOrNull() == "yes"
                         ScrollTabs(listOf("Комплект", "$gold зм"), if (selected) 1 else 0) { choice ->
                             change(draft.copy(choices = draft.choices + ("backgroundGold" to listOf(if (choice == 1) "yes" else "no"))))
@@ -306,10 +306,7 @@ private fun ColumnScope.Wizard(
                     DraftChoices(ctx, step, change)
                     if (draft.buyEquipment && draft.version == "2014")
                         ShareHint("Снаряжение и деньги предыстории заменены закупкой за стартовое золото класса.")
-                    if (!draft.buyEquipment || draft.version == "2024") {
-                        val (items, money) = backgroundEquipment(ctx)
-                        EquipmentSummary(ctx, items, money["3"] ?: 0)
-                    }
+                    BackgroundSummary(ctx)
                 }
                 4 -> Attributes(ctx, change)
                 5 -> Persona(ctx, action.busy, change)

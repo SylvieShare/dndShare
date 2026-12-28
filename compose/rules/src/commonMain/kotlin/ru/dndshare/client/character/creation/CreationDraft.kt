@@ -72,7 +72,9 @@ class CreationContext private constructor(
     val items get()=index.items
     internal val equipmentPool get() = index.equipmentPool
 
-    fun item(key:String)=items[draft.selected[key]]?.takeIf { !it.hidden && contentSourceEligible(it,draft.contentSources) }
+    internal fun availableItem(id: Long?) = items[id]?.takeIf { !it.hidden && contentSourceEligible(it, draft.contentSources) }
+    fun item(key: String) = availableItem(draft.selected[key])
+    val backgroundGrants by lazy { resolveBackgroundGrants(this) }
 
     fun picked(key: String): List<String> =
         if (key == "spells")

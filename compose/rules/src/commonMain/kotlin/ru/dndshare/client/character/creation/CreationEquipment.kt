@@ -72,6 +72,12 @@ internal class EquipmentPool(catalogue: List<CatalogueItem>) {
     }
 }
 
+private fun kitParams(item: CatalogueItem?, overrides: JsonObject? = null) = buildJsonObject {
+    if (item?.typeId == 1L) put("magic_bonus", 0)
+    if (item?.data?.text("measurement") == "length") put("length_ft", 50)
+    overrides?.forEach { (key, value) -> put(key, value) }
+}
+
 fun equipmentPlan(context: CreationContext): EquipmentPlan? {
     val key = context.classRuleKey(context.item("charClass"))
     val profile =
@@ -88,10 +94,7 @@ fun equipmentPlan(context: CreationContext): EquipmentPlan? {
             put("name", item?.name ?: (raw as? JsonPrimitive)?.contentOrNull ?: row.text("name"))
             put("count", row["count"].number(1).coerceAtLeast(1))
             put("typeId", item?.typeId ?: 0)
-            val params = row["params"].objectValue().toMutableMap()
-            if (item?.data?.text("measurement") == "length" && "length_ft" !in params)
-                params["length_ft"] = JsonPrimitive(50)
-            put("params", JsonObject(params))
+            put("params", kitParams(item, row["params"].objectValue()))
         }
     }
     fun picks(raw: JsonElement?) =
@@ -163,12 +166,7 @@ fun selectedEquipment(context: CreationContext): Pair<List<JsonObject>, Int> {
                     put("name", item.name)
                     put("count", 1)
                     put("typeId", item.typeId)
-                    put(
-                        "params",
-                        if (item.data.text("measurement") == "length")
-                            buildJsonObject { put("length_ft", 50) }
-                        else JsonObject(emptyMap()),
-                    )
+                    put("params", kitParams(item))
                 }
             )
         }
@@ -210,56 +208,6 @@ fun equipmentErrors(context: CreationContext): List<String> = buildList {
             check(group.id,branch.picks)
         }
     }
-}
-
-fun backgroundEquipment(context: CreationContext): Pair<List<JsonObject>, Map<String, Int>> {
-    val data = context.item("background")?.data ?: return emptyList<JsonObject>() to emptyMap()
-    if (context.draft.version == "2024" && context.picked("backgroundGold").firstOrNull() == "yes")
-        return emptyList<JsonObject>() to mapOf("3" to data["starting_gold"].number(50))
-    val rows =
-        (data["tool_items"].arrayValue() + data["equipment_items"].arrayValue())
-            .map { it.objectValue() }
-            .toMutableList()
-    for (raw in data["item_choices"].arrayValue()) {
-        val choice = raw.objectValue()
-        val id =
-            context.picked("background:${choice.text("key")}").firstOrNull()?.toLongOrNull()
-                ?: continue
-        if (
-            choice["grants_tool_item"] == JsonPrimitive(true) ||
-                choice["grants_equipment_item"] == JsonPrimitive(true)
-        ) {
-            val replacement =
-                choice["replace_tool_item_id"].referenceId()
-                    ?: choice["replace_equipment_item_id"].referenceId()
-            if (replacement != null) rows.removeAll { it["item_id"].referenceId() == replacement }
-            rows.add(
-                buildJsonObject {
-                    put("item_id", id)
-                    put("count", 1)
-                    put("params", JsonObject(emptyMap()))
-                }
-            )
-        }
-    }
-    val resolved = rows.mapNotNull { row ->
-        context.items[row["item_id"].referenceId()]?.let { item ->
-            JsonObject(
-                row +
-                    mapOf(
-                        "name" to JsonPrimitive(item.name),
-                        "typeId" to JsonPrimitive(item.typeId),
-                    )
-            )
-        }
-    }
-    val coins = linkedMapOf<String, Int>()
-    for (raw in data["starting_coins"].arrayValue()) {
-        val row = raw.objectValue()
-        val id = row.text("currency_id")
-        coins[id] = (coins[id] ?: 0) + row["amount"].number()
-    }
-    return resolved to coins
 }
 
 fun CreationDraft.selectEquipment(group: EquipmentGroup, branch: EquipmentBranch): CreationDraft {

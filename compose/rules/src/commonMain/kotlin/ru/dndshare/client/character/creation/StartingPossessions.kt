@@ -11,7 +11,7 @@ internal fun applyStartingPossessions(
     val shop = context.draft.buyEquipment
     val revised = context.draft.version == "2024"
     val (classItems, classGold) = if (shop) emptyList<JsonObject>() to 0 else selectedEquipment(context)
-    val (backgroundItems, backgroundCoins) = backgroundEquipment(context)
+    val grants = context.backgroundGrants
     val raw =
         if (shop)
             context.draft.cart.map { row ->
@@ -30,7 +30,7 @@ internal fun applyStartingPossessions(
                 )
             }
         else classItems + context.draft.additionalEquipment
-    val combined = if (shop && !revised) raw else raw + backgroundItems
+    val combined = raw + grants.equipment
     val merged = linkedMapOf<Pair<String, JsonObject>, JsonObject>()
     for (entry in combined) {
         val id=entry["item_id"].referenceId()
@@ -123,7 +123,7 @@ internal fun applyStartingPossessions(
         amounts["1"] = left % 10
     }
     if (!shop || revised) {
-        for ((key, amount) in backgroundCoins) amounts[key] = (amounts[key] ?: 0) + amount
+        for ((key, amount) in grants.coins) amounts[key] = (amounts[key] ?: 0) + amount
         if (revised && !shop) amounts["3"] = (amounts["3"] ?: 0) + classGold
     }
     values["money"] = buildJsonObject {
