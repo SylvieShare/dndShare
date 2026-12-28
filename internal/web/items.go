@@ -22,6 +22,7 @@ func (s *Server) routesItems(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/items/search", s.handleSearchItems)
 	mux.HandleFunc("GET /api/items/search-multi", s.handleSearchItemsMulti)
 	mux.HandleFunc("POST /api/items", s.handleCreateItem)
+	mux.HandleFunc("PUT /api/handbook/creations/{action}/items", s.handleCreateItem)
 	mux.HandleFunc("PUT /api/items/{id}", s.handleUpdateItem)
 	mux.HandleFunc("POST /api/items/{id}/make-base", s.handleMakeItemBase)
 	mux.HandleFunc("DELETE /api/items/{id}", s.handleDeleteItem)
@@ -168,14 +169,12 @@ func (s *Server) handleCreateItem(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var req struct {
-		store.ItemMetadataPatch
-		TypeID           int64           `json:"typeId"`
-		Name             string          `json:"name"`
-		Data             json.RawMessage `json:"data"`
-		ParentID         *int64          `json:"parentId"`
-		ContentSourceIDs *[]int64        `json:"contentSourceIds"`
+	action := r.PathValue("action")
+	if r.Method == http.MethodPut && !isUUID(action) {
+		badRequest(w, "Некорректный идентификатор операции")
+		return
 	}
+	var req store.ItemCreation
 	if err := decodeJSON(r, &req); err != nil {
 		badRequest(w, "bad body")
 		return
@@ -184,16 +183,16 @@ func (s *Server) handleCreateItem(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, err.Error())
 		return
 	}
-	item, err := s.store.Create(r.Context(), uid, req.Name, req.Data, req.TypeID, req.ParentID, req.ItemMetadataPatch)
+	item, err := s.store.CreateCatalogueItem(r.Context(), uid, action, req)
+	if errors.Is(err, store.ErrCatalogueCreation) {
+		conflict(w, "Эта операция уже выполнена. Проверьте записи справочника.")
+		return
+	}
 	if err != nil {
 		serverError(w, err)
 		return
 	}
 	if req.ContentSourceIDs != nil {
-		if err := s.store.SetItemContentSources(r.Context(), item.ID, uid, false, *req.ContentSourceIDs); err != nil {
-			serverError(w, err)
-			return
-		}
 		if enriched, err := s.store.AttachItemContentSources(r.Context(), []store.Item{item}); err == nil && len(enriched) > 0 {
 			item = enriched[0]
 		}

@@ -52,7 +52,7 @@ internal fun DictionaryEditor(type: Long,word: Suggest?,operation:WordAction,clo
     suspend fun complete(id:Long?) { recovery.finish();space.catalogue.refreshAfterEdit(source);done(id) }
     var retry by remember(word,type) { mutableStateOf<WordSubmission?>(null) }
     fun save() {
-        val submission=retry ?: WordSubmission(type,word,form)
+        val submission=retry ?: WordSubmission(type,word,form,slot)
         action.run {
             try {
                 complete(submission.submit(service) { recovery.finish() }.id)

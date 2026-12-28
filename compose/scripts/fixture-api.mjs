@@ -24,6 +24,7 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure,r
   const copies=[],snapshots=[]
   const requests = []
   const wordIcons=new Map()
+  const creations=new Map()
   let outgoing=[]
   function resolveCast(){
     if(!concentration || outgoing.length!==2)throw Error('Missing active group cast')
@@ -109,19 +110,33 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure,r
       }
       return reply({},405)
     }
-    if(p==='/suggest/1'&&req.method==='POST'&&signedIn){
-      const row={...body,id:Math.max(87,...glossary.map(w=>w.id))+1,typeId:1,userId:user.id}
-      glossary.push(row)
+    const creation=req.method==='PUT' && p.match(/^\/handbook\/creations\/([0-9a-f-]{36})\/(items|suggest\/1)$/)
+    if(creation && !signedIn)return reply({},401)
+    const keyForCreate=creation && user.id+'/'+creation[1]
+    const command=creation && creation[2]+' '+JSON.stringify(body)
+    if(creation && creations.has(keyForCreate)){
+      const saved=creations.get(keyForCreate)
+      const rows=creation[2]==='items'?items:glossary
+      const row=rows.find(r=>r.id===saved.id && r.userId===user.id)
+      return row && saved.command===command ? reply(row) : reply({},409)
+    }
+    function created(row){
+      if(creation)creations.set(keyForCreate,{command,id:row.id})
       return reply(row)
     }
+    if(creation?.[2]==='suggest/1'||p==='/suggest/1'&&req.method==='POST'&&signedIn){
+      const row={...body,id:Math.max(87,...glossary.map(w=>w.id))+1,typeId:1,userId:user.id}
+      glossary.push(row)
+      return created(row)
+    }
     if(p==='/suggest/1')return reply({items:glossary})
-    if(p==='/items'&&signedIn&&req.method==='POST'){
+    if(creation?.[2]==='items'||p==='/items'&&signedIn&&req.method==='POST'){
       while(items.some(row=>row.id===nextItemId)) nextItemId++
       const id=nextItemId++
       const row={id,name:body.name,userId:user.id,typeId:body.typeId,data:body.data,changedAt:'2026-12-01T00:00:00.123456Z',
         compatibility:body.compatibility,contentSources:[]}
       items.push(row)
-      return reply(row)
+      return created(row)
     }
     if(p==='/items/151'&&signedIn&&req.method==='PUT'){
       const target=items.find(r=>r.id===151)

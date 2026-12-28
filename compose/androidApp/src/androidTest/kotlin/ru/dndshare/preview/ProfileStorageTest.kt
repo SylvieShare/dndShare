@@ -7,6 +7,8 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import ru.dndshare.data.*
+import ru.dndshare.client.model.*
+import kotlinx.serialization.json.*
 
 /** Only synthetic identities, no network. Reopen the real SQLite file between cold starts. */
 @RunWith(AndroidJUnit4::class)
@@ -22,6 +24,54 @@ class ProfileStorageTest {
             "/api/user/logout" -> Response(204)
             else -> error(path)
         }
+    }
+
+    @Test fun catalogueRetriesReuseTheSQLiteDraftAfterReopen()=runBlocking {
+        require(context.packageName=="ru.dndshare.preview.smoke")
+        val owner=7255L
+        val routes=mutableListOf<String>()
+        val transport=Transport { path,method,body ->
+            if (path.startsWith("/api/handbook/creations/")) {
+                assertEquals("PUT",method)
+                routes+=path
+                when {
+                    routes.size<=2 -> Response(0)
+                    path.endsWith("/items") -> Response(200,"""{"id":85}""")
+                    else -> Response(200,"""{"id":90,"typeId":1,"userId":7255,"value":"Language"}""")
+                }
+            } else api(owner).exchange(path,method,body)
+        }
+        repeat(2) { attempt ->
+            AndroidStorage(context).use { storage ->
+                val client=Client(transport,storage)
+                client.account.restore()
+                val space=client.workspace(client.account.state.value)
+                val word=space.formDrafts.word(1,1,null)
+                val item=space.formDrafts.item(1,8,null)
+                val savedWord=word.open(WireJson.encodeToJsonElement(WordForm("")).jsonObject)
+                val savedItem=item.open(WireJson.encodeToJsonElement(ItemForm()).jsonObject)
+                val entry=ItemForm("Origin")
+                val label=WordForm("Language")
+                if (attempt==1) {
+                    assertEquals(label,WireJson.decodeFromJsonElement<WordForm>(requireNotNull(savedWord)))
+                    assertEquals(entry,WireJson.decodeFromJsonElement<ItemForm>(requireNotNull(savedItem)))
+                }
+                val record=CatalogueSubmission(GameContext(sourceId=1,sourceVersionId=1),ItemType(8,"Расы"),null,entry,emptyMap(),item)
+                val term=WordSubmission(1,null,label,word)
+                if (attempt==0) {
+                    assertEquals(0,(runCatching { record.submit(space.catalogueEdits) }.exceptionOrNull() as Problem).status)
+                    assertEquals(0,(runCatching { term.submit(space.catalogueEdits) }.exceptionOrNull() as Problem).status)
+                } else {
+                    assertEquals(85L,record.submit(space.catalogueEdits))
+                    assertEquals(90L,term.submit(space.catalogueEdits).id)
+                    item.finish()
+                    word.finish()
+                }
+            }
+        }
+        assertEquals(4,routes.size)
+        assertEquals(routes.take(2),routes.drop(2))
+        assertNotEquals(routes[0].substringBeforeLast('/'),routes[1].substringBefore("/suggest"))
     }
 
     @Test fun offlineReopenAndOtherAccountCommit()=runBlocking {

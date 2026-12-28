@@ -1,5 +1,8 @@
 package ru.dndshare.data
 
+import kotlin.uuid.Uuid
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.coroutines.sync.*
 import ru.dndshare.client.model.*
 
@@ -13,7 +16,9 @@ class CatalogueSubmission(
     private val original: CatalogueItem?,
     private val form: ItemForm,
     images: Map<ItemImage, ByteArray?>,
+    private val draft:FormDraft?=null,
 ) {
+    private val action by lazy { Uuid.random() }
     private val imagesCount = images.size
     private val remaining = images.toMutableMap()
     private val lock = Mutex()
@@ -25,8 +30,14 @@ class CatalogueSubmission(
 
     suspend fun submit(edits: CatalogueEdits): Long = lock.withLock {
         remaining.values.filterNotNull().forEach(::validateItemImage)
-        val id = savedId ?: (if (fieldsChanged) edits.save(context,type,original,form)
-            else requireNotNull(original).id).also { savedId = it }
+        val id = savedId ?: when {
+            original==null -> {
+                val key=draft?.prepareCreation(WireJson.encodeToJsonElement(form).jsonObject) ?: action
+                edits.save(context,type,null,form,key)
+            }
+            fieldsChanged -> edits.save(context,type,original,form)
+            else -> original.id
+        }.also { savedId=it }
         for (slot in pending) {
             val cover = slot == ItemImage.Cover
             // The previous successful write changes the revision, including icon uploads.

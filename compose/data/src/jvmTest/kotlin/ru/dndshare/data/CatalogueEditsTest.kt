@@ -103,7 +103,7 @@ class CatalogueEditsTest {
                 Response(200,buildJsonObject { put("items",WireJson.encodeToJsonElement(listOf(actual))) }.toString())
             } else {
                 bodies += WireJson.parseToJsonElement(requireNotNull(text)).jsonObject
-                if (method=="POST") Response(200,"""{"id":97}""") else Response(204)
+                if (path.startsWith("/api/handbook/creations/") && path.endsWith("/items") && method=="PUT") Response(200,"""{"id":97}""") else Response(204)
             }
         }
         val service=edits(player,api)

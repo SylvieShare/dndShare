@@ -1,3 +1,4 @@
+import {creationResponse,createdResource} from './creation-requests.mjs'
 import assert from 'node:assert/strict'
 
 export function pickerFixture({types,items,glossary}) {
@@ -68,9 +69,9 @@ export async function cataloguePickerSmoke(page,url,capture,requests){
   await tap(320,883)
   await capture('edit-pick-final')
   assert.equal(page.url(),path)
-  assert.equal(requests.filter(r=>r==='POST /items').length,0)
+  assert.equal(requests.filter(r=>createdResource(r)==='items').length,0)
   await page.context().setOffline(false)
-  const saving=page.waitForResponse(r=>r.request().method()==='POST'&&r.url()===url+'api/items',{timeout:8500})
+  const saving=page.waitForResponse(r=>creationResponse(r,url),{timeout:8500})
   await tap(313,883)
   const response=await saving
   assert.ok(response.ok())
@@ -79,7 +80,7 @@ export async function cataloguePickerSmoke(page,url,capture,requests){
   assert.deepEqual(body.data.talent,{id:13800})
   assert.deepEqual(body.data.languages,[28])
   assert.deepEqual(body.data.related,[{id:13801}])
-  assert.equal(requests.filter(r=>r==='POST /items').length,1)
+  assert.equal(requests.filter(r=>createdResource(r)==='items').length,1)
   await capture('edit-pick-saved')
   console.log('Typed item, multi-select and dictionary code survived one save')
   await page.goto(url+'#/char/hero?tab=spells')

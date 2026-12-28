@@ -37,13 +37,14 @@ class WordSubmissionTest {
         var puts=0
         var uploads=0
         private val http=Transport { path,method,raw ->
-            when(method) {
-                "GET" -> {
+            when {
+                method=="GET" -> {
                     assertEquals("/api/suggest/1",path)
                     Response(200,buildJsonObject { put("items",WireJson.encodeToJsonElement(listOfNotNull(current))) }.toString())
                 }
-                "POST" -> {
-                    assertEquals("/api/suggest/1",path)
+                path.startsWith("/api/handbook/creations/") -> {
+                    assertEquals("PUT",method)
+                    assertTrue(path.matches(Regex("/api/handbook/creations/[0-9a-f-]{36}/suggest/1")))
                     creates++
                     current=Suggest(8,1,"Звезда",userId=7)
                     Response(200,WireJson.encodeToString(current))

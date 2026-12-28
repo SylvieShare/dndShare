@@ -10,6 +10,29 @@ class FormDraftsTest {
     private val base=fields("base")
     private val edit=fields("edit")
 
+    @Test fun creationIdentitySurvivesProcessRestartUntilExplicitCompletion()=runTest {
+        val db=Memory()
+        fun reopen()=FormDrafts(db).word(1,5,null)
+        val a=reopen()
+        a.open(base)
+        a.save(edit)
+        val stale=reopen()
+        stale.open(base)
+        val first=a.prepareCreation(edit)
+        assertEquals(409,assertFailsWith<Problem> { stale.prepareCreation(edit) }.status)
+        val fresh=reopen()
+        assertEquals(edit,fresh.open(base))
+        assertEquals(first,fresh.prepareCreation(edit))
+        fresh.save(fields("revised"))
+        val next=reopen()
+        assertEquals(fields("revised"),next.open(base))
+        assertEquals(first,next.prepareCreation(fields("revised")))
+        next.finish()
+        val another=reopen()
+        assertNull(another.open(base))
+        assertNotEquals(first,another.prepareCreation(edit))
+    }
+
     @Test fun reopenRevertAndFinish() = runTest {
         val db=Memory()
         fun reopen()=FormDrafts(db).item(1,8,null)

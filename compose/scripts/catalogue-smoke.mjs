@@ -1,3 +1,4 @@
+import {creationResponse,createdResource} from './creation-requests.mjs'
 import {catalogueRecordSmoke} from './catalogue-record-smoke.mjs'
 import {formulaSmoke} from './formula-smoke.mjs'
 import assert from 'node:assert/strict'
@@ -71,9 +72,9 @@ export async function dictionarySmoke(page,url,capture,requests) {
     await page.waitForTimeout(1900)
     await tap(346,90)
     await capture('dictionary-restored')
-    assert.equal(requests.filter(r=>r==='POST /suggest/1').length,0)
+    assert.equal(requests.filter(r=>createdResource(r)==='suggest/1').length,0)
   }
-  const sent=page.waitForResponse(r=>r.request().method()==='POST'&&r.url()===url+'api/suggest/1',{timeout:8500})
+  const sent=page.waitForResponse(r=>creationResponse(r,url,'suggest/1'),{timeout:8500})
   await tap(320,882)
   const result=await sent
   assert.ok(result.ok())
@@ -98,7 +99,9 @@ export async function dictionarySmoke(page,url,capture,requests) {
   await tap(175,223)
   await capture('word-edit')
   await tap(310,881)
-  assert.deepEqual(writes(),['POST /suggest/1'])
+  const create=writes()[0]
+  assert.equal(createdResource(create),'suggest/1')
+  assert.deepEqual(writes(),[create])
   await tap(100,458)
   await page.keyboard.type('dialects',{delay:45})
   await tap(202,585)
@@ -128,7 +131,7 @@ export async function dictionarySmoke(page,url,capture,requests) {
   await capture('word-again',500)
   await mutate('DELETE',endpoint,260,501)
   await page.waitForURL(url+'#/handbook/dictionary/1',{timeout:8500})
-  assert.deepEqual(writes(),['POST /suggest/1','PUT /suggest/1/'+word.id,
+  assert.deepEqual(writes(),[create,'PUT /suggest/1/'+word.id,
     ...(curator?['POST /suggest/1/'+word.id+'/make-base']:[]),'DELETE /suggest/1/'+word.id])
   await tap(132,90)
   await page.keyboard.type('sylvan',{delay:45})

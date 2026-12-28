@@ -57,7 +57,8 @@ class Site:
             conn.request(method, path, None if body is None else json.dumps(body), headers)
             response = conn.getresponse()
             data = response.read()
-            check(response.status == expected, f"{host}{path} returned {response.status}")
+            allowed = expected if isinstance(expected, tuple) else (expected,)
+            check(response.status in allowed, f"{host}{path} returned {response.status}")
             return data, response.headers
         finally:
             conn.close()
@@ -158,7 +159,36 @@ def exercise_snapshot(site, cookie, dsn):
     return path
 
 
-def rehearse(previous, candidate, snapshots=False):
+def create_catalogue(site, cookie, dsn):
+    subprocess.run(["psql", "-X", "-v", "ON_ERROR_STOP=1", dsn, "-c",
+                    "INSERT INTO dndshare.suggest_type(id,name,source_id) VALUES(1,'Languages',1);"
+                    "INSERT INTO dndshare.item_type(id,name,source_id,fields) VALUES(8,'Origins',1,'[]')"],
+                   check=True)
+    records = []
+    for path, body in [
+        ("28a69e20-dd06-4358-9073-5fc80d0192d6/suggest/1", {"value": "Language"}),
+        ("04a49e20-451f-4aa3-913e-3c165c72feb4/items", {"name": "Origin", "typeId": 8, "data": {}}),
+    ]:
+        endpoint = "/api/handbook/creations/" + path
+        result = json.loads(site.request(endpoint, method="PUT", cookie=cookie, body=body)[0])
+        records.append((endpoint, body, result["id"]))
+    return records
+
+
+def verify_catalogue_rollback(previous, binary, sha, dsn, cookie, records):
+    for path, body, _ in records:
+        previous.request(path, method="PUT", cookie=cookie, body=body, expected=(404, 405))
+    with serve(binary, sha, dsn) as restarted:
+        for path, body, expected in records:
+            replay = json.loads(restarted.request(path, method="PUT", cookie=cookie, body=body)[0])
+            check(replay["id"] == expected, "Duplicate catalogue creation after rollback")
+        for path in ("/api/suggest/1", "/api/items?typeId=8"):
+            rows = json.loads(restarted.request(path, cookie=cookie)[0])["items"]
+            check(len(rows) == 1, "Unexpected catalogue rows after rollback")
+    print("Verified catalogue retry through a rollback to a server without keyed creates")
+
+
+def rehearse(previous, candidate, snapshots=False, catalogue=False):
     env = dict(os.environ)
     env.pop("DNDSHARE_TEST_DSN", None)
     with tempfile.TemporaryDirectory(prefix="dnd-web-") as directory, postgres(env) as database:
@@ -188,6 +218,8 @@ def rehearse(previous, candidate, snapshots=False):
                 second.authenticated(cookie, login)
                 if snapshots:
                     copied = exercise_snapshot(second, cookie, dsn)
+                if catalogue:
+                    records = create_catalogue(second, cookie, dsn)
                 changed = secrets.token_hex(12)
                 _, rotated = second.request("/api/account/password", method="PUT", cookie=cookie,
                                             body={"currentPassword": password, "newPassword": changed}, expected=204)
@@ -196,6 +228,8 @@ def rehearse(previous, candidate, snapshots=False):
             check(not json.loads(first.request("/api/user/checkAuth", cookie=cookie)[0])["auth"],
                   "Rollback restored revoked session")
             first.authenticated(updated, login)
+            if catalogue:
+                verify_catalogue_rollback(first, base / "next", new["backend"]["commitSha"], dsn, updated, records)
             if snapshots:
                 check_private_copy(first, updated, copied)
                 print("Verified private snapshot after rollback and duplicate delivery")
@@ -207,6 +241,8 @@ def rehearse(previous, candidate, snapshots=False):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) not in (3, 4) or (len(sys.argv)==4 and sys.argv[3]!="--snapshot-copy"):
-        raise SystemExit("Pass previous and candidate web directories, optionally --snapshot-copy")
-    rehearse(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), snapshots=len(sys.argv)==4)
+    flags = set(sys.argv[3:])
+    if len(sys.argv) < 3 or flags - {"--snapshot-copy", "--catalogue-receipts"}:
+        raise SystemExit("Pass previous and candidate web directories, optionally --snapshot-copy --catalogue-receipts")
+    rehearse(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(),
+             snapshots="--snapshot-copy" in flags, catalogue="--catalogue-receipts" in flags)

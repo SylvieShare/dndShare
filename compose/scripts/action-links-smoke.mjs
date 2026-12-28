@@ -1,3 +1,4 @@
+import {creationResponse} from './creation-requests.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 
@@ -62,7 +63,7 @@ export async function actionLinksSmoke(page,url,capture,requests) {
     await page.keyboard.press('Control+a')
     await page.keyboard.insertText('3')
     await capture('binding-fixed')
-    const sent=page.waitForResponse(r=>r.request().method()==='POST' && r.url()===url+'api/items',{timeout:8500})
+    const sent=page.waitForResponse(r=>creationResponse(r,url),{timeout:8500})
     await tap(315,885)
     const result=await sent
     assert.ok(result.ok())
@@ -82,14 +83,14 @@ export async function actionLinksSmoke(page,url,capture,requests) {
   await tap(87,810)
   await capture('links-chosen')
   async function save(method,path) {
-    const sent=page.waitForResponse(r=>r.request().method()===method && r.url().split('?')[0]===url+'api/'+path,{timeout:8500})
+    const sent=page.waitForResponse(r=>path==='items'?creationResponse(r,url):r.request().method()===method && r.url().split('?')[0]===url+'api/'+path,{timeout:8500})
     await tap(315,885)
     const result=await sent
     assert.ok(result.ok())
     return result.request().postDataJSON().data.feature_actions[0]
   }
   assert.ok(requests.every(r=>r.startsWith('GET ')))
-  const action=await save('POST','items')
+  const action=await save('PUT','items')
   assert.deepEqual(action,{key:'udar',title:'Удар',action_type:'action',required_status_codes:['mark'],
     uses_resource:true,resource_item_id:81,resource_key:'ki',resource_cost:1})
   await page.waitForURL(url+'#/handbook/objects/3?item=117&sourceVersionId=1',{timeout:5500})

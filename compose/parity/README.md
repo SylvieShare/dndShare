@@ -14,6 +14,10 @@
 
 Автономный прогон начинается с отдельной копии Git без каталога frontend. Подмодуль UI берётся из закреплённой ревизии. Соберите APK и Wasm по [инструкции](../README.md), запустите `python -B compose/scripts/verify_content.py` из корня. Проверьте `--guest-wizard` без входа, `--wizard-flow`, `--catalogue-images`, `--dawn`, `--inventory-events` и `--queue` с входом в dev, затем `--reading` в production. Для проверки split и отката выполните `node scripts/release/web-switch-smoke.mjs <путь-к-готовому-Vue-dist>`. Эти проверки не меняют домены или данные пользователей.
 
+## Повтор создания
+
+Выполните `node scripts/smoke.mjs --dev --signed-in --creation-retry` из compose. [Стенд](../scripts/creation-retry-smoke.mjs) прерывает ответ уже после подтверждения записи сервером. После перезагрузки редактор должен отправить тот же UUID и тело. Проверяются справочник и словарь, очистка успешно сохранённого черновика и отсутствие второй записи. [Android-тест](../androidApp/src/androidTest/kotlin/ru/dndshare/preview/ProfileStorageTest.kt) закрывает SQLite, открывает заново и сравнивает адреса повторных запросов обоих редакторов. Параллельные запросы и границы аккаунтов проверяет [HTTP-тест PostgreSQL](../../internal/web/catalogue_creation_integration_test.go).
+
 ## Карточки словарей
 
 Из compose запустите [проверку словаря](../scripts/catalogue-smoke.mjs) командой `node scripts/smoke.mjs --dev --signed-in --dictionary`. Для проверки публикации добавьте `--curator`, для восстановления черновика — `--restore-form`. Все операции выполняются на временном API. Для [Android](../androidApp/src/androidTest/kotlin/ru/dndshare/preview/DictionaryTest.kt) запустите стенд с флагами `--dev --signed-in --dictionary --serve` без роли куратора. Класс `ru.dndshare.preview.DictionaryTest` проверяет старый формат адреса, отсутствие действий над общим значением, свайп и возврат к фильтру.

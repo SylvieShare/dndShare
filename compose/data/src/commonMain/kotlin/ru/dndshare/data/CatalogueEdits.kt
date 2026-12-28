@@ -1,5 +1,6 @@
 package ru.dndshare.data
 
+import kotlin.uuid.Uuid
 import kotlinx.coroutines.sync.*
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
@@ -71,7 +72,7 @@ class CatalogueEdits internal constructor(
         return true
     }
 
-    suspend fun save(context: GameContext,type: ItemType,before: CatalogueItem?,form: ItemForm): Long = writer.withLock {
+    suspend fun save(context: GameContext,type: ItemType,before: CatalogueItem?,form: ItemForm,creation:Uuid?=null): Long = writer.withLock {
         require(signedIn && (before == null || before.typeId == type.id && canEdit(before)))
         require(form.name.trim().isNotBlank())
         val common = before != null && before.userId == null && admin
@@ -96,7 +97,7 @@ class CatalogueEdits internal constructor(
                 if (form.hidden != before.hidden) put("hidden",form.hidden)
             }
         }
-        if (before == null) valid(http.json("/items","POST",payload).text("id").toLong())
+        if (before == null) valid(http.json("/handbook/creations/${creation ?: Uuid.random()}/items","PUT",payload).text("id").toLong())
         else {
             if (!unchanged(before,form)) return@withLock before.id
             val path=("/items/" + before.id).guardedBy(before.changedAt)
@@ -150,10 +151,10 @@ class CatalogueEdits internal constructor(
         photos.dictionary(word.typeId,word.id,icon)
     }
 
-    suspend fun word(type: Long,before: Suggest?,form: WordForm): Suggest =
-        writeWord(type,before,form,null)
+    suspend fun word(type: Long,before: Suggest?,form: WordForm,creation:Uuid?=null): Suggest =
+        writeWord(type,before,form,null,creation)
 
-    internal suspend fun writeWord(type:Long,before:Suggest?,form:WordForm,svgId:Long?):Suggest = writer.withLock {
+    internal suspend fun writeWord(type:Long,before:Suggest?,form:WordForm,svgId:Long?,creation:Uuid?=null):Suggest = writer.withLock {
         require(form.svg.isNullOrEmpty() || svgId!=null && svgId>0 && before!=null)
         require(signedIn && (before == null || before.typeId == type && canEdit(before)))
         form.validate(before)
@@ -176,8 +177,9 @@ class CatalogueEdits internal constructor(
                 throw Problem(409,"Значение словаря изменилось. Обновите список перед сохранением.")
             }
         }
-        val route = "/suggest/" + valid(type) + if (before == null) "" else "/" + valid(before.id)
-        val reply = http.json(route,if (before == null) "POST" else "PUT",buildJsonObject {
+        val route = if (before==null) "/handbook/creations/${creation ?: Uuid.random()}/suggest/${valid(type)}"
+            else "/suggest/${valid(type)}/${valid(before.id)}"
+        val reply = http.json(route,"PUT",buildJsonObject {
             put("value",form.value.trim());put("desc",form.desc.ifEmpty { null })
             put("code",form.code.trim().ifEmpty { null });put("color",color.ifEmpty { null })
             if (before != null) {

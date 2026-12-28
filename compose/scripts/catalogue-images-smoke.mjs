@@ -1,3 +1,4 @@
+import {createdResource} from './creation-requests.mjs'
 import assert from 'node:assert/strict'
 import {fileURLToPath} from 'node:url'
 
@@ -36,11 +37,13 @@ export async function catalogueImagesSmoke(page,url,capture,requests) {
   await tap(315,883)
   await capture('images-retry',1300)
   assert.ok(interrupted)
-  assert.deepEqual(writes(),['POST /items','POST /items/117/icon-image'])
+  const create=writes()[0]
+  assert.equal(createdResource(create),'items')
+  assert.deepEqual(writes(),[create,'POST /items/117/icon-image'])
   await tap(315,883)
   await page.waitForURL(url+'#/handbook/objects/8?item=117&sourceVersionId=1',{timeout:8500})
   await capture('images-created',1200)
-  const saved=['POST /items','POST /items/117/icon-image','POST /items/117/cover-image']
+  const saved=[create,'POST /items/117/icon-image','POST /items/117/cover-image']
   assert.deepEqual(writes(),saved)
   await tap(326,890)
   await tap(211,295)

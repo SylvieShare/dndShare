@@ -20,6 +20,7 @@ func (s *Server) routesSuggests(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/suggest/{typeId}", s.handleSuggestByType)
 	mux.HandleFunc("GET /api/suggest/{typeId}/items", s.handleSuggestByIds)
 	mux.HandleFunc("POST /api/suggest/{typeId}", s.handleSuggestAdd)
+	mux.HandleFunc("PUT /api/handbook/creations/{action}/suggest/{typeId}", s.handleSuggestAdd)
 	mux.HandleFunc("PUT /api/suggest/{typeId}/{id}", s.handleSuggestUpdate)
 	mux.HandleFunc("POST /api/suggest/{typeId}/{id}/svg", s.handleSuggestUploadSvg)
 	mux.HandleFunc("POST /api/suggest/{typeId}/{id}/make-base", s.handleSuggestMakeBase)
@@ -122,13 +123,6 @@ func (s *Server) handleSuggestByIds(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"items": nonNil(items)})
 }
 
-type suggestAddRequest struct {
-	Value string  `json:"value"`
-	Code  *string `json:"code"`
-	Color *string `json:"color"`
-	Desc  *string `json:"desc"`
-}
-
 // POST /api/suggest/{typeId} — добавить пользовательскую подсказку.
 func (s *Server) handleSuggestAdd(w http.ResponseWriter, r *http.Request) {
 	typeID, ok := pathInt64(w, r, "typeId")
@@ -139,12 +133,21 @@ func (s *Server) handleSuggestAdd(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var req suggestAddRequest
+	action := r.PathValue("action")
+	if r.Method == http.MethodPut && !isUUID(action) {
+		badRequest(w, "Некорректный идентификатор операции")
+		return
+	}
+	var req store.SuggestCreation
 	if err := decodeJSON(r, &req); err != nil {
 		badRequest(w, "Некорректный запрос")
 		return
 	}
-	item, err := s.store.AddSuggest(r.Context(), typeID, uid, req.Value, req.Code, req.Color, req.Desc)
+	item, err := s.store.CreateSuggest(r.Context(), uid, typeID, action, req)
+	if errors.Is(err, store.ErrCatalogueCreation) {
+		conflict(w, "Эта операция уже выполнена. Проверьте словарь.")
+		return
+	}
 	if err != nil {
 		serverError(w, err)
 		return

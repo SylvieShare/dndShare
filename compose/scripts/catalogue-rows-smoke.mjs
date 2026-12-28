@@ -1,3 +1,4 @@
+import {creationResponse} from './creation-requests.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 
@@ -29,7 +30,7 @@ export async function catalogueRowsSmoke(page,url,capture,requests) {
     }
   }
   async function submit(method,path) {
-    const sent=page.waitForResponse(r=>r.request().method()===method && r.url().split('?')[0]===url+'api/'+path,{timeout:8500})
+    const sent=page.waitForResponse(r=>path==='items'?creationResponse(r,url):r.request().method()===method && r.url().split('?')[0]===url+'api/'+path,{timeout:8500})
     await tap(321,884)
     const result=await sent
     assert.ok(result.ok())
@@ -44,7 +45,7 @@ export async function catalogueRowsSmoke(page,url,capture,requests) {
     await capture('armor-options')
     await tap(74,695)
     await capture('armor-profile')
-    const data=await submit('POST','items')
+    const data=await submit('PUT','items')
     assert.deepEqual(data,{category:'shield',armor:{shield:true,shield_bonus:2}})
     return
   }
@@ -67,7 +68,7 @@ export async function catalogueRowsSmoke(page,url,capture,requests) {
   await tap(63,814)
   await tap(85,424,'Ярость')
   await capture('rows-keys')
-  const rows=(await submit('POST','items')).class_resources
+  const rows=(await submit('PUT','items')).class_resources
   assert.deepEqual(rows,[
     {title:'Ярость',key:'yarost',level:1,max_use:2,scaling:[{level:3,uses:4}]},
     {title:'Ярость',key:'yarost_2',level:1},

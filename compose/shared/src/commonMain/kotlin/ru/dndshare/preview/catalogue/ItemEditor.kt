@@ -89,7 +89,7 @@ internal fun ItemEditor(
         done(id)
     }
     fun save() {
-        val submission = retry ?: CatalogueSubmission(context,type,item,form,images.mapValues { it.value.bytes })
+        val submission = retry ?: CatalogueSubmission(context,type,item,form,images.mapValues { it.value.bytes },slot)
         action.run {
             try {
                 complete(submission.submit(service))

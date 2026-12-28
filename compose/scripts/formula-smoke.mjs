@@ -1,3 +1,4 @@
+import {creationResponse} from './creation-requests.mjs'
 import assert from 'node:assert/strict'
 
 export async function formulaSmoke(page,url,capture,requests,id=117) {
@@ -22,7 +23,7 @@ export async function formulaSmoke(page,url,capture,requests,id=117) {
   await tap(120,809)
   await tap(329,882)
   await capture('formula-confirm',700)
-  const sent=page.waitForResponse(r=>r.request().method()==='POST'&&r.url()===url+'api/items',{timeout:8500})
+  const sent=page.waitForResponse(r=>creationResponse(r,url),{timeout:8500})
   await tap(320,883)
   const result=await sent
   assert.ok(result.ok())

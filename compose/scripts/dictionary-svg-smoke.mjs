@@ -1,3 +1,4 @@
+import {createdResource} from './creation-requests.mjs'
 import assert from 'node:assert/strict'
 
 // This origin is an isolated synthetic account. Do not select a local user file.
@@ -45,7 +46,7 @@ export async function dictionarySvgSmoke(page,url,capture,requests) {
     assert.match(body,/<svg .*<path .*currentColor/)
     assert.doesNotMatch(body,/data-label|ignored/)
   }
-  assert.equal(requests.filter(r=>r==='POST /suggest/1').length,1)
+  assert.equal(requests.filter(r=>createdResource(r)==='suggest/1').length,1)
   const read=async()=> (await (await page.request.get(url+'api/suggest/1')).json()).items.find(w=>w.id===88)
   assert.equal((await read()).svgId,42)
   await tap(330,161)

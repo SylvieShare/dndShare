@@ -211,22 +211,6 @@ func (s *Store) AddBaseSuggest(ctx context.Context, typeID int64, value string, 
 	return Suggest{ID: id, TypeID: typeID, UserID: nil, Value: value, Code: code, Color: color, Desc: desc}, nil
 }
 
-// AddSuggest inserts a user suggestion with a sequence-backed public id. New
-// user ids therefore cannot overlap, including under concurrent requests.
-func (s *Store) AddSuggest(ctx context.Context, typeID, userID int64, value string, code, color, desc *string) (Suggest, error) {
-	var id int64
-	err := s.pool.QueryRow(ctx,
-		`INSERT INTO dndshare.suggest (type_id, user_id, value, code, color, "desc")
-		 VALUES ($1, $2, $3, $4, $5, $6)
-		 RETURNING id`,
-		typeID, userID, value, code, color, desc).Scan(&id)
-	if err != nil {
-		return Suggest{}, err
-	}
-	uid := userID
-	return Suggest{ID: id, TypeID: typeID, UserID: &uid, Value: value, Code: code, Color: color, Desc: desc}, nil
-}
-
 // UpdateSuggest обновляет подсказку. isAdmin снимает проверку владельца (user_id).
 func (s *Store) UpdateSuggest(ctx context.Context, id, typeID, userID int64, isAdmin bool, value string, code, color, desc *string, svgID *int64) error {
 	where := `WHERE id = $6 AND type_id = $7`

@@ -54,6 +54,11 @@ func (s *Store) CreateBase(ctx context.Context, name, nameEn string, data json.R
 
 // Create — создать пользовательский предмет в его default custom source.
 func (s *Store) Create(ctx context.Context, userID int64, name string, data json.RawMessage, typeID int64, parentID *int64, automation ItemMetadataPatch) (Item, error) {
+	return s.CreateCatalogueItem(ctx, userID, "", ItemCreation{ItemMetadataPatch: automation, TypeID: typeID, Name: name, Data: data, ParentID: parentID})
+}
+
+func (s *Store) CreateCatalogueItem(ctx context.Context, userID int64, action string, req ItemCreation) (Item, error) {
+	automation, name, data, typeID, parentID := req.ItemMetadataPatch, req.Name, req.Data, req.TypeID, req.ParentID
 	if err := automation.Validate(); err != nil {
 		return Item{}, err
 	}
@@ -64,6 +69,26 @@ func (s *Store) Create(ctx context.Context, userID int64, name string, data json
 		return Item{}, err
 	}
 	defer tx.Rollback(ctx)
+	req.ItemMetadataPatch = automation
+	receipt, err := beginCatalogueCreation(ctx, tx, userID, action, "item", req)
+	if err != nil {
+		return Item{}, err
+	}
+	if receipt.existing != 0 {
+		// The entity may since have been edited, published or deleted. Resolve
+		// the current private row through the normal permission-aware reader.
+		if err = tx.Commit(ctx); err != nil {
+			return Item{}, err
+		}
+		rows, readErr := s.GetByIds(ctx, []int64{receipt.existing}, &userID)
+		if readErr != nil {
+			return Item{}, readErr
+		}
+		if len(rows) != 1 || rows[0].UserID == nil || *rows[0].UserID != userID || rows[0].TypeID != typeID {
+			return Item{}, ErrCatalogueCreation
+		}
+		return rows[0], nil
+	}
 	if automation.Compatibility != nil || automation.DerivedFromItemID != nil || automation.ParentID != nil || automation.Hidden != nil {
 		if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(1145980229)`); err != nil {
 			return Item{}, err
@@ -95,6 +120,14 @@ func (s *Store) Create(ctx context.Context, userID int64, name string, data json
 		if err = setItemCompatibility(ctx, tx, id, *automation.Compatibility); err != nil {
 			return Item{}, err
 		}
+	}
+	if req.ContentSourceIDs != nil {
+		if err = setItemContentSourcesTx(ctx, tx, id, userID, false, *req.ContentSourceIDs); err != nil {
+			return Item{}, err
+		}
+	}
+	if err = receipt.save(ctx, tx, id); err != nil {
+		return Item{}, err
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return Item{}, err

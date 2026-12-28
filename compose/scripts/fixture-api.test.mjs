@@ -159,3 +159,16 @@ test('dictionary upload stays detached until an explicit edit and clearing prese
   assert.equal((await read()).svg,null)
   assert.equal((await read()).value,'Word')
 })
+
+test('catalogue retries use the original entity and refuse a different request or a removed record',async t=>{
+  const send=await localApi(t)
+  const base='handbook/creations/757b14f0-e1aa-45b0-a6af-e0d29a3d9241/'
+  const create=(path,body)=>send(base+path,{method:'PUT',body:JSON.stringify(body)})
+  const payload={value:'Test'}
+  const row=await (await create('suggest/1',payload)).json()
+  assert.equal((await (await create('suggest/1',payload)).json()).id,row.id)
+  assert.equal((await create('items',{typeId:8,name:'Test'})).status,409)
+  assert.equal((await create('suggest/1',{value:'Other'})).status,409)
+  assert.equal((await send('suggest/1/'+row.id,{method:'DELETE'})).status,204)
+  assert.equal((await create('suggest/1',payload)).status,409)
+})

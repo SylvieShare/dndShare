@@ -1,3 +1,4 @@
+import {creationResponse} from './creation-requests.mjs'
 import assert from 'node:assert/strict'
 
 // Input coordinates use the 390 x 915 phone layout and an isolated local record.
@@ -33,7 +34,7 @@ export async function structureSmoke(page,url,capture,requests) {
   await capture('structure-blocks')
   await tap(318,885)
   assert.ok(requests.slice(first).every(call=>call.startsWith('GET ')))
-  const creation=page.waitForResponse(r=>r.request().method()==='POST'&&r.url()===url+'api/items',{timeout:8400})
+  const creation=page.waitForResponse(r=>creationResponse(r,url),{timeout:8400})
   await tap(316,882)
   const response=await creation
   assert.ok(response.ok())

@@ -1,3 +1,4 @@
+import {creationResponse} from './creation-requests.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 
@@ -27,7 +28,7 @@ export async function progressionSmoke(page,url,capture,requests) {
   }
   async function save() {
     assert.ok(requests.every(r=>r.startsWith('GET ')))
-    const sent=page.waitForResponse(r=>r.request().method()==='POST'&&r.url()===url+'api/items',{timeout:8500})
+    const sent=page.waitForResponse(r=>creationResponse(r,url),{timeout:8500})
     await tap(321,884)
     const result=await sent
     assert.ok(result.ok())

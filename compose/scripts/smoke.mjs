@@ -40,6 +40,7 @@ import {catalogueRowsSmoke} from './catalogue-rows-smoke.mjs'
 import {catalogueImagesSmoke} from './catalogue-images-smoke.mjs'
 import {formulaSmoke} from './formula-smoke.mjs'
 import {catalogueRecordSmoke} from './catalogue-record-smoke.mjs'
+import {creationRetrySmoke} from './creation-retry-smoke.mjs'
 import {dictionarySvgSmoke} from './dictionary-svg-smoke.mjs'
 import {catalogueSmoke,dictionarySmoke} from './catalogue-smoke.mjs'
 import {guideSmoke} from './guide-smoke.mjs'
@@ -617,7 +618,7 @@ async function check(){
       }
       const handbookProbes = [
         ['--search',searchSmoke], ['--catalogue-record',catalogueRecordSmoke],
-        ['--catalogue',catalogueSmoke], ['--dictionary',dictionarySmoke], ['--dictionary-svg',dictionarySvgSmoke],
+        ['--catalogue',catalogueSmoke], ['--dictionary',dictionarySmoke], ['--dictionary-svg',dictionarySvgSmoke], ['--creation-retry',creationRetrySmoke],
         ['--structure',structureSmoke], ['--formula',formulaSmoke],
         ['--catalogue-images',catalogueImagesSmoke], ['--catalogue-rows',catalogueRowsSmoke], ['--action-links',actionLinksSmoke],
         ['--progression',progressionSmoke], ['--combat-editor',combatEditorSmoke], ['--choice-editor',choiceEditorSmoke], ['--stock-editor',stockEditorSmoke],

@@ -4,6 +4,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlin.uuid.Uuid
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import ru.dndshare.client.model.WireJson
@@ -38,13 +39,14 @@ class FormDrafts internal constructor(private val local:LocalStore) {
 }
 
 @Serializable
-private data class StoredForm(val base:JsonObject,val fields:JsonObject)
+private data class StoredForm(val base:JsonObject,val fields:JsonObject,val creationId:String?=null)
 
 class FormDraft internal constructor(private val store:LocalStore,private val key:String,
     private val lock:Mutex=Mutex(),private val allowed:()->Boolean={true}) {
     private var expected:String?=null
     private var base:JsonObject?=null
     private var finished=false
+    private var creationId:Uuid?=null
 
     suspend fun open(original:JsonObject):JsonObject? = lock.withLock {
         if (!allowed()) throw Problem(403,"Доступ к черновику отозван.")
@@ -52,7 +54,8 @@ class FormDraft internal constructor(private val store:LocalStore,private val ke
         expected=raw
         base=original
         val saved=raw?.let { WireJson.decodeFromString<StoredForm>(it) } ?: return@withLock null
-        if (saved.fields==original) {
+        creationId=saved.creationId?.let { Uuid.parse(it) }
+        if (saved.fields==original && creationId==null) {
             store.replace(key,raw,null)
             expected=null
             return@withLock null
@@ -67,9 +70,25 @@ class FormDraft internal constructor(private val store:LocalStore,private val ke
 
     suspend fun save(fields:JsonObject) = lock.withLock {
         if (finished || !allowed()) return@withLock
+        persist(fields)
+    }
+
+    /** Persist the request identity before sending. A retry in another tab must still
+     * own this exact draft, even when its visible fields have not changed. */
+    internal suspend fun prepareCreation(fields:JsonObject):Uuid=lock.withLock {
+        check(!finished && allowed())
+        if (store.read(key)!=expected) throw Problem(409,"Черновик изменён в другом окне. Откройте его заново.")
+        val id=creationId ?: Uuid.random()
+        creationId=id
+        persist(fields)
+        id
+    }
+
+    private suspend fun persist(fields:JsonObject) {
         val original=requireNotNull(base)
-        val next=if (fields==original) null else WireJson.encodeToString(StoredForm(original,fields))
-        if (next==expected) return@withLock
+        val next=if (fields==original && creationId==null) null else
+            WireJson.encodeToString(StoredForm(original,fields,creationId?.toString()))
+        if (next==expected) return
         withContext(NonCancellable) {
             store.commit(key,expected,next)
             expected=next

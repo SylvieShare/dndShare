@@ -1,3 +1,4 @@
+import {creationResponse,createdResource} from './creation-requests.mjs'
 import assert from 'node:assert/strict'
 
 // Use the signed-in, local-only test user. No mutations are made to catalogue content outside this fixture.
@@ -13,13 +14,14 @@ export async function catalogueRecordSmoke(page,url,capture,requests) {
     await page.waitForTimeout(420)
   }
   async function mutate(method,path,x,y) {
-    const done=page.waitForResponse(r=>r.request().method()===method && r.url().split('?')[0]===url+'api/'+path,{timeout:8500})
+    const done=page.waitForResponse(r=>path==='items'?creationResponse(r,url):r.request().method()===method && r.url().split('?')[0]===url+'api/'+path,{timeout:8500})
     await tap(x,y)
     const result=await done
     assert.ok(result.ok())
     return result.request().postDataJSON()
   }
   await tap(346,94)
+  await page.waitForTimeout(600)
   await tap(114,580)
   await page.keyboard.type('Test hero',{delay:30})
   await tap(105,775)
@@ -49,9 +51,9 @@ export async function catalogueRecordSmoke(page,url,capture,requests) {
     await page.waitForTimeout(1750)
     await tap(346,94)
     await capture('catalogue-restored',700)
-    assert.equal(requests.filter(r=>r==='POST /items').length,0)
+    assert.equal(requests.filter(r=>createdResource(r)==='items').length,0)
   }
-  const item=await mutate('POST','items',316,877)
+  const item=await mutate('PUT','items',316,877)
   assert.equal(item.name,'Test hero')
   assert.equal(item.typeId,8)
   assert.match(item.data.desc,/^(?:Record|<p>Record<\/p>)$/)

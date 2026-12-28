@@ -22,7 +22,7 @@ class PhotosTest {
         val http = Transport { path,method,_ ->
             when (method) {
                 "GET" -> Response(200,buildJsonObject { put("items",WireJson.encodeToJsonElement(listOf(row))) }.toString())
-                "POST" -> { writes += path; Response(200,"""{"id":81}""") }
+                "PUT" -> { writes += path; Response(200,"""{"id":81}""") }
                 else -> error("Unexpected write: " + method)
             }
         }
@@ -52,7 +52,8 @@ class PhotosTest {
         assertEquals(81L,submission.submit(edits))
         assertEquals(81L,submission.submit(edits))
         assertTrue(submission.pending.isEmpty())
-        assertEquals(listOf("/api/items","/api/items/81/icon-image","/api/items/81/cover-image",
+        assertTrue(writes.first().matches(Regex("/api/handbook/creations/[0-9a-f-]{36}/items")))
+        assertEquals(listOf(writes.first(),"/api/items/81/icon-image","/api/items/81/cover-image",
             "/api/items/81/cover-image"),writes)
     }
 
