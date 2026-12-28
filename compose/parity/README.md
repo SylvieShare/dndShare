@@ -14,6 +14,10 @@
 
 Автономный прогон начинается с отдельной копии Git без каталога frontend. Подмодуль UI берётся из закреплённой ревизии. Соберите APK и Wasm по [инструкции](../README.md), запустите `python -B compose/scripts/verify_content.py` из корня. Проверьте `--guest-wizard` без входа, `--wizard-flow`, `--catalogue-images`, `--dawn`, `--inventory-events` и `--queue` с входом в dev, затем `--reading` в production. Для проверки split и отката выполните `node scripts/release/web-switch-smoke.mjs <путь-к-готовому-Vue-dist>`. Эти проверки не меняют домены или данные пользователей.
 
+## Запуск и выход в Preview 0.2.174
+
+Из compose запустите [проверку браузера](../scripts/startup-smoke.mjs) командой `node scripts/smoke.mjs --dev --signed-in --startup`. [Проверка Android](../androidApp/src/androidTest/kotlin/ru/dndshare/preview/StartupTest.kt) запускается как SheetLinksTest ниже, с классом `ru.dndshare.preview.StartupTest`. Для неё нужен отдельный стенд с активной тестовой сессией. После подтверждения выхода стенд переходит в гостевой режим. Для проверки смены владельца в двух окнах повторите сценарий с флагом `--profile-boundary` вместо `--startup`.
+
 ## Домены в Preview 0.2.173
 
 [Инструментальные проверки](../androidApp/src/androidTest/kotlin/ru/dndshare/preview/SheetLinksTest.kt) запускают схему Preview без заданного пакета или Activity, сверяют область веб-фильтров с допустимыми и посторонними путями, проверяют переходы и восстановление листа. Для веб-фильтров пакет указан специально, поскольку подтверждение доменов зависит от сертификата. [Серверные тесты](../../internal/web/app_links_test.go) проверяют ответы в четырёх режимах клиента, состав документов на тестовых идентификаторах и соответствие конфигурации Android и iOS. Для закрытия сценария нужны [проверки доменов](../../md/deploy.md#ссылки-мобильных-приложений) на подписанных сборках.

@@ -284,6 +284,12 @@ async function check(){
       assert.deepEqual(errors,[])
       return
     }
+    if (process.argv.includes('--signed-in') && process.argv.includes('--startup')) {
+      const {startupSmoke}=await import('./startup-smoke.mjs')
+      await startupSmoke(page,url,capture,api.requests)
+      assert.deepEqual(errors,[])
+      return
+    }
     if (process.argv.includes('--signed-in') && process.argv.includes('--sheet-links')) {
       const {sheetLinksSmoke}=await import('./sheet-links-smoke.mjs')
       await sheetLinksSmoke(page,url,api.requests,output)

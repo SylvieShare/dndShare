@@ -33,7 +33,7 @@ export const features = {
 export const scenarios = [
   ['shell.rollout',1,'~+~~','Проверены split → primary → split и standalone на loopback, две вкладки, worker, перенос и откат. Проверить основной домен после приёмки.',''],
   ['shell.standalone',1,'~+~~','Android, Wasm и Go собраны без frontend и native. Проверены 191 ресурс и офлайн-кеш. Остались сборка iOS и вывод подписанного пакета после приёмки.',''],
-  ['shell.start',1,'~???','После входа открываются персонажи, гость видит справочник. Проверена загрузка обоих модулей на локальном стенде. Проверить запуск на устройстве и выход.','menu','home'],
+  ['shell.start',1,'~+~~','Старт, выход, повторный вход и возврат проверены в Chromium. Эмулятор Android проверяет запуск, отмену, выход и пересоздание окна. Нужны iOS и физическое устройство.','startup menu profile-boundary','home'],
   ['shell.links',1,'~~~~','Ссылки на разделы D&D, RED, V20, возврат из закрытого листа. Проверены фильтры Android и запуск по схеме Preview. Нужны подтверждение доменов релизными идентификаторами и запуск на iOS.','systems sheet-links'],
   ['shell.menu',1,'~?~~','Общее меню, жест от края, якорь, плавное закрытие и возврат фокуса.','menu'],
   ['shell.notifications',2,'~???','Уведомления, входящие запросы, действия и переход к источнику. Проверить срок жизни и дедупликацию.','party'],
@@ -176,6 +176,7 @@ const tests = 'compose/rules/src/jvmTest/kotlin/ru/dndshare/client/'
 const matrix = 'compose/parity/wizard/WizardMatrixTest.kt'
 const advancement = 'compose/parity/wizard/AdvancementMatrixTest.kt'
 export const evidence = {
+  'shell.start': {0:['compose/scripts/startup-smoke.mjs','compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/StartupTest.kt'],1:['compose/shared/src/commonTest/kotlin/ru/dndshare/preview/NavigationTest.kt','compose/scripts/profile-boundary-smoke.mjs','compose/scripts/startup-smoke.mjs'],3:['compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/StartupTest.kt']},
   'shell.rollout': {0:['scripts/release/test-frozen-server.py','scripts/release/web-switch-smoke.mjs','internal/web/release_browser_test.go'],1:['scripts/release/compose-worker.test.mjs','scripts/release/web-client.test.mjs','internal/web/static_test.go'],3:['scripts/release/switch-draft.mjs','scripts/release/switch-prior.mjs','compose/scripts/recovery-smoke.mjs']},
   'shell.standalone': {0:['scripts/release/frozen-client.mjs','scripts/release/frozen-client.test.mjs','compose/shared/build.gradle.kts','compose/scripts/pack-content.mjs'],1:['compose/scripts/verify_content.py','compose/scripts/test_verify_content.py','compose/scripts/standalone.test.mjs','compose/parity/compare-vue-inputs.mjs'],3:['scripts/release/web-switch-smoke.mjs','compose/scripts/smoke.mjs']},
   'sheet.hp-events': {0:['compose/scripts/dnd-controls-smoke.mjs','compose/data/src/jvmTest/kotlin/ru/dndshare/data/ClientContractsTest.kt'],1:[tests+'HealthChangeTest.kt','internal/web/document_mutations_integration_test.go'],3:['compose/scripts/dnd-controls-smoke.mjs']},

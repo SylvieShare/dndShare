@@ -20,7 +20,7 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
         routes.takeLast(63).mapNotNull(::appPath).forEach(::restore)
     }
     internal var legacyPage: ((String) -> String)? = null
-    internal var owner: Long? = null
+    private var owner: Long? = null
     internal var guestWizard by mutableStateOf<GuestWizard?>(null)
     internal fun loginForWizard(receipt: GuestWizard) {
         guestWizard = receipt
@@ -57,14 +57,44 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
 
     fun restore(route:String)=move(route,external=true)
 
+    /** First resolution keeps incoming links. A known owner leaving also
+     * invalidates deferred navigation and overlays from that workspace. */
+    internal fun resolveOwner(id: Long?) {
+        val leaving = owner != null && owner != id
+        owner = id
+        if (!leaving) {
+            setStartPage(id != null)
+            return
+        }
+        sequence++
+        onLeave = null
+        cancelAuth()
+        register = false
+        creatingSession = false
+        picker = false
+        report = false
+        search = false
+        settings = false
+        preview = null
+        catalogueQuery = null
+        collectionTitle = null
+        start = startPage(id != null)
+        stack.clear()
+        stack.add(start)
+        replaceAddress(start)
+    }
+
+    private fun startPage(signedIn: Boolean) = if (signedIn) "/chars" else "/handbook"
+
     internal fun setStartPage(signedIn: Boolean) {
-        val next = if (signedIn) "/chars" else "/handbook"
+        val next = startPage(signedIn)
         if (next == start) return
         val before = current
         start = next
         stack[0] = next
         val duplicate = stack.lastIndexOf(next)
-        if (duplicate > 0) stack.removeAt(duplicate)
+        // Replay a visit to home like accept(): it ends the preceding history.
+        if (duplicate > 0) stack.removeRange(0, duplicate)
         if (current != before) replaceAddress(current)
     }
 

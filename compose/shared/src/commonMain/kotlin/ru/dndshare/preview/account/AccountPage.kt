@@ -185,8 +185,6 @@ internal fun AccountPage(account: Account, state: AccountState, sources: List<Ga
                 ShareButton({ action.run {
                     logout = false
                     account.logout(pending)
-                    nav.setStartPage(signedIn = false)
-                    nav.go("/")
                 } },
                     busy = action.busy,enabled = check.value != null,destructive = pending.isNotEmpty()) {
                     Text(if (pending.isEmpty()) "Выйти" else "Выйти без повтора")

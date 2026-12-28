@@ -148,7 +148,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
     }
     LaunchedEffect(state.revision, path, state.checking, state.offline) {
         if (state.checking) return@LaunchedEffect
-        navigation.setStartPage(state.user != null)
+        navigation.resolveOwner(state.user?.id)
         if (state.user!=null) navigation.restrictAdministration(state.admin,state.reviewer)
         if (privateRoute(navigation.current) && state.user == null) navigation.login()
     }
@@ -161,15 +161,6 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
             try { space.characters.retryPending(openedSheet) } catch (problem: Exception) { problem.explanation() }
             delay(30000)
         }
-    }
-    LaunchedEffect(state.user?.id) {
-        val previous = navigation.owner
-        if (previous != null && previous != state.user?.id) {
-            navigation.catalogueQuery = null
-            navigation.guestWizard = null
-            navigation.preview = null
-        }
-        navigation.owner = state.user?.id
     }
     ShareTheme(DndColors, DndSizes, typography) {
         CompositionLocalProvider(

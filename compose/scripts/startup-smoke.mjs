@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict'
+import {profileRecords} from './profile-boundary-smoke.mjs'
+
+export async function startupSmoke(page,url,capture,requests) {
+  assert.equal(new URL(url).hostname,'127.0.0.1')
+  await page.setViewportSize({width:390,height:915})
+  const tap=async(x,y)=>{await page.mouse.click(x,y);await page.waitForTimeout(540)}
+  const at=path=>page.waitForURL(url+'#/'+path,{timeout:12000})
+  const showLogout=async()=>{await tap(351,110);await tap(203,270)}
+  const guest=async()=>{
+    const {keys,profile}=await profileRecords(page)
+    assert.equal(profile,null)
+    assert.deepEqual(keys.filter(k=>k.startsWith('account:7:')),[])
+  }
+  await at('chars')
+  await capture('startup-account',1700)
+  assert.equal((await profileRecords(page)).profile.user.id,7)
+  await page.goto(url+'#/account')
+  await page.waitForTimeout(1300)
+  await showLogout()
+  await capture('startup-confirm',250)
+  await tap(210,527)
+  assert.equal(page.url(),url+'#/account')
+  assert.ok(!requests.includes('POST /user/logout'))
+  await showLogout()
+  const length=await page.evaluate(()=>history.length)
+  const logout=page.waitForResponse(r=>r.url()===url+'api/user/logout' && r.ok(),{timeout:8000})
+  await tap(292,527)
+  await logout
+  await at('handbook')
+  await capture('startup-logout')
+  assert.equal(await page.evaluate(()=>history.length),length)
+  assert.equal(requests.filter(r=>r==='POST /user/logout').length,1)
+  await guest()
+  const start=requests.length
+  await page.goBack()
+  await at('chars')
+  await capture('startup-protected')
+  await guest()
+  assert.ok(!requests.slice(start).includes('GET /chars'))
+  await page.goto(url)
+  await page.waitForSelector('canvas')
+  await at('handbook')
+  await capture('startup-guest',1400)
+  await guest()
+  await tap(32,34)
+  await capture('startup-menu')
+  await tap(75,843)
+  await tap(72,677)
+  await page.keyboard.type('demo',{delay:80})
+  await tap(78,747)
+  await page.keyboard.type('demo',{delay:80})
+  await page.waitForTimeout(360)
+  const login=page.waitForResponse(r=>r.url()===url+'api/user/auth',{timeout:8000})
+  await tap(333,884)
+  assert.equal((await (await login).json()).auth,true)
+  await at('chars')
+  await capture('startup-signed-in',1400)
+  const saved=await profileRecords(page)
+  assert.equal(saved.profile.user.id,7)
+  assert.ok(saved.a.chars.some(row=>row.uuid==='hero'))
+  console.log('Launcher, cancel, logout, protected Back, guest restart and sign-in passed')
+}

@@ -57,6 +57,40 @@ class NavigationTest {
         assertEquals("/char/other",nav.current)
     }
 
+    @Test fun resolvingRestoredHomeTrimsOnlyTheRoutesBeforeIt() {
+        val nav = Navigation()
+        nav.restoreHistory(listOf("/chars", "/sessions", "/handbook"))
+        nav.resolveOwner(null)
+        assertEquals(listOf("/handbook"), nav.history())
+        nav.restoreHistory(listOf("/handbook", "/handbook/item/48", "/chars", "/char/hero"))
+        nav.resolveOwner(7)
+        assertEquals(listOf("/chars", "/char/hero"), nav.history())
+    }
+
+    @Test fun leavingOwnerResetsHistoryAndInvalidatesPendingBack() {
+        val addresses = mutableListOf<String>()
+        val nav = Navigation("/sessions/table") { addresses += it }
+        nav.resolveOwner(7)
+        nav.go("/account")
+        nav.settings = true
+        var confirm: (() -> Unit)? = null
+        nav.protectExit { confirm = it; true }
+        nav.back()
+        nav.resolveOwner(7)
+        assertEquals("/account", nav.current)
+        assertTrue(nav.settings)
+        nav.resolveOwner(null)
+        assertFalse(nav.settings)
+        assertFalse(nav.auth)
+        assertNotNull(confirm).invoke()
+        assertEquals(listOf("/handbook"), nav.history())
+        assertEquals("/handbook", addresses.last())
+        nav.resolveOwner(8)
+        nav.go("/sessions/table")
+        nav.resolveOwner(9)
+        assertEquals(listOf("/chars"), nav.history())
+    }
+
     @Test fun startupResolvesAccountAndPreservesDeepLinks() {
         val nav = Navigation()
         val replaced = mutableListOf<String>()

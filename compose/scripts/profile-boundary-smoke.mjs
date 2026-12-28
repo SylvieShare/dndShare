@@ -6,33 +6,13 @@ export async function profileBoundarySmoke(page,url,capture,requests,output) {
   assert.equal(new URL(url).hostname,'127.0.0.1')
   const root=url+'api/'
   const context=page.context()
-  const records=async target=>target.evaluate(async()=>{
-    const db=await new Promise((resolve,reject)=>{
-      const open=indexedDB.open('dndshare-compose')
-      open.onsuccess=()=>resolve(open.result)
-      open.onerror=()=>reject(open.error)
-    })
-    try {
-      return await new Promise((resolve,reject)=>{
-        const tx=db.transaction('records')
-        const store=tx.objectStore('records')
-        const keys=store.getAllKeys()
-        const profile=store.get('profile')
-        const a=store.get('account:7:chars')
-        const b=store.get('account:9:chars')
-        tx.oncomplete=()=>resolve({keys:keys.result,profile:JSON.parse(profile.result??'null'),
-          a:JSON.parse(a.result??'null'),b:JSON.parse(b.result??'null')})
-        tx.onabort=()=>reject(tx.error)
-      })
-    } finally {db.close()}
-  })
   const start=requests.length
   await page.setViewportSize({width:390,height:915})
   await page.goto(url+'#/chars')
   await page.reload()
   await page.waitForSelector('canvas')
   await capture('profile-first',1900)
-  const saved=await records(page)
+  const saved=await profileRecords(page)
   assert.equal(saved.profile.user.id,7)
   assert.ok(saved.a.chars.length>0 && saved.a.chars.every(row=>row.userId===7))
   const production=!process.argv.includes('--dev')
@@ -50,7 +30,7 @@ export async function profileBoundarySmoke(page,url,capture,requests,output) {
     const shown=await page.screenshot({clip:{...card,y:card.y+48}})
     assert.ok(shown.equals(ownerCard),'The offline card differs from the original owner card')
   } finally { if(production)await context.setOffline(false) }
-  assert.deepEqual((await records(page)).a,saved.a)
+  assert.deepEqual((await profileRecords(page)).a,saved.a)
   assert.ok(await page.evaluate(()=>performance.getEntriesByType('resource').some(r=>r.name.endsWith('/api/chars'))))
   const peer=await context.newPage()
   const errors=[]
@@ -72,7 +52,7 @@ export async function profileBoundarySmoke(page,url,capture,requests,output) {
     assert.ok((await peer.screenshot({clip:clearArea})).equals(expectedBackground),
       'Unexpected sign-in panel or private cards in the empty area of the second account')
     assert.ok(!(await page.screenshot({clip:{...card,y:card.y+48}})).equals(ownerCard))
-    const changed=await records(peer)
+    const changed=await profileRecords(peer)
     assert.equal(changed.profile.user.id,9)
     assert.ok(!changed.keys.some(k=>k.startsWith('account:7:')))
     assert.equal(changed.a,null)
@@ -81,3 +61,24 @@ export async function profileBoundarySmoke(page,url,capture,requests,output) {
     assert.ok(!requests.slice(start).some(call=>!call.startsWith('GET ')))
   } finally { await peer.close() }
 }
+
+export const profileRecords=async target=>target.evaluate(async()=>{
+  const db=await new Promise((resolve,reject)=>{
+    const open=indexedDB.open('dndshare-compose')
+    open.onsuccess=()=>resolve(open.result)
+    open.onerror=()=>reject(open.error)
+  })
+  try {
+    return await new Promise((resolve,reject)=>{
+      const tx=db.transaction('records')
+      const store=tx.objectStore('records')
+      const keys=store.getAllKeys()
+      const profile=store.get('profile')
+      const a=store.get('account:7:chars')
+      const b=store.get('account:9:chars')
+      tx.oncomplete=()=>resolve({keys:keys.result,profile:JSON.parse(profile.result??'null'),
+        a:JSON.parse(a.result??'null'),b:JSON.parse(b.result??'null')})
+      tx.onabort=()=>reject(tx.error)
+    })
+  } finally {db.close()}
+})
