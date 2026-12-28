@@ -47,14 +47,14 @@ private fun MeetingRow(row: Meeting, status: String, selected: Boolean = false, 
 }
 
 @Composable
-internal fun MeetingSchedule(view: SessionView) {
+internal fun MeetingSchedule(view: SessionView, guideTarget:String?) {
     val schedule = LocalSpace.current.schedule
     val media = LocalMedia.current
     val request = rememberForegroundRequest(view.session.uuid) {
         val meetings = schedule.list(view)
         meetings to media.today()
     }
-    ShareTile(Modifier.fillMaxWidth(),framed=true) {
+    ShareTile(Modifier.fillMaxWidth().guideControl("session-meetings",guideTarget),framed=true) {
         Kicker("Календарь кампании")
         Loaded(request) { (rows,today) ->
             val groups = MeetingGroups(rows,today)

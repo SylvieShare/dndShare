@@ -28,7 +28,10 @@ try {
   assert.deepEqual(sites.sort(),Object.values(local).flat().sort(),'Review changed browser storage users before cutover')
   console.log('Checked',sites.length,'direct browser storage references by source file')
   const revision=text(join(src,'features/tutorials/lib/tutorialIdentity.js')).match(/TUTORIAL_REVISION\s*=\s*(\d+)/)?.[1]
-  assert.equal(revision,text(join(content,'tutorial-revision.txt')).trim())
+  assert.equal(Number(revision),contract.tutorialRevision,'Review changed Vue tutorial flow')
+  const clientRevision=Number(text(join(content,'tutorial-revision.txt')).trim())
+  assert.ok(Number.isInteger(clientRevision) && clientRevision>=contract.tutorialRevision && clientRevision<=10000,
+    'Compose tutorial revision must remain compatible with existing progress')
   const handbook=join(src,'features/handbook/rules')
   script('export-rules',handbook,join(dir,'vue'))
   script('pack-content',join(content,'rules'),join(dir,'compose'))

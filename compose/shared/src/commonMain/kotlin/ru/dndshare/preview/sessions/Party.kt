@@ -82,12 +82,14 @@ internal fun NewCombatant(
 }
 
 @Composable
-internal fun PartyMembers(view: SessionView, players: List<JsonObject>, refresh: () -> Unit) {
+internal fun PartyMembers(view: SessionView, players: List<JsonObject>, refresh: () -> Unit, guideTarget:String?) {
     val repo = LocalSpace.current.sessions
     val nav = LocalNav.current
     val action = rememberAction()
     var confirming by remember { mutableStateOf<JsonObject?>(null) }
-    ShareHeading("Участники · " + players.size)
+    Box(Modifier.fillMaxWidth().guideControl("session-members",guideTarget)) {
+        ShareHeading("Участники · " + players.size)
+    }
     val redRules = rememberRedRules(view, players)
     val ids = players.mapNotNull { it["charId"].referenceId() }
     val palette = listOf("#7c5cff" to "Фиолетовый", "#5c95e8" to "Синий", "#4caf6e" to "Зелёный",

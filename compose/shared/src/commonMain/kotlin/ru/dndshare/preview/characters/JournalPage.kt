@@ -20,9 +20,9 @@ private fun sectionName(section: JsonObject, index: Int): String =
     section.text("title").ifBlank { "Раздел ${index + 1}" }
 
 @Composable
-internal fun JournalPage(editor: SheetEditor, repo: Journal) {
+internal fun JournalPage(editor: SheetEditor, repo: Journal, walkthrough: Boolean = false) {
     val character = editor.id
-    val owner = editor.owner
+    val owner = editor.owner && !walkthrough
     val sheet = editor.sheet
     val context = sheet.sourceVersionId?.let { GameContext(sheet.sourceId, sheet.sourceName, it, sheet.sourceVersion) }
     val user = LocalSpace.current.user
@@ -48,7 +48,7 @@ internal fun JournalPage(editor: SheetEditor, repo: Journal) {
         val personal = sources.firstOrNull { it.text("kind") == "personal" }
         val mayChoose = owner && response["canSelectSource"] == JsonPrimitive(true)
         val campaign = journal.text("kind") == "session"
-        val write = response["canEdit"] == JsonPrimitive(true)
+        val write = !walkthrough && response["canEdit"] == JsonPrimitive(true)
         val manage = write && !campaign
         val sections = journal["sections"].arrayValue().filterIsInstance<JsonObject>()
         val current = journalSelection(sections, remembered[uuid], LocalMedia.current.today())

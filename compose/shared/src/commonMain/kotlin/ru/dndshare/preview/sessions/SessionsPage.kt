@@ -268,7 +268,11 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
                     try { boards.save(view,position) } catch (e:Exception) { e.explanation() }
                 }
             }
-            val guide = rememberGuide(sessionProfile(view),sessionPages(view.master),!request.loading)
+            val profile = sessionProfile(view)
+            val pages = remember(profile,view.myCharUuid != null,view.currentChapter != null) {
+                sessionPages(view.master,view.myCharUuid != null,view.currentChapter != null,profile.device == "mobile")
+            }
+            val guide = rememberGuide(profile,pages,!request.loading)
             // Manual replay may start over an unsaved graph layout. Leave its editor mounted.
             val temporaryTab = guide.page?.tab?.takeUnless { guide.manual }
             val label = (temporaryTab ?: tab).takeIf { view.master || it in playerTabs } ?: "Партия"
@@ -280,7 +284,7 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
             val desk = if (view.master && (visible || canvas.encounter.mounted))
                 rememberEncounter(view, participants, canvas.encounter, battleOverWorld || label == "Бой" || reserves)
                 else null
-            TableHeader(view, if (battleOverWorld) "Бой" else label, ::select, request::retry, guide::start,
+            TableHeader(view, if (battleOverWorld) "Бой" else label, ::select, request::retry, guide,
                 { reserves = true }) { nav.go("/sessions") }
             if (reserves && desk != null) ReserveOverlay(desk, { reserves = false }, ::select)
             if (desk != null) desk.state.experienceTargets?.let { ExperienceDialog(desk, it) }
@@ -345,14 +349,14 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
                                 Feedback(action)
                                 session.description?.let { Text(plain(it)) }
                                 view.currentChapter?.let { chapter ->
-                                    ShareTile(Modifier.fillMaxWidth()) {
+                                    ShareTile(Modifier.fillMaxWidth().guideControl("session-chapter",guide.page?.target)) {
                                         Kicker(chapter.text("arcName"))
                                         ShareHeading(chapter.label())
                                         ShareHint(plain(chapter.text("description")))
                                     }
                                 }
-                                PartyMembers(view, participants, request::retry)
-                                if (!view.master) MeetingSchedule(view)
+                                PartyMembers(view, participants, request::retry,guide.page?.target)
+                                if (!view.master) MeetingSchedule(view,guide.page?.target)
                             }
                             "Хроника" -> if (live.connected || live.events.isNotEmpty()) {
                                 ShareHeading("Хроника")

@@ -79,7 +79,7 @@ internal fun availableSheetTabs(dnd: Boolean, wide: Boolean, preview: Boolean, s
 }
 
 @Composable
-internal fun SheetTabs(tabs: List<SheetTab>, current: SheetTab, motion: ShareTabMotion, select: (SheetTab) -> Unit) {
+internal fun SheetTabs(tabs: List<SheetTab>, current: SheetTab, motion: ShareTabMotion, select: (SheetTab) -> Unit, guideTarget: String? = null) {
     val wide = LocalWindow.current == ShareWindow.Desktop
     val tablet = LocalWindow.current == ShareWindow.Tablet
     val labels = tabs.map {
@@ -96,11 +96,13 @@ internal fun SheetTabs(tabs: List<SheetTab>, current: SheetTab, motion: ShareTab
             val active = tabs[index] == current
             val progress = motion.position?.let { (1f - kotlin.math.abs(it - index)).coerceIn(0f, 1f) }
                 ?: if (active) 1f else 0f
-            GameIcon(
-                painterResource(tabs[index].icon), null, size = 26.dp,
-                mode = GameIconMode.Tinted, tint = lerp(mutedSilver, Share.colors.highlight, progress),
-                selected = active,
-            )
+            Box(Modifier.guideControl("sheet-tab-"+tabs[index].name,guideTarget)) {
+                GameIcon(
+                    painterResource(tabs[index].icon), null, size = 26.dp,
+                    mode = GameIconMode.Tinted, tint = lerp(mutedSilver, Share.colors.highlight, progress),
+                    selected = active,
+                )
+            }
         }
     }
 }

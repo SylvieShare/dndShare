@@ -4,6 +4,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -18,11 +19,13 @@ import ru.sylvieshare.ui.*
 internal data class SessionTab(val title: String, val icon: DrawableResource)
 
 @Composable
-internal fun TableHeader(view: SessionView, active: String, select: (String) -> Unit, refresh: () -> Unit, teach: () -> Unit, reserves: () -> Unit, exit:()->Unit) {
+internal fun TableHeader(view: SessionView, active: String, select: (String) -> Unit, refresh: () -> Unit, guide: GuideSession, reserves: () -> Unit, exit:()->Unit) {
     val phone = with(androidx.compose.ui.platform.LocalDensity.current) {
         androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp() <= 760.dp
     }
     val wide = LocalWindow.current == ShareWindow.Desktop
+    val target = guide.page?.target
+    val rails = rememberSaveableStateHolder()
     val tabs = buildList {
         if (view.master) {
             add(SessionTab("Сюжет", Res.drawable.lucide_book_open))
@@ -55,16 +58,17 @@ internal fun TableHeader(view: SessionView, active: String, select: (String) -> 
         actions.forEach { action ->
             val anchor = when (action.title) {
                 "Экран" -> "session-screen"
+                "Таймеры" -> "session-timers"
                 "Настройки" -> "session-settings"
                 "Кубики" -> "session-dice"
                 else -> null
             }
-            ShareIconButton({ select(action.title) },if (anchor != null) Modifier.shareGuideAnchor(anchor) else Modifier) {
+            ShareIconButton({ select(action.title) },if (anchor != null) Modifier.guideControl(anchor,target) else Modifier) {
                 Icon(painterResource(action.icon),action.title,Modifier.size(21.dp),
                     tint = if (active == action.title) Share.colors.highlight else Share.colors.secondary)
             }
         }
-        if (view.master) ShareIconButton(reserves) {
+        if (view.master) ShareIconButton(reserves,Modifier.guideControl("session-reserve",target)) {
             Icon(painterResource(Res.drawable.lucide_box), "Запасы существ", Modifier.size(20.dp))
         }
         ShareIconButton(refresh) { Icon(painterResource(Res.drawable.lucide_refresh_cw),"Обновить",Modifier.size(19.dp)) }
@@ -78,10 +82,24 @@ internal fun TableHeader(view: SessionView, active: String, select: (String) -> 
         }
     }
     val rail: @Composable () -> Unit = {
-        ShareIconTabs(tabs.map { it.title },tabs.indexOfFirst { it.title == active },{ select(tabs[it].title) },
-            Modifier.shareGuideAnchor("session-tabs").padding(4.dp),selectedLabelOnly = phone) { i ->
-            if (tabs[i].title == "Кубики") ru.dndshare.preview.SystemDie(20, 21.dp, face = null, tint = Share.colors.highlight)
-            else Icon(painterResource(tabs[i].icon),null,Modifier.size(20.dp))
+        rails.SaveableStateProvider(if (target == null) "navigation" else "guide") {
+            ShareIconTabs(tabs.map { it.title },tabs.indexOfFirst { it.title == active },{ select(tabs[it].title) },
+                Modifier.shareGuideAnchor("session-tabs").padding(4.dp),selectedLabelOnly = phone) { i ->
+                val item = tabs[i]
+                val anchor = when (item.title) {
+                    "Сюжет" -> "session-story"
+                    "Бой" -> "session-combat"
+                    "Карты" -> "session-map"
+                    "Мир" -> "session-world"
+                    "Материалы" -> "session-materials"
+                    "Дневник" -> "session-journal"
+                    "Общение" -> "session-exchange"
+                    "Хроника" -> "session-events"
+                    else -> null
+                }
+                val icon = if (anchor == null) Modifier else Modifier.guideControl(anchor,target)
+                Icon(painterResource(item.icon),null,icon.size(20.dp))
+            }
         }
     }
     Column(Modifier.fillMaxWidth().background(Share.colors.header)) {
@@ -91,7 +109,7 @@ internal fun TableHeader(view: SessionView, active: String, select: (String) -> 
                 Icon(painterResource(Res.drawable.lucide_arrow_left), null, Modifier.size(16.dp))
                 Text("Сессии",style = MaterialTheme.typography.labelSmall)
             }
-            ShareIconButton({ select("Партия") }) {
+            ShareIconButton({ select("Партия") },Modifier.shareGuideAnchor("session-party")) {
                 Icon(painterResource(Res.drawable.lucide_circle_check), "Партия и статус сессии",
                     tint = if (view.session.status == "active") Share.colors.success else Share.colors.muted)
             }
@@ -101,13 +119,15 @@ internal fun TableHeader(view: SessionView, active: String, select: (String) -> 
                 ShareHint(arcName.ifBlank { view.session.systemName.orEmpty() })
             }
             if (wide) Box(Modifier.weight(1f)) { rail() }
-            ShareIconButton(teach,Modifier.shareGuideAnchor("session-guide")) {
+            ShareIconButton(guide::start,Modifier.shareGuideAnchor("session-guide")) {
                 Icon(painterResource(Res.drawable.lucide_info),"Пройти обучение снова",Modifier.size(20.dp))
             }
             if (!phone) controls()
         }
-        if (phone) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp)) {
-            controls()
+        if (phone) rails.SaveableStateProvider(if (target == null) "tools" else "guide-tools") {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp)) {
+                controls()
+            }
         }
         if (!wide) {
             WorkspaceDivider()

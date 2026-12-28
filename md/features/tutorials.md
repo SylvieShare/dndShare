@@ -1,6 +1,6 @@
 # Обучение листу персонажа и сессии
 
-Контракт обучения: хранение прогресса, стабильные цели, безопасные UI-действия и обязательные проверки. Текущая версия сценариев задаётся в [tutorialIdentity.js](../../frontend/src/features/tutorials/lib/tutorialIdentity.js).
+Контракт обучения: хранение прогресса, стабильные цели, безопасные UI-действия и обязательные проверки. Версия Compose хранится в [tutorial-revision.txt](../../compose/shared/content/tutorial-revision.txt). Пройденные и пропущенные сценарии автоматически не перезапускаются при смене версии. Версия Vue задаётся в [tutorialIdentity.js](../../frontend/src/features/tutorials/lib/tutorialIdentity.js).
 
 ## Разделы
 
