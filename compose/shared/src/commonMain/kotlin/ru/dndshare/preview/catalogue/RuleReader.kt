@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -29,6 +30,7 @@ private fun JsonObject.address() = base + "/" + text("slug")
 @Composable
 private fun ArticleContents(rows: List<JsonObject>, selected: JsonObject?, wide: Boolean) {
     val nav = LocalNav.current
+    val handbook = LocalEdition.current.handbookForRules(base)
     val space = if (wide) Modifier.width(236.dp).fillMaxHeight().verticalScroll(rememberScrollState()) else Modifier.fillMaxWidth()
     Column(space.background(Share.colors.surface).padding(horizontal = 13.dp, vertical = 10.dp)) {
         Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { nav.go(base) }
@@ -53,7 +55,7 @@ private fun ArticleContents(rows: List<JsonObject>, selected: JsonObject?, wide:
         }
         if (wide) {
             Spacer(Modifier.weight(1f))
-            ShareTextButton({ nav.go("/handbook") }) { Text("Открыть справочник") }
+            ShareTextButton({ nav.go(handbook) }) { Text("Открыть справочник") }
         }
     }
 }
@@ -141,6 +143,24 @@ internal fun RuleReader(articles: List<JsonObject>, path: String) {
                     }
                 }
             }
+            item(key="srd-license") { RulesLicense(inset) }
+        }
+    }
+}
+
+@Composable
+private fun RulesLicense(inset: androidx.compose.ui.unit.Dp) {
+    val uri = LocalUriHandler.current
+    Column(Modifier.widthIn(max=1120.dp).fillMaxWidth().padding(horizontal=inset,vertical=20.dp),
+        verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        HorizontalDivider(color=Share.colors.border)
+        ShareHeading("Источник и лицензия")
+        ShareHint("Русский текст этого раздела — краткая неофициальная адаптация правил для интерфейса DnD Share. При споре сверяйтесь с SRD 5.1.")
+        ShareHint("This work includes material taken from the System Reference Document 5.1 (“SRD 5.1”) by Wizards of the Coast LLC and available at dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License.")
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            ShareTextButton({ uri.openUri("https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf") }) { Text("SRD 5.1 · PDF") }
+            ShareTextButton({ uri.openUri("https://dnd.wizards.com/resources/systems-reference-document") }) { Text("Wizards of the Coast") }
+            ShareTextButton({ uri.openUri("https://creativecommons.org/licenses/by/4.0/legalcode") }) { Text("CC BY 4.0") }
         }
     }
 }
@@ -202,11 +222,14 @@ private fun RuleIndex(articles: List<JsonObject>, path: String, modifier: Modifi
 }
 
 @Composable
-internal fun RuleSection(section: JsonObject) {
+internal fun RuleSection(section: JsonObject,plain: Boolean = false) {
     ReadingText(section.text("lead"))
     RuleExample(section)
     for (field in listOf("paragraphs", "text")) {
-        section[field].arrayValue().filterIsInstance<JsonPrimitive>().forEach { ReadingText(it.content) }
+        section[field].arrayValue().filterIsInstance<JsonPrimitive>().forEach {
+            if (plain) Text(it.content,fontSize=16.sp,lineHeight=27.sp,fontWeight=FontWeight.Normal)
+            else ReadingText(it.content)
+        }
         section.text(field).takeIf { it.isNotBlank() }?.let { ReadingText(it) }
     }
     section["bullets"].arrayValue().filterIsInstance<JsonPrimitive>().forEach { ReadingText("•  " + it.content) }

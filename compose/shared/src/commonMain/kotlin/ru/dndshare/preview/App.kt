@@ -79,13 +79,10 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
         if (inherited != null) start.run { account.inheritGuestEdition(inherited,state.revision) }
     }
     val linkedVersion=linkArgument(navigation.current,"sourceVersionId")?.toLongOrNull()
-    val rule=navigation.current.substringBefore('#').takeIf { it.startsWith("/rules/") }?.split('/')
+    val rule=navigation.current.takeIf { it.startsWith("/rules/") }?.let(::rulesEdition)
     val edition = allSources.firstNotNullOfOrNull { source ->
-        val system=rule?.getOrNull(2)
-        val version=rule?.getOrNull(3)
         source.versions.firstOrNull {
-            it.id==linkedVersion || (system!=null && version!=null &&
-                source.name.startsWith(system.substringBefore('-'),ignoreCase=true) && it.version.equals(version,ignoreCase=true))
+            it.id==linkedVersion || (rule!=null && source.context(it).rulesRoot()==rule)
         }?.let { source.context(it) }
     } ?: allSources.preferred(state.edition ?: inherited)
     val activeSource by rememberUpdatedState(edition?.sourceId)
@@ -259,7 +256,12 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
                                                             path.startsWith("/maps/editor/") -> MapPage(path.substringAfterLast('/'))
                                                             path == "/music" -> MusicPage()
                                                             path.substringBefore('?') == "/admin" && space.administration.reviewer -> AdminPage()
-                                                            path.startsWith("/rules") -> RulesPage(path)
+                                                            path == "/rules" -> {
+                                                                if (edition == null) Loaded(sources) {
+                                                                    ShareHint("Не удалось определить редакцию. Выберите игровую систему.")
+                                                                } else LaunchedEffect(edition) { navigation.replace(edition.rulesRoot()) }
+                                                            }
+                                                            path.startsWith("/rules/") -> RulesPage(path)
                                                             creation || path.startsWith("/handbook") || path.substringBefore('?') == "/search" -> {
                                                                 if (edition == null) Loaded(sources) {
                                                                     if (it.isEmpty()) ShareHint("Нет доступных игровых систем.")
@@ -411,7 +413,9 @@ private fun Header(state: AccountState, openMenu: (() -> Unit)?) {
                 ShareTitle(collection.name, Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Bold)
             }
             if (path != "/handbook" && !path.startsWith("/join/") && openMenu != null) LocalEdition.current?.let {
-                Text(it.caption(), style = MaterialTheme.typography.labelSmall, color = Share.colors.secondary)
+                if (!path.startsWith("/rules/") || it.rulesRoot() == rulesEdition(path)) {
+                    Text(it.caption(), style = MaterialTheme.typography.labelSmall, color = Share.colors.secondary)
+                }
             }
         }
         if (path == "/handbook") {

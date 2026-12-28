@@ -38,6 +38,20 @@ try {
   assert.deepEqual(await ruleSearchCases(handbook),JSON.parse(text(join(compose,'parity/rule-search.json'))),
     'Review Vue search rankings and section anchors')
   console.log('Verified player rule search against Vue')
+  const readers=join(compose,'shared/src/commonMain/kotlin/ru/dndshare/preview/catalogue')
+  for(const [file,target] of [['components/RulesLicense.vue','RuleReader.kt'],
+    ['pages/ViewCyberpunkRedRules.vue','Reading.kt'],['pages/ViewDnd5e2024Rules.vue','Reading.kt']]){
+    const template=text(join(handbook,file)).split('</template>')[0]
+    const links=[...template.matchAll(/href="(https:\/\/[^"]+)"/g)].map(match=>match[1])
+    assert.ok(links.length,'Expected publisher references in '+file)
+    const reader=text(join(readers,target))
+    for(const link of links)assert.ok(reader.includes(link),'Missing rules reference '+link)
+    if(file.endsWith('RulesLicense.vue')){
+      const attribution=template.split('class="rules-attribution">')[1].split('</p>')[0]
+        .replace(/<[^>]*>/g,'').replace(/\s+/g,' ').trim()
+      assert.ok(attribution.length>100 && reader.includes(attribution),'Review SRD attribution')
+    }
+  }
   script('pack-content',join(content,'rules'),join(dir,'compose'))
   script('export-icons',join(dir,'icons'))
   for(const [a,b] of [[join(dir,'vue'),join(dir,'compose')],[join(dir,'icons'),join(content,'vectors')]]) {

@@ -323,6 +323,12 @@ async function check(){
       await page.waitForTimeout(ms)
       await page.screenshot({path:path.join(output,name+'.png')})
     }
+    if (process.argv.includes('--rules-editions')) {
+      const {rulesEditionSmoke}=await import('./rules-edition-smoke.mjs')
+      await rulesEditionSmoke(page,url,capture,api.requests)
+      assert.deepEqual(errors,[])
+      return
+    }
     if (process.argv.includes('--search-controls')) {
       assert.ok(!process.argv.includes('--signed-in'),'Use the guest fixture to exercise remote results')
       const {searchControlsSmoke}=await import('./search-smoke.mjs')

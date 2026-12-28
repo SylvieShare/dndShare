@@ -78,6 +78,7 @@ internal fun appPath(input: String): String? {
         if (item != null) return itemAddress(item,positive("sourceVersionId"))
         if (type != null) return cataloguePath(link,"/handbook/objects/$type")
         if (linkArgument(link,"q")!=null) return cataloguePath(link,"/search")
+        if (path == "/handbook") positive("sourceVersionId")?.let { return "/handbook?sourceVersionId=$it" }
     }
     if (parts.size == 2 && parts.first()=="join" && id.matches(parts.last())) {
         if (argument("create")=="1") return "$path?create=1"

@@ -11,6 +11,8 @@ export const cases=[
   ['resources','Способности и ресурсы','char/rested'],
   ['texture3d','3D · текстуры','maps/editor/materials'],['relief','3D · рельеф','maps/editor/relief'],
   ['broadcast','Письмо','screen/DEMO'],['combat','Экран боя','screen/SHOW'],
+  ['rules-red','Памятка RED','rules/cyberpunk/red'],['rules-2024','Правила 2024','rules/dnd5e/2024'],
+  ['rules-v20','Правила V20','rules/vampire-tm/v20'],['rules-unknown','Другая редакция','rules/new-game/2014'],
   ['sessions','Сессии','sessions'],['rules','Правила','rules'],['dict','Словари','handbook/dictionary'],
   ['abilities','Способности','char/hero?tab=abilities'],['inventory','Инвентарь','char/hero?tab=inventory'],
   ['magic','Магия','char/hero?tab=spells'],['attacks','Атаки','char/hero?tab=weapons'],
