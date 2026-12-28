@@ -55,7 +55,7 @@ internal fun chatHistory(rows:List<JsonObject>,character:String,peer:String) = r
 @Composable
 internal fun Conversation(
     view:SessionView,peer:String,revision:Int,events:List<JsonObject>,enabled:Boolean,
-    send:(suspend ()->Unit)->Unit,drafts:ChatDrafts,inPanel:Boolean,
+    send:(suspend ()->Unit)->Unit,drafts:ChatDrafts,inPanel:Boolean,openRound:()->Unit,
 ) {
     val character=view.myCharUuid ?: return
     val repo=LocalSpace.current.exchange
@@ -128,7 +128,7 @@ internal fun Conversation(
             state=list,reverseLayout=true,overscrollEffect=null,
             verticalArrangement=Arrangement.spacedBy(8.dp,Alignment.Bottom)) {
             items(messages,key={it.recordId()}) { row ->
-                ChatEntry(row,view,enabled,send)
+                ChatEntry(row,view,enabled,openRound)
             }
             if (doc.hasMore) item(key="older") {
                 ShareTextButton({ previousClicks++ },enabled=!request.loading) { Text("Загрузить предыдущие сообщения") }
@@ -162,13 +162,13 @@ internal fun Conversation(
     },minLines=2,maxLines=4,enabled=enabled,label={ Text("Сообщение") })
     FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
         ShareButton(::submit,enabled=canSend && drafts[peer].isNotBlank()) { Text("Отправить") }
-        ShareSecondaryButton({ send { repo.message(view,peer,"",challenge=true) } },enabled=canSend) { Text("Вызвать на игру") }
+        ShareSecondaryButton(openRound,enabled=canSend) { Text("Вызвать на игру") }
         ShareTextButton(request::retry) { Text("Обновить") }
     }
 }
 
 @Composable
-private fun ChatEntry(row:JsonObject,view:SessionView,enabled:Boolean,send:(suspend ()->Unit)->Unit) {
+private fun ChatEntry(row:JsonObject,view:SessionView,enabled:Boolean,openRound:()->Unit) {
     val payload=row["data"].objectValue()
     val own=payload.text("senderCharUuid")==view.myCharUuid
     val actor=payload.text("senderName").ifBlank { row.text("actorName").ifBlank { row.text("authorName") } }
@@ -176,8 +176,6 @@ private fun ChatEntry(row:JsonObject,view:SessionView,enabled:Boolean,send:(susp
     val time=remember(row.text("createdAt")) { runCatching {
         media.localTimestamp(Instant.parse(row.text("createdAt")).epochSeconds.toDouble())
     }.getOrNull() }
-    val repo=LocalSpace.current.exchange
-    val choices=roundChoices
     ShareTile(Modifier.fillMaxWidth(),color=if(own) Share.colors.selection else Share.colors.raised,
         padding=PaddingValues(10.dp),gap=6.dp) {
         Row(horizontalArrangement=Arrangement.spacedBy(9.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -191,22 +189,9 @@ private fun ChatEntry(row:JsonObject,view:SessionView,enabled:Boolean,send:(susp
         else if (payload.text("status")=="completed") RoundResult(row)
         else {
             Text("Камень, ножницы, бумага")
-            val mine = payload.text("senderCharUuid") == view.myCharUuid
-            val ready = payload[if (mine) "senderReady" else "recipientReady"] == JsonPrimitive(true)
-            val decisions = when (payload.text("status")) {
-                "pending" -> if (mine) mapOf("cancel" to "Отозвать") else mapOf("accept" to "Принять","decline" to "Отказаться")
-                "choosing" -> if (ready) emptyMap() else choices
-                else -> emptyMap()
-            }
-            if (decisions.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                decisions.forEach { (key,title) ->
-                    ShareTextButton({ send { repo.decide(view,row.recordId(),key) } }, enabled = enabled) { Text(title) }
-                }
-            } else ShareHint(when (payload.text("status")) {
-                "declined" -> "Вызов отклонён"
-                "cancelled" -> "Вызов отозван"
-                else -> "Ожидаем ответа"
-            })
+            val state=roundState(payload,view.myCharUuid.orEmpty())
+            ShareHint(state.prompt)
+            if (state.active) ShareTextButton(openRound,enabled=enabled) { Text("К партии") }
         }
     }
 }

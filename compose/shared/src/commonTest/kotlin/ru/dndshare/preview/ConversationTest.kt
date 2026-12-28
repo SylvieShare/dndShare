@@ -31,6 +31,24 @@ class ConversationTest {
         assertEquals(listOf(game,b,a),chatHistory(rows,"me","a"))
     }
 
+    @Test fun eitherPlayerCanEndAnActiveRoundAndOnlyUncommittedPlayersChoose() {
+        fun state(status:String,who:String,sender:Boolean=false,recipient:Boolean=false)=roundState(buildJsonObject {
+            put("senderCharUuid","a");put("recipientCharUuid","b");put("status",status)
+            put("senderReady",sender);put("recipientReady",recipient)
+        },who)
+        assertEquals(listOf("accept","decline"),state("pending","b").decisions)
+        assertEquals(listOf("cancel"),state("pending","a").decisions)
+        assertTrue(state("choosing","stranger").decisions.isEmpty())
+        for ((who,exit) in listOf("a" to "cancel","b" to "decline")) {
+            for (sender in listOf(false,true)) for (recipient in listOf(false,true)) {
+                val options=state("choosing",who,sender,recipient).decisions
+                val ready=if (who=="a") sender else recipient
+                assertEquals(if(ready) listOf(exit) else listOf("rock","scissors","paper",exit),options)
+            }
+            for (status in listOf("completed","cancelled","declined")) assertFalse(state(status,who).active)
+        }
+    }
+
     @Test fun draftsAreSeparatePerPeerAndPerOwner() {
         val first=ChatDrafts()
         first["a"]="Текст\nсо строками"

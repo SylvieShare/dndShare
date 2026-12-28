@@ -97,6 +97,31 @@ class SessionExchange internal constructor(
         http.json("/char/" + sender(view) + "/interactions?sessionUuid=" + segment(view.session.uuid) +
             "&peer=" + segment(peer) + (before?.let { "&before=$it" } ?: ""))
 
+    /** The inbox includes both sides of an active round, even when the invitation is older than chat page one. */
+    suspend fun round(view:SessionView,peer:String,known:Long?):JsonObject {
+        val me=sender(view)
+        require(peer!=me)
+        fun rounds(doc:JsonObject)=doc["events"].arrayValue().filterIsInstance<JsonObject>().filter { row ->
+            val data=row["data"].objectValue()
+            val from=data.text("senderCharUuid")
+            val to=data.text("recipientCharUuid")
+            row.text("type")=="rps_challenge" && ((from==me && to==peer) || (from==peer && to==me))
+        }
+        val pending=http.json("/char/$me/interactions?sessionUuid="+segment(view.session.uuid))
+        rounds(pending).firstOrNull { it["data"].objectValue().text("status") in setOf("pending","choosing") }
+            ?.let { return it }
+        var before:Long?=null
+        while (true) {
+            val doc=chat(view,peer,before)
+            rounds(doc).maxByOrNull { it["id"].referenceId() ?: 0L }?.let { return it }
+            if (known==null || doc["hasMore"]!=JsonPrimitive(true)) break
+            val oldest=doc["events"].arrayValue().mapNotNull { it.objectValue()["id"].referenceId() }.minOrNull() ?: break
+            if (oldest<=known || oldest>=(before ?: Long.MAX_VALUE)) break
+            before=oldest
+        }
+        return buildJsonObject {}
+    }
+
     suspend fun read(view: SessionView, peer: String, through: Long) {
         require(through > 0)
         http.call("/char/" + sender(view) + "/interactions/read","POST",buildJsonObject {

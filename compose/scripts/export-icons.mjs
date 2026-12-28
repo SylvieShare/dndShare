@@ -52,9 +52,13 @@ function attributes(text) {
 const conditionDir=new URL('../../frontend/public/static/conditions/',import.meta.url)
 const conditions=readdirSync(conditionDir).filter(file=>file.endsWith('.svg')).sort()
   .map(file=>'conditions/'+file.slice(0,-4))
-for (const name of [...tabs,...conditions]) {
+for (const name of [...tabs,...conditions,"rps-rock"]) {
   const condition=name.startsWith('conditions/')
-  const source=readFileSync(new URL('../../frontend/public/static/'+name+'.svg',import.meta.url),'utf8')
+  const rock=name==='rps-rock'
+  const source=rock
+    ? readFileSync(new URL('../../frontend/src/features/sessions/components/RpsChoiceIcon.vue',import.meta.url),'utf8')
+      .match(/<svg\b[^>]*choice === 'rock'[\s\S]*?<\/svg>/)?.[0]??''
+    : readFileSync(new URL('../../frontend/public/static/'+name+'.svg',import.meta.url),'utf8')
   const text=condition ? source.replace(/<title[^>]*>[^<]*<\/title>/,'') : source
   const root=attributes(text.match(/<svg\b[^>]*>/)?.[0]??'')
   if(condition){
@@ -78,10 +82,10 @@ for (const name of [...tabs,...conditions]) {
       'android:strokeLineJoin="round" android:pathData="'+outline([tag,attrs])+'"/>'
   })
   if (!paths.length) throw Error('Empty sheet icon '+name)
-  const xml=['<!-- Source: frontend/public/static/'+name+'.svg -->',
+  const xml=[rock?'<!-- Source: RpsChoiceIcon.vue -->':'<!-- Source: frontend/public/static/'+name+'.svg -->',
     '<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" '+
       'android:viewportWidth="'+size+'" android:viewportHeight="'+size+'">',
     ...paths,'</vector>',''].join('\n')
-  const resource=condition?'condition_'+name.split('/')[1]:'sheet_'+name
+  const resource=rock?name:condition?'condition_'+name.split('/')[1]:'sheet_'+name
   writeFileSync(join(folder,resource.replaceAll('-','_')+'.xml'),xml)
 }

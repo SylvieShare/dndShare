@@ -141,3 +141,102 @@ export async function exchangePair(page,url,capture,requests,output){
     assert.deepEqual(failures,[])
   }finally{await other.close()}
 }
+
+export async function roundPair(page,url,capture,requests,output){
+  assert.equal(new URL(url).hostname,'127.0.0.1')
+  const viewport={width:390,height:915}
+  const other=await page.context().browser().newContext({viewport,locale:'ru-RU',extraHTTPHeaders:{'x-test-role':'recipient'}})
+  const receiver=await other.newPage()
+  const failures=[]
+  receiver.on('pageerror',err=>failures.push(err.message))
+  receiver.on('response',r=>{if(r.status()>=400)failures.push(r.status()+' '+r.url())})
+  const tap=async(view,x,y)=>{await view.mouse.click(x,y,{delay:40});await view.waitForTimeout(800)}
+  const shot=async label=>receiver.screenshot({path:path.join(output,'round-'+label+'.png')})
+  const open=async(view,id)=>{
+    await view.goto('about:blank')
+    const connected=view.waitForResponse(r=>r.url().startsWith(url+'api/sessions/mail/live')&&r.ok(),{timeout:15000})
+    await view.goto(url+'#/char/'+id)
+    await connected
+    await view.waitForTimeout(1600)
+  }
+  try{
+    await page.setViewportSize(viewport)
+    await Promise.all([open(page,'courier'),open(receiver,'peer')])
+    await tap(page,302,41)
+    await capture('round-players')
+    await tap(page,280,235)
+    await capture('round-new')
+    let roundId=900
+    async function post(view,id,action,x,y){
+      const path=url+'api/char/'+id+'/interactions'+(action?'/'+roundId+'/resolve':'')
+      const ready=view.waitForResponse(r=>r.request().method()==='POST'&&r.url()===path,{timeout:5000})
+      await tap(view,x,y)
+      const res=await ready
+      assert.ok(res.ok(),String(res.status()))
+      const body=res.request().postDataJSON()
+      if(action)assert.deepEqual(body,{decision:action})
+      else {
+        assert.equal(body.type,'rps_challenge')
+        assert.equal(body.recipientCharUuid,'peer')
+        assert.ok(body.clientActionId)
+      }
+      return (await res.json()).event
+    }
+    const invite=await post(page,'courier',null,93,755)
+    assert.equal(invite.data.status,'pending')
+    await capture('round-pending')
+    await shot('inbox')
+    await tap(receiver,136,864)
+    await shot('invite')
+    const accepted=await post(receiver,'peer','accept',82,701)
+    assert.equal(accepted.data.status,'choosing')
+    await capture('round-choose')
+    await shot('choose-other')
+    const first=await post(page,'courier','rock',74,678)
+    assert.equal(first.data.status,'choosing')
+    assert.equal(first.data.senderReady,true)
+    assert.ok(!('senderChoice' in first.data)&&!('recipientChoice' in first.data))
+    const history=async(view,id,peer)=>(await (await view.request.get(url+'api/char/'+id+
+      '/interactions?sessionUuid=mail&peer='+peer)).json()).events
+    const visible=await history(receiver,'peer','courier')
+    assert.equal(visible.length,1)
+    assert.ok(!('senderChoice' in visible[0].data))
+    await capture('round-wait')
+    await shot('opponent-ready')
+    const done=await post(receiver,'peer','scissors',194,678)
+    assert.equal(done.data.status,'completed')
+    assert.equal(done.data.winnerCharUuid,'courier')
+    assert.deepEqual(await history(page,'courier','peer'),[done])
+    assert.deepEqual(await history(receiver,'peer','courier'),[done])
+    await capture('round-result')
+    await shot('result-other')
+    async function rematch(){
+      const next=await post(page,'courier',null,57,757)
+      assert.equal(next.id,++roundId)
+      assert.equal(next.data.status,'pending')
+      assert.equal((await post(receiver,'peer','accept',86,699)).data.status,'choosing')
+    }
+    await rematch()
+    await post(receiver,'peer','paper',318,680)
+    const draw=await post(page,'courier','paper',317,677)
+    assert.equal(draw.data.status,'completed')
+    assert.ok(!draw.data.winnerCharUuid)
+    await capture('round-draw')
+    await rematch()
+    await post(receiver,'peer','rock',74,679)
+    const declined=await post(receiver,'peer','decline',107,759)
+    assert.equal(declined.data.status,'declined')
+    assert.ok(!('recipientChoice' in declined.data))
+    await capture('round-declined')
+    await rematch()
+    await post(page,'courier','paper',316,679)
+    const cancelled=await post(page,'courier','cancel',86,759)
+    assert.equal(cancelled.data.status,'cancelled')
+    assert.ok(!('senderChoice' in cancelled.data))
+    await capture('round-cancelled')
+    const result=await history(receiver,'peer','courier')
+    assert.deepEqual(result.map(e=>e.data.status),['cancelled','declined','completed','completed'])
+    assert.equal(requests.filter(r=>r==='POST /char/courier/interactions').length,4)
+    assert.deepEqual(failures,[])
+  }finally{await other.close()}
+}

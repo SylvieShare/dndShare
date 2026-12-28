@@ -6,6 +6,8 @@ export function exchangeServer({courier,mailRoom,user}){
   peer.data.values.items={equipped:[],sections:[{id:'bag',items:[],slots:{}}]}
   const streams=new Set(),receipts=new Map()
   const events=[]
+  const moves=new Map()
+  const active=row=>row.type==='rps_challenge'&&['pending','choosing'].includes(row.data.status)
   let offer
   const participants=viewer=>[courier,peer].map(sheet=>({
     charUuid:sheet.uuid,charId:sheet.id,version:sheet.version,templateName:sheet.templateName,
@@ -36,7 +38,49 @@ export function exchangeServer({courier,mailRoom,user}){
     if(p.split('/')[2]!==viewer.uuid)return reply({},403)
     if(p===base)return reply(viewer)
     if(p===base+'/sessions')return reply({sessions:[mailRoom.session]})
-    if(p===base+'/interactions')return reply({events:[],hasMore:false})
+    if(p===base+'/interactions'&&req.method==='GET'){
+      const query=new URL(req.url,'http://127.0.0.1').searchParams
+      const partner=viewer===peer?courier:peer
+      if(query.get('sessionUuid')!=='mail'||(query.has('peer')&&query.get('peer')!==partner.uuid))return reply({},403)
+      const rows=events.filter(row=>row.type==='rps_challenge'||row.type==='chat_message').reverse()
+      const before=Number(query.get('before'))||Infinity
+      const page=query.has('peer')?rows.filter(row=>row.id<before):rows.filter(row=>active(row)||
+        (row.type==='chat_message'&&row.recipientUserId===viewer.userId))
+      return reply({events:page.slice(0,50),hasMore:page.length>50})
+    }
+    if(req.method==='POST'&&p.startsWith(base+'/interactions/')&&p.endsWith('/resolve')){
+      const row=events.find(event=>event.id===Number(p.split('/').at(-2)))
+      if(!row||!active(row))return reply({},409)
+      const data=row.data,decision=body.decision
+      const sender=viewer.uuid===data.senderCharUuid
+      if(decision==='accept'&&!sender&&data.status==='pending')data.status='choosing'
+      else if((decision==='cancel'&&sender)||(decision==='decline'&&!sender)){
+        data.status=sender?'cancelled':'declined'
+        delete data.senderReady
+        delete data.recipientReady
+        moves.delete(row.id)
+      }else if(data.status==='choosing'&&['rock','paper','scissors'].includes(decision)){
+        const pair=moves.get(row.id)??{}
+        const role=sender?'sender':'recipient'
+        if(pair[role])return reply({},409)
+        pair[role]=decision
+        data[role+'Ready']=true
+        moves.set(row.id,pair)
+        if(pair.sender&&pair.recipient){
+          data.status='completed'
+          data.senderChoice=pair.sender
+          data.recipientChoice=pair.recipient
+          if(pair.sender!==pair.recipient){
+            const beats={rock:'scissors',scissors:'paper',paper:'rock'}
+            data.winnerCharUuid=beats[pair.sender]===pair.recipient?data.senderCharUuid:data.recipientCharUuid
+          }
+          moves.delete(row.id)
+        }
+      }else return reply({},409)
+      data.resolvedByUserId=viewer.userId
+      broadcast()
+      return reply({event:row})
+    }
     if(p===base+'/item-transfers' && req.method==='GET')
       return reply({transfers:offer?.status==='pending'?[offer]:[]})
     if(req.method!=='POST')return false
@@ -49,6 +93,20 @@ export function exchangeServer({courier,mailRoom,user}){
       receipts.set(token,{result,data:JSON.stringify(body),path:p})
       broadcast()
       reply(result)
+    }
+    if(p===base+'/interactions'){
+      const partner=viewer===peer?courier:peer
+      if(body.recipientCharUuid!==partner.uuid||!['chat_message','rps_challenge'].includes(body.type))return reply({},400)
+      const game=body.type==='rps_challenge'
+      if(game&&events.some(active))return reply({},409)
+      const event={id:900+events.length,authorUserId:viewer.userId,recipientUserId:partner.userId,
+        sessionOwnerUserId:9,actorName:viewer.data.values.name,clientActionId:token,type:body.type,
+        action:game?'Камень / ножницы / бумага':'Сообщение',
+        data:{senderCharUuid:viewer.uuid,recipientCharUuid:partner.uuid,
+          senderName:viewer.data.values.name,recipientName:partner.data.values.name,
+          ...(game?{status:'pending'}:{message:body.message})}}
+      events.push(event)
+      return complete({event})
     }
     const event={id:900+events.length,authorUserId:courier.userId,recipientUserId:peer.userId,
       sessionOwnerUserId:9,actorName:'Аврора',clientActionId:body.clientActionId}

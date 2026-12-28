@@ -48,7 +48,19 @@ internal fun ChronicleRow(view:SessionView,event:JsonObject,sequence:@Composable
         ShareHint(event.text("action"))
         if (!transfer && data.label().isNotBlank()) Text(data.label())
         if (event.text("type")=="chat_message") Text(data.text("message"))
-        if (event.text("type")=="rps_challenge" && data.text("status")=="completed") RoundResult(event)
+        if (event.text("type")=="rps_challenge") {
+            if (data.text("status")=="completed") RoundResult(event)
+            else if (data.text("status")=="choosing") {
+                for (role in listOf("sender","recipient")) {
+                    val ready=data[role+"Ready"]==JsonPrimitive(true)
+                    ShareValueRow(data.text(role+"Name"),if (ready) "Ход выбран" else "Выбирает")
+                }
+            } else ShareHint(when(data.text("status")) {
+                "cancelled" -> "Вызов отозван"
+                "declined" -> "Вызов отклонён"
+                else -> "Ожидает принятия"
+            })
+        }
         when {
             transfer && use -> ApplicationDecision(current)
             transfer -> TransferSummary(JsonObject(data+current),null,view.participants,

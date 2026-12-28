@@ -57,13 +57,20 @@ internal fun PartyButton(access:PartyAccess) {
     var startTab by remember(id,session) { mutableIntStateOf(0) }
     val drafts=remember(space,id,session) { ChatDrafts() }
     var startPeer by remember(id,session) { mutableStateOf("") }
-    SessionNotices(session,live,open,inbox.value,id) { peer ->
+    var startRound by remember(id,session) { mutableStateOf(false) }
+    SessionNotices(session,live,open,inbox.value,id,onRound={ peer ->
+        startPeer=peer
+        startRound=true
+        open=true
+        revision++
+    }) { peer ->
+        startRound=false
         startPeer = peer.orEmpty()
         startTab = if (peer==null) 1 else 2
         open = true
         revision++
     }
-    ShareIconButton({ startPeer="";startTab=if (waiting>0) 1 else 0;open=true;revision++ }) {
+    ShareIconButton({ startRound=false;startPeer="";startTab=if (waiting>0) 1 else 0;open=true;revision++ }) {
         BadgedBox(badge={ if (waiting>0) Badge { Text(if (waiting>99) "99+" else "$waiting") } }) {
             Icon(painterResource(Res.drawable.lucide_users),"Игроки и события · $waiting")
         }
@@ -79,13 +86,13 @@ internal fun PartyButton(access:PartyAccess) {
     }
     if (startPeer.isNotBlank() && current!=null) {
         val details=rememberRequest(space,current.uuid) { space.sessions.get(current.uuid) }
-        FormDialog(onDismissRequest=::finish,title={ ShareHeading("Чат") },width=600.dp,scrollable=true,
+        FormDialog(onDismissRequest=::finish,title={ ShareHeading(if(startRound) "Камень, ножницы, бумага" else "Чат") },width=600.dp,scrollable=true,
             text={
                 Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                     Loaded(details) { view ->
                         if (!view.master && view.myCharUuid==id && view.session.uuid==current.uuid) {
                             ExchangePage(view,live.participants ?: view.participants,live,initialPeer=startPeer,
-                                chatOnly=true,drafts=drafts,allowed=access.ready,processing={busy=it},
+                                chatOnly=true,roundOnly=startRound,drafts=drafts,allowed=access.ready,processing={busy=it},
                                 refresh={ revision++;access.refresh() })
                         } else ShareHint("Переписка недоступна для этого персонажа.")
                     }
@@ -137,6 +144,7 @@ internal fun PartyButton(access:PartyAccess) {
                                         FlowRow {
                                             ShareTextButton({ openExchange(uuid,0) }) { Text("Написать") }
                                             ShareTextButton({ openExchange(uuid,1) }) { Text("Передать") }
+                                            ShareTextButton({ startRound=true;openExchange(uuid,0) }) { Text("Игра") }
                                             if (person["canOpenSheet"]==JsonPrimitive(true))
                                                 ShareTextButton({ finish();nav.go("/char/"+uuid) }) { Text("Лист") }
                                         }
@@ -155,7 +163,7 @@ internal fun PartyButton(access:PartyAccess) {
                                     val other=interactionPeer(data,id) ?: continue
                                     val title=others.firstOrNull { it.text("charUuid")==other }?.participantName()
                                         ?: event.text("actorName").ifBlank { "Игрок" }
-                                    ShareTile(Modifier.fillMaxWidth(),onClick={ openExchange(other,0) }) {
+                                    ShareTile(Modifier.fillMaxWidth(),onClick={ startRound=event.text("type")=="rps_challenge";openExchange(other,0) }) {
                                         Text(if (events.size>1) "$title · ${events.size}" else title)
                                         ShareHint(if (event.text("type")=="chat_message") data.text("message")
                                             else "Камень, ножницы, бумага")

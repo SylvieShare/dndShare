@@ -18,6 +18,13 @@ import ru.sylvieshare.ui.*
 
 internal val roundChoices=mapOf("rock" to "Камень","scissors" to "Ножницы","paper" to "Бумага")
 
+internal fun roundIcon(choice:String)=when(choice) {
+    "rock" -> Res.drawable.rps_rock
+    "paper" -> Res.drawable.lucide_file
+    "scissors" -> Res.drawable.lucide_scissors
+    else -> Res.drawable.lucide_circle_off
+}
+
 @Composable
 internal fun RoundResult(event:JsonObject) {
     val data=event["data"].objectValue()
@@ -40,12 +47,7 @@ internal fun RoundResult(event:JsonObject) {
                 padding=PaddingValues(8.dp),gap=5.dp) {
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                     Artwork(image,name,Modifier.size(28.dp),fit=true,character=true)
-                    Icon(painterResource(when(choice) {
-                        "rock" -> Res.drawable.lucide_gem
-                        "paper" -> Res.drawable.lucide_file
-                        "scissors" -> Res.drawable.lucide_scissors
-                        else -> Res.drawable.lucide_circle_off
-                    }),null,Modifier.size(22.dp),tint=color)
+                    Icon(painterResource(roundIcon(choice)),null,Modifier.size(22.dp),tint=color)
                 }
                 ShareTitle(name,fontWeight=FontWeight.Bold)
                 Text(roundChoices[choice].orEmpty(),color=color)

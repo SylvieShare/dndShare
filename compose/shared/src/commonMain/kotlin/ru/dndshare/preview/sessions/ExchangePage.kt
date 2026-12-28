@@ -18,7 +18,7 @@ import ru.dndshare.preview.*
 internal fun ExchangePage(
     view:SessionView, participants:List<JsonObject>, live:LiveSession, initial:Int=0, initialPeer:String="",
     allowed:Boolean=true, processing:(Boolean)->Unit={}, refresh:()->Unit={},
-    chatOnly:Boolean=false, drafts:ChatDrafts=remember(view.session.uuid,view.myCharUuid) { ChatDrafts() },
+    chatOnly:Boolean=false,roundOnly:Boolean=false,drafts:ChatDrafts=remember(view.session.uuid,view.myCharUuid) { ChatDrafts() },
 ) {
     val space = LocalSpace.current
     val repo = space.exchange
@@ -119,7 +119,21 @@ internal fun ExchangePage(
         MemberIdentity(it,menu=false,compact=true)
     }
     key(partner.first) {
-        if (selected == 0) Conversation(view,partner.first,revision,live.events,canSend,send,drafts,chatOnly)
+        if (roundOnly) RoundPanel(view,partner.first,revision,live,canSend,send)
+        else if (selected == 0) {
+            var game by remember { mutableStateOf(false) }
+            Conversation(view,partner.first,revision,live.events,canSend,send,drafts,chatOnly) { game=true }
+            if (game) FormDialog(onDismissRequest={ if (!action.busy) game=false },scrollable=true,width=600.dp,
+                title={ ShareHeading("Камень, ножницы, бумага") },
+                text={
+                    Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                        ShareHeading(partner.second)
+                        Feedback(action)
+                        if (active!=null) ShareHint("Закройте игру и проверьте отправку в чате.")
+                        RoundPanel(view,partner.first,revision,live,canSend,send)
+                    }
+                },confirmButton={ ShareTextButton({ game=false },enabled=!action.busy) { Text("Закрыть") } })
+        }
         else {
             val version = participants.firstOrNull { it.text("charUuid") == character }?.get("version").referenceId()
             key(version) { OfferItem(view,partner,character,revision,canSend,send) }

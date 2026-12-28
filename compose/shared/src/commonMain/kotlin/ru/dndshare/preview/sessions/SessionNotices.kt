@@ -11,14 +11,15 @@ import ru.dndshare.preview.*
 @Composable
 internal fun SessionNotices(
     session: String?,live: LiveSession,reading: Boolean,inbox: PartyInbox? = null,
-    character: String? = null,open: (String?) -> Unit,
+    character: String? = null,onRound: ((String)->Unit)? = null,open: (String?) -> Unit,
 ) {
     val user = LocalSpace.current.user?.id ?: return
     if (session == null) return
     val notices = LocalNotices.current
     val latest by rememberUpdatedState(open)
+    val game by rememberUpdatedState(onRound)
     val feed = remember(session,user,notices,character) {
-        SessionNoticeFeed(session,user,notices,character) { latest(it) }
+        SessionNoticeFeed(session,user,notices,character,{ peer -> game?.invoke(peer) ?: latest(peer) }) { latest(it) }
     }
     DisposableEffect(feed) { onDispose { feed.clear() } }
     LaunchedEffect(feed,live.events,live.connected,live.revoked,reading,inbox) {
@@ -30,7 +31,7 @@ internal fun SessionNotices(
 /** Merge the live chronicle and the sheet inbox. Only the live source owns event revisions. */
 internal class SessionNoticeFeed(
     session: String,private val user: Long,private val notices: NoticeCenter,
-    private val character: String?,private val open: (String?) -> Unit,
+    private val character: String?,private val onRound: ((String)->Unit)? = null,private val open: (String?) -> Unit,
 ) {
     private val scope="session:$session:"
     private val seen=mutableMapOf<String,JsonObject>()
@@ -100,7 +101,8 @@ internal class SessionNoticeFeed(
             character==null -> "Открыть хронику"
             peer==null -> "Открыть события"
             type=="chat_message" -> "Открыть чат"
-            else -> "Ответить на вызов"
+            pending -> "Ответить на вызов"
+            else -> "Посмотреть результат"
         }
         if (type=="money_transfer") {
             if (!reading) moneyNotice(event,user)?.let { text ->
@@ -130,7 +132,9 @@ internal class SessionNoticeFeed(
                 else -> ""
             }).filter(String::isNotBlank).joinToString(" · ")
         notices.post(AppNotice(title,message,total,key=key,
-            duration=if(type=="item_transfer") 10000 else 6000,action=action,open={open(peer)},
+            duration=if(type=="item_transfer") 10000 else 6000,action=action,open={
+                if (peer!=null && type=="rps_challenge" && onRound!=null) onRound.invoke(peer) else open(peer)
+            },
             parts=result["parts"].arrayValue().filterIsInstance<JsonObject>(),application=application))
     }
 }

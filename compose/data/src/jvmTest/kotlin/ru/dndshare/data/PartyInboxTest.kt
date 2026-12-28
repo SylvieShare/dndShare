@@ -62,6 +62,33 @@ class PartyInboxTest {
         }
     }
 
+    @Test fun activeRoundIsFoundOutsideTheRecentPageAndItsResultCanBeReloaded()=runTest {
+        val path="/api/char/hero/interactions?sessionUuid=table"
+        val calls=mutableListOf<String>()
+        var finished=false
+        val network=Transport { url,_,_ ->
+            calls+=url
+            when(url) {
+                "/api/user/checkAuth" -> alice
+                path -> if(finished) Response(200,"""{"events":[]}""") else Response(200,"""{"events":[
+                    {"id":91,"type":"rps_challenge","data":{"senderCharUuid":"stranger","recipientCharUuid":"hero","status":"pending"}},
+                    {"id":12,"type":"rps_challenge","data":{"senderCharUuid":"hero","recipientCharUuid":"peer","status":"choosing","senderReady":true}}]}""")
+                path+"&peer=peer" -> Response(200,"""{"events":[{"id":21,"type":"chat_message"}],"hasMore":true}""")
+                path+"&peer=peer&before=21" -> Response(200,"""{"events":[{"id":12,"type":"rps_challenge","data":{"senderCharUuid":"hero","recipientCharUuid":"peer","status":"completed"}}]}""")
+                else -> error(url)
+            }
+        }
+        val exchange=login(network,Memory()).second.exchange
+        val view=SessionView(Campaign("table","Партия","active"),"player","hero")
+        calls.clear()
+        assertEquals("12",exchange.round(view,"peer",null).text("id"))
+        assertEquals(listOf(path),calls)
+        finished=true
+        val result=exchange.round(view,"peer",12L)
+        assertEquals("completed",result["data"].objectValue().text("status"))
+        assertEquals(path+"&peer=peer&before=21",calls.last())
+    }
+
     @Test fun largeTransferUsesActualCurrencyAndRetriesExactlyOnceWithoutRecheckingSpentFunds()=runTest {
         val db=Memory()
         val sent=mutableListOf<String>()
