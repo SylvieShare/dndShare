@@ -250,7 +250,34 @@ private external fun observeForeground(notify: (Boolean) -> Unit)
 @JsFun("""path => window.dndLegacyPage?.(path) || ''""")
 private external fun legacyPage(path: String): String
 
+@JsFun("""notify => {
+    const media=window.matchMedia('(prefers-reduced-motion: reduce)')
+    const update=()=>notify(media.matches)
+    media.addEventListener('change',update)
+    update()
+}""")
+private external fun observeMotion(notify:(Boolean)->Unit)
+
+// Compose's focus requester only moves focus within the scene. A fresh deep link
+// can leave DOM focus on body, with no keyboard events reaching the canvas.
+@JsFun("""() => {
+    if (document.activeElement!==document.body || !document.hasFocus()) return
+    const root=document.getElementById('dnd-root')
+    if (!root) return
+    const scenes=[root,...root.querySelectorAll('div')]
+    for (const scene of scenes) {
+        const canvas=scene.shadowRoot?.querySelector('canvas') ?? scene.querySelector('canvas')
+        if (canvas && canvas.getClientRects().length) {
+            canvas.focus({preventScroll:true})
+            return
+        }
+    }
+}""")
+private external fun requestWorkspaceFocus()
+
 fun main() {
+    val reducedMotion=androidx.compose.runtime.mutableStateOf(false)
+    observeMotion { reducedMotion.value=it }
     val foreground = androidx.compose.runtime.mutableStateOf(true)
     observeForeground { foreground.value = it }
     val transport = Transport { path, method, body ->
@@ -272,7 +299,8 @@ fun main() {
         active
     })
     ComposeViewport(viewportContainerId = "dnd-root") {
-        CompositionLocalProvider(LocalTableFullscreen provides browserFullscreen) {
+        CompositionLocalProvider(LocalTableFullscreen provides browserFullscreen,LocalReducedMotion provides reducedMotion.value,
+            LocalWorkspaceFocus provides { requestWorkspaceFocus() }) {
             DndApp(client, BrowserMedia, navigation, browserSheetEngine, photos = BrowserPhotos, uploads = BrowserUploads, platform = "web", foreground=foreground.value, issueSource=issueListener, printer = SheetPrinter(::printPage))
         }
     }

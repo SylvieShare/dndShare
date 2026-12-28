@@ -67,7 +67,7 @@ internal fun StoryPage(view: SessionView, state: StoryCanvasState, refresh: () -
         StoryKind.Scene -> "Новая сцена"
         else -> "Новый блок"
     }
-    Column(Modifier.fillMaxSize()) {
+    StoryTransition(StoryLevel(chapter,scene),request.value!=null,request.failure!=null,state) {
         Feedback(action)
         Loaded(request) { graph ->
             val arcs = graph["arcs"].arrayValue().filterIsInstance<JsonObject>()
@@ -102,7 +102,7 @@ internal fun StoryPage(view: SessionView, state: StoryCanvasState, refresh: () -
                         ShareHeading(if (parent == null) "Создайте первую арку" else title)
                         ShareButton(::create) { Text(if (parent == null) "Новая арка" else addLabel) }
                     }
-                } else StoryGraph(kind,rows,edges,state.board(kind,parent),requireNotNull(placement),action.busy || request.loading,::inspect,refs,
+                } else StoryGraph(state,kind,rows,edges,state.board(kind,parent),requireNotNull(placement),action.busy || request.loading,::inspect,refs,
                     enter = { row ->
                         when (kind) {
                             StoryKind.Chapter -> state.chapter = row

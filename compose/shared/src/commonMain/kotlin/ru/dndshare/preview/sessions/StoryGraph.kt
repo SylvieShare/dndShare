@@ -42,8 +42,23 @@ internal fun JsonObject.ends(kind: StoryKind): Pair<Long?,Long?> {
     return text("from" + type + "Id").toLongOrNull() to text("to" + type + "Id").toLongOrNull()
 }
 
+private val zoomInKeys=setOf(Key.Plus,Key.Equals,Key.NumPadAdd)
+private val zoomOutKeys=setOf(Key.Minus,Key.NumPadSubtract)
+
+private class StoryShortcuts {
+    var zoom:(Float)->Unit = {}
+}
+
 internal class StoryCanvasState {
     val encounter = EncounterSelection()
+    private var anchors:Map<Long,Rect> = emptyMap()
+    private var extent=Offset.Zero
+    fun rememberAnchors(points:Map<Long,Rect>,size:Offset) { anchors=points;extent=size }
+    fun anchor(id:Long?):Offset {
+        val center=anchors[id]?.center ?: return Offset(.5f,.5f)
+        return Offset((center.x/extent.x.coerceAtLeast(1f)).coerceIn(0f,1f),
+            (center.y/extent.y.coerceAtLeast(1f)).coerceIn(0f,1f))
+    }
     var restored by mutableStateOf(false)
     var chapter by mutableStateOf<JsonObject?>(null)
     var origin by mutableStateOf<WorldBookmark?>(null)
@@ -91,7 +106,7 @@ private val standardHalf = Offset(nodeWidth/2,nodeHeight/2)
 
 @Composable
 internal fun StoryGraph(
-    kind: StoryKind, rows: List<JsonObject>, edges: List<JsonObject>, layout: StoryLayout, placement: StoryPlacement, saving: Boolean,
+    state:StoryCanvasState, kind: StoryKind, rows: List<JsonObject>, edges: List<JsonObject>, layout: StoryLayout, placement: StoryPlacement, saving: Boolean,
     inspect: (JsonObject) -> Unit, refs:BlockReferences, enter: (JsonObject) -> Unit, applySelection: (Set<Long>,String?) -> Unit,
     resize:(Long,Int)->Unit,
 ) {
@@ -116,6 +131,7 @@ internal fun StoryGraph(
     editing?.let { edge -> LinkActions(edge,rows.associate { it.recordId() to it.recordTitle() },placement) { editing=null } }
     var moving by remember(layout) { mutableStateOf<Long?>(null) }
     val focus = remember { FocusRequester() }
+    val shortcuts=remember(layout) { StoryShortcuts() }
     var selecting by remember(layout) { mutableStateOf(false) }
     var deleting by remember(layout) { mutableStateOf(false) }
     var ctrl by remember { mutableStateOf(false) }
@@ -148,7 +164,11 @@ internal fun StoryGraph(
         confirmButton = { ShareButton({ deleting = false; applySelection(chosen,null) },
             destructive = true,enabled = chosen.size in 1..200 && !busy) { Text("Удалить") } },
         dismissButton = { ShareTextButton({ deleting = false }) { Text("Отмена") } })
-    LaunchedEffect(layout) { focus.requestFocus() }
+    val workspaceFocus=LocalWorkspaceFocus.current
+    LaunchedEffect(layout) {
+        workspaceFocus()
+        focus.requestFocus()
+    }
     LaunchedEffect(nodes) {
         selection.removeAll { it !in nodes }
         positions.keys.toList().forEach { id ->
@@ -156,22 +176,32 @@ internal fun StoryGraph(
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().background(colors.background)
+        .onFocusChanged { if (!it.hasFocus) ctrl=false }
         .onPreviewKeyEvent { event ->
             ctrl = event.isCtrlPressed || event.isMetaPressed
             when {
                 event.type != KeyEventType.KeyDown -> false
-                event.key==Key.Escape && wire!=null -> { wire=null;epoch++;true }
-                wire!=null -> false
-                event.key==Key.Escape && moving!=null -> { positions.clear();moving=null;epoch++;true }
-                moving!=null -> false
-                event.key==Key.Escape && drag!=null -> { drag=null;epoch++;true }
-                drag!=null -> false
-                (event.key == Key.Delete || event.key == Key.Backspace) && chosen.size in 1..200 && !busy -> {
-                    deleting = true
+                selecting || deleting || editing!=null -> false
+                event.key==Key.Escape -> {
+                    if (moving!=null) positions.clear()
+                    selection.clear()
+                    layout.multiple=false
+                    wire=null
+                    moving=null
+                    drag=null
+                    box=null
+                    epoch++
                     true
                 }
-                event.key == Key.Escape -> { selection.clear(); layout.multiple = false; true }
-                event.key == Key.A && (event.isCtrlPressed || event.isMetaPressed) -> {
+                moving!=null || wire!=null || drag!=null || box!=null -> false
+                !ctrl && !event.isAltPressed && (event.key==Key.Delete || event.key==Key.Backspace) &&
+                    selection.count { it in nodes } in 1..200 && !busy -> {
+                    deleting=true
+                    true
+                }
+                !ctrl && !event.isAltPressed && event.key in zoomInKeys -> { shortcuts.zoom(1.15f);true }
+                !ctrl && !event.isAltPressed && event.key in zoomOutKeys -> { shortcuts.zoom(1f/1.15f);true }
+                event.key==Key.A && ctrl && !event.isAltPressed -> {
                     layout.multiple = true
                     selection.clear()
                     selection.addAll(nodes.keys)
@@ -237,10 +267,13 @@ internal fun StoryGraph(
             val next = (old*factor).coerceIn(.15f,3.2f)
             setCamera(next,center / density + (offset - center / density)*(next/old) + change/density)
         }
+        fun zoomBy(factor:Float) = transform(Offset(width,height)*(.5f*density),Offset.Zero,factor)
+        SideEffect { shortcuts.zoom=::zoomBy }
         val cards=nodes.mapValues { (id,origin) ->
             val start=project(positions[id] ?: origin)
             Rect(start,start+sizes.getValue(id)*(2f*density*zoom))
         }
+        SideEffect { state.rememberAnchors(cards,Offset(width*density,height*density)) }
         val curves=remember(cards,links) { links.associateWith { storyCurve(cards.getValue(it.from),cards.getValue(it.to)) } }
         val hit=wire?.target(cards)
         fun connect(draft:StoryWire) {
@@ -248,7 +281,7 @@ internal fun StoryGraph(
         }
         Box(Modifier.fillMaxSize().pointerInput(layout,width,height,nodes) {
             detectTransformGestures { center,delta,factor,_ -> transform(center,delta,factor) }
-        }.pointerInput(layout,width,height,nodes,sizes,ctrl) {
+        }.pointerInput(layout,width,height,nodes,sizes,ctrl,epoch) {
             if (ctrl) {
                 var origin = Offset.Zero
                 var initialIds = emptySet<Long>()
@@ -311,14 +344,29 @@ internal fun StoryGraph(
                 if (moving!=id && (center.x + middle.x*density*zoom < 0 || center.x-middle.x*density*zoom > width*density ||
                     center.y + middle.y*density*zoom < 0 || center.y-middle.y*density*zoom > height*density)) return@forEach
                 key(id) {
+                    var focused by remember(id) { mutableStateOf(false) }
+                    fun activate() {
+                        if (ctrl) layout.multiple=true
+                        layout.choose(id)
+                        if (!layout.multiple) inspect(row)
+                    }
                     val control = Modifier.semantics {
                         contentDescription = row.recordTitle()
-                        onClick { if (busy) false else { layout.choose(id); if (!layout.multiple) inspect(row); true } }
+                        onClick { if (busy) false else { activate();true } }
                     }.offset { IntOffset((center.x-middle.x*density).roundToInt(),
                         (center.y-middle.y*density).roundToInt()) }
                         .wrapContentSize(Alignment.TopStart,unbounded=true)
                         .requiredSize((middle.x*2).dp,(middle.y*2).dp)
                         .graphicsLayer { scaleX = zoom; scaleY = zoom }
+                        .onFocusChanged { focused=it.isFocused }
+                        .onKeyEvent { event ->
+                            if (!busy && (event.key==Key.Enter || event.key==Key.NumPadEnter) && event.type==KeyEventType.KeyDown) {
+                                activate()
+                                true
+                            } else false
+                        }
+                        .focusable(enabled=!busy)
+                        .then(if (focused) Modifier.border(2.dp,colors.highlight,MaterialTheme.shapes.medium) else Modifier)
                         .pointerInput(id,busy,nodes,ctrl,epoch,width,height) {
                             if (busy || ctrl) return@pointerInput
                             awaitEachGesture {
@@ -365,11 +413,7 @@ internal fun StoryGraph(
                         }.pointerInput(id,layout,row,busy) {
                             if (busy) return@pointerInput
                             detectTapGestures(
-                                onTap = {
-                                    if (ctrl) layout.multiple = true
-                                    layout.choose(id)
-                                    if (!layout.multiple) inspect(row)
-                                },
+                                onTap = { activate() },
                                 onDoubleTap = { enter(row) },
                             )
                         }
@@ -415,12 +459,12 @@ internal fun StoryGraph(
             if (layout.multiple && chosen.isNotEmpty()) {
                 ShareButton({ selecting = true }, enabled = !busy) { Text("Действия · " + chosen.size) }
             }
-            ShareTextButton({ transform(Offset(width,height)*(.5f*density),Offset.Zero,.8f) }) { Text("−") }
+            ShareTextButton({ zoomBy(.8f) }) { Text("−") }
             ShareTextButton({
                 val (factor,start) = fit(nodes+positions)
                 setCamera(factor,start)
             }) { Text("Вписать") }
-            ShareTextButton({ transform(Offset(width,height)*(.5f*density),Offset.Zero,1.25f) }) { Text("+") }
+            ShareTextButton({ zoomBy(1.25f) }) { Text("+") }
             ShareChip(layout.multiple,{
                 layout.multiple = !layout.multiple
                 if (!layout.multiple) selection.clear()
