@@ -247,11 +247,26 @@ async function check(){
     page.on('filechooser',()=>{})
     page.on('response', r=>{if(r.status()>=400 && !r.url().endsWith('favicon.ico')) errors.push(r.status()+' '+r.url())})
     const url='http://127.0.0.1:'+server.address().port+'/'
+    if (process.argv.includes('--prior-preferences')) {
+      assert(!process.argv.includes('--signed-in'))
+      await page.addInitScript(()=>{
+        if(sessionStorage.seeded)return
+        sessionStorage.seeded='yes'
+        localStorage.setItem('dndshare.gameContext.sourceVersionId','2')
+        localStorage.setItem('dndshare.handbook.contentSourceIds','[1,1,77]')
+      })
+    }
     await page.goto(url)
     await page.waitForSelector('canvas',{timeout:20000})
     const capture=async (name,ms=850)=>{
       await page.waitForTimeout(ms)
       await page.screenshot({path:path.join(output,name+'.png')})
+    }
+    if (process.argv.includes('--prior-preferences')) {
+      const {preferencesSmoke}=await import('./prior-preferences-smoke.mjs')
+      await preferencesSmoke(page,capture,api.requests)
+      assert.deepEqual(errors,[])
+      return
     }
     if (process.argv.includes('--handbook-results')) {
       const {handbookResultsSmoke}=await import('./handbook-results-smoke.mjs')

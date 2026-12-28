@@ -229,6 +229,13 @@ class Account internal constructor(
         accept(user)
     }
 
+    suspend fun inheritGuestEdition(context: GameContext, revision: Int) = gate.withLock {
+        if (current.revision != revision || current.checking || current.user != null || current.edition != null) return@withLock
+        val key = "guest:edition"
+        if (store.replace(key,null,WireJson.encodeToString(context))) mutable.value = current.copy(edition = context)
+        else mutable.value = current.copy(edition = store.record(key))
+    }
+
     suspend fun choose(context: GameContext) = gate.withLock {
         val user = current.user
         if (user == null) {

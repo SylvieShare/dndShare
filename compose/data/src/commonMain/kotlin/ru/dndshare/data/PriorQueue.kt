@@ -44,7 +44,11 @@ internal data class PriorTarget(val type: PriorType, val id: String, val session
     }
 }
 
-internal fun priorTarget(key: String, account: Long): PriorTarget? {
+fun priorJournalKey(source: String): String =
+    if (source.startsWith("local:")) "journal:" + source.removePrefix("local:") else source
+
+internal fun priorTarget(source: String, account: Long): PriorTarget? {
+    val key = priorJournalKey(source)
     val prefixes = priorPrefixes(account)
     val index = prefixes.indexOfFirst { key.startsWith(it) }
     if (index < 0 || key.length > 420) return null

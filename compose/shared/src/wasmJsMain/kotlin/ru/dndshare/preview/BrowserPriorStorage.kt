@@ -30,9 +30,17 @@ private external fun ready(handle: JsAny): Promise<JsString>
 private external fun release(handle: JsAny)
 
 @JsFun("""async (raw,exact) => {
-    const prefixes=JSON.parse(raw)
+    const requested=JSON.parse(raw)
+    const prefixes=requested.map(key=>key.replace(/^local:/,'journal:'))
     const locks=exact?null:await navigator.locks?.query?.()
     const active=new Set((locks?.held||[]).map(row=>'journal:'+row.name))
+    const encoder=new TextEncoder()
+    let bytes=0
+    const fits=(value,count)=>{
+        const length=encoder.encode(value).length
+        bytes+=length
+        return length<=12*1024*1024 && bytes<=32*1024*1024 && count<100
+    }
     const result=await new Promise((resolve,reject)=>{
         const open=indexedDB.open('dndshare-local',1)
         let missing=false
@@ -45,17 +53,14 @@ private external fun release(handle: JsAny)
             const tx=db.transaction('records','readonly')
             const store=tx.objectStore('records')
             const rows=[]
-            let bytes=0, failed=''
-            const encoder=new TextEncoder()
+            let failed=''
             for(const prefix of prefixes){
                 const cursor=store.openCursor(exact?IDBKeyRange.only(prefix):IDBKeyRange.bound(prefix,prefix+String.fromCharCode(65535)))
                 cursor.onsuccess=()=>{
                     const row=cursor.result
                     if(!row)return
                     const value=typeof row.value==='string'?row.value:JSON.stringify(row.value)
-                    const length=encoder.encode(value).length
-                    bytes+=length
-                    if(length>12*1024*1024 || bytes>32*1024*1024 || rows.length>=100){
+                    if(!fits(value,rows.length)){
                         failed='limit';tx.abort();return
                     }
                     rows.push({key:row.key,value,active:active.has(row.key)})
@@ -67,12 +72,25 @@ private external fun release(handle: JsAny)
         }
     })
     if(typeof result==='string')return result
-    const encoder=new TextEncoder()
-    for(const row of result){
+    // Same editor lock, separate receipts. Never read a different account's values.
+    if(!exact || requested[0].startsWith('local:')){
+        const journal=new Map(result.map(row=>[row.key,row.value]))
+        const localKeys=exact?[prefixes[0].slice(8)]:Object.keys(localStorage)
+        for(const name of localKeys){
+            const key='journal:'+name
+            if(!prefixes.some(prefix=>key.startsWith(prefix)))continue
+            const value=localStorage.getItem(name)
+            if(value===null || journal.get(key)===value)continue
+            if(!fits(value,result.length))return 'limit'
+            result.push({key:'local:'+name,value,active:active.has(key)})
+        }
+    }
+    const selected=exact?result.filter(row=>row.key===requested[0]):result
+    for(const row of selected){
         const bytes=await crypto.subtle.digest('SHA-256',encoder.encode(row.value))
         row.fingerprint=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')
     }
-    return JSON.stringify(result)
+    return JSON.stringify(selected)
 }""")
 private external fun priorRecords(raw: String, exact: Boolean): Promise<JsString>
 
@@ -107,7 +125,15 @@ private external fun priorRecords(raw: String, exact: Boolean): Promise<JsString
 }""")
 private external fun localRecord(owner:String,key:String,limit:Int):Promise<JsString>
 
-internal object BrowserPriorStorage : PriorStorage, PriorWizardStorage, PriorSheetStorage {
+@JsFun("""key => {try{return localStorage.getItem(key)}catch{return null}}""")
+private external fun preference(key:String):String?
+
+internal object BrowserPriorStorage : PriorStorage, PriorWizardStorage, PriorSheetStorage, PriorPreferenceStorage {
+    override val preferences by lazy {
+        PriorPreferences.read(preference("dndshare.gameContext.sourceVersionId"),
+            preference("dndshare.handbook.contentSourceIds"))
+    }
+
     override suspend fun wizard(owner:Long?,kind:PriorWizardKind)=readLocal(owner,kind.storageKey,2)
     override suspend fun snapshots(owner:Long,id:String):PriorRecord? {
         require(owner>0 && id.matches(Regex("[a-zA-Z0-9_-]{1,128}")))
@@ -123,8 +149,9 @@ internal object BrowserPriorStorage : PriorStorage, PriorWizardStorage, PriorShe
     }
 
     override suspend fun reserve(key: String): () -> Unit {
-        require(key.startsWith(priorPrefix))
-        val handle = reserveRecord(key.removePrefix("journal:"))
+        val journal = priorJournalKey(key)
+        require(journal.startsWith(priorPrefix))
+        val handle = reserveRecord(journal.removePrefix("journal:"))
         try {
             if (ready(handle).await<JsString>().toString()=="busy")
                 throw Problem(409,priorEditorMessage)
@@ -138,7 +165,7 @@ internal object BrowserPriorStorage : PriorStorage, PriorWizardStorage, PriorShe
     override suspend fun read(account: Long) = rows(priorPrefixes(account),false)
 
     override suspend fun selected(account: Long, key: String): PriorRecord? {
-        require(priorPrefixes(account).any { key.startsWith(it) })
+        require(priorPrefixes(account).any { priorJournalKey(key).startsWith(it) })
         return rows(listOf(key),true).singleOrNull()
     }
 

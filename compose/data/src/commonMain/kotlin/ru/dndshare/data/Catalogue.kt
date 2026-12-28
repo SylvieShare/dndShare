@@ -120,8 +120,14 @@ class Catalogue internal constructor(
         return result
     }
 
-    suspend fun selectedBooks(edition: Long): Set<Long> =
-        local.record<Set<Long>>("handbook:books:$edition").orEmpty().filterTo(linkedSetOf()) { it > 0 }
+    suspend fun selectedBooks(edition: Long, available: Set<Long>? = null, prior: PriorPreferences? = null): Set<Long> {
+        val key = "handbook:books:$edition"
+        val inherited = if (available == null) emptySet() else prior?.books.orEmpty().intersect(available)
+        val saved = local.record<Set<Long>>(key)
+        if (saved == null && inherited.isNotEmpty() && local.replace(key,null,WireJson.encodeToString(inherited))) return inherited
+        val current = saved ?: if (inherited.isNotEmpty()) local.record<Set<Long>>(key) else null
+        return current.orEmpty().filterTo(linkedSetOf()) { it > 0 && (available == null || it in available) }
+    }
 
     suspend fun saveBooks(edition: Long, books: Set<Long>) {
         require(edition > 0 && books.all { it > 0 })

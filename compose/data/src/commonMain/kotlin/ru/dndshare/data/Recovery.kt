@@ -10,7 +10,9 @@ class PriorItem internal constructor(
     internal val original: String,
     val key: String, val type: PriorType, val id: String, val version: Long, val operations: Int,
     val fields: List<String>, val available: Boolean, val reason: String?, val synchronized: Boolean = false,
-)
+) {
+    val sourceLabel get() = if (key.startsWith("local:")) "Резервная очередь" else "Журнал"
+}
 
 @Serializable
 private data class RecoveryCheckpoint(val source: String, val queue: PriorQueue)

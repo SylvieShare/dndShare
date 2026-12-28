@@ -101,6 +101,7 @@ class Workspace internal constructor(
     private val account: Account,
     val user: User?, events: EventStream?, upload: PhotoUpload?, prior: PriorStorage? = null,
 ) {
+    val priorPreferences = (prior as? PriorPreferenceStorage)?.preferences
     val formDrafts = FormDrafts(local)
     val recovery = Recovery(prior,user?.id,network,local)
     val priorWizards = PriorWizards(prior as? PriorWizardStorage,user?.id)

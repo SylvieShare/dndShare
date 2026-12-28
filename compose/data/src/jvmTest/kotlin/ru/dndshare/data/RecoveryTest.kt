@@ -28,6 +28,21 @@ class RecoveryTest {
         }.toString())
     }
 
+    @Test fun fallbackAndJournalKeepSeparateReceiptsAndShareTheEditorLock() = runTest {
+        val backup=key.replaceFirst("journal:","local:")
+        val rows=listOf(record(),prior(backup,record().value),prior(backup.replace(":7:",":72:"),record().value))
+        val db=Memory()
+        val service=Recovery(PriorStorage { rows },7,Transport { _,method,body ->
+            if(method=="GET") sheet() else receipt(requireNotNull(body))
+        },db)
+        val items=service.list()
+        assertEquals(listOf("Журнал","Резервная очередь"),items.map { it.sourceLabel })
+        assertEquals(key,priorJournalKey(backup))
+        service.synchronize(items.last())
+        assertEquals(listOf(false,true),service.list().map { it.synchronized })
+        assertNull(priorTarget(backup.replace(":7:",":72:"),7))
+    }
+
     @Test fun onlyCurrentAccountAndKnownDocumentShapes() = runTest {
         val encoded = record().value
         val rows = listOf(prior(key,WireJson.encodeToString(encoded)),

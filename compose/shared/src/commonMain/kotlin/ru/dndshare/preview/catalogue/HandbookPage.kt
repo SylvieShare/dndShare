@@ -119,8 +119,9 @@ internal fun collectionGroups(types: List<ItemType>): List<Pair<String, List<Ite
 private fun Landing(index: Index, context: GameContext, repo: Catalogue, download: @Composable () -> Unit) {
     val nav = LocalNav.current
     val groups = remember(index) { collectionGroups(index.types) }
+    val prior = LocalSpace.current.priorPreferences
     val books = rememberRequest(context, index.books) {
-        repo.selectedBooks(context.sourceVersionId).intersect(index.books.map { it.id }.toSet())
+        repo.selectedBooks(context.sourceVersionId,index.books.map { it.id }.toSet(),prior)
     }
     BoxWithConstraints(Modifier.widthIn(max = 1360.dp).fillMaxHeight()) {
         val columns = when (Share.sizes.window(maxWidth)) {

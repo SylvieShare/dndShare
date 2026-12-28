@@ -25,7 +25,7 @@ internal fun RecoveryPanel(service: Recovery,close: () -> Unit) {
                     else for (item in rows) {
                         ShareTile(Modifier.fillMaxWidth(),color = Share.colors.raised) {
                             Text(item.type.title,style = MaterialTheme.typography.titleMedium)
-                            ShareHint(item.id)
+                            ShareHint("${item.id} · ${item.sourceLabel}")
                             if (item.available) {
                                 ShareHint("Версия ${item.version} · правок ${item.operations}")
                                 if (item.fields.isNotEmpty()) Text(item.fields.map(::fieldName).distinct().joinToString(", "))
@@ -47,7 +47,7 @@ internal fun RecoveryPanel(service: Recovery,close: () -> Unit) {
     selected?.let { row ->
         ShareDialog(onDismissRequest = { selected = null },
             title = { ShareHeading("Синхронизировать правки?") },
-            text = { Text(row.type.title + " · " + row.id +
+            text = { Text(row.type.title + " · " + row.id + " · " + row.sourceLabel +
                 "\n\nЗакройте прежний редактор. Изменения будут отправлены на сервер после сверки документа. При расхождении клиент остановится. Исходный журнал останется на устройстве.") },
             confirmButton = { ShareButton({
                 selected = null

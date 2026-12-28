@@ -65,6 +65,10 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
     LaunchedEffect(client) { start.run { account.restore() } }
     val sources = rememberRequest(space, cache = space::cachedSources) { space.sources() }
     val allSources=sources.value.orEmpty()
+    val inherited = space.priorPreferences?.guest(state,allSources)
+    LaunchedEffect(space,inherited) {
+        if (inherited != null) start.run { account.inheritGuestEdition(inherited,state.revision) }
+    }
     val linkedVersion=linkArgument(navigation.current,"sourceVersionId")?.toLongOrNull()
     val rule=navigation.current.substringBefore('#').takeIf { it.startsWith("/rules/") }?.split('/')
     val edition = allSources.firstNotNullOfOrNull { source ->
@@ -74,7 +78,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
             it.id==linkedVersion || (system!=null && version!=null &&
                 source.name.startsWith(system.substringBefore('-'),ignoreCase=true) && it.version.equals(version,ignoreCase=true))
         }?.let { source.context(it) }
-    } ?: allSources.preferred(state.edition)
+    } ?: allSources.preferred(state.edition ?: inherited)
     val activeSource by rememberUpdatedState(edition?.sourceId)
     val handbookSources = remember(allSources) { allSources.map { it.id }.distinct() }
     val syncHandbook = foreground && space.user != null && !state.checking && !state.offline
