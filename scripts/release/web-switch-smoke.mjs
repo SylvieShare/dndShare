@@ -12,6 +12,7 @@ import {stageWebClient} from './web-client.mjs'
 import {browserHost} from './browser-host.mjs'
 import {seedPriorQueue,recoverySmoke} from '../../compose/scripts/recovery-smoke.mjs'
 import {interruptSheetEdit} from './switch-draft.mjs'
+import {recoverVueSnapshot} from './switch-snapshots.mjs'
 import {recoverVueWizards} from './switch-wizards.mjs'
 import {recoverVueEdit} from './switch-prior.mjs'
 
@@ -318,6 +319,8 @@ try {
   await recoverVueEdit(browser,mainOrigin,output,api.requests,mode=>{active=mode})
   api=fixtureApi(true)
   await recoverVueWizards(browser,mainOrigin,output,api.requests,mode=>{active=mode})
+  api=fixtureApi(true)
+  await recoverVueSnapshot(browser,mainOrigin,output,api.requests,mode=>{active=mode})
   assert.deepEqual(errors,[])
   assert.deepEqual(source,fs.readFileSync(path.join(vue,'index.html')))
   console.log('Vue on the main origin, Compose on the preview origin, Vue-only rollback OK',output)

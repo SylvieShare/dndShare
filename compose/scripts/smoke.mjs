@@ -15,6 +15,7 @@ import {progressionFixture} from './level-up-smoke.mjs'
 import {systemSmoke} from './systems-smoke.mjs'
 import {collectionSmoke} from './collection-smoke.mjs'
 import {recoverySmoke} from './recovery-smoke.mjs'
+import {snapshotSmoke} from './snapshot-smoke.mjs'
 import {priorWizardSmoke} from './prior-wizard-smoke.mjs'
 import {recoveryLockSmoke} from './recovery-lock-smoke.mjs'
 import {sheetEngineSmoke} from './sheet-engine-smoke.mjs'
@@ -518,7 +519,7 @@ async function check(){
         assert.deepEqual(errors,[])
         return
       }
-      const auditProbes = [['--prior-wizard',priorWizardSmoke],['--recovery-lock',recoveryLockSmoke],['--admin',adminSmoke],['--atlas',atlasSmoke],['--texture',textureSmoke],['--normal',normalSmoke],['--editor',editorSmoke],['--cameras',cameraSmoke],['--image-map',imageMapSmoke],['--scene',sceneSmoke],['--glass',glassSmoke],['--ground',groundSmoke],['--materials',materialsSmoke],['--story-blocks',storyBlocksSmoke],['--display',displaySmoke], ['--sequence',sequenceSmoke], ['--session',sessionSmoke], ['--diary',diarySmoke], ['--effects',effectsSmoke], ['--party',partySmoke], ['--equipment',equipmentSmoke], ['--potions',potionsSmoke], ['--abilities',abilitiesSmoke], ['--stats',statSmoke], ['--dnd-controls',dndControlsSmoke], ['--systems',systemSmoke], ['--world',worldSmoke],['--world-scene',worldSceneSmoke], ['--queue',queueSmoke], ['--recovery',recoverySmoke], ['--reconnect',reconnectSmoke]]
+      const auditProbes = [['--snapshot',snapshotSmoke],['--prior-wizard',priorWizardSmoke],['--recovery-lock',recoveryLockSmoke],['--admin',adminSmoke],['--atlas',atlasSmoke],['--texture',textureSmoke],['--normal',normalSmoke],['--editor',editorSmoke],['--cameras',cameraSmoke],['--image-map',imageMapSmoke],['--scene',sceneSmoke],['--glass',glassSmoke],['--ground',groundSmoke],['--materials',materialsSmoke],['--story-blocks',storyBlocksSmoke],['--display',displaySmoke], ['--sequence',sequenceSmoke], ['--session',sessionSmoke], ['--diary',diarySmoke], ['--effects',effectsSmoke], ['--party',partySmoke], ['--equipment',equipmentSmoke], ['--potions',potionsSmoke], ['--abilities',abilitiesSmoke], ['--stats',statSmoke], ['--dnd-controls',dndControlsSmoke], ['--systems',systemSmoke], ['--world',worldSmoke],['--world-scene',worldSceneSmoke], ['--queue',queueSmoke], ['--recovery',recoverySmoke], ['--reconnect',reconnectSmoke]]
         .filter(([flag])=>process.argv.includes(flag))
       if (auditProbes.length) {
         assert.equal(auditProbes.length,1,'Run each sync scenario with a fresh fixture')

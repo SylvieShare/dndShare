@@ -330,6 +330,19 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure,r
       return reply(result)
     }
     if(entry && p==='/char/'+key+'/sessions')return reply({sessions:['hero','challenge','lucky','veiled'].includes(key)?[party.session]:[]})
+    if(entry && p==='/char/'+key+'/snapshot-copy' && req.method==='POST') {
+      if(entry.userId!==user.id)return reply({},404)
+      if(!body.clientActionId||!body.data?.values)return reply({},400)
+      const action='snapshot:'+key+':'+body.clientActionId
+      const previous=receipts.get(action)
+      if(previous)return previous.raw===raw?reply(previous.result):reply({},409)
+      if(body.baseVersion!==entry.version)return reply({},409)
+      const uuid='snapshot-'+heroes.size
+      heroes.set(uuid,{...structuredClone(entry),id:heroes.size+500,uuid,version:1,data:body.data,publicVisible:false})
+      const result={uuid}
+      receipts.set(action,{raw,result})
+      return reply(result)
+    }
     if(entry && p==='/char/'+key+'/clone' && req.method==='POST') {
       const uuid='copy-'+key
       heroes.set(uuid,{...structuredClone(entry),id:999,uuid})

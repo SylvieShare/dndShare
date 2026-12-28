@@ -7,6 +7,18 @@ import ru.dndshare.client.model.*
 import ru.dndshare.preview.characters.*
 
 class SheetNavigationTest {
+    @Test fun snapshotDifferencesDescribeChangedValuesRatherThanOnlyCollectionSizes() {
+        val now=Json.parseToJsonElement("""{"values":{"hp":{"current":21},"notes":"Сегодня","items":[{"name":"Мел"}]}}""").jsonObject
+        val old=Json.parseToJsonElement("""{"values":{"hp":{"current":15},"items":[{"name":"Верёвка"}]}}""").jsonObject
+        val diff=snapshotDifferences(now,old)
+        assertEquals(3,diff.size)
+        assertEquals("Хиты › Текущее значение",diff.first().title)
+        assertEquals(JsonPrimitive(15),diff.first().after)
+        assertNull(diff[1].after)
+        assertEquals("Инвентарь › №1 › Имя",diff.last().title)
+        assertTrue(snapshotDifferences(now,now).isEmpty())
+    }
+
     @Test fun calculatorDoesNotPublishToAnUnrelatedSession() {
         val memberships=listOf(CharacterSession("a","A"),CharacterSession("b","B"))
         assertEquals("a",activeSheetSession(memberships,null))

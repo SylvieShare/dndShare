@@ -110,6 +110,7 @@ class Workspace internal constructor(
     val sheetLibraries=SheetLibraries(catalogue,local,user)
     val catalogueEdits = CatalogueEdits(network,catalogue,user,photos)
     val characters = Characters(network, local, account, photos)
+    val snapshots = SheetSnapshots(network, local, user?.id, characters, prior as? PriorSheetStorage)
     val applications = SheetApplications(network,local,characters)
     val redRolls = RemoteRolls(network,local,characters,red = true)
     val formulaEvents=FormulaEvents(network,local)

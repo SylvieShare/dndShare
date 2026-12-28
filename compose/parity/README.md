@@ -14,6 +14,10 @@
 
 Автономный прогон начинается с отдельной копии Git без каталога frontend. Подмодуль UI берётся из закреплённой ревизии. Соберите APK и Wasm по [инструкции](../README.md), запустите `python -B compose/scripts/verify_content.py` из корня. Проверьте `--guest-wizard` без входа, `--wizard-flow`, `--catalogue-images`, `--dawn`, `--inventory-events` и `--queue` с входом в dev, затем `--reading` в production. Для проверки split и отката выполните `node scripts/release/web-switch-smoke.mjs <путь-к-готовому-Vue-dist>`. Эти проверки не меняют домены или данные пользователей.
 
+## Снимки персонажей в Preview 0.2.165
+
+В compose после `:shared:uiDev` запустите `node scripts/smoke.mjs --dev --signed-in --snapshot` и отдельно `--sheet-records`. [Сценарий](../scripts/snapshot-smoke.mjs) проверяет сравнение, отмену, перенос снимка и копирование предшествующего состояния после локального броска. [Репетиция](../../scripts/release/switch-snapshots.mjs) записывает три заметки в Vue, открывает среднюю версию в Compose и сверяет данные новой копии и оригинала. [Серверный тест](../../internal/web/character_snapshot_integration_test.go) на отдельной PostgreSQL проверяет владельца, два одновременных запроса и приватность копии. Нужна проверка на реальных устройствах с большими документами.
+
 ## Черновики создания в Preview 0.2.164
 
 В общем интерфейсе [карточка переноса](../shared/src/commonMain/kotlin/ru/dndshare/preview/creation/PriorWizardCard.kt) открывает локальное подтверждение, а [контрольная точка](../data/src/commonMain/kotlin/ru/dndshare/data/WizardCheckpoint.kt) записывает выбранный и предыдущий черновики одной транзакцией. Ключи разделены по пользователю, редакции и виду источника. Прежние данные читает только браузер.

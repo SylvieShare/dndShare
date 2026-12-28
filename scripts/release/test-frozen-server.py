@@ -131,7 +131,34 @@ def session(headers):
     return "; ".join(k+"="+v.value for k, v in cookies.items())
 
 
-def rehearse(previous, candidate):
+def check_private_copy(site, cookie, path):
+    site.request(path, expected=401)
+    row = json.loads(site.request(path, cookie=cookie)[0])
+    check(row["publicVisible"] is False and row["data"]["values"]["notes"] == "archive",
+          "Snapshot was not private or changed after rollback")
+
+
+def exercise_snapshot(site, cookie, dsn):
+    subprocess.run(["psql", "-X", "-v", "ON_ERROR_STOP=1", dsn, "-c",
+                    "INSERT INTO dndshare.char_template(id,name) OVERRIDING SYSTEM VALUE VALUES (1,'DND5')"],
+                   check=True)
+    created = site.request("/api/chars", method="POST", cookie=cookie,
+                           body={"templateId": 1, "sourceVersionId": 1,
+                                 "data": {"values": {"name": "Original", "notes": "current"}}})[0]
+    source = "/api/char/" + json.loads(created)["uuid"]
+    original = json.loads(site.request(source, cookie=cookie)[0])
+    body = {"baseVersion": original["version"], "clientActionId": "52000000-0000-4000-8000-000000000022",
+            "data": {"values": {"name": "Snapshot", "notes": "archive"}}}
+    copies = [json.loads(site.request(source+"/snapshot-copy", method="POST", body=body, cookie=cookie)[0])["uuid"]
+              for _ in range(2)]
+    check(copies[0] == copies[1] and copies[0] != json.loads(created)["uuid"], "Wrong duplicate command handling")
+    check(json.loads(site.request(source, cookie=cookie)[0]) == original, "Source sheet changed")
+    path = "/api/char/" + copies[0]
+    check_private_copy(site, cookie, path)
+    return path
+
+
+def rehearse(previous, candidate, snapshots=False):
     env = dict(os.environ)
     env.pop("DNDSHARE_TEST_DSN", None)
     with tempfile.TemporaryDirectory(prefix="dnd-web-") as directory, postgres(env) as database:
@@ -159,6 +186,8 @@ def rehearse(previous, candidate):
                 data = second.request("/api/frontend-updates/" + bundle)[0]
                 check(hashlib.sha256(data).hexdigest()+".zip" == bundle, "Update archive changed")
                 second.authenticated(cookie, login)
+                if snapshots:
+                    copied = exercise_snapshot(second, cookie, dsn)
                 changed = secrets.token_hex(12)
                 _, rotated = second.request("/api/account/password", method="PUT", cookie=cookie,
                                             body={"currentPassword": password, "newPassword": changed}, expected=204)
@@ -167,6 +196,9 @@ def rehearse(previous, candidate):
             check(not json.loads(first.request("/api/user/checkAuth", cookie=cookie)[0])["auth"],
                   "Rollback restored revoked session")
             first.authenticated(updated, login)
+            if snapshots:
+                check_private_copy(first, updated, copied)
+                print("Verified private snapshot after rollback and duplicate delivery")
             auth = first.request("/api/user/auth", method="POST", body={"login": login, "password": changed})[0]
             check(json.loads(auth)["auth"], "Candidate write did not survive rollback")
             check(check_hosts(first, old) == envelope, "Rollback modified update")
@@ -175,6 +207,6 @@ def rehearse(previous, candidate):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        raise SystemExit("Pass two trusted release web directories: previous and frozen candidate")
-    rehearse(*(Path(arg).resolve() for arg in sys.argv[1:]))
+    if len(sys.argv) not in (3, 4) or (len(sys.argv)==4 and sys.argv[3]!="--snapshot-copy"):
+        raise SystemExit("Pass previous and candidate web directories, optionally --snapshot-copy")
+    rehearse(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), snapshots=len(sys.argv)==4)

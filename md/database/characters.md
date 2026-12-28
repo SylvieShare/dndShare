@@ -6,6 +6,8 @@
 
 ## Персонажи
 
+[Квитанции создания из снимка](../../internal/store/schema/024_character_snapshot_receipts.sql) хранят идентификатор исходного листа, UUID операции, ссылку на созданную копию и хеш версии с данными запроса. В квитанции нет второго экземпляра документа. [Транзакция восстановления](../../internal/store/character_snapshot.go) блокирует строку исходного персонажа и сохраняет новую строку с public_visible=false. Для повтора после мягкого удаления сервер не создаёт ещё одну копию. При физическом удалении строки связанные квитанции удаляются внешним ключом.
+
 `char_template` содержит только `id` и `name`. `char` хранит владельца,
 template id, `source_version_id`, JSON документа, public/deleted flags,
 техническую `version`, timestamps и nullable `icon_image_id → storage_image`.

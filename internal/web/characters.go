@@ -22,6 +22,7 @@ func (s *Server) routesCharacters(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/char/{uuid}/public", s.handleUpdatePublicChar)
 	mux.HandleFunc("DELETE /api/char/{uuid}", s.handleDeleteChar)
 	mux.HandleFunc("POST /api/char/{uuid}/clone", s.handleCloneChar)
+	mux.HandleFunc("POST /api/char/{uuid}/snapshot-copy", s.handleSnapshotCopy)
 }
 
 // --- GET /api/chars ---
@@ -454,4 +455,34 @@ func setByPath(data map[string]any, path string, value any) {
 		cur = next
 	}
 	cur[parts[len(parts)-1]] = value
+}
+
+func (s *Server) handleSnapshotCopy(w http.ResponseWriter, r *http.Request) {
+	owner, ok := mustUser(w, r)
+	if !ok {
+		return
+	}
+	source := r.PathValue("uuid")
+	var req struct {
+		Version *int64          `json:"baseVersion"`
+		Action  string          `json:"clientActionId"`
+		Data    json.RawMessage `json:"data"`
+	}
+	if !isUUID(source) || decodeJSON(r, &req) != nil || req.Version == nil || *req.Version < 0 || !isUUID(req.Action) {
+		badRequest(w, "Проверьте параметры снимка")
+		return
+	}
+	id, err := s.store.CopyCharacterSnapshot(r.Context(), owner, source, *req.Version, req.Action, req.Data)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		notFound(w, "Лист недоступен")
+	case errors.Is(err, store.ErrSnapshotData):
+		badRequest(w, "Снимок не соответствует листу")
+	case errors.Is(err, store.ErrSnapshotRequest), errors.Is(err, store.ErrCharacterVersion):
+		conflict(w, "Лист или запрос изменился")
+	case err != nil:
+		serverError(w, err)
+	default:
+		writeJSON(w, http.StatusOK, characterCreatedResponse{UUID: id})
+	}
 }

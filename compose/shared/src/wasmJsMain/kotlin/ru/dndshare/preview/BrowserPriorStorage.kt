@@ -76,9 +76,9 @@ private external fun release(handle: JsAny)
 }""")
 private external fun priorRecords(raw: String, exact: Boolean): Promise<JsString>
 
-// Vue wizard keys have no owner suffix. Resolve the previous profile locally before
+// Vue localStorage keys have no owner suffix. Resolve the previous profile locally before
 // reading the draft. An anonymous draft is only offered in the guest workspace.
-@JsFun("""async (owner,key) => {
+@JsFun("""async (owner,key,limit) => {
     if(!(key in localStorage))return ''
     const profile=await new Promise((resolve,reject)=>{
         const open=indexedDB.open('dndshare-local',1)
@@ -101,18 +101,23 @@ private external fun priorRecords(raw: String, exact: Boolean): Promise<JsString
     const raw=localStorage.getItem(key)
     if(!raw)return ''
     const bytes=new TextEncoder().encode(raw)
-    if(bytes.length>2*1024*1024)return 'limit'
+    if(bytes.length>limit)return 'limit'
     const digest=await crypto.subtle.digest('SHA-256',bytes)
     return JSON.stringify({key,value:raw,fingerprint:Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')})
 }""")
-private external fun wizardRecord(owner:String,key:String):Promise<JsString>
+private external fun localRecord(owner:String,key:String,limit:Int):Promise<JsString>
 
-internal object BrowserPriorStorage : PriorStorage, PriorWizardStorage {
-    override suspend fun wizard(owner:Long?,kind:PriorWizardKind):PriorRecord? {
-        val raw=wizardRecord(owner?.toString().orEmpty(),kind.storageKey).await<JsString>().toString()
+internal object BrowserPriorStorage : PriorStorage, PriorWizardStorage, PriorSheetStorage {
+    override suspend fun wizard(owner:Long?,kind:PriorWizardKind)=readLocal(owner,kind.storageKey,2)
+    override suspend fun snapshots(owner:Long,id:String):PriorRecord? {
+        require(owner>0 && id.matches(Regex("[a-zA-Z0-9_-]{1,128}")))
+        return readLocal(owner,"dndshare.characterSnapshots.v1.$id",8)
+    }
+    private suspend fun readLocal(owner:Long?,key:String,limitMb:Int):PriorRecord? {
+        val raw=localRecord(owner?.toString().orEmpty(),key,limitMb*1024*1024).await<JsString>().toString()
         return when(raw) {
             "" -> null
-            "limit" -> throw Problem(413,"Черновик слишком большой. Он остался в прежнем клиенте.")
+            "limit" -> throw Problem(413,"Запись слишком большая. Она осталась в прежнем клиенте.")
             else -> WireJson.decodeFromString<PriorRecord>(raw)
         }
     }

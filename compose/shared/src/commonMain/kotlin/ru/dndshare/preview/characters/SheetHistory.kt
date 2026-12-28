@@ -21,6 +21,9 @@ import ru.sylvieshare.ui.*
 internal fun ChangeList(editor: SheetEditor, repo: Characters) {
     if (!editor.canEdit) return
     val id = editor.id
+    var snapshots by remember(repo,id,editor.saved) { mutableStateOf(false) }
+    val owner=editor.owner && repo.masterSession==null
+    if (owner && snapshots) SnapshotPanel(editor) { snapshots=false }
     var cursors by remember(repo, id, editor.sheet.version) { mutableStateOf(emptyList<Long>()) }
     val before = cursors.lastOrNull()
     val request = rememberRequest(repo, id, before, editor.sheet.version) { repo.history(id, before) }
@@ -28,6 +31,11 @@ internal fun ChangeList(editor: SheetEditor, repo: Characters) {
         Column(Modifier.weight(1f)) {
             ShareHeading("История изменений")
             ShareHint(if (editor.saved.pending) "Есть несинхронизированные правки" else "Сохранённые версии листа")
+        }
+        if (owner) ShareTextButton({ snapshots=true },enabled=editor.enabled && !editor.saved.pending) {
+            Icon(painterResource(Res.drawable.lucide_layers),null,Modifier.size(16.dp))
+            Spacer(Modifier.width(5.dp))
+            Text("Снимки")
         }
         ShareIconButton(request::retry, enabled = !request.loading) {
             Icon(painterResource(Res.drawable.lucide_refresh_cw), "Обновить историю")
