@@ -20,7 +20,7 @@ import {timerWindowsSmoke} from './timer-windows-smoke.mjs'
 import {priorSessionSmoke} from './prior-session-smoke.mjs'
 import {priorWizardSmoke} from './prior-wizard-smoke.mjs'
 import {recoveryLockSmoke} from './recovery-lock-smoke.mjs'
-import {sheetEngineSmoke} from './sheet-engine-smoke.mjs'
+import {sheetEngineSmoke,sheetRecoverySmoke} from './sheet-engine-smoke.mjs'
 import {statSmoke} from './stat-smoke.mjs'
 import {spellSmoke} from './spell-smoke.mjs'
 import {rerollSmoke} from './reroll-smoke.mjs'
@@ -259,6 +259,14 @@ async function check(){
         localStorage.setItem('dndshare.gameContext.sourceVersionId','2')
         localStorage.setItem('dndshare.handbook.contentSourceIds','[1,1,77]')
       })
+    }
+    if (process.argv.includes('--engine-recovery')) {
+      // Only the loader runs here. App prefetch and the offline cache must not mask a failed download.
+      await page.route(url,r=>r.fulfill({contentType:'text/html',body:'<script src="sheet-loader.js"></script>'}))
+      await page.goto(url)
+      await sheetRecoverySmoke(page,url)
+      assert.deepEqual(errors,['503 '+url+'sheet.wasm'])
+      return
     }
     await page.goto(url)
     await page.waitForSelector('canvas',{timeout:20000})
