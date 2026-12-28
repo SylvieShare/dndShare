@@ -33,8 +33,12 @@ internal fun EventActions(view:SessionView,event:JsonObject,enabled:Boolean,send
     val damage=data["damageRoll"]==JsonPrimitive(true)
     val roll = data["result"] as? JsonObject
     val parts = roll?.get("parts").arrayValue().filterIsInstance<JsonObject>()
-    if (data.text("checkId").isNotBlank() && parts.isNotEmpty()) RolledDice(parts)
-    else roll?.totalLabel()?.takeIf(String::isNotBlank)?.let { ShareHint(it) }
+    if (parts.isNotEmpty()) {
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+            RolledDice(parts,fallbackColor=roll.objectValue().text("color").ifBlank { data.text("color") })
+            roll.objectValue().text("total").takeIf(String::isNotBlank)?.let { ShareHeading("= $it") }
+        }
+    } else roll?.totalLabel()?.takeIf(String::isNotBlank)?.let { ShareHint(it) }
     if (data["attackRoll"]==JsonPrimitive(true)) {
         val targets=data.targets("attackTargets")
         if (targets.isNotEmpty()) ShareHint("Цели · "+targets.joinToString { it.targetName() })

@@ -234,6 +234,15 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
                                                             path == "/sessions" -> SessionList()
                                                             path.startsWith("/sessions/") -> SessionPage(path.substringBefore('?').substringAfterLast('/'),
                                                                 requested = if (path.contains("?view=journal")) path.substringAfter("occurrence=","0").toLongOrNull() else null,
+                                                                reader = { view, content ->
+                                                                    val catalogue=space.catalogue
+                                                                    val source=view.session.systemId
+                                                                    val version=view.session.sourceVersionId
+                                                                    val cache=rememberRequest(catalogue,source,version) {
+                                                                        version?.let { catalogue.cachedIndex(it) } to source?.let { catalogue.offline(it) }
+                                                                    }
+                                                                    ReferenceReader(catalogue,cache.value?.first,cache.value?.second,content)
+                                                                },
                                                                 music = { view, active, open -> MusicPage(view,active,open) }) { view, book, chapter, openChapter ->
                                                                 MapWorkspace(view,book,chapter,openChapter)
                                                             }

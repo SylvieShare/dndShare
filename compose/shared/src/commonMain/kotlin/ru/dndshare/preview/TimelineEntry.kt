@@ -19,7 +19,11 @@ import ru.sylvieshare.ui.*
 internal fun TimelineEntry(type:String,modifier:Modifier=Modifier,content:@Composable ColumnScope.()->Unit) {
     val (icon,tint)=when(type) {
         "dialog","chat_message" -> Res.drawable.lucide_message_circle to Share.colors.highlight
-        "battle","encounter_started","encounter_ended" -> Res.drawable.lucide_swords to Share.colors.danger
+        "dice_roll" -> Res.drawable.lucide_dices to Share.colors.highlight
+        "spell_used","spell_slot_changed" -> Res.drawable.lucide_sparkles to Share.colors.highlight
+        "hp_changed" -> Res.drawable.lucide_heart to Share.colors.success
+        "rps_challenge" -> Res.drawable.rps_rock to Share.colors.warning
+        "battle","encounter_started","encounter_ended","encounter_finished","damage_applied" -> Res.drawable.lucide_swords to Share.colors.danger
         "newday" -> Res.drawable.lucide_sunrise to Share.colors.warning
         "quest" -> Res.drawable.lucide_bookmark_check to Share.colors.success
         "header" -> Res.drawable.lucide_book_open to Share.colors.secondary

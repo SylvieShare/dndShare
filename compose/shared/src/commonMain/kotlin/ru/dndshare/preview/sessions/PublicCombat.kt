@@ -275,7 +275,7 @@ private fun ActiveTurn(row: JsonObject,settings: JsonObject,round: Int,width: Dp
 }
 
 @Composable
-private fun Marker(letter: String,tint: Color,modifier: Modifier,size: Int) {
+internal fun Marker(letter: String,tint: Color,modifier: Modifier,size: Int) {
     Box(modifier.size(size.dp).background(tint,Circle),contentAlignment=Alignment.Center) {
         Text(letter.take(1),fontWeight=FontWeight.Bold,fontSize=(size*.63f).sp,lineHeight=(size*.72f).sp,
             color=if (tint.luminance()>.18f) Color.Black else Color.White)

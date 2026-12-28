@@ -3,6 +3,7 @@
 import {wizardFixture} from './wizard-flow-smoke.mjs'
 import {wizardReview,wizardScenes} from './wizard-review.mjs'
 import {cases} from './visual-cases.mjs'
+import {filterEvents} from './chronicle-smoke.mjs'
 import {referenceFor} from '../parity/registry.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -121,7 +122,8 @@ try {
             // The wizard can show a bootstrap error after a session scene in a shared context.
             if(key==='wizard') wizardPage=await openPage()
             const page=key==='wizard'?wizardPage:sharedPage
-            api=fixtureApi(true,{thumbnail,configure:selected ? reviewCharacter : undefined})
+            api=fixtureApi(true,{thumbnail,configure:selected ? reviewCharacter : undefined,
+              chronicle:key==='session-events'?filterEvents():[]})
             warnings=[]
             const scene=key==='relief'?maps:null
             const editor=key==='texture3d'||key==='relief'

@@ -69,7 +69,7 @@ import {sceneProfile} from './scene-profile.mjs'
 import {mapPeers} from './map-peers-smoke.mjs'
 import {vampireSmoke} from './vampire-smoke.mjs'
 import {previewSmoke} from './preview-smoke.mjs'
-import {chronicleSmoke,saveEvent} from './chronicle-smoke.mjs'
+import {chronicleSmoke,saveEvent,filterEvents,chronicleFiltersSmoke} from './chronicle-smoke.mjs'
 import {sequenceSmoke} from './sequence-smoke.mjs'
 import {gallerySmoke} from './gallery-smoke.mjs'
 import {tabletSmoke} from './tablet-smoke.mjs'
@@ -89,7 +89,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const output = path.join(root,'build/smoke')
 const chronicle=process.argv.includes('--signed-in') && process.argv.includes('--chronicle')
 const offlineHandbook = process.argv.includes('--offline-handbook')
-const historyEvents=chronicle?[saveEvent]:[]
+const historyEvents=chronicle?[saveEvent]:process.argv.includes('--chronicle-filters')?filterEvents():[]
 const api = fixtureApi(process.argv.includes('--signed-in'),{
   chronicle:historyEvents,
   thumbnail:process.argv.includes('--cover') ? fs.readFileSync(path.join(root,'shared/build/generated/dndArtwork/drawable/character_placeholder.png')) : undefined,
@@ -824,6 +824,12 @@ async function check(){
     }
     if (process.argv.includes('--signed-in') && process.argv.includes('--map-preview')) {
       await previewSmoke(page,url,capture)
+      assert.deepEqual(errors,[])
+      return
+    }
+    if (process.argv.includes('--chronicle-filters')) {
+      assert.ok(process.argv.includes('--signed-in'))
+      await chronicleFiltersSmoke(page,url,capture,api.requests)
       assert.deepEqual(errors,[])
       return
     }

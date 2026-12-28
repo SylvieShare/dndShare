@@ -1,6 +1,7 @@
 package ru.dndshare.preview.sessions
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -67,30 +68,43 @@ internal fun ChronicleEvents(view:SessionView,rows:List<JsonObject>) {
     if (durable.failure!=null) ShareTextButton(durable::retry) { Text("Проверить действия мастера") }
     Feedback(actions)
     val ready=enabled && !actions.busy && receipt==null && !durable.loading && durable.failure==null
-    var filter by remember(id) { mutableStateOf("Все") }
-    var filters by remember { mutableStateOf(false) }
-    ShareTextButton({filters=!filters}) { Text(if(filter=="Все") "Фильтры" else "Фильтры · $filter") }
-    if (filters) FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-        for (label in listOf("Все","Броски","Магия","Обмен","Чат","Бой")) ShareChip(label==filter,{filter=label}) { Text(label) }
+    var filter by remember(id,view.myRole,view.myCharUuid) { mutableStateOf(ChronicleFilter()) }
+    val merged=rows.map { original -> updates[original.text("id")]?.takeIf { it.first==original }?.second ?: original }
+    val index=remember(merged,view.myRole,view.myCharUuid) { ChronicleIndex(merged,view) }
+    val lines=remember(index,filter) { index.lines(filter) }
+    val state=rememberLazyListState()
+    val scope=rememberCoroutineScope()
+    val transfers=remember(id) { mutableStateMapOf<Long,JsonObject>() }
+    val tasks=remember(id) { mutableMapOf<Long,Action>() }
+    val issues=LocalIssues.current
+    LaunchedEffect(index) {
+        val retained=index.rows.mapTo(mutableSetOf()) { it.id }
+        tasks.keys.retainAll(retained)
+        transfers.keys.retainAll(retained)
+        replies.keys.retainAll(retained)
+        updates.keys.retainAll(retained.map { it.toString() }.toSet())
     }
-    for (original in rows) key(original.text("id")) {
-        val event=updates[original.text("id")]?.takeIf { it.first==original }?.second ?: original
-        val data=event["data"].objectValue()
-        val visible=when(filter) {
-            "Бой" -> event.text("type") in setOf("damage_applied","encounter_started","encounter_ended") || data["impacts"] is JsonArray
-            "Броски" -> data["result"] is JsonObject || data["savingThrow"] is JsonObject
-            "Магия" -> event.text("type")=="spell_used" || data["savingThrow"] is JsonObject || data["sequence"] is JsonObject
-            "Обмен" -> event.text("type") in setOf("item_transfer","money_transfer")
-            "Чат" -> event.text("type")=="chat_message"
-            else -> true
+    Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp)) {
+        ChronicleControls(index,filter,lines.size) {
+            filter=it
+            state.requestScrollToItem(0)
         }
-        if (visible) {
+        if (lines.isEmpty()) ShareHint(if (filter.size==0) "Событий пока нет." else "Нет событий с такими фильтрами.")
+    }
+    LazyColumn(Modifier.fillMaxSize(),state=state,contentPadding=PaddingValues(16.dp),
+        verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        items(lines,key={it.entry.id}) { line ->
+            val event=line.entry.event
             val live=remember(event) { SpellSequence.read(event) }
             val cast=live?.newer(replies[live.id])
-            ChronicleRow(view,event) {
-                if (cast!=null) key(cast.id,cast.revision) {
-                    CastPanel(view,cast,repo,ready,::run)
-                } else EventActions(view,event,ready,::perform)
+            Column(verticalArrangement=Arrangement.spacedBy(5.dp)) {
+                if (line.startActor) ChronicleActor(line.entry)
+                if (line.startEntity) line.entry.entity?.let { ChronicleSource(it,view.session.sourceVersionId) }
+                ChronicleRow(view,line.entry,transfers,tasks.getOrPut(line.entry.id) { Action(scope,issues) }) {
+                    if (cast!=null) key(cast.id,cast.revision) {
+                        CastPanel(view,cast,repo,ready,::run)
+                    } else EventActions(view,event,ready,::perform)
+                }
             }
         }
     }

@@ -4,6 +4,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.rotate
+import org.jetbrains.compose.resources.painterResource
+import ru.dndshare.resources.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -16,7 +20,9 @@ import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
 @Composable
-internal fun ChronicleRow(view:SessionView,event:JsonObject,sequence:@Composable ()->Unit={}) {
+internal fun ChronicleRow(view:SessionView,entry:ChronicleEntry,transfers:MutableMap<Long,JsonObject>,action:Action,
+    sequence:@Composable ()->Unit={}) {
+    val event=entry.event
     val space=LocalSpace.current
     val repo=space.exchange
     val id=event["id"].referenceId()
@@ -25,9 +31,8 @@ internal fun ChronicleRow(view:SessionView,event:JsonObject,sequence:@Composable
     val use=data.text("purpose")=="use"
     val addressed=data["addressedToDm"]==JsonPrimitive(true)
     val master=view.master && event["sessionOwnerUserId"].referenceId()==space.user?.id && space.user!=null
-    var completed by remember(view.session.uuid,id) { mutableStateOf<JsonObject?>(null) }
+    val completed=transfers[entry.id]
     var choose by remember(view.session.uuid,id) { mutableStateOf(false) }
-    val action=rememberAction()
     val current=completed ?: data
     val pending=current.text("status")=="pending"
 
@@ -38,16 +43,26 @@ internal fun ChronicleRow(view:SessionView,event:JsonObject,sequence:@Composable
                 else repo.approve(view,id)
             if (result.text("status") !in setOf("accepted","rejected"))
                 throw Problem(409,"Обновите хронику, чтобы проверить результат.")
-            completed=result
+            transfers[entry.id]=result
             choose=false
         }
     }
 
     TimelineEntry(event.text("type")) {
-        Text(event.text("actorName").ifBlank { event.text("authorName") })
-        ShareHint(event.text("action"))
+        if (entry.action.isNotBlank() || entry.time!=null) {
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),
+                verticalAlignment=Alignment.CenterVertically) {
+                ShareHint(entry.action,Modifier.weight(1f))
+                val media=LocalMedia.current
+                entry.time?.let { ShareHint(media.localTimestamp(it.epochSeconds.toDouble())) }
+            }
+        }
         if (!transfer && data.label().isNotBlank()) Text(data.label())
-        if (event.text("type")=="chat_message") Text(data.text("message"))
+        if (event.text("type")=="chat_message") {
+            val name=data.text("recipientName")
+            if (name.isNotBlank()) ShareHint("Кому · $name")
+            Text(data.text("message"))
+        }
         if (event.text("type")=="rps_challenge") {
             if (data.text("status")=="completed") RoundResult(event)
             else if (data.text("status")=="choosing") {
@@ -96,10 +111,20 @@ internal fun ChronicleRow(view:SessionView,event:JsonObject,sequence:@Composable
 }
 
 @Composable
+private fun TransitionValues(first:String,last:String) {
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),
+        verticalAlignment=Alignment.CenterVertically) {
+        Text(first,Modifier.weight(1f,fill=false))
+        Icon(painterResource(Res.drawable.lucide_arrow_left),"Затем",Modifier.size(16.dp).rotate(180f),tint=Share.colors.secondary)
+        Text(last,Modifier.weight(1f,fill=false))
+    }
+}
+
+@Composable
 private fun ChronicleChanges(type:String,data:JsonObject) {
     if (type == "money_transfer") {
         val parties = listOf(data.text("senderName"), data.text("recipientName")).filter { it.isNotBlank() }
-        if (parties.isNotEmpty()) Text(parties.joinToString(" → "))
+        if (parties.size==2) TransitionValues(parties.first(),parties.last()) else parties.firstOrNull()?.let { Text(it) }
         val amount = data.text("amount")
         if (amount.isNotBlank()) ShareValueRow(data.text("currencyName").ifBlank { "Монеты" }, amount)
     }
@@ -122,7 +147,7 @@ private fun ChronicleChanges(type:String,data:JsonObject) {
                 val temp=row["temp"].number()
                 return row.text("current")+" / "+row.text("max")+if (temp>0) "  +$temp" else ""
             }
-            Text(summary(before)+"  →  "+summary(after))
+            TransitionValues(summary(before),summary(after))
             if (data["absorbed"].number()>0) ShareHint("Поглощено временными хитами · "+data.text("absorbed"))
         }
     }

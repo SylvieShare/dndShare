@@ -16,6 +16,7 @@ export const cases=[
   ['practice-spell','Пример заклинания','rules/dnd5e/2014/spellcasting#spell-flow'],
   ['practice-effects','Состояния','rules/dnd5e/2014/conditions#condition-grid'],
   ['practice-loop','Игровой цикл','rules/dnd5e/2014/basics#core-loop'],
+  ['session-events','Хроника сессии','sessions/table?view=events'],
   ['practice-check','Проверка Скрытности','rules/dnd5e/2014/checks#formula'],
   ['practice-bow','Учебная атака','rules/dnd5e/2014/attacks#attack-flow'],
   ['practice-health','Хиты Лиры','rules/dnd5e/2014/health#hp-flow'],

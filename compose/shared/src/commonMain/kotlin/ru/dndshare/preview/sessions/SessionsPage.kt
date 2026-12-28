@@ -156,7 +156,7 @@ private fun SessionSurface(owner:String?,view:SessionView?,content:@Composable C
 }
 
 @Composable
-internal fun SessionPage(id: String, requested: Long?, music: @Composable (SessionView, Boolean, () -> Unit) -> Unit, maps: @Composable (SessionView, MapBook, Long?, (JsonObject)->Unit) -> Unit) {
+internal fun SessionPage(id: String, requested: Long?, reader:@Composable (SessionView,@Composable ()->Unit)->Unit, music: @Composable (SessionView, Boolean, () -> Unit) -> Unit, maps: @Composable (SessionView, MapBook, Long?, (JsonObject)->Unit) -> Unit) {
     val nav = LocalNav.current
     val repo = LocalSpace.current.sessions
     val positions = LocalSpace.current.worldPositions
@@ -326,6 +326,13 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
                         }
                     } else if (view.master && label == "Бой") {
                         BattleDesk(requireNotNull(desk), canvas.combatSource)
+                    } else if (label=="Хроника") {
+                        reader(view) {
+                            Column(Modifier.fillMaxSize()) {
+                                if (live.connected || live.events.isNotEmpty()) ChronicleEvents(view,live.events)
+                                else SessionHistory(view,repo)
+                            }
+                        }
                     } else Page {
                         when (label) {
                             "Экран" -> DisplaySettings(view)
@@ -358,11 +365,6 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
                                 PartyMembers(view, participants, request::retry,guide.page?.target)
                                 if (!view.master) MeetingSchedule(view,guide.page?.target)
                             }
-                            "Хроника" -> if (live.connected || live.events.isNotEmpty()) {
-                                ShareHeading("Хроника")
-                                if (live.events.isEmpty()) ShareHint("Событий пока нет.")
-                                ChronicleEvents(view,live.events.asReversed())
-                            } else SessionHistory(view,repo)
                             "Кубики" -> Dice()
                             "Таймеры" -> if (timers!=null) Timers(timers)
                             "Общение", "Инвентарь" -> ExchangePage(view, participants, live)
@@ -380,7 +382,6 @@ private fun SessionHistory(view:SessionView, repo: Sessions) {
     val data = rememberRequest(id) { repo.events(id) }
     Loaded(data) { doc ->
         val rows = doc["events"].arrayValue().filterIsInstance<JsonObject>()
-        ShareHeading("Хроника · " + rows.size)
         ChronicleEvents(view,rows)
     }
 }

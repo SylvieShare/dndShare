@@ -187,7 +187,7 @@ fun SystemDie(
 }
 
 @Composable
-internal fun RolledDice(parts: List<JsonObject>, limit: Int = 8, motion: RollMotion? = null) {
+internal fun RolledDice(parts: List<JsonObject>, limit: Int = 8, motion: RollMotion? = null, fallbackColor: String = "") {
     if (parts.isEmpty()) return
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         var visible = 0
@@ -205,7 +205,10 @@ internal fun RolledDice(parts: List<JsonObject>, limit: Int = 8, motion: RollMot
                         drawContent()
                         if (discarded) drawLine(color, androidx.compose.ui.geometry.Offset(0f, size.height),
                             androidx.compose.ui.geometry.Offset(size.width, 0f), 1.5.dp.toPx())
-                    }) { SystemDie(part["sides"].number(20), 37.dp, roll.number()) }
+                    }) {
+                        val sides=part["sides"].number(20)
+                        SystemDie(sides,37.dp,roll.number(),colorFromHex(part.text("color").ifBlank { fallbackColor },dieColor(sides)))
+                    }
                 }
             } else {
                 visible++

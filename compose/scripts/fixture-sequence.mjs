@@ -10,6 +10,7 @@ export function ritualFixture(){
   const replies=new Map()
   return function(req,res,path,body,reply,base){
     if(path==='/sessions/ritual')return reply({...base,session:{...base.session,uuid:'ritual',name:'Магическая дуэль'}})
+    if(path==='/sessions/ritual/timers'&&req.method==='GET')return reply({timers:[],serverTime:Date.now()})
     if(path==='/sessions/ritual/live'){
       res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store'})
       const first={roster:{sequence:1,fromSequence:0,data:base.participants},chronicle:{baseline:[event],events:[],updates:[]}}
