@@ -13,7 +13,7 @@ internal fun ScreenUpdates(
     val offline = LocalOffline.current
     val notify by rememberUpdatedState(onEvent)
     LaunchedEffect(sessions,id,channel,request,offline) {
-        if (offline) return@LaunchedEffect
+        if (!channel.canRefresh(offline)) return@LaunchedEffect
         // Both notifications and the fallback clock feed a single conflated reader.
         val heartbeats = flow {
             while (currentCoroutineContext().isActive) {

@@ -295,6 +295,11 @@ async function check(){
     page.on('filechooser',()=>{})
     page.on('response', r=>{if(r.status()>=400 && !r.url().endsWith('favicon.ico')) errors.push(r.status()+' '+r.url())})
     const url='http://127.0.0.1:'+server.address().port+'/'
+    if (process.argv.includes('--display-reconnect')) {
+      const {displayReconnectSmoke}=await import('./display-reconnect-smoke.mjs')
+      await displayReconnectSmoke(browser,url,output)
+      return
+    }
     if (process.argv.includes('--prior-preferences')) {
       assert(!process.argv.includes('--signed-in'))
       await page.addInitScript(()=>{

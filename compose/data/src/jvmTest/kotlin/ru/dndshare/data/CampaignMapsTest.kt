@@ -166,6 +166,9 @@ class CampaignMapsTest {
             flowOf("{}", " refresh ", "ignored")
         }
         val repo = Sessions(Transport { _,_,_ -> error("event payload is not a request") },stream)
+        assertEquals(setOf(ScreenChannel.Players,ScreenChannel.PublicMap),
+            ScreenChannel.entries.filter { it.canRefresh(accountOffline = true) }.toSet())
+        assertTrue(ScreenChannel.entries.all { it.canRefresh(accountOffline = false) })
         for (channel in ScreenChannel.entries) repo.screenEvents("DEMO",channel).first()
         assertEquals(listOf("/api/sessions/DEMO/map-events","/api/sessions/DEMO/global-map-events",
             "/api/public/sessions/DEMO/presentation/events","/api/public/sessions/DEMO/map-events"),paths)

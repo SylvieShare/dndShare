@@ -121,6 +121,9 @@ enum class ScreenChannel(private val suffix: String,private val public: Boolean)
     Map("map-events",false), World("global-map-events",false),
     Players("presentation/events",true), PublicMap("map-events",true);
 
+    // A cached account may be offline while the separate public display API is reachable.
+    fun canRefresh(accountOffline: Boolean) = public || !accountOffline
+
     internal fun path(id: String) = (if (public) "/api/public/sessions/" else "/api/sessions/") + segment(id) + "/" + suffix
 }
 

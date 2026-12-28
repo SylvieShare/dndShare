@@ -171,7 +171,7 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure,r
       reports.unshift(row)
       return reply({id:102},201)
     }
-    if(!signedIn)return reply({},401)
+    if(!signedIn && !(req.method==='GET' && p.startsWith('/public/sessions/')))return reply({},401)
     if(p==='/admin-panel/users')return reply({users:adminUsers})
     if(p==='/admin-panel/users/8/roles'&&req.method==='POST'){
       adminUsers[0].roles.push(body.role)

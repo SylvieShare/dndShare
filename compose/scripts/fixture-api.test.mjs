@@ -4,8 +4,8 @@ import {fixtureServer} from './fixture-server.mjs'
 import fs from 'node:fs'
 import {fixtureApi} from './fixture-api.mjs'
 
-async function localApi(t,options) {
-  const api=fixtureApi(true,options)
+async function localApi(t,options,signedIn=true) {
+  const api=fixtureApi(signedIn,options)
   const server=fixtureServer(api)
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
   t.after(()=>{server.closeAllConnections();server.close()})
@@ -194,4 +194,14 @@ test('two-player room scopes private sheets and binds receipt keys to the origin
   const peer=await (await get('char/peer',recipient)).json()
   assert.deepEqual([sender.version,peer.version],[5,2])
   assert.deepEqual([sender.data.values.money.amounts[72],peer.data.values.money.amounts[72]],[3,11])
+})
+
+test('the display fixture exposes public reads without personal session access',async t=>{
+  const get=await localApi(t,{},false)
+  for(const path of ['SHOW/presentation','SHOW/encounter','DEMO/map']){
+    assert.equal((await get('public/sessions/'+path)).status,200)
+    assert.equal((await get('public/sessions/'+path,{method:'PATCH',body:'{}'})).status,401)
+  }
+  for(const path of ['sessions/table','sessions/table/encounter','chars'])
+    assert.equal((await get(path)).status,401)
 })
