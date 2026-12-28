@@ -55,12 +55,14 @@ internal fun PartyButton(access:PartyAccess) {
     }
     val waiting=inbox.value?.count ?: 0
     var startTab by remember(id,session) { mutableIntStateOf(0) }
-    SessionNotices(session, live, open) {
-        startTab = 1
+    var startPeer by remember(id,session) { mutableStateOf("") }
+    SessionNotices(session,live,open,inbox.value,id) { peer ->
+        startPeer = peer.orEmpty()
+        startTab = if (peer==null) 1 else 2
         open = true
         revision++
     }
-    ShareIconButton({ startTab=if (waiting>0) 1 else 0;open=true;revision++ }) {
+    ShareIconButton({ startPeer="";startTab=if (waiting>0) 1 else 0;open=true;revision++ }) {
         BadgedBox(badge={ if (waiting>0) Badge { Text(if (waiting>99) "99+" else "$waiting") } }) {
             Icon(painterResource(Res.drawable.lucide_users),"Игроки и события · $waiting")
         }
@@ -91,7 +93,7 @@ internal fun PartyButton(access:PartyAccess) {
                     } else {
                         val people=live.participants ?: view.participants
                         var tab by remember { mutableIntStateOf(startTab) }
-                        var peer by remember { mutableStateOf("") }
+                        var peer by remember { mutableStateOf(startPeer) }
                         var page by remember { mutableIntStateOf(0) }
                         fun openExchange(recipient:String,section:Int) {
                             peer=recipient
@@ -128,8 +130,7 @@ internal fun PartyButton(access:PartyAccess) {
                                     received.offers.size.toString(),filled=true,onClick={ openExchange("",2) })
                                 for (event in received.events) {
                                     val data=event["data"].objectValue()
-                                    val sender=data.text("senderCharUuid")
-                                    val other=if (sender==id) data.text("recipientCharUuid") else sender
+                                    val other=interactionPeer(data,id) ?: continue
                                     val title=others.firstOrNull { it.text("charUuid")==other }?.participantName()
                                         ?: event.text("actorName").ifBlank { "Игрок" }
                                     ShareTile(Modifier.fillMaxWidth(),onClick={ openExchange(other,0) }) {

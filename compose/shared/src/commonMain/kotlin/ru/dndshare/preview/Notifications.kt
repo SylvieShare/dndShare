@@ -41,12 +41,20 @@ internal class AppNotice(
     val singleDie: Int? = null,
     val pendingRoll: Boolean = false,
     val outcome: String? = null,
+    val application: JsonObject? = null,
 ) {
     var resolved by mutableStateOf<AppNotice?>(null)
 }
 
 internal class NoticeCenter {
     val entries = mutableStateListOf<AppNotice>()
+    // Retain only delivery identifiers, never message bodies, after a panel closes.
+    private val deliveries = linkedSetOf<String>()
+    fun firstDelivery(key: String): Boolean {
+        if (!deliveries.add(key)) return false
+        if (deliveries.size > 500) deliveries.remove(deliveries.first())
+        return true
+    }
     fun dismiss(entry: AppNotice) { entries.remove(entry) }
     fun roll(formula: String, result: DiceResult) {
         val single = result.parts.singleOrNull()?.get("sides").number().takeIf {
@@ -166,8 +174,9 @@ private fun NoticeCard(entry: AppNotice, active: Boolean, onSwipe: () -> Unit, d
                 Row(Modifier.fillMaxWidth().padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(entry.title, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            if (entry.message.isNotBlank()) Text(entry.message, fontSize = 13.sp, lineHeight = 17.sp,
+                        if (entry.message.isNotBlank()) Text(entry.message, fontSize = 13.sp, lineHeight = 17.sp,
                             maxLines = 4, overflow = TextOverflow.Ellipsis, color = Share.colors.secondary)
+                        entry.application?.let { ApplicationSummary(it) }
                         entry.action?.let { Text(it, color = Share.colors.highlight, fontSize = 12.sp) }
                     }
                     CloseNotice(active, dismiss)
@@ -242,6 +251,8 @@ private fun RollNoticeContent(entry: AppNotice, active: Boolean, dismiss: () -> 
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             if (frame.parts.isNotEmpty()) RolledDice(frame.parts, motion = motion)
+            if (entry.key?.startsWith("session:")==true && entry.action!=null)
+                Text(entry.action,fontSize=12.sp,color=Share.colors.highlight)
             if (entry.message.isNotBlank()) Text(entry.message, fontSize = 12.sp, lineHeight = 16.sp,
                 maxLines = 3, overflow = TextOverflow.Ellipsis, color = Share.colors.secondary)
         }

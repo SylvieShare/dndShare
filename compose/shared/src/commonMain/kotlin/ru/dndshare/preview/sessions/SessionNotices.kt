@@ -5,70 +5,144 @@ import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 import ru.dndshare.data.LiveSession
+import ru.dndshare.data.PartyInbox
 import ru.dndshare.preview.*
 
-/** Only new or updated events from the current stream, never the history on first connect. */
 @Composable
-internal fun SessionNotices(session: String?, live: LiveSession, reading: Boolean, open: () -> Unit) {
+internal fun SessionNotices(
+    session: String?,live: LiveSession,reading: Boolean,inbox: PartyInbox? = null,
+    character: String? = null,open: (String?) -> Unit,
+) {
     val user = LocalSpace.current.user?.id ?: return
     if (session == null) return
     val notices = LocalNotices.current
     val latest by rememberUpdatedState(open)
-    val scope = "session:$session:"
-    val seen = remember(session, user) { mutableMapOf<String, JsonObject>() }
-    var initialized by remember(session, user) { mutableStateOf(false) }
-    DisposableEffect(session, user) {
-        onDispose { notices.entries.removeAll { it.key?.startsWith(scope) == true } }
+    val feed = remember(session,user,notices,character) {
+        SessionNoticeFeed(session,user,notices,character) { latest(it) }
     }
-    LaunchedEffect(reading, session, user) {
-        if (reading) notices.entries.removeAll { it.key?.startsWith(scope) == true }
+    DisposableEffect(feed) { onDispose { feed.clear() } }
+    LaunchedEffect(feed,live.events,live.connected,live.revoked,reading,inbox) {
+        if (live.revoked) feed.clear()
+        else feed.accept(live.events.takeIf { live.connected },inbox,reading)
     }
-    LaunchedEffect(live.events, live.connected, session, user) {
-        if (!live.connected) return@LaunchedEffect
-        for (event in live.events) {
-            val id = event.text("id")
-            if (id.isBlank()) continue
-            val previous = seen.put(id, event)
-            if (previous != null && sameNotice(previous, event)) continue
-            if (previous != null) notices.entries.removeAll { it.key == scope + id }
-            if (reading) continue
-            val data = event["data"].objectValue()
-            val type = event.text("type")
-            val author = event["authorUserId"].referenceId()
-            val actor = if (type == "rps_challenge") data["resolvedByUserId"].referenceId() ?: author else author
-            if (actor == user) continue
-            val recipient = event["recipientUserId"].referenceId() == user
-            if (type == "money_transfer") {
-                if (initialized) moneyNotice(event,user)?.let { text ->
-                    notices.post(AppNotice("Передача денег", text, key = scope + id))
-                }
-                continue
+}
+
+/** Merge the live chronicle and the sheet inbox. Only the live source owns event revisions. */
+internal class SessionNoticeFeed(
+    session: String,private val user: Long,private val notices: NoticeCenter,
+    private val character: String?,private val open: (String?) -> Unit,
+) {
+    private val scope="session:$session:"
+    private val seen=mutableMapOf<String,JsonObject>()
+    private var initialized=false
+
+    fun clear() { notices.entries.removeAll { it.key?.startsWith(scope)==true } }
+
+    fun accept(events: List<JsonObject>?,inbox: PartyInbox?,reading: Boolean) {
+        if (reading) clear()
+        if (events!=null) {
+            for (event in events) {
+                val id=event["id"].referenceId()?.takeIf { it>0 }?.toString() ?: continue
+                val previous=seen.put(id,event)
+                if (previous!=null && sameNotice(previous,event)) continue
+                deliver(id,event,reading,initial=!initialized)
             }
-            val pending = data.text("status") in listOf("", "pending", "choosing")
-            val direct = when (type) {
-                "item_transfer" -> recipient && pending
-                "chat_message", "rps_challenge" -> recipient || author == user
-                else -> false
-            }
-            if (!direct && event["sessionOwnerUserId"].referenceId() != user) continue
-            if (!initialized && !(recipient && pending && type in listOf("item_transfer","rps_challenge"))) continue
-            val title = event.text("action").ifBlank { "Событие сессии" }
-            val message = listOf(event.text("actorName").ifBlank { event.text("authorName") },
-                if (type == "item_transfer") transferContent(data)
-                else data.text("message").ifBlank { data.label() },
-                when (data.text("status")) {
-                    "pending" -> "Ожидает решения"
-                    "accepted" -> "Принято"
-                    "rejected" -> "Отклонено"
-                    else -> ""
-                }).filter(String::isNotBlank).joinToString(" · ")
-            notices.post(AppNotice(title, message, key = scope + id,
-                duration = if (type == "item_transfer") 10000 else 6000,
-                action = "Открыть", open = { latest() }))
+            seen.keys.retainAll(events.map { it.text("id") }.toSet())
+            initialized=true
         }
-        seen.keys.retainAll(live.events.map { it.text("id") }.toSet())
-        initialized = true
+        if (inbox==null) return
+        for (offer in inbox.offers) {
+            val id=offer["eventId"].referenceId()?.takeIf { it>0 }?.toString() ?: continue
+            if (id in seen || offer.text("status")!="pending" || offer["recipientUserId"].referenceId()!=user ||
+                offer["authorUserId"].referenceId()==null) continue
+            val data=JsonObject(offer + ("count" to (offer["entry"].objectValue()["count"] ?: JsonPrimitive(1))))
+            val event=buildJsonObject {
+                put("type","item_transfer")
+                put("action",if (offer.text("purpose")=="use") "Применение предмета" else "Передача предмета")
+                put("actorName",offer.text("senderName"))
+                put("authorUserId",offer.getValue("authorUserId"))
+                put("recipientUserId",user)
+                put("data",data)
+            }
+            deliver(id,event,reading,initial=false)
+        }
+        for (event in inbox.events) {
+            val id=event["id"].referenceId()?.takeIf { it>0 }?.toString() ?: continue
+            if (event.text("type") !in setOf("chat_message","rps_challenge")) continue
+            val current=seen[id]
+            if (current!=null && !sameNotice(current,event)) continue
+            deliver(id,event,reading,initial=false)
+        }
     }
+
+    private fun deliver(id:String,event:JsonObject,reading:Boolean,initial:Boolean) {
+        val key=scope+id
+        val data=event["data"].objectValue()
+        val type=event.text("type")
+        val author=event["authorUserId"].referenceId()
+        val actor=if (type=="rps_challenge") data["resolvedByUserId"].referenceId() ?: author else author
+        val recipient=event["recipientUserId"].referenceId()==user
+        val owner=event["sessionOwnerUserId"].referenceId()==user
+        val status=data.text("status")
+        val pending=status in setOf("","pending","choosing")
+        val interaction=type=="chat_message" || type=="rps_challenge"
+        val offer=pending && (type=="item_transfer" || interaction)
+        val application=if (type=="item_transfer" && recipient && status=="accepted" &&
+            data.text("purpose")=="use" && data["autoAccepted"]==JsonPrimitive(true))
+            data["applicationResult"] as? JsonObject else null
+        val phase=if(type=="rps_challenge") listOf(status,data.text("senderReady"),data.text("recipientReady")).joinToString(":") else ""
+        val delivery="$user:$key:$phase"
+        if (!offer) notices.entries.removeAll { it.key==key }
+        if (actor==user || author==null || author<=0) return
+        if (initial && !(recipient && !owner && pending && type in setOf("item_transfer","rps_challenge"))) return
+        val peer=if (character!=null && interaction) interactionPeer(data,character) else null
+        val action=when {
+            character==null -> "Открыть хронику"
+            peer==null -> "Открыть события"
+            type=="chat_message" -> "Открыть чат"
+            else -> "Ответить на вызов"
+        }
+        if (type=="money_transfer") {
+            if (!reading) moneyNotice(event,user)?.let { text ->
+                notices.post(AppNotice("Передача денег",text,key=key,action=action,open={open(null)}))
+            }
+            return
+        }
+        if (!owner && !(interaction && (recipient || author==user)) &&
+            !(type=="item_transfer" && recipient && pending) && application==null) return
+        if (offer && !notices.firstDelivery(delivery)) return
+        if (reading) return
+        val title=if(application!=null) "Применено · "+transferContent(data)
+            else event.text("action").ifBlank { "Событие сессии" }
+        val name=event.text("actorName").ifBlank { event.text("authorName") }
+        val result=data["result"].objectValue()
+        val total=result.text("total").takeIf { it.toDoubleOrNull()?.isFinite()==true && owner }
+        val message=listOf(name,
+            when {
+                application!=null -> ""
+                type=="item_transfer" -> transferContent(data)
+                else -> data.text("message").ifBlank { data.label() }
+            },
+            when(status) {
+                "pending" -> "Ожидает решения"
+                "accepted" -> if (application==null) "Принято" else ""
+                "rejected" -> "Отклонено"
+                else -> ""
+            }).filter(String::isNotBlank).joinToString(" · ")
+        notices.post(AppNotice(title,message,total,key=key,
+            duration=if(type=="item_transfer") 10000 else 6000,action=action,open={open(peer)},
+            parts=result["parts"].arrayValue().filterIsInstance<JsonObject>(),application=application))
+    }
+}
+
+internal fun interactionPeer(data:JsonObject,character:String):String? {
+    val sender=data.text("senderCharUuid")
+    val recipient=data.text("recipientCharUuid")
+    return when (character) {
+        sender -> recipient
+        recipient -> sender
+        else -> null
+    }?.takeIf { it.isNotBlank() && it!=character }
 }
 
 internal fun sameNotice(previous: JsonObject, current: JsonObject): Boolean =

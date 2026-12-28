@@ -121,3 +121,65 @@ export async function coinsSmoke(page,url,capture,requests){
   assert.deepEqual(requests.filter(r=>!r.startsWith('GET ')),['POST /char/courier/money-transfers'])
   await capture('coins-sent')
 }
+
+// The mail stream has no history. The pending item is known only to the owner's inbox.
+export async function partyNoticesSmoke(page,url,capture,requests){
+  assert.equal(new URL(url).hostname,'127.0.0.1')
+  await page.setViewportSize({width:390,height:915})
+  await page.goto('about:blank')
+  const endpoint=url+'api/char/courier/item-transfers'
+  const first=requests.length
+  let reads=0
+  await page.route(endpoint,async route=>{
+    assert.equal(route.request().method(),'GET')
+    const response=await route.fetch()
+    const {transfers}=await response.json()
+    reads++
+    await route.fulfill({json:{transfers:transfers.map(offer=>({...offer,eventId:802,authorUserId:15,
+      recipientUserId:7,sessionOwnerUserId:12,entry:{count:3}}))}})
+  })
+  const ready=page.waitForResponse(r=>r.url()===endpoint && r.ok())
+  await page.goto(url+'#/char/courier')
+  await ready
+  await capture('notice-inbox',1700)
+  assert.equal(reads,1)
+  await page.mouse.move(154,866)
+  // Hover must retain the action past the ten-second transfer deadline.
+  await capture('notice-held',10500)
+  await page.mouse.click(154,866)
+  await capture('notice-events',1400)
+  assert.ok(reads>1,'Notice must open and refresh the sheet inbox')
+  await page.keyboard.press('Escape')
+  await page.mouse.move(1,1)
+  await capture('notice-cleared',1150)
+  const region=()=>page.screenshot({clip:{x:68,y:800,width:265,height:90}})
+  const cleared=await region()
+  await page.mouse.click(302,41)
+  await page.waitForTimeout(1000)
+  await page.keyboard.press('Escape')
+  await page.mouse.move(1,1)
+  await capture('notice-repeat',1100)
+  assert.ok(cleared.equals(await region()),'Reloading pending offers repeated a dismissed card')
+  await page.unroute(endpoint)
+  await page.goto('about:blank')
+  const mail=url+'api/char/courier/interactions'
+  const peers=[]
+  await page.route(mail+'?**',async route=>{
+    const params=new URL(route.request().url()).searchParams
+    assert.equal(params.get('sessionUuid'),'mail')
+    if(params.get('peer'))peers.push(params.get('peer'))
+    const response=await route.fetch()
+    const {events}=await response.json()
+    await route.fulfill({json:{events:events.map(event=>({...event,recipientUserId:7,authorUserId:15,
+      sessionOwnerUserId:12,action:'Новое сообщение'})),hasMore:false}})
+  })
+  const unread=page.waitForResponse(r=>r.url().startsWith(mail+'?')&&r.ok())
+  await page.goto(url+'#/char/courier')
+  await unread
+  await capture('notice-message',1500)
+  assert.deepEqual(peers,[])
+  await page.mouse.click(154,866)
+  await capture('notice-conversation',1400)
+  assert.deepEqual(peers,['peer'])
+  assert.deepEqual(requests.slice(first).filter(row=>!row.startsWith('GET ')),[])
+}
