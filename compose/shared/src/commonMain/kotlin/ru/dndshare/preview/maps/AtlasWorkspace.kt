@@ -117,26 +117,34 @@ private fun AtlasDetail(book: CampaignBook, map: JsonObject, library: () -> Unit
     var inserting by remember { mutableStateOf(false) }
     var bendBefore by remember { mutableStateOf<String?>(null) }
     fun reset() { bendBefore = null; inserting = false }
-    fun tapped(p: Offset, hit: JsonObject?) {
-        val bend = bendBefore
+    fun tapped(p:Offset,hit:AtlasMarker?,continueRoute:Boolean) {
+        val bend=bendBefore
         when {
-            route != null && bend != null -> book.save(map) { atlas.bend(route,bend,p.x,p.y) }
-            route != null && inserting -> {
-                if (hit != null && !hit.flag("control")) book.save(map) { atlas.visit(route,hit.text("id")) }
-                else editing = StopEditor(route,StopDraft(p.x,p.y))
+            route!=null && bend!=null -> book.saveAfter(map,{listOf(atlas.bend(route,bend,p.x,p.y))}) { reset() }
+            route!=null && (inserting || continueRoute) -> {
+                val source=hit?.point?.text("id")
+                if (source!=null && !atlas.canVisit(route,source)) return
+                val draft=if (hit!=null) StopDraft.from(hit.point) else StopDraft(p.x,p.y,chapters=listOfNotNull(book.chapterId))
+                book.saveAfter(map,{
+                    listOf(if(source!=null) atlas.visit(route,source) else atlas.stop(route,draft))
+                }) { changes ->
+                    val patch=changes.single()
+                    val point=if (patch.op=="insert") patch.value.jsonObject else patch.value.jsonObject.rows("points").last()
+                    reset()
+                    editing=StopEditor(route,draft,point.text("id"))
+                }
             }
-            hit != null && !hit.flag("control") -> {
-                val owner = atlas.routes.firstOrNull { hit in it.rows("points") } ?: return
-                chosen = owner.text("id")
-                editing = StopEditor(owner.text("id"),StopDraft.from(hit),hit.text("id"))
+            hit!=null -> {
+                val owner=hit.route.text("id")
+                chosen=owner
+                editing=StopEditor(owner,StopDraft.from(hit.point),hit.visit.text("id"))
             }
         }
-        reset()
     }
     Column(Modifier.fillMaxSize(),verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp),verticalAlignment = Alignment.CenterVertically) {
             ShareTextButton({ reset(); library() }) { Text("Карты мира") }
-            Text(map.text("name"),Modifier.weight(1f),maxLines = 1)
+            ShareTitle(map.text("name"),Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
             ShareTextButton(book.request::retry, enabled = !book.action.busy) { Text("Обновить") }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp).horizontalScroll(rememberScrollState()),
@@ -150,10 +158,12 @@ private fun AtlasDetail(book: CampaignBook, map: JsonObject, library: () -> Unit
                 }
             }
         }
-        if (inserting || bendBefore != null) ShareHint(if (inserting) "Отметьте остановку или выберите существующую."
-            else "Укажите место изгиба маршрута.",Modifier.padding(horizontal = 14.dp))
-        AtlasCanvas(atlas,route,Modifier.weight(1f).fillMaxWidth(),book.ready,{ p, target -> tapped(p, target) }) { id, pos ->
-            book.save(map) { atlas.move(id,pos.x,pos.y) }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            AtlasCanvas(atlas,route,Modifier.fillMaxSize(),book,inserting || bendBefore!=null,
+                { reset() },{ chosen=it },editing,{ editing=null }) { pos,hit,quick -> tapped(pos,hit,quick) }
+            if (inserting || bendBefore!=null) ShareHint(if (inserting) "Отметьте остановку или выберите существующую."
+                else "Укажите место изгиба маршрута.",Modifier.align(Alignment.TopCenter).padding(6.dp)
+                    .background(Share.colors.popup,MaterialTheme.shapes.small).padding(8.dp))
         }
     }
     if (actions) RoutePanel(book,atlas,active,
@@ -161,5 +171,4 @@ private fun AtlasDetail(book: CampaignBook, map: JsonObject, library: () -> Unit
         add = { inserting = true; actions = false },
         bend = { bendBefore = it; actions = false },
         close = { actions = false })
-    editing?.let { editor -> StopPanel(book,atlas,editor) { editing = null } }
 }

@@ -48,7 +48,8 @@ class Atlas(val source: JsonObject) {
         return SheetPatch(path = sheetPath("name"), value = JsonPrimitive(name.trim()))
     }
 
-    fun updateRoute(id: String?, name: String, color: String): SheetPatch {
+    fun updateRoute(id: String?, name: String, color: String, players:List<Long>?=null): SheetPatch {
+        require(players==null || (players.size<=100 && players.all { it>0 } && players.distinct().size==players.size))
         require(name.trim().length in 1..120 && color.matches(Regex("#[0-9a-fA-F]{6}")))
         require(id != null || routes.size < 64) { "Достигнут предел в 64 маршрута." }
         val uid = id ?: newId()
@@ -56,6 +57,7 @@ class Atlas(val source: JsonObject) {
             if (id == null) {
                 put("id", uid); put("playerIds", JsonArray(emptyList())); put("points", JsonArray(emptyList()))
             } else route(id).forEach { (k, v) -> put(k, v) }
+            if (players!=null) put("playerIds",JsonArray(players.map(::JsonPrimitive)))
             put("name", name.trim()); put("color", color)
         }
         return if (id == null) SheetPatch("insert", path(uid), row) else replace(id, row)
@@ -83,6 +85,7 @@ class Atlas(val source: JsonObject) {
     fun visit(routeId: String, id: String): SheetPatch {
         val def = resolve(requireNotNull(byId[id]))
         require(!def.flag("control"))
+        require(canVisit(routeId,id)) { "Маршрут уже заканчивается в этой точке." }
         return insert(routeId, buildJsonObject {
             put("id", newId()); put("refId", def.text("id")); put("x", 0); put("y", 0)
             put("name", ""); put("note", "")
@@ -106,15 +109,40 @@ class Atlas(val source: JsonObject) {
             sheetSelector("id", target.getValue("id")), value = changed)
     }
 
-    fun reorder(routeId: String, from: Int, to: Int): SheetPatch {
-        val route = route(routeId)
-        val ordered = route.rows("points").toMutableList()
-        require(from in ordered.indices && to in ordered.indices && from != to)
-        ordered.add(to, ordered.removeAt(from))
-        require(!ordered.first().flag("control") && !ordered.last().flag("control")) {
-            "Изгиб должен оставаться между остановками."
+    fun canVisit(routeId:String,id:String):Boolean {
+        val target=byId[id]?.let(::resolve) ?: return false
+        if (target.flag("control")) return false
+        val last=route(routeId).rows("points").lastOrNull { !it.flag("control") } ?: return true
+        return resolve(last).text("id")!=target.text("id")
+    }
+
+    /** Indices refer to visits. A reverse trip uses the same bends in reverse order. */
+    fun reorder(routeId:String,from:Int,to:Int):SheetPatch {
+        val route=route(routeId)
+        val rows=route.rows("points")
+        val visits=rows.filterNot { it.flag("control") }.toMutableList()
+        require(from in visits.indices && to in visits.indices && from!=to)
+        val bends=mutableMapOf<Pair<String,String>,List<JsonObject>>()
+        for (leg in route.legs()) {
+            val controls=leg.entries.drop(1).dropLast(1)
+            bends[leg.start to leg.end]=controls
+            bends[leg.end to leg.start]=controls.asReversed()
         }
-        return replace(routeId, route.withPoints(ordered))
+        visits.add(to,visits.removeAt(from))
+        val next=buildList {
+            for ((index,point) in visits.withIndex()) {
+                if (index>0) addAll(bends[visits[index-1].text("id") to point.text("id")].orEmpty())
+                add(point)
+            }
+        }
+        return replace(routeId,route.withPoints(next))
+    }
+
+    fun clearBends(leg:RouteLeg):SheetPatch {
+        val route=route(leg.route)
+        require(leg in route.legs() && leg.entries.size>2)
+        val controls=leg.entries.drop(1).dropLast(1).map { it.text("id") }.toSet()
+        return replace(leg.route,route.withPoints(route.rows("points").filterNot { it.text("id") in controls }))
     }
 
     // Promote the first remaining visit when deleting the original stop. All other references follow it.
@@ -130,18 +158,11 @@ class Atlas(val source: JsonObject) {
             }
         }
         val kept = next.flatMap { it.rows("points") }.mapTo(mutableSetOf()) { it.text("id") }
-        val promoted = mutableMapOf<String, JsonElement>()
         val fixed = next.map { row ->
             row.withPoints(row.rows("points").map { p ->
-                val ref = p.text("refId")
-                when {
-                    ref.isBlank() || ref in kept -> p
-                    ref in promoted -> JsonObject(p + ("refId" to promoted.getValue(ref)))
-                    else -> {
-                        promoted[ref] = p.getValue("id")
-                        JsonObject(byId.getValue(ref) + ("id" to p.getValue("id")))
-                    }
-                }
+                val ref=p.text("refId")
+                // Retain the definition's stable ID. Later visits, even on another route, keep their links.
+                if (ref.isNotBlank() && kept.add(ref)) byId.getValue(ref) else p
             })
         }
         return SheetPatch(path = sheetPath("routes"), value = JsonArray(fixed))

@@ -152,7 +152,7 @@ private fun SessionSurface(owner:String?,content:@Composable ColumnScope.()->Uni
 }
 
 @Composable
-internal fun SessionPage(id: String, requested: Long?, music: @Composable (SessionView, Boolean, () -> Unit) -> Unit, maps: @Composable (SessionView, MapBook) -> Unit) {
+internal fun SessionPage(id: String, requested: Long?, music: @Composable (SessionView, Boolean, () -> Unit) -> Unit, maps: @Composable (SessionView, MapBook, Long?, (JsonObject)->Unit) -> Unit) {
     val nav = LocalNav.current
     val repo = LocalSpace.current.sessions
     val positions = LocalSpace.current.worldPositions
@@ -293,7 +293,13 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
                     } else if (view.master && label == "Дневник") {
                         SessionDiary(view,requested)
                     } else if (view.master && label in setOf("Карты", "Мир")) {
-                        maps(view, if (label == "Карты") MapBook.Table else MapBook.World)
+                        maps(view.copy(participants=participants),if (label=="Карты") MapBook.Table else MapBook.World,
+                            (canvas.chapter ?: view.currentChapter)?.get("id").referenceId()) { chapter ->
+                            canvas.scene=null
+                            canvas.arcId=chapter["arcId"].referenceId()
+                            canvas.chapter=chapter
+                            select("Сюжет")
+                        }
                     } else if (view.master && label == "Бой") {
                         BattleDesk(requireNotNull(desk), canvas.combatSource)
                     } else Page {

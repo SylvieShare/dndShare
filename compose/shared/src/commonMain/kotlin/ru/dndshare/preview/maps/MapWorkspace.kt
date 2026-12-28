@@ -24,12 +24,15 @@ internal fun deskSelection(rows:List<JsonObject>,display:JsonObject,selection:St
 internal class CampaignBook(
     val view: SessionView, val kind: MapBook, val service: CampaignMaps,
     val request: Request<JsonObject>, val action: Action,
+    val chapterId:Long?,val openChapter:(JsonObject)->Unit,
 ) {
     val ready get() = !action.busy && !request.loading && request.failure == null
 
     fun save(map: JsonObject, change: () -> SheetPatch) = saveTogether(map) { listOf(change()) }
 
-    fun saveTogether(map: JsonObject, change: () -> List<SheetPatch>) {
+    fun saveTogether(map: JsonObject, change: () -> List<SheetPatch>) = saveAfter(map,change) {}
+
+    fun saveAfter(map:JsonObject,change:()->List<SheetPatch>,committed:(List<SheetPatch>)->Unit) {
         if (!ready) return
         val patch = try { change() } catch (e: IllegalArgumentException) {
             action.error = e.message ?: "Проверьте параметры."
@@ -38,6 +41,7 @@ internal class CampaignBook(
         action.run {
             try {
                 request.value = service.apply(view, kind, map, patch)
+                committed(patch)
             } catch (e: Problem) {
                 if (e.status in setOf(401,403,404)) request.value = null
                 request.retry()
@@ -48,14 +52,15 @@ internal class CampaignBook(
 }
 
 @Composable
-internal fun MapWorkspace(view: SessionView, kind: MapBook) {
+internal fun MapWorkspace(view: SessionView, kind: MapBook,chapterId:Long?,openChapter:(JsonObject)->Unit) {
     if (!view.master) return
     val repo = LocalSpace.current.campaignMaps
     val request = rememberRequest(view.session.uuid, kind) { repo.load(view, kind) }
     val action = rememberAction()
     ScreenUpdates(view.session.uuid,if (kind==MapBook.World) ScreenChannel.World else ScreenChannel.Map,
         request,30000L,action)
-    val book = remember(view, request, kind) { CampaignBook(view, kind, repo, request, action) }
+    val latestChapter by rememberUpdatedState(openChapter)
+    val book = remember(view,request,kind,chapterId) { CampaignBook(view,kind,repo,request,action,chapterId) { latestChapter(it) } }
     var selected by rememberSaveable(view.session.uuid, kind.name) { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (action.busy) ShareSpinner(Modifier.size(20.dp).align(Alignment.CenterHorizontally))

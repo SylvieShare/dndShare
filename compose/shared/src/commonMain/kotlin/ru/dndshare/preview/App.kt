@@ -200,8 +200,8 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
                                                             path == "/sessions" -> SessionList()
                                                             path.startsWith("/sessions/") -> SessionPage(path.substringBefore('?').substringAfterLast('/'),
                                                                 requested = if (path.contains("?view=journal")) path.substringAfter("occurrence=","0").toLongOrNull() else null,
-                                                                music = { view, active, open -> MusicPage(view,active,open) }) { view, book ->
-                                                                MapWorkspace(view, book)
+                                                                music = { view, active, open -> MusicPage(view,active,open) }) { view, book, chapter, openChapter ->
+                                                                MapWorkspace(view,book,chapter,openChapter)
                                                             }
                                                             path.startsWith("/join/") -> JoinPage(path,{ sheetMemory.select(it,it.portraitUrl()) }) { invitation ->
                                                                 val all = sources.value.orEmpty()
