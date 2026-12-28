@@ -69,12 +69,31 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure,r
     }
     const reviewType = p.match(/^\/suggest\/(\d+)(?:\/items)?$/)?.[1]
     if(data.reviewSuggests?.[reviewType])return reply({items:data.reviewSuggests[reviewType]})
-    if(p==='/suggest/types')return reply({items:[{id:1,name:'Языки'}]})
+    if(p==='/suggest/types')return reply({items:data.dictionaryTypes??[{id:1,name:'Языки'}]})
     if(p==='/suggest/batch')return reply({items:{1:[{id:1,typeId:1,value:'Общий'}],
       3:[{id:3,typeId:3,value:'Лёгкие доспехи'}],12:[{id:5,typeId:12,value:'Холод'}],...data.reviewSuggests}})
     if(p==='/suggest/24')return reply({items:[{id:24,typeId:24,value:'Помощь',code:'help',desc:'Описание действия.'}]})
+    const wordPath=p.match(/^\/suggest\/1\/(\d+)(\/make-base)?$/)
+    if(wordPath){
+      const index=glossary.findIndex(row=>row.id===Number(wordPath[1]))
+      if(index<0)return reply({},404)
+      const word=glossary[index]
+      const curator=user.roles.includes('HANDBOOK_ADMIN')
+      if(!signedIn||(!curator&&word.userId!==user.id))return reply({},401)
+      if(wordPath[2]&&req.method==='POST'){
+        if(!curator)return reply({},403)
+        delete word.userId
+        return reply(word)
+      }
+      if(req.method==='DELETE'){glossary.splice(index,1);return reply({},204)}
+      if(req.method==='PUT'){
+        for(const key of ['value','desc','color','code'])word[key]=body[key]
+        return reply(word)
+      }
+      return reply({},405)
+    }
     if(p==='/suggest/1'&&req.method==='POST'&&signedIn){
-      const row={...body,id:88,typeId:1,userId:7}
+      const row={...body,id:Math.max(87,...glossary.map(w=>w.id))+1,typeId:1,userId:user.id}
       glossary.push(row)
       return reply(row)
     }
@@ -443,7 +462,7 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure,r
       const rows=dnd?items:[]
       return reply({protocol:1,full:true,hasMore:false,serverTime:'2026-01-01',cursor:'head',
         entries:rows.map(item=>({item,id:item.id,changedAt:item.changedAt ?? "2026-01-01",revision:1,deleted:false})),
-        metadata:dnd?{types,books:items[0].contentSources,suggestTypes:[{id:1,name:'Языки'}],suggests:{
+        metadata:dnd?{types,books:items[0].contentSources,suggestTypes:data.dictionaryTypes??[{id:1,name:'Языки'}],suggests:{
           1:glossary,3:[{id:3,typeId:3,value:'Лёгкие доспехи'}],12:[{id:5,typeId:12,value:'Холод'}],
           24:[{id:24,typeId:24,value:'Помощь',code:'help',desc:'Описание действия.'}],...data.reviewSuggests,
         }}:{},visibleIds:rows.map(item=>item.id)})

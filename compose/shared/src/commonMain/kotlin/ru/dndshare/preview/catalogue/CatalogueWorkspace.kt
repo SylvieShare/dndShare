@@ -65,7 +65,7 @@ internal fun CatalogueWorkspace(context:GameContext,repo:Catalogue,index:Index?,
 }
 
 @Composable
-private fun HandbookTitle(type:ItemType) {
+internal fun HandbookTitle(type:ItemType) {
     val nav=LocalNav.current
     DisposableEffect(nav,type.id,type.name,type.iconImageUrl) {
         nav.collectionTitle=type

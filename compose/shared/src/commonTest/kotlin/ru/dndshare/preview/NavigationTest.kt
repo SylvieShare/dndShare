@@ -6,6 +6,21 @@ import ru.dndshare.data.*
 import ru.dndshare.client.model.*
 
 class NavigationTest {
+    @Test fun dictionarySelectionKeepsTheListScopeAndBackReturnsToTheType() {
+        val route="/handbook/dictionary/1"
+        assertEquals("$route/24",appPath("/handbook/dictionary?type=1&item=24"))
+        assertEquals(route,"$route/24".pageKey)
+        assertNotEquals(route,"/handbook/dictionary/2/24".pageKey)
+        assertNull(appPath("/handbook/dictionary/1/0"))
+        val nav=Navigation(route)
+        nav.setStartPage(true)
+        nav.go("$route/24")
+        nav.replace("$route/31")
+        nav.back()
+        assertEquals(route,nav.current)
+        assertEquals(listOf("/chars",route),nav.history())
+    }
+
     @Test fun legacyLinkIncludesTypeAndEditionOnlyForDirectItems() {
         val link="/handbook/item/54?sourceVersionId=1"
         assertEquals("/handbook/objects/3?item=54&sourceVersionId=1",legacyRoute(link,3L))

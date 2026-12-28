@@ -70,6 +70,8 @@ data class SuggestType(
     val color: String? = null,
     val svg: String? = null,
     val coverImageUrl: String? = null,
+    val iconImageUrl: String? = null,
+    val countItems: Int? = null,
 )
 
 @Serializable data class Book(val id: Long, val name: String, val code: String = "")

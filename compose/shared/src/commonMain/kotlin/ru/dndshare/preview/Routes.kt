@@ -109,6 +109,7 @@ internal val String.pageKey get()=when {
     startsWith("/sessions/") -> substringBefore('?')
     startsWith("/char/") -> substringBefore('?')+(linkArgument(this,"session")?.let { "?session=$it" } ?: "")
     startsWith("/handbook/objects/") -> withoutSelection()
+    startsWith("/handbook/dictionary/") -> "/handbook/dictionary/"+removePrefix("/handbook/dictionary/").substringBefore('/')
     else -> this
 }
 

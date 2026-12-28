@@ -18,6 +18,37 @@ class CatalogueEditsTest {
 
     private fun edits(user: User?,http: Transport) = CatalogueEdits(http,Catalogue(http,Memory()),user)
 
+    @Test fun dictionaryPermissionsAndConcurrentChangesAreCheckedBeforeWriting()=runTest {
+        val word=Suggest(80,1,"Язык",userId=11)
+        var remote=word
+        val writes=mutableListOf<String>()
+        val http=Transport { path,method,_ ->
+            if (method=="GET") {
+                assertEquals("/api/suggest/1",path)
+                Response(200,buildJsonObject { put("items",WireJson.encodeToJsonElement(listOf(remote))) }.toString())
+            } else {
+                writes.add("$method $path")
+                Response(200,WireJson.encodeToJsonElement(remote).toString())
+            }
+        }
+        assertFalse(edits(null,http).canEdit(word))
+        assertFalse(edits(admin,http).canEdit(word.copy(userId=null)))
+        assertFalse(edits(admin,http).canEdit(word.copy(userId=13)))
+        assertFalse(edits(player,http).canPublish(word.userId))
+        assertTrue(edits(curator,http).canEdit(word.copy(userId=null)))
+        assertTrue(edits(curator,http).canPublish(word.userId))
+        remote=word.copy(code="changed")
+        assertEquals(409,assertFailsWith<Problem> { edits(player,http).delete(word) }.status)
+        assertEquals(409,assertFailsWith<Problem> { edits(curator,http).publish(word) }.status)
+        assertEquals(409,assertFailsWith<Problem> { edits(player,http).word(1,word,WordForm("Edit")) }.status)
+        assertTrue(writes.isEmpty())
+        remote=word
+        edits(player,http).word(1,word,WordForm("Edit"))
+        edits(curator,http).publish(word)
+        edits(player,http).delete(word)
+        assertEquals(listOf("PUT /api/suggest/1/80","POST /api/suggest/1/80/make-base","DELETE /api/suggest/1/80"),writes)
+    }
+
     @Test fun writesUseObservedVersionAndRecognizeALostAcknowledgement()=runTest {
         var current=personal
         var puts=0

@@ -12,10 +12,10 @@ class HandbookSyncTest {
         var time = 10_000L
         val paths = mutableListOf<String>()
         val item = CatalogueItem(12, 2, "Ёж")
-        val word = Suggest(3, 5, "Общий")
+        val word = Suggest(3, 5, "Общий", iconImageUrl="/api/storage/images/10")
         val metadata = HandbookMetadata(
             types = listOf(ItemType(2, "Звери")),
-            suggestTypes = listOf(SuggestType(5, "Языки")),
+            suggestTypes = listOf(SuggestType(5, "Языки", iconImageUrl="/api/storage/images/11", countItems=1)),
             suggests = mapOf("5" to listOf(word)),
             books = listOf(Book(7, "Книга игрока")),
         )
@@ -31,6 +31,7 @@ class HandbookSyncTest {
         val restored = Catalogue(api, db) { time }
         connected = false
         assertEquals(listOf(word), restored.handbookDictionary(1, 5))
+        assertEquals(listOf("/api/storage/images/10","/api/storage/images/11"),restored.dictionaryIconUrls(listOf(1)))
         assertEquals(metadata.books, restored.handbookIndex(GameContext(sourceId = 1, sourceVersionId = 11)).books)
         val firstCalls = paths.size
         time += 299_000

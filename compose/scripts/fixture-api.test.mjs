@@ -4,8 +4,8 @@ import http from 'node:http'
 import fs from 'node:fs'
 import {fixtureApi} from './fixture-api.mjs'
 
-async function localApi(t) {
-  const api=fixtureApi(true)
+async function localApi(t,options) {
+  const api=fixtureApi(true,options)
   const server=http.createServer((req,res)=>api.handle(req,res))
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
   t.after(()=>{server.closeAllConnections();server.close()})
@@ -117,4 +117,21 @@ test('published maps are immutable, subscriptions gate copying, and snapshots su
   assert.equal((await rows('subscriptions')).length,0)
   assert.deepEqual((await (await api('sessions/table/maps')).json()).maps.at(-1),snapshot)
   assert.deepEqual((await (await api('maps/'+copy.id)).json()).document,snapshot.document)
+})
+
+test('dictionary ownership, publication and removal are checked before a write',async t=>{
+  const send=await localApi(t)
+  const change={method:'PUT',body:JSON.stringify({value:'Edited'})}
+  assert.equal((await send('suggest/1/24',change)).status,401)
+  const row=await (await send('suggest/1',{method:'POST',body:JSON.stringify({value:'Personal'})})).json()
+  const path='suggest/1/'+row.id
+  assert.equal((await (await send(path,change)).json()).value,'Edited')
+  assert.equal((await send(path+'/make-base',{method:'POST'})).status,403)
+  assert.equal((await send(path,{method:'DELETE'})).status,204)
+  assert.equal((await send(path,change)).status,404)
+  const curator=await localApi(t,{configure:d=>d.user.roles.push('HANDBOOK_ADMIN')})
+  const own=await (await curator('suggest/1',{method:'POST',body:JSON.stringify({value:'Owned'})})).json()
+  const shared=await curator('suggest/1/'+own.id+'/make-base',{method:'POST'})
+  assert.equal(shared.status,200)
+  assert.equal((await shared.json()).userId,undefined)
 })

@@ -140,10 +140,11 @@ class Catalogue internal constructor(
         local.record<Snapshot>("library:$source")?.metadata
 
     suspend fun dictionaryIconUrls(sources: List<Long>): List<String> {
-        val dictionaries = sources.mapNotNull { downloadedMetadata(it)?.suggests }
-        val stats = dictionaries.flatMap { it["16"].orEmpty() }
-        val words = dictionaries.flatMap { it.values.flatten() }
-        return (stats + words).mapNotNull { it.iconImageUrl }.distinct()
+        val metadata = sources.mapNotNull { downloadedMetadata(it) }
+        val stats = metadata.flatMap { it.suggests["16"].orEmpty() }
+        val words = metadata.flatMap { it.suggests.values.flatten() }
+        val sections = metadata.flatMap { it.suggestTypes }.mapNotNull { it.iconImageUrl }
+        return ((stats + words).mapNotNull { it.iconImageUrl } + sections).distinct()
     }
 
     suspend fun localIndex(context: GameContext): Index? =

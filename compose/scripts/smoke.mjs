@@ -95,7 +95,15 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
   chronicle:historyEvents,
   thumbnail:process.argv.includes('--cover') ? fs.readFileSync(path.join(root,'shared/build/generated/dndArtwork/drawable/character_placeholder.png')) : undefined,
   recordSheetEvents:process.argv.includes('--dawn') || process.argv.includes('--inventory-events') || process.argv.includes('--resource-events'),
-  configure: process.argv.includes('--catalogue-picker') ? pickerFixture : process.argv.includes('--equipment') ? data=>{
+  configure: process.argv.includes('--dictionary') ? data=>{
+    if(process.argv.includes('--curator'))data.user.roles.push('HANDBOOK_ADMIN')
+    data.dictionaryTypes=[{id:1,name:'Языки',countItems:2,color:'#71bbd0'},
+      {id:3,name:'Владения',iconImageUrl:'/api/storage/images/9200',coverImageUrl:'/api/storage/images/9201',countItems:1}]
+    data.glossary.push({id:28,typeId:1,value:'Лесной',code:'sylvan',color:'#87cb91',
+      svg:'<svg viewBox="0 0 24 24"><path d="M12 2 L22 14 L12 22 L2 14 Z"/></svg>',desc:'Язык лесных народов.'})
+    data.uploads.set(9200,fs.readFileSync(path.join(root,'shared/artwork/character_placeholder.png')))
+    data.uploads.set(9201,fs.readFileSync(path.join(root,'decals/rune.png')))
+  } : process.argv.includes('--catalogue-picker') ? pickerFixture : process.argv.includes('--equipment') ? data=>{
     data.types.push({id:1,name:'Оружие',parentTypeId:2},{id:19,name:'Магические предметы',fields:[
       {key:'activation',name:'Активация',type:'string',group:true},
       {key:'attunement',name:'Настройка',filter:true,filter_values:['required','none'],

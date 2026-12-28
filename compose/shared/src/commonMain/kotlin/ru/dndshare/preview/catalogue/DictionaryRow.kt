@@ -21,27 +21,38 @@ import org.jetbrains.compose.resources.painterResource
 import ru.sylvieshare.ui.*
 
 @Composable
-internal fun DictionaryRow(row:Suggest,selected:Boolean=false,select:(()->Unit)?=null,edit:(()->Unit)?=null) {
+internal fun DictionaryIcon(row:Suggest?,type:SuggestType?,modifier:Modifier) {
+    val name=row?.value ?: type?.name.orEmpty()
+    val color=colorFromHex(row?.color ?: type?.color.orEmpty(),Share.colors.highlight)
+    val image=row?.iconImageUrl?.takeIf(String::isNotBlank)
+    val svg=row?.svg?.takeIf(String::isNotBlank)
+    val fallback=type?.iconImageUrl?.takeIf(String::isNotBlank)
+    if (image!=null) Artwork(image,name,modifier,handbook=true,fit=true)
+    else DisplayGlyph(svg ?: if (fallback==null) type?.svg.orEmpty() else "",name,color,modifier) {
+        if(fallback!=null) Artwork(fallback,name,modifier,handbook=true,fit=true)
+        else Box(modifier.background(color.copy(alpha=.12f),MaterialTheme.shapes.small),contentAlignment=Alignment.Center) {
+            Text(name.take(1).uppercase(),fontWeight=FontWeight.Bold,color=color)
+        }
+    }
+}
+
+@Composable
+internal fun DictionaryRow(row:Suggest,selected:Boolean=false,select:(()->Unit)?=null,
+                           type:SuggestType?=null,description:Boolean=true,actions:(@Composable ()->Unit)?=null) {
     ShareTile(Modifier.fillMaxWidth(),selected=selected,onClick=select,
         color=if(select==null) Share.colors.surface else Share.colors.raised) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val accent=row.color?.removePrefix("#")?.takeIf { it.length==6 }?.toIntOrNull(16)
-                ?.let { Color(it or 0xff000000.toInt()) } ?: Share.colors.highlight
-            Box(Modifier.width(3.dp).height(32.dp).background(accent,MaterialTheme.shapes.small))
-            if (!row.iconImageUrl.isNullOrBlank()) {
-                Artwork(row.iconImageUrl,row.value,Modifier.padding(start=10.dp).size(34.dp),handbook=true,fit=true)
-            }
+            val accent=colorFromHex(row.color ?: type?.color.orEmpty(),Share.colors.highlight)
+            DictionaryIcon(row,type,Modifier.size(36.dp))
             Column(Modifier.weight(1f).padding(start=10.dp)) {
                 Text(row.value,fontWeight=FontWeight.Bold)
                 row.code?.takeIf { it.isNotBlank() && it!=row.value }?.let { SmallLabel(it,accent) }
             }
             if (select!=null && selected) Icon(painterResource(Res.drawable.lucide_circle_check),
                 "Выбрано",Modifier.size(20.dp),tint=Share.colors.highlight)
-            if (edit!=null) ShareIconButton(edit) {
-                Icon(painterResource(Res.drawable.lucide_pencil),"Изменить значение")
-            }
+            actions?.invoke()
         }
-        if (!row.desc.isNullOrBlank()) RichDescription(row.desc.orEmpty())
+        if (description && !row.desc.isNullOrBlank()) RichDescription(row.desc.orEmpty())
     }
 }
 
@@ -65,7 +76,8 @@ internal fun DictionaryPicker(scope:FormScope,type:Long,label:String,keys:List<S
                     LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         items(rows,key={it.id}) { row ->
                             ReferenceReader(scope.catalogue,scope.index,scope.library) {
-                                DictionaryRow(row,row.id.toString() in keys,select={choose(row)})
+                                DictionaryRow(row,row.id.toString() in keys,select={choose(row)},
+                                    type=scope.index?.dictionaries?.find { it.id==type })
                             }
                         }
                     }

@@ -6,8 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -61,26 +59,8 @@ internal fun HandbookPage(context: GameContext, path: String) {
         Feedback(action)
         if (repo.needsRefresh(context.sourceId)) ShareHint("Изменения сохранены. Обновите загруженный справочник, когда появится связь.")
         when {
-            path.startsWith("/handbook/dictionary/") && id != null -> {
-                val type = path.removePrefix("/handbook/dictionary/").substringBefore('/').toLong()
-                Dictionary(repo, context.sourceId, updated, type, id.takeIf { path.count { ch -> ch == '/' } == 4 })
-            }
-            path == "/handbook/dictionary" -> Loaded(index) { data ->
-                Page(horizontal = 0.dp) {
-                    val nav = LocalNav.current
-                    var filter by rememberSaveable { mutableStateOf("") }
-                    val entries = data.dictionaries.filter { it.name.contains(filter.trim(), ignoreCase = true) }
-                    ShareTextButton({ nav.go("/handbook") }) { Text("‹  К коллекциям") }
-                    ShareTile(Modifier.fillMaxWidth()) {
-                        ShareHeading("Словари")
-                        SearchField(filter, "Найти словарь…") { filter = it }
-                        entries.forEach { dict ->
-                            ShareValueRow(dict.name, "›", onClick = { nav.go("/handbook/dictionary/" + dict.id) })
-                        }
-                        if (entries.isEmpty()) ShareHint(if (filter.isBlank()) "Для этой системы нет словарей." else "Ничего не найдено")
-                    }
-                }
-            }
+            path==DictionaryRoot || path.startsWith("$DictionaryRoot/") ->
+                DictionaryWorkspace(context.sourceId,index,updated,path)
             path.startsWith("/handbook/item/") && id != null -> ItemPage(repo,id,offline,index.value,updated)
             path.startsWith("/handbook/objects/") && id!=null && index.value?.types?.none { it.id==id }==true ->
                 ForeignCollection(context,id,repo)
@@ -149,7 +129,7 @@ private fun Landing(index: Index, context: GameContext, repo: Catalogue, downloa
                 SectionHeading("Словари", index.dictionaries.size)
             }
             items(index.dictionaries, key = { "dict" + it.id }) { dict ->
-                ShareValueRow(dict.name, "›", filled = true, onClick = { nav.go("/handbook/dictionary/" + dict.id) })
+                DictionaryTypeRow(dict) { nav.go("$DictionaryRoot/"+dict.id) }
             }
             item(span = { GridItemSpan(maxLineSpan) }) { download() }
         }
@@ -188,33 +168,6 @@ private fun CollectionTile(type: ItemType, parent: String?, children: String, op
             }
             if (!type.iconImageUrl.isNullOrBlank()) HandbookArtwork(type.iconImageUrl, type.name,
                 Modifier.align(Alignment.CenterEnd).padding(end = 16.dp).size(96.dp))
-        }
-    }
-}
-
-@Composable
-private fun Dictionary(repo: Catalogue, source: Long, updated: Int, id: Long, selected: Long?) {
-    var query by rememberSaveable { mutableStateOf("") }
-    val edits = LocalSpace.current.catalogueEdits
-    val request = rememberRequest(repo, source, id, updated, cache = { repo.cachedDictionary(source, id) }) {
-        repo.handbookDictionary(source, id)
-    }
-    var editing by remember { mutableStateOf<Suggest?>(null) }
-    var creating by remember { mutableStateOf(false) }
-    fun close() { editing = null; creating = false }
-    if (creating || editing != null) DictionaryEditor(id,editing,::close) { close(); request.retry() }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) { SearchField(query) { query = it } }
-        if (edits.signedIn) ShareIconButton({ creating = true }) { Icon(painterResource(Res.drawable.lucide_plus),"Добавить значение") }
-    }
-    Loaded(request) { suggestions ->
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-            val rows = suggestions.filter { it.matchesSearch(query) }
-                .sortedByDescending { it.id == selected }
-            if (rows.isEmpty()) item { ShareHint("Ничего не найдено") }
-            items(rows, key = { it.id }) { row ->
-                DictionaryRow(row,row.id==selected,edit=if (edits.canEdit(row)) ({editing=row}) else null)
-            }
         }
     }
 }
