@@ -28,6 +28,7 @@ import ru.sylvieshare.ui.*
 internal fun PersonPhotos(editor:SheetEditor) {
     val photos=editor.sheet.values["person_photos"].arrayValue().filterIsInstance<JsonObject>()
     if (!editor.owner && photos.isEmpty()) return
+    val controls=galleryControls(editor.id,photos)
     val space=LocalSpace.current
     val media=LocalMedia.current
     val picker=LocalPhotos.current
@@ -69,11 +70,13 @@ internal fun PersonPhotos(editor:SheetEditor) {
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             Text("Галерея",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
             if (photos.isNotEmpty()) ShareHint(photos.size.toString())
+            controls?.Header()
         }
+        controls?.takeIf { it.active }?.state?.error?.let { Text(it,color=Share.colors.danger) }
         FlowRow(horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             for ((index,row) in photos.withIndex()) key(row.text("uid"),index) {
                 val title=row.text("name").ifBlank { "Фото "+(index+1) }
-                PhotoTile(row,title,cache,editor.owner && picker!=null,editor.enabled && !task.busy,
+                PhotoTile(row,title,cache,controls,editor.owner && picker!=null,editor.enabled && !task.busy,
                     view={viewing=row},remove={removing=row},download={
                         if (picker!=null) task.run {
                             val file=galleryContent(row,false,media,cache) { galleryExport(title,it) }
@@ -124,7 +127,7 @@ private fun photoRequest(row:JsonObject,cache:ArtworkCache?,small:Boolean):Reque
 
 @Composable
 private fun PhotoTile(
-    row:JsonObject,title:String,cache:ArtworkCache?,owner:Boolean,enabled:Boolean,
+    row:JsonObject,title:String,cache:ArtworkCache?,controls:GalleryControls?,owner:Boolean,enabled:Boolean,
     view:()->Unit,remove:()->Unit,download:()->Unit,
 ) {
     val request=photoRequest(row,cache,true)
@@ -138,16 +141,18 @@ private fun PhotoTile(
             if (image!=null) Image(image,title,Modifier.fillMaxSize(),contentScale=ContentScale.Fit)
             else if (request.loading) ShareSkeleton(Modifier.fillMaxSize())
             else Icon(painterResource(Res.drawable.lucide_image),title,tint=Share.colors.muted)
+            if (controls!=null && controls.selected(row.text("uid")) && controls.state.visible) DisplayBadge()
         }
-        if (menu) ShareActionMenu({ menu = false }, width = 224.dp) {
-            ShareActionItem("Посмотреть", onClick = shareMenuExitAction { menu=false; view() })
+        if (menu) ShareActionMenu({ menu = false }, width = if (controls==null) 224.dp else 268.dp) {
+            ShareActionItem("Посмотреть",icon={ Icon(painterResource(Res.drawable.lucide_maximize_2),null) },onClick = shareMenuExitAction { menu=false; view() })
             if (image==null && !request.loading) {
-                ShareActionItem("Обновить превью", onClick = shareMenuExitAction { menu=false; request.retry() })
+                ShareActionItem("Обновить превью",icon={ Icon(painterResource(Res.drawable.lucide_refresh_cw),null) },onClick = shareMenuExitAction { menu=false; request.retry() })
             }
+            controls?.PhotoActions(row.text("uid")) { menu=false }
             if (owner) {
-                ShareActionItem("Скачать изображение") { menu=false; download() }
+                ShareActionItem("Скачать изображение",icon={ Icon(painterResource(Res.drawable.lucide_download),null) }) { menu=false; download() }
                 ShareMenuDivider()
-                ShareActionItem("Удалить", enabled=enabled, danger=true, onClick = shareMenuExitAction { menu=false; remove() })
+                ShareActionItem("Удалить",icon={ Icon(painterResource(Res.drawable.lucide_trash),null,tint=Share.colors.danger) },enabled=enabled, danger=true, onClick = shareMenuExitAction { menu=false; remove() })
             }
         }
     }

@@ -14,14 +14,16 @@ import androidx.compose.runtime.setValue
 import ru.dndshare.data.Client
 
 class PreviewApplication : Application() {
+    internal val covers by lazy { CoverRuntime(this) }
     internal val platform by lazy { AndroidServices(this) }
     internal val client by lazy { Client(platform, AndroidStorage(this), platform, platform, AndroidPriorStorage(this)) }
 }
 
 class MainActivity : ComponentActivity() {
+    private lateinit var gallery:AndroidGalleryDisplay
     private val navigation = Navigation()
     private var foreground by mutableStateOf(false)
-    private val photos = AndroidPhotos(this)
+    internal val photos = AndroidPhotos(this)
     private val uploads = AndroidUploads(this)
     private val printer = AndroidPrinter(this)
 
@@ -35,9 +37,12 @@ class MainActivity : ComponentActivity() {
             else -> openLink(intent)
         }
         val app = application as PreviewApplication
+        gallery=AndroidGalleryDisplay(this,app.covers.player)
         setContent {
             BackHandler(navigation.canGoBack || navigation.report) { navigation.back() }
-            DndApp(app.client, app.platform, navigation, engine = SheetEngine, versionName = BuildConfig.VERSION_NAME, photos = photos, printer = printer, uploads = uploads, foreground = foreground)
+            androidx.compose.runtime.CompositionLocalProvider(LocalGalleryDisplay provides gallery) {
+                DndApp(app.client, app.platform, navigation, engine = SheetEngine, versionName = BuildConfig.VERSION_NAME, photos = photos, printer = printer, uploads = uploads, foreground = foreground)
+            }
         }
     }
 
@@ -46,12 +51,24 @@ class MainActivity : ComponentActivity() {
         foreground = true
     }
 
+    override fun onResume() {
+        super.onResume()
+        gallery.resume()
+    }
+
+    override fun onPause() {
+        gallery.pauseActivity()
+        super.onPause()
+    }
+
     override fun onStop() {
+        gallery.background()
         foreground = false
         super.onStop()
     }
 
     override fun onDestroy() {
+        gallery.dispose()
         printer.close()
         super.onDestroy()
     }

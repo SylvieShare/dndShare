@@ -58,8 +58,14 @@ internal fun SheetPage(
         if (session != null && preview == null && space.user != null) space.characters.masterSheet(id, session) else null
     }
     val repo = space.characters
+    val gallery=LocalGalleryDisplay.current
     val request = rememberRequest(repo, id, preview, master, cache = { preview?.saved ?: repo.cached(id) }) {
-        preview?.saved ?: master?.open() ?: repo.open(id)
+        try { preview?.saved ?: master?.open() ?: repo.open(id) }
+        catch (error:Problem) {
+            if (gallery!=null && error.status in setOf(401,403,404))
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { gallery.stop(id) }
+            throw error
+        }
     }
     val action = rememberAction()
     val memory = LocalSheetDisplayMemory.current
@@ -80,6 +86,7 @@ internal fun SheetPage(
             return@Column
         }
         if (master != null && master.revoked.collectAsState().value) {
+            LaunchedEffect(id,gallery) { gallery?.stop(id) }
             Page {
                 ShareHeading("Доступ к листу закрыт")
                 ShareHint("Участник покинул сессию или изменились ваши права.")
@@ -89,6 +96,7 @@ internal fun SheetPage(
         }
         Loaded(request) { latest ->
             val live=remember(latest) { latest.displayed }
+            WatchDisplayedPhotos(id,live.values)
             val repo = master?.repository(live) ?: space.characters
             val offline = LocalOffline.current
             if (master != null && live.userId != space.user?.id) {

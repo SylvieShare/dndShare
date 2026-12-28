@@ -91,6 +91,7 @@ const offlineHandbook = process.argv.includes('--offline-handbook')
 const historyEvents=chronicle?[saveEvent]:[]
 const api = fixtureApi(process.argv.includes('--signed-in'),{
   chronicle:historyEvents,
+  thumbnail:process.argv.includes('--cover') ? fs.readFileSync(path.join(root,'shared/build/generated/dndArtwork/drawable/character_placeholder.png')) : undefined,
   recordSheetEvents:process.argv.includes('--dawn') || process.argv.includes('--inventory-events') || process.argv.includes('--resource-events'),
   configure: process.argv.includes('--world-links') ? data=>{
     Object.assign(data.world.locations.find(row=>row.id===41),{imageId:4101,imageUrl:'/api/storage/images/4101'})
@@ -296,6 +297,11 @@ async function check(){
       return
     }
     if (process.argv.includes('--dev') && process.argv.includes('--signed-in')) {
+      if (process.argv.includes('--gallery')) {
+        await gallerySmoke(page,url,capture,api.requests,output)
+        assert.deepEqual(errors,[])
+        return
+      }
       if (process.argv.includes('--schedule')) {
         const {scheduleSmoke}=await import('./schedule-smoke.mjs')
         await scheduleSmoke(page,url,capture,api.requests)

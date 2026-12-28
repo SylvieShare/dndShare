@@ -101,34 +101,8 @@ internal class AndroidPhotos(private val activity: ComponentActivity) : PhotoPic
                 }
                 out.toByteArray()
             }
-            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(raw, 0, raw.size, options)
-            if (options.outWidth <= 0 || options.outHeight <= 0) throw Problem(400, "Неподдерживаемое изображение.")
-            while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize.coerceAtLeast(1) > edge) {
-                options.inSampleSize = options.inSampleSize.coerceAtLeast(1) * 2
-            }
-            options.inJustDecodeBounds = false
-            val bitmap = BitmapFactory.decodeByteArray(raw, 0, raw.size, options)
-                ?: throw Problem(400, "Не удалось прочитать изображение.")
-            val orientation = runCatching {
-                ExifInterface(ByteArrayInputStream(raw)).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)
-            }.getOrDefault(1)
-            val transform = Matrix().apply {
-                when (orientation) {
-                    2 -> setScale(-1f, 1f)
-                    3 -> setRotate(180f)
-                    4 -> setScale(1f, -1f)
-                    5 -> { setRotate(90f); postScale(-1f, 1f) }
-                    6 -> setRotate(90f)
-                    7 -> { setRotate(-90f); postScale(-1f, 1f) }
-                    8 -> setRotate(-90f)
-                }
-            }
-            val normalized = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, transform, true)
-            try { png(normalized) } finally {
-                if (normalized !== bitmap) normalized.recycle()
-                bitmap.recycle()
-            }
+            val photo=decodeOriented(raw,edge)
+            try { png(photo) } finally { photo.recycle() }
         }
     }
 
@@ -138,4 +112,35 @@ internal class AndroidPhotos(private val activity: ComponentActivity) : PhotoPic
     }
 
     override fun encode(image: ImageBitmap): ByteArray = png(image.asAndroidBitmap())
+}
+
+internal fun photoOrientation(raw:ByteArray)=runCatching {
+    ExifInterface(ByteArrayInputStream(raw)).getAttributeInt(ExifInterface.TAG_ORIENTATION,1)
+}.getOrDefault(1)
+
+internal fun decodeOriented(raw:ByteArray,edge:Int):Bitmap {
+    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(raw, 0, raw.size, options)
+    if (options.outWidth <= 0 || options.outHeight <= 0) throw Problem(400, "Неподдерживаемое изображение.")
+    while (maxOf(options.outWidth, options.outHeight).toLong() > edge.toLong()*options.inSampleSize.coerceAtLeast(1)) {
+        options.inSampleSize = options.inSampleSize.coerceAtLeast(1) * 2
+    }
+    options.inJustDecodeBounds = false
+    val bitmap = BitmapFactory.decodeByteArray(raw, 0, raw.size, options)
+        ?: throw Problem(400, "Не удалось прочитать изображение.")
+    val orientation=photoOrientation(raw)
+    val transform = Matrix().apply {
+        when (orientation) {
+            2 -> setScale(-1f, 1f)
+            3 -> setRotate(180f)
+            4 -> setScale(1f, -1f)
+            5 -> { setRotate(90f); postScale(-1f, 1f) }
+            6 -> setRotate(90f)
+            7 -> { setRotate(-90f); postScale(-1f, 1f) }
+            8 -> setRotate(-90f)
+        }
+    }
+    val normalized = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, transform, true)
+    if (normalized!==bitmap) bitmap.recycle()
+    return normalized
 }

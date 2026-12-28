@@ -117,10 +117,11 @@ internal fun CharactersPage() {
             }
         }
         removing?.let { row ->
+            val gallery=LocalGalleryDisplay.current
             ShareConfirmation("Удалить персонажа?","Лист «"+row.name+"» будет удалён из аккаунта.",
                 "Удалить","Отмена",{ removing=null },busy=action.busy,destructive=true) {
                 removing=null
-                action.run { space.characters.delete(row);list.retry() }
+                action.run { space.characters.delete(row);gallery?.stop(row.uuid);list.retry() }
             }
         }
     }

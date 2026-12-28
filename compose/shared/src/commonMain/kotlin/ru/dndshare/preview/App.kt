@@ -37,6 +37,7 @@ import ru.sylvieshare.ui.*
 internal val LocalSheetEngine=staticCompositionLocalOf<ru.dndshare.client.character.SheetEngine> { error("Sheet engine missing") }
 internal val LocalWorkspaceFocus = staticCompositionLocalOf<()->Unit> { {} }
 internal val LocalReducedMotion = staticCompositionLocalOf { false }
+val LocalGalleryDisplay=staticCompositionLocalOf<GalleryDisplay?> { null }
 internal val LocalForeground = staticCompositionLocalOf { true }
 internal val LocalWindow = staticCompositionLocalOf { ShareWindow.Phone }
 

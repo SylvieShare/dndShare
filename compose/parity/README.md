@@ -14,6 +14,19 @@
 
 Автономный прогон начинается с отдельной копии Git без каталога frontend. Подмодуль UI берётся из закреплённой ревизии. Соберите APK и Wasm по [инструкции](../README.md), запустите `python -B compose/scripts/verify_content.py` из корня. Проверьте `--guest-wizard` без входа, `--wizard-flow`, `--catalogue-images`, `--dawn`, `--inventory-events` и `--queue` с входом в dev, затем `--reading` в production. Для проверки split и отката выполните `node scripts/release/web-switch-smoke.mjs <путь-к-готовому-Vue-dist>`. Эти проверки не меняют домены или данные пользователей.
 
+## Внешний экран в Preview 0.2.170
+
+[Проверки проигрывателя](../data/src/jvmTest/kotlin/ru/dndshare/data/CoverPlayerTest.kt) используют виртуальное время. Они охватывают отбор фотографий, смену кадра через минуту, поворот, паузу, ошибку и отмену во время загрузки. В браузере `node scripts/smoke.mjs --dev --signed-in --gallery` проверяет загрузку, скачивание, просмотр, удаление, отмену и чужой лист.
+
+Для эмулятора соберите `:androidApp:assembleSmoke :androidApp:assembleSmokeAndroidTest`. В каталоге compose запустите `node scripts/smoke.mjs --dev --signed-in --cover --serve` и направьте порт эмулятора 18645 на локальный порт 18645. Установите обе тестовые сборки на одноразовый эмулятор. Сначала запустите [проверку меню](../androidApp/src/androidTest/kotlin/ru/dndshare/preview/CoverControlsTest.kt), затем [проверку Android](../androidApp/src/androidTest/kotlin/ru/dndshare/preview/CoverDisplayTest.kt). Второй класс завершает сеанс тестового аккаунта. Для повтора перезапустите локальный сервер.
+
+~~~powershell
+adb -s $Serial shell am instrument -w -e class ru.dndshare.preview.CoverControlsTest ru.dndshare.preview.smoke.test/androidx.test.runner.AndroidJUnitRunner
+adb -s $Serial shell am instrument -w -e class ru.dndshare.preview.CoverDisplayTest ru.dndshare.preview.smoke.test/androidx.test.runner.AndroidJUnitRunner
+~~~
+
+В проверке меню заменён только выход на второй экран. Проверка Android измеряет настоящий слой изображения, проверяет цвет кадра, очистку двух слоёв, сохранность выбора при пересоздании Activity и очистку кеша при выходе. На поддерживаемом устройстве остаются системный запрос и отказ, одновременный показ с обеих сторон, смена положения корпуса, фон и возврат, отключённая анимация и освобождение экрана после закрытия.
+
 ## Навигация в графе в Preview 0.2.168
 
 [Сценарий переходов](../scripts/story-motion-smoke.mjs) запускается через `node scripts/smoke.mjs --dev --signed-in --story-motion`. Он проверяет фокус при входе по ссылке, масштаб и центр камеры, подтверждение удаления сразу после выделения, отмену и отсутствие записей на сервер. Ответ со сценами удерживается, пока проверка сравнивает область карточки главы до и во время ожидания. При возврате сверяются камера и изображение главы. Отдельно проверяются переходы по связям и прерывание группового перемещения в `--story-graph`, размеры и редактирование блоков в `--story-blocks`.

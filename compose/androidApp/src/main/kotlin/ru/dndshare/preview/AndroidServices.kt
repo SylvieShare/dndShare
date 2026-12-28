@@ -1,7 +1,6 @@
 package ru.dndshare.preview
 
 import android.content.Context
-import kotlinx.coroutines.ensureActive
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -14,6 +13,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
@@ -161,7 +161,9 @@ internal class AndroidServices(context: Context) : Transport, Media, EventStream
         NativeBasis.rgba(bytes,level,width,height)
     }
 
-    override suspend fun image(address: String): ByteArray = withContext(Dispatchers.IO) {
+    override suspend fun image(address: String): ByteArray = imageBytes(address,8*1024*1024)
+
+    internal suspend fun imageBytes(address:String,limit:Int):ByteArray = withContext(Dispatchers.IO) {
         val connection = connect(if (address.startsWith("/")) origin + address else address)
         try {
             check(connection.responseCode == 200)
@@ -171,7 +173,8 @@ internal class AndroidServices(context: Context) : Transport, Media, EventStream
                 while (true) {
                     val n = stream.read(buffer)
                     if (n < 0) break
-                    check(out.size() + n <= 8 * 1024 * 1024)
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    check(out.size() + n <= limit)
                     out.write(buffer, 0, n)
                 }
                 out.toByteArray()

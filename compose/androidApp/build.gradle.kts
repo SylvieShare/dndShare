@@ -18,10 +18,11 @@ android {
     }
     defaultConfig {
         applicationId = "ru.dndshare.preview"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 26
         targetSdk = 37
-        versionCode = 171
-        versionName = "0.2.169"
+        versionCode = 172
+        versionName = "0.2.170"
     }
     buildTypes {
         // Preserve the existing Preview signing identity for updates on test devices.
@@ -37,6 +38,7 @@ android {
             matchingFallbacks += "debug"
         }
     }
+    testBuildType = "smoke"
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -61,9 +63,15 @@ val sharedModule = project(":shared")
 
 dependencies {
     implementation(sharedModule)
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test:core:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4-android:1.12.1")
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
     implementation(platform("androidx.compose:compose-bom:2026.09.00"))
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.exifinterface:exifinterface:1.4.1")
+    implementation("androidx.window:window:1.5.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 }
 
