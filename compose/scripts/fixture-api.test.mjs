@@ -172,3 +172,26 @@ test('catalogue retries use the original entity and refuse a different request o
   assert.equal((await send('suggest/1/'+row.id,{method:'DELETE'})).status,204)
   assert.equal((await create('suggest/1',payload)).status,409)
 })
+
+test('two-player room scopes private sheets and binds receipt keys to the original request',async t=>{
+  const get=await localApi(t,{configure:data=>{
+    data.exchangePeers=true
+    data.courier.data.values.money.amounts={72:9}
+  }})
+  const recipient={headers:{'x-test-role':'recipient'}}
+  assert.equal((await get('char/courier',recipient)).status,403)
+  assert.equal((await get('char/peer')).status,403)
+  const roster=await (await get('sessions/mail',recipient)).json()
+  assert.equal(roster.myCharUuid,'peer')
+  assert.deepEqual(roster.participants[0].data.values,{name:'Аврора'})
+  const transfer={sessionUuid:'mail',recipientCharUuid:'peer',clientActionId:'first',version:4,currencyId:72,amount:6}
+  const submit=body=>get('char/courier/money-transfers',{method:'POST',body:JSON.stringify(body)})
+  const first=await submit(transfer)
+  assert.ok(first.ok)
+  assert.deepEqual(await (await submit(transfer)).json(),await first.json())
+  assert.equal((await submit({...transfer,amount:7})).status,409)
+  const sender=await (await get('char/courier')).json()
+  const peer=await (await get('char/peer',recipient)).json()
+  assert.deepEqual([sender.version,peer.version],[5,2])
+  assert.deepEqual([sender.data.values.money.amounts[72],peer.data.values.money.amounts[72]],[3,11])
+})

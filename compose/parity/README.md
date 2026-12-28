@@ -535,6 +535,30 @@ node scripts/smoke.mjs --dev --signed-in --level-up --level-set
 node scripts/smoke.mjs --dev --signed-in --level-up --level-set --replace-option
 ```
 
+### Два игрока и обмен
+
+Preview 0.2.188. [Проверка двух профилей](../scripts/exchange-pair.mjs) использует
+раздельные контексты Chromium, независимые базы IndexedDB, реальные соединения SSE
+и [общую тестовую сессию](../scripts/fixture-exchange.mjs) на локальном HTTP-стенде.
+После сборки `:shared:uiDev` из каталога compose выполните оба запуска.
+
+```sh
+node scripts/smoke.mjs --dev --signed-in --exchange-pair
+node scripts/smoke.mjs --dev --signed-in --exchange-pair --exchange-reject
+```
+
+Стенд теряет ответ на перевод, затем один раз возвращает 503 при обновлении
+листа получателя. Обе локальные копии должны догнать сервер. Повтор отправки
+использует тот же запрос и не увеличивает версии. Передача всей стопки проверяется
+до решения, после принятия или возврата, затем после повторного решения.
+Входящее предложение должно исчезнуть после ответа. Снимки `exchange-*.png`
+остаются в `compose/build/smoke`.
+
+Реальные транзакции и права проверяет отдельно профиль `python3 scripts/test.py db`
+в изолированном PostgreSQL. [Проверка денежных переводов](../../internal/store/money_transfers_integration_test.go)
+включает видимость для постороннего игрока, а [HTTP-проверка](../../internal/web/transfer_receipts_integration_test.go)
+сверяет повторную доставку и запрет чужого решения. Остаётся проверка на двух физических устройствах.
+
 ## Повторяемая сверка создания
 
 Нужны Node из проектного окружения, зависимости frontend и Gradle. Первая команда читает только публичные данные dndshare.ru без аккаунта. Снимок хранится в `compose/build/creation-parity`. Для повтора с теми же данными запустить без `--refresh`. Затем выполнить целевой тест, в Windows через `gradlew.bat`.

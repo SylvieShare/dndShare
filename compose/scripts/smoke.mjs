@@ -215,7 +215,8 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
         last_charge_check:{id:'check-amber',status:'pending',rule,source_name:'Янтарь'}}}}]}]}
   } : process.argv.includes('--sheet-transfer') ? data=>{
     data.courier.data.values.weapon=[{uid:'blade',item_id:232,proficient:true,params:{magic_bonus:1}}]
-  } : process.argv.includes('--coins') ? data=>{
+  } : (process.argv.includes('--coins') || process.argv.includes('--exchange-pair')) ? data=>{
+    data.exchangePeers=process.argv.includes('--exchange-pair')
     data.courier.data.values.money={order:[72],amounts:{72:4000000001}}
     data.reviewSuggests={17:[{id:15,typeId:17,value:'Драгоценные камни'},{id:72,typeId:17,value:'Кроны',color:'#ffca59'}]}
   } : process.argv.includes('--inventory-events') ? data=>{
@@ -504,6 +505,12 @@ async function check(){
       if (process.argv.includes('--sheet-transfer')) {
         const {sheetTransferSmoke}=await import('./sheet-transfer-smoke.mjs')
         await sheetTransferSmoke(page,url,capture,api.requests)
+        assert.deepEqual(errors,[])
+        return
+      }
+      if (process.argv.includes('--exchange-pair')) {
+        const {exchangePair}=await import('./exchange-pair.mjs')
+        await exchangePair(page,url,capture,api.requests,output)
         assert.deepEqual(errors,[])
         return
       }

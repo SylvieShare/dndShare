@@ -80,7 +80,7 @@ internal fun ChronicleEvents(view:SessionView,rows:List<JsonObject>) {
             "Бой" -> event.text("type") in setOf("damage_applied","encounter_started","encounter_ended") || data["impacts"] is JsonArray
             "Броски" -> data["result"] is JsonObject || data["savingThrow"] is JsonObject
             "Магия" -> event.text("type")=="spell_used" || data["savingThrow"] is JsonObject || data["sequence"] is JsonObject
-            "Обмен" -> event.text("type")=="item_transfer"
+            "Обмен" -> event.text("type") in setOf("item_transfer","money_transfer")
             "Чат" -> event.text("type")=="chat_message"
             else -> true
         }

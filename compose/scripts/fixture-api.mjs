@@ -1,3 +1,4 @@
+import {exchangeServer} from './fixture-exchange.mjs'
 import {partyServer} from './fixture-party.mjs'
 import {fixtureData} from './fixture-data.mjs'
 import {ritualFixture} from './fixture-sequence.mjs'
@@ -18,7 +19,7 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure,r
     playUrl,tutorials,uploads,flatMap,mapDisplay,show,tabletop,
   }=data
   const {handle:direct,refresh}=fixtureStreams(data)
-  const peers=data.livePeers?partyServer(data):null
+  const peers=data.exchangePeers?exchangeServer(data):data.livePeers?partyServer(data):null
   const publication={...structuredClone(map),id:'catalogue',name:'Крепость на берегу',owned:false,author:'Ирина',
     publishedAt:'2026-10-10',rating:4.5,ratingCount:2,myRating:0,subscribed:false}
   const copies=[],snapshots=[]

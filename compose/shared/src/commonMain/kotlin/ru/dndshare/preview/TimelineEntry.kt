@@ -23,7 +23,8 @@ internal fun TimelineEntry(type:String,modifier:Modifier=Modifier,content:@Compo
         "newday" -> Res.drawable.lucide_sunrise to Share.colors.warning
         "quest" -> Res.drawable.lucide_bookmark_check to Share.colors.success
         "header" -> Res.drawable.lucide_book_open to Share.colors.secondary
-        "item_transfer","money_transfer" -> Res.drawable.lucide_backpack to Share.colors.warning
+        "item_transfer" -> Res.drawable.lucide_backpack to Share.colors.warning
+        "money_transfer" -> Res.drawable.lucide_coins to Share.colors.warning
         else -> Res.drawable.lucide_scroll_text to Share.colors.highlight
     }
     val border=Share.colors.border

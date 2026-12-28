@@ -115,7 +115,10 @@ internal fun ExchangePage(
     ChooseRow("Получатель",targets,listOf(partner.first)) { peer = it }
     key(partner.first) {
         if (selected == 0) Conversation(view,partner.first,revision,live.events,canSend,send,delivered) { delivered=null }
-        else OfferItem(view,partner,character,revision,canSend,send)
+        else {
+            val version = participants.firstOrNull { it.text("charUuid") == character }?.get("version").referenceId()
+            key(version) { OfferItem(view,partner,character,revision,canSend,send) }
+        }
     }
 }
 
