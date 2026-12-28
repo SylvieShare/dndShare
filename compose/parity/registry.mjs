@@ -32,7 +32,7 @@ export const features = {
 // Стабильный ID, приоритет, оценки, ожидаемое поведение / незакрытая проверка, тесты, сцены, элементы листа.
 export const scenarios = [
   ['shell.rollout',1,'~+~~','Две открытые вкладки, смена worker, сохранение локальных данных и откат. Проверить реальные слоты и основной домен после приёмки.',''],
-  ['shell.standalone',1,'~+~~','Собрать без каталога frontend. Сверить общие ресурсы APK и Wasm, версию офлайн-кэша, зависимости и автономные проверки.',''],
+  ['shell.standalone',1,'~+~~','Android, Wasm и Go собраны без frontend и native. Проверены 191 ресурс и офлайн-кеш. Остались сборка iOS и вывод подписанного пакета после приёмки.',''],
   ['shell.start',1,'~???','После входа открываются персонажи, гость видит справочник. Не возвращать старую главную. Проверить холодный запуск и выход.','menu','home'],
   ['shell.links',1,'~???','Проверить стек и параметры ссылок. В Preview Android autoVerify выключен. Проверить ассоциацию домена и Universal Links на iPhone.','systems'],
   ['shell.menu',1,'~?~~','Общее меню, жест от края, якорь, плавное закрытие и возврат фокуса.','menu'],
@@ -172,8 +172,8 @@ const tests = 'compose/rules/src/jvmTest/kotlin/ru/dndshare/client/'
 const matrix = 'compose/parity/wizard/WizardMatrixTest.kt'
 const advancement = 'compose/parity/wizard/AdvancementMatrixTest.kt'
 export const evidence = {
-  'shell.rollout': {0:['scripts/release/web-switch-smoke.mjs','internal/web/release_browser_test.go'],1:['scripts/release/compose-worker.test.mjs','scripts/release/web-client.test.mjs','internal/web/static_test.go'],3:['scripts/release/switch-draft.mjs','compose/scripts/recovery-smoke.mjs']},
-  'shell.standalone': {0:['compose/shared/build.gradle.kts','compose/scripts/pack-content.mjs'],1:['compose/scripts/verify_content.py','compose/scripts/test_verify_content.py','compose/scripts/standalone.test.mjs','compose/parity/compare-vue-inputs.mjs'],3:['scripts/release/web-switch-smoke.mjs','compose/scripts/smoke.mjs']},
+  'shell.rollout': {0:['scripts/release/test-frozen-server.py','scripts/release/web-switch-smoke.mjs','internal/web/release_browser_test.go'],1:['scripts/release/compose-worker.test.mjs','scripts/release/web-client.test.mjs','internal/web/static_test.go'],3:['scripts/release/switch-draft.mjs','compose/scripts/recovery-smoke.mjs']},
+  'shell.standalone': {0:['scripts/release/frozen-client.mjs','scripts/release/frozen-client.test.mjs','compose/shared/build.gradle.kts','compose/scripts/pack-content.mjs'],1:['compose/scripts/verify_content.py','compose/scripts/test_verify_content.py','compose/scripts/standalone.test.mjs','compose/parity/compare-vue-inputs.mjs'],3:['scripts/release/web-switch-smoke.mjs','compose/scripts/smoke.mjs']},
   'sheet.hp-events': {0:['compose/scripts/dnd-controls-smoke.mjs','compose/data/src/jvmTest/kotlin/ru/dndshare/data/ClientContractsTest.kt'],1:[tests+'HealthChangeTest.kt','internal/web/document_mutations_integration_test.go'],3:['compose/scripts/dnd-controls-smoke.mjs']},
   'sheet.hp': {1:[tests+'HealthChangeTest.kt'],3:['compose/scripts/dnd-controls-smoke.mjs']},
   'sheet.stats': {1:[tests+'character/StatDraftTest.kt','internal/sheetrules/checks_test.go'],3:['compose/scripts/stat-smoke.mjs']},

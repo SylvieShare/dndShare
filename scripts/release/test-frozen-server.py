@@ -1,0 +1,175 @@
+"""Rehearse two trusted split release archives on loopback with an ephemeral PostgreSQL."""
+import hashlib
+import http.client
+import json
+import os
+import re
+import secrets
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+from contextlib import contextmanager
+from http.cookies import SimpleCookie
+from pathlib import Path
+from urllib.parse import urlparse
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from test import free_port, postgres
+
+
+def check(ok, message):
+    if not ok:
+        raise RuntimeError(message)
+
+
+def unpack(release, destination):
+    sha, expected = (release / "manifest").read_text().split()
+    check(re.fullmatch("[a-f0-9]{40}", sha), "Invalid release identity")
+    archive = release / "release.tar.gz"
+    with archive.open("rb") as stream:
+        check(hashlib.file_digest(stream, "sha256").hexdigest() == expected, "Archive hash mismatch")
+        stream.seek(0)
+        with tarfile.open(fileobj=stream, mode="r:gz") as package:
+            # No archive paths, scripts or service definitions are installed.
+            binary = package.getmember("dndshare.new")
+            check(binary.isfile(), "Expected an embedded Go executable")
+            destination.write_bytes(package.extractfile(binary).read())
+            info = json.load(package.extractfile("release-info.json"))
+    check(info["backend"]["commitSha"] == sha, "Inconsistent build metadata")
+    destination.chmod(0o700)
+    return info
+
+
+class Site:
+    def __init__(self, port):
+        self.port = port
+
+    def request(self, path, host="dndshare.ru", method="GET", body=None, cookie="", expected=200):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=6)
+        try:
+            headers = {"Host": host, "Connection": "close"}
+            if cookie:
+                headers["Cookie"] = cookie
+            if body is not None:
+                headers["Content-Type"] = "application/json"
+            conn.request(method, path, None if body is None else json.dumps(body), headers)
+            response = conn.getresponse()
+            data = response.read()
+            check(response.status == expected, f"{host}{path} returned {response.status}")
+            return data, response.headers
+        finally:
+            conn.close()
+
+    def authenticated(self, cookie, login):
+        data = json.loads(self.request("/api/user/checkAuth", cookie=cookie)[0])
+        check(data["auth"] and data["user"]["login"] == login, "Session did not survive switch")
+
+
+@contextmanager
+def serve(binary, sha, dsn):
+    db = urlparse(dsn)
+    check(db.hostname == "127.0.0.1" and db.path == "/dndshare_test_runner", "Unexpected database")
+    port = free_port()
+    env = dict(APP_ENV="test", HTTP_HOST="127.0.0.1", PORT=str(port), DB_URL=dsn,
+               DB_USER=db.username, DB_PASSWORD="ephemeral", SESSION_SECURE_COOKIE="false",
+               OBJECT_STORAGE_ENDPOINT="http://127.0.0.1:1", OBJECT_STORAGE_PUBLIC_URL="http://127.0.0.1:1",
+               DEPLOYMENT_CANDIDATE="true")
+    site = Site(port)
+    with subprocess.Popen([binary], cwd=binary.parent, env=env, stdout=subprocess.DEVNULL,
+                          stderr=subprocess.DEVNULL) as process:
+        try:
+            deadline = time.monotonic() + 40
+            while time.monotonic() < deadline:
+                check(process.poll() is None, "Server exited before readiness")
+                try:
+                    health = json.loads(site.request("/api/health")[0])
+                except OSError:
+                    time.sleep(.15)
+                    continue
+                check(health["status"] == "ok" and health["commitSha"] == sha, "Unexpected health response")
+                break
+            else:
+                raise TimeoutError("Server readiness timed out")
+            yield site
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=8)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+
+
+def check_hosts(site, info):
+    build = json.loads(site.request("/api/build-info")[0])
+    for key in ("frontend", "backend"):
+        check(build[key]["commitSha"] == info[key]["commitSha"], "Wrong embedded " + key)
+    for host in ("dndshare.ru", "www.dndshare.ru", "legacy.dndshare.ru", "new.dndshare.ru"):
+        html = site.request("/char/example?tab=weapons", host)[0]
+        preview = host == "new.dndshare.ru"
+        check((b'id="dnd-root"' in html) == preview and (b'id="app"' in html) != preview, "Wrong SPA on " + host)
+        worker = site.request("/dnd-worker.js", host)[0]
+        check((b"self.bundle=" in worker) == preview, "Wrong worker on " + host)
+        if preview:
+            script = re.search(rb'src="(/static/compose-[0-9a-f]+/start.js)"', html)
+            check(script and b"WebAssembly" in site.request(script[1].decode(), host)[0], "Missing Compose bootstrap")
+    return site.request("/api/frontend-updates/latest")[0]
+
+
+def session(headers):
+    cookies = SimpleCookie()
+    for item in headers.get_all("Set-Cookie", []):
+        cookies.load(item)
+    check(len(cookies) == 2, "Expected both session cookies")
+    return "; ".join(k+"="+v.value for k, v in cookies.items())
+
+
+def rehearse(previous, candidate):
+    env = dict(os.environ)
+    env.pop("DNDSHARE_TEST_DSN", None)
+    with tempfile.TemporaryDirectory(prefix="dnd-web-") as directory, postgres(env) as database:
+        base = Path(directory)
+        old = unpack(previous, base / "old")
+        new = unpack(candidate, base / "next")
+        check(old["frontend"] == new["frontend"], "Expected the same signed frontend")
+        dsn = database["DNDSHARE_TEST_DSN"]
+        with serve(base / "old", old["backend"]["commitSha"], dsn) as first:
+            envelope = check_hosts(first, old)
+            # Match the minimum catalogue in internal/web/auth_integration_test.go.
+            subprocess.run(["psql", "-X", "-v", "ON_ERROR_STOP=1", dsn, "-c",
+                            "INSERT INTO dndshare.source(id,name) VALUES(1,'DND5e');"
+                            "INSERT INTO dndshare.source_version(id,source_id,version) VALUES(1,1,'2014')"],
+                           check=True)
+            login = "rehearsal"
+            password = secrets.token_hex(12)
+            _, headers = first.request("/api/user/registration", method="POST",
+                                       body={"login": login, "password": password})
+            cookie = session(headers)
+            first.authenticated(cookie, login)
+            with serve(base / "next", new["backend"]["commitSha"], dsn) as second:
+                check(check_hosts(second, new) == envelope, "Signed update changed")
+                bundle = new["frozenBundle"]
+                data = second.request("/api/frontend-updates/" + bundle)[0]
+                check(hashlib.sha256(data).hexdigest()+".zip" == bundle, "Update archive changed")
+                second.authenticated(cookie, login)
+                changed = secrets.token_hex(12)
+                _, rotated = second.request("/api/account/password", method="PUT", cookie=cookie,
+                                            body={"currentPassword": password, "newPassword": changed}, expected=204)
+                updated = session(rotated)
+                second.authenticated(updated, login)
+            check(not json.loads(first.request("/api/user/checkAuth", cookie=cookie)[0])["auth"],
+                  "Rollback restored revoked session")
+            first.authenticated(updated, login)
+            auth = first.request("/api/user/auth", method="POST", body={"login": login, "password": changed})[0]
+            check(json.loads(auth)["auth"], "Candidate write did not survive rollback")
+            check(check_hosts(first, old) == envelope, "Rollback modified update")
+            print("Verified both binaries, four hosts, update, session and write after rollback",
+                  old["backend"]["commitSha"], new["backend"]["commitSha"])
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        raise SystemExit("Pass two trusted release web directories: previous and frozen candidate")
+    rehearse(*(Path(arg).resolve() for arg in sys.argv[1:]))
