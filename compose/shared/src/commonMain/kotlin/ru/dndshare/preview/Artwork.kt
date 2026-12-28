@@ -31,6 +31,7 @@ internal fun HandbookArtwork(url: String?, name: String, modifier: Modifier = Mo
 @Composable
 internal fun Artwork(url: String?, name: String, modifier: Modifier = Modifier.size(56.dp), handbook: Boolean = false, fit: Boolean = false, character: Boolean = false,
     alignment: Alignment = Alignment.Center,
+    fallback: (@Composable () -> Unit)? = null,
 ) {
     val media = LocalMedia.current
     val preview=isModelPreview(url)
@@ -55,6 +56,7 @@ internal fun Artwork(url: String?, name: String, modifier: Modifier = Modifier.s
     Box(if (fit) modifier else modifier.clip(MaterialTheme.shapes.medium), contentAlignment = Alignment.Center) {
         val image = picture
         if (image != null) Image(image, null, Modifier.fillMaxSize(), alignment = alignment, contentScale = if (fit) ContentScale.Fit else ContentScale.Crop)
+        else if (fallback != null) fallback()
         else if (character) Image(painterResource(Res.drawable.character_placeholder), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         else Text(name.take(1).uppercase(), color = Share.colors.highlight, fontWeight = FontWeight.Bold)
     }

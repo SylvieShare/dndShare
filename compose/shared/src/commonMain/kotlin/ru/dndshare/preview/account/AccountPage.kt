@@ -123,7 +123,7 @@ internal fun AccountPage(account: Account, state: AccountState, sources: List<Ga
         val inset = if (maxWidth <= 460.dp) 10.dp else if (compact) 14.dp else 24.dp
         Column(
             Modifier.widthIn(max = 980.dp).fillMaxHeight().verticalScroll(rememberScrollState()).imePadding()
-                .padding(start = inset, end = inset, top = if (compact) 22.dp else 34.dp, bottom = 42.dp),
+                .padding(start = inset, end = inset, top = if (compact) 22.dp else 34.dp, bottom = if (compact && (LocalReviewCount.current ?: 0)>0) 100.dp else 42.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp),
@@ -157,7 +157,7 @@ internal fun AccountPage(account: Account, state: AccountState, sources: List<Ga
             Feedback(action)
             ShareTile(Modifier.fillMaxWidth().padding(top = 6.dp), padding = PaddingValues(if (compact) 8.dp else 12.dp)) {
                 val icons = listOf(Res.drawable.lucide_book_open, Res.drawable.lucide_lock_keyhole, Res.drawable.lucide_save)
-                ShareIconTabs(listOf("Обучение", "Пароль", "Использование пространства"),
+                ShareIconTabs(listOf("Обучение", "Пароль", if (compact) "Хранилище" else "Использование пространства"),
                     tab, { tab = it }, selectedLabelOnly = compact, distribute = compact) { index ->
                     Icon(painterResource(icons[index]), null, Modifier.size(21.dp))
                 }

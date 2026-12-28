@@ -6,8 +6,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.painterResource
+import ru.dndshare.resources.*
 import ru.dndshare.client.model.*
 import ru.dndshare.data.*
 import ru.dndshare.preview.*
@@ -65,13 +66,6 @@ internal fun Guides(library: AccountLibrary, sources: List<GameSource>) {
     }
 }
 
-private fun kindName(kind: String) = when (kind) {
-    "image" -> "Изображение"
-    "video" -> "Видео"
-    "music" -> "Музыка"
-    else -> "Файл"
-}
-
 @Composable
 internal fun StoragePanel(library: AccountLibrary, compact: Boolean) {
     val request = rememberRequest(library) { library.storage() }
@@ -97,21 +91,20 @@ internal fun StoragePanel(library: AccountLibrary, compact: Boolean) {
             Box(Modifier.weight(1f)) { stats() }
         }
         HorizontalDivider(color = Share.colors.border)
-        SectionHeading("Ваши загрузки", data.fileCount)
-        ShareHint("Изображения, видео и музыка, сохранённые в вашем аккаунте.")
-        val files = data.files.orEmpty()
-        if (files.isEmpty()) Text("Загрузок пока нет")
-        for (file in files.take(limit)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                val label = kindName(file.kind)
-                Artwork(file.url.takeIf { file.kind == "image" }, label, Modifier.size(44.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(file.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    ShareHint(listOf(label, file.createdAt.take(10)).filter { it.isNotBlank() }.joinToString(" · "))
-                }
-                ShareHint(formatBytes(file.fileSize))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                SectionHeading("Ваши загрузки", data.fileCount)
+                ShareHint("Изображения, видео и музыка, сохранённые в вашем аккаунте.")
             }
+            ShareIconButton(request::retry,enabled = !request.loading) {
+                if (request.loading) ShareSpinner(Modifier.size(20.dp))
+                else Icon(painterResource(Res.drawable.lucide_refresh_cw),"Обновить список",Modifier.size(20.dp))
+            }
+        }
+        val files = data.files.orEmpty()
+        if (files.isEmpty()) ShareHint("Загрузок пока нет")
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (file in files.take(limit)) key(file.source,file.id) { StorageFileRow(file) }
         }
         if (files.size > limit) ShareTextButton({ limit += 30 }) { Text("Показать ещё") }
     }

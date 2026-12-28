@@ -46,7 +46,26 @@ export async function materialsSmoke(page,url,capture,requests) {
     await capture("materials-kinds",160)
     await tap(90,365)
     await capture("materials-image-input",150)
-    await choose(122,618,false)
+    if(process.argv.includes('--upload-retry')){
+      const pick=async (files,y=618)=>{
+        const pending=page.waitForEvent('filechooser',{timeout:5500})
+        await tap(122,y)
+        const chooser=await pending
+        assert.equal(await chooser.element().getAttribute('accept'),'image/*')
+        await chooser.setFiles(files)
+        await page.waitForTimeout(650)
+      }
+      await pick([])
+      assert.deepEqual(changes(),[])
+      await capture('materials-upload-cancel',120)
+      await pick({name:'Other.txt',mimeType:'text/plain',buffer:Buffer.from('other')})
+      assert.deepEqual(changes(),[])
+      await capture('materials-upload-invalid',120)
+      await pick({name:'TooLarge.png',mimeType:'image/png',buffer:Buffer.alloc(15*1024*1024+1)},586)
+      assert.deepEqual(changes(),[])
+      await capture('materials-upload-limit',120)
+    }
+    await choose(122,process.argv.includes('--upload-retry')?586:618,false)
     await capture('materials-picture',150)
     await tap(290,342)
     await capture("materials-video-kinds",160)
