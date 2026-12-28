@@ -62,6 +62,7 @@ export const scenarios = [
   ['books.rich',1,'+~~~','Таблица с объединённым заголовком и встроенная формула с модификатором заклинателя.','structure formula'],
   ['books.offline',1,'~~?~','Первая загрузка, обновление версии, разрыв сети и возврат к последнему полному снимку.','handbook-offline icon-cache'],
   ['rules.2014',2,'~~~~','Навигация по главам и якорям D&D 2014, поиск, сохранение позиции и таблицы.','search','rules'],
+  ['rules.practice',2,'~~~~','Проверка, атака и урон, состояния здоровья. Ещё нужны все остальные интерактивные схемы и физические устройства.','rules-edition','practice-check practice-bow practice-health'],
   ['rules.editions',2,'~~~~','D&D 2024, RED, V20, неизвестная редакция и совместимость старых ссылок.','systems rules-edition','rules-red rules-2024 rules-v20 rules-unknown'],
   ['heroes.list',1,'~?~~','Группировка по системе, портреты и меню. Сохранить новый силуэт и прозрачный фон.','collection icon-cache menu','heroes'],
   ['heroes.states',1,'~~~~','Загрузка, пустой список, 503 и повтор. Проверить физический перезапуск после потери сети.','sheet-loading profile-boundary','loading problem empty'],
@@ -180,6 +181,7 @@ const advancement = 'compose/parity/wizard/AdvancementMatrixTest.kt'
 export const evidence = {
   'sync.engine': {0:['scripts/release/switch-engines.mjs','compose/scripts/sheet-engine-smoke.mjs','compose/scripts/sheet-failure-smoke.mjs'],1:[tests+'character/SheetEngineTest.kt','internal/sheetrules/caster_test.go','internal/sheetrules/checks_test.go','internal/sheetrules/vampire_test.go','compose/scripts/sheet-engine-smoke.mjs'],3:['compose/scripts/sheet-engine-smoke.mjs','compose/scripts/sheet-failure-smoke.mjs','compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/SheetCalculationTest.kt']},
   'shell.search': {0:['compose/scripts/search-smoke.mjs'],1:['compose/shared/src/commonTest/kotlin/ru/dndshare/preview/SearchTest.kt','compose/shared/src/androidHostTest/kotlin/ru/dndshare/preview/RuleRankingTest.kt'],3:['compose/scripts/search-smoke.mjs','compose/scripts/handbook-results-smoke.mjs']},
+  'rules.practice': {0:['compose/scripts/rules-edition-smoke.mjs'],1:['compose/shared/src/commonTest/kotlin/ru/dndshare/preview/PracticeRollTest.kt'],3:['compose/scripts/rules-edition-smoke.mjs']},
   'rules.editions': {0:['compose/scripts/rules-edition-smoke.mjs'],1:['compose/shared/src/commonTest/kotlin/ru/dndshare/preview/RulesRouteTest.kt','compose/shared/src/commonTest/kotlin/ru/dndshare/preview/NavigationTest.kt'],3:['compose/scripts/rules-edition-smoke.mjs']},
   'rules.2014': {0:['compose/scripts/search-smoke.mjs'],1:['compose/parity/rule-search.json','compose/shared/src/androidHostTest/kotlin/ru/dndshare/preview/RuleRankingTest.kt'],3:['compose/scripts/search-smoke.mjs']},
   'shell.start': {0:['compose/scripts/startup-smoke.mjs','compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/StartupTest.kt'],1:['compose/shared/src/commonTest/kotlin/ru/dndshare/preview/NavigationTest.kt','compose/scripts/profile-boundary-smoke.mjs','compose/scripts/startup-smoke.mjs'],3:['compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/StartupTest.kt']},

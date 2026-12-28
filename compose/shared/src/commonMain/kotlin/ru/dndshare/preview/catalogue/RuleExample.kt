@@ -125,31 +125,6 @@ private fun SheetExample(rows: List<JsonObject>) {
 }
 
 @Composable
-private fun CheckExample() {
-    var mode by rememberSaveable { mutableIntStateOf(1) }
-    var first by rememberSaveable { mutableIntStateOf(12) }
-    var other by rememberSaveable { mutableIntStateOf(17) }
-    ScrollTabs(listOf("Помеха", "Обычно", "Преимущество"), mode) {
-        mode = it
-        first = 12
-        other = if (mode == 0) 7 else 17
-    }
-    val kept = when (mode) {
-        0 -> minOf(first, other)
-        2 -> maxOf(first, other)
-        else -> first
-    }
-    Kicker("Скрытность · Ловкость")
-    if (mode != 1) ShareHint("Два d20 · $first и $other · выбираем " + if (mode == 0) "меньший" else "больший")
-    Display("$kept + 3 + 2 = " + (kept + 5), 30f)
-    ShareHint("Ловкость 16 даёт +3, владение навыком добавляет +2.")
-    ShareButton({
-        first = rollDice("1d20").total
-        if (mode != 1) other = rollDice("1d20").total
-    }) { Text("Бросить " + if (mode == 1) "d20" else "два d20") }
-}
-
-@Composable
 private fun TurnExample() {
     ShareValueRow("Перемещение", "10 фт. · подойти")
     ShareValueRow("Действие", "Атака", filled = true)
@@ -179,41 +154,6 @@ private fun ActionExamples(data: JsonObject) {
         }
     }
     ShareTextButton({ nav.go("/handbook/dictionary/$type") }) { Text("Открыть словарь действий") }
-}
-
-@Composable
-private fun AttackExample() {
-    var natural by rememberSaveable { mutableIntStateOf(10) }
-    var damage by rememberSaveable { mutableStateOf<Int?>(null) }
-    val critical = natural == 20
-    val hit = natural != 1 && natural + 5 >= 14
-    Kicker("Учебный бросок · КД 14")
-    Display("$natural + 5 = " + (natural + 5), 30f)
-    Text(when {
-        critical -> "Критическое попадание"
-        hit -> "Попадание"
-        else -> "Промах"
-    }, color = if (hit) Share.colors.success else Share.colors.warning)
-    val formula = if (critical) "2d6+3" else "1d6+3"
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        ShareButton({ natural = rollDice("1d20").total; damage = null }) { Text("Бросить d20") }
-        ShareSecondaryButton({ damage = rollDice(formula).total }, enabled = hit) { Text("Урон · $formula") }
-    }
-    damage?.let { ShareHeading("Урон · $it") }
-}
-
-@Composable
-private fun HealthExample(rows: List<JsonObject>) {
-    var selected by rememberSaveable { mutableIntStateOf(0) }
-    ScrollTabs(rows.map { it.text("label") }, selected) { selected = it }
-    val hp = if (selected == 0) 18 else 0
-    ShareValueRow("Хиты Лиры", "$hp / 24")
-    LinearProgressIndicator(progress = { hp / 24f }, modifier = Modifier.fillMaxWidth())
-    when (selected) {
-        0 -> ShareHint("3 временных хита расходуются первыми.")
-        1 -> ShareHint("Спасброски от смерти · 1 успех и 1 провал. Следующий бросок в начале хода.")
-        else -> ShareHint("Три успеха. Лира без сознания, но больше не делает спасброски от смерти.")
-    }
 }
 
 @Composable

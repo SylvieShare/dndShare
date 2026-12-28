@@ -54,3 +54,42 @@ export async function rulesEditionSmoke(page,url,capture,requests){
   await capture('edition-red-create',1500)
   assert.deepEqual(requests.slice(start).filter(row=>!row.startsWith('GET ')),[])
 }
+
+export async function practiceSmoke(page,url,capture,requests){
+  assert.equal(new URL(url).hostname,'127.0.0.1')
+  await page.setViewportSize({width:390,height:915})
+  await page.waitForTimeout(1400)
+  const first=requests.length
+  async function visit(path,name){
+    await page.goto(url+'#/rules/dnd5e/2014/'+path)
+    await capture('practice-'+name,1300)
+  }
+  async function tap(x,y){
+    await page.mouse.click(x,y,{delay:35})
+    await page.waitForTimeout(410)
+  }
+  async function roll(x,y,name){
+    const lower=()=>page.screenshot({clip:{x:266,y:821,width:100,height:64}})
+    const idle=await lower()
+    await tap(x,y)
+    await capture('practice-'+name,940)
+    assert.ok(!idle.equals(await lower()),'Missing roll notification: '+name)
+    await tap(354,815)
+  }
+  await visit('checks#formula','check')
+  await roll(93,389,'normal')
+  await tap(242,235)
+  await capture('practice-advantage')
+  await roll(95,449,'advantage-roll')
+  await tap(64,236)
+  await roll(95,449,'disadvantage-roll')
+  await visit('attacks#attack-flow','bow')
+  await roll(228,405,'damage')
+  await roll(92,405,'attack')
+  await visit('health#hp-flow','health')
+  await tap(161,293)
+  await capture('practice-zero')
+  await tap(249,293)
+  await capture('practice-stable')
+  assert.deepEqual(requests.slice(first).filter(row=>!row.startsWith('GET ')),[])
+}
