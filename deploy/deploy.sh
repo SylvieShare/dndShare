@@ -43,7 +43,7 @@ cleanup_upload() {
 
 prepare() {
   require_clean
-  local commit started assets archive_hash client site_manifest
+  local commit started assets archive_hash client site_manifest go_flags
   client="$(node scripts/release/web-client.mjs --name)"
   commit="$(git rev-parse HEAD)"
   started="$SECONDS"
@@ -54,15 +54,36 @@ prepare() {
   command -v "$go_bin" >/dev/null 2>&1 || go_bin=/usr/local/go/bin/go
 
   echo "==> Сборка веба и Go ($commit)"
-  node scripts/release/versions.mjs --check
-  (
-    cd "$frontend"
-    if [[ ! -f node_modules/.bin/vite ]]; then npm ci; fi
-    npm run build
-  )
-  node scripts/release/pack-frontend.mjs
+  if [[ -n "${1:-}" ]]; then
+    [[ "$client" == split ]] || { echo 'Frozen input requires the split site.' >&2; exit 1; }
+    # Reuse a signed release without Vite, Capacitor, or a signing key. Never mix
+    # updates from two different releases in the Go embed directory.
+    local frozen="$output/compatibility" updates="$ROOT_DIR/internal/clientrelease/updates"
+    [[ -d "$updates" && "$(cd "$updates" && pwd -P)" == "$updates" ]] ||
+      { echo 'Invalid client updates directory.' >&2; exit 1; }
+    [[ -z "$(find "$updates" -mindepth 1 ! -name .gitkeep -print -quit)" ]] ||
+      { echo 'Use a fresh release checkout for frozen inputs.' >&2; exit 1; }
+    if [[ -f "$frontend/package-lock.json" && -f native/androidApp/build.gradle.kts ]]; then
+      node scripts/release/versions.mjs --check
+    fi
+    node scripts/release/frozen-client.mjs --prepare "$1" "$frozen"
+    cp "$frozen"/updates/* "$updates/"
+    cp "$frozen/release-info.json" "$output/release-info.json"
+    frontend_dist="$frozen/frontend"
+    go_flags="$(cat "$frozen/go-flags")"
+  else
+    node scripts/release/versions.mjs --check
+    (
+      cd "$frontend"
+      if [[ ! -f node_modules/.bin/vite ]]; then npm ci; fi
+      npm run build
+    )
+    node scripts/release/pack-frontend.mjs
+    node scripts/release/metadata.mjs > "$output/release-info.json"
+    go_flags="$(node scripts/release/metadata.mjs --go-flags)"
+    frontend_dist="$frontend/target/dist"
+  fi
   frontend_checksums > "$output/frontend.sha256"
-  node scripts/release/metadata.mjs > "$output/release-info.json"
 
   assets="$ROOT_DIR/internal/assets/dist"
   if [[ -e "$assets" || -L "$assets" ]]; then
@@ -72,13 +93,19 @@ prepare() {
   fi
   mkdir -p "$assets"
   printf '\n' > "$assets/.gitkeep"
-  cp -R "$frontend/target/dist/." "$assets/"
+  cp -R "$frontend_dist/." "$assets/"
   # Android and signed OTA always consume the original Vue dist.
   if [[ "$client" == split ]]; then
     git submodule update --init --recursive -- compose/vendor/android-share-ui
     (cd compose && bash ./gradlew :shared:wasmJsBrowserDistribution)
   fi
   node scripts/release/web-client.mjs --stage
+  if [[ -n "${1:-}" ]]; then
+    npm ci --prefix compose/scripts --prefer-offline --no-audit --no-fund
+    node scripts/release/web-switch-smoke.mjs "$frontend_dist" | tee "$output/web-switch.log"
+    frontend_checksums | cmp -s "$output/frontend.sha256" ||
+      { echo 'Frozen frontend changed during verification.' >&2; exit 1; }
+  fi
   site_manifest="$output"
   if [[ "$client" == split ]]; then
     # Retention needs the site's full static inventory, while publish rechecks Vue separately.
@@ -87,7 +114,7 @@ prepare() {
     frontend_checksums "$assets" > "$site_manifest/frontend.sha256"
   fi
   CGO_ENABLED=0 GOOS=linux GOARCH=amd64 "$go_bin" build -trimpath \
-    -ldflags="$(node scripts/release/metadata.mjs --go-flags)" \
+    -ldflags="$go_flags" \
     -o "$output/dndshare.new" .
 
   # Keep old hashed assets available to open tabs. The transfer also includes
@@ -118,6 +145,9 @@ publish() {
       { echo 'Release must be a committed part of origin/main.' >&2; exit 1; }
   fi
   printf '%s  %s\n' "$archive_hash" "$output/release.tar.gz" | sha256sum -c -
+  if [[ -z "${DNDSHARE_FRONTEND_DIST:-}" && -f "$output/compatibility/release-info.json" ]]; then
+    frontend_dist="$output/compatibility/frontend"
+  fi
   frontend_checksums | cmp -s "$output/frontend.sha256" - ||
     { echo 'Frontend output changed after preparation; rebuild and recheck.' >&2; exit 1; }
 
@@ -157,6 +187,9 @@ REMOTE
 case "${1:-}" in
   '') prepare; publish ;;
   --prepare) prepare ;;
+  --prepare-frozen)
+    [[ $# == 2 && -d "$2" ]] || { echo 'Expected a verified client directory.' >&2; exit 2; }
+    prepare "$2" ;;
   --publish) publish ;;
   --rollback)
     expected_before="${2:-}"; expected_target="${3:-}"
@@ -164,5 +197,5 @@ case "${1:-}" in
     [[ -z "$expected_target" || "$expected_target" =~ ^[0-9a-f]{40}$ ]]
     "$ssh_bin" "${ssh_options[@]}" "$target" "$remote_shell -- rollback '$expected_before' '$expected_target'" < "$ROOT_DIR/deploy/activate-release.sh" ;;
   --state) "$ssh_bin" "${ssh_options[@]}" "$target" "$remote_shell -- state" < "$ROOT_DIR/deploy/activate-release.sh" ;;
-  *) echo "Usage: $0 [--prepare | --publish | --rollback]" >&2; exit 2 ;;
+  *) echo "Usage: $0 [--prepare | --prepare-frozen DIR | --publish | --rollback]" >&2; exit 2 ;;
 esac

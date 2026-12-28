@@ -66,16 +66,28 @@ function Set-ReleaseArtifactEnvironment {
     $env:DNDSHARE_FRONTEND_DIST=ConvertTo-ReleaseBashPath (Join-Path $Directory 'frontend')
 }
 function Prepare-ReleaseArtifact {
-    param([string]$RepositoryRoot,[string]$Directory,[string]$Commit,[string]$GitBash)
-    if(Test-Path -LiteralPath (Join-Path $Directory 'artifact.json')){return (Assert-ReleaseArtifact $Directory $Commit)}
+    param([string]$RepositoryRoot,[string]$Directory,[string]$Commit,[string]$GitBash,[string]$FrozenClient)
+    if(Test-Path -LiteralPath (Join-Path $Directory 'artifact.json')){
+        $saved=Assert-ReleaseArtifact $Directory $Commit
+        if([bool]$saved.frozenClient -ne [bool]$FrozenClient){throw 'Existing artifact uses a different client mode'}
+        return $saved
+    }
     $source=Get-ReleaseSource $RepositoryRoot $Directory $Commit
-    Push-Location (Join-Path $source 'frontend')
-    try {Invoke-ReleaseCommand $GitBash @('-c','npm ci --prefer-offline --no-audit --no-fund')}
-    finally {Pop-Location}
+    $buildArgs=@('deploy/deploy.sh','--prepare')
+    $dist=Join-Path $source 'frontend/target/dist'
+    if($FrozenClient){
+        $bundle=(Resolve-Path -LiteralPath $FrozenClient -ErrorAction Stop).Path
+        $buildArgs=@('deploy/deploy.sh','--prepare-frozen',(ConvertTo-ReleaseBashPath $bundle))
+        $dist=Join-Path $Directory 'web/compatibility/frontend'
+    }else{
+        Push-Location (Join-Path $source 'frontend')
+        try {Invoke-ReleaseCommand $GitBash @('-c','npm ci --prefer-offline --no-audit --no-fund')}
+        finally {Pop-Location}
+    }
     $env:DNDSHARE_RELEASE_OUTPUT=ConvertTo-ReleaseBashPath (Join-Path $Directory 'web')
     $env:DNDSHARE_FRONTEND_DIST=$null
     Push-Location $source
-    try {Invoke-ReleaseCommand $GitBash @('deploy/deploy.sh','--prepare')}
+    try {Invoke-ReleaseCommand $GitBash $buildArgs}
     finally {Pop-Location}
     $snapshot=Join-Path $Directory 'frontend'
     if(Test-Path -LiteralPath $snapshot){throw 'Partial frontend snapshot exists; inspect the incomplete artifact'}
@@ -83,9 +95,9 @@ function Prepare-ReleaseArtifact {
     $allowedDirectory=[IO.Path]::GetFullPath($Directory)
     if([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($temporarySnapshot)) -ne $allowedDirectory -or [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($snapshot)) -ne $allowedDirectory){throw 'Snapshot move escapes the artifact directory'}
     New-Item -ItemType Directory -Path $temporarySnapshot | Out-Null
-    Get-ChildItem -LiteralPath (Join-Path $source 'frontend\target\dist') -Force | Copy-Item -Destination $temporarySnapshot -Recurse
+    Get-ChildItem -LiteralPath $dist -Force | Copy-Item -Destination $temporarySnapshot -Recurse
     Move-Item -LiteralPath $temporarySnapshot -Destination $snapshot
-    $manifest=@{schema=1;commitSha=$Commit;sourceCheckout=$source;createdUtc=[DateTime]::UtcNow.ToString('O');
+    $manifest=@{schema=1;frozenClient=[bool]$FrozenClient;commitSha=$Commit;sourceCheckout=$source;createdUtc=[DateTime]::UtcNow.ToString('O');
         archiveSha256=(Get-FileHash -LiteralPath (Join-Path $Directory 'web\release.tar.gz') -Algorithm SHA256).Hash.ToLowerInvariant();
         frontendFiles=(Get-ReleaseFileHashes $snapshot);frontend=(Read-ReleaseJson (Join-Path $snapshot 'build-info.json'))}
     Write-ReleaseJson (Join-Path $Directory 'artifact.json') $manifest

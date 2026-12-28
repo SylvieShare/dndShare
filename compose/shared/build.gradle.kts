@@ -10,7 +10,6 @@ plugins {
     id("org.jetbrains.compose")
 }
 
-val original = rootProject.file("../native/androidApp/src/main")
 val content = project.file("content")
 val compiledRules = layout.buildDirectory.dir("generated/playerRules")
 val exportRules = tasks.register<Exec>("exportRules") {
@@ -26,26 +25,18 @@ val assets = tasks.register<Sync>("prepareDndArtwork") {
     from(content.resolve("illustrations")) { into("drawable") }
     from(rootProject.file("decals")) { include("*.png"); into("files/decals") }
     into(layout.buildDirectory.dir("generated/dndArtwork"))
-    from(original.resolve("resources/maps/builtin")) { include("*.glb"); into("files/props") }
+    from(content.resolve("props")) { include("*.glb"); into("files/props") }
     from(exportRules) {
         include(content.resolve("rules").listFiles()!!.map { it.name })
         into("files")
     }
     from(project.file("artwork")) { include("character_placeholder.png", "roster_selection.png", "metric_*.webp", "tab_*.webp", "roll_*.webp"); into("drawable") }
-    from(original.resolve("res/drawable")) {
-        include(listOf("menu", "settings", "users", "book_open", "wand_sparkles", "scroll_text",
-            "x", "arrow_left", "panel_left_open", "panel_left_close", "circle_check",
-            "search", "map", "dices", "chevron_right", "user_round", "plus", "minus", "copy", "list",
-            "refresh_cw", "book_open_check", "shield_check", "log_out", "eye", "list_filter",
-            "ellipsis", "heart", "moon", "shield", "badge", "gauge", "zap", "pencil", "download",
-            "lock_keyhole", "save", "globe", "image", "layout_grid", "box", "sparkles", "swords", "clock_3", "undo_2", "redo_2", "backpack", "bookmark_check", "trash", "info").map { "lucide_$it.xml" })
-        into("drawable")
-    }
-    from(original.resolve("res/font")) { include("cormorant_garamond.ttf"); into("font") }
+    from(content.resolve("controls")) { into("drawable") }
+    from(content.resolve("fonts")) { include("cormorant_garamond.ttf"); into("font") }
     from(rootProject.file("texture/web/three.txt")) { into("files/licenses") }
     from(rootProject.file("texture/basis/LICENSE")) { rename { "basis-universal.txt" }; into("files/licenses") }
     from(rootProject.file("texture/zstd/LICENSE")) { rename { "zstandard.txt" }; into("files/licenses") }
-    from(original.resolve("assets/licenses")) { include("lucide.txt", "cormorantgaramond-OFL.txt", "meshoptimizer.txt"); into("files/licenses") }
+    from(content.resolve("licenses")) { include("lucide.txt", "cormorantgaramond-OFL.txt", "meshoptimizer.txt"); into("files/licenses") }
 }
 
 compose.resources {

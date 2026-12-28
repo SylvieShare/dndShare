@@ -44,6 +44,9 @@ exit 0
     $second=Prepare-ReleaseArtifact $repo $directory $sha $mock
     if(@(Get-Content -LiteralPath $counter).Count -ne 1){throw 'Same commit was rebuilt'}
     if((Get-Content -LiteralPath "$directory/frontend/index.html" -Raw) -ne '<html>same source</html>'){throw 'Snapshot followed mutable output'}
+    $rejected=$false
+    try{$null=Prepare-ReleaseArtifact $repo $directory $sha $mock $testRoot}catch{$rejected=$_.Exception.Message -like '*different client mode*'}
+    if(!$rejected){throw 'Changed client mode reused an immutable artifact'}
     [IO.File]::WriteAllText("$directory/frontend/index.html",'tampered')
     $rejected=$false
     try{$null=Assert-ReleaseArtifact $directory $sha}catch{$rejected=$true}

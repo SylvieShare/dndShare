@@ -1,6 +1,7 @@
 param(
     [ValidateSet('Release','Prepare','Publish','PublishAndroid','Rollback')][string]$Mode='Release',
     [string]$Commit,
+    [string]$FrozenClient,
     [string[]]$BrowserFile=@(),
     [string]$BrowserExecutable,
     [int]$PreviewPort=0,
@@ -17,6 +18,9 @@ Use-ProjectNode -RepositoryRoot $root
 $env:GOTOOLCHAIN='auto'
 if(!(Test-Path -LiteralPath $GitBash -PathType Leaf)){throw 'Git Bash is required'}
 if($Mode -ne 'Rollback' -and !$Commit){throw 'Specify the commit to release'}
+if($FrozenClient -and ($Mode -ne 'Prepare' -or $Android -or $BrowserFile.Count)){
+    throw 'FrozenClient is only valid for Prepare without Android or Vue browser specs'
+}
 if($Mode -eq 'Release' -and !$BrowserFile.Count){throw 'Choose production browser specs, or use Prepare and Publish'}
 if($Mode -in @('Publish','PublishAndroid') -and $BrowserFile.Count){throw 'Run browser checks during preparation'}
 if($Mode -eq 'Rollback' -and $Android){throw 'Android is built during preparation, not rollback'}
@@ -47,7 +51,11 @@ try{
     if($Mode -eq 'Rollback'){$controlSource=Get-ReleaseSource $root $directory $sha}
     elseif($Mode -eq 'Publish'){$manifest=Assert-ReleaseArtifact $directory $sha}
     else{
-        $manifest=Prepare-ReleaseArtifact $root $directory $sha $GitBash
+        $previousBrowser=$env:DND_TEST_CHROMIUM
+        try{
+            if($FrozenClient -and $BrowserExecutable){$env:DND_TEST_CHROMIUM=$BrowserExecutable}
+            $manifest=Prepare-ReleaseArtifact $root $directory $sha $GitBash $FrozenClient
+        }finally{$env:DND_TEST_CHROMIUM=$previousBrowser}
         Test-ReleaseFrontend $manifest $directory $BrowserFile $BrowserExecutable $PreviewPort
     }
     if($Android){

@@ -15,8 +15,8 @@ for(const file of ['basis_transcoder.js','basis_transcoder.wasm','three.txt']){
   if(digest!==expected)problems.push('Unexpected decoder or licence: '+file)
 }
 for(const file of ['build.gradle.kts','settings.gradle.kts',...['androidApp','catalog','rules','data','shared'].map(m=>m+'/build.gradle.kts')]){
-  if(/\bfrontend[\\/]/.test(fs.readFileSync(path.join(root,file),'utf8')))
-    problems.push('Legacy frontend input in '+file)
+  if(/\b(?:frontend|native)[\\/]/.test(fs.readFileSync(path.join(root,file),'utf8')))
+    problems.push('Legacy client input in '+file)
 }
 console.log('Shared UI documentation:',checkComponents(),'public functions')
 const graph = {catalog: ['shared'], rules: [], data: ['rules'], shared: ['share-ui','data'], androidApp: ['shared']}
