@@ -19,6 +19,22 @@ import ru.dndshare.data.*
 import ru.dndshare.resources.Res
 import ru.sylvieshare.ui.*
 
+internal val LocalCreationInvitation = compositionLocalOf<Invitation?> { null }
+
+/** Creation is already committed. A failed membership change must never return the user to the submit button. */
+internal suspend fun Navigation.afterCreation(space: Workspace,created: CreatedCharacter,invite: Invitation?) {
+    if (invite != null && created.id != null) {
+        try {
+            if (space.invitations.joinCreated(invite,created)) {
+                replace("/char/"+created.uuid)
+                return
+            }
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (error: Exception) { error.explanation() }
+    }
+    createdCharacter(created.uuid)
+}
+
 private data class Setup(val template: CharacterTemplate, val content: CreationContext,val checkpoint:WizardCheckpoint<CreationDraft>)
 
 @Composable
@@ -80,6 +96,7 @@ private fun ColumnScope.Wizard(
 ) {
     val nav = LocalNav.current
     val action = rememberAction()
+    val invitation = LocalCreationInvitation.current
     var draft by remember(setup) { mutableStateOf(setup.content.draft) }
     val small = draft.template == "VTM20"
     val resources = rememberRequest(setup) {
@@ -167,7 +184,7 @@ private fun ColumnScope.Wizard(
             } else {
                 val id = space.characters.create(setup.template.id, edition.sourceVersionId, doc, draft.iconUploadId)
                 try { setup.checkpoint.complete() } catch (e: Exception) { e.explanation() }
-                nav.go("/char/$id")
+                nav.afterCreation(space,id,invitation)
             }
         }
     }

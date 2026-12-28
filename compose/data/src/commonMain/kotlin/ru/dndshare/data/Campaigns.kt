@@ -65,8 +65,8 @@ class Sessions internal constructor(private val http: Transport, private val str
         require(status in listOf("active", "stopped", "completed"))
         http.call(path(id) + "/status", "PATCH", buildJsonObject { put("status", status) })
     }
-    suspend fun byCode(code: String) = http.json("/sessions/by-code/" + segment(code))
-    suspend fun join(uuid: String, character: Long, replace: Boolean = false) {
+    internal suspend fun byCode(code: String) = http.get<Invitation>("/sessions/by-code/" + segment(code))
+    internal suspend fun join(uuid: String, character: Long, replace: Boolean = false) {
         http.call(path(uuid) + "/join", "POST", buildJsonObject {
             put("charId", character); put("replaceExisting", replace)
         })

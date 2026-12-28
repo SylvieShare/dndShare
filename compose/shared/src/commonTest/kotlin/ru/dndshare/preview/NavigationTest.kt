@@ -6,6 +6,21 @@ import ru.dndshare.data.*
 import ru.dndshare.client.model.*
 
 class NavigationTest {
+    @Test fun invitationLinksAreBoundedAndNeverAutoJoinFromUrl() {
+        for (link in listOf(" ABC-123 ", "https://dndshare.ru/join/ABC-123?ref=123", "#/join/ABC-123/",
+            "https://new.dndshare.ru/#/join/ABC-123")) assertEquals("ABC-123",invitationCode(link))
+        for (bad in listOf("https://example.org/join/ABC","/char/hero","a b","a/b","a".repeat(129),""))
+            assertNull(invitationCode(bad))
+        val nav = Navigation("/join/abc")
+        nav.go("/join/abc?create=1")
+        nav.createdCharacter("new-id")
+        assertEquals("/join/abc?character=new-id",nav.current)
+        assertEquals("/join/abc",appPath("/join/abc?replaceExisting=true"))
+        nav.go("/chars/new")
+        nav.createdCharacter("other")
+        assertEquals("/char/other",nav.current)
+    }
+
     @Test fun startupResolvesAccountAndPreservesDeepLinks() {
         val nav = Navigation()
         val replaced = mutableListOf<String>()

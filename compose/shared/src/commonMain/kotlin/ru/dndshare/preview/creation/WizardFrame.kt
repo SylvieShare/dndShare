@@ -54,8 +54,14 @@ internal fun CreationBar(
             Icon(painterResource(Res.drawable.lucide_wand_sparkles), null)
             Spacer(Modifier.width(10.dp))
         }
-        Text("Создание персонажа", Modifier.weight(1f), fontWeight = FontWeight.Bold,
-            fontSize = if (LocalWindow.current == ShareWindow.Phone) 14.sp else 19.sp, lineHeight = 19.sp)
+        Column(Modifier.weight(1f)) {
+            Text("Создание персонажа", fontWeight = FontWeight.Bold,
+                fontSize = if (LocalWindow.current == ShareWindow.Phone) 14.sp else 19.sp, lineHeight = 19.sp)
+            LocalCreationInvitation.current?.let {
+                Text("Вступит в «"+it.name+"»",color=Share.colors.highlight,fontSize=11.sp,lineHeight=14.sp,maxLines=2,
+                    overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+        }
         if (partial != null) WizardAction("Неполный\nлист", Res.drawable.lucide_user_round, busy, partial)
         if (reset != null) WizardAction("Сбросить", Res.drawable.lucide_undo_2, busy, reset)
     }

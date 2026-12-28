@@ -22,6 +22,8 @@ data class SavedSheet(
     val pending get() = draft.edits.isNotEmpty()
 }
 
+data class CreatedCharacter(val uuid: String,val id: Long?)
+
 class Characters internal constructor(
     private val http: Transport, private val local: LocalStore, private val account: Account,
     private val photos: Photos = Photos(null),
@@ -95,15 +97,25 @@ class Characters internal constructor(
     suspend fun draft(edition: Long): CreationDraft? = local.record("wizard:$edition")
 
     suspend fun saveDraft(draft: CreationDraft) = local.cache("wizard:" + draft.editionId, draft)
-    suspend fun create(template: Long, edition: Long, document: JsonObject, iconUpload: Long? = null): String {
+    suspend fun create(template: Long, edition: Long, document: JsonObject, iconUpload: Long? = null): CreatedCharacter {
         val id = http.json("/chars", "POST", buildJsonObject {
             put("templateId", template)
             put("sourceVersionId", edition)
             if (iconUpload != null) { require(iconUpload > 0); put("iconImageUploadId", iconUpload) }
             put("data", document)
-        }).text("uuid")
+        })
         account.charactersChanged(true)
-        return segment(id)
+        return CreatedCharacter(segment(id.text("uuid")),id["charId"].referenceId())
+    }
+
+    internal suspend fun rememberSession(uuid: String, session: CharacterSession) {
+        repeat(3) {
+            val raw = local.read("chars") ?: return
+            val cards = WireJson.decodeFromString<CharactersReply>(raw)
+            if (cards.chars.none { it.uuid==uuid }) return
+            val updated = cards.copy(sessionsByChar = cards.sessionsByChar + (uuid to listOf(session)))
+            if (local.replace("chars",raw,WireJson.encodeToString(updated))) return
+        }
     }
 
     suspend fun sessions(id: String): List<CharacterSession> =

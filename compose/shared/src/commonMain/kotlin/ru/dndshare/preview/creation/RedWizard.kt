@@ -20,6 +20,7 @@ private val steps = listOf("Роль", "Жизненный путь", "Спос�
 internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
     val space = LocalSpace.current
     val nav = LocalNav.current
+    val invitation = LocalCreationInvitation.current
     val start = rememberRequest(context.sourceVersionId) {
         redCore() to space.characters.openRedWizard(context.sourceVersionId)
     }
@@ -90,7 +91,7 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
                 } else {
                     val uuid = space.characters.create(template.id, context.sourceVersionId, document)
                     try { checkpoint.complete() } catch (e: Exception) { e.explanation() }
-                    nav.go("/char/$uuid")
+                    nav.afterCreation(space,uuid,invitation)
                 }
             }
         }

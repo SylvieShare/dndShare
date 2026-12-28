@@ -30,6 +30,8 @@ import ru.dndshare.preview.music.*
 import ru.dndshare.preview.tools.*
 import ru.dndshare.resources.*
 import ru.dndshare.data.*
+import ru.dndshare.client.model.GameSource
+import ru.dndshare.client.model.GameContext
 import ru.sylvieshare.ui.*
 
 internal val LocalSheetEngine=staticCompositionLocalOf<ru.dndshare.client.character.SheetEngine> { error("Sheet engine missing") }
@@ -97,7 +99,8 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
     }
     val path = navigation.current
     val showSheetLoading = path.startsWith("/char/") && rememberSheetLoadingDelay(path).value
-    val creation = path == "/chars/new" || path.startsWith("/chars/new/")
+    val inviteWizard = path.startsWith("/join/") && path.endsWith("?create=1")
+    val creation = inviteWizard || path == "/chars/new" || path.startsWith("/chars/new/")
     val history = navigation.history()
     val pages = key(state.user?.id) { rememberSaveableStateHolder() }
     val retained = remember(pages) { mutableSetOf<String>() }
@@ -199,7 +202,20 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
                                                                 music = { view, active, open -> MusicPage(view,active,open) }) { view, book ->
                                                                 MapWorkspace(view, book)
                                                             }
-                                                            path.startsWith("/join/") -> JoinPage(path.substringAfterLast('/'))
+                                                            path.startsWith("/join/") -> JoinPage(path,{ sheetMemory.select(it,it.portraitUrl()) }) { invitation ->
+                                                                val all = sources.value.orEmpty()
+                                                                val context = all.firstNotNullOfOrNull { game ->
+                                                                    game.versions.find { it.id==invitation.sourceVersionId }?.let { game.context(it) }
+                                                                } ?: all.filter { it.name==invitation.systemName }.preferred(null)
+                                                                    ?: edition?.takeIf { invitation.systemName.isNullOrBlank() }
+                                                                if (context == null) Page {
+                                                                    ShareHint("Не удалось загрузить правила сессии.")
+                                                                    ShareTextButton(sources::retry) { Text("Повторить") }
+                                                                    ShareTextButton(navigation::back) { Text("Назад") }
+                                                                } else CompositionLocalProvider(LocalCreationInvitation provides invitation) {
+                                                                    CreationWithReader(context,all,account)
+                                                                }
+                                                            }
                                                             path == "/maps" || path.substringBefore('?') == "/maps/editor" ->
                                                                 MapList(startNew = path == "/maps/editor",copySource=linkArgument(path,"copy"))
                                                             path.startsWith("/maps/editor/") -> MapPage(path.substringAfterLast('/'))
@@ -222,11 +238,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
                                                                             it.name.startsWith(system, ignoreCase = true)
                                                                         }.preferred(null)
                                                                         if (chosen != null) {
-                                                                            CompositionLocalProvider(LocalWizardReader provides { item, library ->
-                                                                                val type = library.metadata.types.find { it.id == item.typeId }
-                                                                                    ?: ru.dndshare.client.model.ItemType(item.typeId, "")
-                                                                                EntryCard(LocalSpace.current.catalogue, library, item, type, {}, preview = true)
-                                                                            }) { CreationPage(chosen, all, account) }
+                                                                            CreationWithReader(chosen,all,account)
                                                                         }
                                                                         else ShareHint("Эта игровая система недоступна.")
                                                                     }
@@ -343,7 +355,7 @@ private fun Header(state: AccountState, openMenu: (() -> Unit)?) {
                 if (collection.iconImageUrl!=null) HandbookArtwork(collection.iconImageUrl,collection.name,Modifier.size(21.dp))
                 ShareTitle(collection.name, Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Bold)
             }
-            if (path != "/handbook" && openMenu != null) LocalEdition.current?.let {
+            if (path != "/handbook" && !path.startsWith("/join/") && openMenu != null) LocalEdition.current?.let {
                 Text(it.caption(), style = MaterialTheme.typography.labelSmall, color = Share.colors.secondary)
             }
         }
@@ -377,4 +389,13 @@ private fun Header(state: AccountState, openMenu: (() -> Unit)?) {
             }
         }
     }
+}
+
+@Composable
+private fun CreationWithReader(context: GameContext,all: List<GameSource>,account: Account) {
+    CompositionLocalProvider(LocalWizardReader provides { item, library ->
+        val type = library.metadata.types.find { it.id == item.typeId }
+            ?: ru.dndshare.client.model.ItemType(item.typeId, "")
+        EntryCard(LocalSpace.current.catalogue, library, item, type, {}, preview = true)
+    }) { CreationPage(context,all,account) }
 }

@@ -404,6 +404,12 @@ async function check(){
         assert.ok(errors[0].startsWith('409 '+url+'api/sessions/table/locations/41?expectedVersion='))
         return
       }
+      if (process.argv.includes('--invitation')) {
+        const {invitationSmoke}=await import('./invitation-smoke.mjs')
+        await invitationSmoke(page,url,capture,api.requests)
+        assert.deepEqual(errors,[])
+        return
+      }
       if (process.argv.includes('--display-queue')) {
         const {displayQueueSmoke}=await import('./display-queue-smoke.mjs')
         await displayQueueSmoke(page,url,capture,api.requests)

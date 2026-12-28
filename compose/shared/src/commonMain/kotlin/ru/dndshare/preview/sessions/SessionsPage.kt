@@ -58,10 +58,10 @@ internal fun SessionList() {
                 })
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ShareField(invite, { invite = it.trim().take(80) }, Modifier.weight(1f), singleLine = true,
-                    label = { Text("Код приглашения") })
-            val code = invite.substringAfterLast('/')
-            ShareSecondaryButton({ nav.go("/join/$code") }, enabled = code.matches(Regex("[a-zA-Z0-9_-]+"))) { Text("Войти") }
+            ShareField(invite, { invite = it.trim().take(1025) }, Modifier.weight(1f), singleLine = true,
+                    label = { Text("Код или ссылка") })
+            val code = invitationCode(invite)
+            ShareSecondaryButton({ nav.go("/join/$code") }, enabled = code != null) { Text("Войти") }
         }
         if (!nav.creatingSession) Feedback(action)
         Loaded(sessions) { list ->
@@ -117,52 +117,6 @@ private fun SessionCard(entry: SessionView, open: () -> Unit) {
         } else {
             cover(Modifier.fillMaxWidth().heightIn(min = 130.dp))
             info(Modifier.fillMaxWidth())
-        }
-    }
-}
-
-@Composable
-internal fun JoinPage(code: String) {
-    val space = LocalSpace.current
-    val nav = LocalNav.current
-    val action = rememberAction()
-    var replace by remember { mutableStateOf(false) }
-    val invitation = rememberRequest(code) { space.sessions.byCode(code) to space.characters.list() }
-    var selected by remember { mutableStateOf<Long?>(null) }
-    Page {
-        Loaded(invitation) { (info, list) ->
-            Display(info.label(), 32f)
-            ShareHint(info.text("description"))
-            val edition = info.text("sourceVersionId").toLongOrNull()
-            val eligible = list.chars.filter { edition == null || it.sourceVersionId == edition }
-            if (eligible.isEmpty()) ShareHint("Для этой сессии нет подходящего персонажа.")
-            for (hero in eligible) ShareTile(Modifier.fillMaxWidth(), selected = hero.id == selected,
-                onClick = { selected = hero.id }) { Text(hero.name) }
-            Feedback(action)
-            ShareButton({
-                action.run {
-                    val id = info.text("uuid")
-                    try {
-                        space.sessions.join(id, requireNotNull(selected))
-                        nav.go("/sessions/$id")
-                    } catch (problem: Problem) {
-                        if (problem.status == 409) replace = true else throw problem
-                    }
-                }
-            }, enabled = selected != null, busy = action.busy) { Text("Присоединиться") }
-            if (replace) ShareDialog(
-                onDismissRequest = { replace = false }, title = { ShareHeading("Сменить приключение?") },
-                text = { Text("Если персонаж участвует в другом приключении, он покинет его и присоединится к выбранной сессии.") },
-                confirmButton = { ShareButton({
-                    action.run {
-                        val id = info.text("uuid")
-                        replace = false
-                        space.sessions.join(id, requireNotNull(selected), replace = true)
-                        nav.go("/sessions/$id")
-                    }
-                }, busy = action.busy) { Text("Перейти") } },
-                dismissButton = { ShareTextButton({ replace = false }) { Text("Отмена") } },
-            )
         }
     }
 }
@@ -310,7 +264,7 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
                             "Настройки" -> SessionPreferences(view, request::retry, guide::start)
                             "Партия" -> {
                                 if (view.master) {
-                                    ShareHint("Приглашение · " + session.inviteCode)
+                                    InviteTools(session.inviteCode)
                                     live.screens?.let { ShareHint("Подключено экранов · $it") }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         ShareTextButton({ nav.go("/screen/" + session.displayCode) }) { Text("Экран игроков") }

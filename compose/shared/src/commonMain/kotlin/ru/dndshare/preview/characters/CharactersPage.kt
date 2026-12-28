@@ -17,18 +17,9 @@ import kotlin.time.*
 import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
-import ru.dndshare.client.red.redRoleSummary
 import ru.dndshare.preview.*
 import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
-
-private fun Character.who(roles: Map<String,String>): String {
-    val values = data["values"].objectValue()
-    val career=redRoleSummary(values,roles)
-    if (career.isNotBlank()) return career
-    val classes = values["classes"].arrayValue().joinToString(" / ") { it.objectValue().label() }
-    return listOf(values["race"].objectValue().label(),classes).filter(String::isNotBlank).joinToString(" · ")
-}
 
 private fun Character.changed(): String {
     val at = runCatching { Instant.parse(changedAt) }.getOrNull() ?: return ""
@@ -145,21 +136,18 @@ private fun CharacterCard(
     clone: () -> Unit, remove: () -> Unit,
 ) {
     val nav = LocalNav.current
-    val values = row.data["values"].objectValue()
-    val portrait = values["ava"].objectValue().text("url").ifBlank {
-        values["identity"].objectValue()["avatar"].objectValue().text("url")
-    }
+    val portrait = row.portraitUrl()
     var menu by remember { mutableStateOf(false) }
     val date = remember(row.changedAt) { row.changed() }
     val sheetMemory = LocalSheetDisplayMemory.current
     ShareTile(Modifier.fillMaxWidth().padding(bottom = 16.dp),onClick = {
-        sheetMemory.select(row, row.iconImageUrl ?: portrait)
+        sheetMemory.select(row, portrait)
         nav.go("/char/" + row.uuid)
     },
         padding = PaddingValues(0.dp)) {
         Box(Modifier.fillMaxWidth().heightIn(min = 124.dp)) {
             Row(Modifier.padding(12.dp),horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                CharacterFace(row.iconImageUrl ?: portrait,row.name,Modifier.size(84.dp).align(Alignment.CenterVertically))
+                CharacterFace(portrait,row.name,Modifier.size(84.dp).align(Alignment.CenterVertically))
                 Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     ShareTitle(row.name, Modifier.padding(end = 34.dp), fontWeight = FontWeight.SemiBold,
                         fontSize = 15.sp, lineHeight = 19.sp)

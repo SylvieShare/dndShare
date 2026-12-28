@@ -73,6 +73,10 @@ internal fun appPath(input: String): String? {
         if (type != null) return cataloguePath(link,"/handbook/objects/$type")
         if (linkArgument(link,"q")!=null) return cataloguePath(link,"/search")
     }
+    if (parts.size == 2 && parts.first()=="join" && id.matches(parts.last())) {
+        if (argument("create")=="1") return "$path?create=1"
+        return path + (argument("character")?.let { "?character=$it" } ?: "")
+    }
     if (path in pages) return path
     if (!parts.all { id.matches(it) }) return null
     if (parts.size == 2 && parts.first() in identifiers) return path
@@ -118,4 +122,10 @@ internal fun WorldBookmark.query():String {
 internal fun String.withoutSelection():String {
     val rest=substringAfter('?',"").split('&').filter { it.isNotBlank() && !it.startsWith("item=") }
     return substringBefore('?')+if(rest.isEmpty()) "" else "?"+rest.joinToString("&")
+}
+
+internal fun invitationCode(input: String): String? {
+    val value = input.trim()
+    if (id.matches(value)) return value
+    return appPath(value)?.substringBefore('?')?.takeIf { it.startsWith("/join/") }?.substringAfterLast('/')
 }

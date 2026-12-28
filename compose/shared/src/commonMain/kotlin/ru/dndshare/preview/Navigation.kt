@@ -129,6 +129,12 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
         replaceAddress(safe)
     }
 
+    internal fun createdCharacter(uuid: String) {
+        if (current.startsWith("/join/") && current.endsWith("?create=1"))
+            replace(current.substringBefore('?')+"?character="+uuid)
+        else go("/char/$uuid")
+    }
+
     fun go(path:String)=move(path)
     internal fun replace(path:String)=move(path,replaceTop=true)
 

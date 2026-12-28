@@ -102,6 +102,7 @@ class Workspace internal constructor(
     val formulaEvents=FormulaEvents(network,local)
     val d20Rolls = RemoteRolls(network,local,characters,red = false)
     val sessions = Sessions(network, events, formDrafts)
+    val invitations = Invitations(sessions,characters)
     val worldPositions = WorldPositions(local)
     val encounters = Encounters(network, local)
     val experience = RosterExperience(network, local, user)

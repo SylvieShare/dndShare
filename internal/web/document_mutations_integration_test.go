@@ -57,6 +57,9 @@ func TestDocumentMutationsPostgres(t *testing.T) {
 	server.routesSessionImpacts(mux)
 	mux.HandleFunc("POST /api/sessions/{uuid}/events", server.handleCreateSessionEvent)
 	server.routesGlobalMaps(mux)
+	mux.HandleFunc("GET /api/sessions/{a}/{b}", server.handleSessionTwoSegGET)
+	mux.HandleFunc("POST /api/sessions/{uuid}/join", server.handleJoinSession)
+	mux.HandleFunc("GET /api/char/{uuid}/sessions", server.handleGetCharSessions)
 	request := func(user int64, method, path string, body string) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -324,6 +327,42 @@ func TestDocumentMutationsPostgres(t *testing.T) {
 		if w := request(3, "GET", target+"/history", ""); w.Code != 200 {
 			t.Fatal("owner history", w.Code)
 		}
+	})
+	t.Run("invitation and transfer", func(t *testing.T) {
+		const next = "61000000-0000-4000-8000-000000000011"
+		exec(`INSERT INTO dndshare.session(id,uuid,owner_user_id,name,system_id,source_version_id,invite_code)
+ VALUES(11,'` + next + `',2,'Остров',1,1,'SECOND');`)
+		const lookup = "/api/sessions/by-code/SECOND"
+		const join = "/api/sessions/" + next + "/join"
+		const approve = `{"charId":1,"replaceExisting":true}`
+		check := func(user int64, method, path, body string, status int) string {
+			t.Helper()
+			w := request(user, method, path, body)
+			if w.Code != status {
+				t.Fatal(path, status, w.Code, w.Body.String())
+			}
+			return w.Body.String()
+		}
+		check(0, "GET", lookup, "", 401)
+		check(1, "GET", "/api/sessions/by-code/UNKNOWN", "", 404)
+		data := check(1, "GET", lookup, "", 200)
+		if !strings.Contains(data, next) || strings.Contains(data, "inviteCode") || strings.Contains(data, "displayCode") {
+			t.Fatal(data)
+		}
+		check(3, "POST", join, approve, 403)
+		check(1, "POST", join, `{"charId":1,"replaceExisting":false}`, 409)
+		const membership = "/api/char/" + documentTestCharacter + "/sessions"
+		if !strings.Contains(check(1, "GET", membership, "", 200), documentTestSession) {
+			t.Fatal("transfer without consent")
+		}
+		for range 2 {
+			check(1, "POST", join, approve, 204)
+		}
+		actual := check(1, "GET", membership, "", 200)
+		if strings.Contains(actual, documentTestSession) || strings.Count(actual, next) != 1 {
+			t.Fatal(actual)
+		}
+		check(3, "GET", membership, "", 401)
 	})
 }
 
