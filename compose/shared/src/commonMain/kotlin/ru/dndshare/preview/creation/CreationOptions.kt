@@ -28,7 +28,7 @@ internal fun Attributes(context: CreationContext, change: (CreationDraft) -> Uni
     var reroll by remember { mutableStateOf(false) }
     fun roll() {
         spinning = true
-        change(draft.copy(rolls = List(6) { List(4) { Random.nextInt(1, 7) } }, assignments = emptyMap()))
+        change(draft.copy(priorTotals=emptyList(),rolls = List(6) { List(4) { Random.nextInt(1, 7) } }, assignments = emptyMap()))
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("array" to "Набор", "point" to "Покупка", "roll" to "Кубики").forEach { (key, title) ->
@@ -36,11 +36,16 @@ internal fun Attributes(context: CreationContext, change: (CreationDraft) -> Uni
         }
     }
     if (draft.method == "roll") {
-        ShareSecondaryButton({ if (draft.rolls.isEmpty()) roll() else reroll = true }) {
-            Text(if (draft.rolls.isEmpty()) "Бросить 4к6 для каждой" else "Перебросить")
+        ShareSecondaryButton({ if (draft.scorePool().isEmpty()) roll() else reroll = true }) {
+            Text(if (draft.scorePool().isEmpty()) "Бросить 4к6 для каждой" else "Перебросить")
         }
         if (reroll) WizardConfirmation("Перебросить характеристики?",
             "Текущие результаты и назначения будут сброшены.","Перебросить",{ reroll=false }) { roll() }
+        if (draft.rolls.isEmpty() && draft.priorTotals.isNotEmpty()) {
+            val remaining=draft.priorTotals.filterIndexed { index,_ -> index !in draft.assignments.values }
+            ShareHint(if (remaining.isEmpty()) "Все значения распределены" else
+                "Осталось распределить · "+remaining.joinToString(" · "))
+        }
         var frame by remember { mutableIntStateOf(0) }
         LaunchedEffect(draft.rolls) {
             if (spinning) {

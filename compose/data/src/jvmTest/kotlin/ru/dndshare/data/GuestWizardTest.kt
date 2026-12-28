@@ -18,6 +18,61 @@ class GuestWizardTest {
         }
     }, db)
 
+    @Test fun importedEditionDoesNotInviteTheOtherWizardBack() = runTest {
+        val db=Memory()
+        val repo=login(Transport { _,_,_->alice },db).second.characters
+        val old=PriorWizardKind.ClassicDnd
+        val source=PriorWizards(object:PriorWizardStorage {
+            override suspend fun wizard(owner:Long?,kind:PriorWizardKind)=
+                PriorRecord(old.storageKey,"""{"version":"2014"}""","a".repeat(64))
+        },7)
+        val editions=mapOf("2014" to 1L,"2024" to 2L)
+        val first=repo.openWizard(CreationDraft(editionId=1))
+        val row=assertNotNull(first.offer(source,old,editions) { first.initial.copy(name="Ника") })
+        first.accept(source,row,first.initial)
+        val second=repo.openWizard(CreationDraft(editionId=2,version="2024"))
+        assertNull(second.offer(source,old,editions) { error("The draft was already transferred") })
+        assertNull(repo.draft(2))
+    }
+
+    @Test fun previousWizardSwitchPreservesBothSlotsAndRejectsLateChanges() = runTest {
+        val db=Memory()
+        val repo=login(Transport { _,_,_->alice },db).second.characters
+        var row=PriorRecord(PriorWizardKind.Red.storageKey,"Феникс","a".repeat(64))
+        val source=PriorWizards(object:PriorWizardStorage {
+            override suspend fun wizard(owner:Long?,kind:PriorWizardKind):PriorRecord {
+                assertEquals(7L,owner)
+                assertEquals(PriorWizardKind.Red,kind)
+                return row
+            }
+        },7)
+        val current=RedDraft(name="Лиса",step=3)
+        val wizard=repo.openRedWizard(4)
+        wizard.save(current)
+        suspend fun offer(target:WizardCheckpoint<RedDraft>)=assertNotNull(
+            target.offer(source,PriorWizardKind.Red) { RedDraft(name=it,step=5) })
+        val stale=offer(wizard)
+        row=row.copy(value="Гром",fingerprint="b".repeat(64))
+        assertEquals(409,assertFailsWith<Problem>{wizard.accept(source,stale,current)}.status)
+        assertEquals(current,repo.redDraft(4))
+        val incoming=wizard.accept(source,offer(wizard),current)
+        assertEquals("Гром",incoming.name)
+        assertEquals(incoming,repo.redDraft(4))
+        val reopened=repo.openRedWizard(4)
+        val other=offer(reopened)
+        assertTrue(other.fromBackup)
+        assertEquals(current,other.value)
+        val updated=incoming.copy(name="Новый гром")
+        reopened.save(updated)
+        assertEquals(current,reopened.accept(source,other,updated))
+        assertEquals(updated,offer(reopened).value)
+        val late=offer(reopened)
+        repo.openRedWizard(4).save(current.copy(name="В другом окне"))
+        assertEquals(409,assertFailsWith<Problem>{reopened.accept(source,late,current)}.status)
+        assertEquals("В другом окне",repo.redDraft(4)?.name)
+        assertNull(repo.redDraft(3))
+    }
+
     @Test fun lastEditSurvivesNavigationAndCannotOverwriteAnotherWindow() = runTest {
         val db=Memory()
         val repo=login(Transport { _,_,_->alice },db).second.characters

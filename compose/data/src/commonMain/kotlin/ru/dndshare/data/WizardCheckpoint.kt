@@ -1,5 +1,8 @@
 package ru.dndshare.data
 
+import ru.dndshare.client.model.WireJson
+import ru.dndshare.client.model.text
+import kotlinx.serialization.json.jsonObject
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -9,9 +12,46 @@ import kotlinx.coroutines.withContext
  * share a FIFO lock, including the last keystroke when the editor leaves composition. */
 class WizardCheckpoint<T> internal constructor(
     private val store:LocalStore, private val gate:Mutex, private val key:String,
-    private var expected:String?, val initial:T, private val encode:(T)->String,
+    private var expected:String?, val initial:T, private val decode:(String)->T, private val encode:(T)->String,
 ) {
     private var closed=false
+    private fun shelfKey(kind:PriorWizardKind,slot:String=key)="wizard-alternate:${kind.storageKey}:$slot"
+
+    suspend fun offer(
+        storage:PriorWizards,kind:PriorWizardKind,editions:Map<String,Long> = emptyMap(),
+        convert:(String)->T?,
+    ):WizardOffer<T>? {
+        val raw=store.read(shelfKey(kind))
+        val shelf=raw?.let { WireJson.decodeFromString<WizardShelf>(it) }
+        shelf?.previous?.let { return WizardOffer(decode(it),true,raw,null,kind,this) }
+        val record=storage.read(kind) ?: return null
+        if (record.fingerprint==shelf?.imported) return null
+        if (editions.isNotEmpty()) {
+            val version=WireJson.parseToJsonElement(record.value).jsonObject.text("version").ifBlank { "2014" }
+            val target=editions[version]?.let { "wizard:$it" }
+            if (target!=null && target!=key &&
+                store.record<WizardShelf>(shelfKey(kind,target))?.imported==record.fingerprint) return null
+        }
+        val draft=convert(record.value) ?: return null
+        return WizardOffer(draft,false,raw,record,kind,this)
+    }
+
+    /** Keep the displaced draft under the same account and edition. The old site's
+     * copy is read-only and both local slots must still be exactly as reviewed. */
+    suspend fun accept(storage:PriorWizards,offer:WizardOffer<T>,current:T):T = gate.withLock {
+        val conflict="Черновик изменился. Откройте создание персонажа заново."
+        if (closed || offer.checkpoint!==this || (expected?.let(decode) ?: initial)!=current)
+            throw Problem(409,conflict)
+        val record=offer.source
+        if (record!=null && storage.read(offer.kind)!=record) throw Problem(409,conflict)
+        val imported=record?.fingerprint ?: WireJson.decodeFromString<WizardShelf>(requireNotNull(offer.oldShelf)).imported
+        val next=encode(offer.value)
+        val shelf=WireJson.encodeToString(WizardShelf(imported,expected?.takeUnless { it==next }))
+        if (!store.replacePair(LocalChange(key,expected,next),LocalChange(shelfKey(offer.kind),offer.oldShelf,shelf)))
+            throw Problem(409,conflict)
+        expected=next
+        offer.value
+    }
 
     suspend fun save(value:T) = withContext(NonCancellable) {
         gate.withLock {

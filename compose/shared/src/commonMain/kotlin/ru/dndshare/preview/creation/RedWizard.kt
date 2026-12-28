@@ -114,6 +114,11 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
                 cartCount=if (step==5) draft.cart.sumOf { it.count } else null,
                 showCart={ showCart=true }) {
                 Feedback(action)
+                PriorWizardCard(checkpoint,PriorWizardKind.Red,draft,action,core::priorDraft,
+                    summary={ other ->
+                        listOf(other.name.ifBlank { "Без имени" },core.template(other).text("name"),
+                            steps[other.step]).joinToString(" · ")
+                    }) { draft=it;showCart=false }
                 Kicker("Cyberpunk RED · Core 1.25")
                 Display(steps[step], 28f)
                 when (step) {

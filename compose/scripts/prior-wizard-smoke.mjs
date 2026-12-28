@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict'
+
+export async function priorWizardSmoke(page,url,capture,requests) {
+  assert.equal(new URL(url).hostname,'127.0.0.1')
+  const old='dndshare.red-create.v1'
+  const destination='account:7:red-wizard:4'
+  const source=JSON.stringify({stepKey:'lifepath',draft:{schemaVersion:2,role:'tech',method:'complete',
+    name:'Искра',nativeLanguage:'Русский',homeArea:'Север',lifepath:{culture:'Порт'},
+    roleChoices:{field:4,upgrade:2,fabrication:2,invention:0},skills:[
+      {key:'language',rank:2,specialization:'Streetslang'},
+      {key:'language',rank:4,specialization:'Русский'}],cart:[{key:'coat',count:2,pool:'fashion'}]}})
+  await page.setViewportSize({width:390,height:915})
+  await page.evaluate(()=>{
+    window.readWrite=(dbName,key,value)=>new Promise((resolve,reject)=>{
+      const open=indexedDB.open(dbName,1)
+      open.onupgradeneeded=()=>open.result.createObjectStore('records')
+      open.onerror=()=>reject(open.error)
+      open.onsuccess=()=>{
+        const db=open.result
+        const tx=db.transaction('records','readwrite')
+        const store=tx.objectStore('records')
+        if(value!==undefined)store.put(value,key)
+        const result=store.get(key)
+        tx.oncomplete=()=>{db.close();resolve(result.result)}
+        tx.onabort=()=>reject(tx.error)
+      }
+    })
+  })
+  const identity=id=>page.evaluate(id=>window.readWrite('dndshare-local','identity',
+    {payload:{auth:true,user:{id}},expiresAt:Date.now()+86400000}),id)
+  const draft=async()=>JSON.parse(await page.evaluate(key=>window.readWrite('dndshare-compose',key),destination))
+  const tap=async(x,y)=>{await page.mouse.click(x,y);await page.waitForTimeout(540)}
+  const wizard=url+'#/chars/new?system=cyberpunk-red'
+  await page.evaluate(async({old,source,destination})=>{
+    localStorage.setItem(old,source)
+    await window.readWrite('dndshare-compose',destination,JSON.stringify({name:'Лиса',role:'solo'}))
+  },{old,source,destination})
+  await identity(72)
+  await page.goto(wizard)
+  await capture('prior-wizard-foreign',1600)
+  await tap(182,172)
+  await tap(276,557)
+  assert.equal((await draft()).name,'Лиса')
+  await page.goto(url+'#/chars')
+  await page.waitForTimeout(500)
+  await identity(7)
+  await page.goto(wizard)
+  await capture('prior-wizard-offer',1400)
+  await tap(182,172)
+  await capture('prior-wizard-confirm',300)
+  assert.equal((await draft()).name,'Лиса')
+  await tap(195,563)
+  assert.equal((await draft()).name,'Лиса')
+  await tap(182,172)
+  // Revoke the previous identity while confirmation is already open.
+  await identity(72)
+  await tap(279,558)
+  await capture('prior-wizard-account-changed')
+  assert.equal((await draft()).name,'Лиса')
+  assert.equal(await page.evaluate(key=>localStorage.getItem(key),old),source)
+  await page.goto(url+'#/chars')
+  await page.waitForTimeout(500)
+  await identity(7)
+  await page.goto(wizard)
+  await page.waitForTimeout(1500)
+  await tap(182,172)
+  await tap(279,558)
+  await capture('prior-wizard-opened')
+  const migrated=await draft()
+  assert.equal(migrated.name,'Искра')
+  assert.equal(migrated.role,'tech')
+  assert.equal(migrated.step,1)
+  assert.equal(migrated.life.culture,'Порт')
+  assert.equal(migrated.skills.language,2)
+  assert.equal(migrated.cart[0].count,2)
+  assert.equal(migrated.roleChoices.field,4)
+  assert.equal(await page.evaluate(key=>localStorage.getItem(key),old),source)
+  await page.goto(url+'#/chars')
+  await page.waitForTimeout(500)
+  await page.goto(wizard)
+  await page.waitForTimeout(1300)
+  await tap(182,172)
+  await capture('prior-wizard-alternate')
+  await tap(284,544)
+  assert.equal((await draft()).name,'Лиса')
+  const dnd='dnd-create-wizard-v2'
+  const state={version:'2014',flowVersion:4,name:'Руна',step:4,race:{id:50},charClass:{id:51},background:{id:52},
+    statMethod:'roll',rollPool:[14,14,12,10,9,8],scores:{STR:14,DEX:14,INT:12},persona:{traits:'В пути'}}
+  await page.evaluate(({dnd,state})=>localStorage.setItem(dnd,JSON.stringify(state)),{dnd,state})
+  const dndWizard=url+'#/chars/new?system=dnd5e'
+  await page.goto(dndWizard)
+  await capture('prior-wizard-dnd',1800)
+  await tap(196,172)
+  await capture('prior-wizard-dnd-confirm',400)
+  await tap(279,558)
+  await capture('prior-wizard-dnd-opened')
+  const active=JSON.parse(await page.evaluate(()=>window.readWrite('dndshare-compose','account:7:wizard:1')))
+  assert.equal(active.name,'Руна')
+  assert.equal(active.step,4)
+  assert.equal(active.selected.race,50)
+  assert.equal(active.selected.charClass,51)
+  assert.equal(active.selected.background,52)
+  assert.equal(active.persona.traits,'В пути')
+  assert.notEqual(active.assignments.STR,active.assignments.DEX)
+  assert.deepEqual(active.priorTotals,state.rollPool)
+  assert.equal(await page.evaluate(key=>localStorage.getItem(key),dnd),JSON.stringify(state))
+  await page.goto(url+'#/chars')
+  await page.waitForTimeout(500)
+  const compact={version:'2024',flowVersion:4,name:'Север',step:1,statMethod:'pointbuy',scores:{INT:15}}
+  await page.evaluate(value=>localStorage.setItem('dnd-create-compact-v1',JSON.stringify(value)),compact)
+  await page.goto(dndWizard)
+  await capture('prior-wizard-edition',1600)
+  await tap(182,172)
+  await capture('prior-wizard-compact',1500)
+  await tap(182,172)
+  await capture('prior-wizard-compact-confirm',350)
+  await tap(279,558)
+  await capture('prior-wizard-compact-saved')
+  const revised=JSON.parse(await page.evaluate(()=>window.readWrite('dndshare-compose','account:7:wizard:2')))
+  assert.equal(revised.version,'2024')
+  assert.equal(revised.name,'Север')
+  assert.equal(revised.method,'point')
+  assert.equal(revised.scores.INT,15)
+  assert.equal(JSON.parse(await page.evaluate(()=>window.readWrite('dndshare-compose','account:7:wizard:1'))).name,'Руна')
+  assert.ok(!requests.some(r=>r==='POST /chars'))
+}

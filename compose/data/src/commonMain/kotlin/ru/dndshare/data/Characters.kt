@@ -85,7 +85,8 @@ class Characters internal constructor(
     private val wizardGate=Mutex()
     private suspend inline fun <reified T> checkpoint(key:String,empty:T) = wizardGate.withLock {
         val raw=local.read(key)
-        WizardCheckpoint(local,wizardGate,key,raw,raw?.let { WireJson.decodeFromString<T>(it) } ?: empty) {
+        WizardCheckpoint(local,wizardGate,key,raw,raw?.let { WireJson.decodeFromString<T>(it) } ?: empty,
+            decode={ WireJson.decodeFromString<T>(it) }) {
             WireJson.encodeToString(it)
         }
     }

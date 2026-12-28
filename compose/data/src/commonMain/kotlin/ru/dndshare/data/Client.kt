@@ -103,6 +103,7 @@ class Workspace internal constructor(
 ) {
     val formDrafts = FormDrafts(local)
     val recovery = Recovery(prior,user?.id,network,local)
+    val priorWizards = PriorWizards(prior as? PriorWizardStorage,user?.id)
     val artwork = ArtworkCache(if (user == null) null else local)
     val photos = Photos(upload)
     val catalogue = Catalogue(network, local)

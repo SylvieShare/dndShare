@@ -1,6 +1,8 @@
 package ru.dndshare.client.character.creation
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
@@ -8,6 +10,7 @@ import ru.dndshare.client.model.*
 val creationStats = listOf("STR", "DEX", "CON", "INT", "WIS", "CHA")
 val statTitles = listOf("Сила", "Ловкость", "Телосложение", "Интеллект", "Мудрость", "Харизма")
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class CreationDraft(
     val template: String = "DND5",
@@ -22,6 +25,8 @@ data class CreationDraft(
     val scores: Map<String, Int> = emptyMap(),
     val assignments: Map<String, Int> = emptyMap(),
     val rolls: List<List<Int>> = emptyList(),
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val priorTotals:List<Int> = emptyList(),
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val additionalEquipment:List<JsonObject> = emptyList(),
     val backgroundAsi: Map<String, Int> = emptyMap(),
     val media: Map<String, String> = emptyMap(),
     val portraitUpload: JsonObject? = null,
@@ -148,7 +153,7 @@ class CreationContext private constructor(
 
 fun CreationDraft.scorePool() = when (method) {
     "array" -> listOf(15, 14, 13, 12, 10, 8)
-    "roll" -> rolls.map { it.sortedDescending().take(3).sum() }
+    "roll" -> rolls.map { it.sortedDescending().take(3).sum() }.ifEmpty { priorTotals }
     else -> emptyList()
 }
 

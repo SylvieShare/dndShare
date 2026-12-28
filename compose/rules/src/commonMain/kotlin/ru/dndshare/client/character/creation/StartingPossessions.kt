@@ -29,7 +29,7 @@ internal fun applyStartingPossessions(
                         )
                 )
             }
-        else classItems
+        else classItems + context.draft.additionalEquipment
     val combined = if (shop && !revised) raw else raw + backgroundItems
     val merged = linkedMapOf<Pair<JsonElement?, JsonObject>, JsonObject>()
     for (entry in combined) {

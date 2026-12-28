@@ -76,7 +76,47 @@ private external fun release(handle: JsAny)
 }""")
 private external fun priorRecords(raw: String, exact: Boolean): Promise<JsString>
 
-internal object BrowserPriorStorage : PriorStorage {
+// Vue wizard keys have no owner suffix. Resolve the previous profile locally before
+// reading the draft. An anonymous draft is only offered in the guest workspace.
+@JsFun("""async (owner,key) => {
+    if(!(key in localStorage))return ''
+    const profile=await new Promise((resolve,reject)=>{
+        const open=indexedDB.open('dndshare-local',1)
+        let missing=false
+        open.onupgradeneeded=()=>{missing=true;open.transaction.abort()}
+        open.onerror=()=>missing?resolve(null):reject(open.error)
+        open.onblocked=()=>reject(Error('blocked'))
+        open.onsuccess=()=>{
+            const db=open.result
+            if(!db.objectStoreNames.contains('records')){db.close();reject(Error('schema'));return}
+            const tx=db.transaction('records','readonly')
+            const identity=tx.objectStore('records').get('identity')
+            tx.oncomplete=()=>{db.close();resolve(identity.result??null)}
+            tx.onabort=()=>{db.close();reject(tx.error)}
+        }
+    })
+    if(profile===null ? owner!=='' :
+        (!owner || !profile.payload?.auth || String(profile.payload.user?.id)!==owner ||
+          !(profile.expiresAt>Date.now())))return ''
+    const raw=localStorage.getItem(key)
+    if(!raw)return ''
+    const bytes=new TextEncoder().encode(raw)
+    if(bytes.length>2*1024*1024)return 'limit'
+    const digest=await crypto.subtle.digest('SHA-256',bytes)
+    return JSON.stringify({key,value:raw,fingerprint:Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')})
+}""")
+private external fun wizardRecord(owner:String,key:String):Promise<JsString>
+
+internal object BrowserPriorStorage : PriorStorage, PriorWizardStorage {
+    override suspend fun wizard(owner:Long?,kind:PriorWizardKind):PriorRecord? {
+        val raw=wizardRecord(owner?.toString().orEmpty(),kind.storageKey).await<JsString>().toString()
+        return when(raw) {
+            "" -> null
+            "limit" -> throw Problem(413,"Черновик слишком большой. Он остался в прежнем клиенте.")
+            else -> WireJson.decodeFromString<PriorRecord>(raw)
+        }
+    }
+
     override suspend fun reserve(key: String): () -> Unit {
         require(key.startsWith(priorPrefix))
         val handle = reserveRecord(key.removePrefix("journal:"))

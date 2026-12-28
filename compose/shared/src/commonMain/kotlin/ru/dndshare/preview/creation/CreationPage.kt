@@ -213,7 +213,23 @@ private fun ColumnScope.Wizard(
         cartCount=if (step==6) draft.cart.sumOf { it["count"].number() } else null,
         showCart={ showCart=true }) {
         Feedback(action)
-        Loaded(resources) {
+        Loaded(resources) { library ->
+            if (!small) for (kind in listOf(PriorWizardKind.ClassicDnd,PriorWizardKind.CompactDnd)) {
+                PriorWizardCard(setup.checkpoint,kind,draft,action,
+                    convert={ library.priorDndDraft(it,kind==PriorWizardKind.CompactDnd) },
+                    editions=versions.associate { it.version to it.sourceVersionId },
+                    otherEdition={ version ->
+                        val target=versions.singleOrNull { it.version==version }
+                        if (target==null) action.error="Редакция $version сейчас недоступна."
+                        else action.run { setup.checkpoint.save(draft); select(target) }
+                    },
+                    summary={ other ->
+                        listOf(other.name.ifBlank { "Без имени" },"D&D 5e · "+other.version,
+                            wizardStages(library.copy(draft=other)).firstOrNull { it.id==other.step }?.title.orEmpty())
+                            .filter { it.isNotBlank() }.joinToString(" · ")
+                    },
+                ) { draft=it;notice="";showCart=false }
+            }
             if (notice.isNotBlank()) ShareTile(Modifier.fillMaxWidth()) {
                 ShareHint(notice)
                 ShareTextButton({ notice = "" }) { Text("Понятно") }
@@ -263,7 +279,16 @@ private fun ColumnScope.Wizard(
                     }
                     DraftChoices(ctx, step, change)
                     ShopSwitch(ctx, change)
-                    if (!draft.buyEquipment) Equipment(ctx, change)
+                    if (!draft.buyEquipment) {
+                        Equipment(ctx, change)
+                        if (draft.additionalEquipment.isNotEmpty()) ShareSection("Дополнительное снаряжение") {
+                            draft.additionalEquipment.forEachIndexed { index,row ->
+                                ShareValueRow(row.text("name")+" × "+row.text("count"),"Убрать",onClick={
+                                    change(draft.copy(additionalEquipment=draft.additionalEquipment.filterIndexed { i,_ -> i!=index }))
+                                })
+                            }
+                        }
+                    }
                 }
                 3 -> IllustratedStage(ctx, "background", 11L, "Предыстория", "О предыстории", change) {
                     val bg = ctx.item("background")

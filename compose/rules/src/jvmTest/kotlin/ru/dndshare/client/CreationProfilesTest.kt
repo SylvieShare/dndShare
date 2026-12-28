@@ -13,6 +13,88 @@ class CreationProfilesTest {
         File(System.getProperty("creation.profiles"), "$name.json").readText()
     ).jsonObject
 
+    @Test fun fullAndCompactVueDraftsUseCurrentCatalogueAndSeparateRepeatedRolls() {
+        fun row(id:Long,type:Long,json:String="{}")=CatalogueItem(id,type,"№$id",data=WireJson.parseToJsonElement(json).jsonObject)
+        val items=listOf(row(1,8),row(2,9),row(3,11),row(4,5,"""{"lvl":0}"""),row(5,5,"""{"lvl":1}"""),
+            row(6,7),row(7,3,"""{"choice":{"key":"weapon"}}"""),row(8,4,"""{"selection_parent_id":9}"""),row(10,1))
+        val core=CreationContext(CreationDraft(version="2024",editionId=2),items,HandbookMetadata(),profile("creation"))
+        val series="""{"dice":[{"value":6},{"value":4},{"value":2},{"value":1}],"total":12}"""
+        val old="""{"flowVersion":4,"step":5,"version":"2024","name":"Кира","race":{"id":1,"name":"Старое"},
+            "charClass":{"id":2},"background":{"id":3},"scores":{"STR":12,"DEX":12,"CON":null},
+            "statMethod":"roll","rollPool":[12,12,12,12,12,12],"rollSeries":${List(6){series}},
+            "skillIds":[11,12],"raceSkillIds":[13],"raceLangIds":[21],"bgLangIds":[39],"classToolProficiencyIds":[99],
+            "asiChoice":["STR"],"backgroundAsi":{"DEX":2,"CON":1},"featIds":[6],"featSelections":{"6":{"stat":[2]}},
+            "abilitySelections":{"9":{"entries":[{"id":8,"choices":{"mode":["a"]}}]}},
+            "spellIds":[4,5],"choices":{"7":[22]},"backgroundItemChoices":{"pack":10},"backgroundTakeGold":true,
+            "buyStartingEquipment":true,"startingWealthRoll":{"gold":80,"multiplier":10,"rolls":[4,4]},
+            "classEquipmentChoices":{"weapon":{"optionId":"a","picks":{"sword":[10]}}},
+            "startingShopCart":[{"item_id":10,"count":3,"name":"Не брать","params":{}}],
+            "equipment":[{"item_id":10,"count":2}],"persona":{"age":"27","traits":"Дерзкая",
+                "portrait":{"upload_id":44,"url":"https://other.invalid/file"},"icon":{"upload_id":45}}}"""
+        val draft=assertNotNull(core.priorDndDraft(old,false))
+        assertEquals(6,draft.step)
+        assertEquals(2L,draft.editionId)
+        assertEquals("Кира",draft.name)
+        assertEquals(2,draft.assignments.values.distinct().size)
+        assertEquals(mapOf("STR" to 12,"DEX" to 12),creationScores(draft))
+        assertEquals(6,draft.rolls.size)
+        assertEquals(2,draft.backgroundAsi["DEX"])
+        assertEquals(listOf("4"),draft.choices["cantrips"])
+        assertEquals(listOf("5"),draft.choices["spells1"])
+        assertEquals(listOf("22"),draft.choices["7|weapon"])
+        assertEquals(listOf("2"),draft.choices["6|stat"])
+        assertEquals(listOf("8"),draft.choices["selection:9"])
+        assertEquals(listOf("a"),draft.choices["8|mode"])
+        assertEquals(listOf("11","12"),draft.choices["classSkills"])
+        assertEquals("№10",draft.cart.single().text("name"))
+        assertEquals(2,draft.additionalEquipment.single()["count"].number())
+        assertEquals(80,draft.wealth?.get("gold").number())
+        assertEquals("Дерзкая",draft.persona["traits"])
+        assertEquals("/api/storage/images/44",draft.portraitUpload?.text("url"))
+        assertEquals(45L,draft.iconUploadId)
+        assertNull(core.copy(draft=CreationDraft()).priorDndDraft(old,false))
+        val compact=assertNotNull(core.priorDndDraft("""{"version":"2024","step":1,"statMethod":"pointbuy","scores":{"INT":15}}""",true))
+        assertEquals(4,compact.step)
+        assertEquals(15,creationScores(compact)["INT"])
+        val totals=assertNotNull(core.priorDndDraft("""{"version":"2024","statMethod":"roll","scores":{"WIS":12},"rollPool":[8,17,12,13,16,10]}""",false))
+        assertTrue(totals.rolls.isEmpty())
+        assertEquals(12,creationScores(totals)["WIS"])
+        assertFails { core.priorDndDraft(old.replace("12,12,12","9,10,12"),false) }
+        assertFails { core.priorDndDraft(old.replace("item_id","missing"),false) }
+    }
+
+    @Test fun previousRedWizardMapsEveryRoleAndMethodAndBothStepFormats() {
+        val core=RedCore(profile("red"))
+        for (role in core.roles) for (method in listOf("complete","streetrat","edgerunner")) {
+            val name=role.text("key")
+            val rollCount=when(method) { "streetrat" -> 1; "edgerunner" -> 10; else -> 0 }
+            val draft=core.priorDraft("""{"stepKey":"lifepath","draft":{"schemaVersion":2,
+                "method":"$method","role":"$name","statRolls":${List(rollCount){1}},
+                "nativeLanguage":"中文","lifepath":{"family":"Город"},"roleLifepath":{"team":"Север"},
+                "skills":[{"key":"language","rank":2,"specialization":"Streetslang"},
+                          {"key":"language","rank":4,"specialization":"中文"}],
+                "cart":[{"key":"coat","count":2,"pool":"fashion","location":"chest"}]}}""")
+            assertEquals(1,draft.step)
+            assertEquals(rollCount,draft.rolls.size)
+            assertEquals("中文",draft.language)
+            assertEquals(2,draft.skills["language"])
+            assertEquals("Город",draft.life["family"])
+            assertEquals("Север",draft.roleLife["team"])
+            assertEquals(RedLine("coat",2,"fashion","chest"),draft.cart.single())
+            assertEquals(name,core.template(draft).text("key"))
+            assertEquals(core.stats.size,core.attributes(draft).size)
+        }
+        val old="""{"step":6,"draft":{"role":"tech","method":"streetrat","schemaVersion":1,"statRolls":[1],
+            "roleChoices":{"field":4,"upgrade":2,"fabrication":2,"invention":0},"kitChoices":{"gun":1}}}"""
+        val converted=core.priorDraft(old)
+        assertEquals(5,converted.step)
+        assertTrue(converted.rolls.isEmpty())
+        assertEquals(1,converted.kit["gun"])
+        assertEquals("4",converted.roleChoices?.text("field"))
+        assertFailsWith<IllegalArgumentException>{core.priorDraft(old.replace("tech","unknown"))}
+        assertFails { core.priorDraft(old.replace("schemaVersion","unknown")) }
+    }
+
     @Test fun allStartingProfilesResolveFromTheCatalogue() {
         val rules = profile("creation")
         val equipment = rules.getValue("equipment").jsonObject
