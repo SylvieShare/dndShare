@@ -1,0 +1,8 @@
+<!-- Source: frontend/public/static/conditions/petrified.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+  <path android:fillColor="#FFFFFFFF" android:fillAlpha="0" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeAlpha="1" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M8 20.2h8l1.5-7.9L14 3.8h-4l-3.5 8.5Z"/>
+  <path android:fillColor="#FFFFFFFF" android:fillAlpha="0" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeAlpha="1" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M10 3.8 12 12l-4 8.2"/>
+  <path android:fillColor="#FFFFFFFF" android:fillAlpha="0" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeAlpha="1" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M14 3.8 12 12l4 8.2"/>
+  <path android:fillColor="#FFFFFFFF" android:fillAlpha="0" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeAlpha="1" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M6.5 12.3h11"/>
+  <path android:fillColor="#FFFFFFFF" android:fillAlpha="0" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeAlpha="1" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M9.1 8.2h5.8"/>
+</vector>

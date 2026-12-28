@@ -1,0 +1,9 @@
+<!-- Source: frontend/public/static/conditions/grappled.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+  <path android:fillColor="#FFFFFFFF" android:fillAlpha="0" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeAlpha="1" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M6.8 13.8 4.6 12a2.1 2.1 0 0 1 2.7-3.2l2 1.7"/>
+  <path android:fillColor="#FFFFFFFF" android:fillAlpha="0" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeAlpha="1" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="m9.3 10.5 2.8 2.4"/>
+  <path android:fillColor="#FFFFFFFF" android:fillAlpha="0" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeAlpha="1" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M17.2 10.2 19.4 12a2.1 2.1 0 0 1-2.7 3.2l-2-1.7"/>
+  <path android:fillColor="#FFFFFFFF" android:fillAlpha="0" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeAlpha="1" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="m14.7 13.5-2.8-2.4"/>
+  <path android:fillColor="#FFFFFFFF" android:fillAlpha="0" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeAlpha="1" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M8.1 15.8a4.8 4.8 0 0 0 7.8 0"/>
+  <path android:fillColor="#FFFFFFFF" android:fillAlpha="0" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeAlpha="1" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M8.1 8.2a4.8 4.8 0 0 1 7.8 0"/>
+</vector>

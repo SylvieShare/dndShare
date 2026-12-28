@@ -1,0 +1,6 @@
+<!-- Source: frontend/public/static/conditions/invisible.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+  <path android:fillColor="#FFFFFFFF" android:fillAlpha="0" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeAlpha="1" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M3 12s3.4-5.4 9-5.4 9 5.4 9 5.4-3.4 5.4-9 5.4S3 12 3 12Z"/>
+  <path android:fillColor="#FFFFFFFF" android:fillAlpha="0" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeAlpha="1" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M9.5 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0"/>
+  <path android:fillColor="#FFFFFFFF" android:fillAlpha="0" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeAlpha="1" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M3.8 20.2 20.2 3.8"/>
+</vector>

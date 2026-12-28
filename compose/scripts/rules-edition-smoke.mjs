@@ -93,3 +93,61 @@ export async function practiceSmoke(page,url,capture,requests){
   await capture('practice-stable')
   assert.deepEqual(requests.slice(first).filter(row=>!row.startsWith('GET ')),[])
 }
+
+export async function practiceCardsSmoke(page,url,capture,requests){
+  assert.equal(new URL(url).hostname,'127.0.0.1')
+  assert.ok(!process.argv.includes('--signed-in'))
+  await page.setViewportSize({width:390,height:915})
+  await page.waitForTimeout(1400)
+  const first=requests.length
+  async function visit(path,name){
+    await page.goto(url+'#/rules/dnd5e/2014/'+path)
+    await capture('example-'+name,1300)
+  }
+  let reads=0
+  await page.route(url+'api/suggest/24',route=>{
+    assert.equal(route.request().method(),'GET')
+    if(++reads===1 || reads>2)return route.fulfill({status:503,json:{error:'Unavailable'}})
+    return route.fulfill({json:{items:[
+      {id:25,typeId:24,value:'Личное действие',code:'attack',userId:8},
+      {id:26,typeId:24,value:'Уклонение',code:'dodge',desc:'Атаки по вам совершаются с помехой.'},
+      {id:27,typeId:24,value:'Атака',code:'attack',desc:'Атакуйте оружием или без оружия.'},
+    ]}})
+  })
+  await visit('combat-turn#action-list','error')
+  assert.equal(reads,1)
+  const tap=async(x,y)=>{await page.mouse.click(x,y,{delay:40});await page.waitForTimeout(600)}
+  const clip=(top,height)=>page.screenshot({clip:{x:18,y:top,width:346,height}})
+  await tap(310,239)
+  await capture('example-recovered')
+  assert.equal(reads,2)
+  const recovered=await clip(206,180)
+  await visit('character-sheet#sheet-map','sheet')
+  const skill=await clip(723,170)
+  await tap(122,314)
+  await capture('example-dex')
+  assert.ok(!skill.equals(await clip(723,170)))
+  await visit('conditions#condition-grid','conditions')
+  const condition=await clip(759,140)
+  await tap(87,252)
+  await capture('example-blinded')
+  assert.ok(!condition.equals(await clip(759,140)))
+  await visit('spellcasting#spell-flow','spell')
+  await visit('basics#core-loop','loop')
+  await page.mouse.move(150,710)
+  await page.mouse.wheel(0,825)
+  await capture('example-dialogue',1300)
+  const situation=await clip(100,185)
+  await tap(268,500)
+  await capture('example-consequences')
+  assert.ok(!situation.equals(await clip(100,185)),'Direct selection did not change the illustration')
+  await visit('combat-turn#turn-parts','turn')
+  await visit('combat-turn#action-list','actions')
+  assert.ok(reads>2)
+  assert.ok(recovered.equals(await clip(206,180)),'Unavailable API replaced cached official actions')
+  await page.unroute(url+'api/suggest/24')
+  await tap(144,429)
+  await page.waitForURL(url+'#/handbook/dictionary/24',{timeout:5000})
+  assert.deepEqual(requests.slice(first).filter(row=>!row.startsWith('GET ')),[])
+  return reads-1
+}

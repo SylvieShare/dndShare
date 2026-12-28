@@ -3,8 +3,18 @@ package ru.dndshare.preview
 import kotlin.test.*
 import kotlinx.serialization.json.*
 import ru.dndshare.preview.catalogue.*
+import ru.dndshare.client.model.Suggest
 
 class PracticeRollTest {
+    @Test fun actionExamplesKeepOfficialOrderAndExcludePrivateDuplicates() {
+        val personal=Suggest(1,24,"Личное",code="attack",userId=5)
+        val attack=Suggest(2,24,"Атака",code="attack")
+        val dodge=Suggest(3,24,"Уклонение",code="dodge")
+        val rows=listOf(personal,dodge,attack,attack.copy(id=4),dodge.copy(id=5,code="other"))
+        assertEquals(listOf(attack,dodge),officialActions(listOf("attack","help","dodge"),rows))
+        assertTrue(officialActions(listOf("attack"),listOf(personal)).isEmpty())
+    }
+
     @Test fun keptFaceAndDiscardedIndexAgreeWithTheNotice() {
         for (mode in listOf("advantage","disadvantage")) for (a in 1..20) for (b in 1..20) {
             val result=practiceD20(mode,listOf(a,b))

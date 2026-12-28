@@ -1,5 +1,5 @@
 // The same pinned Lucide icons as Vue. The existing artwork task includes the ISC licence.
-import {mkdirSync,writeFileSync,readFileSync} from 'node:fs'
+import {mkdirSync,writeFileSync,readFileSync,readdirSync} from 'node:fs'
 import {join} from 'node:path'
 
 const folder=process.argv[2]
@@ -49,9 +49,21 @@ const tabs=['tab-stats','tab-skills','tab-personality','tab-magic','tab-weapons'
 function attributes(text) {
   return Object.fromEntries([...text.matchAll(/([A-Za-z-]+)="([^"]*)"/g)].map(([,name,value])=>[name,value]))
 }
-for (const name of tabs) {
-  const text=readFileSync(new URL('../../frontend/public/static/'+name+'.svg',import.meta.url),'utf8')
+const conditionDir=new URL('../../frontend/public/static/conditions/',import.meta.url)
+const conditions=readdirSync(conditionDir).filter(file=>file.endsWith('.svg')).sort()
+  .map(file=>'conditions/'+file.slice(0,-4))
+for (const name of [...tabs,...conditions]) {
+  const condition=name.startsWith('conditions/')
+  const source=readFileSync(new URL('../../frontend/public/static/'+name+'.svg',import.meta.url),'utf8')
+  const text=condition ? source.replace(/<title[^>]*>[^<]*<\/title>/,'') : source
   const root=attributes(text.match(/<svg\b[^>]*>/)?.[0]??'')
+  if(condition){
+    const groups=text.match(/<g\b[^>]*>/g)??[]
+    const group=attributes(groups[0]??'')
+    if(groups.length!==1 || group.fill!=='none' || group['stroke-linecap']!=='round' || group['stroke-linejoin']!=='round')
+      throw Error('Unsupported condition icon '+name)
+    root['stroke-width']=group['stroke-width']
+  }
   const size=root.viewBox==='0 0 24 24'?24:root.viewBox==='0 0 18 18'?18:null
   if (!size || /transform=|<(?![\/!?]|(?:svg|g|circle|path|rect)\b)/.test(text))
     throw Error('Unsupported sheet icon '+name)
@@ -70,5 +82,6 @@ for (const name of tabs) {
     '<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" '+
       'android:viewportWidth="'+size+'" android:viewportHeight="'+size+'">',
     ...paths,'</vector>',''].join('\n')
-  writeFileSync(join(folder,'sheet_'+name.replaceAll('-','_')+'.xml'),xml)
+  const resource=condition?'condition_'+name.split('/')[1]:'sheet_'+name
+  writeFileSync(join(folder,resource.replaceAll('-','_')+'.xml'),xml)
 }

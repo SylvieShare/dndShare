@@ -27,16 +27,19 @@ internal fun RuleExample(section: JsonObject) {
     if (type.isEmpty()) return
     val entries = section["samples"].arrayValue().filterIsInstance<JsonObject>()
     key(type) {
-        if (type == "game-loop") GameLoop(entries) else ShareTile(Modifier.fillMaxWidth(), gap = 12.dp) {
-            when (type) {
-                "character-sheet" -> SheetExample(entries)
-                "d20-check" -> CheckExample()
-                "combat-turn" -> TurnExample()
-                "combat-actions" -> ActionExamples(section["samples"].objectValue())
-                "attack-flow" -> AttackExample()
-                "health-flow" -> HealthExample(entries)
-                "spellcasting" -> SpellExample(entries)
-                "conditions" -> Conditions(entries)
+        when (type) {
+            "game-loop" -> GameLoop(entries)
+            "combat-actions" -> ActionExamples(section["samples"].objectValue())
+            "conditions" -> Conditions(entries)
+            "character-sheet" -> SheetExample(entries)
+            else -> ShareTile(Modifier.fillMaxWidth(), gap = 12.dp) {
+                when (type) {
+                    "d20-check" -> CheckExample()
+                    "combat-turn" -> TurnExample()
+                    "attack-flow" -> AttackExample()
+                    "health-flow" -> HealthExample(entries)
+                    "spellcasting" -> SpellExample(entries)
+                }
             }
         }
     }
@@ -55,7 +58,7 @@ private fun GameLoop(rows: List<JsonObject>) {
     val phone = LocalWindow.current == ShareWindow.Phone
     val card: @Composable (Int, Modifier) -> Unit = { index, modifier ->
         val tint = colors[index]
-        ShareTile(modifier, onClick = { page = index }, color = lerp(Share.colors.surface, tint, .08f), gap = 7.dp) {
+        ShareTile(modifier, onClick = { page = index }, selected=page==index, color = lerp(Share.colors.surface, tint, .08f), gap = 7.dp) {
             Icon(painterResource(icons[index]), null, Modifier.size(34.dp)
                 .background(tint.copy(alpha = .14f), MaterialTheme.shapes.small).padding(9.dp), tint = tint)
             Spacer(Modifier.height(3.dp))
@@ -98,91 +101,18 @@ private fun GameLoop(rows: List<JsonObject>) {
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween) {
-        ShareTextButton({ page-- }, enabled = page > 0) { Text("Назад") }
-        Text("${page + 1} / ${rows.size}")
-        ShareButton({ page++ }, enabled = page < rows.lastIndex) { Text("Далее") }
-    }
-}
-
-@Composable
-private fun SheetExample(rows: List<JsonObject>) {
-    var selected by rememberSaveable { mutableStateOf("stealth") }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        rows.forEach { row ->
-            ShareTile(onClick = { selected = row.text("key") }, selected = selected == row.text("key"),
-                color = Share.colors.raised, padding = PaddingValues(10.dp)) {
-                ShareHint(row.text("label"))
-                Display(row.text("value"), 23f)
-                row.text("detail").takeIf(String::isNotBlank)?.let { ShareHint(it) }
+        ShareIconButton({ page-- }, enabled = page > 0) {
+            Icon(painterResource(Res.drawable.lucide_arrow_left),"Предыдущий шаг")
+        }
+        Row(Modifier.weight(1f),horizontalArrangement=Arrangement.Center) {
+            rows.indices.forEach { index ->
+                ShareChip(page==index,{ page=index },Modifier.weight(1f,fill=false)) { Text((index+1).toString()) }
             }
         }
-    }
-    rows.find { it.text("key") == selected }?.let {
-        ShareHeading(it.text("title"))
-        Text(it.text("text"))
-        Text(it.text("formula"), color = Share.colors.highlight)
-    }
-}
-
-@Composable
-private fun TurnExample() {
-    ShareValueRow("Перемещение", "10 фт. · подойти")
-    ShareValueRow("Действие", "Атака", filled = true)
-    ShareValueRow("Перемещение", "20 фт. · отойти")
-    Text("Можно достать предмет и коротко заговорить. Бонусное действие доступно, когда его даёт правило.")
-    ShareHeading("Реакция")
-    ShareHint("Один ответ на подходящее событие. Восстанавливается в начале следующего хода.")
-}
-
-@Composable
-private fun ActionExamples(data: JsonObject) {
-    val type = data.text("type").toLongOrNull() ?: return
-    val codes = data["codes"].arrayValue().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-    val repo = LocalSpace.current.catalogue
-    val nav = LocalNav.current
-    val source = LocalEdition.current?.sourceId ?: return
-    val updated by repo.revision.collectAsState()
-    val request = rememberRequest(repo, source, type, updated, cache = { repo.cachedDictionary(source, type) }) {
-        repo.handbookDictionary(source, type)
-    }
-    Loaded(request) { rows ->
-        val actions = codes.mapNotNull { code -> rows.firstOrNull { it.code == code && it.userId == null } }
-        if (actions.isEmpty()) ShareHint("Список стандартных действий пока пуст.")
-        actions.forEach {
-            Text(it.value, fontWeight = FontWeight.Bold)
-            if (!it.desc.isNullOrBlank()) RichDescription(it.desc.orEmpty())
+        ShareIconButton({ page++ }, enabled = page < rows.lastIndex) {
+            Icon(painterResource(Res.drawable.lucide_arrow_left),"Следующий шаг",Modifier.rotate(180f))
         }
     }
-    ShareTextButton({ nav.go("/handbook/dictionary/$type") }) { Text("Открыть словарь действий") }
-}
-
-@Composable
-private fun SpellExample(checks: List<JsonObject>) {
-    Kicker("1 уровень · воплощение")
-    ShareHeading("Лечащее слово")
-    ShareValueRow("Время", "Бонусное действие")
-    ShareValueRow("Дистанция", "60 футов")
-    ShareValueRow("Компоненты", "В")
-    ShareValueRow("Длительность", "Мгновенно")
-    Text("Выбранное существо восстанавливает хиты без броска атаки или спасброска.")
-    checks.forEachIndexed { index, row ->
-        Text("${index + 1}. " + row.text("title"), fontWeight = FontWeight.SemiBold)
-        ShareHint(row.text("text"))
-    }
-}
-
-@Composable
-private fun Conditions(rows: List<JsonObject>) {
-    var selected by rememberSaveable { mutableStateOf("prone") }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (row in rows) {
-            val code = row.text("code")
-            ShareChip(selected == code, { selected = code }) { Text(row.text("name")) }
-        }
-    }
-    val entry = rows.find { it.text("code") == selected } ?: return
-    ShareHeading(entry.text("name"))
-    entry["effects"].arrayValue().forEach { Text("•  " + it.jsonPrimitive.content) }
 }
 
 // A bundled vector stays available before any fallback font is downloaded.

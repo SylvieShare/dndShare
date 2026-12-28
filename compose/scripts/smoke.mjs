@@ -323,6 +323,12 @@ async function check(){
       await page.waitForTimeout(ms)
       await page.screenshot({path:path.join(output,name+'.png')})
     }
+    if (process.argv.includes('--practice-cards')) {
+      const {practiceCardsSmoke}=await import('./rules-edition-smoke.mjs')
+      const failed=await practiceCardsSmoke(page,url,capture,api.requests)
+      assert.deepEqual(errors,Array(failed).fill('503 '+url+'api/suggest/24'))
+      return
+    }
     if (process.argv.includes('--practice')) {
       const {practiceSmoke}=await import('./rules-edition-smoke.mjs')
       await practiceSmoke(page,url,capture,api.requests)

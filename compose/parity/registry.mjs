@@ -62,7 +62,7 @@ export const scenarios = [
   ['books.rich',1,'+~~~','Таблица с объединённым заголовком и встроенная формула с модификатором заклинателя.','structure formula'],
   ['books.offline',1,'~~?~','Первая загрузка, обновление версии, разрыв сети и возврат к последнему полному снимку.','handbook-offline icon-cache'],
   ['rules.2014',2,'~~~~','Навигация по главам и якорям D&D 2014, поиск, сохранение позиции и таблицы.','search','rules'],
-  ['rules.practice',2,'~~~~','Проверка, атака и урон, состояния здоровья. Ещё нужны все остальные интерактивные схемы и физические устройства.','rules-edition','practice-check practice-bow practice-health'],
+  ['rules.practice',2,'~~~~','Девять схем D&D 2014, броски, смена выбора и отказ словаря. Проверить доступность и поведение на физических устройствах.','rules-edition','practice-check practice-bow practice-health practice-sheet practice-turn practice-spell practice-effects practice-loop'],
   ['rules.editions',2,'~~~~','D&D 2024, RED, V20, неизвестная редакция и совместимость старых ссылок.','systems rules-edition','rules-red rules-2024 rules-v20 rules-unknown'],
   ['heroes.list',1,'~?~~','Группировка по системе, портреты и меню. Сохранить новый силуэт и прозрачный фон.','collection icon-cache menu','heroes'],
   ['heroes.states',1,'~~~~','Загрузка, пустой список, 503 и повтор. Проверить физический перезапуск после потери сети.','sheet-loading profile-boundary','loading problem empty'],
