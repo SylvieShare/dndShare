@@ -49,7 +49,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
     )
     val account = client.account
     val state by account.state.collectAsState()
-    val space = remember(client, state.revision) { client.workspace(state) }
+    val space = remember(client, state.revision, state.offline) { client.workspace(state) }
     val artworkScope = rememberCoroutineScope()
     val artworkMemory = remember(space, media) {
         ArtworkMemory<ImageBitmap>(artworkScope) { image -> image.width.toLong() * image.height * 4 }
@@ -117,9 +117,21 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
             }
         }
     }
-    LaunchedEffect(state.revision, path, state.checking) {
+    val inPanel = path.substringBefore('?')=="/admin"
+    LaunchedEffect(space,foreground,inPanel,state.checking) {
+        if (!foreground || state.checking || state.offline || state.user==null) return@LaunchedEffect
+        if (!inPanel && !state.reviewer && "HANDBOOK_ADMIN" !in state.user?.roles.orEmpty()) return@LaunchedEffect
+        val revision=state.revision
+        while (true) {
+            if (!inPanel) delay(60000)
+            account.refreshRoles(revision)
+            if (inPanel) delay(15000)
+        }
+    }
+    LaunchedEffect(state.revision, path, state.checking, state.offline) {
         if (state.checking) return@LaunchedEffect
         navigation.setStartPage(state.user != null)
+        if (state.user!=null) navigation.restrictAdministration(state.admin,state.reviewer)
         if (privateRoute(navigation.current) && state.user == null) navigation.login()
     }
     LaunchedEffect(space, path.pageKey, state.checking) {

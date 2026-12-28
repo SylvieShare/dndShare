@@ -6,6 +6,25 @@ import ru.dndshare.data.*
 import ru.dndshare.client.model.*
 
 class NavigationTest {
+    @Test fun revokedAdminRoutesAreRemovedFromBackAndRestoredLinks() {
+        val replaced=mutableListOf<String>()
+        val nav=Navigation("/chars") { replaced+=it }
+        nav.setStartPage(true)
+        nav.go("/sessions")
+        nav.go("/admin?tab=users")
+        nav.go("/admin?tab=logs")
+        nav.restrictAdministration(false,true)
+        assertEquals(listOf("/chars","/sessions","/admin?tab=error-reports"),nav.history())
+        assertEquals(nav.current,replaced.last())
+        nav.restrictAdministration(false,false)
+        assertEquals("/sessions",nav.current)
+        nav.restore("/admin?tab=users")
+        nav.restrictAdministration(false,false)
+        assertEquals("/sessions",nav.current)
+        nav.back()
+        assertEquals("/chars",nav.current)
+    }
+
     @Test fun meetingLinkReplacesTheCurrentSessionAddress() {
         val nav=Navigation("/sessions/table?view=schedule&occurrence=21")
         assertEquals("/sessions/table?view=journal&occurrence=21",nav.current)

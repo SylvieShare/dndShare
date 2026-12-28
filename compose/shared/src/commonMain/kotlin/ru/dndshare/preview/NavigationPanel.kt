@@ -79,7 +79,7 @@ internal fun Sidebar(state: AccountState, expanded: Boolean, overlay: Boolean, t
                 entry("Сессии", Res.drawable.lucide_scroll_text, "/sessions")
                 entry("Карты", Res.drawable.lucide_map, "/maps")
                 entry("Музыка", Res.drawable.lucide_list, "/music")
-                if (state.admin || "ERROR_REPORT_REVIEWER" in user.roles) {
+                if (state.reviewer) {
                     if (expanded) SidebarLabel("Служебное")
                     if (state.admin) entry("Админка", Res.drawable.lucide_shield_check, "/admin")
                     if (!state.admin) {

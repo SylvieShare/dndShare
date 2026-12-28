@@ -21,7 +21,8 @@ data class AccountState(
     val edition: GameContext? = user?.gameContext?.takeIf { it.sourceVersionId > 0 },
     val revision: Int = 0,
 ) {
-    val admin get() = user?.roles?.contains("ADMIN") == true
+    val admin get() = !offline && user?.roles?.contains("ADMIN") == true
+    val reviewer get() = !offline && (admin || user?.roles?.contains("ERROR_REPORT_REVIEWER") == true)
 }
 
 class Account internal constructor(
@@ -30,6 +31,7 @@ class Account internal constructor(
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
     private val gate = Mutex()
+    private val roleChecks = Mutex()
     private val mutable = MutableStateFlow(AccountState())
     val state = mutable.asStateFlow()
     private val current get() = mutable.value
@@ -55,8 +57,17 @@ class Account internal constructor(
         }
         val beforeCheck=store.record<Profile>("profile")
         // Another window can sign in or out while the network request is in flight.
-        suspend fun superseded():Boolean {
-            if (store.record<Profile>("profile")?.user?.id==beforeCheck?.user?.id) return false
+        suspend fun superseded(confirmed:User?=null):Boolean {
+            val latest=store.record<Profile>("profile")
+            if (latest?.user?.id==beforeCheck?.user?.id) {
+                if (latest==null || latest.user.roles.toSet()==beforeCheck?.user?.roles?.toSet()) return false
+                // A different tab changed permissions during startup. Never write back the older role set.
+                if (confirmed?.id==latest.user.id && latest.expires>now()) {
+                    val safe=latest.user.copy(roles=latest.user.roles.intersect(confirmed.roles.toSet()).toList())
+                    mutable.value=AccountState(safe,checking=false,revision=current.revision+1)
+                    return true
+                }
+            }
             mutable.value=AccountState(checking=false,edition=visitor,revision=current.revision+1)
             return true
         }
@@ -81,15 +92,70 @@ class Account internal constructor(
                 revision = current.revision + if (current.user == cached?.user) 0 else 1)
             return@withLock
         }
-        if (superseded()) return@withLock
         val user = reply.user?.takeIf { reply.auth }
+        if (superseded(user)) return@withLock
         if (user == null) {
             detach()
         } else {
             if (usable!=null && user.id!=usable.user.id) detach()
-            if (usable?.user?.id==user.id && (usable.user.roles-user.roles.toSet()).any { it in setOf("ADMIN","HANDBOOK_ADMIN") })
-                store.clear("account:"+user.id+":form:admin:")
+            if (usable?.user?.id==user.id) clearLostForms(usable.user,user.roles)
             accept(user, usable?.takeIf { it.user.id==user.id }?.expires)
+        }
+    }
+
+    private suspend fun clearLostForms(user: User, roles: List<String>) {
+        if ((user.roles-roles.toSet()).any { it in setOf("ADMIN","HANDBOOK_ADMIN") })
+            store.clear("account:"+user.id+":form:admin:")
+    }
+
+    private suspend fun applyRoles(user: User, roles: List<String>) {
+        if (user.roles.toSet()==roles.toSet()) return
+        mutable.value=current.copy(user=user.copy(roles=roles),revision=current.revision+1)
+        withContext(NonCancellable) { clearLostForms(user,roles) }
+    }
+
+    /** Recheck a capability without holding the local write lock during HTTP.
+     * An admin endpoint can return 401 even when the session is still valid. */
+    suspend fun refreshRoles(revision: Int, denied: Boolean = false) = roleChecks.withLock {
+        val owner=current.user ?: return@withLock
+        if (revision!=current.revision) return@withLock
+        val before=store.record<Profile>("profile")
+        if (before?.user?.id!=owner.id || before.expires<=now()) {
+            rejected(revision)
+            return@withLock
+        }
+        val identity=try {
+            http.get<AuthReply>("/user/checkAuth")
+        } catch (e: Exception) {
+            e.explanation()
+            if (e is Problem && e.status in setOf(401,403)) {
+                rejected(revision)
+                return@withLock
+            }
+            if (!denied) return@withLock
+            // A confirmed denial takes precedence over a stale local privilege.
+            null
+        }
+        gate.withLock commit@{
+            if (current.revision!=revision) return@commit
+            val user=current.user ?: return@commit
+            val raw=store.read("profile") ?: return@commit
+            val saved=WireJson.decodeFromString<Profile>(raw)
+            if (saved.user.id!=user.id) return@commit
+            if (saved.user.roles.toSet()!=before.user.roles.toSet()) {
+                applyRoles(user,saved.user.roles)
+                return@commit
+            }
+            if (identity!=null && (!identity.auth || identity.user?.id!=user.id)) {
+                invalidate(user)
+                return@commit
+            }
+            val roles=identity?.user?.roles ?: user.roles.filterNot { it in setOf("ADMIN","ERROR_REPORT_REVIEWER") }
+            if (saved.user.roles.toSet()!=roles.toSet()) {
+                val next=saved.copy(user=saved.user.copy(roles=roles))
+                if (!store.replace("profile",raw,WireJson.encodeToString(next))) return@commit
+            }
+            applyRoles(user,roles)
         }
     }
 
@@ -97,8 +163,12 @@ class Account internal constructor(
     internal suspend fun <T> writeFor(revision:Int, write:suspend ()->T):T = gate.withLock {
         if (current.revision!=revision) throw CancellationException("Сменился аккаунт")
         val id=current.user?.id
-        if (id!=null && store.record<Profile>("profile")?.let { it.user.id==id && it.expires>now() }!=true)
-            throw CancellationException("Сменился аккаунт")
+        if (id!=null) {
+            val saved=store.record<Profile>("profile")
+            if (saved?.user?.id!=id || saved.expires<=now()) throw CancellationException("Сменился аккаунт")
+            applyRoles(requireNotNull(current.user),saved.user.roles)
+            if (current.revision!=revision) throw CancellationException("Изменились права")
+        }
         write()
     }
 
@@ -109,6 +179,15 @@ class Account internal constructor(
             rejected(revision)
             throw CancellationException("Сменился аккаунт")
         }
+        if (current.user?.roles?.toSet()!=profile.user.roles.toSet()) {
+            gate.withLock {
+                if (current.revision==revision) {
+                    val latest=store.record<Profile>("profile")
+                    if (latest?.user?.id==id) applyRoles(requireNotNull(current.user),latest.user.roles)
+                }
+            }
+        }
+        if (current.revision!=revision) throw CancellationException("Изменились права")
     }
 
     private suspend fun accept(user: User, expires: Long? = null) {

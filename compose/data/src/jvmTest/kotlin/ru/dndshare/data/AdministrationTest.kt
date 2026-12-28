@@ -1,5 +1,6 @@
 package ru.dndshare.data
 
+import kotlinx.coroutines.*
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.*
 import kotlin.test.*
@@ -9,6 +10,116 @@ class AdministrationTest {
     private val guest = User(500,"Reader")
     private val editor = guest.copy(roles = listOf("ERROR_REPORT_REVIEWER"))
     private val owner = guest.copy(roles = listOf("ADMIN"))
+
+    private val reviewOnly=Response(200,"""{"auth":true,"user":{"id":7,"login":"alice","roles":["ERROR_REPORT_REVIEWER"]}}""")
+    private val plain=Response(200,"""{"auth":true,"user":{"id":7,"login":"alice"}}""")
+
+    @Test fun revokedAdminPreservesPersonalWorkAndStopsOldWorkspace() = runTest {
+        for (status in listOf(401,403)) {
+            val db=Memory()
+            var auth=alice
+            val calls=mutableListOf<String>()
+            val (client,workspace)=login(Transport { path,_,_ ->
+                calls+=path
+                when {
+                    path.endsWith("checkAuth") -> auth
+                    path.endsWith("/reports") -> Response(200,"{}")
+                    else -> Response(status)
+                }
+            },db)
+            db.rows["account:7:form:admin:word"]="secret"
+            db.rows["account:7:form:personal"]="draft"
+            db.rows["account:7:sheet:hero"]="pending"
+            auth=reviewOnly
+            assertFailsWith<CancellationException> { workspace.administration.load(AdminSection.Users) }
+            val state=client.account.state.value
+            assertEquals(7L,state.user?.id)
+            assertFalse(state.admin)
+            assertTrue(state.reviewer)
+            assertNull(db.rows["account:7:form:admin:word"])
+            assertEquals("draft",db.rows["account:7:form:personal"])
+            assertEquals("pending",db.rows["account:7:sheet:hero"])
+            assertFailsWith<CancellationException> { workspace.administration.deleteLog(null) }
+            assertFalse(calls.any { it.endsWith("/logs") })
+            val limited=client.workspace(state).administration
+            assertEquals(listOf(AdminSection.Reports),limited.sections)
+            limited.review()
+            assertEquals("/api/error-report-review/reports",calls.last())
+            auth=plain
+            client.account.refreshRoles(state.revision)
+            assertFalse(client.account.state.value.reviewer)
+            assertFailsWith<CancellationException> { limited.review() }
+        }
+    }
+
+    @Test fun oldTabCannotUseOrRestoreRevokedRole() = runTest {
+        val db=Memory()
+        var auth=alice
+        var waiting=false
+        val started=CompletableDeferred<Unit>()
+        val finish=CompletableDeferred<Unit>()
+        val http=Transport { path,_,_ ->
+            assertTrue(path.endsWith("checkAuth"))
+            val result=auth
+            if (waiting) { started.complete(Unit);finish.await() }
+            result
+        }
+        val (a,old)=login(http,db)
+        val (b,_)=login(http,db)
+        waiting=true
+        val late=launch { a.account.refreshRoles(a.account.state.value.revision) }
+        started.await()
+        waiting=false
+        auth=plain
+        b.account.refreshRoles(b.account.state.value.revision)
+        finish.complete(Unit)
+        late.join()
+        assertFalse(a.account.state.value.admin)
+        assertFalse(b.account.state.value.admin)
+        assertFailsWith<CancellationException> { old.administration.load(AdminSection.Stats) }
+        assertTrue(db.record<Profile>("profile")!!.user.roles.isEmpty())
+    }
+
+    @Test fun coldStartCannotRestoreRoleRevokedInAnotherWindow() = runTest {
+        val db=Memory()
+        var auth=alice
+        val (active,_)=login(Transport { _,_,_ -> auth },db)
+        val oldCheck=CompletableDeferred<Response>()
+        val starting=Client(Transport { _,_,_ -> oldCheck.await() },db)
+        val restore=launch(start=CoroutineStart.UNDISPATCHED) { starting.account.restore() }
+        auth=plain
+        active.account.refreshRoles(active.account.state.value.revision)
+        oldCheck.complete(alice)
+        restore.join()
+        assertFalse(starting.account.state.value.admin)
+        assertEquals(7L,starting.account.state.value.user?.id)
+        assertTrue(db.record<Profile>("profile")!!.user.roles.isEmpty())
+    }
+
+    @Test fun selfDemotionAndFailedVerificationDoNotSignOut() = runTest {
+        for (denied in listOf(true,false)) {
+            var auth=alice
+            val (client,workspace)=login(Transport { path,_,_ ->
+                if (path.endsWith("checkAuth")) auth else {
+                    auth=if (denied) Response(503) else plain
+                    Response(if (denied) 401 else 204)
+                }
+            },Memory())
+            assertFailsWith<CancellationException> { workspace.administration.role(7,"ADMIN",false) }
+            assertEquals(7L,client.account.state.value.user?.id)
+            assertFalse(client.account.state.value.admin)
+        }
+    }
+
+    @Test fun cachedProfileDoesNotAuthorizePanelOffline() = runTest {
+        val db=Memory()
+        login(Transport { _,_,_ -> alice },db)
+        val (client,workspace)=login(Transport { _,_,_ -> Response(0) },db)
+        assertTrue(client.account.state.value.offline)
+        assertEquals(7L,workspace.user?.id)
+        assertFalse(client.account.state.value.admin)
+        assertTrue(workspace.administration.sections.isEmpty())
+    }
 
     @Test fun reviewerCanReplyAndArchiveButCannotChangePermissionsOrApprove() = runTest {
         val calls = mutableListOf<String>()

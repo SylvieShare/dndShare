@@ -135,6 +135,24 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
         else go("/char/$uuid")
     }
 
+    /** Remove inaccessible history entries together, including deep links restored by Back. */
+    internal fun restrictAdministration(admin:Boolean, reviewer:Boolean) {
+        if (admin) return
+        val reports="/admin?tab=error-reports"
+        val previous=current
+        val inside=previous.substringBefore('?')=="/admin"
+        if (inside) {
+            sequence++
+            onLeave=null
+        }
+        stack.removeAll { it.substringBefore('?')=="/admin" && (!reviewer || it!=reports) }
+        if (inside && reviewer && current!=reports) {
+            stack.remove(reports)
+            stack.add(reports)
+        }
+        if (current!=previous) replaceAddress(current)
+    }
+
     fun go(path:String)=move(path)
     internal fun replace(path:String)=move(path,replaceTop=true)
 

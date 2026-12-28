@@ -35,6 +35,17 @@ class Client(
             val response = transport.exchange(path, method, body)
             checkActive()
             state.user?.let { account.verifyOwner(revision,it.id) }
+            val panel = path.startsWith("/api/admin-panel/") || path.startsWith("/api/error-report-review/")
+            if (state.user != null && panel) {
+                val denied = response.status in setOf(401,403)
+                val ownRoles = path.startsWith("/api/admin-panel/users/${state.user.id}/roles") &&
+                    method in setOf("POST","DELETE") && response.status in 200..299
+                if (denied || ownRoles) {
+                    account.refreshRoles(revision,denied)
+                    checkActive()
+                    if (denied) return@Transport Response(403)
+                }
+            }
             if (response.status == 401 && state.user != null) {
                 // Older sheet and session handlers also use 401 for a revoked role.
                 // Do not invalidate an authenticated player's local workspace in that case.
@@ -79,7 +90,8 @@ class Client(
             if (response.status == 401) account.rejected(revision)
             response
         } else null
-        return Workspace(bound, local, account, state.user, events, upload,prior)
+        val user = if (state.offline) state.user?.copy(roles=emptyList()) else state.user
+        return Workspace(bound, local, account, user, events, upload,prior)
     }
 }
 
