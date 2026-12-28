@@ -513,6 +513,28 @@ node scripts/smoke.mjs --signed-in --wizard-return --wizard-conflict --wizard-fl
 Обычное повышение, отмена и повтор, замена заклинания и смена только уровня
 остаются отдельными проверками.
 
+### Наборы классовых способностей
+
+Preview 0.2.187. [Генератор](advancement.mjs) строит заполненный набор максимального
+размера для каждого варианта в снимке справочника. Для зависимых вариантов он добавляет
+необходимые способности, ответы и заклинания. Состав проверяется функциями Vue и
+[тестом Compose](wizard/AdvancementMatrixTest.kt). Это покрытие отдельных вариантов
+на двадцатом уровне. Оно не перебирает все совместимые комбинации. После изменения
+формата заново выполните `node parity/wizard.mjs`.
+
+[Проверки замены](../rules/src/jvmTest/kotlin/ru/dndshare/client/AbilityReplacementTest.kt)
+и [дополнения](../rules/src/jvmTest/kotlin/ru/dndshare/client/CompletionTest.kt)
+сверяют состояние связанных записей и выбор после ограничения книг.
+Для браузера после `:shared:uiDev` из каталога compose выполните команды ниже.
+Первая меняет только ответ, вторая заменяет саму способность. В обоих случаях
+проверяются итоговая выдача заклинания, состояние, количество запросов и документ
+после перезапуска. Кадры хранятся в `compose/build/smoke/level-set-*.png`.
+
+```sh
+node scripts/smoke.mjs --dev --signed-in --level-up --level-set
+node scripts/smoke.mjs --dev --signed-in --level-up --level-set --replace-option
+```
+
 ## Повторяемая сверка создания
 
 Нужны Node из проектного окружения, зависимости frontend и Gradle. Первая команда читает только публичные данные dndshare.ru без аккаунта. Снимок хранится в `compose/build/creation-parity`. Для повтора с теми же данными запустить без `--refresh`. Затем выполнить целевой тест, в Windows через `gradlew.bat`.

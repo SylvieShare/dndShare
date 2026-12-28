@@ -120,32 +120,24 @@ fun applyAbilitySelection(
     }
     val unrelated = sheet.values["abilities_class"].arrayValue() - previous.toSet()
     val chosen = selections.map { raw ->
-        val id = raw.referenceId() ?: error("Выберите способность.")
+        val id = requireNotNull(raw.referenceId())
+        val item = requireNotNull(items[id]) { "Дождитесь загрузки выбранной способности." }
         val old = previous.firstOrNull { it.referenceId() == id }.objectValue()
-        JsonObject(
-            old +
-                raw.objectValue() +
-                buildJsonObject {
-                    put("id", id)
-                    put("selection_source", parent.id)
-                    if (old.isEmpty()) put("uid", kotlin.uuid.Uuid.random().toString())
-                    if (old.isEmpty()) put("resource_version", 1)
-                }
-        )
+        val answers = raw.objectValue()["choices"] ?: old["choices"]
+        if (old.isEmpty()) featureEntry(item, answers.objectValue(), sheet)
+        else JsonObject(old + buildJsonObject {
+            put("selection_source", parent.id)
+            if (answers != null) put("choices", answers)
+        })
     }
-    val projected =
-        sheet.copy(
-            data =
-                applySheetPatches(
-                    sheet.data,
-                    listOf(
-                        SheetPatch(
-                            path = sheetPath("values", "abilities_class"),
-                            value = JsonArray(unrelated + chosen),
-                        )
-                    ),
-                )
-        )
+    val values = sheet.values.toMutableMap()
+    updateClassAbilities(values, unrelated + chosen, items)
+    val changes = values.mapNotNull { (key, value) ->
+        if (sheet.values[key] == value) null else SheetPatch(path = sheetPath("values",key),value=value)
+    }
+    val updated = sheet.copy(data = applySheetPatches(sheet.data, changes))
+    val spells = abilitySpellGrantPatches(updated, items)
+    val projected = updated.copy(data = applySheetPatches(updated.data, spells))
     for (entry in chosen) {
         val item = items[entry.referenceId()] ?: error("Дождитесь загрузки выбранной способности.")
         val errors = selectedAbilityEligibility(item, parent, projected)
@@ -160,18 +152,5 @@ fun applyAbilitySelection(
             current = entry,
         )
     }
-    val removed = previous.mapNotNull { it.referenceId() }.toSet() - ids.toSet()
-    val states =
-        sheet.values["states"].arrayValue().filterNot {
-            val source = it.objectValue()["source"].objectValue()
-            source.text("kind") in setOf("ability", "feature_action") &&
-                source["item_id"].referenceId() in removed
-        }
-    return listOf(
-        SheetPatch(
-            path = sheetPath("values", "abilities_class"),
-            value = projected.values.getValue("abilities_class"),
-        ),
-        SheetPatch(path = sheetPath("values", "states"), value = JsonArray(states)),
-    )
+    return changes + spells
 }

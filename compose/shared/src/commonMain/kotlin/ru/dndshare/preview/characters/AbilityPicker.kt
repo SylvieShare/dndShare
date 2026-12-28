@@ -53,7 +53,7 @@ internal fun AbilityPicker(editor: SheetEditor, derived: DndDerivedValues, paren
                             }
                             val desc = entry.data.text("desc").ifBlank { entry.data.text("description") }
                             if (desc.isNotBlank()) RichDescription(desc)
-                            FeatureChoices(entry,answers,items,data.metadata) { next -> selected=selected+(id to next) }
+                            FeatureChoices(entry,answers,data.entries,data.metadata) { next -> selected=selected+(id to next) }
                         }
                     }
                 }

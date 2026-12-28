@@ -1,5 +1,23 @@
 import assert from 'node:assert/strict'
 
+export function selectionFixture({items,hero,types}){
+  const job=items.find(row=>row.id===51)
+  if(!types.some(t=>t.id===4))types.push({id:4,name:'Способности класса',countItems:3})
+  const ability=(id,name,data)=>({...job,id,typeId:4,name,data:{class_ids:[51],level:2,...data}})
+  items.push(
+    ability(810,'Арканы',{ability_selection:{counts:[{level:2,count:1}],replace_count:1}}),
+    ability(811,'Старая руна',{selection_parent_id:810,max_use:4,
+      choices:[{key:'gift',text:'Заговор руны',source:'item',from_item_type_id:5,grant_spells:true,casting_ability:6}]}),
+    ability(812,'Новая руна',{selection_parent_id:810,max_use:3,granted_spells:[{spell:96,ability:5}]}))
+  const values=hero.data.values
+  values.abilities_class=[{id:810},{id:811,selection_source:810,uid:'original-rune',count:1,
+    resource_version:1,choices:{gift:[53]}}]
+  values.feature_choices={'811':[53],'8110':['other']}
+  values.spells.grants=[{key:'ability:811:spell:53',id:53,source:{kind:'ability',item_id:811,label:'Старая руна',casting_ability:6},casting_ability:6}]
+  values.states=[{uid:'a',source:{kind:'ability',item_id:811,entry_key:'original-rune'}},
+    {uid:'b',source:{kind:'spell',item_id:811}}]
+}
+
 export function trainingFixture(data){
   const job=data.items.find(row=>row.id===51)
   data.items.push({...job,id:9912,name:'Бард',nameEn:'Bard',data:{hit_die:'d8',
@@ -48,6 +66,51 @@ export async function levelSmoke(page,url,capture,requests) {
   await capture('level-menu')
   await tap(178,184)
   await capture('level-health',1600)
+  if(process.argv.includes('--level-set')){
+    await capture('level-set-before')
+    const replace=process.argv.includes('--replace-option')
+    if(replace){
+      await tap(132,659)
+      await capture('level-set-alternatives')
+      await tap(115,810)
+      await capture('level-set-replace')
+    }else{
+      await tap(203,798)
+      await capture('level-set-menu')
+      await tap(130,738)
+      await capture('level-set-preview')
+    }
+    assert.deepEqual(await current(),original)
+    const [sent]=await Promise.all([
+      page.waitForResponse(r=>r.url()===endpoint && r.request().method()==='PATCH',{timeout:8500}),
+      tap(300,882),
+    ])
+    assert.ok(sent.ok())
+    const updated=await current()
+    assert.equal(updated.lvl.level,5)
+    if(replace){
+      assert.deepEqual(updated.feature_choices,{'8110':['other']})
+      assert.deepEqual(updated.states,[original.states[1]])
+      const added=updated.abilities_class[1]
+      assert.equal(added.id,812)
+      assert.equal(added.count,3)
+      assert.ok(added.uid && added.uid!=='original-rune')
+    }else{
+      assert.deepEqual(updated.feature_choices,{'811':[96],'8110':['other']})
+      assert.deepEqual(updated.states,original.states)
+      assert.deepEqual(updated.abilities_class[1],{...original.abilities_class[1],choices:{gift:[96]}})
+    }
+    assert.deepEqual(updated.spells.grants.map(g=>[g.id,g.source.item_id]),[[96,replace?812:811]])
+    assert.deepEqual(updated.spells.tabs,original.spells.tabs)
+    assert.equal(requests.filter(r=>r==='PATCH /char/hero/data').length,1)
+    await capture(replace?'level-set-replaced':'level-set-saved')
+    await page.reload()
+    await page.waitForSelector('canvas')
+    await page.waitForTimeout(1700)
+    assert.deepEqual(await current(),updated)
+    assert.equal(requests.filter(r=>r==='PATCH /char/hero/data').length,1)
+    return
+  }
   if(process.argv.includes('--level-training')){
     await tap(152,591)
     await capture('level-training-classes')

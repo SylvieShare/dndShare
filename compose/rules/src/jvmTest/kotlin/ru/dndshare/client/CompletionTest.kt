@@ -42,6 +42,26 @@ class CompletionTest {
         assertFailsWith<IllegalArgumentException> { complete(7,library + (7L to library.getValue(7L).copy(hidden=true))) }
     }
 
+    @Test fun completionIndexesChoicesAndValidatesDependencyAgainstTheProjectedBook() {
+        val spell = CatalogueItem(402,5,"Заговор")
+        val provider = entry(7,"""{"selection_parent_id":5,"max_use":3,
+            "choices":[{"key":"gift","source":"item","from_item_type_id":5,"grant_spells":true}]}""")
+        val dependent = entry(6,"""{"selection_parent_id":5,"selection_requirements":{"spells":[402]}}""")
+        val items = library + mapOf(6L to dependent,7L to provider,402L to spell)
+        val answers = mapOf(7L to Json.parseToJsonElement("""{"gift":[402]}""").jsonObject)
+        val changes = completeAbilitySet(sheet,parent,answers,items,HandbookMetadata())
+        val result = applySheetPatches(sheet.data,changes)["values"].objectValue()
+        assertEquals(JsonArray(listOf(JsonPrimitive(402))),result["feature_choices"].objectValue()["7"])
+        assertEquals(3,result["abilities_class"].arrayValue().last().jsonObject["count"].number())
+        assertEquals(sheet.values["states"],result["states"])
+        val limited = sheet.copy(data = JsonObject(sheet.data + ("settings" to
+            Json.parseToJsonElement("""{"contentSources":{"mode":"selected","ids":[3]}}"""))))
+        for (blocked in listOf(spell,provider)) {
+            val catalog = items + (blocked.id to blocked.copy(contentSources=listOf(Book(7,"Вторая книга"))))
+            assertFailsWith<IllegalArgumentException> { completeAbilitySet(limited,parent,answers,catalog,HandbookMetadata()) }
+        }
+    }
+
     @Test fun expiryTimeUsesGameUnits() {
         val labels = mapOf(1 to "1 раунд",12 to "12 раундов",22 to "22 раунда",101 to "101 раунд")
         for ((n,label) in labels) assertEquals(label,statusDurationLabel(buildJsonObject {

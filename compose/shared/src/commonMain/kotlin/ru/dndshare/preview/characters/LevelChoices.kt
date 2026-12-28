@@ -35,19 +35,18 @@ internal fun LevelFeatures(plan: LevelAdvancement, set: (String, JsonElement) ->
             ShareHint("Завершите выбор класса и подкласса, чтобы увидеть наборы способностей.")
             continue
         }
-        val count = abilitySelectionCount(parent, evaluated)
-        val chosen = plan.selected(parent).map { it.id }
+        val menu = remember(plan, parent, evaluated) { plan.selectionMenu(parent, evaluated) }
+        val count = menu.count
+        val chosen = menu.selected
         if (count < 1 && chosen.isEmpty()) continue
-        val options = (plan.items.values + plan.selected(parent)).distinctBy { it.id }.filter {
-            it.id in chosen || (it.data["selection_parent_id"].referenceId() == parent.id &&
-                selectedAbilityEligibility(it, parent, evaluated).isEmpty())
-        }
         ChooseRow(parent.name + " · ${chosen.size}/$count",
-            options.filter { count == 1 || chosen.size < count || it.id in chosen }.map { it.id.toString() to it.name },
-            chosen.map(Long::toString)) { id ->
+            menu.options.map { it.id.toString() to it.name },
+            chosen.map(Long::toString), menu.unavailable) { id ->
             val selected = toggleSelection(chosen, id.toLong(), count)
             set("selections", nested(plan, "selections", parent.id, JsonArray(selected.map(::JsonPrimitive))))
         }
+        if (selectedAbilityEntries(plan.sheet, parent.id, plan.references).isNotEmpty())
+            ShareHint("Осталось замен · ${menu.remainingReplacements}")
     }
     for (feature in additions.distinctBy { it.id }) {
         var description by remember(feature.id) { mutableStateOf(false) }
@@ -60,7 +59,8 @@ internal fun LevelFeatures(plan: LevelAdvancement, set: (String, JsonElement) ->
                 }
             }
             if (description) RichDescription(text)
-            FeatureChoices(feature,plan.choices(feature),plan.items,plan.metadata,plan.sheet.takeIf { feature.typeId==7L }) { next ->
+            FeatureChoices(feature,plan.choices(feature),plan.items,plan.metadata,
+                plan.sheet.takeIf { feature.typeId==7L },plan.references) { next ->
                 set("choices", nested(plan, "choices", feature.id, next))
             }
         }
@@ -141,7 +141,8 @@ internal fun LevelSpells(plan: LevelAdvancement, set: (String, JsonElement) -> U
 @Composable
 internal fun FeatureChoices(
     feature: CatalogueItem, chosen: JsonObject, items: Map<Long,CatalogueItem>,
-    metadata: HandbookMetadata, sheet:CharacterSheet?=null, update: (JsonObject) -> Unit,
+    metadata: HandbookMetadata, sheet:CharacterSheet?=null,
+    references: Map<Long,CatalogueItem> = items, update: (JsonObject) -> Unit,
 ) {
     fun select(key: String, selected: List<String>, count: Int, id: String, numeric: Boolean) {
         val keys = when {
@@ -162,9 +163,17 @@ internal fun FeatureChoices(
         val count = choice["count"].number(1).coerceAtLeast(1)
         val values = chosen[key].arrayValue().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
         val unavailable=if (sheet==null) emptySet() else occupiedCharacterChoices(feature,choice,sheet)
-        val rows = characterChoiceOptions(choice, chosen, items, metadata)
+        val candidates = if (choice.text("source") == "item" && references !== items)
+            items + values.mapNotNull { references[it.toLongOrNull()] }.associateBy { it.id }
+        else items
+        val rows = characterChoiceOptions(choice, chosen, candidates, metadata)
             .filter { it.first in values || (it.first !in unavailable && (count == 1 || values.size < count)) }
         val label = choice.text("label").ifBlank { "Выбор" }
+        for (id in values.filter { value -> rows.none { it.first == value } }) {
+            ShareTextButton({ select(key, values, count, id, choice.text("source") in setOf("item", "suggest")) }) {
+                Text("Убрать недоступный выбор · " + (references[id.toLongOrNull()]?.name ?: id))
+            }
+        }
         if (rows.isEmpty()) ShareHint("$label · нет доступных вариантов")
         else ChooseRow("$label · ${values.size}/$count", rows, values) {
             select(key, values, count, it, choice.text("source") in setOf("item", "suggest"))

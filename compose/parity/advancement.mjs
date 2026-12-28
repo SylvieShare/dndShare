@@ -8,11 +8,14 @@ export async function advancementVectors(server,edition) {
   const {grantedSpellsAt,parseAsiLevels,MULTICLASS_PROFICIENCY_GRANTS,MULTICLASS_PROFICIENCY_CHOICES,multiclassProficiencyKey}=await load('blocks/dnd/lib/levelUp.js')
   const {spellcastingRulesAt}=await load('blocks/dnd/lib/spellcastingRules.js')
   const {computeSpellSlotPools,maximumSpellLevelForEntry}=await load('blocks/dnd/lib/multiclassSpellcasting.js')
-  const {abilitySelectionCount,abilityReplacementCount,selectedAbilityEligibility}=await load('lib/selectedAbilities.js')
+  const selection=await load('lib/selectedAbilities.js')
+  const {abilitySelectionCount,abilityReplacementCount,selectedAbilityEligibility}=selection
+  const choiceRules=await server.ssrLoadModule('/src/features/items/lib/itemChoices.js')
   const {abilitySpellGrantRows,syncAbilityGrantedSpells}=await load('blocks/dnd/lib/abilitySpellGrants.js')
   const byType=type=>edition.items.filter(i=>i.typeId===type)
   const catalogue=Object.fromEntries(edition.items.map(item=>[item.id,item]))
   const features=byType(4),branches=byType(17),seen=new Set(),rows=[]
+  edition.abilitySets=selectionCases(edition,selection,choiceRules)
   const ids=list=>[...new Set(list)].sort((a,b)=>a-b)
   for(const cls of byType(9)){
     const bound=branches.filter(b=>Number(b.data.class?.id??b.data.class)===cls.id ||
@@ -81,4 +84,50 @@ export async function advancementVectors(server,edition) {
   edition.multiclass=pairs
   console.log(edition.version,pairs.length,'multiclass slot vectors')
   return rows
+}
+
+// Exercise every catalogue child in one full set at its parent's final capacity.
+// Build the prerequisite choices explicitly so the comparison also covers dependent rows.
+function selectionCases({version,items},rules,api){
+  const cases=[]
+  const byId=new Map(items.map(item=>[item.id,item]))
+  for(const item of items.filter(row=>row.typeId===4 && rules.isSelectedAbility(row))){
+    const parent=byId.get(Number(rules.selectionParentId(item)))
+    const count=rules.abilitySelectionCount(parent,20)
+    const group=items.filter(row=>rules.selectionParentId(row)===String(parent.id))
+    const req=item.data.selection_requirements??{}
+    const base=[{id:parent.id}]
+    const selected=new Set([item.id])
+    for(const need of req.abilities??[]){
+      if(group.some(row=>row.id===need.id))selected.add(need.id)
+      else base.push({id:need.id})
+    }
+    for(const need of req.choices??[])base.push({id:need.item_id,choices:{[need.key]:[need.values[0]]}})
+    for(const row of group){
+      if(selected.size>=count)break
+      if(!row.data.selection_requirements&&!api.actionableItemChoices(row).length)selected.add(row.id)
+    }
+    assert.equal(selected.size,count,item.name)
+    const known=(req.spells??[]).map(row=>({id:row.id}))
+    const answers=[...selected].map(id=>{
+      const choices={}
+      for(const rule of api.actionableItemChoices(byId.get(id))){
+        assert.equal(rule.source,'item')
+        const filter=api.resolvedItemChoiceFilter(rule,choices)
+        choices[rule.key]=items.filter(row=>row.typeId===rule.from_item_type_id &&
+          api.itemMatchesChoiceFilter(row,filter)).slice(0,rule.count).map(row=>row.id)
+        assert.equal(choices[rule.key].length,rule.count,item.name)
+        for(const picked of choices[rule.key])known.push({id:picked})
+      }
+      return {id,choices}
+    })
+    const values={lvl:{level:20},classes:[{id:parent.data.level_class_id,level:20}],
+      abilities_class:base,spells:{tabs:[{key:'test',spells:known}],grants:[]}}
+    const state=rules.abilitySelectionState(parent,values,items,answers,[])
+    assert(state.ready,item.name+' '+state.errors.join(' '))
+    const updated=rules.applyAbilitySelection(values,parent,answers,items)
+    cases.push({parent:parent.id,target:item.id,values,answers,expected:updated.abilities_class.map(row=>row.id)})
+  }
+  console.log(version,cases.length,'completed ability sets')
+  return cases
 }

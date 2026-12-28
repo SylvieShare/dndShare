@@ -195,6 +195,13 @@ fun validateCharacterChoices(
                 .map { it.jsonPrimitive.content }
                 .toSet()
         for (value in selected.filterNot { it in retained }) {
+            if (choice.text("source") == "item") {
+                val target = items[value.toLongOrNull()]
+                val settings = sheet.data["settings"].objectValue()["contentSources"].objectValue()
+                require(target != null && !target.hidden && contentSourceEligible(target, settings)) {
+                    "${item.name}: вариант недоступен в выбранных книгах."
+                }
+            }
             val errors =
                 characterChoiceErrors(
                     choice,

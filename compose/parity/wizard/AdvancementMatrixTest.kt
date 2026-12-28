@@ -7,6 +7,34 @@ import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 
 class AdvancementMatrixTest {
+    @Test fun completeEveryCatalogueSelectionWithPrerequisites() {
+        val matrix = WireJson.parseToJsonElement(File(System.getProperty("creation.matrix")).readText()).jsonObject
+        for (edition in matrix.getValue("editions").jsonArray.map { it.jsonObject }) {
+            val items = edition.getValue("items").jsonArray.map { WireJson.decodeFromJsonElement<CatalogueItem>(it) }
+                .associateBy { it.id }
+            val cases = edition.getValue("abilitySets").jsonArray.map { it.jsonObject }
+            val children = items.values.filter { it.typeId == 4L && it.data["selection_parent_id"].referenceId() != null }
+            assertEquals(children.map { it.id }.toSet(), cases.map { it["target"].referenceId() }.toSet())
+            for (case in cases) {
+                val sheet = CharacterSheet("DND5",1,buildJsonObject { put("values",case.getValue("values")) },1)
+                val parent = items.getValue(case.getValue("parent").jsonPrimitive.long)
+                val answers = case["answers"].arrayValue().associate {
+                    requireNotNull(it.referenceId()) to it.jsonObject["choices"].objectValue()
+                }
+                val patch = completeAbilitySet(sheet,parent,answers,items,HandbookMetadata())
+                val result = sheet.copy(data = applySheetPatches(sheet.data,patch))
+                val entries = result.values["abilities_class"].arrayValue()
+                assertEquals(case["expected"],JsonArray(entries.map { it.jsonObject.getValue("id") }))
+                val learned = selectedAbilityEntries(result,parent.id,items)
+                assertEquals(answers.size,learned.map { it.jsonObject.text("uid").ifBlank { error("Missing uid") } }.distinct().size)
+                for (entry in learned) {
+                    assertEquals(answers[entry.referenceId()],entry.jsonObject["choices"].objectValue())
+                }
+                assertEquals(sheet.values["spells"].objectValue()["tabs"],result.values["spells"].objectValue()["tabs"])
+            }
+        }
+    }
+
     @Test fun replayClassAndSubclassProgressions() {
         val matrix=WireJson.parseToJsonElement(File(System.getProperty("creation.matrix")).readText()).jsonObject
         val mismatches=linkedMapOf<String,MutableList<String>>()

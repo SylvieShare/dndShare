@@ -262,6 +262,7 @@ fun itemChoices(item: CatalogueItem): List<JsonObject> {
             raw.objectValue() +
                 mapOf(
                     "count" to JsonPrimitive(raw.objectValue()["count"].number(1).coerceAtLeast(1)),
+                    "label" to JsonPrimitive(raw.text("label").ifBlank { raw.text("text") }),
                     "source" to
                         JsonPrimitive(
                             raw.objectValue().text("source").ifBlank {

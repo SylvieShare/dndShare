@@ -21,14 +21,12 @@ fun completeAbilitySet(
     }
     val newEntries = additions.map { (id,choices) ->
         val item = items[id]
-        require(item != null && item.typeId==4L && !item.hidden) { "Эта способность недоступна." }
+        require(item != null && item.typeId==4L && !item.hidden &&
+            contentSourceEligible(item, sheet.data["settings"].objectValue()["contentSources"].objectValue())) { "Эта способность недоступна." }
         buildJsonObject {
             put("id",id)
             if (choices.isNotEmpty()) put("choices",choices)
         }
     }
-    val changes = applyAbilitySelection(sheet,parent,original+newEntries,items,metadata)
-        .filter { it.path!=sheetPath("values","states") }
-    val next = sheet.copy(data=applySheetPatches(sheet.data,changes))
-    return changes + abilitySpellGrantPatches(next,items)
+    return applyAbilitySelection(sheet,parent,original+newEntries,items,metadata)
 }
