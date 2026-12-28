@@ -293,6 +293,7 @@ func TestDocumentMutationsPostgres(t *testing.T) {
 		testNpcEffectSave(t, st, request)
 		exec(`UPDATE dndshare.session SET display_code='ORD-123' WHERE id=10`)
 		testPublicTurnOrder(t, st, request)
+		testEncounterRevival(t, st, request, exec)
 	})
 	t.Run("experience award keeps its receipt", func(t *testing.T) {
 		const path = "/api/char/" + documentTestCharacter + "/data"

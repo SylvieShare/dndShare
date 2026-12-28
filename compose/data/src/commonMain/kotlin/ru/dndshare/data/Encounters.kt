@@ -16,6 +16,9 @@ data class EncounterSnapshot(val data: JsonObject, val version: Long) {
 val SheetPacket.waitingForSave: Boolean
     get() = metadata.singleOrNull()?.text("type") == "npc_effect_save"
 
+val SheetPacket.waitingForRevival: Boolean
+    get() = metadata.singleOrNull()?.text("type") == "player_revival"
+
 /** The server is authoritative for the scene. The outbox retains only explicitly submitted mutations. */
 class Encounters internal constructor(private val http: Transport, private val local: LocalStore) {
     private val lock = Mutex()
@@ -45,6 +48,28 @@ class Encounters internal constructor(private val http: Transport, private val l
         val packet = SheetPacket(previous.version, Uuid.random().toString(), patches, rolls)
         enqueue(view,packet)
         send(view, packet)
+    }
+
+    suspend fun revive(view: SessionView, previous: EncounterSnapshot, player: JsonObject, uid: String, hp: Int) = lock.withLock {
+        require(view.master && hp in 0..1_000_000)
+        val version = requireNotNull(player["version"].referenceId())
+        val next = previous.board.returnPlayer(uid, player)
+        val id = Uuid.random().toString()
+        val body = buildJsonObject {
+            put("clientActionId", id)
+            put("charUuid", player.text("charUuid"))
+            put("uid", uid)
+            put("baseVersion", previous.version)
+            put("characterVersion", version)
+            put("turnIndex", next.turn)
+            put("hp", hp)
+        }
+        val packet = SheetPacket(previous.version, id, emptyList(), listOf(buildJsonObject {
+            put("type", "player_revival")
+            put("body", body)
+        }))
+        enqueue(view,packet)
+        send(view,packet)
     }
 
     suspend fun effectSave(view: SessionView, previous: EncounterSnapshot, save: NpcEffectSave,
@@ -79,6 +104,18 @@ class Encounters internal constructor(private val http: Transport, private val l
         }
         suspend fun remove() = queue.commit(view.session.uuid, LocalChange(key(view), raw(), null), false)
         try {
+            if (current.waitingForRevival) {
+                val body = current.metadata.single().getValue("body").jsonObject
+                val reply = http.json(path(view) + "/revive", "POST", body)
+                val version = reply["version"].referenceId()
+                val expected = body["characterVersion"].referenceId()!! + if (body["hp"].number()>0) 1 else 0
+                if (reply["clientActionId"] != body["clientActionId"] || version != current.baseVersion + 1 ||
+                    reply["characterVersion"].referenceId() != expected) throw Problem(502,"Сервер не подтвердил возвращение игрока.")
+                val actual = load(view)
+                if (actual.version < version) throw Problem(502,"Ждём обновления боя.")
+                remove()
+                return actual
+            }
             if (current.waitingForSave) {
                 val save = WireJson.decodeFromJsonElement<NpcEffectSave>(current.metadata.single().getValue("save"))
                 val scene = load(view)

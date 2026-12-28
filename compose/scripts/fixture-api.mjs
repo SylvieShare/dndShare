@@ -559,6 +559,27 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure,r
       receipts.set(receiptKey,{raw,result})
       return reply(result)
     }
+    if(data.masterPair && p==='/sessions/table/encounter/revive' && req.method==='POST'){
+      if(req.headers['x-test-role']==='player')return reply({},403)
+      if(!body.clientActionId || body.charUuid!=='hero')return reply({},400)
+      const key='return:'+body.clientActionId
+      const prior=receipts.get(key)
+      if(prior)return prior.raw===raw?reply(prior.result):reply({},409)
+      const row=battle.data.combatants.find(row=>row.uid===body.uid && row.type==='player')
+      if(row?.position!=='dead'||battle.version!==body.baseVersion||hero.version!==body.characterVersion)return reply({},409)
+      row.position=row.defeatedOnScene?'combat':'reserve'
+      delete row.defeatedOnScene
+      battle.data.turnIndex=body.turnIndex
+      if(body.hp>0){
+        const {health,hp}=hero.data.values
+        if(health)Object.assign(health,{current:body.hp,dead:false,deathSavePenalty:0})
+        else Object.assign(hp,{current:body.hp,ds_success:0,ds_failure:0})
+        hero.version++
+      }
+      const result={clientActionId:body.clientActionId,version:++battle.version,characterVersion:hero.version}
+      receipts.set(key,{raw,result})
+      return reply(result)
+    }
     if(p==='/sessions/table/encounter') {
       if(req.method==='GET')return reply(battle)
       if(req.method!=='PATCH' || !body.mutationId || !Array.isArray(body.patches))return reply({},400)

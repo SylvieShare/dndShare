@@ -39,6 +39,18 @@ fun EncounterBoard.editHealth(id: String, expected: JsonObject, hp: HealthPools)
     row.withHealth(hp, true)
 }
 
+/** Only a defeated player may return. Keep the saved tie and initiative, including a prepared reserve roll. */
+fun EncounterBoard.returnPlayer(id: String, player: JsonObject): EncounterBoard = change(id) { row ->
+    require(row.text("type") == "player" && row.text("position") == "dead")
+    require(player["canOpenSheet"] == JsonPrimitive(true) && player.text("charUuid").isNotBlank())
+    require(row["charId"].referenceId() != null && row["charId"].referenceId() == player["charId"].referenceId())
+    require(row.text("charUuid").let { it.isBlank() || it == player.text("charUuid") })
+    JsonObject(row.toMutableMap().apply {
+        val stage = remove("defeatedOnScene") == JsonPrimitive(true)
+        put("position", JsonPrimitive(if (stage) "combat" else "reserve"))
+    })
+}
+
 fun EncounterBoard.reviveNpc(id: String, expected: JsonObject, amount: Int, item: CatalogueItem? = null): EncounterBoard =
     change(id) { row ->
         require(row == expected)

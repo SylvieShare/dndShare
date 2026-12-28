@@ -24,7 +24,7 @@ export function partyServer({party,hero,user,masterPair}){
     if(masterPair){
       if(p==='/chars')return reply({chars:member?[hero]:[],sessionsByChar:{}})
       if(!member && !present() && p.startsWith('/char/hero'))return reply({},403)
-      if((p==='/char/hero/data' && req.method==='PATCH')||(p==='/char/hero/red-roll' && req.method==='POST'))res.once('finish',()=>{
+      if((p==='/char/hero/data' && req.method==='PATCH')||((p==='/char/hero/red-roll'||p===root+'/encounter/revive') && req.method==='POST'))res.once('finish',()=>{
         if(res.statusCode!==200)return
         lead.version=hero.version
         lead.data=hero.data

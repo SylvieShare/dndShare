@@ -38,6 +38,7 @@ internal fun BattleDesk(desk: EncounterSession, source: String? = null) {
     var mode by rememberSaveable { mutableIntStateOf(if (source==null) 0 else 1) }
     var adding by remember { mutableStateOf(false) }
     var healthId by remember(session.uuid) { mutableStateOf<String?>(null) }
+    var revivalId by remember(session.uuid) { mutableStateOf<String?>(null) }
     var stopping by remember { mutableStateOf(false) }
     Loaded(desk.request) {
         val board = desk.board ?: return@Loaded
@@ -158,6 +159,13 @@ internal fun BattleDesk(desk: EncounterSession, source: String? = null) {
                             NpcCommands(desk, row) { expanded = false }
                         } else if (player != null && player["canOpenSheet"] == JsonPrimitive(true)) {
                             val nav = LocalNav.current
+                            if (position == "dead" && player.text("templateName") in setOf("CYBERPUNK_RED","DND5")) {
+                                ShareActionItem("Вернуть в игру", enabled = canChange && player["version"].referenceId() != null,
+                                    icon = { Icon(painterResource(Res.drawable.lucide_heart),null) }) {
+                                    expanded = false
+                                    revivalId = uid
+                                }
+                            }
                             ShareTextButton({ expanded=false;nav.go(participantSheetAddress(view, player)) }) { Text("Открыть лист") }
                         }
                         if (position != "dead") {
@@ -181,12 +189,19 @@ internal fun BattleDesk(desk: EncounterSession, source: String? = null) {
                         }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             for ((target,name) in listOf("combat" to "На сцену", "reserve" to "В запас", "dead" to "Выбыл")) {
-                                if (target != position && !(npc && position == "dead")) ShareTextButton({ expanded=false;desk.withInitiative { board.move(setOf(uid), target, it) } },
+                                if (target != position && !(position == "dead" && (npc || player?.text("templateName") in setOf("CYBERPUNK_RED","DND5")))) ShareTextButton({ expanded=false;desk.withInitiative { board.move(setOf(uid), target, it) } },
                                     enabled = canChange) { Text(name) }
                             }
                         }
                     }
                 }
+            }
+            revivalId?.let { id ->
+                val row = board.rows.singleOrNull { it.text("uid") == id && it.text("position") == "dead" }
+                val member = row?.let { roster[it["charId"].referenceId()] }
+                if (row == null || member == null || member["canOpenSheet"] != JsonPrimitive(true))
+                    LaunchedEffect(id) { revivalId = null }
+                else key(id) { PlayerReturnDialog(desk,row,member) { revivalId = null } }
             }
             healthId?.let { id ->
                 val row = board.rows.singleOrNull { it.text("uid") == id && it.text("type") == "npc" }

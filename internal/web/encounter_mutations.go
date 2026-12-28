@@ -11,6 +11,7 @@ import (
 
 func init() { registerRoutes((*Server).routesEncounterMutations) }
 func (s *Server) routesEncounterMutations(mux *http.ServeMux) {
+	mux.HandleFunc("POST /api/sessions/{uuid}/encounter/revive", s.handleEncounterRevival)
 	mux.HandleFunc("PATCH /api/sessions/{uuid}/encounter", s.handleEncounterMutation)
 	mux.HandleFunc("GET /api/sessions/{uuid}/encounter/changes", s.handleEncounterChanges)
 }
@@ -103,4 +104,38 @@ func (s *Server) handleEncounterMutation(w http.ResponseWriter, r *http.Request)
 	s.mapEvents.publish(session.ID)
 	s.publishSessionJournal(session.ID)
 	writeJSON(w, http.StatusOK, result)
+}
+
+func (s *Server) handleEncounterRevival(w http.ResponseWriter, r *http.Request) {
+	user, session, ok := s.requireSessionEventAccess(w, r)
+	if !ok {
+		return
+	}
+	if user != session.OwnerUserID {
+		forbidden(w)
+		return
+	}
+	var input store.EncounterRevival
+	if decodeJSON(r, &input) != nil || !isUUID(input.ClientActionID) || !isUUID(input.CharUUID) || input.UID == "" || len(input.UID) > 200 || input.HP < 0 || input.HP > 1000000 || input.CharacterVersion < 1 || input.BaseVersion < 1 {
+		badRequest(w, "Проверьте участника и количество хитов")
+		return
+	}
+	receipt, err := s.store.ReviveParticipant(r.Context(), user, session.ID, input)
+	if err != nil {
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			notFound(w, "Участник или бой не найден")
+		case errors.Is(err, store.ErrApplication):
+			badRequest(w, "Проверьте состояние и количество хитов")
+		case errors.Is(err, store.ErrCharacterVersion):
+			conflict(w, "Лист или бой изменился. Обновите данные.")
+		default:
+			serverError(w, err)
+		}
+		return
+	}
+	s.sessionLive.publish(session.ID, sessionLiveUpdate{Journal: true, CharacterIDs: []int64{receipt.CharID}})
+	s.displayEvents.publish(session.ID)
+	s.mapEvents.publish(session.ID)
+	writeJSON(w, http.StatusOK, receipt)
 }

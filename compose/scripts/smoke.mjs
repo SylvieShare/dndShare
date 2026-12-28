@@ -192,6 +192,11 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
       }
       data.battle.data.combatants=[{uid:'p-27',type:'player',charId:27,charUuid:'hero',position:'combat',initiative:14,tieBreak:1}]
       Object.assign(data.battle.data,{active:true,round:2})
+      if(process.argv.includes('--master-return')){
+        Object.assign(data.battle.data.combatants[0],{position:'dead',defeatedOnScene:true})
+        data.battle.data.combatants.push({uid:'wolf',type:'npc',position:'combat',initiative:11,
+          override:{name:'Волк',hp:12},hpCurrent:12,tieBreak:2})
+      }
     }
   } : process.argv.includes('--party-peers') ? data=>{
     data.hero.userId=8

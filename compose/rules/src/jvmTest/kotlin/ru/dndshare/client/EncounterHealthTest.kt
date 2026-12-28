@@ -19,6 +19,25 @@ class EncounterHealthTest {
     private val bat = stage.rows[1]
     private val item = CatalogueItem(94,6,"Мышь",data=buildJsonObject { put("hp", 6) })
 
+    @Test fun playerReturnKeepsTheActingCreatureAndPreparedInitiative() {
+        val member = Json.parseToJsonElement("""{"charId":7,"charUuid":"ari","canOpenSheet":true}""").jsonObject
+        val scene = stage.move(setOf("hero"),"combat") { 22 }
+        assertEquals("wolf",scene.current)
+        val down = scene.move(setOf("hero"),"dead") { error("reroll") }
+        val returned = down.returnPlayer("hero",member)
+        assertEquals("wolf",returned.current)
+        assertEquals(1,returned.turn)
+        assertEquals(2,returned.round)
+        assertEquals(scene.rows.last().text("initiative"),returned.rows.last().text("initiative"))
+        assertEquals(scene.rows.last().text("tieBreak"),returned.rows.last().text("tieBreak"))
+        assertFailsWith<IllegalArgumentException>{ returned.returnPlayer("hero",member) }
+        assertFailsWith<IllegalArgumentException>{ down.returnPlayer("hero",JsonObject(member- "canOpenSheet")) }
+        assertFailsWith<IllegalArgumentException>{ down.returnPlayer("hero",JsonObject(member+("charId" to JsonPrimitive(8)))) }
+        val reserve = stage.move(setOf("hero"),"dead") { error("reroll") }
+        assertEquals("reserve",reserve.returnPlayer("hero",member).rows.last().text("position"))
+        assertFailsWith<IllegalArgumentException>{ down.returnPlayer("wolf",member) }
+    }
+
     @Test fun absorbThenHealFromCatalogueWithoutFreezingMaximum() {
         val wounded = stage.adjustHp("wolf", -5)
         assertEquals(HealthPools(6,12,0), wounded.rows.first().npcHealth())

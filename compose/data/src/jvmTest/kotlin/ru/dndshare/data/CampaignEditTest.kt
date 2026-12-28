@@ -133,6 +133,44 @@ class CampaignEditTest {
         assertEquals(JsonPrimitive(false),storyPayload(StoryKind.Block,block,block)["dataChanged"])
     }
 
+    @Test fun playerReturnSurvivesRestartWithoutStoringThePrivateSheet() = runTest {
+        val db=Memory()
+        val player=Json.parseToJsonElement("""{"charUuid":"runner","charId":18,"version":3,"canOpenSheet":true,"data":{"note":"private"}}""").jsonObject
+        val scene=Json.parseToJsonElement("""{"active":true,"round":2,"turnIndex":0,"combatants":[
+            {"type":"player","position":"dead","defeatedOnScene":true,"uid":"p","charId":18,"initiative":15},
+            {"type":"npc","uid":"wolf","position":"combat","initiative":11,"hpCurrent":5}]}""").jsonObject
+        val before=EncounterSnapshot(scene,2)
+        val returned=before.board.returnPlayer("p",player)
+        val packets=mutableListOf<String>()
+        val api=Transport { path,method,raw ->
+            when {
+                path.endsWith("checkAuth")->alice
+                method=="POST" -> {
+                    assertEquals("/api/sessions/table/encounter/revive",path)
+                    val body=WireJson.parseToJsonElement(requireNotNull(raw)).jsonObject
+                    assertEquals(1,body["turnIndex"].number())
+                    assertEquals(3,body["characterVersion"].number())
+                    assertFalse(db.rows.getValue("account:7:encounter:table").contains("private"))
+                    packets+=raw
+                    if(packets.size==1) Response(0) else Response(200,buildJsonObject {
+                        put("clientActionId",body.text("clientActionId"));put("version",3);put("characterVersion",4)
+                    }.toString())
+                }
+                else->Response(200,WireJson.encodeToString(EncounterSnapshot(returned.data,3)))
+            }
+        }
+        val (client,space)=login(api,db)
+        assertFailsWith<Problem>{ space.encounters.revive(master,before,player,"p",4) }
+        assertFailsWith<Problem>{ client.account.logout() }
+        val repo=login(api,db).second.encounters
+        assertTrue(requireNotNull(repo.pending(master)).waitingForRevival)
+        assertFailsWith<IllegalArgumentException>{ repo.retry(guest) }
+        assertEquals("wolf",repo.retry(master).board.current)
+        assertEquals(2,packets.size)
+        assertEquals(packets.first(),packets.last())
+        assertNull(repo.pending(master))
+    }
+
     @Test fun lostResponseReusesEncounterCommandAndReadsServerProjection() = runTest {
         val db = Memory()
         var version = 0L

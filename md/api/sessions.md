@@ -43,6 +43,16 @@ World records returned by `GET /api/sessions/{uuid}/world` (locations, NPCs and 
   /api/sessions/{uuid}/encounter/changes?after=N` returns a delta or snapshot.
   The encounter's technical history and receipts are in memory, with snapshot
   recovery after restart. Domain spell/effect commands remain transactional.
+- `POST /api/sessions/{uuid}/encounter/revive` returns a defeated D&D or RED
+  participant to the stage or reserve. Only the current GM may send
+  `{clientActionId, charUuid, uid, baseVersion, characterVersion, hp, turnIndex}`.
+  The GM supplies the projected turn index using the current initiative order.
+  Send zero HP to keep an already living character unchanged, otherwise send
+  1 through the server-calculated maximum. The session, membership, character
+  and scene are locked for the transaction. Success returns
+  `{clientActionId, version, characterVersion}`. Repeat the same request after
+  a lost reply. Different content under the same ID or stale versions yields
+  409. Invalid HP yields 400. A removed participant yields 404.
 - Session DTOs in list/detail responses include `status`: `active`, `stopped` or
   `completed`. New sessions default to `stopped`.
 - `PATCH /api/sessions/{uuid}/status` accepts `{status}` and returns 204;

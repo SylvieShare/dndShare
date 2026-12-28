@@ -181,6 +181,29 @@ internal class EncounterSession(
         }
     }
 
+    suspend fun revivalHealth(player: JsonObject): HealthPools {
+        val data = player["data"].objectValue()
+        val values = data["values"].objectValue()
+        require(player["canOpenSheet"] == JsonPrimitive(true))
+        if (data.text("system") == "cyberpunk-red") {
+            val health = values["health"].objectValue()
+            require(health["current"] is JsonPrimitive)
+            val rules = redRules?.value ?: catalogue.redEncounterRules()
+            val current = if (health["dead"] == JsonPrimitive(true)) 0 else health["current"].number()
+            return HealthPools(current.coerceAtLeast(0),rules.modifiers(values,engine).maximum,0)
+        }
+        val hp = values["hp"].objectValue()
+        require(hp["current"] is JsonPrimitive)
+        val items = catalogue.sheetItems(catalogue.referenceIds(data))
+        val maximum = DndDerivedValues(CharacterSheet("DND5",0,data,0),items).evaluate(engine).hpMaximum()
+        return HealthPools(hp["current"].number().coerceAtLeast(0),maximum,hp["temp"].number().coerceAtLeast(0))
+    }
+
+    fun revive(player: JsonObject, uid: String, hp: Int) {
+        if (!ready || snapshot == null || request.value != snapshot || player !in participants) return
+        action.run { write { repo.revive(view, snapshot, player, uid, hp) } }
+    }
+
     fun apply(next: EncounterBoard, home: String? = null) {
         if (!ready || snapshot == null || request.value != snapshot) return
         action.run {
@@ -222,11 +245,12 @@ internal class EncounterSession(
         if (queued.failure != null) ShareTextButton(queued::retry) { Text("Проверить очередь боя") }
         queued.value?.singleOrNull()?.let { packet ->
             val eventsOnly = packet.patches.isEmpty() && packet.metadata.isNotEmpty()
-            ShareHint(if (packet.waitingForSave) "Ждём подтверждения спасброска. Повтор сохранит тот же d20."
+            ShareHint(if (packet.waitingForRevival) "Возвращение игрока ещё не подтверждено. Повтор не изменит хиты дважды."
+                else if (packet.waitingForSave) "Ждём подтверждения спасброска. Повтор сохранит тот же d20."
                 else if (eventsOnly) "Бой сохранён. Осталось подтвердить броски в хронике · " + packet.metadata.size
                 else "Изменение боя ещё не подтверждено. Повтор не создаст вторую команду.")
             ShareButton({ action.run { write { repo.retry(view) } } }, busy = action.busy) {
-                Text(if (packet.waitingForSave) "Проверить спасбросок" else if (eventsOnly) "Проверить хронику" else "Проверить сохранение")
+                Text(if (packet.waitingForRevival) "Проверить возвращение" else if (packet.waitingForSave) "Проверить спасбросок" else if (eventsOnly) "Проверить хронику" else "Проверить сохранение")
             }
         }
     }
