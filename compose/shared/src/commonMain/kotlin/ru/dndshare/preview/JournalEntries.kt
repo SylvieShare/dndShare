@@ -48,7 +48,7 @@ internal fun JournalEntries(
     if (write) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
         horizontalArrangement=Arrangement.spacedBy(8.dp)) {
         if (ordering) ShareTextButton({ ordering=false },enabled=!locked) { Text("Готово") }
-        else ShareSecondaryButton({ editor = buildJsonObject {} },enabled = !locked) { Text("Добавить запись") }
+        else ShareSecondaryButton({ action.error = null; editor = buildJsonObject {} },enabled = !locked) { Text("Добавить запись") }
         if (entries.size>1 && !ordering) ShareTextButton({ ordering=true },enabled=!locked && shown.isBlank()) {
             Icon(painterResource(Res.drawable.lucide_list),null,Modifier.size(17.dp))
             Spacer(Modifier.width(5.dp))
@@ -61,11 +61,19 @@ internal fun JournalEntries(
         if (!locked && !ordering) filter = filters[i].first
     }
     if (!locked) Feedback(action)
+    suspend fun updateFeed(change: suspend () -> Unit) {
+        try {
+            change()
+        } catch (problem: Problem) {
+            if (problem.status == 409) refresh()
+            throw problem
+        }
+        refresh()
+    }
     fun move(from:Int,to:Int) {
         if (from==to || !write || !ordering || action.busy || shown.isNotBlank()) return
         action.run {
-            repo.reorder(journal,sectionId,ids,from,to)
-            refresh()
+            updateFeed { repo.reorder(journal,sectionId,ids,from,to) }
         }
     }
     for (index in entries.indices.reversed()) {
@@ -100,7 +108,7 @@ internal fun JournalEntries(
                             Icon(painterResource(Res.drawable.lucide_arrow_down),"Опустить запись",Modifier.size(17.dp))
                         }
                     }
-                    if (write && !ordering) ShareIconButton({ editor=row },enabled=!locked) {
+                    if (write && !ordering) ShareIconButton({ action.error = null; editor=row },enabled=!locked) {
                         Icon(painterResource(Res.drawable.lucide_pencil),"Изменить запись",Modifier.size(17.dp))
                     }
                     if (!ordering) JournalAudit(row)
@@ -122,8 +130,7 @@ internal fun JournalEntries(
                     val quest = remember(row) { JournalQuest.read(row) }
                     QuestProgress(quest, write && !locked && !ordering && quest.valid) { next ->
                         action.run {
-                            repo.event(journal, sectionId, row, type, title, row.text("desc"), "", quest = next)
-                            refresh()
+                            updateFeed { repo.event(journal, sectionId, row, type, title, row.text("desc"), "", quest = next) }
                         }
                     }
                 }
@@ -168,7 +175,14 @@ internal fun JournalEntries(
                 entry.text("id") to entry.text("title").ifBlank { plain(entry.text("desc")).take(90) }.ifBlank { "№"+entry.text("id") }
             }
         }
-        fun cancel() { if (!action.busy) { action.error = null; editor = null } }
+        fun cancel() {
+            if (action.busy) return
+            val reload = action.error != null
+            action.error = null
+            action.conflict = null
+            editor = null
+            if (reload) refresh()
+        }
         FormDialog(onDismissRequest = ::cancel, scrollable = true, title = { ShareHeading(if (existing) "Изменить запись" else "Новая запись") },
             text = { Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 if (!existing) {

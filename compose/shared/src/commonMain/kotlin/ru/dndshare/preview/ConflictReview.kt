@@ -11,6 +11,8 @@ import ru.dndshare.data.EditConflict
 import ru.sylvieshare.ui.*
 
 private val fieldLabels=mapOf("name" to "Название","english" to "Название на английском","value" to "Значение","nameEn" to "Название на английском","description" to "Описание",
+    "desc" to "Описание","payload" to "Содержимое","quest" to "Задание","objectives" to "Цели",
+    "reward" to "Награда","dialogue" to "Диалог","combatants" to "Участники боя",
     "role" to "Роль","content" to "Содержание","relations" to "Связи","contentSourceIds" to "Книги",
     "kind" to "Вид","title" to "Заголовок","hidden" to "Скрыто","status" to "Статус","notes" to "Заметки")
 

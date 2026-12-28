@@ -7,6 +7,31 @@ import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 
 class SheetRecordsTest {
+    @Test fun journalConflictComparesOnlyTheEditedEntryAndNeverReplaysThePatch() = runTest {
+        val journal = Json.parseToJsonElement("""{"uuid":"book"}""").jsonObject
+        val row = Json.parseToJsonElement("""{"id":11,"type":"event","changedAt":"old"}""").jsonObject
+        val latest = """{"journal":{"uuid":"book","sections":[{"id":7,"events":[
+            {"id":12,"type":"event","title":"Other"},
+            {"id":11,"type":"event","title":"Remote","desc":"Text","changedAt":"new","author":"Someone"}]}]}}"""
+        for (result in listOf(Response(200,latest),Response(403,"{}"),Response(200,latest.replace("book","other")),
+            Response(200,latest.replace("11","99")),Response(200,latest.replace("event","quest")))) {
+            val calls = mutableListOf<String>()
+            val api = Journal(Transport { path,method,_ ->
+                calls += "$method $path"
+                if (method=="PATCH") Response(409,"{}") else result
+            })
+            val error = assertFailsWith<Problem> { api.event(journal,7,row,"event","Local","Text","") }
+            assertEquals(409,error.status)
+            assertEquals(listOf("PATCH /api/journals/book/entries/11","GET /api/journals/book"),calls)
+            if (result.body==latest) {
+                val difference = assertIs<EditConflict>(error).differences.single()
+                assertEquals(listOf(JsonPrimitive("title")),difference.path)
+                assertEquals(JsonPrimitive("Local"),difference.local)
+                assertEquals(JsonPrimitive("Remote"),difference.server)
+            } else assertFalse(error is EditConflict)
+        }
+    }
+
     @Test fun historyUsesExclusiveIdsAndIsNeverStoredWithTheSheet() = runTest {
         val db = Memory()
         val sheet = CharacterSheet("DND5",7,buildJsonObject { putJsonObject("values") {} }, 12)

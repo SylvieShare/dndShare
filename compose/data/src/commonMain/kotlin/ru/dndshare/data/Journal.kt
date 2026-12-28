@@ -81,7 +81,25 @@ class Journal internal constructor(private val http: Transport) {
                 put("parentIds",JsonArray(parents.distinct().map { JsonPrimitive(positive(it)) }))
             }
         }
-        http.call(path,if (previous == null) "POST" else "PATCH",payload)
+        if (previous == null) {
+            http.call(path,"POST",payload)
+            return
+        }
+        compareOnConflict(entryContent(payload), refresh = {
+            val current = http.json(root(journal))["journal"].objectValue()
+            require(current.text("uuid") == journal.text("uuid"))
+            val group = current["sections"].arrayValue().filterIsInstance<JsonObject>()
+                .single { it.text("id") == section.toString() }
+            val latest = group["events"].arrayValue().filterIsInstance<JsonObject>()
+                .single { it.text("id") == previous.text("id") && it.text("type") == type }
+            entryContent(latest)
+        }) { http.call(path,"PATCH",payload) }
+    }
+
+    private fun entryContent(row: JsonObject) = buildJsonObject {
+        put("title",row.text("title"))
+        put("desc",row.text("desc"))
+        put("payload",row["payload"].objectValue())
     }
 
     suspend fun deleteEntry(journal: JsonObject,id: Long) {

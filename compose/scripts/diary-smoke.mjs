@@ -289,3 +289,61 @@ export async function questSmoke(page,url,capture,requests){
   await capture('quest-reopened',2400)
   assert.equal(posts.length,1)
 }
+
+export async function journalConflictSmoke(page,url,capture){
+  assert.equal(new URL(url).hostname,'127.0.0.1')
+  await page.setViewportSize({width:390,height:915})
+  const api=url+'api/',book=api+'journals/own',source=api+'char/hero/journal'
+  const row={id:28,type:'event',title:'Пропуск',desc:'Путники',changedAt:'2026-12-27T18:22:00Z'}
+  const events=[{...row,id:27,title:'У ворот'},row]
+  const journal={uuid:'own',kind:'personal',name:'Личный дневник',graph:{revision:7},
+    sections:[{id:21,title:'В городе',events}]}
+  const actions=[]
+  await page.route(source,route=>{
+    actions.push('source')
+    return route.fulfill({json:{journal,sources:[journal],canEdit:true,canSelectSource:true}})
+  })
+  await page.route(book,route=>{
+    actions.push('compare')
+    return route.fulfill({json:{journal,canEdit:true}})
+  })
+  await page.route(book+'/entries/28',route=>{
+    const change=route.request().postDataJSON()
+    assert.equal(route.request().method(),'PATCH')
+    assert.equal(change.expectedChangedAt,row.changedAt)
+    assert.equal(change.title,'Моя запись')
+    actions.push('patch')
+    row.title='На сервере'
+    row.changedAt='2026-12-27T18:23:00Z'
+    return route.fulfill({status:409,json:{error:'Запись изменена'}})
+  })
+  await page.route(book+'/sections/21/entries/order',route=>{
+    assert.deepEqual(route.request().postDataJSON(),{entryIds:[28,27],expectedEntryIds:[27,28]})
+    actions.push('move')
+    events.reverse()
+    return route.fulfill({status:409,json:{error:'Порядок изменился'}})
+  })
+  const ready=page.waitForResponse(r=>r.url()===source && r.ok())
+  await page.goto(url+'#/char/hero?tab=journal')
+  await ready
+  await page.waitForTimeout(1400)
+  async function tap(x,y){await page.mouse.click(x,y,{delay:50});await page.waitForTimeout(600)}
+  await capture('journal-source')
+  await tap(240,646)
+  await capture('journal-form')
+  await tap(90,557)
+  await page.keyboard.press('Control+KeyA')
+  await page.keyboard.insertText('Моя запись')
+  await tap(320,884)
+  await capture('journal-compare')
+  assert.deepEqual(actions,['source','patch','compare'])
+  await tap(290,884)
+  await capture('journal-draft')
+  await tap(228,884)
+  await capture('journal-updated')
+  await tap(236,588)
+  await capture('journal-reorder')
+  await tap(336,689)
+  await capture('journal-reloaded')
+  assert.deepEqual(actions,['source','patch','compare','source','move','source'])
+}

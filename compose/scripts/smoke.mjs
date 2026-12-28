@@ -530,6 +530,12 @@ async function check(){
         assert.deepEqual(errors,[])
         return
       }
+      if (process.argv.includes('--journal-conflict')) {
+        const {journalConflictSmoke}=await import('./diary-smoke.mjs')
+        await journalConflictSmoke(page,url,capture)
+        assert.deepEqual(errors,['409 '+url+'api/journals/own/entries/28','409 '+url+'api/journals/own/sections/21/entries/order'])
+        return
+      }
       if (process.argv.includes('--sheet-records')) {
         const {sheetRecordsSmoke}=await import('./diary-smoke.mjs')
         await sheetRecordsSmoke(page,url,capture,api.requests)
