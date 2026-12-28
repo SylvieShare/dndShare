@@ -26,10 +26,7 @@ private fun nested(plan: LevelAdvancement, group: String, key: Long, value: Json
 @Composable
 internal fun LevelFeatures(plan: LevelAdvancement, set: (String, JsonElement) -> Unit) {
     val evaluated = remember(plan) { runCatching { plan.preview }.getOrNull() }
-    val parents = remember(plan) {
-        (ownedFeatures(plan.sheet, plan.items).map { it.item } + plan.newFeatures)
-            .distinctBy { it.id }.filter { it.data["ability_selection"] is JsonObject }
-    }
+    val parents = plan.selectionParents
     val additions = plan.newFeatures + parents.flatMap { plan.selected(it) } +
         listOfNotNull(plan.feat.takeIf { plan.hasAsi && plan.input.text("asiMode") == "feat" })
     if (additions.isNotEmpty() || parents.isNotEmpty()) ShareHeading("Способности и черты")
@@ -41,7 +38,7 @@ internal fun LevelFeatures(plan: LevelAdvancement, set: (String, JsonElement) ->
         val count = abilitySelectionCount(parent, evaluated)
         val chosen = plan.selected(parent).map { it.id }
         if (count < 1 && chosen.isEmpty()) continue
-        val options = plan.items.values.filter {
+        val options = (plan.items.values + plan.selected(parent)).distinctBy { it.id }.filter {
             it.id in chosen || (it.data["selection_parent_id"].referenceId() == parent.id &&
                 selectedAbilityEligibility(it, parent, evaluated).isEmpty())
         }

@@ -154,29 +154,20 @@ private fun LevelClass(plan: LevelAdvancement, set: (String, JsonElement) -> Uni
     ChooseRow("Класс", rows, listOfNotNull(plan.classId?.toString())) { set("classId", JsonPrimitive(it.toLong())) }
     val item = plan.charClass ?: return
     ShareHint(item.name + " · уровень класса " + plan.classLevel + " · общий уровень " + (plan.total + 1))
-    val subclasses = plan.items.values.filter {
-        it.typeId == 17L && (it.data["class"].referenceId() == item.id ||
-            item.data["subclasses"].arrayValue().any { row -> row.referenceId() == it.id })
-    }
+    val subclasses = plan.subclasses
     val known = plan.oldClass?.get("subclass").referenceId()
     if (known != null) ShareValueRow("Подкласс", plan.items[known]?.name.orEmpty())
-    else if (plan.classLevel >= item.data["subclass_level"].number(3) && subclasses.isNotEmpty()) {
+    else if (plan.subclassDue && subclasses.isNotEmpty()) {
         ChooseRow("Подкласс", subclasses.map { it.id.toString() to it.name }, listOfNotNull(plan.subclassId?.toString())) {
             set("subclassId", JsonPrimitive(it.toLong()))
         }
     }
-    if (plan.oldClass == null && previous.isNotEmpty()) {
-        val name = item.nameEn.orEmpty().trim().lowercase()
-        if (name in setOf("bard", "ranger", "rogue")) {
-            val allowed = item.data["skill_choice"].objectValue()["from"].arrayValue().mapNotNull { it.referenceId() }
-            val skills = plan.metadata.suggests["15"].orEmpty().filter {
-                (name == "bard" || allowed.isEmpty() || it.id in allowed) && skillStat(it.id) != null
-            }
-            ChooseRow("Навык мультикласса", skills.map { it.id.toString() to it.value },
-                listOf(plan.input.text("multiclassSkill"))) { set("multiclassSkill", JsonPrimitive(it.toLong())) }
+    for (choice in plan.training) {
+        if (choice.exhausted) ShareHint("${choice.title} · все варианты уже освоены.")
+        else ChooseRow(choice.title, choice.options.map { it.id.toString() to it.value },
+            listOf(plan.input.text(choice.field)), choice.owned.associate { it.toString() to "Уже освоено" }) {
+            set(choice.field, JsonPrimitive(it.toLong()))
         }
-        if (name == "bard") ChooseRow("Инструмент", plan.metadata.suggests["5"].orEmpty().map { it.id.toString() to it.value },
-            listOf(plan.input.text("multiclassTool"))) { set("multiclassTool", JsonPrimitive(it.toLong())) }
     }
 }
 

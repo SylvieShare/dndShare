@@ -43,6 +43,9 @@ fun advancementPreview(plan: LevelAdvancement): CharacterSheet {
     values["lvl"] =
         JsonObject(values["lvl"].objectValue() + ("level" to JsonPrimitive(plan.total + 1)))
     values["classes"] = JsonArray(plan.classesAfter())
+    advancementProficiencies(plan, values, preview = true)
+    applyLevelImprovement(plan, values, preview = true)
+    val advanced = plan.sheet.copy(data = JsonObject(plan.sheet.data + ("values" to JsonObject(values))))
     val old = values["abilities_class"].arrayValue()
     values["abilities_class"] =
         JsonArray(
@@ -50,47 +53,36 @@ fun advancementPreview(plan: LevelAdvancement): CharacterSheet {
                 plan.newFeatures
                     .filter { feature -> old.none { it.referenceId() == feature.id } }
                     .map { feature ->
-                        buildJsonObject {
+                        initialResources(feature, buildJsonObject {
                             put("id", feature.id)
                             put("choices", plan.choices(feature))
-                        }
+                        }, advanced)
                     }
         )
-    if (plan.hasAsi && plan.input.text("asiMode") == "feat")
-        plan.feat?.let { feat ->
-            values["abilities_feats"] =
-                JsonArray(
-                    values["abilities_feats"].arrayValue() +
-                        buildJsonObject {
-                            put("id", feat.id)
-                            put("uid", "preview-feat:" + feat.id)
-                            put("choices", plan.choices(feat))
-                        }
-                )
-        }
     var projected =
         plan.sheet.copy(data = JsonObject(plan.sheet.data + ("values" to JsonObject(values))))
-    val parents =
-        (ownedFeatures(plan.sheet, plan.items).map { it.item } + plan.newFeatures)
-            .distinctBy { it.id }
-            .filter { it.data["ability_selection"] is JsonObject }
-    for (parent in parents) projected =
+    for (parent in plan.selectionParents) projected =
         abilitySelectionDraft(
             projected,
             parent.id,
             plan.selected(parent).map { feature ->
-                buildJsonObject {
+                val entry = buildJsonObject {
                     put("id", feature.id)
                     put("choices", plan.choices(feature))
                 }
+                if (old.any { it.referenceId() == feature.id }) entry else initialResources(feature, entry, advanced)
             },
-            plan.items,
+            plan.references,
         )
     if (plan.charClass==null) return projected
     val next=projected.values.toMutableMap()
     val choices=next["feature_choices"].objectValue().toMutableMap()
-    for (feature in plan.newFeatures) choices.indexFeatureChoices(feature,plan.choices(feature))
-    if (choices.isNotEmpty()) next["feature_choices"]=JsonObject(choices)
+    val remaining = next["abilities_class"].arrayValue().mapNotNull { it.referenceId() }.toSet()
+    val removed = old.mapNotNull { it.referenceId() }.toSet() - remaining
+    choices.keys.removeAll { it.substringBefore(':').toLongOrNull() in removed }
+    for (feature in plan.newFeatures + plan.selectionParents.flatMap(plan::selected))
+        choices.indexFeatureChoices(feature, plan.choices(feature))
+    if (choices.isNotEmpty() || "feature_choices" in next) next["feature_choices"]=JsonObject(choices)
     applyAdvancementSpellbook(plan,next,preview=true)
     return projected.copy(data=JsonObject(projected.data+("values" to JsonObject(next))))
 }

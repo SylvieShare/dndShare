@@ -11,7 +11,7 @@ import {creationSmoke} from './creation-smoke.mjs'
 import {choiceFixture,choiceSmoke} from './wizard-choices-smoke.mjs'
 import {sheetSmoke} from './sheet-smoke.mjs'
 import {wizardFixture} from './wizard-flow-smoke.mjs'
-import {progressionFixture} from './level-up-smoke.mjs'
+import {progressionFixture,trainingFixture} from './level-up-smoke.mjs'
 import {systemSmoke} from './systems-smoke.mjs'
 import {collectionSmoke} from './collection-smoke.mjs'
 import {recoverySmoke} from './recovery-smoke.mjs'
@@ -225,6 +225,7 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
     Object.assign(data.hero.data.values,structuredClone(data.rested.data.values))
     data.hero.data.values.spells.slot_pools.short_rest=[{level:2,total:2,used:1}]
   } : process.argv.includes('--wizard-flow') ? wizardFixture
+    : process.argv.includes('--level-training') ? trainingFixture
     : process.argv.includes('--level-magic') ? progressionFixture : process.argv.includes('--wizard-choices') ? choiceFixture : offlineHandbook ? data => {
     const icon = fs.readFileSync(path.join(root,'shared/artwork/character_placeholder.png'))
     for(let id=9200;id<=9207;id++)data.uploads.set(id,icon)

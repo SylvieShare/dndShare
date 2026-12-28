@@ -1,5 +1,22 @@
 import assert from 'node:assert/strict'
 
+export function trainingFixture(data){
+  const job=data.items.find(row=>row.id===51)
+  data.items.push({...job,id:9912,name:'Бард',nameEn:'Bard',data:{hit_die:'d8',
+    skill_choice:{from:[1,2]},tool_prof_choice:{from:[300,301]}}})
+  Object.assign(job,{name:'Плут',nameEn:'Rogue',data:{hit_die:'d8'}})
+  const values=data.hero.data.values
+  values.classes[0].name='Плут'
+  values.CHA.value.base=15
+  values.proficiencies={'Инструменты':['Флейта']}
+  values.STR.skills={'1':{up:1}}
+  delete values.spells
+  data.reviewSuggests={
+    5:[[300,'Флейта'],[301,'Лира'],[303,'Инструменты кузнеца']].map(([id,value])=>({id,value,typeId:5})),
+    15:[[1,'Атлетика'],[2,'Акробатика'],[3,'Скрытность']].map(([id,value])=>({id,value,typeId:15})),
+  }
+}
+
 // The fixture has a non-default tab key, one known spell and a spent slot.
 export function progressionFixture({items,hero}) {
   const job=items.find(i=>i.id===51)
@@ -31,6 +48,41 @@ export async function levelSmoke(page,url,capture,requests) {
   await capture('level-menu')
   await tap(178,184)
   await capture('level-health',1600)
+  if(process.argv.includes('--level-training')){
+    await tap(152,591)
+    await capture('level-training-classes')
+    await tap(138,737)
+    await capture('level-training-picked')
+    await tap(133,503)
+    await capture('level-training-skills')
+    await tap(96,604)
+    await tap(94,659)
+    await capture('level-training-chosen')
+    await tap(140,557)
+    await capture('level-training-tools')
+    await tap(96,661)
+    await tap(82,715)
+    await capture('level-training-ready')
+    assert.deepEqual(await current(),original)
+    for(const [width,height] of [[834,1100],[1440,980],[390,915]]){
+      await page.setViewportSize({width,height})
+      await capture('level-training-'+width,2200)
+    }
+    const [saved]=await Promise.all([
+      page.waitForResponse(r=>r.url()===endpoint && r.request().method()==='PATCH',{timeout:8500}),
+      tap(310,881),
+    ])
+    assert.ok(saved.ok())
+    const updated=await current()
+    assert.equal(updated.lvl.level,5)
+    assert.deepEqual(updated.classes.map(row=>[row.id,row.level]),[[51,4],[9912,1]])
+    assert.equal(updated.DEX.skills['2'].up,1)
+    assert.equal(updated.STR.skills['1'].up,1)
+    assert.deepEqual(updated.proficiencies['Инструменты'],['Флейта','Лира'])
+    assert.equal(requests.filter(r=>r==='PATCH /char/hero/data').length,1)
+    await capture('level-training-done')
+    return
+  }
   if(process.argv.includes('--level-magic')){
     await capture('level-magic')
     await tap(310,812)

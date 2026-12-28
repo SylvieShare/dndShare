@@ -83,7 +83,7 @@ internal fun DndDerivedValues.skillRank(id: Long): Int =
                 .objectValue()["up"]
                 .number()
         },
-        rank("skill_proficiency", RuleContext(kind = "skill_check", skill = id)),
+        rank("skill_proficiency", RuleContext(kind = "skill_check", skill = id, target = JsonPrimitive(id))),
     )
 
 fun characterChoiceRank(
@@ -92,11 +92,14 @@ fun characterChoiceRank(
     items: Map<Long, CatalogueItem>,
     metadata: HandbookMetadata,
 ): Int {
+    return DndDerivedValues(sheet, items, metadata).choiceRank(value)
+}
+
+internal fun DndDerivedValues.choiceRank(value: String): Int {
     val kind = value.substringBefore(':', "")
     val id = value.substringAfter(':', "").toLongOrNull() ?: return 0
-    val rules = DndDerivedValues(sheet, items, metadata)
     return when (kind) {
-        "skill" -> rules.skillRank(id)
+        "skill" -> skillRank(id)
         "tool" -> {
             val label = metadata.suggests["5"].orEmpty().firstOrNull { it.id == id }?.value
             val owned =
@@ -108,7 +111,7 @@ fun characterChoiceRank(
                 }
             maxOf(
                 if (owned) 1 else 0,
-                rules.rank(
+                rank(
                     "tool_proficiency",
                     RuleContext(kind = "tool", target = JsonPrimitive(id)),
                 ),

@@ -116,10 +116,19 @@ Static proficiencies declared by a newly selected subclass are applied by the
 same data contract as class proficiencies. An archetype such as Assassin
 therefore grants its tool proficiencies during level-up without an
 archetype-specific branch.
-Fixed armor, weapon and tool proficiencies from the multiclass proficiency
-table are also merged into the character automatically, without duplicating
-proficiencies already present. Grants that require a player choice, such as a
-bard's skill or musical instrument, remain an explicit manual reminder.
+При добавлении класса фиксированные владения добавляются один раз. В Vue выбор
+навыка и инструмента оставался напоминанием. В Compose окно повышения, предпросмотр
+и запись используют один список вариантов. Навыки берутся из `skill_choice.from`,
+музыкальные инструменты барда из `tool_prof_choice.from`. Владения, полученные
+напрямую или через эффекты, помечаются как освоенные. Если уже освоены все
+варианты полного списка, выбирать повторно не нужно. Если часть справочника
+не загрузилась и выбрать нечего, мастер предлагает обновить данные.
+
+Подкласс выбирается после достижения указанного уровня класса. Уже назначенный
+подкласс нельзя подменить через форму повышения. Выданные ранее способности
+сохраняют потраченные заряды. Начальный максимум новых ресурсов берётся
+из характеристик и уровней после повышения, включая прибавку выбранной черты.
+При подмене или исчезновении варианта набора повышение не записывается.
 
 `lib/levelUp.js`, `lib/hitDice.js`, `lib/rest.js` and
 `lib/characterResources.js` are pure and unit-tested.

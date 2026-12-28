@@ -4,9 +4,47 @@ import kotlinx.serialization.json.*
 import ru.dndshare.client.character.creation.*
 import ru.dndshare.client.model.*
 
+/** One catalogue projection drives the picker, eligibility preview and saved grant. */
+data class TrainingChoice(
+    val field: String,
+    val title: String,
+    val options: List<Suggest>,
+    val owned: Set<Long>,
+    val complete: Boolean,
+) {
+    val exhausted get() = complete && options.isNotEmpty() && options.all { it.id in owned }
+}
+
+internal fun LevelAdvancement.trainingChoices(): List<TrainingChoice> {
+    val item = charClass ?: return emptyList()
+    if (oldClass != null || oldClasses.isEmpty()) return emptyList()
+    val key = item.nameEn.orEmpty().trim().lowercase()
+    val fields = when (key) {
+        "bard" -> listOf("skill", "tool")
+        "ranger", "rogue" -> listOf("skill")
+        else -> return emptyList()
+    }
+    val derived = DndDerivedValues(sheet, references, metadata)
+    return fields.map { kind ->
+        val skill = kind == "skill"
+        val rule = item.data[if (skill) "skill_choice" else "tool_prof_choice"].objectValue()
+        val allowed = rule["from"].arrayValue().mapNotNull { it.referenceId() }.toSet()
+        val options = metadata.suggests[if (skill) "15" else "5"].orEmpty().filter {
+            (it.id in allowed || (skill && allowed.isEmpty())) && (!skill || skillStat(it.id) != null)
+        }
+        TrainingChoice(
+            if (skill) "multiclassSkill" else "multiclassTool",
+            if (skill) "Навык мультикласса" else "Музыкальный инструмент",
+            options, options.filter { derived.choiceRank("$kind:${it.id}") > 0 }.map { it.id }.toSet(),
+            options.map { it.id }.containsAll(allowed),
+        )
+    }
+}
+
 internal fun advancementProficiencies(
     plan: LevelAdvancement,
     values: MutableMap<String, JsonElement>,
+    preview: Boolean = false,
 ) {
     val item = plan.charClass ?: return
     val proficiencies = values["proficiencies"].objectValue().toMutableMap()
@@ -21,40 +59,28 @@ internal fun advancementProficiencies(
         val key = item.nameEn.orEmpty().trim().lowercase()
         val grants = multiclassGrants[key].orEmpty()
         grants.forEach { (bucket, list) -> labels(bucket, list) }
-        if (key in listOf("bard", "ranger", "rogue")) {
-            val skill =
-                plan.input["multiclassSkill"].referenceId() ?: error("Выберите навык мультикласса.")
-            val allowed =
-                item.data["skill_choice"].objectValue()["from"].arrayValue().mapNotNull {
-                    it.referenceId()
+        for (choice in plan.training) {
+            if (choice.exhausted) continue
+            val id = plan.input[choice.field].referenceId()
+            val picked = choice.options.firstOrNull { it.id == id && it.id !in choice.owned }
+            if (preview && picked == null) continue
+            requireNotNull(picked) {
+                when {
+                    choice.options.isEmpty() || !choice.complete && choice.options.all { it.id in choice.owned } -> "${choice.title} · обновите справочник."
+                    id in choice.owned -> "${choice.title} · персонаж уже владеет этим вариантом."
+                    else -> "${choice.title} · выберите вариант из списка класса."
                 }
-            require(key == "bard" || allowed.isEmpty() || skill in allowed) {
-                "Выберите навык из списка класса."
             }
-            val stat = skillStat(skill) ?: error("Неизвестный навык.")
+            if (choice.field == "multiclassTool") {
+                labels("Инструменты", listOf(picked.value))
+                continue
+            }
+            val stat = requireNotNull(skillStat(picked.id))
             val block = values[stat].objectValue()
             val skills = block["skills"].objectValue()
-            val saved = skills[skill.toString()].objectValue()
-            require(saved["up"].number() == 0) { "Этим навыком персонаж уже владеет." }
-            values[stat] =
-                JsonObject(
-                    block +
-                        ("skills" to
-                            JsonObject(
-                                skills +
-                                    (skill.toString() to
-                                        JsonObject(saved + ("up" to JsonPrimitive(1))))
-                            ))
-                )
-            if (key == "bard") {
-                val tool =
-                    plan.input["multiclassTool"].referenceId()
-                        ?: error("Выберите музыкальный инструмент.")
-                val label =
-                    plan.metadata.suggests["5"].orEmpty().firstOrNull { it.id == tool }?.value
-                        ?: error("Инструмент недоступен.")
-                labels("Инструменты", listOf(label))
-            }
+            val name = picked.id.toString()
+            val row = JsonObject(skills[name].objectValue() + ("up" to JsonPrimitive(1)))
+            values[stat] = JsonObject(block + ("skills" to JsonObject(skills + (name to row))))
         }
     }
     val oldSubclass = plan.oldClass?.get("subclass").referenceId()

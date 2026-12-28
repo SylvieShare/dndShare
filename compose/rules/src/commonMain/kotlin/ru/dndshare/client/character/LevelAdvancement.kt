@@ -64,6 +64,15 @@ data class LevelAdvancement(
         addAll(featRequirements(item,scores,total+1,spellcasting,armor))
     }
 
+    val training by lazy { trainingChoices() }
+    val subclassDue get() = classLevel >= charClass?.data?.get("subclass_level").number(3)
+    val subclasses: List<CatalogueItem> by lazy {
+        if (charClass == null) return@lazy emptyList()
+        val listed = charClass?.data?.get("subclasses").arrayValue().mapNotNull { it.referenceId() }.toSet()
+        items.values.filter {
+            it.typeId == 17L && !it.hidden && (it.data["class"].referenceId() == classId || it.id in listed)
+        }
+    }
     val choosingSubclass = subclass!=null && oldClass?.get("subclass").referenceId()==null
     val magic by lazy { AdvancementSpellSelection(this) }
     val preview by lazy { advancementPreview(this) }
@@ -107,20 +116,26 @@ data class LevelAdvancement(
     }
 
 
+    val selectionParents by lazy {
+        (ownedFeatures(sheet, references).map { it.item } + newFeatures)
+            .distinctBy { it.id }.filter { it.data["ability_selection"] is JsonObject }
+    }
+
     fun choices(item: CatalogueItem): JsonObject {
         input["choices"].objectValue()[item.id.toString()]?.let { return it.objectValue() }
         // A new instance of a repeatable feat must start with its own choices.
         if (item.typeId==7L) return JsonObject(emptyMap())
-        return ownedFeatures(sheet,items).firstOrNull { it.item.id==item.id }?.entry?.get("choices").objectValue()
+        return ownedFeatures(sheet,references).firstOrNull { it.item.id==item.id }?.entry?.get("choices").objectValue()
     }
 
-    fun selected(parent: CatalogueItem) =
-        (input["selections"].objectValue()[parent.id.toString()]
-                ?: JsonArray(selectedAbilityEntries(sheet, parent.id, items)))
-            .arrayValue()
-            .mapNotNull {
-                items[it.referenceId()]
-            }
+    fun selected(parent: CatalogueItem): List<CatalogueItem> {
+        val existing = selectedAbilityEntries(sheet, parent.id, references)
+        val rows = input["selections"].objectValue()[parent.id.toString()] ?: JsonArray(existing)
+        return rows.arrayValue().mapNotNull { raw ->
+            val id = raw.referenceId()
+            items[id] ?: references[id]?.takeIf { existing.any { it.referenceId() == id } }
+        }
+    }
 
     fun classesAfter(): List<JsonObject> {
         val item = charClass ?: return oldClasses
@@ -161,30 +176,22 @@ fun levelAdvancementPatches(plan: LevelAdvancement): List<SheetPatch> {
     require(plan.total < 20) { "Достигнут 20 уровень." }
     val item = plan.charClass
     if (item == null) {
-        require(plan.oldClasses.isEmpty()) { "Выберите класс." }
+        require(plan.oldClasses.isEmpty() && plan.classId == null) { "Выберите класс." }
         return levelOnlyPatches(sheet,input["exp"].number(sheet.values["lvl"].objectValue()["exp"].number()))
     }
     require(plan.classLevel <= 20)
     require(plan.missingRequirements.isEmpty()) { plan.missingRequirements.joinToString(". ") }
-    require(
-        plan.subclass == null ||
-            plan.subclass.data["class"].referenceId() == item.id ||
-            plan.subclass.id in item.data["subclasses"].arrayValue().mapNotNull { it.referenceId() }
-    ) {
-        "Подкласс относится к другому классу."
-    }
-    if (
-        plan.classLevel >= item.data["subclass_level"].number(3) &&
-            plan.items.values.any {
-                it.typeId == 17L &&
-                    (it.data["class"].referenceId() == item.id ||
-                        it.id in
-                            item.data["subclasses"].arrayValue().mapNotNull { ref ->
-                                ref.referenceId()
-                            })
-            }
-    )
-        require(plan.subclass != null) { "Выберите подкласс." }
+    require(item.typeId == 9L && !item.hidden) { "Класс недоступен." }
+    val knownSubclass = plan.oldClass?.get("subclass").referenceId()
+    if (knownSubclass != null) {
+        require(plan.subclassId == knownSubclass && plan.subclass?.typeId == 17L) {
+            "Подкласс уже выбран. Проверьте справочник и настройки класса."
+        }
+    } else if (plan.subclassId != null) {
+        require(plan.subclassDue && plan.subclasses.any { it.id == plan.subclassId }) {
+            "Подкласс недоступен на этом уровне класса."
+        }
+    } else require(!plan.subclassDue || plan.subclasses.isEmpty()) { "Выберите подкласс." }
     values["lvl"] =
         JsonObject(
             values["lvl"].objectValue() +
@@ -226,20 +233,25 @@ fun levelAdvancementPatches(plan: LevelAdvancement): List<SheetPatch> {
                     "hitDice" to dice,
                 )
         )
+    applyLevelImprovement(plan, values, preview = false)
     val features = plan.newFeatures.toMutableList()
-    for (parent in
-        (ownedFeatures(sheet, plan.items).map { it.item } + features.toList())
-            .distinctBy { it.id }
-            .filter { it.data["ability_selection"] is JsonObject }) {
+    val selections = input["selections"].objectValue()
+    require(selections.keys.all { key -> plan.selectionParents.any { it.id.toString() == key } }) {
+        "Набор способностей больше недоступен."
+    }
+    for (parent in plan.selectionParents) {
         val projected = sheet.copy(data = JsonObject(sheet.data + ("values" to JsonObject(values))))
         val count = abilitySelectionCount(parent, projected)
         val selected = plan.selected(parent)
+        selections[parent.id.toString()]?.let {
+            require(it is JsonArray && selected.size == it.size) { "Вариант способности недоступен." }
+        }
         if (count > 0 || selected.isNotEmpty()) {
             require(selected.size == count) { "${parent.name}: выберите $count." }
             require(selected.distinctBy { it.id }.size == selected.size) {
                 "Одинаковые способности нельзя выбрать дважды."
             }
-            val old = selectedAbilityEntries(sheet, parent.id, plan.items)
+            val old = selectedAbilityEntries(sheet, parent.id, plan.references)
             require(
                 old.count { raw -> selected.none { it.id == raw.referenceId() } } <=
                     abilityReplacementCount(parent, projected)
@@ -261,7 +273,7 @@ fun levelAdvancementPatches(plan: LevelAdvancement): List<SheetPatch> {
         values["abilities_class"].arrayValue().filter { entry ->
             val parent =
                 entry.objectValue()["selection_source"].referenceId()
-                    ?: plan.items[entry.referenceId()]
+                    ?: plan.references[entry.referenceId()]
                         ?.data
                         ?.get("selection_parent_id")
                         .referenceId()
@@ -304,38 +316,6 @@ fun levelAdvancementPatches(plan: LevelAdvancement): List<SheetPatch> {
                         source["item_id"].referenceId() in removedIds
                 }
             )
-    if (plan.hasAsi && input.text("asiMode") != "skip") {
-        if (input.text("asiMode") == "feat") {
-            val feat = requireNotNull(plan.feat) { "Выберите черту." }
-            val failures=plan.featIssues(feat)
-            require(failures.isEmpty()) { failures.joinToString(" · ") }
-            val old = values["abilities_feats"].arrayValue()
-            validateCharacterChoices(feat,plan.choices(feat),sheet,plan.items,plan.metadata)
-            val entry = advancementFeatureEntry(feat, plan, sheet)
-            values["abilities_feats"] = JsonArray(old + entry)
-            applyAdvancementFeat(
-                values,
-                feat,
-                plan.choices(feat),
-                plan.metadata,
-                sheet,
-                "feat:${entry.text("uid").ifBlank {feat.id.toString()}}",
-            )
-        } else {
-            val deltas = creationStats.associateWith { input["asi"].objectValue()[it].number() }
-            require(deltas.values.sum() == 2 && deltas.values.all { it in 0..2 }) {
-                "Распределите два повышения характеристик."
-            }
-            deltas
-                .filterValues { it > 0 }
-                .forEach { (stat, delta) ->
-                    require(sheet.statScore(stat) + delta <= 20) {
-                        "Характеристика не может превышать 20."
-                    }
-                    appendAdvancementBonus(values, stat, delta, "Повышение (ур. ${plan.total+1})")
-                }
-        }
-    }
     val choiceIndex = values["feature_choices"].objectValue().toMutableMap()
     if (removedIds.isNotEmpty()) choiceIndex.keys.removeAll { it.substringBefore(':').toLongOrNull() in removedIds }
     for (item in added) choiceIndex.indexFeatureChoices(item, plan.choices(item))
@@ -344,13 +324,13 @@ fun levelAdvancementPatches(plan: LevelAdvancement): List<SheetPatch> {
     val evaluation = sheet.copy(data = JsonObject(sheet.data + ("values" to JsonObject(values))))
     for (feature in features.filter { it.data["selection_parent_id"].referenceId() != null }) {
         val parent =
-            plan.items[feature.data["selection_parent_id"].referenceId()]
+            plan.references[feature.data["selection_parent_id"].referenceId()]
                 ?: error("Набор способностей недоступен.")
         val failures = selectedAbilityEligibility(feature, parent, evaluation)
         require(failures.isEmpty()) { "${feature.name}: ${failures.joinToString(" · ")}" }
         validateEntryChoices(feature, plan.choices(feature))
     }
-    validateChangedCharacterChoices(sheet, evaluation, plan.items, plan.metadata)
+    validateChangedCharacterChoices(sheet, evaluation, plan.references, plan.metadata)
     return values.mapNotNull { (key, value) ->
         if (value == sheet.values[key]) null
         else SheetPatch(path = sheetPath("values", key), value = value)

@@ -14,6 +14,31 @@ class AdvancementMatrixTest {
             val items=edition.getValue("items").jsonArray.map { WireJson.decodeFromJsonElement<CatalogueItem>(it) }
                 .associateBy { it.id }
             val classes=items.values.filter { it.typeId==9L }
+            val meta = HandbookMetadata(suggests = matrix.getValue("suggests").jsonObject.mapValues { (_, rows) ->
+                rows.jsonArray.map { WireJson.decodeFromJsonElement<Suggest>(it) }
+            })
+            val training = edition.getValue("training").jsonArray.map { it.jsonObject }
+            assertEquals(classes.map { it.id }, training.map { it["id"].referenceId() })
+            for (record in training) {
+                val id = record.getValue("id").jsonPrimitive.long
+                val start = CharacterSheet("DND5",1,buildJsonObject {
+                    putJsonObject("values") {
+                        putJsonObject("lvl") { put("level", 1) }
+                        putJsonArray("classes") { addJsonObject { put("id", classes.first { it.id != id }.id); put("level",1) } }
+                    }
+                },1)
+                val select = buildJsonObject { put("classId",id) }
+                val next = LevelAdvancement(start,select,items,testPolicy(start,items),meta)
+                val actual = start.values.toMutableMap()
+                advancementProficiencies(next,actual,preview=true)
+                assertEquals(record["grants"],actual["proficiencies"].objectValue(),items[id]?.name)
+                assertEquals(record["picks"],buildJsonObject {
+                    for (choice in next.training) {
+                        assertTrue(choice.complete)
+                        put(choice.field,JsonArray(choice.options.map { it.id }.sorted().map(::JsonPrimitive)))
+                    }
+                },items[id]?.name)
+            }
             val children=items.values.filter { it.typeId==4L }.groupBy { it.data["selection_parent_id"].referenceId() }
             val mixed=edition.getValue("multiclass").jsonArray
             assertEquals(3*classes.size*(classes.size-1)/2,mixed.size)
@@ -74,6 +99,21 @@ class AdvancementMatrixTest {
                     } } ?: JsonNull)
                     val owned=JsonArray(row["all"].arrayValue().map { buildJsonObject { put("id",it) } })
                     val after=sheet(JsonArray(plan.classesAfter()),level,owned)
+                    val scores = listOf("STR","DEX","CON","INT","WIS","CHA").mapIndexed { index, stat ->
+                        stat to buildJsonObject { putJsonObject("value") { put("base",10+index*2) } }
+                    }
+                    val counted = after.copy(data = buildJsonObject { put("values",JsonObject(after.values + scores)) })
+                    checkField("counters",buildJsonArray {
+                        for (entry in owned) {
+                            val owner = items.getValue(requireNotNull(entry.referenceId()))
+                            val rules = listOf(owner.data) + owner.data["use_resources"].arrayValue().map { it.jsonObject }
+                            for ((index,rule) in rules.withIndex()) addJsonArray {
+                                add(owner.id)
+                                add(index)
+                                add(resourceMaximum(rule,owner,entry.jsonObject,counted)?.let(::JsonPrimitive) ?: JsonNull)
+                            }
+                        }
+                    })
                     val grants=syncAbilitySpellGrants(after,items,emptyList())
                     checkField("grants",JsonArray(grants.map { it.jsonObject.getValue("key") }))
                     val withGrants=after.copy(data=buildJsonObject {
