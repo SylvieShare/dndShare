@@ -176,6 +176,7 @@ internal fun StoryGraph(
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().background(colors.background)
+        .restoreStoryCamera(layout,placement.ready,density,nodes,baseSizes)
         .onFocusChanged { if (!it.hasFocus) ctrl=false }
         .onPreviewKeyEvent { event ->
             ctrl = event.isCtrlPressed || event.isMetaPressed
@@ -241,13 +242,6 @@ internal fun StoryGraph(
         fun translation(view:BoardCamera) = clamp(screenCenter-view.center.offset()*view.scale,view.scale)
         fun setCamera(factor:Float,offset:Offset) {
             layout.camera=BoardCamera(factor,((screenCenter-clamp(offset,factor))/factor).point())
-        }
-        val previous=layout.inherited
-        LaunchedEffect(layout,previous,width,height,placement.ready) {
-            if (placement.ready && previous!=null && width>0f && height>0f && layout.camera==null) {
-                setCamera(previous.scale,previous.pan.offset())
-                layout.inherited=null
-            }
         }
         val pan=camera?.let(::translation) ?: initial.second
         LaunchedEffect(layout,placement.ready,camera) {

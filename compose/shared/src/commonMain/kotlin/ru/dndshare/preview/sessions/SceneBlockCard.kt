@@ -128,13 +128,16 @@ internal fun BlockContent(row:JsonObject,refs:BlockReferences,full:Boolean) {
             val item=refs.items[entry["itemId"].referenceId()]
             val name=item?.name ?: entry.text("name")
             val url=item?.iconImageUrl ?: item?.coverImageUrl
-            Row(Modifier.fillMaxWidth().heightIn(min=32.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),
+            val count=entry["count"].number(1)
+            // The edge handle floats over the right side of the canvas card.
+            Row(Modifier.fillMaxWidth().heightIn(min=32.dp).padding(end=if (full) 0.dp else 36.dp),
+                horizontalArrangement=Arrangement.spacedBy(8.dp),
                 verticalAlignment=Alignment.CenterVertically) {
                 if (url!=null) Artwork(url,name,Modifier.size(30.dp))
                 else Icon(painterResource(if (type=="combat") Res.drawable.lucide_user_round else Res.drawable.lucide_box),
                     null,Modifier.size(22.dp),tint=Share.colors.muted)
-                Text(name,Modifier.weight(1f),fontSize=14.sp,maxLines=if(full)5 else 1,overflow=TextOverflow.Ellipsis)
-                if (entry["count"].number(1)>1) Text("× "+entry["count"].number(1),fontWeight=FontWeight.Bold,color=Share.colors.highlight)
+                Text(name,Modifier.weight(1f,fill=false),fontSize=14.sp,maxLines=if(full)5 else 1,overflow=TextOverflow.Ellipsis)
+                if (count>1) Text("×"+count,fontWeight=FontWeight.Bold,color=Share.colors.highlight)
             }
             if (full && entry.text("kind")=="simple") {
                 ShareHint("КД "+entry.text("ac")+" · Хиты "+entry.text("hp")+" / "+entry.text("hpMax"))

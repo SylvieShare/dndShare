@@ -6,6 +6,18 @@ import ru.dndshare.data.*
 import ru.dndshare.preview.sessions.*
 
 class StoryWiresTest {
+    @Test fun migratedCameraAccountsForPanelsAndFitsSmallGraphs() {
+        val prior=PriorCamera(1.15f,BoardPoint(398.7f,253.8f))
+        val content=Rect(0f,0f,640f,432f)
+        val frame=androidx.compose.ui.geometry.Size(1039f,651f)
+        assertEquals(Offset(12f,12f),prior.localPan(Offset(401f,289f),frame,content))
+        val moved=PriorCamera(1f,BoardPoint(510f,350f))
+        assertEquals(Offset(109f,61f),moved.localPan(Offset(401f,289f),frame,content))
+        val phone=androidx.compose.ui.geometry.Size(314f,740f)
+        val panned=PriorCamera(1f,BoardPoint(-100f,350f))
+        assertEquals(Offset(-176f,120f),panned.localPan(Offset(76f,230f),phone,content))
+    }
+
     private val a=Rect(0f,0f,200f,100f)
     private val b=Rect(300f,20f,420f,160f)
     private val c=Rect(0f,400f,120f,500f)
