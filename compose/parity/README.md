@@ -14,6 +14,10 @@
 
 Автономный прогон начинается с отдельной копии Git без каталога frontend. Подмодуль UI берётся из закреплённой ревизии. Соберите APK и Wasm по [инструкции](../README.md), запустите `python -B compose/scripts/verify_content.py` из корня. Проверьте `--guest-wizard` без входа, `--wizard-flow`, `--catalogue-images`, `--dawn`, `--inventory-events` и `--queue` с входом в dev, затем `--reading` в production. Для проверки split и отката выполните `node scripts/release/web-switch-smoke.mjs <путь-к-готовому-Vue-dist>`. Эти проверки не меняют домены или данные пользователей.
 
+## Сохранение карт сессии в Preview 0.2.159
+
+Из compose после `:shared:uiDev` запустите `node scripts/smoke.mjs --dev --signed-in --map-collision`. [Сценарий](../scripts/map-collision-smoke.mjs) меняет видимость вторым запросом на локальном стенде, проверяет ровно один 409 при действии через интерфейс, восстановление после перезагрузки и новую версию при подтверждении. [Тесты очереди](../data/src/jvmTest/kotlin/ru/dndshare/data/CampaignMapsTest.kt) дополнительно проверяют повтор пакета, пересечение двух перемещений, заметку, потерю прав и устаревшее окно. Физические устройства, совместное редактирование геометрии и полная потеря сети в браузере остаются в плане.
+
 ## Карта мира в Preview 0.2.158
 
 После `:shared:uiDev` из compose выполните `node scripts/smoke.mjs --dev --signed-in --atlas`. [Сценарий карты мира](../scripts/atlas-smoke.mjs) загружает временное изображение, создаёт маршрут с участником и двумя точками, меняет координаты, проверяет отмену перетаскивания, изгиб, Delete, повторное посещение, масштаб двумя пальцами, перезапуск, переход к главе и вложенной локации. Пакеты [клиентского теста](../data/src/jvmTest/kotlin/ru/dndshare/data/CampaignMapsTest.kt) дополнительно применяются кодом Go через `go run ./scripts/testdata/maps` из compose.

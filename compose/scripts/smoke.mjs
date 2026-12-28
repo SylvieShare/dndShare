@@ -485,6 +485,12 @@ async function check(){
         assert.deepEqual(errors,[])
         return
       }
+      if (process.argv.includes('--map-collision')) {
+        const {mapCollisionSmoke}=await import('./map-collision-smoke.mjs')
+        await mapCollisionSmoke(page,url,capture)
+        assert.deepEqual(errors,['409 '+url+'api/sessions/table/maps/copy'])
+        return
+      }
       if (process.argv.includes('--story-graph')) {
         const {storyGraphSmoke}=await import('./story-graph-smoke.mjs')
         await storyGraphSmoke(page,url,capture,api.requests)

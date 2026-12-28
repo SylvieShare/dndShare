@@ -6,6 +6,8 @@ import kotlinx.serialization.json.*
 import kotlin.uuid.Uuid
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
+import ru.dndshare.client.maps.rows
+import ru.dndshare.client.maps.reconcileMapEdit
 
 enum class MapBook(val endpoint: String, val roots: Set<String>) {
     World("global-maps", setOf("routes","name")),
@@ -13,7 +15,20 @@ enum class MapBook(val endpoint: String, val roots: Set<String>) {
 }
 
 @Serializable
-internal data class MapRequest(val id: String, val packet: SheetPacket)
+internal data class MapRequest(
+    val id: String, val packet: SheetPacket,
+    val before: List<SheetPrecondition> = emptyList(),
+    val review: Boolean = false,
+)
+
+data class MapSnapshot(val data: JsonObject, val conflict: MapConflict? = null)
+
+class MapConflict internal constructor(
+    internal val raw: String, val remote: JsonObject, val changes: List<SheetPatch>,
+) {
+    val canReplace = changes.all { it.op == "set" && it.value is JsonPrimitive &&
+        sheetValue(remote,it.path) is JsonPrimitive }
+}
 
 /** Serialize edits within a session. A lost response is replayed with the original mutation id. */
 class CampaignMaps internal constructor(private val http: Transport, private val local: LocalStore) {
@@ -25,36 +40,109 @@ class CampaignMaps internal constructor(private val http: Transport, private val
     }
     private fun key(view: SessionView, book: MapBook) = "table-maps:" + path(view, book)
 
-    suspend fun load(view: SessionView, book: MapBook): JsonObject = lock.withLock {
-        val key = key(view, book)
-        local.record<MapRequest>(key)?.let { deliver(view, book, it) }
-        http.json(path(view, book))
+    suspend fun load(view: SessionView, book: MapBook): MapSnapshot = lock.withLock {
+        val raw = local.read(key(view, book))
+        if (raw == null) MapSnapshot(http.json(path(view,book))) else deliver(view,book,raw)
     }
 
-    suspend fun apply(view: SessionView, book: MapBook, map: JsonObject, change: SheetPatch): JsonObject =
+    suspend fun apply(view: SessionView, book: MapBook, map: JsonObject, change: SheetPatch) =
         apply(view,book,map,listOf(change))
 
-    suspend fun apply(view: SessionView, book: MapBook, map: JsonObject, changes: List<SheetPatch>): JsonObject = lock.withLock {
+    suspend fun apply(view: SessionView, book: MapBook, map: JsonObject, changes: List<SheetPatch>) = lock.withLock {
         val key = key(view, book)
-        require(changes.isNotEmpty() && changes.all { it.path.first().jsonPrimitive.content in book.roots })
-        val version = map.text("revision").toLong()
-        val packet = SheetPacket(version, Uuid.random().toString(), changes)
-        val pending = MapRequest(segment(map.text("id")), packet)
-        index.putCommand(key,WireJson.encodeToString(pending))
-        deliver(view, book, pending)
-        http.json(path(view, book))
+        val raw = command(book,map,changes)
+        index.putCommand(key,raw)
+        deliver(view,book,raw)
     }
 
-    private suspend fun deliver(view: SessionView, book: MapBook, request: MapRequest) {
-        val key = key(view, book)
-        val queued = WireJson.encodeToString(request)
-        try {
-            http.submit(path(view, book) + "/" + segment(request.id), request.packet)
-        } catch (problem: Problem) {
-            if (problem.status in setOf(400,403,404,409,413,422)) index.clearCommand(key,queued)
-            throw problem
+    private fun command(book: MapBook, map: JsonObject, changes: List<SheetPatch>): String {
+        require(changes.all { it.path.first().jsonPrimitive.content in book.roots })
+        val edit = createSheetEdit(map,changes)
+        val packet = SheetPacket(map.text("revision").toLong(),edit.id,changes)
+        return WireJson.encodeToString(MapRequest(segment(map.text("id")),packet,edit.before))
+    }
+
+    suspend fun resolve(view: SessionView, book: MapBook, conflict: MapConflict, keepLocal: Boolean) = lock.withLock {
+        val key = key(view,book)
+        if (!keepLocal) {
+            index.clearCommand(key,conflict.raw)
+            return@withLock MapSnapshot(http.json(path(view,book)))
         }
-        index.clearCommand(key,queued)
+        // Only overwrite fields explicitly reviewed at this revision. Never force a stale array.
+        require(conflict.canReplace)
+        val raw = command(book,conflict.remote,conflict.changes)
+        index.commit(key,LocalChange(key,conflict.raw,raw),true)
+        deliver(view,book,raw)
+    }
+
+    private suspend fun deliver(view: SessionView, book: MapBook, initial: String): MapSnapshot {
+        val key = key(view,book)
+        val url = path(view,book)
+        var raw = initial
+        var attempted = false
+        while (true) {
+            val request = WireJson.decodeFromString<MapRequest>(raw)
+            val packet = request.packet
+            if (!request.review) {
+                val accepted = try {
+                    http.submit(url + "/" + segment(request.id),packet)
+                    true
+                } catch (problem: Problem) {
+                    if (problem.status != 409) {
+                        if (problem.status in setOf(400,403,404,413,422)) index.clearCommand(key,raw)
+                        throw problem
+                    }
+                    false
+                }
+                if (accepted) {
+                    index.clearCommand(key,raw)
+                    return MapSnapshot(http.json(url))
+                }
+            }
+            val data = try { http.json(url) } catch (problem: Problem) {
+                if (problem.status in setOf(403,404)) index.clearCommand(key,raw)
+                throw problem
+            }
+            if (data["maps"] !is JsonArray) throw Problem(502,"Не удалось проверить версию карты.")
+            val remote = data.rows("maps").singleOrNull { it.text("id")==request.id }
+                ?: run {
+                    index.clearCommand(key,raw)
+                    throw Problem(404,"Карта удалена или больше недоступна.")
+                }
+            val remaining = request.reconcile(remote)
+            if (remaining != null && remaining.isEmpty()) {
+                index.clearCommand(key,raw)
+                return MapSnapshot(data)
+            }
+            if (request.review || attempted || remaining == null || remote.text("revision").toLong() <= packet.baseVersion) {
+                if (!request.review) {
+                    val marked = WireJson.encodeToString(request.copy(review=true))
+                    index.commit(key,LocalChange(key,raw,marked),true)
+                    raw = marked
+                }
+                return MapSnapshot(data,MapConflict(raw,remote,packet.patches))
+            }
+            val next = command(book,remote,remaining)
+            index.commit(key,LocalChange(key,raw,next),true)
+            raw = next
+            attempted = true
+        }
+    }
+
+    private fun MapRequest.reconcile(remote: JsonObject): List<SheetPatch>? {
+        if (before.size != packet.patches.size) return null // Earlier client, unknown original values.
+        val edit = SheetEdit(packet.mutationId,packet.patches,before)
+        val remaining = reconcileMapEdit(edit,remote) ?: return null
+        for (patch in remaining) {
+            val anchor = patch.beforeId ?: continue
+            val selector = patch.path.last().jsonObject
+            val sibling = JsonObject(selector + ("id" to anchor))
+            if (sheetValue(remote,patch.path.dropLast(1) + sibling) == null) return null
+        }
+        return try {
+            applySheetPatches(remote,remaining)
+            remaining
+        } catch (_: IllegalArgumentException) { null } catch (_: IllegalStateException) { null }
     }
 
     suspend fun create(view: SessionView, name: String, imageId: Long): String = lock.withLock {

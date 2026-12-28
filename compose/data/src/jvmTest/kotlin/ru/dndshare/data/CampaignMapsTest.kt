@@ -181,6 +181,109 @@ class CampaignMapsTest {
         }.toString())
     }
 
+    private class Peer(var row: JsonObject) {
+        val db = Memory()
+        val packets = mutableListOf<JsonObject>()
+        var failure = 0
+        var deny = false
+        val http = Transport { path,method,raw ->
+            when {
+                path.endsWith("checkAuth") -> alice
+                deny -> Response(403)
+                method=="GET" -> Response(200,buildJsonObject { put("maps",JsonArray(listOf(row))) }.toString())
+                else -> {
+                    val packet = Json.parseToJsonElement(requireNotNull(raw)).jsonObject
+                    packets += packet
+                    val base = packet.text("baseVersion").toInt()
+                    when {
+                        base!=row.text("revision").toInt() -> Response(409)
+                        failure>0 -> { failure--; Response(0) }
+                        else -> {
+                            val patches = WireJson.decodeFromString<List<SheetPatch>>(packet.getValue("patches").toString())
+                            row = JsonObject(applySheetPatches(row,patches) + ("revision" to JsonPrimitive(base+1)))
+                            Response(200,buildJsonObject {
+                                put("fromVersion",base);put("version",base+1)
+                                put("mutationId",packet.text("mutationId"));put("patches",packet.getValue("patches"))
+                            }.toString())
+                        }
+                    }
+                }
+            }
+        }
+        suspend fun open() = login(http,db).second.campaignMaps
+    }
+
+    @Test fun preserveOtherNoteButNeverMixTwoMoves() = runTest {
+        val start=map.next(Atlas(map).stop("a",StopDraft(.2f,.4f,"Гавань")))
+        val world=Atlas(start)
+        val id=world.points.single().text("id")
+        val note=world.stop("a",StopDraft(.2f,.4f,"Гавань","Туман"),id)
+        val move=world.move(id,.7f,.4f)
+        val peer=Peer(JsonObject(start.next(note) + ("revision" to JsonPrimitive(5))))
+        val saved=peer.open().apply(master,MapBook.World,start,move)
+        assertNull(saved.conflict)
+        val point=Atlas(peer.row).points.single()
+        assertEquals("Туман",point.text("note"))
+        assertEquals(.7f,point.decimal("x"))
+        val collision=peer.open().apply(master,MapBook.World,start,world.move(id,.2f,.8f))
+        val review=assertNotNull(collision.conflict)
+        assertFalse(review.canReplace)
+        assertNull(peer.open().resolve(master,MapBook.World,review,false).conflict)
+        assertEquals(point,Atlas(peer.row).points.single())
+    }
+
+    @Test fun rebaseSurvivesLostReplyWithoutLosingOtherRoute() = runTest {
+        val other = map.next(Atlas(map).stop("a",StopDraft(.2f,.4f,"Порт")))
+        val peer = Peer(JsonObject(other + ("revision" to JsonPrimitive(5))))
+        peer.failure=1
+        assertFailsWith<Problem> { peer.open().apply(master,MapBook.World,map,Atlas(map).rename("Берег")) }
+        val fresh=peer.open().load(master,MapBook.World)
+        assertNull(fresh.conflict)
+        assertEquals("Берег",peer.row.text("name"))
+        assertEquals(other["routes"],peer.row["routes"])
+        assertEquals(listOf("4","5","5"),peer.packets.map { it.text("baseVersion") })
+        assertNotEquals(peer.packets[0]["mutationId"],peer.packets[1]["mutationId"])
+        assertEquals(peer.packets[1],peer.packets[2])
+    }
+
+    @Test fun repeatedTableConflictRequiresFreshChoiceAndStaleWindowCannotDiscard() = runTest {
+        val scene=TacticalMap(table)
+        val other=table.next(scene.visibility(null,"explored"))
+        val peer=Peer(JsonObject(other + ("revision" to JsonPrimitive(2))))
+        val repo=peer.open()
+        val kind=MapBook.Table
+        val conflict=assertNotNull(repo.apply(master,kind,table,scene.visibility(null,"visible")).conflict)
+        assertTrue(conflict.canReplace)
+        val reopened=peer.open()
+        val same=assertNotNull(reopened.load(master,kind).conflict)
+        assertEquals(1,peer.packets.size)
+        val client=login(peer.http,peer.db).first
+        assertEquals(409,assertFailsWith<Problem> { client.account.logout() }.status)
+        peer.row=JsonObject(table + ("revision" to JsonPrimitive(3)))
+        val newer=assertNotNull(reopened.resolve(master,kind,same,true).conflict)
+        assertEquals(409,assertFailsWith<Problem> { repo.resolve(master,kind,conflict,false) }.status)
+        assertTrue(client.account.pendingTableCommands().isNotEmpty())
+        assertNull(reopened.resolve(master,kind,newer,true).conflict)
+        assertEquals("visible",TacticalMap(peer.row).state.text("defaultVisibility"))
+        assertTrue(client.account.pendingTableCommands().isEmpty())
+    }
+
+    @Test fun appliedInsertDoesNotDuplicateAndRevocationDropsReview() = runTest {
+        val insert=Atlas(map).stop("b",StopDraft(.4f,.3f,"Брод"))
+        val peer=Peer(JsonObject(map.next(insert) + ("revision" to JsonPrimitive(5))))
+        val repo=peer.open()
+        assertNull(repo.apply(master,MapBook.World,map,insert).conflict)
+        assertEquals(1,peer.packets.size)
+        val remove=Atlas(map).remove("b")
+        val review=assertNotNull(repo.apply(master,MapBook.World,map,remove).conflict)
+        assertFalse(review.canReplace)
+        assertFailsWith<IllegalArgumentException> { repo.resolve(master,MapBook.World,review,true) }
+        val client=login(peer.http,peer.db).first
+        peer.deny=true
+        assertEquals(403,assertFailsWith<Problem> { repo.load(master,MapBook.World) }.status)
+        assertTrue(client.account.pendingTableCommands().isEmpty())
+    }
+
     @Test fun permissionsAndLostResponseAcrossReopen() = runTest {
         val db = Memory()
         val calls = mutableListOf<String>()

@@ -32,7 +32,7 @@ internal fun TableSettings(book:CampaignBook,map:JsonObject,center:TableCenter,c
     val path="/map-screen/"+book.view.session.displayCode
     val id=map.text("id")
     val doc=map["document"].objectValue()
-    val display=book.request.value?.get("display").objectValue()
+    val display=book.request.value?.data?.get("display").objectValue()
     val same=display.text("mapId")==id
     val live=same && display.flag("visible")
     val current=display["camera"].objectValue().takeIf { same } ?: JsonObject(emptyMap())

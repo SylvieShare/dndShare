@@ -23,7 +23,7 @@ internal fun deskSelection(rows:List<JsonObject>,display:JsonObject,selection:St
 
 internal class CampaignBook(
     val view: SessionView, val kind: MapBook, val service: CampaignMaps,
-    val request: Request<JsonObject>, val action: Action,
+    val request: Request<MapSnapshot>, val action: Action,
     val chapterId:Long?,val openChapter:(JsonObject)->Unit,
 ) {
     val ready get() = !action.busy && !request.loading && request.failure == null
@@ -41,7 +41,7 @@ internal class CampaignBook(
         action.run {
             try {
                 request.value = service.apply(view, kind, map, patch)
-                committed(patch)
+                if (request.value?.conflict == null) committed(patch)
             } catch (e: Problem) {
                 if (e.status in setOf(401,403,404)) request.value = null
                 request.retry()
@@ -68,7 +68,13 @@ internal fun MapWorkspace(view: SessionView, kind: MapBook,chapterId:Long?,openC
             Text(action.error.orEmpty(), Modifier.weight(1f), color = Share.colors.danger)
             ShareTextButton({ action.error = null; request.retry() }) { Text("Обновить") }
         }
-        Loaded(request) { data ->
+        Loaded(request) { snapshot ->
+            val conflict = snapshot.conflict
+            if (conflict != null) {
+                MapConflictPanel(book,conflict)
+                return@Loaded
+            }
+            val data = snapshot.data
             val rows = data.rows("maps")
             val map=deskSelection(rows,data["display"] as? JsonObject ?: JsonObject(emptyMap()),
                 if (kind==MapBook.World) selected.orEmpty() else selected)

@@ -82,7 +82,7 @@ internal fun TacticalWorkspace(book: CampaignBook, map: JsonObject, back: () -> 
             val models = rememberRequest(space, cache = space.maps::cachedModels) { space.maps.models() }
             Loaded(models) { list ->
                 val catalogue = remember(list) { list.associateBy { it.id } }
-                val display = book.request.value?.get("display").objectValue()
+                val display = book.request.value?.data?.get("display").objectValue()
                 val isLive = display.flag("visible") && display.text("mapId")==map.text("id")
                 val cameras = CameraControls(book.ready,write={ patch -> save { patch } },
                     broadcast = { pose,sceneId ->
