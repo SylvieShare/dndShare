@@ -183,6 +183,17 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
       systemName:data.hero.sourceName,rulesVersion:data.hero.sourceVersion})
     data.livePeers=true
     data.masterPair=true
+    if(process.argv.includes('--master-turns')){
+      assert.equal(alt,data.runner)
+      data.tutorials.push({flowId:'session-dm',sourceKey:'source:3',device:'mobile',revision:57,status:'dismissed'})
+      data.turns=true
+      data.hero.data.values.health={current:18,conditions:[{uid:'prone',key:'prone',name:'Лёжа',duration:'До прекращения'}],injuries:[]}
+      Object.assign(data.show,{mode:'combat',visible:true,showHealth:true,healthDisplay:'numbers',displayScale:100})
+      Object.assign(data.battle.data,{active:true,round:2,combatants:[
+        {uid:'p-27',type:'player',charId:27,charUuid:'hero',position:'combat',initiative:14,tieBreak:1},
+        {uid:'wolf',type:'npc',position:'combat',initiative:11,override:{name:'Волк',hp:12},hpCurrent:12,tieBreak:2}
+      ]})
+    }
     if(process.argv.includes('--master-vitals')){
       if(alt===data.runner){
         data.tutorials.push({flowId:'session-dm',sourceKey:'source:3',device:'mobile',revision:57,status:'dismissed'})

@@ -79,6 +79,13 @@ export async function masterPair(page,url,capture,output,requests){
       return updated
     }
     await isolated()
+    if(process.argv.includes('--master-turns')){
+      const {masterTurns}=await import('./master-turns.mjs')
+      await masterTurns({page,player,url,output,room,base,original,shot,tap})
+      await isolated()
+      assert.deepEqual(errors,[])
+      return
+    }
     if(process.argv.includes('--master-vitals')){
       await page.goto(url+'#/sessions/table?view=combat')
       await page.waitForTimeout(2100)

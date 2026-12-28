@@ -32,6 +32,12 @@ class PublicDisplayTest {
         assertEquals(listOf(actor),turns.next)
     }
 
+    @Test fun everyManualRedConditionHasAPublicSymbol() {
+        for (key in ru.dndshare.client.red.redConditions.keys) assertNotNull(redCombatIcon(key))
+        assertEquals(redCombatIcon("fire2"),redCombatIcon("fire"))
+        assertNull(redCombatIcon("drug-secret"))
+    }
+
     @Test fun queueReservesSpaceOnlyForOverflowAndRespectsScale() {
         for ((width,height) in listOf(320 to 640,390 to 915,720 to 840,900 to 450,1366 to 768,1920 to 1080)) {
             for (scale in listOf(.75f,1f,1.25f)) {

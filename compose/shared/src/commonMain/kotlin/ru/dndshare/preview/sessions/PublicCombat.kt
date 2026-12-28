@@ -289,9 +289,23 @@ private fun Tag(title: String,tint: Color) {
         fontWeight=FontWeight.Bold,fontSize=11.sp,lineHeight=14.sp)
 }
 
+internal fun redCombatIcon(key: String) = when (key) {
+    "grappled" -> Res.drawable.lucide_link
+    "prone" -> Res.drawable.lucide_arrow_down
+    "unconscious" -> Res.drawable.lucide_eye_off
+    "fire", "fire2", "fire4", "fire6" -> Res.drawable.lucide_flame
+    else -> null
+}
+
 @Composable
 private fun ConditionSymbol(state: JsonObject, tint: Color,size: Dp) {
     val label = state.text("name")
+    val code = state.text("code")
+    val icon = if (code.startsWith("red:")) redCombatIcon(code.removePrefix("red:")) else null
+    if (icon != null) {
+        Icon(painterResource(icon),label,Modifier.size(size),tint=tint)
+        return
+    }
     DisplayGlyph(state.text("svg"),label,tint,Modifier.size(size)) {
         if (state["surprised"]==JsonPrimitive(true))
             Text("!",fontWeight=FontWeight.Bold,color=tint,fontSize=12.sp,lineHeight=13.sp)

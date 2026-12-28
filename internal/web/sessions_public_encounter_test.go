@@ -148,3 +148,19 @@ func TestPublicEncounterCombatantOmitsInitiative(t *testing.T) {
 		t.Fatalf("public combatant must not expose initiative: %s", payload)
 	}
 }
+
+func TestPublicStatusesAcceptSheetReferencesAndHidePrivateDetails(t *testing.T) {
+	var actor rawPublicCombatant
+	if err := json.Unmarshal([]byte(`{"type":"npc","states":[{"id":"7"},"8",7,8.5,0,null],"effectInstances":[{"effect_id":"8","note":"secret"},{"effect_id":{"id":9}},{"effect_id":10.2}],"hpCurrent":8}`), &actor); err != nil {
+		t.Fatal(err)
+	}
+	labels := map[int64]publicEncounterState{7: {Name: "a"}, 8: {Name: "b"}, 9: {Name: "c"}, 10: {Name: "wrong"}}
+	view := buildPublicCombatant(actor, store.SessionParticipantData{}, nil, labels, 2, false)
+	if len(view.States) != 3 || view.States[0].Name != "a" || view.States[1].Name != "b" || view.States[2].Name != "c" {
+		t.Fatal(view.States)
+	}
+	encoded, _ := json.Marshal(view)
+	if strings.Contains(string(encoded), "secret") {
+		t.Fatal(string(encoded))
+	}
+}

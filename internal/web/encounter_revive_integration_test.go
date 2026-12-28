@@ -5,6 +5,7 @@ import (
 	"dndshare/internal/store"
 	"encoding/json"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -85,6 +86,36 @@ func testEncounterRevival(t *testing.T, st *store.Store, request func(int64, str
 	packet.HP = 0
 	send(2, 200)
 	exec(`DO $$ BEGIN IF NOT EXISTS(SELECT 1 FROM dndshare."char" WHERE id=33 AND version=3 AND data#>>'{values,health,current}'='7') THEN RAISE EXCEPTION 'unexpected edit'; END IF; END $$;
- DELETE FROM dndshare.session_participant WHERE char_id=33;`)
+ UPDATE dndshare.session SET display_code='RED-123' WHERE id=34;
+ UPDATE dndshare."char" SET data=jsonb_set(jsonb_set(data,'{values,identity}','{"handle":"Nova","avatar":{"url":"/nova.webp"},"notes":"secret"}'),'{values,health,conditions}','[{"key":"prone","name":"secret"},{"key":"fire2"},{"key":"fire4"},{"key":"drug-secret","name":"secret"}]') WHERE id=33;
+ UPDATE dndshare.session_encounter SET data='{"active":true,"round":2,"turnIndex":0,"combatants":[{"uid":"hero","charId":33,"type":"player","position":"combat","initiative":14},{"uid":"wolf","type":"npc","position":"combat","initiative":10,"hpCurrent":8}]}' WHERE session_id=34;`)
+	for _, numbers := range []bool{false, true} {
+		if numbers {
+			exec(`INSERT INTO dndshare.session_presentation_state(session_id,show_health,health_display) VALUES(34,true,'numbers') ON CONFLICT(session_id) DO UPDATE SET show_health=true,health_display='numbers';
+    UPDATE dndshare.session_encounter SET data=jsonb_set(data,'{turnIndex}','1') WHERE session_id=34;`)
+		}
+		response := request(0, "GET", "/api/public/sessions/RED-123/encounter", "")
+		var state publicEncounterResponse
+		if response.Code != 200 || json.Unmarshal(response.Body.Bytes(), &state) != nil || len(state.Combatants) != 2 || state.CurrentUID == nil {
+			t.Fatal(response.Code, response.Body.String())
+		}
+		nova := state.Combatants[0]
+		if nova.Name != "Nova" || nova.AvatarURL == nil || *nova.AvatarURL != "/nova.webp" || len(nova.States) != 2 || nova.States[0].Code != "red:prone" || nova.States[1].Name != "Горение" {
+			t.Fatal(response.Body.String())
+		}
+		if numbers {
+			if *state.CurrentUID != "wolf" || nova.Health.Current == nil || *nova.Health.Current != 7 || nova.Health.Maximum == nil || *nova.Health.Maximum != 40 {
+				t.Fatal(response.Body.String())
+			}
+		} else if *state.CurrentUID != "hero" || nova.Health.Current != nil || nova.Health.Maximum != nil {
+			t.Fatal(response.Body.String())
+		}
+		for _, hidden := range []string{"secret", "deathSavePenalty", "criticalinjury", "BODY", "charId", "initiative"} {
+			if strings.Contains(response.Body.String(), hidden) {
+				t.Fatal(hidden, response.Body.String())
+			}
+		}
+	}
+	exec(`DELETE FROM dndshare.session_participant WHERE char_id=33;`)
 	send(2, 404)
 }

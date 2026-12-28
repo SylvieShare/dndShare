@@ -193,7 +193,12 @@ World records returned by `GET /api/sessions/{uuid}/world` (locations, NPCs and 
   groups by bestiary type. Bestiary combatants also expose `coverImageUrl` for
   the current-turn artwork. Player combatants expose the small character
   `iconImageUrl` separately from the sheet portrait `avatarUrl`, so the queue
-  and active-turn card can choose the intended asset independently. Initiative values, character sheets, AC, notes and
+  and active-turn card can choose the intended asset independently. RED uses
+  the character handle, portrait and derived maximum HP. For RED only four
+  public condition labels are allowed, with optional codes `red:prone`,
+  `red:unconscious`, `red:grappled` and `red:fire`. D&D effects with the same
+  reference share one badge until the last instance is removed.
+  Initiative values, character sheets, AC, notes and
   encounter challenge results are never returned;
 - `GET|POST /api/sessions/{uuid}/events` reads and appends the session timeline.
   The read endpoint accepts `after` and `limit`. Both `events` and `updates`

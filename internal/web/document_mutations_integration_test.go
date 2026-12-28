@@ -294,6 +294,7 @@ func TestDocumentMutationsPostgres(t *testing.T) {
 		exec(`UPDATE dndshare.session SET display_code='ORD-123' WHERE id=10`)
 		testPublicTurnOrder(t, st, request)
 		testEncounterRevival(t, st, request, exec)
+		testPublicDndTurns(t, request, exec)
 	})
 	t.Run("experience award keeps its receipt", func(t *testing.T) {
 		const path = "/api/char/" + documentTestCharacter + "/data"

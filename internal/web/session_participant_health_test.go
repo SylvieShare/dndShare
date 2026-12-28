@@ -12,6 +12,7 @@ func TestPublicPlayerHealthFromStructuredMaximum(t *testing.T) {
 		name, hp, kind   string
 		current, maximum float64
 	}{
+		{"legacy numeric", `{"current":7,"max":20}`, "wounded", 7, 20},
 		{"bonuses", `{"current":12,"max":{"base":20,"bonuses":[{"value":8},{"value":-4}]}}`, "wounded", 12, 24},
 		{"down", `{"current":0,"max":{"base":20}}`, "down", 0, 20},
 		{"numeric strings", `{"current":"12","max":{"base":"20","bonuses":[{"value":"4"}]}}`, "wounded", 12, 24},

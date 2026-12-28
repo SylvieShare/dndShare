@@ -34,3 +34,18 @@ func augmentedBody(v map[string]any, body int, forHealth bool) int {
 	}
 	return max(body, frame)
 }
+
+// HealthSummary computes the public numbers from the full sheet before the
+// caller strips private stats, implants, medication, and injury records.
+func HealthSummary(values map[string]any) (int, int, bool) {
+	stats := object(values["stats"])
+	health := object(values["health"])
+	if stats["BODY"] == nil || stats["WILL"] == nil || health["current"] == nil {
+		return 0, 0, false
+	}
+	current := num(health["current"])
+	if health["dead"] == true {
+		current = 0
+	}
+	return current, MaximumHP(values), true
+}

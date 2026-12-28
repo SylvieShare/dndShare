@@ -37,7 +37,9 @@ internal fun ParticipantHealth(desk: EncounterSession, player: JsonObject) {
 
 @Composable
 internal fun rememberRedRules(view: SessionView, players: List<JsonObject>): Request<RedEncounterRules>? {
-    if (!view.master || view.session.systemName != "Cyberpunk" || players.none { it["canOpenSheet"] == JsonPrimitive(true) }) return null
+    if (view.session.systemName != "Cyberpunk" || players.none {
+            it["canOpenSheet"] == JsonPrimitive(true) && it["data"].objectValue()["values"].objectValue()["stats"] is JsonObject
+        }) return null
     val space = LocalSpace.current
     return rememberRequest(space, view.session.uuid) { space.catalogue.redEncounterRules() }
 }
@@ -49,10 +51,14 @@ internal fun MemberHealth(view: SessionView, player: JsonObject, rules: Request<
     val nav = LocalNav.current
     val editable = view.master && player["canOpenSheet"] == JsonPrimitive(true)
     if (view.session.systemName == "Cyberpunk" || data.text("system") == "cyberpunk-red") {
-        if (!editable || rules == null) return
         val health = values["health"] as? JsonObject ?: return
         if (health["current"] == null) return
-        val open = { nav.go(participantSheetAddress(view, player) + "&tab=base") }
+        if (values["stats"] !is JsonObject || rules == null) {
+            val cap = health["max"].number()
+            if (cap > 0) EncounterPools(HealthPools(health["current"].number(),cap,0),false,null)
+            return
+        }
+        val open: (() -> Unit)? = if (editable) ({ nav.go(participantSheetAddress(view, player) + "&tab=base") }) else null
         val engine = LocalSheetEngine.current
         val source = rules.value
         val stats = if (source != null) rememberRequest(source, values, engine) { source.modifiers(values, engine) } else null
@@ -61,13 +67,14 @@ internal fun MemberHealth(view: SessionView, player: JsonObject, rules: Request<
         val dead = health["dead"] == JsonPrimitive(true)
         if (maximum == null && confirmed == null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                ShareTextButton({ open() }) { Text("Здоровье · $current") }
+                if (open == null) ShareHint("Здоровье · $current")
+                else ShareTextButton(open) { Text("Здоровье · $current") }
                 if (rules.failure != null || stats?.failure != null)
                     ShareTextButton({ if (source == null) rules.retry() else stats?.retry() }) { Text("Повторить") }
             }
         } else {
             val pools = confirmed ?: HealthPools(current, requireNotNull(maximum), 0)
-            EncounterPools(pools, dead, { open() }) {
+            EncounterPools(pools, dead, open) {
                 if (!dead && current <= 0) Text("Проверка смерти · d10", Modifier.weight(2f), color = Share.colors.secondary)
             }
         }

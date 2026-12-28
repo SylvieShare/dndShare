@@ -63,3 +63,26 @@ func TestSessionSettingKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestRedRosterSharesOnlyPublicIdentityAndEnabledHitPoints(t *testing.T) {
+	var data map[string]any
+	if err := json.Unmarshal([]byte(`{"system":"cyberpunk-red","values":{"identity":{"handle":"Nova","avatar":{"url":"/portrait","other":"private"},"bio":"secret"},"stats":{"BODY":6,"WILL":5},"health":{"current":18,"injuries":[{"key":"scar"}],"deathSavePenalty":3},"cyberware":{"installations":[{"key":"cyberware-implanted-linear-frame-sigma"}]}}}`), &data); err != nil {
+		t.Fatal(err)
+	}
+	member := SessionParticipantData{UserID: 1, TemplateName: "CYBERPUNK_RED", Data: data}
+	for _, allow := range []bool{false, true} {
+		var cfg SessionSettings
+		cfg.Players.SeeHP = allow
+		projected := SessionParticipantView(member, cfg, 2, false)
+		fields := map[string]any{"identity": map[string]any{"handle": "Nova", "avatar": map[string]any{"url": "/portrait"}}}
+		if allow {
+			fields["health"] = map[string]any{"current": 18, "max": 55}
+		}
+		if !reflect.DeepEqual(projected.Data, map[string]any{"system": "cyberpunk-red", "values": fields}) {
+			t.Fatal(projected.Data)
+		}
+		if !reflect.DeepEqual(SessionParticipantView(member, cfg, 1, false).Data, data) || !reflect.DeepEqual(SessionParticipantView(member, cfg, 2, true).Data, data) {
+			t.Fatal("owner or GM lost private data")
+		}
+	}
+}

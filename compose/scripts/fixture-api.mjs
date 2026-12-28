@@ -691,6 +691,15 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure,r
       return reply(presentation)
     }
     if(p==='/public/sessions/SHOW/presentation')return reply({...show,timers:[],serverTime:Date.now()})
+    if(data.turns && p==='/public/sessions/SHOW/encounter'){
+      const {round,combatants,turnIndex}=battle.data
+      const {health,identity}=hero.data.values
+      return reply({active:true,round,currentUid:combatants[turnIndex].uid,combatants:[
+        {uid:'p-27',type:'player',name:identity.handle,health:{current:health.current,maximum:40,label:'Ранен'},
+          states:health.conditions.filter(c=>c.key==='prone').map(()=>({name:'Лёжа',code:'red:prone'}))},
+        {uid:'wolf',type:'npc',name:'Волк',health:{current:12,maximum:12,label:'Здоров'},states:[]}
+      ],graveyard:[]})
+    }
     if(p==='/public/sessions/SHOW/encounter')return reply(tabletop)
     if(p==='/public/sessions/DEMO/presentation'){
       const {materialId,material:privateMaterial,displayCode,...state}=presentation

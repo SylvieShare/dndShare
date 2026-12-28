@@ -23,5 +23,7 @@ internal fun JsonObject.participantName(): String {
 }
 
 internal fun JsonObject.participantImage():String? =
-    text("iconImageUrl").ifBlank { this["data"].objectValue()["values"].objectValue()["ava"].objectValue().text("url") }
-        .takeIf { it.isNotBlank() }
+    text("iconImageUrl").ifBlank {
+        val fields = this["data"].objectValue()["values"].objectValue()
+        fields["identity"].objectValue()["avatar"].objectValue().text("url").ifBlank { fields["ava"].objectValue().text("url") }
+    }.takeIf { it.isNotBlank() }

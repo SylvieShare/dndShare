@@ -63,6 +63,7 @@ type publicEncounterGraveyard struct {
 }
 
 type publicEncounterState struct {
+	Code  string  `json:"code,omitempty"`
 	Name  string  `json:"name"`
 	Color *string `json:"color,omitempty"`
 	SVG   *string `json:"svg,omitempty"`
@@ -76,23 +77,21 @@ type rawPublicEncounter struct {
 }
 
 type rawPublicCombatant struct {
-	UID             string   `json:"uid"`
-	Type            string   `json:"type"`
-	CharID          int64    `json:"charId"`
-	ItemID          *int64   `json:"itemId"`
-	Position        string   `json:"position"`
-	Initiative      *int     `json:"initiative"`
-	TieBreak        int      `json:"tieBreak"`
-	Surprised       bool     `json:"surprised"`
-	Side            string   `json:"side"`
-	IconColor       *string  `json:"iconColor"`
-	MarkerLetter    *string  `json:"markerLetter"`
-	HPCurrent       *float64 `json:"hpCurrent"`
-	EffectInstances []struct {
-		EffectID int64 `json:"effect_id"`
-	} `json:"effectInstances"`
-	States   []int64        `json:"states"`
-	Override map[string]any `json:"override"`
+	UID             string          `json:"uid"`
+	Type            string          `json:"type"`
+	CharID          int64           `json:"charId"`
+	ItemID          *int64          `json:"itemId"`
+	Position        string          `json:"position"`
+	Initiative      *int            `json:"initiative"`
+	TieBreak        int             `json:"tieBreak"`
+	Surprised       bool            `json:"surprised"`
+	Side            string          `json:"side"`
+	IconColor       *string         `json:"iconColor"`
+	MarkerLetter    *string         `json:"markerLetter"`
+	HPCurrent       *float64        `json:"hpCurrent"`
+	EffectInstances []any           `json:"effectInstances"`
+	States          publicStateRefs `json:"states"`
+	Override        map[string]any  `json:"override"`
 }
 
 func (s *Server) handleGetPublicEncounter(w http.ResponseWriter, r *http.Request) {
@@ -139,9 +138,7 @@ func (s *Server) handleGetPublicEncounter(w http.ResponseWriter, r *http.Request
 		}
 		if combatant.Position == "combat" {
 			stateIDs = append(stateIDs, combatant.States...)
-			for _, effect := range combatant.EffectInstances {
-				stateIDs = append(stateIDs, effect.EffectID)
-			}
+			stateIDs = append(stateIDs, displayEffectIDs(combatant.EffectInstances)...)
 			if combatant.Type == "player" {
 				stateIDs = append(stateIDs, participantStateIDs(participantsByID[combatant.CharID])...)
 			}
@@ -274,6 +271,9 @@ func buildPublicCombatant(raw rawPublicCombatant, participant store.SessionParti
 		current, maximum, known := participantHP(participant)
 		result.Health = encounterHealth(current, maximum, known, showHealth)
 		stateIDs = participantStateIDs(participant)
+		if participant.TemplateName == "CYBERPUNK_RED" {
+			result.States = redDisplayConditions(objectValue(objectValue(participant.Data, "values"), "health"))
+		}
 	} else {
 		var item store.Item
 		if raw.ItemID != nil {
@@ -292,14 +292,13 @@ func buildPublicCombatant(raw rawPublicCombatant, participant store.SessionParti
 		result.Health = encounterHealth(current, maximum, maximum > 0, showHealth)
 		result.turnEligible = result.turnEligible && current > 0
 		stateIDs = append([]int64{}, raw.States...)
-		for _, effect := range raw.EffectInstances {
-			stateIDs = append(stateIDs, effect.EffectID)
-		}
+		stateIDs = append(stateIDs, displayEffectIDs(raw.EffectInstances)...)
 	}
 	if strings.TrimSpace(result.Name) == "" {
 		result.Name = "Без имени"
 	}
-	for _, id := range stateIDs {
+	// Multiple instances remain independent on the sheet but share one display badge.
+	for _, id := range uniqueInt64s(stateIDs) {
 		if state, ok := states[id]; ok {
 			result.States = append(result.States, state)
 		}
@@ -335,6 +334,9 @@ func encounterHealth(current, maximum float64, known, showNumbers bool) publicEn
 
 func participantName(participant store.SessionParticipantData) string {
 	values := objectValue(participant.Data, "values")
+	if participant.TemplateName == "CYBERPUNK_RED" {
+		return stringValue(objectValue(values, "identity"), "handle")
+	}
 	if participant.TemplateName == "VTM20" {
 		return stringValue(values, "char_name")
 	}
@@ -344,6 +346,9 @@ func participantName(participant store.SessionParticipantData) string {
 func participantPortrait(participant store.SessionParticipantData) *string {
 	values := objectValue(participant.Data, "values")
 	avatar := stringValue(objectValue(values, "ava"), "url")
+	if participant.TemplateName == "CYBERPUNK_RED" {
+		avatar = stringValue(objectValue(objectValue(values, "identity"), "avatar"), "url")
+	}
 	if avatar == "" {
 		return nil
 	}
@@ -355,14 +360,7 @@ func participantStateIDs(participant store.SessionParticipantData) []int64 {
 		return nil
 	}
 	raw, _ := objectValue(participant.Data, "values")["states"].([]any)
-	ids := make([]int64, 0, len(raw))
-	for _, entry := range raw {
-		status, _ := entry.(map[string]any)
-		if id, ok := numberValue(status, "effect_id"); ok && id > 0 {
-			ids = append(ids, int64(id))
-		}
-	}
-	return ids
+	return displayEffectIDs(raw)
 }
 
 func publicStateFromItem(item store.Item) publicEncounterState {

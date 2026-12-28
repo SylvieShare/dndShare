@@ -13,6 +13,7 @@ import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 import ru.dndshare.client.session.*
+import ru.dndshare.client.red.redConditions
 import ru.dndshare.preview.*
 import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
@@ -38,7 +39,23 @@ internal fun NpcConditionPicker(desk: EncounterSession, original: JsonObject) {
 @Composable
 internal fun EncounterStatuses(desk: EncounterSession, row: JsonObject, participant: JsonObject?,
                               items: Map<Long, CatalogueItem>) {
-    if (desk.view.session.systemName == "Cyberpunk") return
+    if (desk.view.session.systemName == "Cyberpunk") {
+        if (participant == null || participant["canOpenSheet"] != JsonPrimitive(true)) return
+        val health = participant["data"].objectValue()["values"].objectValue()["health"].objectValue()
+        val labels = health["conditions"].arrayValue().map { it.objectValue().text("key") }.filter { it in redConditions }.distinct()
+        val nav = LocalNav.current
+        if (labels.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (id in labels) ShareChip(false, {
+                nav.go(participantSheetAddress(desk.view, participant) + "&tab=combat")
+            }) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    redCombatIcon(id)?.let { Icon(painterResource(it),null,Modifier.size(16.dp)) }
+                    Text(redConditions.getValue(id))
+                }
+            }
+        }
+        return
+    }
     val npc = row.text("type") == "npc"
     val manual = if (npc) row.conditionIds() else emptyList()
     val instances = if (npc) row["effectInstances"].arrayValue() else

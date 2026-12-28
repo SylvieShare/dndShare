@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"dndshare/internal/cyberpunkred"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -111,6 +112,21 @@ func SessionParticipantView(p SessionParticipantData, settings SessionSettings, 
 		return p
 	}
 	values, _ := p.Data["values"].(map[string]any)
+	if p.TemplateName == "CYBERPUNK_RED" {
+		identity := object(values["identity"])
+		public := map[string]any{"handle": textValue(identity["handle"])}
+		if url := textValue(object(identity["avatar"])["url"]); url != "" {
+			public["avatar"] = map[string]any{"url": url}
+		}
+		compact := map[string]any{"identity": public}
+		if settings.Players.SeeHP {
+			if current, maximum, ok := cyberpunkred.HealthSummary(values); ok {
+				compact["health"] = map[string]any{"current": current, "max": maximum}
+			}
+		}
+		p.Data = map[string]any{"system": "cyberpunk-red", "values": compact}
+		return p
+	}
 	visible := map[string]any{}
 	for _, key := range []string{"name", "char_name", "persona"} {
 		if value, ok := values[key].(string); ok {
