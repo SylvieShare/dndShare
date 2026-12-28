@@ -216,14 +216,23 @@ class Story internal constructor(private val http: Transport, view: SessionView,
         http.call("$base/graph-nodes/delete","POST",selection(kind,ids))
     }
 
-    suspend fun move(kind: StoryKind, positions: Map<Long, Pair<Float, Float>>) {
-        require(kind.level.isNotEmpty() && positions.size in 1..200)
+    internal suspend fun move(kind: StoryKind, parent: Long, command: BoardMove, snapshot: JsonObject) {
+        require(kind.level.isNotEmpty() && parent>0)
+        val rows=snapshot[kind.endpoint].arrayValue().filterIsInstance<JsonObject>().associateBy { it["id"].referenceId() }
         http.call("$base/graph-nodes/positions", "PATCH", buildJsonObject {
-            put("level", kind.level)
-            put("positions", buildJsonArray {
-                for ((id, point) in positions) {
-                    require(point.first.isFinite() && point.second.isFinite())
-                    add(buildJsonObject { put("id", valid(id)); put("x",point.first); put("y",point.second) })
+            put("level",kind.level)
+            put("positions",buildJsonArray {
+                for (move in command.changes) {
+                    val original=rows.getValue(move.id)
+                    add(buildJsonObject {
+                        put("id",valid(move.id));put("x",move.to.x);put("y",move.to.y)
+                        // Preserve the server's original double precision, independently of display rounding.
+                        put("expected",buildJsonObject {
+                            put("parentId",parent)
+                            put("x",original["positionX"] ?: JsonPrimitive(0))
+                            put("y",original["positionY"] ?: JsonPrimitive(0))
+                        })
+                    })
                 }
             })
         })

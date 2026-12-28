@@ -20,9 +20,12 @@ World records returned by `GET /api/sessions/{uuid}/world` (locations, NPCs and 
   `imageId: 0` and the starter scene has no location or cover. Their metadata
   can be edited before imagery is added.
 - join/leave/kick participant. `POST /api/sessions/{uuid}/join` accepts
-  `{charId,replaceExisting}`; without explicit replacement it returns `409` when
+  `{charId,replaceExisting,expectedSessionUuid?}`. Without explicit replacement it returns `409` when
   the character belongs to another session, while confirmed replacement moves
-  the character atomically;
+  the character atomically. Compose includes the UUID of the confirmed source
+  when moving a character. A different or missing source returns 409. A retry
+  of the completed move to the same destination returns 204. Vue clients can
+  still omit this field.
 - `GET /api/sessions/{uuid}` is available to the DM and attached participants.
   It returns `myRole`, optional `myCharUuid`, the current chapter and participant
   snapshots with `publicVisible` plus a technical `version` next to each character
@@ -213,6 +216,10 @@ World records returned by `GET /api/sessions/{uuid}/world` (locations, NPCs and 
   numbers return 409. Creation atomically creates the campaign diary if needed
   and a linked section; deletion cascades only to that meeting's section and entries.
   Mutation responses return the complete `{occurrences:[]}` list.
+  Each occurrence includes an opaque `editVersion` for deletion. Compose sends
+  `DELETE /occurrences/{occurrenceId}?expectedVersion=…`. A changed meeting,
+  entry content, order or membership invalidates that version. A mismatch or
+  malformed version returns 409. Omitting the parameter retains the Vue contract.
 - `GET|POST /api/sessions/{uuid}/journal` reads the shared campaign journal or
   creates it (creation is DM-only). `POST
   /api/sessions/{uuid}/journal/scenario-items/{itemId}` is also DM-only and
@@ -308,11 +315,14 @@ keys and default to `none` (`Без статуса`).
 Every chapter returned by graph/chapter reads also has the derived integer
 `sceneCount`; it is not accepted as mutation input.
 Bulk graph mutations use `PATCH .../graph-nodes/positions` with
-`{level,positions:[{id,x,y}]}`, `POST .../graph-nodes/delete` with `{level,ids}`
+`{level,positions:[{id,x,y,expected?:{x,y,parentId}}]}`, `POST .../graph-nodes/delete` with `{level,ids}`
 and `PATCH .../graph-nodes/status` with `{level:"chapters"|"scenes",ids,status}`. Each
 request accepts at most 200 distinct positive node IDs and validates ownership
 as one operation; bulk status values are the same canonical narrative statuses as
-single-node mutations.
+single-node mutations. Compose supplies the original server coordinates and
+the parent arc, chapter or scene ID for every position. Mixed guarded and legacy
+rows are invalid. A stale coordinate or parent rolls back the entire move with
+409. The older request without any expected coordinates remains supported.
 Chapter transitions use `{arcId,fromChapterId,toChapterId,label}`, scenario
 transitions use `{chapterId,fromSceneId,toSceneId,label}`, and block transitions
 use `{sceneId,fromItemId,toItemId,label}`. Each transition may only connect

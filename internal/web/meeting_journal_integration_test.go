@@ -63,6 +63,7 @@ func testMeetingJournal(t *testing.T, request func(int64, string, string, string
 	for range 2 {
 		call(1, "POST", entries, body, 201)
 	}
+	call(2, "DELETE", fmt.Sprintf("%s/%d?expectedVersion=%s", calendar, row.ID, row.EditVersion), "", 409)
 	call(2, "PATCH", settings, `{"playersCanEdit":false}`, 200)
 	call(1, "POST", entries, body, 403)
 	if got := read(1); got.CanEdit || len(got.Journal.Sections[0].Entries) != 1 {
@@ -75,8 +76,30 @@ func testMeetingJournal(t *testing.T, request func(int64, string, string, string
 	if got := read(2).Journal.Sections[0]; got.ID != row.SectionID || got.Title != "Утёс" || got.Date != "2028-03-01" || len(got.Entries) != 1 {
 		t.Fatal(got)
 	}
-	call(1, "DELETE", target, "", 403)
-	call(2, "DELETE", target, "", 200)
+	reviewed := func() string {
+		var current struct {
+			Rows []store.SessionOccurrence `json:"occurrences"`
+		}
+		if err := json.Unmarshal(call(2, "GET", calendar, "", 200), &current); err != nil || len(current.Rows) != 1 {
+			t.Fatal(current, err)
+		}
+		if len(current.Rows[0].EditVersion) != 64 {
+			t.Fatal("missing meeting version")
+		}
+		return target + "?expectedVersion=" + current.Rows[0].EditVersion
+	}
+	call(1, "DELETE", reviewed(), "", 403)
+	call(2, "DELETE", target+"?expectedVersion=", "", 409)
+	call(2, "DELETE", target+"?expectedVersion="+row.EditVersion, "", 409)
+	unchangedCount := reviewed()
+	entry := read(2).Journal.Sections[0].Entries[0]
+	change := fmt.Sprintf(`{"type":"event","title":"Обновлено","desc":"","payload":{},"expectedChangedAt":%q}`, entry.ChangedAt.Format("2006-01-02T15:04:05.999999999Z07:00"))
+	call(2, "PATCH", fmt.Sprintf("%s/entries/%d", path, entry.ID), change, 200)
+	call(2, "DELETE", unchangedCount, "", 409)
+	if read(2).Journal.Sections[0].Entries[0].Title != "Обновлено" {
+		t.Fatal("lost concurrent entry")
+	}
+	call(2, "DELETE", reviewed(), "", 200)
 	if len(read(2).Journal.Sections) != 0 {
 		t.Fatal("orphaned journal section")
 	}

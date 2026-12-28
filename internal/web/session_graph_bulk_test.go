@@ -35,3 +35,16 @@ func TestGraphBulkValidation(t *testing.T) {
 		t.Fatal("status must be limited to canonical narrative values")
 	}
 }
+
+func TestGraphOriginValidation(t *testing.T) {
+	zero := 0.0
+	valid := store.GraphNodePosition{ID: 1, Expected: &store.GraphOrigin{X: &zero, Y: &zero, ParentID: 8}}
+	if !validGraphPositions([]store.GraphNodePosition{valid}) {
+		t.Fatal("zero is a valid origin")
+	}
+	for _, other := range []*store.GraphOrigin{nil, {X: &zero, ParentID: 8}, {X: &zero, Y: &zero}, {X: &zero, Y: &zero, ParentID: 9}} {
+		if validGraphPositions([]store.GraphNodePosition{valid, {ID: 2, Expected: other}}) {
+			t.Fatal("mixed or incomplete origins", other)
+		}
+	}
+}

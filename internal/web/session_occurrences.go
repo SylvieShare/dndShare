@@ -131,7 +131,7 @@ func (s *Server) handleDeleteSessionOccurrence(w http.ResponseWriter, r *http.Re
 	if !ok {
 		return
 	}
-	if err := s.store.DeleteSessionOccurrence(r.Context(), session.ID, id); err != nil {
+	if err := s.store.DeleteSessionOccurrence(r.Context(), session.ID, id, editVersion(r)); err != nil {
 		writeOccurrenceError(w, err)
 		return
 	}

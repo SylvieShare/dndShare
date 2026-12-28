@@ -14,13 +14,14 @@ var ErrOccurrenceConflict = errors.New("session occurrence has changed")
 var ErrJournalSectionManaged = errors.New("session journal sections are managed by occurrences")
 
 type SessionOccurrence struct {
-	ID         int64     `json:"id"`
-	Number     int       `json:"number"`
-	Name       string    `json:"name"`
-	Date       *string   `json:"date,omitempty"`
-	SectionID  int64     `json:"sectionId"`
-	EntryCount int       `json:"entryCount"`
-	ChangedAt  time.Time `json:"changedAt"`
+	ID          int64     `json:"id"`
+	Number      int       `json:"number"`
+	Name        string    `json:"name"`
+	Date        *string   `json:"date,omitempty"`
+	SectionID   int64     `json:"sectionId"`
+	EntryCount  int       `json:"entryCount"`
+	EditVersion string    `json:"editVersion"`
+	ChangedAt   time.Time `json:"changedAt"`
 }
 
 type SessionOccurrenceMutation struct {
@@ -30,13 +31,23 @@ type SessionOccurrenceMutation struct {
 	ExpectedChangedAt time.Time
 }
 
+// The same projection is used for listing and conditional deletion. Include entry
+// identity, order and revision so an edit without a count change also invalidates confirmation.
+const occurrenceProjection = `
+ SELECT o.id,o.number,o.name,to_char(o.scheduled_on,'YYYY-MM-DD'),js.id,
+        entries.total,o.changed_at,
+        encode(sha256(convert_to(concat_ws('|',o.id,js.id,extract(epoch from o.changed_at),entries.versions),'UTF8')),'hex') AS edit_version
+ FROM dndshare.session_occurrence o
+ JOIN dndshare.journal_section js ON js.occurrence_id=o.id
+ CROSS JOIN LATERAL (
+     SELECT count(*) AS total,
+            string_agg(concat_ws(':',e.id,e.position,extract(epoch from e.changed_at)),',' ORDER BY e.id) AS versions
+     FROM dndshare.journal_entry e WHERE e.section_id=js.id
+ ) entries
+ WHERE o.session_id=$1`
+
 func (s *Store) ListSessionOccurrences(ctx context.Context, sessionID int64) ([]SessionOccurrence, error) {
-	rows, err := s.pool.Query(ctx, `
-		SELECT o.id, o.number, o.name, to_char(o.scheduled_on, 'YYYY-MM-DD'), js.id,
-		       (SELECT count(*) FROM dndshare.journal_entry WHERE section_id = js.id), o.changed_at
-		FROM dndshare.session_occurrence o
-		JOIN dndshare.journal_section js ON js.occurrence_id = o.id
-		WHERE o.session_id = $1 ORDER BY o.scheduled_on NULLS LAST, o.number, o.id`, sessionID)
+	rows, err := s.pool.Query(ctx, occurrenceProjection+` ORDER BY o.scheduled_on NULLS LAST,o.number,o.id`, sessionID)
 	if err != nil {
 		return nil, err
 	}
@@ -44,7 +55,7 @@ func (s *Store) ListSessionOccurrences(ctx context.Context, sessionID int64) ([]
 	result := []SessionOccurrence{}
 	for rows.Next() {
 		var o SessionOccurrence
-		if err := rows.Scan(&o.ID, &o.Number, &o.Name, &o.Date, &o.SectionID, &o.EntryCount, &o.ChangedAt); err != nil {
+		if err := rows.Scan(&o.ID, &o.Number, &o.Name, &o.Date, &o.SectionID, &o.EntryCount, &o.ChangedAt, &o.EditVersion); err != nil {
 			return nil, err
 		}
 		result = append(result, o)
@@ -136,7 +147,7 @@ func (s *Store) UpdateSessionOccurrence(ctx context.Context, sessionID, id int64
 	return tx.Commit(ctx)
 }
 
-func (s *Store) DeleteSessionOccurrence(ctx context.Context, sessionID, id int64) error {
+func (s *Store) DeleteSessionOccurrence(ctx context.Context, sessionID, id int64, expected string) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -145,6 +156,19 @@ func (s *Store) DeleteSessionOccurrence(ctx context.Context, sessionID, id int64
 	journalID, err := lockOccurrenceJournal(ctx, tx, sessionID)
 	if err != nil {
 		return err
+	}
+	if expected != "" {
+		var actual string
+		err = tx.QueryRow(ctx, `SELECT edit_version FROM (`+occurrenceProjection+` AND o.id=$2) AS snapshot`, sessionID, id).Scan(&actual)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if expected != actual {
+			return ErrOccurrenceConflict
+		}
 	}
 	result, err := tx.Exec(ctx, `DELETE FROM dndshare.session_occurrence WHERE session_id=$1 AND id=$2`, sessionID, id)
 	if err != nil {

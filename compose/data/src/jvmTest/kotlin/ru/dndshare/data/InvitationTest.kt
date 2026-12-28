@@ -49,6 +49,7 @@ class InvitationTest {
         assertNull(repo.join(invite,hero,second))
         assertNull(repo.join(invite,hero))
         assertEquals(JsonPrimitive(true),desk.writes.single()["replaceExisting"])
+        assertEquals("other",desk.writes.single().text("expectedSessionUuid"))
         assertEquals(destination,desk.current)
     }
 

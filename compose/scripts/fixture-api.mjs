@@ -670,6 +670,12 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure,r
       for(const point of body.positions){
         const node=rows.find(r=>r.id===point.id)
         if(!node)return reply({},404)
+        const old=point.expected
+        if(old&&(old.x!==(node.positionX??0)||old.y!==(node.positionY??0)||
+          old.parentId!==(node.arcId??node.chapterId??node.sceneId)))return reply({},409)
+      }
+      for(const point of body.positions){
+        const node=rows.find(r=>r.id===point.id)
         node.positionX=point.x;node.positionY=point.y
       }
       return reply({},204)

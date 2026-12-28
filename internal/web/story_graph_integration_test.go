@@ -43,6 +43,13 @@ func testStoryGraphLevels(t *testing.T, request func(int64, string, string, stri
 		call(1, "PATCH", move, position(b, 19), 403)
 		call(2, "PATCH", move, position(b, -22.25), 204)
 		call(2, "PATCH", move, position(9999999, 666), 400)
+		guarded := func(x, y int) string {
+			return fmt.Sprintf(`{"level":"%s","positions":[
+                {"id":%d,"x":%d,"y":32,"expected":{"x":-22.25,"y":32,"parentId":%d}},
+                {"id":%d,"x":%d,"y":72,"expected":{"x":61,"y":%d,"parentId":%d}}]}`, tc.level, a, x, tc.parent, b, x+1, y, tc.parent)
+		}
+		// The second row conflicts after the first update. The whole batch must roll back.
+		call(2, "PATCH", move, guarded(777, 71), 409)
 		denied := 403
 		if tc.level != "chapters" {
 			denied = 401
@@ -62,6 +69,24 @@ func testStoryGraphLevels(t *testing.T, request func(int64, string, string, stri
 			if row["id"] == float64(a) && row["positionX"] != -22.25 {
 				t.Fatal("partial move", row)
 			}
+		}
+		winners := make(chan int, 2)
+		start := make(chan struct{})
+		for _, x := range []int{120, 220} {
+			go func() { <-start; winners <- request(2, "PATCH", base+move, guarded(x, 72)).Code }()
+		}
+		close(start)
+		x, y := <-winners, <-winners
+		if !((x == 204 && y == 409) || (x == 409 && y == 204)) {
+			t.Fatal("competing moves", tc.level, x, y)
+		}
+		actualPoints := map[int]float64{}
+		for _, raw := range call(2, "GET", tc.read, "", 200)[tc.rows].([]any) {
+			item := raw.(map[string]any)
+			actualPoints[int(item["id"].(float64))] = item["positionX"].(float64)
+		}
+		if actualPoints[b] != actualPoints[a]+1 || (actualPoints[a] != 120 && actualPoints[a] != 220) {
+			t.Fatal("mixed move", actualPoints)
 		}
 		edges := graph["edges"].([]any)
 		if len(edges) != 1 {

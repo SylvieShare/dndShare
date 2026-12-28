@@ -392,6 +392,34 @@ func TestDocumentMutationsPostgres(t *testing.T) {
 		if !strings.Contains(check(1, "GET", membership, "", 200), documentTestSession) {
 			t.Fatal("transfer without consent")
 		}
+		const other = "61000000-0000-4000-8000-000000000014"
+		exec(`INSERT INTO dndshare.session(id,uuid,owner_user_id,name,system_id,source_version_id,invite_code)
+ VALUES(14,'` + other + `',2,'Горы',1,1,'THIRD');`)
+		check(1, "POST", join, `{"charId":1,"replaceExisting":true,"expectedSessionUuid":""}`, 400)
+		const transfer = `{"charId":1,"replaceExisting":true,"expectedSessionUuid":"` + documentTestSession + `"}`
+		type attempt struct {
+			path string
+			code int
+		}
+		results := make(chan attempt, 2)
+		start := make(chan struct{})
+		for _, path := range []string{join, "/api/sessions/" + other + "/join"} {
+			go func() { <-start; results <- attempt{path, request(1, "POST", path, transfer).Code} }()
+		}
+		close(start)
+		winner, loser := <-results, <-results
+		if winner.code != 204 {
+			winner, loser = loser, winner
+		}
+		if winner.code != 204 || loser.code != 409 {
+			t.Fatal("concurrent transfer", winner, loser)
+		}
+		check(1, "POST", winner.path, transfer, 204)
+		check(1, "POST", loser.path, transfer, 409)
+		if !strings.Contains(check(1, "GET", membership, "", 200), strings.Split(winner.path, "/")[3]) {
+			t.Fatal("winner lost membership")
+		}
+		// Keep the existing Vue request valid, including its idempotent retry.
 		for range 2 {
 			check(1, "POST", join, approve, 204)
 		}

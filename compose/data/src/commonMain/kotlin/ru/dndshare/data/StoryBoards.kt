@@ -87,9 +87,9 @@ class StoryBoard internal constructor(
             BoardMatch.Original -> {
                 checkPending()
                 try {
-                    story.move(kind,command.changes.associate { it.id to (it.to.x to it.to.y) })
+                    story.move(kind,parent,command,before)
                 } catch (error:Problem) {
-                    if (error.status!=0 && error.status !in 500..599) throw error
+                    if (error.status!=0 && error.status!=409 && error.status !in 500..599) throw error
                 }
                 read(story)
             }

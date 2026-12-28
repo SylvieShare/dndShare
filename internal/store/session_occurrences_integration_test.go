@@ -117,10 +117,10 @@ func testSessionOccurrences(t *testing.T, s *Store) {
 	if !found {
 		t.Fatal("missing bound diary")
 	}
-	if err = s.DeleteSessionOccurrence(ctx, 2, id); !errors.Is(err, ErrNotFound) {
+	if err = s.DeleteSessionOccurrence(ctx, 2, id, ""); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("cross-campaign delete: %v", err)
 	}
-	if err = s.DeleteSessionOccurrence(ctx, 1, id); err != nil {
+	if err = s.DeleteSessionOccurrence(ctx, 1, id, ""); err != nil {
 		t.Fatal(err)
 	}
 	var count int

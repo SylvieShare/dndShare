@@ -10,7 +10,7 @@ import kotlin.time.Instant
 @Serializable
 data class Meeting(
     val id: Long,val number: Int,val name: String,val date: String? = null,
-    val sectionId: Long,val entryCount: Int = 0,val changedAt: String,
+    val sectionId: Long,val entryCount: Int = 0,val changedAt: String,val editVersion: String = "",
 ) {
     val title get() = "№$number · $name"
 }
@@ -120,9 +120,9 @@ class Schedule internal constructor(private val http: Transport,private val loca
         require(view.master)
         val latest=list(view)
         val current=latest.singleOrNull { it.id==row.id } ?: return latest
-        if (current!=row) throw Problem(409,"Встреча или число записей изменились. Проверьте раздел перед удалением.")
+        if (current!=row) throw Problem(409,"Встреча или записи изменились. Проверьте раздел перед удалением.")
         val after=try {
-            val response = http.json(meetings(view) + "/" + positive(row.id),"DELETE")
+            val response = http.json((meetings(view) + "/" + positive(row.id)).guardedBy(row.editVersion),"DELETE")
             WireJson.decodeFromJsonElement<MeetingList>(response).occurrences
         } catch (failure: Problem) {
             if (failure.status!=0 && failure.status!=404 && failure.status !in 500..599) throw failure

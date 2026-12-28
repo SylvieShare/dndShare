@@ -60,8 +60,9 @@ func (s *Server) handleGetSessionByCode(w http.ResponseWriter, r *http.Request) 
 }
 
 type joinSessionRequest struct {
-	CharID          int64 `json:"charId"`
-	ReplaceExisting bool  `json:"replaceExisting"`
+	CharID              int64   `json:"charId"`
+	ReplaceExisting     bool    `json:"replaceExisting"`
+	ExpectedSessionUUID *string `json:"expectedSessionUuid"`
 }
 
 func (s *Server) handleJoinSession(w http.ResponseWriter, r *http.Request) {
@@ -78,21 +79,20 @@ func (s *Server) handleJoinSession(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, "Некорректный запрос")
 		return
 	}
-	owned, err := s.store.IsCharOwnedBy(r.Context(), body.CharID, userID)
+	var expected string
+	if body.ExpectedSessionUUID != nil {
+		if !body.ReplaceExisting || !isUUID(*body.ExpectedSessionUUID) {
+			badRequest(w, "Проверьте исходную сессию")
+			return
+		}
+		expected = strings.ToLower(*body.ExpectedSessionUUID)
+	}
+	previousSessionID, err := s.store.AddSessionParticipant(r.Context(), session.ID, body.CharID, userID, body.ReplaceExisting, expected)
 	if err != nil {
-		serverError(w, err)
-		return
-	}
-	if !owned {
-		forbidden(w)
-		return
-	}
-	previousSessionID, previouslyAttached, err := s.store.SessionIDForCharacter(r.Context(), body.CharID)
-	if err != nil {
-		serverError(w, err)
-		return
-	}
-	if err := s.store.AddSessionParticipant(r.Context(), session.ID, body.CharID, userID, body.ReplaceExisting); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			forbidden(w)
+			return
+		}
 		if errors.Is(err, store.ErrCharacterAlreadyInSession) {
 			conflict(w, "Персонаж уже привязан к другой сессии")
 			return
@@ -100,7 +100,7 @@ func (s *Server) handleJoinSession(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	if previouslyAttached && previousSessionID != session.ID {
+	if previousSessionID > 0 && previousSessionID != session.ID {
 		s.publishSessionParticipants(previousSessionID)
 	}
 	s.publishSessionParticipants(session.ID)

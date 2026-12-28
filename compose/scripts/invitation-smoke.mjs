@@ -56,7 +56,7 @@ export async function invitationSmoke(page,url,capture,requests){
   await tap(144,348)
   await tap(278,520)
   await capture('invite-joined',1450)
-  assert.deepEqual(joins,[{charId:27,replaceExisting:true}])
+  assert.deepEqual(joins,[{charId:27,replaceExisting:true,expectedSessionUuid:"table"}])
   assert.ok(page.url().endsWith('/char/hero'))
   await page.goto(url+'#/join/ISLAND')
   await page.waitForTimeout(1500)

@@ -82,6 +82,21 @@ class ScheduleTest {
         assertEquals(1,calls.count { it=="PATCH" })
     }
 
+    @Test fun deletionUsesTheReviewedJournalVersion() = runTest {
+        val calls=mutableListOf<String>()
+        val doc="""{"occurrences":[{"id":2,"sectionId":47,"number":11,"name":"Порт","date":"2026-03-16",
+            "changedAt":"B","editVersion":"abc123","entryCount":2}]}"""
+        val schedule=Schedule(Transport { path,method,_ ->
+            calls+="$method $path"
+            if(method=="DELETE") Response(409) else Response(200,doc)
+        },Memory())
+        val row=schedule.list(dm).single()
+        assertEquals(409,assertFailsWith<Problem> { schedule.remove(dm,row) }.status)
+        assertEquals("DELETE /api/sessions/table/occurrences/2?expectedVersion=abc123",calls.last())
+        assertEquals(409,assertFailsWith<Problem> { schedule.remove(dm,row.copy(editVersion="other")) }.status)
+        assertEquals(1,calls.count { it.startsWith("DELETE") })
+    }
+
     @Test fun journalPreservesRichFieldsAndChecksOrder() = runTest {
         val calls = mutableListOf<String>()
         val api=Journal(Transport { _,_,raw -> calls += requireNotNull(raw); Response(200,"{}") })

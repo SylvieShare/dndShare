@@ -35,11 +35,15 @@ class CampaignEditTest {
                 assertTrue(path.endsWith("graph-nodes/positions"))
                 val packet=Json.parseToJsonElement(requireNotNull(raw)).jsonObject
                 assertEquals(2,packet.getValue("positions").jsonArray.size)
+                val guard=packet.getValue("positions").jsonArray[1].jsonObject.getValue("expected").jsonObject
+                assertEquals(JsonPrimitive(5),guard["parentId"])
+                assertEquals(JsonPrimitive(60.0000000123),guard["x"])
+                assertEquals(JsonPrimitive(0),guard["y"])
                 writes++;committed=true;offline=true
                 Response(0)
             } else Response(200,if (committed)
                 """{"chapters":[{"id":1,"arcId":5,"positionX":25,"positionY":40},{"id":2,"arcId":5,"positionX":75,"positionY":40}]}"""
-                else """{"chapters":[{"id":1,"arcId":5,"positionX":$x},{"id":2,"arcId":5,"positionX":60}]}""")
+                else """{"chapters":[{"id":1,"arcId":5,"positionX":$x},{"id":2,"arcId":5,"positionX":60.0000000123}]}""")
         }
         val story=Story(api,master)
         assertEquals(409,assertFailsWith<Problem> { board.deliver(story,batch) }.status)
@@ -110,7 +114,8 @@ class CampaignEditTest {
         repo.present(master, buildJsonObject {
             put("mode","idle"); put("visible",false); put("material",buildJsonObject { put("note","secret") })
         })
-        repo.story(master).move(StoryKind.Block,mapOf(3L to (10f to 24f)))
+        repo.story(master).move(StoryKind.Block,8,BoardMove(listOf(BoardShift(3,BoardPoint(0f,0f),BoardPoint(10f,24f)))),
+            Json.parseToJsonElement("""{"items":[{"id":3}]}""").jsonObject)
         repo.adjustTimer("table","1",-60)
         assertEquals(listOf("PUT /api/sessions/table/presentation","PATCH /api/sessions/table/graph-nodes/positions",
             "PATCH /api/sessions/table/timers/1/subtract"),calls)

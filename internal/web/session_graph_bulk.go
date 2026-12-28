@@ -63,6 +63,15 @@ func validGraphPositions(positions []store.GraphNodePosition) bool {
 	ids := make([]int64, len(positions))
 	for index, position := range positions {
 		ids[index] = position.ID
+		if (position.Expected != nil) != (positions[0].Expected != nil) {
+			return false
+		}
+		if old := position.Expected; old != nil {
+			if old.X == nil || old.Y == nil || old.ParentID <= 0 || old.ParentID != positions[0].Expected.ParentID ||
+				math.IsNaN(*old.X) || math.IsNaN(*old.Y) || math.IsInf(*old.X, 0) || math.IsInf(*old.Y, 0) {
+				return false
+			}
+		}
 		if math.IsNaN(position.X) || math.IsInf(position.X, 0) ||
 			math.IsNaN(position.Y) || math.IsInf(position.Y, 0) {
 			return false
@@ -82,7 +91,10 @@ func (s *Server) handleMoveGraphNodes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.store.UpdateGraphNodePositions(r.Context(), session.ID, req.Level, req.Positions); err != nil {
-		if errors.Is(err, store.ErrNotFound) {
+		if errors.Is(err, store.ErrEditConflict) {
+			conflict(w, "Позиции уже изменены. Обновите холст.")
+			return
+		} else if errors.Is(err, store.ErrNotFound) {
 			badRequest(w, "Карточки не принадлежат сессии")
 			return
 		}

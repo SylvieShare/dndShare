@@ -1,12 +1,23 @@
 package store
 
-import "context"
+import (
+	"context"
+	"sort"
+)
+
+// GraphOrigin describes the last confirmed coordinates, before a local drag.
+type GraphOrigin struct {
+	X        *float64 `json:"x"`
+	Y        *float64 `json:"y"`
+	ParentID int64    `json:"parentId"`
+}
 
 // GraphNodePosition is one persisted node coordinate in a narrative canvas.
 type GraphNodePosition struct {
-	ID int64   `json:"id"`
-	X  float64 `json:"x"`
-	Y  float64 `json:"y"`
+	ID       int64        `json:"id"`
+	X        float64      `json:"x"`
+	Y        float64      `json:"y"`
+	Expected *GraphOrigin `json:"expected,omitempty"`
 }
 
 func graphNodeQueries(level string) (membership, update string, ok bool) {
@@ -55,12 +66,29 @@ func (s *Store) UpdateGraphNodePositions(ctx context.Context, sessionID int64, l
 	if count != len(positions) {
 		return ErrNotFound
 	}
-	for _, position := range positions {
-		result, err := tx.Exec(ctx, update, position.ID, position.X, position.Y)
+	// Lock overlapping groups in a stable order. Each conditional UPDATE rechecks
+	// the current row after waiting for any concurrent writer.
+	ordered := append([]GraphNodePosition(nil), positions...)
+	sort.Slice(ordered, func(i, j int) bool { return ordered[i].ID < ordered[j].ID })
+	parent := map[string]string{"chapters": "arc_id", "scenes": "chapter_id", "blocks": "scene_id"}[level]
+	for _, position := range ordered {
+		query := update
+		args := []any{position.ID, position.X, position.Y}
+		if origin := position.Expected; origin != nil {
+			if origin.X == nil || origin.Y == nil || origin.ParentID <= 0 {
+				return ErrEditConflict
+			}
+			query += " AND position_x=$4 AND position_y=$5 AND " + parent + "=$6"
+			args = append(args, *origin.X, *origin.Y, origin.ParentID)
+		}
+		result, err := tx.Exec(ctx, query, args...)
 		if err != nil {
 			return err
 		}
 		if result.RowsAffected() != 1 {
+			if position.Expected != nil {
+				return ErrEditConflict
+			}
 			return ErrNotFound
 		}
 	}

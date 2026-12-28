@@ -54,7 +54,7 @@ class Invitations internal constructor(private val sessions: Sessions,private va
         if (current != null && current.uuid != approvedSource)
             return current
         try {
-            sessions.join(invite.uuid,id,replace = current != null)
+            sessions.join(invite.uuid,id,expectedSource = current?.uuid)
         } catch (problem: Problem) {
             if (problem.status !in setOf(0,409) && problem.status !in 500..599) throw problem
             val actual = membership(uuid) ?: throw problem

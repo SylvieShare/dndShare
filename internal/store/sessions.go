@@ -380,42 +380,49 @@ func (s *Store) DeleteGameSession(ctx context.Context, id int64) error {
 
 // AddSessionParticipant attaches a character to one session. Replacing an
 // existing attachment requires explicit confirmation from the caller.
-func (s *Store) AddSessionParticipant(ctx context.Context, sessionID, charID, userID int64, replaceExisting bool) error {
+func (s *Store) AddSessionParticipant(ctx context.Context, sessionID, charID, userID int64, replaceExisting bool, expectedSource string) (int64, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer tx.Rollback(ctx)
 	var lockedSessionID int64
 	if err := tx.QueryRow(ctx,
 		`SELECT id FROM dndshare."session" WHERE id = $1 AND deleted = false FOR UPDATE`, sessionID,
 	).Scan(&lockedSessionID); err != nil {
-		return err
+		return 0, err
 	}
 	var lockedCharID int64
 	if err := tx.QueryRow(ctx,
-		`SELECT id FROM dndshare."char" WHERE id = $1 AND deleted = false FOR UPDATE`, charID,
+		`SELECT id FROM dndshare."char" WHERE id = $1 AND user_id=$2 AND deleted = false FOR UPDATE`, charID, userID,
 	).Scan(&lockedCharID); err != nil {
-		return err
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, ErrNotFound
+		}
+		return 0, err
 	}
 	var existingSessionID int64
+	var currentSource string
 	err = tx.QueryRow(ctx,
-		`SELECT session_id FROM dndshare.session_participant WHERE char_id = $1`, charID,
-	).Scan(&existingSessionID)
+		`SELECT p.session_id,s.uuid::text FROM dndshare.session_participant p JOIN dndshare.session s ON s.id=p.session_id WHERE p.char_id=$1 FOR UPDATE OF p`, charID,
+	).Scan(&existingSessionID, &currentSource)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return err
+		return 0, err
+	}
+	if errors.Is(err, pgx.ErrNoRows) && expectedSource != "" {
+		return 0, ErrCharacterAlreadyInSession
 	}
 	if err == nil {
 		if existingSessionID == sessionID {
-			return tx.Commit(ctx)
+			return existingSessionID, tx.Commit(ctx)
 		}
-		if !replaceExisting {
-			return ErrCharacterAlreadyInSession
+		if !replaceExisting || (expectedSource != "" && currentSource != expectedSource) {
+			return 0, ErrCharacterAlreadyInSession
 		}
 		if _, err := tx.Exec(ctx,
 			`DELETE FROM dndshare.session_participant WHERE char_id = $1`, charID,
 		); err != nil {
-			return err
+			return 0, err
 		}
 	}
 	if _, err := tx.Exec(ctx,
@@ -423,9 +430,9 @@ func (s *Store) AddSessionParticipant(ctx context.Context, sessionID, charID, us
 		 VALUES ($1, $2, $3, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM dndshare.session_participant WHERE session_id = $1))`,
 		sessionID, charID, userID,
 	); err != nil {
-		return err
+		return 0, err
 	}
-	return tx.Commit(ctx)
+	return existingSessionID, tx.Commit(ctx)
 }
 
 // RemoveSessionParticipant убирает участника по пользователю (порт removeParticipant).

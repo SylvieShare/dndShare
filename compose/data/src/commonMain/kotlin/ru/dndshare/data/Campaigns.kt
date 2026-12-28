@@ -66,9 +66,10 @@ class Sessions internal constructor(private val http: Transport, private val str
         http.call(path(id) + "/status", "PATCH", buildJsonObject { put("status", status) })
     }
     internal suspend fun byCode(code: String) = http.get<Invitation>("/sessions/by-code/" + segment(code))
-    internal suspend fun join(uuid: String, character: Long, replace: Boolean = false) {
+    internal suspend fun join(uuid: String, character: Long, expectedSource: String?) {
         http.call(path(uuid) + "/join", "POST", buildJsonObject {
-            put("charId", character); put("replaceExisting", replace)
+            put("charId", character); put("replaceExisting", expectedSource!=null)
+            expectedSource?.let { put("expectedSessionUuid",segment(it)) }
         })
     }
     suspend fun createTimer(id: String, description: String, seconds: Int, broadcast: Boolean) {
