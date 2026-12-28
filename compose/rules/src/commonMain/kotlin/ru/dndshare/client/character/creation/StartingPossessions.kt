@@ -31,9 +31,12 @@ internal fun applyStartingPossessions(
             }
         else classItems + context.draft.additionalEquipment
     val combined = if (shop && !revised) raw else raw + backgroundItems
-    val merged = linkedMapOf<Pair<JsonElement?, JsonObject>, JsonObject>()
+    val merged = linkedMapOf<Pair<String, JsonObject>, JsonObject>()
     for (entry in combined) {
-        val key = entry["item_id"] to entry["params"].objectValue()
+        val id=entry["item_id"].referenceId()
+        val name=entry.text("name").trim().lowercase().replace('ё','е')
+        if (id==null && name.isBlank()) continue
+        val key=(if (id!=null) "id:$id" else "name:$name") to entry["params"].objectValue()
         val previous = merged[key]
         merged[key] =
             if (previous == null) entry
@@ -54,7 +57,7 @@ internal fun applyStartingPossessions(
             put("uid", kotlin.uuid.Uuid.random().toString())
             put("item_id", entry["item_id"] ?: JsonNull)
             val params = entry["params"].objectValue().toMutableMap()
-            if (item?.typeId == 1L) params["magic_bonus"] = JsonPrimitive(0)
+            if (item?.typeId == 1L && "magic_bonus" !in params) params["magic_bonus"] = JsonPrimitive(0)
             put("params", JsonObject(params))
             put("count", if (item?.typeId == 19L) 1 else count)
             put(

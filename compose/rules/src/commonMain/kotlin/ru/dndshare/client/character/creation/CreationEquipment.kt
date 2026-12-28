@@ -29,6 +29,7 @@ data class EquipmentPlan(
     val gold: Int,
 )
 
+private val equipmentTypes=setOf(1L,2L,12L,13L,14L,19L)
 private val nameSeparator = Regex("[^a-zа-я]+")
 
 internal fun CreationContext.classRuleKey(item: CatalogueItem?): String {
@@ -43,14 +44,8 @@ internal fun CreationContext.classRuleKey(item: CatalogueItem?): String {
         .firstOrNull { it in names }.orEmpty()
 }
 
-fun equipmentPlan(context: CreationContext): EquipmentPlan? {
-    val key = context.classRuleKey(context.item("charClass"))
-    val profile =
-        if (context.draft.version == "2024")
-            context.item("charClass")?.data?.get("starting_kit").objectValue()
-        else context.rules["equipment"].objectValue()[key].objectValue()
-    if (profile.isEmpty()) return null
-    fun normalized(name: String) =
+internal class EquipmentPool(catalogue: List<CatalogueItem>) {
+    private fun normalized(name: String) =
         name.trim().lowercase().replace('ё', 'е').let {
             when (it) {
                 "деревянный щит" -> "щит"
@@ -58,33 +53,39 @@ fun equipmentPlan(context: CreationContext): EquipmentPlan? {
                 else -> it
             }
         }
-    fun resolve(raw: JsonElement): CatalogueItem? {
-        if (raw is JsonPrimitive)
-            return raw.referenceId()?.let(context.items::get)
-                ?: context.catalogue.firstOrNull { normalized(it.name) == normalized(raw.content) }
-        val row = raw.objectValue()
-        row["item_id"].referenceId()?.let {
-            return context.items[it]
-        }
-        return context.catalogue
-            .filter { normalized(it.name) == normalized(row.text("name")) }
-            .sortedWith(
-                compareByDescending<CatalogueItem> {
-                        (if (it.data["available_in_starting_shop"] == JsonPrimitive(true)) 4
-                        else 0) +
-                            (if (it.typeId == 12L) 2 else 0) +
-                            (if (it.iconImageUrl != null) 1 else 0)
-                    }
-                    .thenBy { it.id }
-            )
-            .firstOrNull()
+    // The full index also contains classes, hidden references and items from excluded books.
+    // Resolve both named and numbered grants from the same public equipment pool as the wizard.
+    private val equipment=catalogue.filter { it.userId==null && it.typeId in equipmentTypes }
+    private val byId=equipment.associateBy { it.id }
+    private fun rank(item:CatalogueItem)=
+        (if(item.data["available_in_starting_shop"]==JsonPrimitive(true)) 4 else 0) +
+            (if(item.typeId==12L) 2 else 0) +
+            (if(!item.iconImageUrl.isNullOrBlank() || !item.svg.isNullOrBlank()) 1 else 0)
+    private val byName=equipment.groupBy { normalized(it.name) }.mapValues { (_,matches) ->
+        matches.minWith(compareByDescending<CatalogueItem>(::rank).thenBy { it.id })
     }
+    fun resolve(raw:JsonElement):CatalogueItem? {
+        val id=if(raw is JsonPrimitive) raw.referenceId() else raw.objectValue()["item_id"].referenceId()
+        if(id!=null)return byId[id]
+        val name=if(raw is JsonPrimitive) raw.contentOrNull.orEmpty() else raw.objectValue().text("name")
+        return name.takeIf(String::isNotBlank)?.let { byName[normalized(it)] }
+    }
+}
+
+fun equipmentPlan(context: CreationContext): EquipmentPlan? {
+    val key = context.classRuleKey(context.item("charClass"))
+    val profile =
+        if (context.draft.version == "2024")
+            context.item("charClass")?.data?.get("starting_kit").objectValue()
+        else context.rules["equipment"].objectValue()[key].objectValue()
+    if (profile.isEmpty()) return null
+    val pool = context.equipmentPool
     fun entry(raw: JsonElement): JsonObject {
-        val item = resolve(raw)
+        val item = pool.resolve(raw)
         val row = raw.objectValue()
         return buildJsonObject {
             put("item_id", item?.id?.let(::JsonPrimitive) ?: JsonNull)
-            put("name", item?.name ?: row.text("name"))
+            put("name", item?.name ?: (raw as? JsonPrimitive)?.contentOrNull ?: row.text("name"))
             put("count", row["count"].number(1).coerceAtLeast(1))
             put("typeId", item?.typeId ?: 0)
             val params = row["params"].objectValue().toMutableMap()
@@ -100,7 +101,7 @@ fun equipmentPlan(context: CreationContext): EquipmentPlan? {
                 row.text("id"),
                 row.text("label").ifBlank { "Предмет" },
                 row["count"].number(1),
-                row["options"].arrayValue().mapNotNull(::resolve),
+                row["options"].arrayValue().mapNotNull(pool::resolve).distinctBy { it.id },
             )
         }
     return EquipmentPlan(
@@ -128,14 +129,34 @@ fun equipmentPlan(context: CreationContext): EquipmentPlan? {
     )
 }
 
+fun EquipmentGroup.selected(draft:CreationDraft):EquipmentBranch? {
+    val option=draft.equipmentChoices[id].objectValue()["optionId"]
+    if (option==null || option==JsonNull) return branches.singleOrNull()
+    val key=(option as? JsonPrimitive)?.contentOrNull ?: return null
+    return branches.firstOrNull { it.id==key }
+}
+
+fun EquipmentPick.resolve(value: JsonElement?): CatalogueItem? {
+    val id = value.referenceId()
+    if (id != null) return options.firstOrNull { it.id == id }
+    val name = (value as? JsonPrimitive)?.contentOrNull ?: return null
+    return options.firstOrNull { it.name == name }
+}
+
 fun selectedEquipment(context: CreationContext): Pair<List<JsonObject>, Int> {
     val plan = equipmentPlan(context) ?: return emptyList<JsonObject>() to 0
-    val all = plan.fixed.toMutableList()
+    // An explicitly incomplete sheet may skip validation. Never turn a blocked
+    // concrete reference into a free-form item on that path.
+    val all = mutableListOf<JsonObject>()
+    fun grant(rows: List<JsonObject>) {
+        all.addAll(rows.filter { context.draft.version != "2024" || it["item_id"].referenceId() != null })
+    }
+    grant(plan.fixed)
     var gold = plan.gold
     fun collectPicks(group: String, picks: List<EquipmentPick>) {
         val values = context.draft.equipmentChoices[group].objectValue()["picks"].objectValue()
-        for (pick in picks) for (id in values[pick.key].arrayValue()) {
-            val item = context.items[id.referenceId()] ?: continue
+        for (pick in picks) for (id in values[pick.key].arrayValue().take(pick.count)) {
+            val item = pick.resolve(id) ?: continue
             all.add(
                 buildJsonObject {
                     put("item_id", item.id)
@@ -154,12 +175,8 @@ fun selectedEquipment(context: CreationContext): Pair<List<JsonObject>, Int> {
     }
     collectPicks("__fixed", plan.fixedPicks)
     for (group in plan.groups) {
-        val selected = context.draft.equipmentChoices[group.id].objectValue().text("optionId")
-        val branch =
-            group.branches.firstOrNull { it.id == selected }
-                ?: group.branches.singleOrNull()
-                ?: continue
-        all.addAll(branch.items)
+        val branch=group.selected(context.draft) ?: continue
+        grant(branch.items)
         gold += branch.gold
         collectPicks(group.id, branch.picks)
     }
@@ -171,22 +188,27 @@ fun equipmentErrors(context: CreationContext): List<String> = buildList {
     val plan = equipmentPlan(context) ?: return@buildList
     fun check(group: String, picks: List<EquipmentPick>) {
         for (pick in picks) {
-            val ids =
-                context.draft.equipmentChoices[group]
-                    .objectValue()["picks"]
-                    .objectValue()[pick.key]
-                    .arrayValue()
-                    .mapNotNull { it.referenceId() }
-            if (ids.size != pick.count || ids.any { id -> pick.options.none { it.id == id } })
+            val values = context.draft.equipmentChoices[group].objectValue()["picks"]
+                .objectValue()[pick.key].arrayValue()
+            if (values.size != pick.count || values.any { pick.resolve(it) == null })
                 add("${pick.label}: выберите ${pick.count}.")
         }
     }
+    fun checkItems(entries:List<JsonObject>) {
+        if (context.draft.version!="2024") return
+        for (row in entries) if (row["item_id"].referenceId()==null) {
+            val label=row.text("name").ifBlank { "Предмет комплекта" }
+            add("$label недоступен. Проверьте выбранные книги или выберите другой комплект.")
+        }
+    }
+    checkItems(plan.fixed)
     check("__fixed", plan.fixedPicks)
     for (group in plan.groups) {
-        val selected = context.draft.equipmentChoices[group.id].objectValue().text("optionId")
-        val branch =
-            group.branches.firstOrNull { it.id == selected } ?: group.branches.singleOrNull()
-        if (branch == null) add("Выберите комплект снаряжения.") else check(group.id, branch.picks)
+        val branch=group.selected(context.draft)
+        if (branch==null) add("Выберите комплект снаряжения.") else {
+            checkItems(branch.items)
+            check(group.id,branch.picks)
+        }
     }
 }
 

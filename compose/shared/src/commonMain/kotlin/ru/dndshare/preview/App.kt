@@ -436,6 +436,9 @@ private fun CreationWithReader(context: GameContext,all: List<GameSource>,accoun
     CompositionLocalProvider(LocalWizardReader provides { item, library ->
         val type = library.metadata.types.find { it.id == item.typeId }
             ?: ru.dndshare.client.model.ItemType(item.typeId, "")
-        EntryCard(LocalSpace.current.catalogue, library, item, type, {}, preview = true)
+        val repo = LocalSpace.current.catalogue
+        ReferenceReader(repo, null, library) {
+            EntryCard(repo, library, item, type, {}, preview = true)
+        }
     }) { CreationPage(context,all,account) }
 }

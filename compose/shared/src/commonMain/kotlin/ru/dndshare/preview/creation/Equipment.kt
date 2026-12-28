@@ -1,6 +1,8 @@
 package ru.dndshare.preview.creation
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -37,7 +39,9 @@ internal fun ProductLabel(
 ) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (item?.iconImageUrl != null) Artwork(item.iconImageUrl, name, Modifier.size(36.dp), handbook = true, fit = true)
-        else Icon(painterResource(Res.drawable.lucide_box), null, Modifier.size(22.dp), Share.colors.muted)
+        else DisplayGlyph(item?.svg.orEmpty(), name, Share.colors.secondary, Modifier.size(32.dp)) {
+            Icon(painterResource(Res.drawable.lucide_box), null, Modifier.size(22.dp), Share.colors.muted)
+        }
         Column(Modifier.weight(1f)) {
             Text(name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 18.sp)
             if (subtitle.isNotBlank()) Text(subtitle, color = Share.colors.secondary, fontSize = 12.sp, lineHeight = 16.sp)
@@ -60,6 +64,47 @@ private fun KitContents(ctx: CreationContext, items: List<JsonObject>, gold: Int
     if (gold > 0) Text("$gold зм", color = Share.colors.warning, fontWeight = FontWeight.Bold)
 }
 
+/** Browse the allowed rows locally. Opening the reader must never commit a pick. */
+@Composable
+internal fun ProductChoice(
+    label: String, options: List<CatalogueItem>, selected: CatalogueItem?,
+    inspect: (CatalogueItem) -> Unit, choose: (CatalogueItem) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    ShareValueRow(label, selected?.name ?: "Выбрать", filled = true, onClick = { open = true })
+    if (!open) return
+    var query by remember { mutableStateOf("") }
+    val shown = remember(options, query) {
+        val needle = query.trim()
+        options.filter { it.name.contains(needle, true) || it.nameEn.orEmpty().contains(needle, true) }
+    }
+    ShareActionMenu({ open = false }, anchor = ShareMenuAnchor.Start, width = 336.dp, scrollable = false,
+        header = {
+            Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ShareHeading(label)
+                SearchField(query, "Название на русском или английском") { query = it }
+            }
+        }) {
+        if (shown.isEmpty()) ShareHint("Ничего не найдено")
+        LazyColumn {
+            items(shown, key = { it.id }) { row ->
+                val preview = shareMenuExitAction { open = false; inspect(row) }
+                val pick = shareMenuExitAction { open = false; choose(row) }
+                val active = row.id == selected?.id
+                ShareTile(Modifier.fillMaxWidth(), selected = active, padding = PaddingValues(8.dp),
+                    color = if (active) Share.colors.selection else androidx.compose.ui.graphics.Color.Transparent,
+                    onClick = pick) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (active) Icon(painterResource(Res.drawable.lucide_circle_check), "Выбрано",
+                            Modifier.size(18.dp), Share.colors.highlight)
+                        ProductLabel(row, row.name, row.nameEn.orEmpty(), Modifier.weight(1f)) { preview() }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun KitPicks(
     ctx: CreationContext, group: String, picks: List<EquipmentPick>, inspect: (CatalogueItem) -> Unit,
@@ -69,14 +114,13 @@ private fun KitPicks(
     for (pick in picks) key(group, pick.key) {
         val selected = values[pick.key].arrayValue()
         repeat(pick.count) { i ->
-            val current = selected.getOrNull(i).referenceId()
-            val item = pick.options.firstOrNull { it.id == current }
+            val item = pick.resolve(selected.getOrNull(i))
             val label = pick.label + if (pick.count > 1) " · " + (i + 1) else ""
             if (pick.options.isEmpty()) ShareHint("$label · Нет доступных вариантов")
             else Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
-                    ChooseRow(label, pick.options.map { it.id.toString() to it.name }, listOfNotNull(item?.id?.toString())) {
-                        change(ctx.draft.pickEquipment(group, pick, i, it.toLong()))
+                    ProductChoice(label, pick.options, item, inspect) {
+                        change(ctx.draft.pickEquipment(group, pick, i, it.id))
                     }
                 }
                 if (item != null) ShareIconButton({ inspect(item) }, Modifier.size(40.dp)) {
@@ -94,13 +138,13 @@ internal fun Equipment(ctx: CreationContext, change: (CreationDraft) -> Unit) {
     val inspect: (CatalogueItem) -> Unit = { inspected = it }
     for ((index, group) in plan.groups.withIndex()) key(group.id) {
         ShareSection(group.label.ifBlank { "Выбор " + (index + 1) }) {
-            val current = ctx.draft.equipmentChoices[group.id].objectValue().text("optionId")
+            val current = group.selected(ctx.draft)
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val columns = if (maxWidth >= 570.dp && group.branches.size == 2) 2 else 1
                 val width = (maxWidth - 8.dp * (columns - 1)) / columns
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     for ((pos, branch) in group.branches.withIndex()) key(branch.id) {
-                        val selected = group.branches.size == 1 || current == branch.id
+                        val selected = current == branch
                         ShareTile(Modifier.width(width), selected = selected, padding = PaddingValues(11.dp),
                             color = if (selected) Share.colors.selection else Share.colors.raised,
                             onClick = { change(ctx.draft.selectEquipment(group, branch)) }) {

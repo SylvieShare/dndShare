@@ -152,6 +152,22 @@ try {
   const {buildCharacterData}=await server.ssrLoadModule('/src/features/character-editor/settings/dnd/creation/buildCharacter.js')
   const {grantedSpellsAt}=await server.ssrLoadModule('/src/features/character-editor/blocks/dnd/lib/levelUp.js')
   const spellRules=await server.ssrLoadModule('/src/features/character-editor/blocks/dnd/lib/abilitySpellGrants.js')
+  const equipment=await server.ssrLoadModule('/src/features/character-editor/settings/dnd/creation/startingEquipment.js')
+  for(const edition of sample.editions) {
+    const pool=edition.items.filter(row=>[1,2,12,13,14,19].includes(row.typeId))
+    const parts=(items=[],picks=[],gold=0)=>({
+      items:items.map(entry=>[entry.item?.id??null,entry.count??1]),
+      picks:picks.map(pick=>[pick.id,pick.count??1,pick.options.map(row=>row.id)]),
+      gold,
+    })
+    edition.kits=edition.items.filter(row=>row.typeId===9).map(row=>{
+      const profile=equipment.resolveStartingEquipmentProfile(equipment.startingEquipmentProfile(row,edition.version),pool)
+      assert(profile,edition.version+' '+row.name)
+      return {id:row.id,fixed:parts(profile.fixed,profile.fixedPicks,profile.gold),
+        groups:profile.groups.map(group=>[group.id,group.options.map(o=>[o.id,parts(o.items,o.picks,o.gold)])])}
+    })
+    console.log(edition.version,edition.kits.length,'kits',edition.kits.flatMap(k=>k.groups.flatMap(g=>g[1])).length,'branches')
+  }
   for(const edition of sample.editions)edition.cases=vectors(edition,buildCharacterData,grantedSpellsAt,sample.suggests,spellRules)
   for(const edition of sample.editions)edition.advancement=await advancementVectors(server,edition)
   sample.redCases=await redVectors(server,sample.red)

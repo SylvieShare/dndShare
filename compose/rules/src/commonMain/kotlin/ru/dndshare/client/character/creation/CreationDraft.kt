@@ -47,6 +47,7 @@ data class CreationDraft(
 private class CreationIndex(rows:List<CatalogueItem>,sources:JsonObject) {
     val items=rows.associateBy { it.id }
     val catalogue=rows.filter { !it.hidden && contentSourceEligible(it,sources) }
+    val equipmentPool by lazy { EquipmentPool(catalogue) }
     val byType by lazy { catalogue.groupBy { it.typeId } }
 }
 
@@ -69,6 +70,7 @@ class CreationContext private constructor(
 
     val catalogue get()=index.catalogue
     val items get()=index.items
+    internal val equipmentPool get() = index.equipmentPool
 
     fun item(key:String)=items[draft.selected[key]]?.takeIf { !it.hidden && contentSourceEligible(it,draft.contentSources) }
 

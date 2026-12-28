@@ -7,6 +7,13 @@ export function wizardFixture(data){
     data.items.find(i=>i.id===52).data.origin_feat_id=55
     data.items.find(i=>i.id===55).data.category='origin'
   }
+  if(process.argv.includes('--wizard-kit')){
+    assert(process.argv.includes('--edition-2024'))
+    data.items.find(i=>i.id===51).data.starting_kit={
+      fixedPicks:[{id:'blade',label:'Клинок',count:1,options:['Кинжал','Учебный клинок']}]
+    }
+    data.items.push({...data.items[0],id:9806,name:'Кинжал',nameEn:'Dagger',typeId:1,data:{}})
+  }
   if(!data.types.some(t=>t.id===1))data.types.push({id:1,name:'Оружие',countItems:1})
   data.items.push({...data.items[0],id:9805,name:'Учебный клинок',nameEn:'Practice blade',typeId:1,
     data:{available_in_starting_shop:true,cost:{value:2,suggest_id:3},weight:1}})
@@ -43,6 +50,17 @@ export async function wizardFlow(page,url,capture,requests,review=null) {
       await screen(390,915)
     }
   }
+  const savedKey='account:7:'+(red?'red-wizard:4':revised?'wizard:2':'wizard:1')
+  const draft=async()=>page.evaluate(k=>new Promise((resolve,reject)=>{
+    const db=indexedDB.open('dndshare-compose')
+    db.onerror=()=>reject(db.error)
+    db.onsuccess=()=>{
+      const tx=db.result.transaction('records','readonly')
+      const row=tx.objectStore('records').get(k)
+      tx.oncomplete=()=>{db.result.close();resolve(JSON.parse(row.result??'null'))}
+      tx.onerror=()=>reject(tx.error)
+    }
+  }),savedKey)
   const created=()=>requests.filter(r=>r==='POST /chars').length
   assert.equal(created(),0)
   if(revised){await tap(142,366);await page.waitForTimeout(1350)}
@@ -80,6 +98,38 @@ export async function wizardFlow(page,url,capture,requests,review=null) {
     await next()
     await stage('class')
     await tap(130,236)
+    if(process.argv.includes('--wizard-kit')){
+      await page.mouse.move(160,649)
+      await page.mouse.wheel(0,565)
+      await stage('kit')
+      await tap(170,791)
+      await shot('kit-menu')
+      await tap(144,619)
+      await page.keyboard.type('practice',{delay:50})
+      await shot('kit-search')
+      await tap(338,726)
+      await shot('kit-inspect')
+      const picked=async()=>(await draft()).equipmentChoices?.__fixed?.picks?.blade
+      assert.equal(await picked(),undefined)
+      await tap(338,885)
+      await tap(170,791)
+      await tap(127,673)
+      await shot('kit-selected')
+      assert.deepEqual(await picked(),[9806])
+      await page.reload()
+      await page.waitForSelector('canvas')
+      await page.waitForTimeout(2000)
+      // A fresh tab uses the account edition. Return to the separate 2024 draft.
+      await tap(142,366)
+      await page.waitForTimeout(1100)
+      await stage('kit-reopened')
+      assert.deepEqual(await picked(),[9806])
+      await next()
+      await shot('kit-next')
+      assert.equal((await draft()).step,3)
+      assert.equal(created(),0)
+      return
+    }
     await tap(322,671)
     await stage('equipment')
     await next()
@@ -108,17 +158,6 @@ export async function wizardFlow(page,url,capture,requests,review=null) {
   const name=red?'Nova':'Elara'
   await page.keyboard.type(name,{delay:40})
   await stage('final')
-  const savedKey='account:7:'+(red?'red-wizard:4':revised?'wizard:2':'wizard:1')
-  const draft=async()=>page.evaluate(k=>new Promise((resolve,reject)=>{
-    const db=indexedDB.open('dndshare-compose')
-    db.onerror=()=>reject(db.error)
-    db.onsuccess=()=>{
-      const tx=db.result.transaction('records','readonly')
-      const row=tx.objectStore('records').get(k)
-      tx.oncomplete=()=>{db.result.close();resolve(JSON.parse(row.result??'null'))}
-      tx.onerror=()=>reject(tx.error)
-    }
-  }),savedKey)
   const saved=await draft()
   assert.equal(saved?.name,name)
   if(red){

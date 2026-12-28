@@ -35,7 +35,9 @@ fun CreationContext.priorDndDraft(source:String,compact:Boolean):CreationDraft? 
     val stats=priorScores(old,base)
     val gear=old["classEquipmentChoices"].objectValue()
     for (branch in gear.values) for (picks in branch.jsonObject["picks"].objectValue().values)
-        for (value in picks.jsonArray) if (value!=JsonNull && value.jsonPrimitive.content.isNotBlank()) item(value)
+        for (value in picks.jsonArray) if (value!=JsonNull && value.jsonPrimitive.content.isNotBlank()) {
+            requireNotNull(scoped.equipmentPool.resolve(value)) { "Проверьте доступность выбранного снаряжения." }
+        }
     fun equipment(field:String)=old[field].arrayValue().map {
         val row=it.jsonObject
         val product=item(row["item_id"])

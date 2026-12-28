@@ -17,6 +17,48 @@ class WizardMatrixTest {
         assertEquals(setOf("2014", "2024"), it.map { edition -> edition.text("version") }.toSet())
     }
 
+    @Test fun compareEveryStarterBranchWithVue() {
+        val rules = read(File(profiles, "creation.json"))
+        fun parts(items: List<JsonObject>, picks: List<EquipmentPick>, gold: Int) = buildJsonObject {
+            putJsonArray("items") {
+                for (row in items) addJsonArray { add(row.getValue("item_id")); add(row.getValue("count")) }
+            }
+            putJsonArray("picks") {
+                for (pick in picks) addJsonArray {
+                    add(pick.key)
+                    add(pick.count)
+                    addJsonArray { pick.options.forEach { add(it.id) } }
+                }
+            }
+            put("gold", gold)
+        }
+        for (edition in editions) {
+            val rows = catalogue(edition.getValue("items"))
+            val base = CreationContext(CreationDraft(version = edition.text("version")), rows, HandbookMetadata(), rules)
+            val kits = edition.getValue("kits").jsonArray.map { it.jsonObject }
+            assertEquals(rows.filter { it.typeId == 9L }.map { it.id }, kits.map { it["id"].referenceId() })
+            for (kit in kits) {
+                val id = requireNotNull(kit["id"].referenceId())
+                val ctx = base.copy(draft = base.draft.copy(selected = mapOf("charClass" to id)))
+                val label = ctx.draft.version + " " + ctx.item("charClass")?.name
+                val plan = assertNotNull(equipmentPlan(ctx), label)
+                assertEquals(kit["fixed"], parts(plan.fixed, plan.fixedPicks, plan.gold), label)
+                val groups = buildJsonArray {
+                    for (group in plan.groups) addJsonArray {
+                        add(group.id)
+                        addJsonArray {
+                            for (branch in group.branches) addJsonArray {
+                                add(branch.id)
+                                add(parts(branch.items, branch.picks, branch.gold))
+                            }
+                        }
+                    }
+                }
+                assertEquals(kit["groups"], groups, label)
+            }
+        }
+    }
+
     @Test fun compareRedDocuments() {
         val core = RedCore(read(File(profiles, "red.json")))
         val items = catalogue(sample.getValue("red"))
