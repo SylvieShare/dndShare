@@ -16,13 +16,18 @@ class MasterSheet internal constructor(
     private val memory = SheetMemory()
     private val expired = MutableStateFlow(false)
     val revoked = expired.asStateFlow()
-    private val owner = MutableStateFlow<Long?>(null)
+    private data class Subject(val owner: Long, val template: String)
+    private val subject = MutableStateFlow<Subject?>(null)
+    private val awaitingRoll = MutableStateFlow(false)
+    val rollPending = awaitingRoll.asStateFlow()
     private val path = "/api/char/$id"
     private val scoped = Transport { url, method, body ->
         val allowed = when (method) {
             "GET" -> url == path || url == "$path/history" ||
                 (url.startsWith("$path/history?before=") && url.substringAfter('?').removePrefix("before=").toLongOrNull() != null)
             "PATCH" -> url == "$path/data"
+            "POST" -> url == "$path/red-roll" && subject.value?.template == "CYBERPUNK_RED" &&
+                body?.let { WireJson.parseToJsonElement(it).jsonObject.text("sessionUuid") } == room
             else -> false
         }
         if (!allowed) Response(403) else try {
@@ -36,19 +41,35 @@ class MasterSheet internal constructor(
     }
     val characters = Characters(scoped, memory, account, grant = this)
 
+    private val red = RemoteRolls(scoped, memory, characters, red = true)
+
+    suspend fun pendingRedRoll(): JsonObject? = if (expired.value) null else red.pending(id)
+
+    suspend fun performRedRoll(input: JsonObject?): Pair<JsonObject,SavedSheet> {
+        if (expired.value || subject.value?.template != "CYBERPUNK_RED") throw Problem(403, "Бросок RED недоступен.")
+        if (input != null && input.text("sessionUuid").let { it.isNotBlank() && it != room })
+            throw Problem(403, "Бросок относится к другой сессии.")
+        awaitingRoll.value = true
+        try {
+            return red.perform(id, input?.let { JsonObject(it + ("sessionUuid" to JsonPrimitive(room))) })
+        } finally {
+            awaitingRoll.value = !expired.value && red.pending(id) != null
+        }
+    }
+
     fun repository(sheet: CharacterSheet) = if (permits(id, sheet)) characters else personal
 
     internal fun permits(key: String, sheet: CharacterSheet) = !expired.value && actor != null &&
-        actor == accountState.value.user?.id && key == id && sheet.userId == owner.value && sheet.templateName == "DND5"
+        actor == accountState.value.user?.id && key == id && subject.value == Subject(sheet.userId, sheet.templateName)
 
     suspend fun open(): SavedSheet {
-        if (owner.value == null) {
+        if (subject.value == null) {
             val original = personal.open(id)
             val sheet = original.sheet
             if (sheet.userId == actor) return original
-            verify()
-            if (sheet.templateName != "DND5") return original
-            owner.compareAndSet(null, sheet.userId)
+            verify(sheet.templateName)
+            if (sheet.templateName !in setOf("DND5", "VTM20", "CYBERPUNK_RED")) return original
+            subject.compareAndSet(null, Subject(sheet.userId, sheet.templateName))
             if (!permits(id, sheet)) revoke()
             val initial = SavedSheet(sheet)
             memory.replace("sheet:$id", null, WireJson.encodeToString(initial))
@@ -66,26 +87,35 @@ class MasterSheet internal constructor(
         }
     }
 
+    private fun matchesParticipant(row: JsonObject?, expected: String? = subject.value?.template): Boolean {
+        if (row?.get("canOpenSheet") != JsonPrimitive(true)) return false
+        val template = row.text("templateName")
+        return expected == null || template.isBlank() || template == expected
+    }
+
     /** The stream is room-scoped. A missing participant cannot keep an earlier permission alive. */
     suspend fun observe(live: LiveSession): Long? {
         if (live.revoked || expired.value || actor == null || actor != accountState.value.user?.id) revoke()
         val roster = live.participants ?: return null
         val row = roster.singleOrNull { it.text("charUuid") == id }
-        if (row?.get("canOpenSheet") != JsonPrimitive(true)) revoke()
-        return row.text("version").toLongOrNull()
+        if (!matchesParticipant(row)) revoke()
+        return row?.text("version")?.toLongOrNull()
     }
 
-    suspend fun verify() {
+    suspend fun verify() = verify(subject.value?.template)
+
+    private suspend fun verify(expected: String?) {
         if (expired.value || actor == null || actor != accountState.value.user?.id) revoke()
         val view = try { network.get<SessionView>("/sessions/$room") }
         catch (e: Problem) { if (e.status in setOf(401,403,404)) revoke(); throw e }
         val participant = view.participants.singleOrNull { it.text("charUuid") == id }
-        if (!view.master || view.session.uuid != room || participant?.get("canOpenSheet") != JsonPrimitive(true) ||
+        if (!view.master || view.session.uuid != room || !matchesParticipant(participant, expected) ||
             expired.value || actor != accountState.value.user?.id) revoke()
     }
 
     private suspend fun revoke(): Nothing {
         expired.value = true
+        awaitingRoll.value = false
         memory.clear("")
         throw Problem(403, "Доступ мастера к листу закрыт.")
     }

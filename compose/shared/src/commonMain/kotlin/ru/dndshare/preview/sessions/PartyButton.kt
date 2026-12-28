@@ -6,8 +6,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.*
 import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.client.character.*
@@ -46,20 +44,7 @@ internal fun PartyButton(access:PartyAccess) {
     }
     if (detached) return
     val remoteVersion = member?.text("version")?.toLongOrNull()
-    // A requested version is not an acknowledgement. Retry a failed read while the
-    // stream is ahead, without interrupting an edit, a pending write or another read.
-    val currentAccess by rememberUpdatedState(access)
-    val behind = remoteVersion != null && remoteVersion > access.version
-    LaunchedEffect(session, id, remoteVersion, live.connected, live.reload, behind) {
-        if (!live.connected || !behind) return@LaunchedEffect
-        var pause = 1500L
-        while (true) {
-            snapshotFlow { currentAccess.ready }.first { it }
-            currentAccess.refresh()
-            delay(pause)
-            pause = minOf(pause * 2, 30000L)
-        }
-    }
+    RefreshLiveSheet(session to id, live, remoteVersion, access.version, access.ready, access.refresh)
     val relevant=remember(live.events) {
         live.events.filter { it.text("type") in setOf("item_transfer","chat_message","rps_challenge") }
     }

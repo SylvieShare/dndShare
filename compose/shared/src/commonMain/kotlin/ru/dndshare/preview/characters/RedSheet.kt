@@ -22,7 +22,7 @@ import ru.sylvieshare.ui.*
 private val redTabs = listOf("Сводка", "Навыки", "Бой", "Киберимпланты", "Сеть", "Предметы", "Роли и развитие", "Личность", "Дневник")
 
 @Composable
-internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload: (SavedSheet) -> Unit) {
+internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, master: MasterSheet?, reload: (SavedSheet) -> Unit) {
     val space = LocalSpace.current
     val values = editor.sheet.values
     val action = rememberAction()
@@ -31,7 +31,13 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload:
     }
     val catalogue = rememberRequest(space, cache = { space.catalogue.cachedRed() }) { space.catalogue.red() }
     val items = remember(catalogue.value) { catalogue.value.orEmpty().associateBy { it.redKey } }
-    val pending = rememberRequest(space, id) { if (editor.owner) space.redRolls.pending(id) ?: buildJsonObject {} else buildJsonObject {} }
+    val pending = rememberRequest(space, id, master) {
+        when {
+            master != null -> master.pendingRedRoll()
+            editor.owner -> space.redRolls.pending(id)
+            else -> null
+        } ?: buildJsonObject {}
+    }
     val nav=LocalNav.current
     val linked=linkArgument(nav.current,"tab")
     var tab by rememberSaveable(id,linked) {
@@ -48,13 +54,17 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload:
     fun roll(payload: JsonObject?) {
         action.run {
             try {
-                val (rolled, updated) = space.redRolls.perform(id, payload)
+                val (rolled, updated) = when {
+                    master != null -> master.performRedRoll(payload)
+                    editor.owner -> space.redRolls.perform(id, payload)
+                    else -> throw Problem(403, "Бросок недоступен.")
+                }
                 reload(updated)
                 result = rolled
                 command = null
             } catch (failure: Exception) {
                 failure.explanation()
-                if (failure is Problem && failure.status == 409) space.characters.cached(id)?.let(reload)
+                if (failure is Problem && failure.status == 409) (master?.characters ?: space.characters).cached(id)?.let(reload)
                 command = null
                 throw failure
             } finally { pending.retry() }
@@ -62,9 +72,11 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload:
     }
     val tabMotion = remember { ShareTabMotion() }
     RedNavigation(tabs,tab,tabMotion) { select(it) }
-    Feedback(action)
-    if (unconfirmed != null) ShareTextButton({ roll(null) }, enabled = !action.busy) {
-        Text("Получить предыдущий бросок · " + unconfirmed.text("title"))
+    if (action.error != null || unconfirmed != null) Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+        Feedback(action)
+        if (unconfirmed != null) ShareTextButton({ roll(null) }, enabled = !action.busy) {
+            Text("Получить предыдущий бросок · " + unconfirmed.text("title"))
+        }
     }
     val allowed = editor.enabled && !editor.saved.pending && !action.busy && !pending.loading &&
         unconfirmed == null && pending.failure == null
@@ -109,7 +121,9 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload:
                         EditableText(editor,"Псевдоним",listOf("identity","handle"))
                         if (editor.owner) PortraitField(values["identity"].objectValue()["avatar"] as? JsonObject,
                             false,editor.enabled) { editor.set(listOf("identity","avatar"),it ?: JsonNull) }
-                        else Artwork(editor.sheet.portrait,editor.sheet.name,Modifier.fillMaxWidth().height(166.dp))
+                        else editor.sheet.portrait?.let { portrait ->
+                            Artwork(portrait,editor.sheet.name,Modifier.fillMaxWidth().height(166.dp))
+                        }
                         val role = values["roles"].arrayValue().firstOrNull().objectValue().text("key")
                         val specific = core.roles.firstOrNull { it.text("key") == role }
                         for ((key, fields) in listOf("general" to core.data["lifepath"], "roleSpecific" to specific?.get("life"))) {

@@ -92,14 +92,14 @@ private fun VampireBase(editor: SheetEditor,totals:VampireTotals) {
             Box(Modifier.width(if(wide) 220.dp else if(tablet) 160.dp else 112.dp)
                 .height(if(wide) 360.dp else if(tablet) 228.dp else 186.dp)
                 .clip(MaterialTheme.shapes.large).background(Share.colors.selection)
-                .clickable(editor.enabled,onClickLabel="Изменить фото") { photo=true },contentAlignment=Alignment.Center) {
+                .clickable(editor.owner && editor.enabled,onClickLabel="Изменить фото") { photo=true },contentAlignment=Alignment.Center) {
                 if (url!=null) Artwork(url,editor.sheet.name,Modifier.fillMaxSize())
                 else Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Icon(painterResource(Res.drawable.lucide_image),null,Modifier.size(28.dp),tint=Share.colors.highlight)
                     Text("Фото",fontSize=12.sp,color=Share.colors.highlight)
                 }
             }
-            if (photo) FormDialog(onDismissRequest={ photo=false },title={ ShareHeading("Фото персонажа") },
+            if (photo && editor.owner) FormDialog(onDismissRequest={ photo=false },title={ ShareHeading("Фото персонажа") },
                 text={ PortraitField(values["ava"] as? JsonObject,false,editor.enabled) { image ->
                     editor.set(listOf("ava"),image ?: JsonNull);photo=false
                 } },confirmButton={ ShareTextButton({ photo=false }) { Text("Закрыть") } })
@@ -114,12 +114,13 @@ private fun VampireBase(editor: SheetEditor,totals:VampireTotals) {
                 }
             }
         }
+        val showPortrait = editor.owner || editor.sheet.portrait != null
         if (wide) {
-            portrait()
+            if (showPortrait) portrait()
             fields()
         } else Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(14.dp),
             verticalAlignment=Alignment.CenterVertically) {
-            portrait()
+            if (showPortrait) portrait()
             Box(Modifier.weight(1f)) { fields() }
         }
     }

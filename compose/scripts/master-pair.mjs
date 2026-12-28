@@ -1,0 +1,200 @@
+import assert from 'node:assert/strict'
+import path from 'node:path'
+
+export async function masterPair(page,url,capture,output,requests){
+  assert.equal(new URL(url).hostname,'127.0.0.1')
+  const red=process.argv.includes('--master-red')
+  const vampire=process.argv.includes('--master-v20')
+  const prefix=red?'gm-red':vampire?'gm-v20':'gm-dnd'
+  const viewport={width:390,height:915}
+  const owner=await page.context().browser().newContext({viewport,locale:'ru-RU',extraHTTPHeaders:{'x-test-role':'player'}})
+  const player=await owner.newPage()
+  const errors=[]
+  player.on('pageerror',error=>errors.push(error.message))
+  const base=url+'api/char/hero'
+  const room=url+'api/sessions/table'
+  const tap=async(target,x,y)=>{await target.mouse.click(x,y,{delay:40});await target.waitForTimeout(600)}
+  const shot=async label=>capture(prefix+'-'+label,500)
+  const open=async(target,gm)=>{
+    const tab=red?'personality':vampire?'base':'journal'
+    await target.goto('about:blank')
+    const ready=target.waitForResponse(r=>r.url()===base&&r.ok(),{timeout:12000})
+    const stream=gm?target.waitForResponse(r=>r.url().startsWith(room+'/live')&&r.ok(),{timeout:15000}):null
+    await target.goto(url+'#/char/hero?tab='+tab+(gm?'&session=table':''))
+    await Promise.all([ready,stream])
+    await target.waitForTimeout(2200)
+  }
+  try{
+    await page.setViewportSize(viewport)
+    await Promise.all([open(page,true),open(player,false)])
+    const original=await (await player.request.get(base)).json()
+    assert.equal(original.templateName,red?'CYBERPUNK_RED':vampire?'VTM20':'DND5')
+    await shot('sheet')
+    await player.screenshot({path:path.join(output,prefix+'-owner.png')})
+    const value=doc=>red?doc.data.values.identity.handle:vampire?doc.data.values.char_name:doc.data.values.notes
+    const name=doc=>value(doc).replace(/<[^>]+>/g,'')
+    const stored=async(target,id)=>target.evaluate(async id=>{
+      const read=req=>new Promise((resolve,reject)=>{
+        req.onsuccess=()=>resolve(req.result)
+        req.onerror=()=>reject(req.error)
+      })
+      const db=await read(indexedDB.open('dndshare-compose'))
+      try{
+        const records=db.transaction('records','readonly').objectStore('records')
+        const keys=['sheet:hero','pending','red-roll:hero','red-requests','d20-roll:hero']
+        return await Promise.all(keys.map(key=>read(records.get('account:'+id+':'+key))))
+      }finally{db.close()}
+    },id)
+    const isolated=async()=>{
+      const [copy,queue,redCommand,redQueue,roll]=await stored(page,7)
+      for(const row of [copy,redCommand,roll])assert.equal(row??null,null,'Foreign data in private storage')
+      for(const row of [queue,redQueue])assert.ok(!JSON.parse(row??'[]').includes('hero'))
+    }
+    const edit=async(target,gm,text,conflict=false)=>{
+      const offset=gm?36:0
+      if(vampire){
+        await tap(target,95,184+offset)
+        await tap(target,121,448)
+      }else if(red)await tap(target,103,220+offset)
+      else{
+        await tap(target,135,267+offset)
+        await tap(target,120,385+offset)
+      }
+      await target.keyboard.press('Control+a')
+      await target.keyboard.type(text,{delay:35})
+      await target.waitForTimeout(500)
+      await target.screenshot({path:path.join(output,prefix+(gm?'-edit':'-edit-player')+'.png')})
+      const [answer]=await Promise.all([
+        target.waitForResponse(r=>r.request().method()==='PATCH'&&r.url()===base+'/data',{timeout:9000}),
+        vampire?tap(target,280,519):red?tap(target,69,281+offset):tap(target,317,490+offset),
+      ])
+      if(conflict){
+        assert.equal(answer.status(),409)
+        return
+      }
+      assert.ok(answer.ok())
+      const updated=await (await player.request.get(base)).json()
+      assert.equal(name(updated),text)
+      assert.equal(answer.request().postDataJSON().baseVersion,updated.version-1)
+      return updated
+    }
+    await isolated()
+    if(red && process.argv.includes('--master-roll')){
+      await tap(page,118,146)
+      await shot('skills')
+      await tap(page,344,594)
+      await shot('roll')
+      const packets=[]
+      await page.route(base+'/red-roll',async route=>{
+        packets.push(route.request().postData())
+        if(packets.length===1){
+          const committed=await route.fetch()
+          assert.ok(committed.ok())
+          await route.abort('failed')
+        }else await route.continue()
+      })
+      await tap(page,301,433)
+      await tap(page,287,578)
+      await page.waitForTimeout(1000)
+      await shot('pending')
+      assert.equal(packets.length,1)
+      assert.equal(JSON.parse(packets[0]).sessionUuid,'table')
+      assert.equal(JSON.parse(packets[0]).luck,1)
+      await isolated()
+      await tap(page,29,71)
+      await shot('guard')
+      assert.ok(page.url().includes('/char/hero'))
+      await page.keyboard.press('Escape')
+      await page.waitForTimeout(600)
+      const [receipt]=await Promise.all([
+        page.waitForResponse(r=>r.url()===base+'/red-roll'&&r.ok(),{timeout:10000}),
+        tap(page,144,218),
+      ])
+      assert.equal(packets.length,2)
+      assert.equal(packets[0],packets[1])
+      const saved=await (await player.request.get(base)).json()
+      assert.equal(saved.version,original.version+1)
+      assert.equal(saved.data.values.luck.current,original.data.values.luck.current-1)
+      assert.equal((await receipt.json()).version,saved.version)
+      await shot('result')
+      await isolated()
+      assert.deepEqual(errors,[])
+      console.log('RED roll recovered with the same action and one luck point spent')
+      return
+    }
+    if(process.argv.includes('--master-conflict')){
+      // Both editors start at one revision. Hold only the master's write until
+      // the player commits a different value to exactly the same field.
+      let playerResult
+      await page.route(base+'/data',async route=>{
+        playerResult=await edit(player,false,'Player first')
+        await route.continue()
+      },{times:1})
+      await edit(page,true,'Master second',true)
+      await page.waitForTimeout(1400)
+      await shot('conflict')
+      assert.equal(playerResult.version,original.version+1)
+      assert.equal(name(playerResult),'Player first')
+      assert.equal(requests.filter(r=>r==='PATCH /char/hero/data').length,2)
+      await isolated()
+      assert.ok((await page.request.delete(room+'/participants/27')).ok())
+      await page.waitForTimeout(1800)
+      await shot('revoked-pending')
+      assert.equal((await page.request.get(base)).status(),403)
+      assert.deepEqual((await (await player.request.get(base)).json()).data,playerResult.data)
+      assert.equal(requests.filter(r=>r==='PATCH /char/hero/data').length,2)
+      await isolated()
+      assert.deepEqual(errors,[])
+      console.log(prefix,'concurrent conflict and revocation without replay verified')
+      return
+    }
+    const first=await edit(page,true,'Master edit')
+    assert.equal(first.version,original.version+1)
+    await shot('saved')
+    await isolated()
+    const end=Date.now()+10000
+    while(Date.now()<end && JSON.parse((await stored(player,8))[0]??'null')?.sheet?.version!==first.version)
+      await player.waitForTimeout(160)
+    await player.waitForTimeout(950)
+    await player.screenshot({path:path.join(output,prefix+'-received.png')})
+    const after=JSON.parse((await stored(player,8))[0])
+    assert.equal(after.sheet.version,first.version)
+    assert.deepEqual(after.sheet.data,first.data)
+    let retry=false
+    await page.route(base,route=>{retry=true;return route.abort('failed')},{times:1})
+    const [refresh,second]=await Promise.all([
+      page.waitForResponse(r=>r.url()===base&&r.ok(),{timeout:17000}),
+      edit(player,false,'Player edit'),
+    ])
+    assert.ok(retry)
+    assert.equal(second.version,first.version+1)
+    assert.deepEqual((await refresh.json()).data,second.data)
+    await shot('refreshed')
+    await isolated()
+    const removed=await page.request.delete(room+'/participants/27')
+    assert.ok(removed.ok())
+    await page.waitForTimeout(1800)
+    await shot('revoked')
+    // The fallback page removes the previous sheet and its editor.
+    const bottom=await page.screenshot({clip:{x:8,y:510,width:370,height:300}})
+    assert.ok(await page.evaluate(async data=>{
+      const image=new Image()
+      image.src='data:image/png;base64,'+data
+      await image.decode()
+      const canvas=document.createElement('canvas')
+      canvas.width=image.width
+      canvas.height=image.height
+      const ctx=canvas.getContext('2d')
+      ctx.drawImage(image,0,0)
+      const pixels=new Uint32Array(ctx.getImageData(0,0,image.width,image.height).data.buffer)
+      return pixels.every(pixel=>pixel===pixels[0])
+    },bottom.toString('base64')),'Revoked sheet content remained visible')
+    assert.equal((await page.request.get(base)).status(),403)
+    assert.deepEqual((await (await player.request.get(base)).json()).data,second.data)
+    await isolated()
+    assert.equal(requests.filter(r=>r==='PATCH /char/hero/data').length,2)
+    console.log(prefix,'edits, refresh retry, isolation and removal verified')
+    assert.deepEqual(errors,[])
+    assert.ok(requests.includes('GET /sessions/table/live'))
+  }finally{await owner.close()}
+}

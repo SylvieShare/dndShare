@@ -17,6 +17,7 @@ class MasterSheetTest {
     private var canOpen = true
     private var status = 200
     private val writes = mutableListOf<String>()
+    private val rolls = mutableListOf<String>()
     private val rename = listOf(SheetPatch(path = sheetPath("values", "name"), value = JsonPrimitive("Лина")))
     private suspend fun workspace() = login(Transport { path, method, raw ->
         when (path) {
@@ -27,6 +28,14 @@ class MasterSheetTest {
                 }))))
             "/api/char/hero" -> Response(200, WireJson.encodeToString(sheet))
             "/api/char/hero/history?before=8" -> Response(200, """{"changes":[{"id":7}]}""")
+            "/api/char/hero/red-roll" -> {
+                assertEquals("POST",method)
+                rolls += requireNotNull(raw)
+                if (rolls.size == 1) {
+                    sheet = sheet.copy(version = sheet.version + 1)
+                    Response(0)
+                } else Response(200,"""{"version":4,"roll":{"title":"Проверка","total":12}}""")
+            }
             "/api/char/hero/data" -> {
                 assertEquals("PATCH", method)
                 val packet = WireJson.parseToJsonElement(requireNotNull(raw)).jsonObject
@@ -91,7 +100,7 @@ class MasterSheetTest {
         sheet = sheet.copy(version = 4, data = applySheetPatches(sheet.data,
             listOf(SheetPatch(path = sheetPath("values", "name"), value = JsonPrimitive("Игрок")))))
         val blocked = repo.flush("hero")
-        assertNotNull(blocked.draft.blocked)
+        assertTrue(assertNotNull(blocked.draft.blocked).contains("пока лист открыт"))
         assertEquals(1, writes.size)
         assertEquals("Игрок", repo.discardConflict("hero", blocked).sheet.values.text("name"))
         assertEquals(1, writes.size)
@@ -142,6 +151,83 @@ class MasterSheetTest {
         assertEquals(403, assertFailsWith<Problem> { grant.verify() }.status)
         assertTrue(grant.revoked.value)
         assertEquals("Ада", personal.open("hero").sheet.values.text("name"))
+    }
+
+    @Test fun alternateSystemsUseAnEphemeralGrantAndCannotChangeTheirBinding() = runTest {
+        val personal = workspace().characters
+        val baseline = db.rows.toMap()
+        for ((system,field) in listOf("VTM20" to "char_name", "CYBERPUNK_RED" to "identity")) {
+            sheet = sheet.copy(templateName = system, data = buildJsonObject {
+                putJsonObject("values") {
+                    if (field == "identity") putJsonObject(field) { put("handle", "Ада") }
+                    else put(field,"Ада")
+                }
+            })
+            val grant = personal.masterSheet("hero","table")
+            val before = grant.open()
+            val repo = grant.repository(before.sheet)
+            assertEquals("table",repo.masterSession)
+            val path = if (field == "identity") sheetPath("values",field,"handle") else sheetPath("values",field)
+            repo.edit("hero",before,listOf(SheetPatch(path = path,value = JsonPrimitive("Лина"))))
+            assertEquals("Лина",repo.flush("hero").sheet.name)
+            assertNull(personal.cached("hero"))
+            sheet = sheet.copy(templateName = "DND5")
+            assertEquals(403,assertFailsWith<Problem> { grant.open() }.status)
+            assertTrue(grant.revoked.value)
+            assertNull(repo.cached("hero"))
+            assertEquals(baseline,db.rows)
+        }
+    }
+
+    @Test fun redRollRetriesTheSamePacketInTheGrantedRoomOnly() = runTest {
+        sheet = sheet.copy(templateName = "CYBERPUNK_RED")
+        val personal = workspace().characters
+        val baseline = db.rows.toMap()
+        val grant = personal.masterSheet("hero","table")
+        grant.open()
+        assertEquals(403,assertFailsWith<Problem> {
+            grant.performRedRoll(buildJsonObject { put("sessionUuid","other") })
+        }.status)
+        assertTrue(rolls.isEmpty())
+        assertEquals(0,assertFailsWith<Problem> {
+            grant.performRedRoll(buildJsonObject { put("title","Проверка") })
+        }.status)
+        assertTrue(grant.rollPending.value)
+        assertEquals("table",assertNotNull(grant.pendingRedRoll()).text("sessionUuid"))
+        val (result,updated) = grant.performRedRoll(null)
+        assertEquals(4L,updated.sheet.version)
+        assertEquals(JsonPrimitive(12),result["total"])
+        assertEquals(2,rolls.size)
+        assertEquals(rolls.first(),rolls.last())
+        assertFalse(grant.rollPending.value)
+        assertNull(grant.pendingRedRoll())
+        assertEquals(baseline,db.rows)
+    }
+
+    @Test fun mismatchedLiveTemplateRevokesEvenBeforeTheNextEdit() = runTest {
+        val grant = workspace().characters.masterSheet("hero","table")
+        grant.open()
+        val participant = buildJsonObject {
+            put("charUuid","hero"); put("canOpenSheet",true); put("templateName","CYBERPUNK_RED")
+        }
+        assertFailsWith<Problem> { grant.observe(LiveSession(participants=listOf(participant),connected=true)) }
+        assertTrue(grant.revoked.value)
+        assertNull(grant.characters.cached("hero"))
+    }
+
+    @Test fun revocationDiscardsAnUnconfirmedRedRoll() = runTest {
+        sheet = sheet.copy(templateName = "CYBERPUNK_RED")
+        val personal = workspace().characters
+        val grant = personal.masterSheet("hero","table")
+        grant.open()
+        assertFailsWith<Problem> { grant.performRedRoll(buildJsonObject { put("title","Проверка") }) }
+        role = "player"
+        assertFailsWith<Problem> { grant.performRedRoll(null) }
+        assertEquals(1,rolls.size)
+        assertTrue(grant.revoked.value)
+        assertFalse(grant.rollPending.value)
+        assertNull(grant.pendingRedRoll())
+        assertNull(personal.cached("hero"))
     }
 
     @Test fun ownerKeepsDurableQueueEvenWithSessionLink() = runTest {

@@ -16,7 +16,8 @@ import ru.sylvieshare.ui.*
 internal fun MasterNotice(grant: MasterSheet, saved: SavedSheet, action: Action, offline: Boolean, send: () -> Unit) {
     val nav = LocalNav.current
     var exit by remember(grant) { mutableStateOf<(() -> Unit)?>(null) }
-    val pending by rememberUpdatedState(saved.pending || action.busy)
+    val rollPending by grant.rollPending.collectAsState()
+    val pending by rememberUpdatedState(saved.pending || action.busy || rollPending)
     DisposableEffect(nav, grant) {
         val remove = nav.protectExit { leave ->
             if (pending) exit = leave
@@ -28,6 +29,7 @@ internal fun MasterNotice(grant: MasterSheet, saved: SavedSheet, action: Action,
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Режим мастера", color = Share.colors.secondary, fontSize = 12.sp)
         Text(when {
+            rollPending -> "Ожидается результат броска"
             saved.pending -> "Не сохранено · не закрывайте лист"
             offline -> "Без сети доступен только просмотр"
             else -> "Правки видны игроку"
@@ -38,7 +40,8 @@ internal fun MasterNotice(grant: MasterSheet, saved: SavedSheet, action: Action,
     exit?.let { leave ->
         if (!pending) LaunchedEffect(leave) { exit = null; leave() }
         else ShareDialog(onDismissRequest = { exit = null },
-            text = { Text("Сервер ещё не подтвердил правку. Если закрыть лист, повторить отправку будет нельзя.") },
+            text = { Text(if (rollPending) "Результат броска ещё не получен. Если закрыть лист, запросить его повторно будет нельзя."
+                else "Сервер ещё не подтвердил правку. Если закрыть лист, повторить отправку будет нельзя.") },
             confirmButton = { ShareButton({ exit = null }) { Text("Остаться") } },
             dismissButton = { ShareTextButton({ exit = null; leave() }, enabled = !action.busy) { Text("Закрыть лист") } })
     }
@@ -47,7 +50,8 @@ internal fun MasterNotice(grant: MasterSheet, saved: SavedSheet, action: Action,
 @Composable
 internal fun WatchMasterSheet(grant: MasterSheet, saved: SavedSheet, offline: Boolean, busy: Boolean, refresh: () -> Unit) {
     val sessions = LocalSpace.current.sessions
-    val writable = !busy && !saved.pending && !offline
+    val rolling by grant.rollPending.collectAsState()
+    val writable = !busy && !saved.pending && !offline && !rolling
     val stream = remember(sessions,grant) { sessions.live(grant.room) }
     val live by stream.collectAsState(LiveSession())
     var remote by remember(grant) { mutableLongStateOf(0L) }
@@ -55,13 +59,7 @@ internal fun WatchMasterSheet(grant: MasterSheet, saved: SavedSheet, offline: Bo
         try { remote = grant.observe(live) ?: 0L }
         catch (error: Problem) { if (!grant.revoked.value) throw error }
     }
-    var requested by remember(grant,live.reload) { mutableLongStateOf(0L) }
-    LaunchedEffect(grant,remote,writable,live.reload) {
-        if (writable && remote > saved.sheet.version && remote > requested && !grant.revoked.value) {
-            requested = remote
-            refresh()
-        }
-    }
+    RefreshLiveSheet(grant, live, remote, saved.sheet.version, writable && !grant.revoked.value, refresh)
     LaunchedEffect(grant, offline) {
         while (!offline && !grant.revoked.value) {
             delay(30000)

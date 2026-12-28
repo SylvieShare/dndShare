@@ -1,8 +1,8 @@
 // Separate browser contexts use different identities, one shared local room and real SSE sockets.
-export function partyServer({party,hero,user}){
+export function partyServer({party,hero,user,masterPair}){
   const root='/sessions/table'
   const clients=new Set()
-  const lead={...party.participants[0],version:hero.version,templateName:'DND5',color:'#7c5cff'}
+  const lead={...party.participants[0],version:hero.version,templateName:hero.templateName,data:hero.data,color:'#7c5cff'}
   const other={charId:42,charUuid:'mira',templateName:'DND5',version:1,canOpenSheet:true,
     data:{values:{name:'Мира',notes:'private-master-only',hp:{current:12,max:20}}},role:'Игрок'}
   let rows=[lead,other]
@@ -21,6 +21,16 @@ export function partyServer({party,hero,user}){
   return (p,req,res,body,reply)=>{
     const member=req.headers['x-test-role']==='player'
     if(p==='/user/checkAuth'&&member)return reply({auth:true,user:{...user,id:8,roles:[],login:'Игрок'}})
+    if(masterPair){
+      if(p==='/chars')return reply({chars:member?[hero]:[],sessionsByChar:{}})
+      if(!member && !present() && p.startsWith('/char/hero'))return reply({},403)
+      if((p==='/char/hero/data' && req.method==='PATCH')||(p==='/char/hero/red-roll' && req.method==='POST'))res.once('finish',()=>{
+        if(res.statusCode!==200)return
+        lead.version=hero.version
+        lead.data=hero.data
+        notify()
+      })
+    }
     if(p==='/char/hero/sessions')return reply({sessions:present()?[party.session]:[]})
     if(p==='/fixture/hero-version'){
       hero.version++

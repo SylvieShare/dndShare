@@ -178,6 +178,14 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
     Object.assign(data.battle.data,{active:true,round:2})
     data.battle.data.combatants.push({uid:'npc-2',type:'npc',position:'combat',initiative:7,
       override:{name:'Дозорный',hp:14},hpCurrent:10,hpTemp:0,side:'enemy',tieBreak:2})
+  } : process.argv.includes('--master-pair') ? data=>{
+    const alt=process.argv.includes('--master-red')?data.runner:process.argv.includes('--master-v20')?data.heroes.get('night'):null
+    if(alt)Object.assign(data.hero,structuredClone(alt),{uuid:'hero',id:27})
+    Object.assign(data.hero,{userId:8,publicVisible:false})
+    Object.assign(data.party.session,{systemId:data.hero.sourceId,sourceVersionId:data.hero.sourceVersionId,
+      systemName:data.hero.sourceName,rulesVersion:data.hero.sourceVersion})
+    data.livePeers=true
+    data.masterPair=true
   } : process.argv.includes('--party-peers') ? data=>{
     data.hero.userId=8
     data.hero.publicVisible=false
@@ -464,6 +472,12 @@ async function check(){
         const {partyPeers}=await import('./party-peers-smoke.mjs')
         await partyPeers(page,url,capture,output)
         assert.deepEqual(errors,[])
+        return
+      }
+      if (process.argv.includes('--master-pair')) {
+        const {masterPair}=await import('./master-pair.mjs')
+        await masterPair(page,url,capture,output,api.requests)
+        assert.deepEqual(errors,process.argv.includes('--master-conflict')?['409 '+url+'api/char/hero/data']:[])
         return
       }
       if (process.argv.includes('--master-sheet')) {

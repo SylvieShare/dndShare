@@ -148,13 +148,27 @@ internal fun SheetPage(
             // during this visit. A transfer to another room should still be discovered immediately.
             var detached by remember(id,space) { mutableStateOf(emptySet<String>()) }
             val memberships = rememberRequest(id,space,editable,dnd,detached) {
-                if (dnd && editable) repo.sessions(id).filterNot { it.uuid in detached } else emptyList()
+                if (editable) repo.sessions(id).filterNot { it.uuid in detached } else emptyList()
             }
             LaunchedEffect(session,memberships.value) {
                 if (session!=null && rolls.chosen==null && memberships.value.orEmpty().any { it.uuid==session })
                     rolls.chosen=session
             }
             val eventSession=repo.masterSession ?: activeSheetSession(memberships.value.orEmpty(),rolls.chosen ?: session)
+            if (editable && !dnd && eventSession != null && !offline) {
+                val stream = remember(space,eventSession) { space.sessions.live(eventSession) }
+                val liveRoom by key(eventSession) { stream.collectAsState(LiveSession()) }
+                val members = liveRoom.participants
+                val member = members?.singleOrNull { it.text("charUuid") == id }
+                LaunchedEffect(eventSession, liveRoom.revoked, members) {
+                    if (liveRoom.revoked || (members != null && member == null)) {
+                        rolls.chosen = null
+                        detached = detached + eventSession
+                    }
+                }
+                RefreshLiveSheet(eventSession to id, liveRoom, member?.get("version").referenceId(),
+                    sheet.version, current && !saved.pending && !request.loading && !action.busy, request::retry)
+            }
             val editor=remember(repo,id,saved,editable,data,current,eventSession) {
                 SheetEditor(saved,editable,action,repo,id,{ request.value=it },rolls,data,current,eventSession)
             }
@@ -223,7 +237,7 @@ internal fun SheetPage(
                 if (tab == SheetTab.History) {
                     ShareTextButton({ selectTab(SheetTab.Stats) }) { Text("Вернуться к листу") }
                     Page { ChangeList(editor, repo) }
-                } else if (red) RedSheet(id, editor, preview != null) { request.value = it }
+                } else if (red) RedSheet(id, editor, preview != null, master?.takeIf { repo.masterSession != null }) { request.value = it }
                 else VampireSheet(editor,requireNotNull(display.vampire))
                 return@Loaded
             }

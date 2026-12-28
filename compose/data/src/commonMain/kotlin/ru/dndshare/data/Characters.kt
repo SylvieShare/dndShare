@@ -403,7 +403,8 @@ class Characters internal constructor(
                 cursor = applySheetPatches(cursor, moved.patches)
                 moved
             }.getOrNull() ?: return saved.copy(draft = saved.draft.copy(
-                blocked = "Эти же поля изменены на другом устройстве. Ваши правки сохранены локально.",
+                blocked = if (grant != null) "Игрок изменил те же поля. Ваш вариант доступен только пока лист открыт."
+                    else "Эти же поля изменены на другом устройстве. Ваши правки сохранены локально.",
             ))
             if (updated.patches.isNotEmpty() || updated.metadata.isNotEmpty()) remaining.add(updated)
         }

@@ -460,7 +460,9 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure,r
       receipts.set(body.actionId,result)
       return reply(result)
     }
-    if(entry && key==='runner' && req.method==='POST' && p==='/char/runner/red-roll'){
+    if(entry && entry.templateName==='CYBERPUNK_RED' && (key==='runner'||data.masterPair && key==='hero') &&
+        req.method==='POST' && p==='/char/'+key+'/red-roll'){
+      if(data.masterPair && req.headers['x-test-role']!=='player' && body.sessionUuid!=='table')return reply({},403)
       if(receipts.has(body.actionId))return reply(receipts.get(body.actionId))
       if(body.version!==entry.version || !body.actionId)return reply({},409)
       entry.data.values.luck.current-=body.luck||0
