@@ -15,6 +15,9 @@ function harness({existing=false,changed=false,full=false}={}){
   let offline=false,claimed=false
   const caches={
     has:key=>stores.has(key),delete:key=>stores.delete(key),keys:()=>[...stores.keys()],
+    async match(req,{cacheName}){
+      return stores.get(cacheName)?.get(typeof req==='string'?req:new URL(req.url).pathname)
+    },
     async open(key){
       if(!stores.has(key))stores.set(key,new Map())
       const rows=stores.get(key)
@@ -76,4 +79,33 @@ test('only versioned assets and offline navigations use shell storage',async()=>
     assert.equal(env.request(path),undefined)
   assert.equal(env.request('/char/a','POST'),undefined)
   assert.equal(env.request('/static/compose-current/sheet.wasm','GET',{Range:'bytes=0-8'}),undefined)
+})
+
+test('waiting releases serve only their exact, fully staged assets to an older controller',async()=>{
+  const env=harness()
+  await env.lifecycle('install')
+  await env.lifecycle('activate')
+  const bundle='static/compose-0123456789abcdef01234567'
+  const asset='/'+bundle+'/sheet.wasm'
+  const name='dndshare-shell-'+bundle
+  const files=new Map([[asset,'new wasm']])
+  env.stores.get('another-app').set(asset,'wrong cache')
+  const count=env.stores.size
+  assert.equal(await env.request(asset),'network')
+  assert.equal(env.stores.size,count)
+  env.stores.set(name,files)
+  assert.equal(await env.request(asset),'network')
+  files.set('/index.html','installed')
+  assert.equal(await env.request(asset),'new wasm')
+  for(const path of [asset+'?v=1','https://other.invalid'+asset,'/static/compose-not-a-version/sheet.wasm'])
+    assert.equal(env.request(path),undefined)
+  assert.equal(env.request(asset,'POST'),undefined)
+  assert.equal(env.request(asset,'GET',{Range:'bytes=0-1'}),undefined)
+  env.disconnect()
+  assert.equal(await env.request(asset),'new wasm')
+  assert.equal(await env.request('/static/compose-current/sheet.wasm'),'static')
+  assert.equal(await env.request('/char/demo'),env.shell)
+  await assert.rejects(env.request('/'+bundle+'/unknown.js'),/offline/)
+  env.stores.delete(name)
+  await assert.rejects(env.request(asset),/offline/)
 })

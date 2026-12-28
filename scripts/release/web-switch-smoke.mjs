@@ -9,6 +9,7 @@ import {verifyLegacyLink} from '../../compose/scripts/menu-smoke.mjs'
 import {textureSmoke} from '../../compose/scripts/texture-smoke.mjs'
 import {fixtureApi} from '../../compose/scripts/fixture-api.mjs'
 import {stageWebClient} from './web-client.mjs'
+import {offlineEngines,waitingRelease,rollbackEngines,waitForShell,activateWaiting} from './switch-engines.mjs'
 import {browserHost} from './browser-host.mjs'
 import {seedPriorQueue,recoverySmoke} from '../../compose/scripts/recovery-smoke.mjs'
 import {interruptSheetEdit} from './switch-draft.mjs'
@@ -184,8 +185,7 @@ try {
   } finally {await main.context().setOffline(false)}
   active='split'
   await main.evaluate(async()=>{await (await navigator.serviceWorker.ready).update()})
-  await main.waitForFunction(async()=>!(await navigator.serviceWorker.getRegistration())&&
-    !(await caches.keys()).some(k=>k.startsWith('dndshare-shell-')))
+  await waitForShell(main,'retired')
   await main.goto(mainOrigin+'/handbook')
   await main.locator('.hb-landing').waitFor({state:'visible'})
   assert.equal((await main.request.get(mainOrigin+'/'+primaryPrefix+'/start.js')).status(),200)
@@ -268,19 +268,15 @@ try {
   await other.locator('#dnd-root canvas').first().waitFor({state:'visible'})
   assert.equal(await other.locator('#dnd-root').getAttribute('data-alternate'),'')
   assert.equal(await other.evaluate(()=>document.baseURI),origin+'/'+next.prefix+'/')
-  await other.evaluate(async()=>{await (await navigator.serviceWorker.ready).update()})
-  await other.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration())?.waiting,undefined,{timeout:45000})
+  await waitingRelease(other,next.prefix)
   const versions=await other.evaluate(()=>caches.keys())
   assert.ok(versions.includes('dndshare-shell-'+next.prefix))
   assert.ok(versions.includes('dndshare-shell-'+prefix))
   await checkEngine()
-  await other.close()
-  await page.goto('about:blank')
+  await offlineEngines(context,output,[[page,'split',prefix],[other,'standalone',next.prefix]])
+  await activateWaiting(context,next.prefix,()=>Promise.all([other.close(),page.goto('about:blank')]))
   await check('/handbook','#dnd-root canvas','independent')
-  await page.waitForFunction(async prefix=>{
-    const cachesForApp=(await caches.keys()).filter(k=>k.startsWith('dndshare-shell-'))
-    return cachesForApp.length===1 && cachesForApp[0]==='dndshare-shell-'+prefix
-  },next.prefix,{timeout:45000})
+  await waitForShell(page,'active',next.prefix)
   assert.deepEqual(await draft(false),originalDrafts)
   console.log('Compose-only upgrade retained old tab until close, then activated',next.prefix)
   const signedIn=api
@@ -300,8 +296,7 @@ try {
     const current=await navigator.serviceWorker.getRegistration()
     if(current)await current.update()
   })
-  await page.waitForFunction(async()=>!(await navigator.serviceWorker.getRegistration()) &&
-    !(await caches.keys()).some(k=>k.startsWith('dndshare-shell-')))
+  await waitForShell(page,'retired')
   await check('/','.home-hero','rollback')
   assert.deepEqual(await draft(false),originalDrafts)
   assert.equal(await page.evaluate(async()=>await (await caches.match('/proof')).text()),'preserved')
@@ -322,6 +317,8 @@ try {
   assert.equal(recovered.data.values.notes,'test legacy note')
   console.log('Recovered the selected Vue queue only, kept the source and confirmed one server edit')
   await context.close()
+  api=fixtureApi(true)
+  await rollbackEngines(browser,origin,output,next.prefix,prefix,mode=>{active=mode})
   api=fixtureApi(true)
   active='split'
   await recoverVueEdit(browser,mainOrigin,output,api.requests,mode=>{active=mode})

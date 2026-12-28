@@ -31,6 +31,19 @@ self.addEventListener('fetch',event=>{
   if(r.method!=='GET'||u.origin!==location.origin||r.headers.has('range'))return
   if(files.has(u.pathname)&&!u.search){
     event.respondWith(caches.open(cacheId).then(async c=>await c.match(r)||fetch(r)))
+  }else if(!u.search && /^\/static\/compose-[0-9a-f]{24}\/[a-zA-Z0-9_./-]+$/.test(u.pathname)){
+    // This controller can outlive a deployment. A newer document may need its
+    // own lazy workers while activation waits for the older tabs to close.
+    const cacheName=group+u.pathname.split('/').slice(1,3).join('/')
+    event.respondWith((async()=>{
+      try {
+        if(await caches.match('/index.html',{cacheName})){
+          const exact=await caches.match(r,{cacheName})
+          if(exact)return exact
+        }
+      } catch {} // Cache eviction must not break an online tab.
+      return fetch(r)
+    })())
   }else if(r.mode==='navigate'&&/^\/(?:$|index\.html$|(?:char|chars|sessions|join|screen|map-screen|maps|music|account|admin|search|handbook|rules)(?:\/|$))/.test(u.pathname)){
     event.respondWith(fetch(r).catch(async()=>await (await caches.open(cacheId)).match('/index.html')||Response.error()))
   }

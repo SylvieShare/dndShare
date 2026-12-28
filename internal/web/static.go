@@ -61,13 +61,13 @@ func siteHandler(current, retained fs.FS, links linkFiles) http.Handler {
 		case "dnd-worker.js":
 			w.Header().Set("Cache-Control", "no-cache")
 			if entry == "compose.html" {
-				serveAsset(w, r, current, name)
+				serveReleaseEntry(w, r, current, name, "text/javascript; charset=utf-8")
 			} else {
 				serveRetiredWorker(w, r)
 			}
 			return
 		case "index.html":
-			serveIndex(w, current, entry)
+			serveReleaseEntry(w, r, current, entry, "text/html; charset=utf-8")
 			return
 		}
 		if name != "" && fileExists(current, name) {
@@ -82,7 +82,7 @@ func siteHandler(current, retained fs.FS, links linkFiles) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		serveIndex(w, current, entry)
+		serveReleaseEntry(w, r, current, entry, "text/html; charset=utf-8")
 	})
 }
 
@@ -202,14 +202,19 @@ self.addEventListener('activate', event => event.waitUntil((async () => {
 	}
 }
 
-func serveIndex(w http.ResponseWriter, fsys fs.FS, entry string) {
+// A rollback can select older bytes with an earlier mtime. The unversioned
+// entry points must never infer equality from a filesystem timestamp.
+func serveReleaseEntry(w http.ResponseWriter, r *http.Request, fsys fs.FS, entry, media string) {
 	data, err := fs.ReadFile(fsys, entry)
 	if err != nil {
-		apiError(w, http.StatusInternalServerError, "ServerException", "index.html not found")
+		apiError(w, http.StatusInternalServerError, "ServerException", entry+" not found")
 		return
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Type", media)
+	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 	w.Header().Set("Cache-Control", "no-cache")
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(data)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(data)
+	}
 }

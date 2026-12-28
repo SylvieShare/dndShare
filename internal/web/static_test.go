@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 )
 
 func TestSPAReleaseAssets(t *testing.T) {
@@ -232,5 +233,26 @@ func TestSPAEncodedSiblingMustComeFromSameBuild(t *testing.T) {
 	newSPAHandler(current, archive).ServeHTTP(w, r)
 	if w.Body.String() != "new" || w.Header().Get("Content-Encoding") != "" {
 		t.Fatal("mixed releases")
+	}
+}
+
+func TestSPAWorkerRollbackIgnoresLaterModificationTime(t *testing.T) {
+	site := fstest.MapFS{
+		"compose.html":  {Data: []byte("page")},
+		"dnd-worker.js": {Data: []byte("older worker"), ModTime: time.Unix(100, 0)},
+	}
+	handler := newSPAHandler(site, nil)
+	for _, method := range []string{"GET", "HEAD"} {
+		req := httptest.NewRequest(method, "https://new.dndshare.ru/dnd-worker.js", nil)
+		req.Header.Set("If-Modified-Since", "Mon, 28 Dec 2026 13:17:16 GMT")
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		if w.Code != 200 || w.Header().Get("Cache-Control") != "no-cache" || w.Header().Get("Last-Modified") != "" ||
+			w.Header().Get("Content-Length") != "12" || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/javascript") {
+			t.Fatalf("%s: %d %v", method, w.Code, w.Header())
+		}
+		if method == "GET" && w.Body.String() != "older worker" || method == "HEAD" && w.Body.Len() != 0 {
+			t.Fatalf("%s: %q", method, w.Body.String())
+		}
 	}
 }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import path from 'node:path'
+import {waitForShell} from './switch-engines.mjs'
 import {recoverySmoke} from '../../compose/scripts/recovery-smoke.mjs'
 
 // A real release of Vue writes this row. The harness must never synthesize or fix it.
@@ -77,7 +78,7 @@ export async function recoverVueEdit(browser,origin,output,requests,selectClient
     await next.waitForFunction(()=>navigator.serviceWorker.controller!==null,null,{timeout:45000})
     selectClient('split')
     await next.evaluate(async()=>{await (await navigator.serviceWorker.ready).update()})
-    await next.waitForFunction(async()=>!(await navigator.serviceWorker.getRegistration()),null,{timeout:15000})
+    await waitForShell(next,'retired')
     const replay=next.waitForResponse(r=>r.url()===endpoint && r.request().method()==='PATCH',{timeout:14000})
     await next.goto(origin+'/account')
     await replay
