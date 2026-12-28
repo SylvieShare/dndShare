@@ -34,6 +34,11 @@ try {
   }
   const images=join(content,'illustrations')
   for(const name of files(images)){
+    if(name.startsWith('map_category_')){
+      const tile=name.slice('map_category_'.length).replaceAll('_','-')
+      same(join(src,'assets/maps/tile-types',tile),join(images,name))
+      continue
+    }
     const source=name.startsWith('game_loop_')?join(handbook,'assets'):
       name.startsWith('spell_stat_')?join(src,'assets/ui'):join(root,'frontend/public')
     same(join(source,name.replaceAll('_','-')),join(images,name))

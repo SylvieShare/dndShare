@@ -21,6 +21,21 @@ val exportRules = tasks.register<Exec>("exportRules") {
 }
 
 val assets = tasks.register<Sync>("prepareDndArtwork") {
+    val hashes = content.resolve("binaries.json")
+    inputs.file(hashes)
+    doFirst {
+        val expected = JsonSlurper().parse(hashes) as Map<*, *>
+        val binaries = listOf("props", "fonts").flatMap { content.resolve(it).listFiles()!!.toList() }
+        check(binaries.map { it.relativeTo(content).invariantSeparatorsPath }.toSet() == expected.keys) {
+            "Unexpected or missing model or font. Check shared/content/binaries.json."
+        }
+        for (file in binaries) {
+            val actual = MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
+            check(actual == expected[file.relativeTo(content).invariantSeparatorsPath]) {
+                "Corrupt Compose resource: $file. Check Git binary attributes and source checksum."
+            }
+        }
+    }
     from(content.resolve("vectors")) { into("drawable") }
     from(content.resolve("illustrations")) { into("drawable") }
     from(rootProject.file("decals")) { include("*.png"); into("files/decals") }

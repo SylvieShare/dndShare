@@ -3,6 +3,9 @@ gradlew.bat text eol=crlf
 *.jar binary
 shared/content/** text eol=lf
 shared/content/**/*.webp binary
+shared/content/**/*.ttf binary
+shared/content/**/*.glb binary
+fixtures/reference/**/*.glb binary
 texture/web/basis_transcoder.* binary linguist-vendored
 texture/web/three.txt binary linguist-vendored
 texture/web/checksums.json text eol=lf
