@@ -169,11 +169,17 @@ internal fun SessionPage(id: String, requested: Long?, music: @Composable (Sessi
     }
     val stream = remember(repo, id) { repo.live(id) }
     val live by stream.collectAsState(LiveSession())
-    if (live.revoked) {
+    if (live.revoked || request.value==null && request.failure!=null && !request.loading) {
+        val title=when {
+            live.revoked || request.failureStatus in setOf(401,403) -> "Доступ к сессии закрыт"
+            request.failureStatus==404 -> "Сессия не найдена"
+            else -> "Не удалось открыть сессию"
+        }
         Page {
-            ShareHeading("Доступ к сессии закрыт")
-            ShareHint("Ваши персонажи остались в аккаунте.")
-            ShareButton({ nav.replace("/sessions") }) { Text("К моим сессиям") }
+            PageNotice(title,if (live.revoked) "Ваши персонажи остались в аккаунте." else request.failure.orEmpty(),
+                "К моим сессиям",{ nav.replace("/sessions") }) {
+                if (!live.revoked) ShareTextButton(request::retry) { Text("Повторить") }
+            }
         }
         return
     }

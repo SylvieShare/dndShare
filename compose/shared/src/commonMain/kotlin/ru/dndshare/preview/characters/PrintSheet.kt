@@ -195,7 +195,9 @@ internal fun PrintSheet(id: String) {
         }
     }
     var error by remember(id) { mutableStateOf(false) }
-    PaperPreview(request,nav::back,printer!=null,error,portrait) { model ->
+    val previous=nav.history().dropLast(1).lastOrNull()
+    val sheetPath=previous?.takeIf { it.substringBefore('?')=="/char/$id" } ?: "/char/$id"
+    PaperPreview(request,{ nav.replace(sheetPath) },printer!=null,error,portrait) { model ->
         error = runCatching {
             requireNotNull(printer).print(model.name,printDocument(model.name,model.sections,model.front))
         }.isFailure

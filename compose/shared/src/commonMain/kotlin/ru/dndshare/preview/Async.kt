@@ -7,6 +7,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import kotlinx.coroutines.*
@@ -20,6 +22,7 @@ internal class Request<T> {
     var value by mutableStateOf<T?>(null)
     var loading by mutableStateOf(true)
     var failure by mutableStateOf<String?>(null)
+    var failureStatus by mutableStateOf<Int?>(null)
     var revision by mutableIntStateOf(0)
     fun retry() { revision++ }
 }
@@ -37,6 +40,7 @@ internal fun <T> rememberRequest(
     LaunchedEffect(result, result.revision, offline) {
         result.loading = true
         result.failure = null
+        result.failureStatus = null
         try {
             if (result.value == null && cache != null) {
                 try { result.value = withContext(Dispatchers.Default) { cache() } }
@@ -47,6 +51,7 @@ internal fun <T> rememberRequest(
             if (!retainOnFailure || e is ru.dndshare.data.Problem && e.status in setOf(401, 403, 404)) result.value = null
             issues?.error("Загрузка",e)
             result.failure = e.explanation()
+            result.failureStatus = (e as? ru.dndshare.data.Problem)?.status
         } finally { result.loading = false }
     }
     return result
@@ -102,6 +107,21 @@ internal fun <T> Loaded(request: Request<T>, content: @Composable (T) -> Unit) {
     }
     else if (request.loading) Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         repeat(4) { ShareSkeleton(Modifier.height(64.dp)) }
+    }
+}
+
+@Composable
+internal fun PageNotice(title:String,detail:String,button:String,click:()->Unit,
+                                 secondary:(@Composable ()->Unit)?=null) {
+    Box(Modifier.fillMaxWidth().padding(top=24.dp),contentAlignment=Alignment.TopCenter) {
+        ShareTile(Modifier.widthIn(max=460.dp).fillMaxWidth(),padding=PaddingValues(20.dp)) {
+            ShareTitle(title,fontWeight=FontWeight.Bold,fontSize=18.sp)
+            ShareHint(detail)
+            FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp,Alignment.End)) {
+                secondary?.invoke()
+                ShareButton(click) { Text(button) }
+            }
+        }
     }
 }
 

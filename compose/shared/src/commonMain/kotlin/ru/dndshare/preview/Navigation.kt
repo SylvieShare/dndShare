@@ -78,7 +78,7 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
         if (listener!=null && listener {
             if (sequence==ticket && before==current && listener===onLeave) {
                 accept(safe,replaceTop)
-                if (external) replaceAddress(current) else publish(current)
+                if (external || replaceTop) replaceAddress(current) else publish(current)
             }
         }) {
             // The browser has changed its address already. Keep the permalink
@@ -87,14 +87,15 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
             return
         }
         accept(safe,replaceTop)
-        if (!external) publish(current)
+        if (!external) { if (replaceTop) replaceAddress(current) else publish(current) }
     }
 
     private fun accept(safe:String,replaceTop:Boolean) {
         onLeave=null
         if (safe != current && current.startsWith("/chars/new")) guestWizard = null
         if (current == "/chars/preview" && safe != "/chars/preview") preview = null
-        if (replaceTop && canGoBack) stack.removeAt(stack.lastIndex)
+        if (canGoBack && (replaceTop || (safe.startsWith("/char/") && safe.pageKey==current.pageKey)))
+            stack.removeAt(stack.lastIndex)
         val index = stack.lastIndexOf(safe)
         if (index >= 0) {
             while (stack.size > index + 1) stack.removeAt(stack.lastIndex)
@@ -128,6 +129,17 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
         if (safe==current || safe.pageKey!=path) return
         stack[stack.lastIndex]=safe
         replaceAddress(safe)
+    }
+
+    /** Replace a section within a sheet. The active session is part of its identity. */
+    internal fun sheetSection(id:String,tab:String?) {
+        val path="/char/$id"
+        if (current.substringBefore('?')!=path || tab!=null && tab !in linkedSheetTabs) return
+        val params=listOfNotNull(tab?.let { "tab=$it" },linkArgument(current,"session")?.let { "session=$it" })
+        val next=path+if (params.isEmpty()) "" else "?"+params.joinToString("&")
+        if (next==current || next.pageKey!=current.pageKey || appPath(next)!=next) return
+        stack[stack.lastIndex]=next
+        replaceAddress(next)
     }
 
     internal fun createdCharacter(uuid: String) {

@@ -27,9 +27,56 @@ class SheetNavigationTest {
         assertNull(activeSheetSession(emptyList(),null))
     }
 
+    @Test fun sheetsKeepSessionScopeAndDoNotAddOneHistoryEntryPerTab() {
+        val pushed=mutableListOf<String>()
+        val replaced=mutableListOf<String>()
+        val nav=Navigation("/sessions/party?view=npcs&npc=19") { pushed+=it }
+        nav.replaceAddress={ replaced+=it }
+        nav.setStartPage(true)
+        nav.go("/char/hero?session=party")
+        val key=nav.current.pageKey
+        for (tab in linkedSheetTabs) {
+            nav.sheetSection("hero",tab)
+            assertEquals("/char/hero?tab=$tab&session=party",nav.current)
+            assertEquals(key,nav.current.pageKey)
+            assertEquals(3,nav.history().size)
+        }
+        nav.sheetSection("hero",null)
+        assertEquals("/char/hero?session=party",nav.current)
+        nav.sheetSection("other","spells")
+        nav.sheetSection("hero","bad&session=other")
+        assertEquals("/char/hero?session=party",nav.current)
+        val exit=nav.sheetExit(true)
+        assertEquals("/sessions/party?view=npcs&npc=19",exit.route)
+        assertEquals("/sessions",nav.sheetExit(true,true).route)
+        nav.replace(exit.route)
+        assertEquals(listOf("/chars",exit.route),nav.history())
+        assertEquals(exit.route,replaced.last())
+        assertEquals(listOf("/char/hero?session=party"),pushed)
+    }
+
+    @Test fun directAndRestoredSheetLinksHaveASafeWayOut() {
+        val nav=Navigation("/char/hero?tab=cyberware")
+        nav.setStartPage(false)
+        assertEquals("/handbook",nav.sheetExit(false).route)
+        nav.restore("/char/hero?tab=roles")
+        assertEquals(2,nav.history().size)
+        nav.setStartPage(true)
+        assertEquals("/chars",nav.sheetExit(true).route)
+        nav.restore("/char/hero?tab=skills&session=other")
+        assertNotEquals(nav.history()[1].pageKey,nav.current.pageKey)
+        assertEquals("/sessions/other",nav.sheetExit(true).route)
+        val guest=Navigation("/char/x?session=foreign")
+        guest.setStartPage(false)
+        assertEquals("/handbook",guest.sheetExit(false).route)
+        assertEquals(listOf("base","skills","combat","cyberware","netrunning","inventory","roles","personality","journal"),redSheetIds)
+        assertEquals(listOf("base","stats","abilities","advantages","personality","journal"),vampireSheetIds)
+    }
+
     @Test fun allRoutesHaveAnAvailableDestination() {
         val expected=listOf("stats","health","states","weapons","spells","abilities","inventory","personality","journal","combat","basic-actions")
-        assertEquals(linkedSheetTabs,expected.toSet()+"history")
+        assertEquals(linkedSheetTabs,expected.toSet()+"history"+redSheetIds+vampireSheetIds)
+        for (tab in SheetTab.entries) assertEquals(tab,sheetLinkTab(tab.sectionId()))
         assertEquals(SheetTab.Stats,sheetLinkTab("health"))
         assertEquals(SheetTab.History,sheetLinkTab("history"))
         for (dnd in listOf(true,false)) for (wide in listOf(true,false)) {

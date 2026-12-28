@@ -28,15 +28,22 @@ internal fun VampireSheet(editor: SheetEditor,totals:VampireTotals) {
     val wide = LocalWindow.current == ShareWindow.Desktop
     val sections = if (wide) listOf("База", "Личность", "Заметки")
         else listOf("База", "Характеристики", "Способности", "Преимущества", "Личность", "Заметки")
-    var tab by rememberSaveable { mutableStateOf("База") }
+    val nav=LocalNav.current
+    val linked=linkArgument(nav.current,"tab")
+    val keys=if (wide) listOf("base","personality","journal") else vampireSheetIds
+    var tab by rememberSaveable(editor.id,linked,wide) { mutableStateOf(sections.getOrElse(keys.indexOf(linked)) { "База" }) }
+    fun select(index:Int) {
+        tab=sections[index]
+        nav.sheetSection(editor.id,keys[index].takeIf { index!=0 })
+    }
     val current = tab.takeIf { it in sections } ?: "База"
     val icons = if (wide) listOf(Res.drawable.sheet_tab_personality,Res.drawable.sheet_tab_personality,Res.drawable.sheet_edit_note)
         else listOf(Res.drawable.sheet_tab_personality,Res.drawable.sheet_tab_stats,Res.drawable.sheet_tab_skills,
             Res.drawable.sheet_tab_magic,Res.drawable.sheet_tab_personality,Res.drawable.sheet_edit_note)
     val tabMotion = remember { ShareTabMotion() }
     SystemSections(sections,icons,sections.indexOf(current).coerceAtLeast(0),
-        distribute=LocalWindow.current!=ShareWindow.Phone, motion=tabMotion) { tab = sections[it] }
-    ShareTabPager(sections, current, { tab = it }, swipeEnabled = !wide, tabMotion = tabMotion) { page ->
+        distribute=LocalWindow.current!=ShareWindow.Phone, motion=tabMotion) { select(it) }
+    ShareTabPager(sections, current, { select(sections.indexOf(it)) }, swipeEnabled = !wide, tabMotion = tabMotion) { page ->
         Page {
             when {
                 page == "База" && wide -> Row(horizontalArrangement=Arrangement.spacedBy(20.dp)) {

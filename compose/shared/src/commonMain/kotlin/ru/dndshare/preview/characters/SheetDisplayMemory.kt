@@ -35,6 +35,11 @@ internal class SheetDisplayMemory {
             it.derived.sheet.sourceVersionId == sheet.sourceVersionId
     }
 
+    fun forget(id:String) {
+        displays.remove(id)
+        if (entry?.id==id) entry=null
+    }
+
     fun put(id: String, display: SheetDisplay) {
         displays.remove(id)
         displays[id] = display

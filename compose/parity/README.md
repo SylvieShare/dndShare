@@ -14,6 +14,10 @@
 
 Автономный прогон начинается с отдельной копии Git без каталога frontend. Подмодуль UI берётся из закреплённой ревизии. Соберите APK и Wasm по [инструкции](../README.md), запустите `python -B compose/scripts/verify_content.py` из корня. Проверьте `--guest-wizard` без входа, `--wizard-flow`, `--catalogue-images`, `--dawn`, `--inventory-events` и `--queue` с входом в dev, затем `--reading` в production. Для проверки split и отката выполните `node scripts/release/web-switch-smoke.mjs <путь-к-готовому-Vue-dist>`. Эти проверки не меняют домены или данные пользователей.
 
+## Ссылки на лист в Preview 0.2.172
+
+[Браузерный сценарий](../scripts/sheet-links-smoke.mjs) запускается из compose через `node scripts/smoke.mjs --dev --signed-in --sheet-links`. Он проверяет ответы 401, 403 и 404, повтор, вход, выход из закрытого листа, переходы по разделам трёх систем, адрес после перезагрузки и число запросов листа. [Android-проверка](../androidApp/src/androidTest/kotlin/ru/dndshare/preview/SheetLinksTest.kt) работает на одноразовом эмуляторе со сборкой smoke, тестовым APK и локальным `node scripts/smoke.mjs --dev --signed-in --serve` на проброшенном порту 18645. Запускать через `adb -s $Serial shell am instrument -w -e class ru.dndshare.preview.SheetLinksTest ru.dndshare.preview.smoke.test/androidx.test.runner.AndroidJUnitRunner`. Явные Intent проверяют обработчик приложения. Автоматический выбор приложений Android и Universal Links iOS проверяются отдельно.
+
 ## Граница аккаунта в Preview 0.2.171
 
 [Две вкладки](../scripts/profile-boundary-smoke.mjs) открывают список владельца, повторно загружают его с отключённым API и меняют аккаунт во второй вкладке. Для запуска из compose используйте `node scripts/smoke.mjs --dev --signed-in --profile-boundary`. На оптимизированной сборке повторите команду без `--dev`, чтобы проверить перезапуск с полностью отключённой сетью после установки service worker. Проверяются скрытие прежнего списка, отсутствие окна входа поверх подтверждённого профиля и очистка ключей прежнего владельца.

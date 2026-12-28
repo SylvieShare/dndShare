@@ -101,6 +101,7 @@ internal fun appPath(input: String): String? {
 
 internal val String.pageKey get()=when {
     startsWith("/sessions/") -> substringBefore('?')
+    startsWith("/char/") -> substringBefore('?')+(linkArgument(this,"session")?.let { "?session=$it" } ?: "")
     startsWith("/handbook/objects/") -> withoutSelection()
     else -> this
 }

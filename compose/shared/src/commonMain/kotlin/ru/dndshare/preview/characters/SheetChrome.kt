@@ -41,6 +41,18 @@ internal fun sheetLinkTab(name:String?):SheetTab = when(name) {
     else -> SheetTab.Stats
 }
 
+internal fun SheetTab.sectionId():String?=when(this) {
+    SheetTab.Stats -> null
+    SheetTab.Actions -> "weapons"
+    SheetTab.Features -> "abilities"
+    SheetTab.Inventory -> "inventory"
+    SheetTab.Magic -> "spells"
+    SheetTab.Personality -> "personality"
+    SheetTab.Diary -> "journal"
+    SheetTab.History -> "history"
+    SheetTab.Reference -> "basic-actions"
+}
+
 private val mutedSilver = Color(0xffdce4ef)
 
 internal enum class SheetTab(val title: String, val icon: DrawableResource) {
@@ -153,12 +165,14 @@ private fun SheetHeaderFrame(
 private fun SheetBack(dnd: Boolean, wide: Boolean, preview: Boolean) {
     val nav = LocalNav.current
     val window = LocalWindow.current
+    val exit=nav.sheetExit(LocalSpace.current.user!=null)
+    val leave={ if (preview) nav.back() else nav.replace(exit.route) }
     if ((wide || window == ShareWindow.Desktop || (window == ShareWindow.Tablet && dnd)) && !preview) {
-        ShareTextButton({ nav.go("/chars") }) {
+        ShareTextButton(leave) {
             Icon(painterResource(Res.drawable.lucide_arrow_left), null, Modifier.size(16.dp))
-            Text("Персонажи", style = MaterialTheme.typography.labelSmall)
+            Text(if (exit.route=="/chars") "Персонажи" else exit.title, style = MaterialTheme.typography.labelSmall)
         }
-    } else ShareIconButton(nav::back) { Icon(painterResource(Res.drawable.lucide_arrow_left), "Назад") }
+    } else ShareIconButton(leave) { Icon(painterResource(Res.drawable.lucide_arrow_left), "Назад") }
 }
 
 @Composable
@@ -213,8 +227,9 @@ internal fun SheetHeader(
     val tablet = LocalWindow.current==ShareWindow.Tablet
     val compact = compactSheetHeader(dnd)
     val signedIn=LocalSpace.current.user!=null
-    var panel by remember(editor.id) {
-        mutableStateOf(if (dnd && editor.canEdit) when (linkArgument(nav.current, "tab")) {
+    val linked=linkArgument(nav.current,"tab")
+    var panel by remember(editor.id,linked) {
+        mutableStateOf(if (dnd && editor.canEdit) when (linked) {
             "health" -> "Хиты"
             "states" -> HeaderMetric.States.label
             else -> ""

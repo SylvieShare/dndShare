@@ -284,6 +284,12 @@ async function check(){
       assert.deepEqual(errors,[])
       return
     }
+    if (process.argv.includes('--signed-in') && process.argv.includes('--sheet-links')) {
+      const {sheetLinksSmoke}=await import('./sheet-links-smoke.mjs')
+      await sheetLinksSmoke(page,url,api.requests,output)
+      assert.deepEqual(errors,[])
+      return
+    }
     if (process.argv.includes('--signed-in') && process.argv.includes('--profile-boundary')) {
       const {profileBoundarySmoke}=await import('./profile-boundary-smoke.mjs')
       await profileBoundarySmoke(page,url,capture,api.requests,output)

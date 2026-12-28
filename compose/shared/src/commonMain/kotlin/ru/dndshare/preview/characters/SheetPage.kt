@@ -71,11 +71,16 @@ internal fun SheetPage(
     val memory = LocalSheetDisplayMemory.current
     val entry = memory.entry?.takeIf { it.id == id }
     val template = request.value?.sheet?.templateName ?: entry?.template
-    var selected by rememberSaveable { mutableStateOf(sheetLinkTab(linkArgument(nav.current,"tab")).name) }
+    val linked=linkArgument(nav.current,"tab")
+    var selected by rememberSaveable(id,linked) { mutableStateOf(sheetLinkTab(linked).name) }
+    fun selectTab(next:SheetTab) {
+        selected=next.name
+        if (preview==null) nav.sheetSection(id,next.sectionId())
+    }
     val tabMotion = remember { ShareTabMotion() }
     val showLoading = loadingAllowed ?: rememberSheetLoadingDelay(id).value
     val loading: @Composable (CharacterSheet?) -> Unit = {
-        if (showLoading) SheetLoading(it, entry, template, selected, preview != null, tabMotion) { next -> selected = next.name }
+        if (showLoading) SheetLoading(it, entry, template, selected, preview != null, tabMotion) { next -> selectTab(next) }
     }
     val registry = androidx.compose.runtime.saveable.LocalSaveableStateRegistry
     CompositionLocalProvider(registry provides if (master != null && request.value?.sheet?.userId != space.user?.id) null else registry.current) {
@@ -85,13 +90,12 @@ internal fun SheetPage(
             loading(null)
             return@Column
         }
-        if (master != null && master.revoked.collectAsState().value) {
-            LaunchedEffect(id,gallery) { gallery?.stop(id) }
-            Page {
-                ShareHeading("Доступ к листу закрыт")
-                ShareHint("Участник покинул сессию или изменились ваши права.")
-                ShareButton({ nav.replace("/sessions") }) { Text("К моим сессиям") }
+        val revoked=master?.revoked?.collectAsState()?.value==true
+        if (revoked || request.value==null && request.failure!=null) {
+            if (revoked || request.failureStatus in setOf(401,403,404)) {
+                LaunchedEffect(id,gallery) { gallery?.stop(id);memory.forget(id) }
             }
+            SheetFallback(request,revoked)
             return@Column
         }
         Loaded(request) { latest ->
@@ -180,7 +184,7 @@ internal fun SheetPage(
                 action.run { repo.visibility(id, !sheet.publicVisible); request.retry() }
             }, clone = {
                 action.run { nav.go("/char/" + repo.clone(id)) }
-            }, history = { selected = SheetTab.History.name }, party = {
+            }, history = { selectTab(SheetTab.History) }, party = {
                 if (editable && dnd) party(PartyAccess(id,memberships,rolls.chosen,{ rolls.chosen=it },
                     { room -> rolls.chosen=null; detached=detached+room },
                     editor.enabled && !saved.pending && !request.loading && !action.busy,sheet.version,{ request.retry() }))
@@ -217,7 +221,7 @@ internal fun SheetPage(
             if (viewer && (!dnd || wide)) ViewerNote()
             if (red || sheet.templateName == "VTM20") {
                 if (tab == SheetTab.History) {
-                    ShareTextButton({ selected = SheetTab.Stats.name }) { Text("Вернуться к листу") }
+                    ShareTextButton({ selectTab(SheetTab.Stats) }) { Text("Вернуться к листу") }
                     Page { ChangeList(editor, repo) }
                 } else if (red) RedSheet(id, editor, preview != null) { request.value = it }
                 else VampireSheet(editor,requireNotNull(display.vampire))
@@ -234,9 +238,9 @@ internal fun SheetPage(
                             verticalArrangement = Arrangement.spacedBy(12.dp)) { StatCards(editor, derived) }
                     }
                     Column(Modifier.weight(1f).fillMaxHeight()) {
-                        SheetTabs(tabs, tab, tabMotion) { selected = it.name }
+                        SheetTabs(tabs,tab,tabMotion,::selectTab)
                         if (viewer && dnd && !wide) ViewerNote()
-                        ShareTabPager(tabs, tab, { selected = it.name }, swipeEnabled = !wide && guide.page == null,
+                        ShareTabPager(tabs,tab,::selectTab, swipeEnabled = !wide && guide.page == null,
                             tabMotion = tabMotion, warmFirstNeighbor = dnd && !wide && guide.page==null &&
                                 tabs.firstOrNull()==SheetTab.Stats && tabs.getOrNull(1)==SheetTab.Actions) { page ->
                             Page(vertical = if (page == SheetTab.Actions) 0.dp else 16.dp) {

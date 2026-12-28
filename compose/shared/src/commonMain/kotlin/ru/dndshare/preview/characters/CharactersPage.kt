@@ -54,17 +54,6 @@ private fun CharacterListSkeleton() {
 }
 
 @Composable
-private fun CharacterListNotice(title:String,detail:String,button:String,click:()->Unit) {
-    Box(Modifier.fillMaxWidth().padding(top=24.dp),contentAlignment=Alignment.TopCenter) {
-        ShareTile(Modifier.widthIn(max=460.dp).fillMaxWidth(),padding=PaddingValues(20.dp)) {
-            ShareTitle(title,fontWeight=FontWeight.Bold,fontSize=18.sp)
-            ShareHint(detail)
-            ShareButton(click,Modifier.align(Alignment.End)) { Text(button) }
-        }
-    }
-}
-
-@Composable
 internal fun CharactersPage() {
     val space = LocalSpace.current
     val nav = LocalNav.current
@@ -79,7 +68,7 @@ internal fun CharactersPage() {
         Feedback(action)
         if (list.value==null && list.loading) CharacterListSkeleton()
         else if (list.value==null && list.failure!=null) {
-            CharacterListNotice("Не удалось загрузить персонажей",list.failure.orEmpty(),"Повторить",list::retry)
+            PageNotice("Не удалось загрузить персонажей",list.failure.orEmpty(),"Повторить",list::retry)
         } else Loaded(list) { result ->
             val withRoles = result.chars.any { "roles" in it.data["values"].objectValue() }
             val roles = if (!withRoles) emptyMap() else rememberRequest(Unit) {
@@ -88,10 +77,9 @@ internal fun CharactersPage() {
             val groups = result.chars.filter { it.name.contains(query.trim(), true) }.groupBy { it.sourceId }
                 .values.sortedWith(compareBy({ it.first().sourceId == null },{ it.first().sourceName.orEmpty().lowercase() }))
             if (groups.isEmpty()) {
-                if (result.chars.isEmpty()) CharacterListNotice("У вас пока нет персонажей",
-                    "Создайте первый лист. Его можно будет открыть с любого устройства.","Создать персонажа") {
-                    nav.go("/chars/new")
-                } else CharacterListNotice("Ничего не найдено","Попробуйте другое имя.","Сбросить поиск") { query="" }
+                if (result.chars.isEmpty()) PageNotice("У вас пока нет персонажей",
+                    "Создайте первый лист. Его можно будет открыть с любого устройства.","Создать персонажа",{ nav.go("/chars/new") })
+                else PageNotice("Ничего не найдено","Попробуйте другое имя.","Сбросить поиск",{ query="" })
                 return@Loaded
             }
             LazyVerticalGrid(columns = GridCells.Adaptive(440.dp),contentPadding = PaddingValues(bottom = 16.dp),

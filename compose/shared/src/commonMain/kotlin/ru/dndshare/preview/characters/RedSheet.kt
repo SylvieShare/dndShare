@@ -32,7 +32,15 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload:
     val catalogue = rememberRequest(space, cache = { space.catalogue.cachedRed() }) { space.catalogue.red() }
     val items = remember(catalogue.value) { catalogue.value.orEmpty().associateBy { it.redKey } }
     val pending = rememberRequest(space, id) { if (editor.owner) space.redRolls.pending(id) ?: buildJsonObject {} else buildJsonObject {} }
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val nav=LocalNav.current
+    val linked=linkArgument(nav.current,"tab")
+    var tab by rememberSaveable(id,linked) {
+        mutableIntStateOf(redSheetIds.indexOf(linked).takeIf { it>=0 && (!preview || it<redTabs.lastIndex) } ?: 0)
+    }
+    fun select(index:Int) {
+        tab=index
+        if (!preview) nav.sheetSection(id,redSheetIds[index].takeIf { index!=0 })
+    }
     var command by remember { mutableStateOf<JsonObject?>(null) }
     var result by remember { mutableStateOf<JsonObject?>(null) }
     val unconfirmed = pending.value?.takeIf { it.isNotEmpty() }
@@ -53,7 +61,7 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload:
         }
     }
     val tabMotion = remember { ShareTabMotion() }
-    RedNavigation(tabs,tab,tabMotion) { tab=it }
+    RedNavigation(tabs,tab,tabMotion) { select(it) }
     Feedback(action)
     if (unconfirmed != null) ShareTextButton({ roll(null) }, enabled = !action.busy) {
         Text("Получить предыдущий бросок · " + unconfirmed.text("title"))
@@ -82,13 +90,13 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, reload:
         val hp=remember(visible,stats) { RedHealth(visible,stats) }
         val ready=allowed && projection.value!=null && catalogue.value!=null
         CompositionLocalProvider(LocalRedDictionary provides dictionary) {
-        ShareTabPager(tabs.indices.toList(), tab, { tab = it }, swipeEnabled = LocalWindow.current != ShareWindow.Desktop, tabMotion = tabMotion) { page ->
+        ShareTabPager(tabs.indices.toList(), tab, { select(it) }, swipeEnabled = LocalWindow.current != ShareWindow.Desktop, tabMotion = tabMotion) { page ->
             Page(horizontal = if (LocalWindow.current == ShareWindow.Phone) 12.dp else 16.dp) {
                 if (catalogue.failure!=null && page in listOf(0,1,2)) {
                     ShareTextButton(catalogue::retry) { Text("Обновить справочник RED") }
                 }
                 when (page) {
-                    0 -> RedDashboard(current,hp,ready,preview,{tab=it}) {command=it}
+                    0 -> RedDashboard(current,hp,ready,preview,::select) {command=it}
                     1 -> RedSkills(visible,current,stats,ready && !hp.dead,{command=it})
                     2 -> {
                         RedCondition(current,hp)
