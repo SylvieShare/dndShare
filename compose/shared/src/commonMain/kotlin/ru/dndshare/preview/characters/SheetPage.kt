@@ -195,7 +195,7 @@ internal fun SheetPage(
             }
             if (!saved.pending || action.error != "Нет связи с сервером.") Feedback(action)
             if (saved.draft.blocked != null) {
-                ShareHint(saved.draft.blocked.orEmpty())
+                ShareHint(saved.draft.blocked.orEmpty(), Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp))
                 var confirm by remember { mutableStateOf(false) }
                 if (confirm) ShareDialog(
                     onDismissRequest = { confirm = false },
@@ -204,7 +204,7 @@ internal fun SheetPage(
                     dismissButton = { ShareTextButton({ confirm = false }) { Text("Отмена") } },
                 )
                 var review by remember(saved) { mutableStateOf<SheetReview?>(null) }
-                Row {
+                FlowRow(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
                     ShareTextButton({ action.run { review = repo.review(id, saved) } }, enabled = !action.busy) {
                         Text("Сравнить правки")
                     }

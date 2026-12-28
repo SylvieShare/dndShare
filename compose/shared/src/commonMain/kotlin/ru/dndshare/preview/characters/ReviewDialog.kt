@@ -29,11 +29,7 @@ internal fun ReviewDialog(
                     if (review.rejected) ShareHint("Сервер отклонил эту операцию. Проверьте значения перед повторной отправкой.")
                     else ShareHint("Независимые изменения сохранятся автоматически. Выбор касается всей операции.")
                     for (field in review.differences) {
-                        ShareHeading(changePath(field.path))
-                        ShareHint("На устройстве")
-                        Text(field.local.changeDescription())
-                        ShareHint("На сервере")
-                        Text(field.server.changeDescription())
+                        ReviewValues(field)
                     }
                     if (!review.canKeep) {
                         ShareHint("Запись изменилась целиком. Можно пропустить эту операцию или закрыть окно и сохранить черновик.")
@@ -51,4 +47,28 @@ internal fun ReviewDialog(
         },
         dismissButton = { ShareTextButton({ change(null) }, enabled = !action.busy) { Text("Отмена") } },
     )
+}
+
+@Composable
+private fun ReviewValues(field: FieldDifference) {
+    var source by remember(field) { mutableStateOf(false) }
+    val local = remember(field) { historyValue(field.local) }
+    val server = remember(field) { historyValue(field.server) }
+    val markup = field.local.changeDescription() != local || field.server.changeDescription() != server
+    ShareHeading(changePath(field.path))
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        ShareHint("На устройстве")
+        Text(if (source) field.local.changeDescription() else local, color = Share.colors.text)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        ShareHint("На сервере")
+        Text(if (source) field.server.changeDescription() else server, color = Share.colors.text)
+    }
+    if (markup) {
+        if (local == server && field.local != field.server)
+            ShareHint("Текст совпадает. Различия видны в разметке.")
+        ShareTextButton({ source = !source }) {
+            Text(if (source) "Скрыть разметку" else "Показать разметку")
+        }
+    }
 }

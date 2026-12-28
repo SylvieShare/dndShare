@@ -356,6 +356,24 @@ async function check(){
       assert.deepEqual(errors,[])
       return
     }
+    const flow=process.argv.includes('--wizard-flow')
+    const choices=process.argv.includes('--wizard-choices')
+    if(process.argv.includes('--wizard-conflict'))
+      assert(process.argv.includes('--wizard-return') && !process.argv.includes('--dev'))
+    if(process.argv.includes('--wizard-return')){
+      assert(process.env.DND_TEST_VUE_DIST,'Set DND_TEST_VUE_DIST to the frozen Vue distribution')
+      assert((flow && !process.argv.includes('--wizard-kit') && !process.argv.includes('--red-recipes')) ||
+        (choices && process.argv.includes('--wizard-grant')),'A complete creation scenario is required')
+    }
+    if(flow || choices){
+      assert(process.argv.includes('--signed-in') && !(flow && choices))
+      if(flow){
+        const {wizardFlow}=await import('./wizard-flow-smoke.mjs')
+        await wizardFlow(page,url,capture,api.requests)
+      }else await choiceSmoke(page,url,capture,api.requests)
+      assert.deepEqual(errors,[])
+      return
+    }
     if (process.argv.includes('--dev') && process.argv.includes('--signed-in')) {
       if (process.argv.includes('--collections')) {
         await collectionSmoke(page,url,capture,api.requests)
@@ -511,12 +529,6 @@ async function check(){
         assert.deepEqual(errors,[])
         return
       }
-      if (process.argv.includes('--wizard-flow')) {
-        const {wizardFlow}=await import('./wizard-flow-smoke.mjs')
-        await wizardFlow(page,url,capture,api.requests)
-        assert.deepEqual(errors,[])
-        return
-      }
       if (process.argv.includes('--level-up')) {
         const {levelSmoke}=await import('./level-up-smoke.mjs')
         await levelSmoke(page,url,capture,api.requests)
@@ -627,11 +639,6 @@ async function check(){
       if (handbookProbes.length) {
         assert.equal(handbookProbes.length,1,'Run each handbook scenario with a fresh fixture')
         await handbookProbes[0][1](page,url,capture,api.requests)
-        assert.deepEqual(errors,[])
-        return
-      }
-      if (process.argv.includes('--wizard-choices')) {
-        await choiceSmoke(page,url,capture,api.requests)
         assert.deepEqual(errors,[])
         return
       }

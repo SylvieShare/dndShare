@@ -165,10 +165,10 @@ export async function choiceSmoke(page,url,capture,requests) {
   assert.equal(values.items.sections[0].items.find(entry=>entry.item_id===805).count,10)
   assert.equal(requests.filter(r=>r==='POST /chars').length,1)
   await capture(grant?'wizard-grant-created':'wizard-created')
+  assert.equal(await localDraft(),null,'Successful creation must clear the saved draft')
   if(grant && process.env.DND_TEST_VUE_DIST){
     const {openWizardResultInVue}=await import('./wizard-result-vue.mjs')
     await openWizardResultInVue(page,url,uuid,restored)
   }
-  assert.equal(await localDraft(),null,'Successful creation must clear the saved draft')
 
 }

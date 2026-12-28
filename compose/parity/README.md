@@ -442,6 +442,60 @@ node scripts/smoke.mjs --dev --signed-in --wizard-flow --red-flow --red-recipes 
 нулевой лимит и повторное открытие без записи персонажа. Кадры `flow-red-recipe-*`
 сохраняются в `compose/build/smoke`. На устройстве ещё нужны проверки жестов и возврата.
 
+### Возврат из Vue с офлайн-правкой
+
+[Сценарий возврата](../scripts/wizard-return.mjs) использует только отдельный локальный стенд.
+Укажите путь к распакованному каталогу `frontend` замороженной сборки в `DND_TEST_VUE_DIST`,
+подготовьте снимок RED и соберите `:shared:wasmJsBrowserDistribution`. Запускайте из compose.
+Сборки `:shared:uiDev` и `:shared:wasmJsBrowserDistribution` запускайте в отдельных вызовах
+Gradle. У задач Kotlin/Wasm общий каталог промежуточных файлов, и совместный вызов
+может завершиться ошибкой `implicit dependency`.
+С флагом `--dev` проверяется только онлайн-часть, поскольку эта сборка не устанавливает
+релизный service worker.
+
+```sh
+node scripts/smoke.mjs --signed-in --wizard-return --wizard-flow --wizard-background
+node scripts/smoke.mjs --signed-in --wizard-return --wizard-flow --wizard-background --edition-2024
+node scripts/smoke.mjs --signed-in --wizard-return --wizard-flow --red-flow
+node scripts/smoke.mjs --signed-in --wizard-return --wizard-choices --wizard-grant
+```
+
+1. Создать и открыть лист в Compose. В другом профиле открыть его в Vue и изменить заметку D&D или псевдоним RED через редактор.
+2. Вернуться в первый профиль с прежней локальной версией. Проверить новую версию, все поля документа и отсутствие локальных изменений.
+3. Отключить сеть и запустить клиент в новой вкладке. Проверить источник оболочки, отсутствие успешных ответов API, документ в IndexedDB и изображение изменённого поля под полосой офлайна.
+4. Изменить то же поле офлайн, перезагрузить вкладку. Проверить старое значение, изменение, его ID, содержимое очереди и отсутствие записи на сервере.
+5. Вернуть сеть и перезагрузить вкладку. Дождаться отправки с прежним ID и правильной базовой версией, сверить весь документ на стенде и в кеше. Версия должна увеличиться один раз.
+
+Кадры `return-*-online.png`, `return-*-offline.png`, `return-*-pending.png` и `return-*-synced.png`
+лежат в `compose/build/smoke`. Это проверка двух клиентов на одном API с синтетическими
+данными. Она не доказывает восстановление при остановке Android-процесса и не заменяет
+проверку конфликтов с одновременной правкой того же поля.
+
+### Конфликт правок и остановка Android
+
+Для проверки столкновения изменений добавьте `--wizard-conflict` к релизному
+`--wizard-return`. Второй клиент меняет то же поле до подключения первого.
+После ответа 409 сравнение должно сохранить обе версии до явного выбора.
+Сценарий D&D оставляет правку устройства и проверяет новый ID отправки.
+Сценарий RED оставляет версию сервера и проверяет отсутствие повторной записи.
+
+```sh
+node scripts/smoke.mjs --signed-in --wizard-return --wizard-conflict --wizard-choices --wizard-grant
+node scripts/smoke.mjs --signed-in --wizard-return --wizard-conflict --wizard-flow --red-flow
+```
+
+[Проверку остановки](../scripts/sheet-restart.ps1) выполняйте только на отдельном
+эмуляторе с установленными `:androidApp:assembleSmoke` и `:androidApp:assembleSmokeAndroidTest`.
+Из каталога compose в PowerShell запустите `./scripts/sheet-restart.ps1 -Serial emulator-5582`,
+указав действительный серийный номер тестового эмулятора.
+
+[Android-тест](../androidApp/src/androidTest/kotlin/ru/dndshare/preview/SheetRestartTest.kt)
+работает с настоящей SQLite и тестовым транспортом. Скрипт ждёт получения пакета,
+проверяет PID, останавливает только `ru.dndshare.preview.smoke` и запускает вторую фазу.
+При повторном открытии сервер ещё недоступен. Отправка должна совпасть с исходным
+пакетом побайтово. После квитанции повторная синхронизация не должна отправлять запрос.
+Обычный запуск теста без фаз проверяет только закрытие БД и повторное открытие в процессе.
+
 ## Повторяемая сверка создания
 
 Нужны Node из проектного окружения, зависимости frontend и Gradle. Первая команда читает только публичные данные dndshare.ru без аккаунта. Снимок хранится в `compose/build/creation-parity`. Для повтора с теми же данными запустить без `--refresh`. Затем выполнить целевой тест, в Windows через `gradlew.bat`.

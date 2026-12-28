@@ -94,6 +94,11 @@ export async function openWizardResultInVue(page,url,uuid,original,{kind='grant'
       }))
       assert.deepEqual(reopened.data,{...original.data,var:{stats}})
     }
+    if(process.argv.includes('--wizard-return')){
+      const {roundTrip}=await import('./wizard-return.mjs')
+      await roundTrip({page,vue,url,uuid,kind,dir,reopened})
+      assert.deepEqual(failures,[])
+    }
     console.log('Vue',info.version,caseId,'opened twice and preserved all Compose values')
   } finally {await context.close()}
 }
