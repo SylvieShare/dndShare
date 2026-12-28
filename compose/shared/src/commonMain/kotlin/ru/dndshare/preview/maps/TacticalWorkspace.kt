@@ -59,7 +59,7 @@ internal fun TacticalWorkspace(book: CampaignBook, map: JsonObject, back: () -> 
     Column(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             ShareTextButton(back) { Text("К картам") }
-            Text(map.text("name"), Modifier.weight(1f), maxLines = 1)
+            ShareTitle(map.text("name"),Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
             ShareTextButton({ panel="Стол" },enabled=book.ready) { Text("Стол") }
             ShareTextButton(book.request::retry, enabled = !book.action.busy) { Text("Обновить") }
         }

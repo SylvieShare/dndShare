@@ -19,6 +19,7 @@ internal fun FormDialog(
     title: (@Composable () -> Unit)? = null,
     text: (@Composable () -> Unit)? = null,
     scrollable: Boolean = false,
+    width: androidx.compose.ui.unit.Dp = 520.dp,
 ) {
     val phone = LocalWindow.current == ShareWindow.Phone
     var compact by remember { mutableStateOf(phone) }
@@ -33,7 +34,7 @@ internal fun FormDialog(
     ShareEditorPanel(
         compact = compact,
         close = onDismissRequest,
-        width = 520.dp,
+        width = width,
         scrollable = scrollable,
         title = {
             Box(Modifier.weight(1f).padding(vertical = 8.dp)) { title?.invoke() }

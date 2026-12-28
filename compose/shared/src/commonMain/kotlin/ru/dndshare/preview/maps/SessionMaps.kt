@@ -53,26 +53,23 @@ internal fun SessionMaps(book: CampaignBook, data: JsonObject, open: (String) ->
     }
     if (background) CreateImageMap(book,{ background=false },open)
     if (adding) {
-        val library = rememberRequest(space) { space.maps.list(MapGroup.Mine) }
-        var selected by remember { mutableStateOf<String?>(null) }
-        ShareDialog(onDismissRequest = { adding = false },
-            title = { ShareHeading("Добавить карту") },
-            text = { Column {
-                if (LocalPhotos.current != null) ShareSecondaryButton({
+        val picker=rememberAction()
+        fun cancel() { if (!picker.busy) adding=false }
+        FormDialog(onDismissRequest=::cancel,width=980.dp,title={ ShareHeading("Добавить карту") },
+            text={
+                MapLibrary(action=picker,choose={ row ->
+                    val id=repo.addMap(view,row)
+                    adding=false
+                    request.retry()
+                    open(id)
+                })
+            },
+            dismissButton={
+                if (LocalPhotos.current!=null) ShareSecondaryButton({
                     adding=false; background=true
-                },enabled=!action.busy) { Text("Из изображения") }
-                Loaded(library) { rows ->
-                    if (rows.isEmpty()) ShareHint("Библиотека пуста.")
-                    else ChooseRow("Карта", rows.map { it.id to it.name }, listOfNotNull(selected)) { selected = it }
-                }
-                Feedback(action)
-            } },
-            confirmButton = { ShareButton({ action.run {
-                repo.addMap(view, requireNotNull(selected))
-                adding = false
-                request.retry()
-            } }, enabled = selected != null, busy = action.busy) { Text("Добавить") } },
-            dismissButton = { ShareTextButton({ adding = false }) { Text("Отмена") } })
+                },enabled=!picker.busy) { Text("Из изображения") }
+            },
+            confirmButton={ ShareTextButton(::cancel,enabled=!picker.busy) { Text("Отмена") } })
     }
     removing?.let { row ->
         ShareDialog(onDismissRequest = { removing = null }, title = { ShareHeading("Удалить карту из сессии?") },

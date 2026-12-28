@@ -55,11 +55,17 @@ internal fun MapPage(id: String, public: Boolean = false) {
                 ShareHint("Карту на изображении можно открыть внутри сессии.")
                 return@Loaded
             }
-            val catalogue = rememberRequest(id,map["id"],map["revision"],cache=repo::cachedModels) { repo.models() }
-            Loaded(catalogue) { list ->
-                val models=remember(list) { list.associateBy { it.id } }
-                MapPlan(document,Modifier.weight(1f).fillMaxWidth(),models)
-            }
+            LibraryScene(map)
         }
+    }
+}
+
+@Composable
+internal fun ColumnScope.LibraryScene(map:JsonObject) {
+    val repo=LocalSpace.current.maps
+    val catalogue=rememberRequest(repo,map["id"],map["revision"],cache=repo::cachedModels) { repo.models() }
+    Loaded(catalogue) { list ->
+        val models=remember(list) { list.associateBy { it.id } }
+        MapPlan(map["document"].objectValue(),Modifier.weight(1f).fillMaxWidth(),models,initial3D=true)
     }
 }

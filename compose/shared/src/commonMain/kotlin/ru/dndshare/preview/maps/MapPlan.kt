@@ -35,7 +35,7 @@ internal fun MapPlan(
     document: JsonObject, modifier: Modifier, models: Map<String, TileModel>,
     area: String? = null, cameras: CameraControls? = null, broadcast: SceneView? = null,
     fog: FogGrid? = null, public: Boolean = false, ground:List<GroundRun> = emptyList(),
-    editingTool:DecalTool?=null,editor:EditorActions?=null,table:TableCamera?=null,center:TableCenter?=null,place: ((Int, Int) -> Unit)? = null,
+    editingTool:DecalTool?=null,editor:EditorActions?=null,table:TableCamera?=null,center:TableCenter?=null,initial3D:Boolean=false,place: ((Int, Int) -> Unit)? = null,
 ) {
     if (document.text("kind") != "tiles") {
         ShareHint("Здесь доступен просмотр клеточных карт. Для карты на изображении откройте сайт.")
@@ -48,7 +48,7 @@ internal fun MapPlan(
     val density=LocalDensity.current.density
     val initialYaw=if (standalone) 45f else 30f
     val initialPitch=if (standalone) 35.26439f else 42f
-    var threeD by rememberSaveable { mutableStateOf(public || standalone || cameras!=null || broadcast!=null) }
+    var threeD by rememberSaveable { mutableStateOf(initial3D || public || standalone || cameras!=null || broadcast!=null) }
     var orbit by remember { mutableStateOf(false) }
     var angle by rememberSaveable { mutableFloatStateOf(initialYaw) }
     var pitch by rememberSaveable { mutableFloatStateOf(initialPitch) }

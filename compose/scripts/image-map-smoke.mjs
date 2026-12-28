@@ -33,7 +33,7 @@ export async function imageMapSmoke(page,url,capture,requests) {
   await page.waitForTimeout(1100)
   await tap(59,201)
   await tap(96,248)
-  await tap(119,413)
+  await tap(223,882)
   await capture('image-map-create')
   await tap(125,357)
   await page.keyboard.type('Testmap',{delay:30})

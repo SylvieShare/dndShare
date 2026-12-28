@@ -18,19 +18,25 @@ import ru.dndshare.data.*
 import ru.dndshare.preview.*
 import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
-import kotlin.math.roundToInt
 
 private data class ConfirmMap(val map: MapSummary,val publish: Boolean)
 
 @Composable
-internal fun MapList(startNew: Boolean = false, copySource: String? = null) {
+internal fun MapList(startNew: Boolean = false, copySource: String? = null) =
+    MapLibrary(rememberAction(),startNew,copySource)
+
+@Composable
+internal fun MapLibrary(action:Action,startNew:Boolean=false,copySource:String?=null,
+                        choose:(suspend (MapSummary)->Unit)?=null) {
+    val picker=choose!=null
+    var inspect by remember { mutableStateOf<String?>(null) }
     val repo = LocalSpace.current.maps
     val admin=LocalSpace.current.administration.admin
     var editingModels by remember { mutableStateOf(false) }
     val nav = LocalNav.current
     var scope by rememberSaveable { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
-    var grid by rememberSaveable { mutableStateOf(true) }
+    var grid by rememberSaveable { mutableStateOf(!picker) }
     var tags by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var creating by rememberSaveable { mutableStateOf(startNew) }
     var confirm by remember { mutableStateOf<ConfirmMap?>(null) }
@@ -44,10 +50,9 @@ internal fun MapList(startNew: Boolean = false, copySource: String? = null) {
         if (startNew) nav.go("/maps")
     }
     val group = MapGroup.entries[scope]
-    val request = rememberRequest(group,cache = { repo.cachedList(group) }) { repo.list(group) }
+    val request = rememberRequest(repo,group,cache = { repo.cachedList(group) }) { repo.list(group) }
     snapshot?.let { row-> MapPreviewDialog(row,{snapshot=null}) { snapshot=null;request.retry() } }
     val drafts = rememberRequest(repo,request.revision) { repo.pendingIds() }
-    val action = rememberAction()
     if (copySource != null) {
         val cancel = { if (!action.busy) nav.replace("/maps") }
         ShareDialog(onDismissRequest = cancel, title = { ShareHeading("Создать копию карты?") },
@@ -59,13 +64,45 @@ internal fun MapList(startNew: Boolean = false, copySource: String? = null) {
     }
     val icons = listOf(Res.drawable.lucide_map,Res.drawable.lucide_bookmark_check,Res.drawable.lucide_layout_grid)
     val wide = LocalWindow.current == ShareWindow.Desktop
-    Column(Modifier.fillMaxSize().padding(horizontal = if (wide) 28.dp else 16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Spacer(Modifier.height(if (wide) 24.dp else 12.dp))
-        Text("Собирайте свои карты и делитесь ими в бесплатном каталоге.",style = MaterialTheme.typography.bodyMedium,color=Share.colors.secondary)
-        ShareIconTabs(listOf("Мои","Подписки","Каталог"),scope,{ scope = it },selectedLabelOnly = !wide,distribute = true) {
+    val ready=!action.busy && !request.loading && request.failure==null
+    fun select(row:MapSummary) {
+        if (picker && row.usable) {
+            if (ready && row.id !in drafts.value.orEmpty() && drafts.value!=null)
+                action.run {
+                    if (row.id in repo.pendingIds()) {
+                        drafts.retry()
+                        throw Problem(409,"Сначала сохраните черновик карты.")
+                    }
+                    requireNotNull(choose)(row)
+                }
+        } else if (row.publishedAt!=null) inspect=row.id
+        else nav.go("/maps/editor/"+row.id)
+    }
+    fun subscribe(row:MapSummary) {
+        action.run {
+            repo.subscribe(row.id,!row.subscribed)
+            if (group==MapGroup.Following && row.subscribed) inspect=null
+            request.retry()
+        }
+    }
+    fun rate(row:MapSummary,score:Int) {
+        action.run { repo.rate(row,score); request.retry() }
+    }
+    fun duplicate(row:MapSummary) {
+        action.run { nav.go("/maps/editor/"+repo.copy(row.id).text("id")) }
+    }
+    val current=inspect?.let { id -> request.value?.find { it.id==id } }
+    if (current!=null) PublishedMap(current,ready,action,close={ inspect=null },
+        subscribe={ subscribe(current) },rate={ rate(current,it) },duplicate={ duplicate(current) },
+        choose=if (picker && current.usable) ({ select(current) }) else null)
+    Column(Modifier.fillMaxSize().padding(horizontal = if(picker) 0.dp else if (wide) 28.dp else 16.dp),
+        verticalArrangement=Arrangement.spacedBy(if (picker) 8.dp else 12.dp)) {
+        if (!picker) Spacer(Modifier.height(if (wide) 24.dp else 12.dp))
+        if (!picker) Text("Собирайте свои карты и делитесь ими в бесплатном каталоге.",style = MaterialTheme.typography.bodyMedium,color=Share.colors.secondary)
+        ShareIconTabs(listOf("Мои","Подписки","Каталог"),scope,{ if(!action.busy) scope = it },selectedLabelOnly = !wide,distribute = true) {
             Icon(painterResource(icons[it]),null,Modifier.size(20.dp))
         }
-        if (admin && scope==2) ShareTextButton({ editingModels=true }) { Text("Справочник 3D-моделей") }
+        if (!picker && admin && scope==2) ShareTextButton({ editingModels=true }) { Text("Справочник 3D-моделей") }
         val choices=remember(request.value) { availableMapTags(request.value.orEmpty().flatMap { it.tags }) }
         LaunchedEffect(choices,request.loading) {
             if (!request.loading && request.value!=null) tags=choices.filter { name -> tags.any { it.equals(name,true) } }
@@ -75,7 +112,7 @@ internal fun MapList(startNew: Boolean = false, copySource: String? = null) {
             tags=if (current!=null) tags-current else tags+tag
         }
         key(scope) { LibraryQuery(query,{ query=it },choices,tags,::toggle,grid) { grid=it } }
-        if (confirm == null) Feedback(action)
+        if (confirm == null && current==null) Feedback(action)
         Loaded(request) { result ->
             val rows=remember(result,query,tags) { result.filter { matchesMapTags(it.name,it.tags,query,tags) } }
             LazyVerticalGrid(if (grid) GridCells.Adaptive(280.dp) else GridCells.Fixed(1),
@@ -87,38 +124,30 @@ internal fun MapList(startNew: Boolean = false, copySource: String? = null) {
                 }
                 items(rows,key = { it.id }) { row ->
                     val dirty = row.id in drafts.value.orEmpty()
-                    val ready = !action.busy && !request.loading
-                    ShareTile(Modifier.fillMaxWidth(),onClick = { nav.go("/maps/editor/" + row.id) },
-                        padding=PaddingValues(12.dp),gap=12.dp) {
+                    val usable=ready && !dirty && drafts.value!=null
+                    ShareTile(Modifier.fillMaxWidth(),onClick = { select(row) },enabled=!action.busy && (!picker || !row.usable || usable),
+                        color=if(picker) Share.colors.raised else Share.colors.surface,padding=PaddingValues(12.dp),gap=12.dp) {
                         MapTileDetails(row,grid,dirty,tags,::toggle)
-                        if (row.publishedAt != null) {
-                            ShareHint(if (row.ratingCount == 0) "Нет оценок" else
-                                "Рейтинг · " + (row.rating * 10).roundToInt()/10.0 + " из 5 · " + row.ratingCount)
-                            if (!row.owned) FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                for (n in 1..5) ShareChip(row.myRating == n,{
-                                    action.run { repo.rate(row,if (row.myRating == n) 0 else n); request.retry() }
-                                },enabled = ready) { Text(n.toString()) }
+                        if (row.publishedAt!=null) MapRating(row,ready) { rate(row,it) }
+                        FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                            if (!row.owned && row.publishedAt!=null) MapSubscription(row,ready) { subscribe(row) }
+                            if (picker && row.usable) ShareSecondaryButton({ select(row) },enabled=usable) { Text("Выбрать") }
+                            if (picker && dirty) ShareHint("Перед добавлением сохраните правки в редакторе.")
+                            if (!picker) {
+                                if (row.owned && (row.previewStale || row.previewUrl.isNullOrBlank())) ShareTextButton({ snapshot=row },
+                                    enabled=ready && !dirty) { Text(if(row.previewStale) "Обновить превью" else "Создать превью") }
+                                if (row.owned && row.publishedAt == null) ShareSecondaryButton({
+                                    confirm = ConfirmMap(row,true)
+                                },enabled = ready && !dirty && row.revision > 0) {
+                                    Icon(painterResource(Res.drawable.lucide_globe),null,Modifier.size(16.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Опубликовать")
+                                }
+                                if (row.usable) ShareIconButton({ duplicate(row) },enabled=usable) { Icon(painterResource(Res.drawable.lucide_copy),"Создать личную копию",Modifier.size(17.dp)) }
+                                if (row.owned && row.publishedAt == null) ShareIconButton({
+                                    confirm = ConfirmMap(row,false)
+                                },enabled = ready && !dirty) { Icon(painterResource(Res.drawable.lucide_trash),"Удалить карту",Modifier.size(17.dp),tint = Share.colors.danger) }
                             }
-                        }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            if (!row.owned && row.publishedAt!=null) ShareTextButton({
-                                action.run { repo.subscribe(row.id,!row.subscribed); request.retry() }
-                            },enabled = ready) { Text(if (row.subscribed) "Отписаться" else "Подписаться") }
-                            if (row.owned && row.previewUrl.isNullOrBlank()) ShareTextButton({ snapshot=row },
-                                enabled=ready && !dirty) { Text("Создать превью") }
-                            if (row.owned && row.publishedAt == null) ShareSecondaryButton({
-                                confirm = ConfirmMap(row,true)
-                            },enabled = ready && !dirty && row.revision > 0) {
-                                Icon(painterResource(Res.drawable.lucide_globe),null,Modifier.size(16.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text("Опубликовать")
-                            }
-                            if (row.owned || row.subscribed) ShareIconButton({
-                                action.run { nav.go("/maps/editor/" + repo.copy(row.id).text("id")) }
-                            },enabled = ready && !dirty) { Icon(painterResource(Res.drawable.lucide_copy),"Создать личную копию",Modifier.size(17.dp)) }
-                            if (row.owned && row.publishedAt == null) ShareIconButton({
-                                confirm = ConfirmMap(row,false)
-                            },enabled = ready && !dirty) { Icon(painterResource(Res.drawable.lucide_trash),"Удалить карту",Modifier.size(17.dp),tint = Share.colors.danger) }
                         }
                     }
                 }

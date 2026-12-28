@@ -97,6 +97,29 @@ class CollectionActionsTest {
         assertEquals("DELETE /api/maps/ratings/room ",calls[2])
     }
 
+    @Test fun sessionUsesOnlyAnOwnedMapOrSubscribedPublicationAndOpensItsNewSnapshot()=runTest {
+        val master=SessionView(Campaign("table","Порт","active"),"gm")
+        val own=MapSummary("room","Дом",0,0,10.0,8.0,true,false,revision=3)
+        val public=own.copy(owned=false,publishedAt="2026-01-01")
+        var count=0
+        val repo=Sessions(Transport { path,method,raw ->
+            assertEquals("/api/sessions/table/maps",path)
+            assertEquals("POST",method)
+            assertEquals("""{"mapId":"room"}""",raw)
+            count++
+            Response(200,"""{"id":"copy-$count","source":{"id":"room"}}""")
+        },null)
+        assertFailsWith<IllegalArgumentException>{repo.addMap(master.copy(myRole="player"),own)}
+        assertFailsWith<IllegalArgumentException>{repo.addMap(master,public)}
+        assertFailsWith<IllegalArgumentException>{repo.addMap(master,public.copy(subscribed=true,publishedAt=null))}
+        assertEquals("copy-1",repo.addMap(master,own))
+        assertEquals("copy-2",repo.addMap(master,own.copy(publishedAt="2026-01-01")))
+        assertEquals("copy-3",repo.addMap(master,public.copy(subscribed=true)))
+        assertEquals(3,count)
+        val wrong=Sessions(Transport { _,_,_->Response(200,"""{"id":"copy","source":{"id":"different"}}""") },null)
+        assertEquals(502,assertFailsWith<Problem>{wrong.addMap(master,own)}.status)
+    }
+
     @Test fun modelDefinitionsAreNeverWrittenAsMapIdentifiers() = runTest {
         val uuid = "00000000-0000-0000-0000-000000000022"
         val api = Transport { path,_,_ ->

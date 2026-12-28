@@ -179,6 +179,12 @@ class Maps internal constructor(private val http: Transport, private val local: 
         return SavedMap(MapDraft(doc))
     }
 
+    suspend fun published(id:String):JsonObject {
+        val map=remote(id).draft.remote
+        if (map["publishedAt"] in listOf(null,JsonNull)) throw Problem(404,"Публикация недоступна.")
+        return map
+    }
+
     suspend fun open(id: String): SavedMap = lock.withLock {
         val previous = cached(id)
         val fresh = try { remote(id) } catch (error: Problem) {

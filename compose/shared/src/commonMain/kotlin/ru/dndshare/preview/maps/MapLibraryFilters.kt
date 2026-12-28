@@ -98,7 +98,9 @@ private fun MapImagePreview(row:MapSummary,modifier:Modifier) {
     Box(modifier.clip(MaterialTheme.shapes.medium).background(Share.colors.header),contentAlignment=Alignment.Center) {
         val url=row.previewUrl
         if (url!=null) Artwork(url,row.name,Modifier.fillMaxSize())
-        else ShareHint("Превью недоступно")
+        else Icon(painterResource(Res.drawable.lucide_map),"Без превью",Modifier.size(38.dp),tint=Share.colors.muted)
+        if (row.previewStale) Text("Прежний снимок",Modifier.align(Alignment.BottomCenter)
+            .background(Share.colors.popup,MaterialTheme.shapes.small).padding(5.dp),fontSize=11.sp)
     }
 }
 

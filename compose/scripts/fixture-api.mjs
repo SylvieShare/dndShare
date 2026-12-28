@@ -19,6 +19,9 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure,r
   }=data
   const {handle:direct,refresh}=fixtureStreams(data)
   const peers=data.livePeers?partyServer(data):null
+  const publication={...structuredClone(map),id:'catalogue',name:'Крепость на берегу',owned:false,author:'Ирина',
+    publishedAt:'2026-10-10',rating:4.5,ratingCount:2,myRating:0,subscribed:false}
+  const copies=[],snapshots=[]
   const requests = []
   let outgoing=[]
   function resolveCast(){
@@ -637,7 +640,16 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure,r
       refresh('/sessions/table/map-events')
       return reply(mapDisplay)
     }
-    if(p==='/sessions/table/maps')return reply({maps:[sessionMap,flatMap].filter(Boolean),display:mapDisplay})
+    if(p==='/sessions/table/maps' && req.method==='POST'){
+      const source=[publication,map,...copies].find(row=>row.id===body.mapId)
+      if(!source || !(source.owned||source.subscribed))return reply({},403)
+      const snapshot={...structuredClone(sessionMap),id:'snapshot-'+(snapshots.length+1),name:source.name,
+        document:structuredClone(source.document),source:{id:source.id,name:source.name},revision:1}
+      snapshots.push(snapshot)
+      refresh('/sessions/table/map-events')
+      return reply(snapshot)
+    }
+    if(p==='/sessions/table/maps')return reply({maps:[sessionMap,flatMap,...snapshots].filter(Boolean),display:mapDisplay})
     if(p==='/sessions/table/global-maps'){
       if(req.method==='GET')return reply({maps:worlds})
       const {imageId,name}=body
@@ -714,9 +726,42 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure,r
       res.writeHead(200,{'Content-Type':'image/png','Cache-Control':'no-store'})
       return res.end(thumbnail)
     }
-    if(p==='/maps')return reply(url.searchParams.get('scope')==='catalogue'
-      ? [{...map,id:'catalogue',owned:false,author:'Ирина',publishedAt:'2026-10-10',rating:4.5,ratingCount:2}] : [map])
-    if(p==='/maps/ratings/catalogue'&&req.method==='PUT')return reply({rating:body.rating})
+    if(p==='/maps'){
+      const scope=url.searchParams.get('scope')
+      return reply(scope==='catalogue'?[publication,...(map.publishedAt?[map]:[])]:
+        scope==='subscriptions'?(publication.subscribed?[publication]:[]):[map,...copies])
+    }
+    if(p==='/maps/catalogue')return reply(publication)
+    if(p==='/maps/subscriptions/catalogue'&&['PUT','DELETE'].includes(req.method)){
+      publication.subscribed=req.method==='PUT'
+      return reply(publication)
+    }
+    if(p==='/maps/ratings/catalogue'&&['PUT','DELETE'].includes(req.method)){
+      const score=req.method==='PUT'?body.rating:0
+      if(!Number.isInteger(score)||score<0||score>5)return reply({},400)
+      publication.myRating=score
+      publication.ratingCount=score?3:2
+      publication.rating=(9+score)/publication.ratingCount
+      return reply(publication)
+    }
+    if(p==='/maps/library/publish'&&req.method==='POST'){
+      if(!map.publishedAt){
+        if(body.revision!==map.revision)return reply({},409)
+        map.publishedAt='2026-12-28'
+        map.revision++
+      }
+      return reply(map)
+    }
+    if(p==='/maps/catalogue/copy'||p==='/maps/library/copy'){
+      const src=p.includes('catalogue')?publication:map
+      if(!src.owned&&!src.subscribed)return reply({},403)
+      const copy={...structuredClone(src),id:'private-'+(copies.length+1),name:src.name+' · копия',
+        owned:true,subscribed:false,publishedAt:null,revision:1,rating:0,ratingCount:0,myRating:0}
+      copies.push(copy)
+      return reply(copy)
+    }
+    const own=copies.find(row=>p==='/maps/'+row.id)
+    if(own)return reply(own)
     if(p==='/public/sessions/DEMO/map' && mapDisplay.revision>1 && !mapDisplay.visible)return reply({display:mapDisplay,map:null})
     if(p==='/public/sessions/DEMO/map')return reply({display:mapDisplay.visible?mapDisplay:{visible:true},map:{...map,id:mapDisplay.mapId||map.id,owned:false,
       document:{...map.document,zones:[{id:'room',cells:[],rects:[{x:2,y:1,width:5,height:7}]}]},
@@ -740,6 +785,7 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure,r
       return res.end(mesh)
     }
     if(p==='/maps/library' && req.method==='PATCH'){
+      if(map.publishedAt)return reply({},403)
       if(body.baseVersion!==map.revision)return reply({},409)
       try { Object.assign(map,applyDocumentPatches(structuredClone(map),body.patches)) }
       catch { return reply({},400) }

@@ -144,9 +144,14 @@ class Sessions internal constructor(private val http: Transport, private val str
         present(view,JsonObject(state+mapOf("visible" to JsonPrimitive(true),"mode" to JsonPrimitive("material"),
             "materialId" to JsonPrimitive(id))),current)
     }
-    suspend fun addMap(view: SessionView, mapId: String) {
-        require(view.master)
-        http.call(path(view.session.uuid) + "/maps","POST",buildJsonObject { put("mapId", segment(mapId)) })
+    suspend fun addMap(view:SessionView,map:MapSummary):String {
+        require(view.master && map.usable)
+        val saved=http.json(path(view.session.uuid)+"/maps","POST",buildJsonObject { put("mapId",segment(map.id)) })
+        val id=saved.text("id")
+        val source=(saved["source"] as? JsonObject)?.text("id")
+        if (id.isBlank() || id==map.id || source!=map.id)
+            throw Problem(502,"Обновите список карт и проверьте добавленную копию.")
+        return segment(id)
     }
     suspend fun removeMap(view: SessionView, mapId: String) {
         require(view.master)
@@ -194,7 +199,9 @@ data class MapSummary(
     val width: Double, val height: Double, val owned: Boolean, val subscribed: Boolean,
     val author: String = "", val tags: List<String> = emptyList(), val previewUrl: String? = null,
     val revision: Long = 0, val publishedAt: String? = null, val rating: Double = 0.0,
-    val ratingCount: Int = 0, val myRating: Int = 0,
+    val ratingCount: Int = 0, val myRating: Int = 0, val previewStale:Boolean=false,
 )
+
+val MapSummary.usable get()=owned || (publishedAt!=null && subscribed)
 
 enum class MapGroup(val key: String) { Mine("own"), Following("subscriptions"), Catalogue("catalogue") }
