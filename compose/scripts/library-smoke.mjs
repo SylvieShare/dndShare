@@ -65,7 +65,7 @@ export async function librarySmoke(page,url,capture,requests) {
   assert.deepEqual(sessionMaps.maps.find(m=>m.id===copy.id),copy)
   await tap(62,161)
   await capture('library-before-publish')
-  await tap(232,681)
+  await tap(99,681)
   await capture('library-publish')
   assert.ok(!requests.includes('POST /maps/library/publish'))
   const published=await submit('POST','maps/library/publish',268,539)

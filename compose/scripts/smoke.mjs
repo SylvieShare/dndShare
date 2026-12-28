@@ -437,6 +437,12 @@ async function check(){
         assert.ok(errors[0].startsWith('409 '+url+'api/items/117?expectedVersion='))
         return
       }
+      if (process.argv.includes('--auto-preview')) {
+        const {autoPreviewSmoke}=await import('./preview-smoke.mjs')
+        await autoPreviewSmoke(page,url,capture,api.requests)
+        assert.deepEqual(errors,[])
+        return
+      }
       if (process.argv.includes('--library')) {
         const {librarySmoke}=await import('./library-smoke.mjs')
         await librarySmoke(page,url,capture,api.requests)

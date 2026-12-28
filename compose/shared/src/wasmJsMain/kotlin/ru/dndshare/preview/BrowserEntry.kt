@@ -22,17 +22,33 @@ import ru.dndshare.data.*
 private external fun toggleFullscreen():Promise<JsString>
 private val browserFullscreen:suspend ()->Boolean={ toggleFullscreen().await<JsString>().toString()=="ok" }
 
-@JsFun("""async (path, method, body) => {
+@JsFun("""timeout => {
+    const controller=new AbortController()
+    const timer=setTimeout(()=>controller.abort(),timeout)
+    return {signal:controller.signal,close:()=>{clearTimeout(timer);controller.abort()}}
+}""")
+private external fun previewController(timeout:Int):JsAny
+
+@JsFun("controller => controller.close()")
+private external fun closePreview(controller:JsAny)
+
+internal suspend fun previewRequest(enabled:Boolean,timeout:Int,request:(JsAny?)->Promise<JsString>):String {
+    val controller=if (enabled) previewController(timeout) else null
+    return try { request(controller).await<JsString>().toString() }
+    finally { if (controller!=null) closePreview(controller) }
+}
+
+@JsFun("""async (path, method, body, controller) => {
     try {
         const response = await fetch(path, {
             method, body, credentials: 'same-origin', cache: 'no-store', redirect:'error',
-            signal: AbortSignal.timeout(30000),
+            signal: controller?.signal ?? AbortSignal.timeout(30000),
             headers:body===null ? {Accept:'application/json'} : {Accept:'application/json','Content-Type':'application/json'}
         })
         return JSON.stringify({status:response.status,body:await response.text()})
     } catch (failure) { return JSON.stringify({status:0,body:''}) }
 }""")
-private external fun fetchApi(path: String, method: String, body: String?): Promise<JsString>
+private external fun fetchApi(path: String, method: String, body: String?, controller:JsAny?): Promise<JsString>
 
 @JsFun("""(op,key,expected,value,other,prior,next,guards) => new Promise((resolve,reject) => {
     const open = indexedDB.open('dndshare-compose',1)
@@ -236,7 +252,9 @@ fun main() {
     observeForeground { foreground.value = it }
     val transport = Transport { path, method, body ->
         require(path.startsWith("/api/"))
-        Json.decodeFromString<Response>(fetchApi(path, method, body).await<JsString>().toString())
+        Json.decodeFromString<Response>(previewRequest(path.endsWith("/preview-context"),30000) {
+            fetchApi(path,method,body,it)
+        })
     }
     val client = Client(transport, BrowserStore, browserEvents, BrowserPhotos, BrowserPriorStorage)
     val navigation = Navigation(route(), ::navigate)

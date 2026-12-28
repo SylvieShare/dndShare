@@ -79,6 +79,7 @@ data class SheetChange(
     val version: Long,
     val mutationId: String? = null,
     val patches: List<SheetPatch> = emptyList(),
+    val metadata: JsonElement? = null,
 )
 
 data class SheetSnapshot(val sheet: CharacterSheet, val draft: SheetDraft) {

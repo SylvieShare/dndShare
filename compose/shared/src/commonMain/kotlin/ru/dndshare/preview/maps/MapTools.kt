@@ -181,6 +181,9 @@ internal fun ColumnScope.MapEditor(initial: SavedMap, request: Request<SavedMap>
     })
     val schedule=enabled && !hold && unlocked && ready && valid && !LocalOffline.current && !automatic.loading
     val paused=studio.interacting || details || reference || confirm
+    val candidate=if (ready && !paused && !models.loading && models.failure==null && !request.loading)
+        saved.previewTarget() else null
+    AutomaticPreviews(listOfNotNull(candidate),8000L)
     LaunchedEffect(saved,schedule,paused) {
         if (schedule && !paused) {
             delay(1800)

@@ -130,3 +130,29 @@ fun tableModelScope(document:JsonObject,state:JsonObject):TableModelScope {
     }
     return TableModelScope(models,creatures)
 }
+
+/** Stored thumbnails are shared with catalogue visitors. Exclude masked owners
+ * and their attachments before scheduling any geometry or texture requests. */
+fun snapshotDocument(document:JsonObject):JsonObject {
+    val areas=document.rows("areas").filter { it.flag("hidden") || it.flag("fog") }
+    val dark=areas.map { it.text("id") }.toSet()
+    val tiles=areas.flatMap { it["tileIds"].arrayValue() }.toSet()
+    val objects=areas.flatMap { it["objectIds"].arrayValue() }.toMutableSet()
+    for (row in document.rows("objects")) {
+        if (row["placement"].objectValue()["tileId"] in tiles) row["id"]?.let(objects::add)
+    }
+    return JsonObject(document+buildJsonObject {
+        put("tiles",JsonArray(document.rows("tiles").filterNot { it["id"] in tiles }))
+        put("objects",JsonArray(document.rows("objects").filterNot { it["id"] in objects }))
+        put("lights",JsonArray(document.rows("lights").filterNot { it.text("areaId") in dark }))
+        put("decals",JsonArray(document.rows("decals").filter { decal ->
+            val owner=decal["anchor"].objectValue()
+            when (owner.text("kind")) {
+                "tile" -> owner["id"] !in tiles
+                "object" -> owner["id"] !in objects
+                else -> false
+            }
+        }))
+        put("tokens",JsonArray(emptyList()))
+    })
+}

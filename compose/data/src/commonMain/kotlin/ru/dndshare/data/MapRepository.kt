@@ -1,5 +1,6 @@
 package ru.dndshare.data
 
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -36,6 +37,7 @@ data class SavedMap(
 
 class Maps internal constructor(private val http: Transport, private val local: LocalStore) {
     private val lock = Mutex()
+    private val previewLock = Mutex()
     private val queue = DocumentQueue(local, "map-drafts")
     private fun path(id: String) = "/maps/" + segment(id)
     private fun key(id: String) = "map:" + segment(id)
@@ -71,12 +73,35 @@ class Maps internal constructor(private val http: Transport, private val local: 
 
     suspend fun preview(row:MapSummary):PreviewScene {
         require(row.owned)
-        val data=http.json(path(row.id)+"/preview-context")
+        return previewContext(row.id)
+    }
+
+    private suspend fun previewContext(id:String):PreviewScene {
+        val data=http.json(path(id)+"/preview-context")
         val signature=data.text("signature")
         if (!signature.matches(Regex("[a-f0-9]{64}"))) throw Problem(502,"Карта не содержит подписи превью.")
         val modelList=decodeModels("/maps/models",data.getValue("models").jsonArray)
         return PreviewScene(data.getValue("document").jsonObject,modelList.associateBy { it.id },signature,data.text("previewUrl"))
     }
+
+    /** Only one hidden renderer is active per workspace. The server verifies the
+     * signature again after the upload, including a change to any referenced model. */
+    suspend fun updatePreview(target:PreviewTarget,photos:Photos,render:suspend (PreviewScene)->ByteArray?):String? =
+        previewLock.withLock {
+            suspend fun eligible():Boolean {
+                val map=cached(target.id) ?: return true
+                return !map.dirty && !map.conflict && map.sending==null &&
+                    (map.draft.remote.text("revision").toLongOrNull() ?: 0L)<=target.revision
+            }
+            if (!eligible()) return@withLock null
+            val data=previewContext(target.id)
+            if (data.signature!=target.signature) return@withLock null
+            if (data.stored.isNotBlank()) return@withLock data.stored
+            val bytes=render(data) ?: return@withLock null
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            if (!eligible()) return@withLock null
+            photos.mapPreview(target.id,data.signature,bytes)
+        }
 
     private fun decodeModels(endpoint:String,entries:JsonArray):List<TileModel> {
         val seen = mutableSetOf<String>()
@@ -250,7 +275,8 @@ class Maps internal constructor(private val http: Transport, private val local: 
             throw error
         }
         val fields = applySheetPatches(queued.draft.remote, result.patches)
-        val updated = JsonObject(fields + ("revision" to JsonPrimitive(result.version)))
+        val metadata=result.metadata as? JsonObject
+        val updated=mapWithPreviewMetadata(fields,metadata,result.version)
         return SavedMap(MapDraft(updated)).also { write(queued, it) }
     }
 

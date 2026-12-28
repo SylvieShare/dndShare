@@ -199,7 +199,7 @@ data class MapSummary(
     val width: Double, val height: Double, val owned: Boolean, val subscribed: Boolean,
     val author: String = "", val tags: List<String> = emptyList(), val previewUrl: String? = null,
     val revision: Long = 0, val publishedAt: String? = null, val rating: Double = 0.0,
-    val ratingCount: Int = 0, val myRating: Int = 0, val previewStale:Boolean=false,
+    val ratingCount: Int = 0, val myRating: Int = 0, val previewStale:Boolean=false,val previewSignature:String="",
 )
 
 val MapSummary.usable get()=owned || (publishedAt!=null && subscribed)

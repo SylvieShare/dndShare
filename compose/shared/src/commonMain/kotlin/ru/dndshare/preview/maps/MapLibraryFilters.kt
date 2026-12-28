@@ -94,21 +94,26 @@ internal fun MapMissing(group:MapGroup,filter:Boolean,reset:()->Unit) {
 }
 
 @Composable
-private fun MapImagePreview(row:MapSummary,modifier:Modifier) {
+private fun MapImagePreview(row:MapSummary,modifier:Modifier,manual:(()->Unit)?) {
     Box(modifier.clip(MaterialTheme.shapes.medium).background(Share.colors.header),contentAlignment=Alignment.Center) {
         val url=row.previewUrl
-        if (url!=null) Artwork(url,row.name,Modifier.fillMaxSize())
-        else Icon(painterResource(Res.drawable.lucide_map),"Без превью",Modifier.size(38.dp),tint=Share.colors.muted)
-        if (row.previewStale) Text("Прежний снимок",Modifier.align(Alignment.BottomCenter)
+        if (!url.isNullOrBlank()) Artwork(url,row.name,Modifier.fillMaxSize())
+        else if (manual==null) Icon(painterResource(Res.drawable.lucide_map),"Без превью",Modifier.size(38.dp),tint=Share.colors.muted)
+        if (manual!=null) {
+            val position=if (row.previewStale) Alignment.BottomCenter else Alignment.Center
+            ShareTextButton(manual,Modifier.align(position).background(Share.colors.popup,MaterialTheme.shapes.small)) {
+                Text(if (row.previewStale) "Обновить превью" else "Создать превью")
+            }
+        } else if (row.previewStale) Text("Прежний снимок",Modifier.align(Alignment.BottomCenter)
             .background(Share.colors.popup,MaterialTheme.shapes.small).padding(5.dp),fontSize=11.sp)
     }
 }
 
 @Composable
-internal fun MapTileDetails(row:MapSummary,grid:Boolean,dirty:Boolean,tags:List<String>,toggle:(String)->Unit) {
-    if (grid) MapImagePreview(row,Modifier.fillMaxWidth().height(190.dp))
+internal fun MapTileDetails(row:MapSummary,grid:Boolean,dirty:Boolean,tags:List<String>,toggle:(String)->Unit,manual:(()->Unit)?) {
+    if (grid) MapImagePreview(row,Modifier.fillMaxWidth().height(190.dp),manual)
     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-        if (!grid) MapImagePreview(row,Modifier.size(108.dp,112.dp))
+        if (!grid) MapImagePreview(row,Modifier.size(108.dp,112.dp),manual)
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)) {
             FlowRow(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                 Text(row.name,style=MaterialTheme.typography.displayLarge.copy(fontSize=18.sp,lineHeight=22.sp),
@@ -120,8 +125,8 @@ internal fun MapTileDetails(row:MapSummary,grid:Boolean,dirty:Boolean,tags:List<
                 },color=Share.colors.secondary,fontSize=10.sp,lineHeight=22.sp)
             }
             if (row.author.isNotBlank()) Text(row.author,color=Share.colors.secondary,fontSize=12.sp,lineHeight=17.sp)
-            Text("${row.width.toInt()} × ${row.height.toInt()} клеток · ${row.tileCount} плиток"+
-                (if (row.objectCount>0) " · ${row.objectCount} объектов" else ""),fontSize=12.sp,lineHeight=17.sp,
+            Text("${row.width.toInt()} × ${row.height.toInt()} · Плитки ${row.tileCount}"+
+                (if (row.objectCount>0) " · Объекты ${row.objectCount}" else ""),fontSize=12.sp,lineHeight=17.sp,
                 color=Share.colors.secondary)
             if (row.tags.isNotEmpty()) FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),
                 verticalArrangement=Arrangement.spacedBy(4.dp)) {

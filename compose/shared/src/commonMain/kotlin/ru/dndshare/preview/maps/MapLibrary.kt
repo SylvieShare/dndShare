@@ -115,7 +115,14 @@ internal fun MapLibrary(action:Action,startNew:Boolean=false,copySource:String?=
         if (confirm == null && current==null) Feedback(action)
         Loaded(request) { result ->
             val rows=remember(result,query,tags) { result.filter { matchesMapTags(it.name,it.tags,query,tags) } }
-            LazyVerticalGrid(if (grid) GridCells.Adaptive(280.dp) else GridCells.Fixed(1),
+            val scroll=rememberLazyGridState()
+            if (!picker) LibraryPreviews(scroll,rows,ready && confirm==null && snapshot==null &&
+                current==null && !creating && drafts.value!=null) { target,url ->
+                request.value=request.value?.map { row ->
+                    if (row.previewTarget()==target) row.copy(previewUrl=url,previewStale=false) else row
+                }
+            }
+            LazyVerticalGrid(if (grid) GridCells.Adaptive(280.dp) else GridCells.Fixed(1),state=scroll,
                 modifier = Modifier.sharePageTransition(scope to grid, scope),
                 contentPadding=PaddingValues(top=4.dp,bottom=16.dp),
                 horizontalArrangement=Arrangement.spacedBy(18.dp),verticalArrangement=Arrangement.spacedBy(18.dp)) {
@@ -127,15 +134,15 @@ internal fun MapLibrary(action:Action,startNew:Boolean=false,copySource:String?=
                     val usable=ready && !dirty && drafts.value!=null
                     ShareTile(Modifier.fillMaxWidth(),onClick = { select(row) },enabled=!action.busy && (!picker || !row.usable || usable),
                         color=if(picker) Share.colors.raised else Share.colors.surface,padding=PaddingValues(12.dp),gap=12.dp) {
-                        MapTileDetails(row,grid,dirty,tags,::toggle)
+                        val manual=if (!picker && row.owned && (row.previewStale || row.previewUrl.isNullOrBlank()))
+                            ({ snapshot=row }) else null
+                        MapTileDetails(row,grid,dirty,tags,::toggle,if (usable) manual else null)
                         if (row.publishedAt!=null) MapRating(row,ready) { rate(row,it) }
                         FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                             if (!row.owned && row.publishedAt!=null) MapSubscription(row,ready) { subscribe(row) }
                             if (picker && row.usable) ShareSecondaryButton({ select(row) },enabled=usable) { Text("Выбрать") }
                             if (picker && dirty) ShareHint("Перед добавлением сохраните правки в редакторе.")
                             if (!picker) {
-                                if (row.owned && (row.previewStale || row.previewUrl.isNullOrBlank())) ShareTextButton({ snapshot=row },
-                                    enabled=ready && !dirty) { Text(if(row.previewStale) "Обновить превью" else "Создать превью") }
                                 if (row.owned && row.publishedAt == null) ShareSecondaryButton({
                                     confirm = ConfirmMap(row,true)
                                 },enabled = ready && !dirty && row.revision > 0) {

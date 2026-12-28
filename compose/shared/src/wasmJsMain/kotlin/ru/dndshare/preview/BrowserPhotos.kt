@@ -57,7 +57,7 @@ private external fun photoContents(files:JsAny,index:Int,limit:Int,edge:Int):Pro
 }""")
 private external fun downloadImage(encoded:String,mime:String,name:String)
 
-@JsFun("""async (encoded, path, icon, decalName) => {
+@JsFun("""async (encoded, path, icon, decalName, controller) => {
     try {
         const form = new FormData()
         if (decalName!==null) {
@@ -71,12 +71,12 @@ private external fun downloadImage(encoded:String,mime:String,name:String)
         if (icon) form.append('purpose','character_icon')
         const r = await fetch(path, {
             method:'POST', body:path.includes('/preview?signature=')?new Blob([buffer],{type:'image/webp'}):form, credentials:'same-origin', cache:'no-store',
-            signal:AbortSignal.timeout(60000), redirect:'error'
+            signal:controller?.signal ?? AbortSignal.timeout(60000), redirect:'error'
         })
         return JSON.stringify({status:r.status,body:r.ok ? await r.text() : ''})
     } catch { return JSON.stringify({status:0,body:''}) }
 }""")
-private external fun postPhoto(encoded: String, path: String, icon: Boolean, decalName: String?): Promise<JsString>
+private external fun postPhoto(encoded: String, path: String, icon: Boolean, decalName: String?,controller:JsAny?): Promise<JsString>
 
 internal object BrowserPhotos : PhotoPicker, PhotoUpload {
     override suspend fun pick(limit:Int):ByteArray? {
@@ -109,5 +109,7 @@ internal object BrowserPhotos : PhotoPicker, PhotoUpload {
     }
 
     override suspend fun post(png: ByteArray, target: PhotoDestination): Response =
-        kotlinx.serialization.json.Json.decodeFromString<Response>(postPhoto(Base64.encode(png), target.path, target.creationIcon, target.decalName).await<JsString>().toString())
+        kotlinx.serialization.json.Json.decodeFromString<Response>(previewRequest(target.webp,60000) {
+            postPhoto(Base64.encode(png),target.path,target.creationIcon,target.decalName,it)
+        })
 }

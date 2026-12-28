@@ -38,6 +38,22 @@ class TableCameraTest {
         assertEquals(scope(bases=false),scope(bases=false,base="square"))
     }
 
+    @Test fun cataloguePreviewExcludesHiddenSurfacesPropsAndTheirDecals() {
+        val document=Json.parseToJsonElement("""{"tiles":[{"id":"keep"},{"id":"dark"}],
+          "areas":[{"id":"a","hidden":true,"tileIds":["dark"]},{"id":"b","fog":true,"objectIds":["fog"]}],
+          "objects":[{"id":"fog"},{"id":"onDark","placement":{"tileId":"dark"}},{"id":"table"}],
+          "lights":[{"id":"lamp","areaId":"a"},{"id":"torch"}],"tokens":[{"id":"npc"}],
+          "decals":[{"anchor":{"id":"onDark","kind":"object"}},{"anchor":{"id":"dark","kind":"tile"}},
+             {"anchor":{"id":"table","kind":"object"}}]}""").jsonObject
+        val safe=snapshotDocument(document)
+        assertEquals(JsonPrimitive("keep"),safe.rows("tiles").single()["id"])
+        assertEquals(JsonPrimitive("table"),safe.rows("objects").single()["id"])
+        assertEquals(JsonPrimitive("torch"),safe.rows("lights").single()["id"])
+        assertEquals(JsonPrimitive("table"),safe.rows("decals").single().getValue("anchor").jsonObject["id"])
+        assertTrue(safe.rows("tokens").isEmpty())
+        assertEquals(3,document.rows("objects").size)
+    }
+
     @Test fun calibrationAndMalformedFrames() {
         val camera=TableCamera.read(JsonObject(emptyMap()),10,4)
         assertTrue(camera.fit)

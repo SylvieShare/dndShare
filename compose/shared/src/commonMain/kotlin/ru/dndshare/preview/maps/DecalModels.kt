@@ -77,32 +77,36 @@ internal fun decalAssets(images:List<String>,public:Boolean):DecalAssets {
     val space=LocalSpace.current
     val state=remember(space,public) { DecalAssets() }
     LaunchedEffect(images,media,state) {
-        state.missing=false
-        val active=images.toSet()
-        state.textures.keys.toList().filterNot { it in active }.forEach { state.textures.remove(it) }
-        var budget=4*1024*1024-state.textures.values.sumOf { it.argb.size }
-        var remaining=32*1024*1024
-        for (url in active) {
-            if (url in state.textures) continue
-            if (remaining<=0 || budget<=0) { state.missing=true;break }
-            val decoded=try {
-                withContext(Dispatchers.Default) {
-                    val bytes=decalBytes(url,media)
-                    remaining-=bytes.size
-                    if (bytes.size>8*1024*1024 || bytes.size<24) return@withContext null
-                    val mime=if (bytes.first()==(-119).toByte()) "image/png" else "image/webp"
-                    decodeMaterial(EmbeddedTexture(bytes,mime),media,budget)
-                }
-            } catch (e:CancellationException) { throw e }
-            catch (_:Exception) { null }
-            if (decoded==null) state.missing=true else {
-                state.textures[url]=decoded
-                budget-=decoded.argb.size
-            }
-            yield()
-        }
+        loadDecalAssets(images,media,state)
     }
     return state
+}
+
+internal suspend fun loadDecalAssets(images:List<String>,media:Media,state:DecalAssets) {
+    state.missing=false
+    val active=images.toSet()
+    state.textures.keys.toList().filterNot { it in active }.forEach { state.textures.remove(it) }
+    var budget=4*1024*1024-state.textures.values.sumOf { it.argb.size }
+    var remaining=32*1024*1024
+    for (url in active) {
+        if (url in state.textures) continue
+        if (remaining<=0 || budget<=0) { state.missing=true;break }
+        val decoded=try {
+            withContext(Dispatchers.Default) {
+                val bytes=decalBytes(url,media)
+                remaining-=bytes.size
+                if (bytes.size>8*1024*1024 || bytes.size<24) return@withContext null
+                val mime=if (bytes.first()==(-119).toByte()) "image/png" else "image/webp"
+                decodeMaterial(EmbeddedTexture(bytes,mime),media,budget)
+            }
+        } catch (e:CancellationException) { throw e }
+        catch (_:Exception) { null }
+        if (decoded==null) state.missing=true else {
+            state.textures[url]=decoded
+            budget-=decoded.argb.size
+        }
+        yield()
+    }
 }
 
 internal fun decalLayers(scene:Scene,rows:List<Decal>,images:Map<String,TexturePixels>):Map<Int,PaintedOwner> {
