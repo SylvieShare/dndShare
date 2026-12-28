@@ -42,7 +42,7 @@ internal fun AuthDialog(account: Account, nav: Navigation) {
     val action = rememberAction()
     val register = nav.register
     val ready = login.isNotBlank() && password.isNotEmpty() &&
-        (!register || login.trim().length in 3..64 && password.length in 4..256 && password == confirm)
+        (!register || login.trim().codePointsCount() in 3..64 && password.codePointsCount() in 4..256 && password == confirm)
     FormDialog(
         onDismissRequest = { if (!action.busy) nav.cancelAuth() },
         title = { ShareHeading(if (register) "Регистрация" else "Вход в аккаунт") },
@@ -54,7 +54,7 @@ internal fun AuthDialog(account: Account, nav: Navigation) {
                 Password(password, "Пароль") { password = it }
                 if (register) {
                     Password(confirm, "Повторите пароль") { confirm = it }
-                    ShareHint(if (password != confirm && confirm.isNotEmpty()) "Пароли не совпадают" else "Логин от 3 символов, пароль от 4.")
+                    ShareHint(if (password != confirm && confirm.isNotEmpty()) "Пароли не совпадают" else "Логин от 3 до 64 символов, пароль от 4 до 256.")
                 }
                 Feedback(action)
                 ShareTextButton({ action.error = null; nav.register = !register }, enabled = !action.busy) {
@@ -213,17 +213,18 @@ private fun ChangePassword(account: Account) {
                 tint = Share.colors.highlight)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 ShareHeading("Изменить пароль")
-                ShareHint("После сохранения используйте новый пароль при следующем входе.")
+                ShareHint("На этом устройстве вы останетесь в аккаунте. На остальных потребуется войти заново.")
             }
         }
         AccountPassword(old, "Текущий пароль", !action.busy) { clear(); old = it }
-        AccountPassword(new, "Новый пароль", !action.busy, "минимум 4 символа") { clear(); new = it.take(256) }
-        AccountPassword(confirmation, "Повторите новый пароль", !action.busy) { clear(); confirmation = it.take(256) }
+        AccountPassword(new, "Новый пароль", !action.busy, "от 4 до 256 символов") { clear(); new = it }
+        AccountPassword(confirmation, "Повторите новый пароль", !action.busy) { clear(); confirmation = it }
         Feedback(action)
         if (success) ShareHint("Пароль изменён")
         ShareButton({
+            val invalid = passwordChangeError(old,new)
             when {
-                new.count { !it.isLowSurrogate() } < 4 -> action.error = "Новый пароль должен содержать минимум 4 символа"
+                invalid != null -> action.error = invalid
                 new != confirmation -> action.error = "Новые пароли не совпадают"
                 else -> action.run {
                     account.changePassword(old, new)

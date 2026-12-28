@@ -9,6 +9,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.ImageBitmap
@@ -136,14 +140,21 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
         }
     }
     val inPanel = path.substringBefore('?')=="/admin"
+    var resumed by remember(space) { mutableStateOf(false) }
     LaunchedEffect(space,foreground,inPanel,state.checking) {
-        if (!foreground || state.checking || state.offline || state.user==null) return@LaunchedEffect
-        if (!inPanel && !state.reviewer && "HANDBOOK_ADMIN" !in state.user?.roles.orEmpty()) return@LaunchedEffect
+        if (state.checking || state.offline || state.user==null) return@LaunchedEffect
+        if (!foreground) {
+            resumed = true
+            return@LaunchedEffect
+        }
         val revision=state.revision
+        var immediate=inPanel || resumed
+        resumed=false
         while (true) {
-            if (!inPanel) delay(60000)
-            account.refreshRoles(revision)
-            if (inPanel) delay(15000)
+            if (!immediate) delay(if (inPanel) 15000L else 60000L)
+            immediate=false
+            try { account.refreshRoles(revision) }
+            catch (e:Exception) { e.explanation() }
         }
     }
     LaunchedEffect(state.revision, path, state.checking, state.offline) {
@@ -152,14 +163,18 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
         if (state.user!=null) navigation.restrictAdministration(state.admin,state.reviewer)
         if (privateRoute(navigation.current) && state.user == null) navigation.login()
     }
-    LaunchedEffect(space, path.pageKey, state.checking) {
+    LaunchedEffect(space, state.checking) {
         if (space.user == null || state.checking) return@LaunchedEffect
-        val openedSheet = path.takeIf { it.startsWith("/char/") }?.substringBefore('?')?.substringAfter("/char/")?.substringBefore('/')
-        val openedMap = path.takeIf { it.startsWith("/maps/editor/") }?.substringAfterLast('/')
-        while (true) {
+        // Navigation wakes the outbox without cancelling a write already sent by this account.
+        val wake = snapshotFlow { navigation.current.pageKey }.map { Unit }
+        val timer = flow { while (true) { delay(30000); emit(Unit) } }
+        merge(wake,timer).conflate().collect {
+            val current = navigation.current.substringBefore('?')
+            val openedMap = current.takeIf { it.startsWith("/maps/editor/") }?.substringAfterLast('/')
             try { space.maps.retryPending(openedMap) } catch (problem: Exception) { problem.explanation() }
+            val openedSheet = navigation.current.takeIf { it.startsWith("/char/") }
+                ?.substringBefore('?')?.substringAfter("/char/")?.substringBefore('/')
             try { space.characters.retryPending(openedSheet) } catch (problem: Exception) { problem.explanation() }
-            delay(30000)
         }
     }
     ShareTheme(DndColors, DndSizes, typography) {

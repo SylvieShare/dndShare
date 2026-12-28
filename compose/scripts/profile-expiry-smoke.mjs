@@ -41,7 +41,11 @@ export async function profileExpirySmoke(page,url,capture){
   await page.route(endpoint+'/data',async route=>{
     assert.equal(identity,user)
     writes.push(route.request().postData())
-    if(writes.length!==1)return route.continue()
+    if(writes.length!==1){
+      // A slow receipt must survive navigation from the guest page back to the editor.
+      if(renew)await new Promise(resolve=>setTimeout(resolve,1100))
+      return route.continue()
+    }
     if(commit)assert.ok((await route.fetch()).ok())
     identity=null
     await route.fulfill({status:401,json:{}})

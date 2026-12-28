@@ -126,7 +126,7 @@ class Account internal constructor(
         withContext(NonCancellable) { clearLostForms(user,roles) }
     }
 
-    /** Recheck a capability without holding the local write lock during HTTP.
+    /** Check the session and roles without holding the local write lock during HTTP.
      * An admin endpoint can return 401 even when the session is still valid. */
     suspend fun refreshRoles(revision: Int, denied: Boolean = false) = roleChecks.withLock {
         val owner=current.user ?: return@withLock
@@ -136,16 +136,13 @@ class Account internal constructor(
             rejected(revision, expired = before?.user?.id == owner.id)
             return@withLock
         }
+        var revoked=false
         val identity=try {
             http.get<AuthReply>("/user/checkAuth")
         } catch (e: Exception) {
             e.explanation()
-            if (e is Problem && e.status in setOf(401,403)) {
-                rejected(revision)
-                return@withLock
-            }
-            if (!denied) return@withLock
-            // A confirmed denial takes precedence over a stale local privilege.
+            revoked=e is Problem && e.status in setOf(401,403)
+            if (!denied && !revoked) return@withLock
             null
         }
         gate.withLock commit@{
@@ -153,12 +150,13 @@ class Account internal constructor(
             val user=current.user ?: return@commit
             val raw=store.read("profile") ?: return@commit
             val saved=WireJson.decodeFromString<Profile>(raw)
-            if (saved.user.id!=user.id) return@commit
+            // Password rotation replaces the session even when the owner and roles match.
+            if (saved.user.id!=user.id || saved.expires!=before.expires) return@commit
             if (saved.user.roles.toSet()!=before.user.roles.toSet()) {
                 applyRoles(user,saved.user.roles)
                 return@commit
             }
-            if (identity!=null && (!identity.auth || identity.user?.id!=user.id)) {
+            if (revoked || identity!=null && (!identity.auth || identity.user?.id!=user.id)) {
                 invalidate(user)
                 return@commit
             }
@@ -219,8 +217,6 @@ class Account internal constructor(
         if (current.revision!=revision) throw CancellationException("Изменились права")
     }
 
-    private suspend fun accept(user:User)=accept(user,null,store.read("profile"))
-
     private suspend fun accept(user:User,expires:Long?,expected:String?) {
         val until = expires ?: (now() + 30L * 86400000L)
         store.acceptProfile(user.id,expected,WireJson.encodeToString(Profile(user,until)))
@@ -237,6 +233,9 @@ class Account internal constructor(
 
     suspend fun authenticate(login: String, password: String, registration: Boolean) = gate.withLock {
         if (current.user != null) throw Problem(409, "Сначала выйдите из текущего аккаунта.")
+        if (registration && (login.trim().codePointsCount() !in 3..64 || password.codePointsCount() !in 4..256))
+            throw Problem(400,"Логин должен содержать от 3 до 64 символов, пароль — от 4 до 256.")
+        val expected = store.read("profile")
         val body = buildJsonObject { put("login", login.trim()); put("password", password) }
         val reply = if (registration) {
             try {
@@ -248,16 +247,29 @@ class Account internal constructor(
             http.get<AuthReply>("/user/checkAuth")
         } else WireJson.decodeFromString<AuthReply>(http.call("/user/auth", "POST", body))
         if (!reply.auth) throw Problem(401, "Неверный логин или пароль.")
-        accept(requireNotNull(reply.user))
+        accept(requireNotNull(reply.user),null,expected)
     }
 
     suspend fun changePassword(old: String, new: String) = gate.withLock {
         val user = current.user ?: throw Problem(401, "Войдите в аккаунт.")
-        http.call("/account/password", "PUT", buildJsonObject {
-            put("currentPassword", old)
-            put("newPassword", new)
-        })
-        accept(user)
+        passwordChangeError(old,new)?.let { throw Problem(400,it) }
+        val raw = store.read("profile")
+        val profile = raw?.let { WireJson.decodeFromString<Profile>(it) }
+        if (profile?.user?.id != user.id || profile.expires <= now())
+            throw Problem(401,"Войдите в аккаунт заново.")
+        try {
+            http.call("/account/password", "PUT", buildJsonObject {
+                put("currentPassword", old)
+                put("newPassword", new)
+            })
+        } catch (error: Problem) {
+            if (error.status == 400) throw Problem(400,"Текущий пароль указан неверно.")
+            if (error.status == 401 && store.read("profile") == raw) invalidate(user)
+            throw error
+        }
+        // Never install the old identity over a newer login from another tab.
+        val until = maxOf(now() + 30L * 86400000L, profile.expires + 1)
+        accept(profile.user, until, raw)
     }
 
     suspend fun inheritGuestEdition(context: GameContext, revision: Int) = gate.withLock {

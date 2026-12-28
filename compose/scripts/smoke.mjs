@@ -363,6 +363,12 @@ async function check(){
       assert.deepEqual(errors,[])
       return
     }
+    if (process.argv.includes('--signed-in') && process.argv.includes('--password-change')) {
+      const {passwordChangeSmoke}=await import('./password-change-smoke.mjs')
+      await passwordChangeSmoke(page,url,capture,output)
+      assert.deepEqual(errors,['400 '+url+'api/account/password'])
+      return
+    }
     if (process.argv.includes('--signed-in') && process.argv.includes('--profile-expiry')) {
       const {profileExpirySmoke}=await import('./profile-expiry-smoke.mjs')
       await profileExpirySmoke(page,url,capture)
