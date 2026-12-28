@@ -3,6 +3,9 @@ package ru.dndshare.preview
 import android.app.Application
 import android.content.Intent
 import android.os.Bundle
+import android.os.Build
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -38,9 +41,10 @@ class MainActivity : ComponentActivity() {
         }
         val app = application as PreviewApplication
         gallery=AndroidGalleryDisplay(this,app.covers.player)
+        val links=if (Build.VERSION.SDK_INT>=31) ::openLinkSettings else null
         setContent {
             BackHandler(navigation.canGoBack || navigation.report) { navigation.back() }
-            androidx.compose.runtime.CompositionLocalProvider(LocalGalleryDisplay provides gallery) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalGalleryDisplay provides gallery, LocalLinkSettings provides links) {
                 DndApp(app.client, app.platform, navigation, engine = SheetEngine, versionName = BuildConfig.VERSION_NAME, photos = photos, printer = printer, uploads = uploads, foreground = foreground)
             }
         }
@@ -71,6 +75,22 @@ class MainActivity : ComponentActivity() {
         gallery.dispose()
         printer.close()
         super.onDestroy()
+    }
+
+    @androidx.annotation.RequiresApi(31)
+    private fun openLinkSettings():Boolean {
+        val target=Uri.fromParts("package",packageName,null)
+        for (action in listOf(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS,Settings.ACTION_APPLICATION_DETAILS_SETTINGS)) {
+            try {
+                startActivity(Intent(action,target))
+                return true
+            } catch (_:android.content.ActivityNotFoundException) {
+                continue
+            } catch (_:SecurityException) {
+                continue
+            }
+        }
+        return false
     }
 
     private fun openLink(link: Intent) {

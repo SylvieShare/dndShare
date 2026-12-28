@@ -95,6 +95,23 @@ class NavigationTest {
         assertFalse(nav.canGoBack)
     }
 
+    @Test fun appLinksAcceptOnlyKnownWebHostsAndLocalDestinations() {
+        for (scheme in listOf("https","http")) for (host in listOf("dndshare.ru","www.dndshare.ru","new.dndshare.ru")) {
+            val nav=Navigation()
+            assertTrue(nav.openLink("$scheme://$host/char/hero?tab=spells&session=table"))
+            assertEquals("/char/hero?tab=spells&session=table",nav.current)
+            assertTrue(nav.openLink("$scheme://$host/#/sessions/table?view=npcs&npc=12"))
+            assertEquals("/sessions/table?view=npcs&npc=12",nav.current)
+        }
+        val nav=Navigation("/chars")
+        for (bad in listOf("https://legacy.dndshare.ru/char/a","http://dndshare.ru:80/char/a",
+            "https://x@www.dndshare.ru/char/a","https://www.dndshare.ru.evil/char/a",
+            "https://dndshare.ru/char/preview/print","https://dndshare.ru/chars/preview",
+            "https://dndshare.ru/api/user/logout","dndshare-preview://open/maps-other",
+            "https://new.dndshare.ru/char/a%2Fb")) assertFalse(nav.openLink(bad),bad)
+        assertEquals("/chars",nav.current)
+    }
+
     @Test fun warmLinksPreserveStackAndIgnoreInvalidDestinations() {
         val nav = Navigation("/chars")
         assertTrue(nav.openLink("dndshare-preview://open/char/abc"))

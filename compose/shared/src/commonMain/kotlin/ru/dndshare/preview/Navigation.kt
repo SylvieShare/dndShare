@@ -109,11 +109,10 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
     fun openLink(address: String): Boolean {
         val url = when {
             address.startsWith("dndshare-preview://open/") -> address.removePrefix("dndshare-preview://open")
-            address.startsWith("https://dndshare.ru/") || address.startsWith("https://new.dndshare.ru/") -> address
-            else -> return false
+            else -> sitePath(address) ?: return false
         }
         val destination = appPath(url) ?: return false
-        if (destination=="/chars/preview" || destination.substringBefore('?')=="/char/preview") return false
+        if (destination=="/chars/preview" || destination.substringBefore('?') in setOf("/char/preview","/char/preview/print")) return false
         restore(destination)
         return true
     }

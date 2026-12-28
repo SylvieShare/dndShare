@@ -9,15 +9,21 @@ private val pages = setOf(
 )
 private val identifiers = setOf("char", "join", "sessions", "screen", "map-screen")
 
+private val appHosts=setOf("dndshare.ru","www.dndshare.ru","new.dndshare.ru")
+
+/** Only the local destination is consumed. HTTP links never change the HTTPS API origin. */
+internal fun sitePath(input:String):String? {
+    if (input.length>1024 || input.any { it.isISOControl() || it=='\\' }) return null
+    if (!input.startsWith("https://") && !input.startsWith("http://")) return null
+    val address=input.substringAfter("://")
+    if (address.substringBefore('/').lowercase() !in appHosts || '/' !in address) return null
+    return "/"+address.substringAfter('/')
+}
+
 /** Translate Vue links to the same canonical paths as in-app navigation. Never turn a URL into an API path. */
 internal fun appPath(input: String): String? {
     if (input.length > 1024) return null
-    val raw = when {
-        input.startsWith("https://dndshare.ru/") -> input.removePrefix("https://dndshare.ru")
-        input.startsWith("https://new.dndshare.ru/") -> input.removePrefix("https://new.dndshare.ru")
-        input.startsWith("/") || input.startsWith("#/") -> input
-        else -> return null
-    }
+    val raw = if (input.startsWith("/") || input.startsWith("#/")) input else sitePath(input) ?: return null
     val destination = if (raw.startsWith("/#/") || raw.startsWith("#/")) raw.substringAfter('#') else raw
     val link = destination.substringBefore('#')
     val anchor = destination.substringAfter('#', "").takeIf(id::matches)?.let { "#$it" }.orEmpty()

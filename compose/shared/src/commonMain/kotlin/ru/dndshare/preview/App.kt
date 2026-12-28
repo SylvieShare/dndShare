@@ -37,6 +37,7 @@ import ru.sylvieshare.ui.*
 internal val LocalSheetEngine=staticCompositionLocalOf<ru.dndshare.client.character.SheetEngine> { error("Sheet engine missing") }
 internal val LocalWorkspaceFocus = staticCompositionLocalOf<()->Unit> { {} }
 internal val LocalReducedMotion = staticCompositionLocalOf { false }
+val LocalLinkSettings=staticCompositionLocalOf<(() -> Boolean)?> { null }
 val LocalGalleryDisplay=staticCompositionLocalOf<GalleryDisplay?> { null }
 internal val LocalProfileSignal=compositionLocalOf { 0 }
 internal val LocalForeground = staticCompositionLocalOf { true }
@@ -301,6 +302,12 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
                                                 Text("В прежней версии нужно войти отдельно. Данные аккаунта общие.")
                                                 ShareTextButton({browser.openUri("https://dndshare.ru/")}) { Text("Открыть прежнюю версию") }
                                             } else Text("Данные аккаунта синхронизируются с dndshare.ru.")
+                                            LocalLinkSettings.current?.let { open ->
+                                                var failed by remember { mutableStateOf(false) }
+                                                ShareHint("Чтобы открывать ссылки DnD Share в приложении, выберите нужные адреса в настройках Android.")
+                                                ShareTextButton({ failed=!open() }) { Text("Настроить открытие ссылок") }
+                                                if (failed) ShareHint("Откройте настройки приложения в Android и выберите «По умолчанию».")
+                                            }
                                             ClientIssueButton()
                                             versionName?.let { ShareHint("Версия $it") }
                                         }

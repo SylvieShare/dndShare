@@ -68,6 +68,14 @@ web/release.tar.gz, снимок frontend/ и source/. Проверки брау
 `deploy/deploy.sh --prepare` и `deploy/deploy.sh --publish` в одной чистой копии.
 Запуск `deploy/deploy.sh` без параметров выполняет оба этапа.
 
+## Ссылки мобильных приложений
+
+[Обработчик доменных ассоциаций](../internal/web/app_links.go) работает в любом режиме клиента. На основном домене, www и new предусмотрены `/.well-known/assetlinks.json` для Android и `/.well-known/apple-app-site-association` для iOS. На legacy документы отключены. Когда нет утверждённого идентификатора соответствующей платформы, сервер отвечает 404 без кеширования. Неподготовленную ассоциацию нельзя считать успешной по ответу HTML приложения.
+
+Утверждённые публичные идентификаторы вносят в `mobileRelease` перед сборкой сервера. Для Android поле `androidSHA256` содержит список отпечатков SHA-256 в верхнем регистре через двоеточия. Для распространения через магазин берите сертификат приложения из консоли подписи, для непосредственной установки — из проверки готового релизного APK командой `apksigner verify --print-certs`. Отладочная подпись Preview не используется для автоматического подтверждения доменов. Для Apple поле `appleAppID` должно совпадать с полным `application-identifier` подписанного приложения, включая префикс App ID. Не копируйте в репозиторий закрытые ключи, пароли или файлы подписи.
+
+Команда `go test ./internal/web -run 'TestMobileLinkScopes|TestAppLink'` сверяет домены, пути Android, идентификаторы приложений и права iOS. После заполнения соответствующего поля и публикации проверьте HTTP 200 по HTTPS без перенаправлений, тип `application/json` и содержимое каждого документа на всех трёх адресах. Проверьте `adb shell pm get-app-links ru.dndshare.preview` и открытие ссылки из мессенджера на реальном устройстве. Для iOS дополнительно сверьте подписанные права через `codesign -d --entitlements :-` и открытие из другого приложения. Официальные руководства описывают [Digital Asset Links](https://developer.android.com/training/app-links/configure-assetlinks), [проверку Android](https://developer.android.com/training/app-links/verify-applinks) и [Associated Domains](https://developer.apple.com/documentation/xcode/supporting-associated-domains).
+
 ## Очередь публикаций
 
 Publish/Release/Rollback записывают запрос в build/release-queue до ожидания lock.
