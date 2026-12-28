@@ -99,7 +99,7 @@ internal fun ColumnScope.EditorTools(
         decoration.cancel()
         activate(if (model.tileType=="object") BrushTool.Prop("crate",model) else BrushTool.Tile(model))
     }
-    if (reference) TilePicker(options,null,unlocked) { model ->
+    if (reference) TilePicker(options,null,unlocked,id) { model ->
         if (model!=null) chooseModel(model)
         closeReference()
     }
@@ -130,7 +130,7 @@ internal fun ColumnScope.EditorTools(
             else -> null
         },unlocked,{ target -> apply { group.place(it,models,target) } }) { move,delta -> apply { move.apply(it,delta) } }
     when (dialog) {
-        "tiles", "models" -> TilePicker(options,dialog=="models",unlocked) { model ->
+        "tiles", "models" -> TilePicker(options,dialog=="models",unlocked,id) { model ->
             if (model!=null) chooseModel(model)
             dialog = ""
         }

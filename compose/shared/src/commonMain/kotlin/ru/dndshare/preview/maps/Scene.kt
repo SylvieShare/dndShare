@@ -69,6 +69,9 @@ internal fun makeScene(
     val instances = tiles.size+doc.rows("objects").size
     val perPiece = (budget/maxOf(1,instances)).coerceIn(48,4600)
     val detail = mutableMapOf<String,Mesh>()
+    val geometry=mutableMapOf<String,String>()
+    fun key(model:TileModel)=geometry.getOrPut(model.id) { model.geometrySources().firstOrNull().orEmpty() }
+        .takeIf(String::isNotEmpty)
     var approximate = false
     fun faces(key: String?, mirrored: Boolean, project: (Vertex) -> Vertex): List<Face>? {
         if (!threeD) return null
@@ -104,7 +107,7 @@ internal fun makeScene(
                 v.z + (model.placementOffset?.getOrNull(1) ?: 0f) + model.height / 2f, v.y + base - model.mountDepth)
             Vertex(w.x, w.elevation, w.y)
         }
-        val tileFaces = faces(model.geometryKey(),tile.mirrored,frame::world)
+        val tileFaces = faces(key(model),tile.mirrored,frame::world)
         val height = max(.13f, max(model.surfaceHeight, model.maxHeight) - model.mountDepth)
         pieces += Piece("tiles", tile.id, tile.x.toFloat(), tile.y.toFloat(), base, base + height,
             tile.width.toFloat(), tile.height.toFloat(), color, tileFaces,frame)
@@ -146,7 +149,7 @@ internal fun makeScene(
         val frame = OwnerFrame { v ->
             Vertex(x + (v.x*c - v.z*s)*scale, base + v.y*scale, y + (v.x*s + v.z*c)*scale)
         }
-        val objFaces = faces(item.propKey() ?: model?.geometryKey(), false,frame::world)
+        val objFaces = faces(item.propKey() ?: model?.let(::key), false,frame::world)
         val color = if (item["id"] in objects) selected else if (item.flag("open")) Color(0xffffd590) else Color(0xffe6b07f)
         val side = .6f * scale
         pieces += Piece("objects", item.text("id"), x - side / 2, y - side / 2, base,

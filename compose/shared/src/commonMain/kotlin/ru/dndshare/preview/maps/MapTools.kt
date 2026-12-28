@@ -50,11 +50,11 @@ internal fun CreateMap(repo: Maps, close: () -> Unit) {
 }
 
 @Composable
-internal fun TilePicker(models:List<TileModel>,objects:Boolean?,unlocked:Boolean,select:(TileModel?)->Unit) {
+internal fun TilePicker(models:List<TileModel>,objects:Boolean?,unlocked:Boolean,chosen:String?,select:(TileModel?)->Unit) {
     val title=when (objects) { true -> "Модели предметов";false -> "Плитки";null -> "Справочник моделей" }
     ShareDialog(onDismissRequest={ select(null) },title={ ShareHeading(title) },text={
         Column(Modifier.fillMaxWidth().heightIn(max=530.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            ModelList(models,objects,null,unlocked,select)
+            ModelList(models,objects,chosen,unlocked,select)
         }
     },confirmButton={ ShareTextButton({ select(null) }) { Text("Закрыть") } })
 }

@@ -2,8 +2,6 @@ package ru.dndshare.preview.maps
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -79,43 +77,8 @@ internal fun ModelShelf(
         }
         Column(Modifier.fillMaxSize().padding(12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             if (objects) ShareSecondaryButton(other,enabled=unlocked) { Text("Встроенные объекты") }
-            ShareHint("Перетащите на карту или выберите и укажите клетку.")
             key(objects) { ModelList(models,objects,chosen,unlocked,select,drag,drop) }
         }
     }
     VerticalDivider(color=Share.colors.border)
-}
-
-@Composable
-internal fun ColumnScope.ModelList(
-    models:List<TileModel>,objects:Boolean?,chosen:String?,unlocked:Boolean,select:(TileModel)->Unit,
-    drag:ShelfDrag?=null,drop:((TileModel,GridCell)->Unit)?=null,
-) {
-    var search by remember { mutableStateOf("") }
-    var collection by remember { mutableStateOf("") }
-    val available=remember(models,objects) { models.filter { !it.hidden && (objects==null || (it.tileType=="object")==objects) } }
-    val groups=remember(available) { available.map { it.collectionName }.filter(String::isNotBlank).distinct().sorted() }
-    val filter=collection.takeIf { it in groups }.orEmpty()
-    val filtered=remember(available,search,filter) {
-        available.filter { (filter.isEmpty() || it.collectionName==filter) &&
-            (it.name+" "+it.collectionName).contains(search.trim(),true) }
-    }
-    SearchField(search,"Название или набор") { search=it }
-    if (groups.size>1) ChooseRow("Пак тайлов",listOf("" to "Все")+groups.map { it to it },listOf(filter)) { collection=it }
-    if (filtered.isEmpty()) ShareHint(if (available.isEmpty()) "Нет доступных моделей." else "Нет совпадений.")
-    else LazyColumn(Modifier.fillMaxWidth().weight(1f,fill=false),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-        items(filtered,key={ it.id }) { row ->
-            ShareTile(Modifier.fillMaxWidth().dragModel(row,if(unlocked) drag else null,drop),selected=row.id==chosen,enabled=unlocked,onClick={ select(row) },
-                color=Share.colors.surface,padding=PaddingValues(8.dp)) {
-                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                    Artwork(row.previewUrl,row.name,Modifier.size(46.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(row.name,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis)
-                        ShareHint(row.collectionName.ifBlank { if (row.tileType=="object") "Объект" else "Плитка" }+
-                            " · "+row.width+" × "+row.height)
-                    }
-                }
-            }
-        }
-    }
 }

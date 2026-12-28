@@ -16,8 +16,21 @@ internal fun JsonObject.propKey(): String? {
     return kind + if (kind in interactiveProps && flag("open")) "-open" else "-closed"
 }
 
-internal fun TileModel.geometryKey(): String? = listOfNotNull(lodUrl, renderUrl).firstOrNull {
+internal fun TileModel.geometrySources(): List<String> = listOfNotNull(lodUrl,renderUrl).distinct().filter {
     assetPath.matches(it) && (assetBytes?.get(it.substringBefore('?').substringAfterLast('/')) ?: 0L) in 0..Geometry.MAX_BYTES.toLong()
+}
+
+/** Keep the same scene key when a lighter file is missing or fails to decode. */
+internal suspend fun <T> loadGeometry(sources:List<String>,load:suspend (String)->T?):T? {
+    var failure:Exception?=null
+    for (url in sources) {
+        try {
+            load(url)?.let { return it }
+        } catch (cancel:CancellationException) { throw cancel }
+        catch (error:Exception) { failure=error }
+    }
+    if (failure!=null) throw failure
+    return null
 }
 
 @Composable
@@ -27,10 +40,11 @@ internal fun sceneModels(document: JsonObject, catalogue: Map<String, TileModel>
     val resources = remember(media, catalogue, cache) { mutableStateMapOf<String, Mesh>() }
     val rejected = remember(media, catalogue, cache) { mutableSetOf<String>() }
     val visible = remember(document, catalogue, threeD) {
-        if (!threeD) emptySet() else buildSet {
-            document.rows("objects").forEach { it.propKey()?.let(::add) }
-            (document.rows("objects") + document.rows("tiles")).map { it.text("modelId") }.distinct()
-                .mapNotNull { catalogue[it]?.geometryKey() }.take(24).forEach { add(it) }
+        if (!threeD) emptyMap() else buildMap {
+            document.rows("objects").forEach { it.propKey()?.let { key -> put(key,listOf(key)) } }
+            (document.rows("objects") + document.rows("tiles")).asSequence().map { it.text("modelId") }.distinct()
+                .mapNotNull { catalogue[it]?.geometrySources() }.filter { it.isNotEmpty() }.take(24)
+                .forEach { put(it.first(),it) }
         }
     }
     LaunchedEffect(visible, media, catalogue, cache) {
@@ -39,7 +53,7 @@ internal fun sceneModels(document: JsonObject, catalogue: Map<String, TileModel>
         var budget = 76000 - resources.values.sumOf { it.faces.size }
         var bytes = 36 * 1024 * 1024
         var pixels = 4 * 1024 * 1024 - resources.values.sumOf { it.pixels }
-        for (key in visible) {
+        for ((key,sources) in visible) {
             if (key in resources || key in rejected || budget <= 0 || bytes <= 0) continue
             try {
                 val mesh = withContext(Dispatchers.Default) {
@@ -47,8 +61,9 @@ internal fun sceneModels(document: JsonObject, catalogue: Map<String, TileModel>
                         bytes -= raw.size
                         return Geometry.read(raw)
                     }
-                    val parsed = if (key.startsWith("/")) cache.model(key, { media.image(key) }, ::read)
-                        else read(Res.readBytes("files/props/$key.glb"))
+                    val parsed = if (key.startsWith("/")) loadGeometry(sources) { url ->
+                        if (bytes<=0) null else cache.model(url,{ media.image(url) },::read)
+                    } else read(Res.readBytes("files/props/$key.glb"))
                     parsed?.withTextures { file ->
                         decodeMaterial(file,media,pixels)?.also { pixels -= it.argb.size }
                     }

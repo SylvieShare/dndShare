@@ -22,6 +22,7 @@ import ru.dndshare.data.ArtworkCache
 import ru.dndshare.data.Workspace
 import ru.dndshare.data.explanation
 import ru.dndshare.data.printImageAddress
+import ru.dndshare.data.isModelPreview
 
 @Composable
 internal fun HandbookArtwork(url: String?, name: String, modifier: Modifier = Modifier.size(56.dp)) =
@@ -32,10 +33,11 @@ internal fun Artwork(url: String?, name: String, modifier: Modifier = Modifier.s
     alignment: Alignment = Alignment.Center,
 ) {
     val media = LocalMedia.current
-    val cache = if (handbook) LocalSpace.current.artwork else null
+    val preview=isModelPreview(url)
+    val cache = if (handbook || preview) LocalSpace.current.artwork else null
     val memory = if (handbook || character) LocalArtworkMemory.current
         else LocalSessionArtwork.current ?: LocalArtworkMemory.current
-    val address = url?.let(::printImageAddress)
+    val address = if (preview) url else url?.let(::printImageAddress)
     val picture by key(memory, url, cache) {
         produceState(address?.let(memory::peek)) {
             if (value != null || url == null) return@produceState
@@ -61,6 +63,7 @@ internal fun Artwork(url: String?, name: String, modifier: Modifier = Modifier.s
 private suspend fun decodeArtwork(media: Media, cache: ArtworkCache?, url: String): ImageBitmap =
     withContext(Dispatchers.Default) {
         if (cache == null) media.image(url).decodeToImageBitmap()
+        else if (url.startsWith("/api/maps/models/")) cache.preview(url,{ media.image(url) }) { it.decodeToImageBitmap() }
         else cache.handbook(url, { media.image(url) }) { it.decodeToImageBitmap() }
     }
 

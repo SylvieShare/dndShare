@@ -101,11 +101,17 @@ class CollectionActionsTest {
         val uuid = "00000000-0000-0000-0000-000000000022"
         val api = Transport { path,_,_ ->
             val key = if (path.startsWith("/api/public/")) uuid.dropLast(1) + "3" else uuid
-            Response(200,"""[{"id":"floor-var-03","uuid":"$key","name":"Пол","tileType":"floor","width":1,"height":1}]""")
+            Response(200,"""[{"id":"floor-var-03","uuid":"$key","name":"Пол","tileType":"floor","width":1,"height":1,
+             "code":"FL","variantCode":"03","hasDecor":true,"behaviour":{"defaultLights":[{"enabled":false}]}}]""")
         }
         val service = Maps(api,Memory())
         val model = service.models().single()
         assertEquals(uuid,model.id)
+        assertEquals("floor-var-03",model.definitionId)
+        assertEquals("03",model.variantCode)
+        assertEquals(1,model.lightCount)
+        assertTrue(model.hasDecor)
+        assertEquals(model,service.cachedModels()?.single())
         assertNotEquals(uuid,service.publicModels("DEMO").single().id)
         assertEquals(uuid,service.cachedModels()?.single()?.id)
         val draft = MapDraft(buildJsonObject {

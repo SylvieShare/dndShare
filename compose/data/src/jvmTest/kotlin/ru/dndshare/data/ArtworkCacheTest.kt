@@ -10,6 +10,25 @@ class ArtworkCacheTest {
     private val url = "https://storage.yandexcloud.net/dndshare/system-item-media/v1/items/3/icon/image.webp"
     private val png = byteArrayOf(1,2,3)
 
+    @Test fun modelThumbnailsAreVersionedAndPrivate()=runTest {
+        val storage=Memory()
+        val address=path.replace("/lod?","/preview?")
+        val first=ArtworkCache(storage)
+        first.preview(address,{png}) { it }
+        val again=ArtworkCache(storage)
+        assertContentEquals(png,again.preview(address,{error("offline")}) { it })
+        val next=address.dropLast(1)+"f"
+        val bytes=byteArrayOf(7,8)
+        assertContentEquals(bytes,again.preview(next,{bytes}) { it })
+        val count=storage.rows.size
+        for (invalid in listOf(address.substringBefore('?'),address+"&x=1",address.replace("/maps/models/","/public/sessions/DEMO/map-models/"))) {
+            again.preview(invalid,{png}) { it }
+            assertEquals(count,storage.rows.size)
+        }
+        again.clear()
+        assertTrue(storage.rows.isEmpty())
+    }
+
     @Test fun onlyAllowedAssetsSurviveRestartAndAllAreClearedOnLogout() = runTest {
         val storage = Memory()
         val client = Client(Transport { address,_,_ ->

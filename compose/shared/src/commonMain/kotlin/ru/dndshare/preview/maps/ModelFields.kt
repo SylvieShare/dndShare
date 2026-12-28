@@ -9,17 +9,13 @@ import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
 import kotlin.uuid.Uuid
 import ru.dndshare.client.character.*
+import ru.dndshare.client.maps.*
 import ru.dndshare.client.model.*
 import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
-private val groups=listOf("floor" to "Пол","wall" to "Стены","water" to "Вода","railway" to "Рельсы",
-    "stairs" to "Лестница","frame" to "Каркас","bridge" to "Мост","passage" to "Проход","column" to "Колонна",
-    "object" to "Объект","creature-base" to "Подставка")
-private val types=groups.filterNot { it.first in setOf("wall","water","railway","creature-base") }+listOf(
-    "wall-straight" to "Стена","wall-angle" to "Внутренний угол","wall-tee" to "Т-образная стена",
-    "wall-cross" to "Х-образная стена","wall-corner" to "Наружный угол",
-    "wall-diagonal" to "Диагональная стена","wall-end" to "Окончание стены")
+private val groups=tileCategories.toList()
+private val types=groups.filterNot { it.first in setOf("wall","water","railway","creature-base") }+wallShapes.toList()
 
 private fun JsonObject.with(k:String,v:JsonElement)=JsonObject(this+(k to v))
 private fun JsonArray.replaceAt(i:Int,v:JsonElement)=JsonArray(toMutableList().apply { set(i,v) })

@@ -437,6 +437,12 @@ async function check(){
         assert.ok(errors[0].startsWith('409 '+url+'api/items/117?expectedVersion='))
         return
       }
+      if (process.argv.includes('--palette')) {
+        const {paletteSmoke}=await import('./palette-smoke.mjs')
+        await paletteSmoke(page,url,capture,api.requests)
+        assert.deepEqual(errors,[])
+        return
+      }
       if (process.argv.includes('--table')) {
         const {tableSmoke}=await import('./table-smoke.mjs')
         await tableSmoke(page,url,capture,api.requests)

@@ -11,7 +11,10 @@ private const val prefix = "art:v1:"
 private const val dictionaryIconLimit = 512 * 1024
 private const val dictionaryIndex = prefix + "dictionary"
 private val systemImage = Regex("""https://storage\.yandexcloud\.net/dndshare/(system-item-media/[A-Za-z0-9_./-]+|images/[a-fA-F0-9-]{36}\.(png|webp|jpe?g))""")
+private val modelPreview = Regex("""/api/maps/models/[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}/preview\?sha=[a-fA-F0-9]{64}""")
 private val privateAsset = Regex("""/api/maps/models/[a-fA-F0-9-]{36}/(lod|render)\?sha=[a-fA-F0-9]{64}""")
+
+fun isModelPreview(url:String?)=url!=null && modelPreview.matches(url)
 
 /** One atomic row per slot. A collision replaces an image, but can never serve the other URL.
  * Fixed slots bound the cache across crashes and simultaneous tabs, without an eviction log.
@@ -20,7 +23,7 @@ private val privateAsset = Regex("""/api/maps/models/[a-fA-F0-9-]{36}/(lod|rende
 class ArtworkCache internal constructor(private val local: LocalStore?) {
     private enum class Kind(val key: String, val slots: Int, val limit: Int) {
         Photo("p",8,3 * 1024 * 1024), Thumb("t",64,448 * 1024),
-        Image("i",192,128 * 1024), Model("m",16,2 * 1024 * 1024)
+        Preview("v",128,128 * 1024), Image("i",192,128 * 1024), Model("m",16,2 * 1024 * 1024)
     }
 
     private val gate = Mutex()
@@ -106,6 +109,9 @@ class ArtworkCache internal constructor(private val local: LocalStore?) {
         val safe=requireNotNull(printImageAddress(url))
         return load(if (small) Kind.Thumb else Kind.Photo,safe,fetch,decode)
     }
+
+    suspend fun <T> preview(url:String,fetch:suspend ()->ByteArray,decode:(ByteArray)->T):T =
+        if (isModelPreview(url)) load(Kind.Preview,url,fetch,decode) else decode(fetch())
 
     suspend fun <T> model(url: String, fetch: suspend () -> ByteArray, decode: (ByteArray) -> T): T =
         if (privateAsset.matches(url)) load(Kind.Model,url,fetch,decode) else decode(fetch())

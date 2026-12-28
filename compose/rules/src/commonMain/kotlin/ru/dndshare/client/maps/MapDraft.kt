@@ -14,6 +14,9 @@ data class TileModel(
     val supportSlots: List<Socket>? = null, val mountDepth: Float = 0f, val mountProfile: String = "",
     val surfaceHeight: Float = 0f, val maxHeight: Float = 0f, val placementOffset: List<Float>? = null,
     val lodUrl: String? = null, val renderUrl: String? = null, val assetBytes: Map<String, Long>? = null,
+    val collection:String="",val category:String="",val code:String="",val variantCode:String="",
+    val definitionId:String="",val groupName:String="",val groupNameEn:String="",val nameEn:String="",
+    val hasDecor:Boolean=false,val lightCount:Int=0,
 )
 
 fun newMapDocument(width: Int, height: Int): JsonObject {

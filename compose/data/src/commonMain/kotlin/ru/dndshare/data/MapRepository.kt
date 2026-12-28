@@ -84,7 +84,12 @@ class Maps internal constructor(private val http: Transport, private val local: 
             val raw = element.jsonObject
             val uuid = raw.text("uuid")
             if (!modelUuid.matches(uuid) || !seen.add(uuid)) throw Problem(502,"Неизвестный формат каталога моделей.")
-            val model = WireJson.decodeFromJsonElement<TileModel>(JsonObject(raw + ("id" to JsonPrimitive(uuid))))
+            val normalized=JsonObject(raw+mapOf(
+                "id" to JsonPrimitive(uuid),
+                "definitionId" to JsonPrimitive(raw.text("definitionId").ifBlank { raw.text("id") }),
+                "lightCount" to JsonPrimitive(raw["behaviour"].objectValue()["defaultLights"].arrayValue().size)
+            ))
+            val model = WireJson.decodeFromJsonElement<TileModel>(normalized)
             // A public display can only request geometry under its own session code.
             val allowed = "/api$endpoint/$uuid/"
             model.copy(lodUrl = model.lodUrl?.takeIf { it.startsWith(allowed) },
