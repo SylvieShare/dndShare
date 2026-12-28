@@ -55,7 +55,7 @@ private class FlatView(size: Size,zoom: Float,shift: Offset,val w: Int,val h: In
 @Composable
 internal fun MapImage(
     map: JsonObject, session: String, public: Boolean, modifier: Modifier,
-    selected: GridCell? = null, place: ((Int,Int) -> Unit)? = null,
+    selected: GridCell? = null, place: ((Int,Int) -> Unit)? = null, center:TableCenter?=null,
 ) {
     val media = LocalMedia.current
     val doc = map["document"].objectValue()
@@ -76,17 +76,20 @@ internal fun MapImage(
         } }
         var scale by remember(image.url) { mutableFloatStateOf(1f) }
         var offset by remember(image.url) { mutableStateOf(Offset.Zero) }
+        val camera=if(public) TableCamera.read(map["displayCamera"].objectValue(),fog.width,fog.height) else null
         val tap by rememberUpdatedState(place)
         val colors = Share.colors
         Box(modifier.clipToBounds().background(if (public) Color.Black else colors.header)) {
-            Canvas(Modifier.fillMaxSize().padding(bottom=48.dp).clipToBounds()
+            Canvas(Modifier.fillMaxSize().padding(bottom=if(public) 0.dp else 48.dp).clipToBounds()
                 .pointerInput(image.url,fog.width,fog.height) {
+                    if (public) return@pointerInput
                     detectTapGestures { point ->
                         FlatView(Size(size.width.toFloat(),size.height.toFloat()),scale,offset,fog.width,fog.height)
                             .locate(point)?.let { tap?.invoke(it.x,it.y) }
                     }
                 }
                 .pointerInput(image.url) {
+                    if (public) return@pointerInput
                     detectTransformGestures { centroid,pan,zoom,_ ->
                         val before = scale
                         scale = (scale*zoom).coerceIn(.35f,20f)
@@ -96,10 +99,16 @@ internal fun MapImage(
                 }) {
                 if (size.isEmpty()) return@Canvas
                 val view = FlatView(size,scale,offset,fog.width,fog.height)
-                val cell = view.cell
+                val frame=camera?.frame(fog.width,fog.height,size.width,size.height,density)
+                val cell = frame?.cell ?: view.cell
+                center?.set(fog.width/2f-offset.x/cell,fog.height/2f-offset.y/cell)
+                val origin=if (frame==null) view.origin else size.center-Offset(frame.x*cell,frame.y*cell)
                 val width = fog.width*cell
                 val height = fog.height*cell
-                translate(view.origin.x,view.origin.y) {
+                withTransform({
+                    if (frame!=null) rotate(frame.rotation.toFloat(),size.center)
+                    translate(origin.x,origin.y)
+                }) {
                     clipRect(0f,0f,width,height) {
                         // Keep the anti-aliased outside edge of the source under fully opaque fog pixels.
                         val inset = if (public && state.flag("fog")) 1.5f else 0f
@@ -132,7 +141,7 @@ internal fun MapImage(
                     }
                 }
             }
-            Row(Modifier.align(Alignment.BottomCenter)) {
+            if (!public) Row(Modifier.align(Alignment.BottomCenter)) {
                 ShareTextButton({ scale = maxOf(.35f,scale/1.4f) }) { Text("−") }
                 ShareTextButton({ scale = 1f; offset = Offset.Zero }) { Text("Вписать") }
                 ShareTextButton({ scale = minOf(20f,scale*1.4f) }) { Text("+") }

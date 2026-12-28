@@ -6,15 +6,15 @@ data class MapCamera(
     val width: Int, val height: Int, val viewWidth: Float, val viewHeight: Float, val zoom: Float,
     val panX: Float, val panY: Float, val angle: Float, val pitch: Float,
     val pose: SceneView? = null,
-    val fitMargin: Float=0f,val sceneHeight: Float=1f,
+    val fitMargin: Float=0f,val sceneHeight: Float=1f,val table:TableFrame?=null,
 ) {
-    private val yaw = angle * PI.toFloat() / 180
-    private val tilt = pitch.coerceIn(18f, 90f) * PI.toFloat() / 180
+    private val yaw = (table?.rotation?.toFloat() ?: angle) * PI.toFloat() / 180
+    private val tilt = (if (table!=null) 90f else pitch).coerceIn(18f, 90f) * PI.toFloat() / 180
     private val c = cos(yaw)
     private val s = sin(yaw)
     private val up = sin(tilt)
     private val depth = cos(tilt).coerceAtLeast(0f)
-    val side = if (pose!=null) min(viewWidth,viewHeight*pose.aspect)*zoom/pose.width
+    val side = table?.cell ?: if (pose!=null) min(viewWidth,viewHeight*pose.aspect)*zoom/pose.width
         else if (fitMargin>0f) min(
             (viewWidth-fitMargin).coerceAtLeast(0f)/(abs(c)*width+abs(s)*height),
             (viewHeight-fitMargin).coerceAtLeast(0f)/((abs(s)*width+abs(c)*height)*up+depth*2*max(1f,sceneHeight))
@@ -27,7 +27,7 @@ data class MapCamera(
     private val axisY = pose?.down ?: Vertex(s*up,-depth,c*up)
     private val axisZ = pose?.eye ?: Vertex(s*depth,up,c*depth)
     val toEye get()=axisZ
-    private val center = pose?.target ?: Vertex(width/2f,0f,height/2f)
+    private val center = table?.let { Vertex(it.x,0f,it.y) } ?: pose?.target ?: Vertex(width/2f,0f,height/2f)
 
     fun capture(): SceneView? {
         if (side<=0 || viewWidth<=0 || viewHeight<=0) return null

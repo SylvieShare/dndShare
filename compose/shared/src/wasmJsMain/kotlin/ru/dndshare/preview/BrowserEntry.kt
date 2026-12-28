@@ -2,6 +2,8 @@
 package ru.dndshare.preview
 
 import androidx.compose.ui.window.ComposeViewport
+import androidx.compose.runtime.CompositionLocalProvider
+import ru.dndshare.preview.maps.LocalTableFullscreen
 import kotlin.js.Promise
 import kotlin.io.encoding.Base64
 import kotlinx.coroutines.await
@@ -9,6 +11,16 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.serialization.json.Json
 import ru.dndshare.data.*
+
+@JsFun("""async () => {
+    try {
+        if (document.fullscreenElement) await document.exitFullscreen()
+        else await document.documentElement.requestFullscreen()
+        return 'ok'
+    } catch { return '' }
+}""")
+private external fun toggleFullscreen():Promise<JsString>
+private val browserFullscreen:suspend ()->Boolean={ toggleFullscreen().await<JsString>().toString()=="ok" }
 
 @JsFun("""async (path, method, body) => {
     try {
@@ -237,5 +249,9 @@ fun main() {
         if (active) navigation.report = false
         active
     })
-    ComposeViewport(viewportContainerId = "dnd-root") { DndApp(client, BrowserMedia, navigation, browserSheetEngine, photos = BrowserPhotos, uploads = BrowserUploads, platform = "web", foreground=foreground.value, issueSource=issueListener, printer = SheetPrinter(::printPage)) }
+    ComposeViewport(viewportContainerId = "dnd-root") {
+        CompositionLocalProvider(LocalTableFullscreen provides browserFullscreen) {
+            DndApp(client, BrowserMedia, navigation, browserSheetEngine, photos = BrowserPhotos, uploads = BrowserUploads, platform = "web", foreground=foreground.value, issueSource=issueListener, printer = SheetPrinter(::printPage))
+        }
+    }
 }

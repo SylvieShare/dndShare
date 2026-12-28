@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 export async function imageMapSmoke(page,url,capture,requests) {
   assert.equal(new URL(url).hostname,'127.0.0.1')
   await page.setViewportSize({width:390,height:915})
-  await page.goto(url+'#/sessions/table')
+  await page.goto(url+'#/sessions/table?view=maps')
   await page.reload()
   await page.waitForSelector('canvas')
   await page.waitForTimeout(1850)
@@ -30,7 +30,6 @@ export async function imageMapSmoke(page,url,capture,requests) {
     for(let i=0;i<960;i+=40){c.fillRect(i,0,1,600);c.fillRect(0,i,960,1)}
     return canvas.toDataURL('image/png').split(',')[1]
   }),'base64')
-  await tap(168,142)
   await page.waitForTimeout(1100)
   await tap(59,201)
   await tap(96,248)
@@ -96,10 +95,13 @@ export async function imageMapSmoke(page,url,capture,requests) {
     c.drawImage(image,0,0)
     const data=c.getImageData(0,0,canvas.width,canvas.height).data
     let visible=0,hidden=0
-    for (let y=250;y<680;y++) for(let x=0;x<390;x++) {
+    const cell=Math.min((canvas.width-40)/24,(canvas.height-40)/15)
+    const left=(canvas.width-24*cell)/2,top=(canvas.height-15*cell)/2
+    for (let y=0;y<canvas.height;y++) for(let x=0;x<canvas.width;x++) {
       const i=(y*canvas.width+x)*4
       if(data[i+1]<=data[i]+6 || data[i+1]<=data[i+2]+4)continue
-      if(x>=42&&x<=150&&y>=365&&y<=490)visible++
+      if(x>=Math.floor(left+2*cell)&&x<Math.ceil(left+9*cell)&&
+         y>=Math.floor(top+2*cell)&&y<Math.ceil(top+10*cell))visible++
       else hidden++
     }
     return {visible,hidden}

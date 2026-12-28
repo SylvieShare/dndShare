@@ -15,7 +15,8 @@ export async function sceneSmoke(page,url,capture,requests) {
   const writes = () => requests.filter(s => s === 'PATCH /maps/library').length
   const before = writes()
   await tap(39,171)
-  await tap(200,418)
+  await tap(85,341)
+  await capture("map-prop-placing")
   const prop = page.waitForResponse(r => r.url().endsWith('/files/props/barrel-closed.glb'),{timeout:8000})
   await tap(256,510)
   await capture('map-props')
@@ -83,7 +84,6 @@ export async function sceneSmoke(page,url,capture,requests) {
   const recent = requests.length
   await page.goto(url+'#/map-screen/DEMO')
   await capture('map-public',1500)
-  await tap(96,879)
   await capture('map-public-3d',1200)
   const publicCalls = requests.slice(recent)
   assert.ok(publicCalls.includes('GET /public/sessions/DEMO/map-models'))

@@ -717,6 +717,7 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure,r
     if(p==='/maps')return reply(url.searchParams.get('scope')==='catalogue'
       ? [{...map,id:'catalogue',owned:false,author:'Ирина',publishedAt:'2026-10-10',rating:4.5,ratingCount:2}] : [map])
     if(p==='/maps/ratings/catalogue'&&req.method==='PUT')return reply({rating:body.rating})
+    if(p==='/public/sessions/DEMO/map' && mapDisplay.revision>1 && !mapDisplay.visible)return reply({display:mapDisplay,map:null})
     if(p==='/public/sessions/DEMO/map')return reply({display:mapDisplay.visible?mapDisplay:{visible:true},map:{...map,id:mapDisplay.mapId||map.id,owned:false,
       document:{...map.document,zones:[{id:'room',cells:[],rects:[{x:2,y:1,width:5,height:7}]}]},
       state:{fog:true,defaultVisibility:'hidden',zones:{room:'visible'},objects:{},tokens:[{x:4.5,y:5.5,color:'#48dd87',size:1}]}}})

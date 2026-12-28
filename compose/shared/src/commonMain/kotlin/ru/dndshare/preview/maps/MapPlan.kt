@@ -35,7 +35,7 @@ internal fun MapPlan(
     document: JsonObject, modifier: Modifier, models: Map<String, TileModel>,
     area: String? = null, cameras: CameraControls? = null, broadcast: SceneView? = null,
     fog: FogGrid? = null, public: Boolean = false, ground:List<GroundRun> = emptyList(),
-    editingTool:DecalTool?=null,editor:EditorActions?=null,place: ((Int, Int) -> Unit)? = null,
+    editingTool:DecalTool?=null,editor:EditorActions?=null,table:TableCamera?=null,center:TableCenter?=null,place: ((Int, Int) -> Unit)? = null,
 ) {
     if (document.text("kind") != "tiles") {
         ShareHint("Здесь доступен просмотр клеточных карт. Для карты на изображении откройте сайт.")
@@ -48,7 +48,7 @@ internal fun MapPlan(
     val density=LocalDensity.current.density
     val initialYaw=if (standalone) 45f else 30f
     val initialPitch=if (standalone) 35.26439f else 42f
-    var threeD by rememberSaveable { mutableStateOf(standalone || cameras!=null || broadcast!=null) }
+    var threeD by rememberSaveable { mutableStateOf(public || standalone || cameras!=null || broadcast!=null) }
     var orbit by remember { mutableStateOf(false) }
     var angle by rememberSaveable { mutableFloatStateOf(initialYaw) }
     var pitch by rememberSaveable { mutableFloatStateOf(initialPitch) }
@@ -110,10 +110,17 @@ internal fun MapPlan(
     val buildCamera = { w: Float, h: Float ->
         MapCamera(width, height, w, h, scale, translation.x, translation.y, if (threeD) angle else 0f,
             if (threeD) pitch else 90f,if (threeD) pose else null,
-            fitMargin=if (standalone) 40f*density else 0f,sceneHeight=sceneHeight)
+            fitMargin=if (standalone) 40f*density else 0f,sceneHeight=sceneHeight,
+            table=if(public && pose==null) table?.frame(width,height,w,h,density) else null)
     }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     val rawCamera = buildCamera(viewport.width.toFloat(),viewport.height.toFloat())
+    SideEffect {
+        if (center!=null && rawCamera.side>0f) {
+            val point=rawCamera.capture()?.target
+            if (point!=null) center.set(point.x,point.z)
+        }
+    }
     fun visit(view:SceneView) {
         val previous=if (threeD) rawCamera.capture() else null
         marker=null
@@ -124,7 +131,7 @@ internal fun MapPlan(
         }
     }
     LaunchedEffect(broadcast) {
-        if (broadcast!=null) visit(broadcast) else if (public && pose!=null) { fit();threeD=false }
+        if (broadcast!=null) visit(broadcast) else if (public && pose!=null) fit()
     }
     LaunchedEffect(transition) {
         val path=transition ?: return@LaunchedEffect
@@ -183,7 +190,8 @@ internal fun MapPlan(
     }
     if (standalone) PanMotion(panKeys) { transition=null;translation+=it }
     val mouse=remember { CameraMouse() }
-    val gesture by rememberUpdatedState<(Offset,Offset,Float,Float)->Unit>({ centroid,pan,zoom,rotation ->
+    val gesture by rememberUpdatedState<(Offset,Offset,Float,Float)->Unit>(gesture@{ centroid,pan,zoom,rotation ->
+        if (public) return@gesture
         transition=null
         val before=scale
         scale=(scale*zoom).coerceIn(.35f,20f)
@@ -210,7 +218,8 @@ internal fun MapPlan(
     val activeDocument by rememberUpdatedState(document)
     val activeDecals by rememberUpdatedState(decals)
     val colors = Share.colors
-    val surface=if (standalone) modifier.clipToBounds().background(Color(0xff171b22))
+    val surface=if (public) modifier.clipToBounds().background(Color.Black)
+        else if (standalone) modifier.clipToBounds().background(Color(0xff171b22))
         else modifier.clip(MaterialTheme.shapes.medium).background(Brush.radialGradient(listOf(colors.raised, colors.header)))
     fun toggleView() {
         tool.cancel()
@@ -233,7 +242,7 @@ internal fun MapPlan(
         }
     }
     Box(surface) {
-        Canvas(Modifier.fillMaxSize().padding(bottom=if (standalone) 0.dp else 48.dp).onSizeChanged { viewport = it }.clipToBounds()
+        Canvas(Modifier.fillMaxSize().padding(bottom=if (standalone || public) 0.dp else 48.dp).onSizeChanged { viewport = it }.clipToBounds()
             .onGloballyPositioned { shelfDrag?.bounds=it }
             .focusRequester(keyboard)
             .cameraKeys(panKeys,editor,moving,tool) {
@@ -294,7 +303,7 @@ internal fun MapPlan(
                 }
             }
         }
-        if (missing || ground.isNotEmpty() || scene.approximate || rendered?.frame?.simplifiedTransparency==true) {
+        if (!public && (missing || ground.isNotEmpty() || scene.approximate || rendered?.frame?.simplifiedTransparency==true)) {
             ShareHint(when {
                 missing -> "Часть моделей отсутствует в каталоге"
                 ground.isNotEmpty() -> "Открытая часть плитки показана схематично"
@@ -359,7 +368,7 @@ internal fun MapPlan(
         if (editor!=null) {
             if (marker==null && tool.drag==null && !dragging) EditorViewControls(editor,threeD,orbit,::toggleView,::toggleOrbit,
                 ::zoomBy,{ fit() },viewport.height/density<670 || tool.placing || editor.cancel!=null)
-        } else Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(colors.header)
+        } else if (!public) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(colors.header)
             .horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp),
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             ShareChip(threeD,::toggleView) { Text(if (threeD) "План" else "3D") }
@@ -367,7 +376,6 @@ internal fun MapPlan(
             ShareTextButton({ zoomBy(1f/1.4f) }) { Text("−") }
             ShareTextButton({ fit() }) { Text("Вписать") }
             ShareTextButton({ zoomBy(1.4f) }) { Text("+") }
-            if (broadcast!=null) ShareTextButton({ visit(broadcast) }) { Text("К мастеру") }
         }
     }
 }

@@ -19,6 +19,7 @@ private data class Placing(val name: String, val color: String, val size: Int, v
 @Composable
 internal fun TacticalWorkspace(book: CampaignBook, map: JsonObject, back: () -> Unit) {
     val space = LocalSpace.current
+    val center=remember(map.text("id")) { TableCenter() }
     val tactical = remember(map) { TacticalMap(map) }
     val state = tactical.state
     val document = tactical.document
@@ -59,6 +60,7 @@ internal fun TacticalWorkspace(book: CampaignBook, map: JsonObject, back: () -> 
         Row(verticalAlignment = Alignment.CenterVertically) {
             ShareTextButton(back) { Text("К картам") }
             Text(map.text("name"), Modifier.weight(1f), maxLines = 1)
+            ShareTextButton({ panel="Стол" },enabled=book.ready) { Text("Стол") }
             ShareTextButton(book.request::retry, enabled = !book.action.busy) { Text("Обновить") }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -75,7 +77,7 @@ internal fun TacticalWorkspace(book: CampaignBook, map: JsonObject, back: () -> 
             ShareHint(tool.name + " · выберите клетку", Modifier.weight(1f))
             ShareTextButton({ placing = null }) { Text("Отмена") }
         } else ShareHint(if (state.flag("fog")) "Туман включён" else "Туман выключен")
-        if (image) MapImage(map,book.view.session.uuid,false,Modifier.weight(1f).fillMaxWidth(),region?.origin,::tap)
+        if (image) MapImage(map,book.view.session.uuid,false,Modifier.weight(1f).fillMaxWidth(),region?.origin,::tap,center)
         else {
             val models = rememberRequest(space, cache = space.maps::cachedModels) { space.maps.models() }
             Loaded(models) { list ->
@@ -93,11 +95,12 @@ internal fun TacticalWorkspace(book: CampaignBook, map: JsonObject, back: () -> 
                 val fog = remember(document,state) {
                     BattleFog.from(document,state)?.grid?.takeUnless { it.cleared }
                 }
-                MapPlan(tactical.scene,Modifier.weight(1f).fillMaxWidth(),catalogue,cameras=cameras,fog=fog,place=::tap)
+                MapPlan(tactical.scene,Modifier.weight(1f).fillMaxWidth(),catalogue,cameras=cameras,fog=fog,center=center,place=::tap)
             }
         }
     }
-    if (panel.isNotBlank()) ShareDialog(onDismissRequest = { panel = "" }, title = { ShareHeading(panel) },
+    if (panel=="Стол") TableSettings(book,map,center) { panel="" }
+    else if (panel.isNotBlank()) ShareDialog(onDismissRequest = { panel = "" }, title = { ShareHeading(panel) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 when (panel) {

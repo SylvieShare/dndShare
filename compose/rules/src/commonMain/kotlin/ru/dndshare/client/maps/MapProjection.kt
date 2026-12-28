@@ -107,3 +107,26 @@ fun playerMap(document: JsonObject, state: JsonObject, models: Map<String, TileM
     }
     return PlayerMap(projection,mask.takeUnless { it.cleared },revealedGround(tiles,visible,mask))
 }
+
+/** The public model endpoint selects definitions by placement IDs and visible creature types.
+ * Moving a token or the camera alone does not invalidate the catalogue. */
+data class TableModelScope(val models:Set<String>,val creatures:Set<CreatureModelKey>)
+data class CreatureModelKey(val item:Long,val base:String,val size:Float)
+
+fun tableModelScope(document:JsonObject,state:JsonObject):TableModelScope {
+    val models=buildSet {
+        for (field in listOf("tiles","objects")) for (row in document.rows(field)) {
+            row.text("modelId").takeIf(String::isNotBlank)?.let { add(it) }
+        }
+    }
+    val bases=state.flag("useCreatureBases")
+    val creatures=buildSet {
+        for (token in state.rows("tokens")) {
+            if (token.text("kind")!="creature" || token.flag("dead") || token.flag("hidden") || token.flag("physical")) continue
+            val item=token["itemId"].referenceId() ?: continue
+            val base=if (bases) token.text("baseModelId") else ""
+            add(CreatureModelKey(item,base,if (base.isBlank()) 0f else token.decimal("size")))
+        }
+    }
+    return TableModelScope(models,creatures)
+}

@@ -28,6 +28,7 @@ internal class Request<T> {
 internal fun <T> rememberRequest(
     vararg keys: Any?,
     cache: (suspend () -> T?)? = null,
+    retainOnFailure:Boolean=true,
     load: suspend () -> T,
 ): Request<T> {
     val result = remember(*keys) { Request<T>() }
@@ -43,7 +44,7 @@ internal fun <T> rememberRequest(
             }
             result.value = withContext(Dispatchers.Default) { load() }
         } catch (e: Exception) {
-            if (e is ru.dndshare.data.Problem && e.status in setOf(401, 403, 404)) result.value = null
+            if (!retainOnFailure || e is ru.dndshare.data.Problem && e.status in setOf(401, 403, 404)) result.value = null
             issues?.error("Загрузка",e)
             result.failure = e.explanation()
         } finally { result.loading = false }
