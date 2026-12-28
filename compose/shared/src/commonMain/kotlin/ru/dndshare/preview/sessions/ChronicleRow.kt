@@ -48,6 +48,7 @@ internal fun ChronicleRow(view:SessionView,event:JsonObject,sequence:@Composable
         ShareHint(event.text("action"))
         if (!transfer && data.label().isNotBlank()) Text(data.label())
         if (event.text("type")=="chat_message") Text(data.text("message"))
+        if (event.text("type")=="rps_challenge" && data.text("status")=="completed") RoundResult(event)
         when {
             transfer && use -> ApplicationDecision(current)
             transfer -> TransferSummary(JsonObject(data+current),null,view.participants,

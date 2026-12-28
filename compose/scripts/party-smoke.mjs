@@ -39,7 +39,7 @@ export async function partySmoke(page,url,capture,requests) {
   await capture('party-message')
   await tap(140,210)
   await capture('party-chat')
-  await tap(125,310)
+  await tap(125,740)
   await page.keyboard.insertText('Встречаемся в полночь')
   await page.waitForTimeout(520)
   const endpoint=url+'api/char/courier/interactions'
@@ -50,10 +50,10 @@ export async function partySmoke(page,url,capture,requests) {
     assert.ok(result.ok())
     await route.abort('failed')
   },{times:1})
-  await tap(107,375)
+  await tap(68,814)
   await capture('party-pending',1200)
   assert.ok(lost)
-  const message=await post('interactions',128,239)
+  const message=await post('interactions',105,362)
   assert.equal(JSON.stringify(message),lost)
   await capture('party-sent',1000)
   const server=await page.evaluate(async url=> {
@@ -181,5 +181,87 @@ export async function partyNoticesSmoke(page,url,capture,requests){
   await page.mouse.click(154,866)
   await capture('notice-conversation',1400)
   assert.deepEqual(peers,['peer'])
+  assert.deepEqual(requests.slice(first).filter(row=>!row.startsWith('GET ')),[])
+}
+
+export async function partyChatPairSmoke(page,url,capture,requests){
+  assert.equal(new URL(url).hostname,'127.0.0.1')
+  await page.setViewportSize({width:390,height:915})
+  await page.goto('about:blank')
+  const mail=url+'api/char/courier/interactions'
+  const first=requests.length
+  const peers=[],sent=[],receipts=[]
+  const letter=(id,peer,message)=>({id,type:'chat_message',actorName:peer==='peer'?'Мирра':'Марек',
+    createdAt:'2026-12-27T18:24:00Z',data:{senderCharUuid:peer,recipientCharUuid:'courier',message}})
+  const a=letter(403,'peer','Встретимся у ворот?'),b=letter(401,'guide','Где карта?')
+  const game={id:399,type:'rps_challenge',actorName:'Мирра',data:{senderCharUuid:'peer',recipientCharUuid:'courier',
+    senderName:'Мирра',recipientName:'Аврора',senderChoice:'rock',recipientChoice:'scissors',status:'completed',winnerCharUuid:'peer'}}
+  await page.route(mail+'/read',route=>{
+    assert.equal(route.request().method(),'POST')
+    receipts.push(route.request().postDataJSON())
+    return route.fulfill({status:204})
+  })
+  const older=letter(402,'peer','Сегодня вечером')
+  await page.route(mail+'?**',route=>{
+    assert.equal(route.request().method(),'GET')
+    const params=new URL(route.request().url()).searchParams
+    assert.equal(params.get('sessionUuid'),'mail')
+    const peer=params.get('peer')
+    if(peer)peers.push(peer)
+    const events=peer==='peer'?[a,older,game]:peer==='guide'?[b]:[b,older,a]
+    return route.fulfill({json:{events,hasMore:false}})
+  })
+  await page.route(mail,route=>{
+    assert.equal(route.request().method(),'POST')
+    const body=route.request().postDataJSON()
+    sent.push(body)
+    return route.fulfill({json:{event:{id:500,...body}}})
+  })
+  async function tap(x,y){
+    await page.mouse.click(x,y,{delay:50})
+    await page.waitForTimeout(700)
+  }
+  const ready=page.waitForResponse(r=>r.url().startsWith(mail+'?')&&r.ok())
+  await page.goto(url+'#/char/courier')
+  await ready
+  await page.waitForTimeout(1400)
+  await tap(302,41)
+  await capture('chat-threads')
+  await tap(115,183)
+  await capture('chat-peer')
+  assert.deepEqual(peers,['peer'])
+  assert.deepEqual(receipts,[])
+  await tap(90,664)
+  assert.deepEqual(receipts,[{sessionUuid:'mail',peerUuid:'peer',throughId:403}])
+  await page.mouse.move(174,430)
+  await page.mouse.wheel(0,-600)
+  await capture('chat-round',1000)
+  await page.mouse.wheel(0,600)
+  await page.waitForTimeout(900)
+  await tap(125,740)
+  await page.keyboard.insertText('Только для Мирры')
+  await capture('chat-first-draft')
+  await tap(332,884)
+  await tap(301,41)
+  await tap(123,277)
+  await capture('chat-second')
+  assert.equal(peers.at(-1),'guide')
+  await tap(125,740)
+  await page.keyboard.insertText('Для Марека')
+  await tap(334,884)
+  await tap(301,41)
+  await tap(117,184)
+  await capture('chat-first-return')
+  assert.equal(peers.at(-1),'peer')
+  await tap(125,740)
+  await page.keyboard.press('Control+Enter')
+  await capture('chat-first-sent',1300)
+  assert.deepEqual(sent.map(row=>[row.recipientCharUuid,row.message]),[['peer','Только для Мирры']])
+  await tap(332,884)
+  await tap(301,41)
+  await tap(123,277)
+  await capture('chat-second-return')
+  await tap(67,815)
+  assert.deepEqual(sent.map(row=>[row.recipientCharUuid,row.message]),[['peer','Только для Мирры'],['guide','Для Марека']])
   assert.deepEqual(requests.slice(first).filter(row=>!row.startsWith('GET ')),[])
 }

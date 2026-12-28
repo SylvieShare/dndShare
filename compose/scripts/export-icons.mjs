@@ -8,7 +8,7 @@ const icons=['hand-heart','bird','scale','circle-dot','crown','skull','flame','m
   'folder-plus','user-round-plus','map-pin','landmark','house','compass','trees','door-closed',
   'layers','sticker','lightbulb','group','camera','rotate-3d','scan',
   'door-open','hand-helping','eye-off','hourglass','message-circle','package-open',
-  'delete','coins','weight','link','dumbbell','gem','languages','badge-check','flask-round','chevrons-up']
+  'delete','coins','weight','link','dumbbell','gem','languages','badge-check','flask-round','chevrons-up','scissors','file']
 function outline([tag,attrs]) {
   if(tag==='path' && /^[a-zA-Z0-9+ ,.\-]+$/.test(attrs.d))return attrs.d
   if(tag==='line'){

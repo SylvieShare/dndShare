@@ -55,6 +55,7 @@ internal fun PartyButton(access:PartyAccess) {
     }
     val waiting=inbox.value?.count ?: 0
     var startTab by remember(id,session) { mutableIntStateOf(0) }
+    val drafts=remember(space,id,session) { ChatDrafts() }
     var startPeer by remember(id,session) { mutableStateOf("") }
     SessionNotices(session,live,open,inbox.value,id) { peer ->
         startPeer = peer.orEmpty()
@@ -76,6 +77,22 @@ internal fun PartyButton(access:PartyAccess) {
         revision++
         access.refresh()
     }
+    if (startPeer.isNotBlank() && current!=null) {
+        val details=rememberRequest(space,current.uuid) { space.sessions.get(current.uuid) }
+        FormDialog(onDismissRequest=::finish,title={ ShareHeading("Чат") },width=600.dp,scrollable=true,
+            text={
+                Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                    Loaded(details) { view ->
+                        if (!view.master && view.myCharUuid==id && view.session.uuid==current.uuid) {
+                            ExchangePage(view,live.participants ?: view.participants,live,initialPeer=startPeer,
+                                chatOnly=true,drafts=drafts,allowed=access.ready,processing={busy=it},
+                                refresh={ revision++;access.refresh() })
+                        } else ShareHint("Переписка недоступна для этого персонажа.")
+                    }
+                }
+            },confirmButton={ ShareTextButton(::finish,enabled=!busy) { Text("Закрыть") } })
+        return
+    }
     ActionMenu(onDismissRequest=::finish,title={ ShareHeading("Игроки и события") },text={
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding(),
             verticalArrangement=Arrangement.spacedBy(9.dp)) {
@@ -96,6 +113,10 @@ internal fun PartyButton(access:PartyAccess) {
                         var peer by remember { mutableStateOf(startPeer) }
                         var page by remember { mutableIntStateOf(0) }
                         fun openExchange(recipient:String,section:Int) {
+                            if (section==0 && recipient.isNotBlank()) {
+                                startPeer=recipient
+                                return
+                            }
                             peer=recipient
                             page=section
                             tab=2
@@ -128,20 +149,21 @@ internal fun PartyButton(access:PartyAccess) {
                                 if (received.count==0) ShareHint("Нет новых предложений или сообщений.")
                                 if (received.offers.isNotEmpty()) ShareValueRow("Предложения предметов",
                                     received.offers.size.toString(),filled=true,onClick={ openExchange("",2) })
-                                for (event in received.events) {
+                                for (events in inboxThreads(received.events,id)) {
+                                    val event=events.first()
                                     val data=event["data"].objectValue()
                                     val other=interactionPeer(data,id) ?: continue
                                     val title=others.firstOrNull { it.text("charUuid")==other }?.participantName()
                                         ?: event.text("actorName").ifBlank { "Игрок" }
                                     ShareTile(Modifier.fillMaxWidth(),onClick={ openExchange(other,0) }) {
-                                        Text(title)
+                                        Text(if (events.size>1) "$title · ${events.size}" else title)
                                         ShareHint(if (event.text("type")=="chat_message") data.text("message")
                                             else "Камень, ножницы, бумага")
                                     }
                                 }
                             }
                             else -> key(peer,page) {
-                                ExchangePage(view,people,live,initial=page,initialPeer=peer,
+                                ExchangePage(view,people,live,initial=page,initialPeer=peer,drafts=drafts,
                                     allowed=access.ready,processing={ busy=it },refresh={ revision++;access.refresh() })
                             }
                         }

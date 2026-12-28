@@ -94,7 +94,10 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
   chronicle:historyEvents,
   thumbnail:process.argv.includes('--cover') ? fs.readFileSync(path.join(root,'shared/build/generated/dndArtwork/drawable/character_placeholder.png')) : undefined,
   recordSheetEvents:process.argv.includes('--dawn') || process.argv.includes('--inventory-events') || process.argv.includes('--resource-events'),
-  configure: process.argv.includes('--dictionary') ? data=>{
+  configure: process.argv.includes('--chat-pair') ? data=>{
+    data.mailRoom.participants.push({charUuid:'guide',charId:35,data:{values:{name:'Марек'}},canOpenSheet:false})
+    data.offers.length=0
+  } : process.argv.includes('--dictionary') ? data=>{
     if(process.argv.includes('--curator'))data.user.roles.push('HANDBOOK_ADMIN')
     data.dictionaryTypes=[{id:1,name:'Языки',countItems:2,color:'#71bbd0'},
       {id:3,name:'Владения',iconImageUrl:'/api/storage/images/9200',coverImageUrl:'/api/storage/images/9201',countItems:1}]
@@ -322,6 +325,13 @@ async function check(){
     const capture=async (name,ms=850)=>{
       await page.waitForTimeout(ms)
       await page.screenshot({path:path.join(output,name+'.png')})
+    }
+    if (process.argv.includes('--chat-pair')) {
+      assert.ok(process.argv.includes('--signed-in'))
+      const {partyChatPairSmoke}=await import('./party-smoke.mjs')
+      await partyChatPairSmoke(page,url,capture,api.requests)
+      assert.deepEqual(errors,[])
+      return
     }
     if (process.argv.includes('--party-notices')) {
       assert.ok(process.argv.includes('--signed-in'))

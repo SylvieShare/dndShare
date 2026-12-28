@@ -18,20 +18,20 @@ import ru.dndshare.preview.*
 internal fun ExchangePage(
     view:SessionView, participants:List<JsonObject>, live:LiveSession, initial:Int=0, initialPeer:String="",
     allowed:Boolean=true, processing:(Boolean)->Unit={}, refresh:()->Unit={},
+    chatOnly:Boolean=false, drafts:ChatDrafts=remember(view.session.uuid,view.myCharUuid) { ChatDrafts() },
 ) {
     val space = LocalSpace.current
     val repo = space.exchange
     val action = rememberAction()
     var revision by remember { mutableIntStateOf(0) }
-    var selected by rememberSaveable { mutableIntStateOf(initial) }
-    var peer by rememberSaveable { mutableStateOf(initialPeer) }
+    var selected by rememberSaveable(view.session.uuid,view.myCharUuid,chatOnly) { mutableIntStateOf(initial) }
+    var peer by rememberSaveable(view.session.uuid,view.myCharUuid,initialPeer) { mutableStateOf(initialPeer) }
     val session = view.session.uuid
     val peers = participants.filter { it.text("charUuid") != view.myCharUuid && it.text("charUuid").isNotEmpty() }
         .map { it.text("charUuid") to it.participantName() }
     val character = view.myCharUuid
     val pending = rememberRequest(session, revision) { listOfNotNull(repo.pending(view)) }
     val active = pending.value.orEmpty().firstOrNull()
-    var delivered by remember(session) { mutableStateOf<PendingExchange?>(null) }
     var applied by remember(session,character) { mutableStateOf<JsonObject?>(null) }
     val canSend = allowed && !action.busy && !pending.loading && pending.failure == null && active == null
     val send: (suspend () -> Unit) -> Unit = { block ->
@@ -55,7 +55,7 @@ internal fun ExchangePage(
             send {
                 val receipt=repo.retry(view,active)
                 if (receipt?.text("purpose")=="use") applied=receipt
-                delivered=active
+                drafts.confirm(active)
             }
         },busy=action.busy,enabled=allowed) { Text("Проверить отправку") }
     }
@@ -65,7 +65,7 @@ internal fun ExchangePage(
         return
     }
     if (character == null) { ShareHint("Выберите персонажа сессии."); return }
-    ScrollTabs(listOf("Сообщения","Отправить","Предложения"), selected) {
+    if (!chatOnly) ScrollTabs(listOf("Сообщения","Отправить","Предложения"), selected) {
         if (!action.busy) {
             if (it==0 && peer=="dm") peer=""
             selected=it
@@ -112,92 +112,17 @@ internal fun ExchangePage(
         ChooseRow("Выбрать получателя",targets,emptyList()) { peer=it }
         return
     }
-    ChooseRow("Получатель",targets,listOf(partner.first)) { peer = it }
+    LaunchedEffect(partner.first) { if (peer.isBlank()) peer=partner.first }
+    if (!chatOnly || targets.size>1) ChooseRow("Получатель",targets,listOf(partner.first)) {
+        if (!action.busy) peer = it
+    } else participants.firstOrNull { it.text("charUuid")==partner.first }?.let {
+        MemberIdentity(it,menu=false,compact=true)
+    }
     key(partner.first) {
-        if (selected == 0) Conversation(view,partner.first,revision,live.events,canSend,send,delivered) { delivered=null }
+        if (selected == 0) Conversation(view,partner.first,revision,live.events,canSend,send,drafts,chatOnly)
         else {
             val version = participants.firstOrNull { it.text("charUuid") == character }?.get("version").referenceId()
             key(version) { OfferItem(view,partner,character,revision,canSend,send) }
-        }
-    }
-}
-
-@Composable
-private fun Conversation(
-    view: SessionView, peer: String, revision: Int, events: List<JsonObject>,
-    enabled: Boolean, send: (suspend () -> Unit) -> Unit,
-    delivered:PendingExchange?,clear:()->Unit,
-) {
-    val repo = LocalSpace.current.exchange
-    val request = rememberRequest(revision,events) { repo.chat(view,peer) }
-    var older by remember(view.session.uuid,peer) { mutableStateOf(emptyList<JsonObject>()) }
-    var more by remember(view.session.uuid,peer) { mutableStateOf<Boolean?>(null) }
-    val fetch=rememberAction()
-    var text by remember { mutableStateOf("") }
-    LaunchedEffect(delivered) {
-        if (delivered!=null) {
-            if (delivered.matchesMessage(peer,text)) text=""
-            clear()
-        }
-    }
-    val choices = mapOf("rock" to "Камень", "scissors" to "Ножницы", "paper" to "Бумага")
-    ShareField(text,{ text = it.take(2000) }, Modifier.fillMaxWidth(), minLines = 2,
-        enabled = enabled, label = { Text("Сообщение") })
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        ShareButton({ send { repo.message(view,peer,text); text = "" } },
-            enabled = enabled && text.isNotBlank()) { Text("Отправить") }
-        ShareSecondaryButton({ send { repo.message(view,peer,"",challenge = true) } }, enabled = enabled) { Text("Вызвать на игру") }
-        ShareTextButton(request::retry) { Text("Обновить") }
-    }
-    Loaded(request) { doc ->
-        val messages = (doc["events"].arrayValue().filterIsInstance<JsonObject>()+older).distinctBy { it.recordId() }
-        val before=messages.minOfOrNull { it.recordId() }
-        if (messages.isEmpty()) ShareHint("Сообщений пока нет.")
-        val incoming = messages.filter { it.text("type") == "chat_message" &&
-            it["data"].objectValue().text("recipientCharUuid") == view.myCharUuid }
-        val through = incoming.maxOfOrNull { it.recordId() }
-        if (through != null) ShareTextButton({ send { repo.read(view,peer,through) } }, enabled = enabled) {
-            Text("Отметить прочитанными")
-        }
-        for (row in messages) {
-            val payload = row["data"].objectValue()
-            ShareTile(Modifier.fillMaxWidth()) {
-                Text(row.text("actorName").ifBlank { row.text("authorName") }, fontWeight = FontWeight.Bold)
-                if (row.text("type") == "chat_message") Text(payload.text("message"))
-                else if (row.text("type") == "rps_challenge") {
-                    Text("Камень, ножницы, бумага")
-                    val mine = payload.text("senderCharUuid") == view.myCharUuid
-                    val ready = payload[if (mine) "senderReady" else "recipientReady"] == JsonPrimitive(true)
-                    val decisions = when (payload.text("status")) {
-                        "pending" -> if (mine) mapOf("cancel" to "Отозвать") else mapOf("accept" to "Принять","decline" to "Отказаться")
-                        "choosing" -> if (ready) emptyMap() else choices
-                        else -> emptyMap()
-                    }
-                    if (decisions.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        decisions.forEach { (key,title) ->
-                            ShareTextButton({ send { repo.decide(view,row.recordId(),key) } }, enabled = enabled) { Text(title) }
-                        }
-                    } else ShareHint(when (payload.text("status")) {
-                        "declined" -> "Вызов отклонён"
-                        "cancelled" -> "Вызов отозван"
-                        "completed" -> {
-                            val winner = payload.text("winnerCharUuid")
-                            val result = if (winner.isBlank()) "Ничья" else if (winner == view.myCharUuid) "Победа" else "Победа соперника"
-                            listOfNotNull(choices[payload.text("senderChoice")],choices[payload.text("recipientChoice")],result).joinToString(" · ")
-                        }
-                        else -> "Ожидаем ответа"
-                    })
-                }
-            }
-        }
-        if (before!=null && (more ?: (doc["hasMore"]==JsonPrimitive(true)))) {
-            ShareTextButton({ fetch.run {
-                val previous=repo.chat(view,peer,before)
-                val page=previous["events"].arrayValue().filterIsInstance<JsonObject>().filter { it.recordId()<before }
-                older=(older+page).distinctBy { it.recordId() }
-                more=page.isNotEmpty() && previous["hasMore"]==JsonPrimitive(true)
-            } },enabled=!fetch.busy) { Text("Загрузить предыдущие сообщения") }
-            Feedback(fetch)
         }
     }
 }
