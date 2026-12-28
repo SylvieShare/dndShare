@@ -26,6 +26,7 @@ import ru.dndshare.client.session.sceneBlockWidth
 import ru.dndshare.data.*
 import ru.sylvieshare.ui.*
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 internal fun JsonObject.recordId() = text("id").toLong()
 internal fun JsonObject.recordTitle() = text("name").ifBlank { text("title") }.ifBlank { "Блок №" + text("id") }
@@ -55,8 +56,7 @@ internal class StoryLayout {
     val positions = mutableStateMapOf<Long,Offset>()
     val selected = mutableStateListOf<Long>()
     var multiple by mutableStateOf(false)
-    var scale by mutableFloatStateOf(0f)
-    var translation by mutableStateOf(Offset.Zero)
+    var camera by mutableStateOf<BoardCamera?>(null)
     fun choose(id: Long) {
         if (multiple) {
             if (id in selected) selected.remove(id) else selected.add(id)
@@ -73,10 +73,11 @@ private val standardHalf = Offset(nodeWidth/2,nodeHeight/2)
 
 @Composable
 internal fun StoryGraph(
-    kind: StoryKind, rows: List<JsonObject>, edges: List<JsonObject>, layout: StoryLayout, busy: Boolean,
+    kind: StoryKind, rows: List<JsonObject>, edges: List<JsonObject>, layout: StoryLayout, placement: StoryPlacement, saving: Boolean,
     inspect: (JsonObject) -> Unit, refs:BlockReferences, enter: (JsonObject) -> Unit, applySelection: (Set<Long>,String?) -> Unit,
-    resize:(Long,Int)->Unit,save: (Map<Long,Pair<Float,Float>>) -> Unit,
+    resize:(Long,Int)->Unit,
 ) {
+    val busy = saving || placement.blocked
     val density = LocalDensity.current.density
     val colors = Share.colors
     var box by remember(layout) { mutableStateOf<Rect?>(null) }
@@ -91,7 +92,11 @@ internal fun StoryGraph(
     } ?: baseSizes
     val positions = layout.positions
     val selection = layout.selected
-    val pending = positions.filter { (id, point) -> id in nodes && nodes[id] != point }
+    var wire by remember(layout,rows) { mutableStateOf<StoryWire?>(null) }
+    var editing by remember(layout) { mutableStateOf<StoryLink?>(null) }
+    val links=remember(kind,edges) { edges.map { StoryLink.read(kind,it) } }
+    editing?.let { edge -> LinkActions(edge,rows.associate { it.recordId() to it.recordTitle() },placement) { editing=null } }
+    var moving by remember(layout) { mutableStateOf<Long?>(null) }
     val focus = remember { FocusRequester() }
     var selecting by remember(layout) { mutableStateOf(false) }
     var deleting by remember(layout) { mutableStateOf(false) }
@@ -137,6 +142,10 @@ internal fun StoryGraph(
             ctrl = event.isCtrlPressed || event.isMetaPressed
             when {
                 event.type != KeyEventType.KeyDown -> false
+                event.key==Key.Escape && wire!=null -> { wire=null;epoch++;true }
+                wire!=null -> false
+                event.key==Key.Escape && moving!=null -> { positions.clear();moving=null;epoch++;true }
+                moving!=null -> false
                 event.key==Key.Escape && drag!=null -> { drag=null;epoch++;true }
                 drag!=null -> false
                 (event.key == Key.Delete || event.key == Key.Backspace) && chosen.size in 1..200 && !busy -> {
@@ -163,28 +172,63 @@ internal fun StoryGraph(
             val minScale=if (opening && width<560 && kind==StoryKind.Block) .86f else .18f
             val ratio = minOf((width-28f)/content.x,(height-136f)/content.y).coerceIn(minScale,1f)
             val left = minOf(88f,maxOf(14f,(width-content.x*ratio)/2f))
-            return ratio to (Offset(left,if (kind!=StoryKind.Chapter) 10f else if (width < 560f) 70f else 22f) - Offset(x,y)*ratio)
+            return ratio to (Offset(left,if (kind!=StoryKind.Chapter) 10f else if (width < 560f) 70f else 62f) - Offset(x,y)*ratio)
         }
         val initial = remember(nodes,sizes,width,height) { fit(nodes,opening=true) }
-        val zoom = layout.scale.takeIf { it > 0 } ?: initial.first
-        val pan = if (layout.scale > 0) layout.translation else initial.second
+        val screenCenter = Offset(width/2f,height/2f)
+        val limits=remember(nodes,sizes,initial,screenCenter) {
+            // The fitted opening is also a valid camera on very tall or narrow screens.
+            val opening=(screenCenter-initial.second)/initial.first
+            Rect(minOf(opening.x,nodes.values.minOf { it.x }-320f),minOf(opening.y,nodes.values.minOf { it.y }-240f),
+                maxOf(opening.x,nodes.entries.maxOf { (id,p) -> p.x+sizes.getValue(id).x*2 }+320f),
+                maxOf(opening.y,nodes.entries.maxOf { (id,p) -> p.y+sizes.getValue(id).y*2 }+240f))
+        }
+        fun clamp(offset:Offset,factor:Float):Offset {
+            val point=(screenCenter-offset)/factor
+            return screenCenter-Offset(point.x.coerceIn(limits.left,limits.right),
+                point.y.coerceIn(limits.top,limits.bottom))*factor
+        }
+        val camera=layout.camera
+        val zoom=camera?.scale ?: initial.first
+        fun translation(view:BoardCamera) = clamp(screenCenter-view.center.offset()*view.scale,view.scale)
+        fun setCamera(factor:Float,offset:Offset) {
+            layout.camera=BoardCamera(factor,((screenCenter-clamp(offset,factor))/factor).point())
+        }
+        val pan=camera?.let(::translation) ?: initial.second
+        LaunchedEffect(layout,placement.ready,camera) {
+            if (placement.ready && camera!=null) {
+                delay(240)
+                try { placement.storage.saveCamera(camera) }
+                catch (error:Exception) { error.explanation() }
+            }
+        }
+        val activePan by rememberUpdatedState(pan)
+        val activeZoom by rememberUpdatedState(zoom)
         fun project(point: Offset) = (point * zoom + pan) * density
         fun transform(center: Offset, change: Offset, factor: Float) {
-            if (drag!=null) return
-            val old = layout.scale.takeIf { it > 0 } ?: initial.first
-            val offset = if (layout.scale > 0) layout.translation else initial.second
+            if (drag!=null || moving!=null || wire!=null || ctrl) return
+            val old = layout.camera?.scale ?: activeZoom
+            val offset = layout.camera?.let(::translation) ?: activePan
             val next = (old*factor).coerceIn(.15f,3.2f)
-            layout.translation = center / density + (offset - center / density)*(next/old) + change/density
-            layout.scale = next
+            setCamera(next,center / density + (offset - center / density)*(next/old) + change/density)
+        }
+        val cards=nodes.mapValues { (id,origin) ->
+            val start=project(positions[id] ?: origin)
+            Rect(start,start+sizes.getValue(id)*(2f*density*zoom))
+        }
+        val curves=remember(cards,links) { links.associateWith { storyCurve(cards.getValue(it.from),cards.getValue(it.to)) } }
+        val hit=wire?.target(cards)
+        fun connect(draft:StoryWire) {
+            draft.draft(cards)?.let { next -> placement.link(draft.replacing,next) {} }
         }
         Box(Modifier.fillMaxSize().pointerInput(layout,width,height,nodes) {
             detectTransformGestures { center,delta,factor,_ -> transform(center,delta,factor) }
         }.pointerInput(layout,width,height,nodes,sizes,ctrl) {
             if (ctrl) {
                 var origin = Offset.Zero
-                val initialIds = selection.toSet()
+                var initialIds = emptySet<Long>()
                 detectDragGestures(
-                    onDragStart = { origin = it; layout.multiple = true },
+                    onDragStart = { origin = it; initialIds=selection.toSet();layout.multiple = true },
                     onDragCancel = { box = null },
                     onDragEnd = { box = null },
                 ) { change,_ ->
@@ -214,7 +258,8 @@ internal fun StoryGraph(
                 }
             }
         }.pointerInput(layout) { detectTapGestures { selection.clear(); focus.requestFocus() } }) {
-            Canvas(Modifier.fillMaxSize()) {
+            Canvas(Modifier.fillMaxSize().storyEdges(curves,epoch,!busy && !ctrl && !layout.multiple,
+                { wire=it },::connect,{ editing=it })) {
                 val gap = (24.dp.toPx()*zoom).coerceAtLeast(13.dp.toPx())
                 var y = (pan.y*density)%gap
                 while (y < size.height) {
@@ -225,65 +270,75 @@ internal fun StoryGraph(
                     }
                     y += gap
                 }
-                for (edge in edges) {
-                    val (from,to) = edge.ends(kind)
-                    val a = positions[from] ?: nodes[from] ?: continue
-                    val b = positions[to] ?: nodes[to] ?: continue
-                    val left = sizes[from] ?: continue
-                    val right = sizes[to] ?: continue
-                    val vector = b+right-a-left
-                    fun distance(half:Offset) = maxOf(kotlin.math.abs(vector.x)/half.x,kotlin.math.abs(vector.y)/half.y)
-                    if (distance(left)<.01f || distance(right)<.01f) continue
-                    val horizontal = kotlin.math.abs(vector.x)>left.x+right.x
-                    val sideX = if (vector.x>0) 1f else -1f
-                    val curve = horizontal && kind==StoryKind.Block
-                    val fromP = project(a+left+if (curve) Offset(left.x*sideX,0f) else vector/distance(left))
-                    val toP = project(b+right-if (curve) Offset(right.x*sideX,0f) else vector/distance(right))
-                    val line = colors.highlight.copy(alpha=.86f)
-                    if (curve) {
-                        val bend = ((toP.x-fromP.x)*.58f).coerceIn(-100.dp.toPx(),100.dp.toPx())
-                        val path=Path().apply {
-                            moveTo(fromP.x,fromP.y)
-                            cubicTo(fromP.x+bend,fromP.y,toP.x-bend,toP.y,toP.x,toP.y)
-                        }
-                        drawPath(path,line,style=Stroke(2.dp.toPx(),cap=StrokeCap.Round))
-                    } else drawLine(line,fromP,toP,2.dp.toPx(),cap = StrokeCap.Round)
-                    val dir = if (curve) Offset(sideX,0f) else vector/vector.getDistance()
-                    val wing = Offset(dir.y,-dir.x)
-                    val len = minOf(9.dp.toPx(),(toP-fromP).getDistance()*.45f)
-                    for (side in listOf(-1f,1f)) {
-                        drawLine(line,toP,toP-dir*len+wing*(side*len*.6f),2.dp.toPx())
-                        if (edge["bidirectional"] == JsonPrimitive(true))
-                            drawLine(line,fromP,fromP+dir*len+wing*(side*len*.6f),2.dp.toPx())
-                    }
+                for ((edge,curve) in curves) if (edge!=wire?.replacing)
+                    drawStoryCurve(curve,colors.highlight.copy(alpha=.86f),edge.both)
+                wire?.curve(cards)?.let { preview ->
+                    drawStoryCurve(preview,if (hit!=null) colors.success else colors.highlight,wire?.replacing?.both==true)
                 }
+            }
+            for ((edge,curve) in curves) if (edge!=wire?.replacing) key(edge.id) {
+                EdgeLabel(edge,curve) { if (!busy) editing=edge }
             }
             rows.forEach { row ->
                 val id = row.recordId()
                 val middle=sizes.getValue(id)
                 val center = project((positions[id] ?: nodes.getValue(id))+middle)
-                if (center.x + middle.x*density*zoom < 0 || center.x-middle.x*density*zoom > width*density ||
-                    center.y + middle.y*density*zoom < 0 || center.y-middle.y*density*zoom > height*density) return@forEach
+                if (moving!=id && (center.x + middle.x*density*zoom < 0 || center.x-middle.x*density*zoom > width*density ||
+                    center.y + middle.y*density*zoom < 0 || center.y-middle.y*density*zoom > height*density)) return@forEach
                 key(id) {
                     val control = Modifier.semantics {
                         contentDescription = row.recordTitle()
-                        onClick { layout.choose(id); if (!layout.multiple) inspect(row); true }
+                        onClick { if (busy) false else { layout.choose(id); if (!layout.multiple) inspect(row); true } }
                     }.offset { IntOffset((center.x-middle.x*density).roundToInt(),
                         (center.y-middle.y*density).roundToInt()) }
                         .wrapContentSize(Alignment.TopStart,unbounded=true)
                         .requiredSize((middle.x*2).dp,(middle.y*2).dp)
                         .graphicsLayer { scaleX = zoom; scaleY = zoom }
-                        .pointerInput(id,busy,nodes) {
-                            if (!busy) detectDragGesturesAfterLongPress(onDragStart = {
-                                if (id !in selection) { selection.clear(); selection.add(id) }
-                            }) { change,delta ->
-                                change.consume()
-                                for (member in selection) {
-                                    val old = positions[member] ?: nodes[member] ?: continue
-                                    positions[member] = old + delta / density
+                        .pointerInput(id,busy,nodes,ctrl,epoch,width,height) {
+                            if (busy || ctrl) return@pointerInput
+                            awaitEachGesture {
+                                val down=awaitFirstDown(requireUnconsumed=false)
+                                var first=Offset.Zero
+                                val start=if (down.type==PointerType.Mouse) {
+                                    awaitTouchSlopOrCancellation(down.id) { change,over ->
+                                        first=over;change.consume()
+                                    }
+                                } else awaitLongPressOrCancellation(down.id)
+                                if (start==null) return@awaitEachGesture
+                                if (id !in selection) { selection.clear();selection.add(id) }
+                                if (selection.size>200) { selecting=true;return@awaitEachGesture }
+                                setCamera(activeZoom,activePan)
+                                moving=id
+                                fun shift(delta:Offset) {
+                                    for (member in selection) {
+                                        val old=positions[member] ?: nodes[member] ?: continue
+                                        positions[member]=old+delta/density
+                                    }
+                                }
+                                var submitted=false
+                                try {
+                                    shift(first)
+                                    val ended=drag(start.id) { change ->
+                                        shift(change.positionChange())
+                                        change.consume()
+                                    }
+                                    if (ended && moving==id) {
+                                        val changes=positions.mapNotNull { (member,point) ->
+                                            val original=nodes[member] ?: return@mapNotNull null
+                                            if (original==point) null else BoardShift(member,original.point(),point.point())
+                                        }
+                                        if (changes.isNotEmpty()) {
+                                            placement.save(BoardMove(changes))
+                                            submitted=true
+                                        }
+                                    }
+                                } finally {
+                                    if (!submitted) positions.clear()
+                                    moving=null
                                 }
                             }
-                        }.pointerInput(id,layout,row) {
+                        }.pointerInput(id,layout,row,busy) {
+                            if (busy) return@pointerInput
                             detectTapGestures(
                                 onTap = {
                                     if (ctrl) layout.multiple = true
@@ -294,7 +349,7 @@ internal fun StoryGraph(
                             )
                         }
                     if (kind==StoryKind.Block) {
-                        BlockCard(row,refs,id in selection,control)
+                        BlockCard(row,refs,id in selection || hit==id,control)
                         if (!busy && !layout.multiple && !ctrl) {
                             val edge=center+Offset(middle.x*density*zoom,0f)
                             BlockWidthHandle(id,row.recordTitle(),edge,middle.y*2*density*zoom,zoom,
@@ -305,14 +360,17 @@ internal fun StoryGraph(
                                     } else {
                                         if (drag==null) {
                                             focus.requestFocus()
-                                            layout.scale=zoom
-                                            layout.translation=pan
+                                            setCamera(zoom,pan)
                                         }
                                         drag=BlockSizePreview(id,value)
                                     }
                                 },save={ resize(id,it) })
                         }
-                    } else StoryNode(row,kind,id in selection,control,zoom)
+                    } else StoryNode(row,kind,id in selection || hit==id,control,zoom)
+                    if (!busy && !ctrl && !layout.multiple && rows.size>1 && moving==null && drag==null &&
+                        cards.getValue(id).width>76f*density) {
+                        LinkPort(id,row.recordTitle(),cards.getValue(id),kind==StoryKind.Block,epoch,{ wire=it },::connect) { inspect(row) }
+                    }
                 }
             }
         }
@@ -332,16 +390,10 @@ internal fun StoryGraph(
             if (layout.multiple && chosen.isNotEmpty()) {
                 ShareButton({ selecting = true }, enabled = !busy) { Text("Действия · " + chosen.size) }
             }
-            if (pending.isNotEmpty()) {
-                ShareButton({ save(pending.mapValues { it.value.x to it.value.y }) },
-                    enabled = pending.size <= 200 && !busy) { Text("Сохранить · " + pending.size) }
-                ShareTextButton({ positions.clear() }, enabled = !busy) { Text("Вернуть") }
-            }
             ShareTextButton({ transform(Offset(width,height)*(.5f*density),Offset.Zero,.8f) }) { Text("−") }
             ShareTextButton({
-                val (factor,start) = fit(nodes+pending)
-                layout.scale = factor
-                layout.translation = start
+                val (factor,start) = fit(nodes+positions)
+                setCamera(factor,start)
             }) { Text("Вписать") }
             ShareTextButton({ transform(Offset(width,height)*(.5f*density),Offset.Zero,1.25f) }) { Text("+") }
             ShareChip(layout.multiple,{

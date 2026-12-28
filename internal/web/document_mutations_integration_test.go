@@ -57,6 +57,11 @@ func TestDocumentMutationsPostgres(t *testing.T) {
 	server.routesSessionImpacts(mux)
 	mux.HandleFunc("POST /api/sessions/{uuid}/events", server.handleCreateSessionEvent)
 	server.routesGlobalMaps(mux)
+	server.routesSessionGraphBulk(mux)
+	server.routesSessionSceneGraph(mux)
+	mux.HandleFunc("POST /api/sessions/{uuid}/chapter-edges", server.handleCreateChapterEdge)
+	mux.HandleFunc("PATCH /api/sessions/{uuid}/chapter-edges/{edgeId}", server.handleUpdateChapterEdge)
+	mux.HandleFunc("DELETE /api/sessions/{uuid}/chapter-edges/{edgeId}", server.handleDeleteChapterEdge)
 	server.routesSessionOccurrences(mux)
 	server.routesJournals(mux)
 	server.routesItemTransfers(mux)
@@ -331,6 +336,13 @@ func TestDocumentMutationsPostgres(t *testing.T) {
 		if w := request(3, "GET", target+"/history", ""); w.Code != 200 {
 			t.Fatal("owner history", w.Code)
 		}
+	})
+	t.Run("story graph levels", func(t *testing.T) {
+		exec(`INSERT INTO dndshare.session_arc(id,session_id,"order",name) VALUES(51,10,1,'Берег');
+ INSERT INTO dndshare.session_chapter(id,session_id,number,name,arc_id) VALUES(71,10,'1','Маяк',51),(72,10,'2','Скалы',51);
+ INSERT INTO dndshare.session_scene(id,chapter_id,name) VALUES(81,71,'Лес'),(82,71,'Поле');
+ INSERT INTO dndshare.session_scene_item(id,scene_id,type,title,data) VALUES(91,81,'text','Север','{}'),(92,81,'text','Юг','{}');`)
+		testStoryGraphLevels(t, request)
 	})
 	t.Run("meeting journal access", func(t *testing.T) { testMeetingJournal(t, request) })
 	t.Run("transfer receipts", func(t *testing.T) {

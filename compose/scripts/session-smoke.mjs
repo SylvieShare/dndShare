@@ -16,6 +16,8 @@ export async function sessionSmoke(page,url,capture,requests) {
     await page.waitForTimeout(650)
     return received.request().postDataJSON()
   }
+  const autosave=page.waitForResponse(r=>r.request().method()==='PATCH'&&
+    r.url()===url+'api/sessions/table/graph-nodes/positions',{timeout:10000})
   await page.mouse.move(151,281)
   await page.mouse.down()
   await page.waitForTimeout(740)
@@ -23,7 +25,9 @@ export async function sessionSmoke(page,url,capture,requests) {
   await page.waitForTimeout(200)
   await page.mouse.up()
   await page.waitForTimeout(400)
-  const moved=await patch('graph-nodes/positions',150,880)
+  const receipt=await autosave
+  assert.ok(receipt.ok())
+  const moved=receipt.request().postDataJSON()
   assert.equal(moved.level,'chapters')
   assert.equal(moved.positions[0].id,1)
   assert.ok(moved.positions[0].y>50)

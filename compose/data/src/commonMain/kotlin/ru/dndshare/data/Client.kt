@@ -104,6 +104,7 @@ class Workspace internal constructor(
     val sessions = Sessions(network, events, formDrafts)
     val invitations = Invitations(sessions,characters)
     val worldPositions = WorldPositions(local)
+    val storyBoards = StoryBoards(local)
     val encounters = Encounters(network, local)
     val experience = RosterExperience(network, local, user)
     val impacts = EncounterImpacts(network, local, user, encounters)

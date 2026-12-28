@@ -12,6 +12,86 @@ class CampaignEditTest {
     private val guest = master.copy(myRole = "player")
     private val roster = listOf(buildJsonObject { put("charId", 18); put("charUuid","runner") })
 
+    @Test fun positionBatchSurvivesRestartRejectsDivergenceAndDoesNotReplayACommittedMove()=runTest {
+        val db=Memory()
+        val boards=StoryBoards(db)
+        val board=boards.board(master,StoryKind.Chapter,5)
+        assertFailsWith<IllegalArgumentException>{boards.board(guest,StoryKind.Chapter,5)}
+        val batch=BoardMove(listOf(BoardShift(1,BoardPoint(10f,0f),BoardPoint(25f,40f)),
+            BoardShift(2,BoardPoint(60f,0f),BoardPoint(75f,40f))))
+        val camera=BoardCamera(.7f,BoardPoint(12f,34f))
+        board.saveCamera(camera)
+        board.stage(batch)
+        assertFailsWith<Problem> { boards.board(master,StoryKind.Chapter,5).stage(batch.copy(token="second")) }
+        assertNull(boards.board(master,StoryKind.Scene,5).state().pending)
+        assertNull(boards.board(master,StoryKind.Chapter,6).state().camera)
+        var x=11
+        var committed=false
+        var writes=0
+        var offline=false
+        val api=Transport { path,method,raw ->
+            if (offline) Response(0)
+            else if (method=="PATCH") {
+                assertTrue(path.endsWith("graph-nodes/positions"))
+                val packet=Json.parseToJsonElement(requireNotNull(raw)).jsonObject
+                assertEquals(2,packet.getValue("positions").jsonArray.size)
+                writes++;committed=true;offline=true
+                Response(0)
+            } else Response(200,if (committed)
+                """{"chapters":[{"id":1,"arcId":5,"positionX":25,"positionY":40},{"id":2,"arcId":5,"positionX":75,"positionY":40}]}"""
+                else """{"chapters":[{"id":1,"arcId":5,"positionX":$x},{"id":2,"arcId":5,"positionX":60}]}""")
+        }
+        val story=Story(api,master)
+        assertEquals(409,assertFailsWith<Problem> { board.deliver(story,batch) }.status)
+        assertEquals(0,writes)
+        x=10
+        assertEquals(0,assertFailsWith<Problem> { board.deliver(story,batch) }.status)
+        val resumed=StoryBoards(db).board(master,StoryKind.Chapter,5)
+        assertEquals(BoardState(camera,batch),resumed.state())
+        offline=false
+        assertEquals(BoardMatch.Applied,resumed.match(batch,resumed.deliver(story,batch)))
+        assertNull(resumed.state().pending)
+        assertEquals(1,writes)
+        assertEquals(BoardMatch.Missing,board.match(batch,buildJsonObject {}))
+    }
+
+    @Test fun graphEdgesPreserveDirectionAndReconcileLostResponsesAtAllLevels()=runTest {
+        for (kind in listOf(StoryKind.Chapter,StoryKind.Scene,StoryKind.Block)) {
+            val (path,group,start,end)=kind.edgeFields()
+            val board=StoryBoards(Memory()).board(master,kind,5)
+            var edge:JsonObject?=null
+            val writes=mutableListOf<String>()
+            val api=Transport { endpoint,method,raw ->
+                if (method=="GET") Response(200,buildJsonObject {
+                    put(kind.endpoint,buildJsonArray {
+                        for (id in 1..3) add(buildJsonObject { put("id",id);put(group,5) })
+                    })
+                    put("edges",JsonArray(listOfNotNull(edge)))
+                }.toString()) else {
+                    writes+="$method $endpoint"
+                    if (method=="DELETE") edge=null else {
+                        val packet=Json.parseToJsonElement(requireNotNull(raw)).jsonObject
+                        assertEquals(JsonPrimitive(5),packet[group])
+                        assertTrue(start in packet && end in packet)
+                        edge=JsonObject(packet+("id" to JsonPrimitive(10)))
+                    }
+                    Response(0)
+                }
+            }
+            val repo=Story(api,master)
+            val added=StoryLink(null,1,2)
+            board.link(repo,null,added)
+            board.link(repo,null,added)
+            val original=added.copy(id=10)
+            val changed=original.copy(from=3,both=true,label="Мост")
+            board.link(repo,original,changed)
+            assertEquals(409,assertFailsWith<Problem> { board.link(repo,original,null) }.status)
+            board.link(repo,changed,null)
+            assertEquals(listOf("POST /api/sessions/table/$path","PATCH /api/sessions/table/$path/10",
+                "DELETE /api/sessions/table/$path/10"),writes)
+        }
+    }
+
     @Test fun ownershipAndPrivateFields() = runTest {
         val calls = mutableListOf<String>()
         val api = Transport { path, method, raw ->

@@ -60,6 +60,8 @@ internal fun StoryPage(view: SessionView, state: StoryCanvasState, refresh: () -
             val parent = scene ?: chapter ?: arc?.recordId()
             val rows = graph[kind.endpoint].arrayValue().filterIsInstance<JsonObject>()
                 .filter { kind != StoryKind.Chapter || it.text("arcId") == parent?.toString() }
+            val placement=parent?.let { rememberPlacement(view,repo,kind,it,state.board(kind,it),request) }
+            placement?.Controls()
             val refs=if (kind==StoryKind.Block) blockReferences(repo,rows) else BlockReferences()
             val ids = rows.mapTo(mutableSetOf()) { it.recordId() }
             val edges = graph["edges"].arrayValue().filterIsInstance<JsonObject>().filter { row ->
@@ -84,7 +86,7 @@ internal fun StoryPage(view: SessionView, state: StoryCanvasState, refresh: () -
                         ShareHeading(if (parent == null) "Создайте первую арку" else title)
                         ShareButton(::create) { Text(if (parent == null) "Новая арка" else addLabel) }
                     }
-                } else StoryGraph(kind,rows,edges,state.board(kind,parent),action.busy || request.loading,::inspect,refs,
+                } else StoryGraph(kind,rows,edges,state.board(kind,parent),requireNotNull(placement),action.busy || request.loading,::inspect,refs,
                     enter = { row ->
                         when (kind) {
                             StoryKind.Chapter -> state.chapter = row
@@ -118,9 +120,7 @@ internal fun StoryPage(view: SessionView, state: StoryCanvasState, refresh: () -
                             request.retry()
                             refresh()
                         }
-                    }) { positions ->
-                    action.run { repo.move(kind,positions); request.retry() }
-                }
+                    })
                 if (chapter==null) Row(Modifier.align(Alignment.TopEnd).padding(8.dp).background(Share.colors.popup,MaterialTheme.shapes.medium)) {
                     ShareIconButton({ actions = true }) { Icon(painterResource(Res.drawable.lucide_ellipsis),"Управление сюжетом") }
                     ShareIconButton(::create) { Icon(painterResource(Res.drawable.lucide_plus),addLabel,tint=Share.colors.highlight) }
@@ -206,7 +206,7 @@ internal fun StoryPage(view: SessionView, state: StoryCanvasState, refresh: () -
                         }
                         Feedback(action)
                         if (rows.size > 1) key(nodeId,kind) {
-                            Links(repo,parent,kind,edges,rows,nodeId,request::retry)
+                            NodeLinks(requireNotNull(placement),edges,rows,nodeId)
                         }
                     }
                 },confirmButton = { ShareTextButton({ inspected = null },enabled=!action.busy) { Text("Закрыть") } })
@@ -222,44 +222,4 @@ internal fun StoryPage(view: SessionView, state: StoryCanvasState, refresh: () -
             refresh()
         }
     }
-}
-
-@Composable
-private fun Links(repo: Story, parent: Long, kind: StoryKind, edges: List<JsonObject>,
-    rows: List<JsonObject>, source: Long, refresh: () -> Unit,
-) {
-    var target by remember { mutableStateOf<Long?>(null) }
-    var label by remember { mutableStateOf("") }
-    var both by remember { mutableStateOf(false) }
-    var removal by remember { mutableStateOf<Long?>(null) }
-    val action = rememberAction()
-    val names = rows.associate { it.recordId() to it.recordTitle() }
-    ShareHeading("Связи")
-    edges.forEach { edge ->
-        val (a,b) = edge.ends(kind)
-        if (a == source || b == source) {
-            val direction = if (edge["bidirectional"] == JsonPrimitive(true)) " ↔ " else " → "
-            ShareValueRow(names[a].orEmpty() + direction + names[b].orEmpty(), edge.text("label").ifBlank { "Связь" },
-                filled = true, onClick = { removal = edge.recordId() })
-        }
-    }
-    removal?.let { id ->
-        ShareDialog(onDismissRequest = { removal = null }, title = { ShareHeading("Удалить связь?") },
-            text = { Text("Обе записи останутся.") },
-            confirmButton = { ShareButton({ action.run { repo.unlink(kind,id); removal = null; refresh() } },
-                busy = action.busy, destructive = true) { Text("Удалить") } },
-            dismissButton = { ShareTextButton({ removal = null }) { Text("Отмена") } })
-    }
-    ChooseRow("Куда ведёт", names.filterKeys { it != source }.map { it.key.toString() to it.value },
-        listOfNotNull(target?.toString())) { target = it.toLong() }
-    if (target != null) {
-        ShareLabeledField(label, { label = it.take(160) }, "Подпись")
-        ShareValueRow("В обе стороны", if (both) "Да" else "Нет", onClick = { both = !both })
-        ShareSecondaryButton({ action.run {
-            repo.edge(kind, parent, source, requireNotNull(target), label, both)
-            target = null; label = ""; both = false
-            refresh()
-        } }, enabled = !action.busy) { Text("Добавить связь") }
-    }
-    Feedback(action)
 }

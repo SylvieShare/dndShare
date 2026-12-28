@@ -504,6 +504,22 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],configure,r
       return reply({},204)
     }
     if(p==='/sessions/table/chapter-graph')return reply(graph)
+    const link=p.match(/^\/sessions\/table\/chapter-edges(?:\/(\d+))?$/)
+    if(link){
+      const id=Number(link[1])
+      const row=graph.edges.find(e=>e.id===id)
+      if(req.method==='DELETE'&&row){
+        graph.edges=graph.edges.filter(e=>e.id!==id)
+        return reply({},204)
+      }
+      if(!['POST','PATCH'].includes(req.method)||body.arcId!==5||body.fromChapterId===body.toChapterId||
+        ![body.fromChapterId,body.toChapterId].every(i=>graph.chapters.some(c=>c.id===i)))return reply({},400)
+      if(req.method==='PATCH'&&row){Object.assign(row,body);return reply(row)}
+      if(req.method!=='POST'||row)return reply({},404)
+      const created={id:Math.max(0,...graph.edges.map(e=>e.id))+1,...body}
+      graph.edges.push(created)
+      return reply(created)
+    }
     if(p==='/sessions/table/chapters/1/scene-graph')return reply(scenes)
     if(p==='/sessions/table/scenes/11/block-graph')return reply(blocks)
     if(p==='/sessions/table/scenes/11/items' && req.method==='POST'){
