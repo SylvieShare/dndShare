@@ -21,27 +21,7 @@ export async function vampireSmoke(page,url,capture,requests) {
   async function open(path){
     await page.goto(url+'#/char/night'+path)
     await page.waitForSelector('canvas')
-    // A cold sheet can still be drawing placeholders when the endpoint has already returned.
-    for(let i=0;i<60;i++){
-      const strip=await page.screenshot({clip:{x:12,y:82,width:365,height:40}})
-      const ready=await page.evaluate(async data=>{
-        const image=new Image()
-        image.src='data:image/png;base64,'+data
-        await image.decode()
-        const canvas=document.createElement('canvas')
-        canvas.width=image.width
-        canvas.height=image.height
-        const ctx=canvas.getContext('2d')
-        ctx.drawImage(image,0,0)
-        const pixels=ctx.getImageData(0,0,image.width,image.height).data
-        let count=0
-        for(let j=0;j<pixels.length;j+=4)if(pixels[j+2]-pixels[j+1]>18)count++
-        return count>900
-      },strip.toString('base64'))
-      if(ready)return
-      await page.waitForTimeout(140)
-    }
-    throw Error('V20 tabs did not render')
+    await waitForVampireTabs(page)
   }
   if(process.argv.includes('--v20-rename')){
     await open('?tab=advantages')
@@ -193,4 +173,34 @@ export async function vampireSmoke(page,url,capture,requests) {
   assert.equal(final.money.amounts['1'],272)
   assert.deepEqual(final.xp_total,experience)
   assert.equal(final.blood_pool.current,7)
+}
+
+export async function waitForVampireTabs(page,offset=0,base=false){
+  // A cold sheet can still be drawing placeholders when the endpoint has already returned.
+  for(let i=0;i<60;i++){
+    const strip=await page.screenshot({clip:{x:12,y:82+offset,width:365,height:base?132:40}})
+    const ready=await page.evaluate(async ({data,base})=>{
+      const image=new Image()
+      image.src='data:image/png;base64,'+data
+      await image.decode()
+      const canvas=document.createElement('canvas')
+      canvas.width=image.width
+      canvas.height=image.height
+      const ctx=canvas.getContext('2d')
+      ctx.drawImage(image,0,0)
+      const pixels=ctx.getImageData(0,0,image.width,image.height).data
+      let count=0,gold=0
+      for(let j=0;j<pixels.length;j+=4){
+        if(j<40*image.width*4 && pixels[j+2]-pixels[j+1]>18)count++
+        // The D&D placeholder can also show a purple tab while V20 loads.
+        const x=j/4%image.width
+        if(j>=85*image.width*4 && x>16 && x<110 && pixels[j]>145 &&
+            pixels[j+1]>pixels[j+2]+45 && pixels[j]>pixels[j+1]+25)gold++
+      }
+      return count>900 && (!base || gold>18)
+    },{data:strip.toString('base64'),base})
+    if(ready)return
+    await page.waitForTimeout(140)
+  }
+  throw Error('V20 tabs did not render')
 }

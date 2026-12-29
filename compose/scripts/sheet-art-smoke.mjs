@@ -75,11 +75,11 @@ export async function sheetArtSmoke(browser,url,output) {
   }finally{await context.close()}
 }
 
-async function firstSheetFrame(page,output,name){
+export async function firstSheetFrame(page,output,name,offset=0){
   const start=Date.now()
   do{
     const shot=await page.screenshot()
-    const frame=await page.evaluate(async ({data,saved})=>{
+    const frame=await page.evaluate(async ({data,saved,offset})=>{
       const image=new Image()
       image.src='data:image/png;base64,'+data
       await image.decode()
@@ -89,7 +89,7 @@ async function firstSheetFrame(page,output,name){
       const ctx=canvas.getContext('2d')
       ctx.drawImage(image,0,0)
       function count(x,y,w,h,match){
-        const pixels=ctx.getImageData(x,y,w,h).data
+        const pixels=ctx.getImageData(x,y+offset,w,h).data
         let n=0
         for(let i=0;i<pixels.length;i+=4) if(match(pixels[i],pixels[i+1],pixels[i+2]))n++
         return n
@@ -107,7 +107,7 @@ async function firstSheetFrame(page,output,name){
         if(count(x-10,90,20,27,ink)<18) missing.push('metric-'+i)
       }
       return {missing}
-    },{data:shot.toString('base64'),saved:name==='sheet'})
+    },{data:shot.toString('base64'),saved:name==='sheet'||name==='offline',offset})
     if(frame){
       writeFileSync(join(output,'sheet-art-'+name+'.png'),shot)
       return {...frame,elapsed:Date.now()-start}

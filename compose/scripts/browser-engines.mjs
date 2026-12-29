@@ -1,0 +1,162 @@
+// Only local, synthetic session data. Never use an existing browser profile.
+import assert from 'node:assert/strict'
+import {copyFileSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs'
+import {dirname,join,resolve} from 'node:path'
+import {fileURLToPath} from 'node:url'
+import http from 'node:http'
+import {once} from 'node:events'
+import {chromium,firefox,webkit} from 'playwright'
+import {fixtureApi} from './fixture-api.mjs'
+import {browserHost} from '../../scripts/release/browser-host.mjs'
+import {firstSheetFrame} from './sheet-art-smoke.mjs'
+import {inspectShell} from '../../scripts/release/preview-check.mjs'
+import {waitForVampireTabs} from './vampire-smoke.mjs'
+import {profileRecords} from './profile-boundary-smoke.mjs'
+
+const engines={chromium,firefox,webkit}
+const names=process.argv.slice(2)
+assert.ok(names.length && names.every(name=>Object.hasOwn(engines,name)))
+const dist=resolve(process.env.DND_TEST_COMPOSE_DIST)
+const output=resolve(process.env.DND_COMPOSE_OUTPUT)
+const bundle=readFileSync(join(dist,'compose.html'),'utf8').match(/src="\/(static\/compose-[a-f0-9]{24})\/start.js"/)[1]
+assert.equal(dist,join(dirname(dist),'split'))
+const host=await browserHost(fileURLToPath(new URL('../..',import.meta.url)),dirname(dist),600)
+try{for(const name of names){
+  const dir=join(output,name)
+  mkdirSync(dir,{recursive:true})
+  const api=fixtureApi(true)
+  const downloads=[]
+  let phase='startup'
+  const server=http.createServer((req,res)=>{
+    if(req.url.startsWith('/api/'))return api.handle(req,res)
+    if(phase==='startup' && req.url==='/dnd-worker.js')phase='worker'
+    if(/\/[a-f0-9]+\.wasm$/.test(req.url)){
+      const sample={file:req.url.split('/').pop(),phase,bytes:0}
+      downloads.push(sample)
+      const write=res.write
+      res.write=function(data,...args){sample.bytes+=data.length;return write.call(this,data,...args)}
+    }
+    host.serve(req,res,'split','new.dndshare.ru')
+  })
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  const origin='http://127.0.0.1:'+server.address().port
+  const report={name,bundle,passed:false,errors:[],warnings:[],pages:[],downloads,failed:[]}
+  let browser,page
+  try{
+    browser=await engines[name].launch({headless:true})
+    report.version=browser.version()
+    const ctx=await browser.newContext({locale:'ru-RU',viewport:{width:390,height:915},serviceWorkers:'allow'})
+    const open=async(route,label)=>{
+      page=await ctx.newPage()
+      page.on('requestfailed',r=>report.failed.push({label,path:new URL(r.url()).pathname,reason:r.failure()?.errorText}))
+      page.on('pageerror',e=>report.errors.push(e.message.slice(0,320)))
+      page.on('console',e=>{if(['warning','error'].includes(e.type()))report.warnings.push(e.text().slice(0,220))})
+      const start=Date.now()
+      const response=await page.goto(origin+route,{waitUntil:'domcontentloaded',timeout:35000})
+      assert.equal(response.status(),200)
+      await page.waitForSelector('canvas',{timeout:24000})
+      await page.waitForSelector('#dnd-loading',{state:'detached',timeout:15000})
+      if(route==='/char/hero'){
+        const offline=label==='sheet-offline'
+        const frame=await firstSheetFrame(page,dir,offline?'offline':'sheet',offline?48:0)
+        report[label]=frame
+        copyFileSync(join(dir,'sheet-art-'+(offline?'offline':'sheet')+'.png'),join(dir,label+'-first.png'))
+        let settled=frame
+        const appeared=Date.now()
+        while(settled.missing.length && Date.now()-appeared<3500){
+          await page.waitForTimeout(120)
+          settled=await firstSheetFrame(page,dir,offline?'offline':'sheet',offline?48:0)
+        }
+        frame.settleMs=Date.now()-appeared
+        assert.deepEqual(settled.missing,[])
+      }else if(route==='/char/night'){
+        await waitForVampireTabs(page,label.endsWith('-offline')?48:0,true)
+      }else await page.waitForTimeout(2100)
+      const stats=await page.evaluate(()=>({
+        url:location.pathname+location.hash,worker:'serviceWorker' in navigator,
+        wasm:performance.getEntriesByType('resource').filter(r=>r.name.endsWith('.wasm')).map(r=>r.name.split('/').pop()),
+      }))
+      report.pages.push({label,ms:Date.now()-start,...stats})
+      await page.screenshot({path:join(dir,label+'.png')})
+    }
+    const snapshot=async()=>page.evaluate(async()=>{
+      const db=await new Promise(ok=>{const r=indexedDB.open('dndshare-compose');r.onsuccess=()=>ok(r.result)})
+      try{
+        const read=k=>new Promise(ok=>{const r=db.transaction('records').objectStore('records').get(k);r.onsuccess=()=>ok(JSON.parse(r.result??'null'))})
+        const record=await read('account:7:sheet:night')
+        return {version:record?.sheet?.version,draft:record?.draft,queue:await read('account:7:pending'),profile:(await read('profile'))?.user?.id}
+      }finally{db.close()}
+    })
+    await open('/char/hero','online')
+    assert.ok(api.requests.includes('GET /char/hero'))
+    const saved=await profileRecords(page)
+    assert.equal(saved.profile.user.id,7)
+    assert.ok(saved.keys.includes('account:7:sheet:hero'))
+    await page.mouse.click(154,178)
+    await page.waitForURL(u=>u.hash==='#/char/hero?tab=spells',{timeout:8500})
+    await page.waitForTimeout(1100)
+    await page.screenshot({path:join(dir,'spells.png')})
+    await page.waitForFunction(()=>navigator.serviceWorker?.controller?.state==='activated',null,{timeout:35000})
+    const paths=await page.evaluate(async key=>(await (await caches.open(key)).keys()).map(r=>new URL(r.url).pathname),'dndshare-shell-'+bundle)
+    report.cached=inspectShell(paths,bundle)
+    await page.close()
+    await open('/char/night','v20')
+    assert.ok((await profileRecords(page)).keys.includes('account:7:sheet:night'))
+    await page.close()
+    phase='offline'
+    const onlineReads=api.requests.length
+    await ctx.setOffline(true)
+    await open('/rules/dnd5e/2014/basics','rules-offline')
+    await page.close()
+    await open('/char/hero','sheet-offline')
+    assert.ok((await profileRecords(page)).keys.includes('account:7:sheet:hero'))
+    await page.close()
+    await open('/char/night','v20-offline')
+    await page.mouse.click(282,547,{delay:75})
+    const waitForState=async(version,count)=>{
+      let state
+      for(let i=0;i<80;i++){
+        state=await snapshot()
+        if(state.version===version && state.draft.edits.length===count)return state
+        await page.waitForTimeout(100)
+      }
+      assert.fail(JSON.stringify(state))
+    }
+    report.before=await waitForState(1,1)
+    await page.screenshot({path:join(dir,'offline-pending.png')})
+    await page.close()
+    await open('/char/night','restored-offline')
+    report.restored=await waitForState(1,1)
+    assert.deepEqual(report.restored.draft.edits,report.before.draft.edits)
+    assert.equal(api.requests.length,onlineReads,'Offline mode reached the API')
+    await page.close()
+    phase='reconnect'
+    await ctx.setOffline(false)
+    await open('/char/night','reconnected')
+    for(let i=0;i<80 && !api.requests.includes('PATCH /char/night/data');i++)await page.waitForTimeout(100)
+    const result=await (await page.request.get(origin+'/api/char/night')).json()
+    report.after=await waitForState(2,0)
+    assert.equal(result.data.values.health?.[0],'bashing')
+    assert.equal(result.version,2)
+    assert.equal(report.after.queue?.length??0,0)
+    assert.equal(report.after.draft.sending,null)
+    assert.ok(downloads.some(d=>d.phase==='startup' && d.bytes>0))
+    assert.ok(!downloads.some(d=>d.phase==='offline'))
+    report.startupBytes=downloads.filter(d=>d.phase==='startup').reduce((n,d)=>n+d.bytes,0)
+    assert.equal(api.requests.filter(r=>r==='PATCH /char/night/data').length,1)
+    assert.deepEqual(report.errors,[])
+    report.passed=true
+  }catch(error){
+    process.exitCode=1
+    report.failure=error.message.slice(0,420)
+    if(page&&!page.isClosed())await page.screenshot({path:join(dir,'failure.png'),timeout:4000}).catch(()=>{})
+  }finally{
+    report.requests=api.requests
+    writeFileSync(join(dir,'report.json'),JSON.stringify(report,null,2))
+    console.log(name,report.version,report.failure||'passed',report.errors.slice(0,3),report.warnings.slice(-3))
+    await browser?.close()
+    server.closeAllConnections()
+    server.close()
+  }
+}}finally{await host.close()}
