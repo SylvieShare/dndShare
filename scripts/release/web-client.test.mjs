@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
+import {runInNewContext} from 'node:vm'
 import fs from 'node:fs'
 import {createHash} from 'node:crypto'
 import {brotliDecompressSync,gunzipSync} from 'node:zlib'
@@ -220,4 +221,33 @@ test('encoded siblings decode exactly, stay outside the worker manifest and hint
   assert.match(start,/for\(const file of \["a\.wasm","b\.wasm"\]\)/)
   assert.ok(start.indexOf('WebAssembly.validate')<start.indexOf("hint.rel='preload'"))
   assert.ok(!start.includes('sheet.wasm') && !start.includes('basis_transcoder.wasm'))
+})
+
+test('startup hints skip WebKit without skipping the runtime bridges',t=>{
+  const input=fixture(t)
+  prepare(input.compose)
+  const {prefix}=stageWebClient({...input,client:'split'})
+  const start=fs.readFileSync(path.join(input.assets,prefix,'start.js'),'utf8')
+  const base='https://new.dndshare.ru/'+prefix+'/'
+  for(const [userAgent,preload] of [
+    ['AppleWebKit/605.1.15 Version/26.0 Safari/605.1.15',false],
+    ['AppleWebKit/605.1.15 CriOS/150 Mobile',false],
+    ['AppleWebKit/605.1.15 FxiOS/151 Mobile',false],
+    ['AppleWebKit/537.36 Chrome/158.0.0.0 Safari/537.36',true],
+    ['AppleWebKit/537.36 HeadlessChrome/158.0.0.0 Safari/537.36',true],
+    ['Gecko/20100101 Firefox/159.0',true],
+  ]){
+    const nodes=[]
+    const document={
+      head:{prepend(){},append(node){nodes.push(node)}},
+      getElementById:()=>({}),createElement:tag=>({tag}),
+    }
+    // Stop at the pending bridge requests. No script is fetched or executed.
+    runInNewContext(start.replace('import.meta.url',JSON.stringify(base+'start.js')),
+      {document,URL,navigator:{userAgent},window:{},WebAssembly:{validate:()=>true}})
+    assert.deepEqual(nodes.filter(n=>n.rel==='preload').map(n=>n.href),
+      preload?[base+'a.wasm',base+'b.wasm']:[],userAgent)
+    assert.deepEqual(nodes.filter(n=>n.tag==='script').map(n=>n.src),
+      [base+'basis.js',base+'sheet-loader.js'],userAgent)
+  }
 })

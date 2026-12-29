@@ -141,9 +141,12 @@ try{for(const name of names){
     assert.equal(result.version,2)
     assert.equal(report.after.queue?.length??0,0)
     assert.equal(report.after.draft.sending,null)
-    assert.ok(downloads.some(d=>d.phase==='startup' && d.bytes>0))
+    const startup=downloads.filter(d=>d.phase==='startup')
+    assert.deepEqual(startup.map(d=>d.file).sort(),paths.filter(p=>/\/[a-f0-9]+\.wasm$/.test(p)).map(p=>p.split('/').pop()).sort(),
+      'Each executable Wasm must be transferred once before worker installation')
+    assert.ok(startup.length>0 && startup.every(d=>d.bytes>0))
     assert.ok(!downloads.some(d=>d.phase==='offline'))
-    report.startupBytes=downloads.filter(d=>d.phase==='startup').reduce((n,d)=>n+d.bytes,0)
+    report.startupBytes=startup.reduce((n,d)=>n+d.bytes,0)
     assert.equal(api.requests.filter(r=>r==='PATCH /char/night/data').length,1)
     assert.deepEqual(report.errors,[])
     report.passed=true

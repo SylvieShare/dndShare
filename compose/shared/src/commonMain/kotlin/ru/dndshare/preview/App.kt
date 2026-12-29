@@ -201,6 +201,12 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
             LocalSheetEngine provides engine, LocalSpace provides space, LocalMedia provides media, LocalUploads provides uploader, LocalPhotos provides photos, LocalNav provides navigation, LocalEdition provides edition,
             LocalForeground provides foreground, LocalForegroundStart provides foregroundStart, LocalOffline provides state.offline, LocalPrinter provides printer, LocalIssues provides issues,
         ) {
+            // A direct browser link bypasses both the character list and the wizard.
+            // Start the same local resources while the account and sheet are being read.
+            if (platform=="web" && path.startsWith("/char/") && !path.endsWith("/print") &&
+                sheetMemory.entry?.id != path.substringBefore('?').removePrefix("/char/")) {
+                PrepareSheetArtwork(preview = false)
+            }
             val targets = remember(space,path.pageKey) { ShareGuideTargets() }
             CompositionLocalProvider(LocalGuideTargets provides targets) {
                 ShareGuideScope(targets) {

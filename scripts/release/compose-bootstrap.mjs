@@ -83,16 +83,21 @@ async function start() {
     fail('Браузер не поддерживает WebAssembly GC. Обновите браузер и повторите попытку.')
     return
   }
-  // Start the executable downloads alongside the bridges. Webpack fetches
-  // the same URLs with same-origin credentials when instantiating the modules.
-  for(const file of [/* application wasm */]){
-    const hint=document.createElement('link')
-    hint.rel='preload'
-    hint.as='fetch'
-    hint.crossOrigin='anonymous'
-    hint.type='application/wasm'
-    hint.href=new URL(file,base.href).href
-    document.head.append(hint)
+  // WebKit transfers fetch preloads twice, even with matching credentials.
+  // This is only a network hint. Webpack loads both modules on every engine.
+  // Blink also advertises AppleWebKit. iOS CriOS/FxiOS still use WebKit.
+  const ua=navigator.userAgent
+  const webkit=ua.includes('AppleWebKit/') && !/(?:Chrome|Chromium)\//.test(ua)
+  if(!webkit){
+    for(const file of [/* application wasm */]){
+      const hint=document.createElement('link')
+      hint.rel='preload'
+      hint.as='fetch'
+      hint.crossOrigin='anonymous'
+      hint.type='application/wasm'
+      hint.href=new URL(file,base.href).href
+      document.head.append(hint)
+    }
   }
   // Existing shared links keep their path and query until navigation changes the screen.
   await Promise.all([load('basis.js'),load('sheet-loader.js')])

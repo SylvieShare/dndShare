@@ -72,6 +72,25 @@ export async function sheetArtSmoke(browser,url,output) {
     assert.deepEqual(sheet.missing,[])
     assert.deepEqual(requests.map(row=>row.key).sort(),[...files,'tab_diary'].sort())
     assert.ok(requests.every(row=>row.phase==='list'))
+
+    // No character list on a cold deep link. Start the interface artwork even
+    // while the profile check is pending, without reading a private sheet early.
+    await page.goto('about:blank')
+    requests.length=0
+    phase='checking'
+    await page.route('**/api/user/checkAuth',async route=>{
+      await new Promise(resolve=>setTimeout(resolve,3000))
+      phase='authenticated'
+      await route.continue()
+    })
+    await page.goto(url+'#/char/hero')
+    await page.waitForSelector('canvas')
+    const direct=await firstSheetFrame(page,output,'direct')
+    writeFileSync(join(output,'sheet-art-direct.json'),JSON.stringify({requests,direct,errors},null,2))
+    assert.deepEqual(errors,[])
+    assert.deepEqual(direct.missing,[])
+    assert.deepEqual(requests.map(row=>row.key).sort(),[...files,'tab_diary'].sort())
+    assert.ok(requests.every(row=>row.phase==='checking'))
   }finally{await context.close()}
 }
 
@@ -107,7 +126,7 @@ export async function firstSheetFrame(page,output,name,offset=0){
         if(count(x-10,90,20,27,ink)<18) missing.push('metric-'+i)
       }
       return {missing}
-    },{data:shot.toString('base64'),saved:name==='sheet'||name==='offline',offset})
+    },{data:shot.toString('base64'),saved:['sheet','offline','direct'].includes(name),offset})
     if(frame){
       writeFileSync(join(output,'sheet-art-'+name+'.png'),shot)
       return {...frame,elapsed:Date.now()-start}
