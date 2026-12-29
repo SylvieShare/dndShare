@@ -100,6 +100,7 @@ internal fun RedGear(actor:RedPlay,editor:SheetEditor,hp:RedHealth,ready:Boolean
                                 Text("Экипировано",Modifier.weight(1f))
                                 ShareSwitch(wearing,{ wearing=it })
                             }
+                            if (confirm && row["loaded"].number()>0) ShareHint("Оставшиеся патроны вернутся в исходный запас.")
                             if (!linked) ShareTextButton({ if (confirm) save(0) else confirm=true },enabled=editor.enabled && !stale) {
                                 Text(if(confirm) "Подтвердить удаление" else "Убрать из инвентаря",color=Share.colors.danger)
                             }

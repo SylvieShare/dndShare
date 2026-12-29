@@ -72,6 +72,44 @@ class RedDamageTest {
         assertEquals(loaded,entries())
     }
 
+    @Test fun therapyLimitAndImplantRemoval() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("fixture")=="red-implants")
+        check(ui.activity.packageName=="ru.dndshare.preview.smoke")
+        waitFor("Аделина")
+        open("cyberware")
+        waitFor("EMP 3")
+        click("Терапия")
+        val field=ui.onNode(hasSetTextAction())
+        field.performTextInput("25")
+        ui.onNodeWithText("Применить").assertIsNotEnabled()
+        field.performTextReplacement("24")
+        waitFor("До предела восстановится +17 из 24")
+        click("Применить")
+        waitFor("EMP 5")
+        waitFor("56 / 56")
+        ui.activityRule.scenario.recreate()
+        waitFor("56 / 56")
+        ui.onAllNodesWithText("Отключить").onFirst().performClick()
+        waitFor("Включить")
+        open("inventory")
+        waitFor("Кибероружие или основание недоступно")
+        ui.onNodeWithText("Атака").assertIsNotEnabled()
+        open("cyberware")
+        click("Включить")
+        ui.waitUntil(12000) { ui.onAllNodesWithText("Отключить").fetchSemanticsNodes().size==2 }
+        ui.onAllNodesWithText("Снять").onLast().performScrollTo().performClick()
+        waitFor("Снять имплант?")
+        ui.onNode(hasText("Снять") and hasAnyAncestor(isDialog())).performClick()
+        waitFor("56 / 58")
+        ui.waitUntil(12000) { values().getValue("inventory").jsonObject.getValue("entries").jsonArray.size==1 }
+        val snapshot=values()
+        val stock=snapshot.getValue("inventory").jsonObject.getValue("entries").jsonArray.single().jsonObject
+        assertEquals(JsonPrimitive("pack"),stock["uid"])
+        assertEquals(JsonPrimitive(10),stock["count"])
+        assertEquals(JsonPrimitive(56),snapshot.getValue("humanity").jsonObject["current"])
+        assertEquals(JsonPrimitive(500),snapshot.getValue("economy").jsonObject["cashEb"])
+    }
+
     @Test fun armorAndImplantSurviveRecreation() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("fixture")=="red-damage")
         check(ui.activity.packageName=="ru.dndshare.preview.smoke")

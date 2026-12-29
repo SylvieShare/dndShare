@@ -122,7 +122,7 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, master:
                         RedActions(current,hp,ready) {command=it}
                         RedEffects(current,hp,ready) {command=it}
                     }
-                    3 -> Loaded(catalogue) { RedAugments(visible,current) }
+                    3 -> Loaded(catalogue) { RedAugments(visible,current,stats) }
                     4 -> Loaded(catalogue) { RedNetwork(visible,current,ready) { command=it } }
                     5 -> Loaded(catalogue) { RedGear(visible,current,hp,ready) { command=it } }
                     6 -> RedProgress(visible,current,ready && !hp.dead) {command=it}

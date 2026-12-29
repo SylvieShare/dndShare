@@ -73,7 +73,7 @@ export async function redDamageSmoke(page,url,capture,requests){
   await page.waitForURL(url+'#/char/runner?tab=combat',{timeout:5000})
   await open('cyberware',834,1100)
   await capture('red-implants-tablet')
-  assert.deepEqual(await commit(153,766),['values.cyberware'])
+  assert.deepEqual(await commit(153,810),['values.cyberware'])
   const repaired=await read()
   assert.deepEqual(repaired.cyberware.installations.find(r=>r.uid==='skin').ablation,{head:0,body:0})
   assert.deepEqual(repaired.inventory,injured.inventory)

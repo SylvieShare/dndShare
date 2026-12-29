@@ -16,27 +16,40 @@ import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
 @Composable
-internal fun RedAugments(actor: RedPlay,editor: SheetEditor) {
+internal fun RedAugments(actor: RedPlay,editor: SheetEditor,stats:RedModifiers) {
     val implants = remember(actor) { RedImplants(actor) }
     var selected by remember { mutableStateOf<CatalogueItem?>(null) }
     var removing by remember { mutableStateOf<JsonObject?>(null) }
-    var amount by remember { mutableStateOf("") }
+    var therapy by remember { mutableStateOf(false) }
     val catalogue = actor.catalogue
     val known = catalogue.values.filter { it.redKind=="cyberware" && !it.hidden }.sortedBy { it.name }
     fun name(row: JsonObject) = catalogue[row.text("key")]?.name ?: row.text("key")
-    ShareTile(Modifier.fillMaxWidth()) {
-        ShareValueRow("Человечность",implants.current.toString()+" / "+implants.cap,filled=true)
-        val last = actor.values["humanity"].objectValue()["adjustments"].arrayValue().lastOrNull()?.objectValue()
-        if (last!=null && last.text("kind")=="installation") ShareHint("Последняя установка · " + last.text("value"))
-        if (editor.owner && implants.current<implants.cap) {
-            ShareLabeledField(amount,{ amount=it.filter(Char::isDigit).take(4) },"Восстановить человечность")
-            ShareSecondaryButton({ editor.checked({ amount="" }) { implants.recover(amount.toInt()) } },
-                enabled=editor.enabled && amount.toIntOrNull() in 1..1000) { Text("Применить терапию") }
+    RedPanel {
+        RedTitle("Человечность") {
+            Text("EMP "+stats.score("EMP"),fontWeight=FontWeight.Bold,color=redCyan)
         }
-        if (editor.enabled && known.isNotEmpty()) ChooseRow("Установить имплант",known.map {
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
+            horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+            Text(if (implants.known) "${implants.current} / ${implants.cap}" else implants.current.toString(),
+                style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+            if (implants.known) Box(Modifier.weight(1f)) {
+                ShareSegmentMeter(redCyan,implants.current,implants.cap)
+            }
+        }
+        if (!implants.known) ShareHint("Не все импланты найдены. Проверьте справочник для расчёта предела.")
+        else if (implants.base!=implants.cap) ShareHint("Базовый предел ${implants.base} · импланты −${implants.base-implants.cap}")
+        val last=actor.values["humanity"].objectValue()["adjustments"].arrayValue().lastOrNull()?.objectValue()
+        if (last!=null && last.text("kind")=="installation") {
+            val label=catalogue[last.text("itemKey")]?.name ?: "Последняя установка"
+            ShareHint(label+" · "+last.text("value"))
+        }
+        if (editor.owner && implants.known && implants.current<implants.cap)
+            ShareSecondaryButton({therapy=true},Modifier.fillMaxWidth(),enabled=editor.enabled) { Text("Терапия") }
+        if (editor.owner && known.isNotEmpty()) ChooseRow("Установить имплант",known.map {
             it.redKey to (it.name+" · "+it.facts.text("price")+" €$")
-        },emptyList()) { selected=catalogue[it] }
+        },emptyList()) { if (editor.enabled) selected=catalogue[it] }
     }
+    if (therapy) RedTherapyDialog(editor,implants) { therapy=false }
     SectionHeading("Киберимпланты",implants.installed.size)
     for (row in implants.installed) {
         val uid = row.text("uid")
@@ -45,7 +58,11 @@ internal fun RedAugments(actor: RedPlay,editor: SheetEditor) {
         val disabled = row["disabled"]==JsonPrimitive(true)
         val parent = implants.installed.firstOrNull { it.text("uid")==row.text("parentUid") }
         ShareTile(Modifier.fillMaxWidth(),selected = !disabled && row["active"]==JsonPrimitive(true)) {
-            Text(name(row),fontWeight=FontWeight.Bold)
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                Text(name(row),Modifier.weight(1f),fontWeight=FontWeight.Bold)
+                if (record!=null && implants.limitCost(record)>0)
+                    Text("−"+implants.limitCost(record)+" к пределу",color=Share.colors.secondary)
+            }
             if (row.text("location").isNotBlank()) ShareHint(row.text("location"))
             if (parent!=null) ShareHint("Основание · " + name(parent))
             val capacity = implants.capacity(row)
@@ -57,7 +74,11 @@ internal fun RedAugments(actor: RedPlay,editor: SheetEditor) {
                     editor.edit { implants.repair(uid) }
                 },enabled=editor.enabled) { Text("Восстановить 1 SP · день отдыха") }
             }
-            if (disabled) ShareHint("Отключён") else RedBonusSwitches(actor,editor,row,true)
+            if (disabled) ShareHint("Отключён · ЭМИ") else {
+                if (record?.facts?.get("weapon")==JsonPrimitive(true) && !implants.operational(uid))
+                    ShareHint("Кибероружие недоступно · проверьте основание")
+                RedBonusSwitches(actor,editor,row,true)
+            }
             record?.data?.text("description")?.takeIf { it.isNotBlank() }?.let { RichDescription(it) }
             if (editor.owner) FlowRow {
                 ShareTextButton({ editor.edit { implants.toggle(uid,"disabled") } },enabled=editor.enabled) {
@@ -72,12 +93,16 @@ internal fun RedAugments(actor: RedPlay,editor: SheetEditor) {
         }
     }
     removing?.let { row ->
-        val blocked = implants.installed.any { it.text("parentUid")==row.text("uid") }
+        val uid=row.text("uid")
+        val plan=remember(implants,row) { runCatching { implants.remove(uid) } }
+        val returned=actor.entries.filter { it.text("linkedCyberUid")==uid }.sumOf { it["loaded"].number() }
         ShareDialog(onDismissRequest={ removing=null },title={ ShareHeading("Снять имплант?") },
-            text={ Text(if (blocked) "Сначала снимите вложенные импланты."
-                else name(row) + ". Потраченные деньги и человечность не возвращаются.") },
-            confirmButton={ ShareButton({ editor.checked({ removing=null }) { implants.remove(row.text("uid")) } },
-                enabled=editor.enabled && !blocked,destructive=true) { Text("Снять") } },
+            text={ Text(plan.exceptionOrNull()?.message ?: buildString {
+                append(name(row)+". Деньги и потерянная человечность не возвращаются.")
+                if (returned>0) append(" В запас вернётся патронов: $returned.")
+            }) },
+            confirmButton={ ShareButton({ plan.getOrNull()?.let { editor.apply(it) { removing=null } } },
+                enabled=editor.enabled && plan.isSuccess,destructive=true) { Text("Снять") } },
             dismissButton={ ShareTextButton({ removing=null }) { Text("Назад") } })
     }
     selected?.let { item ->
@@ -93,6 +118,8 @@ internal fun RedAugments(actor: RedPlay,editor: SheetEditor) {
                 ShareValueRow("Стоимость",cost?.let { "$it €$" } ?: "Не указана")
                 ShareValueRow("На счету",actor.cash.toString()+" €$")
                 ShareValueRow("Потеря человечности",item.facts.text("humanityRoll").ifBlank { "0" })
+                val loss=implants.limitCost(item)
+                if (loss>0 && implants.known) ShareHint("Предел после установки · "+(implants.cap-loss).coerceAtLeast(0))
                 if (dependency!=null) {
                     val options = bases.map { base -> base.text("uid") to (name(base)+" · "+base.text("location")+
                         " · "+implants.slots(base.text("uid"))+"/"+implants.capacity(base)) }
@@ -115,4 +142,34 @@ internal fun RedAugments(actor: RedPlay,editor: SheetEditor) {
             } },
             dismissButton={ ShareTextButton({ selected=null }) { Text("Отмена") } })
     }
+}
+
+@Composable
+private fun RedTherapyDialog(editor:SheetEditor,implants:RedImplants,close:()->Unit) {
+    val opened=remember { implants }
+    val stale=opened.current!=implants.current || opened.cap!=implants.cap || !implants.known
+    var amount by remember { mutableStateOf("") }
+    val points=amount.toIntOrNull()
+    val next=points?.let(implants::therapy).takeUnless { stale }
+    ShareDialog(onDismissRequest=close,title={RedTitle("Терапия")},text={
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            ShareValueRow("Человечность","${implants.current} / ${implants.cap}")
+            ShareLabeledField(amount,{ if (it.all(Char::isDigit)) amount=it },"Результат терапии",hint="От 1 до 24",
+                keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Number))
+            when {
+                stale -> ShareHint("Лист изменился. Откройте терапию заново.")
+                next!=null -> {
+                    ShareValueRow("После терапии","$next / ${implants.cap}",filled=true)
+                    val gained=next-implants.current
+                    ShareHint(if (gained==points) "Восстановится +$gained" else "До предела восстановится +$gained из $points")
+                }
+                amount.isNotEmpty() -> ShareHint("Укажите результат от 1 до 24.")
+                else -> ShareHint("Укажите результат успешной терапии. Предел зависит от установленных имплантов.")
+            }
+        }
+    },confirmButton={ ShareButton({
+        if (points!=null && next!=null) editor.checked(close) { implants.recover(points) }
+    },enabled=editor.enabled && next!=null) { Text("Применить") } },
+        dismissButton={ ShareTextButton(close) { Text("Отмена") } })
 }

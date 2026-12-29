@@ -65,17 +65,9 @@ class RedWeapon internal constructor(private val actor:RedPlay,val row:JsonObjec
     }
 
     private fun linkedActive():Boolean {
-        var link=row.text("linkedCyberUid")
+        val link=row.text("linkedCyberUid")
         if (link.isEmpty()) return facts["weapon"]!=JsonPrimitive(true)
-        val seen=mutableSetOf<String>()
-        val installed=RedImplants(actor).installed
-        while (link.isNotEmpty()) {
-            if (!seen.add(link)) return false
-            val node=installed.singleOrNull { it.text("uid")==link } ?: return false
-            if (node["disabled"]==JsonPrimitive(true)) return false
-            link=node.text("parentUid")
-        }
-        return true
+        return RedImplants(actor).operational(link)
     }
 
     fun unavailable(body:Int):String?=when {
@@ -148,4 +140,30 @@ class RedWeapon internal constructor(private val actor:RedPlay,val row:JsonObjec
 
     private fun update(next:JsonObject)=inventory(actor.entries.change(row,next))
     private fun inventory(rows:JsonArray)=listOf(redPatch("inventory",actor.inventory.set("entries" to rows)))
+}
+
+/** Removing equipment also returns the remaining rounds to their exact source stacks. */
+internal fun RedPlay.withoutEquipment(remove:(JsonObject)->Boolean):List<JsonObject> {
+    val (removed,kept)=entries.partition(remove)
+    val refunds=mutableMapOf<String,Long>()
+    for (row in removed) {
+        val count=row["loaded"].number()
+        if (count<=0) continue
+        val id=row.text("ammoUid")
+        require(id.isNotBlank()) { "Не найден исходный запас патронов. Сначала разрядите оружие." }
+        refunds[id]=(refunds[id] ?: 0L)+count
+    }
+    if (refunds.isEmpty()) return kept
+    for (id in refunds.keys) {
+        val stock=kept.singleOrNull { it.text("uid")==id }
+        require(stock!=null && catalogue[stock.text("key")]?.redKind=="ammo") {
+            "Не найден исходный запас патронов. Проверьте инвентарь."
+        }
+    }
+    return kept.map { row ->
+        val returned=refunds[row.text("uid")] ?: return@map row
+        val total=row["count"].number()+returned
+        require(total in 1L..100000L) { "В запасе нет места для оставшихся патронов." }
+        row.set("count" to JsonPrimitive(total))
+    }
 }

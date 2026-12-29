@@ -8,9 +8,10 @@ import ru.dndshare.client.model.*
  * cap. Only an explicit edit may bring a stored resource back into range. */
 data class RedResource(
     val key:String,val label:String,val current:Int,val range:IntRange,
-    val detail:String="",val notice:String="",
+    val detail:String="",val notice:String="",val limitKnown:Boolean=true,
 ) {
     fun edit(next:Int):SheetPatch {
+        require(limitKnown) { "Обновите справочник имплантов." }
         require(next in range) { "Допустимый диапазон от "+range.first+" до "+range.last+"." }
         return SheetPatch(path=sheetPath("values",key,"current"),value=JsonPrimitive(next))
     }
@@ -31,7 +32,7 @@ fun RedHealth.resources():List<RedResource> {
             }),
         RedResource("humanity","Человечность",psyche.current,-1000..psyche.cap,
             "Максимум "+psyche.cap+" · EMP "+stats.score("EMP"),
-            if (psyche.current<0) "Киберпсихоз · решение ведущего" else ""),
+            if (psyche.current<0) "Киберпсихоз · решение ведущего" else "",psyche.known),
         RedResource("luck","Удача",luck,0..maxLuck),
     )
 }

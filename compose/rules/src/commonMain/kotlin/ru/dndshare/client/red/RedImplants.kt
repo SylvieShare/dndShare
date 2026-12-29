@@ -11,14 +11,33 @@ class RedImplants(val actor: RedPlay) {
     val installed = source.records("installations")
     private val humanity = actor.values["humanity"].objectValue()
     val current = humanity["current"].number()
-    val cap get() = (actor.values["stats"].objectValue()["EMP"].number()*10 - installed.sumOf { entry ->
-        val item = actor.catalogue[entry.text("key")]
-        when {
-            item?.facts?.get("humanity").number()<=0 -> 0
-            item?.facts?.text("cyberCategory")=="borgware" -> 4
-            else -> 2
-        }.toLong()
-    }.toInt()).coerceAtLeast(0)
+    val base=actor.values["stats"].objectValue()["EMP"].number()*10
+    val known=installed.all { it.text("key") in actor.catalogue }
+    fun limitCost(item:CatalogueItem)=when {
+        item.facts["humanity"].number()<=0 -> 0
+        item.facts.text("cyberCategory")=="borgware" -> 4
+        else -> 2
+    }
+    val cap=(base-installed.sumOf { entry ->
+        actor.catalogue[entry.text("key")]?.let(::limitCost) ?: 0
+    }).coerceAtLeast(0)
+
+    fun therapy(points:Int):Int? = if (known && points in 1..24 && current<cap)
+        minOf(current+points,cap) else null
+
+    /** Follow physical dependencies for linked weapon access, including disabled bases. */
+    fun operational(uid:String):Boolean {
+        var link=uid
+        val seen=mutableSetOf<String>()
+        while (link.isNotEmpty()) {
+            if (!seen.add(link)) return false
+            val node=installed.singleOrNull { it.text("uid")==link } ?: return false
+            if (node["disabled"]==JsonPrimitive(true)) return false
+            link=node.text("parentUid")
+        }
+        return uid.isNotEmpty()
+    }
+
     private fun patch(rows: JsonArray) = redPatch("cyberware",source.set("installations" to rows))
 
     fun parents(item: CatalogueItem): List<JsonObject> {
@@ -110,7 +129,7 @@ class RedImplants(val actor: RedPlay) {
     fun remove(uid: String): List<SheetPatch> {
         val before = installed.findUid(uid)
         require(installed.none { it.text("parentUid")==uid }) { "Сначала снимите вложенные импланты." }
-        val entries = actor.entries.filterNot { it.text("linkedCyberUid")==uid }
+        val entries = actor.withoutEquipment { it.text("linkedCyberUid")==uid }
         return buildList {
             add(patch(installed.change(before,null)))
             if (entries.size!=actor.entries.size) add(redPatch("inventory",actor.inventory.set("entries" to JsonArray(entries))))
@@ -119,13 +138,13 @@ class RedImplants(val actor: RedPlay) {
 
     fun toggle(uid: String,key: String): List<SheetPatch> {
         val row = installed.findUid(uid)
-        require(key=="disabled" || key=="active" && row.text("key")=="cyberware-sandevistan")
+        require(key=="disabled" || key=="active" && row.text("key")=="cyberware-sandevistan" && row["disabled"]!=JsonPrimitive(true))
         val updated = row.set(key to JsonPrimitive(row[key]!=JsonPrimitive(true)))
         return listOf(patch(installed.change(row,updated)))
     }
 
     fun recover(points: Int): List<SheetPatch> {
-        require(points>0 && current<cap) { "Лимит человечности уже достигнут." }
-        return listOf(redPatch("humanity",humanity.set("current" to JsonPrimitive(minOf(current+points.coerceAtMost(1000),cap)))))
+        val next=requireNotNull(therapy(points)) { "Проверьте предел человечности и результат терапии." }
+        return listOf(redPatch("humanity",humanity.set("current" to JsonPrimitive(next))))
     }
 }

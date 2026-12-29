@@ -53,7 +53,7 @@ private fun Vital(editor:SheetEditor,resource:RedResource,hp:RedHealth,modifier:
     val cap=resource.range.last
     val color=when(kind) { "health"->redCoral; "luck"->redGold;else->redCyan }
     val icon=when(kind) { "health"->Res.drawable.lucide_heart; "luck"->Res.drawable.lucide_dices;else->Res.drawable.lucide_activity }
-    val allowed=editor.enabled
+    val allowed=editor.enabled && resource.limitKnown
     val detail=when {
         n>cap -> "Выше предела на "+(n-cap)
         kind=="humanity" && resource.notice.isNotBlank() -> resource.notice
@@ -80,15 +80,16 @@ private fun Vital(editor:SheetEditor,resource:RedResource,hp:RedHealth,modifier:
                 horizontalArrangement=Arrangement.Center) {
                 Text(n.toString(),fontSize=if(n in -99..999) 28.sp else 16.sp,
                     fontWeight=FontWeight.Bold,lineHeight=34.sp,color=color)
-                if (wide || !editor.owner || LocalWindow.current!=ShareWindow.Phone)
+                if (resource.limitKnown && (wide || !editor.owner || LocalWindow.current!=ShareWindow.Phone))
                     Text(" / $cap",fontSize=15.sp,color=Share.colors.secondary)
             }
             if (editor.owner) Step("+",resource.label,allowed && n<cap) {
                 if (n+1 !in resource.range) edit() else editor.edit { listOf(resource.edit(n+1)) }
             }
         }
-        ShareSegmentMeter(color,n,cap)
+        if (resource.limitKnown) ShareSegmentMeter(color,n,cap)
         if (!wide) Text(when {
+            !resource.limitKnown -> "Предел неизвестен"
             kind=="humanity" && n>cap -> "Макс. $cap · EMP "+hp.stats.score("EMP")
             kind=="humanity" && n>=0 -> "Макс. $cap · "+detail
             else->detail

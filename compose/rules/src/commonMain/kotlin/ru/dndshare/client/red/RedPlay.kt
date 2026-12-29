@@ -90,7 +90,7 @@ class RedPlay(val values: JsonObject,val core: RedCore,val catalogue: Map<String
         if (count==0) {
             require(entries.none { it.text("ammoUid")==uid && it["loaded"].number()>0 }) { "Запас используется другой записью." }
             require(deck.current?.text("uid")!=uid) { "Сначала снимите кибердеку." }
-            return listOf(gear(entries.change(item,null)))
+            return listOf(gear(JsonArray(withoutEquipment { it==item })))
         }
         val next = updateArmor(item,armor).set("count" to JsonPrimitive(count),"equipped" to JsonPrimitive(equipped))
         val moved = if (space==null) next else {
