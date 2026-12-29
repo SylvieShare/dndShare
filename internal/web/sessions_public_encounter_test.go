@@ -34,6 +34,32 @@ func TestEncounterHealthUsesPublicWordedBands(t *testing.T) {
 	}
 }
 
+func TestBuildPublicCombatantKeepsManualNPCDetailsPrivate(t *testing.T) {
+	for _, showHealth := range []bool{false, true} {
+		current := 8.0
+		raw := rawPublicCombatant{UID: "guard", Type: "npc", HPCurrent: &current, Override: map[string]any{"name": "Страж", "hp": float64(23)}}
+		project := func() string {
+			result := buildPublicCombatant(raw, store.SessionParticipantData{}, nil, nil, 1, showHealth)
+			if result.Name != "Страж" || result.Health.Kind != "wounded" {
+				t.Fatalf("missing public identity or health: %+v", result)
+			}
+			out, err := json.Marshal(result)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return string(out)
+		}
+		original := project()
+		raw.Override["description"] = "Доступ в тайник"
+		raw.Override["ac"] = float64(17)
+		raw.Override["redStats"] = map[string]any{"REF": float64(9)}
+		raw.Override["redArmor"] = map[string]any{"body": float64(11), "head": float64(7)}
+		if got := project(); got != original {
+			t.Errorf("private NPC fields changed public output (showHealth=%v): %s", showHealth, got)
+		}
+	}
+}
+
 func TestBuildPublicCombatantIncludesNPCItemCover(t *testing.T) {
 	coverURL := "https://cdn.example.test/creature-cover.webp"
 	itemID := int64(42)

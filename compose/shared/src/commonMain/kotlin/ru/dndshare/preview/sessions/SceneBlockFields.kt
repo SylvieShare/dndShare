@@ -56,18 +56,18 @@ internal fun SceneEntries(session:Campaign,combat:Boolean,rows:List<JsonObject>,
                 if (simple) ShareTextButton({ manual=index }) { Text("Изменить") }
                 ShareTextButton({ update(rows.updated(index,null)) }) { Text("Убрать") }
             }
-            if (simple) ShareHint("КД "+row.text("ac")+" · Хиты "+row.text("hp")+" / "+row.text("hpMax"))
+            if (simple) ShareHint(row.creatureSummary())
             Counter("Количество",row["count"].number(1).coerceIn(1,limit),1..limit) {
                 update(rows.updated(index,JsonObject(row+("count" to JsonPrimitive(it)))))
             }
         }
     }
     FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        ShareSecondaryButton({ catalogue=true }) { Text(if (combat) "Из бестиария" else "Добавить предмет") }
+        if (!combat || session.systemName!="Cyberpunk") ShareSecondaryButton({ catalogue=true }) { Text(if (combat) "Из бестиария" else "Добавить предмет") }
         if (combat) ShareSecondaryButton({ manual=rows.size }) { Text("Своё существо") }
     }
     manual?.let { index ->
-        SimpleCreatureDialog(rows.getOrNull(index),{ manual=null }) {
+        SimpleCreatureDialog(session,rows.getOrNull(index),{ manual=null }) {
             update(if (index==rows.size) rows+it else rows.updated(index,it))
             manual=null
         }
@@ -79,30 +79,14 @@ internal fun SceneEntries(session:Campaign,combat:Boolean,rows:List<JsonObject>,
 }
 
 @Composable
-private fun SimpleCreatureDialog(previous:JsonObject?,close:()->Unit,save:(JsonObject)->Unit) {
-    val source=previous ?: JsonObject(emptyMap())
-    var name by remember { mutableStateOf(source.text("name")) }
-    var ac by remember { mutableStateOf(source.text("ac")) }
-    var hp by remember { mutableStateOf(source.text("hp")) }
-    var maximum by remember { mutableStateOf(source.text("hpMax")) }
-    var count by remember { mutableIntStateOf(source["count"].number(1).coerceIn(1,20)) }
-    var note by remember { mutableStateOf(source.text("description")) }
+private fun SimpleCreatureDialog(session:Campaign,previous:JsonObject?,close:()->Unit,save:(JsonObject)->Unit) {
+    val draft=rememberManualNpc(session,previous,scene=true)
+    var count by remember { mutableIntStateOf(previous?.get("count").number(1).coerceIn(1,20)) }
     ShareDialog(onDismissRequest=close,title={ ShareHeading("Существо") },text={
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            ShareField(name,{ name=it.take(200) },Modifier.fillMaxWidth(),singleLine=true,label={ Text("Имя") })
-            ShareField(ac,{ ac=it.filter(Char::isDigit).take(2) },Modifier.fillMaxWidth(),singleLine=true,label={ Text("Класс доспеха") })
-            Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                ShareField(hp,{
-                    hp=it.filter(Char::isDigit).take(4)
-                    if ((hp.toIntOrNull() ?: 0)>(maximum.toIntOrNull() ?: 0)) maximum=hp
-                },Modifier.weight(1f),singleLine=true,label={ Text("Хиты") })
-                ShareField(maximum,{ maximum=it.filter(Char::isDigit).take(4) },Modifier.weight(1f),singleLine=true,label={ Text("Максимум") })
-            }
+            ManualNpcFields(draft)
             Counter("Количество",count,1..20) { count=it }
-            ShareField(note,{ note=it.take(2000) },Modifier.fillMaxWidth(),minLines=2,label={ Text("Описание") })
         }
-    },confirmButton={ ShareButton({
-        save(simpleCreature(name,ac.toIntOrNull() ?: 0,hp.toIntOrNull() ?: 0,
-            maximum.toIntOrNull() ?: 0,count,note,previous))
-    },enabled=name.isNotBlank()) { Text("Сохранить") } },dismissButton={ ShareTextButton(close) { Text("Отмена") } })
+    },confirmButton={ ShareButton({ save(draft.sceneEntry(count)) },enabled=draft.valid) { Text("Сохранить") } },
+        dismissButton={ ShareTextButton(close) { Text("Отмена") } })
 }

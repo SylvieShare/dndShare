@@ -8,13 +8,14 @@ import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
 import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.client.character.referenceId
+import ru.dndshare.client.character.objectValue
 import ru.dndshare.client.model.*
 import ru.dndshare.client.session.*
 import ru.dndshare.preview.*
 import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
 
-internal enum class NpcOperation { Configure, Copy, Delete }
+internal enum class NpcOperation { Configure, Copy, Delete, Details }
 internal data class NpcCommand(val op: NpcOperation, val rows: List<JsonObject>)
 
 @Composable
@@ -29,6 +30,11 @@ internal fun NpcCommands(desk: EncounterSession, row: JsonObject, close: () -> U
         desk.state.edit = NpcCommand(operation, listOf(row))
         close()
     }
+    val fields=row["override"].objectValue()
+    if (row["itemId"].referenceId()==null && (fields.text("description").isNotBlank() || fields["redStats"] is JsonObject))
+        ShareActionItem("Открыть карточку", icon = { Icon(painterResource(Res.drawable.lucide_book_open), null) }) {
+            open(NpcOperation.Details)
+        }
     row["itemId"].referenceId()?.let { id ->
         ShareActionItem("Открыть карточку", icon = { Icon(painterResource(Res.drawable.lucide_book_open), null) }) {
             close()
@@ -57,6 +63,12 @@ internal fun NpcCommandDialog(desk: EncounterSession, command: NpcCommand) {
     val board = desk.board ?: return
     val original = command.rows.first()
     val uid = original.text("uid")
+    if (command.op==NpcOperation.Details) {
+        val current=board.rows.singleOrNull { it.text("uid")==uid && it.text("type")=="npc" }
+        if (desk.view.master && current!=null) ManualNpcDetails(current) { desk.state.edit=null }
+        else LaunchedEffect(command) { desk.state.edit=null }
+        return
+    }
     val ids = command.rows.mapTo(mutableSetOf()) { it.text("uid") }
     val stale = board.rows.filter { it.text("uid") in ids } != command.rows
     val delete = command.op == NpcOperation.Delete
@@ -80,6 +92,7 @@ internal fun NpcCommandDialog(desk: EncounterSession, command: NpcCommand) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (stale) ShareHint("Состав изменился. Откройте действие заново.")
             when (command.op) {
+                NpcOperation.Details -> Unit
                 NpcOperation.Delete -> Text("Из сессии будет удалено существ · ${ids.size}. Отменить удаление нельзя.")
                 NpcOperation.Copy -> {
                     Counter("Количество", count, 1..20) { count = it }
@@ -100,6 +113,7 @@ internal fun NpcCommandDialog(desk: EncounterSession, command: NpcCommand) {
     }, confirmButton = {
         ShareButton({
             val next = when (command.op) {
+                NpcOperation.Details -> return@ShareButton
                 NpcOperation.Delete -> board.removeNpcs(ids)
                 NpcOperation.Copy -> board.copyNpc(uid, count)
                 NpcOperation.Configure -> board.configureNpc(uid, note, side, color, letter)

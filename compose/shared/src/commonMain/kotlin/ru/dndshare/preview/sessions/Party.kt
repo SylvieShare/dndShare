@@ -29,10 +29,12 @@ import ru.sylvieshare.ui.*
 
 @Composable
 internal fun NewCombatant(
-    session: Campaign, close: () -> Unit, add: (CatalogueItem?, String, Int, String, Int, Boolean) -> Unit,
+    session: Campaign, close: () -> Unit, add: ((EncounterBoard)->EncounterBoard) -> Unit,
 ) {
     val space = LocalSpace.current
-    var manual by remember { mutableStateOf(session.systemId == null || session.sourceVersionId == null) }
+    val bestiary=session.systemName!="Cyberpunk" && session.systemId!=null && session.sourceVersionId!=null
+    var manual by remember(bestiary) { mutableStateOf(!bestiary) }
+    val draft=rememberManualNpc(session)
     var selected by remember { mutableStateOf<CatalogueItem?>(null) }
     var name by remember { mutableStateOf("") }
     var autoHp by remember(selected) { mutableStateOf(session.settings.autoRollNpcHp()) }
@@ -45,7 +47,7 @@ internal fun NewCombatant(
         onDismissRequest = close, title = { ShareHeading("Добавить в запас") },
         text = {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (session.systemId != null && session.sourceVersionId != null) {
+                if (bestiary) {
                     ScrollTabs(listOf("Бестиарий","Вручную"), if (manual) 1 else 0) { manual = it == 1 }
                     if (!manual) {
                         val ctx = GameContext(requireNotNull(session.systemId),session.systemName.orEmpty(),
@@ -64,19 +66,24 @@ internal fun NewCombatant(
                         }
                     }
                 }
-                ShareLabeledField(name,{ name = it.take(160) },"Имя")
+                if (manual) ManualNpcFields(draft) else ShareLabeledField(name,{ name = it.take(160) },"Имя")
                 if (formula.isNotBlank()) Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Text("Бросить хиты · $formula", Modifier.weight(1f))
                     ShareSwitch(autoHp, { autoHp = it })
                 }
-                if (!rolling) ShareLabeledField(hp,{ hp = it.filter(Char::isDigit).take(7) },"Максимум хитов")
+                if (!manual && !rolling) ShareLabeledField(hp,{ hp = it.filter(Char::isDigit).take(7) },"Максимум хитов")
                 Counter("Количество",count,1..50) { count = it }
                 ChooseRow("Сторона",listOf("enemy" to "Противник","ally" to "Союзник","neutral" to "Нейтральный"),
                     listOf(side)) { side = it }
             }
         },
-        confirmButton = { ShareButton({ add(selected.takeUnless { manual }, name, if (rolling) requireNotNull(selected).initialNpcHp() else hp.toInt(), side, count, rolling) },
-            enabled = name.isNotBlank() && (rolling || (hp.toIntOrNull() ?: 0) in 1..1_000_000) && (manual || selected != null)) { Text("Добавить") } },
+        confirmButton = { ShareButton({
+            add { board ->
+                if (manual) board.addManualNpc(draft.values(),side,count)
+                else board.add(selected,name,if (rolling) requireNotNull(selected).initialNpcHp() else hp.toInt(),side,count,rolling)
+            }
+        },enabled=if (manual) draft.valid else selected!=null && name.isNotBlank() &&
+            (rolling || (hp.toIntOrNull() ?: 0) in 1..1_000_000)) { Text("Добавить") } },
         dismissButton = { ShareTextButton(close) { Text("Отмена") } },
     )
 }

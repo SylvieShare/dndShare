@@ -185,6 +185,13 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
     data.battle.data.reserveTabs=[{id:'wolves',name:'Стая'}]
     data.battle.data.combatants.push({uid:'wolf',type:'npc',position:'reserve',reserveTabId:'wolves',initiative:17,
       override:{name:'Волк',hp:14},hpCurrent:10,hpTemp:3,side:'enemy',tieBreak:2})
+  } : process.argv.includes('--manual-npc') ? data=>{
+    if(process.argv.includes('--npc-red'))Object.assign(data.party.session,{systemName:'Cyberpunk',systemId:3})
+    data.tutorials.push(...data.tutorials.filter(t=>t.flowId==='session-dm'&&t.sourceKey==='source:1')
+      .map(t=>({...t,sourceKey:'source:3'})))
+    if(process.argv.includes('--npc-red'))data.party.session.sourceVersionId=3
+    else delete data.party.session.sourceVersionId
+    Object.assign(data.battle.data.combatants[0],{position:'combat',override:{name:'Страж',hp:12,ac:17}})
   } : process.argv.includes('--participant-defenses') ? defenseFixture : process.argv.includes('--encounter-health') ? data=>{
     data.hero.userId=8
     Object.assign(data.battle.data.combatants[0],{position:'combat',reserveTabId:'wolves',hpDsFailure:2})
@@ -605,6 +612,12 @@ async function check(){
       if (process.argv.includes('--reserves')) {
         const {reserveSmoke}=await import('./reserves-smoke.mjs')
         await reserveSmoke(page,url,capture,api.requests)
+        assert.deepEqual(errors,[])
+        return
+      }
+      if (process.argv.includes('--manual-npc')) {
+        const {manualNpcSmoke}=await import('./manual-npc-smoke.mjs')
+        await manualNpcSmoke(page,url,capture,process.argv.includes('--npc-red'))
         assert.deepEqual(errors,[])
         return
       }

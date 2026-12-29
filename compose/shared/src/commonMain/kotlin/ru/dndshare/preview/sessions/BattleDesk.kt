@@ -121,7 +121,7 @@ internal fun BattleDesk(desk: EncounterSession, source: String? = null) {
                         }
                         ChallengeRow(desk, row, label(row)) {
                             val health: @Composable () -> Unit = {
-                                if (npc) EncounterHealthBar(row, item) { healthId = uid }
+                                if (npc) NpcVitals(view,row,catalogue) { healthId = uid }
                                 else if (player != null) ParticipantHealth(desk, player)
                             }
                             BoxWithConstraints(Modifier.fillMaxWidth()) {

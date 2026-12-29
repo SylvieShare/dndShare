@@ -93,11 +93,11 @@ internal fun StoryWorkspace(
 
 @Composable
 internal fun AddToHome(desk: EncounterSession, close: () -> Unit, done: () -> Unit) {
-    NewCombatant(desk.view.session, close) { item, name, hp, side, count, autoHp ->
+    NewCombatant(desk.view.session, close) { create ->
         val board = desk.board ?: return@NewCombatant
         if (!desk.ready) return@NewCombatant
         val home = EncounterReserves(board).resolve(desk.state.home)
-        desk.apply(board.addToReserve(home) { it.add(item, name, hp, side, count, autoHp) })
+        desk.apply(board.addToReserve(home,create))
         close()
         done()
     }
@@ -157,7 +157,7 @@ internal fun ColumnScope.ReserveRoster(desk: EncounterSession, player: Boolean, 
                                     }
                                     if (row.text("note").isNotBlank()) ShareHint(row.text("note"))
                                     if (member != null) ParticipantHealth(desk, member)
-                                    if (!player) EncounterHealthBar(row, model) { healthId = uid }
+                                    if (!player) NpcVitals(view,row,models) { healthId = uid }
                                     EncounterStatuses(desk, row, member, models.value.orEmpty())
                                 }
                             }

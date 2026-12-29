@@ -1,5 +1,7 @@
 # Реестр переноса dndShare
 
+30 декабря, Preview 0.2.262. [Ручной NPC](../scripts/manual-npc-smoke.mjs) использует два запуска с параметрами `--manual-npc` и `--manual-npc --npc-red`. Проверяются команда и повторное чтение с локального тестового API. На [эмуляторе API 37](../androidApp/src/androidTest/kotlin/ru/dndshare/preview/ManualNpcTest.kt) дополнительно проверены переход через меню и чтение описания в обеих системах. [Перенос из блока](../rules/src/jvmTest/kotlin/ru/dndshare/client/SceneBlocksTest.kt) сопоставляет копии с прямым добавлением. [Публичный ответ](../../internal/web/sessions_public_encounter_test.go) проверен с двумя режимами показа хитов.
+
 30 декабря, Preview 0.2.261. [Цепочка заклинания](../scripts/sequence-smoke.mjs) проверяет выбор персонажа и NPC, запрет повтора цели и отсутствие снимка в командах. На макетах шириной 320, 390, 834 и 1440 видны 13 КД персонажа, 15 КД существа и два временных хита. [Android API 37](../androidApp/src/androidTest/kotlin/ru/dndshare/preview/ParticipantDefensesTest.kt) проверяет выбор NPC и расчёт через Go при высокой Ловкости, бонусе +2 и минимуме 16.
 
 30 декабря, Preview 0.2.260. [Показатели мастера](../scripts/participant-defenses-smoke.mjs) сверены с примерами Vue при ширине 320, 390, 834 и 1440. Android API 37 проверяет итоговые значения 18 / 16 / 19 и 12 / 26 / 19, вкладку партии, боевой резерв и раскрытие расчёта. Участники RED и V20 используют свои показатели.

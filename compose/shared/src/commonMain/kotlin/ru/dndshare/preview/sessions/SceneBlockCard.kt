@@ -140,7 +140,7 @@ internal fun BlockContent(row:JsonObject,refs:BlockReferences,full:Boolean) {
                 if (count>1) Text("×"+count,fontWeight=FontWeight.Bold,color=Share.colors.highlight)
             }
             if (full && entry.text("kind")=="simple") {
-                ShareHint("КД "+entry.text("ac")+" · Хиты "+entry.text("hp")+" / "+entry.text("hpMax"))
+                ShareHint(entry.creatureSummary())
                 if (entry.text("description").isNotBlank()) Text(entry.text("description"))
             }
         }

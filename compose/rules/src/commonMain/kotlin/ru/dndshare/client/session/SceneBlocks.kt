@@ -89,27 +89,7 @@ fun EncounterBoard.importBlock(block:JsonObject,items:Map<Long,CatalogueItem>,au
                 require(item!=null && item.typeId==6L && !item.hidden) { "Обновите бестиарий или замените недоступное существо." }
                 next=next.add(item,item.name,item.initialNpcHp(),"enemy",count,autoHp)
             }
-            "simple" -> {
-                val name=creature.text("name").trim().ifBlank { "Существо" }
-                val hp=creature["hp"].number().coerceIn(0,9999)
-                val maximum=maxOf(hp,creature["hpMax"].number().coerceIn(0,9999))
-                val fields=buildJsonObject {
-                    put("name",name)
-                    if (maximum>0) put("hp",maximum)
-                    if (creature["ac"]!=null) put("ac",creature["ac"].number().coerceIn(0,99))
-                    if (creature.text("description").isNotBlank()) put("description",creature.text("description"))
-                    if (creature["redStats"] is JsonObject) {
-                        put("redStats",creature.getValue("redStats"))
-                        put("redArmor",buildJsonObject { put("body",creature["ac"].number());put("head",creature["headSP"].number()) })
-                    }
-                }
-                next=next.add(null,name,maximum.coerceAtLeast(1),"enemy",count)
-                val updated=next.rows.mapIndexed { i,row ->
-                    if (i<next.rows.size-count) row else JsonObject(row+mapOf("override" to fields,
-                        "hpCurrent" to JsonPrimitive(if (hp==0) maximum else hp)))
-                }
-                next=EncounterBoard(JsonObject(next.data+("combatants" to JsonArray(updated))))
-            }
+            "simple" -> next=next.addManualNpc(creature,"enemy",count)
             else -> error("Этот тип существа недоступен.")
         }
     }

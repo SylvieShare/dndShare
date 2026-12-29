@@ -65,3 +65,61 @@ internal class TargetArmor(
         }
     }
 }
+
+/** The combat and reserve lists already have all referenced models, including active effects. */
+@Composable
+internal fun NpcVitals(view:SessionView,row:JsonObject,models:Request<Map<Long,CatalogueItem>>,open:()->Unit) {
+    val items=models.value.orEmpty()
+    val item=items[row["itemId"].referenceId()]
+    if (!view.master || view.session.systemName !in listOf("DND5e","Cyberpunk")) {
+        EncounterHealthBar(row,item,open)
+        return
+    }
+    val red=view.session.systemName=="Cyberpunk"
+    val sp=row["override"].objectValue()["redArmor"].objectValue()
+    val health:@Composable ()->Unit={ EncounterHealthBar(row,item,open) }
+    val indicator:@Composable ()->Unit={
+        if (red) {
+            if (sp.isNotEmpty()) ShareHint("SP тела "+sp["body"].number()+" · головы "+sp["head"].number())
+        } else NpcArmorIndicator(row,item,models)
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val width=if (red) 370.dp else 228.dp
+        if (maxWidth<width) Column { health();indicator() }
+        else Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.weight(1f)) { health() }
+            indicator()
+        }
+    }
+}
+
+@Composable
+private fun NpcArmorIndicator(row:JsonObject,item:CatalogueItem?,models:Request<Map<Long,CatalogueItem>>) {
+    val override=row["override"].objectValue()["ac"]
+    val effects=row["effectInstances"].arrayValue()
+    val snapshot=remember(override,item,effects) {
+        buildJsonObject {
+            put("combatant",buildJsonObject {
+                put("override",buildJsonObject { override?.let { put("ac",it) } })
+                put("effectInstances",JsonArray(effects))
+            })
+            item?.let { put("item",it.data) }
+        }
+    }
+    val base=snapshot.npcArmorBase()
+    val engine=LocalSheetEngine.current
+    val items=models.value
+    val computation=if (base==null || effects.isEmpty() || items==null) null else rememberRequest(snapshot,items,engine) {
+        val target=targetSheet("npc",snapshot,false,"DEX")
+        val model=DndDerivedValues(target.sheet,items,npcArmorBase=base)
+        if (model.missingEffects) throw Problem(409,"Нужны данные эффектов.")
+        model.evaluate(engine).armor.total
+    }
+    when {
+        base!=null && effects.isEmpty() -> ArmorShield(base)
+        models.failure!=null || computation?.failure!=null ->
+            ShareTextButton({ models.retry();computation?.retry() }) { Text("Обновить КД") }
+        models.loading || computation?.loading==true -> ShareSkeleton(Modifier.size(34.dp))
+        else -> ArmorShield(computation?.value)
+    }
+}

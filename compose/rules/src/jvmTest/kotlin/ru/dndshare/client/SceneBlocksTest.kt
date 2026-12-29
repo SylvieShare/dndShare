@@ -49,6 +49,35 @@ class SceneBlocksTest {
         assertEquals(2,source.rows.size)
     }
 
+    @Test fun redDirectAndSceneShareOneNpcProjection() {
+        val npc=obj("""{"kind":"simple","name":"Соло","hp":18,"hpMax":30,"description":"На крыше",
+            "ac":11,"headSP":7,"redStats":{"REF":9,"BODY":4},"count":2}""")
+        val prepared=source.importBlock(buildJsonObject {
+            put("type","combat")
+            put("data",buildJsonObject { put("creatures",JsonArray(listOf(npc))) })
+        },emptyMap())
+        val direct=source.addManualNpc(npc,"ally",2)
+        assertEquals(source.rows,direct.rows.take(2).map { JsonObject(it-"markerLetter") })
+        assertEquals(listOf("A","B","C","D"),direct.rows.map { it.text("markerLetter") })
+        assertEquals(source.turn,direct.turn)
+        assertEquals(4,direct.rows.size)
+        assertEquals(4,direct.rows.map { it.text("uid") }.distinct().size)
+        for ((reserve,scene) in direct.rows.takeLast(2).zip(prepared.rows.takeLast(2))) {
+            assertEquals("ally",reserve.text("side"))
+            assertEquals("reserve",reserve.text("position"))
+            assertEquals(18,reserve["hpCurrent"].number())
+            val fields=reserve["override"].objectValue()
+            assertEquals(scene["override"],fields)
+            assertEquals(30,fields["hp"].number())
+            assertEquals("На крыше",fields.text("description"))
+            assertEquals(npc["redStats"],fields["redStats"])
+            assertEquals(obj("""{"body":11,"head":7}"""),fields["redArmor"])
+        }
+        val empty=source.addManualNpc(obj("""{"name":"Тень","hpMax":17}"""),"enemy",1).rows.last()
+        assertEquals(17,empty["hpCurrent"].number())
+        assertFalse("ac" in empty["override"].objectValue())
+    }
+
     @Test fun limitsCountsAndRetainsIdentityAndUnknownProperties() {
         val old=simpleCreature("Дозорный",10,8,2,1,"Пост")
         val edited=simpleCreature("Дозорный",12,7,9,2,"Пост",old)
