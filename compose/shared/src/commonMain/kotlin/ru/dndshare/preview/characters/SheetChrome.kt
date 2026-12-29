@@ -78,6 +78,28 @@ internal fun availableSheetTabs(dnd: Boolean, wide: Boolean, preview: Boolean, s
     }
 }
 
+internal val LocalAsyncSheetArtwork = staticCompositionLocalOf { false }
+
+/** Start loading the local artwork while the browser is still showing the
+ * character list or wizard. Compose owns the decoded resources and their lifetime.
+ * Do not block opening a sheet on images, or warm item and dictionary artwork here.
+ */
+@Composable
+internal fun PrepareSheetArtwork(preview: Boolean) {
+    if (!LocalAsyncSheetArtwork.current || !LocalForeground.current) return
+    val icons = remember(preview) {
+        buildSet {
+            add(Res.drawable.character_placeholder)
+            for (metric in HeaderMetric.entries) if (metric != HeaderMetric.Dice) add(metric.icon)
+            for (tab in availableSheetTabs(true, false, preview, "")) add(tab.icon)
+        }
+    }
+    for (icon in icons) key(icon) {
+        painterResource(icon)
+        Unit
+    }
+}
+
 @Composable
 internal fun SheetTabs(tabs: List<SheetTab>, current: SheetTab, motion: ShareTabMotion, select: (SheetTab) -> Unit, guideTarget: String? = null) {
     val wide = LocalWindow.current == ShareWindow.Desktop

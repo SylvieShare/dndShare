@@ -70,6 +70,9 @@ internal fun CharactersPage() {
         else if (list.value==null && list.failure!=null) {
             PageNotice("Не удалось загрузить персонажей",list.failure.orEmpty(),"Повторить",list::retry)
         } else Loaded(list) { result ->
+            if (LocalAsyncSheetArtwork.current && remember(result.chars) { result.chars.any { it.sheetTemplate() == "DND5" } }) {
+                PrepareSheetArtwork(preview = false)
+            }
             val withRoles = result.chars.any { "roles" in it.data["values"].objectValue() }
             val roles = if (!withRoles) emptyMap() else rememberRequest(Unit) {
                 redCore().roles.associate { it.text("key") to it.text("name") }

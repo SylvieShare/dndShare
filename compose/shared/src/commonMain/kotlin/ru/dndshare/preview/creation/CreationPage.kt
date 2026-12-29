@@ -38,7 +38,10 @@ internal suspend fun Navigation.afterCreation(space: Workspace,created: CreatedC
 private data class Setup(val template: CharacterTemplate, val content: CreationContext,val checkpoint:WizardCheckpoint<CreationDraft>)
 
 @Composable
-internal fun CreationPage(startEdition: GameContext, sources: List<GameSource>, account: Account) {
+internal fun CreationPage(
+    startEdition: GameContext, sources: List<GameSource>, account: Account,
+    preparePreview: @Composable () -> Unit,
+) {
     val nav = LocalNav.current
     val owner = LocalSpace.current.user?.id
     val guest = nav.guestWizard
@@ -57,18 +60,22 @@ internal fun CreationPage(startEdition: GameContext, sources: List<GameSource>, 
     }.orEmpty().ifEmpty { listOf(startEdition) }
     val edition = versions.firstOrNull { it.sourceVersionId == picked } ?: startEdition
     CompositionLocalProvider(LocalEdition provides edition) {
-        key(edition.sourceVersionId) { CreationWorkspace(edition, versions) { picked = it.sourceVersionId } }
+        key(edition.sourceVersionId) { CreationWorkspace(edition, versions, preparePreview) { picked = it.sourceVersionId } }
     }
 }
 
 @Composable
-private fun CreationWorkspace(edition: GameContext, versions: List<GameContext>, select: (GameContext) -> Unit) {
+private fun CreationWorkspace(
+    edition: GameContext, versions: List<GameContext>, preparePreview: @Composable () -> Unit,
+    select: (GameContext) -> Unit,
+) {
     val space = LocalSpace.current
     val kind = when {
         edition.sourceName.contains("Vampire", true) || edition.version.contains("V20", true) -> "VTM20"
         edition.sourceName.contains("Cyberpunk", true) -> "CYBERPUNK_RED"
         else -> "DND5"
     }
+    if (kind == "DND5") preparePreview()
     val templates = rememberRequest(space, edition) {
         val template = space.characters.templates().firstOrNull { it.name == kind }
             ?: throw Problem(404, "Для этой системы пока нет шаблона.")

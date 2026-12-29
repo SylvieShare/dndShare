@@ -193,6 +193,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
         CompositionLocalProvider(
             LocalNotices provides remember(space) { NoticeCenter() },
             LocalDieClock provides rememberDieClock(),
+            LocalAsyncSheetArtwork provides (platform == "web"),
             LocalArtworkMemory provides artworkMemory,
             LocalSheetDisplayMemory provides sheetMemory,
             LocalCataloguePicker provides { CataloguePickerPanel(it) },
@@ -486,5 +487,5 @@ private fun CreationWithReader(context: GameContext,all: List<GameSource>,accoun
         ReferenceReader(repo, null, library) {
             EntryCard(repo, library, item, type, {}, preview = true)
         }
-    }) { CreationPage(context,all,account) }
+    }) { CreationPage(context,all,account) { PrepareSheetArtwork(preview = true) } }
 }

@@ -42,6 +42,8 @@ Node закреплён в .node-version. Npm использует общий к
 свои кеши; node_modules и результаты разных commit не перезаписывают друг друга.
 Сборка одного SHA защищена отдельной блокировкой и выполняется один раз.
 
+Для Compose проверка подмодуля android-share-ui выполняется до копирования подписанных обновлений. Если Git не получил GIT_SSH_COMMAND или GIT_SSH из окружения, для загрузки подмодуля используется core.sshCommand родительского checkout. Настройки подключения к серверу не меняются. При ошибке клонирования исправьте доступ к репозиторию и повторите Prepare для того же SHA. Проверка `bash deploy/tests/prepare-ui-library.sh` выполняется без подключения к сети.
+
 ```powershell
 # Автоматическая проверка выбранного production-сценария и публикация
 .\scripts\release-windows.ps1 -Commit SHA -BrowserFile tests/navigation/action-menu-production.spec.js

@@ -14,6 +14,13 @@ internal data class SheetDisplay(
 
 internal data class SheetEntry(val id: String, val name: String, val portrait: String?, val template: String?)
 
+internal fun Character.sheetTemplate(): String? = when {
+    sourceName?.startsWith("DND", ignoreCase = true) == true -> "DND5"
+    sourceName?.startsWith("Cyberpunk", ignoreCase = true) == true -> "CYBERPUNK_RED"
+    sourceName?.startsWith("Vampire", ignoreCase = true) == true -> "VTM20"
+    else -> null
+}
+
 /** The last few owned sheets can paint from an already calculated view after the saved document is read. */
 internal class SheetDisplayMemory {
     private val displays = linkedMapOf<String, SheetDisplay>()
@@ -21,13 +28,7 @@ internal class SheetDisplayMemory {
         private set
 
     fun select(character: Character, portrait: String?) {
-        val template = when {
-            character.sourceName?.startsWith("DND", ignoreCase = true) == true -> "DND5"
-            character.sourceName?.startsWith("Cyberpunk", ignoreCase = true) == true -> "CYBERPUNK_RED"
-            character.sourceName?.startsWith("Vampire", ignoreCase = true) == true -> "VTM20"
-            else -> null
-        }
-        entry = SheetEntry(character.uuid, character.name, portrait, template)
+        entry = SheetEntry(character.uuid, character.name, portrait, character.sheetTemplate())
     }
 
     fun get(id: String, sheet: CharacterSheet): SheetDisplay? = displays[id]?.takeIf {

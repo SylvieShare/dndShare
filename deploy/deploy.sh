@@ -41,6 +41,16 @@ cleanup_upload() {
   "$ssh_bin" "${ssh_options[@]}" "$target" "rm -f -- '$DEPLOY_DIR/release.tar.gz'; rmdir -- '$DEPLOY_DIR'" >/dev/null 2>&1 || true
 }
 
+# Git does not automatically pass a worktree's core.sshCommand to a fresh
+# submodule clone. Scope the inherited transport to this one operation.
+prepare_ui_library() (
+  local configured
+  if [[ -z "${GIT_SSH_COMMAND+x}" && -z "${GIT_SSH+x}" ]] && configured="$(git config --get core.sshCommand)"; then
+    export GIT_SSH_COMMAND="$configured"
+  fi
+  git submodule update --init --recursive -- compose/vendor/android-share-ui
+)
+
 prepare() {
   require_clean
   local commit started assets archive_hash client site_manifest go_flags
@@ -54,6 +64,10 @@ prepare() {
   command -v "$go_bin" >/dev/null 2>&1 || go_bin=/usr/local/go/bin/go
 
   echo "==> Сборка веба и Go ($commit)"
+  # A failed checkout must not leave the signed updates directory half-prepared.
+  if [[ "$client" != vue ]]; then
+    prepare_ui_library
+  fi
   if [[ -n "${1:-}" ]]; then
     [[ "$client" != vue ]] || { echo 'Frozen input requires Compose.' >&2; exit 1; }
     # Reuse a signed release without Vite, Capacitor, or a signing key. Never mix
@@ -101,7 +115,6 @@ prepare() {
   fi
   # Android and signed OTA always consume the original Vue dist.
   if [[ "$client" != vue ]]; then
-    git submodule update --init --recursive -- compose/vendor/android-share-ui
     (cd compose && bash ./gradlew :shared:wasmJsBrowserDistribution)
   fi
   node scripts/release/web-client.mjs --stage
