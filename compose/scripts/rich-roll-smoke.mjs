@@ -7,6 +7,27 @@ const description='<p>Находка: '+node(expression,'Добыча')+'</p>'+
  '<table><tr><td>Засада</td><td>'+node('1d8+3','Урон')+'</td></tr></table>'
 const actions=[{uid:'loot',title:'Тайник',description,action_type:'free'}]
 
+export function checkRichRoll(published,hero){
+  assert.equal(published.actorCharUuid,hero)
+  assert.equal(published.action,'Тайник · Добыча')
+  assert.equal(published.type,'dice_roll')
+  assert.equal(published.data.kind,'formula')
+  assert.ok(!published.data.damageRoll && !published.data.attackRoll && !published.data.castId)
+  const result=published.data.result
+  assert.equal(result.expression,expression)
+  assert.equal(result.parts.length,3)
+  const [six,four,flat]=result.parts
+  assert.equal(six.sides,6)
+  assert.equal(six.rolls.length,2)
+  assert.ok(six.rolls.every(n=>n>=1 && n<=6))
+  assert.equal(four.sides,4)
+  assert.equal(four.rolls.length,1)
+  assert.ok(four.rolls[0]>=1 && four.rolls[0]<=4)
+  assert.equal(flat.operator,'-')
+  assert.equal(flat.value,2)
+  assert.equal(result.total,six.rolls[0]+six.rolls[1]+four.rolls[0]-2)
+}
+
 export function configureRichRolls(data){
   data.veiled.data.values.actions=structuredClone(actions)
 }
@@ -65,24 +86,7 @@ export async function richRollSmoke(page,url,capture,requests){
     await capture('rich-roll-lost')
     assert.equal(packets.length,1)
     const published=packets[0]
-    assert.equal(published.actorCharUuid,'veiled')
-    assert.equal(published.action,'Тайник · Добыча')
-    assert.equal(published.type,'dice_roll')
-    assert.equal(published.data.kind,'formula')
-    assert.ok(!published.data.damageRoll && !published.data.attackRoll && !published.data.castId)
-    const result=published.data.result
-    assert.equal(result.expression,expression)
-    assert.equal(result.parts.length,3)
-    const [six,four,flat]=result.parts
-    assert.equal(six.sides,6)
-    assert.equal(six.rolls.length,2)
-    assert.ok(six.rolls.every(n=>n>=1 && n<=6))
-    assert.equal(four.sides,4)
-    assert.equal(four.rolls.length,1)
-    assert.ok(four.rolls[0]>=1 && four.rolls[0]<=4)
-    assert.equal(flat.operator,'-')
-    assert.equal(flat.value,2)
-    assert.equal(result.total,six.rolls[0]+six.rolls[1]+four.rolls[0]-2)
+    checkRichRoll(published,'veiled')
     await open()
     await capture('rich-roll-retry')
     await tap(135,242)

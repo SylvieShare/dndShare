@@ -24,14 +24,15 @@ internal fun formulaCard(request:SheetRollRequest,roll:SheetRollResult,held:Json
 }
 
 internal class FormulaSharing(
-    val actor:String,private val repo:FormulaEvents,val action:Action,
+    val actor:String,private val repo:FormulaEvents,val action:Action,private val notices:NoticeCenter,
 ) {
     var waiting by mutableStateOf<PendingFormula?>(null)
         private set
     var loading by mutableStateOf(true)
         private set
-    var sent by mutableStateOf<Pair<String,String>?>(null)
-        private set
+    // Older result cards remain reachable through the notification stack.
+    private val receipts=mutableStateMapOf<String,String>()
+    fun receipt(id:String)=receipts[id]
     suspend fun refresh() {
         try { waiting=repo.pending(actor) }
         finally { loading=false }
@@ -41,16 +42,16 @@ internal class FormulaSharing(
         action.run {
             try {
                 repo.publish(actor,session,requireNotNull(card.formula),card.roll,card.actionId)
-                sent=card.actionId to session.name
+                receipts[card.actionId]=session.name
             } finally { refresh() }
         }
     }
     fun announce(item:SaveAnnouncement,session:CharacterSession) {
-        if (sent?.first==item.id || action.busy || loading || waiting!=null) return
+        if (receipt(item.id)!=null || action.busy || loading || waiting!=null) return
         action.run {
             try {
                 repo.announce(actor,session,item.notice,item.id)
-                sent=item.id to session.name
+                receipts[item.id]=session.name
             } finally { refresh() }
         }
     }
@@ -59,11 +60,27 @@ internal class FormulaSharing(
         action.run {
             try {
                 repo.retry(actor,expected)
-                sent=expected.actionId to expected.session.name
-            } finally { refresh() }
+                receipts[expected.actionId]=expected.session.name
+                notices.post(AppNotice("Запись подтверждена · "+expected.session.name,
+                    listOf(expected.title,expected.total).filter { it.isNotBlank() }.joinToString(" · ")))
+            } catch (failure:Problem) {
+                // A terminal rejection removes the retry panel and its inline feedback.
+                // The original request may still have reached the master before access changed.
+                refresh()
+                if (waiting==expected) throw failure
+                val title=when (failure.status) {
+                    403 -> "Нет доступа к хронике"
+                    404 -> "Хроника недоступна"
+                    else -> "Не удалось подтвердить запись"
+                }
+                notices.post(AppNotice(title+" · "+expected.session.name,
+                    expected.title+". Уточните у мастера, есть ли запись в хронике.",duration=9000))
+                return@run
+            }
+            refresh()
         }
     }
-    fun shared(card:ResultCard)=sent?.first==card.actionId
+    fun shared(card:ResultCard)=receipt(card.actionId)!=null
 }
 
 @Composable
@@ -71,7 +88,8 @@ internal fun rememberFormulaSharing(id:String,owner:Boolean):FormulaSharing? {
     if (!owner) return null
     val space=LocalSpace.current
     val action=rememberAction()
-    val state=remember(space,id) { FormulaSharing(id,space.formulaEvents,action) }
+    val notices=LocalNotices.current
+    val state=remember(space,id,action,notices) { FormulaSharing(id,space.formulaEvents,action,notices) }
     LaunchedEffect(state) {
         try { state.refresh() } catch (e:Exception) { action.error=e.explanation() }
     }
@@ -95,7 +113,7 @@ internal fun ShareFormula(
 ) {
     LaunchedEffect(card.actionId) { if (state.waiting==null) state.action.error=null }
     when {
-        state.shared(card) -> ShareHint("Записано в хронику · "+state.sent?.second.orEmpty())
+        state.shared(card) -> ShareHint("Записано в хронику · "+state.receipt(card.actionId).orEmpty())
         state.waiting!=null -> PendingFormulaNotice(state)
         session!=null -> {
             if (sessions.size>1) ChooseRow("Сессия",sessions.map { it.uuid to it.name },
@@ -118,7 +136,7 @@ internal fun SpellSaveDialog(
 ) {
     val event=item.notice
     val action=sharing.action
-    val ready=sharing.sent?.first==item.id
+    val ready=sharing.receipt(item.id)!=null
     LaunchedEffect(item) { if (!action.busy) action.error=null }
     ShareDialog(onDismissRequest={ if (!action.busy) close() },
         title={ ShareHeading(event.title) },
@@ -126,7 +144,7 @@ internal fun SpellSaveDialog(
             Text(statTitles.getOrNull(event.ability-1).orEmpty()+" · Сл "+event.dc)
             event.save.text("condition").takeIf { it.isNotBlank() }?.let { Text(it) }
             when {
-                ready -> ShareHint("Запрос передан в хронику · "+sharing.sent?.second.orEmpty())
+                ready -> ShareHint("Запрос передан в хронику · "+sharing.receipt(item.id).orEmpty())
                 sharing.waiting!=null -> PendingFormulaNotice(sharing)
                 else -> {
                     ShareHint("Мастер увидит запрос в хронике. Заклинание не израсходует ячейку.")
