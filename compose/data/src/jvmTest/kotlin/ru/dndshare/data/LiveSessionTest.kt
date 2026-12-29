@@ -1,6 +1,9 @@
 package ru.dndshare.data
 
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.*
 import kotlin.test.*
@@ -9,6 +12,44 @@ import ru.dndshare.client.model.text
 class LiveSessionTest {
     private val first = """{"roster":{"sequence":1,"fromSequence":0,"data":[{"charId":30,"name":"A"}],"patches":[]},"chronicle":{"baseline":[{"id":12,"action":"before"}]},"connectedScreens":3}"""
     private val second = """{"roster":{"sequence":2,"fromSequence":1,"patches":[{"op":"set","path":[{"idField":"charId","id":30},"name"],"value":"B"}]},"chronicle":{"events":[{"id":13}],"updates":[{"id":12,"action":"after"}]},"inventory":true}"""
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun backgroundClosesTheStreamWithoutPollingThenResumesAtLastCommittedId()=runTest {
+        val active=MutableStateFlow(false)
+        val requests=mutableListOf<String>()
+        val frames=mutableListOf<LiveSession>()
+        var closed=0
+        var checks=0
+        val stream=object:ForegroundEventStream {
+            override val foreground=active
+            override fun open(path:String)=flow {
+                requests+=path
+                try {
+                    emit(if(requests.size==1) first else """{"roster":{"sequence":1,"data":[]},"chronicle":{"events":[{"id":13}]}}""")
+                    awaitCancellation()
+                } finally { closed++ }
+            }
+        }
+        val job=launch { sessionStream(stream,"room") { checks++ }.toList(frames) }
+        runCurrent()
+        assertTrue(requests.isEmpty())
+        active.value=true
+        runCurrent()
+        assertTrue(frames.last().connected)
+        active.value=false
+        runCurrent()
+        assertEquals(1,closed)
+        advanceTimeBy(90000)
+        assertEquals(1,requests.size)
+        assertEquals(0,checks)
+        active.value=true
+        runCurrent()
+        assertEquals(listOf("/api/sessions/room/live","/api/sessions/room/live?after=12"),requests)
+        assertEquals(listOf("12","13"),frames.last().events.map { it.text("id") })
+        assertEquals(1L,frames.last().reload)
+        job.cancelAndJoin()
+        assertEquals(2,closed)
+    }
 
     @Test fun projectionAppliesOrderedChangesAndHistoryUpdates() {
         val projection = Projection()

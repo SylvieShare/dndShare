@@ -8,6 +8,11 @@ import ru.dndshare.client.model.*
 
 fun interface EventStream { fun open(path: String): Flow<String> }
 
+/** Hosts that can stop receiving events without destroying the current screen. */
+interface ForegroundEventStream : EventStream {
+    val foreground:StateFlow<Boolean>
+}
+
 data class LiveSession(
     val participants: List<JsonObject>? = null,
     val events: List<JsonObject> = emptyList(),
@@ -85,9 +90,27 @@ internal class Projection {
     }
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 internal fun sessionStream(stream: EventStream?, id: String, checkAccess: (suspend () -> Unit)? = null): Flow<LiveSession> = flow {
     if (stream == null) return@flow
     val projection = Projection()
+    emitAll(stream.whenVisible {
+        sessionConnection(stream,id,projection,checkAccess)
+    }.transformWhile { update ->
+        emit(update)
+        !update.revoked
+    })
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+private fun <T> EventStream.whenVisible(connect:()->Flow<T>):Flow<T> =
+    if (this is ForegroundEventStream) foreground.flatMapLatest { active ->
+        if (active) connect() else emptyFlow()
+    } else connect()
+
+private fun sessionConnection(stream:EventStream,id:String,projection:Projection,
+    checkAccess:(suspend ()->Unit)?):Flow<LiveSession> = flow {
+    if (projection.value.connected) emit(projection.disconnect())
     var pause = 2000L
     while (currentCoroutineContext().isActive) {
         val query = if (projection.cursor == 0L) "" else "?after=" + projection.cursor
@@ -131,6 +154,10 @@ enum class ScreenChannel(private val suffix: String,private val public: Boolean)
 internal fun refreshEvents(stream: EventStream?, id: String, channel: ScreenChannel): Flow<Unit> = flow {
     if (stream == null) return@flow
     val path = channel.path(id)
+    emitAll(stream.whenVisible { refreshConnection(stream,path) })
+}.conflate()
+
+private fun refreshConnection(stream:EventStream,path:String):Flow<Unit> = flow {
     var pause = 3000L
     while (currentCoroutineContext().isActive) {
         flow { emitAll(stream.open(path)) }
@@ -140,4 +167,4 @@ internal fun refreshEvents(stream: EventStream?, id: String, channel: ScreenChan
         delay(pause)
         pause = (pause*2).coerceAtMost(30000L)
     }
-}.conflate()
+}

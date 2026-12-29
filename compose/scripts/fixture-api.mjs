@@ -523,6 +523,7 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],historyStre
           after:url.searchParams.get('after'),
           send:chronicle=>res.write('event: update\ndata: '+JSON.stringify({chronicle})+'\n\n'),
           disconnect:()=>res.end(),
+          closed:()=>res.destroyed || res.writableEnded,
         })
       }
       const timer=setInterval(()=>res.write(': heartbeat\n\n'),10000)

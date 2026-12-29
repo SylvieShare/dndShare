@@ -20,8 +20,8 @@ import platform.UIKit.UIApplicationWillEnterForegroundNotification
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.collectAsState
+import kotlinx.coroutines.flow.MutableStateFlow
 import ru.dndshare.data.*
 
 interface IosReply { fun finish(status: Int, body: String) }
@@ -187,8 +187,10 @@ fun dndViewController(host: IosHost, navigation: Navigation, versionName: String
         override fun today() = host.localDate()
         override fun localTimestamp(seconds: Double) = host.localTimestamp(seconds)
     }
-    val events = EventStream { path ->
-        callbackFlow {
+    val visible=MutableStateFlow(true)
+    val events = object : ForegroundEventStream {
+        override val foreground=visible
+        override fun open(path:String)=callbackFlow<String> {
             val stream = host.subscribe(path, object : IosReply {
                 override fun finish(status: Int, body: String) {
                     if (status != 200 || !trySend(body).isSuccess) close()
@@ -202,14 +204,14 @@ fun dndViewController(host: IosHost, navigation: Navigation, versionName: String
     val client = Client(transport, AppleStorage(host), events, photos)
     val engine=ru.dndshare.client.character.SheetEngine { host.calculateBook(it) }
     return ComposeUIViewController {
-        val foreground=remember { mutableStateOf(true) }
+        val foreground=visible.collectAsState()
         DisposableEffect(host) {
             val center=NSNotificationCenter.defaultCenter
             val enter=center.addObserverForName(UIApplicationWillEnterForegroundNotification,null,NSOperationQueue.mainQueue) {
-                foreground.value=true
+                visible.value=true
             }
             val leave=center.addObserverForName(UIApplicationDidEnterBackgroundNotification,null,NSOperationQueue.mainQueue) {
-                foreground.value=false
+                visible.value=false
             }
             onDispose { center.removeObserver(enter);center.removeObserver(leave) }
         }

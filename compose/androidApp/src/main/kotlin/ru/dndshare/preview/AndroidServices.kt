@@ -19,6 +19,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import ru.dndshare.data.*
 
 private val origin = if (BuildConfig.BUILD_TYPE == "smoke") "http://127.0.0.1:18645" else "https://dndshare.ru"
@@ -66,7 +68,18 @@ private class Cookies(context: Context) {
     }
 }
 
-internal class AndroidServices(context: Context) : Transport, Media, EventStream, PhotoUpload {
+internal class AndroidServices(context: Context) : Transport, Media, ForegroundEventStream, PhotoUpload {
+    private val visible=MutableStateFlow(false)
+    override val foreground=visible.asStateFlow()
+    private var started=0
+
+    // Activity callbacks run on the main thread. A replacement window can overlap the old one.
+    fun windowStarted() { started++;visible.value=true }
+    fun windowStopped() {
+        started=(started-1).coerceAtLeast(0)
+        visible.value=started>0
+    }
+
     private val cookies = Cookies(context.applicationContext)
 
     private fun connect(address: String) = (URL(address).openConnection() as HttpURLConnection).apply {
@@ -136,6 +149,7 @@ internal class AndroidServices(context: Context) : Transport, Media, EventStream
             try {
                 val http = connect(origin + path)
                 connection.set(http)
+                ensureActive()
                 http.readTimeout = 65000
                 http.setRequestProperty("Accept", "text/event-stream")
                 check(http.responseCode == 200)

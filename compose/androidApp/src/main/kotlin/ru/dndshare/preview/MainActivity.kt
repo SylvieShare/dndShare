@@ -52,6 +52,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        (application as PreviewApplication).platform.windowStarted()
         foreground = true
     }
 
@@ -68,6 +69,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         gallery.background()
         foreground = false
+        (application as PreviewApplication).platform.windowStopped()
         super.onStop()
     }
 
