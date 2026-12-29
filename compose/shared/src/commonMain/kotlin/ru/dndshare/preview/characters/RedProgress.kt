@@ -94,9 +94,7 @@ internal fun RedProgress(actor:RedPlay,editor:SheetEditor,allowed:Boolean,roll:(
         val role = roles[type]
         val rank = row["rank"].number()
         val uid = row.text("uid")
-        val choices = row["choices"].objectValue()
-        val costs = roleCosts(type)
-        val pointsLeft = (if (type=="tech") rank*2 else rank) - costs.entries.sumOf { (key,cost) -> choices[key].number()*cost }
+        val allocation=RedAllocation.sheet(row)
         ShareTile(Modifier.fillMaxWidth()) {
             ShareValueRow(role?.text("name") ?: type,"Ранг $rank",filled=true)
             role?.let { ShareHint(it.text("description")) }
@@ -106,14 +104,12 @@ internal fun RedProgress(actor:RedPlay,editor:SheetEditor,allowed:Boolean,roll:(
                     Text("Повысить ранг · $cost IP")
                 }
             }
-            if (costs.isNotEmpty()) ShareHint("Свободных очков роли · $pointsLeft")
-            for ((key,cost) in costs) {
-                val value = choices[key].number()
-                val cap = when { key=="fumbleRecovery" -> 1;type=="medtech" -> 5;else -> rank }
-                val maximum = (value+pointsLeft/cost).coerceIn(0,cap)
-                val label = redRoleLabels.getValue(key) + if (cost>1) " · ×$cost" else ""
-                if (editor.enabled) Counter(label,value,0..maximum) { editor.edit { actor.assign(uid,key,it) } }
-                else ShareValueRow(label,value.toString())
+            RedRolePoints(allocation,editor.canEdit,editor.enabled) { key,value ->
+                editor.edit { actor.assign(uid,key,value) }
+            }
+            when (type) {
+                "tech" -> ShareHint("Каждый ранг даёт по очку двум разным специальностям.")
+                "medtech" -> ShareHint("Каждый ранг даёт одно очко. Хирургия получает два пункта за каждое вложенное очко.")
             }
             RoleTools(actor,editor,row,role,allowed,roll)
         }

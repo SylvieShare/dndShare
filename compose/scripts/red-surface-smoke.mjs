@@ -42,10 +42,13 @@ export async function redSurfaceSmoke(page,url,capture,requests) {
   }
   const writes=()=>requests.filter(r=>r==='PATCH /char/runner/data').length
   await page.setViewportSize({width:390,height:915})
+  await page.goto('about:blank')
+  const ready=page.waitForResponse(r=>r.url()===url+'api/char/runner'&&r.ok(),{timeout:17000})
   await page.goto(url+'#/char/runner')
-  await page.reload()
+  await ready
   await page.waitForSelector('canvas')
   await capture('red-summary',1900)
+  assert.ok(page.url().endsWith('#/char/runner'))
   const start=writes()
   assert.equal((await change(42,204))['values.health.current'],39)
   assert.equal((await change(344,202))['values.health.current'],40)

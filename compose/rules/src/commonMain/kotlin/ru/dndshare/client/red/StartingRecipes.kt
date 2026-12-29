@@ -16,14 +16,19 @@ data class StartingRecipes(
         (item.redKey in selected || selected.size < limit)
 }
 
+// Personal catalogue records have a custom identifier that the RED
+// manufacturing endpoint cannot accept as a learned recipe.
+fun CatalogueItem.redRecipe() = redKind=="pharmaceutical" && !hidden && userId==null &&
+    redKey.isNotBlank() && !redKey.startsWith("custom-")
+
 fun RedCore.recipeSelection(draft: RedDraft, items: List<CatalogueItem>): StartingRecipes {
     val choices = roleChoices(draft)
     if ("pharmaceuticals" !in roleCosts(draft.role))
         return StartingRecipes(emptyList(), emptyList(), 0, null, choices)
-    val available = items.filter { it.redKind == "pharmaceutical" && it.redKey.isNotBlank() && !it.hidden }
+    val available = items.filter { it.redRecipe() }
         .distinctBy { it.redKey }
     val keys = available.mapTo(mutableSetOf()) { it.redKey }
-    val limit = choices["pharmaceuticals"].number().coerceIn(0, roleLimit("pharmaceuticals"))
+    val limit = choices["pharmaceuticals"].number().coerceIn(0, allocation(draft).cap("pharmaceuticals"))
     val raw = choices["knownRecipes"] ?: JsonArray(emptyList())
     val selected = raw.arrayValue().mapNotNull { (it as? JsonPrimitive)?.takeIf { id -> id.isString }?.content }
     // An empty cache is not proof of removal. Keep the saved choice until a catalogue arrives.
@@ -42,8 +47,7 @@ fun RedCore.recipeSelection(draft: RedDraft, items: List<CatalogueItem>): Starti
 
 fun RedCore.toggleStartingRecipe(draft: RedDraft, recipe: CatalogueItem): RedDraft {
     val fields = roleChoices(draft)
-    require("pharmaceuticals" in roleCosts(draft.role) && recipe.redKind == "pharmaceutical" &&
-        recipe.redKey.isNotBlank() && !recipe.hidden)
+    require("pharmaceuticals" in roleCosts(draft.role) && recipe.redRecipe())
     val known = fields["knownRecipes"].arrayValue().toList()
     val key = JsonPrimitive(recipe.redKey)
     val next = if (key in known) known - key else known + key

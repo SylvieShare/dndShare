@@ -27,12 +27,16 @@ internal fun RoleTools(actor:RedPlay,editor:SheetEditor,role:JsonObject,meta:Jso
     }
     when (type) {
         "rockerboy","lawman","media" -> if(editor.owner) {
-            val label=if(type=="media") "Достоверность публикации" else "Проверка способности"
+            val label=when(type) {
+                "media" -> "Достоверность публикации"
+                "lawman" -> "Вызвать подкрепление"
+                else -> "Харизматичное влияние"
+            }
             ShareSecondaryButton({ roll(buildJsonObject {
                 put("kind","role")
                 put("roleKey",type)
                 if (type=="media") put("mode","publication")
-                put("title",if(type=="media") label else meta?.text("name") ?: label)
+                put("title",label)
             }) },enabled=allowed && rank>0) { Text(label) }
         }
         "tech" -> WorkshopControls(actor,editor,allowed,roll)
@@ -65,7 +69,10 @@ private fun WorkshopControls(actor:RedPlay,editor:SheetEditor,allowed:Boolean,ro
     actor.workshop(item,mode)?.let { plan ->
         val price=plan.materials.toString().removeSuffix(".0")
         ShareValueRow("Сложность "+plan.dv,plan.time)
-        ShareHint("Материалы · $price eb. Списание и выдачу предмета отмечает ведущий.")
+        ShareHint("Материалы · $price €$. Списание и выдачу предмета отмечает ведущий.")
+        ShareHint("При провале материалы сохраняются. На попытку уходит половина времени.")
+        if (mode=="upgrade" && actor.catalogue[item]?.redKind=="vehicle")
+            ShareHint("Для модернизации транспорта расчётная цена — 1 000 €$.")
         ShareButton({ roll(actor.workshopCheck(item,skill,mode)) },enabled=allowed) {Text("Проверка работы")}
     }
 }
@@ -84,27 +91,37 @@ private fun MedtechControls(actor:RedPlay,editor:SheetEditor,role:JsonObject,all
         }) else null)
     }
     ShareValueRow("Изученные рецепты",known.size.toString()+" / "+knowledge)
-    val options=actor.catalogue.filter { it.value.redKind=="pharmaceutical" }
+    val options=actor.catalogue.filter { it.value.redRecipe() }
     for (key in (options.keys+known).distinct()) {
         val record=options[key]
         val active=key in known
         val title=record?.name ?: key
         if (!editor.owner && !active) continue
         HorizontalDivider(color=Share.colors.border)
-        ShareValueRow(title,if(active)"Изучен" else "Изучить",filled=active,
-            onClick=if (editor.enabled && (active || known.size<knowledge))
+        val status=when {
+            active && editor.owner -> "Убрать рецепт"
+            active -> "Изучен"
+            known.size>=knowledge -> "Нет мест"
+            else -> "Изучить"
+        }
+        ShareValueRow(title,status,filled=active,
+            onClick=if (editor.owner && editor.enabled && (active || known.size<knowledge))
                 ({ editor.edit { actor.toggleRecipe(role,key) } }) else null)
         record?.data?.text("description")?.takeIf(String::isNotBlank)?.let { ShareHint(plain(it)) }
+        if (active && record==null) ShareHint("Рецепт недоступен в текущем справочнике.")
         if (editor.owner && active && record!=null) {
             ShareSecondaryButton({ roll(buildJsonObject {
                 put("kind","manufacture-medicine")
                 put("entryUid",key)
                 put("title","Изготовление · $title")
                 put("dv",13)
-            }) },enabled=allowed && actor.cash>=200 && knowledge>0) {Text("Изготовить · 200 eb")}
+            }) },enabled=allowed && actor.cash>=200 && knowledge>0) {Text("Изготовить · 200 €$")}
         }
     }
-    ShareHint("При успехе · $medical доз. Стоимость списывается и при неудаче.")
+    if (editor.owner && knowledge>0) {
+        ShareHint("За час при успехе (DV 13) получится доз · $medical. При провале материалы расходуются.")
+        if (actor.cash<200) ShareHint("На материалы не хватает ${200-actor.cash} €$.")
+    }
 }
 
 @Composable
@@ -112,7 +129,7 @@ private fun RoleRecords(actor:RedPlay,editor:SheetEditor,role:JsonObject) {
     val vehicle=role.text("key")=="nomad"
     val limit=role["rank"].number().let { if (vehicle) it else redTeamLimit(it) }
     val rows=role[if(vehicle)"vehicles" else "team"].arrayValue().filterIsInstance<JsonObject>()
-    val options=actor.catalogue.filter { it.value.redKind=="vehicle" }
+    val options=actor.catalogue.filter { it.value.redKind=="vehicle" && !it.value.hidden }
     var selected by remember { mutableStateOf<JsonObject?>(null) }
     var adding by remember { mutableStateOf(false) }
     ShareValueRow(if(vehicle)"Семейный автопарк" else "Команда",rows.size.toString()+" / "+limit)
@@ -125,6 +142,7 @@ private fun RoleRecords(actor:RedPlay,editor:SheetEditor,role:JsonObject) {
     if(editor.owner && rows.size<limit) ShareSecondaryButton({ adding=true },enabled=editor.enabled) {
         Text(if(vehicle)"Добавить транспорт" else "Добавить сотрудника")
     }
+    if (!vehicle) ShareHint("Начальная лояльность · 1d6 + 1. Между сессиями максимум 10. Поручения проверяет ведущий.")
     val old=selected
     if(!adding && old==null) return
     val original=remember { role }

@@ -54,8 +54,16 @@ fun redSkillRequest(actor:RedPlay,key:String,title:String,
     actor.core.byKey[key]?.let { put("statKey",it.text("statKey")) }
 }
 
+/** A supplied difficulty is fixed by the action. The GM can set a difficulty
+ * for open checks, but publication and Backup have their own success rules. */
+fun JsonObject.redOptionalDifficulty():Boolean = this["dv"]==null && when(text("kind")) {
+    "check","medicine","initiative" -> true
+    "role" -> text("roleKey")=="rockerboy"
+    else -> false
+}
+
 fun redRollOptions(request:JsonObject,luck:Int,available:Int,modifier:Int,difficulty:Int?):JsonObject {
-    require(luck in 0..available.coerceIn(0,20) && modifier in -99..99)
+    require(luck in 0..available.coerceIn(0,20) && modifier in -100..100)
     require(difficulty==null || difficulty in 0..200)
     return buildJsonObject {
         request.forEach { (key,value) -> put(key,value) }
@@ -82,16 +90,10 @@ class RedCore(val data: JsonObject) {
     fun roleChoices(draft: RedDraft): JsonObject = draft.roleChoices ?:
         template(draft)["doc"].objectValue()["values"].objectValue()["roles"].arrayValue().first().jsonObject["choices"].objectValue()
 
-    fun updateRolePoints(draft: RedDraft, key: String, points: Int): RedDraft {
-        val fields = roleChoices(draft).toMutableMap()
-        require(key in roleCosts(draft.role) && points >= 0)
-        fields[key] = JsonPrimitive(points)
-        if (key == "pharmaceuticals")
-            fields["knownRecipes"] = JsonArray(fields["knownRecipes"].arrayValue().take(points))
-        val next = draft.copy(roleChoices = JsonObject(fields))
-        require(validate(next, 0) == null)
-        return next
-    }
+    fun allocation(draft: RedDraft)=RedAllocation.draft(draft.role,roleChoices(draft))
+
+    fun updateRolePoints(draft: RedDraft, key: String, points: Int): RedDraft =
+        draft.copy(roleChoices=allocation(draft).change(key,points))
 
     fun attributes(draft: RedDraft): Map<String, Int> {
         val tables = template(draft)["tables"].arrayValue()
@@ -133,25 +135,9 @@ class RedCore(val data: JsonObject) {
         else -> if (byKey[key]?.text("specializationKind").isNullOrBlank()) null else draft.specializations[key]?.trim()
     }
 
-    fun roleBudget(draft: RedDraft) = if (draft.role == "tech") 8 else 4
-    fun roleLimit(key: String) = if (key == "fumbleRecovery") 1 else 4
-
     fun validate(draft: RedDraft, step: Int): String? {
         when (step) {
-            0 -> {
-                val choices = roleChoices(draft)
-                val costs = roleCosts(draft.role)
-                val cap = roleBudget(draft)
-                if (costs.any { (key, _) -> choices[key].number() !in 0..minOf(cap, roleLimit(key)) })
-                    return "Неверный ранг способности роли."
-                if (costs.entries.sumOf { (key, cost) -> cost * choices[key].number() } > cap)
-                    return "Превышен бюджет роли."
-                if ("pharmaceuticals" in costs) {
-                    val recipes = choices["knownRecipes"].arrayValue()
-                    if (recipes.size > choices["pharmaceuticals"].number()) return "Слишком много рецептов."
-                    if (recipes.distinct().size != recipes.size) return "Рецепты не должны повторяться."
-                }
-            }
+            0 -> return allocation(draft).issue
             1 -> if (draft.language.isBlank() || draft.language.trim().equals("Streetslang", true))
                 return "Укажите родной язык, отличный от Streetslang."
             2 -> if (draft.method !in setOf("streetrat", "edgerunner", "complete")) return "Выберите метод создания."
@@ -245,18 +231,3 @@ class RedCore(val data: JsonObject) {
         return JsonObject(doc + ("values" to JsonObject(values)))
     }
 }
-
-fun roleCosts(role: String) = when (role) {
-    "solo" -> mapOf("damageDeflection" to 2, "fumbleRecovery" to 4, "initiative" to 1,
-        "precisionAttack" to 3, "spotWeakness" to 1, "threatDetection" to 1)
-    "tech" -> mapOf("field" to 1, "upgrade" to 1, "fabrication" to 1, "invention" to 1)
-    "medtech" -> mapOf("surgery" to 1, "pharmaceuticals" to 1, "cryosystem" to 1)
-    else -> emptyMap()
-}
-
-val redRoleLabels = mapOf(
-    "damageDeflection" to "Снижение урона", "fumbleRecovery" to "Восстановление", "initiative" to "Инициатива",
-    "precisionAttack" to "Точность", "spotWeakness" to "Слабое место", "threatDetection" to "Обнаружение угроз",
-    "field" to "Полевая работа", "upgrade" to "Улучшение", "fabrication" to "Производство", "invention" to "Изобретение",
-    "surgery" to "Хирургия", "pharmaceuticals" to "Фармацевтика", "cryosystem" to "Криосистемы",
-)

@@ -57,25 +57,17 @@ internal fun RedRole(core: RedCore, draft: RedDraft, items: List<CatalogueItem>,
     ShareSection("О роли") {
         Text(core.template(draft).text("overview").ifBlank { card.summary }, color = Share.colors.secondary)
     }
-    val choices = core.roleChoices(draft)
-    val costs = roleCosts(draft.role)
-    val remaining = core.roleBudget(draft) - costs.entries.sumOf { (key,cost) -> choices[key].number() * cost }
-    if (costs.isNotEmpty()) ShareSection("Специальности роли") {
-        ShareHint("Осталось очков · " + remaining + " из " + core.roleBudget(draft))
+    val allocation=core.allocation(draft)
+    if (allocation.costs.isNotEmpty()) ShareSection("Специальности роли") {
         val invalid = core.validate(draft, 0) != null
         if (invalid && recipes.issue == null) ShareTextButton({ change(draft.copy(roleChoices = null)) }) {
             Text("Вернуть начальное распределение")
         }
-        for ((key, cost) in costs) {
-            val n = choices[key].number()
-            val maximum = (n + remaining / cost).coerceIn(0, core.roleLimit(key))
-            ShareCounter(redRoleLabels.getValue(key) + if (cost > 1) " · ×$cost" else "", n, 0..maximum,
-                enabled = !invalid) { points ->
-                change(core.updateRolePoints(draft, key, points))
-            }
+        RedRolePoints(allocation,editable=true,enabled=!invalid) { key,points ->
+            change(core.updateRolePoints(draft,key,points))
         }
     }
-    if ("pharmaceuticals" in costs) {
+    if ("pharmaceuticals" in allocation.costs) {
         ShareSection("Рецепты · " + recipes.selected.size + " / " + recipes.limit) {
             if (recipes.issue != null) {
                 ShareHint(recipes.issue.orEmpty())

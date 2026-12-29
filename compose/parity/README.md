@@ -1,5 +1,7 @@
 # Реестр переноса dndShare
 
+29 декабря, Preview 0.2.247. [Распределение очков](../rules/src/jvmTest/kotlin/ru/dndshare/client/red/RedAllocationTest.kt) проверено для рангов 1–10. [Обзор ролей](../scripts/red-roles-smoke.mjs) снимает экраны десяти ролей. Для Медтехника отдельно проверены [расход материалов и повтор команды](../scripts/red-role-postgres.mjs) и [запрет случайного удаления рецепта](../androidApp/src/androidTest/kotlin/ru/dndshare/preview/RedRoleTest.kt). Открытие остальных ролей не подтверждает полное прохождение их действий.
+
 29 декабря, Preview 0.2.246. [Результаты RED](../shared/src/commonMain/kotlin/ru/dndshare/preview/RedOutcomes.kt) учитывают броню, отражение, травму и фактические HP. [Проверка](../scripts/red-impact-postgres.mjs) связывает бросок владельца и действие мастера. Для старых событий остаётся разбор подписи SP. Физические устройства и другие особые эффекты требуют проверки.
 
 29 декабря, Preview 0.2.245. [Терапия](../scripts/red-implants-smoke.mjs), [правила имплантов](../rules/src/jvmTest/kotlin/ru/dndshare/client/RedImplantsTest.kt) и [Android API 37](../androidApp/src/androidTest/kotlin/ru/dndshare/preview/RedDamageTest.kt) проверяют предел, пересоздание экрана, отключение основания и сохранность боезапаса при снятии оружия. Эмулятор проверен на 390×915 и 834×1100. Физические устройства остаются открыты.

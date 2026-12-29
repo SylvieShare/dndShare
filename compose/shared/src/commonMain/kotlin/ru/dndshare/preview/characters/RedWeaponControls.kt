@@ -100,7 +100,7 @@ internal fun RedWeaponRollDialog(hp:RedHealth,request:JsonObject,ready:Boolean,b
                     if (range) ShareLabeledField(distance,{distance=it.filter(Char::isDigit).take(3)},"Дистанция, м · DV по таблице",
                         keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
                 }
-                Counter("Модификатор",modifier,-99..99) { modifier=it }
+                Counter("Модификатор",modifier,-100..100) { modifier=it }
                 if (maxLuck>0) Counter("Потратить удачу",luck,0..maxLuck) { luck=it }
             } else if (weapon!=null) {
                 ShareValueRow("Последняя атака",weapon.last.text("total"))

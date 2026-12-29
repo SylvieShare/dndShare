@@ -164,12 +164,12 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, master:
                     if (threat) ShareHint("Это ход игрового противника. Персонаж не тратит удачу.")
                     else if (backup) ShareHint("Подкрепление · d10 без модификаторов и удачи.")
                     else if (publication) Counter("Доказательства",modifier,0..3) {modifier=it}
-                    else Counter("Модификатор", modifier, -99..99) { modifier = it }
+                    else if (request.text("kind")!="death") Counter("Модификатор", modifier, -100..100) { modifier = it }
                     if (request.text("kind")=="manufacture-medicine")
-                        ShareHint("Будет потрачено 200 eb независимо от результата.")
+                        ShareHint("Изготовление займёт час. Материалы стоят 200 €$ при любом исходе.")
                     if (!threat && !backup && !publication && request.text("kind") != "death") Counter("Потратить удачу", luck, 0..values["luck"].objectValue()["current"].number().coerceIn(0,20)) { luck = it }
                     if (request["dv"]!=null) ShareValueRow("Сложность",request.text("dv"))
-                    if ((request.text("kind") == "check" && request["dv"]==null) || manualDifficulty) ShareLabeledField(difficulty, {
+                    if (request.redOptionalDifficulty() || manualDifficulty) ShareLabeledField(difficulty, {
                         difficulty = it.filter(Char::isDigit).take(3)
                     }, "Сложность", hint = if (manualDifficulty) "Результат защиты цели" else "необязательно")
                     if (difficulty.isNotBlank() && !valid) ShareHint("Сложность должна быть от 0 до 200.")

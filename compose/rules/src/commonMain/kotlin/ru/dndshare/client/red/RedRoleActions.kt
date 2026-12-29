@@ -54,7 +54,7 @@ fun RedPlay.toggleRecipe(role:JsonObject,key:String):List<SheetPatch> {
     val codes=choices["knownRecipes"].arrayValue()
     val ref=JsonPrimitive(key)
     val next=if(ref in codes) codes.filterNot { it==ref } else {
-        require(catalogue[key]?.redKind=="pharmaceutical")
+        require(catalogue[key]?.redRecipe()==true)
         require(codes.size<choices["pharmaceuticals"].number()) { "Больше нет свободных мест." }
         codes+ref
     }

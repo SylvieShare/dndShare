@@ -21,12 +21,20 @@ class RedRoleActionsTest {
                   {"key":"science","name":"Наука","groupKey":"education","statKey":"INT"}]}"""))
     private val items=mapOf(
         "ride" to CatalogueItem(40,20,"Транспорт",data=obj("""{"red_kind":"vehicle","facts":{"price":5000,"sdp":50}}""")),
-        "p" to CatalogueItem(41,20,"Препарат",data=obj("""{"red_kind":"pharmaceutical"}""")),
-        "other" to CatalogueItem(42,20,"Другой",data=obj("""{"red_kind":"pharmaceutical"}""")),
+        "p" to CatalogueItem(41,20,"Препарат",data=obj("""{"red_kind":"pharmaceutical","red_key":"p"}""")),
+        "other" to CatalogueItem(42,20,"Другой",data=obj("""{"red_kind":"pharmaceutical","red_key":"other"}""")),
     )
     private val actor=RedPlay(values,core,items)
     private fun RedPlay.after(edits:List<SheetPatch>)=RedPlay(
         applySheetPatches(JsonObject(mapOf("values" to this.values)),edits)["values"].objectValue(),core,items)
+
+    @Test fun recipesMustHaveAnAvailablePublicCatalogueKey() {
+        val standard=items.getValue("p")
+        assertTrue(standard.redRecipe())
+        assertFalse(standard.copy(hidden=true).redRecipe())
+        assertFalse(standard.copy(userId=7).redRecipe())
+        assertFalse(standard.copy(data=obj("""{"red_kind":"pharmaceutical"}""")).redRecipe())
+    }
 
     @Test fun limitsAndIdentitySurviveEditsAndStaleDialogs() {
         val role=actor.roles[0]

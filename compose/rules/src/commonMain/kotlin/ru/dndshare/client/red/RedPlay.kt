@@ -166,20 +166,7 @@ class RedPlay(val values: JsonObject,val core: RedCore,val catalogue: Map<String
 
     fun assign(uid: String,key: String,points: Int): List<SheetPatch> {
         val role = roles.findUid(uid)
-        val type = role.text("key")
-        val rank = role["rank"].number()
-        val costs = roleCosts(type)
-        require(key in costs && points in 0..when {
-            key=="fumbleRecovery" -> 1
-            type=="medtech" -> 5
-            else -> rank
-        })
-        val choices = role["choices"].objectValue().set(key to JsonPrimitive(points))
-        val limit = if (type=="tech") rank*2 else rank
-        require(costs.entries.sumOf { (code,cost) -> choices[code].number()*cost }<=limit) { "Не хватает очков роли." }
-        if (type=="medtech") require(choices["knownRecipes"].arrayValue().size<=choices["pharmaceuticals"].number()) {
-            "Сначала уберите лишние рецепты."
-        }
+        val choices = RedAllocation.sheet(role).change(key,points)
         return listOf(redPatch("roles",roles.change(role,role.set("choices" to choices))))
     }
 }
