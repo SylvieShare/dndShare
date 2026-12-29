@@ -43,14 +43,7 @@ internal fun RoleTools(actor:RedPlay,editor:SheetEditor,role:JsonObject,meta:Jso
         "medtech" -> MedtechControls(actor,editor,role,allowed,roll)
         "nomad","exec" -> RoleRecords(actor,editor,role)
     }
-    val notes=role.text("notes")
-    var draft by remember(notes) { mutableStateOf(notes) }
-    if (editor.owner) {
-        ShareField(draft,{ draft=it },Modifier.fillMaxWidth(),label={ Text("Заметки роли") },minLines=2)
-        if (draft!=notes) ShareSecondaryButton({
-            editor.edit { actor.updateRole(role,"notes",JsonPrimitive(draft)) }
-        },enabled=editor.enabled) {Text("Сохранить заметки")}
-    } else if (notes.isNotBlank()) Text(notes)
+    RedRoleNotes(actor,editor,role)
 }
 
 @Composable

@@ -23,6 +23,13 @@ class FormDrafts internal constructor(private val local:LocalStore,private val u
             priorKey=priorPersonalPrefix(character)+field)
     }
 
+    /** UID and key identify the role independently of its position in a multiclass sheet. */
+    fun roleNotes(character:String,owner:Long,roleKey:String,uid:String):FormDraft? {
+        if (owner<=0 || owner!=userId || roleKey.isBlank() || uid.isBlank()) return null
+        val field="red-role:"+encodeQueryValue(roleKey)+":"+encodeQueryValue(uid)
+        return FormDraft(local,personalDraftPrefix(character)+field)
+    }
+
     private val worldLock=Mutex()
     private val epochs=kotlinx.coroutines.flow.MutableStateFlow(emptyMap<String,Int>())
     /** Active screens compare their permission snapshot with this generation. */

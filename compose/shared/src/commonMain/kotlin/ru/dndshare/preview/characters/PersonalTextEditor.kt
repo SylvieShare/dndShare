@@ -102,8 +102,8 @@ private fun PreviousDraftHint() {
 }
 
 @Composable
-private fun PersonalConflict(
-    title:String,mine:String,current:String,close:()->Unit,discard:()->Unit,action:Action,hasPrevious:Boolean,resume:()->Unit,
+internal fun PersonalConflict(
+    title:String,mine:String,current:String,close:()->Unit,discard:()->Unit,action:Action,hasPrevious:Boolean,rich:Boolean=true,resume:()->Unit,
 ) {
     var confirm by remember { mutableStateOf(false) }
     FormDialog(onDismissRequest={ if (!action.busy) close() },scrollable=true,
@@ -116,7 +116,7 @@ private fun PersonalConflict(
                         for ((label,value) in listOf("Черновик" to mine,"В листе" to current)) {
                             ShareTile(Modifier.fillMaxWidth(),color=Share.colors.raised) {
                                 ShareTitle(label)
-                                if (value.isBlank()) ShareHint("Пусто") else RichDescription(value)
+                                if (value.isBlank()) ShareHint("Пусто") else if (rich) RichDescription(value) else Text(value)
                             }
                         }
                     }

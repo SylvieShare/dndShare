@@ -1,5 +1,7 @@
 # Реестр переноса dndShare
 
+29 декабря, Preview 0.2.249. [Команда, транспорт и мастерская](../scripts/red-records-smoke.mjs) проверяются на локальных данных. [Личные заметки ролей](../androidApp/src/androidTest/kotlin/ru/dndshare/preview/RedRoleTest.kt) восстановлены после смены процесса на Android API 37 при 390×915 и 834×1100. [Два браузерных профиля](../scripts/red-records-postgres.mjs) проверяют обновление одного и того же поля с подтверждением владельца.
+
 29 декабря, Preview 0.2.248. [Общие результаты RED](../shared/src/commonTest/kotlin/ru/dndshare/preview/RedOutcomesTest.kt) проверяют вычитание d10, множитель урона и отдельные кости защиты. [Травма головы и лечение](../androidApp/src/androidTest/kotlin/ru/dndshare/preview/RedRoleTest.kt) проверены на Android API 37 при 390×915 и 834×1100. [Два профиля](../scripts/red-checks-postgres.mjs) для проверки согласованности игрока и мастера. Открыты физические устройства и другие комбинации ролевых действий.
 
 29 декабря, Preview 0.2.247. [Распределение очков](../rules/src/jvmTest/kotlin/ru/dndshare/client/red/RedAllocationTest.kt) проверено для рангов 1–10. [Обзор ролей](../scripts/red-roles-smoke.mjs) снимает экраны десяти ролей. Для Медтехника отдельно проверены [расход материалов и повтор команды](../scripts/red-role-postgres.mjs) и [запрет случайного удаления рецепта](../androidApp/src/androidTest/kotlin/ru/dndshare/preview/RedRoleTest.kt). Открытие остальных ролей не подтверждает полное прохождение их действий.

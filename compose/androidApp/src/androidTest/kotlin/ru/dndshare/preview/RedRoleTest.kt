@@ -6,6 +6,8 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
@@ -20,6 +22,46 @@ class RedRoleTest {
         val nodes=ui.onAllNodesWithText(text,useUnmergedTree=true)
         ui.waitUntil(15000) { nodes.fetchSemanticsNodes().isNotEmpty() }
         return nodes.onFirst().performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun roleNoteAcrossProcesses() {
+        val args=InstrumentationRegistry.getArguments()
+        assumeTrue(args.getString("fixture")=="red-records")
+        val phase=args.getString("phase")
+        require(phase=="hold" || phase=="resume")
+        check(ui.activity.packageName=="ru.dndshare.preview.smoke")
+        ui.waitUntil(20000) { ui.onAllNodesWithText("Астра").fetchSemanticsNodes().isNotEmpty() }
+        ui.runOnUiThread {
+            val current=ui.activity
+            current.startActivity(Intent(Intent.ACTION_VIEW,
+                Uri.parse("dndshare-preview://open/char/role-exec?tab=roles"),current,MainActivity::class.java))
+        }
+        val text="Курьер <Север> · 17"
+        val field=ui.onAllNodes(hasSetTextAction()).onLast()
+        reveal("Добавить сотрудника")
+        ui.waitUntil(10000) { ui.onAllNodes(hasSetTextAction() and isEnabled()).fetchSemanticsNodes().size>=2 }
+        field.performScrollTo()
+        AndroidStorage(ui.activity).use { db->
+            fun read(key:String)=runBlocking { db.read("account:7:"+key) }
+            fun note()=read("form:item:personal:role-exec:red-role:exec:specialist")?.let {
+                Json.parseToJsonElement(it).jsonObject.getValue("fields").jsonObject.getValue("content").jsonPrimitive.content
+            }
+            println("RED role draft $phase pid="+android.os.Process.myPid())
+            if (phase=="hold") {
+                assertNull(note())
+                field.performTextInput(text)
+                ui.waitUntil(10000) { note()==text }
+                assertNull(read("pending"))
+            } else {
+                assertEquals(text,note())
+                assertNull(read("pending"))
+                reveal("Восстановлен черновик с устройства.")
+                field.assertTextContains(text)
+                reveal("Готово").performTouchInput { click() }
+                ui.waitUntil(12000) { note()==null && read("pending")==null }
+                field.assertTextContains(text)
+            }
+        }
     }
 
     @Test fun injuryCanBeRolledAndTreatedWithoutPayingHitPointsTwice() {

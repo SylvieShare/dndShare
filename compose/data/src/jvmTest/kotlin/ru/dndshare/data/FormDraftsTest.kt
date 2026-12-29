@@ -76,6 +76,33 @@ class FormDraftsTest {
         }
     }
 
+    @Test fun redRoleNotesFollowStableIdentityAndSurviveAnotherDraftFinishing()=runTest {
+        val db=Memory()
+        val forms=login(Transport { _,_,_->alice },db).second.formDrafts
+        fun openSlot(key:String="exec",uid:String="old:role/1")=requireNotNull(forms.roleNotes("hero",7,key,uid))
+        assertNull(forms.roleNotes("hero",9,"exec","old:role/1"))
+        assertNull(forms.roleNotes("hero",7,"exec",""))
+        val first=openSlot()
+        assertNull(first.open(base))
+        first.save(edit)
+        assertNull(db.rows["account:7:pending"])
+        assertNull(openSlot("nomad").open(base))
+        assertNull(openSlot("exec:old","role/1").open(base))
+        assertNull(openSlot(uid="old%3Arole%2F1").open(base))
+        assertNull(forms.roleNotes("other",7,"exec","old:role/1")!!.open(base))
+        val next=openSlot()
+        assertEquals(edit,next.open(base))
+        next.save(fields("updated"))
+        first.finish()
+        val changed=openSlot()
+        val conflict=assertFailsWith<EditConflict> { changed.open(fields("server")) }
+        assertEquals(fields("updated"),conflict.draft)
+        changed.rebase(fields("server"),conflict.draft)
+        assertEquals(fields("updated"),openSlot().open(fields("server")))
+        db.clear("account:7:"+personalDraftPrefix("hero"))
+        assertNull(openSlot().open(base))
+    }
+
     @Test fun personalTextIsLocalAndScopedByOwnerSheetAndField()=runTest {
         val db=Memory()
         val (_,space)=login(Transport { _,_,_->alice },db)
