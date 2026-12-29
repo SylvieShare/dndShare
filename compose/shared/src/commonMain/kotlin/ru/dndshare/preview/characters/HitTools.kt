@@ -28,7 +28,7 @@ internal fun HitTools(editor:SheetEditor,derived:DndDerivedValues) {
     val base = hp["max"].objectValue()["base"].number(hp["max"].number())
     val pools = sheet.hitPools()
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        SheetHealth(hp, maximum, false) {}
+        SheetHealth(hp, maximum)
         Spacer(Modifier.weight(1f))
         MaximumHistory(derived,maximum,base)
     }

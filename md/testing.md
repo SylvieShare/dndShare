@@ -113,6 +113,13 @@ adb -s emulator-5580 reverse --remove tcp:18645
 
 [Тест на Android](../compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/StartupTimingTest.kt) запускает Activity в новом процессе с пустым хранилищем, затем с теми же данными при доступном API и при обрыве соединения. Время в миллисекундах отсчитывается от запуска Activity после инициализации тестовой среды. Отдельно измеряются появление карточки, переход до отображения кнопки спасброска и открытие меню с доступным действием «Бросить». В последней фазе API разрывает соединение, тест проверяет владельца и офлайн-режим. Число записей проверяется после замера по сохранённым блокам SQLite. В большом сценарии данные D&D из снимка дополняют тестовые записи без замены их идентификаторов. Первая синхронизация может продолжаться во время открытия листа.
 
+Для проверки здоровья на Android используйте тот же эмулятор с чистыми данными smoke и локальный процесс `node scripts/smoke.mjs --dev --signed-in --serve`. Для чужого публичного листа добавьте серверу `--master-sheet`, а для проверки отмены поднимите свежий сервер без этого флага. Соответствующие команды тестов:
+
+```sh
+adb -s emulator-5580 shell am instrument -w -e fixture master-sheet -e class ru.dndshare.preview.PublicHealthTest ru.dndshare.preview.smoke.test/androidx.test.runner.AndroidJUnitRunner
+adb -s emulator-5580 shell am instrument -w -e fixture owner-health -e class ru.dndshare.preview.HealthDismissTest ru.dndshare.preview.smoke.test/androidx.test.runner.AndroidJUnitRunner
+```
+
 Для длинного листа из каталога compose запустите `node scripts/smoke.mjs --dev --signed-in --heavy-sheet`. В этом сценарии 24 предмета и 40 заклинаний с уникальными идентификаторами. Проверяются перестановка оружия, перенос между строками при ширине 390 px и обратный перенос между колонками при 1440 px. Тест сравнивает порядок всех ключей с ответом локального сервера.
 
 Для Android запустите тот же сервер с дополнительным флагом `--serve`. На отдельном эмуляторе API 37 (390 × 915 mdpi) с установленными smoke и smokeAndroidTest и пробросом порта 18645 используйте следующую команду после очистки тестовых данных.

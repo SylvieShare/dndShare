@@ -247,7 +247,8 @@ internal fun SheetHeader(
             Column((if (wide) Modifier.widthIn(max = 200.dp) else Modifier.weight(1f)).then(identity)) {
                 SheetName(name, dnd)
                 if (dnd && hp.isNotEmpty()) {
-                    SheetHealth(hp, max, editor.enabled) { panel = "Хиты" }
+                    SheetHealth(hp, max, readOnly = !editor.canEdit,
+                        open = if (!editor.canEdit || editor.enabled) ({ panel = "Хиты" }) else null)
                 } else if (sheet.templateName=="CYBERPUNK_RED") {
                     val names = rememberRequest(Unit) { redCore().roles.associate { it.text("key") to it.text("name") } }
                     Text(redRoleSummary(sheet.values,names.value.orEmpty()),color=Share.colors.secondary,fontSize=11.sp,lineHeight=14.sp,maxLines=2)

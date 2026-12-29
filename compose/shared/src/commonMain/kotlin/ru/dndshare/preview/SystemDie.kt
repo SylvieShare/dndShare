@@ -24,15 +24,27 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
+import ru.sylvieshare.ui.LocalSharePageVisible
 import kotlin.math.sin
 
-/** One clock per client, running only while dice are mounted. Only drawing reads the phase. */
+/** One clock per client. Only drawing reads the phase. */
 internal class DieClock {
     var users by mutableIntStateOf(0)
     var seconds by mutableFloatStateOf(0f)
 }
 
 internal val LocalDieClock = staticCompositionLocalOf<DieClock?> { null }
+
+/** A precomposed page keeps its state but does not subscribe to animation frames. */
+@Composable
+internal fun animationClock(enabled: Boolean = true): DieClock? {
+    val clock = if (enabled && LocalSharePageVisible.current) LocalDieClock.current else null
+    DisposableEffect(clock) {
+        if (clock != null) clock.users++
+        onDispose { if (clock != null) clock.users-- }
+    }
+    return clock
+}
 
 @Composable
 internal fun rememberDieClock(): DieClock {
@@ -103,11 +115,7 @@ fun SystemDie(
     sides: Int, size: Dp, face: Int? = sides, tint: Color = dieColor(sides),
     modifier: Modifier = Modifier, mode: String? = null,
 ) {
-    val clock = LocalDieClock.current
-    DisposableEffect(clock) {
-        if (clock != null) clock.users++
-        onDispose { if (clock != null) clock.users-- }
-    }
+    val clock = animationClock()
     val text = face?.toString().orEmpty()
     val spoken = when (mode) {
         "advantage" -> "Преимущество"

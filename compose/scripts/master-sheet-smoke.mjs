@@ -16,6 +16,16 @@ export async function masterSheetSmoke(page,url,capture,requests) {
   }
   await open('')
   await capture('master-public')
+  const start=requests.length
+  const healthArea=()=>page.screenshot({clip:{x:50,y:813,width:260,height:58}})
+  const original=await healthArea()
+  await tap(171,51)
+  await capture('master-public-health')
+  assert.ok(!original.equals(await healthArea()),'The HP button must open a viewer panel')
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(500)
+  assert.ok(original.equals(await healthArea()),'Closing the viewer panel must restore the sheet')
+  assert.ok(requests.slice(start).every(row=>row.startsWith('GET ')))
   assert.ok(!requests.includes('GET /sessions/table'))
   let revoked=false, checks=0
   await page.route(room,async route=>{

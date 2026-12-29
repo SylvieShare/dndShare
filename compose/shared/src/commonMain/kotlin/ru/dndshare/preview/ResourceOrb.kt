@@ -16,11 +16,7 @@ import kotlin.math.sin
 @Composable
 internal fun ResourceOrb(color:Color,modifier:Modifier,filled:Boolean=true,next:Int=0,ambient:Boolean=false) {
     val fraction by animateFloatAsState(if (filled) 1f else 0f, tween(340))
-    val clock = if (ambient) LocalDieClock.current else null
-    DisposableEffect(clock, filled) {
-        if (filled && clock != null) clock.users++
-        onDispose { if (filled && clock != null) clock.users-- }
-    }
+    val clock = animationClock(ambient && filled)
     Spacer(modifier.drawWithCache {
         val radius = size.minDimension * .46f
         val center = size.center

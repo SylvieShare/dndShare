@@ -14,11 +14,7 @@ import kotlin.math.sin
 
 @Composable
 internal fun HealthGem(fraction: Float, color: Color, pulse: Boolean, tight: Boolean) {
-    val clock = LocalDieClock.current
-    DisposableEffect(clock) {
-        if (clock != null) clock.users++
-        onDispose { if (clock != null) clock.users-- }
-    }
+    val clock = animationClock(fraction > 0f || pulse)
     val level = animateFloatAsState(fraction, tween(540))
     Spacer(Modifier.size(if (tight) 23.dp else 30.dp).drawWithCache {
         val heart = Path().apply {

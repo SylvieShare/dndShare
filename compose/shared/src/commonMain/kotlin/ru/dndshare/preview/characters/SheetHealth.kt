@@ -27,7 +27,9 @@ import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
 
 @Composable
-internal fun SheetHealth(hp: JsonObject, maximum: Int, enabled: Boolean, edit: () -> Unit) {
+internal fun SheetHealth(
+    hp: JsonObject, maximum: Int, readOnly: Boolean = true, open: (() -> Unit)? = null,
+) {
     val current = hp["current"].number()
     val temporary = hp["temp"].number().coerceAtLeast(0)
     val successes = hp["ds_success"].number().coerceIn(0, 3)
@@ -50,10 +52,13 @@ internal fun SheetHealth(hp: JsonObject, maximum: Int, enabled: Boolean, edit: (
     }
     val shape = RoundedCornerShape(9.dp)
     val width = if (temporary > 0) 164.dp else 132.dp
+    val action = if (open == null) Modifier else Modifier.clickable(
+        onClickLabel = if (readOnly) "Посмотреть хиты" else "Изменить хиты", onClick = open,
+    )
     BoxWithConstraints(Modifier.width(width).height(38.dp).shareGuideAnchor("sheet-health")
         .clip(shape).background(color.copy(alpha = .09f)).border(1.dp, color.copy(alpha = .42f), shape)
         .semantics(mergeDescendants = true) { contentDescription = description }
-        .clickable(enabled = enabled, onClickLabel = "Изменить хиты", onClick = edit)) {
+        .then(action)) {
         val tight = maxWidth < 125.dp
         val tiny = maxWidth < 96.dp
         val showHeart = temporary == 0 || !tiny && !(down && tight)
