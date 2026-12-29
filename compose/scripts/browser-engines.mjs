@@ -1,6 +1,7 @@
 // Only local, synthetic session data. Never use an existing browser profile.
 import assert from 'node:assert/strict'
-import {copyFileSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs'
+import {copyFileSync,mkdirSync,mkdtempDisposableSync,readFileSync,writeFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
 import {dirname,join,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import http from 'node:http'
@@ -9,12 +10,14 @@ import {chromium,firefox,webkit} from 'playwright'
 import {fixtureApi} from './fixture-api.mjs'
 import {browserHost} from '../../scripts/release/browser-host.mjs'
 import {firstSheetFrame} from './sheet-art-smoke.mjs'
+import {waitForShell} from '../../scripts/release/switch-engines.mjs'
 import {inspectShell} from '../../scripts/release/preview-check.mjs'
 import {waitForVampireTabs} from './vampire-smoke.mjs'
 import {profileRecords,waitForSavedSheet} from './profile-boundary-smoke.mjs'
 
 const engines={chromium,firefox,webkit}
-const names=process.argv.slice(2)
+const restart=process.argv.includes('--restart')
+const names=process.argv.slice(2).filter(value=>value!=='--restart')
 assert.ok(names.length && names.every(name=>Object.hasOwn(engines,name)))
 const dist=resolve(process.env.DND_TEST_COMPOSE_DIST)
 const output=resolve(process.env.DND_COMPOSE_OUTPUT)
@@ -22,13 +25,19 @@ const bundle=readFileSync(join(dist,'compose.html'),'utf8').match(/src="\/(stati
 assert.equal(dist,join(dirname(dist),'split'))
 const host=await browserHost(fileURLToPath(new URL('../..',import.meta.url)),dirname(dist),600)
 try{for(const name of names){
-  const dir=join(output,name)
+  const dir=join(output,restart?name+'-restart':name)
   mkdirSync(dir,{recursive:true})
   const api=fixtureApi(true)
-  const downloads=[]
+  const downloads=[],assetFailures=[]
   let phase='startup'
   const server=http.createServer((req,res)=>{
     if(req.url.startsWith('/api/'))return api.handle(req,res)
+    res.once('finish',()=>{
+      if(res.statusCode>=400)assetFailures.push({path:req.url,status:res.statusCode})
+    })
+    res.once('close',()=>{
+      if(!res.writableFinished)assetFailures.push({path:req.url,status:'aborted'})
+    })
     if(phase==='startup' && req.url==='/dnd-worker.js')phase='worker'
     if(/\/[a-f0-9]+\.wasm$/.test(req.url)){
       const sample={file:req.url.split('/').pop(),phase,bytes:0}
@@ -41,12 +50,18 @@ try{for(const name of names){
   server.listen(0,'127.0.0.1')
   await once(server,'listening')
   const origin='http://127.0.0.1:'+server.address().port
-  const report={name,bundle,passed:false,errors:[],warnings:[],pages:[],downloads,failed:[]}
-  let browser,page
+  const report={name,bundle,restart,passed:false,errors:[],warnings:[],pages:[],downloads,assetFailures,failed:[]}
+  let browser,page,ctx,profile
   try{
-    browser=await engines[name].launch({headless:true})
-    report.version=browser.version()
-    const ctx=await browser.newContext({locale:'ru-RU',viewport:{width:390,height:915},serviceWorkers:'allow'})
+    const options={locale:'ru-RU',viewport:{width:390,height:915},serviceWorkers:'allow'}
+    if(restart){
+      profile=mkdtempDisposableSync(join(tmpdir(),'dndshare-browser-'))
+      ctx=await engines[name].launchPersistentContext(profile.path,{...options,headless:true})
+    }else{
+      browser=await engines[name].launch({headless:true})
+      ctx=await browser.newContext(options)
+    }
+    report.version=ctx.browser().version()
     const open=async(route,label)=>{
       page=await ctx.newPage()
       page.on('requestfailed',r=>report.failed.push({label,path:new URL(r.url()).pathname,reason:r.failure()?.errorText}))
@@ -89,7 +104,7 @@ try{for(const name of names){
     await page.waitForURL(u=>u.hash==='#/char/hero?tab=spells',{timeout:8500})
     await page.waitForTimeout(1100)
     await page.screenshot({path:join(dir,'spells.png')})
-    await page.waitForFunction(()=>navigator.serviceWorker?.controller?.state==='activated',null,{timeout:35000})
+    await waitForShell(page,'active',bundle)
     const paths=await page.evaluate(async key=>(await (await caches.open(key)).keys()).map(r=>new URL(r.url).pathname),'dndshare-shell-'+bundle)
     report.cached=inspectShell(paths,bundle)
     await page.close()
@@ -109,6 +124,10 @@ try{for(const name of names){
     report.before=await waitForSavedSheet(page,7,'night',1,1)
     await page.screenshot({path:join(dir,'offline-pending.png')})
     await page.close()
+    if(restart){
+      await ctx.close()
+      ctx=await engines[name].launchPersistentContext(profile.path,{...options,headless:true,offline:true})
+    }
     await open('/char/night','restored-offline')
     report.restored=await waitForSavedSheet(page,7,'night',1,1)
     assert.deepEqual(report.restored.draft.edits,report.before.draft.edits)
@@ -141,8 +160,13 @@ try{for(const name of names){
     report.requests=api.requests
     writeFileSync(join(dir,'report.json'),JSON.stringify(report,null,2))
     console.log(name,report.version,report.failure||'passed',report.errors.slice(0,3),report.warnings.slice(-3))
-    await browser?.close()
-    server.closeAllConnections()
-    server.close()
+    try{
+      if(browser)await browser.close()
+      else await ctx?.close()
+    }finally{
+      server.closeAllConnections()
+      server.close()
+      profile?.remove()
+    }
   }
 }}finally{await host.close()}
