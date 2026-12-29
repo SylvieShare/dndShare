@@ -59,3 +59,65 @@ export async function weaponSmoke(page, url, capture, requests) {
   assert.deepEqual(requests.slice(start).filter(row => !row.startsWith('GET ')),
     ['PATCH /char/hero/data','POST /char/hero/dice-roll'])
 }
+
+// Verify the actual reordered document, including all offscreen keys.
+export async function heavySheetSmoke(page,url,capture,requests) {
+  assert.equal(new URL(url).hostname,'127.0.0.1')
+  const endpoint=url+'api/char/hero'
+  const read=async()=> (await (await page.request.get(endpoint)).json()).data.values
+  const initial=await read()
+  const keys=initial.weapon.map(item=>item.uid)
+  assert.equal(keys.length,24)
+  assert.equal(initial.spells.tabs[0].spells.length,40)
+  await page.setViewportSize({width:390,height:915})
+  await page.goto(url+'#/char/hero?tab=weapons')
+  await page.reload()
+  await page.waitForSelector('canvas')
+  await capture('heavy-weapons',2400)
+  async function swap(x,y,dy,dx=0) {
+    await page.mouse.move(x,y)
+    await page.mouse.down()
+    await page.waitForTimeout(730)
+    await page.mouse.move(x+dx,y+dy,{steps:10})
+    await page.waitForTimeout(220)
+    const saved=page.waitForResponse(r=>r.request().method()==='PATCH' && r.url()===endpoint+'/data',{timeout:9000})
+    await page.mouse.up()
+    const result=await saved
+    assert.ok(result.ok())
+    const [order]=result.request().postDataJSON().patches
+    assert.equal(order.op,'order')
+    await page.waitForTimeout(700)
+    return order
+  }
+  const moved=await swap(135,244,228)
+  assert.deepEqual(moved.path,['values','weapon'])
+  assert.deepEqual(moved.value,[keys[1],keys[0],...keys.slice(2)])
+  assert.deepEqual((await read()).weapon.map(item=>item.uid),moved.value)
+  await capture('heavy-weapons-reordered')
+  assert.ok(!requests.includes('GET /char/hero/concentration'))
+  await page.mouse.move(160,640)
+  await page.mouse.wheel(0,12000)
+  await capture('heavy-weapons-footer',1200)
+  await page.goto(url+'#/char/hero?tab=spells')
+  await page.reload()
+  await page.waitForSelector('canvas')
+  await capture('heavy-book',2300)
+  await page.mouse.move(160,650)
+  await page.mouse.wheel(0,485)
+  await capture('heavy-book-rows',900)
+  const spellKeys=values=>values.spells.tabs[0].spells.map(spell=>spell.key)
+  const order=spellKeys(initial)
+  const exchanged=[order[1],order[0],...order.slice(2)]
+  const mobile=await swap(94,235,262)
+  assert.equal(mobile.idField,'key')
+  assert.deepEqual(mobile.value,exchanged)
+  assert.deepEqual(spellKeys(await read()),exchanged)
+  await capture('heavy-book-reordered')
+  await page.setViewportSize({width:1440,height:960})
+  await capture('heavy-book-wide',950)
+  const wide=await swap(546,166,0,318)
+  assert.deepEqual(wide.value,order)
+  assert.deepEqual(spellKeys(await read()),order)
+  await capture('heavy-book-restored')
+  assert.equal(requests.filter(row=>row.startsWith('PATCH /char/hero/data')).length,3)
+}

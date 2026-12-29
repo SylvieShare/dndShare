@@ -1,3 +1,4 @@
+import {configureHeavySheet} from './fixture-heavy-sheet.mjs'
 import {configureStatMenu} from './fixture-stat.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -96,7 +97,7 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
   chronicle:historyEvents,historyStream,
   thumbnail:process.argv.includes('--cover') ? fs.readFileSync(path.join(root,'shared/build/generated/dndArtwork/drawable/character_placeholder.png')) : undefined,
   recordSheetEvents:process.argv.includes('--dawn') || process.argv.includes('--inventory-events') || process.argv.includes('--resource-events'),
-  configure: process.argv.includes('--stats') ? configureStatMenu : (process.argv.includes('--stock') || process.argv.includes('--stock-wide')) ? data=>{ data.party.session.sourceVersionId=1 } : process.argv.includes('--chat-pair') ? data=>{
+  configure: process.argv.includes('--heavy-sheet') ? configureHeavySheet : process.argv.includes('--stats') ? configureStatMenu : (process.argv.includes('--stock') || process.argv.includes('--stock-wide')) ? data=>{ data.party.session.sourceVersionId=1 } : process.argv.includes('--chat-pair') ? data=>{
     data.mailRoom.participants.push({charUuid:'guide',charId:35,data:{values:{name:'Марек'}},canOpenSheet:false})
     data.offers.length=0
   } : process.argv.includes('--dictionary') ? data=>{
@@ -805,6 +806,12 @@ async function check(){
         assert.deepEqual(errors,[])
         return
       }
+    }
+    if (process.argv.includes('--signed-in') && process.argv.includes('--heavy-sheet')) {
+      const {heavySheetSmoke}=await import('./weapon-smoke.mjs')
+      await heavySheetSmoke(page,url,capture,api.requests)
+      assert.deepEqual(errors,[])
+      return
     }
     if (process.argv.includes('--signed-in') && process.argv.includes('--weapons')) {
       const {weaponSmoke}=await import('./weapon-smoke.mjs')

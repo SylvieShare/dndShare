@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
@@ -36,7 +37,12 @@ internal fun Inventory(editor: SheetEditor, derived: DndDerivedValues) {
     StorageGrid(editor, derived)
 }
 
+/** The list owns vertical scrolling and its saved position. */
 @Composable
-internal fun Actions(editor: SheetEditor, derived: DndDerivedValues) {
-    AttackList(editor,derived)
+internal fun SheetListPage(content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.widthIn(max = 1320.dp).fillMaxSize().imePadding().padding(horizontal = 16.dp)) {
+            content()
+        }
+    }
 }

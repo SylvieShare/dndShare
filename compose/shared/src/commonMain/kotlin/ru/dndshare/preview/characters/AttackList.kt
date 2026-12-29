@@ -29,17 +29,20 @@ import ru.sylvieshare.ui.*
 
 @Composable
 internal fun AttackList(editor: SheetEditor, derived: DndDerivedValues) {
-    val sheet = editor.sheet
     val combat=LocalCombat.current
     val entries=combat.weaponEntries
     var adding by remember { mutableStateOf(false) }
     val sources=combat.weaponResources
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        val order = entries.map { it.text("uid") }
-        val views=combat.weaponViews
+    val order = entries.map { it.text("uid") }
+    val views = combat.weaponViews
+    if (adding) NewAttack(editor) { adding = false }
+    SheetListPage {
         ShareInteractionTheme(Share.interaction.copy(haptics = true)) {
-            ShareRoughList(entries, { it.text("uid") }, cards = true,
+            ShareLazyCardList(entries, { it.text("uid") },
+                verticalPadding = 8.dp,
+                footer = {
+                    AttackFooter(editor, derived, entries.isNotEmpty()) { adding = true }
+                },
                 onMove = if (editor.enabled) ({ uid, destination ->
                     editor.edit { listOf(weaponOrderPatch(order, uid, destination)) }
                 }) else null,
@@ -61,13 +64,20 @@ internal fun AttackList(editor: SheetEditor, derived: DndDerivedValues) {
                 else WeaponPanel(editor, derived, view, sources[entry.text("uid")].orEmpty())
             }
         }
-        if (editor.canEdit && sheet.sourceVersionId != null) ShareSecondaryButton({ adding = true }, Modifier.fillMaxWidth(),
+    }
+}
+
+@Composable
+private fun AttackFooter(editor: SheetEditor, derived: DndDerivedValues, hasWeapons: Boolean, add: () -> Unit) {
+    val sheet = editor.sheet
+    Column(Modifier.fillMaxWidth().padding(top = if (hasWeapons) 12.dp else 0.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (editor.canEdit && sheet.sourceVersionId != null) ShareSecondaryButton(add, Modifier.fillMaxWidth(),
             enabled = editor.enabled) {
             Icon(painterResource(Res.drawable.lucide_plus), null, Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text("Добавить оружие")
         }
-        if (adding) NewAttack(editor) { adding = false }
         val bludgeoning = derived.metadata.suggests["12"].orEmpty().find { it.value.equals("Дробящий", ignoreCase = true) }
         SectionHeading("БАЗОВЫЕ АТАКИ",PresetAction.entries.size)
         ShareRoughList(PresetAction.entries, { it.name }, cards = true, preview = {}) { kind ->
@@ -208,10 +218,7 @@ private fun ShareRoughRow.RollTile(
 }
 
 internal fun weaponOrderPatch(order: List<String>, uid: String, destination: Int): SheetPatch {
-    require(destination in order.indices && uid in order)
-    val next = order.toMutableList()
-    next.remove(uid)
-    next.add(destination, uid)
+    val next = reorderedKeys(order, uid, destination)
     return SheetPatch("order", sheetPath("values", "weapon"), JsonArray(next.map(::JsonPrimitive)), idField = "uid")
 }
 

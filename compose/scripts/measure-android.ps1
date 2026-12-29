@@ -1,5 +1,5 @@
 # Run against the local synthetic fixture on a disposable Android emulator only.
-param([Parameter(Mandatory)][ValidatePattern('^emulator-[0-9]+$')][string]$Serial)
+param([Parameter(Mandatory)][ValidatePattern('^emulator-[0-9]+$')][string]$Serial,[switch]$HeavySheet)
 $ErrorActionPreference='Stop'
 $adb=Join-Path $env:ANDROID_HOME 'platform-tools/adb.exe'
 $package='ru.dndshare.preview.smoke'
@@ -37,7 +37,7 @@ Save-FixtureScreen 'sheet-start'
 function Measure-FixtureSwipe([string]$Label,[string]$Swipe) {
     Invoke-FixtureDevice shell dumpsys gfxinfo $package reset | Out-Null
     Invoke-FixtureDevice shell $Swipe
-    Start-Sleep -Milliseconds 850
+    if ($HeavySheet) {Start-Sleep -Seconds 5} else {Start-Sleep -Milliseconds 850}
     $Label
     Read-FixtureFrameStats
     Save-FixtureScreen $Label
@@ -54,7 +54,8 @@ Invoke-FixtureDevice shell dumpsys gfxinfo $package reset | Out-Null
 Invoke-FixtureDevice shell 'input swipe 185 756 185 280 380; sleep 1'
 $scroll=Read-FixtureFrameStats
 Save-FixtureScreen 'sheet-scrolled'
-# Compare the stable body below the tab bar and above the animated damage die.
+# Compare the stable body below the tab bar and above the first animated die.
+# With a large inventory the first weapon starts at the top instead of below the add button.
 # The clock, liquid HP and dice otherwise make a stationary page look different.
 Add-Type -AssemblyName System.Drawing
 function Get-FixtureBodyHash([string]$Name) {
@@ -62,7 +63,8 @@ function Get-FixtureBodyHash([string]$Name) {
     $buffer=[System.IO.MemoryStream]::new()
     $body=$null
     try {
-        $body=$image.Clone([System.Drawing.Rectangle]::new(0,254,390,310),[System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
+        $height=if ($HeavySheet) {90} else {310}
+        $body=$image.Clone([System.Drawing.Rectangle]::new(0,254,390,$height),[System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
         $body.Save($buffer,[System.Drawing.Imaging.ImageFormat]::Bmp)
         $buffer.Position=0
         (Get-FileHash -InputStream $buffer).Hash

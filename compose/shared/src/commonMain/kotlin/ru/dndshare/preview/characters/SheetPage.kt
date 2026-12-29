@@ -258,21 +258,17 @@ internal fun SheetPage(
                             ShareTabPager(tabs,tab,::selectTab, swipeEnabled = !wide && guide.page == null,
                                 tabMotion = tabMotion, warmFirstNeighbor = dnd && !wide && guide.page==null &&
                                     tabs.firstOrNull()==SheetTab.Stats && tabs.getOrNull(1)==SheetTab.Actions) { page ->
-                                if (page == SheetTab.Diary) {
-                                    JournalPage(editor,space.journal,walkthrough=guide.page!=null,active=tab==page,
+                                when (page) {
+                                    SheetTab.Diary -> JournalPage(editor,space.journal,walkthrough=guide.page!=null,active=tab==page,
                                         notes=dnd && (editor.canEdit || sheet.values.text("notes").isNotBlank()))
-                                } else Page(vertical = if (page == SheetTab.Actions) 0.dp else 16.dp) {
-                                    when (page) {
-                                        SheetTab.Stats -> if (dnd) StatCards(editor, derived) else ShareHint("Шаблон недоступен.")
-                                        SheetTab.Actions -> Actions(editor, derived)
-                                        SheetTab.Features -> Abilities(editor, derived)
-                                        SheetTab.Inventory -> Inventory(editor, derived)
-                                        SheetTab.Magic -> Spells(id,editor,derived,!memberships.value.isNullOrEmpty(), selected = tab == page)
-                                        SheetTab.Personality -> Personality(editor)
-                                        SheetTab.Diary -> Unit
-                                        SheetTab.History -> if (tab == page) ChangeList(editor, repo)
-                                        SheetTab.Reference -> CombatTab(editor, derived)
-                                    }
+                                    SheetTab.Actions -> AttackList(editor, derived)
+                                    SheetTab.Magic -> Spells(id,editor,derived,!memberships.value.isNullOrEmpty(), selected = tab == page)
+                                    SheetTab.Stats -> Page { if (dnd) StatCards(editor, derived) else ShareHint("Шаблон недоступен.") }
+                                    SheetTab.Features -> Page { Abilities(editor, derived) }
+                                    SheetTab.Inventory -> Page { Inventory(editor, derived) }
+                                    SheetTab.Personality -> Page { Personality(editor) }
+                                    SheetTab.History -> Page { if (tab == page) ChangeList(editor, repo) }
+                                    SheetTab.Reference -> Page { CombatTab(editor, derived) }
                                 }
                             }
                         }
