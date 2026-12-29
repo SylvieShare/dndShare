@@ -289,6 +289,9 @@ private val issueListener=IssueSource { report->
 }""")
 private external fun observeForeground(notify: (Boolean) -> Unit)
 
+@JsFun("""notify => window.addEventListener('online', () => notify())""")
+private external fun observeReconnect(notify: () -> Unit)
+
 @JsFun("""path => window.dndLegacyPage?.(path) || ''""")
 private external fun legacyPage(path: String): String
 
@@ -324,6 +327,8 @@ fun main() {
     observeMotion { reducedMotion.value=it }
     val foreground = androidx.compose.runtime.mutableStateOf(true)
     val foregroundStart=androidx.compose.runtime.mutableIntStateOf(0)
+    val networkRestored=androidx.compose.runtime.mutableIntStateOf(0)
+    observeReconnect { networkRestored.intValue++ }
     observeForeground { visible ->
         if (visible && !foreground.value) foregroundStart.intValue++
         foreground.value=visible
@@ -352,7 +357,7 @@ fun main() {
     ComposeViewport(viewportContainerId = "dnd-root") {
         CompositionLocalProvider(LocalTableFullscreen provides browserFullscreen,LocalReducedMotion provides reducedMotion.value,
             LocalProfileSignal provides profileSignal.intValue,LocalWorkspaceFocus provides { requestWorkspaceFocus() }) {
-            DndApp(client, BrowserMedia, navigation, browserSheetEngine, photos = BrowserPhotos, uploads = BrowserUploads, platform = "web", initialSession=initialSession, foreground=foreground.value, foregroundStart=foregroundStart.intValue, issueSource=issueListener, printer = SheetPrinter(::printPage))
+            DndApp(client, BrowserMedia, navigation, browserSheetEngine, photos = BrowserPhotos, uploads = BrowserUploads, platform = "web", initialSession=initialSession, foreground=foreground.value, foregroundStart=foregroundStart.intValue, networkRestored=networkRestored.intValue, issueSource=issueListener, printer = SheetPrinter(::printPage))
         }
     }
 }

@@ -124,8 +124,8 @@ internal fun SheetPage(
             // Sync follows the durable outbox, never a transient projection.
             // Recomputing values must not replay a different tab's pending packet.
             // Reconnect wakes the open sheet immediately. The global queue skips it.
-            LaunchedEffect(repo,id,latest.pending,latest.draft.blocked,LocalOffline.current) {
-                if (latest.pending && latest.draft.blocked==null) {
+            LaunchedEffect(repo,id,latest.pending,latest.draft.blocked,offline) {
+                if (!offline && latest.pending && latest.draft.blocked==null) {
                     while (true) {
                         snapshotFlow { action.busy }.first { !it }
                         action.run {

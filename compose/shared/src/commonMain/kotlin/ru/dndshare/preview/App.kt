@@ -53,7 +53,7 @@ internal val LocalReviewCount = compositionLocalOf<Int?> { null }
 
 @Composable
 fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dndshare.client.character.SheetEngine, versionName: String? = null, photos: PhotoPicker? = null, printer: SheetPrinter? = null, uploads: UploadPicker? = null, platform: String = "android", issueSource:IssueSource?=null, foreground: Boolean = true,
-    initialSession:kotlinx.coroutines.Deferred<Unit>?=null, foregroundStart:Int=0,
+    initialSession:kotlinx.coroutines.Deferred<Unit>?=null, foregroundStart:Int=0, networkRestored:Int=0,
 ) {
     val display = FontFamily(Font(Res.font.cormorant_garamond, weight = FontWeight.SemiBold))
     val typography = ShareTypography.copy(
@@ -77,8 +77,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
     LaunchedEffect(client) { start.run { initialSession?.await() ?: account.restore() } }
     // A private route cannot use guest preferences or show account data before verification.
     val path=navigation.displayPath(state)
-    val waitingForOwner=state.waitingForOwner(path)
-    val sources=if (waitingForOwner) remember { Request<List<GameSource>>() }
+    val sources=if (state.checking) remember { Request<List<GameSource>>() }
         else rememberRequest(space,cache=space::cachedSources) { space.sources() }
     val allSources=sources.value.orEmpty()
     val inherited = space.priorPreferences?.guest(state,allSources)
@@ -122,7 +121,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
         }
     }
     DictionaryArtworkSync(space, media, handbookSources, syncHandbook)
-    val uploader=remember(uploads,state.user?.id,state.revision) {
+    val uploader=remember(uploads,state.user?.id,state.revision,state.offline) {
         client.bindUploads(uploads,state)
     }
     val showSheetLoading = path.startsWith("/char/") && rememberSheetLoadingDelay(path).value
@@ -135,12 +134,17 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
         (retained - history.map { it.pageKey }.toSet()).forEach { pages.removeState(it); retained.remove(it) }
         retained.add(path.pageKey)
     }
-    LaunchedEffect(state.offline, state.checking) {
-        if (state.offline && !state.checking) {
-            while (true) {
-                delay(60000)
-                start.run { account.restore(); sources.retry() }
-            }
+    var lastWake by remember(client) { mutableStateOf(foregroundStart to networkRestored) }
+    LaunchedEffect(state.offline,state.checking,foreground,foregroundStart,networkRestored) {
+        if (!foreground || state.checking) return@LaunchedEffect
+        val wake=foregroundStart to networkRestored
+        val resumed=lastWake!=wake
+        lastWake=wake
+        if (!state.offline) return@LaunchedEffect
+        if (resumed) start.run { account.restore() }
+        while (true) {
+            delay(60000)
+            start.run { account.restore() }
         }
     }
     LaunchedEffect(space,foreground,state.checking,LocalProfileSignal.current) {
@@ -176,8 +180,8 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
         if (state.user!=null) navigation.restrictAdministration(state.admin,state.reviewer)
         if (privateRoute(navigation.current) && state.user == null) navigation.login()
     }
-    LaunchedEffect(space, state.checking) {
-        if (space.user == null || state.checking) return@LaunchedEffect
+    LaunchedEffect(space, state.checking,state.offline) {
+        if (space.user == null || state.checking || state.offline) return@LaunchedEffect
         // Navigation wakes the outbox without cancelling a write already sent by this account.
         val wake = snapshotFlow { navigation.current.pageKey }.map { Unit }
         val timer = flow { while (true) { delay(30000); emit(Unit) } }
@@ -185,8 +189,8 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
             val current = navigation.current.substringBefore('?')
             val openedMap = current.takeIf { it.startsWith("/maps/editor/") }?.substringAfterLast('/')
             try { space.maps.retryPending(openedMap) } catch (problem: Exception) { problem.explanation() }
-            val openedSheet = navigation.current.takeIf { it.startsWith("/char/") }
-                ?.substringBefore('?')?.substringAfter("/char/")?.substringBefore('/')
+            val openedSheet = navigation.current.substringBefore('?').removePrefix("/char/")
+                .takeIf { it.isNotBlank() && '/' !in it && it!="preview" }
             try { space.characters.retryPending(openedSheet) } catch (problem: Exception) { problem.explanation() }
         }
     }
@@ -229,7 +233,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
                                                             Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
                                                         ) {
                                                             ShareHint("Нет связи с сервером", Modifier.weight(1f))
-                                                            ShareTextButton({ start.run { account.restore(); sources.retry() } }, enabled = !start.busy) { Text("Повторить") }
+                                                            ShareTextButton({ start.run { account.restore() } }, enabled = !start.busy) { Text("Повторить") }
                                                         }
                                                         when {
                                                             state.checking && state.user == null && path.startsWith("/char/") -> {

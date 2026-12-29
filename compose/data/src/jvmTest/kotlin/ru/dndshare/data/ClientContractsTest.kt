@@ -400,6 +400,44 @@ class ClientContractsTest {
         assertTrue(catalogue.offline(1)!!.entries.isEmpty())
     }
 
+    @Test fun offlineDraftWaitsForVerifiedOwnerAndKeepsItsMutationId()=runTest {
+        val db=Memory()
+        val sheet=login(Transport { path,_,_ ->
+            if (path.endsWith("checkAuth")) alice else Response(200,WireJson.encodeToString(initial))
+        },db).second.characters.open("sheet")
+        val reads=mutableListOf<String>()
+        val writes=mutableListOf<String>()
+        var connected=false
+        val (client,offline)=login(Transport { path,method,raw ->
+            reads.add(path)
+            when {
+                path.endsWith("checkAuth") -> if (connected) alice else Response(0)
+                method=="PATCH" -> {
+                    val id=WireJson.parseToJsonElement(requireNotNull(raw)).jsonObject.text("mutationId")
+                    writes.add(id)
+                    Response(200,WireJson.encodeToString(SheetChange(8,9,id,note)))
+                }
+                else -> Response(503)
+            }
+        },db)
+        val edited=offline.characters.edit("sheet",sheet,note)
+        val mutation=edited.draft.edits.single().id
+        connected=true
+        offline.characters.retryPending()
+        assertEquals(0,assertFailsWith<Problem> { offline.characters.flush("sheet") }.status)
+        assertEquals(0,assertFailsWith<Problem> { offline.characters.sessions("sheet") }.status)
+        assertEquals(edited,offline.characters.cached("sheet"))
+        assertNull(edited.draft.sending)
+        assertEquals(listOf("/api/user/checkAuth"),reads)
+        client.account.restore()
+        val live=client.workspace(client.account.state.value)
+        live.characters.retryPending()
+        live.characters.retryPending()
+        assertEquals(listOf(mutation),writes)
+        assertEquals("Б",live.characters.cached("sheet")!!.sheet.values.text("notes"))
+        assertFalse(live.characters.cached("sheet")!!.pending)
+    }
+
     @Test fun pendingSheetBlocksLogoutAndResumesWithoutOpeningEditor() = runTest {
         val db = Memory()
         var loggedOut = false

@@ -56,7 +56,11 @@ export async function profileBoundarySmoke(page,url,capture,requests,output) {
     return route.abort('internetdisconnected')
   }
   if(!production)await page.route(roleFile,blockRules)
-  const offline=route=>route.abort('internetdisconnected')
+  const probes=[]
+  const offline=route=>{
+    probes.push(new URL(route.request().url()).pathname)
+    return route.abort('internetdisconnected')
+  }
   await page.route(root+'**',offline)
   if(production)await context.setOffline(true)
   try {
@@ -67,12 +71,12 @@ export async function profileBoundarySmoke(page,url,capture,requests,output) {
     const shown=await page.screenshot({clip:{...card,y:card.y+48}})
     assert.ok(shown.equals(ownerCard),'The offline card differs from the original owner card')
     assert.deepEqual(requested,[])
+    assert.deepEqual(probes,['/api/user/checkAuth'],'only owner verification may run before reconnect')
   } finally {
     if(production)await context.setOffline(false)
     else await page.unroute(roleFile,blockRules)
   }
   assert.deepEqual((await profileRecords(page)).a,saved.a)
-  assert.ok(await page.evaluate(()=>performance.getEntriesByType('resource').some(r=>r.name.endsWith('/api/chars'))))
   const peer=await context.newPage()
   const errors=[]
   peer.on('pageerror',e=>errors.push(e.message))

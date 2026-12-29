@@ -955,6 +955,12 @@ async function check(){
       assert.deepEqual(errors,['409 '+url+'api/maps/library'])
       return
     }
+    if (process.argv.includes('--signed-in') && process.argv.includes('--offline-map') &&
+        (process.argv.includes('--dev') || process.argv.includes('--focused'))) {
+      await offlineMap(page,url,api.requests)
+      assert.deepEqual(errors,[])
+      return
+    }
     if (process.argv.includes('--signed-in') && process.argv.includes('--map-peers')) {
       await mapPeers(page,url,capture,api.requests)
       assert.deepEqual(errors,[])
@@ -990,7 +996,8 @@ async function check(){
       assert.equal(new URL(page.url()).hash, '#/handbook/item/54?sourceVersionId=1')
     }
     assert.ok(api.requests.includes('GET /sources'))
-    assert.ok(api.requests.includes('GET /items/by-ids'))
+    if(process.argv.includes('--signed-in'))assert.ok(api.requests.includes('GET /handbook/sync'))
+    else assert.ok(api.requests.includes('GET /items/by-ids'))
     if(process.argv.includes('--signed-in')){
       for (const [name,route] of [['characters','chars'],['sheet','char/hero'],['sessions','sessions'],
         ['table','sessions/table'],['maps','maps'],['plan','maps/editor/library'],['admin','admin'],['account','account']]) {

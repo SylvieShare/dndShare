@@ -50,12 +50,15 @@ class Characters internal constructor(
     private val lock = Mutex()
     private val queue = DocumentQueue(local, "pending")
 
-    suspend fun retryPending(except: String? = null) = queue.retry(except) { id ->
-        val current = cached(id)
-        if (current?.pending != true) {
-            val raw = current?.let { WireJson.encodeToString(it) }
-            queue.commit(id, LocalChange("sheet:$id", raw, raw), false)
-        } else if (current.draft.blocked == null) flush(id)
+    suspend fun retryPending(except: String? = null) {
+        if (account.state.value.offline) return
+        queue.retry(except) { id ->
+            val current = cached(id)
+            if (current?.pending != true) {
+                val raw = current?.let { WireJson.encodeToString(it) }
+                queue.commit(id, LocalChange("sheet:$id", raw, raw), false)
+            } else if (current.draft.blocked == null) flush(id)
+        }
     }
 
     private fun path(id: String) = "/char/" + segment(id)
@@ -361,6 +364,7 @@ class Characters internal constructor(
         require(writable(id, saved.sheet))
         var retries = 0
         while (saved.pending && saved.draft.blocked == null) {
+            if (account.state.value.offline) throw Problem(0,"Нет связи с сервером.")
             val edit = saved.draft.edits.first()
             val packet = saved.draft.sending ?: SheetPacket(saved.sheet.version, edit.id, edit.patches, edit.metadata)
             if (saved.draft.sending == null) {

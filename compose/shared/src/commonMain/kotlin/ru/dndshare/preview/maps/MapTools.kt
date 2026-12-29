@@ -156,8 +156,13 @@ internal fun ColumnScope.MapEditor(initial: SavedMap, request: Request<SavedMap>
             }
         }
     }
-    LaunchedEffect(saved.sending) {
-        if (saved.sending != null) {
+    val offline=LocalOffline.current
+    val recovered=remember(buffer) { initial.sending }
+    LaunchedEffect(saved.sending,offline) {
+        if (!offline && saved.sending != null) {
+            // A restored packet has already been approved. A newly failed request
+            // retains the retry interval, and unsent drafts still require manual save.
+            if (saved.sending==recovered) save()
             while (true) {
                 delay(30000)
                 if (!action.busy) save()
@@ -179,7 +184,7 @@ internal fun ColumnScope.MapEditor(initial: SavedMap, request: Request<SavedMap>
         !ready || automatic.loading -> "Ожидаем сохранения на устройстве."
         else -> "Для включения автосохранения сначала сохраните или сбросьте черновик."
     })
-    val schedule=enabled && !hold && unlocked && ready && valid && !LocalOffline.current && !automatic.loading
+    val schedule=enabled && !hold && unlocked && ready && valid && !offline && !automatic.loading
     val paused=studio.interacting || details || reference || confirm
     val candidate=if (ready && !paused && !models.loading && models.failure==null && !request.loading)
         saved.previewTarget() else null

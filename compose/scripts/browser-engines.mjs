@@ -8,6 +8,7 @@ import http from 'node:http'
 import {once} from 'node:events'
 import {chromium,firefox,webkit} from 'playwright'
 import {configureOfflineCover} from './handbook-offline-smoke.mjs'
+import {offlineMap} from './offline-map.mjs'
 import {fixtureApi} from './fixture-api.mjs'
 import {browserHost} from '../../scripts/release/browser-host.mjs'
 import {firstSheetFrame} from './sheet-art-smoke.mjs'
@@ -63,11 +64,12 @@ try{for(const name of names){
       ctx=await browser.newContext(options)
     }
     report.version=ctx.browser().version()
-    const handbookRequests=[]
+    const handbookRequests=[],offlineRequests=[]
     const open=async(route,label)=>{
       page=await ctx.newPage()
       if(phase==='offline')page.on('request',r=>{
         const path=new URL(r.url()).pathname
+        if(phase==='offline' && path.startsWith('/api/'))offlineRequests.push(r.method()+' '+path)
         if(/^\/api\/(?:items|item-types|suggest|content-sources|handbook)(?:\/|$)/.test(path))
           handbookRequests.push({label,path})
       })
@@ -178,17 +180,39 @@ try{for(const name of names){
     report.restored=await waitForSavedSheet(page,7,'night',1,1)
     assert.deepEqual(report.restored.draft.edits,report.before.draft.edits)
     assert.equal(api.requests.length,onlineReads,'Offline mode reached the API')
-    await page.close()
+    assert.equal(report.before.draft.sending,null,'offline edits should not enter the in-flight state')
+    assert.equal(report.restored.draft.sending,null)
+    report.offlineRequests=offlineRequests
+    assert.deepEqual(offlineRequests.filter(call=>call!=='GET /api/user/checkAuth'),[],
+      'an offline session must not probe other endpoints or retry writes')
     phase='reconnect'
+    await page.evaluate(()=>{window.addEventListener('online',()=>window.observedOnline=true,{once:true})})
+    const reconnectAt=Date.now()
+    const delivery=page.waitForResponse(r=>r.request().method()==='PATCH'&&r.url()===origin+'/api/char/night/data',{timeout:75000})
     await ctx.setOffline(false)
-    await open('/char/night','reconnected')
-    for(let i=0;i<80 && !api.requests.includes('PATCH /char/night/data');i++)await page.waitForTimeout(100)
+    const receipt=await delivery
+    report.onlineEvent=await page.evaluate(()=>!!window.observedOnline)
+    report.deliveryMs=Date.now()-reconnectAt
+    if(report.onlineEvent)assert.ok(report.deliveryMs<15000,'online event must wake the outbox promptly')
+    assert.ok(receipt.ok())
+    assert.equal(receipt.request().postDataJSON().mutationId,report.before.draft.edits[0].id)
+    assert.equal(api.requests[onlineReads],'GET /user/checkAuth','verify the owner before retrying')
+    await page.waitForTimeout(900)
+    await page.screenshot({path:join(dir,'reconnected.png')})
     const result=await (await page.request.get(origin+'/api/char/night')).json()
     report.after=await waitForSavedSheet(page,7,'night',2,0)
     assert.equal(result.data.values.health?.[0],'bashing')
     assert.equal(result.version,2)
     assert.equal(report.after.queue?.length??0,0)
     assert.equal(report.after.draft.sending,null)
+    await page.close()
+    phase='map'
+    page=await ctx.newPage()
+    page.on('pageerror',e=>report.errors.push(e.message.slice(0,320)))
+    await offlineMap(page,origin+'/',api.requests)
+    await page.screenshot({path:join(dir,'map-reconnected.png')})
+    report.mapSaves=api.requests.filter(row=>row==='PATCH /maps/library').length
+    assert.equal(report.mapSaves,1)
     const startup=downloads.filter(d=>d.phase==='startup')
     assert.deepEqual(startup.map(d=>d.file).sort(),paths.filter(p=>/\/[a-f0-9]+\.wasm$/.test(p)).map(p=>p.split('/').pop()).sort(),
       'Each executable Wasm must be transferred once before worker installation')

@@ -10,7 +10,7 @@ class Client(
     val account = Account(transport, storage)
     private val quality=MapQuality(storage,(prior as? PriorPreferenceStorage)?.preferences?.forceLod==true)
     fun bindUploads(picker:UploadPicker?,state:AccountState):UploadPicker? {
-        if (picker==null || state.user==null) return null
+        if (picker==null || state.user==null || state.offline) return null
         val revision=state.revision
         return UploadPicker { kind ->
             suspend fun active() {
@@ -33,6 +33,9 @@ class Client(
         val bound = Transport { path, method, body ->
             checkActive()
             state.user?.let { account.verifyOwner(revision,it.id) }
+            // The profile on disk authorizes local reads, not a request under an unverified
+            // browser cookie. Only Account.restore uses the unbound transport to reconnect.
+            if (state.offline || account.state.value.offline) return@Transport Response(0)
             val response = transport.exchange(path, method, body)
             checkActive()
             state.user?.let { account.verifyOwner(revision,it.id) }
@@ -95,7 +98,7 @@ class Client(
                 account.writeFor(revision) { storage.clear(accountPrefix + prefix) }
             }
         }
-        val upload = if (photos != null && state.user != null) PhotoUpload { png, target ->
+        val upload = if (photos != null && state.user != null && !state.offline) PhotoUpload { png, target ->
             checkActive()
             account.verifyOwner(revision,state.user.id)
             val response = photos.post(png, target)
@@ -105,7 +108,7 @@ class Client(
             response
         } else null
         val user = if (state.offline) state.user?.copy(roles=emptyList()) else state.user
-        return Workspace(bound, local, account, user, events, upload,prior,quality)
+        return Workspace(bound, local, account, user, events.takeUnless { state.offline }, upload,prior,quality)
     }
 }
 

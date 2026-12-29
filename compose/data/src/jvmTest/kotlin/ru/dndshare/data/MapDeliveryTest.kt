@@ -44,14 +44,51 @@ class MapDeliveryTest {
         workspace.maps.stage(before, edited)
         assertEquals(409, assertFailsWith<Problem> { client.account.logout() }.status)
         online = false
-        val next = login(api, db).second.maps
+        val (restored,local) = login(api, db)
+        val next=local.maps
         assertEquals(edited, next.open("room"))
         assertEquals(setOf("room"), next.pendingIds())
         online = true
         next.retryPending()
         assertEquals(0, sent)
-        assertFalse(next.discard(edited).dirty)
-        assertTrue(next.pendingIds().isEmpty())
+        assertEquals(0,assertFailsWith<Problem> { next.discard(edited) }.status)
+        restored.account.restore()
+        val verified=restored.workspace(restored.account.state.value).maps
+        verified.retryPending()
+        assertEquals(0,sent)
+        assertFalse(verified.discard(edited).dirty)
+        assertTrue(verified.pendingIds().isEmpty())
+    }
+
+    @Test fun explicitlyQueuedMapNeedsFreshAuthenticationBeforeDelivery()=runTest {
+        val db=Memory()
+        val seed=login(Transport { path,_,_->if(path.endsWith("checkAuth")) alice else map() },db).second
+        val base=seed.maps.open("room")
+        val draft=base.place()
+        seed.maps.stage(base,draft)
+        val calls=mutableListOf<String>()
+        var connected=false
+        val (client,offline)=login(Transport { path,method,body ->
+            calls.add(path)
+            when {
+                path.endsWith("checkAuth") -> if (connected) alice else Response(0)
+                method=="PATCH" -> receipt(requireNotNull(body))
+                else -> Response(503)
+            }
+        },db)
+        connected=true
+        offline.maps.retryPending()
+        assertNull(offline.maps.cached("room")!!.sending)
+        assertEquals(0,assertFailsWith<Problem> { offline.maps.save(draft) }.status)
+        assertNotNull(offline.maps.cached("room")!!.sending)
+        assertEquals(listOf("/api/user/checkAuth"),calls)
+        client.account.restore()
+        val live=client.workspace(client.account.state.value)
+        live.maps.retryPending()
+        live.maps.retryPending()
+        assertEquals(listOf("/api/user/checkAuth","/api/user/checkAuth","/api/maps/room"),calls)
+        assertNull(live.maps.cached("room")!!.sending)
+        assertFalse(live.maps.cached("room")!!.dirty)
     }
 
     @Test fun interruptedSendSurvivesProcessRestartWithSameMutation() = runTest {
