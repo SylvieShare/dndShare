@@ -26,7 +26,10 @@ internal fun ReviewDialog(
                     Text("Пропущено или уже сохранено · " + review.skippedCount)
                     ShareHint("После подтверждения лист получит новые данные. Прежняя история отмены на устройстве сбросится.")
                 } else {
-                    if (review.rejected) ShareHint("Сервер отклонил эту операцию. Проверьте значения перед повторной отправкой.")
+                    if (review.lostSession) ShareHint(if (review.canKeep)
+                        "Сессия недоступна. Можно сохранить изменение в листе без записи в хронику."
+                        else "Сессия недоступна. Эту операцию нельзя безопасно перенести в лист.")
+                    else if (review.rejected) ShareHint("Сервер отклонил эту операцию. Проверьте значения перед повторной отправкой.")
                     else ShareHint("Независимые изменения сохранятся автоматически. Выбор касается всей операции.")
                     for (field in review.differences) {
                         ReviewValues(field)
@@ -41,7 +44,11 @@ internal fun ReviewDialog(
         confirmButton = {
             if (review.finished) ShareButton(apply, busy = action.busy) { Text("Применить") }
             else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (review.canKeep) ShareButton({ change(review.choose(true)) }) { Text(if (review.rejected) "Отправить повторно" else "Оставить мою правку") }
+                if (review.canKeep) ShareButton({ change(review.choose(true)) }) { Text(when {
+                    review.lostSession -> "Сохранить без хроники"
+                    review.rejected -> "Отправить повторно"
+                    else -> "Оставить мою правку"
+                }) }
                 ShareSecondaryButton({ change(review.choose(false)) }) { Text(if (review.rejected) "Пропустить правку" else "Оставить на сервере") }
             }
         },

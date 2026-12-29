@@ -3,6 +3,26 @@ package ru.dndshare.data
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 
+// Only a single, identified destination can be detached after an explicit server refusal.
+internal fun SheetEdit.chronicleSession(): String? {
+    val record = metadata.singleOrNull() ?: return null
+    if (record.keys != setOf("events")) return null
+    val events = record["events"] as? JsonArray ?: return null
+    return events.map { raw ->
+        val id = (raw as? JsonObject)?.get("sessionUuid") as? JsonPrimitive ?: return null
+        if (!id.isString || id.content.isBlank()) return null
+        id.content
+    }.distinct().singleOrNull()
+}
+
+private fun SheetEdit.canDetach(): Boolean {
+    if (patches.isEmpty() || chronicleSession() == null) return false
+    return metadata.single().getValue("events").jsonArray.all {
+        it.jsonObject["type"] in setOf(JsonPrimitive("resource_used"), JsonPrimitive("rest_completed"),
+            JsonPrimitive("spell_slot_changed"), JsonPrimitive("hp_changed"))
+    }
+}
+
 data class FieldDifference(val path: List<JsonElement>, val local: JsonElement?, val server: JsonElement?)
 
 class SheetReview internal constructor(
@@ -15,6 +35,7 @@ class SheetReview internal constructor(
     val canKeep: Boolean,
 ) {
     val rejected get() = index == 0 && previous.rejected
+    val lostSession get() = rejected && previous.lostSession
     val finished get() = index == previous.draft.edits.size
     val retainedCount get() = kept.size
     val skippedCount get() = index - kept.size
@@ -58,10 +79,19 @@ class SheetReview internal constructor(
                     it.op == "set" && it.value is JsonPrimitive &&
                         sheetValue(doc, it.path).let { old -> old == null || old is JsonPrimitive }
                 }
-                val fields = edit.patches.map { patch ->
-                    FieldDifference(patch.path, patch.value.takeUnless { patch.op == "remove" }, sheetValue(doc, patch.path))
+                val fields = edit.patches.flatMap { patch ->
+                    val desired = patch.value.takeUnless { patch.op == "remove" }
+                    val actual = sheetValue(doc, patch.path)
+                    fieldDifferences(desired, actual, patch.path).ifEmpty {
+                        listOf(FieldDifference(patch.path, desired, actual))
+                    }
                 }
-                return SheetReview(previous, remote, kept, doc, i, fields, plain)
+                // Saving outside the session is an explicit new edit. Never copy a stale
+                // resource total over a different version or resend its old event.
+                val detachable = i == 0 && previous.lostSession && previous.rejected &&
+                    remote.version == previous.sheet.version && remote.data == previous.sheet.data &&
+                    local != null && edit.canDetach() && rebaseSheetEdit(edit, doc) != null
+                return SheetReview(previous, remote, kept, doc, i, fields, plain || detachable)
             }
             return SheetReview(previous, remote, kept, doc, edits.size, emptyList(), false)
         }

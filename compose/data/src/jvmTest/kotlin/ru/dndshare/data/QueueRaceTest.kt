@@ -144,6 +144,74 @@ class QueueRaceTest {
         }
     }
 
+    @Test fun resourceComparisonShowsOnlyTheChangedCounterWithoutSplittingTheCommand() {
+        val server = Json.parseToJsonElement("""[{"title":"Печати","value":4,"total":4},{"value":5}]""")
+        val local = Json.parseToJsonElement("""[{"title":"Печати","value":1,"total":4},{"value":5}]""")
+        val field = fieldDifferences(local,server,sheetPath("values","resources")).single()
+        assertEquals(sheetPath("values","resources","№1 · Печати","value"),field.path)
+        assertEquals(JsonPrimitive(1),field.local)
+        assertEquals(JsonPrimitive(4),field.server)
+    }
+
+    @Test fun excludedOwnerCanKeepAnUnchangedSheetEditOnlyAfterReview() = runTest {
+        val db = Memory()
+        var attempts = 0
+        var remote = saved
+        var memberships = Response(200, """{"sessions":[{"uuid":"table","name":"Маяк"}]}""")
+        val api = Transport { path, method, _ -> when {
+            path.endsWith("checkAuth") -> alice
+            method == "PATCH" -> { attempts++; Response(403) }
+            path.endsWith("/sessions") -> memberships
+            else -> Response(200, WireJson.encodeToString(remote))
+        }}
+        val repo = login(api, db).second.characters
+        val initial = repo.open("hero")
+        assertFalse("lostSession" in db.rows.getValue("account:7:sheet:hero"))
+        val metadata = listOf(SheetEvent("resource_used","Печати",buildJsonObject {})).eventMetadata("table")
+        val spend = listOf(SheetPatch(path = sheetPath("values","resources"), value = buildJsonArray {
+            addJsonObject { put("value",1); put("total",4) }
+        }))
+        val pending = repo.edit("hero", initial, spend, metadata)
+        repo.edit("hero", pending, note)
+        assertEquals(403, assertFailsWith<Problem> { repo.flush("hero") }.status)
+        memberships = Response(503)
+        assertFailsWith<Problem> { repo.flush("hero") }
+        assertFalse(requireNotNull(repo.cached("hero")).rejected)
+        memberships = Response(200, """{"sessions":[]}""")
+        val blocked = repo.flush("hero")
+        assertTrue(blocked.lostSession)
+        val restored = login(api, db).second.characters
+        restored.retryPending()
+        assertEquals(3, attempts)
+        val reopened = restored.open("hero")
+        assertEquals(blocked, reopened)
+        val review = restored.review("hero", reopened)
+        assertTrue(review.lostSession && review.canKeep)
+        remote = saved.copy(version=2)
+        assertFalse(restored.review("hero",reopened).canKeep)
+        assertFailsWith<Problem> { restored.resolve("hero", review.choose(true)) }
+        remote = saved
+        val kept = restored.resolve("hero", review.choose(true))
+        assertEquals(2, kept.draft.edits.size)
+        assertEquals(spend, kept.draft.edits.first().patches)
+        assertTrue(kept.draft.edits.first().metadata.isEmpty())
+        assertNotEquals(pending.draft.edits.first().id, kept.draft.edits.first().id)
+        assertEquals("Новая запись", kept.displayed.values.text("notes"))
+        assertFalse(kept.lostSession || kept.rejected)
+    }
+
+    @Test fun reviewNeverDetachesUnknownOperationsOrMixedDestinations() {
+        fun events(type:String, room:String) = listOf(SheetEvent(type,"Тест",buildJsonObject {})).eventMetadata(room)
+        val resource = events("resource_used","table")
+        for (metadata in listOf(events("spell_used","table"), resource + events("resource_used","other"))) {
+            val edit = createSheetEdit(saved.data,rename,metadata)
+            val state = SavedSheet(saved,SheetDraft(edits=listOf(edit)),rejected=true,lostSession=true)
+            val review = SheetReview.start(state,saved)
+            assertFalse(review.canKeep)
+            assertFailsWith<IllegalArgumentException> { review.choose(true) }
+        }
+    }
+
     @Test fun rejectedEditStopsRetryingAndCanBeSkippedWithoutDroppingTheNextOne() = runTest {
         val db = Memory()
         var attempts=0

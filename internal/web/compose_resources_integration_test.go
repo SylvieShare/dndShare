@@ -1,0 +1,22 @@
+package web
+
+import "testing"
+
+func TestComposeResourcesPostgres(t *testing.T) {
+	sheet := dndReleaseSheet
+	sheet.document = `{"values":{"name":"Вега","hp":{"current":4,"temp":2,"max":{"base":29,"bonuses":[]},"hitDice":[{"die":"d8","total":4,"used":1}]},
+ "resources":[{"title":"Печати","value":1,"total":4,"short_rest":true,"long_rest":false,"color_point":"#38bdf8"}],
+ "spells":{"slot_pools":{"short_rest":[{"level":2,"total":2,"used":1}],"long_rest":[{"level":1,"total":4,"used":1}]}}}}`
+	f := runComposeFixture(t, "resources-postgres.mjs", sheet, "peer")
+	var ok bool
+	err := f.pool.QueryRow(t.Context(), `SELECT data#>>'{values,resources,0,value}'='1'
+ AND data#>>'{values,hp,hitDice,0,used}'='2'
+ AND data#>>'{values,spells,slot_pools,short_rest,0,used}'='0'
+ AND data#>>'{values,spells,slot_pools,long_rest,0,used}'='1'
+ AND (SELECT count(*)=4 AND count(DISTINCT client_action_id)=4 FROM dndshare.session_event
+ WHERE actor_char_id=c.id AND event_type IN ('resource_used','spell_slot_changed','rest_completed'))
+ FROM dndshare."char" c WHERE uuid=$1`, documentTestCharacter).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatalf("invalid sheet or duplicate resource event: %v", err)
+	}
+}

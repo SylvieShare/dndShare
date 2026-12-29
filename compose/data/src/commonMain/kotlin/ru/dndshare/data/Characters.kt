@@ -29,6 +29,7 @@ data class SavedSheet(
     val sheet: CharacterSheet, val draft: SheetDraft = SheetDraft(),
     // Keep old cached sheets byte-compatible with the compare-and-set store.
     @EncodeDefault(EncodeDefault.Mode.NEVER) val rejected: Boolean = false,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val lostSession: Boolean = false,
 ) {
     val displayed get() = SheetSnapshot(sheet, draft).displayed
     val pending get() = draft.edits.isNotEmpty()
@@ -377,7 +378,12 @@ class Characters internal constructor(
                         if (grant != null) throw error
                         // A rejected write alone is not proof that read access was revoked.
                         owned(id)
-                        throw error
+                        val room = edit.chronicleSession() ?: throw error
+                        if (sessions(id).any { it.uuid == room }) throw error
+                        saved.copy(rejected = true, lostSession = true, draft = saved.draft.copy(
+                            sending = null,
+                            blocked = "Персонаж больше не в сессии. Правка сохранена на устройстве. Сравните её с листом.",
+                        ))
                     }
                     409 -> {
                         if (retries++ >= 2) throw error

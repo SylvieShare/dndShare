@@ -274,7 +274,7 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
   } : process.argv.includes('--inventory-events') ? data=>{
     data.hero.data.values.items={equipped:[],sections:[{id:'bag',name:'Сумка',slots:{torch:0,rope:1},
       items:[{uid:'torch',name:'Факел',count:3},{uid:'rope',name:'Верёвка',count:2}]}]}
-  } : process.argv.includes('--resource-events') ? data=>{
+  } : process.argv.includes('--resource-events') || process.argv.includes('--resource-revoked') ? data=>{
     Object.assign(data.hero.data.values,structuredClone(data.rested.data.values))
     data.hero.data.values.spells.slot_pools.short_rest=[{level:2,total:2,used:1}]
   } : process.argv.includes('--wizard-flow') ? wizardFixture
@@ -687,6 +687,12 @@ async function check(){
         const {inventoryEventsSmoke}=await import('./inventory-events-smoke.mjs')
         await inventoryEventsSmoke(page,url,capture,api.requests,historyEvents)
         assert.deepEqual(errors,[])
+        return
+      }
+      if (process.argv.includes('--resource-revoked')) {
+        const {revokedResourceSmoke}=await import('./resource-revoked-smoke.mjs')
+        await revokedResourceSmoke(page,url,capture)
+        assert.deepEqual(errors,['403 '+url+'api/char/hero/data'])
         return
       }
       if (process.argv.includes('--resource-events')) {
