@@ -75,7 +75,8 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
     val start = rememberAction()
     LaunchedEffect(client) { start.run { initialSession?.await() ?: account.restore() } }
     // A private route cannot use guest preferences or show account data before verification.
-    val waitingForOwner=state.checking && state.user==null && privateRoute(navigation.current)
+    val path=navigation.displayPath(state)
+    val waitingForOwner=state.waitingForOwner(path)
     val sources=if (waitingForOwner) remember { Request<List<GameSource>>() }
         else rememberRequest(space,cache=space::cachedSources) { space.sources() }
     val allSources=sources.value.orEmpty()
@@ -92,6 +93,16 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
     } ?: allSources.preferred(state.edition ?: inherited)
     val activeSource by rememberUpdatedState(edition?.sourceId)
     val handbookSources = remember(allSources) { allSources.map { it.id }.distinct() }
+    // Warm the already-downloaded edition once per Android workspace. Opening the sheet
+    // shares the same snapshot lock, so navigation must not cancel an in-flight read.
+    LaunchedEffect(space,foreground,state.checking) {
+        val owner=space.user
+        if (platform!="android" || !foreground || state.checking || owner?.hasCharacters!=true || path!="/chars")
+            return@LaunchedEffect
+        val source=owner.gameContext.sourceId.takeIf { it>0 } ?: return@LaunchedEffect
+        try { withContext(Dispatchers.Default) { space.catalogue.offline(source) } }
+        catch (e:Exception) { e.explanation() }
+    }
     val syncHandbook = foreground && space.user != null && !state.checking && !state.offline
     LaunchedEffect(space, handbookSources, syncHandbook) {
         if (!syncHandbook) return@LaunchedEffect
@@ -113,7 +124,6 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
     val uploader=remember(uploads,state.user?.id,state.revision) {
         client.bindUploads(uploads,state)
     }
-    val path = navigation.current
     val showSheetLoading = path.startsWith("/char/") && rememberSheetLoadingDelay(path).value
     val inviteWizard = path.startsWith("/join/") && path.endsWith("?create=1")
     val creation = inviteWizard || path == "/chars/new" || path.startsWith("/chars/new/")
@@ -358,9 +368,11 @@ private fun AccountViewport(state:AccountState,content:@Composable BoxWithConstr
     }
 }
 
+private fun AccountState.waitingForOwner(path:String)=checking && user==null && (path=="/" || privateRoute(path))
+
 @Composable
 private fun PageFrame(state: AccountState,path: String,creation: Boolean,web:Boolean,content: @Composable () -> Unit) {
-    if ((state.checking && state.user==null && privateRoute(path)) ||
+    if (state.waitingForOwner(path) ||
         ((path.startsWith("/sessions/") || path.startsWith("/maps/editor/")) && state.user != null) ||
         (path.startsWith("/char/") && path.endsWith("/print"))) {
         content()
@@ -391,7 +403,7 @@ private fun PageFrame(state: AccountState,path: String,creation: Boolean,web:Boo
 @Composable
 private fun Header(state: AccountState, openMenu: (() -> Unit)?) {
     val nav = LocalNav.current
-    val path = nav.current
+    val path = nav.displayPath(state)
     Row(
         Modifier.fillMaxWidth().background(Share.colors.header).heightIn(min = 64.dp)
             .padding(horizontal = if (openMenu == null || LocalWindow.current != ShareWindow.Phone) 16.dp else 8.dp),

@@ -6,6 +6,21 @@ import ru.dndshare.data.*
 import ru.dndshare.client.model.*
 
 class NavigationTest {
+    @Test fun launcherUsesVerifiedOwnerWithoutChangingHistoryOrSwallowingLinks() {
+        val nav=Navigation()
+        val signed=AccountState(user=User(7,"Игрок"),checking=false)
+        assertEquals("/",nav.displayPath(AccountState()))
+        assertEquals("/handbook",nav.displayPath(AccountState(checking=false)))
+        assertEquals("/chars",nav.displayPath(signed))
+        assertEquals("/chars",nav.displayPath(signed.copy(offline=true)))
+        assertEquals(listOf("/"),nav.history())
+        nav.resolveOwner(7)
+        assertEquals(listOf("/chars"),nav.history())
+        val link=Navigation("/char/hero?tab=weapons")
+        assertEquals("/char/hero?tab=weapons",link.displayPath(signed))
+        assertEquals("/char/hero?tab=weapons",link.displayPath(AccountState()))
+    }
+
     @Test fun dictionarySelectionKeepsTheListScopeAndBackReturnsToTheType() {
         val route="/handbook/dictionary/1"
         assertEquals("$route/24",appPath("/handbook/dictionary?type=1&item=24"))

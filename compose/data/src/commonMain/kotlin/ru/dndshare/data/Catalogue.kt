@@ -332,9 +332,14 @@ class Catalogue internal constructor(
         val last = recent.value
         if (last?.first == snapshot) return last.second
         val result = mutableMapOf<Long, CatalogueItem>()
-        for (block in snapshot.blocks) {
-            val rows = local.record<List<CatalogueItem>>(block) ?: throw Problem(0, "Локальный справочник повреждён.")
-            rows.forEach { result[it.id] = it }
+        // Keep storage and owner checks ordered. Decode a bounded batch while reading
+        // the next block, then merge in storage order, even on a multi-core device.
+        for (batch in snapshot.blocks.chunked(3)) coroutineScope {
+            val decoded = batch.map { block ->
+                val raw = local.read(block) ?: throw Problem(0, "Локальный справочник повреждён.")
+                async(Dispatchers.Default) { WireJson.decodeFromString<List<CatalogueItem>>(raw) }
+            }
+            for (rows in decoded.awaitAll()) rows.forEach { result[it.id] = it }
         }
         return Library(snapshot.metadata, result)
     }

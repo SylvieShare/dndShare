@@ -105,6 +105,10 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
 
     private fun startPage(signedIn: Boolean) = if (signedIn) "/chars" else "/handbook"
 
+    /** The first frame can already have a verified owner before resolveOwner updates history. */
+    internal fun displayPath(state:AccountState):String =
+        if (current=="/" && !state.checking) startPage(state.user!=null) else current
+
     internal fun setStartPage(signedIn: Boolean) {
         val next = startPage(signedIn)
         if (next == start) return

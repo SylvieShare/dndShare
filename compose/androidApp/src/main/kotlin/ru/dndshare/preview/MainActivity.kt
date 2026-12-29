@@ -14,6 +14,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import ru.dndshare.data.Client
 
 class PreviewApplication : Application() {
@@ -40,12 +43,14 @@ class MainActivity : ComponentActivity() {
             else -> openLink(intent)
         }
         val app = application as PreviewApplication
+        // Start profile I/O during window setup. The composition awaits this exact check.
+        val initialSession=lifecycleScope.async(Dispatchers.IO) { app.client.account.restore() }
         gallery=AndroidGalleryDisplay(this,app.covers.player)
         val links=if (Build.VERSION.SDK_INT>=31) ::openLinkSettings else null
         setContent {
             BackHandler(navigation.canGoBack || navigation.report) { navigation.back() }
             androidx.compose.runtime.CompositionLocalProvider(LocalGalleryDisplay provides gallery, LocalLinkSettings provides links) {
-                DndApp(app.client, app.platform, navigation, engine = SheetEngine, versionName = BuildConfig.VERSION_NAME, photos = photos, printer = printer, uploads = uploads, foreground = foreground)
+                DndApp(app.client, app.platform, navigation, engine = SheetEngine, versionName = BuildConfig.VERSION_NAME, photos = photos, printer = printer, uploads = uploads, foreground = foreground, initialSession=initialSession)
             }
         }
     }

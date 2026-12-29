@@ -84,6 +84,25 @@ class HandbookSyncTest {
         assertEquals(item,restored.entries.getValue(40))
     }
 
+    @Test fun multiBlockReadKeepsOrderAndRejectsAnIncompleteSnapshot()=runTest {
+        val db=Memory()
+        val items=(1L..247L).map { CatalogueItem(it,2,"Предмет $it") }
+        val page=SyncPage(1,items.map { SyncEntry(it.id,1,"x",false,it) },HandbookMetadata(),
+            full=true,hasMore=false,cursor="all",visibleIds=items.map { it.id },serverTime="x")
+        val api=Transport { _,_,_ -> Response(200,WireJson.encodeToString(page)) }
+        Catalogue(api,db).sync(1)
+        val offline=Catalogue(Transport { _,_,_->error("Unexpected request") },db)
+        val blocks=db.rows.keys.filter { it.startsWith("library:1:block:") }
+        assertTrue(blocks.size>3)
+        val key=blocks[3]
+        val raw=db.rows.remove(key)!!
+        assertFailsWith<Problem> { offline.offline(1) }
+        db.rows[key]=raw
+        val complete=offline.offline(1)!!
+        assertEquals(items,complete.entries.values.toList())
+        assertSame(complete,offline.offline(1))
+    }
+
     @Test fun fullResetCanRecoverIncompleteLocalBlocks() = runTest {
         val db = Memory()
         val item = CatalogueItem(12, 2, "Ёж")
