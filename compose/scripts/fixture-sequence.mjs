@@ -19,7 +19,10 @@ export function ritualFixture(){
       res.on('close',()=>clearInterval(timer))
       return
     }
-    if(path.endsWith('/save-targets'))return reply({targets:[victim,other]})
+    if(path.endsWith('/save-targets'))return reply({targets:[
+      {...victim,hp:{current:21,max:29,temp:0},snapshot:{rulesVersion:'2014',values:{DEX:{value:16}}}},
+      {...other,hp:{current:4,max:7,temp:2},snapshot:{combatant:{override:{ac:15}},item:{combat:{ac:12}}}},
+    ]})
     if(path.endsWith('/events'))return reply({events:[event]})
     if(req.method!=='POST' || !body.clientActionId)return reply({},400)
     const previous=replies.get(body.clientActionId)

@@ -54,7 +54,10 @@ internal class ArmorSources(private val derived:DndDerivedValues) {
             })
         })
         put("formulas",buildJsonArray {
-            for (source in formulas) add(buildJsonObject {
+            // A stat block already includes Dexterity. Keep bonuses and minimums in the Go projection.
+            val fixed=derived.npcArmorBase
+            if (fixed!=null) add(buildJsonObject { put("base",fixed) })
+            else for (source in formulas) add(buildJsonObject {
                 put("base",source.rule["base"].number(10))
                 put("allowShield",source.rule["allow_shield"]!=JsonPrimitive(false))
                 put("abilities",JsonArray(source.rule["ability_ids"].arrayValue().mapNotNull {
@@ -85,7 +88,7 @@ internal class ArmorSources(private val derived:DndDerivedValues) {
     fun read(out:DefenseValue):ArmorReadout {
         val body=options.getOrNull(out.body)?.item
         val shield=options.getOrNull(out.shield)?.item
-        val name=body?.name ?: formulas.getOrNull(out.formula)?.sourceLabel ?: "Без доспеха"
+        val name=if (derived.npcArmorBase!=null) "КД существа" else body?.name ?: formulas.getOrNull(out.formula)?.sourceLabel ?: "Без доспеха"
         return ArmorReadout(out.total,body,shield,out.penalty,name,out.base,out.shieldBonus,
             out.bonuses.map { features[it].let { source -> source.sourceLabel to source.rule["value"].number() } },out.minimum)
     }

@@ -5,6 +5,7 @@ import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.data.*
 import ru.dndshare.preview.sessions.defenseSheet
+import ru.dndshare.preview.sessions.combatDefenseSheet
 import ru.dndshare.preview.sessions.hasEquippedDefinitions
 
 class ParticipantDefensesTest {
@@ -36,6 +37,18 @@ class ParticipantDefensesTest {
         val adjustments=Json.parseToJsonElement("""[{"value":6,"readonly":true,"name":"Экипировано: Кольчуга"},
             {"value":1,"title":"Защита"},{"value":-2,"name":"Проклятие"}]""")
         assertEquals(listOf("Защита" to 1,"Проклятие" to -2),armorAdjustments(adjustments))
+    }
+
+    @Test fun targetSnapshotIsRequiredAndNpcOverrideWins() {
+        fun model(snapshot:String)=combatDefenseSheet(Json.parseToJsonElement(
+            """{"kind":"npc","npcUid":"bat","encounterId":12,"snapshot":$snapshot}""").jsonObject)
+        assertNull(model("null"))
+        assertNull(model("""{"combatant":{}}"""))
+        assertNull(model("""{"combatant":{"override":{"ac":""}},"item":{"combat":{"ac":12}}}"""))
+        assertEquals(12,model("""{"combatant":{"override":{"ac":null}},"item":{"combat":{"ac":12}}}""")?.npcArmorBase)
+        val bat=assertNotNull(model("""{"combatant":{"override":{"ac":15}},"item":{"combat":{"ac":12}}}"""))
+        assertEquals(15,bat.npcArmorBase)
+        assertEquals("npc:12:bat",bat.key)
     }
 
     @Test fun passiveExplanationUsesTheResolvedScore() {

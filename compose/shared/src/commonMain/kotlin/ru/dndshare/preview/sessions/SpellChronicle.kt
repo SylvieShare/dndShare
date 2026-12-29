@@ -239,16 +239,13 @@ private fun TargetPicker(
                     ShareChip(mode==value,{ mode=value }) { Text(name) }
             }
             Loaded(options) { rows ->
+                val armor=rememberTargetArmor(view,rows)
                 if (rows.isEmpty()) ShareHint("Нет доступных целей.")
                 for (row in rows) {
                     val key=sequenceTargetKey(row) ?: continue
                     val used=key in cast.used
-                    ShareValueRow(row.text("name"),when {
-                        used -> "Уже выбрана"
-                        target==key -> "Выбрано"
-                        row.text("kind")=="npc" -> "NPC"
-                        else -> "Персонаж"
-                    },filled=target==key,onClick=if (used) null else ({ target=key }))
+                    ImpactTarget(row,target==key,if (used) "Уже выбрана" else "",armor,
+                        onClick=if (used) null else ({ target=key }))
                 }
             }
         }

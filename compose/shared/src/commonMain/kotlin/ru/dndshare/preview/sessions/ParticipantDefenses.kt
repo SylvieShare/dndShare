@@ -40,11 +40,17 @@ internal fun defenseSheet(view:SessionView,player:JsonObject):CharacterSheet? {
 internal fun rememberDefenseLibrary(view:SessionView,players:List<JsonObject>):Request<Library>? {
     if (!view.master) return null
     val repo=LocalSpace.current.catalogue
-    val source=view.session.systemId
     val ids=remember(repo,view.session,players) {
         val sheets=players.mapNotNull { defenseSheet(view,it) }
         if (sheets.isEmpty()) null else sheets.flatMap { repo.referenceIds(it.data) }.toSet()
     } ?: return null
+    return rememberDefenseDefinitions(view,ids)
+}
+
+@Composable
+internal fun rememberDefenseDefinitions(view:SessionView,ids:Set<Long>):Request<Library> {
+    val repo=LocalSpace.current.catalogue
+    val source=view.session.systemId
     val revision by repo.revision.collectAsState()
     return rememberRequest(repo,view.session.uuid,source,ids,revision) {
         val cache=source?.takeUnless(repo::needsRefresh)?.let { repo.offline(it) }
@@ -116,10 +122,7 @@ private fun DefenseIndicators(sheet:CharacterSheet,library:Request<Library>) {
         .semantics(mergeDescendants=true) { contentDescription=label.joinToString(", ") }
         .padding(horizontal=3.dp),verticalAlignment=Alignment.CenterVertically,
         horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-        Box(contentAlignment=Alignment.Center) {
-            Icon(painterResource(Res.drawable.lucide_shield),null,Modifier.size(34.dp),tint=Share.colors.secondary)
-            Text(armor.total.toString(),fontSize=12.sp,fontWeight=FontWeight.Bold,maxLines=1)
-        }
+        ArmorShield(armor.total)
         for (check in passive) {
             VerticalDivider(Modifier.height(15.dp),color=Share.colors.border)
             DefenseValueIcon(check.score.passive,if (check.skill==10L) Res.drawable.lucide_eye else Res.drawable.lucide_search)
@@ -144,4 +147,13 @@ private fun DefenseIndicators(sheet:CharacterSheet,library:Request<Library>) {
 private fun DefenseValueIcon(value:Int,icon:DrawableResource) {
     Icon(painterResource(icon),null,Modifier.size(16.dp),tint=Share.colors.secondary)
     Text(value.toString(),fontSize=14.sp,fontWeight=FontWeight.SemiBold,maxLines=1)
+}
+
+@Composable
+internal fun ArmorShield(value:Int?) {
+    val label=value?.toString() ?: "—"
+    Box(Modifier.clearAndSetSemantics { contentDescription="Класс доспеха $label" },contentAlignment=Alignment.Center) {
+        Icon(painterResource(Res.drawable.lucide_shield),null,Modifier.size(34.dp),tint=Share.colors.secondary)
+        Text(label,fontSize=12.sp,fontWeight=FontWeight.Bold,maxLines=1)
+    }
 }

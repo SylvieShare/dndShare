@@ -121,12 +121,13 @@ private fun EventTargetDialog(view:SessionView,event:JsonObject,picker:Picker,en
                 if (step==ChronicleStep.Impact) redEventOutcome(data).takeIf { it.isNotBlank() }?.let { ShareHint(it) }
                 if (step==ChronicleStep.Save) ChooseRow("Режим спасброска",modes,listOf(mode)) { mode=it }
                 if (available.targets.isEmpty()) ShareHint("Нет доступных целей для этого действия.")
+                val armor=rememberTargetArmor(view,available.targets,available.profiles)
                 for (target in available.targets) {
                     val key=requireNotNull(sequenceTargetKey(target))
                     val profile=available.profiles[key]
                     val summary=if (profile==null) "" else signed(profile.request.bonus)+" · "+
                         modes.first { it.first==profile.mode(mode) }.second
-                    ImpactTarget(target, key in selected, summary, if (picker.single != null) null else ({
+                    ImpactTarget(target, key in selected, summary, armor, if (picker.single != null) null else ({
                         selected = if (key in selected) selected-key else selected+key
                     }))
                 }

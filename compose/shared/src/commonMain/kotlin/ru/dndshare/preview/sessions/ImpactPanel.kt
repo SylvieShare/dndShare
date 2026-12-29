@@ -31,22 +31,23 @@ private fun JsonObject.pools(): HealthPools? {
 }
 
 @Composable
-private fun TargetTitle(target: JsonObject, large: Boolean) {
+private fun TargetTitle(target: JsonObject, large: Boolean, badge:@Composable ()->Unit={}) {
     val name = target.text("name").ifBlank { target.text("charUuid").ifBlank { target.text("npcUid") } }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         TargetPortrait(target,if (large) 42.dp else 34.dp)
         Text(name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+        badge()
     }
 }
 
 @Composable
-internal fun ImpactTarget(target: JsonObject, selected: Boolean?, summary: String, onClick: (() -> Unit)?) {
+internal fun ImpactTarget(target: JsonObject, selected: Boolean?, summary: String, armor:TargetArmor?=null, onClick: (() -> Unit)?) {
     ShareTile(Modifier.fillMaxWidth(), selected = selected == true, onClick = onClick,
         padding = PaddingValues(10.dp), gap = 2.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (selected != null) ShareCheckbox(selected, null)
             Column(Modifier.weight(1f)) {
-                TargetTitle(target, true)
+                TargetTitle(target, true) { armor?.Badge(target) }
                 if (summary.isNotBlank()) ShareHint(summary)
                 target["hp"].objectValue().pools()?.let { EncounterPools(it, false, null) }
             }
@@ -180,10 +181,11 @@ private fun DamageDialog(desk: EncounterSession, ids: Set<String>, close: () -> 
         confirmButton = { ShareTextButton(close) { Text("Отмена") } }, text = {
             Loaded(request) { targets ->
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val armorValues=rememberTargetArmor(desk.view,targets)
                     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 185.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(targets, key = { requireNotNull(sequenceTargetKey(it)) }) { target ->
                             val key = requireNotNull(sequenceTargetKey(target))
-                            ImpactTarget(target, key !in excluded, "") {
+                            ImpactTarget(target, key !in excluded, "",armorValues) {
                                 excluded = if (key in excluded) excluded - key else excluded + key
                             }
                         }

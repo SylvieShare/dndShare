@@ -5,7 +5,13 @@ import ru.dndshare.client.character.*
 import ru.dndshare.client.character.creation.*
 import ru.dndshare.client.model.*
 
-data class TargetSheet(val key:String,val sheet:CharacterSheet,val adjustment:Int)
+data class TargetSheet(val key:String,val sheet:CharacterSheet,val adjustment:Int,val npcArmorBase:Int?=null)
+
+fun JsonObject.npcArmorBase():Int? {
+    val override=this["combatant"].objectValue()["override"].objectValue()["ac"]
+    val base=override?.takeUnless { it==JsonNull } ?: this["item"].objectValue()["combat"].objectValue()["ac"]
+    return (base as? JsonPrimitive)?.intOrNull
+}
 
 fun targetSheet(key:String, snapshot:JsonObject, character:Boolean, stat:String):TargetSheet {
     require(snapshot.isNotEmpty()) { "Нет данных для расчёта спасброска." }
@@ -39,7 +45,7 @@ fun targetSheet(key:String, snapshot:JsonObject, character:Boolean, stat:String)
             put("temp",actor["hpTemp"].number())
         })
     }
-    return TargetSheet(key,CharacterSheet("DND5",0,buildJsonObject { put("values",values) },0),adjustment)
+    return TargetSheet(key,CharacterSheet("DND5",0,buildJsonObject { put("values",values) },0),adjustment,snapshot.npcArmorBase())
 }
 
 /** Bind a single NPC instance to the same status rules used by character sheets. */

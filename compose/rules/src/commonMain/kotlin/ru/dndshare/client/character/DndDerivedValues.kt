@@ -74,6 +74,7 @@ class DndDerivedValues(
     val items: Map<Long, CatalogueItem>,
     val metadata: HandbookMetadata = HandbookMetadata(),
     val calculated:SheetTotals?=null,
+    val npcArmorBase:Int?=null,
 ) {
     val effects = collectDerivedRules(sheet, items)
     internal val gear by lazy { ArmorSources(this) }
@@ -87,7 +88,7 @@ class DndDerivedValues(
     }
     suspend fun evaluate(engine:SheetEngine,partial:Boolean=false):DndDerivedValues {
         val result=SheetProjection(this,partial).calculate(engine)
-        return DndDerivedValues(sheet,items,metadata,result)
+        return DndDerivedValues(sheet,items,metadata,result,npcArmorBase)
     }
 
     fun rules(kind: String, context: RuleContext = RuleContext()) = effects.filter { source ->

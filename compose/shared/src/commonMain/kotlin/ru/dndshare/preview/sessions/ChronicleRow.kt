@@ -103,7 +103,7 @@ internal fun ChronicleRow(view:SessionView,entry:ChronicleEntry,transfers:Mutabl
                 Feedback(action)
                 Loaded(targets) { rows ->
                     if (rows.isEmpty()) ShareHint("Нет доступных целей.")
-                    for (target in rows) ImpactTarget(target, null, "", if (action.busy) null else ({ decide(true,target) }))
+                    for (target in rows) ImpactTarget(target, null, "", onClick=if (action.busy) null else ({ decide(true,target) }))
                 }
             }
         },confirmButton={ ShareTextButton({ choose=false },enabled=!action.busy) { Text("Закрыть") } })

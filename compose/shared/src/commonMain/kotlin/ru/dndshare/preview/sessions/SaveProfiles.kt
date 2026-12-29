@@ -24,8 +24,8 @@ private suspend fun profiles(sheets:List<TargetSheet>,code:String,save:Boolean,r
     val ids=sheets.flatMap { repo.referenceIds(it.sheet.data) }.toSet()
     val items=repo.sheetItems(ids)
     val metadata=HandbookMetadata(suggests=repo.suggestions(setOf(3L,4L,5L,6L,10L,12L,15L,16L)))
-    return sheets.associate { (key,sheet,adjustment)->
-        val derived=DndDerivedValues(sheet,items,metadata).evaluate(engine)
+    return sheets.associate { (key,sheet,adjustment,npcArmorBase)->
+        val derived=DndDerivedValues(sheet,items,metadata,npcArmorBase=npcArmorBase).evaluate(engine)
         val checks=derived.checks(code)
         val request=if (save) checks.save.copy(bonus=checks.save.bonus+adjustment) else checks.ability
         key to SaveProfile(request,derived)
