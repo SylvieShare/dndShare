@@ -89,6 +89,42 @@ export async function priorWizardSmoke(page,url,capture,requests) {
   await capture('prior-wizard-alternate')
   await tap(284,544)
   assert.equal((await draft()).name,'Лиса')
+  // Editing the Vue record after an import must not hide it behind the existing backup.
+  const newer=JSON.parse(source)
+  newer.draft.name='Север'
+  newer.draft.lifepath.culture='Горы'
+  const updated=JSON.stringify(newer)
+  await page.goto(url+'#/chars')
+  await page.waitForTimeout(500)
+  await page.evaluate(({old,updated})=>localStorage.setItem(old,updated),{old,updated})
+  await page.goto(wizard)
+  await page.waitForTimeout(1500)
+  await tap(182,172)
+  await capture('prior-wizard-choices')
+  await tap(137,396)
+  await capture('prior-wizard-updated')
+  assert.equal((await draft()).name,'Лиса')
+  await tap(279,558)
+  assert.equal((await draft()).name,'Север')
+  assert.equal((await draft()).life.culture,'Горы')
+  const backups=async()=>{
+    const key='account:7:wizard-alternate:'+old+':red-wizard:4'
+    const shelf=JSON.parse(await page.evaluate(key=>window.readWrite('dndshare-compose',key),key))
+    return [shelf.previous,...shelf.older].map(raw=>JSON.parse(raw).name)
+  }
+  assert.deepEqual(await backups(),['Лиса','Искра'])
+  await page.goto(url+'#/chars')
+  await page.waitForTimeout(500)
+  await page.goto(wizard)
+  await page.waitForTimeout(1500)
+  await tap(182,172)
+  await capture('prior-wizard-backups')
+  await tap(137,473)
+  await capture('prior-wizard-restore-older')
+  await tap(279,544)
+  assert.deepEqual(await draft(),migrated)
+  assert.deepEqual(await backups(),['Север','Лиса'])
+  assert.equal(await page.evaluate(key=>localStorage.getItem(key),old),updated)
   const dnd='dnd-create-wizard-v2'
   const state={version:'2014',flowVersion:4,name:'Руна',step:4,race:{id:50},charClass:{id:51},background:{id:52},
     statMethod:'roll',rollPool:[14,14,12,10,9,8],scores:{STR:14,DEX:14,INT:12},persona:{traits:'В пути',

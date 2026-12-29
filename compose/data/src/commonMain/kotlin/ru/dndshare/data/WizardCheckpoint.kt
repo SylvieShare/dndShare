@@ -28,13 +28,26 @@ class WizardCheckpoint<T> internal constructor(
     }
     private fun shelfKey(kind:PriorWizardKind,slot:String=key)="wizard-alternate:${kind.storageKey}:$slot"
 
-    suspend fun offer(
+    suspend fun offers(
         storage:PriorWizards,kind:PriorWizardKind,editions:Map<String,Long> = emptyMap(),
         convert:(String)->T?,
-    ):WizardOffer<T>? {
+    ):WizardOffers<T> {
         val raw=store.read(shelfKey(kind))
         val shelf=raw?.let { WireJson.decodeFromString<WizardShelf>(it) }
-        shelf?.previous?.let { return WizardOffer(decode(it),true,raw,null,kind,this) }
+        val saved=shelf?.backups.orEmpty().map { WizardOffer(decode(it),it,raw,null,kind,this) }
+        // A missing or unreadable legacy store must not hide this owner's local alternatives.
+        val incoming=try { incoming(storage,kind,editions,convert,raw,shelf) }
+        catch (failure:Exception) {
+            failure.explanation()
+            return WizardOffers(saved,true)
+        }
+        return WizardOffers(listOfNotNull(incoming)+saved,false)
+    }
+
+    private suspend fun incoming(
+        storage:PriorWizards,kind:PriorWizardKind,editions:Map<String,Long>,convert:(String)->T?,
+        raw:String?,shelf:WizardShelf?,
+    ):WizardOffer<T>? {
         val record=storage.read(kind) ?: return null
         if (record.fingerprint==shelf?.imported) return null
         if (editions.isNotEmpty()) {
@@ -44,7 +57,7 @@ class WizardCheckpoint<T> internal constructor(
                 store.record<WizardShelf>(shelfKey(kind,target))?.imported==record.fingerprint) return null
         }
         val draft=convert(record.value) ?: return null
-        return WizardOffer(draft,false,raw,record,kind,this)
+        return WizardOffer(draft,null,raw,record,kind,this)
     }
 
     /** Keep the displaced draft under the same account and edition. The old site's
@@ -56,10 +69,14 @@ class WizardCheckpoint<T> internal constructor(
             throw Problem(409,conflict)
         val record=offer.source
         if (record!=null && storage.read(offer.kind)!=record) throw Problem(409,conflict)
-        val imported=record?.fingerprint ?: WireJson.decodeFromString<WizardShelf>(requireNotNull(offer.oldShelf)).imported
+        val old=offer.oldShelf?.let { WireJson.decodeFromString<WizardShelf>(it) }
+        val imported=record?.fingerprint ?: requireNotNull(old).imported
         val next=encode(offer.value)
-        val shelf=WireJson.encodeToString(WizardShelf(imported,expected?.takeUnless { it==next }))
-        if (!store.replacePair(LocalChange(key,expected,next),LocalChange(shelfKey(offer.kind),offer.oldShelf,shelf))) {
+        val remaining=(listOfNotNull(expected)+old?.backups.orEmpty())
+            .filterNot { it==offer.backup || it==next }.distinct()
+        val shelf=WireJson.encodeToString(WizardShelf(imported,remaining.firstOrNull(),remaining.drop(1)))
+        if (!store.replacePair(LocalChange(key,expected,next),LocalChange(shelfKey(offer.kind),offer.oldShelf,shelf),
+                mapOf("$key:creation" to null))) {
             if (store.read(key)!=expected) rejectStale()
             throw Problem(409,conflict)
         }

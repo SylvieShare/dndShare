@@ -8,6 +8,7 @@ import http from 'node:http'
 import {once} from 'node:events'
 import {chromium,firefox,webkit} from 'playwright'
 import {configureOfflineCover} from './handbook-offline-smoke.mjs'
+import {priorWizardSmoke} from './prior-wizard-smoke.mjs'
 import {offlineMap} from './offline-map.mjs'
 import {fixtureApi} from './fixture-api.mjs'
 import {browserHost} from '../../scripts/release/browser-host.mjs'
@@ -19,7 +20,9 @@ import {profileRecords,waitForSavedSheet} from './profile-boundary-smoke.mjs'
 
 const engines={chromium,firefox,webkit}
 const restart=process.argv.includes('--restart')
-const names=process.argv.slice(2).filter(value=>value!=='--restart')
+const wizard=process.argv.includes('--wizard-import')
+assert.ok(!(restart&&wizard),'Run wizard imports in their own fresh profile')
+const names=process.argv.slice(2).filter(value=>!['--restart','--wizard-import'].includes(value))
 assert.ok(names.length && names.every(name=>Object.hasOwn(engines,name)))
 const dist=resolve(process.env.DND_TEST_COMPOSE_DIST)
 const output=resolve(process.env.DND_COMPOSE_OUTPUT)
@@ -27,7 +30,7 @@ const bundle=readFileSync(join(dist,'compose.html'),'utf8').match(/src="\/(stati
 assert.equal(dist,join(dirname(dist),'split'))
 const host=await browserHost(fileURLToPath(new URL('../..',import.meta.url)),dirname(dist),600)
 try{for(const name of names){
-  const dir=join(output,restart?name+'-restart':name)
+  const dir=join(output,wizard?name+'-wizard':restart?name+'-restart':name)
   mkdirSync(dir,{recursive:true})
   const api=fixtureApi(true,{configure:configureOfflineCover})
   const downloads=[],assetFailures=[]
@@ -52,7 +55,7 @@ try{for(const name of names){
   server.listen(0,'127.0.0.1')
   await once(server,'listening')
   const origin='http://127.0.0.1:'+server.address().port
-  const report={name,bundle,restart,passed:false,errors:[],warnings:[],pages:[],downloads,assetFailures,failed:[]}
+  const report={name,bundle,restart,wizard,passed:false,errors:[],warnings:[],pages:[],downloads,assetFailures,failed:[]}
   let browser,page,ctx,profile
   try{
     const options={locale:'ru-RU',viewport:{width:390,height:915},serviceWorkers:'allow'}
@@ -103,6 +106,17 @@ try{for(const name of names){
       }))
       report.pages.push({label,ms:Date.now()-start,...stats})
       await page.screenshot({path:join(dir,label+'.png')})
+    }
+    if(wizard){
+      await open('/','signed-in')
+      const capture=async (label,delay=600)=>{
+        await page.waitForTimeout(delay)
+        await page.screenshot({path:join(dir,label+'.png')})
+      }
+      await priorWizardSmoke(page,origin+'/',capture,api.requests)
+      assert.deepEqual(report.errors,[])
+      report.passed=true
+      continue
     }
     await open('/char/hero','online')
     assert.ok(api.requests.includes('GET /char/hero'))

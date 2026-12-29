@@ -1,6 +1,9 @@
 package ru.dndshare.preview.creation
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -20,9 +23,11 @@ internal fun <T> PriorWizardCard(
 ) {
     val space=LocalSpace.current
     val source=space.priorWizards
+    val pending by checkpoint.pendingCreation.collectAsState()
+    if (pending!=null) return
     val offer=rememberRequest(checkpoint,source,kind,editions,retainOnFailure=false) {
         var version:String?=null
-        val candidate=checkpoint.offer(source,kind,editions) { raw ->
+        val candidate=checkpoint.offers(source,kind,editions) { raw ->
             val converted=convert(raw)
             if (converted==null && otherEdition!=null) {
                 val value=ru.dndshare.client.model.WireJson.parseToJsonElement(raw).jsonObject
@@ -33,7 +38,8 @@ internal fun <T> PriorWizardCard(
         candidate to version
     }
     var selected by remember(checkpoint) { mutableStateOf<WizardOffer<T>?>(null) }
-    if (offer.failure!=null) {
+    var choosing by remember(checkpoint,kind) { mutableStateOf(false) }
+    if (offer.failure!=null || offer.value?.first?.sourceUnavailable==true) {
         ShareHint("Не удалось прочитать черновик. Исходная запись сохранена.")
         ShareTextButton(offer::retry,enabled=!offer.loading) { Text("Проверить снова") }
     }
@@ -42,12 +48,30 @@ internal fun <T> PriorWizardCard(
             Text("К черновику редакции $version")
         }
     }
-    offer.value?.first?.let { row ->
-        ShareSecondaryButton({selected=row},Modifier.fillMaxWidth(),enabled=!action.busy && !offer.loading) {
-            val title=if (row.fromBackup) "Другой черновик на устройстве" else "Черновик прежнего сайта"
-            Text(if (kind==PriorWizardKind.CompactDnd) "$title · компактный" else title)
+    val rows=offer.value?.first?.rows.orEmpty()
+    val compact=kind==PriorWizardKind.CompactDnd
+    fun label(row:WizardOffer<T>)=if (row.fromBackup) "Другой черновик на устройстве" else "Черновик прежнего сайта"
+    if (rows.isNotEmpty()) {
+        val title=rows.singleOrNull()?.let(::label) ?: "Черновики · "+rows.size
+        ShareSecondaryButton({
+            if (rows.size==1) selected=rows.single() else choosing=true
+        },Modifier.fillMaxWidth(),enabled=!action.busy && !offer.loading) {
+            Text(if (compact) "$title · компактный" else title)
         }
     }
+    if (choosing) ShareDialog(onDismissRequest={ choosing=false },
+        title={ ShareHeading("Выберите черновик") },
+        text={
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                for (row in rows) ShareTile(Modifier.fillMaxWidth(),enabled=!action.busy && !offer.loading,
+                    onClick={ choosing=false;selected=row },padding=PaddingValues(12.dp)) {
+                    Text(summary(row.value),fontWeight=FontWeight.SemiBold)
+                    ShareHint(if (row.fromBackup) "На устройстве" else "Прежний сайт")
+                }
+            }
+        },
+        confirmButton={ ShareTextButton({ choosing=false }) { Text("Закрыть") } })
     selected?.let { row ->
         ShareDialog(onDismissRequest={selected=null},title={ShareHeading("Открыть черновик?")},
             text={

@@ -17,9 +17,19 @@ class PriorWizards internal constructor(private val storage:PriorWizardStorage?,
 }
 
 @Serializable
-internal data class WizardShelf(val imported:String, val previous:String?=null)
+internal data class WizardShelf(
+    val imported:String, val previous:String?=null, val older:List<String> = emptyList(),
+) {
+    val backups get()=listOfNotNull(previous)+older
+}
+
+class WizardOffers<T> internal constructor(
+    val rows:List<WizardOffer<T>>,val sourceUnavailable:Boolean,
+)
 
 class WizardOffer<T> internal constructor(
-    val value:T, val fromBackup:Boolean, internal val oldShelf:String?, internal val source:PriorRecord?,
+    val value:T, internal val backup:String?, internal val oldShelf:String?, internal val source:PriorRecord?,
     internal val kind:PriorWizardKind, internal val checkpoint:WizardCheckpoint<T>,
-)
+) {
+    val fromBackup get()=backup!=null
+}

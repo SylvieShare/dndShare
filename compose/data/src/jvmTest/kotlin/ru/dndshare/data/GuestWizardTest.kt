@@ -28,10 +28,12 @@ class GuestWizardTest {
         },7)
         val editions=mapOf("2014" to 1L,"2024" to 2L)
         val first=repo.openWizard(CreationDraft(editionId=1))
-        val row=assertNotNull(first.offer(source,old,editions) { first.initial.copy(name="Ника") })
+        val row=first.offers(source,old,editions) { first.initial.copy(name="Ника") }.rows.single()
         first.accept(source,row,first.initial)
         val second=repo.openWizard(CreationDraft(editionId=2,version="2024"))
-        assertNull(second.offer(source,old,editions) { error("The draft was already transferred") })
+        val none=second.offers(source,old,editions) { error("The draft was already transferred") }
+        assertFalse(none.sourceUnavailable)
+        assertTrue(none.rows.isEmpty())
         assertNull(repo.draft(2))
     }
 
@@ -50,7 +52,7 @@ class GuestWizardTest {
         val wizard=repo.openRedWizard(4)
         wizard.save(current)
         suspend fun offer(target:WizardCheckpoint<RedDraft>)=assertNotNull(
-            target.offer(source,PriorWizardKind.Red) { RedDraft(name=it,step=5) })
+            target.offers(source,PriorWizardKind.Red) { RedDraft(name=it,step=5) }.rows.single())
         val stale=offer(wizard)
         row=row.copy(value="Гром",fingerprint="b".repeat(64))
         assertEquals(409,assertFailsWith<Problem>{wizard.accept(source,stale,current)}.status)
@@ -71,6 +73,65 @@ class GuestWizardTest {
         assertEquals(409,assertFailsWith<Problem>{reopened.accept(source,late,current)}.status)
         assertEquals("В другом окне",repo.redDraft(4)?.name)
         assertNull(repo.redDraft(3))
+    }
+
+    @Test fun changedVueDraftCoexistsWithOlderLocalVariantsAndAnUnavailableSource()=runTest {
+        val db=Memory()
+        val kind=PriorWizardKind.ClassicDnd
+        val repo=login(Transport { _,_,_->alice },db).second.characters
+        val empty=CreationDraft(editionId=2,version="2024")
+        val local=empty.copy(name="Лиса")
+        val previous=empty.copy(name="Искра")
+        val latest=empty.copy(name="Маяк")
+        val key="account:7:wizard-alternate:"+kind.storageKey+":wizard:2"
+        val first=repo.openWizard(empty)
+        first.save(local)
+        // The released single-backup format has no older field.
+        db.rows[key]=buildJsonObject {
+            put("imported","a".repeat(64))
+            put("previous",WireJson.encodeToString(previous))
+        }.toString()
+        var unavailable=false
+        val source=PriorWizards(object:PriorWizardStorage {
+            override suspend fun wizard(owner:Long?,kind:PriorWizardKind):PriorRecord {
+                if (unavailable) throw Problem(0,"Нет доступа к прежнему хранилищу")
+                return PriorRecord(kind.storageKey,latest.name,"b".repeat(64))
+            }
+        },7)
+        suspend fun choices(checkpoint:WizardCheckpoint<CreationDraft>)=
+            checkpoint.offers(source,kind) { empty.copy(name=it) }
+        val both=choices(first).rows
+        assertEquals(listOf(latest,previous),both.map { it.value })
+        assertEquals(latest,first.accept(source,both.first(),local))
+        val next=repo.openWizard(empty)
+        unavailable=true
+        val saved=choices(next)
+        assertTrue(saved.sourceUnavailable)
+        assertEquals(listOf(local,previous),saved.rows.map { it.value })
+        assertEquals(previous,next.accept(source,saved.rows.last(),latest))
+        assertEquals(409,assertFailsWith<Problem> { next.accept(source,saved.rows.first(),previous) }.status)
+        unavailable=false
+        val alternatives=choices(repo.openWizard(empty)).rows
+        assertEquals(listOf(latest,local),alternatives.map { it.value })
+        assertTrue(alternatives.all { it.fromBackup })
+        assertEquals(previous,repo.draft(2))
+    }
+
+    @Test fun pendingCreationInAnotherWindowBlocksSwitchingTheDraft()=runTest {
+        val db=Memory()
+        val repo=login(Transport { path,_,_->if(path.endsWith("checkAuth"))alice else Response(0) },db).second.characters
+        val kind=PriorWizardKind.CompactDnd
+        val source=PriorWizards(object:PriorWizardStorage {
+            override suspend fun wizard(owner:Long?,kind:PriorWizardKind)=PriorRecord(kind.storageKey,"Искра","b".repeat(64))
+        },7)
+        val active=repo.openWizard(guest)
+        active.save(guest)
+        val offer=active.offers(source,kind) { guest.copy(name=it) }.rows.single()
+        val peer=repo.openWizard(guest)
+        assertEquals(0,assertFailsWith<Problem> { peer.create(repo,guest,1,2,buildJsonObject {}) }.status)
+        assertEquals(409,assertFailsWith<Problem> { active.accept(source,offer,guest) }.status)
+        assertNotNull(repo.openWizard(guest).pendingCreation.value)
+        assertEquals(guest,repo.draft(2))
     }
 
     private var beforeReply:suspend ()->Unit={}

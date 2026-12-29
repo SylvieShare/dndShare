@@ -12,6 +12,55 @@ import ru.dndshare.data.*
 
 @RunWith(AndroidJUnit4::class)
 class CreationRestartTest {
+    /** Synthetic prior-site reader. Android has no access to the browser's localStorage. */
+    @Test fun preserveWizardAlternatives()=runBlocking {
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        check(context.packageName=="ru.dndshare.preview.smoke")
+        val phase=InstrumentationRegistry.getArguments().getString("phase") ?: "both"
+        require(phase in setOf("hold","resume","both"))
+        val kind=PriorWizardKind.ClassicDnd
+        val base=CreationDraft(editionId=2,version="2024",name="Лиса")
+        val server=Transport { path,_,_->
+            require(path=="/api/user/checkAuth")
+            Response(200,"""{"auth":true,"user":{"id":7295,"login":"fixture"}}""")
+        }
+        var priorName="Руна"
+        val reader=object:PriorStorage,PriorWizardStorage {
+            override suspend fun read(account:Long)=emptyList<PriorRecord>()
+            override suspend fun wizard(owner:Long?,kind:PriorWizardKind):PriorRecord {
+                check(owner==7295L)
+                return PriorRecord(kind.storageKey,priorName,(if (priorName=="Руна") "a" else "b").repeat(64))
+            }
+        }
+        suspend fun run(resume:Boolean) {
+            AndroidStorage(context).use { storage ->
+                val client=Client(server,storage,prior=if (resume) null else reader)
+                client.account.restore()
+                val space=client.workspace(client.account.state.value)
+                val checkpoint=space.characters.openWizard(base)
+                val source=space.priorWizards
+                suspend fun offers()=checkpoint.offers(source,kind) { base.copy(name=it) }.rows
+                if (!resume) {
+                    checkpoint.save(base)
+                    val one=checkpoint.accept(source,offers().single(),base)
+                    priorName="Тень"
+                    val next=offers()
+                    assertEquals(listOf("Тень","Лиса"),next.map { it.value.name })
+                    checkpoint.accept(source,next.first(),one)
+                } else {
+                    assertEquals("Тень",checkpoint.initial.name)
+                    val older=offers()
+                    assertEquals(listOf("Руна","Лиса"),older.map { it.value.name })
+                    assertEquals(base,checkpoint.accept(source,older.last(),checkpoint.initial))
+                    assertEquals(listOf("Тень","Руна"),offers().map { it.value.name })
+                }
+            }
+        }
+        if (phase!="resume") run(false)
+        if (phase!="hold") run(true)
+        println("Wizard alternatives $phase pid="+android.os.Process.myPid())
+    }
+
     @Test fun resumeCreationWithOriginalIds() = runBlocking {
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         check(context.packageName=="ru.dndshare.preview.smoke")
