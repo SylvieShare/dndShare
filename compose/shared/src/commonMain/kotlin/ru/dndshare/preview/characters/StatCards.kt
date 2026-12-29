@@ -23,6 +23,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.roundToIntRect
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.client.character.*
 import ru.dndshare.client.character.creation.creationStats
@@ -64,12 +66,12 @@ internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
                         .clickable(onClickLabel = "Проверка · $title") {
                         editor.rolls.prompt(checks.ability, stat = StatTarget(id, bounds = anchor))
                     }, verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        val mode = remember(derived, checks.ability) { derived.rollMode(checks.ability) }
-                        ModeIcon(mode, compact, Modifier.align(Alignment.CenterVertically))
+                        val mode = remember(derived, checks.ability) { derived.resolvedRollMode(checks.ability) }
                         Text(signed(values.modifier), fontSize = if (compact) 36.sp else 30.sp,
                             lineHeight = 36.sp, fontWeight = FontWeight.Bold, color = tint)
                         Text("(${derived.score(id)})", Modifier.padding(bottom = 3.dp), fontSize = 14.sp,
                             lineHeight = 17.sp, color = Share.colors.secondary, fontWeight = FontWeight.SemiBold)
+                        ModeIcon(mode, compact, Modifier.align(Alignment.CenterVertically))
                     }
                 }
                 CheckButton(derived, checks.save, save = true) { editor.rolls.prompt(checks.save, stat = StatTarget(id, save = true, bounds = it)) }
@@ -188,7 +190,16 @@ private fun ProficiencyIcon(rank: Int) {
 }
 
 @Composable
-private fun ModeIcon(mode: String, compact: Boolean, modifier: Modifier = Modifier) {
+private fun ModeIcon(resolved: ResolvedRollMode, compact: Boolean, modifier: Modifier = Modifier) {
+    val mode = resolved.mode
+    if (resolved.cancelled) {
+        Box(modifier.size(if (compact) 32.dp else 28.dp).clearAndSetSemantics {
+            contentDescription = "Преимущество и помеха взаимно отменяются"
+        }, contentAlignment = Alignment.Center) {
+            Text("=", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Share.colors.secondary)
+        }
+        return
+    }
     if (mode == "normal") return
     val advantage = mode == "advantage"
     SystemDie(20, if (compact) 32.dp else 28.dp, tint = if (advantage) Share.colors.success else Share.colors.danger,
@@ -200,13 +211,13 @@ private fun CheckButton(derived: DndDerivedValues, request: SheetRollRequest, sa
     val compact = LocalWindow.current != ShareWindow.Desktop
     val width = if (compact) 64.dp else 52.dp
     var bounds by remember { mutableStateOf<IntRect?>(null) }
-    val mode = remember(derived, request) { derived.rollMode(request) }
-    val background = when (mode) {
+    val mode = remember(derived, request) { derived.resolvedRollMode(request) }
+    val background = when (mode.mode) {
         "advantage" -> Share.colors.success.copy(alpha = .12f)
         "disadvantage" -> Share.colors.danger.copy(alpha = .12f)
         else -> Share.colors.raised
     }
-    if (mode != "normal") {
+    if (mode.mode != "normal" || mode.cancelled) {
         ModeIcon(mode, compact)
         Spacer(Modifier.width(6.dp))
     }

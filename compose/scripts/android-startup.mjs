@@ -1,4 +1,5 @@
 // Installed smoke variant on a disposable emulator. No public endpoints or real accounts.
+import {configureStatMenu} from './fixture-stat.mjs'
 import assert from 'node:assert/strict'
 import {execFile} from 'node:child_process'
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs'
@@ -7,7 +8,10 @@ import {promisify} from 'node:util'
 import {fixtureApi} from './fixture-api.mjs'
 import {fixtureServer} from './fixture-server.mjs'
 
-const [serial,out,repeats='3',snapshot]=process.argv.slice(2)
+const args=process.argv.slice(2)
+const longMenu=args.at(-1)==='--long-menu'
+if(longMenu) args.pop()
+const [serial,out,repeats='3',snapshot]=args
 assert.match(serial,/^emulator-[0-9]+$/)
 assert.ok(out && Number.isSafeInteger(Number(repeats)) && Number(repeats)>0)
 const pkg='ru.dndshare.preview.smoke'
@@ -22,7 +26,10 @@ const write=(name,data)=>writeFileSync(join(out,name),JSON.stringify(data,null,2
 const results=[]
 let phase,records,started
 const calls=[]
-const api=fixtureApi(true,{configure(data){records=data.items}})
+const api=fixtureApi(true,{configure(data){
+  records=data.items
+  if(longMenu) configureStatMenu(data)
+}})
 const original=records.length
 if(snapshot){
   const {items,types}=JSON.parse(readFileSync(snapshot,'utf8'))
@@ -61,7 +68,7 @@ try{
       calls.length=0
       started=Date.now()
       const log=await shell('am','instrument','-w','-r','-e','measure','startup','-e','phase',phase,
-        '-e','records',String(records.length),'-e','class','ru.dndshare.preview.StartupTimingTest',
+        '-e','records',String(records.length),'-e','longMenu',String(longMenu),'-e','class','ru.dndshare.preview.StartupTimingTest',
         pkg+'.test/androidx.test.runner.AndroidJUnitRunner')
       const name=n+'-'+phase
       writeFileSync(join(out,name+'.log'),log)
@@ -75,7 +82,14 @@ try{
       assert.equal(calls.filter(r=>r.path==='/api/sources').length,1)
       assert.ok(calls.some(r=>r.path==='/api/char/hero'))
       assert.deepEqual(calls.filter(r=>r.method!=='GET'),[])
-      results.push({n,phase,list,sheet,menu,records:size,original})
+      const timing=log.match(/menuMetrics=(\d+),(-?\d+),(\d+)/)
+      const metrics={}
+      if(timing){
+        const [prepare,focus,confirm]=timing.slice(1).map(Number)
+        assert.equal(prepare+confirm,menu)
+        Object.assign(metrics,{prepare,focus:focus<0?null:focus,confirm})
+      }
+      results.push({n,phase,list,sheet,menu,records:size,original,longMenu,...metrics})
       write('results.json',results)
       console.log(name,list,sheet,menu,size)
     }
@@ -87,7 +101,12 @@ try{
   const summary={}
   for(const key of ['empty','cached','offline']){
     const rows=results.filter(row=>row.phase===key)
-    summary[key]={samples:rows.length,records:records.length,
+    const focus=rows.map(r=>r.focus).filter(Number.isFinite)
+    const probe=rows.every(r=>Number.isFinite(r.prepare))?{
+      prepare:median(rows.map(r=>r.prepare)),focusSamples:focus.length,
+      focus:focus.length?median(focus):null,confirm:median(rows.map(r=>r.confirm)),
+    }:{}
+    summary[key]={...probe,samples:rows.length,records:records.length,
       list:median(rows.map(r=>r.list)),sheet:median(rows.map(r=>r.sheet)),menu:median(rows.map(r=>r.menu)),
       total:median(rows.map(r=>r.list+r.sheet+r.menu))}
   }

@@ -42,6 +42,13 @@ class RollSourcesTest {
         val request = skill(3)
         val rows = d.statSources(request,"DEX","3")
         assertEquals("normal", d.rollMode(request))
+        assertEquals(ResolvedRollMode("normal", cancelled = true), d.resolvedRollMode(request))
+        assertEquals(ResolvedRollMode("normal"), d.resolvedRollMode(skill(4)))
+        for (manual in listOf("normal", "advantage", "disadvantage")) {
+            assertEquals(ResolvedRollMode(manual), d.resolvedRollMode(request.copy(manualMode = manual)))
+        }
+        assertEquals(ResolvedRollMode("normal", cancelled = true),
+            resolveRollMode("auto", listOf("advantage", "disadvantage", "advantage")))
         assertEquals(setOf("advantage", "disadvantage"), rows.map { it.mode }.filter { it.isNotBlank() }.toSet())
         assertEquals(setOf("+2 к характеристике", "+3 к навыку", "Преимущество", "+ 1d4 к броску"),
             rows.filter { it.item == focus }.map { it.mechanic }.toSet())

@@ -6,13 +6,21 @@ import ru.dndshare.client.model.*
 
 private val manualRollModes = setOf("normal", "advantage", "disadvantage")
 
-fun automaticRollMode(manual: String, effects: List<String>): String {
-    if (manual in manualRollModes) return manual
+data class ResolvedRollMode(val mode: String, val cancelled: Boolean = false)
+
+fun resolveRollMode(manual: String, effects: List<String>): ResolvedRollMode {
+    if (manual in manualRollModes) return ResolvedRollMode(manual)
     val advantage = "advantage" in effects
     val disadvantage = "disadvantage" in effects
-    return if (advantage == disadvantage) "normal"
-    else if (advantage) "advantage" else "disadvantage"
+    return when {
+        advantage && disadvantage -> ResolvedRollMode("normal", cancelled = true)
+        advantage -> ResolvedRollMode("advantage")
+        disadvantage -> ResolvedRollMode("disadvantage")
+        else -> ResolvedRollMode("normal")
+    }
 }
+
+fun automaticRollMode(manual: String, effects: List<String>): String = resolveRollMode(manual, effects).mode
 
 fun rollEffects(derived: DndDerivedValues, request: SheetRollRequest): Pair<List<String>, List<String>> {
     val sources = derived.modeSources(request)

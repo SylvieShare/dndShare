@@ -114,7 +114,7 @@ internal fun StatBreakdown(
 
 @Composable
 internal fun StatRollMenu(
-    derived: DndDerivedValues, offer: Offer, effective: String,
+    derived: DndDerivedValues, offer: Offer, resolution: ResolvedRollMode,
     busy: Boolean, canRoll: Boolean, edit: (() -> Unit)?, changeMode: (String) -> Unit,
     close: () -> Unit, extra: @Composable () -> Unit,
     roll: (SheetRollRequest) -> Unit,
@@ -135,7 +135,13 @@ internal fun StatRollMenu(
     val penalty = if (derived.sheet.sourceVersion == "2024")
         2 * derived.sheet.values["exhaustion"].objectValue()["level"].number() else 0
     val flat = request.bonus - penalty
-    ShareActionMenu(close, anchor = ShareMenuAnchor.Pointer, target = target.bounds, width = 342.dp) {
+    ShareActionMenu(close, anchor = ShareMenuAnchor.Pointer, target = target.bounds, width = 342.dp,
+        footer = {
+            ShareMenuDivider()
+            ShareActionItem("Бросить", enabled = canRoll && !busy,
+                icon = { SystemDie(20, 20.dp, face = null, tint = tint) },
+                onClick = shareMenuExitAction { roll(chosen) })
+        }) {
         Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically) {
             SystemDie(20, 46.dp, tint = tint)
@@ -159,7 +165,11 @@ internal fun StatRollMenu(
         }
         ShareMenuDivider()
         ShareMenuLabel("Режим броска")
-        RollModeChoices(effective, busy, changeMode)
+        RollModeChoices(resolution.mode, busy, changeMode)
+        if (resolution.cancelled) {
+            Text("Преимущество и помеха взаимно отменяются", Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                color = Share.colors.secondary, fontSize = 12.sp, lineHeight = 16.sp)
+        }
         Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             val rollSources = sources.filterNot(RollSource::isValueSource)
             if (rollSources.isNotEmpty()) Spacer(Modifier.height(4.dp))
@@ -185,10 +195,6 @@ internal fun StatRollMenu(
             }
             extra()
         }
-        ShareMenuDivider()
-        ShareActionItem("Бросить", enabled = canRoll && !busy,
-            icon = { SystemDie(20, 20.dp, face = null, tint = tint) },
-            onClick = shareMenuExitAction { roll(chosen) })
     }
 }
 

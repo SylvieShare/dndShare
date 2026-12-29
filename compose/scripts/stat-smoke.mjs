@@ -7,7 +7,7 @@ export async function statSmoke(page,url,capture,requests) {
   await page.goto(url+'#/char/training')
   await page.reload()
   await page.waitForSelector('canvas')
-  await page.waitForTimeout(1750)
+  await page.waitForTimeout(2500)
   const tap=async(x,y)=>{await page.mouse.click(x,y,{delay:60});await page.waitForTimeout(580)}
   const data=url+'api/char/training/data'
   async function save(x,y){
@@ -73,4 +73,25 @@ export async function statSmoke(page,url,capture,requests) {
   assert.equal(requests.filter(row=>row==='PATCH /char/training/data').length,3)
   await page.keyboard.press('Escape')
   await page.waitForTimeout(400)
+  await page.goto(url+'#/char/hero')
+  await page.reload()
+  await page.waitForSelector('canvas')
+  await capture('stat-opposing',1800)
+  // Only the list should move. Compare the label inside the footer, clear of the animated die.
+  const footer=()=>page.screenshot({clip:{x:54,y:769,width:80,height:27}})
+  const list=()=>page.screenshot({clip:{x:55,y:386,width:230,height:150}})
+  const closed=await footer()
+  await tap(322,256)
+  await capture('stat-long-start')
+  const fixed=await footer()
+  assert.ok(!fixed.equals(closed),'The save menu must open over the sheet')
+  const initial=await list()
+  await page.mouse.move(205,460)
+  await page.mouse.wheel(0,1600)
+  await capture('stat-long-end',750)
+  assert.ok(fixed.equals(await footer()),'The roll label must stay in the same place')
+  assert.ok(!initial.equals(await list()),'The modifiers must scroll independently')
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(400)
+  assert.equal(requests.filter(row=>row.startsWith('PATCH /char/')).length,3)
 }

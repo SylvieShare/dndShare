@@ -196,7 +196,8 @@ internal fun SheetRollPanel(
         var mode by remember(offer) { mutableStateOf(offer.mode) }
         val request = offer.request
         val (effects,labels) = remember(derived,request) { rollEffects(derived,request) }
-        val effective = automaticRollMode(mode,effects)
+        val resolution = resolveRollMode(mode,effects)
+        val effective = resolution.mode
         val canRoll = !pending.loading && pending.failure == null && !rolls.pending &&
             (!editor.owner || editor.enabled)
         fun close() { if (!action.busy) { action.error = null; rolls.offer = null } }
@@ -237,7 +238,7 @@ internal fun SheetRollPanel(
         }
         if (offer.stat != null) {
             StatRollMenu(
-                derived, offer, effective, action.busy,
+                derived, offer, resolution, action.busy,
                 canRoll = canRoll,
                 edit = if (editor.owner && editor.enabled) ({ close(); editing = offer.stat }) else null,
                 changeMode = { mode = it }, close = ::close,

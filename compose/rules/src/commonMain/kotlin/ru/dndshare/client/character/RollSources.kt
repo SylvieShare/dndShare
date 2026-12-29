@@ -50,8 +50,10 @@ internal fun DndDerivedValues.modeSources(request: SheetRollRequest): List<RollS
     }
 }
 
-fun DndDerivedValues.rollMode(request: SheetRollRequest): String =
-    automaticRollMode(request.manualMode, modeSources(request).map { it.mode })
+fun DndDerivedValues.resolvedRollMode(request: SheetRollRequest): ResolvedRollMode =
+    resolveRollMode(request.manualMode, modeSources(request).map { it.mode })
+
+fun DndDerivedValues.rollMode(request: SheetRollRequest): String = resolvedRollMode(request).mode
 
 internal fun DndDerivedValues.diceBonuses(request: SheetRollRequest): List<OwnedDerivedRule> {
     val scope = if (request.kind == "skill_check") "ability_check" else request.kind
