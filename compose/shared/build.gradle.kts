@@ -61,6 +61,35 @@ compose.resources {
 
 val tokens = rootProject.file("../design/tokens.json")
 val guideIdentity = content.resolve("tutorial-revision.txt")
+// Cards, invitations and sheet headers only need names. Do not fetch the complete
+// RED rule book to paint a character list during offline startup.
+val generateRedRoleNames = tasks.register("generateRedRoleNames") {
+    val source = content.resolve("rules/red.json")
+    val dest = layout.buildDirectory.dir("generated/roleNames")
+    inputs.file(source)
+    outputs.dir(dest)
+    doLast {
+        val rules = JsonSlurper().parseText(source.readText()) as Map<*, *>
+        val roles = (rules["templates"] as List<*>).map { raw ->
+            val role = raw as Map<*, *>
+            val key = role["key"] as String
+            val name = role["name"] as String
+            require(key.isNotBlank() && name.isNotBlank())
+            key to name
+        }
+        check(roles.isNotEmpty() && roles.distinctBy { it.first }.size == roles.size)
+        fun literal(value:String) = JsonOutput.toJson(value).replace("$", "\\$")
+        val output = dest.get().file("RedRoleNames.kt").asFile
+        output.parentFile.mkdirs()
+        output.writeText(buildString {
+            appendLine("package ru.dndshare.preview")
+            appendLine("internal val redRoleNames = mapOf(")
+            for ((key,name) in roles) appendLine("    ${literal(key)} to ${literal(name)},")
+            appendLine(")")
+        })
+    }
+}
+
 val generateTokens = tasks.register("generateDesignTokens") {
     val dest = layout.buildDirectory.dir("generated/design")
     inputs.file(tokens)
@@ -142,6 +171,7 @@ kotlin {
     }
     sourceSets {
         commonMain.get().kotlin.srcDir(generateTokens)
+        commonMain.get().kotlin.srcDir(generateRedRoleNames)
         configureEach {
             if (name == "androidHostTest") kotlin.srcDir(rootProject.file("engine/testing"))
             if (name == "iosMain" || name == "wasmJsMain") kotlin.srcDir("src/skiaMain/kotlin")

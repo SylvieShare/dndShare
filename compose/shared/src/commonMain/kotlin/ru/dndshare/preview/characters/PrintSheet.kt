@@ -184,7 +184,12 @@ internal fun PrintSheet(id: String) {
                 PrintModel(sheet.name,printSections(derived,vampire),if (sheet.templateName=="DND5") dndFront(derived) else null,
                     sheet.portrait,if (sheet.templateName=="VTM20") PortraitLayout.Vampire else PortraitLayout.Fantasy)
             }
-        }
+        }.copy(sharedVersion=sheet.version.takeIf { sheet.userId!=space.user?.id })
+    }
+    WatchSharedSheet(id,request.value?.sharedVersion,request)
+    if (request.value==null && request.failureStatus in setOf(401,403,404)) {
+        SheetFallback(request)
+        return
     }
     val media=LocalMedia.current
     val codec=LocalPhotos.current

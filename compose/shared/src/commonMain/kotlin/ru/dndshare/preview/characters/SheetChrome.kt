@@ -272,8 +272,7 @@ internal fun SheetHeader(
                     SheetHealth(hp, max, readOnly = !editor.canEdit,
                         open = if (!editor.canEdit || editor.enabled) ({ panel = "Хиты" }) else null)
                 } else if (sheet.templateName=="CYBERPUNK_RED") {
-                    val names = rememberRequest(Unit) { redCore().roles.associate { it.text("key") to it.text("name") } }
-                    Text(redRoleSummary(sheet.values,names.value.orEmpty()),color=Share.colors.secondary,fontSize=11.sp,lineHeight=14.sp,maxLines=2)
+                    Text(redRoleSummary(sheet.values,redRoleNames),color=Share.colors.secondary,fontSize=11.sp,lineHeight=14.sp,maxLines=2)
                 } else if (dnd) ShareHint(sheet.subtitle().ifBlank { sheet.sourceName })
             }
     }, actions = {

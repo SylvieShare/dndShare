@@ -11,9 +11,9 @@ internal fun Character.portraitUrl(): String? {
     }.takeIf(String::isNotBlank)
 }
 
-internal fun Character.who(roles: Map<String,String>): String {
+internal fun Character.who(): String {
     val values = data["values"].objectValue()
-    val career=redRoleSummary(values,roles)
+    val career=redRoleSummary(values,redRoleNames)
     if (career.isNotBlank()) return career
     val classes = values["classes"].arrayValue().joinToString(" / ") { it.objectValue().label() }
     return listOf(values["race"].objectValue().label(),classes).filter(String::isNotBlank).joinToString(" · ")

@@ -323,7 +323,11 @@ fun main() {
     val reducedMotion=androidx.compose.runtime.mutableStateOf(false)
     observeMotion { reducedMotion.value=it }
     val foreground = androidx.compose.runtime.mutableStateOf(true)
-    observeForeground { foreground.value = it }
+    val foregroundStart=androidx.compose.runtime.mutableIntStateOf(0)
+    observeForeground { visible ->
+        if (visible && !foreground.value) foregroundStart.intValue++
+        foreground.value=visible
+    }
     val transport = Transport { path, method, body ->
         require(path.startsWith("/api/"))
         Json.decodeFromString<Response>(previewRequest(path.endsWith("/preview-context"),30000) {
@@ -348,7 +352,7 @@ fun main() {
     ComposeViewport(viewportContainerId = "dnd-root") {
         CompositionLocalProvider(LocalTableFullscreen provides browserFullscreen,LocalReducedMotion provides reducedMotion.value,
             LocalProfileSignal provides profileSignal.intValue,LocalWorkspaceFocus provides { requestWorkspaceFocus() }) {
-            DndApp(client, BrowserMedia, navigation, browserSheetEngine, photos = BrowserPhotos, uploads = BrowserUploads, platform = "web", initialSession=initialSession, foreground=foreground.value, issueSource=issueListener, printer = SheetPrinter(::printPage))
+            DndApp(client, BrowserMedia, navigation, browserSheetEngine, photos = BrowserPhotos, uploads = BrowserUploads, platform = "web", initialSession=initialSession, foreground=foreground.value, foregroundStart=foregroundStart.intValue, issueSource=issueListener, printer = SheetPrinter(::printPage))
         }
     }
 }

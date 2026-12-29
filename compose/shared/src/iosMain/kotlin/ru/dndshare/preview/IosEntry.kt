@@ -188,6 +188,7 @@ fun dndViewController(host: IosHost, navigation: Navigation, versionName: String
         override fun localTimestamp(seconds: Double) = host.localTimestamp(seconds)
     }
     val visible=MutableStateFlow(true)
+    val foregroundStart=androidx.compose.runtime.mutableIntStateOf(0)
     val events = object : ForegroundEventStream {
         override val foreground=visible
         override fun open(path:String)=callbackFlow<String> {
@@ -208,6 +209,7 @@ fun dndViewController(host: IosHost, navigation: Navigation, versionName: String
         DisposableEffect(host) {
             val center=NSNotificationCenter.defaultCenter
             val enter=center.addObserverForName(UIApplicationWillEnterForegroundNotification,null,NSOperationQueue.mainQueue) {
+                foregroundStart.intValue++
                 visible.value=true
             }
             val leave=center.addObserverForName(UIApplicationDidEnterBackgroundNotification,null,NSOperationQueue.mainQueue) {
@@ -216,6 +218,6 @@ fun dndViewController(host: IosHost, navigation: Navigation, versionName: String
             onDispose { center.removeObserver(enter);center.removeObserver(leave) }
         }
         DndApp(client,media,navigation,engine,versionName=versionName,photos=photos,uploads=uploads,platform="ios",
-            foreground=foreground.value,printer=SheetPrinter(host::printPage))
+            foreground=foreground.value,foregroundStart=foregroundStart.intValue,printer=SheetPrinter(host::printPage))
     }
 }

@@ -48,6 +48,14 @@ export async function profileBoundarySmoke(page,url,capture,requests,output) {
     await page.unroute(path,hold)
     page.off('request',track)
   }
+  // Character cards must not fetch the complete RED rules in order to name the roles.
+  const roleFile='**/files/red.json'
+  const requested=[]
+  const blockRules=route=>{
+    requested.push(route.request().url())
+    return route.abort('internetdisconnected')
+  }
+  if(!production)await page.route(roleFile,blockRules)
   const offline=route=>route.abort('internetdisconnected')
   await page.route(root+'**',offline)
   if(production)await context.setOffline(true)
@@ -58,7 +66,11 @@ export async function profileBoundarySmoke(page,url,capture,requests,output) {
     // The retry row adds 48 dp. Compare the actual name and class, not only the cache record.
     const shown=await page.screenshot({clip:{...card,y:card.y+48}})
     assert.ok(shown.equals(ownerCard),'The offline card differs from the original owner card')
-  } finally { if(production)await context.setOffline(false) }
+    assert.deepEqual(requested,[])
+  } finally {
+    if(production)await context.setOffline(false)
+    else await page.unroute(roleFile,blockRules)
+  }
   assert.deepEqual((await profileRecords(page)).a,saved.a)
   assert.ok(await page.evaluate(()=>performance.getEntriesByType('resource').some(r=>r.name.endsWith('/api/chars'))))
   const peer=await context.newPage()

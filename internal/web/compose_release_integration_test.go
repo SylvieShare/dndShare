@@ -57,6 +57,11 @@ func TestComposeCreationPostgres(t *testing.T) {
 	}
 }
 
+func TestComposeSharedPostgres(t *testing.T) {
+	f := runComposeFixture(t, "shared-sheet-postgres.mjs", dndReleaseSheet)
+	checkReleaseField(t, f, dndReleaseSheet, "Проводник")
+}
+
 func TestComposePartyPostgres(t *testing.T) {
 	for _, sheet := range composeReleaseSystems() {
 		t.Run(sheet.name, func(t *testing.T) {

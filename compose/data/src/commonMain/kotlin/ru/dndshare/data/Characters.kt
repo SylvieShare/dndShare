@@ -59,6 +59,13 @@ class Characters internal constructor(
 
     private fun path(id: String) = "/char/" + segment(id)
 
+    /** Version reads use exactly the same access check as opening the character. */
+    internal suspend fun sharedVersion(id:String):Long {
+        require(masterSession==null)
+        val version=http.json(path(id)+"/version")["version"]?.jsonPrimitive?.longOrNull
+        return version?.takeIf { it>=0 } ?: throw Problem(502,"Не удалось проверить версию листа.")
+    }
+
     private fun CharactersReply.ownedBy(id:Long):Boolean {
         if (chars.any { it.userId!=id }) return false
         val ids=chars.mapTo(mutableSetOf()) { it.uuid }

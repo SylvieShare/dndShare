@@ -23,8 +23,11 @@ export async function sheetLinksSmoke(root,url,requests,output) {
     await page.route(url+'api/char/missing',r=>r.fulfill({status:404,json:{}}))
     await page.route(url+'api/sessions/lost',r=>r.fulfill({status:404,json:{}}))
     await page.route(url+'api/sessions/lost/live',r=>r.fulfill({status:204}))
+    const denied=route==='/char/blocked'||route==='/char/missing'||route==='/sessions/lost'
+      ? page.waitForResponse(r=>r.url()===url+'api'+route&&r.status()>=400,{timeout:16000}) : null
     await page.goto(url+'#'+route)
     await page.waitForSelector('canvas')
+    if(denied)await denied
     await page.waitForTimeout(1400)
     return {page,reads:()=>reads}
   }

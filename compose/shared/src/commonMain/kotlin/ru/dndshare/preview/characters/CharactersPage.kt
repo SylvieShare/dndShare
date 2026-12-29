@@ -73,10 +73,6 @@ internal fun CharactersPage() {
             if (LocalAsyncSheetArtwork.current && remember(result.chars) { result.chars.any { it.sheetTemplate() == "DND5" } }) {
                 PrepareSheetArtwork(preview = false)
             }
-            val withRoles = result.chars.any { "roles" in it.data["values"].objectValue() }
-            val roles = if (!withRoles) emptyMap() else rememberRequest(Unit) {
-                redCore().roles.associate { it.text("key") to it.text("name") }
-            }.value.orEmpty()
             val groups = result.chars.filter { it.name.contains(query.trim(), true) }.groupBy { it.sourceId }
                 .values.sortedWith(compareBy({ it.first().sourceId == null },{ it.first().sourceName.orEmpty().lowercase() }))
             if (groups.isEmpty()) {
@@ -100,7 +96,7 @@ internal fun CharactersPage() {
                     }
                     items(characters,key = { it.uuid }) { row ->
                         val sessions = result.sessionsByChar[row.uuid].orEmpty().ifEmpty { row.sessions }
-                        CharacterCard(row,roles,sessions,!action.busy,
+                        CharacterCard(row,sessions,!action.busy,
                             clone = { action.run { space.characters.clone(row.uuid); list.retry() } },
                             remove = { removing = row })
                     }
@@ -124,7 +120,7 @@ internal fun CharacterFace(url: String?, name: String, modifier: Modifier) =
 
 @Composable
 private fun CharacterCard(
-    row: Character, roles: Map<String,String>, sessions: List<CharacterSession>, enabled: Boolean,
+    row: Character, sessions: List<CharacterSession>, enabled: Boolean,
     clone: () -> Unit, remove: () -> Unit,
 ) {
     val nav = LocalNav.current
@@ -143,7 +139,7 @@ private fun CharacterCard(
                 Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     ShareTitle(row.name, Modifier.padding(end = 34.dp), fontWeight = FontWeight.SemiBold,
                         fontSize = 15.sp, lineHeight = 19.sp)
-                    val who = row.who(roles)
+                    val who = row.who()
                     if (who.isNotBlank()) Text(who,color = Share.colors.secondary,fontSize = 12.sp,lineHeight = 16.sp)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (row.level != "—") Text("Ур. " + row.level,

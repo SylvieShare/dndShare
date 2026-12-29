@@ -8,6 +8,7 @@ import ru.dndshare.client.model.*
 internal data class PrintModel(
     val name:String,val sections:List<PrintSection>,val front:DndFront?=null,
     val portraitUrl:String?=null,val portraitLayout:PortraitLayout=PortraitLayout.Fantasy,
+    val sharedVersion:Long?=null,
 )
 internal data class PrintedStat(val title:String,val score:Int,val modifier:String,val save:String,val trained:Boolean)
 internal data class PrintedSkill(val name:String,val bonus:String,val rank:Int)

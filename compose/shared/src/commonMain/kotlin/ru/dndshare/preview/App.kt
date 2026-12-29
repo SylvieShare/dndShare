@@ -45,6 +45,7 @@ val LocalLinkSettings=staticCompositionLocalOf<(() -> Boolean)?> { null }
 val LocalGalleryDisplay=staticCompositionLocalOf<GalleryDisplay?> { null }
 internal val LocalProfileSignal=compositionLocalOf { 0 }
 internal val LocalForeground = staticCompositionLocalOf { true }
+internal val LocalForegroundStart = compositionLocalOf { 0 }
 internal val LocalWindow = staticCompositionLocalOf { ShareWindow.Phone }
 
 internal val LocalOpenReview = compositionLocalOf<(() -> Unit)?> { null }
@@ -198,7 +199,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
             LocalSheetDisplayMemory provides sheetMemory,
             LocalCataloguePicker provides { CataloguePickerPanel(it) },
             LocalSheetEngine provides engine, LocalSpace provides space, LocalMedia provides media, LocalUploads provides uploader, LocalPhotos provides photos, LocalNav provides navigation, LocalEdition provides edition,
-            LocalForeground provides foreground, LocalOffline provides state.offline, LocalPrinter provides printer, LocalIssues provides issues,
+            LocalForeground provides foreground, LocalForegroundStart provides foregroundStart, LocalOffline provides state.offline, LocalPrinter provides printer, LocalIssues provides issues,
         ) {
             val targets = remember(space,path.pageKey) { ShareGuideTargets() }
             CompositionLocalProvider(LocalGuideTargets provides targets) {

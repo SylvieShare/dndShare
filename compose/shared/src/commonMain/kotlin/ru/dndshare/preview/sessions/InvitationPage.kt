@@ -76,8 +76,6 @@ internal fun JoinPage(path: String, opened: (Character) -> Unit, wizard: @Compos
         Feedback(action)
         Loaded(roster) { list ->
             val heroes = remember(list,selected) { list.chars.sortedByDescending { it.uuid==selected } }
-            val roles = if (heroes.none { "roles" in it.data["values"].objectValue() }) emptyMap()
-                else rememberRequest(space) { redCore().roles.associate { it.text("key") to it.text("name") } }.value.orEmpty()
             LazyVerticalGrid(GridCells.Adaptive(310.dp),Modifier.widthIn(max=1150.dp).fillMaxSize(),contentPadding=PaddingValues(vertical=16.dp),
                 horizontalArrangement=Arrangement.spacedBy(12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                 item(span={ GridItemSpan(maxLineSpan) }) {
@@ -89,7 +87,7 @@ internal fun JoinPage(path: String, opened: (Character) -> Unit, wizard: @Compos
                 }
                 items(heroes,key={ it.uuid }) { hero ->
                     val current = list.sessionsByChar[hero.uuid].orEmpty().ifEmpty { hero.sessions }.firstOrNull()
-                    InviteCharacter(hero,roles,invite,current,hero.uuid==selected,!action.busy) {
+                    InviteCharacter(hero,invite,current,hero.uuid==selected,!action.busy) {
                         if (current!=null && current.uuid!=invite.uuid) transfer=Transfer(hero,current,invite.uuid)
                         else enter(hero)
                     }
@@ -127,14 +125,14 @@ private fun InvitationHeader(invite: Invitation,empty: Boolean) {
 }
 
 @Composable
-private fun InviteCharacter(hero: Character,roles: Map<String,String>,invite: Invitation,current: CharacterSession?,
+private fun InviteCharacter(hero: Character,invite: Invitation,current: CharacterSession?,
                             selected: Boolean,enabled: Boolean,enter: () -> Unit) {
     ShareTile(Modifier.fillMaxWidth(),selected=selected,enabled=enabled,onClick=enter) {
         Row(horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically) {
             Artwork(hero.portraitUrl(),hero.name,Modifier.size(64.dp),fit=true,character=true)
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                 ShareTitle(hero.name,fontSize=17.sp,fontWeight=FontWeight.Bold)
-                hero.who(roles).takeIf(String::isNotBlank)?.let { ShareHint(it) }
+                hero.who().takeIf(String::isNotBlank)?.let { ShareHint(it) }
                 val meta = listOfNotNull(hero.level.takeIf { it!="—" }?.let { "Ур. $it" },
                     hero.subtitle.replace("DND5e","D&D 5e").takeIf(String::isNotBlank)).joinToString(" · ")
                 if (meta.isNotEmpty()) ShareHint(meta)

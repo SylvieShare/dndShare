@@ -82,6 +82,10 @@ internal fun SheetPage(
     val loading: @Composable (CharacterSheet?) -> Unit = {
         if (showLoading) SheetLoading(it, entry, template, selected, preview != null, tabMotion) { next -> selectTab(next) }
     }
+    if (master==null && preview==null) {
+        val shared=request.value?.sheet?.takeIf { it.userId!=space.user?.id }
+        WatchSharedSheet(id,shared?.version,request)
+    }
     val registry = androidx.compose.runtime.saveable.LocalSaveableStateRegistry
     CompositionLocalProvider(registry provides if (master != null && request.value?.sheet?.userId != space.user?.id) null else registry.current) {
     SheetPalette(template=="CYBERPUNK_RED") {
