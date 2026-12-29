@@ -62,50 +62,11 @@ internal fun RedProtection(editor: SheetEditor,hp: RedHealth,preview: Boolean) {
                 ShareButton({ editor.edit { hp.recover(1) } },enabled=editor.enabled && !hp.dead &&
                     hp.current in 1 until hp.stats.maximum && hp.health["stabilized"]==JsonPrimitive(true)) { Text("День восстановления") }
             }
-            if (!preview) ShareButton({ nav.go(nav.current+"/print") }) { Text("Печать") }
+            if (!preview) ShareButton({ nav.printSheet() }) { Text("Печать") }
         }
         ShareHint("Стабилизацию подтверждает ведущий после успешной проверки.")
     }
     if (open) DamageDialog(hp,editor) { open=false }
-}
-
-@Composable
-internal fun DamageDialog(hp: RedHealth,editor: SheetEditor,close: () -> Unit) {
-    var text by remember { mutableStateOf("") }
-    var location by remember { mutableStateOf("body") }
-    var mode by remember { mutableStateOf("full") }
-    var critical by remember { mutableStateOf(false) }
-    var nonlethal by remember { mutableStateOf(false) }
-    var wear by remember { mutableIntStateOf(1) }
-    val change = text.toIntOrNull()?.takeIf { it in 0..100000 }?.let {
-        hp.damage(it,location,mode,wear,critical,nonlethal)
-    }
-    ShareDialog(onDismissRequest=close,title={ ShareHeading("Получить урон") },text={
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding(),
-            verticalArrangement=Arrangement.spacedBy(9.dp)) {
-            ShareLabeledField(text,{ text=it.filter(Char::isDigit).take(6) },"Урон")
-            ScrollTabs(listOf("Тело","Голова"),if(location=="body")0 else 1) { location=if(it==0)"body" else "head" }
-            ChooseRow("Защита",listOf("full" to "Полная","half" to "Половина","ignore" to "Не учитывать"),
-                listOf(mode)) { mode=it }
-            Counter("Износ SP",wear,0..10) { wear=it }
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                ShareCheckbox(critical,{ critical=it },enabled=!nonlethal)
-                Text("Критическое попадание")
-            }
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                ShareCheckbox(nonlethal,{ nonlethal=it;if(it)critical=false })
-                Text("Несмертельный урон")
-            }
-            if (change!=null) {
-                ShareValueRow("Защита",change.protection.toString())
-                ShareValueRow("Потери HP",change.hpLoss.toString(),filled=true)
-                ShareValueRow("Износ SP",change.wear.toString())
-            }
-        }
-    },confirmButton={ ShareButton({
-        if(change!=null) editor.apply(change.edits,close)
-    },enabled=editor.enabled && change?.edits?.isNotEmpty()==true) { Text("Применить") } },
-        dismissButton={ ShareTextButton(close) { Text("Отмена") } })
 }
 
 @Composable

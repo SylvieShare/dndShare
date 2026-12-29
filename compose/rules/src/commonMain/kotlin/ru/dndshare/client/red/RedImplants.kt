@@ -98,6 +98,15 @@ class RedImplants(val actor: RedPlay) {
         }
     }
 
+    fun repair(uid:String):List<SheetPatch> {
+        val row=installed.findUid(uid)
+        val damaged=actor.armorTracks(row,implant=true).filter { it.value>0 }
+        require(damaged.isNotEmpty()) { "Защита не требует восстановления." }
+        val wear=row["ablation"].objectValue().toMutableMap()
+        damaged.forEach { wear[it.key]=JsonPrimitive(it.value-1) }
+        return listOf(patch(installed.change(row,row.set("ablation" to JsonObject(wear)))))
+    }
+
     fun remove(uid: String): List<SheetPatch> {
         val before = installed.findUid(uid)
         require(installed.none { it.text("parentUid")==uid }) { "Сначала снимите вложенные импланты." }

@@ -83,7 +83,7 @@ internal fun RedDashboard(
                     ShareTextButton({session=true},enabled=editor.enabled) {Text("Новая сессия")}
                     if(!preview) {
                         val nav=LocalNav.current
-                        ShareIconButton({ nav.go(nav.current+"/print") }) {
+                        ShareIconButton({ nav.printSheet() }) {
                             RedIcon(Res.drawable.lucide_scroll_text,redCoral,"Печать")
                         }
                     }

@@ -5,7 +5,10 @@ import kotlin.uuid.Uuid
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 
-data class RedHealthChange(val hpLoss: Int,val protection: Int,val wear: Int,val edits: List<SheetPatch>)
+data class RedHealthChange(
+    val hpLoss: Int, val protection: Int, val wear: Int, val edits: List<SheetPatch>,
+    val remaining: Int, val penetrating: Int, val deflected: Int, val criticalInjury: Boolean,
+)
 
 class RedHealth(val actor: RedPlay,val stats: RedModifiers) {
     val health = actor.values["health"].objectValue()
@@ -16,12 +19,8 @@ class RedHealth(val actor: RedPlay,val stats: RedModifiers) {
     val injuries = health.records("injuries")
     val conditions = health.records("conditions")
 
-    private fun protection(row: JsonObject,location: String,implanted: Boolean): Int = if (implanted) when(row.text("key")) {
-        "cyberware-skin-weave" -> 7
-        "cyberware-subdermal-armor" -> 11
-        else -> 0
-    } else if (row["equipped"]==JsonPrimitive(true)) actor.catalogue[row.text("key")]?.facts?.get(location+"SP").number()
-        else 0
+    private fun protection(row: JsonObject,location: String,implanted: Boolean): Int =
+        if (implanted || row["equipped"]==JsonPrimitive(true)) actor.layerProtection(row,location,implanted) else 0
 
     fun armor(location: String): Int {
         fun best(rows: List<JsonObject>,implant: Boolean) = rows.maxOfOrNull {
@@ -29,6 +28,8 @@ class RedHealth(val actor: RedPlay,val stats: RedModifiers) {
         } ?: 0
         return maxOf(0,best(actor.entries,false),best(implants,true))
     }
+
+    val headMultiplier get() = if (injuries.any { it.text("key")=="criticalinjury-cracked-skull" }) 3 else 2
 
     /** Mirrors the RED document rules. Apply armor, conditions and HP in a single sheet edit. */
     fun damage(amount: Int,location: String,mode: String,wear: Int,critical: Boolean,nonlethal: Boolean): RedHealthChange {
@@ -42,7 +43,7 @@ class RedHealth(val actor: RedPlay,val stats: RedModifiers) {
         val guard = actor.roles.firstOrNull { it.text("key")=="solo" }?.get("choices").objectValue()["damageDeflection"].number()
         val use = amount>0 && guard>0 && mode!="ignore" && combat["damageDeflectionUsed"]!=JsonPrimitive(true)
         val remainder = (amount-(if(use) guard else 0)-resistance).coerceAtLeast(0)
-        val factor = if (location!="head") 1 else if (injuries.any { it.text("key")=="criticalinjury-cracked-skull" }) 3 else 2
+        val factor = if (location=="head") headMultiplier else 1
         val loss = remainder*factor + if (critical && !nonlethal) 5 else 0
         val left = (current-loss).coerceAtLeast(if(nonlethal) minOf(1,current) else 0)
         val ablation = if (remainder>0 && mode!="ignore" && !nonlethal) wear else 0
@@ -65,7 +66,8 @@ class RedHealth(val actor: RedPlay,val stats: RedModifiers) {
             adjust("inventory","entries",actor.entries,false)
             adjust("cyberware","installations",implants,true)
         }
-        return RedHealthChange(loss,resistance,ablation,edits)
+        return RedHealthChange(loss,resistance,ablation,edits,left,remainder,
+            if (use) minOf(amount,guard) else 0, !nonlethal && (critical || (current<=0 && loss>0)))
     }
 
     fun revive(amount: Int): List<SheetPatch> {

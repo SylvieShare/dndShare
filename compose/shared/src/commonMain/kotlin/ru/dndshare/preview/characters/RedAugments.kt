@@ -50,6 +50,13 @@ internal fun RedAugments(actor: RedPlay,editor: SheetEditor) {
             if (parent!=null) ShareHint("Основание · " + name(parent))
             val capacity = implants.capacity(row)
             if (capacity>0) ShareValueRow("Слоты",implants.slots(uid).toString()+" / "+capacity)
+            val armor=actor.armorTracks(row,implant=true)
+            if (armor.isNotEmpty()) {
+                ShareHint(armor.joinToString("   ") { it.summary })
+                if (editor.owner && armor.any { it.value>0 }) ShareSecondaryButton({
+                    editor.edit { implants.repair(uid) }
+                },enabled=editor.enabled) { Text("Восстановить 1 SP · день отдыха") }
+            }
             if (disabled) ShareHint("Отключён") else RedBonusSwitches(actor,editor,row,true)
             record?.data?.text("description")?.takeIf { it.isNotBlank() }?.let { RichDescription(it) }
             if (editor.owner) FlowRow {

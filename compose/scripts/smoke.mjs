@@ -64,6 +64,7 @@ import {structureSmoke} from './structure-smoke.mjs'
 import {partySmoke} from './party-smoke.mjs'
 import {searchSmoke} from './search-smoke.mjs'
 import {roomsSmoke} from './rooms-smoke.mjs'
+import {configureRedDamage,redDamageSmoke} from './red-damage-smoke.mjs'
 import {redSurfaceSmoke} from './red-surface-smoke.mjs'
 import {redSmoke} from './red-smoke.mjs'
 import {displaySmoke} from './display-smoke.mjs'
@@ -100,7 +101,7 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
   thumbnail:process.argv.includes('--cover') ? fs.readFileSync(path.join(root,'shared/build/generated/dndArtwork/drawable/character_placeholder.png')) : undefined,
   revokeResource:process.argv.includes('--resource-revoked'),
   recordSheetEvents:process.argv.includes('--dawn') || process.argv.includes('--inventory-events') || process.argv.includes('--resource-events'),
-  configure: process.argv.includes('--print-layout') ? printFixture : process.argv.includes('--heavy-sheet') ? configureHeavySheet : process.argv.includes('--stats') ? configureStatMenu : (process.argv.includes('--stock') || process.argv.includes('--stock-wide')) ? data=>{ data.party.session.sourceVersionId=1 } : process.argv.includes('--chat-pair') ? data=>{
+  configure: process.argv.includes('--red-damage') ? configureRedDamage : process.argv.includes('--print-layout') ? printFixture : process.argv.includes('--heavy-sheet') ? configureHeavySheet : process.argv.includes('--stats') ? configureStatMenu : (process.argv.includes('--stock') || process.argv.includes('--stock-wide')) ? data=>{ data.party.session.sourceVersionId=1 } : process.argv.includes('--chat-pair') ? data=>{
     data.mailRoom.participants.push({charUuid:'guide',charId:35,data:{values:{name:'Марек'}},canOpenSheet:false})
     data.offers.length=0
   } : process.argv.includes('--dictionary') ? data=>{
@@ -799,7 +800,7 @@ async function check(){
         assert.deepEqual(errors,[])
         return
       }
-      const auditProbes = [['--vampire',vampireSmoke],['--snapshot',snapshotSmoke],['--timer-windows',timerWindowsSmoke],['--prior-session',priorSessionSmoke],['--prior-wizard',priorWizardSmoke],['--recovery-lock',recoveryLockSmoke],['--admin',adminSmoke],['--atlas',atlasSmoke],['--texture',textureSmoke],['--normal',normalSmoke],['--editor',editorSmoke],['--cameras',cameraSmoke],['--image-map',imageMapSmoke],['--scene',sceneSmoke],['--glass',glassSmoke],['--ground',groundSmoke],['--materials',materialsSmoke],['--story-motion',storyMotionSmoke],['--story-blocks',storyBlocksSmoke],['--display',displaySmoke], ['--sequence',sequenceSmoke], ['--session',sessionSmoke], ['--diary',diarySmoke], ['--effects',effectsSmoke], ['--party',partySmoke], ['--equipment',equipmentSmoke], ['--potions',potionsSmoke], ['--abilities',abilitiesSmoke], ['--stats',statSmoke], ['--dnd-controls',dndControlsSmoke], ['--systems',systemSmoke], ['--red-surface',redSurfaceSmoke], ['--world',worldSmoke],['--world-scene',worldSceneSmoke], ['--queue',queueSmoke], ['--recovery',recoverySmoke], ['--reconnect',reconnectSmoke]]
+      const auditProbes = [['--red-damage',redDamageSmoke],['--vampire',vampireSmoke],['--snapshot',snapshotSmoke],['--timer-windows',timerWindowsSmoke],['--prior-session',priorSessionSmoke],['--prior-wizard',priorWizardSmoke],['--recovery-lock',recoveryLockSmoke],['--admin',adminSmoke],['--atlas',atlasSmoke],['--texture',textureSmoke],['--normal',normalSmoke],['--editor',editorSmoke],['--cameras',cameraSmoke],['--image-map',imageMapSmoke],['--scene',sceneSmoke],['--glass',glassSmoke],['--ground',groundSmoke],['--materials',materialsSmoke],['--story-motion',storyMotionSmoke],['--story-blocks',storyBlocksSmoke],['--display',displaySmoke], ['--sequence',sequenceSmoke], ['--session',sessionSmoke], ['--diary',diarySmoke], ['--effects',effectsSmoke], ['--party',partySmoke], ['--equipment',equipmentSmoke], ['--potions',potionsSmoke], ['--abilities',abilitiesSmoke], ['--stats',statSmoke], ['--dnd-controls',dndControlsSmoke], ['--systems',systemSmoke], ['--red-surface',redSurfaceSmoke], ['--world',worldSmoke],['--world-scene',worldSceneSmoke], ['--queue',queueSmoke], ['--recovery',recoverySmoke], ['--reconnect',reconnectSmoke]]
         .filter(([flag])=>process.argv.includes(flag) || (flag==='--prior-wizard' && process.argv.includes('--wizard-media')))
       if (auditProbes.length) {
         assert.equal(auditProbes.length,1,'Run each sync scenario with a fresh fixture')

@@ -6,6 +6,17 @@ import ru.dndshare.data.*
 import ru.dndshare.client.model.*
 
 class NavigationTest {
+    @Test fun printRouteKeepsTheOriginalSectionAndSessionInBackHistory() {
+        val nav=Navigation()
+        val path="/char/runner?tab=combat&session=table"
+        nav.go(path)
+        assertEquals(path,nav.current)
+        nav.printSheet()
+        assertEquals("/char/runner/print",nav.current)
+        nav.back()
+        assertEquals(path,nav.current)
+    }
+
     @Test fun launcherUsesVerifiedOwnerWithoutChangingHistoryOrSwallowingLinks() {
         val nav=Navigation()
         val signed=AccountState(user=User(7,"Игрок"),checking=false)

@@ -71,6 +71,7 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],historyStre
     if(p==='/text')return reply({texts:[]})
     if(p==='/inventory/icon-presets')return reply({presets:[]})
     if(p==='/cyberpunk-red/catalogue')return reply({items:[
+      ...(data.extraRedItems??[]),
       {id:90,typeId:20,name:'Линия',data:{red_key:'cyberware-neural-link',red_kind:'cyberware',facts:{price:500,slots:5,foundation:true,cyberCategory:'neuralWare',humanity:7,humanityRoll:'2d6'}}},
       {id:91,typeId:20,name:'Интерфейсные разъёмы',data:{red_key:'cyberware-interface-plugs',red_kind:'cyberware',facts:{price:500,size:1,cyberCategory:'neuralWare',humanity:7,humanityRoll:'2d6'}}},
       {id:92,typeId:20,name:'Световая татуировка',data:{red_key:'cyberware-light-tattoo',red_kind:'cyberware',facts:{price:100,size:1,cyberCategory:'fashionware',humanity:0,humanityRoll:'0'}}},

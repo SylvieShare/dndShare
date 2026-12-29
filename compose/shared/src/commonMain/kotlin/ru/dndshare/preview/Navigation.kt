@@ -183,6 +183,11 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
         replaceAddress(safe)
     }
 
+    internal fun printSheet() {
+        val path = current.substringBefore('?')
+        if (path.startsWith("/char/") && !path.endsWith("/print")) go("$path/print")
+    }
+
     /** Replace a section within a sheet. The active session is part of its identity. */
     internal fun sheetSection(id:String,tab:String?) {
         val path="/char/$id"

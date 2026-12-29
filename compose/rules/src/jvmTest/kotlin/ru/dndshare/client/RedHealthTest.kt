@@ -16,6 +16,62 @@ class RedHealthTest {
         """{"facts":{"bodySP":11,"headSP":0},"red_kind":"armor","red_key":"jacket"}""").jsonObject))
     private fun game(doc: JsonObject)=testRedHealth(RedPlay(doc.getValue("values").jsonObject,RedCore(JsonObject(emptyMap())),items))
 
+    @Test fun damagePreviewUsesActualHealthAndIncludesTheMortalInjuryRule() {
+        val hp=game(source)
+        val head=hp.damage(12,"head","half",1,true,false)
+        assertEquals(4,head.protection)
+        assertEquals(2,head.deflected)
+        assertEquals(6,head.penetrating)
+        assertEquals(17,head.hpLoss)
+        assertEquals(23,head.remaining)
+        assertTrue(head.criticalInjury)
+        val next=game(applySheetPatches(source,head.edits))
+        assertEquals(head.remaining,next.current)
+        assertEquals(6,next.armor("head"))
+        assertEquals(11,next.armor("body"))
+        val stun=next.damage(100,"body","full",2,true,true)
+        assertEquals(1,stun.remaining)
+        assertEquals(0,stun.wear)
+        assertFalse(stun.criticalInjury)
+        val downDoc=applySheetPatches(source,hp.damage(50,"body","ignore",1,false,false).edits)
+        val down=game(downDoc)
+        val hit=down.damage(1,"body","ignore",1,false,false)
+        assertEquals(0,hit.remaining)
+        assertTrue(hit.criticalInjury)
+        assertEquals(1,game(applySheetPatches(downDoc,hit.edits))
+            .health["deathSavePenalty"].number())
+        assertFalse(down.damage(1,"body","full",1,false,false).criticalInjury)
+    }
+
+    @Test fun restRepairsBothImplantLocationsWithoutTouchingOtherArmorOrUnknownFields() {
+        val installed=Json.parseToJsonElement("""[{"uid":"skin","key":"cyberware-skin-weave",
+            "ablation":{"head":1,"body":3,"extension":7},"note":"архив"},
+            {"uid":"spare","key":"cyberware-skin-weave","ablation":{"body":1}}]""")
+        val doc=applySheetPatches(source,listOf(SheetPatch(path=sheetPath("values","cyberware","installations"),value=installed)))
+        val actor=game(doc).actor
+        val restored=game(applySheetPatches(doc,RedImplants(actor).repair("skin"))).actor
+        val rows=RedImplants(restored).installed
+        assertEquals(2,rows.first()["ablation"].objectValue()["body"].number())
+        assertEquals(0,rows.first()["ablation"].objectValue()["head"].number())
+        assertEquals(7,rows.first()["ablation"].objectValue()["extension"].number())
+        assertEquals("архив",rows.first().text("note"))
+        assertEquals(installed.jsonArray[1],rows.last())
+        assertEquals(actor.inventory,restored.inventory)
+        assertFailsWith<IllegalArgumentException>{ RedImplants(game(source).actor).repair("skin") }
+    }
+
+    @Test fun manualAblationAndShieldHitPointsUseSeparateBoundsAndPreserveNestedData() {
+        val armor=CatalogueItem(5,1,"Защита",data=Json.parseToJsonElement(
+            """{"red_kind":"armor","red_key":"jacket","facts":{"bodySP":11,"headSP":5,"shieldHP":10}}""").jsonObject)
+        val actor=RedPlay(source.getValue("values").jsonObject,RedCore(JsonObject(emptyMap())),mapOf("jacket" to armor))
+        val changes=actor.adjust("item",1,true,armor=mapOf("body" to 4,"head" to 5,"shieldHP" to 0))
+        assertEquals(1,changes.size)
+        val row=game(applySheetPatches(source,changes)).actor.entries.single()
+        assertEquals(listOf(7,0,0),actor.armorTracks(row).map { it.remaining })
+        for ((key,n) in listOf("head" to 6,"shieldHP" to 11,"body" to -1,"unknown" to 1))
+            assertFailsWith<IllegalArgumentException>{ actor.adjust("item",1,true,armor=mapOf(key to n)) }
+    }
+
     @Test fun reviveKeepsInjuriesAndRestoresOnlyTheSelectedHealth() {
         val hp=WireJson.parseToJsonElement(
             """{"dead":true,"current":0,"deathSavePenalty":3,"injuries":[{"key":"scar"}],"extension":1}""")

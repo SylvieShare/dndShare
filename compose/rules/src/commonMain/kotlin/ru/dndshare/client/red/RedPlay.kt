@@ -82,7 +82,7 @@ class RedPlay(val values: JsonObject,val core: RedCore,val catalogue: Map<String
         }
     }
 
-    fun adjust(uid: String,count: Int,equipped: Boolean,space: String? = null): List<SheetPatch> {
+    fun adjust(uid: String,count: Int,equipped: Boolean,space: String? = null,armor:Map<String,Int> = emptyMap()): List<SheetPatch> {
         require(count in 0..100000)
         val item = entries.findUid(uid)
         require(item.text("linkedCyberUid").isBlank() || count==item["count"].number()) { "Запись связана с имплантом." }
@@ -92,7 +92,7 @@ class RedPlay(val values: JsonObject,val core: RedCore,val catalogue: Map<String
             require(deck.current?.text("uid")!=uid) { "Сначала снимите кибердеку." }
             return listOf(gear(entries.change(item,null)))
         }
-        val next = item.set("count" to JsonPrimitive(count),"equipped" to JsonPrimitive(equipped))
+        val next = updateArmor(item,armor).set("count" to JsonPrimitive(count),"equipped" to JsonPrimitive(equipped))
         val moved = if (space==null) next else {
             spaces.findUid(space)
             next.set("spaceUid" to JsonPrimitive(space))

@@ -66,10 +66,7 @@ internal fun redPrintSections(actor:RedPlay,effective:RedModifiers): List<PrintS
                 if (facts!=null) {
                     if (facts.text("damage").isNotBlank()) add(facts.text("damage"))
                     if (facts["magazine"].number()>0) add(row["loaded"].number().toString()+" / "+facts["magazine"].number())
-                    for ((key,name) in listOf("head" to "SP головы","body" to "SP тела")) {
-                        val base = facts[key+"SP"].number()
-                        if (base>0) add(name+" "+(base-row["ablation"].objectValue()[key].number()).coerceAtLeast(0))
-                    }
+                    actor.armorTracks(row).forEach { add(it.summary) }
                 }
             }
             add(label(row) to details.joinToString(" · "))
@@ -81,6 +78,7 @@ internal fun redPrintSections(actor:RedPlay,effective:RedModifiers): List<PrintS
             val details = buildList {
                 add(row.text("location").ifBlank { "Тело" })
                 row.text("parentUid").takeIf { it.isNotBlank() }?.let { byUid[it] }?.let { add("Основание · "+label(it)) }
+                actor.armorTracks(row,implant=true).forEach { add(it.summary) }
                 if (row["disabled"]==JsonPrimitive(true)) add("Отключён")
             }
             add(label(row) to details.joinToString(" · "))

@@ -357,7 +357,7 @@ internal fun SheetHeader(
                 }
                 SheetAction("Версия для печати", Res.drawable.lucide_book_open) {
                     close()
-                    nav.go(nav.current.substringBefore('?') + "/print")
+                    nav.printSheet()
                 }
                 ShareMenuDivider()
                 if (teach != null) SheetAction("Пройти обучение снова", Res.drawable.lucide_info) { close(); teach() }

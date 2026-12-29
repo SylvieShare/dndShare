@@ -45,9 +45,15 @@ internal fun RedGear(actor:RedPlay,editor:SheetEditor,hp:RedHealth,combat:Boolea
                 }
                 ShareHint("× " + row["count"].number(1))
             }
+            val armor=remember(actor,row) { actor.armorTracks(row) }
+            if (armor.isNotEmpty()) ShareHint(armor.joinToString("   ") { it.summary })
             if (equipped) RedBonusSwitches(actor,editor,row,false)
         }
         if (selected==uid) key(uid) {
+            val original=remember { row }
+            val stale=original!=row
+            val armor=actor.armorTracks(row)
+            val armorChanges=remember { mutableStateMapOf<String,Int>() }
             var count by remember { mutableStateOf(row.text("count")) }
             var wearing by remember { mutableStateOf(equipped) }
             var home by remember { mutableStateOf(row.text("spaceUid")) }
@@ -55,7 +61,7 @@ internal fun RedGear(actor:RedPlay,editor:SheetEditor,hp:RedHealth,combat:Boolea
             var error by remember { mutableStateOf<String?>(null) }
             val linked = row.text("linkedCyberUid").isNotBlank()
             fun save(amount: Int) {
-                val changes = runCatching { actor.adjust(uid,amount,wearing,home.takeIf { it in spaces }) }
+                val changes = runCatching { actor.adjust(uid,amount,wearing,home.takeIf { it in spaces },armorChanges) }
                 changes.onFailure { error=it.message }
                 changes.onSuccess { editor.apply(it) { selected=null } }
             }
@@ -77,13 +83,22 @@ internal fun RedGear(actor:RedPlay,editor:SheetEditor,hp:RedHealth,combat:Boolea
                                     plan.onSuccess { editor.apply(it) { selected=null } }
                                 },enabled=editor.enabled && row["count"].number()>0) { Text("Применить предмет") }
                             }
+                            if (stale) ShareHint("Предмет изменился. Откройте его заново.")
+                            for (track in armor) {
+                                val value=armorChanges[track.key] ?: track.value
+                                val label=if(track.shield) "HP щита" else track.label+" · износ"
+                                ShareHint(track.copy(value=value).summary)
+                                Counter(label,value,0..maxOf(track.maximum,track.value)) {
+                                    armorChanges[track.key]=it.coerceAtMost(track.maximum)
+                                }
+                            }
                             ShareLabeledField(count,{ count=it.filter(Char::isDigit).take(6) },"Количество",enabled=!linked)
                             if (spaces.isNotEmpty()) ChooseRow("Где хранится",spaces.toList(),listOf(home)) { home=it }
                             Row(verticalAlignment=Alignment.CenterVertically) {
                                 Text("Экипировано",Modifier.weight(1f))
                                 ShareSwitch(wearing,{ wearing=it })
                             }
-                            if (!linked) ShareTextButton({ if (confirm) save(0) else confirm=true },enabled=editor.enabled) {
+                            if (!linked) ShareTextButton({ if (confirm) save(0) else confirm=true },enabled=editor.enabled && !stale) {
                                 Text(if(confirm) "Подтвердить удаление" else "Убрать из инвентаря",color=Share.colors.danger)
                             }
                         } else ShareValueRow("Количество",count)
@@ -91,7 +106,7 @@ internal fun RedGear(actor:RedPlay,editor:SheetEditor,hp:RedHealth,combat:Boolea
                     }
                 },confirmButton={
                     if (editor.owner) ShareButton({ save(count.toInt()) },
-                        enabled=editor.enabled && count.toIntOrNull() in 1..100000) { Text("Сохранить") }
+                        enabled=editor.enabled && !stale && count.toIntOrNull() in 1..100000) { Text("Сохранить") }
                 },dismissButton={ ShareTextButton({ selected=null }) { Text("Закрыть") } })
         }
     }
