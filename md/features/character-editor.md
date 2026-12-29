@@ -349,11 +349,8 @@ Android на Capacitor использует тот же InputDescription вну�
 поля отделяются увеличенными промежутками и приглушёнными подписями.
 
 
-Character notes/personality fields that are descriptions store the HTML emitted
-by `InputDescription` and render through the DnD adapter over `RichContent`.
-The toolbar inserts ordinary links plus atomic dice/item/suggest references;
-selecting an existing reference offers change/delete actions. A field has one
-schema key; components do not try `desc` and then `description`.
+Заметки и описания личности сохраняют HTML по одному ключу схемы. Vue использует InputDescription и адаптер RichContent. Ссылки, формулы бросков, предметы и словарные значения можно добавить, изменить или удалить целиком.
+В [редакторе Compose](../../compose/shared/src/commonMain/kotlin/ru/dndshare/preview/RichEditor.kt) замена текста учитывает исходное выделение и позицию курсора. Если у двух вставок одинаковая подпись, сохраняется адрес или формула именно оставшейся вставки. При автокоррекции за пределами выделения редактор сверяет неизменившиеся части текста. Частичное удаление ссылки или броска запрещено.
 
 Открытое из меню заклинания справочное описание получает живой контекст именно
 этой записи: характеристику её класса или врождённого источника, бонус

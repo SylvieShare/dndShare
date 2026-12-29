@@ -1,5 +1,6 @@
 package ru.dndshare.preview
 
+import androidx.compose.ui.text.TextRange
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
@@ -112,18 +113,26 @@ internal data class RichDocument(
     private fun splice(start: Int,end: Int,insert: List<RichPart>): RichDocument =
         copy(parts=mergeParts(slice(0,start) + insert + slice(end,text.length)))
 
-    fun change(next: String, typing: Set<Decoration>? = null): RichDocument {
+    fun change(
+        next: String, typing: Set<Decoration>? = null,
+        selection: TextRange? = null, caret: TextRange? = null,
+    ): RichDocument {
         if (text == next) return this
-        var start = 0
-        var tail = 0
-        val limit = minOf(text.length,next.length)
-        while (start < limit && text[start] == next[start]) start++
-        while (tail < limit - start && text[text.lastIndex-tail] == next[next.lastIndex-tail]) tail++
-        if (start > 0 && text.getOrNull(start)?.isLowSurrogate() == true) start--
-        if (tail > 0 && text[text.length-tail].isLowSurrogate()) tail--
-        val previous = ranges().lastOrNull { (at,part) -> start > at && start <= at + part.text.length }?.second
-        val marks = typing ?: previous?.takeIf { it.atom == null }?.marks.orEmpty()
-        return splice(start,text.length-tail,listOf(RichPart(next.substring(start,next.length-tail),marks, color = previous?.color)))
+        // Equal labels can point to different items. Use the actual selection for a
+        // contiguous edit, but verify both sides before trusting an IME cursor.
+        val range = editRange(text, next, selection, caret)
+        val start = range.min
+        val end = range.max
+        val insertedEnd = next.length - (text.length - end)
+        if (start == insertedEnd) return splice(start,end,emptyList())
+        val replaceSelection = selection != null && !selection.collapsed &&
+            selection.min == start && selection.max == end
+        val style = ranges().firstOrNull { (at,part) ->
+            if (replaceSelection) start >= at && start < at + part.text.length
+            else start > at && start <= at + part.text.length
+        }?.second?.takeIf { it.atom == null }
+        val added = RichPart(next.substring(start,insertedEnd),typing ?: style?.marks.orEmpty(),color=style?.color)
+        return splice(start,end,listOf(added))
     }
 
     fun decorate(start: Int,end: Int,style: Decoration?): RichDocument {
@@ -149,6 +158,32 @@ internal data class RichDocument(
         val insert = if (value == null) emptyList() else listOf(RichPart(value.label,atom=value))
         return splice(start,end,insert)
     }
+}
+
+private fun editRange(old: String, next: String, selection: TextRange?, caret: TextRange?): TextRange {
+    if (selection != null && caret != null && caret.collapsed && selection.max <= old.length && caret.end <= next.length) {
+        val delta = next.length - old.length
+        val start = if (selection.collapsed) minOf(selection.start,caret.end) else selection.min
+        val end = caret.end - delta
+        val matchesSelection = if (selection.collapsed) {
+            if (delta < 0) caret.end == start && selection.start in start..end
+            else start == selection.start && end == start
+        } else end == selection.max
+        if (matchesSelection && start <= caret.end && end in start..old.length &&
+            old.regionMatches(0,next,0,start) && old.regionMatches(end,next,caret.end,old.length-end) &&
+            old.getOrNull(start)?.isLowSurrogate() != true && old.getOrNull(end)?.isLowSurrogate() != true) {
+            return TextRange(start,end)
+        }
+    }
+    // Autocorrection and composing keyboards can replace text outside the selection.
+    var start = 0
+    var tail = 0
+    val limit = minOf(old.length,next.length)
+    while (start < limit && old[start] == next[start]) start++
+    while (tail < limit - start && old[old.lastIndex-tail] == next[next.lastIndex-tail]) tail++
+    if (start > 0 && old.getOrNull(start)?.isLowSurrogate() == true) start--
+    if (tail > 0 && old[old.length-tail].isLowSurrogate()) tail--
+    return TextRange(start,old.length-tail)
 }
 
 private fun mergeParts(input: List<RichPart>): List<RichPart> {

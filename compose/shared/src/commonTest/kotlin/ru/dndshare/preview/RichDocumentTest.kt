@@ -1,12 +1,58 @@
 package ru.dndshare.preview
 
 import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextRange
 import kotlinx.serialization.json.*
 import kotlin.test.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 
 class RichDocumentTest {
+    @Test fun deletingEqualLinkLabelsKeepsTheCorrectTarget() {
+        val first = """<a href="/handbook/item/12">Посох</a>"""
+        val second = """<a href="/handbook/item/54">Посох</a>"""
+        val doc = richDocument("<p>$first$second</p>")
+        assertEquals("ПосохПосох",doc.text)
+        for (range in listOf(TextRange(0,5),TextRange(5,0))) {
+            assertEquals("<p>$second</p>",doc.change("Посох",selection=range,caret=TextRange(0)).html())
+        }
+        assertEquals("<p>$first</p>",doc.change("Посох",selection=TextRange(5,10),caret=TextRange(5)).html())
+        assertFailsWith<IllegalArgumentException> {
+            doc.change("ПосоПосох",selection=TextRange(4,5),caret=TextRange(4))
+        }
+    }
+
+    @Test fun replacementCanShareAPrefixWithTheSelectedRoll() {
+        val a = formulaAtom("dice","1к6","Урон",null)
+        val b = formulaAtom("dice","2к8","Урон",null)
+        val doc = richDocument("").atom(0,0,a).atom(4,4,b)
+        val changed = doc.change("Урон огнёмУрон",selection=TextRange(0,4),caret=TextRange(10))
+        assertEquals("Урон огнём",changed.parts.first().text)
+        assertNull(changed.parts.first().atom)
+        assertEquals(b,changed.parts.last().atom)
+        assertEquals("<p>Урон огнём"+b.html()+"</p>",changed.html())
+    }
+
+    @Test fun equalLettersKeepTheCorrectFormattingForTypingBackspaceAndDelete() {
+        val doc = richDocument("<p><strong>А</strong><em>А</em>А</p>")
+        val expected = "<p><strong>А</strong>А</p>"
+        assertEquals(expected,doc.change("АА",selection=TextRange(2),caret=TextRange(1)).html())
+        assertEquals(expected,doc.change("АА",selection=TextRange(1),caret=TextRange(1)).html())
+        assertEquals("<p><strong>АА</strong><em>А</em>А</p>",
+            doc.change("АААА",selection=TextRange(1),caret=TextRange(2)).html())
+        val colored = richDocument("""<p>А<span style="color: #68b9ff"><em>А</em></span></p>""")
+        assertEquals("""<p>А<span style="color: #68b9ff"><em>Б</em></span></p>""",
+            colored.change("АБ",selection=TextRange(1,2),caret=TextRange(2)).html())
+    }
+
+    @Test fun fallbackForAutocorrectAndUtf16PreservesUnchangedRuns() {
+        val doc = richDocument("<p>🎁<strong>🎁</strong> кот</p>")
+        assertEquals("<p><strong>🎁</strong> кот</p>",
+            doc.change("🎁 кот",selection=TextRange(2),caret=TextRange(0)).html())
+        assertEquals("<p>🎁<strong>🎁</strong> кит</p>",
+            doc.change("🎁🎁 кит",selection=TextRange(8),caret=TextRange(8)).html())
+    }
+
     @Test fun inlineEditingRetainsColorsLinksAndNewTypingMarks() {
         val html = """<p><span style="color: #68b9ff">Лёд</span> <a href="/handbook/item/12">Посох</a></p>"""
         val original = richDocument(html)

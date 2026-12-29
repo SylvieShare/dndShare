@@ -200,7 +200,7 @@ internal fun RichEditor(value: String,label: String,limit: Int,close: () -> Unit
                 ShareSelectionField(field,{ next ->
                     update {
                         require(next.text.length<=limit) { "Сократите текст до $limit символов." }
-                        set(document.change(next.text, typing),next)
+                        set(document.change(next.text, typing, field.selection, next.selection),next)
                     }
                 },Modifier.fillMaxWidth(),minLines = minLines,maxLines = if (embedded) maxOf(minLines, 10) else 18,visualTransformation = highlight,
                     placeholder = { Text("Введите текст") })

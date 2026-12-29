@@ -41,4 +41,31 @@ export async function richSheetSmoke(page, url, capture) {
   await page.reload()
   await page.waitForSelector('canvas')
   await capture('rich-sheet-saved', 3000)
+
+  // Both anchors render the same word. A text-only diff deletes the second
+  // target even though the reader selected the first one.
+  const link=id=>'<a href="/handbook/item/'+id+'">Посох</a>'
+  const linked={...actions[1],description:'<p>'+link(12)+link(54)+' в сумке</p>'}
+  const seeded=await page.request.patch(endpoint+'/data',{data:{
+    baseVersion:updated.version,mutationId:'e24088dc-de14-4253-94fc-26d6d3b20d61',
+    patches:[{op:'set',path:['values','actions'],value:[actions[0],linked]}],
+  }})
+  assert.ok(seeded.ok())
+  await page.reload()
+  await page.waitForSelector('canvas')
+  await capture('rich-sheet-links',3200)
+  await tap(158,535)
+  await tap(56,655)
+  await page.keyboard.down('Shift')
+  for(let i=0;i<5;i++)await page.keyboard.press('ArrowRight',{delay:80})
+  await page.keyboard.up('Shift')
+  await capture('rich-sheet-selected-link',350)
+  await page.keyboard.press('Backspace')
+  await capture('rich-sheet-remaining-link',550)
+  const write=page.waitForResponse(r=>r.url()===endpoint+'/data' && r.request().method()==='PATCH',{timeout:8000})
+  await tap(318,808)
+  assert.ok((await write).ok())
+  const final=await (await page.request.get(endpoint)).json()
+  assert.equal(final.data.values.actions[1].description,'<p>'+link(54)+' в сумке</p>')
+  assert.deepEqual(final.data.values.actions[0],actions[0])
 }
