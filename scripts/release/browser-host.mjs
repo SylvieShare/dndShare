@@ -7,7 +7,7 @@ import {join} from 'node:path'
 import http from 'node:http'
 
 // Keep routing, immutable assets, cache headers and retirement identical to production.
-export async function browserHost(root,output) {
+export async function browserHost(root,output,timeoutSeconds=300) {
   const temp=mkdtempSync(join(tmpdir(),'dndshare-host-'))
   const binary=join(temp,process.platform==='win32'?'site.test.exe':'site.test')
   let child,exit
@@ -22,7 +22,7 @@ export async function browserHost(root,output) {
   }
   try {
     execFileSync('go',['test','-c','-o',binary,'./internal/web'],{cwd:root,stdio:'inherit'})
-    child=spawn(binary,['-test.run=^TestBrowserReleaseHarness$','-test.timeout=5m'],{
+    child=spawn(binary,['-test.run=^TestBrowserReleaseHarness$','-test.timeout='+timeoutSeconds+'s'],{
       cwd:root,env:{...process.env,DND_TEST_RELEASE_ROOT:output},stdio:['pipe','pipe','inherit']})
     exit=once(child,'exit')
     const lines=createInterface({input:child.stdout})

@@ -19,6 +19,35 @@ export async function profileBoundarySmoke(page,url,capture,requests,output) {
   if(production)await page.waitForFunction(()=>!!navigator.serviceWorker.controller,null,{timeout:15000})
   const card={x:116,y:120,width:188,height:78}
   const ownerCard=await page.screenshot({clip:card})
+  // A warm browser still owns private cards locally. Stall the identity response and
+  // prove neither those cards nor a private request can race ahead of verification.
+  const path=root+'user/checkAuth'
+  const gate=Promise.withResolvers()
+  const calls=[]
+  const track=r=>{if(r.url().startsWith(root))calls.push(new URL(r.url()).pathname)}
+  const hold=async route=>{await gate.promise;await route.continue()}
+  page.on('request',track)
+  await page.route(path,hold)
+  try {
+    const checking=page.waitForRequest(path,{timeout:10000})
+    await page.reload({waitUntil:'domcontentloaded'})
+    await checking
+    await page.waitForSelector('canvas')
+    await capture('profile-checking',600)
+    assert.ok(!(await page.screenshot({clip:card})).equals(ownerCard),'Cached cards visible before authentication')
+    assert.deepEqual(calls.filter(p=>['/api/chars','/api/sources'].includes(p)),[])
+    const loaded=page.waitForResponse(r=>r.url()===root+'chars'&&r.ok(),{timeout:10000})
+    gate.resolve()
+    await loaded
+    await capture('profile-ready',900)
+    assert.ok((await page.screenshot({clip:card})).equals(ownerCard),'Verified owner card did not return')
+    for(const endpoint of ['/api/user/checkAuth','/api/chars','/api/sources'])
+      assert.equal(calls.filter(p=>p===endpoint).length,1,endpoint+' should load exactly once')
+  }finally{
+    gate.resolve()
+    await page.unroute(path,hold)
+    page.off('request',track)
+  }
   const offline=route=>route.abort('internetdisconnected')
   await page.route(root+'**',offline)
   if(production)await context.setOffline(true)

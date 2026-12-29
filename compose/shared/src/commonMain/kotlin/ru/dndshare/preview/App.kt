@@ -51,7 +51,9 @@ internal val LocalOpenReview = compositionLocalOf<(() -> Unit)?> { null }
 internal val LocalReviewCount = compositionLocalOf<Int?> { null }
 
 @Composable
-fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dndshare.client.character.SheetEngine, versionName: String? = null, photos: PhotoPicker? = null, printer: SheetPrinter? = null, uploads: UploadPicker? = null, platform: String = "android", issueSource:IssueSource?=null, foreground: Boolean = true) {
+fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dndshare.client.character.SheetEngine, versionName: String? = null, photos: PhotoPicker? = null, printer: SheetPrinter? = null, uploads: UploadPicker? = null, platform: String = "android", issueSource:IssueSource?=null, foreground: Boolean = true,
+    initialSession:kotlinx.coroutines.Deferred<Unit>?=null,
+) {
     val display = FontFamily(Font(Res.font.cormorant_garamond, weight = FontWeight.SemiBold))
     val typography = ShareTypography.copy(
         displayLarge = ShareTypography.displayLarge.copy(fontFamily = display, fontWeight = FontWeight.SemiBold),
@@ -71,8 +73,11 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
         onDispose { clear?.invoke() }
     }
     val start = rememberAction()
-    LaunchedEffect(client) { start.run { account.restore() } }
-    val sources = rememberRequest(space, cache = space::cachedSources) { space.sources() }
+    LaunchedEffect(client) { start.run { initialSession?.await() ?: account.restore() } }
+    // A private route cannot use guest preferences or show account data before verification.
+    val waitingForOwner=state.checking && state.user==null && privateRoute(navigation.current)
+    val sources=if (waitingForOwner) remember { Request<List<GameSource>>() }
+        else rememberRequest(space,cache=space::cachedSources) { space.sources() }
     val allSources=sources.value.orEmpty()
     val inherited = space.priorPreferences?.guest(state,allSources)
     LaunchedEffect(space,inherited) {
@@ -355,7 +360,8 @@ private fun AccountViewport(state:AccountState,content:@Composable BoxWithConstr
 
 @Composable
 private fun PageFrame(state: AccountState,path: String,creation: Boolean,web:Boolean,content: @Composable () -> Unit) {
-    if (((path.startsWith("/sessions/") || path.startsWith("/maps/editor/")) && state.user != null) ||
+    if ((state.checking && state.user==null && privateRoute(path)) ||
+        ((path.startsWith("/sessions/") || path.startsWith("/maps/editor/")) && state.user != null) ||
         (path.startsWith("/char/") && path.endsWith("/print"))) {
         content()
         return

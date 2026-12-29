@@ -6,6 +6,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import ru.dndshare.preview.maps.LocalTableFullscreen
 import kotlin.js.Promise
 import kotlin.io.encoding.Base64
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.await
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
@@ -328,6 +331,9 @@ fun main() {
         })
     }
     val client = Client(transport, BrowserStore, browserEvents, BrowserPhotos, BrowserPriorStorage)
+    // Start the existing profile check while the viewport is being prepared.
+    // The first composition awaits this same operation, including its offline/error handling.
+    val initialSession=MainScope().async(start=CoroutineStart.UNDISPATCHED) { client.account.restore() }
     val navigation = Navigation(route(), ::navigate)
     navigation.replaceAddress=::replaceAddress
     navigation.legacyPage=::legacyPage
@@ -342,7 +348,7 @@ fun main() {
     ComposeViewport(viewportContainerId = "dnd-root") {
         CompositionLocalProvider(LocalTableFullscreen provides browserFullscreen,LocalReducedMotion provides reducedMotion.value,
             LocalProfileSignal provides profileSignal.intValue,LocalWorkspaceFocus provides { requestWorkspaceFocus() }) {
-            DndApp(client, BrowserMedia, navigation, browserSheetEngine, photos = BrowserPhotos, uploads = BrowserUploads, platform = "web", foreground=foreground.value, issueSource=issueListener, printer = SheetPrinter(::printPage))
+            DndApp(client, BrowserMedia, navigation, browserSheetEngine, photos = BrowserPhotos, uploads = BrowserUploads, platform = "web", initialSession=initialSession, foreground=foreground.value, issueSource=issueListener, printer = SheetPrinter(::printPage))
         }
     }
 }
