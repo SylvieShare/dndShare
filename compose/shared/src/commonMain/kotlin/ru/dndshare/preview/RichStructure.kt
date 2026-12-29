@@ -169,7 +169,9 @@ private fun EditGroupDialog(job:EditBlock,limit:Int,source:String,close:()->Unit
                             }
                             ShareTextButton({ cell=i to x }) { Text(if (value.isBlank()) "Заполнить" else "Изменить") }
                         }
-                        if (value.isNotEmpty()) RichParagraph(value,CalculationContext())
+                        if (value.isNotEmpty()) CompositionLocalProvider(LocalSheetFormula provides null) {
+                            RichParagraph(value,CalculationContext())
+                        }
                         if (!block.structured && (block.list || table) && block.rows.size>1) {
                             val start=if (block.heading) 1 else 0
                             Row {

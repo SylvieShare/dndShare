@@ -31,9 +31,9 @@ internal fun AttackSettings(editor: SheetEditor, derived: DndDerivedValues, view
         "info" -> FormDialog(onDismissRequest = close, scrollable = true,
             title = { ShareHeading(view.item.name) }, text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (view.item.data.text("desc").isNotBlank()) RichDescription(view.item.data.text("desc"))
+                    if (view.item.data.text("desc").isNotBlank()) RichDescription(view.item.data.text("desc"),source=view.item)
                     for (line in view.attackSources) ShareValueRow(line.source, line.expression)
-                    if (entry.text("desc").isNotBlank()) RichDescription(entry.text("desc"))
+                    if (entry.text("desc").isNotBlank()) RichDescription(entry.text("desc"),source=view.item)
                 }
             }, confirmButton = { ShareTextButton(close) { Text("Закрыть") } })
         "delete" -> ShareDialog(onDismissRequest = close, title = { ShareHeading("Удалить оружие?") },

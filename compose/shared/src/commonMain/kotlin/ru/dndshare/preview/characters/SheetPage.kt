@@ -207,8 +207,9 @@ internal fun SheetPage(
                     { room -> rolls.chosen=null; detached=detached+room },
                     editor.enabled && !saved.pending && !request.loading && !action.busy,sheet.version,{ request.retry() }))
             })
+            val sharing=if (dnd) rememberFormulaSharing(id,editor.owner) else null
             if (dnd) {
-                SheetRollPanel(id,editor,derived,memberships,session) { request.value = it }
+                SheetRollPanel(id,editor,derived,memberships,session,sharing) { request.value = it }
                 if (editor.owner) PendingApplication(id,editor) { request.value = it }
             }
             if (!saved.pending || action.error != "Нет связи с сервером.") Feedback(action)
@@ -248,7 +249,11 @@ internal fun SheetPage(
             val combat = remember(derived) { CombatActions(derived) }
             val transferRoom = memberships.value?.firstOrNull { it.uuid==eventSession && !it.isGm }
             val transfer = if (transferRoom!=null && editor.owner) rememberSheetTransfer(editor,transferRoom) { request.retry() } else null
-            CompositionLocalProvider(LocalCombat provides combat, LocalCombatSession provides !memberships.value.isNullOrEmpty(),
+            val descriptionRoll=remember(rolls,derived,sharing,memberships) {
+                sharing?.let { SheetDescriptionRolls(rolls,derived,it,memberships) }
+            }
+            CompositionLocalProvider(LocalSheetFormula provides descriptionRoll,
+                LocalCombat provides combat, LocalCombatSession provides !memberships.value.isNullOrEmpty(),
                 LocalSheetTransfer provides transfer) {
                 Box(Modifier.fillMaxSize()) {
                     Row(Modifier.fillMaxSize()) {

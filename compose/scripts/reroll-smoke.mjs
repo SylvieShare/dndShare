@@ -4,8 +4,10 @@ import assert from 'node:assert/strict'
 export async function rerollSmoke(page,url,capture,requests) {
   assert.equal(new URL(url).hostname,'127.0.0.1')
   await page.setViewportSize({width:390,height:915})
+  await page.goto('about:blank')
+  const ready=page.waitForResponse(r=>r.url()===url+'api/char/lucky/sessions' && r.ok(),{timeout:17000})
   await page.goto(url+'#/char/lucky')
-  await page.reload()
+  await ready
   await page.waitForSelector('canvas')
   await page.waitForTimeout(1700)
   async function tap(x,y) {
@@ -22,11 +24,16 @@ export async function rerollSmoke(page,url,capture,requests) {
   }
   const start=requests.length
   await tap(111,178)
+  await capture('reroll-weapon')
   await tap(150,430)
-  await tap(270,813)
+  await capture('reroll-attack')
+  await tap(175,806)
+  await capture('reroll-mode')
   const first=await roll(330,883)
+  assert.equal(first.prepared.mode,'advantage')
   await capture('reroll-available')
   await tap(120,842)
+  await capture('reroll-details')
   const next=await roll(138,564)
   assert.equal(first.sessionUuid,next.sessionUuid)
   assert.equal(next.prepared.mode,'advantage')

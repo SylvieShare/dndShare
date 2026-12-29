@@ -49,6 +49,6 @@ internal fun FormDialog(
             }
         },
     ) {
-        Box(modifier.fillMaxWidth()) { text?.invoke() }
+        Box(modifier.fillMaxWidth()) { DescriptionOverlayHost { text?.invoke() } }
     }
 }

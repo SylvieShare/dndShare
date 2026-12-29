@@ -29,11 +29,14 @@ import ru.sylvieshare.ui.*
 /** Offsets address the document, not labels, which need not be unique. */
 internal data class RichInsertion(val atom:RichAtom,val range:TextRange,val line:Int) {
     val kind=elementNames[atom.kind] ?: "Вставка"
+    val title=if (atom.kind=="dice") atom.diceCaption().ifBlank { kind } else atom.label
     val detail=when(atom.kind) {
         "link" -> atom.payload.text("href")
         "item" -> "Предмет №"+atom.payload.text("id")
         "suggest" -> "Словарь №"+atom.payload.text("typeId")+" · №"+atom.payload.text("id")
-        "dice","calculation" -> atom.payload.text("formula")
+        "dice" -> atom.payload.text("formula") +
+            atom.payload.text("average").takeIf { it.isNotBlank() }?.let { " или $it" }.orEmpty()
+        "calculation" -> atom.payload.text("formula")
         "stat" -> when(atom.payload.text("stat")) { "hp"->"Хиты"; "ac"->"Класс доспеха"; else->kind }
         else -> kind
     }
@@ -113,7 +116,7 @@ private fun InsertionIcon(kind:String) {
 private fun RowScope.InsertionLabel(item:RichInsertion) {
     InsertionIcon(item.atom.kind)
     Column(Modifier.weight(1f)) {
-        Text(item.atom.label,maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=14.sp,
+        Text(item.title,maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=14.sp,
             lineHeight=18.sp,fontWeight=FontWeight.SemiBold)
         Text(item.summary,maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=12.sp,
             lineHeight=16.sp,color=Share.colors.secondary)
@@ -177,7 +180,7 @@ internal fun RichInsertionBar(
                     header={
                         ShareMenuLabel("${entry.kind} · строка ${entry.line}")
                         Column(Modifier.padding(horizontal=10.dp,vertical=5.dp)) {
-                            Text(entry.atom.label,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis)
+                            Text(entry.title,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis)
                             Text(entry.detail,color=Share.colors.secondary,fontSize=13.sp,lineHeight=18.sp,maxLines=3,overflow=TextOverflow.Ellipsis)
                         }
                         ShareMenuDivider()

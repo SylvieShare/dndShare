@@ -16,9 +16,18 @@ import ru.dndshare.client.model.text
 import ru.dndshare.resources.*
 import ru.sylvieshare.ui.Share
 
-private val simpleRoll = Regex("""(\d{0,2})d(4|6|8|10|12|20|100)([+-]\d{1,3})?""")
+internal const val InlineRollWidth=184
 
-internal fun richInlineContent(kind: String, data: JsonObject, follow: (String) -> Unit): InlineTextContent? {
+@androidx.compose.runtime.Composable
+internal fun RichRollOrigin.dieTint(roll:RichRoll)=when(kind(roll)) {
+    "heal" -> Share.colors.success
+    "temporary_hp" -> Share.colors.info
+    else -> androidx.compose.ui.graphics.Color.Unspecified
+}
+
+internal fun richInlineContent(
+    kind:String,data:JsonObject,roll:RichRoll?,click:()->Unit,
+):InlineTextContent? {
     if (kind == "stat") {
         val armor = data.text("stat") == "ac"
         return InlineTextContent(Placeholder(19.sp, 18.sp, PlaceholderVerticalAlign.TextCenter)) {
@@ -27,18 +36,12 @@ internal fun richInlineContent(kind: String, data: JsonObject, follow: (String) 
                 tint = if (armor) Share.colors.info else Share.colors.success)
         }
     }
-    if (kind != "dice") return null
-    val target = inlineTarget(kind, data) ?: return null
-    val formula = data.text("formula").lowercase().replace('к', 'd').replace(" ", "")
-    val match = simpleRoll.matchEntire(formula) ?: return null
-    val count = match.groupValues[1]
-    val bonus = match.groupValues[3]
-    val width = 28 + (if (count.isBlank() || count == "1") 0 else 21 + count.length * 10) +
-        (if (bonus.isEmpty()) 0 else 16 + bonus.length * 10)
-    return InlineTextContent(Placeholder(width.sp, 28.sp, PlaceholderVerticalAlign.TextCenter)) {
-        Box(Modifier.fillMaxSize().clickable(onClickLabel = "Бросить " + formula) { follow(target) },
-            contentAlignment = Alignment.Center) {
-            DiceExpression(formula, compact = true)
+    if (roll==null || roll.width>InlineRollWidth) return null
+    return InlineTextContent(Placeholder(roll.width.sp,28.sp,PlaceholderVerticalAlign.TextCenter)) {
+        val tint=LocalRichRollOrigin.current.dieTint(roll)
+        Box(Modifier.fillMaxSize().clickable(onClickLabel="Бросить "+roll.formula,onClick=click),
+            contentAlignment=Alignment.Center) {
+            DiceExpression(roll.expression,dieTint=tint,compact=true)
         }
     }
 }

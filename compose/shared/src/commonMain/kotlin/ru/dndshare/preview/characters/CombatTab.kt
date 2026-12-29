@@ -81,7 +81,7 @@ internal fun SourceActions(
             rows.first { it.resource?.key == action.resource?.key }.key == action.key
         val header = field == "magic_items" || actions.size != 1 || action.title != item.name
         ActionCard(editor, row, derived, actionTiming(action.type).second,
-            embedded = true, showResource = show, showHeader = header)
+            embedded = true, showResource = show, showHeader = header, menuAction = action)
     }
     for (spell in spells) key(spell.ref.text("key")) { LinkedSpell(editor, derived, spell, true) }
 }

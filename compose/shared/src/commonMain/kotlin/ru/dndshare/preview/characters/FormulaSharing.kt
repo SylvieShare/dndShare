@@ -1,6 +1,8 @@
 package ru.dndshare.preview.characters
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -145,4 +147,28 @@ internal fun SpellSaveDialog(
         },
         dismissButton={ if (!ready && session!=null && sharing.waiting==null)
             ShareTextButton(close,enabled=!action.busy) { Text("Отмена") } })
+}
+
+
+/** The description renderer knows neither the active character nor the party.
+ * Only the owning sheet can supply the action that opens chronicle controls. */
+internal class SheetDescriptionRolls(
+    private val rolls:RollPanelState,private val derived:DndDerivedValues,
+    private val sharing:FormulaSharing,private val sessions:Request<List<CharacterSession>>,
+):DescriptionRollHandler {
+    override fun roll(request:SheetRollRequest,overlay:DescriptionOverlay?) {
+        val card=formulaCard(request,rollSheet(request,derived))
+        if (overlay==null) rolls.result=card
+        else overlay.show(card.roll) { dismiss ->
+            val options=sessions.value.orEmpty()
+            val selected=options.firstOrNull { it.uuid==rolls.chosen } ?: options.firstOrNull()
+            fun close() { if (!sharing.action.busy) dismiss() }
+            ShareDialog(onDismissRequest=::close,title={ ShareHeading(card.roll.title) },text={
+                Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    RollDetailsFields(card)
+                    ShareFormula(sharing,card,options,selected) { rolls.chosen=it }
+                }
+            },confirmButton={ ShareButton(::close,enabled=!sharing.action.busy) { Text("Готово") } })
+        }
+    }
 }

@@ -12,7 +12,7 @@ internal fun richAttributes(tag: String) = attribute.findAll(tag).associate {
 internal fun escapedContent(value: String) = value.replace("&","&amp;").replace("<","&lt;")
     .replace(">","&gt;").replace("\"","&quot;").replace("'","&#039;")
 
-private val inlinePattern = Regex("""<span\b([^<>]{1,8192})>([^<>]*)</span\s*>""",RegexOption.IGNORE_CASE)
+internal val inlinePattern = Regex("""<span\b([^<>]{1,8192})>([^<>]*)</span\s*>""",RegexOption.IGNORE_CASE)
 private val structure = Regex("""<span\b[^<>]*data-rich-node[^<>]*>[^<>]*</span\s*>|<a\s+[^<>]{1,8192}>[^<>]*</a\s*>|<[^<>]{1,8192}>""",RegexOption.IGNORE_CASE)
 
 internal fun expandCalculations(html: String, context: CalculationContext): String {

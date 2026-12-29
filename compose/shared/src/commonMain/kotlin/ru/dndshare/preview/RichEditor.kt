@@ -164,7 +164,7 @@ internal fun RichEditor(
                     Icon(painterResource(Res.drawable.lucide_maximize_2), "Развернуть редактор", Modifier.size(17.dp))
                 }
             } else ScrollTabs(if (inline) listOf("Текст", "Просмотр") else listOf("Текст", "Просмотр", "Блоки"), tab) { tab = it }
-            if (tab==1) RichDescription(current)
+            if (tab==1) CompositionLocalProvider(LocalSheetFormula provides null) { RichDescription(current) }
             else if (tab==2 && !inline) {
                 RichStructure(current,limit,quoteDepth) { html ->
                     update {
@@ -181,7 +181,7 @@ internal fun RichEditor(
                 if (document.preserved.isNotEmpty()) {
                     ShareHint(if(inline) "Исходное оформление сохранится. Текст будет добавлен в конце."
                         else "Меняйте списки, таблицы и разделы во вкладке «Блоки». Здесь можно дописать абзац.")
-                    RichDescription(document.preserved)
+                    CompositionLocalProvider(LocalSheetFormula provides null) { RichDescription(document.preserved) }
                 }
                 RichToolbar(
                     marks = currentMarks,

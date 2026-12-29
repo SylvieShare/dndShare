@@ -95,7 +95,8 @@ internal fun EntryCard(repo:Catalogue,local:Library?,item:CatalogueItem,type:Ite
             ShareTextButton({ related.retry();dictionaries.retry() }) { Text("Обновить связанные данные") }
         }
         if(reader.loading && (refs.isNotEmpty() || dicts.isNotEmpty())) ShareSkeleton(Modifier.fillMaxWidth().height(20.dp))
-        reader.Body(summary,repo,local,preview)
+        val origin=remember(item) { RichRollOrigin(item) }
+        CompositionLocalProvider(LocalRichRollOrigin provides origin) { reader.Body(summary,repo,local,preview) }
     }
 }
 

@@ -2,6 +2,9 @@ package ru.dndshare.preview
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.Alignment
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -22,7 +25,9 @@ internal fun formulaAtom(kind: String, raw: String, title: String, original: Ric
     val label = when (kind) {
         "dice" -> {
             require(formula.length in 1..80) { "Формула броска должна содержать от 1 до 80 символов." }
+            require(parseDiceTerms(formula).any { it.sides!=null }) { "Добавьте кость в формулу." }
             rollDice(formula) { 1 }
+            if (title.isBlank()) payload.remove("label") else payload["label"]=JsonPrimitive(title.trim())
             title.ifBlank { formula }
         }
         "calculation" -> {
@@ -33,6 +38,25 @@ internal fun formulaAtom(kind: String, raw: String, title: String, original: Ric
         else -> error("Неизвестный тип формулы.")
     }
     return RichAtom(kind,JsonObject(payload),label).also { it.html() }
+}
+
+internal fun RichAtom.diceCaption():String {
+    val formula=payload.text("formula")
+    val display=payload.text("average").takeIf { it.isNotBlank() }?.let { "$formula или $it" } ?: formula
+    return payload.text("label").ifBlank { label.takeUnless { it==formula || it==display }.orEmpty() }
+}
+
+internal fun editedDice(formula:String,title:String,average:String,original:RichAtom?):RichAtom {
+    val atom=formulaAtom("dice",formula,title.trim(),original)
+    val raw=average.trim().replace(',','.')
+    val number=raw.toDoubleOrNull()?.takeIf { it.isFinite() }
+    require(raw.isEmpty() || number!=null) { "Среднее значение должно быть числом." }
+    val payload=atom.payload.toMutableMap()
+    if (number==null) payload.remove("average")
+    else payload["average"]=if (number.toInt().toDouble()==number) JsonPrimitive(number.toInt()) else JsonPrimitive(number)
+    val expression=atom.payload.text("formula")+(payload["average"]?.let { " или $it" } ?: "")
+    val label=if (title.isBlank()) expression else title.trim()+": "+expression
+    return atom.copy(payload=JsonObject(payload),label=label).also { it.html() }
 }
 
 @Composable
@@ -59,14 +83,17 @@ internal fun RichElementDialog(
     var formula by remember { mutableStateOf(original?.payload?.text("formula") ?: selection.take(400)) }
     var name by remember { mutableStateOf(when (kind) {
         "calculation" -> original?.payload?.text("label").orEmpty()
+        "dice" -> original?.diceCaption().orEmpty()
         "stat" -> original?.label ?: selection.take(120)
         else -> original?.label?.takeUnless { it==formula }.orEmpty()
     }) }
     var stat by remember { mutableStateOf(original?.payload?.text("stat") ?: "hp") }
+    var average by remember { mutableStateOf(original?.payload?.text("average").orEmpty()) }
     val math = kind == "dice" || kind == "calculation"
-    val candidate = remember(formula,name,stat) {
+    val candidate = remember(formula,name,stat,average) {
         runCatching {
             when {
+                kind=="dice" -> editedDice(formula,name,average,original)
                 math -> formulaAtom(kind,formula,name,original)
                 kind == "stat" && name.isNotBlank() -> RichAtom("stat",buildJsonObject { put("stat",stat) },name)
                 else -> null
@@ -84,6 +111,21 @@ internal fun RichElementDialog(
                             Modifier.fillMaxWidth(),label = { Text("Формула") },maxLines=4,
                             placeholder = { Text(if (kind=="dice") "2d6 + 3" else "max(1, casting_mod)") })
                         if (formula.isNotBlank()) candidate.exceptionOrNull()?.let { ShareHint(it.message ?: "Проверьте формулу.") }
+                        if (kind=="dice") {
+                            ShareLabeledField(average,{ average=it.take(32) },"Среднее значение",
+                                hint="Необязательно",keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal))
+                            candidate.getOrNull()?.let { atom ->
+                                val roll=remember(atom) { richRoll(atom.payload,atom.label) }
+                                if (roll!=null) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical=6.dp),
+                                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                    DiceExpression(roll.expression,compact=true)
+                                    if (atom.payload["average"]!=null) {
+                                        ShareHint("или")
+                                        ShareTitle(atom.payload.text("average"))
+                                    }
+                                }
+                            }
+                        }
                         if (kind=="calculation") {
                             if (candidate.isSuccess && formula.isNotEmpty()) Text(CalculationContext().equation(formula))
                             ShareHint("Функции min, max, floor и ceil. Нажмите на показатель, чтобы добавить его.")

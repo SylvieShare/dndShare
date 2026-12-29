@@ -54,11 +54,10 @@ internal class RollPanelState {
 @Composable
 internal fun SheetRollPanel(
     id: String, editor: SheetEditor, derived: DndDerivedValues, sessions: Request<List<CharacterSession>>,
-    linkedSession: String?, loaded: (SavedSheet) -> Unit,
+    linkedSession: String?, sharing:FormulaSharing?, loaded: (SavedSheet) -> Unit,
 ) {
     val space = LocalSpace.current
     val rolls = editor.rolls
-    val sharing=rememberFormulaSharing(id,editor.owner)
     val remote = space.d20Rolls
     val pending = rememberRequest(id,space,editor.owner) {
         if (editor.owner) remote.pending(id) ?: buildJsonObject {} else buildJsonObject {}
@@ -321,21 +320,7 @@ internal fun SheetRollPanel(
         fun close() { if (!action.busy && sharing?.action?.busy!=true) { rolls.details=null;action.error=null } }
         ShareDialog(onDismissRequest = ::close,title = { ShareHeading(roll.title) },text = {
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Display(roll.total.toString(),54f)
-                result.dc?.let { dc ->
-                    val passed=roll.total>=dc
-                    Text((if (passed) "Успех" else "Провал")+" · Сл $dc",color=if (passed) Share.colors.success else Share.colors.danger)
-                }
-                if (roll.mode in rollModes) ShareHint(rollModes.getValue(roll.mode))
-                if (roll.parts.isNotEmpty()) RolledDice(roll.parts, limit = 32)
-                else if (roll.rolls.isNotEmpty()) FallbackRollDice(roll)
-                if (roll.rolls.size > 32) Text("Кости · " + roll.rolls.joinToString("  /  "))
-                if (roll.selected != null && roll.rolls.size > 1) Text("Выбрано · " + roll.selected)
-                if (roll.bonus != 0) Text("Бонус · " + signed(roll.bonus))
-                if (roll.expression.isNotBlank()) ShareHint(roll.expression)
-                for (line in roll.sources.distinct()) ShareHint(line)
-                roll.karmicDice?.let { ShareHint("Кармические кубики · " + it.text("before") + " → " + it.text("after")) }
-                result.session?.let { ShareHint("Хроника · $it") }
+                RollDetailsFields(result)
                 if (sharing!=null && result.formula!=null) {
                     ShareFormula(sharing,result,list,selected) { rolls.chosen=it }
                 }
@@ -366,3 +351,23 @@ internal fun SheetRollPanel(
 }
 
 private val rollModes = mapOf("auto" to "Авто","normal" to "Обычно","advantage" to "Преимущество","disadvantage" to "Помеха")
+
+@Composable
+internal fun RollDetailsFields(result:ResultCard) {
+    val roll=result.roll
+    Display(roll.total.toString(),54f)
+    result.dc?.let { dc ->
+        val passed=roll.total>=dc
+        Text((if (passed) "Успех" else "Провал")+" · Сл $dc",color=if (passed) Share.colors.success else Share.colors.danger)
+    }
+    if (roll.mode in rollModes) ShareHint(rollModes.getValue(roll.mode))
+    if (roll.parts.isNotEmpty()) RolledDice(roll.parts, limit = 32)
+    else if (roll.rolls.isNotEmpty()) FallbackRollDice(roll)
+    if (roll.rolls.size > 32) Text("Кости · " + roll.rolls.joinToString("  /  "))
+    if (roll.selected != null && roll.rolls.size > 1) Text("Выбрано · " + roll.selected)
+    if (roll.bonus != 0) Text("Бонус · " + signed(roll.bonus))
+    if (roll.expression.isNotBlank()) ShareHint(roll.expression)
+    for (line in roll.sources.distinct()) ShareHint(line)
+    roll.karmicDice?.let { ShareHint("Кармические кубики · " + it.text("before") + " → " + it.text("after")) }
+    result.session?.let { ShareHint("Хроника · $it") }
+}

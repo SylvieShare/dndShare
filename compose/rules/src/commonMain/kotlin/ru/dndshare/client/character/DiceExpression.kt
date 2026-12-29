@@ -17,7 +17,7 @@ fun rollDice(formula: String, random: Random = Random.Default): DiceResult =
 
 /** Bounded native parser; typed terms match the web chronicle wire format. */
 fun rollDice(formula: String, die: (Int) -> Int): DiceResult {
-    val tokens = diceFormulaTokens(formula)
+    val tokens = parseDiceTerms(formula)
     val dice = mutableListOf<Int>()
     val parts = mutableListOf<JsonObject>()
     var product = 0L
@@ -28,34 +28,19 @@ fun rollDice(formula: String, die: (Int) -> Int): DiceResult {
         }
         return value
     }
-    for (match in tokens) {
-        val operator = match.groupValues[1]
-        val body = match.groupValues[2]
-        val label = match.groupValues[3].trim().takeIf(String::isNotEmpty)
-        val color = match.groupValues[4].trim().takeIf(String::isNotEmpty)
+    for (term in tokens) {
+        val operator = term.operator
+        val label = term.label
+        val color = term.color
+        val sides = term.sides
         val rolls = mutableListOf<Int>()
-        val sides: Int?
-        val amount: Int
-        if ('d' in body) {
-            val count =
-                body.substringBefore('d').ifBlank { "1" }.toIntOrNull()
-                    ?: error("Слишком много костей.")
-            sides = body.substringAfter('d').toIntOrNull() ?: error("Проверьте кость.")
-            require(count in 1..2000 && sides in 2..1000 && dice.size + count <= 2000) {
-                "Допустимо до 2000 костей d2–d1000."
-            }
-            repeat(count) {
-                val value = die(sides)
-                require(value in 1..sides) { "Некорректный результат кости." }
-                dice.add(value)
-                rolls.add(value)
-            }
-            amount = rolls.sum()
-        } else {
-            sides = null
-            amount = body.toIntOrNull() ?: error("Слишком большое число.")
-            require(amount <= 10_000) { "Число не должно превышать 10 000." }
+        if (sides!=null) repeat(term.amount) {
+            val value = die(sides)
+            require(value in 1..sides) { "Некорректный результат кости." }
+            dice.add(value)
+            rolls.add(value)
         }
+        val amount = if (sides==null) term.amount else rolls.sum()
         parts.add(
             buildJsonObject {
                 put("operator", operator)
@@ -108,6 +93,32 @@ fun rollDice(formula: String, die: (Int) -> Int): DiceResult {
     return DiceResult(formula, dice, result, parts, byType)
 }
 
+
+/** Parsed without drawing dice. The renderer and the actual roll use the same
+ * validated operands, including Cyrillic die notation and typed damage. */
+data class DiceTerm(
+    val operator:String, val amount:Int, val sides:Int?, val label:String?, val color:String?,
+)
+
+fun parseDiceTerms(formula:String):List<DiceTerm> {
+    var count=0
+    return diceFormulaTokens(formula).map { token ->
+        val body=token.groupValues[2]
+        val sides=if ('d' in body) body.substringAfter('d').toIntOrNull() ?: error("Проверьте кость.") else null
+        val amount=if (sides!=null) {
+            val n=body.substringBefore('d').ifBlank { "1" }.toIntOrNull() ?: error("Слишком много костей.")
+            require(n in 1..2000 && sides in 2..1000 && count+n<=2000) { "Допустимо до 2000 костей d2–d1000." }
+            count+=n
+            n
+        } else {
+            val flat=body.toIntOrNull() ?: error("Слишком большое число.")
+            require(flat<=10000) { "Число не должно превышать 10 000." }
+            flat
+        }
+        DiceTerm(token.groupValues[1],amount,sides,token.groupValues[3].trim().ifEmpty { null },
+            token.groupValues[4].trim().ifEmpty { null })
+    }
+}
 
 internal fun diceFormulaTokens(formula: String): List<MatchResult> {
     require(formula.length in 1..4000) { "Формула должна содержать от 1 до 4000 символов." }

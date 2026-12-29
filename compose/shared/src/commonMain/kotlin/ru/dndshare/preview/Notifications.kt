@@ -56,7 +56,7 @@ internal class NoticeCenter {
         return true
     }
     fun dismiss(entry: AppNotice) { entries.remove(entry) }
-    fun roll(formula: String, result: DiceResult) {
+    fun roll(formula: String, result: DiceResult, title:String="Бросок · $formula") {
         val single = result.parts.singleOrNull()?.get("sides").number().takeIf {
             it > 0 && result.dice.singleOrNull() == result.total
         }
@@ -66,7 +66,7 @@ internal class NoticeCenter {
             result.total == 1 -> "Провал"
             else -> null
         }
-        post(AppNotice("Бросок · $formula", "", result.total.toString(), singleDie = single,
+        post(AppNotice(title, "", result.total.toString(), singleDie = single,
             parts = result.parts, outcome = outcome))
     }
 

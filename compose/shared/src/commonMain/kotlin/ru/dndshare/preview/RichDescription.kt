@@ -26,7 +26,7 @@ import ru.sylvieshare.ui.*
 internal val markup = Regex("""<[^<>]{1,8192}>""")
 internal val attribute = Regex("""([a-zA-Z-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
 private val entity = Regex("""&(#\d+|#x[\da-fA-F]+|nbsp|amp|lt|gt|quot|apos);""")
-private val unsafe = Regex("""<(script|style|iframe|embed|math|object|svg|template)\b[^>]*>[\s\S]*?</\1\s*>""", RegexOption.IGNORE_CASE)
+internal val unsafeRichContent = Regex("""<(script|style|iframe|embed|math|object|svg|template)\b[^>]*>[\s\S]*?</\1\s*>""", RegexOption.IGNORE_CASE)
 
 internal fun decodePayload(raw: String): JsonObject? {
     if (raw.length !in 1..4096) return null
@@ -91,9 +91,10 @@ internal fun inlineTarget(kind: String, data: JsonObject): String? {
 /** No HTML engine or external resource loading. Formatting is represented by bounded text spans. */
 internal fun annotatedDescription(
     raw: String, links: TextLinkStyles, context: CalculationContext = CalculationContext(),
-    inline: MutableMap<String, InlineTextContent>? = null, follow: (String) -> Unit,
+    inline: MutableMap<String, InlineTextContent>? = null, roll:((RichRoll)->Unit)?=null,
+    follow: (String) -> Unit,
 ): AnnotatedString = buildAnnotatedString {
-    val source = expandCalculations(raw.replace(unsafe, ""),context)
+    val source = expandCalculations(raw.replace(unsafeRichContent, ""),context)
     var cursor = 0
     val stack = mutableListOf<Pair<String, Int>>()
     var lastBreak = 0
@@ -126,11 +127,23 @@ internal fun annotatedDescription(
             if (payload != null && endTag >= cursor && source.indexOf('<', cursor) == endTag) {
                 val label = decodeEntities(source.substring(cursor, endTag))
                 val key = "rich-" + match.range.first
-                val node = richInlineContent(kind, payload, follow)
-                if (node != null) {
-                    inline[key] = node
-                    appendInlineContent(key, label.ifBlank { kind })
-                    if (kind == "stat") append(label)
+                val dice=if (kind=="dice") richRoll(payload,label) else null
+                val click:()->Unit={
+                    if (dice!=null) {
+                        if (roll!=null) roll(dice) else follow("roll:"+dice.formula)
+                    }
+                }
+                val node=richInlineContent(kind,payload,dice,click)
+                if (node!=null || kind=="dice") {
+                    if (node!=null) {
+                        inline[key]=node
+                        appendInlineContent(key,label.ifBlank { kind })
+                        if (kind=="stat") append(label)
+                    } else if (dice!=null) {
+                        val tag=pushLink(LinkAnnotation.Clickable("roll:"+dice.formula,links) { click() })
+                        append(dice.formula)
+                        pop(tag)
+                    } else append(label.ifBlank { payload.text("formula") })
                     if (kind == "dice") payload.text("average").toDoubleOrNull()?.takeIf { it.isFinite() }?.let {
                         append(" или " + payload.text("average"))
                     }
@@ -170,7 +183,14 @@ internal fun annotatedDescription(
 internal val LocalReadingStyle = compositionLocalOf<TextStyle?> { null }
 
 @Composable
-internal fun RichDescription(raw: String, context: CalculationContext = CalculationContext()) {
+internal fun RichDescription(
+    raw:String,context:CalculationContext=CalculationContext(),source:CatalogueItem?=null,actionTitle:String="",
+) {
+    if (source!=null || actionTitle.isNotBlank()) {
+        val origin=remember(source,actionTitle) { RichRollOrigin(source,actionTitle) }
+        CompositionLocalProvider(LocalRichRollOrigin provides origin) { RichDescription(raw,context) }
+        return
+    }
     val groups = remember(raw) {
         if (raw.contains("<table",true) || raw.contains("<ul",true) || raw.contains("<ol",true) ||
             raw.contains("<blockquote",true))
@@ -210,21 +230,17 @@ internal val LocalReferenceLink=compositionLocalOf<((String)->Unit)?> { null }
 internal fun RichParagraph(raw:String,context:CalculationContext) {
     val nav = LocalNav.current
     val accent = Share.colors.highlight
-    var result by remember(raw) { mutableStateOf<String?>(null) }
+    val roll=rememberDescriptionRoll()
     val referenceLink=LocalReferenceLink.current
-    val (text, nodes) = remember(raw, nav, accent, context, referenceLink) {
+    val (text, nodes) = remember(raw, nav, accent, context, referenceLink,roll) {
         val inline = mutableMapOf<String, InlineTextContent>()
-        val formatted = annotatedDescription(raw, TextLinkStyles(SpanStyle(color = accent, textDecoration = TextDecoration.Underline)), context, inline) { target ->
-            if (target.startsWith("roll:")) {
-                val formula = target.substringAfter(':')
-                result = runCatching {
-                    val roll = rollDice(formula.lowercase().replace('к', 'd'))
-                    formula + "   →   " + roll.total
-                }.getOrDefault("Проверьте формулу броска")
-            } else if (referenceLink!=null) referenceLink(target) else nav.go(target)
+        val formatted = annotatedDescription(raw, TextLinkStyles(SpanStyle(color = accent, textDecoration = TextDecoration.Underline)), context,inline,roll) { target ->
+            // Only a fully parsed dice node may roll. Malformed markup is not a route.
+            if (target.startsWith('/')) {
+                if (referenceLink!=null) referenceLink(target) else nav.go(target)
+            }
         }
         formatted to inline
     }
     Text(text, inlineContent = nodes, style = LocalReadingStyle.current ?: MaterialTheme.typography.bodyLarge)
-    result?.let { ShareHint(it) }
 }

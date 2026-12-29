@@ -18,13 +18,25 @@ import ru.sylvieshare.ui.*
 internal fun RichTable(block:RichBlock,context:CalculationContext) {
     val cells=remember(block) { block.anchors() }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val widths=remember(block,maxWidth) {
+        val density=androidx.compose.ui.platform.LocalDensity.current
+        val widths=remember(block,maxWidth,density) {
             val lengths=IntArray(block.columns) { 5 }
+            val required=MutableList(block.columns) { 0.dp }
             for (cell in cells) {
-                val n=plain(block.rows[cell.y][cell.x]).length/cell.width
+                val value=block.rows[cell.y][cell.x]
+                val n=plain(value).length/cell.width
+                if (value.contains("data-rich-node")) {
+                    val formula=descriptionRolls(value).filter { it.width<=InlineRollWidth }.maxOfOrNull { it.width }
+                    if (formula!=null) {
+                        val width=with(density) { (formula.sp.toDp()+20.dp)/cell.width }
+                        for (col in cell.x until cell.right) required[col]=maxOf(required[col],width)
+                    }
+                }
                 for (col in cell.x until cell.right) lengths[col]=maxOf(n,lengths[col])
             }
-            lengths.map { (it.coerceIn(5,35)*9+22).dp.coerceAtMost(maxWidth.coerceAtLeast(92.dp)) }
+            lengths.mapIndexed { i,length ->
+                maxOf(required[i],(length.coerceIn(5,35)*9+22).dp.coerceAtMost(maxWidth.coerceAtLeast(92.dp)))
+            }
         }
         Layout(
             modifier=Modifier.clip(MaterialTheme.shapes.medium).horizontalScroll(rememberScrollState()),

@@ -66,7 +66,7 @@ internal fun SpellPanel(
                     if (info.material.isNotBlank()) ShareHint("Материальный компонент · " + info.material)
                     if (info.description.isNotBlank()) {
                         val context = remember(readout, page.derived) { readout.descriptionContext(page.derived) }
-                        RichDescription(info.description, context)
+                        RichDescription(info.description, context,item)
                     }
                 }
             },

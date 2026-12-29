@@ -124,6 +124,7 @@ internal fun ActionGroups(
 internal fun ActionCard(
     editor: SheetEditor, action: FeatureAction, derived: DndDerivedValues, tint: Color,
     embedded: Boolean = false, showResource: Boolean = true, showHeader: Boolean = true,
+    menuAction:FeatureAction=action,
 ) {
     val sheet = editor.sheet
     var editing by remember { mutableStateOf(false) }
@@ -144,12 +145,14 @@ internal fun ActionCard(
                 if (!embedded || action.title != action.feature?.item?.name)
                     Text(action.title, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 18.sp)
             }
+            if (editor.owner && !inlineEdit) ActionRollMenu(menuAction)
             action.resource?.let { RecoveryIcons(derived, listOf(it)) }
             if (action.manualIndex!=null && editor.canEdit && !inlineEdit) ShareIconButton({ editing=true },
                 Modifier.size(34.dp),enabled=editor.enabled) {
                 Icon(painterResource(Res.drawable.lucide_pencil),"Изменить "+action.title,Modifier.size(15.dp))
             }
         }
+        if (!showHeader && editor.owner && !inlineEdit) ActionRollMenu(menuAction,withLabel=true)
         val manual = action.manualIndex != null && editor.canEdit
         if (!showHeader && !embedded && (manual || action.resource != null)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -182,7 +185,7 @@ internal fun ActionCard(
                 if (action.description.isBlank()) ShareHint("Добавить описание")
                 else CompositionLocalProvider(LocalReadingStyle provides MaterialTheme.typography.bodyMedium.copy(
                     fontSize = 14.sp, lineHeight = 20.sp, color = Share.colors.secondary)) {
-                    RichDescription(action.description, derived.descriptionContext())
+                    RichDescription(action.description,derived.descriptionContext(),action.feature?.item,action.title)
                 }
             }
         }
