@@ -29,8 +29,8 @@ var dndReleaseSheet = releaseSheet{
 	"dnd", "DND5e", "2014", "DND5", `{"values":{"name":"Аделина","hp":{"current":21,"max":29}}}`, 1, []string{"values", "person_origin"},
 }
 
-func TestComposePartyPostgres(t *testing.T) {
-	for _, sheet := range []releaseSheet{
+func composeReleaseSystems() []releaseSheet {
+	return []releaseSheet{
 		dndReleaseSheet,
 		{"red", "Cyberpunk", "RED", "CYBERPUNK_RED", `{"system":"cyberpunk-red","schemaVersion":1,"values":{
           "identity":{"handle":"Астра"},"stats":{"INT":6,"REF":8,"DEX":6,"TECH":6,"COOL":6,"WILL":6,"LUCK":6,"MOVE":6,"BODY":6,"EMP":6},
@@ -38,7 +38,27 @@ func TestComposePartyPostgres(t *testing.T) {
           "humanity":{"current":60},"inventory":{"spaces":[],"entries":[]},"lifepath":{"general":{"culture":"Север"}}}}`, 3, []string{"values", "identity", "handle"}},
 		{"v20", "Vampire: TM", "V20", "VTM20", `{"values":{"char_name":"Агата","clan":"Тореадор","strength":2,"mask":"Наблюдатель",
           "blood_pool":{"current":12,"max":20},"disciplines":[{"name":"Присутствие","value":3}]}}`, 2, []string{"values", "char_name"}},
-	} {
+	}
+}
+
+func TestComposeCreationPostgres(t *testing.T) {
+	for _, sheet := range composeReleaseSystems() {
+		t.Run(sheet.name, func(t *testing.T) {
+			f := runComposeFixture(t, "creation-postgres.mjs", sheet)
+			var sheets, receipts int
+			if err := f.pool.QueryRow(t.Context(), `SELECT count(*),count(r.client_action_id)
+                FROM dndshare."char" c JOIN dndshare.users u ON c.user_id=u.id
+                LEFT JOIN dndshare.character_creation_receipt r ON r.character_id=c.id AND r.user_id=c.user_id
+                WHERE u.login='release-owner' AND c.source_version_id=$1 AND c.template_id=1 AND NOT c.deleted`, sheet.edition).
+				Scan(&sheets, &receipts); err != nil || sheets != 2 || receipts != 1 {
+				t.Fatalf("expected one seed and one new character with one receipt. characters=%d receipts=%d err=%v", sheets, receipts, err)
+			}
+		})
+	}
+}
+
+func TestComposePartyPostgres(t *testing.T) {
+	for _, sheet := range composeReleaseSystems() {
 		t.Run(sheet.name, func(t *testing.T) {
 			f := runComposeFixture(t, "party-postgres.mjs", sheet)
 			checkReleaseField(t, f, sheet, "Проводник")

@@ -507,7 +507,7 @@ async function check(){
       assert.deepEqual(errors,[])
       return
     }
-    if (process.argv.includes('--dev') && process.argv.includes('--signed-in')) {
+    if ((process.argv.includes('--dev') || process.argv.includes('--focused')) && process.argv.includes('--signed-in')) {
       if (process.argv.includes('--collections')) {
         await collectionSmoke(page,url,capture,api.requests)
         assert.deepEqual(errors,[])
@@ -897,6 +897,7 @@ async function check(){
       assert.deepEqual(errors,[])
       return
     }
+    assert.ok(!process.argv.includes('--focused'),'No focused scenario matched these flags')
     await capture('home',2200)
     for (const [name,route] of [['index','handbook'],['list','handbook/objects/8'],['item','handbook/item/50'],
       ['rules','rules/dnd5e/2014/basics'],['wizard','chars/new']]) {

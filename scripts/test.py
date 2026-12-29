@@ -143,7 +143,7 @@ def stock_db(env, snapshot):
 def compose_db(env, site):
     output = Path(env.get("DND_COMPOSE_OUTPUT") or ROOT / "build" / "compose-db").resolve()
     with postgres(env) as pg_env:
-        run(["go", "test", "-count=1", "-v", "-run", "^TestCompose(Release|Party|Chat|Round|Exchange|Stock)Postgres$", "./internal/web"],
+        run(["go", "test", "-count=1", "-v", "-run", "^TestCompose(Release|Creation|Party|Chat|Round|Exchange|Stock)Postgres$", "./internal/web"],
             env=dict(pg_env, DND_COMPOSE_RELEASE=str(site), DND_COMPOSE_OUTPUT=str(output)))
 
 
