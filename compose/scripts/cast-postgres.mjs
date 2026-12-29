@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import {randomUUID} from 'node:crypto'
+import {profileRecords} from './profile-boundary-smoke.mjs'
 import {sessionFixture,json} from './postgres-session.mjs'
 
 const [origin,hero]=process.argv.slice(2)
@@ -13,7 +15,7 @@ try {
     const ready=page.waitForResponse(r=>r.url()===actor+'/concentration'&&r.ok(),{timeout:20000})
     await page.goto(origin+'/char/'+hero+'?tab=spells&session='+uuid,{waitUntil:'domcontentloaded'})
     await ready
-    await page.waitForTimeout(1400)
+    await page.waitForTimeout(2500)
     await shot(page,label)
   }
   await book('initial')
@@ -105,7 +107,10 @@ try {
   assert.equal(accepted.request().postDataJSON().decision,'accept')
   await shot(peer.page,'accepted')
   const peerSheet=async()=>json(await peer.page.request.get(peerActor))
-  const effects=sheet=>sheet.data.values.states?.filter(s=>s.effect_id===801)??[]
+  const effects=sheet=>sheet.data.values.states?.filter(s=>s.effect_id===801 && s.source?.concentration_id)??[]
+  const potion=sheet=>sheet.data.values.states.find(s=>s.uid==='potion-cover')
+  const baseline=potion(await peerSheet())
+  assert.equal(baseline.source.kind,'potion')
   assert.equal(effects(await peerSheet()).length,1)
   assert.equal(effects(await read()).length,1)
   const focus=async()=> (await json(await page.request.get(actor+'/concentration'))).concentration
@@ -139,6 +144,75 @@ try {
   assert.equal(history.events.filter(e=>e.type==='spell_used').length,1)
   assert.deepEqual(history.events.filter(e=>e.type==='item_transfer').map(e=>e.data.status).sort(),['accepted','rejected'])
   await shot(page,'finished')
+  assert.deepEqual(potion(await peerSheet()),baseline)
+
+  // Prepare an accepted request and an unanswered one, then replace the same spell via the book.
+  const second=await json(await page.request.post(endpoint,{data:{...packet,
+    version:(await read()).version,clientActionId:randomUUID()}}))
+  const offer=second.transfers.find(t=>t.recipientCharUuid===peer.id)
+  const unanswered=second.transfers.find(t=>t.addressedToDm)
+  assert.ok(offer && unanswered)
+  const accept=await peer.page.request.post(peerActor+'/item-transfers/'+offer.id+'/resolve',{data:{decision:'accept'}})
+  assert.ok(accept.ok())
+  const prior=await focus()
+  assert.equal(prior.effects.length,2)
+  assert.equal(effects(await peerSheet())[0].source.concentration_id,prior.id)
+  await book('before-replacement')
+  await page.mouse.move(124,610)
+  await page.mouse.wheel(0,1200)
+  await page.waitForTimeout(1000)
+  await shot(page,'repeat-list')
+  await tap(page,114,725)
+  await shot(page,'repeat-menu')
+  const loaded=page.waitForResponse(r=>r.url()===room&&r.ok(),{timeout:8000})
+  await tap(page,126,552)
+  await loaded
+  await page.waitForTimeout(650)
+  await shot(page,'repeat-targets')
+  await tap(page,108,699)
+  // Wait for client reconciliation as well as the POST. Reloading at the response
+  // headers intentionally leaves a pending command and exercises a different flow.
+  const synced=page.waitForResponse(async r=>{
+    if(r.url()!==actor+'/concentration'||!r.ok()||r.request().method()!=='GET')return false
+    const graph=(await r.json()).concentration
+    return graph && graph.id!==prior.id && graph.effects.length===1
+  },{timeout:15000})
+  const replace=page.waitForResponse(r=>r.request().method()==='POST'&&r.url()===endpoint,{timeout:8000})
+  await tap(page,311,882)
+  const result=await replace
+  assert.ok(result.ok())
+  assert.deepEqual(result.request().postDataJSON().targets,['self'])
+  assert.equal(result.request().postDataJSON().dmCount,0)
+  await synced
+  assert.ok(!(await profileRecords(page)).keys.some(key=>key.endsWith(':spell-action:'+hero)))
+  const renewed=await focus()
+  assert.notEqual(renewed.id,prior.id)
+  assert.equal(renewed.effects.length,1)
+  assert.equal(effects(await read())[0].source.concentration_id,renewed.id)
+  assert.deepEqual((await peerSheet()).data.values.states,[baseline])
+  const latest=(await json(await master.request.get(room+'/events'))).events
+  assert.equal(latest.find(row=>row.id===unanswered.eventId).data.status,'rejected')
+  assert.equal(latest.find(row=>row.id===offer.eventId).data.status,'accepted')
+  assert.equal((await read()).data.values.spells.slot_pools.long_rest[0].used,4)
+  await book('renewed')
+  await tap(page,150,464)
+  await page.waitForURL(/handbook\/item\/801\?sourceVersionId=1/,{timeout:6000})
+  await page.waitForTimeout(900)
+  await shot(page,'effect-reference')
+  assert.match(page.url(),/handbook\/item\/801\?sourceVersionId=1/)
+  await book('return')
+  await tap(page,308,344)
+  const unloaded=page.waitForResponse(async r=>r.url()===actor+'/concentration'&&r.request().method()==='GET'&&
+    r.ok()&&(await r.json()).concentration===null,{timeout:15000})
+  const finish=page.waitForResponse(r=>r.url()===actor+'/concentration'&&r.request().method()==='POST')
+  await tap(page,270,505)
+  const final=await finish
+  assert.ok(final.ok())
+  assert.equal(final.request().postDataJSON().endId,renewed.id)
+  await unloaded
+  assert.equal(await focus(),null)
+  assert.deepEqual((await peerSheet()).data.values.states,[baseline])
+  await page.waitForTimeout(1000)
   assert.deepEqual(errors,[])
 } catch(error) {
   console.error(requests.filter(r=>r.startsWith('owner ')).slice(-22),requests.slice(-12),errors)

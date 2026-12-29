@@ -30,7 +30,11 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],historyStre
   let outgoing=[]
   function resolveCast(){
     if(!concentration || outgoing.length!==2)throw Error('Missing active group cast')
-    concentration.effects=[{name:'Покров',target:{name:'Аделина'}},{name:'Покров',target:{name:'Страж'}}]
+    concentration.effects=[
+      {uid:'hero-light',effectId:190,name:'Покров',target:{kind:'character',charUuid:'hero',name:'Аделина'}},
+      {uid:'guard-light',effectId:190,name:'Покров',target:{kind:'npc',npcUid:'guard',name:'Страж',letter:'Б',color:'#f5b767',
+        svg:'<svg viewBox="0 0 24 24"><path d="M12 1L22 6L20 16L12 23L4 16L2 6Z"/></svg>'}},
+    ]
     outgoing=[]
   }
   async function handle(req,res) {

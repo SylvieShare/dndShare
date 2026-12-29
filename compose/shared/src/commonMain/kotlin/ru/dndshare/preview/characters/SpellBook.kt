@@ -132,48 +132,14 @@ internal fun Spells(id: String,editor: SheetEditor,derived: DndDerivedValues,inS
 private fun SpellHeader(page: SpellPage, selected: Boolean, held: Request<JsonObject>?, pools: JsonObject, editSlots: () -> Unit) {
     val editor = page.editor
     val derived = page.derived
-    val api = page.api
     val action = page.action
-    val id = page.id
-    var end by remember { mutableStateOf(false) }
     SpellNotice(if (editor.sheet.sourceVersion == "2024")
         "За ход можно потратить только одну ячейку на сотворение заклинаний."
     else "После заклинания бонусным действием в этот же ход можно сотворить только заговор со временем накладывания 1 действие.")
     if (selected && editor.owner && LocalOffline.current) {
         ShareHint("Текущая концентрация доступна после подключения к серверу.")
     } else if (held != null) Loaded(held) { active ->
-        if (active.isNotEmpty()) ShareTile(Modifier.fillMaxWidth(), padding = PaddingValues(12.dp), gap = 4.dp) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("КОНЦЕНТРАЦИЯ", Modifier.weight(1f), fontSize = 12.sp,
-                    color = Share.colors.muted, fontWeight = FontWeight.Bold)
-                ShareIconButton(held::retry, enabled = !held.loading && page.enabled) {
-                    Icon(painterResource(Res.drawable.lucide_refresh_cw), "Обновить эффекты концентрации", Modifier.size(18.dp))
-                }
-                ShareTextButton({ end = true }, enabled = page.enabled) { Text("Прекратить") }
-            }
-            val spellId = active["spellId"].referenceId()
-            val nav = LocalNav.current
-            val spell = derived.items[spellId]
-            Row(Modifier.fillMaxWidth().clickable(enabled = spellId != null) {
-                spellId?.let { nav.go(itemAddress(it, page.sheet.sourceVersionId)) }
-            }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!spell?.iconImageUrl.isNullOrBlank()) Artwork(spell.iconImageUrl, spell.name, Modifier.size(36.dp), handbook = true, fit = true)
-                else Icon(painterResource(Res.drawable.lucide_wand_sparkles), null, Modifier.size(28.dp), tint = Share.colors.highlight)
-                Display(active.text("name").ifBlank { spell?.name.orEmpty() }, 21f)
-            }
-            if (active["effects"].arrayValue().isNotEmpty()) ShareHint("Связанные эффекты")
-            for (raw in active["effects"].arrayValue()) {
-                val effect = raw.objectValue()
-                ShareValueRow(effect.text("name"),effect["target"].objectValue().text("name"))
-            }
-            if (end) ShareDialog(onDismissRequest = { end = false },title = { ShareHeading("Прекратить концентрацию?") },
-                text = { Text("Связанные эффекты будут сняты.") },
-                confirmButton = { ShareButton({
-                    end = false
-                    page.perform { api.concentrate(id,editor.sheet,end = active.text("id")) }
-                }) { Text("Прекратить") } },
-                dismissButton = { ShareTextButton({ end = false }) { Text("Отмена") } })
-        }
+        if (active.isNotEmpty()) ConcentrationCard(page,active,held)
     }
     if (action.busy) ShareSpinner(Modifier.size(24.dp))
     Feedback(action)

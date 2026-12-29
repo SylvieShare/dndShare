@@ -1,5 +1,7 @@
 # Реестр переноса dndShare
 
+29 декабря, Preview 0.2.253. В [карточке концентрации](../shared/src/commonMain/kotlin/ru/dndshare/preview/characters/ConcentrationCard.kt) портреты и метки NPC опираются на общий снимок цели. Для [сценария применения](../scripts/cast-postgres.mjs) важна принадлежность конкретного экземпляра эффекта сотворению. Проверка сверяет UID эффекта зелья до и после замены магии.
+
 29 декабря, Preview 0.2.252. В [проверке группового применения](../scripts/cast-postgres.mjs) заклинатель, игрок и мастер используют разные профили браузера. [Проверка базы](../../internal/web/compose_cast_integration_test.go) сверяет одну квитанцию, ровно одну списанную ячейку, два разных решения и прекращение концентрации. Для активной книги и окна результата действует одна проверка ожидающих запросов. Сценарий прошёл в Chromium, Firefox и WebKit на локальном PostgreSQL, а расход на три цели проверен на эмуляторе Android с тестовым API.
 
 29 декабря, Preview 0.2.251. [Заклинания](../scripts/spell-smoke.mjs) и [зелья](../scripts/potions-smoke.mjs) открываются по устаревшей ссылке без чтения состава другой партии. [Тест Android](../androidApp/src/androidTest/kotlin/ru/dndshare/preview/DescriptionRollTest.kt) дополнительно выбирает партию и сверяет версию листа и остаток ячеек. [Сценарий с PostgreSQL](../scripts/formula-postgres.mjs) проверяет подписку после смены партии.

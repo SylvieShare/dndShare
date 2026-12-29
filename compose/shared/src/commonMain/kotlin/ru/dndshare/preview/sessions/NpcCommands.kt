@@ -1,12 +1,9 @@
 package ru.dndshare.preview.sessions
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
 import org.jetbrains.compose.resources.painterResource
@@ -22,17 +19,7 @@ internal data class NpcCommand(val op: NpcOperation, val rows: List<JsonObject>)
 
 @Composable
 internal fun NpcMark(row: JsonObject) {
-    val letter = row.text("markerLetter")
-    val hex = row.text("iconColor").removePrefix("#")
-    val tint = hex.takeIf { it.length == 6 }?.toIntOrNull(16)?.let { Color(it or 0xff000000.toInt()) }
-    if (tint != null) Box(Modifier.width(4.dp).height(24.dp).background(tint, MaterialTheme.shapes.small))
-    if (letter.isNotEmpty()) {
-        val ink = tint ?: Share.colors.highlight
-        Box(Modifier.padding(end = 6.dp).size(22.dp).background(ink.copy(alpha = .14f), MaterialTheme.shapes.small),
-            contentAlignment = Alignment.Center) {
-            Text(letter, style = MaterialTheme.typography.labelLarge, color = ink)
-        }
-    }
+    TargetMarker(row.text("markerLetter"),row.text("iconColor"),stripe=true)
 }
 
 @Composable

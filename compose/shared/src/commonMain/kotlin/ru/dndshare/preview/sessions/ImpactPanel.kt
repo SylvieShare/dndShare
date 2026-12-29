@@ -34,13 +34,7 @@ private fun JsonObject.pools(): HealthPools? {
 private fun TargetTitle(target: JsonObject, large: Boolean) {
     val name = target.text("name").ifBlank { target.text("charUuid").ifBlank { target.text("npcUid") } }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-        val image = target.text("imageUrl")
-        if (image.isNotBlank()) Artwork(image, name, Modifier.size(if (large) 52.dp else 34.dp),
-            character = target.text("kind") == "character")
-        val letter = target.text("letter")
-        if (letter.isNotBlank()) NpcMark(buildJsonObject {
-            put("markerLetter", letter); put("iconColor", target.text("color"))
-        })
+        TargetPortrait(target,if (large) 42.dp else 34.dp)
         Text(name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
     }
 }

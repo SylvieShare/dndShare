@@ -27,8 +27,9 @@ internal fun SpellPanel(
     var circle by remember { mutableIntStateOf(slots.firstOrNull()?.get("level").number(level)) }
     val managed = level > 0 && readout.reference["slotless"] != JsonPrimitive(true)
     var selected by remember(key, metric) { mutableStateOf(metric) }
-    var applying by remember { mutableStateOf(false) }
-    var confirm by remember { mutableStateOf(false) }
+    val heldCast=held?.text("id")
+    var applying by remember(key,heldCast) { mutableStateOf(false) }
+    var confirm by remember(key,heldCast) { mutableStateOf(false) }
     val sequence=page.inSession && hasSpellSequence(item.data["damage"].objectValue())
     if (selected != "show") {
         val option = spellRuleOptions(item).firstOrNull { it.key == selected }
