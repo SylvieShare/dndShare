@@ -22,6 +22,16 @@ export function choiceFixture(data) {
   item(53).data={description:'Проверка заклинания',lvl:0,classes:[51],time:{kind:'action'},range:{kind:'touch'}}
   data.items.push({...item(53),id:1054,name:'Щит',data:{...item(53).data,lvl:1}})
   data.items.push({...item(53),id:1053,name:'Свет',data:{...item(53).data,range:{kind:'self'}}})
+  if(process.argv.includes('--wizard-books')){
+    const supplement={id:2,code:'ADD',name:'Дополнение'}
+    item(50).contentSources=[...item(50).contentSources,supplement]
+    item(51).data.subclass_level=1
+    item(51).data.subclasses=[904]
+    data.items.push({...item(51),id:904,typeId:17,name:'Школа теней',data:{class:51}})
+    for(const id of [904,1053,1054,806])item(id).contentSources=[supplement]
+    item(1053).userId=7
+    data.types.push({id:17,name:'Подкласс',countItems:1})
+  }
 }
 
 export async function choiceSmoke(page,url,capture,requests) {
@@ -52,6 +62,63 @@ export async function choiceSmoke(page,url,capture,requests) {
   async function tap(x,y) {
     await page.mouse.click(x,y)
     await page.waitForTimeout(650)
+  }
+  if(process.argv.includes('--wizard-books')){
+    const seed={name:'Мира',selected:{race:50,charClass:51,subclass:904,background:52},
+      choices:{cantrips:['1053'],spells1:['1054'],feats:['55'],'55|ability':['2']},
+      cart:[{item_id:805,count:5,params:{}},{item_id:806,count:1,params:{}}],
+      buyEquipment:true,wealth:{classKey:'bard',gold:325,rolls:[],multiplier:10}}
+    await restore(0,seed)
+    await capture('wizard-books-before')
+    await tap(300,606)
+    await capture('wizard-books-dialog')
+    const before=await localDraft()
+    assert.deepEqual(before.selected,seed.selected)
+    await tap(95,738)
+    await capture('wizard-books-impact')
+    assert.deepEqual(await localDraft(),before)
+    await tap(233,883)
+    assert.deepEqual(await localDraft(),before,'Cancelling must not consume any selection')
+    await tap(300,606)
+    await tap(95,738)
+    await tap(318,881)
+    await capture('wizard-books-notice',1050)
+    const saved=await localDraft()
+    function verify(snapshot){
+      assert.deepEqual(snapshot.contentSources.ids,[1])
+      assert.equal(snapshot.contentSources.mode,'selected')
+      assert.equal(snapshot.name,seed.name)
+      assert.deepEqual(snapshot.selected,{race:50,charClass:51,background:52})
+      assert.deepEqual(snapshot.choices.cantrips,['1053'])
+      assert.deepEqual(snapshot.choices.spells1||[],[])
+      assert.deepEqual(snapshot.choices.feats,['55'])
+      assert.deepEqual(snapshot.choices['55|ability'],['2'])
+      assert.deepEqual(snapshot.cart,[seed.cart[0]])
+      assert.deepEqual(snapshot.wealth,seed.wealth)
+      assert.equal(snapshot.buyEquipment,true)
+    }
+    verify(saved)
+    await page.reload()
+    await page.waitForSelector('canvas')
+    await capture('wizard-books-reopened',2200)
+    verify(await localDraft())
+    // A previous client may already have saved the filter with obsolete child choices.
+    await restore(0,{...seed,contentSources:saved.contentSources})
+    verify(await localDraft())
+    await capture('wizard-books-recovered')
+    const disconnected=[]
+    await page.route('**/api/**',route=>{
+      disconnected.push(new URL(route.request().url()).pathname)
+      return route.abort('internetdisconnected')
+    })
+    await restore(0,{...seed,contentSources:saved.contentSources})
+    verify(await localDraft())
+    await capture('wizard-books-offline')
+    assert.ok(disconnected.includes('/api/user/checkAuth'))
+    assert.ok(!disconnected.some(path=>path.startsWith('/api/items/')))
+    await page.unroute('**/api/**')
+    assert.ok(!requests.some(row=>row.startsWith('POST /chars')))
+    return
   }
   const grant=process.argv.includes('--wizard-grant')
   if(!grant)await checkControls()
@@ -132,7 +199,13 @@ export async function choiceSmoke(page,url,capture,requests) {
   })
   for(const step of [1,2,3,4,6,5]) {
     await tap(335,881)
-    assert.equal((await localDraft()).step,step,'Navigation to wizard step '+step)
+    let current=await localDraft()
+    for(let n=0;n<25 && current?.step!==step;n++){
+      await page.waitForTimeout(100)
+      current=await localDraft()
+    }
+    if(current?.step!==step) await capture('wizard-choice-stalled-'+step,0)
+    assert.equal(current?.step,step,'Navigation to wizard step '+step)
   }
   await tap(214,881)
   await page.waitForURL(url+'#/chars/preview',{timeout:6000})

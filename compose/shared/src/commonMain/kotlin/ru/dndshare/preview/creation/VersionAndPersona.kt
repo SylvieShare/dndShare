@@ -11,6 +11,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.client.character.*
@@ -22,7 +24,7 @@ import ru.sylvieshare.ui.*
 
 @Composable
 internal fun VersionAndBooks(
-    context: CreationContext, versions: List<GameContext>, select: (GameContext) -> Unit, change: (CreationDraft) -> Unit,
+    context: CreationContext, versions: List<GameContext>, select: (GameContext) -> Unit, apply: (DraftRefresh) -> Unit,
 ) {
     val draft = context.draft
     val nav = LocalNav.current
@@ -70,6 +72,15 @@ internal fun VersionAndBooks(
     ShareTextButton({ nav.picker = true }) { Text("Другая система") }
     if (chooseBooks) {
         var ids by remember { mutableStateOf(if (restricted) selected else emptySet()) }
+        val selection = ids
+        val preview = rememberRequest(context, selection) {
+            withContext(Dispatchers.Default) {
+                val next = JsonObject(draft.contentSources + mapOf(
+                    "mode" to JsonPrimitive(if (selection.isEmpty()) "all" else "selected"),
+                    "ids" to JsonArray(selection.sorted().map(::JsonPrimitive))))
+                context.copy(draft = draft.copy(contentSources = next)).refreshSelections()
+            }
+        }
         FormDialog(
             onDismissRequest = { chooseBooks = false },
             title = { ShareHeading("Источники персонажа") },
@@ -85,17 +96,30 @@ internal fun VersionAndBooks(
                     }
                     if (books.isEmpty()) ShareHint("Для данной редакции пока нет книг.")
                     ShareTextButton({ ids = emptySet() }) { Text("Все источники") }
+                    Loaded(preview) { result ->
+                        if (result.removed.isNotEmpty()) BookImpact(result.removed, preview = true)
+                    }
                 }
             },
             confirmButton = { ShareButton({
-                val next = JsonObject(draft.contentSources + mapOf(
-                    "mode" to JsonPrimitive(if (ids.isEmpty()) "all" else "selected"),
-                    "ids" to JsonArray(ids.sorted().map(::JsonPrimitive))))
-                change(draft.copy(contentSources = next))
-                chooseBooks = false
-            }) { Text("Применить") } },
+                preview.value?.let { result ->
+                    apply(result)
+                    chooseBooks = false
+                }
+            }, enabled = preview.value != null && !preview.loading) { Text("Применить") } },
             dismissButton = { ShareTextButton({ chooseBooks = false }) { Text("Отмена") } },
         )
+    }
+}
+
+@Composable
+internal fun BookImpact(entries: List<String>, preview: Boolean) {
+    var expanded by remember(entries) { mutableStateOf(false) }
+    val title = if (preview) "После применения будут сняты" else "Снято из-за недоступных источников"
+    Text(title, color = Share.colors.warning, fontWeight = FontWeight.SemiBold)
+    for (entry in if (expanded) entries else entries.take(4)) ShareHint("• $entry")
+    if (entries.size > 4) ShareTextButton({ expanded = !expanded }) {
+        Text(if (expanded) "Свернуть" else "Ещё ${entries.size - 4}")
     }
 }
 

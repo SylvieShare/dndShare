@@ -27,6 +27,13 @@ fun chooseCreationVariant(context: CreationContext, value: String): CreationDraf
     )
 }
 
+private fun creationSourceFields(key: String) = when (key) {
+    "race", "subrace", "variant" -> setOf("raceSkills", "raceLanguages", "asi", "feats")
+    "charClass", "subclass" -> setOf("classSkills", "classTools", "spells", "cantrips", "spells1")
+    "background" -> setOf("backgroundLanguages", "backgroundGold", "originFeat")
+    else -> emptySet()
+}
+
 private fun resetCreationSource(
     before: CreationContext,
     after: CreationContext,
@@ -43,13 +50,7 @@ private fun resetCreationSource(
             }
             .map { it.id.toString() }
             .toSet()
-    val fields =
-        when {
-            race -> setOf("raceSkills", "raceLanguages", "asi", "feats")
-            characterClass -> setOf("classSkills", "classTools", "spells", "cantrips", "spells1")
-            background -> setOf("backgroundLanguages", "backgroundGold", "originFeat")
-            else -> emptySet()
-        }
+    val fields = creationSourceFields(key)
     return after.draft.copy(
         choices =
             after.draft.choices.filterKeys { field ->
@@ -76,11 +77,19 @@ fun CreationContext.refreshSelections(): DraftRefresh {
     if (draft.template != "DND5" || allItems.isEmpty()) return DraftRefresh(draft, emptyList())
     val removed = mutableListOf<String>()
     var current = this
+    val affectedFields = mutableSetOf<String>()
     fun drop(key: String, label: String) {
         val old = current.draft
         val id = old.selected[key] ?: return
         removed += label + " · " + (items[id]?.name ?: "№$id")
         val next = current.copy(draft = old.copy(selected = old.selected - key))
+        // A missing child does not invalidate starting wealth, equipment or
+        // choices supplied by the surviving parent.
+        if (key == "subrace" || key == "subclass") {
+            affectedFields += creationSourceFields(key)
+            current = next
+            return
+        }
         // Include owners hidden by the new book filter when clearing their dependent choices.
         val before = current.copy(draft = old.copy(contentSources = JsonObject(emptyMap())))
         current = next.copy(draft = resetCreationSource(before, next, key))
@@ -90,12 +99,14 @@ fun CreationContext.refreshSelections(): DraftRefresh {
         drop("subrace", "Разновидность")
     if (current.draft.raceVariant.isNotBlank() && current.variant == null) {
         removed += "Вариант происхождения"
-        current = current.copy(draft = chooseCreationVariant(current, ""))
+        affectedFields += creationSourceFields("variant")
+        current = current.copy(draft = current.draft.copy(raceVariant = ""))
     }
     if (current.item("charClass")?.typeId != 9L) drop("charClass", "Класс")
     if (current.item("charClass")?.data?.get("subclass_level").number(3) != 1 ||
         current.children("subclass").none { it.id == current.draft.selected["subclass"] })
         drop("subclass", "Подкласс")
     if (current.item("background")?.typeId != 11L) drop("background", "Предыстория")
-    return DraftRefresh(current.draft, removed)
+    current = current.refreshCatalogueChoices(affectedFields, removed)
+    return DraftRefresh(current.refreshEquipment(removed), removed.distinct())
 }

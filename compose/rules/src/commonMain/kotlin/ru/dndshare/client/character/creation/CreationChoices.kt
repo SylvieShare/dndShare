@@ -18,7 +18,12 @@ data class CreationChoice(
     val waitingForChoice: Boolean = false,
 )
 
-fun creationChoices(context: CreationContext, step: Int): List<CreationChoice> = buildList {
+fun creationChoices(context: CreationContext, step: Int): List<CreationChoice> =
+    creationChoices(context, step, assessRequirements = true)
+
+// Restoring a draft needs the same offers as the UI, but must not evaluate a partial
+// character or remove options just because later steps have unmet prerequisites.
+internal fun creationChoices(context: CreationContext, step: Int, assessRequirements: Boolean): List<CreationChoice> = buildList {
     val evaluation by lazy { creationEvaluation(context) }
     fun suggest(key: String, title: String, definition: JsonObject, type: String) {
         val count = definition["count"].number()
@@ -66,12 +71,12 @@ fun creationChoices(context: CreationContext, step: Int): List<CreationChoice> =
             "6",
         )
     fun featChoice(key: String, title: String, count: Int) {
-        val requirements = CreationFeatRequirements(context, evaluation)
+        val requirements by lazy { CreationFeatRequirements(context, evaluation) }
         val feats = context.catalogue.filter { it.typeId == 7L &&
             (context.draft.version != "2024" || it.data.text("category") == "origin") }
         val invalid = mutableMapOf<String, String>()
         val pending = mutableMapOf<String, String>()
-        for (feat in feats) {
+        if (assessRequirements) for (feat in feats) {
             val blocked = requirements.blocked(feat, key == "originFeat")
             val id = feat.id.toString()
             if (blocked.isNotEmpty()) invalid[id] = blocked.joinToString(" · ")
@@ -133,7 +138,7 @@ fun creationChoices(context: CreationContext, step: Int): List<CreationChoice> =
                 val children = context.catalogue.filter {
                     it.data["selection_parent_id"].referenceId() == parent.id && it.data["level"].number(1) <= 1
                 }
-                val blocked = children.mapNotNull { child ->
+                val blocked = if (!assessRequirements) emptyMap() else children.mapNotNull { child ->
                     val errors = selectedAbilityEligibility(child, parent, evaluation)
                     if (errors.isEmpty()) null else child.id.toString() to errors.joinToString(" · ")
                 }.toMap()
@@ -198,7 +203,7 @@ fun creationChoices(context: CreationContext, step: Int): List<CreationChoice> =
         val needsRank =
             definition["requires_proficiency"] == JsonPrimitive(true) ||
                 definition["exclude_rank"].number() > 0
-        val invalid =
+        val invalid = if (!assessRequirements) emptyMap() else
             options
                 .mapNotNull { (value, _) ->
                     val reason =

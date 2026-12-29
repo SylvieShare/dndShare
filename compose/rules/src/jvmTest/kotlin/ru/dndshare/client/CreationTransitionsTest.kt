@@ -81,4 +81,77 @@ class CreationTransitionsTest {
         val raceOnly = ctx.copy(draft = restricted.copy(selected = draft.selected)).refreshSelections()
         assertEquals(draft.choices["classSkills"], raceOnly.draft.choices["classSkills"])
     }
+
+    private val limited = obj("""{"mode":"selected","ids":[18]}""")
+    private val restricted = listOf(Book(19,"Другая книга"))
+
+    @Test fun changingBooksFreesOnlyUnavailableSpellSlotsAndKeepsPersonalMaterials() {
+        val bard = CatalogueItem(2,9,"Бард",data=obj("""{"spellcasting":{"spells_known":3,"ability":6}}"""))
+        fun spell(id:Long) = CatalogueItem(id,5,"Магия $id",data=obj("""{"lvl":1,"classes":[2]}"""))
+        val selected = draft.copy(contentSources=limited, choices=mapOf(
+            "spells1" to listOf("51","52","53","54"), "classSkills" to listOf("52")))
+        val ctx=context(selected).copy(allItems=items.filterNot { it.id==2L }+listOf(bard,spell(51),
+            spell(52).copy(contentSources=restricted),spell(53).copy(contentSources=restricted,userId=7L),
+            spell(54).copy(hidden=true)))
+        val result=ctx.refreshSelections()
+        assertEquals(listOf("51","53"),result.draft.choices["spells1"])
+        assertEquals(listOf("52"),result.draft.choices["classSkills"])
+        assertTrue(result.removed.any { "Магия 52" in it })
+        val next=ctx.copy(draft=result.draft)
+        assertTrue(next.refreshSelections().removed.isEmpty())
+        assertEquals(listOf("51","53","55"),pickCreationChoice(next,"spells1","55",3).choices["spells1"])
+    }
+
+    @Test fun lostSubclassKeepsClassSkillsMoneyAndEquipment() {
+        val base = CatalogueItem(2,9,"Класс",data=obj("""{"subclass_level":1,"skill_choice":{"count":1},"subclasses":[8]}"""))
+        val sub = CatalogueItem(8,17,"Школа",contentSources=restricted)
+        val feature = CatalogueItem(88,4,"Тайная магия",data=obj("""{"class_ids":[2],"subclass_ids":[8]}"""))
+        val pack=obj("""{"item_id":21,"count":3}""")
+        val selected=draft.copy(selected=draft.selected+("subclass" to 8L),contentSources=limited,
+            choices=draft.choices+("88|school" to listOf("x")),buyEquipment=true,
+            equipmentChoices=obj("""{"kit":{"optionId":"A"}}"""),wealth=obj("""{"gold":72}"""),
+            cart=listOf(pack))
+        val next=context(selected).copy(allItems=items.filterNot { it.id==2L }+listOf(base,sub,feature,CatalogueItem(21,2,"Набор")))
+            .refreshSelections().draft
+        assertNull(next.selected["subclass"])
+        assertNull(next.choices["88|school"])
+        assertEquals(selected.choices["classSkills"],next.choices["classSkills"])
+        assertEquals(selected.choices["20|style"],next.choices["20|style"])
+        assertEquals(selected.wealth,next.wealth)
+        assertTrue(next.buyEquipment)
+        assertEquals(selected.equipmentChoices,next.equipmentChoices)
+        assertEquals(selected.cart,next.cart)
+    }
+
+    @Test fun removingAnItemOptionClearsItsDependenciesButKeepsInlineValues() {
+        val power=CatalogueItem(20,4,"Дар",data=obj("""{"class_ids":[2],"choices":[
+            {"key":"parent","source":"item","from_item_type_id":41},
+            {"key":"child","source":"inline","depends_on_choice":"parent"},
+            {"key":"keep","source":"inline","options":[{"value":"61","label":"Свой"}]}]}"""))
+        val selected=draft.copy(contentSources=limited,choices=mapOf(
+            "20|parent" to listOf("61"), "20|child" to listOf("x"), "20|keep" to listOf("61")))
+        val ctx=context(selected).copy(allItems=items.filterNot { it.id==20L }+listOf(power,CatalogueItem(61,41,"Исток",contentSources=restricted)))
+        val result=ctx.refreshSelections()
+        assertTrue(result.draft.choices["20|parent"].isNullOrEmpty())
+        assertTrue(result.draft.choices["20|child"].isNullOrEmpty())
+        assertEquals(listOf("61"),result.draft.choices["20|keep"])
+        assertTrue(ctx.copy(draft=result.draft).refreshSelections().removed.isEmpty())
+    }
+
+    @Test fun missingKitEntryLeavesAnEmptySlotAndKeepsUnrelatedPurchases() {
+        val kit = CatalogueItem(2,9,"Воин",data=obj("""{"starting_kit":{"fixedPicks":[
+            {"id":"weapon","label":"Оружие","count":2,"options":[61,62]}]}}"""))
+        val rows=listOf(obj("""{"item_id":61,"count":1}"""),obj("""{"item_id":62,"count":2}"""))
+        val free=obj("""{"name":"Записка","count":1}""")
+        val selected=draft.copy(version="2024",contentSources=limited,cart=rows,additionalEquipment=rows+free,
+            equipmentChoices=obj("""{"__fixed":{"picks":{"weapon":[61,62]},"extra":42}}"""))
+        val ctx=context(selected).copy(allItems=items.filterNot { it.id==2L }+listOf(kit,CatalogueItem(61,1,"Меч",contentSources=restricted),
+            CatalogueItem(62,1,"Лук")))
+        val result=ctx.refreshSelections()
+        assertEquals(obj("""{"__fixed":{"picks":{"weapon":[null,62]},"extra":42}}"""),result.draft.equipmentChoices)
+        assertEquals(rows.drop(1),result.draft.cart)
+        assertEquals(rows.drop(1)+free,result.draft.additionalEquipment)
+        assertTrue(ctx.copy(draft=result.draft).refreshSelections().removed.isEmpty())
+        assertEquals(selected,ctx.copy(allItems=emptyList()).refreshSelections().draft)
+    }
 }

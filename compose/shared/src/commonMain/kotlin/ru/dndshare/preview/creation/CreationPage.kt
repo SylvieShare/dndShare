@@ -112,22 +112,24 @@ private fun ColumnScope.Wizard(
     val position = stages.indexOfFirst { it.id == draft.step }.coerceAtLeast(0)
     val step = stages[position].id
     val write=rememberWizardWrite(setup.checkpoint,action)
+    var reset by remember { mutableStateOf(false) }
+    var incomplete by remember { mutableStateOf(false) }
+    var notice by remember(setup) { mutableStateOf(emptyList<String>()) }
+    val ready = resources.value != null
     val change: (CreationDraft) -> Unit = {
         draft = it
         action.error = null
         write(it)
     }
-    var reset by remember { mutableStateOf(false) }
-    var incomplete by remember { mutableStateOf(false) }
-    var notice by remember(setup) { mutableStateOf("") }
-    val ready = resources.value != null
-    LaunchedEffect(resources.value, draft.contentSources) {
+    fun applyRefresh(result: DraftRefresh) {
+        // Commit the same choices that the player inspected, in a single checkpoint.
+        notice = result.removed
+        change(result.draft)
+    }
+    LaunchedEffect(resources.value) {
         if (!ready) return@LaunchedEffect
         val refresh = ctx.refreshSelections()
-        if (refresh.removed.isNotEmpty()) {
-            notice = "Больше недоступны в выбранных источниках: " + refresh.removed.joinToString()
-            change(refresh.draft)
-        }
+        if (refresh.removed.isNotEmpty()) applyRefresh(refresh)
     }
     val unfinished = remember(ctx, ready) {
         !small && ready && (draft.name.isBlank() || (1..4).any { creationErrors(ctx, it).isNotEmpty() } ||
@@ -199,7 +201,7 @@ private fun ColumnScope.Wizard(
             if (clearing) "Сбросить" else "Создать",::close,destructive=clearing,
         ) {
             if (clearing) {
-                notice=""
+                notice=emptyList()
                 change(CreationDraft(template=draft.template,version=draft.version,editionId=draft.editionId))
             } else finish(true)
         }
@@ -228,11 +230,11 @@ private fun ColumnScope.Wizard(
                             wizardStages(library.copy(draft=other)).firstOrNull { it.id==other.step }?.title.orEmpty())
                             .filter { it.isNotBlank() }.joinToString(" · ")
                     },
-                ) { draft=it;notice="";showCart=false }
+                ) { draft=it;notice=emptyList();showCart=false }
             }
-            if (notice.isNotBlank()) ShareTile(Modifier.fillMaxWidth()) {
-                ShareHint(notice)
-                ShareTextButton({ notice = "" }) { Text("Понятно") }
+            if (notice.isNotEmpty()) ShareTile(Modifier.fillMaxWidth()) {
+                BookImpact(notice, preview = false)
+                ShareTextButton({ notice = emptyList() }) { Text("Понятно") }
             }
             when (step) {
                 0 -> VersionAndBooks(ctx, versions, { target ->
@@ -240,7 +242,7 @@ private fun ColumnScope.Wizard(
                         setup.checkpoint.save(draft)
                         select(target)
                     }
-                }, change)
+                }, ::applyRefresh)
                 1 -> IllustratedStage(ctx, "race", 8L, if (draft.version == "2024") "Вид" else "Раса",
                     if (draft.version == "2024") "О виде" else "О расе", change) {
                     FamilyBranch(ctx, "subrace", "Разновидность", change)
