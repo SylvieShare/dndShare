@@ -29,7 +29,7 @@ class ComposeReleaseProfile(unittest.TestCase):
             with patch.object(runner, "postgres", return_value=contextlib.nullcontext({})), patch.object(runner, "run") as run:
                 self.assertEqual(self.dispatch("compose-db", "--site", str(site)), 0)
                 run.assert_called_once()
-                self.assertEqual(run.call_args.args[0], ["go", "test", "-count=1", "-v", "-run", "^TestComposeReleasePostgres$", "./internal/web"])
+                self.assertEqual(run.call_args.args[0], ["go", "test", "-count=1", "-v", "-run", "^TestCompose(Release|Party)Postgres$", "./internal/web"])
                 self.assertEqual(run.call_args.kwargs["env"]["DND_COMPOSE_RELEASE"], str(site.resolve()))
 
 

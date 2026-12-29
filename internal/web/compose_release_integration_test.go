@@ -14,6 +14,15 @@ import (
 // TestComposeReleasePostgres serves the staged release bytes and a real isolated API.
 // Only static routing uses the preview hostname. Credentials stay on loopback.
 func TestComposeReleasePostgres(t *testing.T) {
+	runComposeFixture(t, "release-postgres.mjs", "Навигатор")
+}
+
+func TestComposePartyPostgres(t *testing.T) {
+	runComposeFixture(t, "party-postgres.mjs", "Проводник")
+}
+
+func runComposeFixture(t *testing.T, script, expected string) {
+	t.Helper()
 	root := os.Getenv("DND_COMPOSE_RELEASE")
 	if root == "" {
 		t.Skip("requires a staged split web release")
@@ -30,7 +39,9 @@ func TestComposeReleasePostgres(t *testing.T) {
 	owner := authClient(t)
 	f.request(owner, "POST", "/api/user/registration", `{"login":"release-owner","password":"local-owner-pass"}`, 200)
 	f.request(owner, "PUT", "/api/account/tutorials", `{"flowId":"character","sourceKey":"edition:1","device":"mobile","revision":59,"status":"completed"}`, 204)
-	f.request(authClient(t), "POST", "/api/user/registration", `{"login":"release-guest","password":"local-guest-pass"}`, 200)
+	other := authClient(t)
+	f.request(other, "POST", "/api/user/registration", `{"login":"release-guest","password":"local-guest-pass"}`, 200)
+	f.request(other, "PUT", "/api/account/tutorials", `{"flowId":"character","sourceKey":"edition:1","device":"mobile","revision":59,"status":"completed"}`, 204)
 	_, err := f.pool.Exec(t.Context(), `INSERT INTO dndshare.char_template(id,name) OVERRIDING SYSTEM VALUE VALUES (1,'DND5');
         INSERT INTO dndshare."char"(uuid,user_id,template_id,source_version_id,data,public_visible)
         SELECT '61000000-0000-4000-8000-000000000001',id,1,1,'{"values":{"name":"Аделина","hp":{"current":21,"max":29}}}',false
@@ -49,7 +60,7 @@ func TestComposeReleasePostgres(t *testing.T) {
 		site.ServeHTTP(w, r)
 	}))
 	defer server.Close()
-	cmd := exec.CommandContext(t.Context(), "node", "../../compose/scripts/release-postgres.mjs", server.URL, documentTestCharacter)
+	cmd := exec.CommandContext(t.Context(), "node", filepath.Join("../../compose/scripts", script), server.URL, documentTestCharacter)
 	// The browser needs the loopback origin, not the database connection.
 	cmd.Env = append(os.Environ(), "DNDSHARE_TEST_DSN=", "DATABASE_URL=")
 	if output, err := cmd.CombinedOutput(); err != nil {
@@ -58,7 +69,7 @@ func TestComposeReleasePostgres(t *testing.T) {
 		t.Log(string(output))
 	}
 	var origin string
-	if err = f.pool.QueryRow(t.Context(), `SELECT data #>> '{values,person_origin}' FROM dndshare."char" WHERE uuid=$1`, documentTestCharacter).Scan(&origin); err != nil || origin != "Навигатор" {
+	if err = f.pool.QueryRow(t.Context(), `SELECT data #>> '{values,person_origin}' FROM dndshare."char" WHERE uuid=$1`, documentTestCharacter).Scan(&origin); err != nil || origin != expected {
 		t.Fatalf("unexpected persisted origin %q: %v", origin, err)
 	}
 }
