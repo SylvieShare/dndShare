@@ -1,5 +1,7 @@
 # Реестр переноса dndShare
 
+30 декабря, Preview 0.2.258. [Репетиция визарда](../../scripts/release/switch-wizards.mjs) создаёт обе записи в интерфейсе Vue, меняет родной район в Compose, дважды возвращается в старый клиент для изменения происхождения и затем открывает автономную сборку. Сверяются исходные данные Vue, активная версия, два локальных варианта и отсутствие запросов создания персонажа. Для одинаковых заголовков добавлено [сравнение вариантов](../shared/src/commonMain/kotlin/ru/dndshare/preview/creation/WizardComparison.kt).
+
 30 декабря, Preview 0.2.257. [Перенос черновиков](../scripts/prior-wizard-smoke.mjs) проверяет замену источника при открытом подтверждении, перенос новой версии после предыдущего импорта и возврат старейшего локального варианта. Для подготовленной сборки split задайте DND_TEST_COMPOSE_DIST и DND_COMPOSE_OUTPUT, затем выполните из корня `node compose/scripts/browser-engines.mjs --wizard-import chromium firefox webkit`. [Android](../androidApp/src/androidTest/kotlin/ru/dndshare/preview/CreationRestartTest.kt) использует подставной источник и настоящее SQLite-хранилище.
 
 30 декабря, Preview 0.2.256. [Две вкладки и смена профиля](../scripts/profile-swap-postgres.mjs) проверяют правку V20 при отключённой сети, смену сессии, одновременное чтение списка и возврат владельца. [Границы хранилища](../data/src/jvmTest/kotlin/ru/dndshare/data/ProfileBoundaryTest.kt) дополнительно проверяют разные данные и замену владельца в момент конкурирующей записи.

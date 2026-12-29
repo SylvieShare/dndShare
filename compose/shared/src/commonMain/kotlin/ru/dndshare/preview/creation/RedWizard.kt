@@ -122,7 +122,7 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
                 cartCount=if (step==5) draft.cart.sumOf { it.count } else null,
                 showCart={ showCart=true },recover=if (stale) start::retry else null) {
                 if (!stale) Feedback(action)
-                if (!stale) PriorWizardCard(checkpoint,PriorWizardKind.Red,draft,action,core::priorDraft,
+                if (!stale) PriorWizardCard(checkpoint,PriorWizardKind.Red,draft,action,core::priorDraft,facts=core::wizardFacts,
                     summary={ other ->
                         listOf(other.name.ifBlank { "Без имени" },core.template(other).text("name"),
                             steps[other.step]).joinToString(" · ")

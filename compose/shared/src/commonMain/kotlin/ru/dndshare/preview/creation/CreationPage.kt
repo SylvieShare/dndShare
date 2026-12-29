@@ -252,7 +252,7 @@ private fun ColumnScope.Wizard(
         Loaded(resources) { library ->
             if (!small && !stale) for (kind in listOf(PriorWizardKind.ClassicDnd,PriorWizardKind.CompactDnd)) {
                 PriorWizardCard(setup.checkpoint,kind,draft,action,
-                    convert={ library.priorDndDraft(it,kind==PriorWizardKind.CompactDnd) },
+                    convert={ library.priorDndDraft(it,kind==PriorWizardKind.CompactDnd) },facts=library::wizardFacts,
                     editions=versions.associate { it.version to it.sourceVersionId },
                     otherEdition={ version ->
                         val target=versions.singleOrNull { it.version==version }
