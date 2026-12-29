@@ -54,7 +54,28 @@ Invoke-FixtureDevice shell dumpsys gfxinfo $package reset | Out-Null
 Invoke-FixtureDevice shell 'input swipe 185 756 185 280 380; sleep 1'
 $scroll=Read-FixtureFrameStats
 Save-FixtureScreen 'sheet-scrolled'
-if ((Get-FileHash "$output/sheet-start.png").Hash -eq (Get-FileHash "$output/sheet-scrolled.png").Hash) {
-    throw 'Screen unchanged. Verify viewport and fixture.'
+# Compare the stable body below the tab bar and above the animated damage die.
+# The clock, liquid HP and dice otherwise make a stationary page look different.
+Add-Type -AssemblyName System.Drawing
+function Get-FixtureBodyHash([string]$Name) {
+    $image=[System.Drawing.Bitmap]::new("$output/$Name.png")
+    $buffer=[System.IO.MemoryStream]::new()
+    $body=$null
+    try {
+        $body=$image.Clone([System.Drawing.Rectangle]::new(0,254,390,310),[System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
+        $body.Save($buffer,[System.Drawing.Imaging.ImageFormat]::Bmp)
+        $buffer.Position=0
+        (Get-FileHash -InputStream $buffer).Hash
+    } finally {
+        if ($body) {$body.Dispose()}
+        $buffer.Dispose()
+        $image.Dispose()
+    }
 }
-@($launches;'Tabs';$tabs;'Scroll';$scroll) | Tee-Object -FilePath "$output/android-measurements.txt"
+$stats=Get-FixtureBodyHash 'sheet-start'
+$weapons=Get-FixtureBodyHash 'first'
+if ($stats -eq $weapons -or $weapons -ne (Get-FixtureBodyHash 'repeat')) {throw 'Weapon swipes did not reach the same second page.'}
+if ($stats -ne (Get-FixtureBodyHash 'back') -or $stats -ne (Get-FixtureBodyHash 'return')) {throw 'The original sheet did not return after both swipes.'}
+if ($stats -eq (Get-FixtureBodyHash 'sheet-scrolled')) {throw 'Sheet content did not scroll.'}
+$renderer=Invoke-FixtureDevice shell dumpsys SurfaceFlinger | Select-String 'GLES:' | ForEach-Object {$_.Line}
+@($renderer;$launches;'Tabs';$tabs;'Scroll';$scroll) | Tee-Object -FilePath "$output/android-measurements.txt"

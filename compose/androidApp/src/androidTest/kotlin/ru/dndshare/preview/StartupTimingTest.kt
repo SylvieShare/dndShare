@@ -38,6 +38,24 @@ private class PopupProbe : Choreographer.FrameCallback {
     }
 }
 
+private class SwipeFrames : Choreographer.FrameCallback {
+    private val frames=Choreographer.getInstance()
+    private var last=0L
+    var count=0
+        private set
+    var longest=0L
+        private set
+    fun start() { last=SystemClock.elapsedRealtime(); frames.postFrameCallback(this) }
+    fun stop() = frames.removeFrameCallback(this)
+    override fun doFrame(frameTimeNanos:Long) {
+        val now=SystemClock.elapsedRealtime()
+        longest=maxOf(longest,now-last)
+        last=now
+        count++
+        frames.postFrameCallback(this)
+    }
+}
+
 /** Fresh instrumentation process per sample. Times start at Activity launch, after runner initialization. */
 @RunWith(AndroidJUnit4::class)
 class StartupTimingTest {
@@ -103,6 +121,25 @@ class StartupTimingTest {
                 ui.onNode(hasText("Преимущество",substring=true) and hasClickAction()).performScrollTo().performClick()
                 ui.onNodeWithText(cancelled,useUnmergedTree=true).assertDoesNotExist()
                 roll.assertIsDisplayed().assertIsEnabled()
+            }
+            if (args.getString("weapons")=="true") {
+                androidx.test.espresso.Espresso.pressBack()
+                ui.waitUntil(5000) { !ui.onAllNodesWithText("Бросить").onFirst().isDisplayed() }
+                val stat=displayed("СПАС")
+                val distance=stat.fetchSemanticsNode().boundsInWindow.center.x*.8f
+                val frames=ui.runOnUiThread { SwipeFrames().apply { start() } }
+                val swipeStart=SystemClock.elapsedRealtime()
+                val swipeEnd=try {
+                    stat.performTouchInput {
+                        swipe(center,center.copy(x=center.x-distance),durationMillis=220)
+                    }
+                    displayed("БАЗОВЫЕ АТАКИ")
+                    ui.onAllNodesWithText("СПАС",useUnmergedTree=true).onFirst().assertIsNotDisplayed()
+                    SystemClock.elapsedRealtime()
+                } finally { ui.runOnUiThread { frames.stop() } }
+                inst.sendStatus(2,Bundle().apply {
+                    putString("weaponMetrics",listOf(swipeEnd-swipeStart,frames.longest,frames.count).joinToString(","))
+                })
             }
             val account=(context.applicationContext as PreviewApplication).client.account.state.value
             assertEquals(7L,account.user?.id)

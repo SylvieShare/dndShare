@@ -9,9 +9,11 @@ import {fixtureApi} from './fixture-api.mjs'
 import {fixtureServer} from './fixture-server.mjs'
 
 const args=process.argv.slice(2)
-const longMenu=args.at(-1)==='--long-menu'
-if(longMenu) args.pop()
-const [serial,out,repeats='3',snapshot]=args
+const weapons=args.includes('--weapons')
+const longMenu=args.includes('--long-menu')
+const positional=args.filter(arg=>!['--weapons','--long-menu'].includes(arg))
+assert.ok(positional.length<=4 && !positional.some(arg=>arg.startsWith('--')))
+const [serial,out,repeats='3',snapshot]=positional
 assert.match(serial,/^emulator-[0-9]+$/)
 assert.ok(out && Number.isSafeInteger(Number(repeats)) && Number(repeats)>0)
 const pkg='ru.dndshare.preview.smoke'
@@ -68,6 +70,7 @@ try{
       calls.length=0
       started=Date.now()
       const log=await shell('am','instrument','-w','-r','-e','measure','startup','-e','phase',phase,
+        '-e','weapons',String(weapons),
         '-e','records',String(records.length),'-e','longMenu',String(longMenu),'-e','class','ru.dndshare.preview.StartupTimingTest',
         pkg+'.test/androidx.test.runner.AndroidJUnitRunner')
       const name=n+'-'+phase
@@ -89,6 +92,13 @@ try{
         assert.equal(prepare+confirm,menu)
         Object.assign(metrics,{prepare,focus:focus<0?null:focus,confirm})
       }
+      if(weapons){
+        const swipe=log.match(/weaponMetrics=(\d+),(\d+),(\d+)/)
+        assert.ok(swipe)
+        const [duration,longest,frames]=swipe.slice(1).map(Number)
+        assert.ok(frames>0)
+        Object.assign(metrics,{duration,longest,frames})
+      }
       results.push({n,phase,list,sheet,menu,records:size,original,longMenu,...metrics})
       write('results.json',results)
       console.log(name,list,sheet,menu,size)
@@ -106,7 +116,10 @@ try{
       prepare:median(rows.map(r=>r.prepare)),focusSamples:focus.length,
       focus:focus.length?median(focus):null,confirm:median(rows.map(r=>r.confirm)),
     }:{}
-    summary[key]={...probe,samples:rows.length,records:records.length,
+    const swipe=weapons?{
+      duration:median(rows.map(r=>r.duration)),longest:median(rows.map(r=>r.longest)),frames:median(rows.map(r=>r.frames)),
+    }:{}
+    summary[key]={...probe,...swipe,samples:rows.length,records:records.length,
       list:median(rows.map(r=>r.list)),sheet:median(rows.map(r=>r.sheet)),menu:median(rows.map(r=>r.menu)),
       total:median(rows.map(r=>r.list+r.sheet+r.menu))}
   }
