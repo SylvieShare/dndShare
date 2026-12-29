@@ -159,7 +159,7 @@ class Workspace internal constructor(
     suspend fun cachedSources(): List<GameSource> = local.record<SourcesReply>("sources")?.sources.orEmpty()
     suspend fun sources(): List<GameSource> {
         val result = network.get<SourcesReply>("/sources")
-        local.cache("sources", result)
+        local.cacheResponse("sources", result)
         return result.sources
     }
 }

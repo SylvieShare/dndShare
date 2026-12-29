@@ -98,7 +98,7 @@ class Catalogue internal constructor(
             if(e.status==0 || e.status>=500) local.record<List<JsonObject>>(cache)?.let { return@withLock it }
             throw e
         }
-        local.cache(cache,rows)
+        local.cacheResponse(cache,rows)
         loadedIcons=rows
         rows
     }
@@ -121,14 +121,14 @@ class Catalogue internal constructor(
             http.json("/content-sources?" + context.scope()).items<Book>("sources")
         } }
         val result = Index(group.await(), dictionaries.await(), books.await())
-        local.cache("index:" + context.sourceVersionId, result)
+        local.cacheResponse("index:" + context.sourceVersionId, result)
         result
     }
 
     suspend fun cachedRed(): List<CatalogueItem>? = local.record("red:catalogue")
     suspend fun red(): List<CatalogueItem> {
         val result = http.json("/cyberpunk-red/catalogue").items<CatalogueItem>().filterNot { it.hidden }
-        local.cache("red:catalogue", result)
+        local.cacheResponse("red:catalogue", result)
         return result
     }
 
@@ -202,7 +202,7 @@ class Catalogue internal constructor(
     }
 
     suspend fun dictionary(type: Long): List<Suggest> =
-        http.json("/suggest/$type").items<Suggest>().also { local.cache("dict:$type", it) }
+        http.json("/suggest/$type").items<Suggest>().also { local.cacheResponse("dict:$type", it) }
 
     private suspend fun downloadedDictionary(source: Long, type: Long): List<Suggest>? {
         val metadata = downloadedMetadata(source) ?: return null

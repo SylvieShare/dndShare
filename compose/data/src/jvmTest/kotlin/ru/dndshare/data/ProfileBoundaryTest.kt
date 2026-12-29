@@ -105,8 +105,49 @@ class ProfileBoundaryTest {
         val client=Client(api,store)
         client.account.restore()
         val space=client.workspace(client.account.state.value)
-        assertEquals(409,assertFailsWith<Problem> { space.characters.list() }.status)
+        assertFailsWith<CancellationException> { space.characters.list() }
+        assertNull(client.account.state.value.user)
         assertNull(db.rows["account:7:chars"])
+        assertEquals(bob,db.rows["profile"])
+    }
+
+    @Test fun onlyIdenticalCacheWritesCanConvergeAcrossTabs()=runTest {
+        val key="account:7:chars"
+        for (different in listOf(false,true)) {
+            val db=Memory()
+            val winner=if (different) CharactersReply(emptyList()) else cards
+            val store=object:LocalStore by db {
+                override suspend fun replacePair(first:LocalChange,second:LocalChange,checks:Map<String,String?>):Boolean {
+                    if (first.key==key) db.rows[key]=WireJson.encodeToString(winner)
+                    return db.replacePair(first,second,checks)
+                }
+            }
+            val client=Client(api,store)
+            client.account.restore()
+            val space=client.workspace(client.account.state.value)
+            if (different) assertEquals(409,assertFailsWith<Problem> { space.characters.list() }.status)
+            else assertEquals(cards,space.characters.list())
+            assertEquals(winner,space.characters.cachedList())
+            assertEquals(7L,client.account.state.value.user?.id)
+        }
+    }
+
+    @Test fun identicalCachedBytesCannotBypassAnOwnerChange()=runTest {
+        val db=Memory()
+        val store=object:LocalStore by db {
+            override suspend fun replacePair(first:LocalChange,second:LocalChange,checks:Map<String,String?>):Boolean {
+                if (first.key=="account:7:chars") {
+                    db.rows[first.key]=requireNotNull(first.value)
+                    db.rows["profile"]=bob
+                }
+                return db.replacePair(first,second,checks)
+            }
+        }
+        val client=Client(api,store)
+        client.account.restore()
+        val workspace=client.workspace(client.account.state.value)
+        assertFailsWith<CancellationException> { workspace.characters.list() }
+        assertNull(client.account.state.value.user)
         assertEquals(bob,db.rows["profile"])
     }
 

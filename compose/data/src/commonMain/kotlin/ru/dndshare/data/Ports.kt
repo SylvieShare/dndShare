@@ -96,6 +96,16 @@ internal suspend fun LocalStore.commit(key: String, before: String?, after: Stri
     if (!replace(key, before, after)) throw Problem(409, "Данные изменились в другом окне. Обновите страницу.")
 }
 
+/** Read-only API responses may be published by multiple tabs. A lost comparison
+ * succeeds only if a fresh, owner-checked read confirms the identical payload.
+ * User edits, outboxes and profile changes retain strict commit semantics. */
+internal suspend inline fun <reified T> LocalStore.cacheResponse(key:String,value:T) {
+    val encoded=WireJson.encodeToString(value)
+    val before=read(key)
+    if (before!=encoded && !replace(key,before,encoded) && read(key)!=encoded)
+        throw Problem(409,"Данные изменились в другом окне. Обновите страницу.")
+}
+
 internal suspend inline fun <reified T> LocalStore.cache(key: String, value: T) {
     commit(key, read(key), WireJson.encodeToString(value))
 }

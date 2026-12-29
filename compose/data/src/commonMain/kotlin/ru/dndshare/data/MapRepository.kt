@@ -61,7 +61,7 @@ class Maps internal constructor(private val http: Transport, private val local: 
 
     suspend fun list(group: MapGroup): List<MapSummary> {
         val result = http.get<List<MapSummary>>("/maps?scope=" + group.key)
-        if (group == MapGroup.Mine) local.cache("maps:own", result.filter { it.owned })
+        if (group == MapGroup.Mine) local.cacheResponse("maps:own", result.filter { it.owned })
         return result
     }
 
@@ -129,7 +129,7 @@ class Maps internal constructor(private val http: Transport, private val local: 
             if (failure.status!=0) throw failure
             local.record<JsonArray>("maps:decals") ?: throw failure
         }
-        local.cache("maps:decals",rows)
+        local.cacheResponse("maps:decals",rows)
         return rows.filterIsInstance<JsonObject>().mapNotNull(::decalImage).distinctBy { it.url }
     }
 
@@ -139,7 +139,7 @@ class Maps internal constructor(private val http: Transport, private val local: 
 
     suspend fun models(): List<TileModel> {
         val models = catalogue("/maps/models")
-        local.cache("maps:models:v2", models)
+        local.cacheResponse("maps:models:v2", models)
         val legacy = local.read("maps:models")
         if (legacy != null) local.replace("maps:models", legacy, null)
         return models

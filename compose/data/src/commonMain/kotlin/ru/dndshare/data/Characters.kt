@@ -84,7 +84,7 @@ class Characters internal constructor(
         val owner=account.state.value.user?.id ?: throw Problem(401,"Войдите в аккаунт.")
         val reply = http.get<CharactersReply>("/chars")
         if (!reply.ownedBy(owner)) throw Problem(403,"Список относится к другому аккаунту. Войдите заново.")
-        local.cache("chars", reply)
+        local.cacheResponse("chars", reply)
         account.charactersChanged(reply.chars.isNotEmpty())
         return reply
     }
@@ -97,7 +97,7 @@ class Characters internal constructor(
             throw failure
         }
         return WireJson.decodeFromJsonElement<List<CharacterTemplate>>(result.getValue("templates"))
-            .also { local.cache("templates", it) }
+            .also { local.cacheResponse("templates", it) }
     }
 
     suspend fun prepareLogin(draft: CreationDraft): GuestWizard =

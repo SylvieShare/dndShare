@@ -57,6 +57,17 @@ func TestComposeCreationPostgres(t *testing.T) {
 	}
 }
 
+func TestComposeProfileSwapPostgres(t *testing.T) {
+	f := runComposeFixture(t, "profile-swap-postgres.mjs", composeReleaseSystems()[2])
+	var correct bool
+	err := f.pool.QueryRow(t.Context(), `SELECT c.data#>>'{values,health,0}'='bashing'
+ AND (SELECT count(*)=1 AND bool_and(author_user_id=c.user_id) FROM dndshare.character_change WHERE char_id=c.id)
+ FROM dndshare."char" c WHERE uuid=$1`, documentTestCharacter).Scan(&correct)
+	if err != nil || !correct {
+		t.Fatalf("expected a single V20 wound submitted by its owner: %v", err)
+	}
+}
+
 func TestComposeSharedPostgres(t *testing.T) {
 	f := runComposeFixture(t, "shared-sheet-postgres.mjs", dndReleaseSheet)
 	checkReleaseField(t, f, dndReleaseSheet, "Проводник")
