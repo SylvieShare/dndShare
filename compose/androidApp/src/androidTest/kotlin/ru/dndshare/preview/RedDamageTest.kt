@@ -47,6 +47,31 @@ class RedDamageTest {
         }
     }
 
+    @Test fun magazineSurvivesRecreationAndCancelledBurstDoesNotSpend() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("fixture")=="red-weapon")
+        check(ui.activity.packageName=="ru.dndshare.preview.smoke")
+        waitFor("Аделина")
+        open("inventory")
+        click("Зарядить")
+        waitFor("Перезарядка")
+        val ammo=ui.onNode(hasText("Винтовочный (бронебойный)") and hasAnyAncestor(isDialog()),useUnmergedTree=true)
+        ammo.performTouchInput { click() }
+        fun entries()=values().getValue("inventory").jsonObject.getValue("entries").jsonArray
+        ui.waitUntil(12000) { entries().first().jsonObject["loaded"]==JsonPrimitive(25) }
+        val loaded=entries()
+        assertEquals(JsonPrimitive(10),loaded[1].jsonObject["count"])
+        assertEquals(JsonPrimitive(5),loaded[2].jsonObject["count"])
+        ui.activityRule.scenario.recreate()
+        waitFor("Штурмовая винтовка")
+        click("Атака")
+        click("Обычная")
+        click("Автоогонь")
+        waitFor("Расход · 10 из 25 патр.")
+        click("Отмена")
+        waitFor("Зарядить")
+        assertEquals(loaded,entries())
+    }
+
     @Test fun armorAndImplantSurviveRecreation() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("fixture")=="red-damage")
         check(ui.activity.packageName=="ru.dndshare.preview.smoke")

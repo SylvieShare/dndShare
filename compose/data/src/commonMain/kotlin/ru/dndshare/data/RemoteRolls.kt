@@ -17,9 +17,9 @@ class RemoteRolls internal constructor(
     private fun key(id: String) = (if (red) "red-roll:" else "d20-roll:") + segment(id)
     suspend fun pending(id: String): JsonObject? = local.record(key(id))
 
-    suspend fun perform(id: String, input: JsonObject?): Pair<JsonObject,SavedSheet> {
+    suspend fun perform(id: String, input: JsonObject?, previous: CharacterSheet? = null): Pair<JsonObject,SavedSheet> {
         require(red)
-        return send(id,input,null)
+        return send(id,input,previous)
     }
 
     suspend fun d20(

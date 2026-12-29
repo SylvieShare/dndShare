@@ -16,7 +16,7 @@ import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
 @Composable
-internal fun RedGear(actor:RedPlay,editor:SheetEditor,hp:RedHealth,combat:Boolean=false) {
+internal fun RedGear(actor:RedPlay,editor:SheetEditor,hp:RedHealth,ready:Boolean,combat:Boolean=false,roll:(JsonObject)->Unit) {
     var buying by remember { mutableStateOf<Boolean?>(null) }
     var selected by remember { mutableStateOf<String?>(null) }
     val rows = if (combat) actor.entries.filter { row ->
@@ -47,6 +47,8 @@ internal fun RedGear(actor:RedPlay,editor:SheetEditor,hp:RedHealth,combat:Boolea
             }
             val armor=remember(actor,row) { actor.armorTracks(row) }
             if (armor.isNotEmpty()) ShareHint(armor.joinToString("   ") { it.summary })
+            val weapon=remember(actor,row) { actor.weapon(row) }
+            if (weapon!=null) key(uid) { RedWeaponControls(weapon,editor,hp,ready,roll) }
             if (equipped) RedBonusSwitches(actor,editor,row,false)
         }
         if (selected==uid) key(uid) {

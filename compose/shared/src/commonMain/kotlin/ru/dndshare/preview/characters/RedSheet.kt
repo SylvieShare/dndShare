@@ -56,7 +56,11 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, master:
             try {
                 val (rolled, updated) = when {
                     master != null -> master.performRedRoll(payload)
-                    editor.owner -> space.redRolls.perform(id, payload)
+                    editor.owner -> {
+                        val room=editor.eventSession
+                        val input=if (payload==null || room==null) payload else JsonObject(payload+("sessionUuid" to JsonPrimitive(room)))
+                        space.redRolls.perform(id,input,editor.saved.sheet)
+                    }
                     else -> throw Problem(403, "Бросок недоступен.")
                 }
                 reload(updated)
@@ -94,10 +98,13 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, master:
         }
         SideEffect { previous=snapshot }
         val (visible,stats)=snapshot
-        val current=if (projection.value==null) editor.pauseEdits() else editor
+        val current=if (projection.value==null || unconfirmed!=null || action.busy) editor.pauseEdits() else editor
         val hp=remember(visible,stats) { RedHealth(visible,stats) }
         val ready=allowed && projection.value!=null && catalogue.value!=null
         CompositionLocalProvider(LocalRedDictionary provides dictionary) {
+        command?.takeIf { it.text("kind") in setOf("attack","damage") }?.let { request ->
+            RedWeaponRollDialog(hp,request,ready,action.busy,{command=null},::roll)
+        }
         ShareTabPager(tabs.indices.toList(), tab, { select(it) }, swipeEnabled = LocalWindow.current != ShareWindow.Desktop, tabMotion = tabMotion) { page ->
             if (page == 8) {
                 if (!preview && tab == 8) JournalPage(editor,space.journal)
@@ -111,13 +118,13 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, master:
                     2 -> {
                         RedCondition(current,hp)
                         RedProtection(current,hp,preview)
+                        RedGear(visible,current,hp,ready,combat=true) { command=it }
                         RedActions(current,hp,ready) {command=it}
                         RedEffects(current,hp,ready) {command=it}
-                        RedGear(visible,current,hp,combat=true)
                     }
                     3 -> Loaded(catalogue) { RedAugments(visible,current) }
                     4 -> Loaded(catalogue) { RedNetwork(visible,current,ready) { command=it } }
-                    5 -> Loaded(catalogue) { RedGear(visible,current,hp) }
+                    5 -> Loaded(catalogue) { RedGear(visible,current,hp,ready) { command=it } }
                     6 -> RedProgress(visible,current,ready && !hp.dead) {command=it}
                     7 -> {
                         EditableText(editor,"Псевдоним",listOf("identity","handle"))
@@ -140,7 +147,7 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, master:
         }
         }
     }
-    command?.let { request ->
+    command?.takeUnless { it.text("kind") in setOf("attack","damage") }?.let { request ->
         var luck by remember { mutableIntStateOf(0) }
         var modifier by remember { mutableIntStateOf(0) }
         val manualDifficulty=request.text("kind")=="interface" &&
@@ -181,6 +188,7 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, master:
             val message = listOfNotNull(
                 r["dice"].arrayValue().joinToString(" + ") { it.jsonPrimitive.content }.takeIf(String::isNotBlank),
                 r.text("effect").takeIf(String::isNotBlank),
+                redWeaponOutcome(r).takeIf(String::isNotBlank),
                 (r["success"] as? JsonPrimitive)?.booleanOrNull?.let { if (it) "Успех" else "Провал" },
             ).joinToString(" · ")
             val card = AppNotice(r.text("title"), message, r.text("total"), action = "Открыть результат",
@@ -197,7 +205,8 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, master:
                     if (r["opponentTotal"].number()!=0 || r["opponentDice"].arrayValue().isNotEmpty())
                         ShareValueRow("Противник",r.text("opponentTotal"))
                     if (r["dv"].number()>0) ShareValueRow("Сложность",r.text("dv"))
-                    if (r["damage"].number()>0) ShareValueRow("Урон",r.text("damage"))
+                    if (r["damage"].number()>0 && r["damageOptions"]==null) ShareValueRow("Урон",r.text("damage"))
+                    redWeaponOutcome(r).takeIf(String::isNotBlank)?.let { ShareHint(it) }
                     r.text("effect").takeIf { it.isNotBlank() }?.let { Text(it) }
                     if (r["success"] is JsonPrimitive) Text(if (r["success"] == JsonPrimitive(true)) "Успех" else "Провал")
                 }
