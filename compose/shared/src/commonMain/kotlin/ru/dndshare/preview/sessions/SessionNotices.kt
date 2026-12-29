@@ -118,11 +118,12 @@ internal class SessionNoticeFeed(
             else event.text("action").ifBlank { "Событие сессии" }
         val name=event.text("actorName").ifBlank { event.text("authorName") }
         val result=data["result"].objectValue()
-        val total=result.text("total").takeIf { it.toDoubleOrNull()?.isFinite()==true && owner }
+        val total=result.text("total").takeIf { it.toDoubleOrNull()?.isFinite()==true && owner && !redEffectOnly(data) }
         val message=listOf(name,
             when {
                 application!=null -> ""
                 type=="item_transfer" -> transferContent(data)
+                data["red"] is JsonObject -> redEventOutcome(data)
                 else -> data.text("message").ifBlank { data.label() }
             },
             when(status) {

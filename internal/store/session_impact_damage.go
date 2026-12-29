@@ -21,6 +21,7 @@ type ImpactHP struct {
 	Max     int `json:"max"`
 }
 type ImpactResult struct {
+	Red            *RedImpactResult    `json:"red,omitempty"`
 	Key            string              `json:"key"`
 	Target         ApplicationTarget   `json:"target"`
 	Before         ImpactHP            `json:"before"`

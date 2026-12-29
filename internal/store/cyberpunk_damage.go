@@ -6,8 +6,19 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/jackc/pgx/v5"
-	"math"
 )
+
+// RedImpactResult captures the effective armor at application time. The same
+// hit can wear different armor on each target, even without any HP loss.
+type RedImpactResult struct {
+	Location       string `json:"location"`
+	BeforeSP       int    `json:"beforeSP"`
+	AfterSP        int    `json:"afterSP"`
+	Protection     int    `json:"protection"`
+	Deflected      int    `json:"deflected,omitempty"`
+	CriticalInjury bool   `json:"criticalInjury,omitempty"`
+	Nonlethal      bool   `json:"nonlethal,omitempty"`
+}
 
 type RedDamageOptions struct {
 	IgnoreSPBelow int    `json:"ignoreSPBelow"`
@@ -46,11 +57,7 @@ func applyRedImpact(ctx context.Context, tx pgx.Tx, doc transferDocument, charID
 	if ablation < 0 || ablation > 10 {
 		return ImpactResult{}, ErrApplication
 	}
-	type layer struct {
-		entry map[string]any
-		sp    int
-	}
-	layers := []layer{}
+	var layers []map[string]any
 	protection := max(0, number(object(v["npcArmor"])[opt.Location]))
 	for _, value := range array(object(v["inventory"])["entries"]) {
 		e := object(value)
@@ -73,7 +80,7 @@ func applyRedImpact(ctx context.Context, tx pgx.Tx, doc transferDocument, charID
 		sp := number(f[opt.Location+"SP"])
 		if sp > 0 {
 			sp = max(0, sp-number(object(e["ablation"])[opt.Location]))
-			layers = append(layers, layer{e, sp})
+			layers = append(layers, e)
 			protection = max(protection, sp)
 		}
 	}
@@ -89,7 +96,7 @@ func applyRedImpact(ctx context.Context, tx pgx.Tx, doc transferDocument, charID
 		}
 		if sp > 0 {
 			sp = max(0, sp-number(object(e["ablation"])[opt.Location]))
-			layers = append(layers, layer{e, sp})
+			layers = append(layers, e)
 			protection = max(protection, sp)
 		}
 	}
@@ -98,24 +105,15 @@ func applyRedImpact(ctx context.Context, tx pgx.Tx, doc transferDocument, charID
 		maximum = number(v["npcHPMax"])
 	}
 	result := ImpactResult{Before: ImpactHP{Current: max(0, number(hp["current"])), Max: maximum}, Multiplier: 1, Damage: []ImpactDamage{}}
-	if opt.ArmorMode == "half" {
-		protection = int(math.Ceil(float64(protection) / 2))
-	}
-	if opt.ArmorMode == "ignore" {
+	detail := &RedImpactResult{Location: opt.Location, BeforeSP: protection, AfterSP: protection, Nonlethal: opt.Nonlethal}
+	result.Red = detail
+	// Compare the threshold to intact effective SP before halving it, including NPC armor.
+	if opt.ArmorMode == "ignore" || protection < opt.IgnoreSPBelow {
 		protection = 0
+	} else if opt.ArmorMode == "half" {
+		protection = (protection + 1) / 2
 	}
-	if opt.IgnoreSPBelow > 0 {
-		original := protection
-		if opt.ArmorMode == "half" {
-			original = 0
-			for _, l := range layers {
-				original = max(original, l.sp)
-			}
-		}
-		if original < opt.IgnoreSPBelow {
-			protection = 0
-		}
-	}
+	detail.Protection = protection
 	rawDamage := 0
 	for _, part := range parts {
 		if part.Amount < 0 {
@@ -131,7 +129,8 @@ func applyRedImpact(ctx context.Context, tx pgx.Tx, doc transferDocument, charID
 			if role["key"] == "solo" {
 				deflection := number(object(role["choices"])["damageDeflection"])
 				if deflection > 0 && rawDamage > 0 {
-					rawDamage = max(0, rawDamage-deflection)
+					detail.Deflected = min(rawDamage, deflection)
+					rawDamage -= detail.Deflected
 					combat["damageDeflectionUsed"] = true
 					v["combat"] = combat
 				}
@@ -168,15 +167,17 @@ func applyRedImpact(ctx context.Context, tx pgx.Tx, doc transferDocument, charID
 		result.Damage[0].Applied = total
 	}
 	if (penetrating > 0 || opt.AblationOnly) && opt.ArmorMode != "ignore" && !opt.Nonlethal {
+		detail.AfterSP = max(0, detail.BeforeSP-ablation)
 		if armor := object(v["npcArmor"]); len(armor) > 0 {
 			armor[opt.Location] = max(0, number(armor[opt.Location])-ablation)
 		}
-		for _, l := range layers {
-			state := object(l.entry["ablation"])
+		for _, entry := range layers {
+			state := object(entry["ablation"])
 			state[opt.Location] = number(state[opt.Location]) + ablation
-			l.entry["ablation"] = state
+			entry["ablation"] = state
 		}
 	}
+	detail.CriticalInjury = !opt.Nonlethal && (opt.Critical || (result.Before.Current == 0 && total > 0))
 	if result.Before.Current == 0 && total > 0 {
 		hp["deathSavePenalty"] = number(hp["deathSavePenalty"]) + 1
 	}

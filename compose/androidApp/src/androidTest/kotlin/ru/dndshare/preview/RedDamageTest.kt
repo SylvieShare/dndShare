@@ -110,6 +110,22 @@ class RedDamageTest {
         assertEquals(JsonPrimitive(500),snapshot.getValue("economy").jsonObject["cashEb"])
     }
 
+    @Test fun acidReceiptShowsRemainingArmorWithoutFakeHitPointLoss() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("fixture")=="red-impact")
+        check(ui.activity.packageName=="ru.dndshare.preview.smoke")
+        waitFor("Аделина")
+        ui.runOnUiThread {
+            val current=ui.activity
+            current.startActivity(Intent(Intent.ACTION_VIEW,
+                Uri.parse("dndshare-preview://open/sessions/table?view=events"),current,MainActivity::class.java))
+        }
+        waitFor("Тело · 10 SP (−1)")
+        shown("HP без изменений").assertIsDisplayed()
+        ui.onAllNodesWithText("Урон · Кислота",useUnmergedTree=true).assertCountEquals(1)
+        ui.onNodeWithText("Кислота снижает SP",substring=true).assertIsDisplayed()
+        ui.onNodeWithText("Временные хиты",substring=true).assertDoesNotExist()
+    }
+
     @Test fun armorAndImplantSurviveRecreation() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("fixture")=="red-damage")
         check(ui.activity.packageName=="ru.dndshare.preview.smoke")

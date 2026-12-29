@@ -57,7 +57,7 @@ internal fun ChronicleRow(view:SessionView,entry:ChronicleEntry,transfers:Mutabl
                 entry.time?.let { ShareHint(media.localTimestamp(it.epochSeconds.toDouble())) }
             }
         }
-        if (!transfer && data.label().isNotBlank()) Text(data.label())
+        if (!transfer) data.label().takeIf { it.isNotBlank() && it!=entry.action }?.let { Text(it) }
         if (event.text("type")=="chat_message") {
             val name=data.text("recipientName")
             if (name.isNotBlank()) ShareHint("Кому · $name")

@@ -78,7 +78,9 @@ internal fun ImpactCard(row: JsonObject, items: Map<Long, CatalogueItem> = empty
     val removed = row["effectsRemoved"].arrayValue().mapNotNull { it.referenceId() }
     val healing = after["current"].number() - before["current"].number()
     val temporary = after["temp"].number() - before["temp"].number()
+    val red=redImpactSummary(row)
     val amount = when {
+        red!=null -> if (red.damage>0) "Потеря HP · "+red.damage else "HP без изменений"
         total > 0 -> "Урон $total"
         healing > 0 -> "Лечение +$healing"
         temporary > 0 -> "Временные хиты +$temporary"
@@ -105,7 +107,7 @@ internal fun ImpactCard(row: JsonObject, items: Map<Long, CatalogueItem> = empty
             }
         }
     }
-    if (!history && target.isEmpty() && damage.isEmpty() && after.pools() == null && absorbed == 0 &&
+    if (red==null && !history && target.isEmpty() && damage.isEmpty() && after.pools() == null && absorbed == 0 &&
         row["effects"].arrayValue().isEmpty() && removed.isEmpty()) {
         delta()
         return
@@ -120,8 +122,11 @@ internal fun ImpactCard(row: JsonObject, items: Map<Long, CatalogueItem> = empty
         if (outcome.isNotEmpty()) ShareHint(outcome)
         delta()
         after.pools()?.let { EncounterPools(it, false, null) }
-        if (absorbed > 0) Text("Временные хиты поглотили $absorbed", color = Share.colors.info)
-        for (part in damage) {
+        if (red!=null) {
+            Text(red.armor,color=Share.colors.info,fontWeight=FontWeight.Bold)
+            if (red.notes.isNotBlank()) ShareHint(red.notes)
+        } else if (absorbed > 0) Text("Временные хиты поглотили $absorbed", color = Share.colors.info)
+        if (red==null) for (part in damage) {
             val defense = defenses[part.text("defense")]
             val color = part.text("color").removePrefix("#").takeIf { it.length == 6 }?.toIntOrNull(16)
             Text(part.text("label").ifBlank { "Урон" } + " · " + part["applied"].number() +
@@ -176,6 +181,7 @@ private fun DamageDialog(desk: EncounterSession, ids: Set<String>, close: () -> 
     var armor by remember { mutableStateOf("full") }
     var critical by remember { mutableStateOf(false) }
     var nonlethal by remember { mutableStateOf(false) }
+    var wear by remember { mutableIntStateOf(1) }
     FormDialog(onDismissRequest = close, scrollable = true, title = { ShareHeading("Урон · " + selected.size) },
         confirmButton = { ShareTextButton(close) { Text("Отмена") } }, text = {
             Loaded(request) { targets ->
@@ -191,9 +197,10 @@ private fun DamageDialog(desk: EncounterSession, ids: Set<String>, close: () -> 
                     if (red) {
                         ChooseRow("Попадание", listOf("body" to "Тело", "head" to "Голова"), listOf(location)) { location = it }
                         ChooseRow("Броня", listOf("full" to "Полная", "half" to "Половина", "ignore" to "Игнорировать"), listOf(armor)) { armor = it }
+                        if (armor!="ignore" && !nonlethal) Counter("Износ при пробитии",wear,0..10) { wear=it }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            ShareChip(critical, { critical = !critical }) { Text("Критическое") }
-                            ShareChip(nonlethal, { nonlethal = !nonlethal }) { Text("Нелетальный") }
+                            ShareChip(critical, { critical = !critical; if(critical) nonlethal=false }) { Text("Критическое") }
+                            ShareChip(nonlethal, { nonlethal = !nonlethal; if(nonlethal) critical=false }) { Text("Нелетальный") }
                         }
                     }
                     if (selected.size > 50) ShareHint("Можно выбрать до 50 целей.")
@@ -201,7 +208,7 @@ private fun DamageDialog(desk: EncounterSession, ids: Set<String>, close: () -> 
                         CalculatorAction("Нанести урон", Share.colors.danger, value?.let { "$it · каждому" }, value != null && value > 0) {
                             val options = if (red) buildJsonObject {
                                 put("location", location); put("armorMode", armor)
-                                put("critical", critical); put("nonlethal", nonlethal)
+                                put("critical", critical); put("nonlethal", nonlethal); put("ablation",wear)
                             } else null
                             desk.damage(selected, requireNotNull(value).toInt(), options)
                             close()

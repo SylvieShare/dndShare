@@ -1,5 +1,7 @@
 # Реестр переноса dndShare
 
+29 декабря, Preview 0.2.246. [Результаты RED](../shared/src/commonMain/kotlin/ru/dndshare/preview/RedOutcomes.kt) учитывают броню, отражение, травму и фактические HP. [Проверка](../scripts/red-impact-postgres.mjs) связывает бросок владельца и действие мастера. Для старых событий остаётся разбор подписи SP. Физические устройства и другие особые эффекты требуют проверки.
+
 29 декабря, Preview 0.2.245. [Терапия](../scripts/red-implants-smoke.mjs), [правила имплантов](../rules/src/jvmTest/kotlin/ru/dndshare/client/RedImplantsTest.kt) и [Android API 37](../androidApp/src/androidTest/kotlin/ru/dndshare/preview/RedDamageTest.kt) проверяют предел, пересоздание экрана, отключение основания и сохранность боезапаса при снятии оружия. Эмулятор проверен на 390×915 и 834×1100. Физические устройства остаются открыты.
 
 29 декабря, Preview 0.2.244. [Модель оружия RED](../rules/src/commonMain/kotlin/ru/dndshare/client/red/RedWeapons.kt) и [общий интерфейс](../shared/src/commonMain/kotlin/ru/dndshare/preview/characters/RedWeaponControls.kt) дополнены [сценарием с PostgreSQL](../scripts/red-weapon-postgres.mjs). Отдельно проверяются отмена, потеря запроса до отправки и повтор после потери подтверждения. Остались отдельные режимы оружия, боеприпасы со специальными эффектами и физические устройства.

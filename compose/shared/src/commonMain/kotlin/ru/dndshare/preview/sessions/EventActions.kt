@@ -31,7 +31,7 @@ internal fun EventActions(view:SessionView,event:JsonObject,enabled:Boolean,send
     val dc=save["dc"].number()
     var picker by remember(event) { mutableStateOf<Picker?>(null) }
     val damage=data["damageRoll"]==JsonPrimitive(true)
-    val roll = data["result"] as? JsonObject
+    val roll = (data["result"] as? JsonObject)?.takeUnless { redEffectOnly(data) }
     val parts = roll?.get("parts").arrayValue().filterIsInstance<JsonObject>()
     if (parts.isNotEmpty()) {
         FlowRow(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -39,6 +39,7 @@ internal fun EventActions(view:SessionView,event:JsonObject,enabled:Boolean,send
             roll.objectValue().text("total").takeIf(String::isNotBlank)?.let { ShareHeading("= $it") }
         }
     } else roll?.totalLabel()?.takeIf(String::isNotBlank)?.let { ShareHint(it) }
+    redEventOutcome(data).takeIf { it.isNotBlank() }?.let { ShareHint(it) }
     if (data["attackRoll"]==JsonPrimitive(true)) {
         val targets=data.targets("attackTargets")
         if (targets.isNotEmpty()) ShareHint("Цели · "+targets.joinToString { it.targetName() })
@@ -115,6 +116,7 @@ private fun EventTargetDialog(view:SessionView,event:JsonObject,picker:Picker,en
     ShareDialog(onDismissRequest=close,title={ ShareHeading(title) },text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Loaded(request) { available ->
+                if (step==ChronicleStep.Impact) redEventOutcome(data).takeIf { it.isNotBlank() }?.let { ShareHint(it) }
                 if (step==ChronicleStep.Save) ChooseRow("Режим спасброска",modes,listOf(mode)) { mode=it }
                 if (available.targets.isEmpty()) ShareHint("Нет доступных целей для этого действия.")
                 for (target in available.targets) {

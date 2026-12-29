@@ -76,7 +76,7 @@ import {sceneProfile} from './scene-profile.mjs'
 import {mapPeers} from './map-peers-smoke.mjs'
 import {vampireSmoke} from './vampire-smoke.mjs'
 import {previewSmoke} from './preview-smoke.mjs'
-import {chronicleSmoke,saveEvent,filterEvents,chronicleFiltersSmoke} from './chronicle-smoke.mjs'
+import {chronicleSmoke,redAcidEvent,saveEvent,filterEvents,chronicleFiltersSmoke} from './chronicle-smoke.mjs'
 import {sequenceSmoke} from './sequence-smoke.mjs'
 import {gallerySmoke} from './gallery-smoke.mjs'
 import {tabletSmoke} from './tablet-smoke.mjs'
@@ -97,13 +97,14 @@ const output = path.join(root,'build/smoke')
 const chronicle=process.argv.includes('--signed-in') && process.argv.includes('--chronicle')
 const offlineHandbook = process.argv.includes('--offline-handbook')
 const historyStream=process.argv.includes('--chronicle-long')?{connections:[]}:null
-const historyEvents=chronicle?[saveEvent]:process.argv.includes('--chronicle-filters')?filterEvents():[]
+const redAcid=process.argv.includes('--red-impact')
+const historyEvents=redAcid?[redAcidEvent()]:chronicle?[saveEvent]:process.argv.includes('--chronicle-filters')?filterEvents():[]
 const api = fixtureApi(process.argv.includes('--signed-in'),{
   chronicle:historyEvents,historyStream,
   thumbnail:process.argv.includes('--cover') ? fs.readFileSync(path.join(root,'shared/build/generated/dndArtwork/drawable/character_placeholder.png')) : undefined,
   revokeResource:process.argv.includes('--resource-revoked'),
-  recordSheetEvents:process.argv.includes('--dawn') || process.argv.includes('--inventory-events') || process.argv.includes('--resource-events'),
-  configure: process.argv.includes('--red-implants') ? configureRedImplants : process.argv.includes('--red-weapon') ? configureRedWeapon : process.argv.includes('--red-damage') ? configureRedDamage : process.argv.includes('--print-layout') ? printFixture : process.argv.includes('--heavy-sheet') ? configureHeavySheet : process.argv.includes('--stats') ? configureStatMenu : (process.argv.includes('--stock') || process.argv.includes('--stock-wide')) ? data=>{ data.party.session.sourceVersionId=1 } : process.argv.includes('--chat-pair') ? data=>{
+  recordSheetEvents:redAcid || process.argv.includes('--dawn') || process.argv.includes('--inventory-events') || process.argv.includes('--resource-events'),
+  configure: redAcid ? data=>{ Object.assign(data.party.session,{systemName:'Cyberpunk',sourceVersionId:4}) } : process.argv.includes('--red-implants') ? configureRedImplants : process.argv.includes('--red-weapon') ? configureRedWeapon : process.argv.includes('--red-damage') ? configureRedDamage : process.argv.includes('--print-layout') ? printFixture : process.argv.includes('--heavy-sheet') ? configureHeavySheet : process.argv.includes('--stats') ? configureStatMenu : (process.argv.includes('--stock') || process.argv.includes('--stock-wide')) ? data=>{ data.party.session.sourceVersionId=1 } : process.argv.includes('--chat-pair') ? data=>{
     data.mailRoom.participants.push({charUuid:'guide',charId:35,data:{values:{name:'Марек'}},canOpenSheet:false})
     data.offers.length=0
   } : process.argv.includes('--dictionary') ? data=>{
@@ -914,6 +915,18 @@ async function check(){
     if (process.argv.includes('--chronicle-filters')) {
       assert.ok(process.argv.includes('--signed-in'))
       await chronicleFiltersSmoke(page,url,capture,api.requests)
+      assert.deepEqual(errors,[])
+      return
+    }
+    if (redAcid) {
+      await page.setViewportSize({width:390,height:915})
+      await page.goto('about:blank')
+      const live=page.waitForResponse(r=>r.url().startsWith(url+'api/sessions/table/live')&&r.ok(),{timeout:15000})
+      await page.goto(url+'#/sessions/table?view=events')
+      await live
+      await page.waitForSelector('canvas')
+      await capture('red-acid-history',2300)
+      assert.ok(page.url().includes('sessions/table?view=events'))
       assert.deepEqual(errors,[])
       return
     }

@@ -1,5 +1,20 @@
 import assert from 'node:assert/strict'
 
+export function redAcidEvent(){
+  const damageOptions={ablationOnly:true,ablation:1,location:'body',armorMode:'full'}
+  const hp={current:40,max:40,temp:0}
+  const title='Урон · Кислота'
+  return {id:9903,sessionUuid:'table',sessionOwnerUserId:7,authorUserId:8,actorName:'Астра',type:'dice_roll',
+    action:title,createdAt:'2026-12-15T10:01:00Z',visibility:'public',data:{
+      system:'cyberpunk-red',kind:'damage',damageRoll:true,title,redDamage:damageOptions,
+      result:{total:0,expression:'0',parts:[{kind:'flat',value:0}]},
+      red:{total:0,dice:[],expression:'0',effect:'Кислота снижает SP поражённой брони на 1 без потери HP.',damageOptions},
+      impacts:[{key:'char:runner',target:{kind:'character',charUuid:'runner',name:'Астра'},before:hp,after:hp,
+        total:0,hpLost:0,absorbed:0,red:{location:'body',beforeSP:11,afterSP:10,protection:11},
+        damage:[{amount:0,applied:0,defense:'SP 11'}]}],
+    }}
+}
+
 export const saveEvent={id:9902,sessionUuid:'table',sessionOwnerUserId:7,authorUserId:7,type:'spell_used',actorName:'Аделина',
     action:'Учебное заклинание',createdAt:'2026-12-15T10:01:00Z',visibility:'public',
     data:{savingThrow:{ability:2,dc:15,onSuccess:'half',results:[]}}}

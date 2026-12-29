@@ -113,18 +113,3 @@ internal fun RedWeaponRollDialog(hp:RedHealth,request:JsonObject,ready:Boolean,b
         },enabled=ready && !hp.dead && issue==null,busy=busy) { Text("Бросить") } },
         dismissButton={ ShareTextButton(close,enabled=!busy) { Text("Отмена") } })
 }
-
-internal fun redWeaponOutcome(result:JsonObject):String=buildList {
-    result["ammoSpent"].number().takeIf { it>0 }?.let { add("Расход · $it патр.") }
-    val options=result["damageOptions"].objectValue()
-    if (options.isNotEmpty()) {
-        result.text("expression").takeIf(String::isNotBlank)?.let { add(it) }
-        if (options["critical"]==JsonPrimitive(true)) add("Критическая травма")
-        if (options.text("location")=="head") add("Голова")
-        if (options["nonlethal"]==JsonPrimitive(true)) add("Оглушение")
-        when(options.text("armorMode")) { "half"->add("Половина SP"); "ignore"->add("Обход брони") }
-        if (options["ablationOnly"]==JsonPrimitive(true)) add("Только износ")
-        if (options["ignoreSPBelow"].number()>0) add("Обход при SP < "+options.text("ignoreSPBelow"))
-        if (options["ablation"].number()>0) add("Износ "+options.text("ablation")+" SP")
-    }
-}.joinToString(" · ")

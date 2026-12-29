@@ -37,7 +37,7 @@ func TestRedRollLostResponseHTTPPostgres(t *testing.T) {
 	}{{owner, "red-hero"}, {gm, "red-master"}, {stranger, "red-stranger"}} {
 		f.request(row.client, "POST", "/api/user/registration", `{"login":"`+row.login+`","password":"test-password"}`, 200)
 	}
-	raw := json.RawMessage(`{"system":"cyberpunk-red","schemaVersion":1,"values":{"identity":{"handle":"HTTP RED"},"stats":{"INT":6,"REF":8,"DEX":6,"TECH":6,"COOL":6,"WILL":6,"LUCK":5,"MOVE":6,"BODY":6,"EMP":6},"health":{"current":40,"deathSavePenalty":0},"humanity":{"current":60},"luck":{"current":5},"skills":[{"uid":"hg","key":"handgun","rank":6}],"roles":[{"uid":"solo","key":"solo","rank":4}],"inventory":{"entries":[{"uid":"gun","key":"weapon-heavy-pistol","equipped":true,"loaded":2},{"uid":"armor","key":"armor-light-armorjack-body","equipped":true,"ablation":{"body":0}}]},"netrunning":{},"cyberware":{"installations":[]}}}`)
+	raw := json.RawMessage(`{"system":"cyberpunk-red","schemaVersion":1,"values":{"identity":{"handle":"HTTP RED"},"stats":{"INT":6,"REF":8,"DEX":6,"TECH":6,"COOL":6,"WILL":6,"LUCK":5,"MOVE":6,"BODY":6,"EMP":6},"health":{"current":40,"deathSavePenalty":0},"humanity":{"current":60},"luck":{"current":5},"skills":[{"uid":"hg","key":"handgun","rank":6}],"roles":[{"uid":"solo","key":"solo","rank":4}],"inventory":{"entries":[{"uid":"gun","key":"weapon-heavy-pistol","equipped":true,"loaded":2},{"uid":"armor","key":"armor-light-armorjack-body","equipped":true,"ablation":{"body":0}},{"uid":"air","key":"weapon-air-pistol","equipped":true,"loaded":1,"ammoUid":"acid"},{"uid":"acid","key":"ammo-paintball-acid","count":0}]},"netrunning":{},"cyberware":{"installations":[]}}}`)
 	body, _ := json.Marshal(map[string]any{"templateId": installed.TemplateID, "sourceVersionId": installed.VersionID, "data": raw})
 	created, _ := f.request(owner, "POST", "/api/chars", string(body), 200)
 	uuid, _ := created["uuid"].(string)
@@ -109,5 +109,35 @@ func TestRedRollLostResponseHTTPPostgres(t *testing.T) {
 	err = f.pool.QueryRow(ctx, `SELECT (data#>>'{values,health,current}')::int,(data#>>'{values,inventory,entries,1,ablation,body}')::int,(data->'values')?'hp' FROM dndshare."char" WHERE id=$1`, char.ID).Scan(&hp, &ablation, &hasDNDHP)
 	if err != nil || hp != 31 || ablation != 1 || hasDNDHP {
 		t.Fatal(hp, ablation, hasDNDHP, err)
+	}
+
+	// A real zero-point roll still wears the recorded target's armor, once.
+	updated, err := f.store.GetCharacter(ctx, uuid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fire := fmt.Sprintf(`{"version":%d,"actionId":"62000000-0000-4000-8000-000000000014","sessionUuid":"62000000-0000-4000-8000-000000000010","kind":"attack","entryUid":"air","title":"Пневматический пистолет"}`, updated.Version)
+	f.request(owner, "POST", path, fire, 200)
+	damage := fmt.Sprintf(`{"version":%d,"actionId":"62000000-0000-4000-8000-000000000015","sessionUuid":"62000000-0000-4000-8000-000000000010","kind":"damage","entryUid":"air","title":"Кислота"}`, updated.Version+1)
+	receipt, _ := f.request(owner, "POST", path, damage, 200)
+	apply := fmt.Sprintf(`{"clientActionId":"62000000-0000-4000-8000-000000000016","eventId":%.0f,"targets":[{"target":{"kind":"character","charUuid":"%s"}}]}`, receipt["eventId"], uuid)
+	endpoint := "/api/sessions/62000000-0000-4000-8000-000000000010/impacts"
+	f.request(owner, "POST", endpoint, apply, 403)
+	result, _ := f.request(gm, "POST", endpoint, apply, 200)
+	retry, _ := f.request(gm, "POST", endpoint, apply, 200)
+	if !reflect.DeepEqual(result["event"], retry["event"]) {
+		t.Fatal("acid receipt changed")
+	}
+	var valid bool
+	err = f.pool.QueryRow(ctx, `SELECT c.data#>>'{values,health,current}'='31'
+        AND c.data#>>'{values,inventory,entries,1,ablation,body}'='2'
+        AND c.data#>>'{values,inventory,entries,2,loaded}'='0'
+        AND e.data#>>'{redDamage,ablationOnly}'='true' AND jsonb_array_length(e.data->'impacts')=1
+        AND e.data#>>'{impacts,0,red,beforeSP}'='10' AND e.data#>>'{impacts,0,red,afterSP}'='9'
+        AND e.data#>>'{impacts,0,hpLost}'='0'
+        FROM dndshare."char" c JOIN dndshare.session_event e ON e.actor_char_id=c.id
+        WHERE c.id=$1 AND e.client_action_id='62000000-0000-4000-8000-000000000015'`, char.ID).Scan(&valid)
+	if err != nil || !valid {
+		t.Fatalf("invalid acid impact: %v, %v", err, result)
 	}
 }
