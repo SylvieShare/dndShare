@@ -171,8 +171,7 @@ private fun EditGroupDialog(job:EditBlock,limit:Int,source:String,close:()->Unit
     cell?.let { (y,x) ->
         val value=block.rows[y][x]
         RichEditor(value,if(table)"Ячейка ${y+1} × ${x+1}" else "Текст",limit,{cell=null},inline=true) {
-            val inner=if (it.startsWith("<p>") && it.endsWith("</p>")) it.substring(3,it.length-4) else it
-            block=block.withCell(y,x,inner)
+            block=block.withCell(y,x,richCellContent(value,it))
             cell=null
         }
     }

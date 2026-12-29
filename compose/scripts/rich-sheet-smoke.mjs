@@ -16,8 +16,8 @@ export async function richSheetSmoke(page, url, capture) {
     patches:[{op:'set',path:['values','actions'],value:actions}],
   }})
   assert.ok(seed.ok())
+  await page.goto('about:blank')
   await page.goto(url + '#/char/hero?tab=abilities')
-  await page.reload()
   await page.waitForSelector('canvas')
   await page.waitForTimeout(3800)
   async function tap(x, y) {
@@ -68,4 +68,47 @@ export async function richSheetSmoke(page, url, capture) {
   const final=await (await page.request.get(endpoint)).json()
   assert.equal(final.data.values.actions[1].description,'<p>'+link(54)+' в сумке</p>')
   assert.deepEqual(final.data.values.actions[0],actions[0])
+
+  const table='<table><tbody><tr><td><p>Клинок</p><p>Огонь</p></td><td><p>'+link(54)+'</p></td></tr></tbody></table>'
+  const row={...actions[1],description:table}
+  const fixture=await page.request.patch(endpoint+'/data',{data:{
+    baseVersion:final.version,mutationId:'333f52c9-c3ce-40a9-bcc7-92bcc0869947',
+    patches:[{op:'set',path:['values','actions'],value:[row]}],
+  }})
+  assert.ok(fixture.ok())
+  await page.reload()
+  await page.waitForSelector('canvas')
+  await capture('rich-sheet-table',3200)
+  await tap(86,357)
+  await tap(343,349)
+  await tap(242,568)
+  await tap(319,672)
+  await capture('rich-sheet-cell')
+  await tap(110,762)
+  await page.keyboard.insertText(' +2')
+  await page.waitForTimeout(380)
+  async function undoRedo(x,y,redoX,clip){
+    const changed=await page.screenshot({clip})
+    await tap(x,y)
+    assert.ok(!changed.equals(await page.screenshot({clip})),'Undo left the edited paragraph unchanged at '+y)
+    await tap(redoX,y)
+    assert.ok(changed.equals(await page.screenshot({clip})),'Redo did not restore the paragraph at '+y)
+  }
+  await undoRedo(75,686,112,{x:34,y:751,width:62,height:21})
+  await tap(319,882)
+  await tap(330,883)
+  await undoRedo(63,814,150,{x:34,y:643,width:110,height:22})
+  await tap(317,884)
+  await undoRedo(83,695,171,{x:52,y:524,width:110,height:22})
+  await capture('rich-sheet-table-edited')
+  assert.equal((await (await page.request.get(endpoint)).json()).version,final.version+1)
+  const tableWrite=page.waitForResponse(r=>r.url()===endpoint+'/data' && r.request().method()==='PATCH',{timeout:8000})
+  await tap(326,800)
+  assert.ok((await tableWrite).ok())
+  const confirmed=await (await page.request.get(endpoint)).json()
+  assert.equal(confirmed.version,final.version+2)
+  assert.deepEqual(confirmed.data.values.actions,[{...row,description:table.replace('Огонь','Огонь +2')}])
+  await page.reload()
+  await page.waitForSelector('canvas')
+  await capture('rich-sheet-table-saved',3000)
 }

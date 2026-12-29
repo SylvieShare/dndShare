@@ -124,6 +124,7 @@ internal fun richBlocks(html:String,rowLimit:Int=100):List<BlockSlice> {
                     "tr" -> if (parent !in setOf("table","thead","tbody")) valid=false
                     "th","td" -> if (parent!="tr") valid=false
                     "li" -> if (parent!="ol" && parent!="ul") valid=false
+                    "p" -> if (parent !in setOf("td","th","li","blockquote")) valid=false
                     "ul","ol" -> if (parent!="li") valid=false
                     else -> valid=false
                 }
@@ -229,6 +230,16 @@ private fun parseBlock(root:Mark,cells:List<Mark>,html:String,rowLimit:Int):Bloc
     if (head!=null && !heading) return null
     if (columns==0 || rows.any { row -> (0 until columns).any { row[it]==null } }) return null
     return slice(RichBlock("table",rows.map { row -> List(columns) { requireNotNull(row[it]) } },heading,merged))
+}
+
+/** The inline editor wraps its output in a paragraph. Remove only that
+ * synthetic wrapper, never an existing paragraph or part of a sibling pair. */
+internal fun richCellContent(original:String, edited:String):String {
+    if (!edited.startsWith("<p>") || !edited.endsWith("</p>")) return edited
+    if (markup.findAll(original).any { it.value.equals("<p>",true) }) return edited
+    val only = richBlocks(edited).singleOrNull() ?: return edited
+    return if (only.block.tag=="p" && only.range==(0 until edited.length))
+        only.block.rows.single().single() else edited
 }
 
 internal fun changeBlock(source:String,old:BlockSlice?,updated:RichBlock?):String {

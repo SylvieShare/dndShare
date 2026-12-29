@@ -58,7 +58,10 @@ internal enum class Decoration(val tag: String) { Bold("strong"), Italic("em"), 
 
 internal data class RichPart(
     val text: String, val marks: Set<Decoration> = emptySet(), val atom: RichAtom? = null, val color: String? = null,
-)
+    val paragraphGap: String? = null,
+) {
+    val paragraphBreak get() = paragraphGap != null
+}
 
 /** Plain text coordinates match TextFieldValue (UTF-16). Atoms are indivisible. Unknown document
  * structures remain byte-for-byte intact, even when the editor appends a new formatted paragraph. */
@@ -71,6 +74,10 @@ internal data class RichDocument(
         if (text.isEmpty()) return preserved
         val contents = buildString {
             for (part in parts) {
+                if (part.paragraphBreak) {
+                    append("</$block>").append(part.paragraphGap).append("<$block>")
+                    continue
+                }
                 val tags = part.marks.sortedBy { it.ordinal }
                 part.color?.let { append("<span style=\"color: " + it + "\">") }
                 tags.forEach { append("<" + it.tag + ">") }
@@ -138,9 +145,9 @@ internal data class RichDocument(
     fun decorate(start: Int,end: Int,style: Decoration?): RichDocument {
         require(start < end) { "Выделите часть текста." }
         val selected = slice(start,end)
-        val unset = selected.all { style in it.marks }
+        val unset = selected.all { it.paragraphBreak || style in it.marks }
         return splice(start,end,selected.map { part ->
-            part.copy(marks=when {
+            if (part.paragraphBreak) part else part.copy(marks=when {
                 style == null -> emptySet()
                 unset -> part.marks - style
                 else -> part.marks + style
@@ -151,7 +158,7 @@ internal data class RichDocument(
     fun paint(start: Int, end: Int, color: String?): RichDocument {
         require(start < end) { "Выделите часть текста." }
         require(color == null || Regex("#[a-fA-F0-9]{6}").matches(color))
-        return splice(start, end, slice(start, end).map { it.copy(color = color) })
+        return splice(start, end, slice(start, end).map { if (it.paragraphBreak) it else it.copy(color = color) })
     }
 
     fun atom(start: Int,end: Int,value: RichAtom?): RichDocument {
@@ -191,7 +198,8 @@ private fun mergeParts(input: List<RichPart>): List<RichPart> {
     for (part in input) {
         if (part.text.isEmpty()) continue
         val last = result.lastOrNull()
-        if (part.atom == null && last != null && last.atom == null && part.marks == last.marks && part.color == last.color)
+        if (part.atom == null && !part.paragraphBreak && last != null && last.atom == null &&
+            !last.paragraphBreak && part.marks == last.marks && part.color == last.color)
             result[result.lastIndex] = last.copy(text = last.text + part.text)
         else result.add(part)
     }
@@ -226,7 +234,9 @@ internal fun richDocument(html: String): RichDocument {
     }
     for (match in structure.findAll(html)) {
         if (pieces.size > 2000 || open.size > 48) return preserve()
-        add(decodeEntities(html.substring(cursor,match.range.first)))
+        val gap=html.substring(cursor,match.range.first)
+        val separator=paragraph && match.value.equals("<p>",true) && gap.isBlank()
+        if (!separator) add(decodeEntities(gap))
         cursor = match.range.last+1
         if (match.value.startsWith("<a ", true)) {
             val href = richAttributes(match.value.substringBefore('>'))["href"] ?: return preserve()
@@ -247,6 +257,14 @@ internal fun richDocument(html: String): RichDocument {
         val tag = match.value.drop(1).dropLast(1).trim().lowercase()
         val name = tag.removePrefix("/")
         when {
+            tag == "p" -> {
+                if (open.isNotEmpty()) return preserve()
+                // An explicit new paragraph is different from a soft line break.
+                // Keep even adjacent empty paragraphs as editable boundaries.
+                if (separator) pieces.add(RichPart("\n",paragraphGap=gap))
+                paragraph = false
+                open.add(name)
+            }
             tag in setOf("br","br/","br /") -> add("\n")
             tag.startsWith("span ") -> {
                 val color = richTextColor(match.value) ?: return preserve()

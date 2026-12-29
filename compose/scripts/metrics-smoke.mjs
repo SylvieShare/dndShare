@@ -4,8 +4,11 @@ import assert from 'node:assert/strict'
 export async function metricsSmoke(page, url, capture, requests) {
   assert.equal(new URL(url).hostname, '127.0.0.1')
   await page.setViewportSize({width: 390, height: 915})
+  // A hash change on the booting home page can race its initial redirect.
+  await page.goto('about:blank')
+  const ready=page.waitForResponse(r=>r.url()===url+'api/char/hero/sessions' && r.ok())
   await page.goto(url + '#/char/hero')
-  await page.reload()
+  await ready
   await page.waitForSelector('canvas')
   await page.waitForTimeout(2000)
   async function tap(x, y) {

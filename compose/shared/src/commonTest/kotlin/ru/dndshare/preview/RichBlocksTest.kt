@@ -3,6 +3,51 @@ package ru.dndshare.preview
 import kotlin.test.*
 
 class RichBlocksTest {
+    @Test fun cellsWithParagraphsKeepBreaksLinksAndNeighbouringMarkup() {
+        val link="""<a href="/handbook/item/12">Посох</a>"""
+        val original="<p>А<br>Б</p>\n  <p></p><p>$link</p>"
+        val roll=formulaAtom("dice","2d8","Урон",null).html()
+        val source="<table><tr><td>$original</td><td><p>$roll</p></td></tr></table>"
+        val part=richBlocks(source).single()
+        val cell=richDocument(part.block.rows[0][0])
+        assertEquals("А\nБ\n\nПосох",cell.text)
+        assertEquals(original,cell.html())
+        val edited=cell.change("В"+cell.text.drop(1)).html()
+        val changed=part.block.withCell(0,0,richCellContent(original,edited))
+        val result=changeBlock(source,part,changed)
+        assertEquals(source.replace("А<br>Б","В<br>Б"),result)
+        assertEquals(changed,richBlocks(result).single().block)
+        assertEquals("<p>$roll</p>",richCellContent("<p>А</p>","<p>$roll</p>"))
+        assertEquals(roll,richCellContent("А","<p>$roll</p>"))
+        assertEquals(original,richCellContent("А",original))
+    }
+
+    @Test fun listsAndQuotesKeepInnerParagraphsWithoutEnablingNestedGrids() {
+        val source="<ol><li><p>Раз</p><ul><li><p>Два</p></li></ul></li></ol><blockquote><p>Три</p></blockquote>"
+        val parts=richBlocks(source)
+        assertEquals(2,parts.size)
+        assertEquals(1,parts.first().block.level(1).depth)
+        assertEquals("<p>Два</p>",parts.first().block.rows[1][0])
+        val quote=parts.last()
+        assertEquals(source.replace("Три","Четыре"),changeBlock(source,quote,quote.block.withCell(0,0,"<p>Четыре</p>")))
+        for (invalid in listOf("<p><p>А</p></p>","<ul><p>А</p></ul>","<table><tr><p>А</p></tr></table>",
+            "<table><tr><td><table><tr><td>А</td></tr></table></td></tr></table>")) {
+            assertTrue(richBlocks(invalid).isEmpty(),invalid)
+        }
+    }
+
+    @Test fun paragraphBoundariesSurviveFormattingUntilExplicitlyDeleted() {
+        val source="<p>А</p><p>Б</p>"
+        val doc=richDocument(source)
+        val bold=doc.decorate(0,doc.text.length,Decoration.Bold)
+        assertEquals("<p><strong>А</strong></p><p><strong>Б</strong></p>",bold.html())
+        assertEquals(source,bold.decorate(0,doc.text.length,Decoration.Bold).html())
+        assertEquals("<p>АБ</p>",doc.change("АБ").html())
+        assertEquals("<p></p><p>Б</p>",doc.change("\nБ").html())
+        assertEquals("<p></p><p></p>",richDocument("<p></p><p></p>").html())
+        assertEquals("<p>А<br>Б</p>",richDocument("А\nБ").html())
+    }
+
     @Test fun changingOneCellPreservesOtherMarkupAndLinks() {
         val token=formulaAtom("dice","2d6 + 1","Кость",null).html()
         val table="<table><thead><tr><th>Название</th><th>Бросок</th></tr></thead>"+
