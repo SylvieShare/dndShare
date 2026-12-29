@@ -62,6 +62,12 @@ export async function impactSmoke(page,url,capture,requests) {
   await tap(186,806)
   await capture('impact-uncertain')
   assert.ok(lost)
+  // Another GM client applies a newer hit while the receipt for the first one is missing.
+  const second=await page.request.post(root+'/impacts',{data:{
+    clientActionId:'7030fac7-eb50-4a81-913c-f374c9700002',amount:3,
+    targets:[{target:{kind:'character',charUuid:'hero'}}],
+  }})
+  assert.equal((await second.json()).event.data.impacts[0].after.current,11)
   await page.reload()
   await page.waitForSelector('canvas')
   await capture('impact-resume',1700)
@@ -75,4 +81,17 @@ export async function impactSmoke(page,url,capture,requests) {
   assert.equal(actor.hpCurrent,5)
   assert.equal(actor.impactHistory.length,2)
   await capture('impact-recovered')
+  assert.equal((await receipt.json()).event.data.impacts.find(row=>row.key==='char:hero').after.current,14)
+  async function roster(label){
+    await tap(144,271)
+    await capture(label,1100)
+    return page.screenshot({clip:{x:140,y:592,width:80,height:30}})
+  }
+  await tap(319,878)
+  const recovered=await roster('impact-latest')
+  await page.reload()
+  await page.waitForSelector('canvas')
+  await page.waitForTimeout(1700)
+  const fresh=await roster('impact-reloaded')
+  assert.ok(recovered.equals(fresh),'an old receipt must not overwrite live character health')
 }

@@ -138,10 +138,11 @@ internal fun ImpactDialogs(desk: EncounterSession) {
     val space = LocalSpace.current
     state.damageSetup?.let { ids -> DamageDialog(desk, ids) { state.damageSetup = null } }
     val uid = state.historyUid
-    if (uid == null && state.impactResults.isEmpty()) return
-    val close = { state.historyUid = null; state.impactResults = emptyList() }
-    val request = rememberRequest(space, desk.view.session.uuid, uid, state.impactResults) {
-        val rows = if (uid == null) state.impactResults else {
+    val summary=state.impactSummary
+    if (uid == null && summary==null) return
+    val close = { state.historyUid = null; state.impactSummary = null }
+    val request = rememberRequest(space, desk.view.session.uuid, uid, summary) {
+        val rows = if (uid == null) requireNotNull(summary).rows else {
             val row = space.encounters.load(desk.view).board.rows.singleOrNull { it.text("uid") == uid && it.text("type") == "npc" }
                 ?: throw Problem(404, "Существо больше не участвует в сессии.")
             row["impactHistory"].arrayValue().filterIsInstance<JsonObject>().asReversed()
@@ -155,6 +156,9 @@ internal fun ImpactDialogs(desk: EncounterSession) {
                 val ids = remember(rows) { rows.flatMap { it["effectsRemoved"].arrayValue().mapNotNull { id -> id.referenceId() } }.toSet() }
                 val items = rememberRequest(space, ids) { if (ids.isEmpty()) emptyMap() else space.catalogue.itemsByIds(ids) }
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 550.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (uid==null && summary?.replayed==true) item {
+                        ShareHint("Хиты и броня на момент удара. Текущие значения — в списке участников.")
+                    }
                     items(rows) { row -> ImpactCard(row, items.value.orEmpty(), history = uid != null) }
                 }
             }

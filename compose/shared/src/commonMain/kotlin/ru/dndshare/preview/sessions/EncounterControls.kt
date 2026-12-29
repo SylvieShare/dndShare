@@ -20,6 +20,8 @@ import ru.dndshare.preview.*
 import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
 
+internal data class ImpactSummary(val rows:List<JsonObject>,val replayed:Boolean)
+
 /** Owned by the session, never by a row or a particular screen width. */
 internal class EncounterSelection {
     val confirmedHealth = mutableStateMapOf<String, Pair<JsonObject, HealthPools>>()
@@ -28,7 +30,7 @@ internal class EncounterSelection {
     var experienceResult by mutableStateOf<String?>(null)
     var damageSetup by mutableStateOf<Set<String>?>(null)
     var historyUid by mutableStateOf<String?>(null)
-    var impactResults by mutableStateOf(emptyList<JsonObject>())
+    var impactSummary by mutableStateOf<ImpactSummary?>(null)
     var challengeSetup by mutableStateOf<Set<String>?>(null)
     var rollingAgain by mutableStateOf(false)
     var rollingSave by mutableStateOf(false)

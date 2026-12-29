@@ -16,7 +16,8 @@ internal suspend fun Transport.combatTargets(view: SessionView): List<JsonObject
 @Serializable
 data class PendingImpact(val id: String, val owner: Long, val body: JsonObject, val committed: Boolean = false)
 
-data class ImpactReceipt(val snapshot: EncounterSnapshot, val results: List<JsonObject>)
+/** A replay confirms a historical event. The live roster may already include later edits. */
+data class ImpactReceipt(val snapshot: EncounterSnapshot, val results: List<JsonObject>, val replayed:Boolean)
 
 /** One atomic command for a fixed set of targets. Never retry by rebuilding selection from the current roster. */
 class EncounterImpacts internal constructor(
@@ -62,15 +63,15 @@ class EncounterImpacts internal constructor(
             val k = key(view)
             queue.commit(k, LocalChange(k, null, WireJson.encodeToString(command)), true,
                 listOf("encounter:", "challenge:", "chronicle:").associate { it + view.session.uuid to null })
-            send(view, command)
+            send(view, command, replayed=false)
         }
 
     suspend fun retry(view: SessionView, command: PendingImpact): ImpactReceipt = gate.withLock {
         if (pending(view) != command) throw Problem(409, "Операция уже обработана в другом окне.")
-        send(view, command)
+        send(view, command, replayed=true)
     }
 
-    private suspend fun send(view: SessionView, command: PendingImpact): ImpactReceipt {
+    private suspend fun send(view: SessionView, command: PendingImpact, replayed:Boolean): ImpactReceipt {
         require(view.master && user?.id == command.owner && command.id == command.body.text("clientActionId"))
         val k = key(view)
         var raw = WireJson.encodeToString(command)
@@ -100,6 +101,6 @@ class EncounterImpacts internal constructor(
             throw e
         }
         queue.clearCommand(k, raw)
-        return ImpactReceipt(fresh, results)
+        return ImpactReceipt(fresh, results, replayed)
     }
 }

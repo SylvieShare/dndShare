@@ -65,11 +65,21 @@ class EncounterImpactTest {
         val again=login(api,db).second.impacts
         assertFailsWith<IllegalArgumentException> { again.retry(guest,pending) }
         postStatus=200
-        assertEquals(2,again.retry(master,pending).results.size)
+        val receipt=again.retry(master,pending)
+        assertTrue(receipt.replayed)
+        assertEquals(2,receipt.results.size)
         assertEquals(2,bodies.size)
         assertEquals(bodies.first(),bodies.last())
         assertNull(again.pending(master))
         assertFailsWith<Problem> { again.retry(master,pending) }
+    }
+
+    @Test fun immediateReceiptIsNotHistorical() = runTest {
+        val repo = login(api,db).second.impacts
+        val receipt=repo.damage(master,targets,4)
+        assertFalse(receipt.replayed)
+        assertEquals(2,receipt.results.size)
+        assertNull(repo.pending(master))
     }
 
     @Test fun confirmedDamageCanRefreshWithoutAnotherPost() = runTest {
@@ -79,7 +89,10 @@ class EncounterImpactTest {
         val saved=assertNotNull(repo.pending(master))
         assertTrue(saved.committed)
         loadStatus=200
-        assertEquals(snapshot,repo.retry(master,saved).snapshot)
+        val refreshed=repo.retry(master,saved)
+        assertTrue(refreshed.replayed)
+        assertTrue(refreshed.results.isEmpty())
+        assertEquals(snapshot,refreshed.snapshot)
         assertEquals(1,bodies.size)
         assertNull(repo.pending(master))
     }

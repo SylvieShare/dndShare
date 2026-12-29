@@ -79,12 +79,17 @@ internal class EncounterSession(
                         val target = result["target"].objectValue()
                         if (target.text("kind") != "character") continue
                         val id = target.text("charUuid")
+                        if (receipt.replayed) {
+                            state.confirmedHealth.remove(id)
+                            continue
+                        }
                         val member = participants.firstOrNull { it.text("charUuid") == id } ?: continue
                         val after = result["after"].objectValue()
                         val pools = HealthPools(after["current"].number(), after["max"].number(), after["temp"].number())
                         if (pools.maximum > 0) state.confirmedHealth[id] = member to pools
                     }
-                    if (show) state.impactResults = receipt.results
+                    if (show && receipt.results.isNotEmpty())
+                        state.impactSummary = ImpactSummary(receipt.results,receipt.replayed)
                     receipt.snapshot
                 }
             } finally { damageQueue.retry() }

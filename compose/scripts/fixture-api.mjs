@@ -614,6 +614,12 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],historyStre
       battle.version++
       const result={event:{id:345,type:'damage_applied',clientActionId:body.clientActionId,data:{impacts}}}
       receipts.set(receiptKey,{raw,result})
+      if(data.interruptImpact){
+        // Device-only scenario. A later hit lands after commit but before the GM can recover the receipt.
+        data.interruptImpact=false
+        hero.data.values.hp.current-=4
+        return reply({message:'Нет подтверждения'},503)
+      }
       return reply(result)
     }
     if(data.masterPair && p==='/sessions/table/encounter/revive' && req.method==='POST'){
