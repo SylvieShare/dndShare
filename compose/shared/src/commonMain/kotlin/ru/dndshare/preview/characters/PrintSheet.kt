@@ -10,15 +10,15 @@ import ru.dndshare.preview.*
 
 internal data class PrintSection(
     val name:String,val values:List<Pair<String,String>>,val compact:Boolean=false,val portrait:PrintPortrait?=null,
+    val formatted:Map<Int,PrintProse> = emptyMap(),
 )
 
 internal fun printSections(derived: DndDerivedValues,vampire:VampireTotals?=null): List<PrintSection> = buildList {
     val sheet = derived.sheet
     val values = sheet.values
     val dnd = sheet.templateName == "DND5"
-    fun section(label: String, compact: Boolean = false, block: MutableList<Pair<String, String>>.() -> Unit) {
-        val entries = buildList(block).filter { it.second.isNotBlank() }
-        if (entries.isNotEmpty()) add(PrintSection(label, entries, compact))
+    fun section(label:String, compact:Boolean=false, block:PrintRows.()->Unit) {
+        PrintRows().apply(block).section(label,compact)?.let { add(it) }
     }
     section("Персонаж") {
         add("Система" to (sheet.sourceName + " " + sheet.sourceVersion).trim())
@@ -46,17 +46,23 @@ internal fun printSections(derived: DndDerivedValues,vampire:VampireTotals?=null
         section("Ресурсы",true) {
             resourceControls(sheet, derived.items,limits=derived.metrics.rest.pools).forEach { add(it.title to "${it.value} / ${it.total}") }
         }
+        section("Описание атак") {
+            for (entry in values["weapon"].arrayValue().filterIsInstance<JsonObject>()) {
+                val description=entry.text("desc")
+                if(description.isNotBlank())prose(resolveWeapon(entry,derived.items)?.name ?: "Атака",description)
+            }
+        }
         section("Действия") {
-            for (row in featureActions(sheet, derived.items)) add(row.title to
-                plain(row.description).ifBlank { featureActionTypes[row.type].orEmpty() })
+            for (row in featureActions(sheet, derived.items))
+                prose(row.title,row.description,prefix=featureActionTypes[row.type].orEmpty())
         }
         section("Способности и черты") {
-            for (row in ownedFeatures(sheet, derived.items)) add(row.item.name to
-                plain(row.item.data.text("desc").ifBlank { row.item.data.text("description") }).ifBlank { row.item.nameEn ?: "—" })
+            for (row in ownedFeatures(sheet, derived.items)) prose(row.item.name,
+                row.item.data.text("desc").ifBlank { row.item.data.text("description") },fallback=row.item.nameEn ?: "—")
         }
         val model = normalizeInventorySpaces(values["items"].objectValue())
         for (space in model["sections"].arrayValue().filterIsInstance<JsonObject>()) {
-            section(space.text("name").ifBlank { "Снаряжение" }) {
+            section(space.text("name").ifBlank { "Снаряжение" },true) {
                 for (entry in inventorySpaceEntries(model, space.text("id"))) {
                     add(inventoryName(entry, derived.items) to entry["count"].number(1).toString())
                 }
@@ -68,51 +74,21 @@ internal fun printSections(derived: DndDerivedValues,vampire:VampireTotals?=null
                 add(name to amounts.text((i+1).toString()))
             }
         }
-        val book = values["spells"].objectValue()
-        section("Ячейки заклинаний",true) {
-            for ((pool,label) in listOf("long_rest" to "Длительный отдых","short_rest" to "Короткий отдых")) {
-                for (slot in book["slot_pools"].objectValue()[pool].arrayValue().filterIsInstance<JsonObject>()) {
-                    val total = slot["total"].number()
-                    val left = (total-slot["used"].number()).coerceAtLeast(0)
-                    add(label+" · круг "+slot["level"].number() to "$left / $total")
-                }
-            }
-        }
-        val spells = book["tabs"].arrayValue().filterIsInstance<JsonObject>().map {
-            it.label().ifBlank { "Заклинания" } to it["spells"].arrayValue()
-        } + listOf("Дарованные заклинания" to book["grants"].arrayValue())
-        for ((heading,rows) in spells) {
-            section(heading) {
-                for (spell in rows) {
-                    val item = derived.items[spell.referenceId()]
-                    val level = item?.data?.get("lvl").number(-1)
-                    val details = buildList {
-                        add(when { level == 0 -> "Заговор"; level > 0 -> "Круг $level"; else -> "—" })
-                        if (spell.objectValue()["prepared"]==JsonPrimitive(true)) add("Подготовлено")
-                        if (item!=null) {
-                            val info=spellPresentation(item.data)
-                            if (info.traits.isNotEmpty()) add(info.traits.joinToString(" · "))
-                            if (info.parameters.isNotEmpty()) add(info.parameters.joinToString(" · ") { it.first+" "+it.second })
-                            if (info.condition.isNotBlank()) add(info.condition)
-                            if (info.material.isNotBlank()) add(info.material)
-                            if (info.description.isNotBlank()) add(plain(info.description))
-                        }
-                    }
-                    add((item?.name ?: spell.objectValue().label().ifBlank { "Заклинание" }) to details.joinToString("\n"))
-                }
-            }
-        }
+        addAll(printMagic(derived))
     } else if (sheet.templateName == "VTM20") {
         section("Личность") {
-            add("Заметки" to plain(values.text("notes")))
+            prose("Заметки",values.text("notes"))
             for ((key,title) in listOf("clan" to "Клан", "nature" to "Натура", "mask" to "Маска",
-                "persona" to "Амплуа", "sire" to "Сир", "clan_weakness" to "Слабость клана")) add(title to plain(values.text(key)))
+                "persona" to "Амплуа", "sire" to "Сир", "clan_weakness" to "Слабость клана")) prose(title,values.text(key))
         }
         for ((title, points) in vtmPointGroups) section(title,true) {
             for ((key, label) in points) add(label to values[key].number().toString())
         }
-        for ((key, label) in listOf("disciplines" to "Дисциплины", "backgrounds" to "Дополнения")) section(label) {
-            for (record in values[key].arrayValue().filterIsInstance<JsonObject>()) add(record.text("name") to record.text("value"))
+        for ((key, label) in listOf("disciplines" to "Дисциплины", "backgrounds" to "Предыстории")) section(label) {
+            for (record in values[key].arrayValue().filterIsInstance<JsonObject>()) {
+                if (record.text("name").isNotBlank() || record["value"].number()!=0)
+                    add(record.text("name").ifBlank { "Без названия" } to record["value"].number().toString())
+            }
         }
         section("Здоровье") {
             val marks = values["health"].arrayValue()
@@ -146,8 +122,8 @@ internal fun printSections(derived: DndDerivedValues,vampire:VampireTotals?=null
         listOf("age" to "Возраст", "height" to "Рост", "weight" to "Вес", "eyes" to "Глаза", "hair" to "Волосы",
             "skin" to "Кожа", "traits" to "Черты характера", "ideals" to "Идеалы", "bonds" to "Привязанности",
             "flaws" to "Слабости", "backstory" to "История", "allies" to "Союзники", "appearance" to "Внешность")
-            .forEach { (key, label) -> add(label to plain(values.text("person_$key"))) }
-        add("Заметки" to plain(values.text("notes")))
+            .forEach { (key, label) -> prose(label,values.text("person_$key")) }
+        prose("Заметки",values.text("notes"))
     }
 }
 

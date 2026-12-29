@@ -34,6 +34,27 @@ class PrintableTest {
         assertNull(rasterSize("<svg><script>window.print()</script></svg>".encodeToByteArray()))
     }
 
+    @Test fun reconstructOnlySupportedFormattingAndNeverPassThroughRawTags() {
+        val safe=printProse(PrintProse("Метка <img>", """<p>Черта <strong>героя</strong></p><ol><li>Первый</li><li>Второй</li></ol><table><tr><th>Вещь</th><th>Цена</th></tr><tr><td colspan="2">Руна &amp; свет</td></tr></table>"""))
+        assertContains(safe,"Метка &lt;img&gt;")
+        assertContains(safe,"<strong>героя</strong>")
+        assertContains(safe,"<ol><li>Первый</li><li>Второй</li></ol>")
+        assertContains(safe,"<thead><tr><th>Вещь</th><th>Цена</th></tr></thead>")
+        assertContains(safe,"""<td colspan="2">Руна &amp; свет</td>""")
+        val hostile=printProse(PrintProse("", """<p onclick="x()">Текст<img src="https://invalid"></p><a href="/chars">Список</a><script>alert(1)</script><p>&lt;iframe&gt;</p>"""))
+        for(mark in listOf("onclick","<img","href=","<script","<iframe"))assertFalse(mark in hostile)
+        assertContains(hostile,"Текст")
+        assertContains(hostile,"Список")
+    }
+
+    @Test fun longReadOnlyTablesDoNotLiftEditorLimits() {
+        val table="<table>" + (1..110).joinToString("") { "<tr><td>$it</td></tr>" } + "</table>"
+        assertTrue(richBlocks(table).isEmpty())
+        val result=printProse(PrintProse("",table))
+        assertEquals(110,Regex("<tr>").findAll(result).count())
+        assertContains(result,"<td>110</td>")
+    }
+
     @Test fun neverInterpretUserMarkup() {
         val html = printDocument("<img src='http://outside'>", listOf(
             PrintSection("А & Б", listOf("Имена" to "</td></tr><script>alert('a')</script>"))))

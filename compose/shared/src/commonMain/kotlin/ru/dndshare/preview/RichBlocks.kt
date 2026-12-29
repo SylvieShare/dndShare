@@ -52,8 +52,8 @@ internal data class RichBlock(
         return copy(rows=next)
     }
 
-    fun html():String=buildString {
-        require(tag in supportedBlockTags && rows.size in 1..100 && columns in 1..16 && rows.all { it.size==columns })
+    fun html(rowLimit:Int=100):String=buildString {
+        require(rowLimit in 1..500 && tag in supportedBlockTags && rows.size in 1..rowLimit && columns in 1..16 && rows.all { it.size==columns })
         append("<$tag>")
         when {
             list -> append(listBody())
@@ -91,7 +91,8 @@ private val allowedInline=setOf("b","strong","i","em","s","strike","u","code","s
 private data class Mark(val name:String,val open:Int,val start:Int,val end:Int,val close:Int,val parent:Int?)
 
 /** Walk the input once. Malformed markup and nested grids stay read-only. */
-internal fun richBlocks(html:String):List<BlockSlice> {
+internal fun richBlocks(html:String,rowLimit:Int=100):List<BlockSlice> {
+    require(rowLimit in 1..500)
     if (html.length>100000) return emptyList()
     val result=mutableListOf<BlockSlice>()
     val stack=mutableListOf<Triple<String,Int,Int>>()
@@ -139,7 +140,7 @@ internal fun richBlocks(html:String):List<BlockSlice> {
             if (name in setOf("td","th","tr","li","ol","ul","thead","tbody")) cells.add(mark)
             continue
         }
-        val block=parseBlock(mark,cells,html) ?: continue
+        val block=parseBlock(mark,cells,html,rowLimit) ?: continue
         result.add(block)
     }
     return if (stack.isEmpty()) result else emptyList()
@@ -160,7 +161,7 @@ private fun spans(tag:String):Pair<Int,Int>? {
     return (values["colspan"] ?: 1) to (values["rowspan"] ?: 1)
 }
 
-private fun parseBlock(root:Mark,cells:List<Mark>,html:String):BlockSlice? {
+private fun parseBlock(root:Mark,cells:List<Mark>,html:String,rowLimit:Int):BlockSlice? {
     val ranges=mutableListOf<CellSource>()
     fun inner(mark:Mark,y:Int,x:Int,until:Int=mark.end):String {
         ranges+=CellSource(y,x,mark.start until until)
@@ -176,7 +177,7 @@ private fun parseBlock(root:Mark,cells:List<Mark>,html:String):BlockSlice? {
             val entries=children[group.open].orEmpty()
             if (entries.isEmpty()) return false
             for (item in entries) {
-                if (rows.size>=100 || item.name!="li") return false
+                if (rows.size>=rowLimit || item.name!="li") return false
                 val nested=children[item.open].orEmpty()
                 if (nested.size>1) return false
                 val sub=nested.firstOrNull()
@@ -192,7 +193,7 @@ private fun parseBlock(root:Mark,cells:List<Mark>,html:String):BlockSlice? {
     }
     if (root.name!="table") return slice(RichBlock(root.name,listOf(listOf(inner(root,0,0)))))
     val lines=cells.filter { it.name=="tr" }
-    if (lines.size !in 1..100) return null
+    if (lines.size !in 1..rowLimit) return null
     val sections=cells.filter { it.name=="thead" || it.name=="tbody" }
     val head=sections.firstOrNull { it.name=="thead" }
     if (sections.isNotEmpty()) {

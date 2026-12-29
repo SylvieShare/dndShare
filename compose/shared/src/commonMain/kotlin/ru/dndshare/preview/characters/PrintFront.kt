@@ -52,8 +52,11 @@ internal fun dndFront(derived: DndDerivedValues): DndFront {
         val view=weaponReadout(sheet,entry,derived.items,derived.metadata)
         if (view==null) entry.label().ifBlank { "Атака" } to "Нет данных справочника"
         else {
-            val types=view.parts.map { it.type }.filter(String::isNotBlank).distinct()
-            val details=listOf(signed(view.attack),view.expression(),types.joinToString(", "),view.properties.joinToString(", "))
+            val types=(view.parts+view.twoHanded).map { it.type }.filter(String::isNotBlank).distinct()
+            val damage=if(view.twoHanded.isEmpty())view.expression()
+                else view.expression()+" / "+view.expression(versatile=true)+" (двумя руками)"
+            val range=view.range.takeIf { it.isNotBlank() }?.let { "$it фт." }.orEmpty()
+            val details=listOf(signed(view.attack),damage,types.joinToString(", "),range,view.properties.joinToString(", "))
             view.item.name to details.filter(String::isNotBlank).joinToString(" · ")
         }
     }

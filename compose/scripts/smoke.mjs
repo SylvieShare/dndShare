@@ -12,6 +12,7 @@ import {guestWizardSmoke} from './guest-wizard-smoke.mjs'
 import {creationSmoke} from './creation-smoke.mjs'
 import {choiceFixture,choiceSmoke} from './wizard-choices-smoke.mjs'
 import {sheetSmoke} from './sheet-smoke.mjs'
+import {printFixture,printLayout} from './print-layout.mjs'
 import {wizardFixture} from './wizard-flow-smoke.mjs'
 import {progressionFixture,trainingFixture,selectionFixture} from './level-up-smoke.mjs'
 import {systemSmoke} from './systems-smoke.mjs'
@@ -97,7 +98,7 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
   chronicle:historyEvents,historyStream,
   thumbnail:process.argv.includes('--cover') ? fs.readFileSync(path.join(root,'shared/build/generated/dndArtwork/drawable/character_placeholder.png')) : undefined,
   recordSheetEvents:process.argv.includes('--dawn') || process.argv.includes('--inventory-events') || process.argv.includes('--resource-events'),
-  configure: process.argv.includes('--heavy-sheet') ? configureHeavySheet : process.argv.includes('--stats') ? configureStatMenu : (process.argv.includes('--stock') || process.argv.includes('--stock-wide')) ? data=>{ data.party.session.sourceVersionId=1 } : process.argv.includes('--chat-pair') ? data=>{
+  configure: process.argv.includes('--print-layout') ? printFixture : process.argv.includes('--heavy-sheet') ? configureHeavySheet : process.argv.includes('--stats') ? configureStatMenu : (process.argv.includes('--stock') || process.argv.includes('--stock-wide')) ? data=>{ data.party.session.sourceVersionId=1 } : process.argv.includes('--chat-pair') ? data=>{
     data.mailRoom.participants.push({charUuid:'guide',charId:35,data:{values:{name:'Марек'}},canOpenSheet:false})
     data.offers.length=0
   } : process.argv.includes('--dictionary') ? data=>{
@@ -819,6 +820,11 @@ async function check(){
         assert.deepEqual(errors,[])
         return
       }
+    }
+    if (process.argv.includes('--signed-in') && process.argv.includes('--print-layout')) {
+      await printLayout(page,url,output)
+      assert.deepEqual(errors,[])
+      return
     }
     if (process.argv.includes('--signed-in') && process.argv.includes('--heavy-sheet')) {
       const {heavySheetSmoke}=await import('./weapon-smoke.mjs')

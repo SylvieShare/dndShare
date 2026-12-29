@@ -13,7 +13,7 @@ internal fun printDocument(name:String,sections:List<PrintSection>,front:DndFron
     body{font:10pt/1.26 Arial,sans-serif;color:#201d19;margin:0;overflow-wrap:anywhere;orphans:2;widows:2}
     h1,h2{font-family:Georgia,serif;margin:0}
     h1{font-size:23pt;margin-top:1mm}
-    h2{font-size:14pt;page-break-after:avoid;margin:4mm 0 1.5mm;padding-bottom:1mm;border-bottom:1px solid #695a44}
+    h2{font-size:14pt;page-break-after:avoid;margin:2.8mm 0 1mm;padding-bottom:.8mm;border-bottom:1px solid #695a44}
     small,h3{font-size:7.5pt;letter-spacing:.05em;text-transform:uppercase}
     h3{margin:0 0 2mm;text-align:center}
     .front{page-break-after:always;padding:4mm;border:3px double #695a44;min-height:265mm}
@@ -22,7 +22,7 @@ internal fun printDocument(name:String,sections:List<PrintSection>,front:DndFron
     .identity,.metrics,.hp{display:grid;gap:2mm;grid-template-columns:repeat(2,minmax(0,1fr))}
     .identity div{border-bottom:1px solid #baaa8d;padding:1mm 0}
     .identity small,.metrics small{display:block;font-size:6.5pt;margin-top:1mm}
-    .overview{display:grid;grid-template-columns:30mm 1fr 53mm;gap:2.5mm;align-items:start}
+    .overview{display:grid;grid-template-columns:36mm minmax(0,1fr) 53mm;gap:2.5mm;align-items:start}
     .overview>div{min-width:0}
     .panel,.stat,.metric{border:3px double #897961;padding:2mm;margin-bottom:2mm;break-inside:avoid}
     .stat,.metric{text-align:center;border-radius:3mm}
@@ -42,10 +42,25 @@ internal fun printDocument(name:String,sections:List<PrintSection>,front:DndFron
     section{display:flow-root}
     h2{clear:both}
     .pairs{columns:2;column-gap:7mm}
-    .entry{display:grid;grid-template-columns:32% 1fr;gap:4mm;border-bottom:1px solid #ccc;padding:1.5mm 0;
+    .entry{display:grid;grid-template-columns:32% 1fr;gap:4mm;border-bottom:1px solid #ccc;padding:1.1mm 0;
         white-space:pre-wrap;break-inside:avoid}
     .entry.long{display:block;break-inside:auto}
-    .long b{display:block;break-after:avoid}
+    .long>b{display:block;break-after:avoid}
+    .entry>div{min-width:0}
+    .prose p,.prose blockquote,.prose ul,.prose ol{margin:0 0 1.5mm}
+    .prose>:last-child{margin-bottom:0}
+    .prose blockquote{border-left:2px solid #897961;padding-left:3mm}
+    .prose table{table-layout:fixed;width:100%;border-collapse:collapse;white-space:normal;margin:2mm 0}
+    .prose thead{display:table-header-group}
+    .prose tr{break-inside:avoid}
+    .prose th,.prose td{border:1px solid #b2a898;text-align:left;vertical-align:top;padding:1.6mm;white-space:pre-wrap}
+    .prose th{background:#eee9df}
+    .prose :is(h1,h2,h3,h4,h5,h6){margin:1mm 0;font:700 11pt Georgia,serif;text-align:left;break-after:avoid}
+    .line>span,.entry>b{min-width:0}
+    .pairs .line{break-inside:avoid}
+    .front .line+h3{margin-top:2mm}
+    .front .roll{break-inside:avoid}
+    @page{@bottom-center{content:counter(page) " / " counter(pages);font:8pt Arial;color:#695a44}}
     </style></head><body>""")
     fun heading() {
         append("<div><small>✦ Лист персонажа ✦</small><h1>").append(safe(name)).append("</h1></div>")
@@ -58,6 +73,9 @@ internal fun printDocument(name:String,sections:List<PrintSection>,front:DndFron
         append("<div class='roll'>").append(proficiencyMark(rank)).append("<b>")
         append(safe(bonus)).append("</b><span>").append(safe(title)).append("</span></div>")
     }
+    // Keep the front grid together. Long attack lists continue at full page width.
+    val attacks=front?.attacks.orEmpty()
+    val primary=attacks.take(5).takeWhile { it.first.length<=64 && it.second.length<=110 }
     if (front!=null) {
         append("<article class='front'><header>")
         heading()
@@ -87,8 +105,9 @@ internal fun printDocument(name:String,sections:List<PrintSection>,front:DndFron
         line("Успехи",saveMarks(front.successes))
         line("Провалы",saveMarks(front.failures))
         append("</div><div class='panel'><h3>Атаки</h3>")
-        for ((title,details) in front.attacks) line(title,details)
-        repeat((5-front.attacks.size).coerceAtLeast(0)) { line(" "," ") }
+        for ((title,details) in primary) line(title,details)
+        if (primary.size<attacks.size) line("Атаки далее",(attacks.size-primary.size).toString())
+        else repeat(5-primary.size) { line(" "," ") }
         append("</div></div><div><div class='panel passive'><b>").append(front.passive)
         append("</b><small>Пассивное восприятие</small></div><div class='panel'><h3>Навыки</h3>")
         for (skill in front.skills) roll(skill.name,skill.bonus,skill.rank)
@@ -98,7 +117,9 @@ internal fun printDocument(name:String,sections:List<PrintSection>,front:DndFron
         heading()
         append("</header>")
     }
-    for (section in sections) {
+    val remaining=attacks.drop(primary.size)
+    val continuation=if(remaining.isEmpty()) emptyList() else listOf(PrintSection("Атаки · продолжение",remaining,true))
+    for (section in continuation+sections) {
         append("<section><h2>").append(safe(section.name)).append("</h2>")
         section.portrait?.let { photo ->
             val css=if (photo.layout==PortraitLayout.Red) "portrait red" else "portrait"
@@ -106,10 +127,16 @@ internal fun printDocument(name:String,sections:List<PrintSection>,front:DndFron
             append(photo.base64).append("'>")
         }
         if (section.compact) append("<div class='pairs'>")
-        for ((key,value) in section.values) {
-            if (section.compact) line(key,value) else {
-                append(if (value.length > 650 || key.length > 100) "<div class='entry long'>" else "<div class='entry'>")
-                append("<b>").append(safe(key)).append("</b><span>").append(safe(value)).append("</span></div>")
+        for ((index,row) in section.values.withIndex()) {
+            val (key,value)=row
+            val rich=section.formatted[index]
+            if (section.compact && rich==null) line(key,value) else {
+                val long=value.length>650 || key.length>100 || rich?.source?.contains("<table",true)==true
+                append(if(long) "<div class='entry long'>" else "<div class='entry'>")
+                append("<b>").append(safe(key)).append("</b>")
+                if(rich!=null) append("<div class='prose'>").append(printProse(rich)).append("</div>")
+                else append("<span>").append(safe(value)).append("</span>")
+                append("</div>")
             }
         }
         if (section.compact) append("</div>")

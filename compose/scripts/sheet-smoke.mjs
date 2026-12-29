@@ -58,7 +58,7 @@ export async function sheetSmoke(page, url) {
   await page.waitForSelector('canvas')
 }
 
-async function printedSheet(page,url,key) {
+export async function printedSheet(page,url,key) {
   await page.goto(url+'#/char/'+key+'/print')
   await page.waitForTimeout(1400)
   // Capture the static print document without opening the OS print dialog.

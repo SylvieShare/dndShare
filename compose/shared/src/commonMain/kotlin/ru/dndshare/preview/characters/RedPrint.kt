@@ -18,9 +18,8 @@ internal fun redPrintSections(actor:RedPlay,effective:RedModifiers): List<PrintS
     fun title(key: String) = actor.catalogue[key]?.name ?: key
     fun label(row: JsonObject) = row.text("name").ifBlank { title(row.text("key")) }
     fun roleName(row: JsonObject) = roles[row.text("key")]?.text("name") ?: row.text("key")
-    fun section(name: String, compact: Boolean = false, rows: MutableList<Pair<String,String>>.() -> Unit) {
-        val records = buildList(rows).filter { it.second.isNotBlank() }
-        if (records.isNotEmpty()) add(PrintSection(name,records,compact))
+    fun section(name:String, compact:Boolean=false, rows:PrintRows.()->Unit) {
+        PrintRows().apply(rows).section(name,compact)?.let { add(it) }
     }
     section("Cyberpunk RED") {
         add("Роли" to actor.roles.joinToString(" / ") { roleName(it) + " " + it["rank"].number() })
@@ -138,6 +137,6 @@ internal fun redPrintSections(actor:RedPlay,effective:RedModifiers): List<PrintS
             val value = actor.economy.text(key+"Key")
             if (value.isNotBlank()) add(name to (actor.catalogue["$key-$value"]?.name ?: value))
         }
-        add("Заметки" to history.text("notes"))
+        prose("Заметки",history.text("notes"))
     }
 }
