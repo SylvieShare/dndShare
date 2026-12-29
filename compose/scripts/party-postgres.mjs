@@ -4,10 +4,14 @@ import {join} from 'node:path'
 import {chromium} from 'playwright'
 import {profileRecords} from './profile-boundary-smoke.mjs'
 
-const [origin,hero]=process.argv.slice(2)
+const [origin,hero,kind]=process.argv.slice(2)
+const red=kind==='red',vampire=kind==='v20'
+const edition=red?3:vampire?2:1
+const fieldPath=red?['values','identity','handle']:['values',vampire?'char_name':'person_origin']
+const valueOf=doc=>fieldPath.reduce((value,key)=>value[key],doc.data)
 assert.match(origin,/^http:\/\/127\.0\.0\.1:\d+$/)
 assert.match(hero,/^[0-9a-f-]{36}$/)
-const output=join(process.env.DND_COMPOSE_OUTPUT,'party')
+const output=join(process.env.DND_COMPOSE_OUTPUT,'party-'+kind)
 mkdirSync(output,{recursive:true})
 const browser=await chromium.launch({executablePath:process.env.DND_TEST_CHROMIUM||undefined,
   args:['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']})
@@ -35,7 +39,7 @@ try{
   const character=chars.chars.find(c=>c.uuid===hero)
   assert.ok(character?.id)
   assert.equal((await master.request.get(actor)).status(),401)
-  const created=await master.request.post(sessions,{data:{name:'Маяк',description:'Сверка',systemId:1,sourceVersionId:1}})
+  const created=await master.request.post(sessions,{data:{name:'Маяк',description:'Сверка',systemId:edition,sourceVersionId:edition}})
   assert.equal(created.status(),200)
   const {uuid}=await created.json()
   assert.match(uuid,/^[0-9a-f-]{36}$/)
@@ -50,7 +54,7 @@ try{
   assert.equal(player.myCharUuid,hero)
   async function open(page,gm){
     const connected=page.waitForResponse(r=>r.url().startsWith(room+'/live')&&r.ok(),{timeout:22000})
-    await page.goto(origin+'/char/'+hero+'?tab=personality'+(gm?'&session='+uuid:''),{waitUntil:'domcontentloaded'})
+    await page.goto(origin+'/char/'+hero+'?tab='+(vampire?'base':'personality')+(gm?'&session='+uuid:''),{waitUntil:'domcontentloaded'})
     await connected
     await page.waitForSelector('canvas')
     await page.waitForTimeout(2200)
@@ -58,40 +62,59 @@ try{
   }
   await Promise.all([open(owner,false),open(master,true)])
   assert.ok(!(await profileRecords(master)).keys.some(key=>key.endsWith(':sheet:'+hero)))
-  async function edit(page,other,value,version,gm){
-    await tap(page,92,gm?312:276)
-    await shot(page,gm?'master-edit':'owner-edit')
-    await tap(page,90,807)
+  async function draft(page,value,gm){
+    const offset=gm?36:0
+    if(red)await tap(page,103,220+offset)
+    else if(vampire){
+      await tap(page,95,184+offset)
+      await tap(page,121,448)
+    }else{
+      await tap(page,92,276+offset)
+      await tap(page,90,807)
+    }
     await page.keyboard.press('Control+KeyA')
     await page.keyboard.insertText(value)
     await page.waitForTimeout(450)
+  }
+  const field=(view,masterMode)=>view.screenshot({clip:kind==='dnd'
+    ?{x:28,y:280+(masterMode?36:0),width:149,height:24}
+    :{x:122,y:14+(masterMode?36:0),width:145,height:29}})
+  async function edit(page,other,value,version,gm){
+    const previous=await field(other,!gm)
+    await draft(page,value,gm)
+    await shot(page,gm?'master-edit':'owner-edit')
     const sent=page.waitForResponse(r=>r.request().method()==='PATCH'&&r.url()===actor+'/data',{timeout:12000})
-    const update=other.waitForResponse(r=>r.url()===actor&&r.ok(),{timeout:15000})
-    await tap(page,315,886)
-    const [result,remote]=await Promise.all([sent,update])
-    assert.equal(result.status(),200)
+    const update=other.waitForResponse(r=>r.url()===actor&&r.ok(),{timeout:15000}).catch(error=>error)
+    if(red)await tap(page,69,281+(gm?36:0))
+    else if(vampire)await tap(page,280,519)
+    else await tap(page,315,886)
+    const result=await sent
+    assert.equal(result.status(),200, result.ok()?undefined:await result.text())
+    const remote=await update
+    if(remote instanceof Error)throw remote
     const body=result.request().postDataJSON()
     assert.equal(body.baseVersion,version)
     const doc=await remote.json()
-    assert.equal(doc.data.values.person_origin,value)
+    assert.deepEqual(body.patches[0].path,fieldPath)
+    assert.equal(valueOf(doc),value)
     assert.equal(doc.version,version+1)
     await other.waitForTimeout(1200)
     await shot(other,gm?'owner-updated':'master-updated')
-    const field=(view,masterMode)=>view.screenshot({clip:{x:28,y:280+(masterMode?36:0),width:149,height:24}})
-    assert.ok((await field(page,gm)).equals(await field(other,!gm)),'Owner and master show different values')
+    const updated=await field(other,!gm)
+    assert.ok(!previous.equals(updated),'Remote field did not change')
+    assert.ok((await field(page,gm)).equals(updated),'Owner and master show different values')
     return body
   }
   const initial=await (await owner.request.get(actor)).json()
+  assert.equal(initial.templateName,red?'CYBERPUNK_RED':vampire?'VTM20':'DND5')
+  assert.equal(initial.sourceVersionId,edition)
   await edit(owner,master,'Следопыт',initial.version,false)
   const command=await edit(master,owner,'Проводник',initial.version+1,true)
   assert.ok(!(await profileRecords(master)).keys.some(key=>key.endsWith(':sheet:'+hero)))
   assert.deepEqual(errors,[])
   const writes=requests.filter(r=>r.includes(' PATCH '))
   assert.deepEqual(writes,['owner 200 PATCH /api/char/'+hero+'/data','guest 200 PATCH /api/char/'+hero+'/data'])
-  await tap(master,92,312)
-  await tap(master,90,807)
-  await master.keyboard.press('Control+KeyA')
-  await master.keyboard.insertText('Не отправлять после выхода')
+  await draft(master,'Не отправлять после выхода',true)
   await shot(master,'draft-before-leave')
   const denied=owner.waitForResponse(r=>r.url()===room && r.status()===403,{timeout:10000})
   const beforeRevocation=await master.screenshot({clip:{x:16,y:42,width:350,height:170}})
@@ -111,7 +134,7 @@ try{
   assert.equal((await master.request.get(actor)).status(),401)
   assert.equal((await master.request.patch(actor+'/data',{data:command})).status(),401)
   assert.equal((await (await owner.request.get(actor)).json()).version,initial.version+2)
-  assert.equal((await (await owner.request.get(actor)).json()).data.values.person_origin,'Проводник')
+  assert.equal(valueOf(await (await owner.request.get(actor)).json()),'Проводник')
   assert.deepEqual(errors,['owner 403 /api/sessions/'+uuid])
 }finally{
   console.log(requests.join('\n'),errors)

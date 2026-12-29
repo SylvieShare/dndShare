@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,14 +15,34 @@ import (
 // TestComposeReleasePostgres serves the staged release bytes and a real isolated API.
 // Only static routing uses the preview hostname. Credentials stay on loopback.
 func TestComposeReleasePostgres(t *testing.T) {
-	runComposeFixture(t, "release-postgres.mjs", "Навигатор")
+	runComposeFixture(t, "release-postgres.mjs", dndReleaseSheet, "Навигатор")
+}
+
+type releaseSheet struct {
+	name, system, version, template, document string
+	edition                                   int
+	field                                     []string
+}
+
+var dndReleaseSheet = releaseSheet{
+	"dnd", "DND5e", "2014", "DND5", `{"values":{"name":"Аделина","hp":{"current":21,"max":29}}}`, 1, []string{"values", "person_origin"},
 }
 
 func TestComposePartyPostgres(t *testing.T) {
-	runComposeFixture(t, "party-postgres.mjs", "Проводник")
+	for _, sheet := range []releaseSheet{
+		dndReleaseSheet,
+		{"red", "Cyberpunk", "RED", "CYBERPUNK_RED", `{"system":"cyberpunk-red","schemaVersion":1,"values":{
+          "identity":{"handle":"Астра"},"stats":{"INT":6,"REF":8,"DEX":6,"TECH":6,"COOL":6,"WILL":6,"LUCK":6,"MOVE":6,"BODY":6,"EMP":6},
+          "skills":[{"key":"perception","rank":4,"uid":"eye"}],"roles":[{"key":"solo","uid":"pilot","rank":4,"choices":{}}],"health":{"current":40},"luck":{"current":6},
+          "humanity":{"current":60},"inventory":{"spaces":[],"entries":[]},"lifepath":{"general":{"culture":"Север"}}}}`, 3, []string{"values", "identity", "handle"}},
+		{"v20", "Vampire: TM", "V20", "VTM20", `{"values":{"char_name":"Агата","clan":"Тореадор","strength":2,"mask":"Наблюдатель",
+          "blood_pool":{"current":12,"max":20},"disciplines":[{"name":"Присутствие","value":3}]}}`, 2, []string{"values", "char_name"}},
+	} {
+		t.Run(sheet.name, func(t *testing.T) { runComposeFixture(t, "party-postgres.mjs", sheet, "Проводник") })
+	}
 }
 
-func runComposeFixture(t *testing.T, script, expected string) {
+func runComposeFixture(t *testing.T, script string, sheet releaseSheet, expected string) {
 	t.Helper()
 	root := os.Getenv("DND_COMPOSE_RELEASE")
 	if root == "" {
@@ -36,16 +57,24 @@ func runComposeFixture(t *testing.T, script, expected string) {
 		t.Fatal("missing split site")
 	}
 	f := newAuthHTTPFixture(t)
-	owner := authClient(t)
-	f.request(owner, "POST", "/api/user/registration", `{"login":"release-owner","password":"local-owner-pass"}`, 200)
-	f.request(owner, "PUT", "/api/account/tutorials", `{"flowId":"character","sourceKey":"edition:1","device":"mobile","revision":59,"status":"completed"}`, 204)
-	other := authClient(t)
-	f.request(other, "POST", "/api/user/registration", `{"login":"release-guest","password":"local-guest-pass"}`, 200)
-	f.request(other, "PUT", "/api/account/tutorials", `{"flowId":"character","sourceKey":"edition:1","device":"mobile","revision":59,"status":"completed"}`, 204)
-	_, err := f.pool.Exec(t.Context(), `INSERT INTO dndshare.char_template(id,name) OVERRIDING SYSTEM VALUE VALUES (1,'DND5');
-        INSERT INTO dndshare."char"(uuid,user_id,template_id,source_version_id,data,public_visible)
-        SELECT '61000000-0000-4000-8000-000000000001',id,1,1,'{"values":{"name":"Аделина","hp":{"current":21,"max":29}}}',false
-        FROM dndshare.users WHERE login='release-owner'`)
+	if sheet.edition != 1 {
+		if _, err := f.pool.Exec(t.Context(), `INSERT INTO dndshare.source(id,name) VALUES($1,$2)`, sheet.edition, sheet.system); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.pool.Exec(t.Context(), `INSERT INTO dndshare.source_version(id,source_id,version) VALUES($1,$1,$2)`, sheet.edition, sheet.version); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"owner", "guest"} {
+		client := authClient(t)
+		f.request(client, "POST", "/api/user/registration", fmt.Sprintf(`{"login":"release-%s","password":"local-%s-pass"}`, name, name), 200)
+		f.request(client, "PUT", "/api/account/tutorials", fmt.Sprintf(`{"flowId":"character","sourceKey":"edition:%d","device":"mobile","revision":59,"status":"completed"}`, sheet.edition), 204)
+	}
+	if _, err := f.pool.Exec(t.Context(), `INSERT INTO dndshare.char_template(id,name) OVERRIDING SYSTEM VALUE VALUES (1,$1)`, sheet.template); err != nil {
+		t.Fatal(err)
+	}
+	_, err := f.pool.Exec(t.Context(), `INSERT INTO dndshare."char"(uuid,user_id,template_id,source_version_id,data,public_visible)
+        SELECT $1,id,1,$2,$3::jsonb,false FROM dndshare.users WHERE login='release-owner'`, documentTestCharacter, sheet.edition, sheet.document)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +89,7 @@ func runComposeFixture(t *testing.T, script, expected string) {
 		site.ServeHTTP(w, r)
 	}))
 	defer server.Close()
-	cmd := exec.CommandContext(t.Context(), "node", filepath.Join("../../compose/scripts", script), server.URL, documentTestCharacter)
+	cmd := exec.CommandContext(t.Context(), "node", filepath.Join("../../compose/scripts", script), server.URL, documentTestCharacter, sheet.name)
 	// The browser needs the loopback origin, not the database connection.
 	cmd.Env = append(os.Environ(), "DNDSHARE_TEST_DSN=", "DATABASE_URL=")
 	if output, err := cmd.CombinedOutput(); err != nil {
@@ -68,8 +97,8 @@ func runComposeFixture(t *testing.T, script, expected string) {
 	} else {
 		t.Log(string(output))
 	}
-	var origin string
-	if err = f.pool.QueryRow(t.Context(), `SELECT data #>> '{values,person_origin}' FROM dndshare."char" WHERE uuid=$1`, documentTestCharacter).Scan(&origin); err != nil || origin != expected {
-		t.Fatalf("unexpected persisted origin %q: %v", origin, err)
+	var persisted string
+	if err = f.pool.QueryRow(t.Context(), `SELECT data #>> $2::text[] FROM dndshare."char" WHERE uuid=$1`, documentTestCharacter, sheet.field).Scan(&persisted); err != nil || persisted != expected {
+		t.Fatalf("unexpected persisted field %v = %q: %v", sheet.field, persisted, err)
 	}
 }
