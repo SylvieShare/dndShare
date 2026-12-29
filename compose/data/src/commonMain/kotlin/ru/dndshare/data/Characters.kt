@@ -338,9 +338,9 @@ class Characters internal constructor(
 
     suspend fun resolve(id: String, review: SheetReview): SavedSheet = lock.withLock {
         require(review.finished)
-        if (review.previous != cached(id) || review.remote != owned(id)) {
-            throw Problem(409, "Пока вы сравнивали версии, лист изменился. Откройте сравнение заново.")
-        }
+        if (review.previous != cached(id)) throw Problem(409, "Лист изменился в другом окне. Обновите лист.")
+        val latest = owned(id)
+        if (review.remote != latest) throw SheetReviewChanged(SheetReview.start(review.previous, latest))
         // Old undo records refer to pre-conflict values and cannot be replayed over the new base.
         val next = SavedSheet(review.remote, SheetDraft(edits = review.kept))
         write(id, review.previous, next)

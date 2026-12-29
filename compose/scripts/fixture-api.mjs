@@ -6,7 +6,8 @@ import {fixtureStreams} from './fixture-streams.mjs'
 import {applyDocumentPatches} from './fixture-patch.mjs'
 
 // Synthetic contract data for the local Compose smoke tests. Never connects to a real account.
-export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],historyStream,configure,recordSheetEvents=false} = {}) {
+export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],historyStream,configure,recordSheetEvents=false,revokeResource=false} = {}) {
+  let excluded=false
   const ritual=ritualFixture()
   const data=fixtureData(thumbnail)
   configure?.(data)
@@ -401,6 +402,7 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],historyStre
       receipts.set(body.clientActionId,result)
       return reply(result)
     }
+    if(excluded && p==='/char/hero/sessions')return reply({sessions:[]})
     if(entry && p==='/char/'+key+'/sessions')return reply({sessions:['hero','challenge','lucky','veiled'].includes(key)?[party.session]:[]})
     if(entry && p==='/char/'+key+'/snapshot-copy' && req.method==='POST') {
       if(entry.userId!==user.id)return reply({},404)
@@ -498,6 +500,10 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],historyStre
       return reply(result)
     }
     if(entry && p==='/char/'+key+'/data'){
+      if(revokeResource && key==='hero' && body.metadata?.some(m=>m.events?.some(e=>e.type==='resource_used'))){
+        excluded=true
+        return reply({},403)
+      }
       const fingerprint=key+':'+body.mutationId
       if(receipts.has(fingerprint)){
         const prior=receipts.get(fingerprint)

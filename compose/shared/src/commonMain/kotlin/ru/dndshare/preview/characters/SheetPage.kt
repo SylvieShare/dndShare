@@ -212,7 +212,8 @@ internal fun SheetPage(
                 SheetRollPanel(id,editor,derived,memberships,session,sharing) { request.value = it }
                 if (editor.owner) PendingApplication(id,editor) { request.value = it }
             }
-            if (!saved.pending || action.error != "Нет связи с сервером.") Feedback(action)
+            var review by remember(saved) { mutableStateOf<SheetReview?>(null) }
+            if (review==null && (!saved.pending || action.error != "Нет связи с сервером.")) Feedback(action)
             if (saved.draft.blocked != null) {
                 ShareHint(saved.draft.blocked.orEmpty(), Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp))
                 var confirm by remember { mutableStateOf(false) }
@@ -222,7 +223,7 @@ internal fun SheetPage(
                     confirmButton = { ShareButton({ confirm = false; action.run { request.value = repo.discardConflict(id, saved) } }) { Text("Загрузить") } },
                     dismissButton = { ShareTextButton({ confirm = false }) { Text("Отмена") } },
                 )
-                var review by remember(saved) { mutableStateOf<SheetReview?>(null) }
+                var refreshed by remember(saved) { mutableStateOf(false) }
                 FlowRow(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
                     ShareTextButton({ action.run { review = repo.review(id, saved) } }, enabled = !action.busy) {
                         Text("Сравнить правки")
@@ -230,8 +231,19 @@ internal fun SheetPage(
                     ShareTextButton({ confirm = true }, enabled = !action.busy) { Text("Принять версию сервера") }
                 }
                 review?.let { current ->
-                    ReviewDialog(current, action, change = { review = it }, apply = {
-                        action.run { request.value = repo.resolve(id, current); review = null }
+                    ReviewDialog(current, action, refreshed, change = {
+                        refreshed = false
+                        review = it
+                    }, apply = {
+                        action.run {
+                            try {
+                                request.value = repo.resolve(id, current)
+                                review = null
+                            } catch (changed: SheetReviewChanged) {
+                                review = changed.updated
+                                refreshed = true
+                            }
+                        }
                     })
                 }
             }

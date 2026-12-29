@@ -5,13 +5,8 @@ export async function revokedResourceSmoke(page,url,capture){
   const endpoint=url+'api/char/hero'
   await page.setViewportSize({width:390,height:915})
   const packets=[]
-  await page.route(endpoint+'/sessions',route=>packets.length
-    ?route.fulfill({json:{sessions:[]}}):route.continue())
-  await page.route(endpoint+'/data',route=>{
-    if(route.request().method()!=='PATCH')return route.continue()
-    packets.push(route.request().postDataJSON())
-    if(packets.length===1)return route.fulfill({status:403,json:{}})
-    return route.continue()
+  page.on('request',r=>{
+    if(r.url()===endpoint+'/data' && r.method()==='PATCH')packets.push(r.postDataJSON())
   })
   const ready=page.waitForResponse(r=>r.url()===endpoint+'/sessions'&&r.ok())
   await page.goto(url+'#/char/hero?tab=abilities&session=table')

@@ -1,5 +1,7 @@
 # Реестр переноса dndShare
 
+29 декабря, Preview 0.2.242. [Два профиля](../scripts/resource-race-postgres.mjs) используют независимые хранилища одного владельца. [Android API 37](../androidApp/src/androidTest/kotlin/ru/dndshare/preview/ResourceReviewTest.kt) проверяет обновление открытого сравнения после записи другого клиента. Эти проверки покрывают конфликт расхода ресурса, но не все сценарии синхронизации. [Проверка ролей](../scripts/admin-postgres.mjs) на локальном Go API добавляет частичное подтверждение прав для admin.settings и повторный вход по ссылкам для admin.security.
+
 29 декабря, Preview 0.2.241. Для sheet.resource-events добавлены [повтор, отдых и исключение из сессии](../scripts/resources-postgres.mjs), [сверка счётчиков с PostgreSQL](../../internal/web/compose_resources_integration_test.go) и [проверка восстановления черновика](../data/src/jvmTest/kotlin/ru/dndshare/data/QueueRaceTest.kt). Отдельно проверяется запрет переноса события при изменении версии или неизвестном типе операции.
 
 29 декабря, Preview 0.2.240. [Отправка формулы](../scripts/formula-postgres.mjs) и [проверка БД](../../internal/web/compose_formula_integration_test.go) различают потерю подтверждения и потерю самого запроса. Для мастера проверяется получение живого уведомления, для игроков — границы доступа. Старая сборка 0.2.239 не проходит проверку видимого подтверждения. Проверено в Chromium 158, Firefox 159 и Playwright WebKit 27.2 на Windows. Статус dice.roll остаётся частичным до проверки на физических устройствах и рабочем домене.

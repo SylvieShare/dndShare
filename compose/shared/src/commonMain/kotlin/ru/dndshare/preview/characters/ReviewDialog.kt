@@ -14,13 +14,16 @@ import ru.sylvieshare.ui.*
 
 @Composable
 internal fun ReviewDialog(
-    review: SheetReview, action: Action, change: (SheetReview?) -> Unit, apply: () -> Unit,
+    review: SheetReview, action: Action, refreshed: Boolean, change: (SheetReview?) -> Unit, apply: () -> Unit,
 ) {
     ShareDialog(
         onDismissRequest = { if (!action.busy) change(null) },
         title = { ShareHeading(if (review.finished) "Проверка изменений" else "Какую правку оставить?") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val scroll = rememberScrollState()
+            LaunchedEffect(review) { scroll.scrollTo(0) }
+            Column(Modifier.verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (refreshed) ShareHint("Лист изменился. Сравнение обновлено, предыдущий выбор сброшен.")
                 if (review.finished) {
                     Text("К отправке · " + review.retainedCount)
                     Text("Пропущено или уже сохранено · " + review.skippedCount)
@@ -28,13 +31,13 @@ internal fun ReviewDialog(
                 } else {
                     if (review.lostSession) ShareHint(if (review.canKeep)
                         "Сессия недоступна. Можно сохранить изменение в листе без записи в хронику."
-                        else "Сессия недоступна. Эту операцию нельзя безопасно перенести в лист.")
+                        else "Сессия недоступна. Пропустите операцию или закройте окно, чтобы сохранить черновик.")
                     else if (review.rejected) ShareHint("Сервер отклонил эту операцию. Проверьте значения перед повторной отправкой.")
                     else ShareHint("Независимые изменения сохранятся автоматически. Выбор касается всей операции.")
                     for (field in review.differences) {
                         ReviewValues(field)
                     }
-                    if (!review.canKeep) {
+                    if (!review.canKeep && !review.lostSession) {
                         ShareHint("Запись изменилась целиком. Можно пропустить эту операцию или закрыть окно и сохранить черновик.")
                     }
                 }

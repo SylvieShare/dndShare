@@ -25,6 +25,10 @@ private fun SheetEdit.canDetach(): Boolean {
 
 data class FieldDifference(val path: List<JsonElement>, val local: JsonElement?, val server: JsonElement?)
 
+/** The old choices are intentionally discarded when a newer server snapshot arrives. */
+class SheetReviewChanged internal constructor(val updated: SheetReview) :
+    Problem(409, "Лист изменился во время сравнения. Проверьте новые значения.")
+
 class SheetReview internal constructor(
     internal val previous: SavedSheet,
     internal val remote: CharacterSheet,

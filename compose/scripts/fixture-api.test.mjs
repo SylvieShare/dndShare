@@ -242,3 +242,21 @@ test('character creation resolves only active icon uploads owned by the account'
     assert.equal(saved.iconImageUploadId,undefined)
   }
 })
+
+test('resource revocation rejects both the change and its event but keeps personal edits available',async t=>{
+  const api=await localApi(t,{revokeResource:true,recordSheetEvents:true})
+  const read=async path=>(await api(path)).json()
+  const actor='char/hero'
+  const original=await read(actor)
+  const packet={mutationId:'withdrawn',baseVersion:original.version,
+    patches:[{op:'set',path:['values','resources'],value:[{title:'Печати',value:2,total:4}]}],
+    metadata:[{events:[{sessionUuid:'table',type:'resource_used'}]}]}
+  const send=body=>api(actor+'/data',{method:'PATCH',body:JSON.stringify(body)})
+  assert.equal((await read(actor+'/sessions')).sessions.length,1)
+  assert.equal((await send(packet)).status,403)
+  assert.deepEqual((await read(actor+'/sessions')).sessions,[])
+  assert.deepEqual(await read(actor),original)
+  assert.equal((await send({...packet,mutationId:'personal',metadata:[]})).status,200)
+  assert.equal((await read(actor)).data.values.resources[0].value,2)
+  assert.deepEqual((await read('sessions/table/events')).events,[])
+})

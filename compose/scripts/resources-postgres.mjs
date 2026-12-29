@@ -1,3 +1,4 @@
+import {openResources} from './postgres-resources.mjs'
 import assert from 'node:assert/strict'
 import {sessionFixture,json} from './postgres-session.mjs'
 
@@ -9,15 +10,7 @@ try {
   const read=async()=>await json(await page.request.get(actor))
   const history=async viewer=>(await json(await viewer.request.get(room+'/events'))).events
     .filter(e=>['resource_used','spell_slot_changed','rest_completed'].includes(e.type))
-  const open=async label=>{
-    await page.goto('about:blank')
-    const ready=page.waitForResponse(r=>r.url()===actor+'/sessions'&&r.ok(),{timeout:20000})
-    await page.goto(origin+'/char/'+hero+'?tab=abilities&session='+uuid,{waitUntil:'domcontentloaded'})
-    await ready
-    await page.waitForSelector('canvas')
-    await page.waitForTimeout(2100)
-    await shot(page,label)
-  }
+  const open=label=>openResources(page,actor,uuid,shot,label)
   let revoke=false
   const packets=[]
   await page.route(endpoint,async route=>{

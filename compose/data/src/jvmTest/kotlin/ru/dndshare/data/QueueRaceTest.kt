@@ -189,7 +189,11 @@ class QueueRaceTest {
         assertTrue(review.lostSession && review.canKeep)
         remote = saved.copy(version=2)
         assertFalse(restored.review("hero",reopened).canKeep)
-        assertFailsWith<Problem> { restored.resolve("hero", review.choose(true)) }
+        val changed = assertFailsWith<SheetReviewChanged> { restored.resolve("hero", review.choose(true)) }
+        assertFalse(changed.updated.finished)
+        assertFalse(changed.updated.canKeep)
+        assertEquals(2L,changed.updated.remote.version)
+        assertEquals(reopened,restored.cached("hero"))
         remote = saved
         val kept = restored.resolve("hero", review.choose(true))
         assertEquals(2, kept.draft.edits.size)
