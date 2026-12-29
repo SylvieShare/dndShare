@@ -117,7 +117,7 @@ class Workspace internal constructor(
     val mapQuality:MapQuality=MapQuality(local),
 ) {
     val priorPreferences = (prior as? PriorPreferenceStorage)?.preferences
-    val formDrafts = FormDrafts(local)
+    val formDrafts = FormDrafts(local,user?.id)
     val recovery = Recovery(prior,user?.id,network,local)
     val priorWizards = PriorWizards(prior as? PriorWizardStorage,user?.id)
     val artwork = ArtworkCache(if (user == null) null else local)

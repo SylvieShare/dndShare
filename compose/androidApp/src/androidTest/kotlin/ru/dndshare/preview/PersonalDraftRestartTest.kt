@@ -1,0 +1,69 @@
+package ru.dndshare.preview
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.text.TextRange
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.*
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Same fixture server for both phases, new app process for resume. */
+@RunWith(AndroidJUnit4::class)
+class PersonalDraftRestartTest {
+    @get:Rule val ui=createAndroidComposeRule<MainActivity>()
+
+    private fun waitFor(label:String)=ui.waitUntil(20000) {
+        ui.onAllNodesWithText(label,substring=true,useUnmergedTree=true).onFirst().isDisplayed()
+    }
+
+    @Test fun resumeUnconfirmedNotes() {
+        val args=InstrumentationRegistry.getArguments()
+        assumeTrue(args.getString("fixture")=="personal-notes")
+        val phase=args.getString("phase")
+        require(phase=="hold" || phase=="resume")
+        check(ui.activity.packageName=="ru.dndshare.preview.smoke")
+        val original="Проверить карту библиотеки"
+        val suffix=" · северная дверь"
+        waitFor("Аделина")
+        ui.runOnUiThread {
+            val current=ui.activity
+            current.startActivity(Intent(Intent.ACTION_VIEW,
+                Uri.parse("dndshare-preview://open/char/hero?tab=journal"),current,MainActivity::class.java))
+        }
+        waitFor(original)
+        AndroidStorage(ui.activity).use { db->
+            fun read(key:String)=runBlocking { db.read("account:7:"+key) }
+            fun text()=read("form:personal:hero:notes")?.let {
+                Json.parseToJsonElement(it).jsonObject.getValue("fields").jsonObject.getValue("content").jsonPrimitive.content
+            }
+            if (phase=="resume") {
+                waitFor("Черновик")
+                assertEquals("<p>"+original+suffix+"</p>",text())
+            } else assertNull(text())
+            assertNull(read("pending"))
+            ui.onNodeWithText(original,substring=true,useUnmergedTree=true).performTouchInput { click() }
+            val field=ui.onNode(hasSetTextAction())
+            ui.waitUntil(8000) { field.isDisplayed() }
+            if (phase=="hold") {
+                field.performTextInputSelection(TextRange(original.length))
+                field.performTextInput(suffix)
+                ui.waitUntil(10000) { text()=="<p>"+original+suffix+"</p>" }
+                assertNull(read("pending"))
+            } else {
+                field.assertTextContains(original+suffix)
+                ui.onNodeWithText("Готово").assertIsEnabled().performTouchInput { click() }
+                ui.waitUntil(10000) { text()==null && !field.isDisplayed() }
+                waitFor(original+suffix)
+                ui.waitUntil(10000) { read("pending")==null }
+            }
+        }
+    }
+}

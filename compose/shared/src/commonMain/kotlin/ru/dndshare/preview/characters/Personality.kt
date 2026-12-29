@@ -90,37 +90,31 @@ internal fun PersonalValue(editor:SheetEditor,field:String,title:String,rich:Boo
     val current=editor.sheet.values.text(field)
     val editable=editor.enabled && (raw==null || raw is JsonPrimitive)
     var before by rememberSaveable(editor.id, field, editor.owner) { mutableStateOf<String?>(null) }
-    if (rich && before != null && before == current) {
-        val original = requireNotNull(before)
-        var draft by rememberSaveable(editor.id, field, editor.owner, original) { mutableStateOf(original) }
-        DescriptionField(draft, title, enabled = editable) { draft = it }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            ShareTextButton({ before = null }) { Text("Отмена") }
-            ShareButton({
-                editor.checked({ before = null }) {
-                    require(editor.sheet.values.text(field) == original) { "Поле уже изменилось." }
-                    listOf(SheetPatch(path = sheetPath("values", field), value = JsonPrimitive(draft)))
-                }
-            }, enabled = editable && draft != original) { Text("Готово") }
+    val reading: @Composable ()->Unit = {
+        Column(Modifier.fillMaxWidth().clickable(enabled=editable,onClickLabel="Изменить · $title") { before=current }
+            .padding(vertical=4.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                Text(title.uppercase(),Modifier.weight(1f),fontSize=11.sp,lineHeight=14.sp,
+                    fontWeight=FontWeight.Bold,color=Share.colors.muted)
+                if (rich && editor.owner) PersonalDraftBadge(editor,field,current)
+                if (editable) Icon(painterResource(Res.drawable.lucide_pencil),null,Modifier.size(14.dp),tint=Share.colors.muted)
+            }
+            if (raw is JsonArray || raw is JsonObject) ShareHint("У этого поля другой формат.")
+            else if (current.isBlank()) ShareHint(if(editable)"Указать" else "—")
+            else if (rich) CompositionLocalProvider(LocalReadingStyle provides
+                MaterialTheme.typography.displayLarge.copy(fontSize=17.sp,lineHeight=22.sp,letterSpacing=0.sp)) {
+                RichDescription(current)
+            }
+            else Text(current,fontSize=15.sp)
+            if (!rich) HorizontalDivider(color=Share.colors.border)
         }
+    }
+    if (rich && before!=null && editor.canEdit) {
+        PersonalTextEditor(editor,field,title,requireNotNull(before),current,editable,reading) { before=null }
         return
     }
-    Column(Modifier.fillMaxWidth().clickable(enabled=editable,onClickLabel="Изменить · $title") { before=current }
-        .padding(vertical=4.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            Text(title.uppercase(),Modifier.weight(1f),fontSize=11.sp,lineHeight=14.sp,
-                fontWeight=FontWeight.Bold,color=Share.colors.muted)
-            if (editable) Icon(painterResource(Res.drawable.lucide_pencil),null,Modifier.size(14.dp),tint=Share.colors.muted)
-        }
-        if (raw is JsonArray || raw is JsonObject) ShareHint("У этого поля другой формат.")
-        else if (current.isBlank()) ShareHint(if(editable)"Указать" else "—")
-        else if (rich) CompositionLocalProvider(LocalReadingStyle provides
-            MaterialTheme.typography.displayLarge.copy(fontSize=17.sp,lineHeight=22.sp,letterSpacing=0.sp)) {
-            RichDescription(current)
-        }
-        else Text(current,fontSize=15.sp)
-        if (!rich) HorizontalDivider(color=Share.colors.border)
-    }
+    reading()
+    if (rich) return
     val original=before ?: return
     fun close() { before=null }
     fun save(next:String) {

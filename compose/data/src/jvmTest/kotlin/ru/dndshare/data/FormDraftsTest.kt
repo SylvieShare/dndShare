@@ -10,6 +10,70 @@ class FormDraftsTest {
     private val base=fields("base")
     private val edit=fields("edit")
 
+    @Test fun personalTextIsLocalAndScopedByOwnerSheetAndField()=runTest {
+        val db=Memory()
+        val (_,space)=login(Transport { _,_,_->alice },db)
+        assertNull(space.formDrafts.personal("hero",9,"notes"))
+        assertNull(FormDrafts(db).personal("hero",7,"notes"))
+        assertFailsWith<IllegalArgumentException> { space.formDrafts.personal("hero",7,"notes:extra") }
+        val slot=requireNotNull(space.formDrafts.personal("hero",7,"notes"))
+        assertNull(slot.open(base))
+        slot.save(edit)
+        assertNull(db.rows["account:7:pending"])
+        assertTrue(slot.hasChanges(base))
+        assertFalse(slot.hasChanges(edit))
+        assertTrue(slot.hasChanges(base))
+        assertNull(space.formDrafts.personal("hero",7,"person_appearance")!!.open(base))
+        assertNull(space.formDrafts.personal("hero2",7,"notes")!!.open(base))
+        val (_,offline)=login(Transport { _,_,_->Response(0) },db)
+        val restored=offline.formDrafts.personal("hero",7,"notes")!!
+        assertEquals(edit,restored.open(base))
+        val newer=offline.formDrafts.personal("hero",7,"notes")!!
+        assertEquals(edit,newer.open(base))
+        newer.save(fields("newer"))
+        restored.finish()
+        val another=offline.formDrafts.personal("hero",7,"notes")!!
+        val conflict=assertFailsWith<EditConflict> { another.open(fields("changed")) }
+        assertEquals(JsonPrimitive("newer"),conflict.differences.single().local)
+        another.finish()
+        assertNull(db.rows["account:7:form:personal:hero:notes"])
+    }
+
+    @Test fun explicitRebasePreservesTheEditedTextAndRejectsLateWriters()=runTest {
+        val forms=FormDrafts(Memory(),7)
+        fun slot()=forms.personal("hero",7,"notes")!!
+        val first=slot()
+        first.open(base)
+        first.save(edit)
+        val changed=fields("remote")
+        val review=slot()
+        assertFailsWith<EditConflict> { review.open(changed) }
+        val stale=slot()
+        assertFailsWith<EditConflict> { stale.open(changed) }
+        review.rebase(changed,edit)
+        review.save(fields("late"))
+        assertEquals(409,assertFailsWith<Problem> { stale.rebase(changed,edit) }.status)
+        stale.finish()
+        assertEquals(edit,slot().open(changed))
+        assertFailsWith<EditConflict> { slot().open(base) }
+    }
+
+    @Test fun losingASheetRemovesOnlyItsTextDrafts()=runTest {
+        val db=Memory()
+        val forms=FormDrafts(db,7)
+        for (hero in listOf("hero","hero2")) {
+            for (field in listOf("notes","person_appearance")) {
+                val slot=forms.personal(hero,7,field)!!
+                slot.open(base)
+                slot.save(edit)
+            }
+        }
+        db.forgetSheetExtras("hero")
+        assertNull(forms.personal("hero",7,"notes")!!.open(base))
+        assertNull(forms.personal("hero",7,"person_appearance")!!.open(base))
+        assertEquals(edit,forms.personal("hero2",7,"notes")!!.open(base))
+    }
+
     @Test fun creationIdentitySurvivesProcessRestartUntilExplicitCompletion()=runTest {
         val db=Memory()
         fun reopen()=FormDrafts(db).word(1,5,null)

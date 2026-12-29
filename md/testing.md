@@ -90,6 +90,12 @@ tombstones, visibility manifest, reset, пустой delta, фильтры/сч�
 при выходе. Server DB tests проверяют
 pagination, права, сохранность строки после soft delete и порядок committed ревизий.
 
+### Незавершённые заметки персонажа
+
+В compose запустите `node scripts/smoke.mjs --dev --signed-in --personal-notes`. [Браузерный сценарий](../compose/scripts/personal-notes-smoke.mjs) сверяет данные IndexedDB с тестовым API при смене вкладки, перезагрузке, отмене, сохранении и изменении поля из другого окна. Проверяет, что при сравнении версий и возврате в редактор запись ещё не отправлена.
+
+Для [проверки остановки Android](../compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/PersonalDraftRestartTest.kt) запустите в compose `node scripts/smoke.mjs --dev --signed-in --serve` и направьте tcp:18645 тестового эмулятора на одноимённый порт. На чистом приложении smoke вызовите тест с `-e fixture personal-notes -e phase hold`. Дождитесь окончания первой фазы, затем отдельным вызовом AndroidJUnitRunner запустите тест с `-e fixture personal-notes -e phase resume`. Между этапами оставьте тот же сервер и данные приложения. Сверьте разные идентификаторы процессов smoke по событиям am_proc_start. До подтверждения на сервере должна остаться версия 4, после — 5.
+
 ### Редактор описаний и экранная клавиатура
 
 В compose запустите `node scripts/smoke.mjs --dev --signed-in --rich-keyboard --serve`. Для [RichKeyboardTest](../compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/RichKeyboardTest.kt) используйте чистое приложение smoke на выделенном эмуляторе API 30 или новее с перенаправлением tcp:18645 и аргументом `-e fixture rich-keyboard`. Для каждого запуска нужен новый процесс тестового сервера. Включите экранную клавиатуру при подключённой аппаратной, по окончании верните настройку эмулятора.

@@ -826,6 +826,12 @@ async function check(){
         return
       }
     }
+    if (process.argv.includes('--signed-in') && process.argv.includes('--personal-notes')) {
+      const {personalNotes}=await import('./personal-notes-smoke.mjs')
+      await personalNotes(page,url,capture,api.requests)
+      assert.deepEqual(errors,[])
+      return
+    }
     if (process.argv.includes('--signed-in') && process.argv.includes('--print-layout')) {
       await printLayout(page,url,output)
       assert.deepEqual(errors,[])

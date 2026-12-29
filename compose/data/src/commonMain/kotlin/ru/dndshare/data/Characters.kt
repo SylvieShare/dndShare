@@ -200,7 +200,7 @@ class Characters internal constructor(
         val saved = synced(id)
         http.call(path(id),"DELETE")
         queue.commit(id, LocalChange("sheet:$id", saved?.let { WireJson.encodeToString(it) }, null), false)
-        local.forgetSheetLibrary(id)
+        local.forgetSheetExtras(id)
         updateCard(id,null)
     }
 
@@ -268,7 +268,7 @@ class Characters internal constructor(
         if (saved?.pending == true) return@withLock saved
         val remote = try { http.get<CharacterSheet>(path(id)) } catch (e: Problem) {
             if ((e.status == 403 || e.status == 404) && local.replace(key, prev, null)) {
-                local.forgetSheetLibrary(id)
+                local.forgetSheetExtras(id)
                 updateCard(id,null)
             }
             throw e
@@ -276,7 +276,7 @@ class Characters internal constructor(
         val fresh = SavedSheet(remote, saved?.takeIf { it.sheet.userId==remote.userId }?.draft ?: SheetDraft())
         // Only owned sheets are available persistently. Guests and guests of a session retain no foreign copy.
         if (writable(id, remote)) local.commit(key, prev, WireJson.encodeToString(fresh))
-        else if (prev!=null && local.replace(key,prev,null)) local.forgetSheetLibrary(id)
+        else if (prev!=null && local.replace(key,prev,null)) local.forgetSheetExtras(id)
         fresh
     }
 
@@ -322,7 +322,7 @@ class Characters internal constructor(
         } catch (error:Problem) {
             if (error.status==403 || error.status==404) {
                 queue.commit(id,LocalChange(key,previous,null),false)
-                local.forgetSheetLibrary(id)
+                local.forgetSheetExtras(id)
                 updateCard(id,null)
             }
             throw error

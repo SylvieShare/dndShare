@@ -1,0 +1,120 @@
+package ru.dndshare.preview.characters
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.*
+import ru.dndshare.client.character.*
+import ru.dndshare.client.model.*
+import ru.dndshare.data.explanation
+import ru.dndshare.preview.*
+import ru.sylvieshare.ui.*
+
+private fun content(value:String)=buildJsonObject { put("content",value) }
+
+@Composable
+internal fun PersonalDraftBadge(editor:SheetEditor,field:String,current:String) {
+    val forms=LocalSpace.current.formDrafts
+    val hasDraft by produceState(false,forms,editor.id,field,current) {
+        try {
+            value=forms.personal(editor.id,editor.sheet.userId,field)?.hasChanges(content(current))==true
+        } catch (e:Exception) {
+            e.explanation()
+        }
+    }
+    if (hasDraft) Text("Черновик",Modifier.padding(end=6.dp),
+        style=androidx.compose.material3.MaterialTheme.typography.labelSmall,color=Share.colors.highlight)
+}
+
+/** Only confirmed changes enter the sheet queue. A form draft belongs to one
+ * owner and field, so unrelated sheet updates do not invalidate the edit. */
+@Composable
+internal fun PersonalTextEditor(
+    editor:SheetEditor,field:String,title:String,before:String,current:String,editable:Boolean,
+    reading:@Composable ()->Unit,close:()->Unit,
+) {
+    val forms=LocalSpace.current.formDrafts
+    var generation by remember(editor.id,field) { mutableIntStateOf(0) }
+    val slot=remember(forms,editor.id,field,editor.owner,editor.sheet.userId,generation) {
+        if (editor.owner) forms.personal(editor.id,editor.sheet.userId,field) else null
+    }
+    // A remounted owner editor compares the stored base with the newly loaded field.
+    var original by remember(slot,editor.id,field) { mutableStateOf(if (slot==null) before else current) }
+    var draft by remember(slot,editor.id,field) { mutableStateOf(original) }
+    val recovery=rememberRecovery(slot,content(original),{ content(draft) },close,reviewConflict=false) {
+        draft=it.text("content")
+    }
+    val scope=rememberCoroutineScope()
+    var finishing by remember(slot) { mutableStateOf(false) }
+    fun finish() {
+        if (finishing) return
+        finishing=true
+        scope.launch(start=CoroutineStart.UNDISPATCHED) {
+            recovery.finish()
+            close()
+        }
+    }
+    val conflict=recovery.conflict
+    if (finishing || !recovery.ready && conflict==null) {
+        reading()
+        return
+    }
+    if (conflict!=null || original!=current) {
+        reading()
+        val mine=conflict?.differences?.singleOrNull()?.local?.jsonPrimitive?.content ?: draft
+        val action=rememberAction()
+        PersonalConflict(title,mine,current,close,::finish,action) {
+            action.run {
+                slot?.rebase(content(current),content(mine))
+                if (slot==null) original=current else generation++
+            }
+        }
+        return
+    }
+    recovery.Notice()
+    DescriptionField(draft,title,enabled=editable) { draft=it }
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
+        ShareTextButton(::finish) { Text("Отмена") }
+        ShareButton({
+            editor.checked(::finish) {
+                require(editor.sheet.values.text(field)==original) { "Поле уже изменилось." }
+                listOf(SheetPatch(path=sheetPath("values",field),value=JsonPrimitive(draft)))
+            }
+        },enabled=editable && draft!=original) { Text("Готово") }
+    }
+}
+
+@Composable
+private fun PersonalConflict(
+    title:String,mine:String,current:String,close:()->Unit,discard:()->Unit,action:Action,resume:()->Unit,
+) {
+    var confirm by remember { mutableStateOf(false) }
+    FormDialog(onDismissRequest={ if (!action.busy) close() },scrollable=true,
+        title={ ShareHeading(title) },text={
+            Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                ShareHint("Поле изменилось. Продолжите редактирование черновика или оставьте текст листа. Запись произойдёт только после нажатия «Готово».")
+                SelectionContainer {
+                    Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                        for ((label,value) in listOf("Черновик" to mine,"В листе" to current)) {
+                            ShareTile(Modifier.fillMaxWidth(),color=Share.colors.raised) {
+                                ShareTitle(label)
+                                if (value.isBlank()) ShareHint("Пусто") else RichDescription(value)
+                            }
+                        }
+                    }
+                }
+                Feedback(action)
+                ShareTextButton({ confirm=true },enabled=!action.busy) { Text("Удалить черновик",color=Share.colors.danger) }
+            }
+        },dismissButton={ ShareTextButton(close,enabled=!action.busy) { Text("Закрыть") } },
+        confirmButton={ ShareButton(resume,enabled=!action.busy) { Text("Продолжить правку") } })
+    if (confirm) ShareDialog(onDismissRequest={ confirm=false },title={ ShareHeading("Удалить черновик?") },
+        text={ Text("В листе останется текущая запись.") },
+        confirmButton={ ShareButton(discard,destructive=true) { Text("Удалить") } },
+        dismissButton={ ShareTextButton({ confirm=false }) { Text("Отмена") } })
+}

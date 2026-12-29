@@ -117,7 +117,7 @@ export const scenarios = [
   ['sheet.inventory',1,'~~~~','Контейнеры, деньги, настройка, копии, расход предметов и перенос между персонажами.','equipment potions inventory-events','inventory','Inventory'],
   ['sheet.identity',2,'~?~~','Портрет, кадрирование и форматированные поля. Проверить сохранение и отмену при смене ширины.','rich-sheet creation','personality','Personality'],
   ['sheet.cover',2,'~~~~','Внешний экран Android. Проверены выбор, смена кадров, пауза, поворот, удаление и выход. Нужен реальный второй экран для проверки разрешения системы и показа.','gallery',''],
-  ['sheet.notes',2,'~???','Заметки листа, личный дневник и ссылки. Проверить длинные записи и возврат.','rich-sheet','notes','Diary'],
+  ['sheet.notes',2,'~~~~','Проверены черновик, отмена, сравнение версий, подтверждение и перезапуск процесса Android. Остались длинные записи со ссылками и физическое устройство.','rich-sheet personal-notes','notes','Diary'],
   ['sheet.battle',1,'~~~~','Бой по типу действия, оружие, заклинания, предметы, переключатели и возврат к памятке.','sheet','sheet-combat actions','Reference'],
   ['sheet.diary',1,'~+~~','Дневник листа, доступ, выбор источника, разделы, задания и хронология. Проверены конфликты текста и порядка на стенде. Проверено сохранение позиции на 1000 записях. Проверить работу на двух устройствах.','diary rich-sheet'],
   ['sheet.history',2,'~+~~','История владельца, страницы по ID и различия значений. Проверить восстановление после конфликта.','queue diary','','History'],
@@ -197,6 +197,11 @@ export const evidence = {
   'sheet.navigation': {0:['compose/scripts/vampire-smoke.mjs'],1: ['compose/shared/src/commonTest/kotlin/ru/dndshare/preview/SheetNavigationTest.kt','compose/shared/src/commonTest/kotlin/ru/dndshare/preview/NavigationTest.kt','compose/vendor/android-share-ui/ui/src/commonTest/kotlin/ru/sylvieshare/ui/IconTabsTest.kt'],3:['compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/PagerResizeTest.kt','compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/TabProgressTest.kt','compose/scripts/sheet-motion-smoke.mjs','compose/scripts/measure-android.ps1','compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/StartupTimingTest.kt','compose/scripts/android-startup.mjs']},
   'sheet.diary': {0:['compose/scripts/diary-smoke.mjs'],1:['compose/data/src/jvmTest/kotlin/ru/dndshare/data/SheetRecordsTest.kt','internal/store/journals_integration_test.go','internal/store/journal_quest_test.go'],3:['compose/scripts/diary-smoke.mjs']},
   'sheet.history': {0:['compose/shared/src/commonMain/kotlin/ru/dndshare/preview/characters/SheetHistory.kt'],1:['compose/data/src/jvmTest/kotlin/ru/dndshare/data/SheetRecordsTest.kt','internal/store/character_changes_integration_test.go','internal/web/document_mutations_integration_test.go'],3:['compose/scripts/diary-smoke.mjs']},
+  'sheet.notes': {
+    0:['compose/scripts/personal-notes-smoke.mjs','compose/shared/src/commonMain/kotlin/ru/dndshare/preview/characters/PersonalTextEditor.kt'],
+    1:['compose/data/src/jvmTest/kotlin/ru/dndshare/data/FormDraftsTest.kt','compose/data/src/jvmTest/kotlin/ru/dndshare/data/DraftRetentionTest.kt'],
+    3:['compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/PersonalDraftRestartTest.kt'],
+  },
   'sheet.rich': {
     0:['compose/scripts/rich-sheet-smoke.mjs','compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/RichKeyboardTest.kt'],
     1:['compose/shared/src/commonTest/kotlin/ru/dndshare/preview/RichBlocksTest.kt','compose/shared/src/commonTest/kotlin/ru/dndshare/preview/RichDocumentTest.kt'],

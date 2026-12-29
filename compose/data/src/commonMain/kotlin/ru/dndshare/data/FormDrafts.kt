@@ -9,8 +9,16 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import ru.dndshare.client.model.WireJson
 
+internal fun personalDraftPrefix(character:String)="form:personal:"+segment(character)+":"
+
 /** Never send form drafts in the document outbox. They have not been confirmed. */
-class FormDrafts internal constructor(private val local:LocalStore) {
+class FormDrafts internal constructor(private val local:LocalStore,private val userId:Long?=null) {
+    /** Never persist a master's or visitor's copy of another player's text. */
+    fun personal(character:String,owner:Long,field:String):FormDraft? {
+        if (owner<=0 || owner!=userId) return null
+        return FormDraft(local,personalDraftPrefix(character)+segment(field))
+    }
+
     private val worldLock=Mutex()
     private val epochs=kotlinx.coroutines.flow.MutableStateFlow(emptyMap<String,Int>())
     /** Active screens compare their permission snapshot with this generation. */
@@ -48,6 +56,14 @@ class FormDraft internal constructor(private val store:LocalStore,private val ke
     private var finished=false
     private var creationId:Uuid?=null
 
+    /** Inspect a field for a draft badge without claiming, restoring or deleting it. */
+    suspend fun hasChanges(original:JsonObject):Boolean=lock.withLock {
+        if (!allowed()) return@withLock false
+        val raw=store.read(key) ?: return@withLock false
+        val saved=WireJson.decodeFromString<StoredForm>(raw)
+        saved.fields!=original || saved.creationId!=null
+    }
+
     suspend fun open(original:JsonObject):JsonObject? = lock.withLock {
         if (!allowed()) throw Problem(403,"Доступ к черновику отозван.")
         val raw=store.read(key)
@@ -84,8 +100,16 @@ class FormDraft internal constructor(private val store:LocalStore,private val ke
         id
     }
 
-    private suspend fun persist(fields:JsonObject) {
-        val original=requireNotNull(base)
+    /** Explicitly resume an old form against the version the owner just reviewed.
+     * Seal this handle so a late observation cannot rewrite the rebased form. */
+    suspend fun rebase(original:JsonObject,fields:JsonObject) = lock.withLock {
+        check(base!=null && creationId==null && !finished && allowed())
+        if (store.read(key)!=expected) throw Problem(409,"Черновик изменён в другом окне. Откройте его заново.")
+        persist(fields,original)
+        finished=true
+    }
+
+    private suspend fun persist(fields:JsonObject,original:JsonObject=requireNotNull(base)) {
         val next=if (fields==original && creationId==null) null else
             WireJson.encodeToString(StoredForm(original,fields,creationId?.toString()))
         if (next==expected) return

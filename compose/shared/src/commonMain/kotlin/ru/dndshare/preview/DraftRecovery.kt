@@ -26,7 +26,7 @@ internal class DraftRecovery(private val slot:FormDraft?) {
 
 @Composable
 internal fun rememberRecovery(slot:FormDraft?,original:JsonObject,current:()->JsonObject,
-    close:()->Unit,latestBase:(suspend ()->JsonObject)?=null,restore:(JsonObject)->Unit):DraftRecovery {
+    close:()->Unit,latestBase:(suspend ()->JsonObject)?=null,reviewConflict:Boolean=true,restore:(JsonObject)->Unit):DraftRecovery {
     val state=remember(slot) { DraftRecovery(slot) }
     val latest by rememberUpdatedState(current)
     val scope=rememberCoroutineScope()
@@ -66,7 +66,7 @@ internal fun rememberRecovery(slot:FormDraft?,original:JsonObject,current:()->Js
             state.ready=true
         }
     }
-    state.conflict?.let { conflict ->
+    if (reviewConflict) state.conflict?.let { conflict ->
         FormDialog(onDismissRequest=close,title={ ShareHeading("Есть более старая правка") },
             text={
                 Column {

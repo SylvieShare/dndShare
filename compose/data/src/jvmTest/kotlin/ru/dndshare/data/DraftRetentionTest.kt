@@ -8,6 +8,20 @@ class DraftRetentionTest {
     private val bob = WireJson.encodeToString(Profile(User(9,"bob"),Long.MAX_VALUE))
     private val owner = WireJson.encodeToString(Profile(User(7,"alice"),Long.MAX_VALUE))
 
+    @Test fun expiredPersonalTextIsRestoredOnlyForItsOwner()=runTest {
+        val db=Memory()
+        val key="account:7:form:personal:hero:notes"
+        db.rows[key]="unconfirmed text"
+        db.expireAccount(7)
+        assertNull(db.rows[key])
+        assertFalse(db.rows.values.any { it.contains("unconfirmed text") })
+        db.acceptProfile(9,null,bob)
+        assertNull(db.rows[key])
+        assertTrue(db.replace("profile",bob,null))
+        db.acceptProfile(7,null,owner)
+        assertEquals("unconfirmed text",db.rows[key])
+    }
+
     @Test fun snapshotReceiptsReturnOnlyToTheirOwner()=runTest {
         val db=Memory()
         val key="account:7:snapshot-copy:hero:vue:original"

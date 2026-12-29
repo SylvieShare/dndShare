@@ -44,7 +44,7 @@ internal suspend fun LocalStore.expireAccount(owner: Long) {
             }
         }
     }
-    val drafts = setOf("wizard:", "red-wizard:", "wizard-alternate:", "form:item:", "form:word:")
+    val drafts = setOf("wizard:", "red-wizard:", "wizard-alternate:", "form:item:", "form:word:", "form:personal:")
     val vault = draftVault
     if (vault != null) {
         for (prefix in drafts) keep += vault.keys(root + prefix)

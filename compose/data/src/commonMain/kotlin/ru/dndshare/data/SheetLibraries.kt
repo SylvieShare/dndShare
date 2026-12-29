@@ -15,7 +15,9 @@ private data class SheetLibraryRecord(
 
 private fun libraryKey(id:String)="sheet-library:"+segment(id)
 
-internal suspend fun LocalStore.forgetSheetLibrary(id:String) {
+/** Deletion and loss of ownership revoke both local companion records. */
+internal suspend fun LocalStore.forgetSheetExtras(id:String) {
+    clear(personalDraftPrefix(id))
     val key=libraryKey(id)
     read(key)?.let { replace(key,it,null) }
 }
