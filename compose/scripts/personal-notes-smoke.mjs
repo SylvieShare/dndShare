@@ -167,4 +167,52 @@ export async function personalNotes(page,url,capture,requests){
   assert.equal(final.version,original.version+3)
   assert.equal(final.data.values.notes,mine.fields.panel)
   assert.equal(writes(),3)
+
+  // More than ten phone screens, with equal link labels and distinct targets.
+  const link=id=>'<a href="/handbook/item/'+id+'?sourceVersionId=1">посох</a>'
+  const lines=Array.from({length:175},(_,i)=>'<p>Запись '+(i+1)+
+    '. На дороге стояла телега. Ключ от северной башни остался у хранителя.</p>').join('')
+  const html='<p>Взять '+link(233)+'</p>'+lines+'<p>Вернуть '+link(232)+' в зал</p>'
+  const seed=await page.request.patch(endpoint+'/data',{data:{
+    baseVersion:final.version,mutationId:'536ad07b-f167-4a2d-b11e-da0a73b81234',
+    patches:[{op:'set',path:['values','notes'],value:html}],
+  }})
+  assert.ok(seed.ok())
+  const bottom=async()=>{
+    await page.mouse.move(364,447)
+    await page.mouse.wheel(0,14000)
+    await page.waitForTimeout(1200)
+  }
+  await open()
+  await bottom()
+  await capture('personal-long-bottom')
+  // An unchanged group of lines above the final link identifies the scroll position.
+  const region={x:34,y:284,width:314,height:190}
+  const beforeLink=await page.screenshot({clip:region})
+  await tap(165,733)
+  await tap(280,578)
+  await page.keyboard.press('End')
+  await page.waitForTimeout(150)
+  await page.keyboard.type('!')
+  const changed=html.replace(' в зал</p>',' в зал!</p>')
+  await waitDraft(changed)
+  await open()
+  await tap(350,245)
+  await capture('personal-long-restored')
+  assert.equal((await read()).data.values.notes,html)
+  const write=page.waitForResponse(r=>r.url()===endpoint+'/data' && r.request().method()==='PATCH',{timeout:8500})
+  await tap(320,770)
+  assert.ok((await write).ok())
+  await waitDraft(null)
+  assert.equal((await read()).data.values.notes,changed)
+  await bottom()
+  await tap(115,734)
+  await page.waitForURL(u=>u.hash==='#/handbook/item/232?sourceVersionId=1',{timeout:6000})
+  await capture('personal-note-link')
+  await page.goBack()
+  await page.waitForURL(u=>u.hash==='#/char/hero?tab=journal',{timeout:6000})
+  await page.mouse.move(20,16)
+  await capture('personal-back-from-link',1800)
+  assert.ok(beforeLink.equals(await page.screenshot({clip:region})),'The journal did not return to the same lines')
+  assert.equal(writes(),5)
 }

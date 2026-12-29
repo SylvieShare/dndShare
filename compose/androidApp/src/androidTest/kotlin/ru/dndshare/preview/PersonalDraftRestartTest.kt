@@ -31,6 +31,7 @@ class PersonalDraftRestartTest {
         require(phase=="hold" || phase=="resume")
         check(ui.activity.packageName=="ru.dndshare.preview.smoke")
         val panel=args.getString("editor")=="panel"
+        val upgrade=args.getString("fromPrevious")=="true"
         val original="Проверить карту библиотеки"
         val suffix=" · северная дверь"
         waitFor("Аделина")
@@ -46,9 +47,14 @@ class PersonalDraftRestartTest {
                 Json.parseToJsonElement(it).jsonObject.getValue("fields").jsonObject
             }
             fun text()=fields()?.get(if (panel) "panel" else "content")?.jsonPrimitive?.content
+            val previousKey="form:personal:hero:notes"
+            val previous=if (upgrade) requireNotNull(read(previousKey)) else null
             if (phase=="resume") {
                 waitFor("Черновик")
-                assertEquals("<p>"+original+suffix+"</p>",text())
+                if (upgrade) {
+                    assertNull(fields())
+                    assertEquals(previous,read(previousKey))
+                } else assertEquals("<p>"+original+suffix+"</p>",text())
             } else assertNull(text())
             assertNull(read("pending"))
             ui.onNodeWithText(original,substring=true,useUnmergedTree=true).performTouchInput { click() }
@@ -69,6 +75,10 @@ class PersonalDraftRestartTest {
                 if (panel) assertEquals(JsonPrimitive(original),fields()?.get("content"))
                 assertNull(read("pending"))
             } else {
+                if (upgrade) {
+                    assertNull(read(previousKey))
+                    assertEquals(previous,read("form:item:personal:hero:notes"))
+                }
                 field.assertTextContains(original+suffix)
                 if (panel) {
                     ui.onNodeWithText("Применить").assertIsEnabled().performTouchInput { click() }
