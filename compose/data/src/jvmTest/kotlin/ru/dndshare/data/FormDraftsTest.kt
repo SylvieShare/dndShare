@@ -10,6 +10,72 @@ class FormDraftsTest {
     private val base=fields("base")
     private val edit=fields("edit")
 
+    @Test fun personalDraftMigrationPreservesBothEditorsAndIsOwnerScoped()=runTest {
+        val db=Memory()
+        val (_,space)=login(Transport { _,_,_->alice },db)
+        val old="account:7:form:personal:hero:notes"
+        val next="account:7:form:item:personal:hero:notes"
+        val foreign="account:9:form:personal:hero:notes"
+        val raw="""{"base":{"content":"A"},"fields":{"content":"B","panel":"C"}}"""
+        db.rows[old]=raw
+        db.rows[foreign]=raw
+        val form=space.formDrafts.personal("hero",7,"notes")!!
+        val original=buildJsonObject { put("content","A") }
+        assertTrue(form.hasChanges(original))
+        assertEquals(raw,db.rows[old])
+        assertNull(db.rows[next])
+        val restored=assertNotNull(form.open(original))
+        assertEquals(JsonPrimitive("C"),restored["panel"])
+        assertNull(db.rows[old])
+        assertEquals(raw,db.rows[next])
+        assertEquals(raw,db.rows[foreign])
+        assertNull(space.formDrafts.item(1,2,null).open(original))
+        form.finish()
+        assertNull(db.rows[next])
+    }
+
+    @Test fun migrationCannotReplaceASecondDraftOrAcceptALateWriter()=runTest {
+        val db=Memory()
+        val drafts=FormDrafts(db,7)
+        val old="form:personal:hero:notes"
+        val next="form:item:personal:hero:notes"
+        val slot=drafts.personal("hero",7,"notes")!!
+        slot.open(base)
+        slot.save(edit)
+        val fresh=db.rows.getValue(next)
+        db.rows[old]=fresh.replace("edit","other")
+        val both=db.rows.toMap()
+        assertEquals(409,assertFailsWith<Problem> { slot.save(fields("late")) }.status)
+        val review=drafts.personal("hero",7,"notes")!!
+        assertEquals(edit,review.open(base))
+        assertTrue(review.hasPreviousDraft)
+        assertEquals(both,db.rows)
+        review.save(fields("revised"))
+        review.finish()
+        assertEquals(fields("other"),drafts.personal("hero",7,"notes")!!.open(base))
+        db.rows[next]=fresh
+        db.rows[old]=fresh
+        assertEquals(edit,drafts.personal("hero",7,"notes")!!.open(base))
+        assertNull(db.rows[old])
+    }
+
+    @Test fun alreadyAppliedCopyCannotHideASecondDraft()=runTest {
+        for (oldApplied in listOf(false,true)) {
+            val db=Memory()
+            val old="form:personal:hero:notes"
+            val next="form:item:personal:hero:notes"
+            val draft="""{"base":{"name":"base"},"fields":{"name":"edit"}}"""
+            db.rows[if(oldApplied) old else next]=draft.replace("edit","base")
+            db.rows[if(oldApplied) next else old]=draft
+            val slot=FormDrafts(db,7).personal("hero",7,"notes")!!
+            assertTrue(slot.hasChanges(base))
+            assertEquals(edit,slot.open(base))
+            assertFalse(slot.hasPreviousDraft)
+            assertNull(db.rows[old])
+            assertEquals(draft,db.rows[next])
+        }
+    }
+
     @Test fun personalTextIsLocalAndScopedByOwnerSheetAndField()=runTest {
         val db=Memory()
         val (_,space)=login(Transport { _,_,_->alice },db)
@@ -37,6 +103,7 @@ class FormDraftsTest {
         assertEquals(JsonPrimitive("newer"),conflict.differences.single().local)
         another.finish()
         assertNull(db.rows["account:7:form:personal:hero:notes"])
+        assertNull(db.rows["account:7:form:item:personal:hero:notes"])
     }
 
     @Test fun unappliedPanelIsSeparateFromInlineTextAcrossRestartConflictAndCancellation()=runTest {

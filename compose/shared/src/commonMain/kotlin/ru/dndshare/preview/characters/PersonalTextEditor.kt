@@ -74,7 +74,7 @@ internal fun PersonalTextEditor(
         val fields=conflict?.draft ?: content(draft,panel.html)
         val mine=fields["panel"]?.jsonPrimitive?.contentOrNull ?: fields.text("content")
         val action=rememberAction()
-        PersonalConflict(title,mine,current,close,::finish,action) {
+        PersonalConflict(title,mine,current,close,::finish,action,slot?.hasPreviousDraft==true) {
             action.run {
                 slot?.rebase(content(current),fields)
                 if (slot==null) original=current else generation++
@@ -83,6 +83,7 @@ internal fun PersonalTextEditor(
         return
     }
     recovery.Notice()
+    if (slot?.hasPreviousDraft==true) PreviousDraftHint()
     DescriptionField(draft,title,enabled=editable,panel=panel) { draft=it }
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
         ShareTextButton(::finish) { Text("Отмена") }
@@ -96,14 +97,20 @@ internal fun PersonalTextEditor(
 }
 
 @Composable
+private fun PreviousDraftHint() {
+    ShareHint("Есть ещё один черновик из прежней версии. После сохранения или отмены этой правки откройте поле ещё раз.")
+}
+
+@Composable
 private fun PersonalConflict(
-    title:String,mine:String,current:String,close:()->Unit,discard:()->Unit,action:Action,resume:()->Unit,
+    title:String,mine:String,current:String,close:()->Unit,discard:()->Unit,action:Action,hasPrevious:Boolean,resume:()->Unit,
 ) {
     var confirm by remember { mutableStateOf(false) }
     FormDialog(onDismissRequest={ if (!action.busy) close() },scrollable=true,
         title={ ShareHeading(title) },text={
             Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 ShareHint("Поле изменилось. Продолжите редактирование черновика или оставьте текст листа. Запись произойдёт только после нажатия «Готово».")
+                if (hasPrevious) PreviousDraftHint()
                 SelectionContainer {
                     Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
                         for ((label,value) in listOf("Черновик" to mine,"В листе" to current)) {

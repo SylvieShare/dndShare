@@ -7,8 +7,30 @@ export async function personalNotes(page,url,capture,requests){
   const read=async()=>await (await page.request.get(endpoint)).json()
   const original=await read()
   const initial=original.data.values.notes
-  const key='account:7:form:personal:hero:notes'
-  const stored=()=>page.evaluate(async key=>{
+  const key='account:7:form:item:personal:hero:notes'
+  const previous='account:7:form:personal:hero:notes'
+  const moveToPrevious=async()=>page.evaluate(async({key,previous})=>{
+    const db=await new Promise((ok,fail)=>{
+      const req=indexedDB.open('dndshare-compose')
+      req.onsuccess=()=>ok(req.result)
+      req.onerror=()=>fail(req.error)
+    })
+    try{
+      await new Promise((ok,fail)=>{
+        const tx=db.transaction('records','readwrite')
+        const store=tx.objectStore('records')
+        const get=store.get(key)
+        get.onsuccess=()=>{
+          if(!get.result){tx.abort();return}
+          store.add(get.result,previous)
+          store.delete(key)
+        }
+        tx.oncomplete=ok
+        tx.onabort=()=>fail(tx.error)
+      })
+    }finally{db.close()}
+  },{key,previous})
+  const stored=(lookup=key)=>page.evaluate(async key=>{
     const db=await new Promise((ok,fail)=>{
       const req=indexedDB.open('dndshare-compose')
       req.onsuccess=()=>ok(req.result)
@@ -21,7 +43,7 @@ export async function personalNotes(page,url,capture,requests){
         req.onerror=()=>fail(req.error)
       })
     }finally{db.close()}
-  },key)
+  },lookup)
   const waitDraft=async value=>{
     for(let i=0;i<60;i++){
       const data=await stored()
@@ -64,13 +86,17 @@ export async function personalNotes(page,url,capture,requests){
   await tap(24,176)
   await tap(326,171)
   await capture('personal-tab-return')
+  await moveToPrevious()
   await open()
   await capture('personal-draft-badge')
-  assert.deepEqual(await stored(),first)
+  assert.deepEqual(await stored(previous),first)
+  assert.equal(await stored(),null)
   assert.equal(writes(),0)
   assert.equal((await read()).version,original.version)
   await tap(95,264)
   await capture('personal-restored')
+  assert.deepEqual(await stored(),first)
+  assert.equal(await stored(previous),null)
   const expandAndType=async(y,suffix)=>{
     await tap(341,y)
     await tap(334,744)
@@ -80,9 +106,11 @@ export async function personalNotes(page,url,capture,requests){
   }
   await expandAndType(278,'?')
   const interrupted=await waitPanel(expected,'<p>'+initial+'!?</p>')
+  await moveToPrevious()
   await open()
   await tap(95,264)
   await capture('personal-panel-restored')
+  assert.equal(await stored(previous),null)
   assert.deepEqual(await stored(),interrupted)
   assert.equal(writes(),0)
   await tap(227,884)

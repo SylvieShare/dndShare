@@ -42,7 +42,7 @@ class PersonalDraftRestartTest {
         waitFor(original)
         AndroidStorage(ui.activity).use { db->
             fun read(key:String)=runBlocking { db.read("account:7:"+key) }
-            fun fields()=read("form:personal:hero:notes")?.let {
+            fun fields()=read("form:item:personal:hero:notes")?.let {
                 Json.parseToJsonElement(it).jsonObject.getValue("fields").jsonObject
             }
             fun text()=fields()?.get(if (panel) "panel" else "content")?.jsonPrimitive?.content

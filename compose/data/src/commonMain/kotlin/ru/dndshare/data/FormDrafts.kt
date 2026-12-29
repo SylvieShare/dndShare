@@ -9,14 +9,18 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import ru.dndshare.client.model.WireJson
 
-internal fun personalDraftPrefix(character:String)="form:personal:"+segment(character)+":"
+// The rollback client archives only form:item: and form:word: entries on expiry.
+// "personal" cannot collide with the numeric edition of a catalogue item.
+internal fun personalDraftPrefix(character:String)="form:item:personal:"+segment(character)+":"
+internal fun priorPersonalPrefix(character:String)="form:personal:"+segment(character)+":"
 
 /** Never send form drafts in the document outbox. They have not been confirmed. */
 class FormDrafts internal constructor(private val local:LocalStore,private val userId:Long?=null) {
     /** Never persist a master's or visitor's copy of another player's text. */
     fun personal(character:String,owner:Long,field:String):FormDraft? {
         if (owner<=0 || owner!=userId) return null
-        return FormDraft(local,personalDraftPrefix(character)+segment(field))
+        return FormDraft(local,personalDraftPrefix(character)+segment(field),
+            priorKey=priorPersonalPrefix(character)+field)
     }
 
     private val worldLock=Mutex()
@@ -50,8 +54,10 @@ class FormDrafts internal constructor(private val local:LocalStore,private val u
 private data class StoredForm(val base:JsonObject,val fields:JsonObject,val creationId:String?=null)
 
 class FormDraft internal constructor(private val store:LocalStore,private val key:String,
-    private val lock:Mutex=Mutex(),private val allowed:()->Boolean={true}) {
+    private val lock:Mutex=Mutex(),private val priorKey:String?=null,private val allowed:()->Boolean={true}) {
     private var expected:String?=null
+    private var previousDraft:String?=null
+    val hasPreviousDraft get()=previousDraft!=null
     private var base:JsonObject?=null
     private var finished=false
     private var creationId:Uuid?=null
@@ -59,14 +65,44 @@ class FormDraft internal constructor(private val store:LocalStore,private val ke
     /** Inspect a field for a draft badge without claiming, restoring or deleting it. */
     suspend fun hasChanges(original:JsonObject):Boolean=lock.withLock {
         if (!allowed()) return@withLock false
-        val raw=store.read(key) ?: return@withLock false
-        val saved=WireJson.decodeFromString<StoredForm>(raw)
-        saved.fields!=original || saved.creationId!=null
+        fun changed(raw:String?):Boolean {
+            if (raw==null) return false
+            val saved=WireJson.decodeFromString<StoredForm>(raw)
+            return saved.fields!=original || saved.creationId!=null
+        }
+        changed(store.read(key)) || (priorKey!=null && changed(store.read(priorKey)))
+    }
+
+    /** Move Preview 0.2.235–236 drafts only on an explicit open. A stale
+     * reader cannot consume a newer draft, even if the app stops mid-move. */
+    private suspend fun readForEdit(original:JsonObject):String? {
+        previousDraft=null
+        val oldKey=priorKey ?: return store.read(key)
+        repeat(3) {
+            val prior=store.read(oldKey) ?: return store.read(key)
+            val current=store.read(key)
+            val older=WireJson.decodeFromString<StoredForm>(prior)
+            if (current!=null && current!=prior) {
+                val newer=WireJson.decodeFromString<StoredForm>(current)
+                if (newer.fields!=original && older.fields!=original) {
+                    // Both versions were edited. Keep the older copy intact until
+                    // the current one is resolved, then offer it on the next open.
+                    previousDraft=prior
+                    return current
+                }
+                if (older.fields==original) {
+                    if (store.replacePair(LocalChange(key,current,current),LocalChange(oldKey,prior,null))) return current
+                    return@repeat
+                }
+            }
+            if (store.replacePair(LocalChange(key,current,prior),LocalChange(oldKey,prior,null))) return prior
+        }
+        throw Problem(409,"Черновик изменён в другом окне. Откройте его заново.")
     }
 
     suspend fun open(original:JsonObject):JsonObject? = lock.withLock {
         if (!allowed()) throw Problem(403,"Доступ к черновику отозван.")
-        val raw=store.read(key)
+        val raw=readForEdit(original)
         expected=raw
         base=original
         val saved=raw?.let { WireJson.decodeFromString<StoredForm>(it) } ?: return@withLock null
@@ -114,7 +150,9 @@ class FormDraft internal constructor(private val store:LocalStore,private val ke
             WireJson.encodeToString(StoredForm(original,fields,creationId?.toString()))
         if (next==expected) return
         withContext(NonCancellable) {
-            store.commit(key,expected,next)
+            if (priorKey==null) store.commit(key,expected,next)
+            else if (!store.replacePair(LocalChange(key,expected,next),LocalChange(priorKey,previousDraft,previousDraft)))
+                throw Problem(409,"Черновик изменён в другом окне. Откройте его заново.")
             expected=next
         }
     }
