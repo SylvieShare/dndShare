@@ -38,8 +38,10 @@ export async function seedPriorQueue(page,local=false) {
 export async function recoverySmoke(page,url,capture,requests,prior) {
   assert.ok(['127.0.0.1','localhost'].includes(new URL(url).hostname))
   await page.setViewportSize({width:390,height:915})
-  await page.goto(url+'#/account')
-  await page.reload()
+  if(!prior?.onAccount){
+    await page.goto(url+'#/account')
+    await page.reload()
+  } else assert.equal(new URL(page.url()).hash,'#/account')
   await page.waitForSelector('canvas')
   await page.waitForTimeout(1400)
   const local=process.argv.includes('--local-outbox')
@@ -64,11 +66,14 @@ export async function recoverySmoke(page,url,capture,requests,prior) {
   await tap(120,563)
   assert.ok(!requests.slice(start).some(r=>r.startsWith('PATCH ')))
   await tap(147,526)
-  const request=page.waitForResponse(r=>r.request().method()==='PATCH'&&r.url()===url+'api/char/hero/data',{timeout:8500})
+  const endpoint='/char/'+(prior?.hero??'hero')+'/data'
+  const request=prior?.lostReply?null:page.waitForResponse(r=>r.request().method()==='PATCH'&&r.url()===url+'api'+endpoint,{timeout:8500})
   await tap(235,567)
-  const response=await request
-  assert.ok(response.ok())
-  assert.deepEqual(response.request().postDataJSON(),JSON.parse(record).flight.packet)
+  if(request){
+    const response=await request
+    assert.ok(response.ok())
+    assert.deepEqual(response.request().postDataJSON(),JSON.parse(record).flight.packet)
+  }
   await capture('recovery-saved')
   if(!prior)assert.equal(await page.evaluate(key=>localStorage.getItem(key.slice(8)),key),record)
   if(local) assert.equal(await page.evaluate(key=>localStorage.getItem(key.slice(8).replace(':7:',':72:')),key),'foreign')
@@ -85,7 +90,7 @@ export async function recoverySmoke(page,url,capture,requests,prior) {
   }),key)
   assert.equal(original,local?undefined:record)
   const sent=requests.slice(start).filter(r=>r.startsWith('PATCH '))
-  assert.deepEqual(sent,['PATCH /char/hero/data'])
+  assert.deepEqual(sent,prior?.lostReply?[]:['PATCH '+endpoint])
   await page.reload()
   await page.waitForSelector('canvas')
   await page.waitForTimeout(1500)

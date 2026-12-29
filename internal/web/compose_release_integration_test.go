@@ -57,6 +57,31 @@ func TestComposeCreationPostgres(t *testing.T) {
 	}
 }
 
+func TestComposeHandoffPostgres(t *testing.T) {
+	for _, scenario := range []string{"edit", "receipt"} {
+		t.Run(scenario, func(t *testing.T) {
+			sheet := dndReleaseSheet
+			sheet.name = scenario
+			// Vue initializes missing stat modifiers on opening. Seed a complete baseline
+			// so that the only document mutation in this test is the user's note.
+			sheet.document = `{"var":{"stats":{"1":0,"2":0,"3":0,"4":0,"5":0,"6":0}},
+ "values":{"name":"Аделина","hp":{"current":21,"max":29},"notes":"Проверить карту библиотеки"}}`
+			f := runComposeFixture(t, "handoff-postgres.mjs", sheet)
+			expected := "offline note from Vue"
+			if scenario == "receipt" {
+				expected = "committed note from Vue"
+			}
+			var correct bool
+			err := f.pool.QueryRow(t.Context(), `SELECT c.data#>>'{values,notes}'=$2
+ AND (SELECT count(*)=1 AND bool_and(author_user_id=c.user_id) FROM dndshare.character_change WHERE char_id=c.id)
+ FROM dndshare."char" c WHERE uuid=$1`, documentTestCharacter, expected).Scan(&correct)
+			if err != nil || !correct {
+				t.Fatalf("expected one recovered Vue note from its owner: %v", err)
+			}
+		})
+	}
+}
+
 func TestComposeProfileSwapPostgres(t *testing.T) {
 	f := runComposeFixture(t, "profile-swap-postgres.mjs", composeReleaseSystems()[2])
 	var correct bool

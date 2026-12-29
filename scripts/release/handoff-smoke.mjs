@@ -1,4 +1,4 @@
-// Exercise only the wizard handoff against the artifacts of an isolated web-switch rehearsal.
+// Exercise a single migration scenario against the artifacts of an isolated web-switch rehearsal.
 import assert from 'node:assert/strict'
 import {mkdirSync} from 'node:fs'
 import {createRequire} from 'node:module'
@@ -8,6 +8,7 @@ import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {fixtureApi} from '../../compose/scripts/fixture-api.mjs'
 import {browserHost} from './browser-host.mjs'
+import {recoverVueEdit} from './switch-prior.mjs'
 import {recoverVueWizards} from './switch-wizards.mjs'
 
 const root=fileURLToPath(new URL('../../',import.meta.url))
@@ -16,7 +17,9 @@ const dir=path.resolve(process.argv[2])
 const name=process.argv[3]||'chromium'
 assert.ok(['chromium','firefox','webkit'].includes(name))
 assert.equal(path.dirname(dir),path.join(root,'build','web-switch'))
-const output=path.join(dir,'wizard-'+name)
+const scenario=process.argv[4]||'wizard'
+assert.ok(['wizard','edit','receipt'].includes(scenario))
+const output=path.join(dir,scenario+'-'+name)
 mkdirSync(output,{recursive:true})
 const host=await browserHost(root,dir)
 const api=fixtureApi(true)
@@ -31,7 +34,10 @@ try {
   browser=await engines[name].launch({headless:true,
     executablePath:name==='chromium'?process.env.DND_TEST_CHROMIUM||undefined:undefined})
   console.log(name,browser.version())
-  await recoverVueWizards(browser,'http://localhost:'+server.address().port,output,api.requests,client=>{mode=client})
+  const origin='http://localhost:'+server.address().port
+  const select=client=>{mode=client}
+  if(scenario==='wizard')await recoverVueWizards(browser,origin,output,api.requests,select)
+  else await recoverVueEdit(browser,origin,output,api.requests,select,scenario==='receipt')
 } finally {
   await browser?.close()
   server.closeAllConnections()

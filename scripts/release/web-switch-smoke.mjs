@@ -49,7 +49,7 @@ fs.cpSync(path.join(output,'primary',primaryPrefix),path.join(output,'retained',
 assert.ok(!fs.existsSync(path.join(standalone,'index.html')))
 assert.notEqual(next.prefix,prefix)
 fs.cpSync(path.join(standalone,next.prefix),path.join(output,'retained',next.prefix),{recursive:true})
-const host=await browserHost(root,output)
+const host=await browserHost(root,output,600)
 let active = 'vue'
 const bootRequests=[]
 const server=http.createServer((req,res)=>{
@@ -326,6 +326,10 @@ try {
   api=fixtureApi(true)
   active='split'
   await recoverVueEdit(browser,mainOrigin,output,api.requests,mode=>{active=mode})
+  api=fixtureApi(true)
+  const receiptDir=path.join(output,'lost-vue-receipt')
+  fs.mkdirSync(receiptDir)
+  await recoverVueEdit(browser,mainOrigin,receiptDir,api.requests,mode=>{active=mode},true)
   api=fixtureApi(true)
   await recoverVueWizards(browser,mainOrigin,output,api.requests,mode=>{active=mode})
   api=fixtureApi(true)
