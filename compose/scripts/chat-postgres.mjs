@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {profileRecords} from './profile-boundary-smoke.mjs'
 import {randomUUID} from 'node:crypto'
 import {sessionFixture} from './postgres-session.mjs'
 
@@ -61,26 +62,32 @@ try{
   await shot(owner.page,'draft')
   assert.equal(event.data.message,first)
   const reply=delivery(peer)
-  let original,ack
+  const queued=async()=> (await profileRecords(owner.page)).keys.some(key=>key.endsWith(':exchange:'+uuid+':'+hero))
+  const lost=owner.page.waitForEvent('requestfailed',{predicate:r=>r.url()===mail(hero)&&r.method()==='POST',timeout:8500})
+  let original,ack,wasPending
   // Persist the real command and lose only its HTTP response.
   await owner.page.route(mail(hero),async route=>{
     original=route.request().postDataJSON()
+    wasPending=await queued()
     ack=await json(await route.fetch(),201)
     await route.abort('failed')
   },{times:1})
   await tap(owner.page,65,812)
-  const pending=await json(await reply)
+  const [delivered]=await Promise.all([reply,lost])
+  const pending=await json(delivered)
   assert.deepEqual(pending.events.map(e=>e.data.message),['В полночь'])
-  await owner.page.waitForTimeout(750)
-  await shot(owner.page,'retry')
-  await shot(peer.page,'reply')
+  assert.equal(wasPending,true)
   assert.equal(original.recipientCharUuid,peer.id)
-  const retry=owner.page.waitForResponse(r=>r.url()===mail(hero)&&r.request().method()==='POST',{timeout:6000})
-  await tap(owner.page,105,324)
-  const response=await retry
-  assert.deepEqual(response.request().postDataJSON(),original)
-  assert.equal((await json(response,201)).event.id,ack.event.id)
+  assert.equal(ack.event.clientActionId,original.clientActionId)
+  for(let n=0;n<40 && await queued();n++)await owner.page.waitForTimeout(150)
+  assert.equal(await queued(),false,'History must clear the pending message without a second click')
+  await owner.page.waitForTimeout(700)
   await shot(owner.page,'sent')
+  await shot(peer.page,'reply')
+  assert.ok(!requests.some(r=>r.endsWith(' POST /api/char/'+hero+'/interactions')))
+  // Explicit API replay proves idempotence independently of recovery in the UI.
+  const replay=await json(await owner.page.request.post(mail(hero),{data:original}),201)
+  assert.equal(replay.event.id,ack.event.id)
   for(const [a,b] of [[owner,peer],[peer,owner]]){
     const {events}=await json(await a.page.request.get(history(a.id,b.id)))
     assert.deepEqual(events.map(e=>e.id),[ack.event.id,event.id])

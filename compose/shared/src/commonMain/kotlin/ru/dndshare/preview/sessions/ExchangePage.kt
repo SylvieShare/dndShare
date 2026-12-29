@@ -30,7 +30,7 @@ internal fun ExchangePage(
     val peers = participants.filter { it.text("charUuid") != view.myCharUuid && it.text("charUuid").isNotEmpty() }
         .map { it.text("charUuid") to it.participantName() }
     val character = view.myCharUuid
-    val pending = rememberRequest(session, revision) { listOfNotNull(repo.pending(view)) }
+    val pending = rememberRequest(repo, session, character, revision) { listOfNotNull(repo.pending(view)) }
     val active = pending.value.orEmpty().firstOrNull()
     var applied by remember(session,character) { mutableStateOf<JsonObject?>(null) }
     val canSend = allowed && !action.busy && !pending.loading && pending.failure == null && active == null
@@ -122,7 +122,15 @@ internal fun ExchangePage(
         if (roundOnly) RoundPanel(view,partner.first,revision,live,canSend,send)
         else if (selected == 0) {
             var game by remember { mutableStateOf(false) }
-            Conversation(view,partner.first,revision,live.events,canSend,send,drafts,chatOnly) { game=true }
+            Conversation(view,partner.first,revision,live.events,canSend,send,drafts,chatOnly,
+                pending=active?.takeIf { allowed && pending.failure==null },
+                onDelivery={ command,history ->
+                    action.run {
+                        if (repo.confirmMessage(view,command,history)) drafts.confirm(command)
+                        pending.retry()
+                    }
+                }
+            ) { game=true }
             if (game) FormDialog(onDismissRequest={ if (!action.busy) game=false },scrollable=true,width=600.dp,
                 title={ ShareHeading("Камень, ножницы, бумага") },
                 text={

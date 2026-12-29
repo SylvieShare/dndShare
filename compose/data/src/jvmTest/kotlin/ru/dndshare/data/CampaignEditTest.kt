@@ -326,6 +326,50 @@ class CampaignEditTest {
         assertEquals(seed.data["reserveTabs"],finished.data["reserveTabs"])
     }
 
+    @Test fun chatHistoryConfirmsOnlyTheExactPendingMessage() = runTest {
+        val db=Memory()
+        val player=guest.copy(myCharUuid="hero")
+        var posts=0
+        val (client,workspace)=login(Transport { path,method,_ ->
+            when {
+                path.endsWith("checkAuth") -> alice
+                path=="/api/char/hero/interactions" && method=="POST" -> { posts++;Response(0) }
+                else -> error("unexpected endpoint")
+            }
+        },db)
+        val repo=workspace.exchange
+        suspend fun lose():PendingExchange {
+            assertFailsWith<Problem> { repo.message(player,"other","  Привет  ") }
+            return requireNotNull(repo.pending(player))
+        }
+        val command=lose()
+        suspend fun history(token:String=command.body.text("clientActionId"),from:String="hero",to:String="other",
+                            message:String="Привет",kind:String="chat_message")=ChatWindow(from,to).refresh {
+            buildJsonObject { putJsonArray("events") { addJsonObject {
+                put("id",10);put("clientActionId",token);put("type",kind)
+                putJsonObject("data") { put("senderCharUuid",from);put("recipientCharUuid",to);put("message",message) }
+            } } }
+        }
+        val saved=history()
+        for (wrong in listOf(history(""),history("different"),history(from="other",to="hero"),
+            history(to="another"),history(message="Привет!"),history(kind="rps_challenge"))) {
+            assertFalse(repo.confirmMessage(player,command,wrong))
+        }
+        assertFalse(command.deliveredIn(player.copy(session=player.session.copy(uuid="another")),saved))
+        assertFalse(command.deliveredIn(player.copy(myCharUuid="another"),saved))
+        assertFalse(command.deliveredIn(master,saved))
+        assertEquals(command,repo.pending(player))
+        assertTrue(repo.confirmMessage(player,command,saved))
+        assertNull(repo.pending(player))
+        assertTrue(client.account.pendingTableCommands().isEmpty())
+        assertFalse(db.rows.values.any { it.contains("Привет") })
+        val second=lose()
+        assertFalse(repo.confirmMessage(player,command,saved))
+        assertFalse(repo.confirmMessage(player,second,saved))
+        assertEquals(second,repo.pending(player))
+        assertEquals(2,posts)
+    }
+
     @Test fun failedMessageResumesOnlyForOriginalActorAndReusesActionId() = runTest {
         val db = Memory()
         val player = guest.copy(myCharUuid = "hero")

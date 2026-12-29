@@ -17,6 +17,20 @@ data class PendingExchange internal constructor(
     internal val body: JsonObject, val description: String,
 ) {
     val isTransfer get() = kind in setOf(ExchangeKind.Item,ExchangeKind.Money,ExchangeKind.Decision)
+    /** History comes from the current conversation, never from an optimistic local row. */
+    fun deliveredIn(view:SessionView, history:ChatWindow):Boolean {
+        val token=body.text("clientActionId")
+        if (view.master || sender.isNullOrBlank() || sender!=view.myCharUuid || token.isBlank() ||
+            body.text("sessionUuid")!=view.session.uuid || kind!=ExchangeKind.Message ||
+            body.text("type")!="chat_message" || body.text("message").isBlank()) return false
+        return history.rows.any { event ->
+            val data=event["data"].objectValue()
+            event.text("type")=="chat_message" && event.text("clientActionId")==token &&
+                data.text("senderCharUuid")==sender && data["recipientCharUuid"]==body["recipientCharUuid"] &&
+                data["message"]==body["message"]
+        }
+    }
+
     fun matchesMessage(peer:String,text:String) =
         kind==ExchangeKind.Message && body.text("type")=="chat_message" &&
             body.text("recipientCharUuid")==peer && body.text("message")==text.trim()
@@ -84,6 +98,12 @@ class SessionExchange internal constructor(
         index.putCommand(key(view),WireJson.encodeToString(command))
         send(view, command)
         Unit
+    }
+
+    suspend fun confirmMessage(view:SessionView, expected:PendingExchange, history:ChatWindow):Boolean = gate.withLock {
+        if (!expected.deliveredIn(view,history) || pending(view)!=expected) return@withLock false
+        index.clearCommand(key(view),WireJson.encodeToString(expected))
+        true
     }
 
     suspend fun retry(view: SessionView, expected: PendingExchange) = gate.withLock {

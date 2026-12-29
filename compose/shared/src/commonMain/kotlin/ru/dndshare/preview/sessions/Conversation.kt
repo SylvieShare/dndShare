@@ -55,7 +55,8 @@ internal fun chatHistory(rows:List<JsonObject>,character:String,peer:String) = r
 @Composable
 internal fun Conversation(
     view:SessionView,peer:String,revision:Int,events:List<JsonObject>,enabled:Boolean,
-    send:(suspend ()->Unit)->Unit,drafts:ChatDrafts,inPanel:Boolean,openRound:()->Unit,
+    send:(suspend ()->Unit)->Unit,drafts:ChatDrafts,inPanel:Boolean,
+    pending:PendingExchange?,onDelivery:(PendingExchange,ChatWindow)->Unit,openRound:()->Unit,
 ) {
     val character=view.myCharUuid ?: return
     val repo=LocalSpace.current.exchange
@@ -114,6 +115,9 @@ internal fun Conversation(
     }
     ShareHint("Переписку видите вы, собеседник и мастер.")
     Loaded(request) { doc ->
+        LaunchedEffect(doc,pending) {
+            if (pending!=null && pending.deliveredIn(view,doc)) onDelivery(pending,doc)
+        }
         val messages=doc.rows
         if (messages.isEmpty()) ShareHint("Сообщений пока нет.")
         else LazyColumn(Modifier.fillMaxWidth().heightIn(max=300.dp)

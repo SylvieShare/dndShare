@@ -46,14 +46,13 @@ export async function partySmoke(page,url,capture,requests) {
   let lost
   await page.route(endpoint,async route=>{
     lost=route.request().postData()
-    const result=await route.fetch()
-    assert.ok(result.ok())
+    // No server write, so even after history refresh a manual retry is necessary.
     await route.abort('failed')
   },{times:1})
   await tap(68,814)
   await capture('party-pending',1200)
   assert.ok(lost)
-  const message=await post('interactions',105,362)
+  const message=await post('interactions',105,450)
   assert.equal(JSON.stringify(message),lost)
   await capture('party-sent',1000)
   const server=await page.evaluate(async url=> {
@@ -71,7 +70,7 @@ export async function partySmoke(page,url,capture,requests) {
   assert.equal(message.recipientCharUuid,'peer')
   assert.equal(message.sessionUuid,'mail')
   assert.ok(message.clientActionId)
-  assert.equal(requests.slice(start).filter(s=>!s.startsWith('GET ')).length,3)
+  assert.equal(requests.slice(start).filter(s=>!s.startsWith('GET ')).length,2)
   await page.reload()
   await page.waitForSelector('canvas')
 }
