@@ -34,6 +34,7 @@ internal class RollPanelState(linkedSession:String? = null) {
     var busy by mutableStateOf(false)
     var applying by mutableStateOf(false)
     var applicationUpdate by mutableIntStateOf(0)
+    var visibleConcentration by mutableStateOf<String?>(null)
     var concentrationRevision by mutableIntStateOf(0)
     var applicationResult by mutableStateOf<JsonObject?>(null)
     var chosen by mutableStateOf(linkedSession)

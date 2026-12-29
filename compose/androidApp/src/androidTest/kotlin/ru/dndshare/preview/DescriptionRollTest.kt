@@ -33,21 +33,48 @@ class DescriptionRollTest {
 
     private fun events()=get("sessions/table/events").getValue("events").jsonArray
 
-    @Test fun expiredCampaignRequiresSelectionBeforeCasting() {
-        assumeTrue(InstrumentationRegistry.getArguments().getString("fixture")=="spells")
-        check(ui.activity.packageName=="ru.dndshare.preview.smoke")
-        waitFor("Аделина")
-        val original=get("char/hero")
+    private fun openCast(session:String) {
         ui.runOnUiThread {
             val current=ui.activity
             current.startActivity(Intent(Intent.ACTION_VIEW,
-                Uri.parse("dndshare-preview://open/char/hero?tab=spells&session=expired"),current,MainActivity::class.java))
+                Uri.parse("dndshare-preview://open/char/hero?tab=spells&session=$session"),current,MainActivity::class.java))
         }
         val spell=shown("Путеводный огонь")
         ui.waitUntil(15000) { ui.onAllNodesWithText("Путеводный огонь",useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty() }
         spell.performScrollTo().performClick()
         waitFor("Использовать на…")
         shown("Использовать на…").performClick()
+    }
+
+    @Test fun groupCastRequiresConsentAndSpendsOneSlotForThreeTargets() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("fixture")=="group-cast")
+        check(ui.activity.packageName=="ru.dndshare.preview.smoke")
+        waitFor("Аделина")
+        val version=get("char/hero").getValue("version").jsonPrimitive.int
+        openCast("table")
+        waitFor("Мирра")
+        for (name in listOf("На себя","Мирра","Астра")) shown(name).assertIsDisplayed().performClick()
+        ui.onNodeWithText("Применить · 3").assertIsNotEnabled()
+        assertEquals(version,get("char/hero").getValue("version").jsonPrimitive.int)
+        ui.onAllNodes(isToggleable() and hasAnySibling(hasText("Условия выполнены")),useUnmergedTree=true).onLast()
+            .assertIsDisplayed().performClick()
+        ui.onNodeWithText("Применить · 3").assertIsEnabled().performClick()
+        fun offers()=get("char/hero/item-transfers").getValue("transfers").jsonArray
+        ui.waitUntil(10000) { offers().size==2 }
+        assertEquals(setOf("peer-0","peer-1"),offers().map { it.jsonObject.getValue("recipientCharUuid").jsonPrimitive.content }.toSet())
+        val after=get("char/hero")
+        assertEquals(version+1,after.getValue("version").jsonPrimitive.int)
+        val pools=after.getValue("data").jsonObject.getValue("values").jsonObject.getValue("spells").jsonObject.getValue("slot_pools").jsonObject
+        assertEquals(2,pools.getValue("long_rest").jsonArray.first().jsonObject.getValue("used").jsonPrimitive.int)
+        waitFor("КОНЦЕНТРАЦИЯ")
+    }
+
+    @Test fun expiredCampaignRequiresSelectionBeforeCasting() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("fixture")=="spells")
+        check(ui.activity.packageName=="ru.dndshare.preview.smoke")
+        waitFor("Аделина")
+        val original=get("char/hero")
+        openCast("expired")
         waitFor("Предыдущая сессия недоступна.")
         ui.onNodeWithText("Применить").assertIsNotEnabled()
         assertEquals(original,get("char/hero"))

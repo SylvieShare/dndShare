@@ -15,6 +15,25 @@ class SessionNoticeFeedTest {
             "actorName":"Мирра","action":"Событие","data":$data}""")
     private val pending=event("""{"status":"pending","itemName":"Мел","count":3}""")
 
+    @Test fun inboxHeadingMatchesAllPendingKinds() {
+        val spell=row("""{"purpose":"use","source":"spells"}""")
+        val plan=row("""{"purpose":"use","application":{"sourceKind":"spell"}}""")
+        val dose=row("""{"purpose":"use","source":"items"}""")
+        assertEquals("Передачи предметов",offerHeading(listOf(transfer)))
+        assertEquals("Эффекты заклинаний",offerHeading(listOf(spell,plan)))
+        assertEquals("Применение предметов",offerHeading(listOf(dose)))
+        assertEquals("Запросы на применение",offerHeading(listOf(dose,spell)))
+        assertEquals("Передачи и применения",offerHeading(listOf(transfer,dose,plan)))
+    }
+
+    @Test fun spellRequestArrivingBeforeTheStreamIsNotAnItem() {
+        val center=NoticeCenter()
+        val spell=JsonObject(transfer + row("""{"purpose":"use","source":"spells","itemName":"Покров"}"""))
+        SessionNoticeFeed("room",7,center,"hero") {}.accept(null,PartyInbox(offers=listOf(spell)),false)
+        assertEquals("Эффект заклинания",center.entries.single().title)
+        assertTrue("Покров" in center.entries.single().message)
+    }
+
     @Test fun eitherArrivalOrderKeepsOneCardAndResolutionClearsIt() {
         for (streamFirst in listOf(false,true)) {
             val center=NoticeCenter()

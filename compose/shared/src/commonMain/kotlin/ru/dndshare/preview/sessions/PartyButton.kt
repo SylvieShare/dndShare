@@ -159,7 +159,7 @@ internal fun PartyButton(access:PartyAccess) {
                             1 -> Loaded(inbox) { received ->
                                 if (received.partial) ShareTextButton(inbox::retry) { Text("Повторить загрузку части событий") }
                                 if (received.count==0) ShareHint("Нет новых предложений или сообщений.")
-                                if (received.offers.isNotEmpty()) ShareValueRow("Предложения предметов",
+                                if (received.offers.isNotEmpty()) ShareValueRow(offerHeading(received.offers),
                                     received.offers.size.toString(),filled=true,onClick={ openExchange("",2) })
                                 for (events in inboxThreads(received.events,id)) {
                                     val event=events.first()

@@ -59,7 +59,11 @@ internal class SessionNoticeFeed(
             val data=JsonObject(offer + ("count" to (offer["entry"].objectValue()["count"] ?: JsonPrimitive(1))))
             val event=buildJsonObject {
                 put("type","item_transfer")
-                put("action",if (offer.text("purpose")=="use") "Применение предмета" else "Передача предмета")
+                put("action",when {
+                    offer.text("purpose")!="use" -> "Передача предмета"
+                    offer.isSpellApplication() -> "Эффект заклинания"
+                    else -> "Применение предмета"
+                })
                 put("actorName",offer.text("senderName"))
                 put("authorUserId",offer.getValue("authorUserId"))
                 put("recipientUserId",user)

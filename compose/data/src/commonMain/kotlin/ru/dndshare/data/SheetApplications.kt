@@ -29,13 +29,17 @@ class SheetApplications internal constructor(
 
     suspend fun pending(id: String) = local.read(key(id)) != null
     /** The caster can query pending requests, but is not a reader of the recipient's journal. */
-    suspend fun pendingTargets(id: String): Set<Long> {
+    suspend fun pendingTargets(id: String, requests:Set<Long>, concentration:String?): Set<Long> {
         val transfers = http.json(path(id)+"item-transfers")["transfers"] as? JsonArray
             ?: throw Problem(502, "Не удалось обновить запросы.")
         return transfers.map { raw ->
             val row = raw.objectValue()
             val key = row["id"].referenceId() ?: throw Problem(502, "Некорректный ответ о запросах.")
-            key.takeIf { row.text("senderCharUuid") == id && row.text("purpose") == "use" && row.text("status") == "pending" }
+            val linked = row["application"].objectValue().text("concentrationId")
+            key.takeIf {
+                row.text("senderCharUuid")==id && row.text("purpose")=="use" && row.text("status")=="pending" &&
+                    (key in requests || !concentration.isNullOrBlank() && linked==concentration)
+            }
         }.filterNotNull().toSet()
     }
 

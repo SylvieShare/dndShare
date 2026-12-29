@@ -61,9 +61,23 @@ internal fun ApplicationSummary(data:JsonObject) {
     data.text("note").takeIf { it.isNotBlank() }?.let { ShareHint(it) }
 }
 
+internal fun JsonObject.isSpellApplication() =
+    text("source")=="spells" || this["application"].objectValue().text("sourceKind")=="spell"
+
+internal fun offerHeading(offers:List<JsonObject>):String {
+    val uses=offers.filter { it.text("purpose")=="use" }
+    return when {
+        uses.isEmpty() -> "Передачи предметов"
+        uses.size!=offers.size -> "Передачи и применения"
+        uses.all { it.isSpellApplication() } -> "Эффекты заклинаний"
+        uses.none { it.isSpellApplication() } -> "Применение предметов"
+        else -> "Запросы на применение"
+    }
+}
+
 @Composable
 internal fun ApplicationDecision(transfer:JsonObject) {
-    val spell=transfer.text("source")=="spells" || transfer["application"].objectValue().text("sourceKind")=="spell"
+    val spell=transfer.isSpellApplication()
     val target=transfer["resolvedTarget"].objectValue().text("name")
         .ifBlank { transfer.text("recipientName") }.ifBlank { "Мастер" }
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(6.dp)) {

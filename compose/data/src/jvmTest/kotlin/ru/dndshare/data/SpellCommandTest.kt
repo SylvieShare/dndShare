@@ -155,12 +155,19 @@ class SpellCommandTest {
                 path=="/api/char/hero/item-transfers" -> Response(200,"""{"transfers":[
                     {"id":7,"senderCharUuid":"hero","purpose":"use","status":"pending"},
                     {"id":8,"senderCharUuid":"other","purpose":"use","status":"pending"},
-                    {"id":9,"senderCharUuid":"hero","purpose":"transfer","status":"pending"}
+                    {"id":9,"senderCharUuid":"hero","purpose":"transfer","status":"pending"},
+                    {"id":10,"senderCharUuid":"hero","purpose":"use","status":"pending","application":{"concentrationId":"focus"}},
+                    {"id":11,"senderCharUuid":"hero","purpose":"use","status":"pending","application":{"concentrationId":"old"}},
+                    {"id":12,"senderCharUuid":"other","purpose":"use","status":"pending","application":{"concentrationId":"focus"}}
                 ]}""")
                 else -> error(path)
             }
         }
-        assertEquals(setOf(7L),login(network,Memory()).second.applications.pendingTargets("hero"))
+        val api=login(network,Memory()).second.applications
+        assertEquals(setOf(7L),api.pendingTargets("hero",setOf(7L,8L,9L),null))
+        assertEquals(setOf(10L),api.pendingTargets("hero",emptySet(),"focus"))
+        assertEquals(setOf(7L,10L),api.pendingTargets("hero",setOf(7L),"focus"))
+        assertTrue(api.pendingTargets("hero",emptySet(),"").isEmpty())
     }
 
     @Test fun incompleteGroupReceiptKeepsTheOriginalRequestUntilEveryTargetIsConfirmed()=runTest {

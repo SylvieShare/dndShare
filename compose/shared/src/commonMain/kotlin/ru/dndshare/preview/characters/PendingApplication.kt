@@ -40,9 +40,12 @@ internal fun PendingApplication(id: String,editor: SheetEditor,reload: (SavedShe
         }
         Feedback(action)
     }
-    state.applicationResult?.let { result ->
+    val receipt=state.applicationResult
+    var expanded by remember(receipt) { mutableStateOf(false) }
+    val rows=receipt?.get("transfers").arrayValue().filterIsInstance<JsonObject>()
+    val decisions=observeApplicationRequests(id,state,api,rows,expanded)
+    receipt?.let { result ->
         val notices = LocalNotices.current
-        var expanded by remember(result) { mutableStateOf(false) }
         fun close() { state.applicationResult = null }
         val self = (result["self"] ?: result["result"]).objectValue()
         val transfer = result["transfer"].objectValue()
@@ -66,7 +69,7 @@ internal fun PendingApplication(id: String,editor: SheetEditor,reload: (SavedShe
                     val name = result["concentration"].objectValue().text("name")
                     Text(if (name.isBlank()) "Концентрация прекращена." else "Концентрация · $name")
                 } else if (self.isEmpty() && transfers == 0) Text("Применение отмечено на листе.")
-                if (transfers > 0) ApplicationRequests(id, state, result, api)
+                if (transfers > 0 && decisions!=null) ApplicationRequests(rows,decisions)
                 if (transfers > 0 && self.isNotEmpty()) Kicker("На себя")
                 ApplicationSummary(self)
             }
@@ -75,25 +78,36 @@ internal fun PendingApplication(id: String,editor: SheetEditor,reload: (SavedShe
 }
 
 @Composable
-private fun ApplicationRequests(id: String, state: RollPanelState, result: JsonObject, api: SheetApplications) {
-    val rows = result["transfers"].arrayValue().filterIsInstance<JsonObject>()
-    val ids = rows.mapNotNull { it["id"].referenceId() }.toSet()
-    val pending = rememberRequest(id, result) { api.pendingTargets(id).intersect(ids) }
-    var previous by remember(result) { mutableStateOf(ids) }
-    val current = pending.value
-    LaunchedEffect(current) {
-        if (current != null && previous != current) {
-            previous = current
-            state.concentrationRevision++
-        }
+private fun observeApplicationRequests(
+    id:String,state:RollPanelState,api:SheetApplications,rows:List<JsonObject>,expanded:Boolean,
+):Request<Set<Long>>? {
+    val focus=state.visibleConcentration
+    if (focus==null && (!expanded || rows.isEmpty())) return null
+    val ids=rows.mapNotNull { it["id"].referenceId() }.toSet()
+    val pending=rememberRequest(api,id,focus,ids) { api.pendingTargets(id,ids,focus) }
+    var previous by remember(pending) { mutableStateOf(ids) }
+    val current=pending.value
+    // Senders cannot read the recipient's journal. Observe only their own outstanding
+    // requests while the spellbook or receipt is visible, including after a restart.
+    LaunchedEffect(pending,current) {
+        if (current==null) return@LaunchedEffect
+        if (!current.containsAll(previous)) state.concentrationRevision++
+        previous=current
     }
-    // Poll only while this receipt is open and there are still outstanding requests.
-    LaunchedEffect(pending, pending.loading, current, pending.failure) {
-        if (!pending.loading && pending.failure == null && !current.isNullOrEmpty()) {
+    // A quick response may set and clear loading within a single frame. An unchanged
+    // set must keep polling without depending on an intermediate recomposition.
+    if (!current.isNullOrEmpty() && pending.failure==null) LaunchedEffect(pending) {
+        while (true) {
             kotlinx.coroutines.delay(5000)
-            pending.retry()
+            if (!pending.loading && pending.failure==null && !pending.value.isNullOrEmpty()) pending.retry()
         }
     }
+    return pending
+}
+
+@Composable
+private fun ApplicationRequests(rows:List<JsonObject>,pending:Request<Set<Long>>) {
+    val current=pending.value
     Kicker("Запросы · ${rows.size}")
     for (entry in rows) {
         val target = if (entry["addressedToDm"] == JsonPrimitive(true)) "Мастер" else entry.text("recipientName")

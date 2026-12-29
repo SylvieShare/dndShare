@@ -64,6 +64,13 @@ internal fun Spells(id: String,editor: SheetEditor,derived: DndDerivedValues,inS
         }
         request
     } else null
+    val focus=held?.value?.text("id")?.takeIf { it.isNotBlank() }
+    DisposableEffect(editor.rolls,focus) {
+        if (focus!=null) editor.rolls.visibleConcentration=focus
+        onDispose {
+            if (focus!=null && editor.rolls.visibleConcentration==focus) editor.rolls.visibleConcentration=null
+        }
+    }
     val pools = book["slot_pools"].objectValue()
     var editSlots by remember { mutableStateOf(false) }
     var addTab by remember { mutableStateOf(false) }
