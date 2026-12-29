@@ -1,20 +1,28 @@
 import fs from "node:fs";
-import {
-  RED_STATS,
-  RED_SKILLS,
-  RED_ROLES,
-  RED_SKILL_GROUPS,
-} from "../../frontend/src/features/character-editor/settings/cyberpunk-red/catalogue.js";
-import { RED_ROLE_DESCRIPTIONS } from "../../frontend/src/features/character-editor/settings/cyberpunk-red/roleInfo.js";
+import assert from "node:assert/strict";
 import { addCoreExtras } from "./core-extras.mjs";
+const args = process.argv.slice(2);
+if (args.length && (args.length !== 1 || args[0] !== "--check"))
+  throw new Error("Usage: node scripts/cyberpunk-red/prepare-dictionaries.mjs [--check]");
 const path = new URL("../../internal/cyberpunkred/core.json", import.meta.url);
 const core = JSON.parse(fs.readFileSync(path, "utf8"));
+const original = args.length ? structuredClone(core) : null;
+const rules = JSON.parse(fs.readFileSync(
+  new URL("../../compose/shared/content/rules/red.json", import.meta.url), "utf8",
+));
+const descriptions = JSON.parse(fs.readFileSync(new URL("./stat-descriptions.json", import.meta.url), "utf8"));
+assert.deepEqual(Object.keys(descriptions).sort(), rules.stats.map(row => row.key).sort());
+const roles = new Map(core.items.filter(item => item.kind === "role")
+  .map(item => [item.key, item]));
+assert.deepEqual([...roles.keys()].sort(), rules.templates.map(t => "role-" + t.key).sort());
+for (const template of rules.templates) {
+  const role = roles.get("role-" + template.key);
+  assert.ok(role?.nameEn && template.description, "Missing RED role " + template.key);
+  role.summary = template.description;
+}
 const rows = (pairs) =>
   pairs.map(([key, name]) => ({ key, name, description: "" }));
 for (const item of core.items) {
-  if (item.kind === "role")
-    item.summary =
-      RED_ROLE_DESCRIPTIONS[item.nameEn.toLowerCase()] || item.summary;
   if (["role", "criticalInjury"].includes(item.kind)) {
     delete item.facts.price;
     delete item.facts.quantity;
@@ -22,18 +30,18 @@ for (const item of core.items) {
 }
 core.dictionaries = {
   ...core.referenceDictionaries,
-  Характеристики: RED_STATS.map((s) => ({ ...s, description: s.key })),
-  Навыки: RED_SKILLS.map((s) => ({
+  Характеристики: rules.stats.map((s) => ({ ...s, description: descriptions[s.key] })),
+  Навыки: rules.skills.map((s) => ({
     key: s.key,
     name: s.name,
     description: `${s.statKey}; стоимость ×${s.costMultiplier}${s.specializationKind ? "; требуется специализация" : ""}`,
   })),
-  Роли: RED_ROLES.map((r) => ({
+  Роли: rules.templates.map((r) => ({
     key: r.key,
     name: r.name,
-    description: r.originalName,
+    description: roles.get("role-" + r.key).nameEn,
   })),
-  "Группы навыков": rows(Object.entries(RED_SKILL_GROUPS)),
+  "Группы навыков": rows(Object.entries(rules.groups)),
   Валюта: rows([["eb", "Евробакс"]]),
   "Качество оружия": rows([
     ["poor", "Низкое"],
@@ -111,7 +119,10 @@ core.dictionaries = {
   ),
 };
 addCoreExtras(core);
-fs.writeFileSync(path, JSON.stringify(core, null, 2) + "\n");
+if (original) {
+  for (const key of new Set([...Object.keys(original), ...Object.keys(core)]))
+    assert.deepEqual(core[key], original[key], "Generated RED section changed: " + key);
+} else fs.writeFileSync(path, JSON.stringify(core, null, 2) + "\n");
 console.log(
   `${Object.keys(core.dictionaries).length} dictionaries, ${Object.values(core.dictionaries).reduce((n, a) => n + a.length, 0)} values`,
 );

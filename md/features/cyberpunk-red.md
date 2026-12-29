@@ -130,6 +130,8 @@ Streetrat, Edgerunner и Complete Package. Роль начинается с ра
 Полная книга, иллюстрации и полный текст перевода не входят в Git и web bundle.
 Опись и SHA предоставленного PDF — [источники](../../docs/cyberpunk-red-sources.md).
 
+[Подготовка словарей](../../scripts/cyberpunk-red/prepare-dictionaries.mjs) читает [данные правил Compose](../../compose/shared/content/rules/red.json), английские названия ролей из записей Core и [описания характеристик](../../scripts/cyberpunk-red/stat-descriptions.json). Проверка `node scripts/cyberpunk-red/prepare-dictionaries.mjs --check` сравнивает результат с пакетом в памяти. Без флага команда пересобирает локальный файл Core. Обе команды работают без исходников Vue и не обращаются к серверу.
+
 Схемы предметов используют поля `facts`, английский ключ `red_key`, категорию
 `red_kind` и `red_revision`. Перечисления схем создаются из тех же словарей.
 Пользовательский предмет имеет отдельную идентичность `custom-ID`; он не

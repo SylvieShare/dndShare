@@ -1,5 +1,22 @@
 [
   {
+    "name": "Состояние повышает Мудрость, сохраняя значение Интеллекта",
+    "values": {
+      "WIS": {"value":{"base":14}},
+      "INT": {"value":{"base":12}},
+      "states": [{"uid":"wis-bonus","effect_id":42}]
+    },
+    "items": [
+      {"id":42,"typeId":15,"name":"Проницательность","data":{"derived_effects":[
+        {"kind":"ability_bonus","ability_ids":[5],"value":2}
+      ]}}
+    ],
+    "checks": [
+      {"op":"score","kind":"WIS","expect":16},
+      {"op":"score","kind":"INT","expect":12}
+    ]
+  },
+  {
     "name": "КД, скорость, владения и бонусы одной классовой способности",
     "values": {
       "lvl": {
