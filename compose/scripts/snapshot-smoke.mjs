@@ -1,3 +1,4 @@
+import {createsCharacter} from './wizard-requests.mjs'
 import assert from 'node:assert/strict'
 
 // The release rehearsal also opens this panel against a snapshot recorded by Vue.
@@ -92,7 +93,7 @@ export async function snapshotSmoke(page,url,capture,requests) {
     assert.deepEqual(await (await page.request.get(actor)).json(),changed)
     assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),JSON.stringify(snapshots))
     assert.equal(requests.filter(r=>r==='POST /char/hero/snapshot-copy').length,2)
-    assert.ok(!requests.some(r=>r==='POST /chars'))
+    assert.ok(!requests.some(createsCharacter))
     return
   }
   const posted=page.waitForResponse(r=>r.request().method()==='POST'&&r.url()===actor+'/snapshot-copy',{timeout:8500})

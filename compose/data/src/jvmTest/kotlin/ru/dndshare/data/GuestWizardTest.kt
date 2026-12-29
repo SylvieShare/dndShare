@@ -73,9 +73,18 @@ class GuestWizardTest {
         assertNull(repo.redDraft(3))
     }
 
+    private var beforeReply:suspend ()->Unit={}
+    private suspend fun creating(db:Memory)=login(Transport { path,method,_ ->
+        if (path.startsWith("/api/chars/creation/")) {
+            assertEquals("PUT",method)
+            beforeReply()
+            Response(200,"""{"uuid":"created"}""")
+        } else alice
+    },db).second.characters
+
     @Test fun lastEditSurvivesNavigationAndCannotOverwriteAnotherWindow() = runTest {
         val db=Memory()
-        val repo=login(Transport { _,_,_->alice },db).second.characters
+        val repo=creating(db)
         val first=repo.openWizard(guest)
         val second=repo.openWizard(guest)
         first.save(guest.copy(name="Новая"))
@@ -84,11 +93,12 @@ class GuestWizardTest {
         val reopened=repo.openWizard(guest)
         assertFalse(reopened.changedElsewhere.value)
         assertEquals("Новая",reopened.initial.name)
-        reopened.save(guest.copy(name="Ещё новее"))
-        first.complete(guest.copy(name="Новая"))
+        beforeReply={ reopened.save(guest.copy(name="Ещё новее")) }
+        first.create(repo,guest.copy(name="Новая"),1,2,JsonObject(emptyMap()))
+        beforeReply={}
         first.save(guest)
         assertEquals("Ещё новее",repo.draft(2)?.name)
-        reopened.complete(guest.copy(name="Ещё новее"))
+        reopened.create(repo,guest.copy(name="Ещё новее"),1,2,JsonObject(emptyMap()))
         // The key is empty again, just as when the second editor first opened.
         assertEquals(409,assertFailsWith<Problem> { second.save(guest) }.status)
         assertNull(repo.draft(2))
@@ -97,32 +107,32 @@ class GuestWizardTest {
     }
 
     @Test fun finishingAnEarlierSubmissionPreservesNewerEditsInTheSameEditor() = runTest {
-        val repo=login(Transport { _,_,_->alice },Memory()).second.characters
+        val repo=creating(Memory())
         val editor=repo.openWizard(guest)
         val submitted=guest.copy(name="Отправлено",choices=mapOf("spells1" to listOf("1054")))
         editor.save(submitted)
         val refreshed=submitted.copy(choices=emptyMap())
-        editor.save(refreshed)
-        editor.complete(submitted)
+        beforeReply={ editor.save(refreshed) }
+        editor.create(repo,submitted,1,2,JsonObject(emptyMap()))
         assertEquals(refreshed,repo.openWizard(guest).initial)
         val red=repo.openRedWizard(4)
         val alias=RedDraft(name="Эхо",step=6)
         red.save(alias)
         val edited=alias.copy(name="Эхо Сити")
-        red.save(edited)
-        red.complete(alias)
+        beforeReply={ red.save(edited) }
+        red.create(repo,alias,3,4,JsonObject(emptyMap()))
         assertEquals(edited,repo.openRedWizard(4).initial)
     }
 
     @Test fun redCheckpointsAreSeparatedByEditionAndSystem() = runTest {
         val db=Memory()
-        val repo=login(Transport { _,_,_->alice },db).second.characters
+        val repo=creating(db)
         val red=repo.openRedWizard(2)
         red.save(RedDraft(name="Эхо",step=4))
         repo.openWizard(guest).save(guest)
         assertEquals(RedDraft(),repo.openRedWizard(3).initial)
         assertEquals("Эхо",repo.openRedWizard(2).initial.name)
-        red.complete(RedDraft(name="Эхо",step=4))
+        red.create(repo,RedDraft(name="Эхо",step=4),3,2,JsonObject(emptyMap()))
         assertNull(repo.redDraft(2))
         assertEquals(guest,repo.draft(2))
     }
@@ -132,9 +142,11 @@ class GuestWizardTest {
         var reply=Response(400,missing)
         var calls=0
         val characters=login(Transport { path,_,_ ->
-            if (path=="/api/chars") { calls++;reply } else alice
+            if (path.startsWith("/api/chars/creation/")) { calls++;reply } else alice
         },Memory()).second.characters
-        suspend fun submit(icon:Long?)=characters.create(1,1,JsonObject(emptyMap()),icon)
+        suspend fun submit(icon:Long?)=characters.sendCreation(CreationAttempt("operation","",buildJsonObject {
+            if(icon!=null)put("iconImageUploadId",icon)
+        },null))
         assertFailsWith<UnavailableCharacterIcon> { submit(42) }
         assertFalse(assertFailsWith<Problem> { submit(null) } is UnavailableCharacterIcon)
         for (error in listOf(Response(403,missing),Response(400,"not-json"),Response(400,"[]"),

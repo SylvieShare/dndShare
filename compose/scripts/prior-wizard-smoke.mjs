@@ -1,3 +1,4 @@
+import {createsCharacter} from './wizard-requests.mjs'
 import assert from 'node:assert/strict'
 
 export async function priorWizardSmoke(page,url,capture,requests) {
@@ -135,5 +136,5 @@ export async function priorWizardSmoke(page,url,capture,requests) {
   assert.equal(revised.iconUploadId,44)
   assert.equal(await page.evaluate(()=>localStorage.getItem('dnd-create-compact-v1')),JSON.stringify(compact))
   assert.deepEqual(JSON.parse(await page.evaluate(()=>window.readWrite('dndshare-compose','account:7:wizard:1'))),active)
-  assert.ok(!requests.some(r=>r==='POST /chars'))
+  assert.ok(!requests.some(createsCharacter))
 }

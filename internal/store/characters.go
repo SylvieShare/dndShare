@@ -2,10 +2,8 @@ package store
 
 import (
 	"context"
-	"dndshare/internal/cyberpunkred"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -124,32 +122,6 @@ func (s *Store) HasCharacters(ctx context.Context, userID int64) (bool, error) {
 		 WHERE user_id = $1 AND deleted = false)`, userID,
 	).Scan(&exists)
 	return exists, err
-}
-
-// CreateCharacter вставляет нового персонажа и возвращает его uuid.
-func (s *Store) CreateCharacter(ctx context.Context, userID, templateID int64, sourceVersionID, iconImageUploadID *int64, data json.RawMessage) (string, error) {
-	if len(data) == 0 {
-		data = json.RawMessage("{}")
-	}
-	if err := cyberpunkred.ValidateDocument(data); err != nil {
-		return "", fmt.Errorf("%w: %v", ErrApplication, err)
-	}
-	if iconImageUploadID != nil {
-		image, err := s.GetActiveUserStorageImage(ctx, *iconImageUploadID, userID)
-		if err != nil {
-			return "", err
-		}
-		if image.Type == nil || *image.Type != "character_icon" {
-			return "", ErrNotFound
-		}
-	}
-	var uuid string
-	err := s.pool.QueryRow(ctx,
-		`INSERT INTO dndshare."char" (user_id, template_id, source_version_id, icon_image_id, data, public_visible)
-		 VALUES ($1, $2, $3, $4, CAST($5 AS jsonb), true) RETURNING uuid::text`,
-		userID, templateID, sourceVersionID, iconImageUploadID, string(data),
-	).Scan(&uuid)
-	return uuid, err
 }
 
 // UpdatePublicVisible records visibility changes in the character's version stream.

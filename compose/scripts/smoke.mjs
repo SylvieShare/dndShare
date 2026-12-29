@@ -783,7 +783,8 @@ async function check(){
         assert.equal(auditProbes.length,1,'Run each sync scenario with a fresh fixture')
         await auditProbes[0][1](page,url,capture,api.requests)
         const rejected=process.argv.includes('--wizard-media') && process.argv.includes('--wizard-rejected-icon')
-        assert.deepEqual(errors,rejected?Array(2).fill('400 '+url+'api/chars'):[])
+        const denied=rejected?api.requests.filter(row=>row.startsWith('PUT /chars/creation/')).slice(0,2):[]
+        assert.deepEqual(errors,denied.map(row=>'400 '+url+'api'+row.slice(4)))
         return
       }
       const handbookProbes = [

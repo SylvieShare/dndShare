@@ -1,3 +1,4 @@
+import {createsCharacter,creationResponse} from './wizard-requests.mjs'
 import assert from 'node:assert/strict'
 import {redFixture} from './red-fixture.mjs'
 
@@ -69,7 +70,7 @@ export async function wizardFlow(page,url,capture,requests,review=null) {
     }
   }
   const savedKey='account:7:'+(red?'red-wizard:4':revised?'wizard:2':'wizard:1')
-  const draft=async()=>page.evaluate(k=>new Promise((resolve,reject)=>{
+  const draft=async(key=savedKey)=>page.evaluate(k=>new Promise((resolve,reject)=>{
     const db=indexedDB.open('dndshare-compose')
     db.onerror=()=>reject(db.error)
     db.onsuccess=()=>{
@@ -78,8 +79,8 @@ export async function wizardFlow(page,url,capture,requests,review=null) {
       tx.oncomplete=()=>{db.result.close();resolve(JSON.parse(row.result??'null'))}
       tx.onerror=()=>reject(tx.error)
     }
-  }),savedKey)
-  const created=()=>requests.filter(r=>r==='POST /chars').length
+  }),key)
+  const created=()=>requests.filter(createsCharacter).length
   assert.equal(created(),0)
   if(process.argv.includes('--red-recipes')){
     assert(red)
@@ -264,9 +265,35 @@ export async function wizardFlow(page,url,capture,requests,review=null) {
   await tap(31,35)
   await page.waitForTimeout(1000)
   assert.deepEqual(await draft(),saved)
-  const response=page.waitForResponse(r=>r.request().method()==='POST'&&r.url()===url+'api/chars',{timeout:8000})
-  await next()
+  const interrupted=process.argv.includes('--wizard-interrupted')
+  let first
+  if(interrupted){
+    await page.route('**/api/chars/creation/*',async route=>{
+      const response=await route.fetch({postData:route.request().postDataBuffer()})
+      first={url:route.request().url(),packet:route.request().postData(),uuid:(await response.json()).uuid}
+      await route.abort('connectionreset')
+    },{times:1})
+    await next()
+    for(let i=0;i<60&&!first;i++)await page.waitForTimeout(100)
+    assert.ok(first?.uuid)
+    await shot('lost')
+    assert.deepEqual((await draft(savedKey+':creation')).body,JSON.parse(first.packet))
+    await page.reload()
+    await page.waitForSelector('canvas')
+    await page.waitForTimeout(2200)
+    if(revised){await tap(142,366);await page.waitForTimeout(1350)}
+    await shot('recover')
+    assert.equal(created(),1,'The user must confirm a retry')
+  }
+  const response=page.waitForResponse(creationResponse,{timeout:8000})
+  if(interrupted)await tap(275,560)
+  else await next()
   const result=await response
+  if(interrupted){
+    assert.equal(result.url(),first.url)
+    assert.ok(result.request().postData()===first.packet)
+    assert.equal((await result.json()).uuid,first.uuid)
+  }
   assert.ok(result.ok())
   const {uuid}=await result.json()
   await page.waitForURL(url+'#/char/'+uuid,{timeout:8500})
@@ -308,7 +335,9 @@ export async function wizardFlow(page,url,capture,requests,review=null) {
   await page.reload()
   await page.waitForSelector('canvas')
   await capture(prefix+'reopened',2300)
-  assert.equal(created(),1)
+  assert.equal(created(),interrupted?2:1)
+  assert.equal(await draft(savedKey+':creation'),null)
+  assert.ok(!requests.includes('POST /chars'))
   const stored=await (await page.request.get(url+'api/char/'+uuid)).json()
   assert.deepEqual(stored.data.values,values)
   if(!review && process.env.DND_TEST_VUE_DIST){

@@ -70,9 +70,9 @@ class PhotosTest {
         val storage = Memory()
         var uploads = 0
         val client = Client(Transport { path, _, body ->
-            when (path) {
-                "/api/user/checkAuth" -> alice
-                "/api/chars" -> {
+            when {
+                path=="/api/user/checkAuth" -> alice
+                path.startsWith("/api/chars/creation/") -> {
                     val raw = Json.parseToJsonElement(body!!).jsonObject
                     assertEquals(91L, raw.getValue("iconImageUploadId").jsonPrimitive.long)
                     assertFalse(body.contains("secret"))
@@ -92,7 +92,10 @@ class PhotosTest {
         val space = client.workspace(client.account.state.value)
         val image = space.photos.upload(bytes, true)
         assertEquals(setOf("upload_id","url"), image.keys)
-        space.characters.create(1L, 1L, JsonObject(emptyMap()), image["upload_id"]!!.jsonPrimitive.long)
+        val draft=ru.dndshare.client.character.creation.CreationDraft(editionId=1)
+        val checkpoint=space.characters.openWizard(draft)
+        checkpoint.save(draft)
+        checkpoint.create(space.characters,draft,1,1,JsonObject(emptyMap()),image["upload_id"]!!.jsonPrimitive.long)
         client.account.logout()
         assertFailsWith<kotlinx.coroutines.CancellationException> { space.photos.upload(bytes, true) }
         assertEquals(1, uploads)

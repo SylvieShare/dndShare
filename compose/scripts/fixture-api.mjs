@@ -210,7 +210,12 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],historyStre
       user.gameContext={sourceId:source.id,sourceName:source.name,sourceVersionId:body.sourceVersionId,version:source.versions.find(v=>v.id===body.sourceVersionId).version}
       return reply({gameContext:user.gameContext})
     }
-    if(p==='/chars'&&req.method==='POST'){
+    const operation=req.method==='PUT' && p.match(/^\/chars\/creation\/([a-f0-9-]{36})$/i)
+    if(operation || (p==='/chars'&&req.method==='POST')){
+      if(!signedIn)return reply({},401)
+      const marker=operation && 'creation:'+user.id+':'+operation[1]
+      const previous=marker&&receipts.get(marker)
+      if(previous)return previous.raw===raw&&heroes.has(previous.result.uuid)?reply(previous.result):reply({},409)
       const source=sources.find(s=>s.versions.some(v=>v.id===body.sourceVersionId))
       const templateName=['','DND5','VTM20','CYBERPUNK_RED'][body.templateId]
       if(!source || !templateName || !body.data?.values)return reply({},400)
@@ -222,6 +227,7 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],historyStre
         ? {iconImageId:iconImageUploadId,iconImageUrl:'/api/storage/images/'+iconImageUploadId} : {}
       heroes.set(uuid,{...sheet,...icon,uuid,id:charId,userId:user.id,version:1,templateName,sourceId:source.id,
         sourceName:source.name,sourceVersion:source.versions.find(v=>v.id===body.sourceVersionId).version})
+      if(marker)receipts.set(marker,{raw,result:{uuid,charId}})
       return reply({uuid,charId})
     }
     if(p==='/chars')return reply({chars:[...heroes.values()],sessionsByChar:{hero:[{name:party.session.name,uuid:'table'}]}})

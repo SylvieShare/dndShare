@@ -1,3 +1,4 @@
+import {createsCharacter,creationResponse} from './wizard-requests.mjs'
 import assert from 'node:assert/strict'
 
 // Two distinct opaque test swatches let us detect a fallback or swapped image in the Wasm canvas.
@@ -68,7 +69,7 @@ export async function wizardMediaSmoke(page,url,capture,requests){
     const draft=await read()
     for(const cancel of [true,false]){
       await tap(286,35)
-      const result=page.waitForResponse(r=>r.url()===url+'api/chars' && r.request().method()==='POST',{timeout:10000})
+      const result=page.waitForResponse(creationResponse,{timeout:10000})
       await tap(286,508)
       const failure=await result
       assert.equal(failure.status(),400)
@@ -86,11 +87,11 @@ export async function wizardMediaSmoke(page,url,capture,requests){
         assert.deepEqual(updated,{...draft,iconUploadId:null})
       }
     }
-    assert.equal(requests.slice(start).filter(r=>r==='POST /chars').length,2)
+    assert.equal(requests.slice(start).filter(createsCharacter).length,2)
   }
   await tap(286,35)
   await capture('media-partial')
-  const result=page.waitForResponse(r=>r.url()===url+'api/chars' && r.request().method()==='POST',{timeout:10000})
+  const result=page.waitForResponse(creationResponse,{timeout:10000})
   await tap(286,508)
   const response=await result
   assert.ok(response.ok())
@@ -113,5 +114,7 @@ export async function wizardMediaSmoke(page,url,capture,requests){
   assert.equal(await page.evaluate(key=>localStorage.getItem(key),legacy),source)
   const list=await (await page.request.get(url+'api/chars')).json()
   assert.equal(list.chars.filter(c=>c.data.values.name==='Руна').length,1)
-  assert.deepEqual(requests.slice(start).filter(row=>row.startsWith('POST ')),Array(rejected?3:1).fill('POST /chars'))
+  const writes=requests.slice(start).filter(row=>!row.startsWith('GET '))
+  assert.equal(writes.length,rejected?3:1)
+  assert.ok(writes.every(row=>row.startsWith('PUT /chars/creation/')))
 }

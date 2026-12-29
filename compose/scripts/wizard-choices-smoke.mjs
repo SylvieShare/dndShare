@@ -1,3 +1,4 @@
+import {createsCharacter,creationResponse} from './wizard-requests.mjs'
 import assert from 'node:assert/strict'
 
 // Use the same entry points as a restored, unsaved character. No authenticated server.
@@ -127,8 +128,8 @@ export async function choiceSmoke(page,url,capture,requests) {
       await restore(1,seed)
       let release,created
       const gate=new Promise(resolve=>{release=resolve})
-      await page.route('**/api/chars',async route=>{
-        if(route.request().method()!=='POST')return route.continue()
+      await page.route('**/api/chars/creation/*',async route=>{
+        if(route.request().method()!=='PUT')return route.continue()
         const response=await route.fetch()
         created=await response.json()
         await gate
@@ -152,7 +153,7 @@ export async function choiceSmoke(page,url,capture,requests) {
       }finally{release()}
       await page.waitForURL(url+'#/char/'+created.uuid,{timeout:8000})
       assert.deepEqual(await localDraft(),refreshed,'A late success must not erase a newer draft')
-      assert.equal(requests.filter(row=>row==='POST /chars').length,1)
+      assert.equal(requests.filter(createsCharacter).length,1)
       return
     }
     try{
@@ -187,7 +188,7 @@ export async function choiceSmoke(page,url,capture,requests) {
     await capture('wizard-live-offline',2200)
     assert.deepEqual((await localDraft()).choices,saved.choices)
     await page.unroute('**/api/**')
-    assert.ok(!requests.some(row=>row.startsWith('POST /chars')))
+    assert.ok(!requests.some(createsCharacter))
     return
   }
   if(process.argv.includes('--wizard-books')){
@@ -244,7 +245,7 @@ export async function choiceSmoke(page,url,capture,requests) {
     assert.ok(disconnected.includes('/api/user/checkAuth'))
     assert.ok(!disconnected.some(path=>path.startsWith('/api/items/')))
     await page.unroute('**/api/**')
-    assert.ok(!requests.some(row=>row.startsWith('POST /chars')))
+    assert.ok(!requests.some(createsCharacter))
     return
   }
   if(process.argv.includes('--wizard-two-tabs')){
@@ -280,7 +281,7 @@ export async function choiceSmoke(page,url,capture,requests) {
       await tap(82,741)
       await tap(325,881)
       assert.deepEqual((await localDraft()).choices['55|ability'],['1'])
-      assert.ok(!requests.some(row=>row.startsWith('POST /chars')))
+      assert.ok(!requests.some(createsCharacter))
     }finally{await other.close()}
     return
   }
@@ -350,7 +351,7 @@ export async function choiceSmoke(page,url,capture,requests) {
     await page.keyboard.press('Escape')
     await page.waitForTimeout(550)
     assert.equal((await localDraft()).persona.alignment,'Законно-добрый')
-    assert.ok(!requests.includes('POST /chars'))
+    assert.ok(!requests.some(createsCharacter))
   }
   // Walk a valid restored draft through every step, then verify the HTTP document and reopened sheet.
   await restore(0,{
@@ -373,11 +374,11 @@ export async function choiceSmoke(page,url,capture,requests) {
   }
   await tap(214,881)
   await page.waitForURL(url+'#/chars/preview',{timeout:6000})
-  assert.ok(!requests.includes('POST /chars'))
+  assert.ok(!requests.some(createsCharacter))
   await tap(24,38)
   await page.waitForURL(url+'#/chars/new',{timeout:6000})
   await page.waitForTimeout(1200)
-  const savedResponse=page.waitForResponse(r=>r.url()===url+'api/chars' && r.request().method()==='POST',{timeout:8000})
+  const savedResponse=page.waitForResponse(creationResponse,{timeout:8000})
   await tap(329,881)
   const response=await savedResponse
   assert.ok(response.ok())
@@ -400,7 +401,7 @@ export async function choiceSmoke(page,url,capture,requests) {
   }
   assert.equal(values.money.amounts['3'],119)
   assert.equal(values.items.sections[0].items.find(entry=>entry.item_id===805).count,10)
-  assert.equal(requests.filter(r=>r==='POST /chars').length,1)
+  assert.equal(requests.filter(createsCharacter).length,1)
   await capture(grant?'wizard-grant-created':'wizard-created')
   assert.equal(await localDraft(),null,'Successful creation must clear the saved draft')
   if(grant && process.env.DND_TEST_VUE_DIST){

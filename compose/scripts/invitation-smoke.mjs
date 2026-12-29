@@ -1,3 +1,4 @@
+import {createsCharacter,creationResponse} from './wizard-requests.mjs'
 import assert from 'node:assert/strict'
 
 export async function invitationSmoke(page,url,capture,requests){
@@ -65,7 +66,7 @@ export async function invitationSmoke(page,url,capture,requests){
   assert.ok(page.url().endsWith('/join/ISLAND?create=1'))
   await tap(288,30)
   await capture('invite-partial')
-  const created=page.waitForResponse(r=>r.url()===root+'chars'&&r.request().method()==='POST',{timeout:9000})
+  const created=page.waitForResponse(creationResponse,{timeout:9000})
   await tap(286,508)
   const response=await created
   assert.ok(response.ok())
@@ -75,11 +76,11 @@ export async function invitationSmoke(page,url,capture,requests){
   assert.ok(page.url().endsWith('/char/'+uuid))
   assert.deepEqual(joins[1],{charId,replaceExisting:false})
   assert.equal(joins.length,2)
-  assert.equal(requests.filter(r=>r==='POST /chars').length,1)
+  assert.equal(requests.filter(createsCharacter).length,1)
   await page.goto(url+'#/join/ISLAND?create=1')
   await capture('invite-reopen',1800)
   await tap(288,30)
-  const another=page.waitForResponse(r=>r.url()===root+'chars'&&r.request().method()==='POST',{timeout:9000})
+  const another=page.waitForResponse(creationResponse,{timeout:9000})
   await tap(285,508)
   const second=await (await another).json()
   await capture('invite-recover',1500)
@@ -90,7 +91,7 @@ export async function invitationSmoke(page,url,capture,requests){
   assert.equal(joins.length,4)
   assert.deepEqual(joins[2],joins[3])
   assert.equal(joins[3].replaceExisting,false)
-  assert.equal(requests.filter(r=>r==='POST /chars').length,2)
+  assert.equal(requests.filter(createsCharacter).length,2)
   assert.ok(page.url().endsWith('/char/'+second.uuid))
   await page.route(root+'sessions/by-code/NIGHT',route=>route.fulfill({json:{
     ...target,uuid:'night',name:'Ночной город',sourceVersionId:4,systemName:'Cyberpunk',rulesVersion:'RED'}}))

@@ -64,7 +64,7 @@ export async function recoverVueWizards(browser,origin,output,requests,selectCli
     assert.equal(cyber.life.culture,'Ночной город')
     assert.equal(cyber.roleChoices.field,4)
     assert.deepEqual(await next.evaluate(keys=>keys.map(k=>localStorage.getItem(k)),[dnd,red]),original)
-    assert.ok(!requests.slice(start).includes('POST /chars'))
+    assert.ok(!requests.slice(start).some(row=>row==='POST /chars'||row.startsWith('PUT /chars/creation/')))
     assert.deepEqual(errors,[])
     console.log('Transferred real Vue D&D and RED drafts, original browser values preserved')
   } finally {await context.close()}

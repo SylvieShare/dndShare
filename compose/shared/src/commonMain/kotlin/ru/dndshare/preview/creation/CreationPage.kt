@@ -202,12 +202,11 @@ private fun ColumnScope.Wizard(
                 nav.go("/chars/preview")
             } else {
                 val id = try {
-                    space.characters.create(setup.template.id, edition.sourceVersionId, doc, submitted.iconUploadId)
+                    setup.checkpoint.create(space.characters,submitted,setup.template.id,edition.sourceVersionId,doc,submitted.iconUploadId,invitation)
                 } catch (_: UnavailableCharacterIcon) {
                     rejectedIcon = submitted.iconUploadId
                     return@run
                 }
-                try { setup.checkpoint.complete(submitted) } catch (e: Exception) { e.explanation() }
                 nav.afterCreation(space,id,invitation)
             }
         }
@@ -215,6 +214,7 @@ private fun ColumnScope.Wizard(
     val stale by setup.checkpoint.changedElsewhere.collectAsState()
     if (stale) CreationBar(action.busy)
     else CreationBar(action.busy, partial = if (unfinished) ({ incomplete = true }) else null, reset = { reset = true })
+    if (!stale) PendingCreation(setup.checkpoint,action) { rejectedIcon=it }
     if (!stale && rejectedIcon != null && rejectedIcon == draft.iconUploadId) {
         ShareConfirmation(
             title = "Иконка недоступна",

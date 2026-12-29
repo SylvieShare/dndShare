@@ -1,6 +1,6 @@
 # Only an isolated smoke installation on a disposable Android emulator.
 param([Parameter(Mandatory)][ValidatePattern('^emulator-[0-9]+$')][string]$Serial,
-      [ValidateSet('Sheet','Snapshot')][string]$Scenario='Sheet')
+      [ValidateSet('Sheet','Snapshot','Creation')][string]$Scenario='Sheet')
 $ErrorActionPreference = 'Stop'
 $adb = Join-Path $env:ANDROID_HOME 'platform-tools/adb.exe'
 $package = 'ru.dndshare.preview.smoke'

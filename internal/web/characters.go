@@ -14,6 +14,7 @@ func init() { registerRoutes((*Server).routesCharacters) }
 func (s *Server) routesCharacters(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/chars", s.handleGetChars)
 	mux.HandleFunc("POST /api/chars", s.handleCreateChar)
+	mux.HandleFunc("PUT /api/chars/creation/{action}", s.handleCreateChar)
 	mux.HandleFunc("POST /api/chars/poll", s.handlePollChars)
 	mux.HandleFunc("GET /api/templates", s.handleGetTemplates)
 	mux.HandleFunc("GET /api/char/{uuid}", s.handleGetChar)
@@ -59,13 +60,6 @@ func (s *Server) handleGetChars(w http.ResponseWriter, r *http.Request) {
 
 // --- POST /api/chars ---
 
-type characterCreateRequest struct {
-	TemplateID        int64           `json:"templateId"`
-	SourceVersionID   *int64          `json:"sourceVersionId"`
-	IconImageUploadID *int64          `json:"iconImageUploadId,omitempty"`
-	Data              json.RawMessage `json:"data"`
-}
-
 type characterCreatedResponse struct {
 	UUID   string `json:"uuid"`
 	CharID *int64 `json:"charId,omitempty"`
@@ -76,7 +70,12 @@ func (s *Server) handleCreateChar(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var req characterCreateRequest
+	action := r.PathValue("action")
+	if r.Method == http.MethodPut && !isUUID(action) {
+		badRequest(w, "Некорректный идентификатор создания")
+		return
+	}
+	var req store.CharacterCreation
 	if err := decodeJSON(r, &req); err != nil {
 		badRequest(w, "Некорректный запрос")
 		return
@@ -107,7 +106,11 @@ func (s *Server) handleCreateChar(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, "Неизвестная версия системы")
 		return
 	}
-	uuid, err := s.store.CreateCharacter(r.Context(), uid, req.TemplateID, req.SourceVersionID, req.IconImageUploadID, req.Data)
+	uuid, err := s.store.CreateCharacterRequest(r.Context(), uid, action, req)
+	if errors.Is(err, store.ErrCharacterCreation) {
+		conflict(w, "Запрос создания изменился или персонаж удалён")
+		return
+	}
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			badRequest(w, "Неизвестная иконка персонажа")

@@ -1,3 +1,4 @@
+import {createsCharacter} from './wizard-requests.mjs'
 import assert from 'node:assert/strict'
 import {fileURLToPath} from 'node:url'
 
@@ -66,5 +67,5 @@ export async function creationSmoke(page, url, requests) {
   assert.equal(file.width,Math.round(file.height*.8))
   const changes = (await patched).request().postDataJSON().patches
   assert.ok(changes.some(p=>p.path.join('.')==='values.ava' && p.value.upload_id===file.upload_id))
-  assert.ok(!requests.includes('POST /chars'))
+  assert.ok(!requests.some(createsCharacter))
 }

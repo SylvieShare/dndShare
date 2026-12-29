@@ -1,3 +1,4 @@
+import {createsCharacter} from './wizard-requests.mjs'
 // Only a disposable emulator with a fresh smoke install, never the public Preview package.
 import assert from 'node:assert/strict'
 import {execFile} from 'node:child_process'
@@ -45,7 +46,7 @@ try {
     await assert.rejects(shell('pidof',pkg),e=>e.code===1 && !e.stdout && !e.stderr)
     const result=await run('resume')
     assert.match(result,/OK \(1 test\)/,result)
-    assert.ok(!api.requests.some(r=>r.startsWith('POST /chars')))
+    assert.ok(!api.requests.some(createsCharacter))
     console.log(version,'restored input and verified separate draft slots after stopping PID',pid)
   }
 } finally {

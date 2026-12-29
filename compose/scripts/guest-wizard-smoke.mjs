@@ -1,3 +1,4 @@
+import {createsCharacter,creationResponse} from './wizard-requests.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 
@@ -79,7 +80,7 @@ export async function guestWizardSmoke(page,url,capture,requests) {
     await page.waitForSelector('canvas')
     await capture(red?'quick-red':'quick-dnd',2400)
     assert.equal((await record('guest:'+key)).name,'Last edit')
-    assert(!requests.includes('POST /chars'))
+    assert(!requests.some(createsCharacter))
     return
   }
   await tap(332,880)
@@ -102,7 +103,7 @@ export async function guestWizardSmoke(page,url,capture,requests) {
   if (!fresh) {
     assert.equal((await record('account:7:'+key)).name,'Ранее сохранённый')
     assert.equal((await record('guest:'+key)).name,guest.name)
-    assert.ok(!requests.includes('POST /chars'))
+    assert.ok(!requests.some(createsCharacter))
     await tap(237,keep?582:530)
     await page.waitForTimeout(2100)
   }
@@ -119,8 +120,8 @@ export async function guestWizardSmoke(page,url,capture,requests) {
   }
   assert.equal((await record('guest:'+key))?.name,keep?guest.name:undefined)
   assert.equal((await record('account:9:'+key)).name,'Другой игрок')
-  assert.ok(!requests.includes('POST /chars'))
-  const saved=page.waitForResponse(r=>r.url()===url+'api/chars' && r.request().method()==='POST',{timeout:8000})
+  assert.ok(!requests.some(createsCharacter))
+  const saved=page.waitForResponse(creationResponse,{timeout:8000})
   await tap(330,883)
   const response=await saved
   assert.ok(response.ok())
@@ -134,7 +135,7 @@ export async function guestWizardSmoke(page,url,capture,requests) {
     assert.equal(body.data.values.person_traits,guest.persona.traits)
     assert.equal(body.data.values.name,expected)
   }
-  assert.equal(requests.filter(r=>r==='POST /chars').length,1)
+  assert.equal(requests.filter(createsCharacter).length,1)
   await page.waitForURL(/#\/char\/test-/, {timeout:8000})
   assert.equal(await record('account:7:'+key),null)
   assert.equal((await record('account:9:'+key)).name,'Другой игрок')

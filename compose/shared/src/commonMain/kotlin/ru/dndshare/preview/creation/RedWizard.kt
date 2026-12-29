@@ -95,8 +95,7 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
                     nav.preview = SheetPreview(SavedSheet(sheet), Library(HandbookMetadata(), versions.associateBy { it.id }))
                     nav.go("/chars/preview")
                 } else {
-                    val uuid = space.characters.create(template.id, context.sourceVersionId, document)
-                    try { checkpoint.complete(submitted) } catch (e: Exception) { e.explanation() }
+                    val uuid = checkpoint.create(space.characters,submitted,template.id,context.sourceVersionId,document,invitation=invitation)
                     nav.afterCreation(space,uuid,invitation)
                 }
             }
@@ -105,6 +104,7 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
         val stale by checkpoint.changedElsewhere.collectAsState()
         if (stale) CreationBar(action.busy)
         else CreationBar(action.busy, if (incomplete) ({ confirmation = "partial" }) else null, { confirmation = "reset" })
+        if (!stale) PendingCreation(checkpoint,action)
         if (confirmation.isNotEmpty()) {
             val partial = confirmation == "partial"
             WizardConfirmation(

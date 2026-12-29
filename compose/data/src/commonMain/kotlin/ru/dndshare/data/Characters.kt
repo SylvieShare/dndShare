@@ -109,7 +109,7 @@ class Characters internal constructor(
     private suspend inline fun <reified T> checkpoint(key:String,empty:T) = wizardGate.withLock {
         val raw=local.read(key)
         WizardCheckpoint(local,wizardGate,key,raw,raw?.let { WireJson.decodeFromString<T>(it) } ?: empty,
-            decode={ WireJson.decodeFromString<T>(it) }) {
+            pending=local.read("$key:creation"),decode={ WireJson.decodeFromString<T>(it) }) {
             WireJson.encodeToString(it)
         }
     }
@@ -121,14 +121,9 @@ class Characters internal constructor(
     suspend fun draft(edition: Long): CreationDraft? = local.record("wizard:$edition")
 
     suspend fun saveDraft(draft: CreationDraft) = local.cache("wizard:" + draft.editionId, draft)
-    suspend fun create(template: Long, edition: Long, document: JsonObject, iconUpload: Long? = null): CreatedCharacter {
-        val request = buildJsonObject {
-            put("templateId", template)
-            put("sourceVersionId", edition)
-            if (iconUpload != null) { require(iconUpload > 0); put("iconImageUploadId", iconUpload) }
-            put("data", document)
-        }
-        val raw = http.call("/chars", "POST", request, if (iconUpload != null) ::creationIconProblem else null)
+    internal suspend fun sendCreation(attempt:CreationAttempt): CreatedCharacter {
+        val raw=http.call("/chars/creation/"+segment(attempt.action),"PUT",attempt.body,
+            if ("iconImageUploadId" in attempt.body) ::creationIconProblem else null)
         val id = WireJson.parseToJsonElement(raw).jsonObject
         account.charactersChanged(true)
         return CreatedCharacter(segment(id.text("uuid")),id["charId"].referenceId())

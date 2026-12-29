@@ -14,9 +14,11 @@ import kotlinx.coroutines.withContext
  * share a FIFO lock, including the last keystroke when the editor leaves composition. */
 class WizardCheckpoint<T> internal constructor(
     private val store:LocalStore, private val gate:Mutex, private val key:String,
-    private var expected:String?, val initial:T, private val decode:(String)->T, private val encode:(T)->String,
+    private var expected:String?, val initial:T, pending:String?, private val decode:(String)->T, private val encode:(T)->String,
 ) {
     private var closed=false
+    private val submission=WizardSubmission(store,key,pending)
+    val pendingCreation get()=submission.pending
     private val stale=MutableStateFlow(false)
     val changedElsewhere=stale.asStateFlow()
 
@@ -78,14 +80,43 @@ class WizardCheckpoint<T> internal constructor(
         }
     }
 
-    /** Clear only the submitted draft. Even this editor may have autosaved a newer
-     * selection while the server was creating the character. */
-    suspend fun complete(submitted:T) = withContext(NonCancellable) {
+    suspend fun create(
+        characters:Characters, submitted:T, template:Long, edition:Long, document:kotlinx.serialization.json.JsonObject,
+        icon:Long?=null, invitation:Invitation?=null,
+    ):CreatedCharacter {
+        val attempt=gate.withLock {
+            if (closed || stale.value || expected!=encode(submitted)) rejectStale()
+            submission.reserve(requireNotNull(expected),template,edition,document,icon,invitation) ?: rejectStale()
+        }
+        return send(characters,attempt)
+    }
+
+    suspend fun retryCreation(characters:Characters,attempt:CreationAttempt):CreatedCharacter {
         gate.withLock {
-            if (!closed) {
+            if (closed || stale.value || !submission.current(attempt)) rejectStale()
+        }
+        return send(characters,attempt)
+    }
+
+    suspend fun forgetCreation(attempt:CreationAttempt)=gate.withLock {
+        if (!submission.release(attempt)) rejectStale()
+    }
+
+    private suspend fun send(characters:Characters,attempt:CreationAttempt):CreatedCharacter {
+        val result=try {
+            characters.sendCreation(attempt)
+        } catch (failure:Problem) {
+            // Validation failed before the insert. An ambiguous timeout, lost session,
+            // rollback or conflict must retain the exact request for an explicit retry.
+            if (failure.status in setOf(400,413,422)) gate.withLock { submission.release(attempt) }
+            throw failure
+        }
+        withContext(NonCancellable) {
+            gate.withLock {
+                submission.finish(attempt)
                 closed=true
-                expected?.takeIf { it==encode(submitted) }?.let { store.replace(key,it,null) }
             }
         }
+        return result
     }
 }
