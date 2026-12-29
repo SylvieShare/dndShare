@@ -93,6 +93,8 @@ try{
         Object.assign(metrics,{prepare,focus:focus<0?null:focus,confirm})
       }
       if(weapons){
+        assert.ok(!calls.some(r=>r.path==='/api/char/hero/concentration'),
+          'Swiping to weapons must not load the spellbook concentration')
         const swipe=log.match(/weaponMetrics=(\d+),(\d+),(\d+)/)
         assert.ok(swipe)
         const [duration,longest,frames]=swipe.slice(1).map(Number)

@@ -129,4 +129,6 @@ export async function sheetMotionSmoke(page, url, capture, requests) {
   assert.ok(battle.equals(await go('ArrowLeft')),'Left arrow did not wrap to combat')
   assert.ok(stats.equals(await go('ArrowRight')),'Right arrow did not wrap to stats')
   assert.ok(requests.slice(start).every(request => request.startsWith('GET ')))
+  assert.ok(!requests.slice(start).includes('GET /char/hero/concentration'),
+    'Switching to weapons or combat must not fetch concentration for a hidden spellbook')
 }

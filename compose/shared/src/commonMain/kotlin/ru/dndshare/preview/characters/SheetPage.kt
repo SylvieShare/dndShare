@@ -267,7 +267,7 @@ internal fun SheetPage(
                                         SheetTab.Actions -> Actions(editor, derived)
                                         SheetTab.Features -> Abilities(editor, derived)
                                         SheetTab.Inventory -> Inventory(editor, derived)
-                                        SheetTab.Magic -> Spells(id,editor,derived,!memberships.value.isNullOrEmpty())
+                                        SheetTab.Magic -> Spells(id,editor,derived,!memberships.value.isNullOrEmpty(), selected = tab == page)
                                         SheetTab.Personality -> Personality(editor)
                                         SheetTab.Diary -> Unit
                                         SheetTab.History -> if (tab == page) ChangeList(editor, repo)

@@ -20,8 +20,14 @@ export async function spellSmoke(page,url,capture,requests) {
     assert.ok(result.ok())
     return result.request().postDataJSON()
   }
+  const concentrationReads=()=>requests.filter(row=>row==='GET /char/hero/concentration').length
+  assert.equal(concentrationReads(),0,'Opening the stats page must not query concentration')
+  const opened=page.waitForResponse(r=>r.request().method()==='GET' &&
+    r.url()===url+'api/char/hero/concentration',{timeout:8500})
   await tap(150,176)
+  assert.ok((await opened).ok())
   await capture('spell-book')
+  assert.equal(concentrationReads(),1,'One request for the selected book')
   // Fill and restore via the actual orbs, then verify the cast separately.
   const actionIds=new Set()
   async function setSlots(x,used,delta) {

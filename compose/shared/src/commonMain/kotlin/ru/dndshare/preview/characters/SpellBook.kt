@@ -41,7 +41,7 @@ internal class SpellPage(
 }
 
 @Composable
-internal fun Spells(id: String,editor: SheetEditor,derived: DndDerivedValues,inSession:Boolean) {
+internal fun Spells(id: String,editor: SheetEditor,derived: DndDerivedValues,inSession:Boolean, selected: Boolean) {
     val api = LocalSpace.current.applications
     val action = rememberAction()
     val scores=if (derived.missingEffects) emptyMap() else requireNotNull(derived.calculated).spells
@@ -49,22 +49,25 @@ internal fun Spells(id: String,editor: SheetEditor,derived: DndDerivedValues,inS
     val book = editor.sheet.values["spells"].objectValue()
     val tabs = book["tabs"].arrayValue().map { it.objectValue() }
     val grants = book["grants"].arrayValue().map { it.objectValue() }
-    val held = rememberRequest(id,editor.owner,editor.rolls.applicationUpdate) {
-        if (editor.owner) api.concentration(id) else buildJsonObject {}
-    }
-    val revision = editor.rolls.concentrationRevision
-    var seen by remember(id) { mutableIntStateOf(revision) }
-    LaunchedEffect(revision) {
-        if (editor.owner && seen != revision) held.retry()
-        seen = revision
-    }
+    // The pager may compose the spellbook during a swipe from stats to weapons.
+    // Keep local cards available, but only the selected book owns a live request.
+    val held = if (selected && editor.owner && !LocalOffline.current) {
+        val request = rememberRequest(api,id,editor.rolls.applicationUpdate) { api.concentration(id) }
+        val revision = editor.rolls.concentrationRevision
+        var seen by remember(request) { mutableIntStateOf(revision) }
+        LaunchedEffect(request,revision) {
+            if (seen != revision) request.retry()
+            seen = revision
+        }
+        request
+    } else null
     var end by remember { mutableStateOf(false) }
     SpellNotice(if (editor.sheet.sourceVersion == "2024")
         "За ход можно потратить только одну ячейку на сотворение заклинаний."
     else "После заклинания бонусным действием в этот же ход можно сотворить только заговор со временем накладывания 1 действие.")
-    if (editor.owner && LocalOffline.current && held.value==null) {
+    if (selected && editor.owner && LocalOffline.current) {
         ShareHint("Текущая концентрация доступна после подключения к серверу.")
-    } else if (editor.owner) Loaded(held) { active ->
+    } else if (held != null) Loaded(held) { active ->
         if (active.isNotEmpty()) ShareTile(Modifier.fillMaxWidth(), padding = PaddingValues(12.dp), gap = 4.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("КОНЦЕНТРАЦИЯ", Modifier.weight(1f), fontSize = 12.sp,
@@ -116,7 +119,7 @@ internal fun Spells(id: String,editor: SheetEditor,derived: DndDerivedValues,inS
     val other = grants.filterNot { it.text("tab_key") in assigned }
     if (other.isNotEmpty()) {
         ShareHeading("Врождённая магия и дары")
-        SpellGroups(page, other, null, held.value)
+        SpellGroups(page, other, null, held?.value)
     }
     BookTabs(page, tabs, active, { selected = tabs[it].text("key") }) { addTab = true }
     if (tabs.isEmpty()) ShareHint(if (editor.canEdit) "Создай вкладку магии, чтобы добавлять заклинания." else "Нет книг заклинаний")
@@ -136,7 +139,7 @@ internal fun Spells(id: String,editor: SheetEditor,derived: DndDerivedValues,inS
                 if (panel == "add") BookSearch(page,tab) { panel = "" }
                 if (panel == "adjust") BookEditor(page,tab) { panel = "" }
                 if (own.isEmpty() && extra.isEmpty()) ShareHint("Нет заклинаний")
-                SpellGroups(page, own + extra, tab, held.value)
+                SpellGroups(page, own + extra, tab, held?.value)
                 if (editor.canEdit && key.isNotBlank()) ShareSecondaryButton({ panel = "add" }, Modifier.fillMaxWidth(),
                     enabled = editor.enabled && editor.sheet.sourceVersionId != null) { Text("+   Найти заклинание") }
             }
@@ -264,7 +267,7 @@ internal fun SpellRow(
         CombatRow(item?.name ?: "Заклинание №$id", item?.iconImageUrl, Res.drawable.lucide_wand_sparkles,
             detail) { open("show") }
     } else SpellCard(page, item, id, readout, prepared, held, ::open)
-    val concentration = if (compact && panel.isNotEmpty() && editor.owner) {
+    val concentration = if (compact && panel.isNotEmpty() && editor.owner && !LocalOffline.current) {
         rememberRequest(page.id, editor.rolls.applicationUpdate) { page.api.concentration(page.id) }.value
     } else held
     if (readout != null && panel !in listOf("", "replace", "remove")) SpellPanel(page,readout,concentration,

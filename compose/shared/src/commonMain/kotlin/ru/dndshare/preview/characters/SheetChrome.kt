@@ -82,24 +82,19 @@ internal fun availableSheetTabs(dnd: Boolean, wide: Boolean, preview: Boolean, s
 internal fun SheetTabs(tabs: List<SheetTab>, current: SheetTab, motion: ShareTabMotion, select: (SheetTab) -> Unit, guideTarget: String? = null) {
     val wide = LocalWindow.current == ShareWindow.Desktop
     val tablet = LocalWindow.current == ShareWindow.Tablet
-    val labels = tabs.map {
-        when {
-            wide && it == SheetTab.Inventory -> "Снаряжение"
-            else -> it.title
-        }
+    val labels = remember(tabs,wide) {
+        tabs.map { if (wide && it == SheetTab.Inventory) "Снаряжение" else it.title }
     }
     Box(Modifier.fillMaxWidth().background(Share.colors.header),contentAlignment=Alignment.Center) {
         ShareIconTabs(labels, tabs.indexOf(current), { select(tabs[it]) },
             Modifier.widthIn(max=if (tablet) 730.dp else 1600.dp).shareGuideAnchor("sheet-tabs")
                 .padding(horizontal=6.dp,vertical=3.dp),
-            selectedLabelOnly = !wide && !tablet, position = motion.position, centered = true) { index ->
+            selectedLabelOnly = !wide && !tablet, position = { motion.position }, centered = true) { index ->
             val active = tabs[index] == current
-            val progress = motion.position?.let { (1f - kotlin.math.abs(it - index)).coerceIn(0f, 1f) }
-                ?: if (active) 1f else 0f
             Box(Modifier.guideControl("sheet-tab-"+tabs[index].name,guideTarget)) {
                 GameIcon(
                     painterResource(tabs[index].icon), null, size = 26.dp,
-                    mode = GameIconMode.Tinted, tint = lerp(mutedSilver, Share.colors.highlight, progress),
+                    mode = GameIconMode.Tinted, tint = lerp(mutedSilver, Share.colors.highlight, LocalShareTabProgress.current),
                     selected = active,
                 )
             }
