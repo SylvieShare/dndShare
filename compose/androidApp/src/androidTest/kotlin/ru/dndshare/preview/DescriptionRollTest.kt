@@ -33,6 +33,36 @@ class DescriptionRollTest {
 
     private fun events()=get("sessions/table/events").getValue("events").jsonArray
 
+    @Test fun expiredCampaignRequiresSelectionBeforeCasting() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("fixture")=="spells")
+        check(ui.activity.packageName=="ru.dndshare.preview.smoke")
+        waitFor("Аделина")
+        val original=get("char/hero")
+        ui.runOnUiThread {
+            val current=ui.activity
+            current.startActivity(Intent(Intent.ACTION_VIEW,
+                Uri.parse("dndshare-preview://open/char/hero?tab=spells&session=expired"),current,MainActivity::class.java))
+        }
+        val spell=shown("Путеводный огонь")
+        ui.waitUntil(15000) { ui.onAllNodesWithText("Путеводный огонь",useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty() }
+        spell.performScrollTo().performClick()
+        waitFor("Использовать на…")
+        shown("Использовать на…").performClick()
+        waitFor("Предыдущая сессия недоступна.")
+        ui.onNodeWithText("Применить").assertIsNotEnabled()
+        assertEquals(original,get("char/hero"))
+        shown("Выбрать").performClick()
+        waitFor("Маяк на скалах")
+        shown("Маяк на скалах").performClick()
+        ui.waitUntil(5000) { ui.onAllNodesWithText("Предыдущая сессия недоступна.").fetchSemanticsNodes().isEmpty() }
+        ui.onNodeWithText("Применить").assertIsEnabled().performClick()
+        fun used()=get("char/hero").getValue("data").jsonObject.getValue("values").jsonObject
+            .getValue("spells").jsonObject.getValue("slot_pools").jsonObject.getValue("long_rest").jsonArray
+            .first().jsonObject.getValue("used").jsonPrimitive.int
+        ui.waitUntil(10000) { used()==2 }
+        assertEquals(original.getValue("version").jsonPrimitive.int+1,get("char/hero").getValue("version").jsonPrimitive.int)
+    }
+
     @Test fun shareOneResultWithoutRerolling() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("fixture")=="rich-roll")
         check(ui.activity.packageName=="ru.dndshare.preview.smoke")

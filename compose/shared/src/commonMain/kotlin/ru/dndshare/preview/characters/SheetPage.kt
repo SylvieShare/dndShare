@@ -114,7 +114,7 @@ internal fun SheetPage(
                 MasterNotice(master, latest, action, offline) { action.run { request.value = repo.syncSnapshot(id, latest) } }
             }
             val editable=preview==null && live.userId==space.user?.id
-            val rolls=remember(repo,id,editable) { RollPanelState() }
+            val rolls=remember(repo,id,editable,session) { RollPanelState(session) }
             val referenceIds=remember(live.data) { space.catalogue.referenceIds(live.data) }
             val sources=rememberRequest(id,live.userId,live.sourceId,latest.sheet.sourceVersionId,referenceIds) {
                 if (preview!=null) return@rememberRequest preview.library
@@ -154,11 +154,7 @@ internal fun SheetPage(
             val memberships = rememberRequest(id,space,editable,dnd,detached) {
                 if (editable) repo.sessions(id).filterNot { it.uuid in detached } else emptyList()
             }
-            LaunchedEffect(session,memberships.value) {
-                if (session!=null && rolls.chosen==null && memberships.value.orEmpty().any { it.uuid==session })
-                    rolls.chosen=session
-            }
-            val eventSession=repo.masterSession ?: activeSheetSession(memberships.value.orEmpty(),rolls.chosen ?: session)
+            val eventSession=repo.masterSession ?: activeSheetSession(memberships.value.orEmpty(),rolls.chosen)
             if (editable && !dnd && eventSession != null && !offline) {
                 val stream = remember(space,eventSession) { space.sessions.live(eventSession) }
                 val liveRoom by key(eventSession) { stream.collectAsState(LiveSession()) }
@@ -166,7 +162,6 @@ internal fun SheetPage(
                 val member = members?.singleOrNull { it.text("charUuid") == id }
                 LaunchedEffect(eventSession, liveRoom.revoked, members) {
                     if (liveRoom.revoked || (members != null && member == null)) {
-                        rolls.chosen = null
                         detached = detached + eventSession
                     }
                 }
@@ -204,12 +199,12 @@ internal fun SheetPage(
                 action.run { nav.go("/char/" + repo.clone(id)) }
             }, history = { selectTab(SheetTab.History) }, party = {
                 if (editable && dnd) party(PartyAccess(id,memberships,rolls.chosen,{ rolls.chosen=it },
-                    { room -> rolls.chosen=null; detached=detached+room },
+                    { room -> detached=detached+room },
                     editor.enabled && !saved.pending && !request.loading && !action.busy,sheet.version,{ request.retry() }))
             })
             val sharing=if (dnd) rememberFormulaSharing(id,editor.owner) else null
             if (dnd) {
-                SheetRollPanel(id,editor,derived,memberships,session,sharing) { request.value = it }
+                SheetRollPanel(id,editor,derived,memberships,sharing) { request.value = it }
                 if (editor.owner) PendingApplication(id,editor) { request.value = it }
             }
             var review by remember(saved) { mutableStateOf<SheetReview?>(null) }
@@ -261,8 +256,8 @@ internal fun SheetPage(
             val combat = remember(derived) { CombatActions(derived) }
             val transferRoom = memberships.value?.firstOrNull { it.uuid==eventSession && !it.isGm }
             val transfer = if (transferRoom!=null && editor.owner) rememberSheetTransfer(editor,transferRoom) { request.retry() } else null
-            val descriptionRoll=remember(rolls,derived,sharing,memberships,session) {
-                sharing?.let { SheetDescriptionRolls(rolls,derived,it,memberships,session) }
+            val descriptionRoll=remember(rolls,derived,sharing,memberships) {
+                sharing?.let { SheetDescriptionRolls(rolls,derived,it,memberships) }
             }
             CompositionLocalProvider(LocalSheetFormula provides descriptionRoll,
                 LocalCombat provides combat, LocalCombatSession provides !memberships.value.isNullOrEmpty(),

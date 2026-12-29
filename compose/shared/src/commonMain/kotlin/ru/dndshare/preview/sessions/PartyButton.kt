@@ -21,10 +21,10 @@ internal fun PartyButton(access:PartyAccess) {
     val space=LocalSpace.current
     val menu=access.sessions
     val roster=menu.value.orEmpty()
-    val current=roster.firstOrNull { it.uuid==access.selected } ?: roster.firstOrNull()
+    val current=roster.selectedSession(access.selected)
     val id=access.character
     var open by remember(id,space) { mutableStateOf(false) }
-    if (current==null && !open) return
+    if (roster.isEmpty() && !open) return
     val session=current?.uuid
     val offline=LocalOffline.current
     val stream=remember(space,session,offline) {
@@ -104,7 +104,11 @@ internal fun PartyButton(access:PartyAccess) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding(),
             verticalArrangement=Arrangement.spacedBy(9.dp)) {
             if (current==null) {
-                ShareHint("Персонаж больше не участвует в сессии.")
+                if (roster.isEmpty()) ShareHint("Персонаж больше не участвует в сессии.")
+                else {
+                    ShareHint("Предыдущая сессия недоступна. Выберите другую.")
+                    ChooseRow("Сессия",roster.map { it.uuid to it.name },emptyList(),access.select)
+                }
             } else key(current.uuid) {
                 if (roster.size>1 && !busy) {
                     ChooseRow("Сессия",roster.map { it.uuid to it.name },listOf(current.uuid),access.select)

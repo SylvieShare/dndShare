@@ -44,11 +44,12 @@ internal fun ItemUseButton(
             view.applicationRecipients(id).forEach { (uuid, row) -> add(uuid to row.participantName()) }
         }
     }
-    var target by remember(party.selected?.uuid) { mutableStateOf("self") }
+    var target by remember { mutableStateOf("self") }
+    var targetRoom by remember { mutableStateOf<String?>(null) }
     val plan=options.value
     var choice by remember(plan) { mutableStateOf(plan?.options?.singleOrNull()?.key.orEmpty()) }
     val ready=plan!=null && (plan.options.isEmpty() || plan.options.any { it.key==choice })
-    val label=recipients.firstOrNull { it.first==target }?.second
+    val available=target=="self" || (targetRoom==party.selected?.uuid && recipients.any { it.first==target })
     fun dismiss() {
         if (!action.busy) {
             open=false
@@ -69,12 +70,16 @@ internal fun ItemUseButton(
                 Kicker("Кому")
                 for ((key,name) in recipients) {
                     val person=view?.participants?.firstOrNull { it.text("charUuid")==key }
-                    ShareValueRow(name,if (key==target) "Выбрано" else "Выбрать",
-                        filled=key==target,onClick=if (action.busy) null else ({ target=key }),
+                    ShareValueRow(name,if (available && key==target) "Выбрано" else "Выбрать",
+                        filled=available && key==target,onClick=if (action.busy) null else ({
+                            target=key
+                            targetRoom=party.selected?.uuid
+                        }),
                         trailing=if (person==null) null else ({ CharacterFace(person.participantImage(),name,Modifier.size(28.dp)) }))
                 }
                 if (view!=null && !allowed) ShareHint("Мастер отключил применение предметов на других участников.")
-                if (target!="self") ShareHint("Одна доза будет зарезервирована до решения. При отказе она вернётся в инвентарь.")
+                if (!available) ShareHint("Сессия или получатель изменились. Выберите цель заново.")
+                else if (target!="self") ShareHint("Одна доза будет зарезервирована до решения. При отказе она вернётся в инвентарь.")
             }
             Feedback(action)
             if (editor.rolls.applying && !action.busy) ShareHint("Закройте окно и получите результат в листе.")
@@ -87,7 +92,7 @@ internal fun ItemUseButton(
             editor.applyToSheet(space.applications,action,{ open=false;close() }) {
                 space.applications.item(id,editor.sheet,active,key,view.takeIf { who!=null },who)
             }
-        },enabled=ready && label!=null && editor.enabled && !editor.saved.pending,busy=action.busy) {
+        },enabled=ready && available && editor.enabled && !editor.saved.pending,busy=action.busy) {
             Text(if (target=="self") "Применить" else "Отправить запрос")
         }
     },dismissButton={ ShareTextButton(::dismiss,enabled=!action.busy) { Text("Закрыть") } })

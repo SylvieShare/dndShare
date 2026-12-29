@@ -177,14 +177,13 @@ internal fun SpellSaveDialog(
 internal class SheetDescriptionRolls(
     private val rolls:RollPanelState,private val derived:DndDerivedValues,
     private val sharing:FormulaSharing,private val sessions:Request<List<CharacterSession>>,
-    private val linkedSession:String?,
 ):DescriptionRollHandler {
     override fun roll(request:SheetRollRequest,overlay:DescriptionOverlay?) {
         val card=formulaCard(request,rollSheet(request,derived))
         if (overlay==null) rolls.result=card
         else overlay.show(card.roll) { dismiss ->
             val options=sessions.value.orEmpty()
-            val selected=options.selectedSession(rolls.chosen ?: linkedSession)
+            val selected=options.selectedSession(rolls.chosen)
             fun close() { if (!sharing.action.busy) dismiss() }
             ShareDialog(onDismissRequest=::close,title={ ShareHeading(card.roll.title) },text={
                 Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {

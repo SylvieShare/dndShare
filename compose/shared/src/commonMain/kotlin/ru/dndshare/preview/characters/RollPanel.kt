@@ -24,7 +24,7 @@ internal class ResultCard(
     val threshold: Int = 20, val waiting: AppNotice? = null,
 )
 
-internal class RollPanelState {
+internal class RollPanelState(linkedSession:String? = null) {
     var offer by mutableStateOf<Offer?>(null)
     var spellAttack by mutableStateOf<SpellAttackOffer?>(null)
     var notice by mutableStateOf<SaveAnnouncement?>(null)
@@ -36,7 +36,7 @@ internal class RollPanelState {
     var applicationUpdate by mutableIntStateOf(0)
     var concentrationRevision by mutableIntStateOf(0)
     var applicationResult by mutableStateOf<JsonObject?>(null)
-    var chosen by mutableStateOf<String?>(null)
+    var chosen by mutableStateOf(linkedSession)
     fun prompt(request: SheetRollRequest, mode: String = request.manualMode, stat: StatTarget? = null) {
         if (!pending && !busy && !applying) {
             spellAttack = null
@@ -54,7 +54,7 @@ internal class RollPanelState {
 @Composable
 internal fun SheetRollPanel(
     id: String, editor: SheetEditor, derived: DndDerivedValues, sessions: Request<List<CharacterSession>>,
-    linkedSession: String?, sharing:FormulaSharing?, loaded: (SavedSheet) -> Unit,
+    sharing:FormulaSharing?, loaded: (SavedSheet) -> Unit,
 ) {
     val space = LocalSpace.current
     val rolls = editor.rolls
@@ -68,7 +68,7 @@ internal fun SheetRollPanel(
     var waiting by remember(rolls) { mutableStateOf<AppNotice?>(null) }
     DisposableEffect(rolls) { onDispose { waiting?.let(notices::dismiss) } }
     val list = sessions.value.orEmpty()
-    val destination = rolls.chosen ?: linkedSession ?: editor.eventSession
+    val destination = rolls.chosen ?: editor.eventSession
     val selected = list.selectedSession(destination)
     fun perform(request: SheetRollRequest?,mode: String,originalSession: CharacterSession? = null,
                 repeat: SheetRollRecord? = null, trigger: String = "") {

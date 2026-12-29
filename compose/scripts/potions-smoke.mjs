@@ -46,6 +46,13 @@ export async function potionsSmoke(page,url,capture,requests) {
   const first=requests.length
   await page.route(session,role)
   try {
+    await page.goto(url+'#/char/elixir?session=expired')
+    await reload()
+    await open()
+    await capture('tonic-expired')
+    assert.deepEqual(requests.slice(first).filter(row=>!row.startsWith('GET ')||row.startsWith('GET /sessions/table')),[])
+    await status(3,21)
+    await page.goto('about:blank')
     await page.goto(url+'#/char/elixir')
     await reload()
     const version=await status(3,21)
@@ -94,7 +101,7 @@ export async function potionsSmoke(page,url,capture,requests) {
   await page.goto(url+'#/sessions/table?view=events')
   await reload()
   await capture('tonic-master')
-  await tap(104,510)
+  await tap(104,476)
   await capture('tonic-targets')
   assert.ok(requests.slice(first).includes('GET /sessions/table/application-targets'))
   const [decision,receipt]=await post(session+'/events/610/application',158,496)

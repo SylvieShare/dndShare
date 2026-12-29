@@ -1,5 +1,7 @@
 # Реестр переноса dndShare
 
+29 декабря, Preview 0.2.251. [Заклинания](../scripts/spell-smoke.mjs) и [зелья](../scripts/potions-smoke.mjs) открываются по устаревшей ссылке без чтения состава другой партии. [Тест Android](../androidApp/src/androidTest/kotlin/ru/dndshare/preview/DescriptionRollTest.kt) дополнительно выбирает партию и сверяет версию листа и остаток ячеек. [Сценарий с PostgreSQL](../scripts/formula-postgres.mjs) проверяет подписку после смены партии.
+
 29 декабря, Preview 0.2.250. Для [формул](../scripts/rich-roll-smoke.mjs) добавлена проверка устаревшей ссылки при одной оставшейся партии. В [сценарии медика RED](../scripts/red-role-postgres.mjs) различаем переход до подтверждения и переход после потери ответа. В первом случае ожидаем отсутствие запроса и расхода, во втором сверяем пакет, квитанцию, обе хроники, деньги и инвентарь. Сценарий медика прошёл в Chromium, Firefox и WebKit на локальном PostgreSQL. Статусы целых разделов не повышены.
 
 29 декабря, Preview 0.2.249. [Команда, транспорт и мастерская](../scripts/red-records-smoke.mjs) проверяются на локальных данных. [Личные заметки ролей](../androidApp/src/androidTest/kotlin/ru/dndshare/preview/RedRoleTest.kt) восстановлены после смены процесса на Android API 37 при 390×915 и 834×1100. [Два браузерных профиля](../scripts/red-records-postgres.mjs) проверяют обновление одного и того же поля с подтверждением владельца.

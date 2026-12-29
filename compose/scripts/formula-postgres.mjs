@@ -4,7 +4,7 @@ import {profileRecords} from './profile-boundary-smoke.mjs'
 import {checkRichRoll} from './rich-roll-smoke.mjs'
 
 const [origin,hero]=process.argv.slice(2)
-const {browser,requests,errors,actor,players,shot,tap}=await sessionFixture(origin,hero,'formula')
+const {browser,requests,errors,actor,players,shot,tap,sessions}=await sessionFixture(origin,hero,'formula')
 try {
   const {master,uuid,room,owner,peer}=await players()
   const page=owner.page, events=room+'/events'
@@ -21,10 +21,10 @@ try {
   await master.goto(origin+'/sessions/'+uuid,{waitUntil:'domcontentloaded'})
   await live
   await master.waitForSelector('canvas')
-  const open=async label=>{
+  const open=async (label,link="")=>{
     await page.goto('about:blank')
     const ready=page.waitForResponse(r=>r.url()===actor+'/sessions'&&r.ok(),{timeout:20000})
-    await page.goto(origin+'/char/'+hero+'?tab=abilities',{waitUntil:'domcontentloaded'})
+    await page.goto(origin+'/char/'+hero+'?tab=abilities'+link,{waitUntil:'domcontentloaded'})
     await ready
     await page.waitForSelector('canvas')
     await page.waitForTimeout(2100)
@@ -52,6 +52,20 @@ try {
   await open('initial')
   const notice=()=>page.screenshot({clip:{x:46,y:839,width:275,height:45}})
   const empty=await notice()
+  async function waitNotice(label){
+    // A replay can take longer than the tap animation. Wait for the actual
+    // notification, then compare the settled result against the empty area.
+    for(let i=0;i<32;i++){
+      if(!empty.equals(await notice())) {
+        await page.waitForTimeout(300)
+        await shot(page,label)
+        return notice()
+      }
+      await page.waitForTimeout(125)
+    }
+    await shot(page,label+'-timeout')
+    assert.fail(label+' notification did not appear')
+  }
   const panel=viewer=>viewer.screenshot({clip:{x:45,y:824,width:278,height:52}})
   await shot(master,'master-ready')
   const baseline=await panel(master), other=await panel(peer.page)
@@ -70,9 +84,10 @@ try {
   assert.ok(!baseline.equals(await panel(master)),'master receives a live notification')
   assert.ok(other.equals(await panel(peer.page)),'no notification for the other player')
   await open('retry')
+  const acknowledged=page.waitForResponse(r=>r.url()===events&&r.request().method()==='POST',{timeout:10000})
   await tap(page,135,242)
-  await shot(page,'confirmed')
-  const confirmation=await notice()
+  assert.ok((await acknowledged).ok())
+  const confirmation=await waitNotice('confirmed')
   assert.ok(!empty.equals(confirmation),'successful replay should be visible')
   assert.deepEqual(packets,[packets[0],packets[0]])
   assert.ok(!await pending())
@@ -94,12 +109,32 @@ try {
   const denied=page.waitForResponse(r=>r.url()===events&&r.request().method()==='POST',{timeout:5000})
   await tap(page,135,242)
   assert.equal((await denied).status(),403)
-  await shot(page,'denied')
-  const rejection=await notice()
+  const rejection=await waitNotice('denied')
   assert.ok(!empty.equals(rejection) && !confirmation.equals(rejection),'show rejection after panel closes')
   assert.deepEqual(packets[3],packets[2])
   assert.ok(!await pending())
+  // A stale link must not subscribe to the new party, even when it is the only one available.
+  await page.goto('about:blank')
+  const {uuid:next}=await json(await master.request.post(sessions,{data:{name:'Другой стол',systemId:1,sourceVersionId:1}}))
+  const nextRoom=sessions+'/'+next
+  const joined=await page.request.post(nextRoom+'/join',{data:{charId:id,replaceExisting:false}})
+  assert.equal(joined.status(),204)
+  const traffic=[]
+  page.on('request',request=>{
+    const url=request.url()
+    if(url.startsWith(nextRoom)||url.startsWith(actor+'/interactions')||url.startsWith(actor+'/item-transfers')) traffic.push(url)
+  })
+  await open('expired','&session='+uuid)
+  const menu=()=>page.screenshot({clip:{x:52,y:78,width:264,height:180}})
+  const closed=await menu()
+  await tap(page,318,34)
+  assert.ok(!closed.equals(await menu()),'party chooser opened')
+  await shot(page,'choose-party')
+  assert.deepEqual(traffic,[])
+  assert.deepEqual((await json(await master.request.get(nextRoom+'/events'))).events,[])
+  const connected=page.waitForResponse(r=>r.url().startsWith(nextRoom+'/live')&&r.ok(),{timeout:20000})
   await open('recovered')
+  await connected
   assert.equal(packets.length,4)
   assert.ok(empty.equals(await notice()),'a resolved command must not reopen')
   assert.ok((await json(await page.request.get(origin+'/api/chars'))).chars.some(c=>c.uuid===hero))

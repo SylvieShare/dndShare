@@ -50,6 +50,27 @@ export async function spellSmoke(page,url,capture,requests) {
   await setSlots(133,3,-2)
   await setSlots(178,1,2)
   const first=requests.length
+  // An old campaign link must not start another party's stream or charge its spell slot.
+  const sheetBefore=await (await page.request.get(url+'api/char/hero')).json()
+  async function book(suffix){
+    await page.goto('about:blank')
+    const joined=page.waitForResponse(r=>r.url()===url+'api/char/hero/sessions'&&r.ok())
+    await page.goto(url+'#/char/hero?tab=spells'+suffix)
+    await joined
+    await page.waitForSelector('canvas')
+    await page.waitForTimeout(1700)
+  }
+  await book('&session=expired')
+  await page.mouse.move(120,600)
+  await page.mouse.wheel(0,530)
+  await page.waitForTimeout(600)
+  await tap(114,615)
+  await tap(120,314)
+  await capture('spell-expired')
+  await tap(308,884)
+  assert.deepEqual(requests.slice(first).filter(row=>!row.startsWith('GET ')||row.startsWith('GET /sessions/table')),[])
+  assert.deepEqual(await (await page.request.get(url+'api/char/hero')).json(),sheetBefore)
+  await book('')
   await page.mouse.move(120,600)
   await page.mouse.wheel(0,530)
   await page.waitForTimeout(600)
@@ -59,6 +80,7 @@ export async function spellSmoke(page,url,capture,requests) {
   await capture('spell-targets')
   assert.ok(requests.slice(first).every(r=>r.startsWith('GET ')))
   const cast=await perform('spell-cast',308,884)
+  assert.equal(cast.sessionUuid,'table')
   assert.equal(cast.optionKey,'light')
   assert.equal(cast.spendSlot,true)
   assert.equal(cast.pool,'long_rest')
