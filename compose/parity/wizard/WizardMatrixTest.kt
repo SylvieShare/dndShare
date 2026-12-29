@@ -201,6 +201,28 @@ class WizardMatrixTest {
         assertTrue(issues.isEmpty(),issues.joinToString(" / "))
     }
 
+    /** Reopen the first-level values with the same Go dispatcher as the actual sheet. */
+    private fun opened(sheet: CharacterSheet, ctx: CreationContext): JsonObject {
+        val derived = DndDerivedValues(sheet, ctx.items, ctx.metadata).tested()
+        val totals = derived.metrics
+        return buildJsonObject {
+            putJsonArray("stats") {
+                for (id in creationStats) {
+                    val stat = totals.stats.getValue(id)
+                    addJsonArray { add(stat.total); add(stat.modifier); add(stat.save.total) }
+                }
+            }
+            put("proficiency", totals.proficiency)
+            put("armor", totals.defense.total)
+            put("initiative", totals.initiative)
+            put("speed", derived.speed())
+            put("maximum", derived.hpMaximum())
+            put("defenses", JsonArray(sheetDefenses(sheet, ctx.items).map {
+                it.text("kind").ifBlank { "resistance" } + ":" + it["damage_type"].referenceId()
+            }.sorted().map(::JsonPrimitive)))
+        }
+    }
+
     @Test fun compareVue() {
         val rules = read(File(profiles, "creation.json"))
         val meta = HandbookMetadata(suggests = sample.getValue("suggests").jsonObject.mapValues { (_, rows) ->
@@ -215,6 +237,7 @@ class WizardMatrixTest {
                     version = edition.text("version"),
                     selected = row.getValue("selected").jsonObject.mapValues { it.value.jsonPrimitive.long },
                     raceVariant = row.text("raceVariant"),
+                    equipmentChoices = row.getValue("kit").jsonObject,
                     persona = mapOf("alignment" to "Законно-добрый", "appearance" to "<p>Шрам</p>",
                         "traits" to "<p>Верность</p>", "age" to "35"),
                     assignments = creationStats.withIndex().associate { it.value to it.index },
@@ -256,6 +279,19 @@ class WizardMatrixTest {
                     put("scores",JsonArray(creationStats.map { JsonPrimitive(sheet.statScore(it)) }))
                     put("defenses",JsonArray(values["defenses"].arrayValue()))
                 }
+                val expected = requireNotNull(row["opened"] as? JsonObject) { "Regenerate matrix.json with node parity/wizard.mjs" }
+                // Keep comparing the raw legacy grant above. The new sheet starts
+                // at the projected maximum instead of starting injured.
+                val created = sheet.copy(data = ctx.testedCreation())
+                val effective = opened(created,ctx)
+                val hp = created.values["hp"].objectValue()
+                val label = "${draft.version} ${draft.selected} ${draft.raceVariant}"
+                assertEquals(row["hp"], hp["max"].objectValue()["base"], label)
+                assertEquals(row["hp"], hp["history"].arrayValue().single().jsonObject["gain"], label)
+                assertEquals(expected["maximum"], hp["current"], label)
+                assertEquals(expected.keys,effective.keys)
+                for ((key,actual) in effective) if (actual != expected[key])
+                    mismatches.add("opened.$key ${draft.version} ${draft.selected} ${draft.raceVariant} $actual vs ${expected[key]}")
                 for ((key,actual) in result) if (actual != row[key])
                     mismatches.add("$key ${draft.selected} ${draft.raceVariant} $actual vs ${row[key]}")
                 assertNotNull(equipmentPlan(ctx),draft.selected.toString())

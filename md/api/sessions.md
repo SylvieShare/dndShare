@@ -29,7 +29,12 @@ World records returned by `GET /api/sessions/{uuid}/world` (locations, NPCs and 
 - `GET /api/sessions/{uuid}` is available to the DM and attached participants.
   It returns `myRole`, optional `myCharUuid`, the current chapter and participant
   snapshots with `publicVisible` plus a technical `version` next to each character
-  payload. `GET /api/sessions/{uuid}/live` is
+  payload. For D&D participants with applicable HP rules, the optional integer
+  `hpMaximum` on the participant is the effective cap, including active bonuses.
+  Use it in place of the stored maximum, without adding bonuses again. If absent,
+  read the usual `data.values.hp.max`. Only the owner, GM and peers allowed to see
+  HP receive this field. The character document itself is unchanged.
+  `GET /api/sessions/{uuid}/live` is
   the authenticated shared SSE stream. `update` includes authorized
   `roster: {fromSequence,sequence,data?,patches}` and
   `chronicle: {events,updates,baseline?}`; initial connection supplies the roster snapshot.

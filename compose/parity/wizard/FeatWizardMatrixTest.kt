@@ -35,7 +35,13 @@ class FeatWizardMatrixTest {
                 val draft = base.draft.copy(choices = choices, method = "point",
                     scores = creationStats.associateWith { case["score"].number() },
                     selected = mapOf("charClass" to case.getValue("cls").jsonPrimitive.long))
-                val values = assembleCharacter(base.copy(draft = draft), stableIds = true).getValue("values").jsonObject
+                val ctx = base.copy(draft = draft)
+                val values = assembleCharacter(ctx, stableIds = true).getValue("values").jsonObject
+                val initial = ctx.testedCreation()
+                val opened = CharacterSheet("DND5",1,initial,1,sourceVersion=draft.version)
+                val derived = DndDerivedValues(opened,ctx.items,meta).tested()
+                assertEquals(derived.hpMaximum(),opened.values["hp"].objectValue()["current"].number(),id)
+                assertEquals(values["hp"].objectValue()["max"],opened.values["hp"].objectValue()["max"],id)
                 val expected = case.getValue("expected").jsonObject
                 val actual = capture(values)
                 assertEquals(expected.keys, actual.keys)

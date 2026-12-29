@@ -22,6 +22,26 @@ class CreationDocumentTest {
     private fun context(items: List<CatalogueItem>, data: CreationDraft = draft) =
         CreationContext(data, items, HandbookMetadata(), JsonObject(emptyMap()))
 
+    @Test fun newCharacterStartsAtProjectedMaximumWithoutPersistingTheSameBonusTwice() {
+        val hero = draft.copy(selected=mapOf("race" to 10L,"charClass" to 11L),choices=emptyMap())
+        val ctx=context(listOf(
+            item(10,8,"{}"), item(11,9,"""{"hit_die":"d10"}"""),
+            item(12,3,"""{"race_ids":[10],"hp_bonuses":[{"per_level":1},{"level":2,"base":50}]}"""),
+            item(13,4,"""{"class_ids":[11],"hp_bonuses":[{"base":2}]}"""),
+        ),hero)
+        val data=ctx.testedCreation()
+        val sheet=CharacterSheet("DND5",1,data,1)
+        val health=sheet.values["hp"].objectValue()
+        assertEquals(10,sheet.hpMaximum())
+        assertEquals(10,health["history"].arrayValue().single().objectValue()["gain"].number())
+        assertEquals(13,health["current"].number())
+        val hit=assertNotNull(sheet.healthChange(HealthOperation.Damage,4,13))
+        val wounded=JsonObject(health + ("current" to JsonPrimitive(hit.current)))
+        val reopened=sheet.copy(data=JsonObject(data+("values" to JsonObject(sheet.values+("hp" to wounded)))))
+        assertEquals(13,DndDerivedValues(reopened,ctx.items).tested().hpMaximum())
+        assertEquals(9,reopened.values["hp"].objectValue()["current"].number())
+    }
+
     @Test fun featureChoicesPersistWithTheirOwnerAndGateOnlyTheChosenSpells() {
         val ctx = context(listOf(job, ability))
         val values = creationEvaluation(ctx).values

@@ -57,12 +57,16 @@ func applicationOwnerLevel(data, values map[string]any) int {
 // Mirror the sheet's hp_bonuses contract, including class level and active
 // magic equipment. The cap is calculated from the locked recipient document.
 func applicationHPMaximum(ctx context.Context, tx pgx.Tx, values map[string]any) (int, error) {
-	hp := object(values["hp"])
-	var features []sheetrules.HitPointBonus
 	sources, err := applicationRuleSources(ctx, tx, values)
 	if err != nil {
 		return 0, err
 	}
+	return maximumWithSources(values, sources), nil
+}
+
+func maximumWithSources(values map[string]any, sources []applicationRuleSource) int {
+	hp := object(values["hp"])
+	var features []sheetrules.HitPointBonus
 	for _, source := range sources {
 		data, level := source.Data, source.Level
 		for _, v := range array(data["hp_bonuses"]) {
@@ -72,7 +76,7 @@ func applicationHPMaximum(ctx context.Context, tx pgx.Tx, values map[string]any)
 			}
 		}
 	}
-	return sheetrules.MaximumHP(hp["max"], features), nil
+	return sheetrules.MaximumHP(hp["max"], features)
 }
 
 func applyApplicationTx(ctx context.Context, tx pgx.Tx, doc transferDocument, p ApplicationPlan, uid string) (ApplicationResult, error) {

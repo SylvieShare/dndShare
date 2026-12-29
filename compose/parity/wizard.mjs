@@ -1,4 +1,5 @@
 // Explicit, read-only snapshot. Ordinary Gradle builds never contact the game API.
+import {wizardOpening} from './wizard-open.mjs'
 import {advancementVectors} from './advancement.mjs'
 import {createRequire} from 'node:module'
 import {fileURLToPath,pathToFileURL} from 'node:url'
@@ -46,7 +47,7 @@ function children(parent,options,key) {
   const rows=options.filter(row=>Number(row.data[key]?.id??row.data[key])===parent.id)
   return rows.length?rows:[null]
 }
-function vectors({version,items},build,grantedSpellsAt,suggests,{abilitySpellGrantRows,syncAbilityGrantedSpells}) {
+function vectors({version,items},build,grantedSpellsAt,suggests,{abilitySpellGrantRows,syncAbilityGrantedSpells},opened,gear,bgRules) {
   const byId=new Map(items.map(item=>[item.id,item]))
   let refreshed=0
   const labels=new Map(Object.entries(suggests).map(([type,list])=>[String(type),new Map(list.map(row=>[Number(row.id),row.value]))]))
@@ -57,6 +58,12 @@ function vectors({version,items},build,grantedSpellsAt,suggests,{abilitySpellGra
   const races=byType(8),classes=byType(9),subs=byType(16),specialties=byType(17),bg=byType(11)
   assert(races.length && classes.length && bg.length,'Incomplete edition '+version)
   const raceAbilityItems=byType(3),classAbilityItems=byType(4)
+  const pool=items.filter(row=>[1,2,12,13,14,19].includes(row.typeId))
+  const outfits=new Map(classes.map(cls=>{
+    const profile=gear.resolveStartingEquipmentProfile(gear.startingEquipmentProfile(cls,version),pool)
+    const kit=firstKit(profile)
+    return [cls.id,{kit,equipment:gear.selectedStartingEquipment(profile,kit)}]
+  }))
   const cases=[]
   for(const race of races) for(const sub of children(race,subs,'race')) {
     for(const variant of (race.data.variants?.length?race.data.variants:[null])) {
@@ -64,7 +71,9 @@ function vectors({version,items},build,grantedSpellsAt,suggests,{abilitySpellGra
         const chosen={race:select(race),charClass:select(cls),subrace:select(sub),subclass:select(spec),background:select(bg[cases.length%bg.length])}
         const raceVariant=variant?.value??''
         const grantedSpellIds=[...new Set(grantedSpellsAt([cls,spec].filter(Boolean),1).map(row=>row.spellId))]
+        const {kit,equipment}=outfits.get(cls.id)
         const result=build({...chosen,rulesVersion:version,raceVariant,suggestValue,persona,
+          equipment,backgroundEquipment:bgRules.backgroundStartingEquipment(chosen.background.item,items,{}),
           originFeat:items.find(item=>item.id===chosen.background.item.data.origin_feat_id),
           raceAbilityItems,classAbilityItems,grantedSpellIds,scores:{STR:15,DEX:14,CON:13,INT:12,WIS:10,CHA:8}}).data.values
         const scores=['STR','DEX','CON','INT','WIS','CHA'].map(stat=>result[stat].value.base+result[stat].value.bonuses.reduce((n,x)=>n+x.value,0))
@@ -81,7 +90,7 @@ function vectors({version,items},build,grantedSpellsAt,suggests,{abilitySpellGra
           .filter(([,v])=>v.length).map(([key,v])=>[key,[...new Set(v)].sort()]))
         const skills=Object.fromEntries(stats.flatMap(stat=>Object.entries(result[stat].skills||{})
           .filter(([,row])=>row.up).map(([key,row])=>[key,Number(row.up)])))
-        cases.push({selected,raceVariant,hp:result.hp.current,speed:result.speed.base,scores,defenses:result.defenses||[],
+        cases.push({selected,raceVariant,kit,opened:opened(result),hp:result.hp.current,speed:result.speed.base,scores,defenses:result.defenses||[],
           raceFeatures:ids(result.abilities_race),classFeatures:ids(result.abilities_class),
           feats:ids(result.abilities_feats),saves:stats.filter(stat=>result[stat].save_up),proficiencies,skills,notes:result.notes||'',
           identity:Object.fromEntries(Object.keys(persona).map(k=>[k,result['person_'+k]])),
@@ -139,22 +148,27 @@ async function redVectors(server, rows) {
   return vectors
 }
 
+function firstKit(profile) {
+  const picks=rows=>Object.fromEntries((rows??[]).map(p=>[p.id,Array(p.count??1).fill(p.options[0]?.id)]))
+  const kit={__fixed:{picks:picks(profile.fixedPicks)}}
+  for(const group of profile.groups) {
+    const o=group.options[0]
+    kit[group.id]={optionId:o.id,picks:picks(o.picks)}
+  }
+  return kit
+}
+
 function possessionCases({items,version},pool,gear,bg,build,suggests) {
   const suggestValue=(type,id)=>suggests[type]?.find(row=>row.id===Number(id))?.value??''
   const cases=[]
   const classes=items.filter(i=>i.typeId===9)
   const backgrounds=items.filter(i=>i.typeId===11)
   const race=select(items.find(i=>i.typeId===8))
-  const picks=rows=>Object.fromEntries((rows??[]).map(p=>[p.id,Array(p.count??1).fill(p.options[0]?.id)]))
   const compact=row=>[row.item_id,row.count??1,row.params??{}]
   for(const [index,origin] of backgrounds.entries()) {
     const cls=classes[index%classes.length]
     const profile=gear.resolveStartingEquipmentProfile(gear.startingEquipmentProfile(cls,version),pool)
-    const kit={__fixed:{picks:picks(profile.fixedPicks)}}
-    for(const group of profile.groups) {
-      const o=group.options[0]
-      kit[group.id]={optionId:o.id,picks:picks(o.picks)}
-    }
+    const kit=firstKit(profile)
     const choices=bg.backgroundChoiceProfile(origin,items)
     const base=Object.fromEntries((choices?.choices??[]).map(c=>[c.key,c.options[0]?.id]))
     const variants=[base]
@@ -218,7 +232,13 @@ try {
     console.log(edition.version,edition.possessions.length,'inventory cases')
     console.log(edition.version,edition.kits.length,'kits',edition.kits.flatMap(k=>k.groups.flatMap(g=>g[1])).length,'branches')
   }
-  for(const edition of sample.editions)edition.cases=vectors(edition,buildCharacterData,grantedSpellsAt,sample.suggests,spellRules)
+  const opening=await wizardOpening(server)
+  for(const edition of sample.editions){
+    edition.cases=vectors(edition,buildCharacterData,grantedSpellsAt,sample.suggests,spellRules,opening(edition,sample.suggests),equipment,backgroundRules)
+    const withHp=edition.cases.filter(row=>row.opened.maximum!==row.hp).length
+    const withDefenses=edition.cases.filter(row=>row.opened.defenses.length).length
+    console.log(edition.version,withHp,'different HP maxima,',withDefenses,'cases with defenses on opening')
+  }
   for(const edition of sample.editions)edition.advancement=await advancementVectors(server,edition)
   sample.redCases=await redVectors(server,sample.red)
   await fs.writeFile(path.join(output,'matrix.json'),JSON.stringify(sample))

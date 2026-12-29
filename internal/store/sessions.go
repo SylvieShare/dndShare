@@ -34,6 +34,7 @@ type GameSession struct {
 
 // SessionParticipantData — участник сессии с данными персонажа (порт model/SessionParticipantData.kt).
 type SessionParticipantData struct {
+	HPMaximum       *int           `json:"hpMaximum,omitempty"`
 	SourceVersionID *int64         `json:"sourceVersionId,omitempty"`
 	SourceVersion   *string        `json:"sourceVersion,omitempty"`
 	UserID          int64          `json:"-"`
@@ -180,7 +181,14 @@ func (s *Store) GetSessionParticipants(ctx context.Context, sessionID int64) ([]
 		_ = json.Unmarshal(charData, &p.Data)
 		out = append(out, p)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	if err := s.attachParticipantMaxima(ctx, out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // SessionIDForCharacter returns the active session currently containing a

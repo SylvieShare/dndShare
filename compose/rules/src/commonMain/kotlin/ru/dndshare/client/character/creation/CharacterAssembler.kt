@@ -4,6 +4,23 @@ import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 
+/**
+ * Finalize a new sheet only. The history and stored maximum contain the class
+ * gain. Active feature bonuses belong to the projection and must never be
+ * copied into the base, or they would be added again when reopening the sheet.
+ */
+suspend fun CreationContext.initialDocument(engine: SheetEngine): JsonObject {
+    val document = assembleCharacter(this)
+    if (draft.template != "DND5") return document
+    val sheet = CharacterSheet("DND5", 0, document, 0, sourceVersion = draft.version)
+    if (ownedFeatureRules(sheet, items, "hp_bonuses").none()) return document
+    val maximum = DndDerivedValues(sheet, items, metadata).evaluate(engine).hpMaximum()
+    val hp = sheet.values["hp"].objectValue()
+    if (hp["current"].number() == maximum) return document
+    val full = JsonObject(hp + ("current" to JsonPrimitive(maximum)))
+    return JsonObject(document + ("values" to JsonObject(sheet.values + ("hp" to full))))
+}
+
 fun assembleCharacter(
     context: CreationContext,
     includePossessions: Boolean = true,

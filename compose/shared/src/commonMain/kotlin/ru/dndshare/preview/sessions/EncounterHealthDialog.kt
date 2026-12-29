@@ -81,7 +81,8 @@ internal fun MemberHealth(view: SessionView, player: JsonObject, rules: Request<
         return
     }
     val hp = values["hp"] as? JsonObject ?: return
-    val maximum = CharacterSheet("DND5", 0, data, 0).hpMaximum()
+    val maximum = player["hpMaximum"]?.jsonPrimitive?.intOrNull
+        ?: CharacterSheet("DND5", 0, data, 0).hpMaximum()
     if (maximum <= 0 || hp["current"] == null) return
     val pools = confirmed
         ?: HealthPools(hp["current"].number(), maximum, hp["temp"].number())

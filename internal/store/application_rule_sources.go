@@ -12,22 +12,22 @@ type applicationRuleSource struct {
 	Level       int
 }
 
-func applicationRuleSources(ctx context.Context, tx pgx.Tx, values map[string]any) ([]applicationRuleSource, error) {
-	sources := []applicationRuleSource{}
-	type candidate struct {
-		id       int64
-		magic    bool
-		equipped bool
-		entry    map[string]any
-	}
-	candidates := []candidate{}
+type ruleCandidate struct {
+	id       int64
+	magic    bool
+	equipped bool
+	entry    map[string]any
+}
+
+func ruleCandidates(values map[string]any) []ruleCandidate {
+	candidates := []ruleCandidate{}
 	for _, field := range []string{"abilities_race", "abilities_class", "abilities_story", "abilities_feats"} {
 		for _, v := range array(values[field]) {
 			e := object(v)
 			if field == "abilities_feats" && e["requirements_met"] == false {
 				continue
 			}
-			candidates = append(candidates, candidate{id: int64(number(e["id"])), entry: e})
+			candidates = append(candidates, ruleCandidate{id: int64(number(e["id"])), entry: e})
 		}
 	}
 	add := func(entries []any, equipped bool) {
@@ -38,7 +38,7 @@ func applicationRuleSources(ctx context.Context, tx pgx.Tx, values map[string]an
 				id = number(e["item_id"])
 			}
 			if id > 0 {
-				candidates = append(candidates, candidate{int64(id), true, equipped, e})
+				candidates = append(candidates, ruleCandidate{int64(id), true, equipped, e})
 			}
 		}
 	}
@@ -48,7 +48,23 @@ func applicationRuleSources(ctx context.Context, tx pgx.Tx, values map[string]an
 	for _, s := range array(items["sections"]) {
 		add(array(object(s)["items"]), false)
 	}
-	for _, c := range candidates {
+	return candidates
+}
+
+func (c ruleCandidate) resolve(values, data map[string]any, kind int) (applicationRuleSource, bool) {
+	level := applicationOwnerLevel(data, values)
+	if c.magic {
+		magic := object(object(c.entry["params"])["magic"])
+		if kind != 19 || magic["lost"] == true || c.entry["count"] != nil && number(c.entry["count"]) <= 0 || data["activation"] != "carried" && !c.equipped || data["attunement"] != "none" && magic["attuned"] != true || level < max(1, number(data["level"])) {
+			return applicationRuleSource{}, false
+		}
+	}
+	return applicationRuleSource{data, c.entry, level}, true
+}
+
+func applicationRuleSources(ctx context.Context, tx pgx.Tx, values map[string]any) ([]applicationRuleSource, error) {
+	sources := []applicationRuleSource{}
+	for _, c := range ruleCandidates(values) {
 		if c.id <= 0 {
 			continue
 		}
@@ -60,14 +76,9 @@ func applicationRuleSources(ctx context.Context, tx pgx.Tx, values map[string]an
 		if err != nil {
 			return nil, err
 		}
-		level := applicationOwnerLevel(data, values)
-		if c.magic {
-			magic := object(object(c.entry["params"])["magic"])
-			if kind != 19 || magic["lost"] == true || c.entry["count"] != nil && number(c.entry["count"]) <= 0 || data["activation"] != "carried" && !c.equipped || data["attunement"] != "none" && magic["attuned"] != true || level < max(1, number(data["level"])) {
-				continue
-			}
+		if source, ok := c.resolve(values, data, kind); ok {
+			sources = append(sources, source)
 		}
-		sources = append(sources, applicationRuleSource{data, c.entry, level})
 	}
 	return sources, nil
 }

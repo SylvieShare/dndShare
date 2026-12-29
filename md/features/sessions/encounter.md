@@ -388,6 +388,8 @@ encounter combatant, so changing it is reflected across every encounter section.
 
 ## Participant indicators and multi-selection
 
+For D&D characters, the Compose roster and public encounter use the effective HP cap from the same rules as healing. Temporary HP remain separate. The public display uses the cap for its health bands and only receives numeric values when the GM enables them.
+
 `ParticipantStats` loads the participant's abilities, equipment, armor bases
 and effects when the tile mounts and refreshes them when participant data changes.
 `participantDefenses` uses the shared equipped

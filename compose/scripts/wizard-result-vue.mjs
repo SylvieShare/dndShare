@@ -50,6 +50,11 @@ export async function openWizardResultInVue(page,url,uuid,original,{kind='grant'
         assert.ok(text.includes('Атлет') && text.includes('Щит'))
         assert.equal(await vue.getByText(marker,{exact:true}).count(),2)
       }else{
+        if(process.argv.includes('--wizard-rollup')){
+          const hp=values.hp.current
+          const summary=await vue.locator('.dnd-heading .portrait').first().getAttribute('aria-description')
+          assert.ok(summary?.includes('здоровье '+hp+' из '+hp),'Unexpected HP in Vue: '+summary)
+        }
         assert.ok(text.includes('Атака') && text.includes('Урон'))
         assert.equal(await vue.getByText(marker,{exact:true}).count(),1)
       }

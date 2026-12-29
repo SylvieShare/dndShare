@@ -2,6 +2,8 @@ package ru.dndshare.client.character
 
 import kotlinx.coroutines.runBlocking
 import ru.dndshare.client.model.CatalogueItem
+import ru.dndshare.client.character.creation.CreationContext
+import ru.dndshare.client.character.creation.initialDocument
 import ru.dndshare.client.red.*
 import java.io.File
 
@@ -24,6 +26,7 @@ private val testEngine=SheetEngine { input ->
         check(process.waitFor()==0)
         raw
     }
+internal fun CreationContext.testedCreation() = runBlocking { initialDocument(testEngine) }
 internal fun DndDerivedValues.tested()=runBlocking { evaluate(testEngine) }
 internal fun testVampire(values:kotlinx.serialization.json.JsonObject)=runBlocking {
     vampireTotals(values,testEngine)

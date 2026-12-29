@@ -97,6 +97,7 @@ private fun ColumnScope.Wizard(
     val nav = LocalNav.current
     val action = rememberAction()
     val invitation = LocalCreationInvitation.current
+    val engine = LocalSheetEngine.current
     var draft by remember(setup) { mutableStateOf(setup.content.draft) }
     val small = draft.template == "VTM20"
     val resources = rememberRequest(setup) {
@@ -176,7 +177,7 @@ private fun ColumnScope.Wizard(
                 return@run
             }
             val named = if (partial && draft.name.isBlank()) ctx.copy(draft = draft.copy(name = "Без имени")) else ctx
-            val doc = withContext(Dispatchers.Default) { assembleCharacter(named) }
+            val doc = withContext(Dispatchers.Default) { named.initialDocument(engine) }
             if (preview) {
                 val sheet = CharacterSheet(draft.template, 0, doc, 0, sourceId = edition.sourceId,
                     sourceName = edition.sourceName, sourceVersionId = edition.sourceVersionId,

@@ -111,6 +111,9 @@ func SessionParticipantView(p SessionParticipantData, settings SessionSettings, 
 	if dm || own {
 		return p
 	}
+	if !settings.Players.SeeHP {
+		p.HPMaximum = nil
+	}
 	values, _ := p.Data["values"].(map[string]any)
 	if p.TemplateName == "CYBERPUNK_RED" {
 		identity := object(values["identity"])

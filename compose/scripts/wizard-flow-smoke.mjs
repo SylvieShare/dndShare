@@ -2,6 +2,15 @@ import assert from 'node:assert/strict'
 import {redFixture} from './red-fixture.mjs'
 
 export function wizardFixture(data){
+  if(process.argv.includes('--wizard-rollup')){
+    Object.assign(data.items.find(i=>i.id===54).data,{
+      race_ids:[50],hp_bonuses:[{per_level:1},{base:25,level:2}],
+      defenses:[{kind:'resistance',damage_type:5}],
+      derived_effects:[{kind:'speed_bonus',value:5}],
+    })
+    data.items.find(i=>i.id===50).data.speed=30
+    data.items.find(i=>i.id===55).data.hp_bonuses=[{per_level:2}]
+  }
   if(process.argv.includes('--edition-2024')){
     for(const item of data.items)item.compatibility=[{sourceVersionId:2,status:'native'}]
     data.items.find(i=>i.id===52).data.origin_feat_id=55
@@ -276,7 +285,15 @@ export async function wizardFlow(page,url,capture,requests,review=null) {
     assert.equal(values.name,name)
     assert.equal(values.race.id,50)
     assert.equal(values.classes[0].id,51)
-    assert.equal(values.hp.current,10)
+    const rollup=process.argv.includes('--wizard-rollup')
+    assert.equal(values.hp.current,rollup?(revised?13:11):10)
+    if(rollup){
+      assert.equal(values.hp.max.base,10)
+      assert.deepEqual(values.hp.max.bonuses,[])
+      assert.equal(values.hp.history[0].gain,10)
+      assert.ok(values.abilities_race.some(row=>row.id===54))
+      assert.equal(values.speed.base,30)
+    }
     const inventory=[...(values.weapon||[]),...(values.items?.equipped||[]),...(values.items?.sections||[]).flatMap(s=>s.items)]
     assert.ok(inventory.some(i=>i.item_id===9805),'Purchase missing from the created sheet')
     if(process.argv.includes('--wizard-background')){

@@ -19,6 +19,10 @@ func participantHP(participant store.SessionParticipantData) (float64, float64, 
 		return 0, 0, false
 	}
 	hp := objectValue(objectValue(participant.Data, "values"), "hp")
+	if participant.HPMaximum != nil {
+		maximum := float64(*participant.HPMaximum)
+		return healthInteger(hp["current"]), maximum, maximum > 0
+	}
 	maximumData, _ := hp["max"].(map[string]any)
 	if maximumData == nil {
 		maximum := math.Max(0, healthInteger(hp["max"]))
