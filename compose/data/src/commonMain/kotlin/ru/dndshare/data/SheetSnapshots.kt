@@ -6,13 +6,14 @@ import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 import kotlin.uuid.Uuid
 
-fun interface PriorSheetStorage {
+interface PriorSheetStorage {
+    suspend fun documentFingerprint(document:String):String
     suspend fun snapshots(owner:Long,id:String):PriorRecord?
 }
 
 class LocalSheetVersion internal constructor(
     internal val id:String, internal val baseline:SavedSheet, internal val stamp:String,
-    internal val index:Int, val legacy:Boolean, val title:String, val document:JsonObject,
+    internal val receiptKey:String, internal val index:Int, val legacy:Boolean, val title:String, val document:JsonObject,
     val copyId:String?,internal val attempt:String?,
 ) {
     val matches=baseline.sheet.data==document
@@ -58,8 +59,20 @@ class SheetSnapshots internal constructor(
         val rows=mutableListOf<LocalSheetVersion>()
         var warning:String?=null
         suspend fun append(stamp:String,index:Int,legacy:Boolean,title:String,data:JsonObject) {
-            val state=local.read(receipt(id,stamp))
-            rows+=LocalSheetVersion(id,expected,stamp,index,legacy,title,data,
+            // The Vue list rotates. Keep the list stamp for freshness checks, but
+            // key recovery by this document so its receipt follows it across positions.
+            val oldKey=receipt(id,stamp)
+            val key=if (legacy) receipt(id,"document:"+requireNotNull(prior).documentFingerprint(data.toString())) else oldKey
+            var state=local.read(key)
+            if (legacy && state==null) {
+                val previous=local.read(oldKey)
+                if (previous!=null) {
+                    // The preceding client may still be open. Do not remove its marker.
+                    if (!local.replacePair(LocalChange(key,null,previous),LocalChange(oldKey,previous,previous))) changed()
+                    state=previous
+                }
+            }
+            rows+=LocalSheetVersion(id,expected,stamp,key,index,legacy,title,data,
                 state?.takeIf { it.startsWith("created:") }?.substringAfter(':'),
                 state?.takeIf { it.startsWith("sending:") })
         }
@@ -91,7 +104,7 @@ class SheetSnapshots internal constructor(
 
     suspend fun copy(version:LocalSheetVersion,retryConfirmed:Boolean=false):String = gate.withLock {
         val id=version.id
-        require(!version.matches)
+        require(!version.matches || version.unconfirmed)
         if (version.copyId!=null || version.unconfirmed && !retryConfirmed)
             throw Problem(409,"Проверьте список персонажей перед повторной отправкой.")
         val base=verify(id,version.baseline)
@@ -106,16 +119,22 @@ class SheetSnapshots internal constructor(
             if (version.document!=pair.second || version.stamp!="undo:${base.version}:${pair.first}") changed()
         }
         val next=copyDocument(base,version.document)
-        val key=receipt(id,version.stamp)
-        val sending=version.attempt ?: ("sending:"+Uuid.random().toString())
+        val key=version.receiptKey
+        // Older markers contain only the UUID. Never generate another UUID on retry.
+        val priorAttempt=version.attempt?.removePrefix("sending:")
+        val action=priorAttempt?.substringBefore(':') ?: Uuid.random().toString()
+        val submittedVersion=if (priorAttempt!=null && ':' in priorAttempt)
+            priorAttempt.substringAfter(':').toLongOrNull()?.takeIf { it>=0 } ?: changed()
+        else base.version
+        val sending="sending:$action:$submittedVersion"
         val sheet=WireJson.encodeToString(version.baseline)
         // Keep the same request id across restarts and lost replies. Never fall back to public creation.
         if (!local.replacePair(LocalChange(key,version.attempt,sending),LocalChange("sheet:$id",sheet,sheet),sheetConditions(id)))
             throw Problem(409,"Копия уже запрошена или лист изменился. Обновите список.")
         try {
             val result=http.json("/char/"+segment(id)+"/snapshot-copy","POST",buildJsonObject {
-                put("baseVersion",base.version)
-                put("clientActionId",sending.removePrefix("sending:"))
+                put("baseVersion",submittedVersion)
+                put("clientActionId",action)
                 put("data",next)
             })
             val created=segment(result.text("uuid"))

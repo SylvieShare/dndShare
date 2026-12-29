@@ -87,7 +87,12 @@ internal fun SnapshotPanel(editor:SheetEditor,close:()->Unit) {
                         if (group.isEmpty()) continue
                         Kicker(if (legacy) "Прежний сайт" else "Последние правки на устройстве")
                         for (item in group) ShareTile(Modifier.fillMaxWidth(),color=Share.colors.raised,onClick={selected=item}) {
-                            ShareValueRow(item.title,if(item.matches) "Совпадает" else "Сравнить")
+                            ShareValueRow(item.title,when {
+                                item.copyId!=null -> "Копия создана"
+                                item.unconfirmed -> "Нет подтверждения"
+                                item.matches -> "Совпадает"
+                                else -> "Сравнить"
+                            })
                             ShareHint(editor.sheet.copy(data=item.document).name)
                         }
                     }

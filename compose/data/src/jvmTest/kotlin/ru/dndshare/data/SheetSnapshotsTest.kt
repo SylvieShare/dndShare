@@ -20,13 +20,15 @@ class SheetSnapshotsTest {
         var denied=false
         var lost=false
         override suspend fun read(account:Long)=emptyList<PriorRecord>()
+        override suspend fun documentFingerprint(document:String)=
+            java.security.MessageDigest.getInstance("SHA-256").digest(document.encodeToByteArray()).toHexString()
         override suspend fun snapshots(owner:Long,id:String):PriorRecord? {
             assertEquals(7,owner.toInt())
             assertEquals("hero",id)
             reads++
             val value=JsonArray(originals).toString()
             return PriorRecord("dndshare.characterSnapshots.v1.hero",value,
-                java.security.MessageDigest.getInstance("SHA-256").digest(value.encodeToByteArray()).toHexString())
+                documentFingerprint(value))
         }
         val http=Transport { path,method,raw ->
             when(path) {
@@ -113,6 +115,62 @@ class SheetSnapshotsTest {
         assertFailsWith<Problem>{a.snapshots.copy(uncertain,retryConfirmed=true)}
         assertEquals(2,f.posted.size)
         assertEquals(f.posted[0],f.posted[1])
+    }
+
+    @Test fun retryAfterARefreshKeepsTheOriginalRequestAndFollowsTheDocument()=runTest {
+        for (shift in listOf(false,true)) {
+            val f=Fixture()
+            val first=f.open()
+            val saved=first.characters.open("hero")
+            val original=first.snapshots.list("hero",saved).rows[1]
+            f.lost=true
+            assertEquals(0,assertFailsWith<Problem>{ first.snapshots.copy(original) }.status)
+            f.sheet=f.sheet.copy(version=10,data=doc("Лиса","Новая запись"))
+            if (shift) f.originals=f.originals.drop(1)+f.sheet.data
+            val reopened=f.open()
+            val updated=reopened.characters.open("hero")
+            val rows=reopened.snapshots.list("hero",updated).rows
+            val pending=rows.single { it.document==original.document }
+            assertTrue(pending.unconfirmed)
+            assertFalse(rows.any { it!==pending && it.unconfirmed })
+            f.lost=false
+            assertEquals("new-copy",reopened.snapshots.copy(pending,retryConfirmed=true))
+            assertEquals(2,f.posted.size)
+            assertEquals(f.posted[0].toString(),f.posted[1].toString())
+            f.originals=listOf(original.document)
+            val existing=reopened.snapshots.list("hero",updated).rows.single()
+            assertEquals("new-copy",existing.copyId)
+            assertEquals(409,assertFailsWith<Problem>{reopened.snapshots.copy(existing,true)}.status)
+            assertEquals(2,f.posted.size)
+        }
+    }
+
+    @Test fun retryWhenTheSnapshotNowMatchesStillUsesThePreviousPacket()=runTest {
+        val f=Fixture()
+        val space=f.open()
+        val first=space.characters.open("hero")
+        val item=space.snapshots.list("hero",first).rows.last()
+        f.lost=true
+        assertFailsWith<Problem>{space.snapshots.copy(item)}
+        f.sheet=f.sheet.copy(version=10,data=item.document)
+        val current=space.characters.open("hero")
+        val pending=space.snapshots.list("hero",current).rows.last()
+        assertTrue(pending.matches && pending.unconfirmed)
+        f.lost=false
+        assertEquals("new-copy",space.snapshots.copy(pending,true))
+        assertEquals(f.posted.first(),f.posted.last())
+    }
+
+    @Test fun earlierClientReceiptsRemainRecognizedAfterReordering()=runTest {
+        val f=Fixture()
+        val space=f.open()
+        val saved=space.characters.open("hero")
+        val row=space.snapshots.list("hero",saved).rows[1]
+        f.db.rows["account:7:snapshot-copy:hero:"+row.stamp]="created:old-copy"
+        assertEquals("old-copy",space.snapshots.list("hero",saved).rows[1].copyId)
+        f.originals=listOf(row.document)
+        assertEquals("old-copy",space.snapshots.list("hero",saved).rows.single().copyId)
+        assertTrue(f.posted.isEmpty())
     }
 
     @Test fun localUndoHistoryStopsAtAnIndependentRemoteChange()=runTest {

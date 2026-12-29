@@ -49,6 +49,8 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],historyStre
       wordIcons.set(42,svg)
       return reply({svg_id:42})
     }
+    // A transport chunk can end in the middle of a UTF-8 character.
+    req.setEncoding('utf8')
     let raw=''
     for await(const b of req)raw+=b
     const body=raw?JSON.parse(raw):{}
@@ -396,7 +398,8 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],historyStre
       if(previous)return previous.raw===raw?reply(previous.result):reply({},409)
       if(body.baseVersion!==entry.version)return reply({},409)
       const uuid='snapshot-'+heroes.size
-      heroes.set(uuid,{...structuredClone(entry),id:heroes.size+500,uuid,version:1,data:body.data,publicVisible:false})
+      const {iconImageId,iconImageUrl,...source}=structuredClone(entry)
+      heroes.set(uuid,{...source,id:heroes.size+500,uuid,version:1,data:body.data,publicVisible:false})
       const result={uuid}
       receipts.set(action,{raw,result})
       return reply(result)

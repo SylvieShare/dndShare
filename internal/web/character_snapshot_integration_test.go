@@ -68,6 +68,17 @@ func TestCharacterSnapshotPrivateRetryPostgres(t *testing.T) {
         AND src.version=1 AND src.data #>> '{values,notes}'='сейчас' AND c.data #>> '{values,notes}'='раньше'`).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("copies %d: %v", count, err)
 	}
+	// The receipt must still win when a client restarts after losing the response
+	// and another editor has advanced the source in the meantime.
+	if _, err := f.pool.Exec(t.Context(), `UPDATE dndshare."char" SET version=version+1
+        WHERE uuid='71000000-0000-4000-8000-000000000001'`); err != nil {
+		t.Fatal(err)
+	}
+	replayed, _ := f.request(owner, "POST", endpoint, body, 200)
+	if replayed["uuid"] != one.id {
+		t.Fatalf("retry after source change returned %v, want %s", replayed, one.id)
+	}
+	f.request(owner, "POST", endpoint, strings.Replace(body, `"baseVersion":1`, `"baseVersion":2`, 1), 409)
 	f.request(owner, "DELETE", "/api/char/"+one.id, "", 204)
 	f.request(owner, "POST", endpoint, body, 409)
 }

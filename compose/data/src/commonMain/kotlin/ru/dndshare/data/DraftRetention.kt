@@ -48,8 +48,12 @@ internal suspend fun LocalStore.expireAccount(owner: Long) {
     val vault = draftVault
     if (vault != null) {
         for (prefix in drafts) keep += vault.keys(root + prefix)
+        val copies=root+"snapshot-copy:"
+        keep += vault.keys(copies)
         val rows = buildMap {
-            for (key in keep) if (key.startsWith(root)) read(key)?.let { put(key, it) }
+            for (key in keep) if (key.startsWith(root)) read(key)?.let {
+                if (!key.startsWith(copies) || it.startsWith("sending:")) put(key,it)
+            }
         }
         if (rows.isNotEmpty()) {
             val label = archive(owner)

@@ -8,6 +8,8 @@ export async function snapshotSmoke(page,url,capture,requests) {
   const snapshots=[structuredClone(original.data),structuredClone(original.data)]
   snapshots[0].values.notes='Ключ у капитана'
   snapshots[0].values.hp.current=14
+  const interrupted=process.argv.includes('--snapshot-interrupted')
+  if(interrupted)snapshots[0].values.notes+=' · Страница архива'.repeat(12000)
   const key='dndshare.characterSnapshots.v1.hero'
   await page.evaluate(async({key,snapshots})=>{
     localStorage.setItem(key,JSON.stringify(snapshots))
@@ -41,6 +43,58 @@ export async function snapshotSmoke(page,url,capture,requests) {
   await tap(149,527)
   assert.ok(requests.slice(start).every(r=>r.startsWith('GET ')))
   await tap(308,881)
+  if(interrupted){
+    const endpoint=actor+'/snapshot-copy'
+    let first
+    await page.route(endpoint,async route=>{
+      const response=await route.fetch({postData:route.request().postDataBuffer()})
+      first={id:(await response.json()).uuid,packet:route.request().postData()}
+      await route.abort('connectionreset')
+    },{times:1})
+    await tap(254,527)
+    for(let i=0;i<80&&!first;i++)await page.waitForTimeout(100)
+    assert.ok(first?.id)
+    assert.ok(Buffer.byteLength(first.packet)>300000)
+    await capture('snapshot-interrupted',900)
+    const update=await page.request.patch(actor+'/data',{data:{
+      baseVersion:original.version,mutationId:'other-window',
+      patches:[{op:'set',path:['values','notes'],value:'Из другой вкладки'}]}})
+    assert.ok(update.ok())
+    const changed=await (await page.request.get(actor)).json()
+    assert.equal(changed.version,original.version+1)
+    snapshots.push(changed.data)
+    await page.evaluate(({key,snapshots})=>localStorage.setItem(key,JSON.stringify(snapshots)),{key,snapshots})
+    await page.reload()
+    await page.waitForSelector('canvas')
+    await page.waitForTimeout(2100)
+    await tap(302,242)
+    await capture('snapshot-shifted',900)
+    await tap(286,784)
+    await capture('snapshot-pending')
+    await tap(307,880)
+    await capture('snapshot-retry-confirm')
+    const retry=page.waitForResponse(r=>r.request().method()==='POST'&&r.url()===endpoint,{timeout:8500})
+    await tap(256,527)
+    const response=await retry
+    const repeat=response.request().postDataJSON()
+    const originalPacket=JSON.parse(first.packet)
+    assert.equal(repeat.clientActionId,originalPacket.clientActionId)
+    assert.equal(repeat.baseVersion,originalPacket.baseVersion)
+    assert.ok(response.request().postData()===first.packet,'Retry must preserve the complete packet')
+    assert.ok(response.ok())
+    assert.equal((await response.json()).uuid,first.id)
+    await page.waitForURL(url+'#/char/'+first.id,{timeout:8000})
+    const saved=await (await page.request.get(url+'api/char/'+first.id)).json()
+    assert.equal(saved.data.values.notes,snapshots[0].values.notes)
+    assert.equal(saved.publicVisible,false)
+    const list=await (await page.request.get(url+'api/chars')).json()
+    assert.deepEqual(list.chars.filter(c=>c.uuid.startsWith('snapshot-')).map(c=>c.uuid),[first.id])
+    assert.deepEqual(await (await page.request.get(actor)).json(),changed)
+    assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),JSON.stringify(snapshots))
+    assert.equal(requests.filter(r=>r==='POST /char/hero/snapshot-copy').length,2)
+    assert.ok(!requests.some(r=>r==='POST /chars'))
+    return
+  }
   const posted=page.waitForResponse(r=>r.request().method()==='POST'&&r.url()===actor+'/snapshot-copy',{timeout:8500})
   await tap(254,527)
   const response=await posted

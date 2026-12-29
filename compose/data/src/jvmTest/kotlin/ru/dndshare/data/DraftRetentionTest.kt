@@ -8,6 +8,22 @@ class DraftRetentionTest {
     private val bob = WireJson.encodeToString(Profile(User(9,"bob"),Long.MAX_VALUE))
     private val owner = WireJson.encodeToString(Profile(User(7,"alice"),Long.MAX_VALUE))
 
+    @Test fun snapshotReceiptsReturnOnlyToTheirOwner()=runTest {
+        val db=Memory()
+        val key="account:7:snapshot-copy:hero:vue:original"
+        db.rows[key]="sending:pending:9"
+        db.rows[key+"-done"]="created:ready"
+        db.expireAccount(7)
+        assertNull(db.rows[key])
+        db.acceptProfile(9,null,bob)
+        assertNull(db.rows[key])
+        assertTrue(db.replace("profile",bob,null))
+        db.expireAccount(9)
+        db.acceptProfile(7,null,owner)
+        assertEquals("sending:pending:9",db.rows[key])
+        assertNull(db.rows[key+"-done"])
+    }
+
     @Test fun anInterruptedRestoreCanResumeButCannotOverwriteANewerDraft() = runTest {
         val db=Memory()
         db.rows["account:7:wizard:2"]="first"

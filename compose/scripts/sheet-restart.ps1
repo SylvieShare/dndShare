@@ -1,10 +1,12 @@
 # Only an isolated smoke installation on a disposable Android emulator.
-param([Parameter(Mandatory)][ValidatePattern('^emulator-[0-9]+$')][string]$Serial)
+param([Parameter(Mandatory)][ValidatePattern('^emulator-[0-9]+$')][string]$Serial,
+      [ValidateSet('Sheet','Snapshot')][string]$Scenario='Sheet')
 $ErrorActionPreference = 'Stop'
 $adb = Join-Path $env:ANDROID_HOME 'platform-tools/adb.exe'
 $package = 'ru.dndshare.preview.smoke'
 $runner = "$package.test/androidx.test.runner.AndroidJUnitRunner"
-$test = 'ru.dndshare.preview.SheetRestartTest'
+$test = "ru.dndshare.preview.${Scenario}RestartTest"
+$packet = "files/$($Scenario.ToLowerInvariant())-restart.packet"
 function Invoke-RestartFixture {
     & $adb -s $Serial @args
     if ($LASTEXITCODE) { throw 'Android fixture command failed' }
@@ -14,7 +16,7 @@ if (!(Invoke-RestartFixture shell pm list instrumentation | Select-String -Simpl
     throw 'Install both smoke APKs before running the process-stop check'
 }
 function Test-InterruptedPacket {
-    & $adb -s $Serial shell run-as $package test -s files/sheet-restart.packet 2>$null
+    & $adb -s $Serial shell run-as $package test -s $packet 2>$null
     return $LASTEXITCODE -eq 0
 }
 if (Test-InterruptedPacket) { throw 'A prior interrupted packet is still present. Use a fresh fixture.' }
