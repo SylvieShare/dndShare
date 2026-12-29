@@ -95,7 +95,7 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
   chronicle:historyEvents,historyStream,
   thumbnail:process.argv.includes('--cover') ? fs.readFileSync(path.join(root,'shared/build/generated/dndArtwork/drawable/character_placeholder.png')) : undefined,
   recordSheetEvents:process.argv.includes('--dawn') || process.argv.includes('--inventory-events') || process.argv.includes('--resource-events'),
-  configure: process.argv.includes('--stock') ? data=>{ data.party.session.sourceVersionId=1 } : process.argv.includes('--chat-pair') ? data=>{
+  configure: (process.argv.includes('--stock') || process.argv.includes('--stock-wide')) ? data=>{ data.party.session.sourceVersionId=1 } : process.argv.includes('--chat-pair') ? data=>{
     data.mailRoom.participants.push({charUuid:'guide',charId:35,data:{values:{name:'Марек'}},canOpenSheet:false})
     data.offers.length=0
   } : process.argv.includes('--dictionary') ? data=>{
@@ -484,6 +484,12 @@ async function check(){
       const {masterPair}=await import('./master-pair.mjs')
       await masterPair(page,url,capture,output,api.requests)
       assert.deepEqual(errors,process.argv.includes('--master-conflict')?['409 '+url+'api/char/hero/data']:[])
+      return
+    }
+    if (process.argv.includes('--signed-in') && process.argv.includes('--stock-wide')) {
+      const {stockDesktopSmoke}=await import('./stock-smoke.mjs')
+      await stockDesktopSmoke(page,url,capture,api.requests)
+      assert.deepEqual(errors,[])
       return
     }
     if (process.argv.includes('--signed-in') && process.argv.includes('--stock')) {

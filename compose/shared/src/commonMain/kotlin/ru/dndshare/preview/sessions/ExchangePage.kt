@@ -18,7 +18,7 @@ import ru.dndshare.preview.*
 internal fun ExchangePage(
     view:SessionView, participants:List<JsonObject>, live:LiveSession, initial:Int=0, initialPeer:String="",
     allowed:Boolean=true, processing:(Boolean)->Unit={}, refresh:()->Unit={},
-    chatOnly:Boolean=false,roundOnly:Boolean=false,drafts:ChatDrafts=remember(view.session.uuid,view.myCharUuid) { ChatDrafts() },
+    stockPanel:Boolean=false,chatOnly:Boolean=false,roundOnly:Boolean=false,drafts:ChatDrafts=remember(view.session.uuid,view.myCharUuid) { ChatDrafts() },
 ) {
     val space = LocalSpace.current
     val repo = space.exchange
@@ -69,7 +69,7 @@ internal fun ExchangePage(
                 stock.retry()
             }
         }
-        Loaded(stock) { doc -> Stock(view,doc,participants,canSend && !stock.loading,send) }
+        Loaded(stock) { doc -> Stock(view,doc,participants,canSend && !stock.loading,send,stockPanel) }
         return
     }
     if (character == null) { ShareHint("Выберите персонажа сессии."); return }

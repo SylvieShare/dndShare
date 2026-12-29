@@ -21,7 +21,7 @@ private enum class StockPanel { Menu, Delete }
 
 @Composable
 internal fun Stock(
-    view:SessionView,doc:JsonObject,participants:List<JsonObject>,enabled:Boolean,send:(suspend ()->Unit)->Unit,
+    view:SessionView,doc:JsonObject,participants:List<JsonObject>,enabled:Boolean,send:(suspend ()->Unit)->Unit,inPanel:Boolean,
 ) {
     val space=LocalSpace.current
     val repo=space.exchange
@@ -55,13 +55,16 @@ internal fun Stock(
         val target=bySlot[to.slot]?.text("id")
         send { repo.moveStock(view,picked.uid,picked.from.slot,to.slot,target) }
     }
-    Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically) {
-        if (grid.selected==null) ShareHeading("Инвентарь мастера") else {
-            Text("Куда переместить «"+rows[grid.selected?.uid]?.text("name").orEmpty()+"»?",
-                Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
-            ShareTextButton(grid::clear) { Text("Отмена") }
+    val heading:@Composable ()->Unit={
+        Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically) {
+            if (grid.selected==null) ShareHeading("Инвентарь мастера") else {
+                Text("Куда переместить «"+rows[grid.selected?.uid]?.text("name").orEmpty()+"»?",
+                    Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
+                ShareTextButton(grid::clear) { Text("Отмена") }
+            }
         }
     }
+    if (!inPanel) heading()
     if (empty!=null) ShareActionMenu({ empty=null },anchor=ShareMenuAnchor.Pointer) {
         if (context!=null) SheetCommand("Добавить из справочника",Res.drawable.lucide_book_open,enabled) {
             empty=null;creating=false
@@ -87,6 +90,7 @@ internal fun Stock(
             label={ rows[it.text("uid")]?.text("name").orEmpty() })
     }
 
+    if (inPanel && grid.selected!=null) heading()
     if (entries.isEmpty()) ShareHint("Нажмите свободную ячейку, чтобы добавить предмет.")
     selected?.let { picked ->
         val row=rows[picked.uid] ?: return@let

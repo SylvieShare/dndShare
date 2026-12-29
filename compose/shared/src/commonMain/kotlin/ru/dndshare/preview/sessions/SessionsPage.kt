@@ -13,6 +13,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.*
@@ -136,7 +139,7 @@ internal fun sessionTab(view:SessionView,path:String,mark:WorldBookmark,last:Lis
     val recent=last.takeIf { it.size==3 && it[0]==view.myRole && it[1]==path && '?' !in path }?.last()
     if (!view.master) return recent?.takeIf { it in playerTabs } ?: "Партия"
     return sessionModes[path.substringAfter("?view=","").substringBefore('&')] ?:
-        recent ?: worldTabs[mark.section] ?: sessionModes[mark.primary] ?: "Сюжет"
+        recent?.takeUnless { it=="Инвентарь" } ?: worldTabs[mark.section] ?: sessionModes[mark.primary] ?: "Сюжет"
 }
 
 @Composable
@@ -217,6 +220,14 @@ internal fun SessionPage(id: String, requested: Long?, reader:@Composable (Sessi
             }
             guard.Dialog()
             var battleOverWorld by remember(view.myRole) { mutableStateOf(false) }
+            val desktop=LocalWindow.current==ShareWindow.Desktop
+            var inventoryOpen by remember(id,view.myRole,nav.current) { mutableStateOf(false) }
+            // LocalWindow changes inside layout. Dispose popup layers only after that pass finishes.
+            var stockInPanel by remember { mutableStateOf(desktop) }
+            LaunchedEffect(desktop) {
+                withFrameNanos { }
+                stockInPanel=desktop
+            }
             fun show(position:WorldBookmark) {
                 mark=position
                 tab=worldTabs[position.section] ?: "Сюжет"
@@ -225,6 +236,11 @@ internal fun SessionPage(id: String, requested: Long?, reader:@Composable (Sessi
                 applied=nav.current
             }
             fun switch(next:String) {
+                if (next=="Инвентарь" && view.master) {
+                    inventoryOpen=!inventoryOpen
+                    return
+                }
+                inventoryOpen=false
                 val kind=worldTabs.entries.find { it.value==next }?.key
                 if (kind!=null && view.master) {
                     show(if (mark.section==kind) mark else mark.select(kind))
@@ -241,7 +257,8 @@ internal fun SessionPage(id: String, requested: Long?, reader:@Composable (Sessi
                 }
             }
             fun select(next:String) {
-                if (next=="Бой" || next==tab) switch(next) else guard.leave { switch(next) }
+                if (next=="Бой" || next==tab || next=="Инвентарь") switch(next)
+                else guard.leave { switch(next) }
             }
             SessionNotices(id, live, tab == "Хроника") { select("Хроника") }
             LaunchedEffect(nav.current,view.myRole) {
@@ -275,6 +292,7 @@ internal fun SessionPage(id: String, requested: Long?, reader:@Composable (Sessi
             val guide = rememberGuide(profile,pages,!request.loading)
             // Manual replay may start over an unsaved graph layout. Leave its editor mounted.
             val temporaryTab = guide.page?.tab?.takeUnless { guide.manual }
+            val compactStock=inventoryOpen && !stockInPanel && guide.page==null
             val label = (temporaryTab ?: tab).takeIf { view.master || it in playerTabs } ?: "Партия"
             LaunchedEffect(label) { if (label!="Бой") canvas.combatSource=null }
             val kind=worldTabs.entries.find { it.value==label }?.key
@@ -284,8 +302,15 @@ internal fun SessionPage(id: String, requested: Long?, reader:@Composable (Sessi
             val desk = if (view.master && (visible || canvas.encounter.mounted))
                 rememberEncounter(view, participants, canvas.encounter, battleOverWorld || label == "Бой" || reserves)
                 else null
-            TableHeader(view, if (battleOverWorld) "Бой" else label, ::select, request::retry, guide,
-                { reserves = true }) { nav.go("/sessions") }
+            val active=when {
+                compactStock -> "Инвентарь"
+                battleOverWorld -> "Бой"
+                else -> label
+            }
+            TableHeader(view,active,::select,request::retry,guide,
+                { reserves = true },inventoryOpen && stockInPanel,{ inventoryOpen=false },stock={ processing ->
+                    ExchangePage(view,participants,live,processing=processing,stockPanel=true)
+                }) { nav.go("/sessions") }
             if (reserves && desk != null) ReserveOverlay(desk, { reserves = false }, ::select)
             if (desk != null) desk.state.experienceTargets?.let { ExperienceDialog(desk, it) }
             if (desk != null) ImpactDialogs(desk)
@@ -296,8 +321,9 @@ internal fun SessionPage(id: String, requested: Long?, reader:@Composable (Sessi
                 ShareHint("Восстанавливаем связь с сессией. Данные могут устареть.",
                     Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=6.dp))
             }
-            if (view.master) music(view,label == "Музыка") { select("Музыка") }
-            if (label != "Музыка") Box(Modifier.fillMaxSize().sharePageTransition(label to battleOverWorld)) {
+            if (view.master) music(view,label == "Музыка" && !compactStock) { select("Музыка") }
+            if (label!="Музыка" || compactStock) WorkspaceLayer(Modifier.fillMaxSize().sharePageTransition(label to battleOverWorld),
+                covered=compactStock,inventory={ ExchangePage(view,participants,live) }) {
                 key(view.myRole, if (kind==null) label else "world") {
                     if (view.master && kind!=null) {
                         Box(Modifier.fillMaxSize()) {
@@ -367,11 +393,26 @@ internal fun SessionPage(id: String, requested: Long?, reader:@Composable (Sessi
                             }
                             "Кубики" -> Dice()
                             "Таймеры" -> if (timers!=null) Timers(timers)
-                            "Общение", "Инвентарь" -> ExchangePage(view, participants, live)
+                            "Общение" -> ExchangePage(view, participants, live)
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+/** Preserve the camera and unsaved graph while the bag covers the narrow workspace. */
+@Composable
+private fun WorkspaceLayer(
+    modifier:Modifier,covered:Boolean,inventory:@Composable ()->Unit,content:@Composable BoxScope.()->Unit,
+) {
+    Box(modifier) {
+        val hidden=if (covered) Modifier.clearAndSetSemantics { }.focusProperties { canFocus=false }
+            .drawWithContent { } else Modifier
+        Box(Modifier.matchParentSize().then(hidden),content=content)
+        if (covered) Box(Modifier.matchParentSize().background(Share.colors.background)) {
+            Page { inventory() }
         }
     }
 }

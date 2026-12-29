@@ -60,6 +60,13 @@ class SessionAddressTest {
         assertFalse(nav.canGoBack)
     }
 
+    @Test fun stockIsTransientEvenWhenAnOlderSessionSavedItAsATab() {
+        val stock=listOf("gm",base,"Инвентарь")
+        assertEquals("Карты",sessionTab(gm,base,mark.copy(primary="maps"),stock))
+        assertEquals("Сюжет",sessionTab(gm,base,mark,stock))
+        assertEquals("Партия",sessionTab(player,base,mark,stock))
+    }
+
     @Test fun localTabsBelongToTheirRoleAndOriginalAddress() {
         val chat=listOf("player",base,"Общение")
         val battle=listOf("gm",base,"Бой")
