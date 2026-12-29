@@ -5,6 +5,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.*
@@ -101,9 +105,7 @@ internal fun RichEditor(
     val changed = document != initial && (document.text.isNotEmpty() || initial.text.isNotEmpty() || document.preserved != initial.preserved)
     val current = remember(document, initialSource) { if (changed) document.html() else initialSource }
     val selection = field.selection
-    val currentMarks = typing ?: document.ranges().lastOrNull { (at, part) ->
-        selection.min > at && selection.min <= at + part.text.length
-    }?.second?.marks.orEmpty()
+    val currentMarks = typing ?: remember(document,selection) { document.marksAt(selection) }
     fun leave() { if (changed) confirm = true else close() }
     fun emit(next: RichDocument) {
         if (!embedded) {
@@ -216,27 +218,35 @@ internal fun RichEditor(
                 )
                 val accent = Share.colors.highlight
                 val highlight = remember(document,accent) { document.highlight(accent) }
+                val inputFocus=remember { FocusRequester() }
+                val keyboard=LocalSoftwareKeyboardController.current
+                val scope=rememberCoroutineScope()
+                val interaction=remember(document) { InsertionInteraction(document) }
+                SideEffect { interaction.caret=selection.takeIf { it.collapsed }?.start }
                 ShareSelectionField(field,{ next ->
+                    interaction.caret=next.selection.takeIf { it.collapsed && field.text==next.text }?.start
                     update {
                         require(next.text.length<=limit) { "Сократите текст до $limit символов." }
                         set(document.change(next.text, typing, field.selection, next.selection),next)
                     }
-                },Modifier.fillMaxWidth(),minLines = minLines,maxLines = if (embedded) maxOf(minLines, 10) else 18,visualTransformation = highlight,
+                },Modifier.fillMaxWidth().focusRequester(inputFocus).insertionTaps(interaction),minLines = minLines,maxLines = if (embedded) maxOf(minLines, 10) else 18,visualTransformation = highlight,
                     placeholder = { Text("Введите текст") })
-                for ((pos,part) in document.ranges()) {
-                    val atom = part.atom ?: continue
-                    Row {
-                        ShareTextButton({
-                            element = EditElement(atom.kind,pos,pos+part.text.length,atom)
-                        },Modifier.weight(1f),enabled=atom.kind in elementNames) {
-                            Text(atom.label,maxLines=2,overflow=TextOverflow.Ellipsis)
+                RichInsertionBar(interaction,selection,
+                    select={ range ->
+                        inputFocus.requestFocus()
+                        set(document,field.copy(selection=range,composition=null))
+                        // Selection should reveal the reference without opening a new IME session over its actions.
+                        scope.launch { withFrameNanos { }; keyboard?.hide() }
+                    },
+                    edit={ entry ->
+                        element=EditElement(entry.atom.kind,entry.range.min,entry.range.max,entry.atom)
+                    },
+                    remove={ entry ->
+                        update {
+                            val next=document.atom(entry.range.min,entry.range.max,null)
+                            set(next,TextFieldValue(next.text,TextRange(entry.range.min)))
                         }
-                        ShareTextButton({
-                            val next = document.atom(pos,pos+part.text.length,null)
-                            set(next,TextFieldValue(next.text,TextRange(pos)))
-                        }) { Text("Убрать",color=Share.colors.danger) }
-                    }
-                }
+                    })
                 failure?.let { Text(it,color=Share.colors.danger) }
             }
             if (current.length > limit) Text("С учётом разметки превышен лимит $limit символов.", color = Share.colors.danger)

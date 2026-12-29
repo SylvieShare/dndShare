@@ -8,6 +8,56 @@ import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 
 class RichDocumentTest {
+    @Test fun toolbarShowsCommonMarksOfTheActualSelection() {
+        val doc=richDocument("<p>А<strong>Б<em>В</em></strong></p><p><strong>Г</strong></p>")
+        assertEquals(setOf(Decoration.Bold),doc.marksAt(TextRange(1,3)))
+        assertEquals(setOf(Decoration.Bold),doc.marksAt(TextRange(5,1)))
+        assertEquals(setOf(Decoration.Bold,Decoration.Italic),doc.marksAt(TextRange(3,2)))
+        assertTrue(doc.marksAt(TextRange(0,3)).isEmpty())
+        assertTrue(doc.marksAt(TextRange(1)).isEmpty())
+    }
+
+    @Test fun insertionSelectionUsesUtf16OffsetsAcrossParagraphsAndAdjacentLabels() {
+        val link="""<a href="/handbook/item/12">Посох</a>"""
+        val later="""<a href="/handbook/item/54">Посох</a>"""
+        val doc=richDocument("<p>🎲 $link$later</p><p>$link</p>")
+        val entries=doc.insertions()
+        assertEquals(listOf(1,1,2),entries.map { it.line })
+        assertEquals(listOf(TextRange(3,8),TextRange(8,13),TextRange(14,19)),entries.map { it.range })
+        assertEquals(0,entries.activeIndex(TextRange(0)))
+        assertEquals(0,entries.activeIndex(TextRange(8,3)))
+        assertEquals(1,entries.activeIndex(TextRange(8)))
+        assertEquals(1,entries.activeIndex(TextRange(13,8)))
+        assertEquals(2,entries.activeIndex(TextRange(doc.text.length)))
+        assertEquals("/handbook/item/54",entries[1].detail)
+        assertEquals("/handbook/item/12",entries[2].detail)
+    }
+
+    @Test fun editingOneOfTwoRollsPreservesStyleAndLeavesTheOtherFormulaAlone() {
+        val a=formulaAtom("dice","1d6","Урон",null)
+        val b=formulaAtom("dice","2d8","Урон",null)
+        val doc=richDocument("").atom(0,0,a).atom(4,4,b)
+            .decorate(4,8,Decoration.Bold).paint(4,8,"#68b9ff")
+        val entries=doc.insertions()
+        assertEquals(listOf("1d6","2d8"),entries.map { it.detail })
+        val selected=entries[1]
+        val replacement=formulaAtom("dice","2d10","Урон огнём",b)
+        val edited=doc.atom(selected.range.min,selected.range.max,replacement)
+        assertEquals("<p>"+a.html()+"""<span style="color: #68b9ff"><strong>"""+
+            replacement.html()+"</strong></span></p>",edited.html())
+        assertEquals(listOf("1d6","2d10"),richDocument(edited.html()).insertions().map { it.detail })
+        assertEquals("<p>"+a.html()+"</p>",doc.atom(4,8,null).html())
+    }
+
+    @Test fun unchangedLinkRetainsItsOriginalMetadata() {
+        val source="""<p><a href="/handbook/item/12" title="Контекст" target="_blank">Посох</a></p>"""
+        val doc=richDocument(source)
+        val link=doc.insertions().single()
+        assertSame(doc,doc.atom(0,5,link.atom.copy(raw=null)))
+        assertEquals(source,doc.html())
+    }
+
+
     @Test fun deletingEqualLinkLabelsKeepsTheCorrectTarget() {
         val first = """<a href="/handbook/item/12">Посох</a>"""
         val second = """<a href="/handbook/item/54">Посох</a>"""

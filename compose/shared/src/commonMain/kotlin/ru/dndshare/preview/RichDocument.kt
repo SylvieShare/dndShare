@@ -142,6 +142,16 @@ internal data class RichDocument(
         return splice(start,end,listOf(added))
     }
 
+    fun marksAt(selection:TextRange):Set<Decoration> {
+        val ranges=ranges()
+        if (selection.collapsed) return ranges.lastOrNull { (at,part) ->
+            selection.start>at && selection.start<=at+part.text.length
+        }?.second?.marks.orEmpty()
+        return ranges.asSequence().filter { (at,part) ->
+            !part.paragraphBreak && at<selection.max && at+part.text.length>selection.min
+        }.map { it.second.marks }.reduceOrNull { a,b -> a intersect b }.orEmpty()
+    }
+
     fun decorate(start: Int,end: Int,style: Decoration?): RichDocument {
         require(start < end) { "Выделите часть текста." }
         val selected = slice(start,end)
@@ -162,8 +172,12 @@ internal data class RichDocument(
     }
 
     fun atom(start: Int,end: Int,value: RichAtom?): RichDocument {
-        val insert = if (value == null) emptyList() else listOf(RichPart(value.label,atom=value))
-        return splice(start,end,insert)
+        if (value==null) return splice(start,end,emptyList())
+        val existing=slice(start,end).singleOrNull()?.takeIf { it.atom!=null }
+        // An unchanged link retains the original HTML, including its attributes.
+        if (existing?.atom?.copy(raw=null)==value.copy(raw=null)) return this
+        val part=existing?.copy(text=value.label,atom=value) ?: RichPart(value.label,atom=value)
+        return splice(start,end,listOf(part))
     }
 }
 

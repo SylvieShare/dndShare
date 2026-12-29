@@ -140,4 +140,51 @@ export async function richSheetSmoke(page, url, capture) {
   assert.equal(last.version,confirmed.version+2)
   assert.deepEqual(last.data.values.actions,[{...quoted,description:quote.replace('дверь','дверь!')}])
   await capture('rich-sheet-quote-saved')
+
+  const paired='<p>Взять '+link(12)+', вернуть <strong>'+link(54)+'</strong> в зал</p>'
+  const pair={...row,description:paired}
+  const pairSeed=await page.request.patch(endpoint+'/data',{data:{
+    baseVersion:last.version,mutationId:'f77667df-ac26-40b5-a3df-14d9c3dff296',
+    patches:[{op:'set',path:['values','actions'],value:[pair]}],
+  }})
+  assert.ok(pairSeed.ok())
+  await page.reload()
+  await page.waitForSelector('canvas')
+  await capture('rich-sheet-targets',3000)
+  await tap(55,352)
+  const region=()=>page.screenshot({clip:{x:60,y:500,width:185,height:31}})
+  const closed=await region()
+  await page.mouse.move(128,472)
+  await page.mouse.down()
+  await page.mouse.move(210,472,{steps:10})
+  await page.mouse.up()
+  await page.waitForTimeout(500)
+  assert.ok(closed.equals(await region()),'A drag opened the insertion menu')
+  for(let i=0;i<2;i++){
+    await tap(128,472)
+    await capture('rich-sheet-node-menu')
+    assert.ok(!closed.equals(await region()),'A tap did not open the menu')
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(500)
+    assert.ok(closed.equals(await region()),'Escape did not dismiss the menu')
+  }
+  await tap(63,575)
+  await capture('rich-sheet-picker')
+  await tap(146,724)
+  await capture('rich-sheet-second')
+  await tap(213,578)
+  await capture('rich-sheet-second-menu')
+  await tap(144,736)
+  await tap(164,810)
+  await page.keyboard.press('Control+a')
+  await page.waitForTimeout(220)
+  await page.keyboard.insertText('/handbook/item/232')
+  await page.waitForTimeout(400)
+  await tap(313,886)
+  const targetWrite=page.waitForResponse(r=>r.url()===endpoint+'/data' && r.request().method()==='PATCH',{timeout:8000})
+  await tap(329,626)
+  assert.ok((await targetWrite).ok())
+  const modified=await (await page.request.get(endpoint)).json()
+  assert.equal(modified.version,last.version+2)
+  assert.deepEqual(modified.data.values.actions,[{...pair,description:paired.replace(link(54),link(232))}])
 }

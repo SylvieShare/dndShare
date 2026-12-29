@@ -50,7 +50,7 @@ export async function personalNotes(page,url,capture,requests){
       if(value===null?data===null:data?.fields.content===value)return data
       await page.waitForTimeout(100)
     }
-    assert.fail('Unexpected personal draft: '+JSON.stringify(await stored()))
+    assert.fail('Unexpected personal draft tail: '+JSON.stringify((await stored())?.fields.content.slice(-175)))
   }
   const waitPanel=async (inline,panel)=>{
     for(let i=0;i<60;i++){
@@ -190,7 +190,12 @@ export async function personalNotes(page,url,capture,requests){
   const region={x:34,y:284,width:314,height:190}
   const beforeLink=await page.screenshot({clip:region})
   await tap(165,733)
+  await capture('personal-long-edit')
   await tap(280,578)
+  await page.keyboard.press('Control+End')
+  await page.waitForTimeout(200)
+  await page.keyboard.press('ArrowDown')
+  await page.waitForTimeout(120)
   await page.keyboard.press('End')
   await page.waitForTimeout(150)
   await page.keyboard.type('!')
@@ -201,7 +206,7 @@ export async function personalNotes(page,url,capture,requests){
   await capture('personal-long-restored')
   assert.equal((await read()).data.values.notes,html)
   const write=page.waitForResponse(r=>r.url()===endpoint+'/data' && r.request().method()==='PATCH',{timeout:8500})
-  await tap(320,770)
+  await tap(320,738)
   assert.ok((await write).ok())
   await waitDraft(null)
   assert.equal((await read()).data.values.notes,changed)

@@ -216,6 +216,9 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
           override:{name:'Волк',hp:12},hpCurrent:12,tieBreak:2})
       }
     }
+  } : process.argv.includes('--rich-insertions') ? data=>{
+    data.hero.data.values.actions[0].description='<p>Взять <a href="/handbook/item/12">Посох</a>, '+
+      'вернуть <strong><a href="/handbook/item/54">Посох</a></strong> в зал</p>'
   } : process.argv.includes('--rich-keyboard') ? data=>{
     data.hero.data.values.actions.push({
       uid:'legacy-text',title:'Прочитать записку',action_type:'free',
