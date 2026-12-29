@@ -42,7 +42,11 @@ func TestComposePartyPostgres(t *testing.T) {
 	}
 }
 
-func runComposeFixture(t *testing.T, script string, sheet releaseSheet, expected string) {
+func TestComposeChatPostgres(t *testing.T) {
+	runComposeFixture(t, "chat-postgres.mjs", dndReleaseSheet, "", "peer", "observer")
+}
+
+func runComposeFixture(t *testing.T, script string, sheet releaseSheet, expected string, players ...string) {
 	t.Helper()
 	root := os.Getenv("DND_COMPOSE_RELEASE")
 	if root == "" {
@@ -65,7 +69,8 @@ func runComposeFixture(t *testing.T, script string, sheet releaseSheet, expected
 			t.Fatal(err)
 		}
 	}
-	for _, name := range []string{"owner", "guest"} {
+	names := append([]string{"owner", "guest"}, players...)
+	for _, name := range names {
 		client := authClient(t)
 		f.request(client, "POST", "/api/user/registration", fmt.Sprintf(`{"login":"release-%s","password":"local-%s-pass"}`, name, name), 200)
 		f.request(client, "PUT", "/api/account/tutorials", fmt.Sprintf(`{"flowId":"character","sourceKey":"edition:%d","device":"mobile","revision":59,"status":"completed"}`, sheet.edition), 204)
@@ -77,6 +82,12 @@ func runComposeFixture(t *testing.T, script string, sheet releaseSheet, expected
         SELECT $1,id,1,$2,$3::jsonb,false FROM dndshare.users WHERE login='release-owner'`, documentTestCharacter, sheet.edition, sheet.document)
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, name := range players {
+		if _, err = f.pool.Exec(t.Context(), `INSERT INTO dndshare."char"(user_id,template_id,source_version_id,data,public_visible)
+        SELECT id,1,$3,jsonb_build_object('values',jsonb_build_object('name',$1::text)),false FROM dndshare.users WHERE login=$2`, name, "release-"+name, sheet.edition); err != nil {
+			t.Fatal(err)
+		}
 	}
 	api := New(config.Config{SecureCookie: "false"}, f.store, nil).Handler()
 	site := newSPAHandler(assets, nil)
@@ -96,6 +107,13 @@ func runComposeFixture(t *testing.T, script string, sheet releaseSheet, expected
 		t.Fatalf("Compose / PostgreSQL: %v\n%s", err, output)
 	} else {
 		t.Log(string(output))
+	}
+	if script == "chat-postgres.mjs" {
+		var count int
+		if err = f.pool.QueryRow(t.Context(), `SELECT count(*) FROM dndshare.session_interaction WHERE kind='chat_message'`).Scan(&count); err != nil || count != 2 {
+			t.Fatalf("expected exactly two chat messages, got %d: %v", count, err)
+		}
+		return
 	}
 	var persisted string
 	if err = f.pool.QueryRow(t.Context(), `SELECT data #>> $2::text[] FROM dndshare."char" WHERE uuid=$1`, documentTestCharacter, sheet.field).Scan(&persisted); err != nil || persisted != expected {
