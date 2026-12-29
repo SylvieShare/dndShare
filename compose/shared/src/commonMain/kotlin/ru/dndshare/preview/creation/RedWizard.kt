@@ -79,13 +79,14 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
                     return
                 }
             }
+            val submitted = draft
             if (space.user == null && !preview) {
-                action.run { checkpoint.save(draft);nav.loginForWizard(space.characters.prepareLogin(context.sourceVersionId, draft)) }
+                action.run { checkpoint.save(submitted);nav.loginForWizard(space.characters.prepareLogin(context.sourceVersionId, submitted)) }
                 return
             }
             action.run {
-                checkpoint.save(draft)
-                val document = try { core.assemble(draft, versions, partial) }
+                checkpoint.save(submitted)
+                val document = try { core.assemble(submitted, versions, partial) }
                     catch (e: IllegalArgumentException) { throw Problem(400, e.message ?: "Проверьте параметры RED.") }
                 if (preview) {
                     val sheet = CharacterSheet("CYBERPUNK_RED", 0, document, 0,
@@ -95,7 +96,7 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
                     nav.go("/chars/preview")
                 } else {
                     val uuid = space.characters.create(template.id, context.sourceVersionId, document)
-                    try { checkpoint.complete() } catch (e: Exception) { e.explanation() }
+                    try { checkpoint.complete(submitted) } catch (e: Exception) { e.explanation() }
                     nav.afterCreation(space,uuid,invitation)
                 }
             }

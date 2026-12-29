@@ -122,6 +122,38 @@ export async function choiceSmoke(page,url,capture,requests) {
         tx.onabort=()=>reject(new Error('Missing initial handbook snapshot'))
       }
     }))
+    if(process.argv.includes('--wizard-submit-refresh')){
+      await restore(1,seed)
+      let release,created
+      const gate=new Promise(resolve=>{release=resolve})
+      await page.route('**/api/chars',async route=>{
+        if(route.request().method()!=='POST')return route.continue()
+        const response=await route.fetch()
+        created=await response.json()
+        await gate
+        await route.fulfill({response})
+      })
+      let refreshed
+      try{
+        await tap(286,35)
+        await capture('wizard-submit-confirm')
+        await tap(286,508)
+        for(let i=0;i<60&&!created;i++)await page.waitForTimeout(100)
+        assert.ok(created?.uuid)
+        const result=await page.request.post(url+'api/test/wizard-release')
+        assert.ok((await result.json()).pending)
+        for(let i=0;i<60&&(await localDraft()).choices.spells1?.length;i++)await page.waitForTimeout(100)
+        refreshed=await localDraft()
+        assert.deepEqual(refreshed.choices.spells1||[],[])
+        assert.deepEqual(refreshed.choices['55|companion']||[],[])
+        assert.deepEqual(refreshed.choices.cantrips,['53'])
+        await capture('wizard-submit-refreshed')
+      }finally{release()}
+      await page.waitForURL(url+'#/char/'+created.uuid,{timeout:8000})
+      assert.deepEqual(await localDraft(),refreshed,'A late success must not erase a newer draft')
+      assert.equal(requests.filter(row=>row==='POST /chars').length,1)
+      return
+    }
     try{
       await restore(1,seed)
       await capture('wizard-live-before')
@@ -212,6 +244,38 @@ export async function choiceSmoke(page,url,capture,requests) {
     assert.ok(!disconnected.some(path=>path.startsWith('/api/items/')))
     await page.unroute('**/api/**')
     assert.ok(!requests.some(row=>row.startsWith('POST /chars')))
+    return
+  }
+  if(process.argv.includes('--wizard-two-tabs')){
+    await restore(1)
+    const other=await page.context().newPage()
+    try{
+      await other.setViewportSize(page.viewportSize())
+      await other.goto(url+'#/chars/new')
+      await other.waitForSelector('canvas')
+      await other.waitForTimeout(2400)
+      for(const [x,y] of [[126,505],[90,795],[325,881]]){
+        await other.mouse.click(x,y)
+        await other.waitForTimeout(700)
+      }
+      const latest=await localDraft()
+      assert.deepEqual(latest.choices['55|ability'],['2'])
+      await page.bringToFront()
+      await tap(126,505)
+      await tap(82,741)
+      await tap(325,881)
+      await capture('wizard-two-tabs-conflict')
+      assert.deepEqual(await localDraft(),latest)
+      await tap(286,35)
+      await tap(286,508)
+      await capture('wizard-two-tabs-blocked')
+      assert.ok(!requests.some(row=>row.startsWith('POST /chars')))
+      assert.deepEqual(await localDraft(),latest)
+      await page.reload()
+      await page.waitForSelector('canvas')
+      await capture('wizard-two-tabs-recovered',2200)
+      assert.deepEqual(await localDraft(),latest)
+    }finally{await other.close()}
     return
   }
   const grant=process.argv.includes('--wizard-grant')

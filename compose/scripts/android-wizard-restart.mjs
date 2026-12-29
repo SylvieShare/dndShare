@@ -1,0 +1,54 @@
+// Only a disposable emulator with a fresh smoke install, never the public Preview package.
+import assert from 'node:assert/strict'
+import {execFile} from 'node:child_process'
+import {promisify} from 'node:util'
+import {join} from 'node:path'
+import {once} from 'node:events'
+import {fixtureApi} from './fixture-api.mjs'
+import {fixtureServer} from './fixture-server.mjs'
+
+const serial=process.argv[2]
+assert.match(serial,/^emulator-[0-9]+$/)
+const pkg='ru.dndshare.preview.smoke'
+const runner=pkg+'.test/androidx.test.runner.AndroidJUnitRunner'
+const adb=async (...args)=>(await promisify(execFile)(join(process.env.ANDROID_HOME,'platform-tools','adb'),
+  ['-s',serial,...args],{timeout:60000,windowsHide:true})).stdout.trim()
+const shell=(...args)=>adb('shell',...args)
+assert.equal(await shell('getprop','ro.kernel.qemu'),'1')
+assert.ok((await shell('pm','list','instrumentation')).includes(runner+' (target='+pkg+')'))
+assert.match(await adb('reverse','--list'),/tcp:18645 tcp:18645/)
+
+let current,interrupt
+const api=fixtureApi(true,{configure(data){current=data.user}})
+const server=fixtureServer({handle(req,res){
+  const match=req.url.match(/^\/api\/test\/last-input\/(1|2|4)\/(\d+)$/)
+  if(match && req.method==='POST' && interrupt && Number(match[1])===current.gameContext.sourceVersionId){
+    interrupt(match[2])
+    interrupt=null
+    return
+  }
+  return api.handle(req,res)
+}})
+server.listen(18645,'127.0.0.1')
+await once(server,'listening')
+try {
+  for(const [id,version] of [[1,'2014'],[2,'2024'],[4,'RED']]){
+    current.gameContext={sourceId:id===4?3:1,sourceName:id===4?'Cyberpunk':'DND5e',version,sourceVersionId:id}
+    const run=phase=>shell('am','instrument','-w','-e','class','ru.dndshare.preview.WizardRestartTest',
+      '-e','fixture','wizard-restart','-e','edition',String(id),'-e','phase',phase,runner)
+    const input=new Promise(resolve=>{interrupt=resolve})
+    const execution=run('hold')
+    const pid=await Promise.race([input,execution.then(output=>{throw Error(output)})])
+    assert.equal(await shell('pidof',pkg),pid)
+    await shell('am','force-stop',pkg)
+    await execution
+    await assert.rejects(shell('pidof',pkg),e=>e.code===1 && !e.stdout && !e.stderr)
+    const result=await run('resume')
+    assert.match(result,/OK \(1 test\)/,result)
+    assert.ok(!api.requests.some(r=>r.startsWith('POST /chars')))
+    console.log(version,'restored input and verified separate draft slots after stopping PID',pid)
+  }
+} finally {
+  server.closeAllConnections()
+  server.close()
+}

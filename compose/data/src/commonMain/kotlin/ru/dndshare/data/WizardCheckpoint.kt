@@ -66,12 +66,13 @@ class WizardCheckpoint<T> internal constructor(
         }
     }
 
-    /** Never erase edits another window made during the create request. */
-    suspend fun complete() = withContext(NonCancellable) {
+    /** Clear only the submitted draft. Even this editor may have autosaved a newer
+     * selection while the server was creating the character. */
+    suspend fun complete(submitted:T) = withContext(NonCancellable) {
         gate.withLock {
             if (!closed) {
                 closed=true
-                expected?.let { store.replace(key,it,null) }
+                expected?.takeIf { it==encode(submitted) }?.let { store.replace(key,it,null) }
             }
         }
     }

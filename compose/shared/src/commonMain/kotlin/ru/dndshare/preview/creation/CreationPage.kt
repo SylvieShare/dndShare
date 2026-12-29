@@ -184,23 +184,24 @@ private fun ColumnScope.Wizard(
                 return
             }
         }
+        val submitted = ctx.draft
         action.run {
-            setup.checkpoint.save(draft)
+            setup.checkpoint.save(submitted)
             if (space.user == null && !preview) {
-                nav.loginForWizard(space.characters.prepareLogin(draft))
+                nav.loginForWizard(space.characters.prepareLogin(submitted))
                 return@run
             }
-            val named = if (partial && draft.name.isBlank()) ctx.copy(draft = draft.copy(name = "Без имени")) else ctx
+            val named = if (partial && submitted.name.isBlank()) ctx.copy(draft = submitted.copy(name = "Без имени")) else ctx
             val doc = withContext(Dispatchers.Default) { named.initialDocument(engine) }
             if (preview) {
-                val sheet = CharacterSheet(draft.template, 0, doc, 0, sourceId = edition.sourceId,
+                val sheet = CharacterSheet(submitted.template, 0, doc, 0, sourceId = edition.sourceId,
                     sourceName = edition.sourceName, sourceVersionId = edition.sourceVersionId,
-                    sourceVersion = edition.version, iconImageUrl = draft.iconUploadId?.let { "/api/storage/images/$it" })
+                    sourceVersion = edition.version, iconImageUrl = submitted.iconUploadId?.let { "/api/storage/images/$it" })
                 nav.preview = SheetPreview(SavedSheet(sheet), Library(ctx.metadata, ctx.items))
                 nav.go("/chars/preview")
             } else {
-                val id = space.characters.create(setup.template.id, edition.sourceVersionId, doc, draft.iconUploadId)
-                try { setup.checkpoint.complete() } catch (e: Exception) { e.explanation() }
+                val id = space.characters.create(setup.template.id, edition.sourceVersionId, doc, submitted.iconUploadId)
+                try { setup.checkpoint.complete(submitted) } catch (e: Exception) { e.explanation() }
                 nav.afterCreation(space,id,invitation)
             }
         }

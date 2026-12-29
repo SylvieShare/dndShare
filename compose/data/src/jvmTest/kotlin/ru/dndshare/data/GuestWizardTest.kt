@@ -83,11 +83,29 @@ class GuestWizardTest {
         val reopened=repo.openWizard(guest)
         assertEquals("Новая",reopened.initial.name)
         reopened.save(guest.copy(name="Ещё новее"))
-        first.complete()
+        first.complete(guest.copy(name="Новая"))
         first.save(guest)
         assertEquals("Ещё новее",repo.draft(2)?.name)
-        reopened.complete()
+        reopened.complete(guest.copy(name="Ещё новее"))
         assertNull(repo.draft(2))
+    }
+
+    @Test fun finishingAnEarlierSubmissionPreservesNewerEditsInTheSameEditor() = runTest {
+        val repo=login(Transport { _,_,_->alice },Memory()).second.characters
+        val editor=repo.openWizard(guest)
+        val submitted=guest.copy(name="Отправлено",choices=mapOf("spells1" to listOf("1054")))
+        editor.save(submitted)
+        val refreshed=submitted.copy(choices=emptyMap())
+        editor.save(refreshed)
+        editor.complete(submitted)
+        assertEquals(refreshed,repo.openWizard(guest).initial)
+        val red=repo.openRedWizard(4)
+        val alias=RedDraft(name="Эхо",step=6)
+        red.save(alias)
+        val edited=alias.copy(name="Эхо Сити")
+        red.save(edited)
+        red.complete(alias)
+        assertEquals(edited,repo.openRedWizard(4).initial)
     }
 
     @Test fun redCheckpointsAreSeparatedByEditionAndSystem() = runTest {
@@ -98,7 +116,7 @@ class GuestWizardTest {
         repo.openWizard(guest).save(guest)
         assertEquals(RedDraft(),repo.openRedWizard(3).initial)
         assertEquals("Эхо",repo.openRedWizard(2).initial.name)
-        red.complete()
+        red.complete(RedDraft(name="Эхо",step=4))
         assertNull(repo.redDraft(2))
         assertEquals(guest,repo.draft(2))
     }
