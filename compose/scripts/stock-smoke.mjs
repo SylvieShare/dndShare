@@ -94,5 +94,10 @@ export async function stockSmoke(page,url,snapshot){
   await tap(240,264)
   await tap(153,369)
   await capture('stock-recipients')
+  await tap(375,710)
+  await tap(375,710)
+  await page.setViewportSize({width:1440,height:920})
+  await capture('stock-wide',1250)
   assert.equal(writes.length,2)
+  assert.equal(moves.length,2)
 }
