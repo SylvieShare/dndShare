@@ -2,11 +2,58 @@ package ru.dndshare.data
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.yield
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import ru.dndshare.client.model.*
 import kotlin.test.*
 
 class HandbookSyncTest {
+    @Test fun wizardObservesOnlyCompleteSnapshotsOfItsOwnSystem() = runTest {
+        val db=Memory()
+        val item=CatalogueItem(22,201,"Спутник",userId=7)
+        val initial=SyncPage(1,listOf(SyncEntry(22,1,"a",false,item)),HandbookMetadata(),
+            full=true,hasMore=false,cursor="start",visibleIds=listOf(22),serverTime="a")
+        var fail=true
+        val repo=Catalogue(Transport { path,_,_ ->
+            val page=when {
+                "cursor=start" in path -> SyncPage(1,listOf(SyncEntry(22,2,"b",true)),
+                    hasMore=true,nextCursor="next",serverTime="b")
+                "cursor=next" in path -> {
+                    if(fail) return@Transport Response(503)
+                    SyncPage(1,listOf(SyncEntry(23,1,"b",false,item.copy(id=23))),hasMore=false,
+                        cursor="finish",visibleIds=listOf(23),serverTime="b")
+                }
+                "cursor=finish" in path -> SyncPage(1,hasMore=false,cursor="finish",
+                    visibleIds=listOf(23),serverTime="b")
+                else -> initial
+            }
+            Response(200,WireJson.encodeToString(page))
+        },db)
+        val early=repo.snapshotChanges(1)
+        repo.sync(1)
+        assertEquals(1L,early.first())
+        val changes=repo.snapshotChanges(1)
+        val observed=mutableListOf<Long>()
+        val watch=launch(start=CoroutineStart.UNDISPATCHED) { changes.collect { observed.add(it) } }
+        repo.sync(3)
+        assertFailsWith<Problem> { repo.sync(1) }
+        yield()
+        assertTrue(observed.isEmpty())
+        assertEquals(setOf(22L),repo.offline(1)!!.entries.keys)
+        fail=false
+        repo.refreshAfterEdit(1)
+        yield()
+        assertEquals(listOf(2L),observed)
+        assertEquals(setOf(23L),repo.offline(1)!!.entries.keys)
+        repo.sync(1)
+        yield()
+        assertEquals(listOf(2L),observed)
+        watch.cancel()
+    }
+
     @Test fun automaticallyChecksTheSavedCursorAndUpdatesUnopenedDictionaries() = runTest {
         val db = Memory()
         var time = 10_000L

@@ -4,6 +4,10 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import ru.dndshare.client.model.*
@@ -57,6 +61,14 @@ class Catalogue internal constructor(
     private val updated = MutableStateFlow(0)
     val revision: kotlinx.coroutines.flow.StateFlow<Int> get() = updated
     private val stale = MutableStateFlow(emptySet<Long>())
+    private val published = MutableStateFlow(emptyMap<Long,Long>())
+
+    /** Changes since the caller started reading, including a commit before collection begins.
+     * Failed refreshes, staging pages and changes to other game systems are not publications. */
+    fun snapshotChanges(source: Long): Flow<Long> {
+        val initial = published.value[source] ?: 0L
+        return published.map { it[source] ?: 0L }.distinctUntilChanged().filter { it != initial }
+    }
 
     // Always retain the last complete offline snapshot if a refresh after a successful write fails.
     suspend fun refreshAfterEdit(source: Long) = syncLock.withLock {
@@ -420,7 +432,10 @@ class Catalogue internal constructor(
                 }
                 val wasStale = needsRefresh(source)
                 stale.update { it - source }
-                if (notify && (entriesChanged || previousLibrary?.metadata != next.metadata || wasStale)) updated.update { it + 1 }
+                if (entriesChanged || previousLibrary?.metadata != next.metadata || wasStale) {
+                    published.update { it + (source to ((it[source] ?: 0L) + 1L)) }
+                    if (notify) updated.update { it + 1 }
+                }
                 local.replace(staging, checkpoint, null)
                 val retired = if (entriesChanged) previous?.blocks.orEmpty() else emptyList()
                 (retired + pages).forEach { local.clear(it) }

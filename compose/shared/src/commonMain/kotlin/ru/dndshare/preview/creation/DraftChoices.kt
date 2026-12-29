@@ -75,14 +75,14 @@ internal fun DraftChoices(ctx: CreationContext, step: Int, change: (CreationDraf
         .flatMap { parent -> ctx.picked(parent.key).map { parent.childPrefix(it) } }.toSet()
     for (choice in choices) key(choice.key) {
         if (choice.sourceItem == null || choice.key.substringBefore('|') !in grouped) {
-            var edit by remember { mutableStateOf<Pair<String, CreationDraft>?>(null) }
+            var edit by remember { mutableStateOf<FeatChoiceDraft?>(null) }
             val feat = choice.key == "feats" || choice.key == "originFeat"
             fun pick(value: String) {
                 val next = pickCreationChoice(ctx, choice.key, value, choice.count)
                 if (feat && value !in ctx.picked(choice.key) && value in next.choices[choice.key].orEmpty()) {
                     val fields = nestedChoices(ctx.copy(draft = next), step, choice.childPrefix(value))
                     if (fields.isNotEmpty()) {
-                        edit = value to next
+                        edit = choice.editFeat(value, next)
                         return
                     }
                 }
@@ -98,23 +98,29 @@ internal fun DraftChoices(ctx: CreationContext, step: Int, change: (CreationDraf
                     }.joinToString()
                     val issue = fields.firstNotNullOfOrNull { it.issue(ctx) }
                     ShareValueRow(ctx.items[id.toLongOrNull()]?.name ?: choice.title,
-                        issue ?: summary, filled = true, onClick = { edit = id to ctx.draft }) {
+                        issue ?: summary, filled = true, onClick = { edit = choice.editFeat(id, ctx.draft) }) {
                         Icon(painterResource(Res.drawable.lucide_pencil), "Настроить черту", Modifier.padding(start = 8.dp).size(17.dp))
                     }
                 }
-                edit?.let { (id, initial) ->
-                    val temp = remember(initial, ctx) { ctx.copy(draft = initial) }
-                    val fields = remember(temp) { nestedChoices(temp, step, choice.childPrefix(id)) }
-                    val ready = fields.isNotEmpty() && fields.all { it.issue(temp) == null }
+                edit?.let { pending ->
+                    val id = pending.id
+                    val temp = remember(pending, ctx, choice, step) {
+                        ctx.editingFeat(choice, pending)?.retainOfferedFields(step, choice.childPrefix(id))
+                    }
+                    val fields = remember(temp) {
+                        if (temp == null) emptyList() else nestedChoices(temp, step, choice.childPrefix(id))
+                    }
+                    val ready = temp != null && fields.isNotEmpty() && fields.all { it.issue(temp) == null }
                     FormDialog(onDismissRequest = { edit = null }, scrollable = true,
                         title = { ShareHeading(ctx.items[id.toLongOrNull()]?.name ?: choice.title) },
                         dismissButton = { ShareTextButton({ edit = null }) { Text("Отмена") } },
-                        confirmButton = { ShareButton({ change(initial); edit = null }, enabled = ready) { Text("Применить") } },
+                        confirmButton = { ShareButton({ temp?.let { change(it.draft) }; edit = null }, enabled = ready) { Text("Применить") } },
                         text = {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                for (field in fields) key(field.key) {
+                                if (temp == null || fields.isEmpty()) ShareHint("Справочник обновлён. Закройте окно и выберите доступную черту.")
+                                else for (field in fields) key(field.key) {
                                     ChoiceSection(temp, field) { value ->
-                                        edit = id to pickCreationChoice(temp, field.key, value, field.count)
+                                        edit = choice.editFeat(id, pickCreationChoice(temp, field.key, value, field.count))
                                     }
                                 }
                             }
@@ -125,7 +131,38 @@ internal fun DraftChoices(ctx: CreationContext, step: Int, change: (CreationDraf
     }
 }
 
-private fun CreationChoice.childPrefix(value: String) = if (key == "originFeat") "origin:$value" else value
+internal fun CreationChoice.childPrefix(value: String) = if (key == "originFeat") "origin:$value" else value
+
+/** A dialog owns only the fields of its feat, never a copy of the whole wizard. */
+internal data class FeatChoiceDraft(val id: String, val fields: Map<String,List<String>>)
+
+internal fun CreationChoice.editFeat(id: String, draft: CreationDraft): FeatChoiceDraft {
+    val prefix = childPrefix(id) + "|"
+    return FeatChoiceDraft(id, draft.choices.filterKeys { it.startsWith(prefix) })
+}
+
+internal fun CreationContext.editingFeat(choice: CreationChoice, edit: FeatChoiceDraft): CreationContext? {
+    val id = edit.id
+    if (choice.options.none { it.first == id } || id in choice.invalidOptions) return null
+    val current = if (id in picked(choice.key)) draft else pickCreationChoice(this, choice.key, id, choice.count)
+    if (id !in current.choices[choice.key].orEmpty()) return null
+    val prefix = choice.childPrefix(id) + "|"
+    val updated = current.choices.filterKeys { !it.startsWith(prefix) } + edit.fields.filterKeys { it.startsWith(prefix) }
+    return copy(draft = current.copy(choices = updated))
+}
+
+// A catalogue update can retire an entire field or just one of its options.
+private fun CreationContext.retainOfferedFields(step: Int, prefix: String): CreationContext {
+    val offered = nestedChoices(this, step, prefix).associateBy { it.key }
+    val selections = draft.choices.toMutableMap()
+    for ((key, values) in draft.choices) {
+        if (!key.startsWith("$prefix|")) continue
+        val field = offered[key]
+        val valid = values.filter { value -> field != null && field.options.any { it.first == value } }
+        if (valid.isEmpty()) selections.remove(key) else selections[key] = valid
+    }
+    return if (selections == draft.choices) this else copy(draft = draft.copy(choices = selections))
+}
 
 private fun nestedChoices(ctx: CreationContext, step: Int, prefix: String) =
     creationChoices(ctx, step).filter { it.sourceItem != null && it.key.substringBefore('|') == prefix }

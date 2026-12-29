@@ -107,11 +107,18 @@ private fun ColumnScope.Wizard(
     val engine = LocalSheetEngine.current
     var draft by remember(setup) { mutableStateOf(setup.content.draft) }
     val small = draft.template == "VTM20"
+    val changes = remember(setup, space, edition.sourceId) {
+        space.catalogue.snapshotChanges(edition.sourceId)
+    }
     val resources = rememberRequest(setup) {
         if (small) setup.content else {
             val library = space.catalogue.creationLibrary(edition)
             setup.content.copy(allItems = library.entries.values.toList(), metadata = library.metadata)
         }
+    }
+    // Keep the previous complete catalogue and the current step on screen while reading.
+    LaunchedEffect(changes, resources) {
+        if (!small) changes.collect { resources.retry() }
     }
     val source=resources.value ?: setup.content
     val filtered=remember(source,draft.contentSources) { source.copy(draft=draft) }

@@ -22,6 +22,12 @@ export function choiceFixture(data) {
   item(53).data={description:'Проверка заклинания',lvl:0,classes:[51],time:{kind:'action'},range:{kind:'touch'}}
   data.items.push({...item(53),id:1054,name:'Щит',data:{...item(53).data,lvl:1}})
   data.items.push({...item(53),id:1053,name:'Свет',data:{...item(53).data,range:{kind:'self'}}})
+  if(process.argv.includes('--wizard-live')){
+    data.types.push({id:201,name:'Спутники',countItems:1})
+    item(55).data.choices.push({key:'companion',text:'Спутник',count:1,source:'item',from_item_type_id:201})
+    data.items.push({...item(55),typeId:201,id:1201,name:'Ворон',userId:7,
+      contentSources:[{id:99,name:'Вне списка'}],data:{}})
+  }
   if(process.argv.includes('--wizard-books')){
     const supplement={id:2,code:'ADD',name:'Дополнение'}
     item(50).contentSources=[...item(50).contentSources,supplement]
@@ -62,6 +68,80 @@ export async function choiceSmoke(page,url,capture,requests) {
   async function tap(x,y) {
     await page.mouse.click(x,y)
     await page.waitForTimeout(650)
+  }
+  if(process.argv.includes('--wizard-live')){
+    const seed={name:'Мира',contentSources:{mode:'selected',ids:[1],allowLegacy:false},
+      choices:{cantrips:['53'],spells1:['1054'],feats:['55'],'55|ability':['1'],'55|companion':['1201']}}
+    const initial=await (await page.request.get(url+'api/handbook/sync?sourceId=1&limit=100')).json()
+    const old=initial.entries.find(row=>row.id===1201).item
+    await page.evaluate(()=>new Promise((resolve,reject)=>{
+      const db=indexedDB.open('dndshare-compose',1)
+      db.onerror=()=>reject(db.error)
+      db.onsuccess=()=>{
+        const tx=db.result.transaction('records','readwrite')
+        const store=tx.objectStore('records'),key='account:7:library:1'
+        const op=store.get(key)
+        op.onsuccess=()=>{
+          const snapshot=JSON.parse(op.result||'null')
+          if(snapshot?.cursor!=='head')return tx.abort()
+          store.put(JSON.stringify({...snapshot,checkedAt:0}),key)
+        }
+        tx.oncomplete=()=>{db.result.close();resolve()}
+        tx.onabort=()=>reject(new Error('Missing initial handbook snapshot'))
+      }
+    }))
+    let release,pending=false
+    const gate=new Promise(resolve=>{release=resolve})
+    const removed=[1201,1054]
+    const path='**/api/handbook/sync?*'
+    await page.route(path,async route=>{
+      const query=new URL(route.request().url()).searchParams
+      if(query.get('sourceId')!=='1')return route.continue()
+      const base={protocol:1,full:false,serverTime:'2026-01-02'}
+      if(query.get('cursor')==='head')return route.fulfill({json:{...base,hasMore:true,nextCursor:'pending',
+        entries:removed.map(id=>({id,revision:2,changedAt:base.serverTime,deleted:true}))}})
+      if(query.get('cursor')!=='pending')return route.abort()
+      pending=true
+      await gate
+      const added=[{...old,id:1202,name:'Лис'},{...old,id:1203,name:'Скрытый',hidden:true},
+        {...old,id:1204,name:'Из дополнения',userId:null}]
+      await route.fulfill({json:{...base,hasMore:false,cursor:'complete',
+        entries:added.map(item=>({item,id:item.id,changedAt:base.serverTime,revision:1,deleted:false})),
+        visibleIds:initial.visibleIds.filter(id=>!removed.includes(id)).concat(added.map(item=>item.id))}})
+    })
+    try{
+      await restore(1,seed)
+      await capture('wizard-live-before')
+      assert.ok(pending)
+      assert.deepEqual((await localDraft()).choices,seed.choices)
+      await tap(150,644)
+      await tap(92,678)
+      await capture('wizard-live-edit')
+    }finally{release()}
+    for(let i=0;i<60 && (await localDraft()).choices.spells1?.length;i++)await page.waitForTimeout(100)
+    await capture('wizard-live-new',500)
+    const refreshed=await localDraft()
+    assert.equal(refreshed.name,seed.name)
+    assert.deepEqual(refreshed.choices.spells1||[],[])
+    assert.deepEqual(refreshed.choices['55|companion']||[],[])
+    assert.deepEqual(refreshed.choices['55|ability'],['1'])
+    assert.deepEqual(refreshed.choices.cantrips,['53'])
+    await tap(90,798)
+    await tap(318,881)
+    const saved=await localDraft()
+    assert.deepEqual(saved.choices['55|companion'],['1202'])
+    assert.deepEqual(saved.choices['55|ability'],['2'])
+    assert.deepEqual(saved.choices.spells1||[],[])
+    assert.deepEqual(saved.choices.cantrips,['53'])
+    await page.unroute(path)
+    await page.route('**/api/**',route=>route.abort('internetdisconnected'))
+    await page.reload()
+    await page.waitForSelector('canvas')
+    await capture('wizard-live-offline',2200)
+    assert.deepEqual((await localDraft()).choices,saved.choices)
+    await page.unroute('**/api/**')
+    assert.ok(!requests.some(row=>row.startsWith('POST /chars')))
+    return
   }
   if(process.argv.includes('--wizard-books')){
     const seed={name:'Мира',selected:{race:50,charClass:51,subclass:904,background:52},
