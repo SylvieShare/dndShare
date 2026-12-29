@@ -84,6 +84,23 @@ internal data class RichBlock(
 internal data class CellSource(val y:Int,val x:Int,val range:IntRange)
 internal data class BlockSlice(val range:IntRange,val block:RichBlock,val cells:List<CellSource> = emptyList())
 
+/** Keep source ranges between editable blocks in reading order. An unrecognised
+ * fragment is never turned into a replacement or a deletion target. */
+internal data class RichSection(val range:IntRange,val editable:BlockSlice? = null)
+
+internal fun richSections(source:String,blocks:List<BlockSlice> = richBlocks(source)):List<RichSection> = buildList {
+    var cursor=0
+    fun gap(end:Int) {
+        if (cursor<end && source.substring(cursor,end).isNotBlank()) add(RichSection(cursor until end))
+    }
+    for (part in blocks) {
+        gap(part.range.first)
+        add(RichSection(part.range,part))
+        cursor=part.range.last+1
+    }
+    gap(source.length)
+}
+
 private val supportedBlockTags=setOf("table","ul","ol","p","blockquote","h1","h2","h3","h4","h5","h6")
 private val structural=setOf("thead","tbody","tr","td","th","li")+supportedBlockTags
 private val allowedInline=setOf("b","strong","i","em","s","strike","u","code","span","a")

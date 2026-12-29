@@ -167,19 +167,16 @@ internal val LocalReadingStyle = compositionLocalOf<TextStyle?> { null }
 internal fun RichDescription(raw: String, context: CalculationContext = CalculationContext()) {
     val groups = remember(raw) {
         if (raw.contains("<table",true) || raw.contains("<ul",true) || raw.contains("<ol",true))
-            richBlocks(raw).filter { it.block.table || it.block.list }
+            richSections(raw,richBlocks(raw).filter { it.block.table || it.block.list })
         else emptyList()
     }
-    if (groups.isEmpty()) RichParagraph(raw,context) else {
+    if (groups.none { it.editable!=null }) RichParagraph(raw,context) else {
         androidx.compose.foundation.layout.Column {
-            var next=0
             for (group in groups) {
-                val before=raw.substring(next,group.range.first)
-                if (before.isNotBlank()) RichParagraph(before,context)
-                RichGroupView(group.block,context)
-                next=group.range.last+1
+                val block=group.editable?.block
+                if (block==null) RichParagraph(raw.substring(group.range),context)
+                else RichGroupView(block,context)
             }
-            if (next<raw.length && raw.substring(next).isNotBlank()) RichParagraph(raw.substring(next),context)
         }
     }
 }

@@ -3,6 +3,25 @@ package ru.dndshare.preview
 import kotlin.test.*
 
 class RichBlocksTest {
+    @Test fun protectedFragmentsStayInPlaceBeforeBetweenAndAfterEditableBlocks() {
+        val a="""<p dir="ltr">Старая записка · <a href="/handbook/item/54">Посох</a></p>"""
+        val b="<pre>  Линия 1\n  Линия 2</pre>"
+        val c="""<p title="старое">Не менять</p>"""
+        val table="<table><tr><td>А</td></tr></table>"
+        val source=a+"<p>Пометка</p>"+b+table+c
+        val parts=richSections(source)
+        assertEquals(listOf(a,"<p>Пометка</p>",b,table,c),parts.map { source.substring(it.range) })
+        assertEquals(listOf(null,"p",null,"table",null),parts.map { it.editable?.block?.tag })
+        assertEquals(a+b+table+c,changeBlock(source,parts[1].editable,null))
+        val grid=requireNotNull(parts[3].editable)
+        assertEquals(source.replace("А</td>","Б</td>"),changeBlock(source,grid,grid.block.withCell(0,0,"Б")))
+        val review=richSections(source,listOf(grid))
+        assertEquals(listOf(a+"<p>Пометка</p>"+b,table,c),review.map { source.substring(it.range) })
+        assertNull(richSections(a).single().editable)
+        assertTrue(richSections("  \n ").isEmpty())
+    }
+
+
     @Test fun cellsWithParagraphsKeepBreaksLinksAndNeighbouringMarkup() {
         val link="""<a href="/handbook/item/12">Посох</a>"""
         val original="<p>А<br>Б</p>\n  <p></p><p>$link</p>"

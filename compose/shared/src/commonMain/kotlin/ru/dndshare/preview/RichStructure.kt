@@ -41,12 +41,25 @@ internal fun RichStructure(original:String,limit:Int,edit:(String)->Unit) {
             "<p>"+escapedContent(decodeEntities(original)).replace("\n","<br>")+"</p>"
         else original
     }
-    val parsed=remember(source) { richBlocks(source) }
+    val parsed=remember(source) { richSections(source) }
     var editing by remember(source) { mutableStateOf<EditBlock?>(null) }
     var remove by remember(source) { mutableStateOf<BlockSlice?>(null) }
     ShareHint("Измените нужный блок или добавьте новый в конец текста.")
-    if (source.isNotBlank() && parsed.isEmpty()) ShareHint("Исходная разметка защищена от замены.")
-    for ((i,part) in parsed.withIndex()) {
+    for ((i,section) in parsed.withIndex()) {
+        val part=section.editable
+        if (part==null) {
+            // No live links inside the editor. The preview tab renders them normally.
+            val preview=remember(source,section.range) {
+                annotatedDescription(source.substring(section.range),androidx.compose.ui.text.TextLinkStyles()) {}
+                    .text.trim().take(280)
+            }
+            ShareTile(Modifier.fillMaxWidth(),color=Share.colors.raised,gap=5.dp) {
+                Text("${i+1}. Исходное оформление",fontWeight=FontWeight.Bold)
+                ShareHint("Только чтение")
+                if (preview.isNotEmpty()) Text(preview,maxLines=3,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+            continue
+        }
         val block=part.block
         ShareTile(Modifier.fillMaxWidth(),color=Share.colors.raised,gap=5.dp) {
             Row(verticalAlignment=Alignment.CenterVertically) {
