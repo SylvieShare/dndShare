@@ -56,7 +56,10 @@ fun encodeQueryValue(s: String) = buildString {
     }
 }
 
-internal suspend fun Transport.call(path: String, method: String = "GET", payload: JsonElement? = null): String {
+internal suspend fun Transport.call(
+    path: String, method: String = "GET", payload: JsonElement? = null,
+    classify: ((Response) -> Problem?)? = null,
+): String {
     require(path.startsWith("/") && !path.contains("..") && !path.contains('\\'))
     val result = try {
         exchange("/api$path", method, payload?.toString())
@@ -66,6 +69,7 @@ internal suspend fun Transport.call(path: String, method: String = "GET", payloa
         Response(0)
     }
     if (result.status in 200..299) return result.body
+    classify?.invoke(result)?.let { throw it }
     throw Problem(result.status, when (result.status) {
         0 -> "Нет связи с сервером."
         400, 422 -> "Проверьте значения полей."

@@ -18,7 +18,7 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],historyStre
     sessionMap,reports,adminUsers,runs,occurrences,journal,worlds,tunes,albums,tags,sound,albumOrder,
     playUrl,tutorials,uploads,flatMap,mapDisplay,show,tabletop,
   }=data
-  const {handle:direct,refresh}=fixtureStreams(data)
+  const {handle:direct,refresh,creationIcons}=fixtureStreams(data)
   const peers=data.exchangePeers?exchangeServer(data):data.livePeers?partyServer(data):null
   const publication={...structuredClone(map),id:'catalogue',name:'Крепость на берегу',owned:false,author:'Ирина',
     publishedAt:'2026-10-10',rating:4.5,ratingCount:2,myRating:0,subscribed:false}
@@ -213,7 +213,12 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],historyStre
       const templateName=['','DND5','VTM20','CYBERPUNK_RED'][body.templateId]
       if(!source || !templateName || !body.data?.values)return reply({},400)
       const charId=27+heroes.size, uuid='test-'+charId
-      heroes.set(uuid,{...body,uuid,id:charId,userId:user.id,version:1,templateName,sourceId:source.id,
+      const {iconImageUploadId,...sheet}=body
+      if(iconImageUploadId!=null && (!uploads.has(iconImageUploadId)||creationIcons.get(iconImageUploadId)!==user.id))
+        return reply({type:'BadRequestException',desc:'Неизвестная иконка персонажа'},400)
+      const icon=iconImageUploadId!=null
+        ? {iconImageId:iconImageUploadId,iconImageUrl:'/api/storage/images/'+iconImageUploadId} : {}
+      heroes.set(uuid,{...sheet,...icon,uuid,id:charId,userId:user.id,version:1,templateName,sourceId:source.id,
         sourceName:source.name,sourceVersion:source.versions.find(v=>v.id===body.sourceVersionId).version})
       return reply({uuid,charId})
     }

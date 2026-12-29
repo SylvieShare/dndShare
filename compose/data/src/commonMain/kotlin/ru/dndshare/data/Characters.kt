@@ -11,6 +11,18 @@ import ru.dndshare.client.character.creation.CreationDraft
 import ru.dndshare.client.model.*
 import ru.dndshare.client.red.RedDraft
 
+class UnavailableCharacterIcon internal constructor() :
+    Problem(400, "Иконка персонажа недоступна. Выберите другую или уберите её из черновика.")
+
+// The current Go endpoint uses BadRequestException for several unrelated validations.
+// Match the known response only. Never display arbitrary server text as a prompt to remove data.
+private fun creationIconProblem(response: Response): Problem? {
+    if (response.status != 400) return null
+    val error = runCatching { WireJson.parseToJsonElement(response.body).jsonObject }.getOrNull() ?: return null
+    return if (error["type"] == JsonPrimitive("BadRequestException") &&
+        error["desc"] == JsonPrimitive("Неизвестная иконка персонажа")) UnavailableCharacterIcon() else null
+}
+
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class SavedSheet(
@@ -110,12 +122,14 @@ class Characters internal constructor(
 
     suspend fun saveDraft(draft: CreationDraft) = local.cache("wizard:" + draft.editionId, draft)
     suspend fun create(template: Long, edition: Long, document: JsonObject, iconUpload: Long? = null): CreatedCharacter {
-        val id = http.json("/chars", "POST", buildJsonObject {
+        val request = buildJsonObject {
             put("templateId", template)
             put("sourceVersionId", edition)
             if (iconUpload != null) { require(iconUpload > 0); put("iconImageUploadId", iconUpload) }
             put("data", document)
-        })
+        }
+        val raw = http.call("/chars", "POST", request, if (iconUpload != null) ::creationIconProblem else null)
+        val id = WireJson.parseToJsonElement(raw).jsonObject
         account.charactersChanged(true)
         return CreatedCharacter(segment(id.text("uuid")),id["charId"].referenceId())
     }

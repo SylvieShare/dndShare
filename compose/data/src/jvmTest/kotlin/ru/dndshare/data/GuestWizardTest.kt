@@ -127,6 +127,26 @@ class GuestWizardTest {
         assertEquals(guest,repo.draft(2))
     }
 
+    @Test fun onlyAnExplicitRejectionOfTheSubmittedIconOffersRemoval() = runTest {
+        val missing="""{"type":"BadRequestException","desc":"Неизвестная иконка персонажа"}"""
+        var reply=Response(400,missing)
+        var calls=0
+        val characters=login(Transport { path,_,_ ->
+            if (path=="/api/chars") { calls++;reply } else alice
+        },Memory()).second.characters
+        suspend fun submit(icon:Long?)=characters.create(1,1,JsonObject(emptyMap()),icon)
+        assertFailsWith<UnavailableCharacterIcon> { submit(42) }
+        assertFalse(assertFailsWith<Problem> { submit(null) } is UnavailableCharacterIcon)
+        for (error in listOf(Response(403,missing),Response(400,"not-json"),Response(400,"[]"),
+            Response(400,missing.replace("иконка","версия")),Response(400,missing.replace("BadRequestException","Other")))) {
+            reply=error
+            val problem=assertFailsWith<Problem> { submit(42) }
+            assertEquals(error.status,problem.status)
+            assertFalse(problem is UnavailableCharacterIcon)
+        }
+        assertEquals(7,calls)
+    }
+
     @Test fun loginCannotReplaceAConcurrentGuestEdit() = runTest {
         val db=Memory()
         val client=client(db)

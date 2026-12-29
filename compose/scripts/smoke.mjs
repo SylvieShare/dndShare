@@ -778,11 +778,12 @@ async function check(){
         return
       }
       const auditProbes = [['--snapshot',snapshotSmoke],['--timer-windows',timerWindowsSmoke],['--prior-session',priorSessionSmoke],['--prior-wizard',priorWizardSmoke],['--recovery-lock',recoveryLockSmoke],['--admin',adminSmoke],['--atlas',atlasSmoke],['--texture',textureSmoke],['--normal',normalSmoke],['--editor',editorSmoke],['--cameras',cameraSmoke],['--image-map',imageMapSmoke],['--scene',sceneSmoke],['--glass',glassSmoke],['--ground',groundSmoke],['--materials',materialsSmoke],['--story-motion',storyMotionSmoke],['--story-blocks',storyBlocksSmoke],['--display',displaySmoke], ['--sequence',sequenceSmoke], ['--session',sessionSmoke], ['--diary',diarySmoke], ['--effects',effectsSmoke], ['--party',partySmoke], ['--equipment',equipmentSmoke], ['--potions',potionsSmoke], ['--abilities',abilitiesSmoke], ['--stats',statSmoke], ['--dnd-controls',dndControlsSmoke], ['--systems',systemSmoke], ['--red-surface',redSurfaceSmoke], ['--world',worldSmoke],['--world-scene',worldSceneSmoke], ['--queue',queueSmoke], ['--recovery',recoverySmoke], ['--reconnect',reconnectSmoke]]
-        .filter(([flag])=>process.argv.includes(flag))
+        .filter(([flag])=>process.argv.includes(flag) || (flag==='--prior-wizard' && process.argv.includes('--wizard-media')))
       if (auditProbes.length) {
         assert.equal(auditProbes.length,1,'Run each sync scenario with a fresh fixture')
         await auditProbes[0][1](page,url,capture,api.requests)
-        assert.deepEqual(errors,[])
+        const rejected=process.argv.includes('--wizard-media') && process.argv.includes('--wizard-rejected-icon')
+        assert.deepEqual(errors,rejected?Array(2).fill('400 '+url+'api/chars'):[])
         return
       }
       const handbookProbes = [

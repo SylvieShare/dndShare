@@ -28,6 +28,11 @@ export async function priorWizardSmoke(page,url,capture,requests) {
   })
   const identity=id=>page.evaluate(id=>window.readWrite('dndshare-local','identity',
     {payload:{auth:true,user:{id}},expiresAt:Date.now()+86400000}),id)
+  if(process.argv.includes('--wizard-media')){
+    await identity(7)
+    const {wizardMediaSmoke}=await import('./wizard-media-smoke.mjs')
+    return wizardMediaSmoke(page,url,capture,requests)
+  }
   const draft=async()=>JSON.parse(await page.evaluate(key=>window.readWrite('dndshare-compose',key),destination))
   const tap=async(x,y)=>{await page.mouse.click(x,y);await page.waitForTimeout(540)}
   const wizard=url+'#/chars/new?system=cyberpunk-red'

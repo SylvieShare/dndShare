@@ -1,6 +1,8 @@
 // Handle event streams and binary bodies before the JSON request reader.
 // The upload index is shared with the session and presentation endpoints.
-export function fixtureStreams({tunes,items,hero,uploads}) {
+export function fixtureStreams({tunes,items,hero,uploads,user}) {
+  const creationIcons=new Map()
+  let nextUploadId=101
   const decalImages=[]
   const sealId='11111111-2222-4333-8444-555555555555'
   let decalPng
@@ -72,11 +74,15 @@ export function fixtureStreams({tunes,items,hero,uploads}) {
       const end=binary.indexOf(Buffer.from([73,69,78,68,174,66,96,130]),offset)
       if(offset<0 || end<offset+24)return reply({},400)
       const image=binary.subarray(offset,end+8)
-      const icon=binary.subarray(0,offset).includes('character_icon')
+      // Both Vue and Compose Web append purpose after the PNG, Android before it.
+      const purpose='name="purpose"\r\n\r\ncharacter_icon\r\n'
+      const icon=binary.subarray(0,offset).includes(purpose)||binary.subarray(end+8).includes(purpose)
       const width=image.readUInt32BE(16),height=image.readUInt32BE(20)
       if((icon||heroIcon) && (width!==height||width>256))return reply({},400)
-      const id=101+uploads.size
+      while(uploads.has(nextUploadId))nextUploadId++
+      const id=nextUploadId++
       uploads.set(id,image)
+      if(icon && !art)creationIcons.set(id,user.id)
       if(art){
         art[field]='/api/storage/images/'+id
         if(heroIcon)hero.version++
@@ -92,5 +98,5 @@ export function fixtureStreams({tunes,items,hero,uploads}) {
     }
     return false
   }
-  return {handle,refresh}
+  return {handle,refresh,creationIcons}
 }

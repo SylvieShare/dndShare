@@ -127,6 +127,7 @@ private fun ColumnScope.Wizard(
     val position = stages.indexOfFirst { it.id == draft.step }.coerceAtLeast(0)
     val step = stages[position].id
     val write=rememberWizardWrite(setup.checkpoint,action)
+    var rejectedIcon by remember { mutableStateOf<Long?>(null) }
     var reset by remember { mutableStateOf(false) }
     var incomplete by remember { mutableStateOf(false) }
     var notice by remember(setup) { mutableStateOf(emptyList<String>()) }
@@ -200,7 +201,12 @@ private fun ColumnScope.Wizard(
                 nav.preview = SheetPreview(SavedSheet(sheet), Library(ctx.metadata, ctx.items))
                 nav.go("/chars/preview")
             } else {
-                val id = space.characters.create(setup.template.id, edition.sourceVersionId, doc, submitted.iconUploadId)
+                val id = try {
+                    space.characters.create(setup.template.id, edition.sourceVersionId, doc, submitted.iconUploadId)
+                } catch (_: UnavailableCharacterIcon) {
+                    rejectedIcon = submitted.iconUploadId
+                    return@run
+                }
                 try { setup.checkpoint.complete(submitted) } catch (e: Exception) { e.explanation() }
                 nav.afterCreation(space,id,invitation)
             }
@@ -209,6 +215,16 @@ private fun ColumnScope.Wizard(
     val stale by setup.checkpoint.changedElsewhere.collectAsState()
     if (stale) CreationBar(action.busy)
     else CreationBar(action.busy, partial = if (unfinished) ({ incomplete = true }) else null, reset = { reset = true })
+    if (!stale && rejectedIcon != null && rejectedIcon == draft.iconUploadId) {
+        ShareConfirmation(
+            title = "Иконка недоступна",
+            message = "Убрать иконку из черновика? Портрет и все остальные данные сохранятся. Создание нужно будет подтвердить ещё раз.",
+            confirmLabel = "Убрать иконку", cancelLabel = "Оставить", close = { rejectedIcon = null },
+        ) {
+            if (draft.iconUploadId == rejectedIcon) change(draft.copy(iconUploadId = null))
+            rejectedIcon = null
+        }
+    }
     if (reset || incomplete) {
         val clearing = reset
         fun close() { reset = false; incomplete = false }

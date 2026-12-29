@@ -205,3 +205,40 @@ test('the display fixture exposes public reads without personal session access',
   for(const path of ['sessions/table','sessions/table/encounter','chars'])
     assert.equal((await get(path)).status,401)
 })
+
+test('character creation resolves only active icon uploads owned by the account',async t=>{
+  let fixture
+  const api=await localApi(t,{configure:data=>{fixture=data}})
+  const png=fs.readFileSync(new URL('../decals/rune.png',import.meta.url))
+  const upload=async position=>{
+    const form=new FormData()
+    if(position==='before')form.append('purpose','character_icon')
+    form.append('file',new Blob([png],{type:'image/png'}),'character_icon.png')
+    if(position==='after')form.append('purpose','character_icon')
+    const response=await api('storage/images',{method:'POST',body:form})
+    assert.equal(response.status,200)
+    return (await response.json()).upload_id
+  }
+  const create=id=>api('chars',{method:'POST',body:JSON.stringify({
+    templateId:1,sourceVersionId:1,iconImageUploadId:id,data:{values:{name:'Руна'}}})})
+  const initial=(await (await api('chars')).json()).chars.length
+  assert.equal((await create(await upload('absent'))).status,400)
+  const id=await upload('after')
+  const owner=fixture.user.id
+  fixture.user.id=owner+1
+  assert.equal((await create(id)).status,400)
+  fixture.user.id=owner
+  fixture.uploads.delete(id)
+  assert.equal((await create(id)).status,400)
+  assert.equal((await (await api('chars')).json()).chars.length,initial)
+  for(const order of ['before','after']){
+    const uploadId=await upload(order)
+    const result=await create(uploadId)
+    assert.equal(result.status,200)
+    const {uuid}=await result.json()
+    const saved=await (await api('char/'+uuid)).json()
+    assert.equal(saved.iconImageId,uploadId)
+    assert.equal(saved.iconImageUrl,'/api/storage/images/'+uploadId)
+    assert.equal(saved.iconImageUploadId,undefined)
+  }
+})
