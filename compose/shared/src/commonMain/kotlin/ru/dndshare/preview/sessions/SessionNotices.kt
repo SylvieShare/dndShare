@@ -136,7 +136,7 @@ internal class SessionNoticeFeed(
             duration=if(type=="item_transfer") 10000 else 6000,action=action,open={
                 if (peer!=null && type=="rps_challenge" && onRound!=null) onRound.invoke(peer) else open(peer)
             },
-            parts=result["parts"].arrayValue().filterIsInstance<JsonObject>(),application=application))
+            parts=redEventParts(data),application=application))
     }
 }
 

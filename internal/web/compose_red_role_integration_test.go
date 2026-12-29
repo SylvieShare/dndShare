@@ -22,3 +22,23 @@ func TestComposeRedRolePostgres(t *testing.T) {
 		t.Fatalf("expected one successful and one failed batch after retry: %v", err)
 	}
 }
+
+func TestComposeRedChecksPostgres(t *testing.T) {
+	sheet := composeReleaseSystems()[1]
+	sheet.document = `{"system":"cyberpunk-red","schemaVersion":1,"values":{
+ "identity":{"handle":"Астра"},"stats":{"INT":6,"REF":8,"DEX":6,"TECH":6,"COOL":6,"WILL":6,"LUCK":6,"MOVE":6,"BODY":6,"EMP":6},
+ "skills":[],"roles":[{"key":"lawman","uid":"law","rank":10},{"key":"media","uid":"media","rank":10},{"key":"rockerboy","uid":"rock","rank":4}],
+ "health":{"current":40},"luck":{"current":6},"humanity":{"current":60},"economy":{"cashEb":500},
+ "inventory":{"spaces":[],"entries":[]},"cyberware":{"installations":[]},"netrunning":{}}}`
+	f := runSeededComposeFixture(t, "red-checks-postgres.mjs", sheet, seedComposeRedRoom)
+	var valid bool
+	err := f.pool.QueryRow(t.Context(), `SELECT data#>>'{values,health,current}'='40'
+ AND data#>>'{values,luck,current}'='5'
+ AND jsonb_array_length(data#>'{values,health,injuries}')=2
+ AND (SELECT count(*)=5 AND count(DISTINCT client_action_id)=5 FROM dndshare.session_event WHERE session_id=10)
+ AND (SELECT count(*)=5 FROM dndshare.character_change WHERE char_id=c.id)
+ FROM dndshare."char" c WHERE uuid=$1`, documentTestCharacter).Scan(&valid)
+	if err != nil || !valid {
+		t.Fatalf("expected three role rolls, one spent luck and two injuries: %v", err)
+	}
+}

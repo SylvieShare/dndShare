@@ -6,6 +6,33 @@ import kotlin.test.*
 class RedOutcomesTest {
     private fun row(raw:String)=Json.parseToJsonElement(raw).jsonObject
 
+    @Test fun criticalFailureSubtractsTheExtraDieAndPreservesTheOutcomeForTheMaster() {
+        val roll=row("""{"total":-3,"dice":[1,6],"critical":"failure","base":2,"dv":0,"success":false,"luckSpent":1}""")
+        val event=buildJsonObject { put("red",roll) }
+        val parts=redEventParts(event)
+        assertEquals(redDiceParts(roll),parts)
+        assertEquals(listOf("+","-","+"),parts.map { it["sign"]?.jsonPrimitive?.content })
+        assertEquals(listOf(10,10),parts.take(2).map { it.getValue("sides").jsonPrimitive.int })
+        assertEquals("Провал · DV 0 · Удача −1",redEventOutcome(event))
+        assertEquals(redRollSummary(roll),redEventOutcome(event))
+    }
+
+    @Test fun weaponMultiplierAndSecondaryDiceAreNotExtraD10Checks() {
+        val roll=row("""{"dice":[4,6],"expression":"2d6 × 3 + 2","base":2,"total":32,"damageOptions":{},
+            "opponentDice":[1,8],"damageDice":[4,2]}""")
+        val parts=redDiceParts(roll)
+        assertEquals(JsonPrimitive(6),parts.first()["sides"])
+        assertEquals(JsonPrimitive("×"),parts[1]["sign"])
+        assertEquals(JsonPrimitive(3),parts[1]["value"])
+        assertEquals(JsonPrimitive(2),parts.last()["value"])
+        assertEquals(JsonPrimitive("-"),redDiceParts(roll,"opponentDice")[1]["sign"])
+        assertEquals(JsonPrimitive(6),redDiceParts(roll,"damageDice")[1]["sides"])
+        val injury=row("""{"kind":"injury","red":{"title":"Травма","diceSides":6,"dice":[1,4],"base":0,"total":5}}""")
+        assertEquals("Травма",redEventOutcome(injury))
+        assertEquals(2,redEventParts(injury).size)
+        assertTrue(redEventParts(injury).all { it["sides"]==JsonPrimitive(6) })
+    }
+
     @Test fun noHitPointLossStillShowsArmorWear() {
         val acid=redImpactSummary(row("""{"red":{"location":"body","beforeSP":11,"afterSP":10,"protection":11},"total":0,"hpLost":0}"""))
         assertEquals(RedImpactSummary(0,"Тело · 10 SP (−1)",""),acid)

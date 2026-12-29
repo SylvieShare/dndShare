@@ -22,6 +22,29 @@ class RedRoleTest {
         return nodes.onFirst().performScrollTo().assertIsDisplayed()
     }
 
+    @Test fun injuryCanBeRolledAndTreatedWithoutPayingHitPointsTwice() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("fixture")=="red-checks")
+        check(ui.activity.packageName=="ru.dndshare.preview.smoke")
+        ui.waitUntil(20000) { ui.onAllNodesWithText("Астра").fetchSemanticsNodes().isNotEmpty() }
+        ui.runOnUiThread {
+            val current=ui.activity
+            current.startActivity(Intent(Intent.ACTION_VIEW,
+                Uri.parse("dndshare-preview://open/char/runner?tab=combat"),current,MainActivity::class.java))
+        }
+        reveal("Голова · 2d6").performTouchInput { click() }
+        ui.onNodeWithText("Травма головы").assertIsDisplayed()
+        ui.onNodeWithText("Потратить удачу").assertDoesNotExist()
+        ui.onNodeWithText("Модификатор").assertDoesNotExist()
+        ui.onNodeWithText("Бросить").performClick()
+        reveal("Вылечена")
+        ui.activityRule.scenario.recreate()
+        reveal("Инородное тело (голова)")
+        reveal("Вылечена").performTouchInput { click() }
+        reveal("Подтвердить").performTouchInput { click() }
+        reveal("Нет критических травм.")
+        reveal("40")
+    }
+
     @Test fun recipeBlocksRankLossUntilThePlayerRemovesIt() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("fixture")=="red-roles")
         check(ui.activity.packageName=="ru.dndshare.preview.smoke")

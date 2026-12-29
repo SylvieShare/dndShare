@@ -491,6 +491,16 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],historyStre
       if(body.version!==entry.version || !body.actionId)return reply({},409)
       entry.data.values.luck.current-=body.luck||0
       const result={version:++entry.version,roll:{total:16,dice:[6],base:10,title:body.title,luckSpent:body.luck||0}}
+      if(data.redChecks && body.kind==='role' && body.roleKey==='rockerboy'){
+        result.roll={title:body.title,base:4,dice:[1,8],critical:'failure',expression:'1d10+4',total:-3,
+          dv:body.dv,success:false,luckSpent:body.luck||0}
+      }
+      if(data.redChecks && body.kind==='injury'){
+        const injury=data.extraRedItems.find(r=>r.data.facts.location===body.location&&r.data.facts.injuryRoll===7)
+        const health=entry.data.values.health
+        health.injuries=[...(health.injuries||[]),{uid:body.actionId,key:injury.data.red_key}]
+        result.roll={title:injury.name,base:0,dice:[3,4],diceSides:6,expression:'2d6',total:7,effect:injury.data.description}
+      }
       if(data.masterPair && body.kind==='death'){
         const health=entry.data.values.health
         Object.assign(result.roll,{dice:[10],base:health.deathSavePenalty,total:10+health.deathSavePenalty,success:false})

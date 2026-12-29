@@ -20,16 +20,75 @@ internal fun redWeaponOutcome(result:JsonObject):String=buildList {
     }
 }.joinToString(" · ")
 
-internal fun redEffectOnly(data:JsonObject):Boolean {
-    val result=data["red"] as? JsonObject ?: return false
-    return data["damageRoll"]==JsonPrimitive(true) && result["total"].number(-1)==0 &&
-        result["dice"].arrayValue().isEmpty() && result.text("effect").isNotBlank()
+internal fun redEffectOnly(data:JsonObject):Boolean =
+    data["damageRoll"]==JsonPrimitive(true) && data["red"].objectValue().effectWithoutDice()
+
+internal fun JsonObject.effectWithoutDice()=this["total"].number(-1)==0 &&
+    this["dice"].arrayValue().isEmpty() && text("effect").isNotBlank()
+
+private val damageFactor=Regex("""×\s*(\d+)""")
+
+/** Translate the server's actual faces for the shared dice renderer. No dice are rolled here. */
+internal fun redDiceParts(result:JsonObject,field:String="dice"):List<JsonObject> {
+    val rolls=result[field].arrayValue()
+    if (rolls.isEmpty()) return emptyList()
+    val main=field=="dice"
+    val weapon=main && result["damageOptions"] is JsonObject
+    val sides=when {
+        weapon || field=="damageDice" -> 6
+        !main -> 10
+        else -> result["diceSides"].number(10)
+    }
+    val negative=when(field) {
+        "opponentDice" -> rolls.first().number()==1
+        "dice" -> result.text("critical")=="failure"
+        else -> false
+    }
+    return buildList {
+        fun flat(value:Int,operator:String) {
+            add(buildJsonObject {
+                put("kind","flat");put("value",value);put("sum",value)
+                put("sign",operator);put("operator",operator)
+            })
+        }
+        fun dice(faces:List<JsonElement>,sign:String) {
+            add(buildJsonObject {
+                put("kind","dice");put("n",faces.size);put("sides",sides)
+                put("rolls",JsonArray(faces));put("sum",faces.sumOf { it.number() })
+                put("sign",sign);put("operator",sign)
+            })
+        }
+        if (weapon) {
+            dice(rolls,"+")
+            val factor=damageFactor.find(result.text("expression"))?.groupValues?.get(1)?.toIntOrNull()
+            if (factor!=null && factor>1) flat(factor,"×")
+        } else rolls.forEachIndexed { index,face ->
+            dice(listOf(face),if (index==1 && negative) "-" else "+")
+        }
+        val base=result["base"].number()
+        if (main && base!=0) flat(kotlin.math.abs(base),if (base<0) "-" else "+")
+    }
 }
 
-/** The effect belongs to the roll. Actual armor and HP are per target. */
+internal fun redEventParts(data:JsonObject):List<JsonObject> {
+    if (redEffectOnly(data)) return emptyList()
+    val faces=(data["red"] as? JsonObject)?.let { redDiceParts(it) }
+    return faces?.takeIf { it.isNotEmpty() } ?:
+        data["result"].objectValue()["parts"].arrayValue().filterIsInstance<JsonObject>()
+}
+
+internal fun redRollSummary(result:JsonObject):String=buildList {
+    (result["success"] as? JsonPrimitive)?.booleanOrNull?.let { add(if(it) "Успех" else "Провал") }
+    if (result["dv"] is JsonPrimitive && result["dv"]!=JsonNull) add("DV "+result.text("dv"))
+    if (result["luckSpent"].number()>0) add("Удача −"+result.text("luckSpent"))
+    redWeaponOutcome(result).takeIf(String::isNotBlank)?.let { add(it) }
+    result.text("effect").takeIf(String::isNotBlank)?.let { add(it) }
+}.joinToString(" · ")
+
 internal fun redEventOutcome(data:JsonObject):String {
     val result=data["red"] as? JsonObject ?: return ""
-    return listOf(redWeaponOutcome(result),result.text("effect")).filter(String::isNotBlank).joinToString(" · ")
+    return listOf(result.text("title").takeIf { data.text("kind")=="injury" }.orEmpty(),redRollSummary(result))
+        .filter(String::isNotBlank).joinToString(" · ")
 }
 
 internal data class RedImpactSummary(val damage:Int,val armor:String,val notes:String)

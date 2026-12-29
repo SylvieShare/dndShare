@@ -1,5 +1,7 @@
 # Реестр переноса dndShare
 
+29 декабря, Preview 0.2.248. [Общие результаты RED](../shared/src/commonTest/kotlin/ru/dndshare/preview/RedOutcomesTest.kt) проверяют вычитание d10, множитель урона и отдельные кости защиты. [Травма головы и лечение](../androidApp/src/androidTest/kotlin/ru/dndshare/preview/RedRoleTest.kt) проверены на Android API 37 при 390×915 и 834×1100. [Два профиля](../scripts/red-checks-postgres.mjs) для проверки согласованности игрока и мастера. Открыты физические устройства и другие комбинации ролевых действий.
+
 29 декабря, Preview 0.2.247. [Распределение очков](../rules/src/jvmTest/kotlin/ru/dndshare/client/red/RedAllocationTest.kt) проверено для рангов 1–10. [Обзор ролей](../scripts/red-roles-smoke.mjs) снимает экраны десяти ролей. Для Медтехника отдельно проверены [расход материалов и повтор команды](../scripts/red-role-postgres.mjs) и [запрет случайного удаления рецепта](../androidApp/src/androidTest/kotlin/ru/dndshare/preview/RedRoleTest.kt). Открытие остальных ролей не подтверждает полное прохождение их действий.
 
 29 декабря, Preview 0.2.246. [Результаты RED](../shared/src/commonMain/kotlin/ru/dndshare/preview/RedOutcomes.kt) учитывают броню, отражение, травму и фактические HP. [Проверка](../scripts/red-impact-postgres.mjs) связывает бросок владельца и действие мастера. Для старых событий остаётся разбор подписи SP. Физические устройства и другие особые эффекты требуют проверки.

@@ -15,6 +15,7 @@
 
 | Задача в DnD Share | Точка входа | Граница ответственности |
 | --- | --- | --- |
+| Броски RED | [RedOutcomes](shared/src/commonMain/kotlin/ru/dndshare/preview/RedOutcomes.kt) и [RedRollNotice](shared/src/commonMain/kotlin/ru/dndshare/preview/RedRollNotice.kt) | Лист, уведомления и хроника показывают одни серверные грани через RolledDice. Не пересчитывайте итог и не подменяйте вторую кость отдельным броском. |
 | Выбор записи в форме | [CataloguePick](shared/src/commonMain/kotlin/ru/dndshare/preview/CataloguePick.kt) и [CataloguePickerPanel](shared/src/commonMain/kotlin/ru/dndshare/preview/catalogue/CataloguePicker.kt) | Форма задаёт редакцию, типы, исключения, ограничения и обработчик подтверждения. Подключайте через `LocalCataloguePicker`. Каталог, фильтры, карточки и навигация внутри выбора общие. |
 | Словари и значения | [DictionaryWorkspace](shared/src/commonMain/kotlin/ru/dndshare/preview/catalogue/DictionaryWorkspace.kt) | Столбцы появляются по ширине рабочей области. На телефоне переход к карточке сохраняет строку поиска и прокрутку. Значки используют изображение, доступный вектор или первую букву. |
 | Словарное значение | [DictionaryRow](shared/src/commonMain/kotlin/ru/dndshare/preview/catalogue/DictionaryRow.kt) | Одна строка с цветом, изображением, кодом и описанием для чтения и выбора. Права на правку проверяет владелец формы. |

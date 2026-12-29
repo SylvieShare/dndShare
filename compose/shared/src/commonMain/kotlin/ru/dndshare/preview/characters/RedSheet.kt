@@ -21,6 +21,9 @@ import ru.sylvieshare.ui.*
 
 private val redTabs = listOf("Сводка", "Навыки", "Бой", "Киберимпланты", "Сеть", "Предметы", "Роли и развитие", "Личность", "Дневник")
 
+// Equal dice can occur on consecutive rolls. Each receipt owns its own notice lifetime.
+private class RedReceipt(val data:JsonObject)
+
 @Composable
 internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, master: MasterSheet?, reload: (SavedSheet) -> Unit) {
     val space = LocalSpace.current
@@ -48,7 +51,7 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, master:
         if (!preview) nav.sheetSection(id,redSheetIds[index].takeIf { index!=0 })
     }
     var command by remember { mutableStateOf<JsonObject?>(null) }
-    var result by remember { mutableStateOf<JsonObject?>(null) }
+    var result by remember(id) { mutableStateOf<RedReceipt?>(null) }
     val unconfirmed = pending.value?.takeIf { it.isNotEmpty() }
     val tabs = if (preview) redTabs.dropLast(1) else redTabs
     fun roll(payload: JsonObject?) {
@@ -64,7 +67,7 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, master:
                     else -> throw Problem(403, "Бросок недоступен.")
                 }
                 reload(updated)
-                result = rolled
+                result = RedReceipt(rolled)
                 command = null
             } catch (failure: Exception) {
                 failure.explanation()
@@ -153,6 +156,7 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, master:
         val manualDifficulty=request.text("kind")=="interface" &&
             request.text("mode") in setOf("zap","program") && request.text("targetNodeUid").isBlank()
         var difficulty by remember { mutableStateOf("") }
+        val injury=request.text("kind")=="injury"
         val threat=request.text("kind")=="net-threat"
         val backup=request.text("roleKey")=="lawman"
         val publication=request.text("roleKey")=="media" && request.text("mode")=="publication"
@@ -161,13 +165,14 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, master:
             title = { ShareHeading(request.text("title")) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (threat) ShareHint("Это ход игрового противника. Персонаж не тратит удачу.")
+                    if (injury) ShareHint("Бросок 2d6 добавит новую травму. Урон и удача не списываются. Повторяющиеся травмы перебрасываются.")
+                    else if (threat) ShareHint("Это ход игрового противника. Персонаж не тратит удачу.")
                     else if (backup) ShareHint("Подкрепление · d10 без модификаторов и удачи.")
                     else if (publication) Counter("Доказательства",modifier,0..3) {modifier=it}
                     else if (request.text("kind")!="death") Counter("Модификатор", modifier, -100..100) { modifier = it }
                     if (request.text("kind")=="manufacture-medicine")
                         ShareHint("Изготовление займёт час. Материалы стоят 200 €$ при любом исходе.")
-                    if (!threat && !backup && !publication && request.text("kind") != "death") Counter("Потратить удачу", luck, 0..values["luck"].objectValue()["current"].number().coerceIn(0,20)) { luck = it }
+                    if (!injury && !threat && !backup && !publication && request.text("kind") != "death") Counter("Потратить удачу", luck, 0..values["luck"].objectValue()["current"].number().coerceIn(0,20)) { luck = it }
                     if (request["dv"]!=null) ShareValueRow("Сложность",request.text("dv"))
                     if (request.redOptionalDifficulty() || manualDifficulty) ShareLabeledField(difficulty, {
                         difficulty = it.filter(Char::isDigit).take(3)
@@ -181,35 +186,5 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, master:
             }, enabled = allowed && valid, busy = action.busy) { Text("Бросить") } },
             dismissButton = { ShareTextButton({ command = null }, enabled = !action.busy) { Text("Отмена") } })
     }
-    result?.let { r ->
-        val notices = LocalNotices.current
-        var expanded by remember(r) { mutableStateOf(false) }
-        DisposableEffect(r) {
-            val message = listOfNotNull(
-                r["dice"].arrayValue().joinToString(" + ") { it.jsonPrimitive.content }.takeIf(String::isNotBlank),
-                r.text("effect").takeIf(String::isNotBlank),
-                redWeaponOutcome(r).takeIf(String::isNotBlank),
-                (r["success"] as? JsonPrimitive)?.booleanOrNull?.let { if (it) "Успех" else "Провал" },
-            ).joinToString(" · ")
-            val card = AppNotice(r.text("title"), message, r.text("total"), action = "Открыть результат",
-                open = { expanded = true })
-            notices.post(card)
-            onDispose { notices.dismiss(card) }
-        }
-        if (!expanded) return@let
-        ShareDialog(onDismissRequest = { result = null }, title = { ShareHeading(r.text("title")) },
-            text = {
-                Column {
-                    Display(r.text("total"), 42f)
-                    ShareHint("Кубики · " + r["dice"].arrayValue().joinToString(" · ") { it.jsonPrimitive.content })
-                    if (r["opponentTotal"].number()!=0 || r["opponentDice"].arrayValue().isNotEmpty())
-                        ShareValueRow("Противник",r.text("opponentTotal"))
-                    if (r["dv"].number()>0) ShareValueRow("Сложность",r.text("dv"))
-                    if (r["damage"].number()>0 && r["damageOptions"]==null) ShareValueRow("Урон",r.text("damage"))
-                    redWeaponOutcome(r).takeIf(String::isNotBlank)?.let { ShareHint(it) }
-                    r.text("effect").takeIf { it.isNotBlank() }?.let { Text(it) }
-                    if (r["success"] is JsonPrimitive) Text(if (r["success"] == JsonPrimitive(true)) "Успех" else "Провал")
-                }
-            }, confirmButton = { ShareButton({ result = null }) { Text("Готово") } })
-    }
+    result?.let { r -> key(r) { RedRollNotice(r.data) { result=null } } }
 }

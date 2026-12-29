@@ -220,6 +220,17 @@ internal fun RedEffects(editor: SheetEditor,hp: RedHealth,allowed: Boolean,roll:
         val rows = if(field=="conditions") hp.conditions else hp.injuries
         RedPanel {
             RedTitle(title)
+            if (field=="injuries" && editor.canEdit) {
+                FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    for ((zone,label) in listOf("body" to "Тело","head" to "Голова")) {
+                        ShareSecondaryButton({ roll(buildJsonObject {
+                            put("kind","injury")
+                            put("location",zone)
+                            put("title",if(zone=="head") "Травма головы" else "Травма тела")
+                        }) },enabled=allowed && !hp.dead) { Text("$label · 2d6") }
+                    }
+                }
+            }
             if (rows.isEmpty()) ShareHint(if (field=="conditions") "Нет активных состояний." else "Нет критических травм.")
             for (row in rows) {
                 val name = catalogue[row.text("key")]?.name ?: row.text("name").ifBlank { row.text("key") }
@@ -239,10 +250,16 @@ internal fun RedEffects(editor: SheetEditor,hp: RedHealth,allowed: Boolean,roll:
                     continue
                 }
                 var confirm by remember(row.text("uid")) { mutableStateOf(false) }
-                ShareValueRow(name,if (editor.owner) (if(confirm) "Подтвердить" else "Убрать") else "",
+                ShareValueRow(name,if (editor.canEdit) (if(confirm) "Подтвердить" else if(field=="injuries") "Вылечена" else "Убрать") else "",
                     onClick=if (editor.enabled) ({
                         if (confirm) editor.edit { hp.clear(field,row.text("uid")) } else confirm=true
                     }) else null)
+                if (field=="injuries") {
+                    val record=catalogue[row.text("key")]
+                    val penalty=record?.facts?.get("deathPenalty").number()
+                    if (penalty>0) ShareHint("Штраф к проверке смерти · +$penalty")
+                    record?.data?.text("description")?.takeIf { it.isNotBlank() }?.let { RichDescription(it) }
+                }
             }
             if (editor.enabled && field=="conditions") {
                 val choices = redConditions.filterKeys { key -> rows.none { it.text("key")==key } }

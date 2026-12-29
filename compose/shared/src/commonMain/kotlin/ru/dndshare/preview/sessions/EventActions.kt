@@ -32,7 +32,8 @@ internal fun EventActions(view:SessionView,event:JsonObject,enabled:Boolean,send
     var picker by remember(event) { mutableStateOf<Picker?>(null) }
     val damage=data["damageRoll"]==JsonPrimitive(true)
     val roll = (data["result"] as? JsonObject)?.takeUnless { redEffectOnly(data) }
-    val parts = roll?.get("parts").arrayValue().filterIsInstance<JsonObject>()
+    val red=data["red"] as? JsonObject
+    val parts=redEventParts(data)
     if (parts.isNotEmpty()) {
         FlowRow(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             RolledDice(parts,fallbackColor=roll.objectValue().text("color").ifBlank { data.text("color") })
@@ -40,6 +41,7 @@ internal fun EventActions(view:SessionView,event:JsonObject,enabled:Boolean,send
         }
     } else roll?.totalLabel()?.takeIf(String::isNotBlank)?.let { ShareHint(it) }
     redEventOutcome(data).takeIf { it.isNotBlank() }?.let { ShareHint(it) }
+    if (red!=null) RedSecondaryRolls(red)
     if (data["attackRoll"]==JsonPrimitive(true)) {
         val targets=data.targets("attackTargets")
         if (targets.isNotEmpty()) ShareHint("Цели · "+targets.joinToString { it.targetName() })
