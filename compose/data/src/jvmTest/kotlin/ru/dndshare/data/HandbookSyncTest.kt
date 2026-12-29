@@ -58,6 +58,32 @@ class HandbookSyncTest {
         assertEquals(originalBlocks, db.rows.filterKeys { ":block:" in it })
     }
 
+    @Test fun redSchemaAndDictionaryRefreshWithoutAnItemRevision() = runTest {
+        val db=Memory()
+        val item=CatalogueItem(40,26,"Киберимплант")
+        val type=ItemType(26,"Киберимпланты")
+        val metadata=HandbookMetadata(types=listOf(type))
+        var page=SyncPage(1,listOf(SyncEntry(40,7,"x",false,item)),metadata,
+            full=true,hasMore=false,cursor="same",visibleIds=listOf(40),serverTime="x")
+        val api=Transport { _,_,_ -> Response(200,WireJson.encodeToString(page)) }
+        val repo=Catalogue(api,db)
+        repo.sync(3)
+        val before=repo.revision.value
+        val blocks=db.rows.filterKeys { ":block:" in it }
+        val fields=WireJson.parseToJsonElement("""[{"key":"facts","fields":[{"key":"surgery","type":"select",
+            "options":[{"value":"notApplicable","label":"Не требуется"}]}]}]""")
+        val word=Suggest(41,27,"Не требуется",code="notApplicable")
+        page=page.copy(full=false,entries=emptyList(),metadata=metadata.copy(
+            types=listOf(type.copy(fields=fields)),suggests=mapOf("27" to listOf(word))))
+        repo.sync(3)
+        assertEquals(before+1,repo.revision.value)
+        assertEquals(blocks,db.rows.filterKeys { ":block:" in it })
+        val restored=Catalogue(Transport { _,_,_ -> error("Offline") },db).offline(3)!!
+        assertEquals(fields,restored.metadata.types.single().fields)
+        assertEquals(word,restored.metadata.suggests.getValue("27").single())
+        assertEquals(item,restored.entries.getValue(40))
+    }
+
     @Test fun fullResetCanRecoverIncompleteLocalBlocks() = runTest {
         val db = Memory()
         val item = CatalogueItem(12, 2, "Ёж")

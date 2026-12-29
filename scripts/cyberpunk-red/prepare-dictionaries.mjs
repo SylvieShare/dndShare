@@ -52,6 +52,7 @@ core.dictionaries = {
     ["mall", "Торговый центр"],
     ["clinic", "Клиника"],
     ["hospital", "Госпиталь"],
+    ["notApplicable", "Не требуется"],
   ]),
   "Состояния ранений": rows([
     ["healthy", "Без ранений"],

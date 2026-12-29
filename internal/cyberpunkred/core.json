@@ -13171,6 +13171,11 @@
         "key": "hospital",
         "name": "Госпиталь",
         "description": ""
+      },
+      {
+        "key": "notApplicable",
+        "name": "Не требуется",
+        "description": ""
       }
     ],
     "Состояния ранений": [
