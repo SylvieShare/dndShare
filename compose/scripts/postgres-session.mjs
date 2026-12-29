@@ -3,6 +3,11 @@ import {mkdirSync} from 'node:fs'
 import {join} from 'node:path'
 import {chromium} from 'playwright'
 
+export async function json(response,status=200){
+  assert.equal(response.status(),status,response.ok()?undefined:await response.text())
+  return response.json()
+}
+
 export async function sessionFixture(origin,hero,label){
   assert.match(origin,/^http:\/\/127\.0\.0\.1:\d+$/)
   assert.match(hero,/^[0-9a-f-]{36}$/)
@@ -28,5 +33,31 @@ export async function sessionFixture(origin,hero,label){
   }
   const shot=(page,name)=>page.screenshot({path:join(output,name+'.png')})
   const tap=async(page,x,y)=>{await page.mouse.click(x,y,{delay:50});await page.waitForTimeout(650)}
-  return {browser,requests,errors,actor,sessions,login,shot,tap}
+  async function players(withObserver=false){
+    const mail=id=>origin+'/api/char/'+id+'/interactions'
+    const master=await login('guest')
+    const {uuid}=await json(await master.request.post(sessions,{data:{name:'Маяк',systemId:1,sourceVersionId:1}}))
+    const room=sessions+'/'+uuid
+    async function join(name){
+      const page=await login(name)
+      const {chars}=await json(await page.request.get(origin+'/api/chars'))
+      const [character]=chars
+      const response=await page.request.post(room+'/join',{data:{charId:character.id,replaceExisting:false}})
+      assert.equal(response.status(),204)
+      return {page,id:character.uuid}
+    }
+    const owner=await join('owner'),peer=await join('peer'),observer=withObserver?await join('observer'):null
+    assert.equal(owner.id,hero)
+    const inbox=id=>mail(id)+'?sessionUuid='+uuid
+    const history=(a,b)=>inbox(a)+'&peer='+b
+    async function open({page,id}){
+      const connected=page.waitForResponse(r=>r.url().startsWith(room+'/live')&&r.ok(),{timeout:20000})
+      await page.goto(origin+'/char/'+id,{waitUntil:'domcontentloaded'})
+      await connected
+      await page.waitForTimeout(1700)
+    }
+    await Promise.all([open(owner),open(peer)])
+    return {master,uuid,room,owner,peer,observer,inbox,history}
+  }
+  return {browser,requests,errors,actor,sessions,login,shot,tap,players}
 }

@@ -1,38 +1,13 @@
 import assert from 'node:assert/strict'
 import {profileRecords} from './profile-boundary-smoke.mjs'
 import {randomUUID} from 'node:crypto'
-import {sessionFixture} from './postgres-session.mjs'
+import {sessionFixture,json} from './postgres-session.mjs'
 
 const [origin,hero]=process.argv.slice(2)
-const {browser,requests,errors,sessions,login,shot,tap}=await sessionFixture(origin,hero,'chat')
+const {browser,requests,errors,players,shot,tap}=await sessionFixture(origin,hero,'chat')
 const mail=id=>origin+'/api/char/'+id+'/interactions'
-async function json(response,status=200){
-  assert.equal(response.status(),status,response.ok()?undefined:await response.text())
-  return response.json()
-}
 try{
-  const master=await login('guest')
-  const {uuid}=await json(await master.request.post(sessions,{data:{name:'Маяк',systemId:1,sourceVersionId:1}}))
-  const room=sessions+'/'+uuid
-  async function join(name){
-    const page=await login(name)
-    const {chars}=await json(await page.request.get(origin+'/api/chars'))
-    const [character]=chars
-    const response=await page.request.post(room+'/join',{data:{charId:character.id,replaceExisting:false}})
-    assert.equal(response.status(),204)
-    return {page,id:character.uuid}
-  }
-  const owner=await join('owner'),peer=await join('peer'),observer=await join('observer')
-  assert.equal(owner.id,hero)
-  const inbox=id=>mail(id)+'?sessionUuid='+uuid
-  const history=(a,b)=>inbox(a)+'&peer='+b
-  async function open({page,id}){
-    const connected=page.waitForResponse(r=>r.url().startsWith(room+'/live')&&r.ok(),{timeout:20000})
-    await page.goto(origin+'/char/'+id,{waitUntil:'domcontentloaded'})
-    await connected
-    await page.waitForTimeout(1700)
-  }
-  await Promise.all([open(owner),open(peer)])
+  const {master,uuid,room,owner,peer,observer,inbox,history}=await players(true)
   // Wait for the application's own live refresh, without polling from the test.
   const delivery=({page,id})=>page.waitForResponse(async r=>{
     if(!r.url().startsWith(inbox(id))||!r.ok())return false

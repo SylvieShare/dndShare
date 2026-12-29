@@ -15,7 +15,8 @@ import (
 // TestComposeReleasePostgres serves the staged release bytes and a real isolated API.
 // Only static routing uses the preview hostname. Credentials stay on loopback.
 func TestComposeReleasePostgres(t *testing.T) {
-	runComposeFixture(t, "release-postgres.mjs", dndReleaseSheet, "Навигатор")
+	f := runComposeFixture(t, "release-postgres.mjs", dndReleaseSheet)
+	checkReleaseField(t, f, dndReleaseSheet, "Навигатор")
 }
 
 type releaseSheet struct {
@@ -38,15 +39,30 @@ func TestComposePartyPostgres(t *testing.T) {
 		{"v20", "Vampire: TM", "V20", "VTM20", `{"values":{"char_name":"Агата","clan":"Тореадор","strength":2,"mask":"Наблюдатель",
           "blood_pool":{"current":12,"max":20},"disciplines":[{"name":"Присутствие","value":3}]}}`, 2, []string{"values", "char_name"}},
 	} {
-		t.Run(sheet.name, func(t *testing.T) { runComposeFixture(t, "party-postgres.mjs", sheet, "Проводник") })
+		t.Run(sheet.name, func(t *testing.T) {
+			f := runComposeFixture(t, "party-postgres.mjs", sheet)
+			checkReleaseField(t, f, sheet, "Проводник")
+		})
+	}
+}
+
+func TestComposeRoundPostgres(t *testing.T) {
+	f := runComposeFixture(t, "round-postgres.mjs", dndReleaseSheet, "peer")
+	var statuses string
+	if err := f.pool.QueryRow(t.Context(), `SELECT string_agg(status,',' ORDER BY event_id) FROM dndshare.session_interaction WHERE kind='rps_challenge'`).Scan(&statuses); err != nil || statuses != "completed,completed,declined,cancelled" {
+		t.Fatalf("unexpected rounds %q: %v", statuses, err)
 	}
 }
 
 func TestComposeChatPostgres(t *testing.T) {
-	runComposeFixture(t, "chat-postgres.mjs", dndReleaseSheet, "", "peer", "observer")
+	f := runComposeFixture(t, "chat-postgres.mjs", dndReleaseSheet, "peer", "observer")
+	var count int
+	if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM dndshare.session_interaction WHERE kind='chat_message'`).Scan(&count); err != nil || count != 2 {
+		t.Fatalf("expected exactly two chat messages, got %d: %v", count, err)
+	}
 }
 
-func runComposeFixture(t *testing.T, script string, sheet releaseSheet, expected string, players ...string) {
+func runComposeFixture(t *testing.T, script string, sheet releaseSheet, players ...string) authHTTPFixture {
 	t.Helper()
 	root := os.Getenv("DND_COMPOSE_RELEASE")
 	if root == "" {
@@ -108,15 +124,13 @@ func runComposeFixture(t *testing.T, script string, sheet releaseSheet, expected
 	} else {
 		t.Log(string(output))
 	}
-	if script == "chat-postgres.mjs" {
-		var count int
-		if err = f.pool.QueryRow(t.Context(), `SELECT count(*) FROM dndshare.session_interaction WHERE kind='chat_message'`).Scan(&count); err != nil || count != 2 {
-			t.Fatalf("expected exactly two chat messages, got %d: %v", count, err)
-		}
-		return
-	}
+	return f
+}
+
+func checkReleaseField(t *testing.T, f authHTTPFixture, sheet releaseSheet, expected string) {
+	t.Helper()
 	var persisted string
-	if err = f.pool.QueryRow(t.Context(), `SELECT data #>> $2::text[] FROM dndshare."char" WHERE uuid=$1`, documentTestCharacter, sheet.field).Scan(&persisted); err != nil || persisted != expected {
+	if err := f.pool.QueryRow(t.Context(), `SELECT data #>> $2::text[] FROM dndshare."char" WHERE uuid=$1`, documentTestCharacter, sheet.field).Scan(&persisted); err != nil || persisted != expected {
 		t.Fatalf("unexpected persisted field %v = %q: %v", sheet.field, persisted, err)
 	}
 }
