@@ -30,6 +30,7 @@ class PersonalDraftRestartTest {
         val phase=args.getString("phase")
         require(phase=="hold" || phase=="resume")
         check(ui.activity.packageName=="ru.dndshare.preview.smoke")
+        val panel=args.getString("editor")=="panel"
         val original="Проверить карту библиотеки"
         val suffix=" · северная дверь"
         waitFor("Аделина")
@@ -41,26 +42,44 @@ class PersonalDraftRestartTest {
         waitFor(original)
         AndroidStorage(ui.activity).use { db->
             fun read(key:String)=runBlocking { db.read("account:7:"+key) }
-            fun text()=read("form:personal:hero:notes")?.let {
-                Json.parseToJsonElement(it).jsonObject.getValue("fields").jsonObject.getValue("content").jsonPrimitive.content
+            fun fields()=read("form:personal:hero:notes")?.let {
+                Json.parseToJsonElement(it).jsonObject.getValue("fields").jsonObject
             }
+            fun text()=fields()?.get(if (panel) "panel" else "content")?.jsonPrimitive?.content
             if (phase=="resume") {
                 waitFor("Черновик")
                 assertEquals("<p>"+original+suffix+"</p>",text())
             } else assertNull(text())
             assertNull(read("pending"))
             ui.onNodeWithText(original,substring=true,useUnmergedTree=true).performTouchInput { click() }
-            val field=ui.onNode(hasSetTextAction())
+            if (panel) {
+                if (phase=="hold") {
+                    val expand=ui.onNodeWithContentDescription("Развернуть редактор")
+                    ui.waitUntil(8000) { expand.isDisplayed() }
+                    expand.performTouchInput { click() }
+                }
+                waitFor("Применить")
+            }
+            val field=ui.onAllNodes(hasSetTextAction()).onLast()
             ui.waitUntil(8000) { field.isDisplayed() }
             if (phase=="hold") {
                 field.performTextInputSelection(TextRange(original.length))
                 field.performTextInput(suffix)
                 ui.waitUntil(10000) { text()=="<p>"+original+suffix+"</p>" }
+                if (panel) assertEquals(JsonPrimitive(original),fields()?.get("content"))
                 assertNull(read("pending"))
             } else {
                 field.assertTextContains(original+suffix)
+                if (panel) {
+                    ui.onNodeWithText("Применить").assertIsEnabled().performTouchInput { click() }
+                    ui.waitUntil(8000) {
+                        val saved=fields()
+                        saved?.get("content")==JsonPrimitive("<p>"+original+suffix+"</p>") && "panel" !in saved.orEmpty()
+                    }
+                    assertNull(read("pending"))
+                }
                 ui.onNodeWithText("Готово").assertIsEnabled().performTouchInput { click() }
-                ui.waitUntil(10000) { text()==null && !field.isDisplayed() }
+                ui.waitUntil(10000) { fields()==null && ui.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isEmpty() }
                 waitFor(original+suffix)
                 ui.waitUntil(10000) { read("pending")==null }
             }

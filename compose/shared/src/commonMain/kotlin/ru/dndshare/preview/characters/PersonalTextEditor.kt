@@ -15,7 +15,10 @@ import ru.dndshare.data.explanation
 import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
-private fun content(value:String)=buildJsonObject { put("content",value) }
+private fun content(value:String,panel:String?=null)=buildJsonObject {
+    put("content",value)
+    if (panel!=null) put("panel",panel)
+}
 
 @Composable
 internal fun PersonalDraftBadge(editor:SheetEditor,field:String,current:String) {
@@ -46,8 +49,10 @@ internal fun PersonalTextEditor(
     // A remounted owner editor compares the stored base with the newly loaded field.
     var original by remember(slot,editor.id,field) { mutableStateOf(if (slot==null) before else current) }
     var draft by remember(slot,editor.id,field) { mutableStateOf(original) }
-    val recovery=rememberRecovery(slot,content(original),{ content(draft) },close,reviewConflict=false) {
+    val panel=remember(slot,editor.id,field) { RichPanelDraft() }
+    val recovery=rememberRecovery(slot,content(original),{ content(draft,panel.html) },close,reviewConflict=false) {
         draft=it.text("content")
+        panel.html=it["panel"]?.jsonPrimitive?.contentOrNull
     }
     val scope=rememberCoroutineScope()
     var finishing by remember(slot) { mutableStateOf(false) }
@@ -66,18 +71,19 @@ internal fun PersonalTextEditor(
     }
     if (conflict!=null || original!=current) {
         reading()
-        val mine=conflict?.differences?.singleOrNull()?.local?.jsonPrimitive?.content ?: draft
+        val fields=conflict?.draft ?: content(draft,panel.html)
+        val mine=fields["panel"]?.jsonPrimitive?.contentOrNull ?: fields.text("content")
         val action=rememberAction()
         PersonalConflict(title,mine,current,close,::finish,action) {
             action.run {
-                slot?.rebase(content(current),content(mine))
+                slot?.rebase(content(current),fields)
                 if (slot==null) original=current else generation++
             }
         }
         return
     }
     recovery.Notice()
-    DescriptionField(draft,title,enabled=editable) { draft=it }
+    DescriptionField(draft,title,enabled=editable,panel=panel) { draft=it }
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
         ShareTextButton(::finish) { Text("Отмена") }
         ShareButton({

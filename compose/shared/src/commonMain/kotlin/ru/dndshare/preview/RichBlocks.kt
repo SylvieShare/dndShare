@@ -101,6 +101,8 @@ internal fun richSections(source:String,blocks:List<BlockSlice> = richBlocks(sou
     gap(source.length)
 }
 
+internal const val MaxQuoteDepth=6
+
 private val supportedBlockTags=setOf("table","ul","ol","p","blockquote","h1","h2","h3","h4","h5","h6")
 private val structural=setOf("thead","tbody","tr","td","th","li")+supportedBlockTags
 private val allowedInline=setOf("b","strong","i","em","s","strike","u","code","span","a")
@@ -142,6 +144,7 @@ internal fun richBlocks(html:String,rowLimit:Int=100):List<BlockSlice> {
                     "th","td" -> if (parent!="tr") valid=false
                     "li" -> if (parent!="ol" && parent!="ul") valid=false
                     "p" -> if (parent !in setOf("td","th","li","blockquote")) valid=false
+                    "blockquote" -> if (parent!="blockquote" || stack.size>=MaxQuoteDepth) valid=false
                     "ul","ol" -> if (parent!="li") valid=false
                     else -> valid=false
                 }

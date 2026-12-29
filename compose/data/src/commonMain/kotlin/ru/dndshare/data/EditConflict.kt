@@ -8,7 +8,7 @@ internal fun String.guardedBy(version:String):String {
     return this + "?expectedVersion=" + encode(version)
 }
 
-class EditConflict internal constructor(draft:JsonObject,server:JsonObject) :
+class EditConflict internal constructor(val draft:JsonObject,server:JsonObject) :
     Problem(409,"Запись изменилась в другом окне. Сравните версии перед сохранением.") {
     val differences=buildList<FieldDifference> {
         fun compare(left:JsonElement?,right:JsonElement?,path:List<JsonElement>,depth:Int) {

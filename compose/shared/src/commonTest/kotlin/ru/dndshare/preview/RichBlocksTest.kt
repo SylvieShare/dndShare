@@ -3,6 +3,34 @@ package ru.dndshare.preview
 import kotlin.test.*
 
 class RichBlocksTest {
+    @Test fun nestedQuoteEditingPreservesAdjacentParagraphsRollsAndLinks() {
+        val link="""<a href="/handbook/item/12">Посох</a>"""
+        val roll=formulaAtom("dice","2d8","Урон",null).html()
+        val inner="<p>Первая строка $link</p><blockquote><p>Вторая $roll</p></blockquote><p>Далее</p>"
+        val document="<p>До</p><blockquote>$inner</blockquote><p>После</p>"
+        val outer=richBlocks(document)[1]
+        assertEquals(inner,outer.block.rows.single().single())
+        val nested=richBlocks(inner)[1]
+        assertEquals("blockquote",nested.block.tag)
+        val changed=nested.block.withCell(0,0,"<p>Новая $roll</p>")
+        val updated=changeBlock(inner,nested,changed)
+        val result=changeBlock(document,outer,outer.block.withCell(0,0,updated))
+        assertEquals(document.replace("Вторая","Новая"),result)
+        assertEquals(3,richBlocks(result).size)
+        assertEquals("<p>Первая строка $link</p><p>Далее</p>",changeBlock(inner,nested,null))
+    }
+
+    @Test fun deeplyNestedOrUnbalancedQuotesRemainProtected() {
+        fun nested(n:Int)="<blockquote>".repeat(n)+"Текст"+"</blockquote>".repeat(n)
+        assertEquals("blockquote",richBlocks(nested(MaxQuoteDepth)).single().block.tag)
+        for (invalid in listOf(nested(MaxQuoteDepth+1),"<blockquote><blockquote>Текст</blockquote>",
+            "<blockquote><p><blockquote>Текст</blockquote></p></blockquote>")) {
+            assertTrue(richBlocks(invalid).isEmpty())
+            assertNull(richSections(invalid).single().editable)
+        }
+    }
+
+
     @Test fun protectedFragmentsStayInPlaceBeforeBetweenAndAfterEditableBlocks() {
         val a="""<p dir="ltr">Старая записка · <a href="/handbook/item/54">Посох</a></p>"""
         val b="<pre>  Линия 1\n  Линия 2</pre>"

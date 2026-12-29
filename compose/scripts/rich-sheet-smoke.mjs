@@ -111,4 +111,33 @@ export async function richSheetSmoke(page, url, capture) {
   await page.reload()
   await page.waitForSelector('canvas')
   await capture('rich-sheet-table-saved',3000)
+
+  const quote='<blockquote><p>Клинок оставили в зале.</p><blockquote><p>Проверь дверь</p></blockquote>'+
+    '<p>Возьми <a href="/handbook/item/54">посох</a>.</p></blockquote>'
+  const quoted={...row,description:quote}
+  const nested=await page.request.patch(endpoint+'/data',{data:{
+    baseVersion:confirmed.version,mutationId:'f77667df-ac26-40b5-a3df-14d9c3dff295',
+    patches:[{op:'set',path:['values','actions'],value:[quoted]}],
+  }})
+  assert.ok(nested.ok())
+  await page.reload()
+  await page.waitForSelector('canvas')
+  await capture('rich-sheet-quotes',3100)
+  await tap(95,354)
+  await tap(343,342)
+  await tap(240,566)
+  await capture('rich-sheet-quote-blocks')
+  await tap(241,546)
+  await tap(266,734)
+  await page.keyboard.insertText('!')
+  await page.waitForTimeout(350)
+  for(let i=0;i<3;i++)await tap(314,881)
+  assert.equal((await (await page.request.get(endpoint)).json()).version,confirmed.version+1)
+  const savedQuote=page.waitForResponse(r=>r.url()===endpoint+'/data' && r.request().method()==='PATCH',{timeout:8000})
+  await tap(323,804)
+  assert.ok((await savedQuote).ok())
+  const last=await (await page.request.get(endpoint)).json()
+  assert.equal(last.version,confirmed.version+2)
+  assert.deepEqual(last.data.values.actions,[{...quoted,description:quote.replace('дверь','дверь!')}])
+  await capture('rich-sheet-quote-saved')
 }

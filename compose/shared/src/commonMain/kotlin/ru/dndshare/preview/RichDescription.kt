@@ -1,5 +1,11 @@
 package ru.dndshare.preview
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.MaterialTheme
@@ -166,18 +172,34 @@ internal val LocalReadingStyle = compositionLocalOf<TextStyle?> { null }
 @Composable
 internal fun RichDescription(raw: String, context: CalculationContext = CalculationContext()) {
     val groups = remember(raw) {
-        if (raw.contains("<table",true) || raw.contains("<ul",true) || raw.contains("<ol",true))
-            richSections(raw,richBlocks(raw).filter { it.block.table || it.block.list })
+        if (raw.contains("<table",true) || raw.contains("<ul",true) || raw.contains("<ol",true) ||
+            raw.contains("<blockquote",true))
+            richSections(raw,richBlocks(raw).filter { it.block.table || it.block.list || it.block.tag=="blockquote" })
         else emptyList()
     }
     if (groups.none { it.editable!=null }) RichParagraph(raw,context) else {
-        androidx.compose.foundation.layout.Column {
+        Column {
             for (group in groups) {
                 val block=group.editable?.block
                 if (block==null) RichParagraph(raw.substring(group.range),context)
+                else if (block.tag=="blockquote") RichQuote(block.rows.single().single(),context)
                 else RichGroupView(block,context)
             }
         }
+    }
+}
+
+/** Only balanced quotes accepted by richBlocks reach this path. The nesting
+ * limit is checked before rendering, and each call removes the outer tag. */
+@Composable
+private fun RichQuote(body:String,context:CalculationContext) {
+    val accent=Share.colors.highlight
+    val style=(LocalReadingStyle.current ?: MaterialTheme.typography.bodyLarge).copy(color=Share.colors.secondary)
+    Column(Modifier.padding(vertical=8.dp).drawBehind {
+        val x=1.dp.toPx()
+        drawLine(accent,Offset(x,0f),Offset(x,size.height),strokeWidth=2.dp.toPx())
+    }.padding(start=12.dp)) {
+        CompositionLocalProvider(LocalReadingStyle provides style) { RichDescription(body,context) }
     }
 }
 

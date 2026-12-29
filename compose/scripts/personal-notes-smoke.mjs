@@ -30,6 +30,14 @@ export async function personalNotes(page,url,capture,requests){
     }
     assert.fail('Unexpected personal draft: '+JSON.stringify(await stored()))
   }
+  const waitPanel=async (inline,panel)=>{
+    for(let i=0;i<60;i++){
+      const data=await stored()
+      if(data?.fields.content===inline && data.fields.panel===panel)return data
+      await page.waitForTimeout(100)
+    }
+    assert.fail('Unexpected panel draft: '+JSON.stringify(await stored()))
+  }
   const writes=()=>requests.filter(row=>row==='PATCH /char/hero/data').length
   const tap=async(x,y)=>{await page.mouse.click(x,y,{delay:60});await page.waitForTimeout(650)}
   const open=async()=>{
@@ -63,6 +71,26 @@ export async function personalNotes(page,url,capture,requests){
   assert.equal((await read()).version,original.version)
   await tap(95,264)
   await capture('personal-restored')
+  const expandAndType=async(y,suffix)=>{
+    await tap(341,y)
+    await tap(334,744)
+    await page.keyboard.press('End')
+    await page.waitForTimeout(150)
+    await page.keyboard.type(suffix,{delay:75})
+  }
+  await expandAndType(278,'?')
+  const interrupted=await waitPanel(expected,'<p>'+initial+'!?</p>')
+  await open()
+  await tap(95,264)
+  await capture('personal-panel-restored')
+  assert.deepEqual(await stored(),interrupted)
+  assert.equal(writes(),0)
+  await tap(227,884)
+  await capture('personal-panel-discard')
+  await tap(251,478)
+  await waitPanel(expected,undefined)
+  await capture('personal-inline-preserved')
+  assert.equal(writes(),0)
   const saved=page.waitForResponse(r=>r.url()===endpoint+'/data' && r.request().method()==='PATCH',{timeout:8500})
   await tap(321,514)
   assert.ok((await saved).ok())
@@ -76,7 +104,10 @@ export async function personalNotes(page,url,capture,requests){
   await waitDraft(null)
   assert.equal(writes(),1)
   await edit('+')
-  const mine=await waitDraft('<p>'+initial+'!+</p>')
+  const inline='<p>'+initial+'!+</p>'
+  await waitDraft(inline)
+  await expandAndType(252,'2')
+  const mine=await waitPanel(inline,'<p>'+initial+'!+2</p>')
   const remote='<p>Запись из другого окна</p>'
   const response=await page.request.patch(endpoint+'/data',{data:{
     baseVersion:next.version,mutationId:'fdd60b58-87f2-4e98-8e06-d9f7d365f17c',
@@ -96,12 +127,16 @@ export async function personalNotes(page,url,capture,requests){
   assert.deepEqual(rebased.fields,mine.fields)
   assert.equal((await read()).data.values.notes,remote)
   assert.equal(writes(),2)
+  await tap(315,883)
+  await waitPanel(mine.fields.panel,undefined)
+  await capture('personal-panel-applied')
+  assert.equal(writes(),2)
   const confirmed=page.waitForResponse(r=>r.url()===endpoint+'/data' && r.request().method()==='PATCH',{timeout:8500})
   await tap(321,514)
   assert.ok((await confirmed).ok())
   await waitDraft(null)
   const final=await read()
   assert.equal(final.version,original.version+3)
-  assert.equal(final.data.values.notes,mine.fields.content)
+  assert.equal(final.data.values.notes,mine.fields.panel)
   assert.equal(writes(),3)
 }

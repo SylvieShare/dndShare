@@ -39,6 +39,37 @@ class FormDraftsTest {
         assertNull(db.rows["account:7:form:personal:hero:notes"])
     }
 
+    @Test fun unappliedPanelIsSeparateFromInlineTextAcrossRestartConflictAndCancellation()=runTest {
+        val db=Memory()
+        fun slot()=FormDrafts(db,7).personal("hero",7,"notes")!!
+        fun note(text:String,panel:String?=null)=buildJsonObject {
+            put("content",text)
+            if (panel!=null) put("panel",panel)
+        }
+        val original=note("Начало")
+        val inline=note("<p>Встроенный</p>")
+        val pending=note("<p>Встроенный</p>","<p>Панель</p>")
+        val first=slot()
+        first.open(original)
+        first.save(inline)
+        first.save(pending)
+        assertEquals(pending,slot().open(original))
+        val review=slot()
+        val remote=note("Другой текст")
+        val conflict=assertFailsWith<EditConflict> { review.open(remote) }
+        assertEquals(pending,conflict.draft)
+        review.rebase(remote,conflict.draft)
+        val restored=slot()
+        assertEquals(pending,restored.open(remote))
+        restored.save(inline)
+        assertEquals(inline,slot().open(remote))
+        restored.save(note("<p>Встроенный</p>",""))
+        assertEquals(JsonPrimitive(""),slot().open(remote)?.get("panel"))
+        restored.finish()
+        assertNull(slot().open(remote))
+        assertNull(db.rows["pending"])
+    }
+
     @Test fun explicitRebasePreservesTheEditedTextAndRejectsLateWriters()=runTest {
         val forms=FormDrafts(Memory(),7)
         fun slot()=forms.personal("hero",7,"notes")!!

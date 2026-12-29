@@ -35,7 +35,7 @@ internal fun RichGroupView(block:RichBlock,context:CalculationContext) {
 private data class EditBlock(val before:BlockSlice?,val block:RichBlock)
 
 @Composable
-internal fun RichStructure(original:String,limit:Int,edit:(String)->Unit) {
+internal fun RichStructure(original:String,limit:Int,quoteDepth:Int=0,edit:(String)->Unit) {
     val source=remember(original) {
         if (original.isNotBlank() && !markup.containsMatchIn(original))
             "<p>"+escapedContent(decodeEntities(original)).replace("\n","<br>")+"</p>"
@@ -72,14 +72,26 @@ internal fun RichStructure(original:String,limit:Int,edit:(String)->Unit) {
         }
     }
     FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-        for ((key,name) in listOf("table" to "Таблица","ul" to "Список","ol" to "Нумерация",
-            "h2" to "Заголовок","blockquote" to "Цитата","p" to "Абзац")) ShareSecondaryButton({
+        val options=buildList {
+            if (quoteDepth==0) addAll(listOf("table" to "Таблица","ul" to "Список","ol" to "Нумерация","h2" to "Заголовок"))
+            if (quoteDepth<MaxQuoteDepth) add("blockquote" to "Цитата")
+            add("p" to "Абзац")
+        }
+        for ((key,name) in options) ShareSecondaryButton({
             val rows=if(key=="table") List(2) { listOf("","") } else listOf(listOf(""))
             editing=EditBlock(null,RichBlock(key,rows,key=="table"))
         }) { Text(name) }
     }
     editing?.let { job ->
-        EditGroupDialog(job,limit,source,{ editing=null }) { replacement ->
+        if (job.block.tag=="blockquote") {
+            val inner=job.block.rows.single().single()
+            val available=limit-source.length+(job.before?.range?.let { it.last-it.first+1 } ?: 0)-"<blockquote></blockquote>".length
+            RichEditor(inner,"Цитата",available.coerceAtLeast(0),{ editing=null },quoteDepth=quoteDepth+1) { html ->
+                val updated=job.block.withCell(0,0,richCellContent(inner,html))
+                edit(changeBlock(source,job.before,updated))
+                editing=null
+            }
+        } else EditGroupDialog(job,limit,source,{ editing=null }) { replacement ->
             edit(replacement)
             editing=null
         }

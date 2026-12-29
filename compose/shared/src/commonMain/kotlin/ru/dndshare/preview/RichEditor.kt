@@ -17,17 +17,28 @@ import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
 
+/** The open panel is a separate transaction. Its draft can survive recreation
+ * without changing the enclosing field until the user applies it. */
+internal class RichPanelDraft {
+    var html by mutableStateOf<String?>(null)
+}
+
+private fun exactDocument(html:String):RichDocument {
+    val parsed=richDocument(html)
+    return if (parsed.html()==html) parsed else RichDocument(emptyList(),html)
+}
+
 @Composable
 internal fun DescriptionField(
     value: String, label: String, minLines: Int = 3, limit: Int = 20000,
-    enabled: Boolean = true, change: (String) -> Unit,
+    enabled: Boolean = true, panel:RichPanelDraft?=null, change: (String) -> Unit,
 ) {
     if (!enabled) {
         Kicker(label)
         RichDescription(value)
         return
     }
-    RichEditor(value, label, limit, close = {}, embedded = true, minLines = minLines, apply = change)
+    RichEditor(value, label, limit, close = {}, embedded = true, minLines = minLines, panel = panel, apply = change)
 }
 
 private data class EditElement(val kind: String,val start: Int,val end: Int,val existing: RichAtom? = null)
@@ -67,19 +78,25 @@ private fun RichDocument.highlight(color: Color) = VisualTransformation { incomi
 }
 
 @Composable
-internal fun RichEditor(value: String,label: String,limit: Int,close: () -> Unit,inline:Boolean=false, embedded: Boolean = false, minLines: Int = 4, apply: (String) -> Unit) {
+internal fun RichEditor(
+    value:String,label:String,limit:Int,close:()->Unit,inline:Boolean=false,embedded:Boolean=false,
+    minLines:Int=4,panel:RichPanelDraft?=null,quoteDepth:Int=0,apply:(String)->Unit,
+) {
     var initialSource by remember { mutableStateOf(value) }
     val initial = remember(initialSource) { richDocument(initialSource) }
-    var expanded by remember { mutableStateOf(false) }
+    val restored=remember { if (embedded) null else panel?.html?.let(::exactDocument) }
+    var expanded by remember { mutableStateOf(embedded && panel?.html!=null) }
     var typing by remember { mutableStateOf<Set<Decoration>?>(null) }
     var emitted by remember { mutableStateOf(value) }
-    var document by remember { mutableStateOf(initial) }
-    var field by remember { mutableStateOf(TextFieldValue(initial.text,TextRange(initial.text.length))) }
-    var undo by remember { mutableStateOf(listOf<Step>()) }
+    var document by remember { mutableStateOf(restored ?: initial) }
+    var field by remember { mutableStateOf(TextFieldValue(document.text,TextRange(document.text.length))) }
+    var undo by remember { mutableStateOf(
+        if (restored!=null && restored!=initial) listOf(Step(initial,TextRange(initial.text.length))) else emptyList()
+    ) }
     var redo by remember { mutableStateOf(listOf<Step>()) }
     var element by remember { mutableStateOf<EditElement?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
-    var tab by remember { mutableIntStateOf(if (!inline && initial.preserved.isNotEmpty() && richBlocks(initial.preserved).isNotEmpty()) 2 else 0) }
+    var tab by remember { mutableIntStateOf(if (!inline && document.preserved.isNotEmpty() && richBlocks(document.preserved).isNotEmpty()) 2 else 0) }
     var confirm by remember { mutableStateOf(false) }
     val changed = document != initial && (document.text.isNotEmpty() || initial.text.isNotEmpty() || document.preserved != initial.preserved)
     val current = remember(document, initialSource) { if (changed) document.html() else initialSource }
@@ -89,7 +106,10 @@ internal fun RichEditor(value: String,label: String,limit: Int,close: () -> Unit
     }?.second?.marks.orEmpty()
     fun leave() { if (changed) confirm = true else close() }
     fun emit(next: RichDocument) {
-        if (!embedded) return
+        if (!embedded) {
+            if (panel!=null) panel.html=if (next==initial) null else next.html()
+            return
+        }
         val html = if (next == initial) initialSource else next.html()
         require(html.length <= limit || html == initialSource) { "С учётом разметки превышен лимит $limit символов." }
         emitted = html
@@ -144,10 +164,9 @@ internal fun RichEditor(value: String,label: String,limit: Int,close: () -> Unit
             } else ScrollTabs(if (inline) listOf("Текст", "Просмотр") else listOf("Текст", "Просмотр", "Блоки"), tab) { tab = it }
             if (tab==1) RichDescription(current)
             else if (tab==2 && !inline) {
-                RichStructure(current,limit) { html ->
+                RichStructure(current,limit,quoteDepth) { html ->
                     update {
-                        val parsed=richDocument(html)
-                        val next=if (parsed.html()==html) parsed else RichDocument(emptyList(),html)
+                        val next=exactDocument(html)
                         set(next,TextFieldValue(next.text,TextRange(next.text.length)))
                     }
                 }
@@ -180,7 +199,7 @@ internal fun RichEditor(value: String,label: String,limit: Int,close: () -> Unit
                         update { set(document.paint(range.min, range.max, color), field.copy(selection = range)) }
                     },
                     insert = { kind, range -> element = EditElement(kind, range.min, range.max) },
-                    blocks = if (inline) null else ({ tab = 2 }),
+                    blocks = if (inline || quoteDepth>0) null else ({ tab = 2 }),
                     paragraph = { tag, range ->
                         update {
                             val start = document.text.lastIndexOf('\n', range.min - 1) + 1
@@ -226,10 +245,10 @@ internal fun RichEditor(value: String,label: String,limit: Int,close: () -> Unit
     }
     if (embedded) {
         body()
-        if (expanded) RichEditor(current, label, limit, { expanded = false }) { html ->
-            val parsed = richDocument(html)
-            val next = if (parsed.html() == html) parsed else RichDocument(emptyList(), html)
+        if (expanded) RichEditor(current,label,limit,{ panel?.html=null; expanded=false },panel=panel) { html ->
+            val next=exactDocument(html)
             set(next, TextFieldValue(next.text, TextRange(next.text.length)))
+            panel?.html=null
             tab = if (next.preserved.isNotEmpty() && !inline) 2 else 0
             expanded = false
         }
