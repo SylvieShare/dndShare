@@ -1,5 +1,7 @@
 # Реестр переноса dndShare
 
+30 декабря, проверка Preview 0.2.262. [Урон NPC с PostgreSQL](../scripts/npc-impact-postgres.mjs) прошёл в Chromium, Firefox и WebKit на локальной сборке b646f68c4. После повтора мастер видит 16 из 30 хитов, SP тела 4 и головы 6. Открытый лист владельца обновился с 40 до 22. Игроку недоступны состав боя мастера и события применения урона. Проверка не охватывает повтор устаревшего ответа по персонажу в интерфейсе мастера.
+
 30 декабря, Preview 0.2.262. [Ручной NPC](../scripts/manual-npc-smoke.mjs) использует два запуска с параметрами `--manual-npc` и `--manual-npc --npc-red`. Проверяются команда и повторное чтение с локального тестового API. На [эмуляторе API 37](../androidApp/src/androidTest/kotlin/ru/dndshare/preview/ManualNpcTest.kt) дополнительно проверены переход через меню и чтение описания в обеих системах. [Перенос из блока](../rules/src/jvmTest/kotlin/ru/dndshare/client/SceneBlocksTest.kt) сопоставляет копии с прямым добавлением. [Публичный ответ](../../internal/web/sessions_public_encounter_test.go) проверен с двумя режимами показа хитов.
 
 30 декабря, Preview 0.2.261. [Цепочка заклинания](../scripts/sequence-smoke.mjs) проверяет выбор персонажа и NPC, запрет повтора цели и отсутствие снимка в командах. На макетах шириной 320, 390, 834 и 1440 видны 13 КД персонажа, 15 КД существа и два временных хита. [Android API 37](../androidApp/src/androidTest/kotlin/ru/dndshare/preview/ParticipantDefensesTest.kt) проверяет выбор NPC и расчёт через Go при высокой Ловкости, бонусе +2 и минимуме 16.

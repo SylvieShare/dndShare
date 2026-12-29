@@ -116,6 +116,30 @@ func TestComposeDefensesPostgres(t *testing.T) {
 	}
 }
 
+func TestComposeNpcImpactPostgres(t *testing.T) {
+	var red releaseSheet
+	for _, candidate := range composeReleaseSystems() {
+		if candidate.name == "red" {
+			red = candidate
+		}
+	}
+	if red.edition == 0 {
+		t.Fatal("missing RED fixture")
+	}
+	f := runComposeFixture(t, "npc-impact-postgres.mjs", red)
+	var valid bool
+	err := f.pool.QueryRow(t.Context(), `SELECT count(*)=1 AND bool_and(
+        npc->>'hpCurrent'='16' AND npc#>>'{override,redArmor,body}'='4'
+        AND npc#>>'{override,redArmor,head}'='6' AND jsonb_array_length(npc->'impactHistory')=2
+        AND (SELECT count(*) FROM dndshare.session_event WHERE event_type='damage_applied')=2
+        AND (SELECT count(*) FROM dndshare.character_change WHERE char_id=(SELECT id FROM dndshare."char" WHERE uuid=$1))=1)
+        FROM dndshare.session_encounter e CROSS JOIN LATERAL jsonb_array_elements(e.data->'combatants') AS actors(npc)
+        WHERE npc->>'uid'='sentry'`, documentTestCharacter).Scan(&valid)
+	if err != nil || !valid {
+		t.Fatalf("expected two distinct RED impacts and one character edit: %v", err)
+	}
+}
+
 func TestComposePartyPostgres(t *testing.T) {
 	for _, sheet := range composeReleaseSystems() {
 		t.Run(sheet.name, func(t *testing.T) {
