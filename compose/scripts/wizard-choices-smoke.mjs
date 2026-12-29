@@ -23,6 +23,7 @@ export function choiceFixture(data) {
   data.items.push({...item(53),id:1054,name:'Щит',data:{...item(53).data,lvl:1}})
   data.items.push({...item(53),id:1053,name:'Свет',data:{...item(53).data,range:{kind:'self'}}})
   if(process.argv.includes('--wizard-live')){
+    data.handbookScenario=handbookScenario(data)
     data.types.push({id:201,name:'Спутники',countItems:1})
     item(55).data.choices.push({key:'companion',text:'Спутник',count:1,source:'item',from_item_type_id:201})
     data.items.push({...item(55),typeId:201,id:1201,name:'Ворон',userId:7,
@@ -37,6 +38,39 @@ export function choiceFixture(data) {
     for(const id of [904,1053,1054,806])item(id).contentSources=[supplement]
     item(1053).userId=7
     data.types.push({id:17,name:'Подкласс',countItems:1})
+  }
+}
+
+// The same two pages and explicit release point drive Chromium and Android.
+function handbookScenario(data) {
+  let release,pending=false
+  const gate=new Promise(resolve=>{release=resolve})
+  return async (url,req,reply)=>{
+    if(url.pathname==='/api/test/wizard-release' && req.method==='POST'){
+      release()
+      reply({pending})
+      return true
+    }
+    const query=url.searchParams
+    if(url.pathname!=='/api/handbook/sync'||query.get('sourceId')!=='1'||!query.has('cursor'))return false
+    const base={protocol:1,full:false,serverTime:'2026-01-02'}
+    const removed=[1201,1054]
+    const cursor=query.get('cursor')
+    if(cursor==='head'){
+      reply({...base,hasMore:true,nextCursor:'pending',
+        entries:removed.map(id=>({id,revision:2,changedAt:base.serverTime,deleted:true}))})
+      return true
+    }
+    if(cursor!=='pending' && cursor!=='complete')return false
+    pending=true
+    await gate
+    const old=data.items.find(row=>row.id===1201)
+    const added=[{...old,id:1202,name:'Лис'},{...old,id:1203,name:'Скрытый',hidden:true},
+      {...old,id:1204,name:'Из дополнения',userId:null}]
+    reply({...base,hasMore:false,cursor:'complete',
+      entries:cursor==='complete'?[]:added.map(item=>({item,id:item.id,changedAt:base.serverTime,revision:1,deleted:false})),
+      visibleIds:data.items.map(item=>item.id).filter(id=>!removed.includes(id)).concat(added.map(item=>item.id))})
+    return true
   }
 }
 
@@ -72,8 +106,6 @@ export async function choiceSmoke(page,url,capture,requests) {
   if(process.argv.includes('--wizard-live')){
     const seed={name:'Мира',contentSources:{mode:'selected',ids:[1],allowLegacy:false},
       choices:{cantrips:['53'],spells1:['1054'],feats:['55'],'55|ability':['1'],'55|companion':['1201']}}
-    const initial=await (await page.request.get(url+'api/handbook/sync?sourceId=1&limit=100')).json()
-    const old=initial.entries.find(row=>row.id===1201).item
     await page.evaluate(()=>new Promise((resolve,reject)=>{
       const db=indexedDB.open('dndshare-compose',1)
       db.onerror=()=>reject(db.error)
@@ -90,34 +122,17 @@ export async function choiceSmoke(page,url,capture,requests) {
         tx.onabort=()=>reject(new Error('Missing initial handbook snapshot'))
       }
     }))
-    let release,pending=false
-    const gate=new Promise(resolve=>{release=resolve})
-    const removed=[1201,1054]
-    const path='**/api/handbook/sync?*'
-    await page.route(path,async route=>{
-      const query=new URL(route.request().url()).searchParams
-      if(query.get('sourceId')!=='1')return route.continue()
-      const base={protocol:1,full:false,serverTime:'2026-01-02'}
-      if(query.get('cursor')==='head')return route.fulfill({json:{...base,hasMore:true,nextCursor:'pending',
-        entries:removed.map(id=>({id,revision:2,changedAt:base.serverTime,deleted:true}))}})
-      if(query.get('cursor')!=='pending')return route.abort()
-      pending=true
-      await gate
-      const added=[{...old,id:1202,name:'Лис'},{...old,id:1203,name:'Скрытый',hidden:true},
-        {...old,id:1204,name:'Из дополнения',userId:null}]
-      await route.fulfill({json:{...base,hasMore:false,cursor:'complete',
-        entries:added.map(item=>({item,id:item.id,changedAt:base.serverTime,revision:1,deleted:false})),
-        visibleIds:initial.visibleIds.filter(id=>!removed.includes(id)).concat(added.map(item=>item.id))}})
-    })
     try{
       await restore(1,seed)
       await capture('wizard-live-before')
-      assert.ok(pending)
       assert.deepEqual((await localDraft()).choices,seed.choices)
       await tap(150,644)
       await tap(92,678)
       await capture('wizard-live-edit')
-    }finally{release()}
+    }finally{
+      const response=await page.request.post(url+'api/test/wizard-release')
+      assert.ok((await response.json()).pending)
+    }
     for(let i=0;i<60 && (await localDraft()).choices.spells1?.length;i++)await page.waitForTimeout(100)
     await capture('wizard-live-new',500)
     const refreshed=await localDraft()
@@ -133,7 +148,6 @@ export async function choiceSmoke(page,url,capture,requests) {
     assert.deepEqual(saved.choices['55|ability'],['2'])
     assert.deepEqual(saved.choices.spells1||[],[])
     assert.deepEqual(saved.choices.cantrips,['53'])
-    await page.unroute(path)
     await page.route('**/api/**',route=>route.abort('internetdisconnected'))
     await page.reload()
     await page.waitForSelector('canvas')

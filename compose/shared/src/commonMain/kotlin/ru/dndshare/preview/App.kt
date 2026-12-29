@@ -52,7 +52,7 @@ internal val LocalReviewCount = compositionLocalOf<Int?> { null }
 
 @Composable
 fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dndshare.client.character.SheetEngine, versionName: String? = null, photos: PhotoPicker? = null, printer: SheetPrinter? = null, uploads: UploadPicker? = null, platform: String = "android", issueSource:IssueSource?=null, foreground: Boolean = true,
-    initialSession:kotlinx.coroutines.Deferred<Unit>?=null,
+    initialSession:kotlinx.coroutines.Deferred<Unit>?=null, foregroundStart:Int=0,
 ) {
     val display = FontFamily(Font(Res.font.cormorant_garamond, weight = FontWeight.SemiBold))
     val typography = ShareTypography.copy(
@@ -104,7 +104,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
         catch (e:Exception) { e.explanation() }
     }
     val syncHandbook = foreground && space.user != null && !state.checking && !state.offline
-    LaunchedEffect(space, handbookSources, syncHandbook) {
+    LaunchedEffect(space, handbookSources, syncHandbook, foregroundStart) {
         if (!syncHandbook) return@LaunchedEffect
         while (true) {
             if (handbookSources.isEmpty() && !sources.loading) sources.retry()

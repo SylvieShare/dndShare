@@ -29,6 +29,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var gallery:AndroidGalleryDisplay
     private val navigation = Navigation()
     private var foreground by mutableStateOf(false)
+    private var startCount by androidx.compose.runtime.mutableIntStateOf(0)
     internal val photos = AndroidPhotos(this)
     private val uploads = AndroidUploads(this)
     private val printer = AndroidPrinter(this)
@@ -50,7 +51,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             BackHandler(navigation.canGoBack || navigation.report) { navigation.back() }
             androidx.compose.runtime.CompositionLocalProvider(LocalGalleryDisplay provides gallery, LocalLinkSettings provides links) {
-                DndApp(app.client, app.platform, navigation, engine = SheetEngine, versionName = BuildConfig.VERSION_NAME, photos = photos, printer = printer, uploads = uploads, foreground = foreground, initialSession=initialSession)
+                DndApp(app.client, app.platform, navigation, engine = SheetEngine, versionName = BuildConfig.VERSION_NAME, photos = photos, printer = printer, uploads = uploads, foreground = foreground, initialSession=initialSession, foregroundStart=startCount)
             }
         }
     }
@@ -58,6 +59,8 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         (application as PreviewApplication).platform.windowStarted()
+        // The stopped window may render no frame before the next start.
+        startCount++
         foreground = true
     }
 

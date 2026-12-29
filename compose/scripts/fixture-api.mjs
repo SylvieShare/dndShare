@@ -36,6 +36,7 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],historyStre
     const url=new URL(req.url,'http://127.0.0.1')
     const p=url.pathname.slice(4).replace(/^\/sessions\/ritual\/(music|presentation|encounter)$/,'/sessions/table/$1')
     requests.push(req.method+' '+p)
+    if(signedIn && data.handbookScenario && await data.handbookScenario(url,req,reply))return
     if(await direct(p,req,res,signedIn,reply)!==false)return
     if(p==='/suggest/1/88/svg' && req.method==='POST'){
       const word=glossary.find(w=>w.id===88)
