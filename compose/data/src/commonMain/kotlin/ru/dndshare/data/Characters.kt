@@ -247,17 +247,7 @@ class Characters internal constructor(
         require(before == null || before > 0)
         val owner = account.state.value.user?.id ?: throw Problem(401, "Войдите, чтобы просмотреть историю.")
         if (cached(id)?.sheet?.let { writable(id, it) } != true) throw Problem(403, "Нет доступа к истории листа.")
-        val result = http.json(path(id) + "/history" + (before?.let { "?before=$it" } ?: ""))
-        val rows = result["changes"] as? JsonArray ?: throw Problem(502, "Не удалось получить историю.")
-        var cursor = before
-        val changes = rows.map { raw ->
-            val change = raw.objectValue()
-            val key = change["id"].referenceId()
-            if (key == null || key <= 0 || cursor?.let { key >= it } == true)
-                throw Problem(502, "Неверный порядок записей истории.")
-            cursor = key
-            change
-        }
+        val changes = http.sheetHistoryPage(id,before)
         if (account.state.value.user?.id != owner) throw Problem(403, "Аккаунт изменился.")
         return changes
     }

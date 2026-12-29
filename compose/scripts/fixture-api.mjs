@@ -25,6 +25,7 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],historyStre
     publishedAt:'2026-10-10',rating:4.5,ratingCount:2,myRating:0,subscribed:false}
   const copies=[],snapshots=[]
   const requests = []
+  const sheetHistory=new Map()
   const wordIcons=new Map()
   const creations=new Map()
   let outgoing=[]
@@ -514,6 +515,10 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],historyStre
       receipts.set(body.actionId,result)
       return reply(result)
     }
+    if(entry && p==='/char/'+key+'/history'){
+      const before=Number(url.searchParams.get('before'))||Infinity
+      return reply({changes:(sheetHistory.get(key)??[]).filter(row=>row.id<before).slice(0,50)})
+    }
     if(entry && p==='/char/'+key+'/data'){
       if(revokeResource && key==='hero' && body.metadata?.some(m=>m.events?.some(e=>e.type==='resource_used'))){
         excluded=true
@@ -530,6 +535,8 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],historyStre
       catch { return reply({},400) }
       const receipt={fromVersion:entry.version,version:++entry.version,mutationId:body.mutationId,patches:body.patches}
       receipts.set(fingerprint,{receipt,raw})
+      const change={...receipt,id:receipt.version,authorUserId:user.id,metadata:body.metadata??[]}
+      sheetHistory.set(key,[change,...(sheetHistory.get(key)??[])])
       if(recordSheetEvents && key==='hero'){
         for(const event of (body.metadata??[]).flatMap(m=>m.events??[])){
           if(event.sessionUuid!=='table')continue

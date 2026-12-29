@@ -165,8 +165,14 @@ class Recovery internal constructor(
             val packet = pending.packet()
             val expected = canonical(applySheetPatches(pending.base,packet.patches))
             val rest = if (pending.flight == null) pending.queue.drop(packet.metadata.size) else pending.queue
-            if (remote.version > pending.version && expected == remote.data && expected != pending.base) {
-                // Acknowledgement was lost. The exact document already exists, including all fields of this batch.
+            val sheet=target.type==PriorType.Character || target.type==PriorType.Command
+            if (sheet && pending.flight!=null && remote.version>pending.version) {
+                if (!http.recordedSheetEdit(target,requireNotNull(userId),pending,expected)) conflict()
+                if (remote.data!=expected && (remote.version==pending.version+1 ||
+                    !independentTail(rest,expected,remote.data))) conflict()
+                readOriginal()
+                pending=PriorQueue(remote.data,remote.version,rest)
+            } else if (remote.version > pending.version && expected == remote.data && expected != pending.base) {
                 pending = PriorQueue(remote.data,remote.version,rest)
             } else {
                 if (remote.version != pending.version || remote.data != canonical(pending.base)) conflict()

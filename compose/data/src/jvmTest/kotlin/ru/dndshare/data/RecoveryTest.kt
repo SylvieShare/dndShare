@@ -89,16 +89,99 @@ class RecoveryTest {
         }
     }
 
+    private fun historyEntry(id:Long=7,from:Long=9,actor:Long=7,mutation:String="original",
+                             patches:List<SheetPatch> = listOf(patch),metadata:List<JsonObject> = listOf(group.metadata)) =
+        buildJsonObject {
+            put("id",id)
+            put("fromVersion",from)
+            put("version",from+1)
+            put("authorUserId",actor)
+            put("mutationId",mutation)
+            put("patches",WireJson.encodeToJsonElement(patches))
+            put("metadata",JsonArray(metadata))
+        }
+
+    private fun history(vararg entries:JsonObject)=Response(200,buildJsonObject {
+        put("changes",JsonArray(entries.toList()))
+    }.toString())
+
     @Test fun noDuplicateAfterLostConfirmationAndNoOverwriteOnConflict() = runTest {
         for (same in listOf(false,true)) {
             val reader = PriorStorage { listOf(record(PriorQueue(initial,9,emptyList(),flight))) }
-            val repo = Recovery(reader,7,Transport { _,method,_ ->
+            val repo = Recovery(reader,7,Transport { path,method,_ ->
                 assertEquals("GET",method)
-                sheet(10,if(same) after else buildJsonObject { put("name","Другой документ") })
+                if (path.endsWith("/history")) history(historyEntry())
+                else sheet(10,if(same) after else buildJsonObject { put("name","Другой документ") })
             },Memory())
             val item = repo.list().single()
             if (same) { repo.synchronize(item); assertFalse(repo.list().single().available) }
             else assertEquals(409,assertFailsWith<Problem> { repo.synchronize(item) }.status)
+        }
+    }
+
+    @Test fun laterEditsRequireAnExactHistoricalReceiptEvenForAnIdenticalVisibleResult()=runTest {
+        val prior=record(PriorQueue(initial,9,emptyList(),flight))
+        val remote=JsonObject(after+("other" to JsonPrimitive("Мастер")))
+        for (invalid in listOf(history(), history(historyEntry(actor=8)),history(historyEntry(mutation="unrelated")),
+                history(historyEntry(patches=emptyList())),history(historyEntry(metadata=emptyList())),
+                history(historyEntry(from=8)),history(historyEntry(from=10)))) {
+            for (document in listOf(remote,after)) {
+                val reader=Recovery(PriorStorage { listOf(prior) },7,Transport { path,method,_ ->
+                    assertEquals("GET",method)
+                    if(path.endsWith("/history")) invalid else sheet(11,document)
+                },Memory())
+                assertEquals(409,assertFailsWith<Problem> { reader.synchronize(reader.list().single()) }.status)
+                assertFalse(reader.list().single().synchronized)
+            }
+        }
+    }
+
+    @Test fun historyPaginationFindsOriginalReceiptWithoutOverwritingLaterValues()=runTest {
+        val prior=record(PriorQueue(initial,9,emptyList(),flight))
+        val reads=mutableListOf<String>()
+        val reader=Recovery(PriorStorage { listOf(prior) },7,Transport { path,method,_ ->
+            assertEquals("GET",method)
+            reads.add(path)
+            when(path) {
+                "/api/char/hero" -> sheet(60,initial)
+                "/api/char/hero/history" -> history(*(59L downTo 10L).map { historyEntry(it,it,8,"later-$it") }.toTypedArray())
+                "/api/char/hero/history?before=10" -> history(historyEntry())
+                else -> error(path)
+            }
+        },Memory())
+        reader.synchronize(reader.list().single())
+        assertTrue(reader.list().single().synchronized)
+        assertEquals(3,reads.size)
+    }
+
+    @Test fun onlyIndependentUnsentFieldsCanFollowALostReceipt()=runTest {
+        val revised=JsonObject(after+("other" to JsonPrimitive("Мастер")))
+        val independent=PriorGroup(listOf(SheetPatch(path=sheetPath("values","notes"),value=JsonPrimitive("Заметка"))))
+        val conflicting=PriorGroup(listOf(SheetPatch(path=sheetPath("other"),value=JsonPrimitive("Замена"))))
+        val events=independent.copy(metadata=buildJsonObject { put("events",JsonArray(listOf(buildJsonObject {}))) })
+        for(tail in listOf(independent,conflicting,events)) {
+            val row=record(PriorQueue(initial,9,listOf(tail),flight))
+            val writes=mutableListOf<SheetPacket>()
+            val reader=Recovery(PriorStorage { listOf(row) },7,Transport { path,method,raw ->
+                when {
+                    path.endsWith("/history") -> history(historyEntry())
+                    method=="GET" -> sheet(11,revised)
+                    else -> {
+                        val sent=WireJson.decodeFromString<SheetPacket>(requireNotNull(raw))
+                        writes.add(sent)
+                        Response(200,WireJson.encodeToString(SheetChange(11,12,sent.mutationId,sent.patches)))
+                    }
+                }
+            },Memory())
+            if(tail==independent) {
+                reader.synchronize(reader.list().single())
+                assertEquals(11L,writes.single().baseVersion)
+                assertEquals(independent.patches,writes.single().patches)
+                assertTrue(reader.list().single().synchronized)
+            } else {
+                assertEquals(409,assertFailsWith<Problem> { reader.synchronize(reader.list().single()) }.status)
+                assertTrue(writes.isEmpty())
+            }
         }
     }
 

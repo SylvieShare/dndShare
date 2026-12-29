@@ -6,7 +6,7 @@ import {waitForShell} from './switch-engines.mjs'
 import {recoverySmoke} from '../../compose/scripts/recovery-smoke.mjs'
 
 // A real release of Vue writes this row. The harness must never synthesize or fix it.
-export async function recoverVueEdit(browser,origin,output,requests,selectClient,lostReply=false,{hero='hero',authenticate}={}) {
+export async function recoverVueEdit(browser,origin,output,requests,selectClient,lostReply=false,{hero='hero',authenticate,afterCommit}={}) {
   assert.ok(['localhost','127.0.0.1'].includes(new URL(origin).hostname))
   const context=await browser.newContext({locale:'ru-RU',viewport:{width:1280,height:800}})
   const errors=[]
@@ -57,6 +57,8 @@ export async function recoverVueEdit(browser,origin,output,requests,selectClient
         assert.deepEqual(row,receipts[0])
       }
     }else assert.notEqual(before.data.values.notes,note)
+    const newer=afterCommit?await afterCommit(context,origin,before):null
+    const historyReads=requests.filter(r=>r==='GET /char/'+hero+'/history').length
     selectClient(lostReply?'standalone':'primary')
     const next=await context.newPage()
     await next.goto(origin+'/#/account')
@@ -100,7 +102,9 @@ export async function recoverVueEdit(browser,origin,output,requests,selectClient
     assert.equal(stamp,'sha256:'+createHash('sha256').update(prior.record).digest('hex'))
     const after=await (await context.request.get(actor)).json()
     assert.equal(after.data.values.notes,note)
-    assert.equal(after.version,blocked[0].baseVersion+1)
+    assert.equal(after.version,blocked[0].baseVersion+(newer?2:1))
+    if(lostReply)assert.ok(requests.filter(r=>r==='GET /char/'+hero+'/history').length>historyReads)
+    if(newer)assert.deepEqual(after.data,newer.data,'preserve the GM edit after the original receipt')
     // Vue still owns its journal after rollback. Its original mutation must resolve
     // to the same receipt when that editor resumes the pending request.
     const replays=[]

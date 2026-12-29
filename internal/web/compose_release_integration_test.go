@@ -58,7 +58,7 @@ func TestComposeCreationPostgres(t *testing.T) {
 }
 
 func TestComposeHandoffPostgres(t *testing.T) {
-	for _, scenario := range []string{"edit", "receipt"} {
+	for _, scenario := range []string{"edit", "receipt", "later"} {
 		t.Run(scenario, func(t *testing.T) {
 			sheet := dndReleaseSheet
 			sheet.name = scenario
@@ -68,13 +68,16 @@ func TestComposeHandoffPostgres(t *testing.T) {
  "values":{"name":"Аделина","hp":{"current":21,"max":29},"notes":"Проверить карту библиотеки"}}`
 			f := runComposeFixture(t, "handoff-postgres.mjs", sheet)
 			expected := "offline note from Vue"
-			if scenario == "receipt" {
+			if scenario != "edit" {
 				expected = "committed note from Vue"
 			}
 			var correct bool
 			err := f.pool.QueryRow(t.Context(), `SELECT c.data#>>'{values,notes}'=$2
- AND (SELECT count(*)=1 AND bool_and(author_user_id=c.user_id) FROM dndshare.character_change WHERE char_id=c.id)
- FROM dndshare."char" c WHERE uuid=$1`, documentTestCharacter, expected).Scan(&correct)
+ AND (SELECT count(*) FILTER(WHERE author_user_id=c.user_id)=1
+        AND count(*)=CASE WHEN $3 THEN 2 ELSE 1 END
+        AND count(DISTINCT author_user_id)=count(*) FROM dndshare.character_change WHERE char_id=c.id)
+ AND (NOT $3 OR c.data#>>'{values,person_origin}'='Проводник')
+ FROM dndshare."char" c WHERE uuid=$1`, documentTestCharacter, expected, scenario == "later").Scan(&correct)
 			if err != nil || !correct {
 				t.Fatalf("expected one recovered Vue note from its owner: %v", err)
 			}
