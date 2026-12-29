@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict'
+import {fixtureApi} from '../../compose/scripts/fixture-api.mjs'
+import {profileRecords} from '../../compose/scripts/profile-boundary-smoke.mjs'
+import {waitForShell} from './switch-engines.mjs'
 
 // Use the same synthetic character and saving throw as the two-tab queue test.
 // Deliberately lose the acknowledgement only after the fixture server committed the edit.
@@ -73,4 +76,49 @@ export async function interruptSheetEdit(page,origin) {
     assert.ok(!result.id)
     await server()
   }}
+}
+
+// Expiry moves a pending write out of the account partition. Exercise it
+// independently of the ordinary rollback where the login is still valid.
+export async function expiredDraftRollback(browser,origin,prefix,switchTo){
+  const owner=fixtureApi(true),guest=fixtureApi(false)
+  const context=await browser.newContext({locale:'ru-RU',viewport:{width:390,height:915}})
+  const page=await context.newPage()
+  const errors=[]
+  page.on('pageerror',error=>errors.push(error.message))
+  const sealed='sealed-work:v1:7'
+  const checkArchive=async()=>{
+    const {profile,keys}=await profileRecords(page)
+    assert.equal(profile,null)
+    assert.ok(keys.includes(sealed),'Lost sealed work after expiry')
+    assert.ok(!keys.some(key=>key.startsWith('account:7:')),'Expired account is still visible')
+  }
+  try{
+    switchTo('standalone',owner)
+    await page.goto(origin+'/handbook')
+    await waitForShell(page,'active',prefix)
+    const edit=await interruptSheetEdit(page,origin)
+    switchTo('standalone',guest)
+    await page.goto(origin+'/handbook')
+    for(let i=0;i<100;i++){
+      const {keys}=await profileRecords(page)
+      if(keys.includes(sealed) && !keys.some(key=>key.startsWith('account:7:')))break
+      await page.waitForTimeout(100)
+    }
+    await checkArchive()
+    switchTo('vue',guest)
+    await page.evaluate(async()=>{await (await navigator.serviceWorker.getRegistration()).update()})
+    await waitForShell(page,'retired')
+    await page.goto(origin+'/')
+    await page.locator('.home-hero').first().waitFor({state:'visible'})
+    await checkArchive()
+    assert.ok(!guest.requests.some(row=>row.startsWith('PATCH ')))
+    switchTo('split',owner)
+    await edit.resume()
+    const {profile,keys}=await profileRecords(page)
+    assert.equal(profile.user.id,7)
+    assert.ok(!keys.includes(sealed))
+    assert.deepEqual(errors,[])
+    console.log('Expired draft sealed through Vue rollback, original edit replayed by owner')
+  }finally{await context.close()}
 }

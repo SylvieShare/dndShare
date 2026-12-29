@@ -123,3 +123,37 @@ export const profileRecords=async target=>target.evaluate(async()=>{
     })
   } finally {db.close()}
 })
+
+// Response headers can arrive before Compose has committed its acknowledgement.
+// Observe the actual account and persisted draft before closing the current tab.
+export async function waitForSavedSheet(page,owner,id,version,count){
+  for(let i=0;i<80;i++){
+    const state=await page.evaluate(async ({owner,id})=>{
+      const db=await new Promise((ok,fail)=>{
+        const req=indexedDB.open('dndshare-compose')
+        req.onsuccess=()=>ok(req.result)
+        req.onerror=()=>fail(req.error)
+      })
+      try{
+        return await new Promise((ok,fail)=>{
+          const tx=db.transaction('records')
+          const store=tx.objectStore('records')
+          const prefix='account:'+owner+':'
+          const sheet=store.get(prefix+'sheet:'+id)
+          const queue=store.get(prefix+'pending')
+          const profile=store.get('profile')
+          tx.onabort=()=>fail(tx.error)
+          tx.oncomplete=()=>{
+            const record=JSON.parse(sheet.result??'null')
+            ok({version:record?.sheet?.version,draft:record?.draft,
+              queue:JSON.parse(queue.result??'null'),profile:JSON.parse(profile.result??'null')?.user?.id})
+          }
+        })
+      }finally{db.close()}
+    },{owner,id})
+    if(state.profile===owner && state.version===version && state.draft?.edits?.length===count &&
+      (count || !state.draft.sending))return state
+    await page.waitForTimeout(100)
+  }
+  throw Error('Expected sheet version '+version+' with '+count+' pending edits')
+}

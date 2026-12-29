@@ -12,7 +12,7 @@ import {stageWebClient} from './web-client.mjs'
 import {offlineEngines,waitingRelease,rollbackEngines,waitForShell,activateWaiting} from './switch-engines.mjs'
 import {browserHost} from './browser-host.mjs'
 import {seedPriorQueue,recoverySmoke} from '../../compose/scripts/recovery-smoke.mjs'
-import {interruptSheetEdit} from './switch-draft.mjs'
+import {interruptSheetEdit,expiredDraftRollback} from './switch-draft.mjs'
 import {recoverGuestChoices,recoverMasterWorkspace} from './switch-preferences.mjs'
 import {recoverVueSnapshot} from './switch-snapshots.mjs'
 import {recoverVueWizards} from './switch-wizards.mjs'
@@ -281,7 +281,6 @@ try {
   console.log('Compose-only upgrade retained old tab until close, then activated',next.prefix)
   const signedIn=api
   const edit=await interruptSheetEdit(page,origin)
-  api=fixtureApi(false)
   active='vue'
   const retained=await page.request.get(origin+'/'+prefix+'/start.js')
   assert.equal(retained.status(),200)
@@ -297,6 +296,10 @@ try {
     if(current)await current.update()
   })
   await waitForShell(page,'retired')
+  // Finish the authenticated document before switching the fixture to a guest.
+  // An unrelated late 401 would instead exercise the sealed-draft path below.
+  await page.goto('about:blank')
+  api=fixtureApi(false)
   await check('/','.home-hero','rollback')
   assert.deepEqual(await draft(false),originalDrafts)
   assert.equal(await page.evaluate(async()=>await (await caches.match('/proof')).text()),'preserved')
@@ -317,6 +320,7 @@ try {
   assert.equal(recovered.data.values.notes,'test legacy note')
   console.log('Recovered the selected Vue queue only, kept the source and confirmed one server edit')
   await context.close()
+  await expiredDraftRollback(browser,origin,next.prefix,(mode,fixture)=>{active=mode;api=fixture})
   api=fixtureApi(true)
   await rollbackEngines(browser,origin,output,next.prefix,prefix,mode=>{active=mode})
   api=fixtureApi(true)

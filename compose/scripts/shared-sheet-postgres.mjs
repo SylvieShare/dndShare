@@ -4,7 +4,7 @@ import {sessionFixture,json} from './postgres-session.mjs'
 import {profileRecords} from './profile-boundary-smoke.mjs'
 
 const [origin,hero]=process.argv.slice(2)
-const {browser,requests,errors,login,shot,actor,tap}=await sessionFixture(origin,hero,'public-sheet')
+const {browser,newContext,requests,errors,login,shot,actor,tap}=await sessionFixture(origin,hero,'public-sheet')
 const version=actor+'/version'
 const deepLink=origin+'/char/'+hero+'?tab=personality'
 
@@ -39,7 +39,7 @@ async function noForeignSheet(page){
 const clip={x:22,y:7,width:294,height:60}
 try{
   const owner=await login('owner'),reader=await login('guest')
-  const anon=await browser.newPage({locale:'ru-RU',viewport:{width:390,height:915},serviceWorkers:'block'})
+  const anon=await (await newContext()).newPage()
   anon.on('pageerror',err=>errors.push(err.message))
   const visibility=async publicVisible=>{
     const result=await owner.request.put(actor+'/public',{data:{publicVisible}})

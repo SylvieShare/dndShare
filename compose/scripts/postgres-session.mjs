@@ -1,11 +1,38 @@
 import assert from 'node:assert/strict'
 import {mkdirSync} from 'node:fs'
 import {join} from 'node:path'
-import {chromium} from 'playwright'
+import {chromium,firefox,webkit} from 'playwright'
 
 export async function json(response,status=200){
   assert.equal(response.status(),status,response.ok()?undefined:await response.text())
   return response.json()
+}
+
+export async function databaseBrowser(origin,label){
+  assert.match(origin,/^http:\/\/127\.0\.0\.1:\d+$/)
+  const engines={chromium,firefox,webkit}
+  const name=process.env.DND_TEST_ENGINE||'chromium'
+  assert.ok(Object.hasOwn(engines,name),'Expected chromium, firefox or webkit')
+  const browser=await engines[name].launch(name==='chromium'?{
+    executablePath:process.env.DND_TEST_CHROMIUM||undefined,
+    args:['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
+  }:{})
+  console.log(label,name,browser.version())
+  async function newContext(serviceWorkers='block'){
+    const context=await browser.newContext({locale:'ru-RU',viewport:{width:390,height:915},serviceWorkers})
+    // Routing disables the HTTP cache and intercepts offline reloads before
+    // service workers in Firefox. Keep the offline profile free of request hooks.
+    if(name!=='chromium' && serviceWorkers==='block'){
+      await context.route('**/*',route=>new URL(route.request().url()).origin===origin
+        ?route.continue():route.abort('blockedbyclient'))
+      await context.routeWebSocket('**/*',route=>{
+        if(new URL(route.url()).origin===origin.replace('http:','ws:'))route.connectToServer()
+        else route.close()
+      })
+    }
+    return context
+  }
+  return {browser,newContext}
 }
 
 export async function sessionFixture(origin,hero,label){
@@ -13,13 +40,12 @@ export async function sessionFixture(origin,hero,label){
   assert.match(hero,/^[0-9a-f-]{36}$/)
   const output=join(process.env.DND_COMPOSE_OUTPUT,label)
   mkdirSync(output,{recursive:true})
-  const browser=await chromium.launch({executablePath:process.env.DND_TEST_CHROMIUM||undefined,
-    args:['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']})
+  const {browser,newContext}=await databaseBrowser(origin,label)
   const errors=[],requests=[]
   const actor=origin+'/api/char/'+hero
   const sessions=origin+'/api/sessions'
   async function login(name){
-    const context=await browser.newContext({locale:'ru-RU',viewport:{width:390,height:915},serviceWorkers:'block'})
+    const context=await newContext()
     const result=await context.request.post(origin+'/api/user/auth',{data:{login:'release-'+name,password:'local-'+name+'-pass'}})
     assert.equal((await result.json()).auth,true)
     const page=await context.newPage()
@@ -59,5 +85,5 @@ export async function sessionFixture(origin,hero,label){
     await Promise.all([open(owner),open(peer)])
     return {master,uuid,room,owner,peer,observer,inbox,history}
   }
-  return {browser,requests,errors,actor,sessions,login,shot,tap,players}
+  return {browser,newContext,requests,errors,actor,sessions,login,shot,tap,players}
 }

@@ -11,7 +11,7 @@ import {browserHost} from '../../scripts/release/browser-host.mjs'
 import {firstSheetFrame} from './sheet-art-smoke.mjs'
 import {inspectShell} from '../../scripts/release/preview-check.mjs'
 import {waitForVampireTabs} from './vampire-smoke.mjs'
-import {profileRecords} from './profile-boundary-smoke.mjs'
+import {profileRecords,waitForSavedSheet} from './profile-boundary-smoke.mjs'
 
 const engines={chromium,firefox,webkit}
 const names=process.argv.slice(2)
@@ -80,14 +80,6 @@ try{for(const name of names){
       report.pages.push({label,ms:Date.now()-start,...stats})
       await page.screenshot({path:join(dir,label+'.png')})
     }
-    const snapshot=async()=>page.evaluate(async()=>{
-      const db=await new Promise(ok=>{const r=indexedDB.open('dndshare-compose');r.onsuccess=()=>ok(r.result)})
-      try{
-        const read=k=>new Promise(ok=>{const r=db.transaction('records').objectStore('records').get(k);r.onsuccess=()=>ok(JSON.parse(r.result??'null'))})
-        const record=await read('account:7:sheet:night')
-        return {version:record?.sheet?.version,draft:record?.draft,queue:await read('account:7:pending'),profile:(await read('profile'))?.user?.id}
-      }finally{db.close()}
-    })
     await open('/char/hero','online')
     assert.ok(api.requests.includes('GET /char/hero'))
     const saved=await profileRecords(page)
@@ -114,20 +106,11 @@ try{for(const name of names){
     await page.close()
     await open('/char/night','v20-offline')
     await page.mouse.click(282,547,{delay:75})
-    const waitForState=async(version,count)=>{
-      let state
-      for(let i=0;i<80;i++){
-        state=await snapshot()
-        if(state.version===version && state.draft.edits.length===count)return state
-        await page.waitForTimeout(100)
-      }
-      assert.fail(JSON.stringify(state))
-    }
-    report.before=await waitForState(1,1)
+    report.before=await waitForSavedSheet(page,7,'night',1,1)
     await page.screenshot({path:join(dir,'offline-pending.png')})
     await page.close()
     await open('/char/night','restored-offline')
-    report.restored=await waitForState(1,1)
+    report.restored=await waitForSavedSheet(page,7,'night',1,1)
     assert.deepEqual(report.restored.draft.edits,report.before.draft.edits)
     assert.equal(api.requests.length,onlineReads,'Offline mode reached the API')
     await page.close()
@@ -136,7 +119,7 @@ try{for(const name of names){
     await open('/char/night','reconnected')
     for(let i=0;i<80 && !api.requests.includes('PATCH /char/night/data');i++)await page.waitForTimeout(100)
     const result=await (await page.request.get(origin+'/api/char/night')).json()
-    report.after=await waitForState(2,0)
+    report.after=await waitForSavedSheet(page,7,'night',2,0)
     assert.equal(result.data.values.health?.[0],'bashing')
     assert.equal(result.version,2)
     assert.equal(report.after.queue?.length??0,0)
