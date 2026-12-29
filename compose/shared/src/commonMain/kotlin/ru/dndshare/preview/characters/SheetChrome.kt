@@ -133,12 +133,7 @@ private fun PassiveChecks(derived:DndDerivedValues) {
         for (check in checks) Row(verticalAlignment=Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(check.label,fontSize=14.sp,fontWeight=FontWeight.SemiBold)
-                val mode=when(check.adjustment) {
-                    5 -> " + 5 (преимущество)"
-                    -5 -> " − 5 (помеха)"
-                    else -> ""
-                }
-                ShareHint("10 "+signed(check.score.total)+mode)
+                ShareHint(check.formula)
             }
             Text(check.score.passive.toString(),fontSize=20.sp,fontWeight=FontWeight.Bold,
                 color=Share.colors.highlight)

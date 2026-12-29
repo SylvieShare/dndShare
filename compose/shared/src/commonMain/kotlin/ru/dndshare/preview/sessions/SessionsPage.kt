@@ -388,7 +388,7 @@ internal fun SessionPage(id: String, requested: Long?, reader:@Composable (Sessi
                                         ShareHint(plain(chapter.text("description")))
                                     }
                                 }
-                                PartyMembers(view, participants, request::retry,guide.page?.target)
+                                PartyMembers(view, participants, request::retry,guide.page?.target,desk?.defenses)
                                 if (!view.master) MeetingSchedule(view,guide.page?.target)
                             }
                             "Кубики" -> Dice()

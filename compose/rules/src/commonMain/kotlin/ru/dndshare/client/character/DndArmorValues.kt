@@ -144,7 +144,9 @@ private fun resolveArmor(
     return item.copy(data = JsonObject(data))
 }
 
-internal fun armorManualBonus(bonuses: JsonElement?): Int =
+internal fun armorManualBonus(bonuses:JsonElement?):Int = armorAdjustments(bonuses).sumOf { it.second }
+
+fun armorAdjustments(bonuses:JsonElement?):List<Pair<String,Int>> =
     bonuses.arrayValue()
         .filterNot {
             val row = it.objectValue()
@@ -154,4 +156,8 @@ internal fun armorManualBonus(bonuses: JsonElement?): Int =
                     .lowercase()
                     .startsWith("экипировано:")
         }
-        .sumOf { it.objectValue()["value"].number() }
+        .mapNotNull {
+            val row=it.objectValue()
+            val amount=row["value"].number()
+            if (amount==0) null else row.text("name").ifBlank { row.text("title") }.ifBlank { "Поправка" } to amount
+        }

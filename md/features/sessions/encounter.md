@@ -388,6 +388,8 @@ encounter combatant, so changing it is reflected across every encounter section.
 
 ## Participant indicators and multi-selection
 
+В Compose мастер видит КД, пассивную внимательность и расследование рядом с хитами в партии, бою и резерве. Нажатие на показатели раскрывает расчёт, нажатие на хиты открывает управление здоровьем. Если места мало или персонаж при смерти, показатели переходят ниже. Вычисление использует снимок участника и ядро Go, которое обслуживает лист персонажа. Отдельное чтение личного листа не требуется. Показатели доступны только мастеру при действующем праве открыть лист D&D. При отсутствии данных надетого снаряжения или состояния предлагается повторить загрузку.
+
 For D&D characters, the Compose roster and public encounter use the effective HP cap from the same rules as healing. Temporary HP remain separate. The public display uses the cap for its health bands and only receives numeric values when the GM enables them.
 
 `ParticipantStats` loads the participant's abilities, equipment, armor bases
@@ -395,9 +397,7 @@ and effects when the tile mounts and refreshes them when participant data change
 `participantDefenses` uses the shared equipped
 armor and derived-effect calculators. Passive Perception (Wisdom, skill 10) and
 Investigation (Intelligence, skill 9) are 10 plus the skill modifier, proficiency
-or expertise, manual bonuses and configured derived skill bonuses. The stored
-skill mode and active roll-mode effects add 5 for advantage or subtract 5 for
-disadvantage; opposing automatic modes cancel. Conditional scene modifiers are
+or expertise, manual bonuses and configured derived skill bonuses. Automatic effects add 5 for advantage or subtract 5 for disadvantage. Opposing modes cancel. Manual roll overrides apply only to active rolls. Conditional scene modifiers are
 set manually. Text-only handbook bonuses and optional extra dice are not inferred
 as permanent numeric bonuses. The value's tooltip shows its calculation.
 Source: [2014 passive checks](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/using-ability-scores#PassiveChecks).

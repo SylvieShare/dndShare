@@ -32,7 +32,7 @@ internal fun ParticipantHealth(desk: EncounterSession, player: JsonObject) {
     val view = desk.view
     if (!view.master || player["canOpenSheet"] != JsonPrimitive(true)) return
     val confirmed = desk.state.confirmedHealth[player.text("charUuid")]?.takeIf { it.first == player }?.second
-    MemberHealth(view, player, desk.redRules, confirmed)
+    MemberVitals(view,player,desk.redRules,desk.defenses,confirmed)
 }
 
 @Composable

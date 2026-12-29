@@ -101,6 +101,21 @@ func TestComposeSharedPostgres(t *testing.T) {
 	checkReleaseField(t, f, dndReleaseSheet, "Проводник")
 }
 
+func TestComposeDefensesPostgres(t *testing.T) {
+	sheet := dndReleaseSheet
+	sheet.document = `{"values":{"name":"Аделина","hp":{"current":21,"max":{"base":29}},
+      "lvl":{"level":5},"prof_bonus":{"auto":true},"DEX":{"value":14},"WIS":{"value":16,"skills":{"10":{"up":1}}},
+      "INT":{"value":14,"skills":{"9":{"up":2,"bonuses":[{"value":1}]}}}}}`
+	f := runComposeFixture(t, "defenses-postgres.mjs", sheet)
+	var valid bool
+	err := f.pool.QueryRow(t.Context(), `SELECT data#>>'{values,DEX,value}'='18'
+ AND data#>>'{values,WIS,value}'='12' AND (SELECT count(*)=1 FROM dndshare.character_change WHERE char_id=c.id)
+ FROM dndshare."char" c WHERE uuid=$1`, documentTestCharacter).Scan(&valid)
+	if err != nil || !valid {
+		t.Fatalf("expected one ability update and no writes from the GM readout: %v", err)
+	}
+}
+
 func TestComposePartyPostgres(t *testing.T) {
 	for _, sheet := range composeReleaseSystems() {
 		t.Run(sheet.name, func(t *testing.T) {

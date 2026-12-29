@@ -116,13 +116,7 @@ internal fun MetricSettings(metric: HeaderMetric, editor: SheetEditor, derived: 
     ) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (metric) {
-                HeaderMetric.Armor -> {
-                    val armor = derived.armor
-                    ShareValueRow(armor.baseName, armor.baseValue.toString(), filled = true)
-                    armor.shield?.let { ShareValueRow(it.name, signed(armor.shieldValue), filled = true) }
-                    for ((name, value) in armor.features) ShareValueRow(name, signed(value))
-                    if (armor.minimum > 0) ShareValueRow("Минимум", armor.minimum.toString())
-                }
+                HeaderMetric.Armor -> ArmorBreakdown(derived.armor)
                 HeaderMetric.Speed -> {
                     if (editable) StatBaseField(draft, enabled, limits, "Базовая скорость, фт") { score = it }
                     else ShareValueRow("Базовая скорость", "$initialBase фт")

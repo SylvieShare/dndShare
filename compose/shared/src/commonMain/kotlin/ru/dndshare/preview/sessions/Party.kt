@@ -82,7 +82,7 @@ internal fun NewCombatant(
 }
 
 @Composable
-internal fun PartyMembers(view: SessionView, players: List<JsonObject>, refresh: () -> Unit, guideTarget:String?) {
+internal fun PartyMembers(view: SessionView, players: List<JsonObject>, refresh: () -> Unit, guideTarget:String?, shared:Request<Library>?) {
     val repo = LocalSpace.current.sessions
     val nav = LocalNav.current
     val action = rememberAction()
@@ -91,6 +91,7 @@ internal fun PartyMembers(view: SessionView, players: List<JsonObject>, refresh:
         ShareHeading("Участники · " + players.size)
     }
     val redRules = rememberRedRules(view, players)
+    val defenses=shared ?: rememberDefenseLibrary(view,players)
     val ids = players.mapNotNull { it["charId"].referenceId() }
     val palette = listOf("#7c5cff" to "Фиолетовый", "#5c95e8" to "Синий", "#4caf6e" to "Зелёный",
         "#efb858" to "Янтарный", "#df586b" to "Красный", "" to "Без метки")
@@ -130,7 +131,7 @@ internal fun PartyMembers(view: SessionView, players: List<JsonObject>, refresh:
             ShareTile(Modifier.fillMaxWidth().then(drag).then(border),selected=destination==id || dragging==id,
                 onClick = if(view.master || canOpen) ({ expanded=true }) else null) {
                 MemberIdentity(player,view.master || canOpen)
-                MemberHealth(view, player, redRules)
+                MemberVitals(view,player,redRules,defenses)
             }
             if (expanded) ActionMenu({ expanded=false },title={ MemberIdentity(player,false) }) {
                 Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)) {
@@ -202,7 +203,12 @@ internal fun MemberIdentity(player: JsonObject, menu: Boolean, compact: Boolean 
     val values = player["data"].objectValue()["values"].objectValue()
     val race = values["race"].objectValue().text("name")
     val classes = values["classes"].arrayValue().map { it.objectValue().text("name") }.filter(String::isNotBlank)
-    val details = listOf(race,classes.joinToString(" / "),player.text("role")).filter(String::isNotBlank).joinToString(" · ")
+    val role=when (val raw=player.text("role")) {
+        "player" -> "Игрок"
+        "gm" -> "Мастер"
+        else -> raw
+    }
+    val details = listOf(race,classes.joinToString(" / "),role).filter(String::isNotBlank).joinToString(" · ")
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
         Artwork(player.participantImage(),name,Modifier.size(if (compact) 32.dp else 46.dp),fit=true,character=true)
         Column(Modifier.weight(1f)) {

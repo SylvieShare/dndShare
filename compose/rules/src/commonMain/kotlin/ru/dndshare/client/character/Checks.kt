@@ -53,6 +53,11 @@ fun DndDerivedValues.checks(id: String): Checks {
 /** The header, skill menu and printout all read the same resolved Go score. */
 data class PassiveCheck(val skill:Long,val label:String,val score:CheckValue) {
     val adjustment get()=score.passive-10-score.total
+    val formula get()="10 "+signed(score.total)+when(adjustment) {
+        5 -> " + 5 (преимущество)"
+        -5 -> " − 5 (помеха)"
+        else -> ""
+    }
 }
 
 fun DndDerivedValues.passiveChecks():List<PassiveCheck> =
