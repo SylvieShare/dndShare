@@ -92,9 +92,21 @@ pagination, права, сохранность строки после soft dele
 
 Общий UI и игровой код проверяются браузерными сценариями. Android-оболочка
 проверяется HybridShellTest на выделенном эмуляторе: упакованный интерфейс,
-SQLite после пересоздания Activity и WebGL2. Прежний Compose/API smoke удалён.
+SQLite после пересоздания Activity и WebGL2. Отдельный прогон общего клиента описан в разделе [Веб-сборка Compose с настоящим API](#веб-сборка-compose-с-настоящим-api).
 Автономные данные, восстановление очереди и выход проверяет tests/offline/platform.spec.js.
 
+
+## Веб-сборка Compose с настоящим API
+
+Для адресной проверки готового выпуска запустите из корня:
+
+```sh
+python scripts/test.py compose-db --site /path/to/build/web-switch/run-XXXXXX/split
+```
+
+Возьмите каталог `split` успешной репетиции из `web/web-switch.log`. В нём должны быть HTML обеих версий и service worker. Нужны Go, PostgreSQL, Node и Playwright из `compose/scripts`. Браузер можно указать через `DND_TEST_CHROMIUM`. Снимки записываются в `build/compose-db` или в заданный каталог `DND_COMPOSE_OUTPUT`. В Windows с PostgreSQL в WSL можно передать адрес временного кластера по правилам следующего раздела.
+
+[Go-тест](../internal/web/compose_release_integration_test.go) поднимает локальный сервер, настоящие миграции и два временных профиля. [Сценарий Chromium](../compose/scripts/release-postgres.mjs) открывает Compose через маршрутизацию тестового домена. Он проверяет вход, cookies, сохранение поля личности, повтор идентичного пакета, перезагрузку без сети, синхронизацию, выход, очистку локальных данных и запрет доступа для второго пользователя. Итоговое значение дополнительно проверяется запросом к PostgreSQL. HTTP API и IndexedDB работают без подмены ответов. Проверка выполняется на loopback и не меняет опубликованные данные. Профиль выбирается отдельно, в обычный запуск `db` не входит. Проверка диспетчера профилей — `python scripts/test_profiles.py`.
 
 ## Изоляция PostgreSQL
 
