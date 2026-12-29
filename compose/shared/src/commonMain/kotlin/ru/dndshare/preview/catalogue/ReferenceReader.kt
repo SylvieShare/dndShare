@@ -17,6 +17,8 @@ import ru.sylvieshare.ui.*
 internal fun ReferenceReader(repo:Catalogue,index:Index?,library:Library?,content:@Composable ()->Unit) {
     var trail by remember { mutableStateOf(emptyList<String>()) }
     val route=trail.lastOrNull()
+    val localOnly=LocalOffline.current
+    val source=LocalEdition.current?.sourceId
     val follow=remember<(String)->Unit> {
         { value ->
             val previous=trail.indexOf(value)
@@ -40,8 +42,8 @@ internal fun ReferenceReader(repo:Catalogue,index:Index?,library:Library?,conten
                                 else if(path.startsWith("/handbook/item/")) id else null
                             when {
                                 entry!=null -> {
-                                    val request=rememberRequest(repo,entry,library) {
-                                        (library?.entries?.get(entry) ?: repo.item(entry)).takeUnless { it.hidden }
+                                    val request=rememberRequest(repo,source,entry,library) {
+                                        repo.handbookItem(entry,source,library,localOnly).takeUnless { it.hidden }
                                             ?: throw Problem(404,"Связанная запись недоступна.")
                                     }
                                     Loaded(request) { row ->
@@ -50,10 +52,13 @@ internal fun ReferenceReader(repo:Catalogue,index:Index?,library:Library?,conten
                                     }
                                 }
                                 path.startsWith("/handbook/dictionary/") && type!=null && id!=null -> {
-                                    val source=LocalEdition.current?.sourceId
                                     val request=rememberRequest(repo,source,type,id,library) {
                                         val words=library?.metadata?.suggests?.get(type.toString())
-                                            ?: if (source!=null) repo.handbookDictionary(source,type) else repo.dictionary(type)
+                                            ?: when {
+                                                source!=null -> repo.handbookDictionary(source,type,localOnly)
+                                                localOnly -> throw Problem(0,"Словарь не сохранён на устройстве.")
+                                                else -> repo.dictionary(type)
+                                            }
                                         words.find { it.id==id } ?: throw Problem(404,"Словарное значение недоступно.")
                                     }
                                     Loaded(request) { DictionaryRow(it) }

@@ -69,11 +69,12 @@ internal fun CollectionList(
         return
     }
     val updated by repo.revision.collectAsState()
+    val localOnly=LocalOffline.current
     key(term.trim(), selection) {
         var expanded by rememberSaveable { mutableStateOf(listOf<String>()) }
         val scroll = rememberLazyListState()
         var requested by rememberSaveable { mutableIntStateOf(40) }
-        key(local, updated) {
+        key(local, updated,localOnly && repo.needsRefresh(context.sourceId)) {
             val scope = rememberCoroutineScope()
             val query = term.trim()
             val books = selection.books
@@ -89,7 +90,7 @@ internal fun CollectionList(
                 loading = true
                 failure = null
                 try {
-                    val library = local?.takeUnless { repo.needsRefresh(context.sourceId) }
+                    val library = local?.takeUnless { !localOnly && repo.needsRefresh(context.sourceId) }
                     if (library != null || type == null) {
                         val all = complete ?: withContext(Dispatchers.Default) {
                             val entries=library?.filter(context.sourceVersionId,type,query,books=books,filters=selection.fields)

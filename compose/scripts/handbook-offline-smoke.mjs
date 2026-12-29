@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict'
 
+export function configureOfflineCover({types,items}){
+  types.push({id:15,name:'Эффекты',countItems:2,fields:[
+    {key:'stacking',name:'Наложение',type:'select',options:[{value:'multiple',label:'Несколько экземпляров'}]},
+  ]})
+  const cover=items.find(item=>item.id===190)
+  cover.data.stacking='multiple'
+  cover.data.desc='Защита действует до первой атаки.'
+}
+
 export async function handbookOfflineSmoke(page, url, capture, requests) {
   const sources = [1, 2, 3]
   const icons = Array.from({length:7},(_,i)=>'/api/storage/images/'+(9200+i))

@@ -26,6 +26,28 @@ class CatalogueGroupsTest {
         }
     }
 
+    /** Two separate runner processes. Stop the loopback API between online and offline. */
+    @Test fun handbookSurvivesOfflineRestart() {
+        val args=androidx.test.platform.app.InstrumentationRegistry.getArguments()
+        org.junit.Assume.assumeTrue(args.getString("fixture")=="offline-handbook")
+        check(ui.activity.packageName=="ru.dndshare.preview.smoke")
+        val phase=args.getString("phase")
+        require(phase=="online" || phase=="offline")
+        waitFor("Аделина")
+        if (phase=="offline") waitFor("Нет связи с сервером")
+        open("dndshare-preview://open/handbook/item/190?sourceVersionId=1")
+        waitFor("Несколько экземпляров")
+        waitFor("Защита действует до первой атаки")
+        waitFor("2014")
+        open("dndshare-preview://open/handbook/dictionary/1/24?sourceVersionId=1")
+        waitFor("Общий")
+        waitFor("Описание действия")
+        open("dndshare-preview://open/handbook/objects/15?sourceVersionId=1")
+        waitFor("Покров")
+        waitFor("След")
+        println("Offline handbook $phase pid="+android.os.Process.myPid())
+    }
+
     @Test fun groupedCollectionSurvivesRecreation() {
         waitFor("Аделина")
         open("dndshare-preview://open/handbook/objects/5?sourceVersionId=1&group=combat.cr")

@@ -79,9 +79,10 @@ internal fun ItemPage(repo: Catalogue,id:Long,local:Library?,index:Index?,revisi
     val nav=LocalNav.current
     val context=LocalEdition.current
     val source=context?.sourceId
+    val localOnly=LocalOffline.current
     var editing by remember(id) { mutableStateOf(false) }
-    val request=rememberRequest(id,local,revision,cache={local?.entries?.get(id)}) {
-        local?.takeUnless { source!=null && repo.needsRefresh(source) }?.entries?.get(id) ?: repo.item(id)
+    val request=rememberRequest(repo,source,id,local,revision,cache={local?.entries?.get(id)}) {
+        repo.handbookItem(id,source,local,localOnly)
     }
     Loaded(request) { item ->
         val category=index?.types?.find { it.id==item.typeId } ?: local?.metadata?.types?.find { it.id==item.typeId }

@@ -87,6 +87,7 @@ import {sceneSmoke} from './scene-smoke.mjs'
 import {reconnectSmoke} from './reconnect-smoke.mjs'
 import {storyMotionSmoke} from './story-motion-smoke.mjs'
 import {storyBlocksSmoke} from './story-blocks-smoke.mjs'
+import {configureOfflineCover} from './handbook-offline-smoke.mjs'
 import {potionsSmoke} from './potions-smoke.mjs'
 import {materialsSmoke} from './materials-smoke.mjs'
 import {worldSmoke} from './world-smoke.mjs'
@@ -287,6 +288,7 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
     : process.argv.includes('--level-set') ? selectionFixture
     : process.argv.includes('--level-training') ? trainingFixture
     : process.argv.includes('--level-magic') ? progressionFixture : process.argv.includes('--wizard-choices') ? choiceFixture : offlineHandbook ? data => {
+    configureOfflineCover(data)
     const icon = fs.readFileSync(path.join(root,'shared/artwork/character_placeholder.png'))
     for(let id=9200;id<=9207;id++)data.uploads.set(id,icon)
     const word = (id,typeId,value,image) => ({id,typeId,value,iconImageUrl:'/api/storage/images/'+image})

@@ -27,16 +27,19 @@ internal fun HandbookPage(context: GameContext, path: String) {
     val space = LocalSpace.current
     val repo = space.catalogue
     val updated by repo.revision.collectAsState()
-    val index = rememberRequest(repo, context, updated, cache = { repo.localIndex(context) }) {
-        repo.handbookIndex(context)
+    val localOnly=LocalOffline.current
+    val index = rememberRequest(repo, context, updated, cache = { if (localOnly) null else repo.localIndex(context) }) {
+        repo.handbookIndex(context,localOnly)
     }
     val id = path.substringAfterLast('/').toLongOrNull()
     val action = rememberAction()
-    var offline by remember { mutableStateOf<Library?>(null) }
+    var offline by remember(repo,context.sourceId) { mutableStateOf<Library?>(null) }
+    var checked by remember(repo,context.sourceId) { mutableStateOf(space.user==null) }
     var received by remember { mutableIntStateOf(0) }
     LaunchedEffect(repo, context, updated) {
         try { offline = withContext(Dispatchers.Default) { repo.offline(context.sourceId) } }
         catch (e: Exception) { action.error = e.explanation() }
+        checked=true
     }
     val download: @Composable () -> Unit = {
         if (space.user != null) ShareTextButton({
@@ -61,9 +64,13 @@ internal fun HandbookPage(context: GameContext, path: String) {
         when {
             path==DictionaryRoot || path.startsWith("$DictionaryRoot/") ->
                 DictionaryWorkspace(context.sourceId,index,updated,path)
+            // A null library before the first disk read is not a cache miss. Keep the
+            // existing collection mounted during later background refreshes.
+            collection && !checked -> ShareSkeleton(Modifier.fillMaxWidth().height(160.dp))
             path.startsWith("/handbook/item/") && id != null -> ItemPage(repo,id,offline,index.value,updated)
             path.startsWith("/handbook/objects/") && id!=null && index.value?.types?.none { it.id==id }==true ->
                 ForeignCollection(context,id,repo)
+            collection && localOnly && offline==null -> ShareHint("Справочник пока не сохранён на устройстве.",Modifier.padding(16.dp))
             path == "/search" || path.startsWith("/handbook/objects/") ->
                 CatalogueWorkspace(context,repo,index.value,id,offline,updated)
             else -> Loaded(index) { data -> Landing(data, context, repo, download) }

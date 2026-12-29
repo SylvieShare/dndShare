@@ -164,11 +164,24 @@ class Catalogue internal constructor(
             Index(it.types, it.suggestTypes, it.books)
         } ?: cachedIndex(context.sourceVersionId)
 
-    suspend fun handbookIndex(context: GameContext): Index = try {
-        index(context)
-    } catch (failure: Problem) {
-        if (failure.status != 0 && failure.status !in 500..599) throw failure
-        localIndex(context) ?: throw failure
+    private fun notDownloaded(): Nothing = throw Problem(0, "Эти данные пока не сохранены на устройстве.")
+
+    suspend fun handbookIndex(context: GameContext, localOnly:Boolean=false): Index {
+        if (localOnly) return localIndex(context) ?: notDownloaded()
+        return try {
+            index(context)
+        } catch (failure: Problem) {
+            if (failure.status != 0 && failure.status !in 500..599) throw failure
+            localIndex(context) ?: throw failure
+        }
+    }
+
+    /** Read only from the caller's source-scoped snapshot when the app is disconnected.
+     * Live editors still use item() to revalidate before a write. */
+    suspend fun handbookItem(id:Long, source:Long?, library:Library?, localOnly:Boolean):CatalogueItem {
+        if (localOnly || source==null || !needsRefresh(source)) library?.entries?.get(id)?.let { return it }
+        if (localOnly) notDownloaded()
+        return item(id)
     }
 
     suspend fun searchWords(context: GameContext,term: String): List<Suggest> {
@@ -179,6 +192,9 @@ class Catalogue internal constructor(
     }
 
     /** A copied link may refer to a section from another game system. */
+    suspend fun downloadedSourceForType(type:Long,sources:List<Long>):Long? =
+        sources.distinct().filter { source -> downloadedMetadata(source)?.types?.any { it.id==type }==true }.singleOrNull()
+
     suspend fun sourceForType(type:Long):Long? {
         require(type>0)
         return http.json("/item-types")["types"].arrayValue().filterIsInstance<JsonObject>()
@@ -197,7 +213,8 @@ class Catalogue internal constructor(
     suspend fun cachedDictionary(source: Long, type: Long): List<Suggest>? =
         downloadedDictionary(source, type) ?: local.record("dict:$type")
 
-    suspend fun handbookDictionary(source: Long, type: Long): List<Suggest> {
+    suspend fun handbookDictionary(source: Long, type: Long, localOnly:Boolean=false): List<Suggest> {
+        if (localOnly) return cachedDictionary(source,type) ?: notDownloaded()
         val downloaded = downloadedDictionary(source, type)
         if (downloaded != null && !needsRefresh(source)) return downloaded
         return try {

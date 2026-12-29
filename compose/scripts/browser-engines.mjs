@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url'
 import http from 'node:http'
 import {once} from 'node:events'
 import {chromium,firefox,webkit} from 'playwright'
+import {configureOfflineCover} from './handbook-offline-smoke.mjs'
 import {fixtureApi} from './fixture-api.mjs'
 import {browserHost} from '../../scripts/release/browser-host.mjs'
 import {firstSheetFrame} from './sheet-art-smoke.mjs'
@@ -27,7 +28,7 @@ const host=await browserHost(fileURLToPath(new URL('../..',import.meta.url)),dir
 try{for(const name of names){
   const dir=join(output,restart?name+'-restart':name)
   mkdirSync(dir,{recursive:true})
-  const api=fixtureApi(true)
+  const api=fixtureApi(true,{configure:configureOfflineCover})
   const downloads=[],assetFailures=[]
   let phase='startup'
   const server=http.createServer((req,res)=>{
@@ -62,8 +63,14 @@ try{for(const name of names){
       ctx=await browser.newContext(options)
     }
     report.version=ctx.browser().version()
+    const handbookRequests=[]
     const open=async(route,label)=>{
       page=await ctx.newPage()
+      if(phase==='offline')page.on('request',r=>{
+        const path=new URL(r.url()).pathname
+        if(/^\/api\/(?:items|item-types|suggest|content-sources|handbook)(?:\/|$)/.test(path))
+          handbookRequests.push({label,path})
+      })
       page.on('requestfailed',r=>report.failed.push({label,path:new URL(r.url()).pathname,reason:r.failure()?.errorText}))
       page.on('pageerror',e=>report.errors.push(e.message.slice(0,320)))
       page.on('console',e=>{if(['warning','error'].includes(e.type()))report.warnings.push(e.text().slice(0,220))})
@@ -108,6 +115,25 @@ try{for(const name of names){
     const paths=await page.evaluate(async key=>(await (await caches.open(key)).keys()).map(r=>new URL(r.url).pathname),'dndshare-shell-'+bundle)
     report.cached=inspectShell(paths,bundle)
     await page.close()
+    const effect='/handbook/item/190?sourceVersionId=1'
+    const card=async offline=>({
+      edition:await page.screenshot({clip:{x:108,y:5,width:228,height:54}}),
+      // Account for the 48px connectivity banner, keeping the title, localized
+      // option label and rich description in the same comparison rectangle.
+      body:await page.screenshot({clip:{x:0,y:68+(offline?48:0),width:390,height:238}}),
+    })
+    await open(effect,'effect-online')
+    const reference=await card(false)
+    assert.ok((await profileRecords(page)).keys.includes('account:7:library:1'))
+    await page.close()
+    await open('/handbook/item/191?sourceVersionId=1','effect-control')
+    assert.ok(!(await card(false)).body.equals(reference.body),'two different cards rendered identically')
+    await page.close()
+    const dictionary='/handbook/dictionary/1/24?sourceVersionId=1'
+    await open(dictionary,'dictionary-online')
+    const word=await card(false)
+    assert.ok(!word.body.equals(reference.body),'the dictionary must render its own record')
+    await page.close()
     await open('/char/night','v20')
     assert.ok((await profileRecords(page)).keys.includes('account:7:sheet:night'))
     await page.close()
@@ -128,6 +154,26 @@ try{for(const name of names){
       await ctx.close()
       ctx=await engines[name].launchPersistentContext(profile.path,{...options,headless:true,offline:true})
     }
+    await open(effect,'effect-restored')
+    const restored=await card(true)
+    assert.ok(reference.edition.equals(restored.edition),'offline handbook edition changed')
+    assert.ok(reference.body.equals(restored.body),'offline effect title, option or description changed')
+    await page.close()
+    await open(dictionary,'dictionary-restored')
+    const offlineWord=await card(true)
+    assert.ok(word.edition.equals(offlineWord.edition) && word.body.equals(offlineWord.body),
+      'offline dictionary title or content changed')
+    await page.close()
+    await open('/handbook/objects/15?sourceVersionId=1','collection-restored')
+    await page.mouse.click(100,205,{delay:70})
+    await page.waitForURL(u=>/(?:[?&])item=190(?:&|$)/.test(u.hash),{timeout:8000})
+    await page.waitForTimeout(1100)
+    await page.screenshot({path:join(dir,'collection-selection.png')})
+    assert.ok((await card(true)).body.equals(reference.body),'selection must open the cached effect from the list')
+    report.handbookRequests=handbookRequests
+    assert.deepEqual(handbookRequests.filter(r=>r.label.endsWith('-restored')),[],
+      'the downloaded handbook must not attempt API reads while offline')
+    await page.close()
     await open('/char/night','restored-offline')
     report.restored=await waitForSavedSheet(page,7,'night',1,1)
     assert.deepEqual(report.restored.draft.edits,report.before.draft.edits)

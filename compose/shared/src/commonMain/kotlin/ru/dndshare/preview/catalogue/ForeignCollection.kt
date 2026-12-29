@@ -18,10 +18,12 @@ internal fun ForeignCollection(active:GameContext,type:Long,repo:Catalogue) {
     val space=LocalSpace.current
     val nav=LocalNav.current
     val link=nav.current
+    val localOnly=LocalOffline.current
     val request=rememberRequest(repo,type,active,link) {
-        val sources=space.cachedSources().ifEmpty { space.sources() }
+        val sources=space.cachedSources().ifEmpty { if (localOnly) emptyList() else space.sources() }
         val preferred=space.user?.gameContext
-        val id=collectionEdition(repo.sourceForType(type),active,sources,preferred)
+        val source=if (localOnly) repo.downloadedSourceForType(type,sources.map { it.id }) else repo.sourceForType(type)
+        val id=collectionEdition(source,active,sources,preferred)
         if(id==null) "" else ListSelection.read(link).route(type,id,linkArgument(link,"q").orEmpty())
     }
     Loaded(request) { route->

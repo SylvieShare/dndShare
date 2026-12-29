@@ -40,9 +40,10 @@ internal fun DictionaryWorkspace(source:Long,index:Request<Index>,revision:Int,p
     var typeQuery by rememberSaveable { mutableStateOf("") }
     var query by rememberSaveable(typeId) { mutableStateOf("") }
     val listState=rememberLazyGridState()
+    val localOnly=LocalOffline.current
     val words=rememberRequest(repo,source,typeId,revision,cache={
         typeId?.let { repo.cachedDictionary(source,it) }
-    }) { if (typeId==null) emptyList() else repo.handbookDictionary(source,typeId) }
+    }) { if (typeId==null) emptyList() else repo.handbookDictionary(source,typeId,localOnly) }
     val current=words.value?.find { it.id==selected }
     var operation by remember(typeId,selected) { mutableStateOf<WordAction?>(null) }
     var creating by remember(typeId) { mutableStateOf(false) }

@@ -11,6 +11,28 @@ import ru.dndshare.client.model.*
 import kotlin.test.*
 
 class HandbookSyncTest {
+    @Test fun localReadersDoNotProbeTheNetworkEvenForMissingRecords() = runTest {
+        val db=Memory()
+        val cover=CatalogueItem(190,15,"Покров")
+        val word=Suggest(7,12,"Огонь")
+        val metadata=HandbookMetadata(types=listOf(ItemType(15,"Эффекты")),
+            suggestTypes=listOf(SuggestType(12,"Урон")),suggests=mapOf("12" to listOf(word)))
+        val snapshot=SyncPage(1,listOf(SyncEntry(190,1,"a",false,cover)),metadata,
+            full=true,hasMore=false,cursor="start",visibleIds=listOf(190),serverTime="a")
+        Catalogue(Transport { _,_,_ -> Response(200,WireJson.encodeToString(snapshot)) },db).sync(1)
+        val restored=Catalogue(Transport { path,_,_ -> error("unexpected offline request: $path") },db)
+        val edition=GameContext(sourceId=1,sourceVersionId=11)
+        assertEquals(1L,restored.downloadedSourceForType(15,listOf(2L,1L,1L)))
+        assertNull(restored.downloadedSourceForType(15,listOf(2L)))
+        assertEquals(metadata.types,restored.handbookIndex(edition,true).types)
+        assertEquals(listOf(word),restored.handbookDictionary(1,12,true))
+        val library=restored.offline(1)
+        assertEquals(cover,restored.handbookItem(190,1,library,true))
+        assertFailsWith<Problem> { restored.handbookItem(191,1,library,true) }
+        assertFailsWith<Problem> { restored.handbookDictionary(1,13,true) }
+        assertFailsWith<Problem> { restored.handbookIndex(GameContext(sourceId=2,sourceVersionId=12),true) }
+    }
+
     @Test fun wizardObservesOnlyCompleteSnapshotsOfItsOwnSystem() = runTest {
         val db=Memory()
         val item=CatalogueItem(22,201,"Спутник",userId=7)
