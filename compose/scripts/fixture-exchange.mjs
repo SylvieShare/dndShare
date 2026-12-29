@@ -115,8 +115,14 @@ export function exchangeServer({courier,mailRoom,user}){
       const accepted=body.decision==='accept'
       const owner=accepted?peer:courier
       const bag=owner.data.values.items.sections[0]
-      bag.slots[offer.entry.uid]=bag.items.length
-      bag.items.push(offer.entry)
+      const entry=structuredClone(offer.entry)
+      if(accepted){
+        entry.uid='transfer-'+offer.id
+        entry.proficient=false
+        entry.stat_suggest_id=null
+        for(const key of ['attuned','bonus_transfer','selected_target','weapon_use'])delete entry.params?.magic?.[key]
+      }
+      bag.items.push(entry)
       owner.version++
       offer={...offer,status:accepted?'accepted':'rejected'}
       const eventData=events.find(e=>e.id===offer.eventId).data
@@ -141,7 +147,6 @@ export function exchangeServer({courier,mailRoom,user}){
       const entry=bag.items.find(row=>row.uid===body.entryUid)
       if(!entry||offer||body.source!=='items'||body.purpose!=='transfer')return reply({},409)
       bag.items=bag.items.filter(row=>row!==entry)
-      delete bag.slots[entry.uid]
       courier.version++
       offer={id:88,eventId:event.id,senderCharUuid:'courier',recipientCharUuid:'peer',
         senderName:'Аврора',recipientName:'Мирра',itemName:entry.override.name,source:'items',purpose:'transfer',entry,status:'pending'}

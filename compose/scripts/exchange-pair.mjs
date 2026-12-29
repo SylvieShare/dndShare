@@ -33,11 +33,8 @@ export async function exchangePair(page,url,capture,requests,output){
   const failures=[]
   receiver.on('pageerror',err=>failures.push(err.message))
   const tap=async(view,x,y)=>{await view.mouse.click(x,y,{delay:40});await view.waitForTimeout(670)}
-  const send=(x,y)=>tap(page,x,y)
-  const receive=(x,y)=>tap(receiver,x,y)
   const reject=process.argv.includes('--exchange-reject')
   const shot=async label=>receiver.screenshot({path:path.join(output,'exchange-'+(reject?'reject-':'')+label+'.png')})
-  const noticeRegion=()=>receiver.screenshot({clip:{x:24,y:827,width:326,height:63}})
   const open=async(view,id)=>{
     await view.goto('about:blank')
     const connected=view.waitForResponse(r=>r.url().startsWith(url+'api/sessions/mail/live')&&r.ok(),{timeout:15000})
@@ -48,98 +45,115 @@ export async function exchangePair(page,url,capture,requests,output){
   try{
     await page.setViewportSize(viewport)
     await Promise.all([open(page,'courier'),open(receiver,'peer')])
-    const sender=await cached(page,7,'courier',4)
-    const recipient=await cached(receiver,8,'peer',1)
-    assert.equal(sender.money.amounts[72],4000000001)
-    assert.equal(recipient.money.amounts[72],5)
-    const baseline=await noticeRegion()
     assert.equal((await other.request.get(url+'api/char/courier')).status(),403)
-    await send(302,41)
-    await capture('exchange-players')
-    await send(199,235)
-    await capture('exchange-send',1200)
-    const from=url+'api/char/courier',to=url+'api/char/peer'
-    let lost,failedRead=false
-    await receiver.route(to,async route=>{
-      failedRead=true
-      await route.fulfill({status:503,json:{error:'temporary'}})
-    },{times:1})
-    await page.route(from+'/money-transfers',async route=>{
-      lost=route.request().postData()
-      const result=await route.fetch()
-      assert.ok(result.ok())
-      await route.abort('failed')
-    },{times:1})
-    await send(106,396)
-    await page.keyboard.press('Control+a')
-    await page.keyboard.insertText('4000000001')
-    await page.waitForTimeout(500)
-    await send(121,450)
-    await capture('exchange-confirm')
-    await send(278,512)
-    await capture('exchange-lost',1000)
-    await shot('credit')
-    assert.ok(!(await noticeRegion()).equals(baseline),'Missing incoming currency notice')
-    assert.ok(lost)
-    const received=await cached(receiver,8,'peer',2)
-    assert.ok(failedRead)
-    assert.equal(received.money.amounts[72],4000000006)
-    assert.equal((await cached(page,7,'courier',5)).money.amounts[72],0)
-    await shot('credited')
-    console.log('Both wallets updated after lost reply and failed recipient refresh')
-    const [replay]=await Promise.all([
-      page.waitForResponse(r=>r.url()===from+'/money-transfers' && r.ok(),{timeout:8000}),send(134,269),
-    ])
-    assert.equal(replay.request().postData(),lost)
-    assert.equal((await (await page.request.get(from)).json()).version,5)
-    assert.equal((await (await other.request.get(to)).json()).version,2)
-    await page.waitForTimeout(1400)
-    await page.mouse.move(170,415)
-    await page.mouse.wheel(0,800)
-    await page.waitForTimeout(600)
-    await page.mouse.wheel(0,800)
-    await capture('exchange-stack',900)
-    await send(280,438)
-    await capture('exchange-stack-confirm')
-    const [offer]=await Promise.all([
-      page.waitForResponse(r=>r.url()===from+'/item-transfers' && r.request().method()==='POST',{timeout:8500}),
-      send(276,508),
-    ])
-    assert.ok(offer.ok())
-    assert.equal(offer.request().postDataJSON().entryUid,'chalk')
-    await capture('exchange-sent',1000)
-    await shot('incoming')
-    assert.ok(!(await noticeRegion()).equals(baseline),'Missing item notice')
-    await receive(300,41)
-    await shot('inbox')
-    await receive(127,190)
-    await shot('decision')
-    const stacks=values=>values.items.sections.flatMap(section=>section.items)
-      .filter(entry=>entry.uid==='chalk').map(entry=>entry.count)
-    assert.deepEqual(stacks(await cached(page,7,'courier',6)),[])
-    assert.deepEqual(stacks(await cached(receiver,8,'peer',2)),[])
-    const resolve=to+'/item-transfers/88/resolve'
-    const [answer]=await Promise.all([
-      receiver.waitForResponse(r=>r.url()===resolve && r.request().method()==='POST',{timeout:8500}),
-      receive(reject?221:121,324),
-    ])
-    assert.ok(answer.ok())
-    assert.equal(answer.request().postDataJSON().decision,reject?'reject':'accept')
-    await shot('resolved')
-    assert.ok((await noticeRegion()).equals(baseline),'A pending item notice survived the decision')
-    assert.deepEqual(stacks(await cached(page,7,'courier',reject?7:6)),reject?[3]:[])
-    assert.deepEqual(stacks(await cached(receiver,8,'peer',reject?2:3)),reject?[]:[3])
-    const again=await other.request.post(resolve,{data:answer.request().postDataJSON()})
-    assert.ok(again.ok())
-    assert.deepEqual(await again.json(),await answer.json())
-    assert.equal((await (await page.request.get(from)).json()).version,reject?7:6)
-    assert.equal((await (await other.request.get(to)).json()).version,reject?2:3)
+    await playExchange({page,receiver,url,capture,shot,tap,reject,senderId:'courier',recipientId:'peer'})
     assert.equal(requests.filter(r=>r==='POST /char/courier/item-transfers').length,1)
     assert.equal(requests.filter(r=>r==='POST /char/courier/money-transfers').length,2)
-    assert.equal((await (await other.request.get(to+'/item-transfers')).json()).transfers.length,0)
-    console.log('Stack moved exactly once',reject?'returned':'accepted')
     assert.deepEqual(failures,[])
   }finally{await other.close()}
+}
+
+export async function playExchange({page,receiver,url,capture,shot,tap,reject,senderId,recipientId}){
+  const send=(x,y)=>tap(page,x,y)
+  const receive=(x,y)=>tap(receiver,x,y)
+  const noticeRegion=()=>receiver.screenshot({clip:{x:24,y:827,width:326,height:63}})
+  const from=url+'api/char/'+senderId,to=url+'api/char/'+recipientId
+  const load=async(view,endpoint)=>{
+    const response=await view.request.get(endpoint)
+    assert.ok(response.ok(),String(response.status()))
+    return response.json()
+  }
+  const a=await load(page,from),b=await load(receiver,to)
+  const sent=n=>cached(page,a.userId,senderId,a.version+n)
+  const receivedSheet=n=>cached(receiver,b.userId,recipientId,b.version+n)
+  const sender=await sent(0)
+  const recipient=await receivedSheet(0)
+  assert.equal(sender.money.amounts[72],4000000001)
+  assert.equal(recipient.money.amounts[72],5)
+  const baseline=await noticeRegion()
+  await send(302,41)
+  await capture('exchange-players')
+  await send(199,235)
+  await capture('exchange-send',1200)
+  let lost,failedRead=false
+  await receiver.route(to,async route=>{
+    failedRead=true
+    await route.fulfill({status:503,json:{error:'temporary'}})
+  },{times:1})
+  await page.route(from+'/money-transfers',async route=>{
+    lost=route.request().postData()
+    const result=await route.fetch()
+    assert.ok(result.ok())
+    await route.abort('failed')
+  },{times:1})
+  await send(106,396)
+  await page.keyboard.press('Control+a')
+  await page.keyboard.insertText('4000000001')
+  await page.waitForTimeout(500)
+  await send(121,450)
+  await capture('exchange-confirm')
+  await send(278,512)
+  await capture('exchange-lost',1000)
+  await shot('credit')
+  assert.ok(!(await noticeRegion()).equals(baseline),'Missing incoming currency notice')
+  assert.ok(lost)
+  const received=await receivedSheet(1)
+  assert.ok(failedRead)
+  assert.equal(received.money.amounts[72],4000000006)
+  assert.equal((await sent(1)).money.amounts[72],0)
+  await shot('credited')
+  console.log('Both wallets updated after lost reply and failed recipient refresh')
+  const [replay]=await Promise.all([
+    page.waitForResponse(r=>r.url()===from+'/money-transfers' && r.ok(),{timeout:8000}),send(134,269),
+  ])
+  assert.equal(replay.request().postData(),lost)
+  assert.equal((await load(page,from)).version,a.version+1)
+  assert.equal((await load(receiver,to)).version,b.version+1)
+  await page.waitForTimeout(1400)
+  await page.mouse.move(170,415)
+  await page.mouse.wheel(0,800)
+  await page.waitForTimeout(600)
+  await page.mouse.wheel(0,800)
+  await capture('exchange-stack',900)
+  await send(280,438)
+  await capture('exchange-stack-confirm')
+  const [offer]=await Promise.all([
+    page.waitForResponse(r=>r.url()===from+'/item-transfers' && r.request().method()==='POST',{timeout:8500}),
+    send(276,508),
+  ])
+  assert.ok(offer.ok())
+  assert.equal(offer.request().postDataJSON().entryUid,'chalk')
+  await capture('exchange-sent',1000)
+  await shot('incoming')
+  assert.ok(!(await noticeRegion()).equals(baseline),'Missing item notice')
+  await receive(300,41)
+  await shot('inbox')
+  await receive(127,190)
+  await shot('decision')
+  const {transfer}=await offer.json()
+  assert.ok(transfer.id>0)
+  const stacks=values=>values.items.sections.flatMap(section=>section.items)
+    .filter(entry=>entry.override?.name==='Мел').map(entry=>[entry.uid,entry.count])
+  assert.deepEqual(stacks(await sent(2)),[])
+  assert.deepEqual(stacks(await receivedSheet(1)),[])
+  const resolve=to+'/item-transfers/'+transfer.id+'/resolve'
+  const [answer]=await Promise.all([
+    receiver.waitForResponse(r=>r.url()===resolve && r.request().method()==='POST',{timeout:8500}),
+    receive(reject?221:121,324),
+  ])
+  assert.ok(answer.ok())
+  assert.equal(answer.request().postDataJSON().decision,reject?'reject':'accept')
+  await shot('resolved')
+  assert.ok((await noticeRegion()).equals(baseline),'A pending item notice survived the decision')
+  assert.deepEqual(stacks(await sent(reject?3:2)),reject?[['chalk',3]]:[])
+  assert.deepEqual(stacks(await receivedSheet(reject?1:2)),reject?[]:[['transfer-'+transfer.id,3]])
+  const again=await receiver.request.post(resolve,{data:answer.request().postDataJSON()})
+  assert.ok(again.ok())
+  assert.deepEqual(await again.json(),await answer.json())
+  assert.equal((await load(page,from)).version,a.version+(reject?3:2))
+  assert.equal((await load(receiver,to)).version,b.version+(reject?1:2))
+  assert.equal((await load(receiver,to+'/item-transfers')).transfers.length,0)
+  console.log('Stack moved exactly once',reject?'returned':'accepted')
 }
 
 export async function roundPair(page,url,capture,requests,output){

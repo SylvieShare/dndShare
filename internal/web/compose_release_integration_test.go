@@ -64,6 +64,11 @@ func TestComposeChatPostgres(t *testing.T) {
 
 func runComposeFixture(t *testing.T, script string, sheet releaseSheet, players ...string) authHTTPFixture {
 	t.Helper()
+	return runSeededComposeFixture(t, script, sheet, nil, players...)
+}
+
+func runSeededComposeFixture(t *testing.T, script string, sheet releaseSheet, seed func(*testing.T, authHTTPFixture), players ...string) authHTTPFixture {
+	t.Helper()
 	root := os.Getenv("DND_COMPOSE_RELEASE")
 	if root == "" {
 		t.Skip("requires a staged split web release")
@@ -104,6 +109,9 @@ func runComposeFixture(t *testing.T, script string, sheet releaseSheet, players 
         SELECT id,1,$3,jsonb_build_object('values',jsonb_build_object('name',$1::text)),false FROM dndshare.users WHERE login=$2`, name, "release-"+name, sheet.edition); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if seed != nil {
+		seed(t, f)
 	}
 	api := New(config.Config{SecureCookie: "false"}, f.store, nil).Handler()
 	site := newSPAHandler(assets, nil)
