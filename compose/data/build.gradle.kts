@@ -22,3 +22,18 @@ kotlin {
         jvmTest.dependencies { implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2") }
     }
 }
+
+// Opt in to a local, immutable snapshot. Ordinary tests never access the public service.
+if (providers.gradleProperty("stockCatalogue").isPresent) {
+    val source = providers.environmentVariable("DNDSHARE_STOCK_CATALOGUE").get()
+    kotlin.sourceSets.getByName("jvmTest").kotlin.srcDir(rootProject.file("parity/stock"))
+    tasks.named<Test>("jvmTest") {
+        val snapshot = rootProject.file(source)
+        val commands = rootProject.file("build/stock-parity/commands.json")
+        require(snapshot.canonicalFile != commands.canonicalFile)
+        outputs.file(commands)
+        systemProperty("stock.commands",commands.absolutePath)
+        inputs.file(snapshot)
+        systemProperty("stock.catalogue", snapshot.absolutePath)
+    }
+}

@@ -129,6 +129,17 @@ def models(env):
     browser(env, "models")
 
 
+def stock_db(env, snapshot):
+    compose = ROOT / "compose"
+    wrapper = compose / ("gradlew.bat" if os.name == "nt" else "gradlew")
+    run([wrapper, ":data:jvmTest", "-PstockCatalogue", "--tests", "ru.dndshare.data.StockCatalogueTest"],
+        cwd=compose, env=dict(env, DNDSHARE_STOCK_CATALOGUE=str(snapshot)))
+    matrix = compose / "build" / "stock-parity" / "commands.json"
+    with postgres(env) as pg_env:
+        run(["go", "test", "-count=1", "-v", "-run", "^TestStockCataloguePostgres$", "./internal/web"],
+            env=dict(pg_env, DNDSHARE_STOCK_MATRIX=str(matrix)))
+
+
 def compose_db(env, site):
     output = Path(env.get("DND_COMPOSE_OUTPUT") or ROOT / "build" / "compose-db").resolve()
     with postgres(env) as pg_env:
@@ -138,10 +149,17 @@ def compose_db(env, site):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("profile", nargs="?", default="fast", choices=["fast", "db", "compose-db", "browser", "models", "mechanics", "all"])
+    parser.add_argument("profile", nargs="?", default="fast", choices=["fast", "db", "compose-db", "stock-db", "browser", "models", "mechanics", "all"])
     parser.add_argument('--full', action='store_true', help='broad profile, only after a direct user request')
     parser.add_argument("--site", type=Path, help="staged build/web-switch/run-*/split for compose-db")
+    parser.add_argument("--snapshot", type=Path, help="local catalogue_audit.py snapshot for stock-db")
     args = parser.parse_args()
+    if args.profile == "stock-db":
+        if args.snapshot is None or not args.snapshot.is_file():
+            parser.error("stock-db requires --snapshot pointing at a local catalogue JSON file")
+        args.snapshot = args.snapshot.resolve()
+    elif args.snapshot is not None:
+        parser.error("--snapshot is only used by stock-db")
     if args.profile == "compose-db":
         if args.site is None:
             parser.error("compose-db requires --site")
@@ -165,9 +183,11 @@ def main():
         "models": lambda: models(env),
         "mechanics": lambda: run([sys.executable, "scripts/mechanics/run.py"], env=env),
     }
-    selected = {"compose-db": ["compose-db"], "fast": ["backend", "frontend", "scripts", "wiki"], "db": ["backend"], "browser": ["browser"], "models": ["models"], "mechanics": ["mechanics"], "all": list(stages)}[args.profile]
+    selected = {"stock-db": ["stock-db"], "compose-db": ["compose-db"], "fast": ["backend", "frontend", "scripts", "wiki"], "db": ["backend"], "browser": ["browser"], "models": ["models"], "mechanics": ["mechanics"], "all": list(stages)}[args.profile]
     if args.profile == "compose-db":
         stages["compose-db"] = lambda: compose_db(env, args.site)
+    if args.profile == "stock-db":
+        stages["stock-db"] = lambda: stock_db(env, args.snapshot)
     results = []
     for name in selected:
         start = time.monotonic()

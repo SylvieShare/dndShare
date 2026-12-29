@@ -20,6 +20,25 @@ class ComposeReleaseProfile(unittest.TestCase):
                 self.dispatch(*args)
             self.assertEqual(stopped.exception.code, 2)
 
+    def test_stock_requires_local_snapshot(self):
+        for args in [("stock-db",), ("stock-db", "--snapshot", "."), ("db", "--snapshot", ".")]:
+            with self.subTest(args=args), self.assertRaises(SystemExit) as stopped:
+                self.dispatch(*args)
+            self.assertEqual(stopped.exception.code, 2)
+
+    def test_stock_exports_before_postgres(self):
+        with tempfile.TemporaryDirectory() as root:
+            snapshot = Path(root) / "catalogue inputs.json"
+            snapshot.touch()
+            with patch.object(runner, "postgres", return_value=contextlib.nullcontext({})), patch.object(runner, "run") as run:
+                self.assertEqual(self.dispatch("stock-db", "--snapshot", str(snapshot)), 0)
+                export, replay = run.call_args_list
+                self.assertEqual(export.kwargs["env"]["DNDSHARE_STOCK_CATALOGUE"], str(snapshot.resolve()))
+                self.assertIn("-PstockCatalogue", export.args[0])
+                self.assertIn("^TestStockCataloguePostgres$", replay.args[0])
+                self.assertEqual(Path(replay.kwargs["env"]["DNDSHARE_STOCK_MATRIX"]),
+                                 runner.ROOT / "compose/build/stock-parity/commands.json")
+
     def test_only_selected_test_uses_release_path(self):
         with tempfile.TemporaryDirectory() as root:
             site = Path(root) / "web-switch" / "run-test" / "split"
