@@ -33,6 +33,21 @@ class SystemContractsTest {
         assertEquals(3, changeBlood(JsonObject(emptyMap()), 3, 5)["current"].number())
     }
 
+    @Test fun v20RenamingAndChangingRankKeepTheOtherFieldsAndAdditionalRows() {
+        for (key in listOf("disciplines","backgrounds")) {
+            val rows=JsonArray(List(6) { index -> buildJsonObject {
+                put("name","Запись $index"); put("value",2); put("source","Из Vue $index")
+            } })
+            val renamed=editVampireRow(JsonObject(mapOf(key to rows)),key,2,name="Величие")
+            val ranked=editVampireRow(JsonObject(mapOf(key to renamed)),key,2,points=4)
+            assertEquals(6,ranked.size)
+            assertEquals("Величие",ranked[2].jsonObject.text("name"))
+            assertEquals("Из Vue 2",ranked[2].jsonObject.text("source"))
+            assertEquals(4,ranked[2].jsonObject["value"].number())
+            for (i in rows.indices) if (i!=2) assertEquals(rows[i],ranked[i])
+        }
+    }
+
     @Test fun redChecksUseTheSelectedSkillWithoutSendingClientTotals() {
         val values=Json.parseToJsonElement("""{"skills":[{"uid":"one","key":"science","rank":2},
             {"uid":"two","key":"science","rank":5}]}""").jsonObject
