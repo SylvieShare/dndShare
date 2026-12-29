@@ -17,6 +17,17 @@ class RemoteRolls internal constructor(
     private fun key(id: String) = (if (red) "red-roll:" else "d20-roll:") + segment(id)
     suspend fun pending(id: String): JsonObject? = local.record(key(id))
 
+    /** A personal RED prompt has no live room stream. Check for a transfer before
+     * queuing any cost. A bound room is checked by the server inside the roll transaction.
+     * Receipt retries always use perform(id, null) with the original packet. */
+    suspend fun confirmRed(id:String, input:JsonObject, previous:CharacterSheet, room:String?):Pair<JsonObject,SavedSheet> {
+        require(red && "sessionUuid" !in input)
+        if (room==null && sheets.sessions(id).isNotEmpty())
+            throw Problem(409,"Сессия изменилась. Откройте бросок заново.")
+        val packet=if (room==null) input else JsonObject(input+("sessionUuid" to JsonPrimitive(room)))
+        return perform(id,packet,previous)
+    }
+
     suspend fun perform(id: String, input: JsonObject?, previous: CharacterSheet? = null): Pair<JsonObject,SavedSheet> {
         require(red)
         return send(id,input,previous)

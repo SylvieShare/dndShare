@@ -153,8 +153,7 @@ class Characters internal constructor(
     /** Check membership and connectivity before creating any server roll command. */
     suspend fun rollSession(id: String, preferred: String?): CharacterSession? = withTimeoutOrNull(3500) {
         try {
-            val available = sessions(id)
-            available.firstOrNull { it.uuid == preferred } ?: available.firstOrNull()
+            sessions(id).selectedSession(preferred)
         } catch (problem: Problem) {
             if (problem.status != 0) throw problem
             null
@@ -433,3 +432,7 @@ class Characters internal constructor(
         return SavedSheet(remote, saved.draft.copy(edits = remaining, sending = null))
     }
 }
+
+/** Only an unbound sheet may default to the first campaign. */
+fun List<CharacterSession>.selectedSession(preferred: String?): CharacterSession? =
+    if (preferred.isNullOrBlank()) firstOrNull() else firstOrNull { it.uuid == preferred }

@@ -127,7 +127,7 @@ export const scenarios = [
   ['sheet.level-health',1,'~+~~','Среднее и бросок с постоянным Телосложением, ручной итог, история и запас костей при мультиклассе. Проверить ввод на телефоне.','level-up'],
   ['sheet.level-only',1,'++~~','Общий уровень без изменения классов, хитов и магии. Один пакет с отменой и повтором для листа с редакцией в браузере.','level-up'],
   ['sheet.level',1,'~~~~','Опыт, повышение уровня, подклассы, черты, откат и пересчёт зависимых эффектов.','sheet feats level-up'],
-  ['dice.roll',1,'~~~~','Проверки, повтор, формулы в тексте и меню, офлайн, повтор и отзыв доступа на локальном PostgreSQL. Открыты роли на рабочем домене и физические устройства.','roll reroll rich-roll'],
+  ['dice.roll',1,'~~~~','Проверки, формулы в тексте и меню, офлайн, явный выбор после устаревшей ссылки, повтор и отзыв доступа на локальном PostgreSQL. Открыты роли на рабочем домене и физические устройства.','roll reroll rich-roll'],
   ['dice.feedback',2,'~?~~','Кубики и всплывающие результаты, таймер, плавное закрытие, серия быстрых бросков.','roll'],
   ['systems.red',1,'~~~~','Бой, слои брони, восстановление импланта, печать, Сеть, фильтр навыков и баланс. Оружие, смена боеприпасов и автоогонь. Терапия и снятие кибероружия проверены на API 37. Остаются особые боеприпасы и физические устройства.','red red-surface red-damage red-weapon red-implants red-roles red-records rooms tablet','red'],
   ['systems.v20',1,'~~~~','Проверены здоровье, кровь, опыт, деньги, слабость клана, характеристики и сохранение дисциплин. Проверить броски, права и физический поворот устройства.','vampire tablet','v20'],
@@ -252,7 +252,7 @@ export const evidence = {
   'systems.red': {
     0:['compose/scripts/red-surface-smoke.mjs','compose/scripts/red-damage-smoke.mjs','compose/scripts/red-weapon-smoke.mjs','compose/scripts/red-implants-smoke.mjs','compose/scripts/red-roles-smoke.mjs','compose/scripts/red-records-smoke.mjs'],
     1:[tests+'RedHealthTest.kt',tests+'RedWeaponsTest.kt',tests+'RedImplantsTest.kt',tests+'red/RedAllocationTest.kt',tests+'red/RedRoleActionsTest.kt','internal/cyberpunkred/combat_test.go'],
-    3:['compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/RedDamageTest.kt','compose/scripts/red-damage-smoke.mjs','compose/scripts/red-weapon-postgres.mjs','internal/web/compose_red_weapon_integration_test.go','compose/scripts/red-role-postgres.mjs','internal/web/compose_red_role_integration_test.go','compose/scripts/red-checks-postgres.mjs','compose/scripts/red-records-postgres.mjs','compose/data/src/jvmTest/kotlin/ru/dndshare/data/FormDraftsTest.kt','compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/RedRoleTest.kt'],
+    3:['compose/data/src/jvmTest/kotlin/ru/dndshare/data/RedRollTest.kt','compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/RedDamageTest.kt','compose/scripts/red-damage-smoke.mjs','compose/scripts/red-weapon-postgres.mjs','internal/web/compose_red_weapon_integration_test.go','compose/scripts/red-role-postgres.mjs','internal/web/compose_red_role_integration_test.go','compose/scripts/red-checks-postgres.mjs','compose/scripts/red-records-postgres.mjs','compose/data/src/jvmTest/kotlin/ru/dndshare/data/FormDraftsTest.kt','compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/RedRoleTest.kt'],
   },
   'admin.settings': {3:['compose/scripts/admin-postgres.mjs','internal/web/compose_admin_integration_test.go']},
   'admin.security': {3:['compose/scripts/admin-postgres.mjs','internal/web/compose_admin_integration_test.go'],0:['compose/scripts/admin-access-smoke.mjs'],1:['compose/data/src/jvmTest/kotlin/ru/dndshare/data/AdministrationTest.kt','compose/shared/src/commonTest/kotlin/ru/dndshare/preview/NavigationTest.kt','internal/web/auth_integration_test.go']},
@@ -286,7 +286,7 @@ export const evidence = {
   'dice.roll': {
     0:['compose/scripts/rich-roll-smoke.mjs','compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/DescriptionRollTest.kt'],
     1:['compose/data/src/jvmTest/kotlin/ru/dndshare/data/SessionRollTest.kt','compose/shared/src/commonTest/kotlin/ru/dndshare/preview/RichRollTest.kt'],
-    3:['compose/scripts/rich-roll-smoke.mjs','compose/scripts/reroll-smoke.mjs','compose/scripts/formula-postgres.mjs','internal/web/compose_formula_integration_test.go'],
+    3:['compose/data/src/jvmTest/kotlin/ru/dndshare/data/SessionRollTest.kt','compose/scripts/rich-roll-smoke.mjs','compose/scripts/reroll-smoke.mjs','compose/scripts/formula-postgres.mjs','internal/web/compose_formula_integration_test.go'],
   },
   'systems.v20': {0:['compose/scripts/browser-engines.mjs','compose/scripts/vampire-smoke.mjs'],1:[tests+'SystemContractsTest.kt'],
     3:['compose/scripts/vampire-smoke.mjs','compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/VampireRanksTest.kt']},

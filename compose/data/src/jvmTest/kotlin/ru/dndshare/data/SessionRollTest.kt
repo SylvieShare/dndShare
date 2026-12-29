@@ -63,7 +63,8 @@ class SessionRollTest {
             }
         }, Memory())
         assertEquals(second, workspace.characters.rollSession("hero", second.uuid))
-        assertEquals(session, workspace.characters.rollSession("hero", "left-session"))
+        assertNull(workspace.characters.rollSession("hero", "left-session"))
+        assertEquals(session, workspace.characters.rollSession("hero", null))
         available = """{"sessions":[]}"""
         assertNull(workspace.characters.rollSession("hero", null))
         status = 0
@@ -73,7 +74,7 @@ class SessionRollTest {
         assertEquals(503, assertFailsWith<Problem> { workspace.characters.rollSession("hero", null) }.status)
         unresponsive = true
         assertNull(workspace.characters.rollSession("hero", second.uuid))
-        assertEquals(List(6) { "GET" }, requests)
+        assertEquals(List(7) { "GET" }, requests)
     }
 
     @Test fun specialWeaponAttackKeepsItsEventAndCostOnRetry() = runTest {

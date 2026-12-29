@@ -7,6 +7,26 @@ import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 
 class RedRollTest {
+    @Test fun personalPromptCannotSpendAfterJoiningACampaign() = runTest {
+        val db=Memory()
+        val sheet=CharacterSheet("CYBERPUNK_RED",7,buildJsonObject {},5)
+        val command=buildJsonObject { put("kind","check"); put("luck",1) }
+        val (_,space)=login(Transport { path,method,_ ->
+            when (path) {
+                "/api/user/checkAuth" -> alice
+                "/api/char/runner/sessions" -> {
+                    assertEquals("GET",method)
+                    Response(200,"""{"sessions":[{"uuid":"new","name":"Другая партия"}]}""")
+                }
+                else -> error(path)
+            }
+        },db)
+        assertEquals(409,assertFailsWith<Problem> {
+            space.redRolls.confirmRed("runner",command,sheet,null)
+        }.status)
+        assertNull(space.redRolls.pending("runner"))
+    }
+
     @Test fun lostRollReceiptsCannotDoubleSpendLuck() = runTest {
         val db = Memory()
         var rolled = false

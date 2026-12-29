@@ -37,7 +37,7 @@ private fun ViewerNote() {
 }
 
 internal fun activeSheetSession(sessions:List<CharacterSession>,requested:String?):String? =
-    if (requested.isNullOrBlank()) sessions.firstOrNull()?.uuid else sessions.find { it.uuid==requested }?.uuid
+    sessions.selectedSession(requested)?.uuid
 
 internal val SheetStatsWidth = 310.dp
 internal val SheetUtilitiesWidth = 280.dp
@@ -254,15 +254,15 @@ internal fun SheetPage(
                 if (tab == SheetTab.History) {
                     ShareTextButton({ selectTab(SheetTab.Stats) }) { Text("Вернуться к листу") }
                     Page { ChangeList(editor, repo) }
-                } else if (red) RedSheet(id, editor, preview != null, master?.takeIf { repo.masterSession != null }) { request.value = it }
+                } else if (red) RedSheet(id, editor, preview != null, memberships, master?.takeIf { repo.masterSession != null }) { request.value = it }
                 else VampireSheet(editor,requireNotNull(display.vampire))
                 return@Loaded
             }
             val combat = remember(derived) { CombatActions(derived) }
             val transferRoom = memberships.value?.firstOrNull { it.uuid==eventSession && !it.isGm }
             val transfer = if (transferRoom!=null && editor.owner) rememberSheetTransfer(editor,transferRoom) { request.retry() } else null
-            val descriptionRoll=remember(rolls,derived,sharing,memberships) {
-                sharing?.let { SheetDescriptionRolls(rolls,derived,it,memberships) }
+            val descriptionRoll=remember(rolls,derived,sharing,memberships,session) {
+                sharing?.let { SheetDescriptionRolls(rolls,derived,it,memberships,session) }
             }
             CompositionLocalProvider(LocalSheetFormula provides descriptionRoll,
                 LocalCombat provides combat, LocalCombatSession provides !memberships.value.isNullOrEmpty(),

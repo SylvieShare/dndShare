@@ -14,10 +14,18 @@ try {
   const read=async()=> (await json(await page.request.get(actor))).data.values
   const history=async()=> (await json(await master.request.get(sessions+'/'+room+'/events'))).events
   const pending=async()=> (await profileRecords(page)).keys.some(key=>key.endsWith(':red-roll:'+hero))
-  const open=async label=>{
+  const {uuid:other}=await json(await master.request.post(sessions,{data:{name:'Вторая партия',systemId:3,sourceVersionId:3}}))
+  const {chars}=await json(await page.request.get(origin+'/api/chars'))
+  const charId=chars.find(c=>c.uuid===hero).id
+  async function transfer(from,to){
+    const response=await page.request.post(sessions+'/'+to+'/join',{data:{charId,replaceExisting:true,expectedSessionUuid:from}})
+    assert.equal(response.status(),204)
+  }
+  const otherHistory=async()=> (await json(await master.request.get(sessions+'/'+other+'/events'))).events
+  const open=async (label,target=room)=>{
     await page.goto('about:blank')
     const ready=page.waitForResponse(r=>r.url()===actor+'/sessions'&&r.ok(),{timeout:20000})
-    await page.goto(origin+'/char/'+hero+'?tab=roles&session='+room,{waitUntil:'domcontentloaded'})
+    await page.goto(origin+'/char/'+hero+'?tab=roles'+(target?'&session='+target:''),{waitUntil:'domcontentloaded'})
     await ready
     await page.waitForSelector('canvas')
     await page.waitForTimeout(2100)
@@ -53,6 +61,27 @@ try {
     assert.equal(packet.entryUid,'pharma-speedheal')
     assert.equal(packet.dv,13)
   }
+  // A transfer while the dialog is open must invalidate it before the player spends money.
+  const original=await read()
+  await open('implicit',null)
+  await tap(page,101,1217)
+  await shot(page,'before-transfer')
+  const denied=page.waitForResponse(r=>r.url()===sessions+'/'+room&&r.status()===403,{timeout:15000})
+  const reloaded=page.waitForResponse(r=>r.url()===actor+'/sessions'&&r.ok(),{timeout:15000})
+  await transfer(room,other)
+  await Promise.all([denied,reloaded])
+  await page.waitForTimeout(1000)
+  await shot(page,'after-transfer')
+  await tap(page,630,802)
+  assert.equal(packets.length,0)
+  assert.deepEqual(await read(),original)
+  assert.ok(!await pending())
+  assert.deepEqual(await otherHistory(),[])
+  assert.deepEqual(await history(),[])
+  assert.deepEqual(errors,['owner 403 /api/sessions/'+room])
+  errors.length=0
+  await page.goto('about:blank')
+  await transfer(other,room)
   await open('initial')
   await craft(13)
   assert.ok(await pending())
@@ -61,9 +90,12 @@ try {
   assert.equal(success.economy.cashEb,300)
   assert.equal(success.inventory.entries[0].uid,packets[0].actionId)
   assert.equal(success.inventory.entries[0].count,3)
-  await open('pending')
+  // A receipt, conversely, must be retrieved from the original campaign.
+  await page.goto('about:blank')
+  await transfer(room,other)
+  await open('pending',other)
   assert.equal(packets.length,1)
-  await tap(page,178,155)
+  await tap(page,178,178)
   await page.waitForTimeout(1200)
   await shot(page,'receipt')
   assert.deepEqual(packets[1],packets[0])
@@ -71,6 +103,9 @@ try {
   assert.ok(!await pending())
   assert.deepEqual(await read(),success)
   assert.equal((await history()).length,1)
+  assert.deepEqual(await otherHistory(),[])
+  await page.goto('about:blank')
+  await transfer(other,room)
   await open('another')
   await craft(-22)
   assert.equal(receipts[2].roll.success,false)

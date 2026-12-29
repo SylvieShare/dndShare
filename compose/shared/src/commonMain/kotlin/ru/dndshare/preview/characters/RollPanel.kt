@@ -68,7 +68,8 @@ internal fun SheetRollPanel(
     var waiting by remember(rolls) { mutableStateOf<AppNotice?>(null) }
     DisposableEffect(rolls) { onDispose { waiting?.let(notices::dismiss) } }
     val list = sessions.value.orEmpty()
-    val selected = list.firstOrNull { it.uuid == rolls.chosen } ?: list.firstOrNull()
+    val destination = rolls.chosen ?: linkedSession ?: editor.eventSession
+    val selected = list.selectedSession(destination)
     fun perform(request: SheetRollRequest?,mode: String,originalSession: CharacterSession? = null,
                 repeat: SheetRollRecord? = null, trigger: String = "") {
         if (action.busy) return
@@ -83,7 +84,7 @@ internal fun SheetRollPanel(
                     notices.post(requireNotNull(waiting))
                 }
                 val session = if (request != null && request.formula == null && repeat == null && editor.owner) {
-                    space.characters.rollSession(id, rolls.chosen ?: linkedSession)
+                    space.characters.rollSession(id, destination)
                 } else originalSession
                 val status = request?.statusAction?.let { statusSaveOutcomes(derived.sheet,derived.items,it) }
                 val dc = status?.dc ?: if (request==null) remote.pending(id)?.get("statusSave").objectValue()["dc"].number().takeIf { it>0 } else null

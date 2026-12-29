@@ -24,8 +24,10 @@ private val redTabs = listOf("Сводка", "Навыки", "Бой", "Кибе
 // Equal dice can occur on consecutive rolls. Each receipt owns its own notice lifetime.
 private class RedReceipt(val data:JsonObject)
 
+private class RedRollOffer(val request:JsonObject, val room:String?, val sheet:CharacterSheet)
+
 @Composable
-internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, master: MasterSheet?, reload: (SavedSheet) -> Unit) {
+internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, memberships:Request<List<CharacterSession>>, master: MasterSheet?, reload: (SavedSheet) -> Unit) {
     val space = LocalSpace.current
     val values = editor.sheet.values
     val action = rememberAction()
@@ -50,37 +52,66 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, master:
         tab=index
         if (!preview) nav.sheetSection(id,redSheetIds[index].takeIf { index!=0 })
     }
-    var command by remember { mutableStateOf<JsonObject?>(null) }
+    var offer by remember(space,id,master) { mutableStateOf<RedRollOffer?>(null) }
+    val owner=master==null && editor.owner
+    val missingLink=owner && !memberships.loading && memberships.failure==null &&
+        linkArgument(nav.current,"session")!=null && editor.eventSession==null
+    val readyRoom=!owner || (!memberships.loading && memberships.failure==null && !missingLink)
+    fun propose(request:JsonObject) {
+        if (readyRoom) offer=RedRollOffer(request,editor.eventSession,editor.saved.sheet)
+        else action.error="Проверьте доступ к сессии перед броском."
+    }
+    val currentOffer=offer?.takeIf { it.room==editor.eventSession && it.sheet==editor.saved.sheet && readyRoom }
+    val command=currentOffer?.request
+    LaunchedEffect(offer,currentOffer,action.busy) {
+        if (offer!=null && currentOffer==null && !action.busy) {
+            offer=null
+            action.error="Сессия или лист изменились. Откройте бросок заново."
+        }
+    }
     var result by remember(id) { mutableStateOf<RedReceipt?>(null) }
     val unconfirmed = pending.value?.takeIf { it.isNotEmpty() }
     val tabs = if (preview) redTabs.dropLast(1) else redTabs
     fun roll(payload: JsonObject?) {
+        if (payload!=null && (currentOffer==null || currentOffer!==offer)) return
         action.run {
             try {
                 val (rolled, updated) = when {
                     master != null -> master.performRedRoll(payload)
                     editor.owner -> {
-                        val room=editor.eventSession
-                        val input=if (payload==null || room==null) payload else JsonObject(payload+("sessionUuid" to JsonPrimitive(room)))
-                        space.redRolls.perform(id,input,editor.saved.sheet)
+                        if (payload==null) space.redRolls.perform(id,null)
+                        else {
+                            val target=requireNotNull(currentOffer)
+                            space.redRolls.confirmRed(id,payload,target.sheet,target.room)
+                        }
                     }
                     else -> throw Problem(403, "Бросок недоступен.")
                 }
                 reload(updated)
                 result = RedReceipt(rolled)
-                command = null
+                offer = null
             } catch (failure: Exception) {
                 failure.explanation()
+                if (owner && payload!=null && failure is Problem && failure.status in setOf(403,404,409))
+                    memberships.retry()
                 if (failure is Problem && failure.status == 409) (master?.characters ?: space.characters).cached(id)?.let(reload)
-                command = null
+                offer = null
                 throw failure
             } finally { pending.retry() }
         }
     }
     val tabMotion = remember { ShareTabMotion() }
     RedNavigation(tabs,tab,tabMotion) { select(it) }
+    if (owner && memberships.failure!=null) {
+        ShareTextButton(memberships::retry,enabled=!memberships.loading) { Text("Проверить доступ к сессии ещё раз") }
+    } else if (missingLink) {
+        ShareHint("Сессия из ссылки недоступна.")
+        ShareTextButton({ nav.replace("/char/$id?tab="+redSheetIds[tab]) }) { Text("Открыть личный лист") }
+    }
     if (action.error != null || unconfirmed != null) Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         Feedback(action)
+        if (unconfirmed!=null && unconfirmed.text("sessionUuid")!=editor.eventSession.orEmpty())
+            ShareHint("Проверим исходный бросок без переноса в другую хронику.")
         if (unconfirmed != null) ShareTextButton({ roll(null) }, enabled = !action.busy) {
             Text("Получить предыдущий бросок · " + unconfirmed.text("title"))
         }
@@ -106,7 +137,7 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, master:
         val ready=allowed && projection.value!=null && catalogue.value!=null
         CompositionLocalProvider(LocalRedDictionary provides dictionary) {
         command?.takeIf { it.text("kind") in setOf("attack","damage") }?.let { request ->
-            RedWeaponRollDialog(hp,request,ready,action.busy,{command=null},::roll)
+            RedWeaponRollDialog(hp,request,ready,action.busy,{offer=null},::roll)
         }
         ShareTabPager(tabs.indices.toList(), tab, { select(it) }, swipeEnabled = LocalWindow.current != ShareWindow.Desktop, tabMotion = tabMotion) { page ->
             if (page == 8) {
@@ -116,19 +147,19 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, master:
                     ShareTextButton(catalogue::retry) { Text("Обновить справочник RED") }
                 }
                 when (page) {
-                    0 -> RedDashboard(current,hp,ready,preview,::select) {command=it}
-                    1 -> RedSkills(visible,current,stats,ready && !hp.dead,{command=it})
+                    0 -> RedDashboard(current,hp,ready,preview,::select) {propose(it)}
+                    1 -> RedSkills(visible,current,stats,ready && !hp.dead,{propose(it)})
                     2 -> {
                         RedCondition(current,hp)
                         RedProtection(current,hp,preview)
-                        RedGear(visible,current,hp,ready,combat=true) { command=it }
-                        RedActions(current,hp,ready) {command=it}
-                        RedEffects(current,hp,ready) {command=it}
+                        RedGear(visible,current,hp,ready,combat=true) { propose(it) }
+                        RedActions(current,hp,ready) {propose(it)}
+                        RedEffects(current,hp,ready) {propose(it)}
                     }
                     3 -> Loaded(catalogue) { RedAugments(visible,current,stats) }
-                    4 -> Loaded(catalogue) { RedNetwork(visible,current,ready) { command=it } }
-                    5 -> Loaded(catalogue) { RedGear(visible,current,hp,ready) { command=it } }
-                    6 -> RedProgress(visible,current,ready && !hp.dead) {command=it}
+                    4 -> Loaded(catalogue) { RedNetwork(visible,current,ready) { propose(it) } }
+                    5 -> Loaded(catalogue) { RedGear(visible,current,hp,ready) { propose(it) } }
+                    6 -> RedProgress(visible,current,ready && !hp.dead) {propose(it)}
                     7 -> {
                         EditableText(editor,"Псевдоним",listOf("identity","handle"))
                         if (editor.owner) PortraitField(values["identity"].objectValue()["avatar"] as? JsonObject,
@@ -161,7 +192,7 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, master:
         val backup=request.text("roleKey")=="lawman"
         val publication=request.text("roleKey")=="media" && request.text("mode")=="publication"
         val valid=luck<=values["luck"].objectValue()["current"].number().coerceIn(0,20) && ((difficulty.isEmpty() && !manualDifficulty) || (difficulty.toIntOrNull() ?: -1) in 0..200)
-        ShareDialog(onDismissRequest = { if (!action.busy) command = null },
+        ShareDialog(onDismissRequest = { if (!action.busy) offer = null },
             title = { ShareHeading(request.text("title")) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -184,7 +215,7 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, master:
                 roll(redRollOptions(request,luck,values["luck"].objectValue()["current"].number(),
                     modifier,difficulty.toIntOrNull()))
             }, enabled = allowed && valid, busy = action.busy) { Text("Бросить") } },
-            dismissButton = { ShareTextButton({ command = null }, enabled = !action.busy) { Text("Отмена") } })
+            dismissButton = { ShareTextButton({ offer = null }, enabled = !action.busy) { Text("Отмена") } })
     }
     result?.let { r -> key(r) { RedRollNotice(r.data) { result=null } } }
 }

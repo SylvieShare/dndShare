@@ -115,6 +115,10 @@ internal fun ShareFormula(
     when {
         state.shared(card) -> ShareHint("Записано в хронику · "+state.receipt(card.actionId).orEmpty())
         state.waiting!=null -> PendingFormulaNotice(state)
+        session==null && sessions.isNotEmpty() -> {
+            ShareHint("Прежняя сессия недоступна. Выберите хронику для отправки.")
+            ChooseRow("Сессия",sessions.map { it.uuid to it.name },emptyList(),select)
+        }
         session!=null -> {
             if (sessions.size>1) ChooseRow("Сессия",sessions.map { it.uuid to it.name },
                 listOf(session.uuid),select)
@@ -150,7 +154,7 @@ internal fun SpellSaveDialog(
                     ShareHint("Мастер увидит запрос в хронике. Заклинание не израсходует ячейку.")
                     Loaded(sessions) { choices ->
                         if (choices.isEmpty()) ShareHint("Нет доступной партии.")
-                        else if (choices.size==1) Text(choices.first().name)
+                        else if (choices.size==1 && session!=null) Text(choices.first().name)
                         else ChooseRow("Сессия",choices.map { it.uuid to it.name },listOfNotNull(session?.uuid),select)
                     }
                     Feedback(action)
@@ -173,13 +177,14 @@ internal fun SpellSaveDialog(
 internal class SheetDescriptionRolls(
     private val rolls:RollPanelState,private val derived:DndDerivedValues,
     private val sharing:FormulaSharing,private val sessions:Request<List<CharacterSession>>,
+    private val linkedSession:String?,
 ):DescriptionRollHandler {
     override fun roll(request:SheetRollRequest,overlay:DescriptionOverlay?) {
         val card=formulaCard(request,rollSheet(request,derived))
         if (overlay==null) rolls.result=card
         else overlay.show(card.roll) { dismiss ->
             val options=sessions.value.orEmpty()
-            val selected=options.firstOrNull { it.uuid==rolls.chosen } ?: options.firstOrNull()
+            val selected=options.selectedSession(rolls.chosen ?: linkedSession)
             fun close() { if (!sharing.action.busy) dismiss() }
             ShareDialog(onDismissRequest=::close,title={ ShareHeading(card.roll.title) },text={
                 Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {

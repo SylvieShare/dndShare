@@ -43,10 +43,10 @@ export async function richRollSmoke(page,url,capture,requests){
   const first=requests.length
   const writes=()=>requests.slice(first).filter(row=>!row.startsWith('GET '))
   const tap=async(x,y)=>{await page.mouse.click(x,y,{delay:60});await page.waitForTimeout(600)}
-  const open=async()=>{
+  const open=async(session="")=>{
     await page.goto('about:blank')
     const ready=page.waitForResponse(r=>r.url()===actor+'/sessions'&&r.ok(),{timeout:17000})
-    await page.goto(url+'#/char/veiled?tab=abilities')
+    await page.goto(url+'#/char/veiled?tab=abilities'+session)
     await ready
     await page.waitForSelector('canvas')
     await page.waitForTimeout(2200)
@@ -62,6 +62,14 @@ export async function richRollSmoke(page,url,capture,requests){
   await tap(145,677)
   await capture('rich-roll-preview')
   assert.ok(!empty.equals(await toast()),'The popup is behind the preview')
+  assert.deepEqual(writes(),[])
+  // A stale deep link must not offer the only remaining room as an implicit destination.
+  await open('&session=expired')
+  await tap(313,319)
+  await tap(145,402)
+  await tap(128,852)
+  await capture('rich-roll-expired')
+  await tap(140,551)
   assert.deepEqual(writes(),[])
   await open()
   await tap(313,319)
