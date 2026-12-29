@@ -4,6 +4,8 @@ import ru.dndshare.client.model.WireJson
 import ru.dndshare.client.model.text
 import kotlinx.serialization.json.jsonObject
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -15,6 +17,13 @@ class WizardCheckpoint<T> internal constructor(
     private var expected:String?, val initial:T, private val decode:(String)->T, private val encode:(T)->String,
 ) {
     private var closed=false
+    private val stale=MutableStateFlow(false)
+    val changedElsewhere=stale.asStateFlow()
+
+    private fun rejectStale():Nothing {
+        stale.value=true
+        throw Problem(409,"Черновик изменился в другом окне. Откройте сохранённую версию.")
+    }
     private fun shelfKey(kind:PriorWizardKind,slot:String=key)="wizard-alternate:${kind.storageKey}:$slot"
 
     suspend fun offer(
@@ -39,6 +48,7 @@ class WizardCheckpoint<T> internal constructor(
     /** Keep the displaced draft under the same account and edition. The old site's
      * copy is read-only and both local slots must still be exactly as reviewed. */
     suspend fun accept(storage:PriorWizards,offer:WizardOffer<T>,current:T):T = gate.withLock {
+        if (stale.value) rejectStale()
         val conflict="Черновик изменился. Откройте создание персонажа заново."
         if (closed || offer.checkpoint!==this || (expected?.let(decode) ?: initial)!=current)
             throw Problem(409,conflict)
@@ -47,8 +57,10 @@ class WizardCheckpoint<T> internal constructor(
         val imported=record?.fingerprint ?: WireJson.decodeFromString<WizardShelf>(requireNotNull(offer.oldShelf)).imported
         val next=encode(offer.value)
         val shelf=WireJson.encodeToString(WizardShelf(imported,expected?.takeUnless { it==next }))
-        if (!store.replacePair(LocalChange(key,expected,next),LocalChange(shelfKey(offer.kind),offer.oldShelf,shelf)))
+        if (!store.replacePair(LocalChange(key,expected,next),LocalChange(shelfKey(offer.kind),offer.oldShelf,shelf))) {
+            if (store.read(key)!=expected) rejectStale()
             throw Problem(409,conflict)
+        }
         expected=next
         offer.value
     }
@@ -56,13 +68,13 @@ class WizardCheckpoint<T> internal constructor(
     suspend fun save(value:T) = withContext(NonCancellable) {
         gate.withLock {
             if (closed) return@withLock
+            // Once rejected, this editor cannot overwrite a later deletion or recreation.
+            if (stale.value) rejectStale()
             val next=encode(value)
             if (next!=expected) {
-                store.commit(key,expected,next)
+                if (!store.replace(key,expected,next)) rejectStale()
                 expected=next
-            } else if (store.read(key)!=expected) {
-                throw Problem(409,"Черновик изменился в другом окне. Откройте его заново.")
-            }
+            } else if (store.read(key)!=expected) rejectStale()
         }
     }
 

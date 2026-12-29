@@ -329,7 +329,8 @@ async function check(){
       assert.deepEqual(errors,['503 '+url+'sheet.wasm'])
       return
     }
-    await page.goto(url)
+    // Load the wizard permalink before the app resolves the default route.
+    await page.goto(process.argv.includes('--wizard-choices') ? url+'#/chars/new' : url)
     await page.waitForSelector('canvas',{timeout:20000})
     const capture=async (name,ms=850)=>{
       await page.waitForTimeout(ms)

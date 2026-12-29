@@ -60,7 +60,37 @@ class WizardRestartTest {
             val field=hasSetTextAction() and hasText(if(resume) expected else "Черновик")
             ui.waitUntil(20000) { ui.onAllNodes(field).fetchSemanticsNodes().isNotEmpty() }
             ui.onNode(field).assertIsDisplayed()
-            if (!resume) {
+            if (resume) {
+                // Simulate another editor after recovery without rewriting any other slot.
+                val original=requireNotNull(runBlocking { storage.read(key(edition)) })
+                val latest=JsonObject(Json.parseToJsonElement(original).jsonObject+("name" to JsonPrimitive("Из другого окна")))
+                assertTrue(runBlocking { storage.replace(key(edition),original,latest.toString()) })
+                ui.onNode(field).performTextReplacement("Моя правка")
+                ui.waitUntil(10000) { ui.onNodeWithText("Остаться").isDisplayed() }
+                ui.onNodeWithText("Остаться").performClick()
+                ui.onNode(hasSetTextAction() and hasText("Моя правка")).assertExists()
+                assertEquals(latest,saved(edition))
+                ui.waitUntil(10000) {
+                    ui.onAllNodesWithText("Остаться").fetchSemanticsNodes().isEmpty() &&
+                        ui.onNodeWithText("Загрузить черновик").isDisplayed()
+                }
+                ui.onNodeWithText("Загрузить черновик").performClick()
+                ui.waitUntil(10000) { ui.onNodeWithText("Загрузить").isDisplayed() }
+                ui.onNodeWithText("Загрузить").performClick()
+                val restored=hasSetTextAction() and hasText("Из другого окна")
+                ui.waitUntil(10000) { ui.onAllNodes(restored).fetchSemanticsNodes().isNotEmpty() }
+                ui.onNodeWithText("Изменения не сохранены").assertDoesNotExist()
+                ui.onNode(restored).assertIsDisplayed().performTextReplacement(expected)
+                ui.waitUntil(10000) { saved(edition)?.get("name")==JsonPrimitive(expected) }
+                assertEquals(Json.parseToJsonElement(original).jsonObject,saved(edition))
+                ui.waitForIdle()
+                ui.onNode(field).assertExists()
+                ui.activityRule.scenario.close()
+                AndroidStorage(app).use { reopened ->
+                    val actual=runBlocking { reopened.read(key(edition)) }
+                    assertEquals("Recheck after activity shutdown",original,actual)
+                }
+            } else {
                 ui.onNode(field).performTextReplacement(expected)
                 // No idle wait or storage read after typing. The host checks the PID before force-stop.
                 val url=URL("http://127.0.0.1:18645/api/test/last-input/$edition/${Process.myPid()}")

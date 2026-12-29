@@ -83,12 +83,13 @@ private fun WizardAction(label: String, icon: DrawableResource, busy: Boolean, o
 internal fun ColumnScope.WizardFrame(
     stages:List<WizardStage>,position:Int,busy:Boolean,issue:String?,open:(Int)->Unit,
     back:()->Unit,finish:()->Unit,signedIn:Boolean,preview:(()->Unit)?,
-    cartCount:Int?,showCart:()->Unit,content:@Composable ColumnScope.()->Unit,
+    cartCount:Int?,showCart:()->Unit,recover:(()->Unit)?,content:@Composable ColumnScope.()->Unit,
 ) {
     val last=position==stages.lastIndex
     val allowed=if (issue==null) position+1 else position
-    ShareWizardFrame(stages,position,allowed,busy,open,footer={
-        ShareWizardActions(
+    ShareWizardFrame(stages,position,allowed,busy || recover!=null,open,footer={
+        if (recover!=null) WizardRecovery(busy,recover)
+        else ShareWizardActions(
             if (position==0) "Отмена" else "Назад",
             if (!last) "Далее" else if (signedIn) "Создать" else "Войти",
             busy,back,{ if (last) finish() else open(position+1) },issue,

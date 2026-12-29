@@ -77,8 +77,8 @@ function handbookScenario(data) {
 export async function choiceSmoke(page,url,capture,requests) {
   assert.equal(new URL(url).hostname,'127.0.0.1')
   await page.setViewportSize({width:390,height:915})
-  await page.goto(url+'#/chars/new')
   await page.waitForTimeout(1400)
+  assert.equal(page.url(),url+'#/chars/new')
   async function localDraft(draft=null) {
     return page.evaluate(draft=>new Promise((resolve,reject)=>{
       const db=indexedDB.open('dndshare-compose',1)
@@ -98,6 +98,7 @@ export async function choiceSmoke(page,url,capture,requests) {
     await page.reload()
     await page.waitForSelector('canvas')
     await page.waitForTimeout(2600)
+    assert.equal(page.url(),url+'#/chars/new')
   }
   async function tap(x,y) {
     await page.mouse.click(x,y)
@@ -266,15 +267,20 @@ export async function choiceSmoke(page,url,capture,requests) {
       await tap(325,881)
       await capture('wizard-two-tabs-conflict')
       assert.deepEqual(await localDraft(),latest)
-      await tap(286,35)
-      await tap(286,508)
+      await tap(186,529)
       await capture('wizard-two-tabs-blocked')
+      assert.deepEqual(await localDraft(),latest)
+      const before=await page.evaluate(()=>performance.timeOrigin)
+      await tap(285,880)
+      await tap(280,529)
+      await capture('wizard-two-tabs-recovered',1200)
+      assert.equal(await page.evaluate(()=>performance.timeOrigin),before)
+      assert.deepEqual(await localDraft(),latest)
+      await tap(150,644)
+      await tap(82,741)
+      await tap(325,881)
+      assert.deepEqual((await localDraft()).choices['55|ability'],['1'])
       assert.ok(!requests.some(row=>row.startsWith('POST /chars')))
-      assert.deepEqual(await localDraft(),latest)
-      await page.reload()
-      await page.waitForSelector('canvas')
-      await capture('wizard-two-tabs-recovered',2200)
-      assert.deepEqual(await localDraft(),latest)
     }finally{await other.close()}
     return
   }

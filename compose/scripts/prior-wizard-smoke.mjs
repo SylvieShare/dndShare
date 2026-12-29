@@ -85,7 +85,8 @@ export async function priorWizardSmoke(page,url,capture,requests) {
   assert.equal((await draft()).name,'Лиса')
   const dnd='dnd-create-wizard-v2'
   const state={version:'2014',flowVersion:4,name:'Руна',step:4,race:{id:50},charClass:{id:51},background:{id:52},
-    statMethod:'roll',rollPool:[14,14,12,10,9,8],scores:{STR:14,DEX:14,INT:12},persona:{traits:'В пути'}}
+    statMethod:'roll',rollPool:[14,14,12,10,9,8],scores:{STR:14,DEX:14,INT:12},persona:{traits:'В пути',
+      portrait:{upload_id:41,url:'/portrait.webp'},icon:{upload_id:42,url:'/icon.webp'}}}
   await page.evaluate(({dnd,state})=>localStorage.setItem(dnd,JSON.stringify(state)),{dnd,state})
   const dndWizard=url+'#/chars/new?system=dnd5e'
   await page.goto(dndWizard)
@@ -101,12 +102,16 @@ export async function priorWizardSmoke(page,url,capture,requests) {
   assert.equal(active.selected.charClass,51)
   assert.equal(active.selected.background,52)
   assert.equal(active.persona.traits,'В пути')
+  assert.deepEqual(active.portraitUpload,{upload_id:41,url:'/api/storage/images/41'})
+  assert.equal(active.iconUploadId,42)
+  assert.ok(!JSON.stringify(active).includes('.webp'))
   assert.notEqual(active.assignments.STR,active.assignments.DEX)
   assert.deepEqual(active.priorTotals,state.rollPool)
   assert.equal(await page.evaluate(key=>localStorage.getItem(key),dnd),JSON.stringify(state))
   await page.goto(url+'#/chars')
   await page.waitForTimeout(500)
-  const compact={version:'2024',flowVersion:4,name:'Север',step:1,statMethod:'pointbuy',scores:{INT:15}}
+  const compact={version:'2024',flowVersion:4,name:'Север',step:1,statMethod:'pointbuy',scores:{INT:15},
+    persona:{portrait:{upload_id:43},icon:{upload_id:44}}}
   await page.evaluate(value=>localStorage.setItem('dnd-create-compact-v1',JSON.stringify(value)),compact)
   await page.goto(dndWizard)
   await capture('prior-wizard-edition',1600)
@@ -121,6 +126,9 @@ export async function priorWizardSmoke(page,url,capture,requests) {
   assert.equal(revised.name,'Север')
   assert.equal(revised.method,'point')
   assert.equal(revised.scores.INT,15)
-  assert.equal(JSON.parse(await page.evaluate(()=>window.readWrite('dndshare-compose','account:7:wizard:1'))).name,'Руна')
+  assert.deepEqual(revised.portraitUpload,{upload_id:43,url:'/api/storage/images/43'})
+  assert.equal(revised.iconUploadId,44)
+  assert.equal(await page.evaluate(()=>localStorage.getItem('dnd-create-compact-v1')),JSON.stringify(compact))
+  assert.deepEqual(JSON.parse(await page.evaluate(()=>window.readWrite('dndshare-compose','account:7:wizard:1'))),active)
   assert.ok(!requests.some(r=>r==='POST /chars'))
 }

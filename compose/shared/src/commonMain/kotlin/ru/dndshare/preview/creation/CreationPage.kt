@@ -91,7 +91,7 @@ private fun CreationWorkspace(
                     val rules=WireJson.parseToJsonElement(Res.readBytes("files/creation.json").decodeToString()).jsonObject
                     Setup(template,CreationContext(checkpoint.initial,emptyList(),HandbookMetadata(),rules),checkpoint)
                 }
-                Loaded(start) { setup -> Wizard(setup,edition,space,versions,select) }
+                WizardLoaded(start) { setup -> Wizard(setup,edition,space,versions,select,start::retry) }
             }
         }
     }
@@ -99,7 +99,7 @@ private fun CreationWorkspace(
 
 @Composable
 private fun ColumnScope.Wizard(
-    setup: Setup, edition: GameContext, space: Workspace, versions: List<GameContext>, select: (GameContext) -> Unit,
+    setup: Setup, edition: GameContext, space: Workspace, versions: List<GameContext>, select: (GameContext) -> Unit, reopen:()->Unit,
 ) {
     val nav = LocalNav.current
     val action = rememberAction()
@@ -206,7 +206,9 @@ private fun ColumnScope.Wizard(
             }
         }
     }
-    CreationBar(action.busy, partial = if (unfinished) ({ incomplete = true }) else null, reset = { reset = true })
+    val stale by setup.checkpoint.changedElsewhere.collectAsState()
+    if (stale) CreationBar(action.busy)
+    else CreationBar(action.busy, partial = if (unfinished) ({ incomplete = true }) else null, reset = { reset = true })
     if (reset || incomplete) {
         val clearing = reset
         fun close() { reset = false; incomplete = false }
@@ -229,10 +231,10 @@ private fun ColumnScope.Wizard(
         finish={ finish(false) },signedIn=space.user!=null,
         preview=if (!small && ready) ({ finish(true,preview=true) }) else null,
         cartCount=if (step==6) draft.cart.sumOf { it["count"].number() } else null,
-        showCart={ showCart=true }) {
-        Feedback(action)
+        showCart={ showCart=true },recover=if (stale) reopen else null) {
+        if (!stale) Feedback(action)
         Loaded(resources) { library ->
-            if (!small) for (kind in listOf(PriorWizardKind.ClassicDnd,PriorWizardKind.CompactDnd)) {
+            if (!small && !stale) for (kind in listOf(PriorWizardKind.ClassicDnd,PriorWizardKind.CompactDnd)) {
                 PriorWizardCard(setup.checkpoint,kind,draft,action,
                     convert={ library.priorDndDraft(it,kind==PriorWizardKind.CompactDnd) },
                     editions=versions.associate { it.version to it.sourceVersionId },

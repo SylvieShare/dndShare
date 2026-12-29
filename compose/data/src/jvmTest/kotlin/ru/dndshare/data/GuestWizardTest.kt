@@ -80,14 +80,20 @@ class GuestWizardTest {
         val second=repo.openWizard(guest)
         first.save(guest.copy(name="Новая"))
         assertEquals(409,assertFailsWith<Problem> { second.save(guest) }.status)
+        assertTrue(second.changedElsewhere.value)
         val reopened=repo.openWizard(guest)
+        assertFalse(reopened.changedElsewhere.value)
         assertEquals("Новая",reopened.initial.name)
         reopened.save(guest.copy(name="Ещё новее"))
         first.complete(guest.copy(name="Новая"))
         first.save(guest)
         assertEquals("Ещё новее",repo.draft(2)?.name)
         reopened.complete(guest.copy(name="Ещё новее"))
+        // The key is empty again, just as when the second editor first opened.
+        assertEquals(409,assertFailsWith<Problem> { second.save(guest) }.status)
         assertNull(repo.draft(2))
+        repo.openWizard(guest).save(guest)
+        assertEquals(guest,repo.draft(2))
     }
 
     @Test fun finishingAnEarlierSubmissionPreservesNewerEditsInTheSameEditor() = runTest {

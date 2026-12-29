@@ -29,7 +29,7 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
         space.catalogue.offline(context.sourceId)?.metadata?.takeIf { it.types.isNotEmpty() }
             ?: space.catalogue.metadata(context)
     }
-    Loaded(start) { (core, checkpoint) ->
+    WizardLoaded(start) { (core, checkpoint) ->
         val action = rememberAction()
         val write=rememberWizardWrite(checkpoint,action)
         var draft by remember(checkpoint) { mutableStateOf(checkpoint.initial) }
@@ -102,7 +102,9 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
             }
         }
         val incomplete = issues.any { it!=null }
-        CreationBar(action.busy, if (incomplete) ({ confirmation = "partial" }) else null, { confirmation = "reset" })
+        val stale by checkpoint.changedElsewhere.collectAsState()
+        if (stale) CreationBar(action.busy)
+        else CreationBar(action.busy, if (incomplete) ({ confirmation = "partial" }) else null, { confirmation = "reset" })
         if (confirmation.isNotEmpty()) {
             val partial = confirmation == "partial"
             WizardConfirmation(
@@ -118,9 +120,9 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
                 back={ if (step==0) nav.back() else move(step-1) },
                 finish={ finish(false) },signedIn=space.user!=null,preview={ finish(true,preview=true) },
                 cartCount=if (step==5) draft.cart.sumOf { it.count } else null,
-                showCart={ showCart=true }) {
-                Feedback(action)
-                PriorWizardCard(checkpoint,PriorWizardKind.Red,draft,action,core::priorDraft,
+                showCart={ showCart=true },recover=if (stale) start::retry else null) {
+                if (!stale) Feedback(action)
+                if (!stale) PriorWizardCard(checkpoint,PriorWizardKind.Red,draft,action,core::priorDraft,
                     summary={ other ->
                         listOf(other.name.ifBlank { "Без имени" },core.template(other).text("name"),
                             steps[other.step]).joinToString(" · ")
