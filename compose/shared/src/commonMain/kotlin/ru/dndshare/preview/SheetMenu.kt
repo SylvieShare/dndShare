@@ -1,4 +1,4 @@
-package ru.dndshare.preview.characters
+package ru.dndshare.preview
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
-import ru.dndshare.preview.Artwork
+import androidx.compose.ui.graphics.lerp
 import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
 
@@ -83,4 +83,11 @@ internal fun SheetControl(icon: DrawableResource, content: @Composable RowScope.
         Icon(painterResource(icon), null, Modifier.size(18.dp), tint = Share.colors.highlight)
         content()
     }
+}
+
+@Composable
+internal fun RollArt(icon: DrawableResource, tint: Color, modifier: Modifier) {
+    // Lift dark damage colours enough for the fine ink details to remain visible.
+    GameIcon(painterResource(icon), null, modifier, mode = GameIconMode.Tinted,
+        tint = lerp(tint, Color.White, .28f))
 }

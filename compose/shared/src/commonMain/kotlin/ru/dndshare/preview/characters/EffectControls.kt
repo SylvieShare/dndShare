@@ -17,28 +17,6 @@ import ru.sylvieshare.ui.*
 import ru.dndshare.resources.*
 
 @Composable
-internal fun ChargeSetup(
-    item:CatalogueItem,input:Map<String,String>,state:JsonObject=JsonObject(emptyMap()),change:(String,String)->Unit,
-) {
-    for (stock in initialChargeStocks(item.data)) {
-        val fixed = stock.rule.text("mode")=="fixed"
-        val formula = stock.rule.text("formula")
-        val maximum=initialChargeValue(state,stock.key)
-        if (maximum!=null) ShareValueRow(stock.title,maximum.toString())
-        else if (fixed) ShareValueRow(stock.title,stock.rule.text("value"))
-        else {
-            val text = input[stock.key].orEmpty()
-            ShareLabeledField(text,{ change(stock.key,it.filter(Char::isDigit).take(3)) },stock.title,hint="От 0 до 100")
-            if (formula.isNotBlank()) {
-                val valid = remember(formula) { runCatching { chargeRange(formula) }.isSuccess }
-                if (valid) ShareTextButton({ change(stock.key,rollDice(formula).total.toString()) }) { Text("Бросить · $formula") }
-                else ShareHint("Проверьте формулу запаса в справочнике.")
-            }
-        }
-    }
-}
-
-@Composable
 internal fun LastCharge(editor: SheetEditor,uid: String) {
     val check = lastChargeCheck(editor.sheet,uid)
     val state = check.text("status")

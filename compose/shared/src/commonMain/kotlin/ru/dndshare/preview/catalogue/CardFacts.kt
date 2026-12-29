@@ -30,20 +30,7 @@ internal class CardData(val item:CatalogueItem,val type:ItemType,val words:Map<S
         word(dict,raw.referenceId()).ifBlank { raw.objectValue().label() }.takeIf(String::isNotBlank)
     }.distinct().joinToString(", ")
     fun option(key:String,source:JsonObject=data)=fields[key].objectValue().option(source.text(key))
-    fun price():String {
-        val cost=data["cost"].objectValue()
-        val currency=cost["suggest_id"].referenceId()
-        val coin=when(currency) {
-            1L->"мм"; 2L->"см"; 3L->"зм"; 4L->"эм"; 5L->"пм"
-            else->word(17,currency)
-        }
-        val value=cost["value"].scalar()
-        val min=cost["min"].scalar()
-        val max=cost["max"].scalar()
-        val range=if (min.isNotEmpty() && max.isNotEmpty()) if(min==max) min else "$min–$max" else ""
-        val amount=listOf(value,range).filter(String::isNotBlank).distinct().joinToString(" / ")
-        return if (amount.isBlank()) data["cost"].scalar().ifBlank { data.text("price") } else "$amount $coin".trim()
-    }
+    fun price():String=inventoryPrice(data["cost"],data.text("price")) { word(17,it) }
     fun summary():CardSummary=when {
         red->redSummary()
         kind==6L->creatureSummary()

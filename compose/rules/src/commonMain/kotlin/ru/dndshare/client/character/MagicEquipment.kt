@@ -75,9 +75,10 @@ fun chosenBase(item:CatalogueItem,entry:JsonObject,kind:MagicEquipmentKind):Long
 /** Preserve immutable instance identity, initial maximums and every field
  * that the form does not own. A missing physical base may be assigned once. */
 fun configureMagicItem(
-    sheet:CharacterSheet,item:CatalogueItem,previous:JsonObject?,bases:Map<MagicEquipmentKind,Long>,
+    sheet:CharacterSheet?,item:CatalogueItem,previous:JsonObject?,bases:Map<MagicEquipmentKind,Long>,
     choices:JsonObject,charges:Map<String,String>,items:Map<Long,CatalogueItem>,metadata:HandbookMetadata,
 ):JsonObject {
+    require(sheet!=null || previous==null)
     require(item.typeId==19L && !item.hidden)
     val existing=previous ?: buildJsonObject { put("item_id",item.id) }
     require(magicSource(existing,items)?.id==item.id)

@@ -99,6 +99,10 @@ Fold 690 × 820 моделирует раскрытое окно. Large испо
 
 [SheetTransfer](shared/src/commonMain/kotlin/ru/dndshare/preview/characters/SheetTransfer.kt) открывает общий выбор адресата из меню оружия, вещей и калькулятора кошелька. Список привязан к активной сессии владельца. Сумма или стопка фиксируется вместе с версией листа. При изменении версии нужно заново открыть передачу. Пункт для мастера доступен только при передаче предмета.
 
+[BagCells](shared/src/commonMain/kotlin/ru/dndshare/preview/BagCells.kt) рисует рюкзак персонажа и инвентарь сессии. Лист рассчитывает число колонок по ширине, инвентарь мастера сохраняет четыре колонки сервера. Координаты принадлежат конкретной сетке. Передавайте в обработчик переноса и исходный предмет, и конечную ячейку. Жест начинается после удержания, до него прокрутка остаётся доступной. Для клавиатуры и переноса без перетаскивания есть команда выбора ячейки. Описание, цена и вес при наведении или фокусе выводятся в [InventoryHint](shared/src/commonMain/kotlin/ru/dndshare/preview/InventoryHint.kt).
+
+[MagicInstanceForm](shared/src/commonMain/kotlin/ru/dndshare/preview/MagicInstanceForm.kt) и [FeatureChoices](shared/src/commonMain/kotlin/ru/dndshare/preview/FeatureChoices.kt) служат для выбора основы, параметров и зарядов. Контекст справочника обязателен. Для предмета без владельца лист отсутствует. Условия каталога проверяются всегда, ранги и занятые варианты персонажа — при наличии владельца. В инвентаре мастера открывайте [NewStock](shared/src/commonMain/kotlin/ru/dndshare/preview/sessions/NewStock.kt) из свободной ячейки.
+
 [TransferSummary](shared/src/commonMain/kotlin/ru/dndshare/preview/sessions/TransferSummary.kt) показывает вторую сторону, направление и состав передачи в предложениях, инвентаре мастера и хронике. Снимок имени имеет приоритет. Значок статуса сопровождается текстом и цветом.
 
 ## Карточка участника
@@ -229,7 +233,7 @@ Android API 37, отдельный эмулятор с программным р
 ## Меню предметов и способностей
 
 Для оружия, вещей, заклинаний и способностей используйте
-[SheetMenu и SheetCommand](shared/src/commonMain/kotlin/ru/dndshare/preview/characters/SheetMenu.kt).
+[SheetMenu и SheetCommand](shared/src/commonMain/kotlin/ru/dndshare/preview/SheetMenu.kt).
 Они задают оформление поверх ShareActionMenu и ShareActionItem из android-share-ui.
 
 - Меню привязано к точке нажатия. В закреплённой шапке показывайте картинку

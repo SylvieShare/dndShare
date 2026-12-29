@@ -220,20 +220,27 @@ class SessionExchange internal constructor(
         }
     }
 
-    suspend fun addStock(view: SessionView, name: String, count: Int, itemId: Long? = null) =
-        submit(view,ExchangeKind.Stock,"Добавление · $name") {
-            require(name.isNotBlank() && count in 1..999)
-            put("source","items"); put("name",name.trim().take(160))
-            put("entry", buildJsonObject {
-                put("count",count)
-                if (itemId != null) put("item_id",itemId)
-            })
+    suspend fun addStock(view:SessionView,draft:StockDraft) =
+        submit(view,ExchangeKind.Stock,"Добавление · "+draft.name) {
+            put("source",draft.source)
+            put("name",draft.name)
+            put("entry",draft.entry)
         }
 
     suspend fun offer(view: SessionView, entry: String, recipient: String, label: String) =
         submit(view,ExchangeKind.Offer,"Предложение · $label",entry) {
             put("recipientCharUuid",segment(recipient))
         }
+
+    suspend fun moveStock(view:SessionView,id:String,from:Int,to:Int,target:String?) {
+        require(view.master && from>=0 && to>=0 && id!=target)
+        if (from==to) return
+        http.call(session(view)+"/inventory/"+segment(id)+"/move","POST",buildJsonObject {
+            put("fromSlot",from)
+            put("slot",to)
+            put("targetEntryId",target?.let { JsonPrimitive(segment(it)) } ?: JsonNull)
+        })
+    }
 
     suspend fun deleteStock(view: SessionView, entry: String) {
         require(view.master)

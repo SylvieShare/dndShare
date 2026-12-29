@@ -60,8 +60,16 @@ internal fun ExchangePage(
         },busy=action.busy,enabled=allowed) { Text("Проверить отправку") }
     }
     if (view.master) {
-        val stock = rememberRequest(session, revision, live.inventory) { space.sessions.inventory(session) }
-        Loaded(stock) { doc -> Stock(view, doc, peers, canSend, send) }
+        val stock=rememberRequest(space,session,retainOnFailure=false) { space.sessions.inventory(session) }
+        val update=revision to live.inventory
+        var seen by remember(stock) { mutableStateOf(update) }
+        LaunchedEffect(stock,update) {
+            if (seen!=update) {
+                seen=update
+                stock.retry()
+            }
+        }
+        Loaded(stock) { doc -> Stock(view,doc,participants,canSend && !stock.loading,send) }
         return
     }
     if (character == null) { ShareHint("Выберите персонажа сессии."); return }
@@ -197,67 +205,5 @@ private fun OfferItem(view: SessionView, peer: Pair<String,String>, id: String, 
             text = { Text(label) }, confirmButton = { ShareButton({ confirmation = null; send(commit) }, enabled = enabled) {
                 Text("Передать")
             } }, dismissButton = { ShareTextButton({ confirmation = null }) { Text("Отмена") } })
-    }
-}
-
-@Composable
-internal fun Stock(
-    view: SessionView, doc: JsonObject, targets: List<Pair<String,String>>,
-    enabled: Boolean, send: (suspend () -> Unit) -> Unit,
-) {
-    val repo = LocalSpace.current.exchange
-    var creating by remember { mutableStateOf(false) }
-    var name by remember { mutableStateOf("") }
-    var quantity by remember { mutableIntStateOf(1) }
-    var selected by remember { mutableStateOf<JsonObject?>(null) }
-    var target by remember { mutableStateOf("") }
-    var remove by remember { mutableStateOf(false) }
-    ShareHeading("Инвентарь мастера")
-    ShareButton({ creating = !creating }, enabled = enabled) { Text(if (creating) "Закрыть" else "Добавить предмет") }
-    if (creating) {
-        ShareLabeledField(name, { name = it.take(160) }, "Название")
-        Counter("Количество",quantity,1..999) { quantity = it }
-        ShareSecondaryButton({ send {
-            repo.addStock(view,name,quantity)
-            name = ""; quantity = 1; creating = false
-        } }, enabled = enabled && name.isNotBlank()) { Text("Сохранить") }
-    }
-    val entries = doc["entries"].arrayValue().filterIsInstance<JsonObject>()
-    if (entries.isEmpty()) ShareHint("Инвентарь пуст.")
-    for (row in entries.sortedBy { it["slot"].number() }) {
-        ShareValueRow(row.text("name"),"× " + row["entry"].objectValue()["count"].number(1),filled = true,
-            onClick = if (!enabled) null else ({ selected = row; target = ""; remove = false }))
-    }
-    selected?.let { item ->
-        ShareDialog(onDismissRequest = { selected = null },
-            title = { ShareHeading(if (remove) "Удалить предмет?" else item.text("name")) },
-            text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (remove) Text("Стопка «" + item.text("name") + "» будет удалена.") else {
-                    if (targets.isEmpty()) ShareHint("В сессии нет получателей.")
-                    else ChooseRow("Передать игроку",targets,listOf(target)) { target = it }
-                    ShareTextButton({ remove = true }) { Text("Удалить",color = Share.colors.danger) }
-                }
-            } },
-            confirmButton = { ShareButton({
-                selected = null
-                send {
-                    if (remove) repo.deleteStock(view,item.text("id"))
-                    else repo.offer(view,item.text("id"),target,item.text("name"))
-                }
-            }, enabled = enabled && (remove || targets.any { it.first == target }), destructive = remove) {
-                Text(if (remove) "Удалить" else "Передать")
-            } },
-            dismissButton = { ShareTextButton({ selected = null }) { Text("Отмена") } },
-        )
-    }
-    val transfers = doc["transfers"].arrayValue().filterIsInstance<JsonObject>()
-    if (transfers.isNotEmpty()) ShareHeading("Предложения")
-    for (row in transfers) {
-        ShareTile(Modifier.fillMaxWidth()) {
-            TransferSummary(row,null,view.participants)
-            if (row.text("status") == "pending" && row["addressedToDm"] == JsonPrimitive(true)) {
-                ShareButton({ send { repo.approve(view,row.text("eventId").toLong()) } },enabled = enabled) { Text("Принять") }
-            }
-        }
     }
 }

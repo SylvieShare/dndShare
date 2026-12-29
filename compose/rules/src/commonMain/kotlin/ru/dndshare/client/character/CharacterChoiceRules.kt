@@ -161,11 +161,11 @@ fun occupiedCharacterChoices(
         .toSet()
 }
 
-/** Static/dynamic validity always applies; a retained expertise pick need not qualify twice. */
+/** Unassigned stock has no character ranks or previous traits. Catalogue constraints still apply. */
 fun validateCharacterChoices(
     item: CatalogueItem,
     choices: JsonObject,
-    sheet: CharacterSheet,
+    sheet: CharacterSheet?,
     items: Map<Long, CatalogueItem>,
     metadata: HandbookMetadata,
     before: JsonObject = JsonObject(emptyMap()),
@@ -197,11 +197,12 @@ fun validateCharacterChoices(
         for (value in selected.filterNot { it in retained }) {
             if (choice.text("source") == "item") {
                 val target = items[value.toLongOrNull()]
-                val settings = sheet.data["settings"].objectValue()["contentSources"].objectValue()
+                val settings = sheet?.data?.get("settings").objectValue()["contentSources"].objectValue()
                 require(target != null && !target.hidden && contentSourceEligible(target, settings)) {
                     "${item.name}: вариант недоступен в выбранных книгах."
                 }
             }
+            if (sheet == null) continue
             val errors =
                 characterChoiceErrors(
                     choice,
@@ -212,6 +213,7 @@ fun validateCharacterChoices(
                 )
             require(errors.isEmpty()) { "${item.name}: ${errors.joinToString(" · ")}" }
         }
+        if (sheet == null) continue
         val occupied = occupiedCharacterChoices(item, choice, sheet, current)
         require(selected.none { it in occupied }) {
             "${item.name}: этот вариант уже выбран другим экземпляром черты."

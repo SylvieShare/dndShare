@@ -91,3 +91,19 @@ fun inventoryEntriesWeight(entries: List<JsonObject>, items: Map<Long, Catalogue
     inventoryRounded(
         entries.sumOf { inventoryItemEconomy(resolveInventoryItem(it, items), it).weight ?: 0.0 }
     )
+
+fun inventoryPrice(raw:JsonElement?,fallback:String="",lookup:(Long?)->String={""}):String {
+    fun JsonElement?.scalar()=(this as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+    val cost=raw.objectValue()
+    val currency=cost["suggest_id"].referenceId()
+    val coin=when(currency) {
+        1L->"мм"; 2L->"см"; 3L->"зм"; 4L->"эм"; 5L->"пм"
+        else->lookup(currency)
+    }
+    val value=cost["value"].scalar()
+    val min=cost["min"].scalar()
+    val max=cost["max"].scalar()
+    val range=if (min.isNotEmpty() && max.isNotEmpty()) if(min==max) min else "$min–$max" else ""
+    val amount=listOf(value,range).filter(String::isNotBlank).distinct().joinToString(" / ")
+    return if (amount.isBlank()) raw.scalar().ifBlank { fallback } else "$amount $coin".trim()
+}

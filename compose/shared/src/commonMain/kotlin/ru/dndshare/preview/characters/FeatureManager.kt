@@ -33,16 +33,7 @@ private suspend fun featureCatalogue(
 
 internal suspend fun choiceCatalogue(
     repo:Catalogue,sheet:CharacterSheet,item:CatalogueItem,extras:Set<Long> = emptySet(),
-):Map<Long,CatalogueItem> {
-    val needed=itemChoices(item).mapNotNull { it["from_item_type_id"].referenceId() }.filter { it>0 }.toSet()+extras
-    if (needed.isEmpty()) return emptyMap()
-    val context=GameContext(sheet.sourceId,sheet.sourceName,requireNotNull(sheet.sourceVersionId),sheet.sourceVersion)
-    val settings=sheet.data["settings"].objectValue()["contentSources"].objectValue()
-    val existing=repo.offline(sheet.sourceId)
-    val rows=if (existing==null) repo.families(context,needed)
-        else needed.flatMap { existing.filter(context.sourceVersionId,it,"") }
-    return rows.filter { !it.hidden && contentSourceEligible(it,settings) }.associateBy { it.id }
-}
+)=choiceCatalogue(repo,sheet.catalogueContext(),sheet.catalogueSources(),item,extras)
 
 @Composable
 internal fun FeatureManager(editor:SheetEditor,derived:DndDerivedValues,chosenGroup:FeatureSection?,close:()->Unit) {

@@ -1,4 +1,5 @@
 package ru.dndshare.preview.characters
+import ru.dndshare.preview.RollArt
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -28,9 +29,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.DrawableResource
-import androidx.compose.ui.graphics.lerp
-import ru.sylvieshare.ui.GameIcon
-import ru.sylvieshare.ui.GameIconMode
 import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.preview.LocalRollPress
 import ru.dndshare.preview.LocalWindow
@@ -66,13 +64,6 @@ private fun Modifier.brushEdges() = drawWithCache {
         close()
     }
     onDrawWithContent { clipPath(mask) { this@onDrawWithContent.drawContent() } }
-}
-
-@Composable
-internal fun RollArt(icon: DrawableResource, tint: Color, modifier: Modifier) {
-    // Lift dark damage colours enough for the fine ink details to remain visible.
-    GameIcon(painterResource(icon), null, modifier, mode = GameIconMode.Tinted,
-        tint = lerp(tint, Color.White, .28f))
 }
 
 @Composable
