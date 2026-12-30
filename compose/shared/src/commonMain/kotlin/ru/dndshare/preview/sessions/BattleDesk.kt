@@ -10,12 +10,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
@@ -46,6 +43,7 @@ internal fun BattleDesk(desk: EncounterSession, source: String? = null) {
         val ids = remember(board,participants) { board.rosterItems(participants) }
         val catalogue = rememberRequest(ids) { space.catalogue.sheetItems(ids) }
         val items = catalogue.value.orEmpty()
+        val art = remember(participants,items) { RosterPortraits(participants,items) }
         val canChange = desk.ready
         fun apply(next: () -> EncounterBoard) {
             if (canChange) desk.apply(next())
@@ -94,7 +92,7 @@ internal fun BattleDesk(desk: EncounterSession, source: String? = null) {
                 if (state.selected.isNotEmpty()) ShareIconButton({ adding = true }, enabled = canChange) {
                     Icon(painterResource(Res.drawable.lucide_plus), "Добавить NPC")
                 } else ShareTextButton({ adding = true }, enabled = canChange) { Text("Добавить NPC") }
-                EncounterActions(desk, board, homes, groups[mode], canChange) { desk.apply(it) }
+                EncounterActions(desk, board, homes, groups[mode], art, canChange) { desk.apply(it) }
             }
             if (groups[mode].isEmpty()) ShareHint(if (mode == 0) "Добавьте участников из запаса." else "Здесь пока никого нет.")
             groups[mode].forEachIndexed { index, row ->
@@ -113,11 +111,7 @@ internal fun BattleDesk(desk: EncounterSession, source: String? = null) {
                     padding = PaddingValues(start = 0.dp, top = 14.dp, end = 12.dp, bottom = 14.dp),
                     onClick = { expanded = !expanded }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.width(48.dp).height(60.dp)
-                            .semantics { contentDescription = "Выбрать · " + label(row) }
-                            .toggleable(chosen, role = Role.Checkbox) { state.toggle(uid) }, contentAlignment = Alignment.Center) {
-                            ShareCheckbox(chosen, null)
-                        }
+                        RosterLead(art,row,label(row),chosen,false) { state.toggle(uid) }
                         ChallengeRow(desk, row, label(row)) {
                             val health: @Composable () -> Unit = {
                                 if (npc) NpcVitals(view,row,catalogue) { state.healthFocus = NpcHealthFocus(uid,item) }
@@ -129,9 +123,6 @@ internal fun BattleDesk(desk: EncounterSession, source: String? = null) {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                         Display((index + 1).toString(), 22f)
-                                        if (player != null) Artwork(player.participantImage(), label(row), Modifier.size(32.dp), character = true)
-                                        else if (item?.iconImageUrl != null) HandbookArtwork(item.iconImageUrl, label(row), Modifier.size(32.dp))
-                                        if (npc) NpcMark(row)
                                         ShareTitle(label(row), Modifier.weight(1f).then(drag.handle(uid, label(row), position != "dead"))
                                             .heightIn(min = 24.dp), style = MaterialTheme.typography.titleMedium)
                                         if (inline) Box(Modifier.width(barWidth)) { health() }

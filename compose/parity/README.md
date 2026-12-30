@@ -1,5 +1,7 @@
 # Реестр переноса dndShare
 
+30 декабря, Preview 0.2.266. [Сводка и состав действий](../scripts/roster-art-smoke.mjs) проверены при ширине 320, 390, 834 и 1440. [Тест группировки](../shared/src/commonTest/kotlin/ru/dndshare/preview/RosterPortraitsTest.kt) воспроизводит пример selectedRosterGroups из Vue. [Android API 37](../androidApp/src/androidTest/kotlin/ru/dndshare/preview/RosterPortraitsTest.kt) проверяет разные наборы участников у четырёх команд и сброс выбора.
+
 30 декабря, Preview 0.2.265. [Выбор целей RED](../scripts/manual-npc-smoke.mjs) с флагами `--manual-npc --npc-red --group-vitals` сверяет смену зоны и сохранение полоски хитов при изменении ширины. [Android API 37](../androidApp/src/androidTest/kotlin/ru/dndshare/preview/ManualNpcTest.kt) проверяет 27/40 и 12/12 у двух выбранных целей, броню тела 9 и 5 SP и головы 6 и 3 SP. В [хронике](../scripts/red-impact-postgres.mjs) проверяется применение кислоты без чтения личного листа мастером.
 
 30 декабря, Preview 0.2.264. [Проверка калькулятора](../scripts/manual-npc-smoke.mjs) сохраняет ввод при смене ширины 390 → 320 → 834 → 1440 → 390. [Эмулятор API 37](../androidApp/src/androidTest/kotlin/ru/dndshare/preview/ManualNpcTest.kt) проверяет остаток 4 HP и 6 SP при попадании в голову, отсутствие временных хитов в RED и их наличие в D&D. [Проверка PostgreSQL](../scripts/npc-impact-postgres.mjs) включает групповой удар через интерфейс второго клиента мастера и отдельный удар в голову с половиной защиты. Проверены Chromium, Firefox и WebKit. Подтверждение на физическом телефоне остаётся открытым.

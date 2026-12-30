@@ -85,7 +85,7 @@ export async function impactSmoke(page,url,capture,requests) {
   async function roster(label){
     await tap(144,271)
     await capture(label,1100)
-    return page.screenshot({clip:{x:140,y:592,width:80,height:30}})
+    return page.screenshot({clip:{x:299,y:588,width:67,height:25}})
   }
   await tap(319,878)
   const recovered=await roster('impact-latest')

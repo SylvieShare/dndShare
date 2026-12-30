@@ -88,6 +88,7 @@ import {reconnectSmoke} from './reconnect-smoke.mjs'
 import {storyMotionSmoke} from './story-motion-smoke.mjs'
 import {storyBlocksSmoke} from './story-blocks-smoke.mjs'
 import {configureOfflineCover} from './handbook-offline-smoke.mjs'
+import {rosterArtFixture,rosterArtSmoke} from './roster-art-smoke.mjs'
 import {defenseFixture,participantDefensesSmoke} from './participant-defenses-smoke.mjs'
 import {potionsSmoke} from './potions-smoke.mjs'
 import {materialsSmoke} from './materials-smoke.mjs'
@@ -181,7 +182,7 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
   } : process.argv.includes('--challenge') ? data=>{
     data.battle.data.combatants[0].override.dex=14
     data.battle.data.combatants[0].override.saving_throws={dex:5}
-  } : process.argv.includes('--reserves') ? data=>{
+  } : process.argv.includes('--roster-art') ? rosterArtFixture : process.argv.includes('--reserves') ? data=>{
     data.battle.data.reserveTabs=[{id:'wolves',name:'Стая'}]
     data.battle.data.combatants.push({uid:'wolf',type:'npc',position:'reserve',reserveTabId:'wolves',initiative:17,
       override:{name:'Волк',hp:14},hpCurrent:10,hpTemp:3,side:'enemy',tieBreak:2})
@@ -619,6 +620,11 @@ async function check(){
       if (process.argv.includes('--challenge')) {
         const {challengeSmoke}=await import('./challenge-smoke.mjs')
         await challengeSmoke(page,url,capture,api.requests)
+        assert.deepEqual(errors,[])
+        return
+      }
+      if (process.argv.includes('--roster-art')) {
+        await rosterArtSmoke(page,url,capture,api.requests)
         assert.deepEqual(errors,[])
         return
       }

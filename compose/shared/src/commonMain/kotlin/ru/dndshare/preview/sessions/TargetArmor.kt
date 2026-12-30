@@ -84,7 +84,12 @@ internal fun NpcVitals(view:SessionView,row:JsonObject,models:Request<Map<Long,C
         } else NpcArmorIndicator(row,item,models)
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val width=if (red) 370.dp else 228.dp
+        val hp=row.npcHealth(item)
+        val width=when {
+            red -> 370.dp
+            hp==null || hp.maximum>999 || hp.temporary>99 -> 228.dp
+            else -> 170.dp
+        } * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
         if (maxWidth<width) Column { health();indicator() }
         else Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             Box(Modifier.weight(1f)) { health() }

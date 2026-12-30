@@ -37,7 +37,7 @@ export async function encounterStatusesSmoke(page,url,capture,requests){
   const advanced=await patch(166,275)
   assert.equal(advanced.patches.find(p=>p.path[0]==='round').value,3)
   assert.ok(!advanced.patches.some(p=>p.path[0]==='combatants'))
-  await tap(106,534)
+  await tap(157,534)
   await capture('status-condition')
   const unmarked=await patch(217,607)
   assert.deepEqual(unmarked.states,[])

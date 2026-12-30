@@ -6,7 +6,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -37,12 +36,10 @@ internal fun TargetPortrait(target:JsonObject,size:Dp=36.dp) {
 }
 
 @Composable
-internal fun TargetMarker(letter:String,color:String,stripe:Boolean=false) {
-    val tint=color.removePrefix("#").takeIf { it.length==6 }?.toIntOrNull(16)?.let { Color(it or 0xff000000.toInt()) }
-    if (stripe && tint!=null) Box(Modifier.width(4.dp).height(24.dp).background(tint,MaterialTheme.shapes.small))
+private fun TargetMarker(letter:String,color:String) {
     if (letter.isNotBlank()) {
-        val ink=tint ?: Share.colors.highlight
-        Box(Modifier.padding(end=if (stripe) 6.dp else 0.dp).size(if (stripe) 22.dp else 18.dp)
+        val ink=colorFromHex(color,Share.colors.highlight)
+        Box(Modifier.size(18.dp)
             .background(ink.copy(alpha=.14f),MaterialTheme.shapes.small),contentAlignment=Alignment.Center) {
             Text(letter,style=MaterialTheme.typography.labelLarge,color=ink)
         }

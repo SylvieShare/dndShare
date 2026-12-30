@@ -19,11 +19,6 @@ internal enum class NpcOperation { Configure, Copy, Delete, Details }
 internal data class NpcCommand(val op: NpcOperation, val rows: List<JsonObject>)
 
 @Composable
-internal fun NpcMark(row: JsonObject) {
-    TargetMarker(row.text("markerLetter"),row.text("iconColor"),stripe=true)
-}
-
-@Composable
 internal fun NpcCommands(desk: EncounterSession, row: JsonObject, close: () -> Unit) {
     val nav = LocalNav.current
     fun open(operation: NpcOperation) {

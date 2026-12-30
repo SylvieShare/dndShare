@@ -155,24 +155,32 @@ internal fun ReserveDestination(
 @Composable
 internal fun EncounterActions(
     desk: EncounterSession, board: EncounterBoard, reserves: EncounterReserves, rows: List<JsonObject>,
-    enabled: Boolean, save: (EncounterBoard) -> Unit,
+    art:RosterPortraits, enabled: Boolean, save: (EncounterBoard) -> Unit,
 ) {
     val state = desk.state
     val visible = remember(rows) { rows.mapTo(mutableSetOf()) { it.text("uid") } }
     val targets = remember(board, state.selected) { EncounterTargets(board, state.selected) }
     var open by remember { mutableStateOf(false) }
-    val all = visible.isNotEmpty() && state.selected.containsAll(visible)
+    val selectedHere = visible.count { it in state.selected }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        ShareCheckbox(all, { state.selected = if (all) state.selected - visible else state.selected + visible },
-            modifier = Modifier.semantics { contentDescription = "Выбрать всех в группе" }, enabled = visible.isNotEmpty())
+        ShareGroupCheckbox(visible.size,selectedHere,{ checked ->
+            state.selected = if (checked) state.selected + visible else state.selected - visible
+        },modifier = Modifier.semantics { contentDescription = "Выбрать всех в группе" })
         BoxWithConstraints(Modifier.weight(1f)) {
-            val label = when {
-                targets.rows.isEmpty() -> "Все"
-                maxWidth >= 100.dp -> "Выбрано · " + targets.rows.size
-                else -> "× " + targets.rows.size
+            val count=targets.rows.size
+            val available=maxWidth
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                Text(when {
+                    count==0 -> "Все"
+                    available>=210.dp -> "Выбрано · $count"
+                    else -> "× $count"
+                },Modifier.semantics { contentDescription="Выбрано участников: $count" },maxLines=1,overflow=TextOverflow.Ellipsis)
+                if (count>0 && available>=56.dp) BoxWithConstraints(Modifier.weight(1f)) {
+                    val size=if (maxWidth<60.dp) 24.dp else 30.dp
+                    val limit=(maxWidth/size).toInt().coerceIn(0,8)
+                    if (limit>0) PortraitStrip(art,targets.rows,size,limit)
+                }
             }
-            Text(label, Modifier.semantics { contentDescription = "Выбрано участников: " + targets.rows.size },
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (board.challenge != null) ShareIconButton({ save(board.clearChallenge()); state.challengeError = null }, enabled = enabled) {
             Icon(painterResource(Res.drawable.lucide_dices), "Убрать испытание", tint = Share.colors.highlight)
@@ -182,7 +190,11 @@ internal fun EncounterActions(
             ShareIconButton(state::clear) { Icon(painterResource(Res.drawable.lucide_x), "Сбросить выбор") }
         }
     }
-    if (open && targets.rows.isNotEmpty()) ShareActionMenu({ open = false }, anchor = ShareMenuAnchor.Pointer) {
+    if (open && targets.rows.isNotEmpty()) ShareActionMenu({ open = false }, anchor = ShareMenuAnchor.Pointer,width=320.dp) {
+        @Composable fun preview(ids:Set<String>) {
+            val subset=remember(targets,ids) { targets.rows.filter { it.text("uid") in ids } }
+            PortraitStrip(art,subset,24.dp,3)
+        }
         for ((target, label, icon) in listOf(
             Triple("combat", "На сцену", Res.drawable.lucide_swords),
             Triple("reserve", "Со сцены", Res.drawable.lucide_undo_2),
@@ -190,18 +202,18 @@ internal fun EncounterActions(
         )) {
             val ids = targets.moving(target)
             if (ids.isNotEmpty()) ShareActionItem("$label · ${ids.size}", enabled = enabled, danger = target == "dead",
-                icon = { Icon(painterResource(icon), null) }) {
+                trailing = { preview(ids) }, icon = { Icon(painterResource(icon), null) }) {
                 desk.withInitiative { board.move(ids, target, it) }
                 open = false
             }
         }
         val eligible = targets.moving("dead")
-        if (eligible.isNotEmpty()) ShareActionItem("Испытание · " + eligible.size, enabled = enabled,
+        if (eligible.isNotEmpty()) ShareActionItem("Испытание · " + eligible.size, enabled = enabled, trailing={ preview(eligible) },
             icon = { Icon(painterResource(Res.drawable.lucide_dices), null) }) {
             state.challengeSetup = eligible
             open = false
         }
-        if (eligible.isNotEmpty()) ShareActionItem("Нанести урон · " + eligible.size, enabled = enabled,
+        if (eligible.isNotEmpty()) ShareActionItem("Нанести урон · " + eligible.size, enabled = enabled, trailing={ preview(eligible) },
             icon = { Icon(painterResource(Res.drawable.lucide_swords), null) }) {
             state.damageSetup = eligible
             open = false
@@ -209,14 +221,17 @@ internal fun EncounterActions(
         val players = targets.rows.filter { it.text("type") == "player" && it.text("uid") in eligible }
             .mapTo(mutableSetOf()) { it.text("charUuid") }
         val allowed = desk.recipients(players)
+        val recipients=allowed.mapTo(mutableSetOf()) { it.text("charUuid") }
         if (allowed.isNotEmpty()) ShareActionItem(
             (if (desk.view.session.systemName == "Cyberpunk") "Добавить IP" else "Добавить опыт") + " · " + allowed.size,
-            enabled = enabled, icon = { Icon(painterResource(Res.drawable.lucide_award), null) }) {
-            state.experienceTargets = allowed.mapTo(mutableSetOf()) { it.text("charUuid") }
+            enabled = enabled, trailing={
+                preview(targets.rows.filter { it.text("charUuid") in recipients }.mapTo(mutableSetOf()) { it.text("uid") })
+            }, icon = { Icon(painterResource(Res.drawable.lucide_award), null) }) {
+            state.experienceTargets = recipients
             open = false
         }
         ReserveDestination(reserves, targets.npcs, enabled, { open = false }, save)
-        if (targets.npcs.isNotEmpty()) ShareActionItem("Удалить NPC · " + targets.npcs.size, enabled = enabled, danger = true,
+        if (targets.npcs.isNotEmpty()) ShareActionItem("Удалить NPC · " + targets.npcs.size, enabled = enabled, danger = true, trailing={ preview(targets.npcs) },
             icon = { Icon(painterResource(Res.drawable.lucide_trash), null) }) {
             state.edit = NpcCommand(NpcOperation.Delete, targets.rows.filter { it.text("uid") in targets.npcs })
             open = false

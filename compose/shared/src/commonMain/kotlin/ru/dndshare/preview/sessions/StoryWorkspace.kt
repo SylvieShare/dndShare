@@ -1,10 +1,7 @@
 package ru.dndshare.preview.sessions
 
 import androidx.compose.foundation.*
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -118,7 +115,8 @@ internal fun ColumnScope.ReserveRoster(desk: EncounterSession, player: Boolean, 
         val ids = remember(board,desk.participants) { board.rosterItems(desk.participants) }
         val models = rememberRequest(ids) { space.catalogue.itemsByIds(ids) }
         if (!player) ReserveStrip(state, homes, desk.ready, desk::apply)
-        EncounterActions(desk, board, homes, rows, desk.ready) { desk.apply(it) }
+        val art=remember(desk.participants,models.value) { RosterPortraits(desk.participants,models.value.orEmpty()) }
+        EncounterActions(desk, board, homes, rows, art, desk.ready) { desk.apply(it) }
         if (rows.isEmpty()) ShareHint(if (player) "Пригласите игроков в партию." else "В запасе пока никого нет.")
         val nav = LocalNav.current
         val home = homes.resolve(state.home)
@@ -143,14 +141,9 @@ internal fun ColumnScope.ReserveRoster(desk: EncounterSession, player: Boolean, 
                         }, selected = selected, onClick = { menu = true },
                             padding = PaddingValues(start = 0.dp, top = 6.dp, end = 8.dp, bottom = 6.dp), color = Share.colors.header) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.width(48.dp).height(72.dp)
-                                    .semantics { contentDescription = "Выбрать · $title" }
-                                    .toggleable(selected, role = Role.Checkbox) { state.toggle(uid) }, contentAlignment = Alignment.Center) {
-                                    ShareCheckbox(selected, null)
-                                }
+                                RosterLead(art,row,title,selected,true) { state.toggle(uid) }
                                 ChallengeRow(desk, row, title) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        if (!player) NpcMark(row)
                                         Text(title,Modifier.weight(1f).then(drag.handle(uid, title, row.text("position") != "dead")).heightIn(min = 24.dp))
                                         if (row.text("position") == "combat") ShareHint("Сцена")
                                     }
