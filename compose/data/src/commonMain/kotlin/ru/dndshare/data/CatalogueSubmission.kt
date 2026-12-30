@@ -8,6 +8,14 @@ import ru.dndshare.client.model.*
 
 enum class ItemImage { Icon, Cover }
 
+/** A newer target cannot be overwritten by retrying the pending operation. */
+class ItemImageConflict internal constructor(val slot:ItemImage, val replacement:Boolean) :
+    Problem(409,when {
+        !replacement -> "Запись изменилась. Откройте её заново перед правкой рисунков."
+        slot==ItemImage.Cover -> "Обложка изменилась. Ваша правка обложки не применена."
+        else -> "Иконка изменилась. Ваша правка иконки не применена."
+    })
+
 /** A null value removes the image. An absent key leaves it untouched.
  * Keep this submission for retries until the editor is dismissed. */
 class CatalogueSubmission(
@@ -43,7 +51,23 @@ class CatalogueSubmission(
             // The previous successful write changes the revision, including icon uploads.
             val target = if (!fieldsChanged && remaining.size == imagesCount) requireNotNull(original)
                 else edits.imageTarget(id,type.id,original,cover)
-            edits.artwork(target,cover,remaining[slot])
+            try {
+                edits.artwork(target,cover,remaining[slot])
+            } catch (problem:Problem) {
+                if (problem.status!=409 || problem is ItemImageConflict) throw problem
+                // Re-read after the rejected write. A failed read cannot authorize a retry.
+                try {
+                    edits.imageTarget(id,type.id,target,cover)
+                } catch (conflict:ItemImageConflict) {
+                    throw conflict
+                } catch (cancel:kotlinx.coroutines.CancellationException) {
+                    throw cancel
+                } catch (_:Exception) {
+                    throw Problem(409,"Запись изменилась. Не удалось проверить текущий рисунок.")
+                }
+                if (!partiallySaved) throw ItemImageConflict(slot,false)
+                throw Problem(409,"Запись изменилась, но рисунок прежний. Повтор затронет только оставшиеся рисунки.")
+            }
             remaining.remove(slot)
         }
         id

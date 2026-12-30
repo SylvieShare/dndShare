@@ -57,6 +57,37 @@ class PhotosTest {
             "/api/items/81/cover-image?expectedVersion=v2"),writes)
     }
 
+    @Test fun staleRemovalShowsWhichImageChangedAndNeverDeletesAgain() = runTest {
+        val game=GameContext(1,"DND5e",2,"2024")
+        val type=ItemType(8,"Раса")
+        val original=CatalogueItem(81,8,"Гном",userId=11,changedAt="v1",coverImageUrl="/api/storage/images/1")
+        var row=original
+        var deletes=0
+        val http=Transport { path,method,_ ->
+            if (method=="GET") Response(200,buildJsonObject { put("items",WireJson.encodeToJsonElement(listOf(row))) }.toString())
+            else {
+                assertEquals("DELETE",method)
+                assertEquals("/api/items/81/cover?expectedVersion=v1",path)
+                deletes++
+                row=original.copy(changedAt="v2",coverImageUrl="/api/storage/images/2")
+                Response(409,"{}")
+            }
+        }
+        val edits=CatalogueEdits(http,Catalogue(http,Memory()),User(11,"Гость"))
+        val submission=CatalogueSubmission(game,type,original,ItemForm.from(original),mapOf(ItemImage.Cover to null))
+        repeat(2) {
+            val conflict=assertFailsWith<ItemImageConflict> { submission.submit(edits) }
+            assertEquals(ItemImage.Cover,conflict.slot)
+            assertTrue(conflict.replacement)
+            assertFalse(submission.partiallySaved)
+        }
+        assertEquals(1,deletes)
+        row=original.copy(userId=12)
+        val owner=assertFailsWith<ItemImageConflict> { submission.submit(edits) }
+        assertFalse(owner.replacement)
+        assertEquals(1,deletes)
+    }
+
     @Test fun invalidShapesNeverReachStorage() = runTest {
         val photos = Photos(PhotoUpload { _, _ -> error("unexpected request") })
         for (png in listOf(byteArrayOf(), header(900, 900), header(245, 246), header(-3, -3))) {

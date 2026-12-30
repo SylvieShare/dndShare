@@ -11,6 +11,8 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import ru.dndshare.data.*
+import ru.dndshare.client.model.GameContext
+import ru.dndshare.client.model.ItemType
 
 @RunWith(AndroidJUnit4::class)
 class CatalogueMediaTest {
@@ -48,7 +50,16 @@ class CatalogueMediaTest {
             val result=current()
             assertNotNull(result["coverImageUrl"])
             assertEquals(saved.iconImageUrl,result.getValue("iconImageUrl").jsonPrimitive.content)
-            space.catalogueEdits.artwork(space.catalogue.item(id),true,null)
+            val oldCover=space.catalogue.item(id)
+            space.catalogueEdits.artwork(oldCover,true,png)
+            val latest=space.catalogue.item(id)
+            assertNotEquals(oldCover.coverImageUrl,latest.coverImageUrl)
+            val removal=CatalogueSubmission(GameContext(1,"DND5e",1,"2014"),ItemType(8,"Раса"),
+                oldCover,ItemForm.from(oldCover),mapOf(ItemImage.Cover to null))
+            val failure=runCatching { removal.submit(space.catalogueEdits) }.exceptionOrNull()
+            assertTrue(failure is ItemImageConflict && failure.slot==ItemImage.Cover && failure.replacement)
+            assertEquals(latest,space.catalogue.item(id))
+            space.catalogueEdits.artwork(latest,true,null)
             assertNull(space.catalogue.item(id).coverImageUrl)
         }
     }

@@ -63,13 +63,33 @@ try {
     } finally {await route.continue()}
   },{times:1})
   await tap(page,315,883)
-  await shot(page,'conflict')
   const refused=await first
   assert.equal(saved.name,'Лесной гном')
   assert.equal(managerStatus,204)
   assert.equal(updated.name,'Гном леса')
   assert.equal(refused.status(),409)
   assert.equal(new URL(refused.url()).searchParams.get('expectedVersion'),saved.changedAt)
+  // Compose renders the button on canvas. The rejected POST is followed
+  // by a fresh GET, during which the retry action is still disabled.
+  const deadline=Date.now()+8000
+  while(true){
+    const sample=await page.screenshot({clip:{x:302,y:867,width:40,height:29}})
+    const ready=await page.evaluate(async data=>{
+      const image=new Image()
+      image.src='data:image/png;base64,'+data
+      await image.decode()
+      const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d')
+      ctx.drawImage(image,0,0)
+      const pixels=ctx.getImageData(0,0,40,29).data
+      let active=0
+      for(let i=0;i<pixels.length;i+=4)if(pixels[i+2]>180 && pixels[i+2]-pixels[i+1]>70)active++
+      return active>450
+    },sample.toString('base64'))
+    if(ready)break
+    assert.ok(Date.now()<deadline,'retry did not become available')
+    await page.waitForTimeout(100)
+  }
+  await shot(page,'conflict')
   const retry=page.waitForResponse(r=>r.url().startsWith(cover),{timeout:8000})
   await tap(page,315,883)
   const accepted=await retry
@@ -107,10 +127,17 @@ try {
   assert.equal(new URL(stale.url()).searchParams.get('expectedVersion'),result.changedAt)
   assert.notEqual(newest.coverImageUrl,result.coverImageUrl)
   await shot(page,'stale-removal')
-  const check=page.waitForResponse(r=>r.url().includes('/api/items/by-ids?')&&r.ok(),{timeout:8000})
+  await page.waitForTimeout(600)
+  await shot(page,'review')
+  await tap(page,197,529) // Back keeps the pending change in the editor.
+  await shot(page,'retained')
+  assert.ok(!images.some(([url])=>url===newest.coverImageUrl))
   await tap(page,315,883)
-  await check
-  await shot(page,'comparison')
+  const refresh=page.waitForResponse(r=>r.url()===newest.coverImageUrl && r.ok(),{timeout:12000})
+  await tap(page,285,529)
+  await refresh
+  await page.waitForTimeout(700)
+  await shot(page,'refreshed')
   assert.equal((await read()).coverImageUrl,newest.coverImageUrl)
   assert.equal((await page.request.get(oldObject)).status(),404)
   assert.equal((await page.request.get(bucket+newest.coverImageUrl.slice(publicBase.length))).status(),200)

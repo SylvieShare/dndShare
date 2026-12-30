@@ -60,13 +60,13 @@ class CatalogueEdits internal constructor(
     private suspend fun unchanged(before: CatalogueItem, draft:ItemForm?=null):Boolean {
         val current = catalogue.item(valid(before.id))
         if (current.typeId != before.typeId || current.userId != before.userId || current.changedAt != before.changedAt ||
-            current.iconImageUrl != before.iconImageUrl || current.coverImageUrl != before.coverImageUrl ||
+            current.iconImageUrl != before.iconImageUrl || current.coverImageUrl != before.coverImageUrl || current.svg != before.svg ||
             current.data != before.data || current.name != before.name || current.nameEn != before.nameEn ||
             current.hidden != before.hidden || current.contentSources.map { it.id }.toSet() != before.contentSources.map { it.id }.toSet()) {
             val desired=(draft ?: ItemForm.from(before)).snapshot()
             val remote=ItemForm.from(current).snapshot()
             if (draft!=null && desired==remote && current.userId==before.userId && current.typeId==before.typeId &&
-                current.iconImageUrl==before.iconImageUrl && current.coverImageUrl==before.coverImageUrl) return false
+                current.iconImageUrl==before.iconImageUrl && current.coverImageUrl==before.coverImageUrl && current.svg==before.svg) return false
             throw EditConflict(desired,remote)
         }
         return true
@@ -113,8 +113,9 @@ class CatalogueEdits internal constructor(
         val sameOwner = if (original == null) owns(current.userId) else original.userId == current.userId
         val sameImage = if (cover) current.coverImageUrl == original?.coverImageUrl
             else current.iconImageUrl == original?.iconImageUrl && current.svg == original?.svg
-        if (!sameOwner || !sameImage || current.typeId != type)
-            throw Problem(409, "Изображение или владелец изменились. Откройте запись заново.")
+        val slot=if (cover) ItemImage.Cover else ItemImage.Icon
+        if (!sameOwner || current.typeId!=type || !canEdit(current)) throw ItemImageConflict(slot,false)
+        if (!sameImage) throw ItemImageConflict(slot,true)
         return current
     }
 

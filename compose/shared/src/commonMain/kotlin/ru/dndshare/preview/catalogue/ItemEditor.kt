@@ -54,6 +54,7 @@ internal fun ItemEditor(
     val images = remember(item) { mutableStateMapOf<ItemImage, PendingArt>() }
     val dirty = form != initialForm || images.isNotEmpty()
     var retry by remember(item) { mutableStateOf<CatalogueSubmission?>(null) }
+    var staleImage by remember(item) { mutableStateOf<ItemImageConflict?>(null) }
     val fields = type.fields.arrayValue().filterIsInstance<JsonObject>()
     val schema = if (fields.isNotEmpty()) fields else listOf(buildJsonObject {
         put("key","desc"); put("type","description"); put("name","Описание")
@@ -94,7 +95,11 @@ internal fun ItemEditor(
             try {
                 complete(submission.submit(service))
             } catch (e: Exception) {
-                if (submission.partiallySaved) { recovery.finish();retry = submission }
+                if (submission.partiallySaved) { retry = submission; recovery.finish() }
+                if (e is ItemImageConflict) {
+                    staleImage=e
+                    confirm="refresh"
+                }
                 throw e
             }
         }
@@ -153,31 +158,38 @@ internal fun ItemEditor(
             }
         },
         confirmButton = { ShareButton({
-            if (shared && retry == null) confirm="save" else save()
-        },enabled = form.name.isNotBlank() && validation==null && dirty,busy = action.busy) {
-            Text(if (retry == null) "Сохранить" else "Повторить")
+            if (staleImage!=null) confirm="refresh"
+            else if (shared && retry == null) confirm="save" else save()
+        },enabled = staleImage!=null || form.name.isNotBlank() && validation==null && dirty,busy = action.busy) {
+            Text(if (staleImage!=null) "К записи" else if (retry == null) "Сохранить" else "Повторить")
         } },
         dismissButton = { ShareTextButton(::cancel,enabled=!action.busy) { Text(if (retry != null) "Закрыть" else "Отмена") } })
     references.Panel(scope)
     if (confirm.isNotBlank()) {
         val label = when (confirm) {
             "cancel" -> if (retry != null) "Закрыть без оставшихся рисунков?" else "Отменить правки?"
+            "refresh" -> "Открыть актуальную запись?"
             "delete" -> "Удалить запись?"
             "publish" -> "Сделать запись общей?"
             else -> "Изменить общую запись?"
         }
         ShareDialog(onDismissRequest={ confirm="" },title={ ShareHeading(label) },
-            text={ Text(if (confirm in setOf("save","publish")) "Изменения будут видны всем пользователям справочника." else form.name) },
+            text={ Text(when(confirm) {
+                "refresh" -> staleImage?.message.orEmpty() + " При переходе несохранённые правки будут отменены."
+                "save","publish" -> "Изменения будут видны всем пользователям справочника."
+                else -> form.name
+            }) },
             confirmButton = { ShareButton({
                 val op = confirm
                 confirm=""
                 when(op) {
                     "cancel" -> if (retry == null) action.run { recovery.finish();close() } else action.run { complete(retry?.savedId) }
+                    "refresh" -> action.run { complete(requireNotNull(retry?.savedId ?: item?.id)) }
                     "save" -> save()
                     "delete" -> action.run { service.delete(requireNotNull(item));complete(null) }
                     "publish" -> action.run { val row=requireNotNull(item);service.publish(row);complete(row.id) }
                 }
-            },destructive=confirm in setOf("cancel","delete")) { Text("Подтвердить") } },
+            },destructive=confirm in setOf("cancel","delete","refresh")) { Text(if (confirm=="refresh") "К записи" else "Подтвердить") } },
             dismissButton={ ShareTextButton({ confirm="" }) { Text("Назад") } })
     }
 }
