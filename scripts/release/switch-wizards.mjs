@@ -34,45 +34,7 @@ export async function recoverVueWizards(browser,origin,output,requests,selectCli
     selectClient('primary')
     const next=await context.newPage()
     await next.setViewportSize({width:390,height:915})
-    // Canvas creation precedes the asynchronous draft lookup. Locate the rendered
-    // label or the primary action, including after the dialog grows to show differences.
-    async function waitForButton(confirmation=false) {
-      const clip=confirmation?{x:246,y:490,width:82,height:230}:{x:120,y:160,width:150,height:25}
-      const deadline=Date.now()+14000
-      do {
-        const png=await next.screenshot({clip})
-        const center=await next.evaluate(async ({data,confirmation})=>{
-          const image=new Image()
-          image.src='data:image/png;base64,'+data
-          await image.decode()
-          const canvas=document.createElement('canvas')
-          canvas.width=image.width
-          canvas.height=image.height
-          const ctx=canvas.getContext('2d')
-          ctx.drawImage(image,0,0)
-          const pixels=ctx.getImageData(0,0,image.width,image.height).data
-          const rows=[]
-          for(let y=0;y<image.height;y++){
-            let ink=0
-            for(let x=0;x<image.width;x++){
-              const offset=4*(y*image.width+x)
-              if(confirmation ? pixels[offset+2]>170 && pixels[offset+2]-pixels[offset+1]>70
-                : pixels[offset]>175 && pixels[offset+1]>175 && pixels[offset+2]>175)ink++
-            }
-            if(ink>(confirmation?42:9))rows.push(y)
-          }
-          if(rows.length<(confirmation?24:5)||rows.at(-1)-rows[0]>56)return null
-          return Math.round((rows.at(-1)+rows[0])/2)
-        },{data:png.toString('base64'),confirmation})
-        if(center!==null) {
-          await next.waitForTimeout(300)
-          return clip.y+center
-        }
-        await next.waitForTimeout(165)
-      } while(Date.now()<deadline)
-      await next.screenshot({path:path.join(output,'wizard-timeout.png')})
-      assert.fail(confirmation?'no active confirmation button':'draft offer did not render')
-    }
+    const waitForButton=confirmation=>wizardButton(next,output,confirmation)
     async function confirm(){
       await next.mouse.click(280,await waitForButton(true),{delay:60})
       await next.waitForTimeout(800)
@@ -201,4 +163,44 @@ export async function recoverVueWizards(browser,origin,output,requests,selectCli
     assert.deepEqual(errors,[])
     console.log('Real Vue drafts survived two rollbacks, standalone import and restoration')
   } finally {await context.close()}
+}
+
+// Canvas creation precedes the asynchronous draft lookup. Locate the rendered
+// label or the primary action, including after the dialog grows to show differences.
+export async function wizardButton(next,output,confirmation=false) {
+  const clip=confirmation?{x:246,y:490,width:82,height:230}:{x:120,y:160,width:150,height:25}
+  const deadline=Date.now()+14000
+  do {
+    const png=await next.screenshot({clip})
+    const center=await next.evaluate(async ({data,confirmation})=>{
+      const image=new Image()
+      image.src='data:image/png;base64,'+data
+      await image.decode()
+      const canvas=document.createElement('canvas')
+      canvas.width=image.width
+      canvas.height=image.height
+      const ctx=canvas.getContext('2d')
+      ctx.drawImage(image,0,0)
+      const pixels=ctx.getImageData(0,0,image.width,image.height).data
+      const rows=[]
+      for(let y=0;y<image.height;y++){
+        let ink=0
+        for(let x=0;x<image.width;x++){
+          const offset=4*(y*image.width+x)
+          if(confirmation ? pixels[offset+2]>170 && pixels[offset+2]-pixels[offset+1]>70
+            : pixels[offset]>175 && pixels[offset+1]>175 && pixels[offset+2]>175)ink++
+        }
+        if(ink>(confirmation?42:9))rows.push(y)
+      }
+      if(rows.length<(confirmation?24:5)||rows.at(-1)-rows[0]>56)return null
+      return Math.round((rows.at(-1)+rows[0])/2)
+    },{data:png.toString('base64'),confirmation})
+    if(center!==null) {
+      await next.waitForTimeout(300)
+      return clip.y+center
+    }
+    await next.waitForTimeout(165)
+  } while(Date.now()<deadline)
+  await next.screenshot({path:path.join(output,'wizard-timeout.png')})
+  assert.fail(confirmation?'no active confirmation button':'draft offer did not render')
 }

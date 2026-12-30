@@ -15,7 +15,7 @@ enum class PriorType(val title: String) {
 }
 
 @Serializable
-data class PriorRecord(val key: String, val value: String, val fingerprint: String, val active: Boolean = false) {
+data class PriorRecord(val key: String, val value: String, val fingerprint: String, val active: Boolean = false, val unclaimed: Boolean = false) {
     init { require(fingerprint.matches(Regex("[a-f0-9]{64}"))) }
 }
 

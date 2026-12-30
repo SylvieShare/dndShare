@@ -45,6 +45,15 @@ internal fun <T> PriorWizardCard(
         ShareHint("Не удалось прочитать черновик. Исходная запись сохранена.")
         ShareTextButton(offer::retry,enabled=!offer.loading) { Text("Проверить снова") }
     }
+    offer.value?.first?.unclaimed?.let { fingerprint ->
+        ShareHint("Срок прежнего входа истёк. На устройстве есть черновик без подтверждённого автора. Продолжайте, только если он ваш.")
+        ShareSecondaryButton({
+            source.confirmOrigin(kind,fingerprint)
+            offer.retry()
+        },Modifier.fillMaxWidth(),enabled=!action.busy && !offer.loading) {
+            Text("Это мой черновик")
+        }
+    }
     if (otherEdition!=null) offer.value?.second?.let { version ->
         ShareSecondaryButton({otherEdition(version)},Modifier.fillMaxWidth(),enabled=!action.busy) {
             Text("К черновику редакции $version")

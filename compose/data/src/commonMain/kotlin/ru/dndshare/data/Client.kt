@@ -7,7 +7,10 @@ class Client(
     private val transport: Transport, private val storage: LocalStore, private val events: EventStream? = null,
     private val photos: PhotoUpload? = null, private val prior: PriorStorage? = null,
 ) {
-    val account = Account(transport, storage)
+    private val archive = (prior as? PriorMigrationSource)?.let { source ->
+        storage.draftVault?.let { PriorArchive(source,storage,it) }
+    }
+    val account = Account(transport, storage, archive)
     private val quality=MapQuality(storage,(prior as? PriorPreferenceStorage)?.preferences?.forceLod==true)
     fun bindUploads(picker:UploadPicker?,state:AccountState):UploadPicker? {
         if (picker==null || state.user==null || state.offline) return null
@@ -108,7 +111,12 @@ class Client(
             response
         } else null
         val user = if (state.offline) state.user?.copy(roles=emptyList()) else state.user
-        return Workspace(bound, local, account, user, events.takeUnless { state.offline }, upload,prior,quality)
+        val reader = if (user == null || state.offline || state.checking) null else archive?.Reader(user.id) {
+            val current = account.state.value
+            if (current.user?.id != user.id || current.offline || current.checking) throw CancellationException("Сменился аккаунт")
+            account.verifyOwner(revision,user.id)
+        }
+        return Workspace(bound, local, account, user, events.takeUnless { state.offline }, upload,prior,quality,reader)
     }
 }
 
@@ -118,11 +126,12 @@ class Workspace internal constructor(
     private val account: Account,
     val user: User?, events: EventStream?, upload: PhotoUpload?, prior: PriorStorage? = null,
     val mapQuality:MapQuality=MapQuality(local),
+    archived: PriorArchive.Reader? = null,
 ) {
     val priorPreferences = (prior as? PriorPreferenceStorage)?.preferences
     val formDrafts = FormDrafts(local,user?.id)
-    val recovery = Recovery(prior,user?.id,network,local)
-    val priorWizards = PriorWizards(prior as? PriorWizardStorage,user?.id)
+    val recovery = Recovery(archived ?: prior,user?.id,network,local)
+    val priorWizards = PriorWizards(archived ?: (prior as? PriorWizardStorage),user?.id)
     val artwork = ArtworkCache(if (user == null) null else local)
     val photos = Photos(upload)
     val catalogue = Catalogue(network, local)

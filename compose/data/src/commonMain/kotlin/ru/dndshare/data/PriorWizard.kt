@@ -13,7 +13,14 @@ interface PriorWizardStorage {
 }
 
 class PriorWizards internal constructor(private val storage:PriorWizardStorage?,private val owner:Long?) {
+    private val approved = mutableMapOf<PriorWizardKind,String>()
     internal suspend fun read(kind:PriorWizardKind)=storage?.wizard(owner,kind)
+    internal fun approved(kind:PriorWizardKind,record:PriorRecord) =
+        !record.unclaimed || approved[kind] == record.fingerprint
+    fun confirmOrigin(kind:PriorWizardKind,fingerprint:String) {
+        require(owner != null)
+        approved[kind] = fingerprint
+    }
 }
 
 @Serializable
@@ -24,7 +31,7 @@ internal data class WizardShelf(
 }
 
 class WizardOffers<T> internal constructor(
-    val rows:List<WizardOffer<T>>,val sourceUnavailable:Boolean,
+    val rows:List<WizardOffer<T>>,val sourceUnavailable:Boolean,val unclaimed:String?=null,
 )
 
 class WizardOffer<T> internal constructor(

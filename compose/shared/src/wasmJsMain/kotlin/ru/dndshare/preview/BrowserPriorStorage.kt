@@ -96,8 +96,9 @@ private external fun priorRecords(raw: String, exact: Boolean): Promise<JsString
 
 // Vue localStorage keys have no owner suffix. Resolve the previous profile locally before
 // reading the draft. An anonymous draft is only offered in the guest workspace.
-@JsFun("""async (owner,key,limit) => {
-    if(!(key in localStorage))return ''
+@JsFun("""async (owner,key,limit,confirmed) => {
+    const raw=localStorage.getItem(key)
+    if(!raw)return ''
     const profile=await new Promise((resolve,reject)=>{
         const open=indexedDB.open('dndshare-local',1)
         let missing=false
@@ -113,22 +114,22 @@ private external fun priorRecords(raw: String, exact: Boolean): Promise<JsString
             tx.onabort=()=>{db.close();reject(tx.error)}
         }
     })
+    const expired=profile!==null && !(profile.expiresAt>Date.now())
     if(profile===null ? owner!=='' :
         (!owner || !profile.payload?.auth || String(profile.payload.user?.id)!==owner ||
-          !(profile.expiresAt>Date.now())))return ''
-    const raw=localStorage.getItem(key)
-    if(!raw)return ''
+          !Number.isSafeInteger(profile.expiresAt) || profile.expiresAt<=0 || (expired && !confirmed)))return ''
+    if(localStorage.getItem(key)!==raw)throw Error('changed')
     const bytes=new TextEncoder().encode(raw)
     if(bytes.length>limit)return 'limit'
     const digest=await crypto.subtle.digest('SHA-256',bytes)
-    return JSON.stringify({key,value:raw,fingerprint:Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')})
+    return JSON.stringify({key,value:raw,unclaimed:expired,fingerprint:Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')})
 }""")
-private external fun localRecord(owner:String,key:String,limit:Int):Promise<JsString>
+private external fun localRecord(owner:String,key:String,limit:Int,confirmed:Boolean):Promise<JsString>
 
 @JsFun("""key => {try{return localStorage.getItem(key)}catch{return null}}""")
 private external fun preference(key:String):String?
 
-internal object BrowserPriorStorage : PriorStorage, PriorWizardStorage, PriorSheetStorage, PriorPreferenceStorage, PriorSessionStorage {
+internal object BrowserPriorStorage : PriorMigrationSource, PriorSheetStorage, PriorPreferenceStorage, PriorSessionStorage {
     override suspend fun preference(owner:Long,session:String,field:SessionPreference):String? {
         require(owner>0 && session.matches(Regex("[a-zA-Z0-9_-]{1,128}")))
         val key=when(field) {
@@ -149,12 +150,17 @@ internal object BrowserPriorStorage : PriorStorage, PriorWizardStorage, PriorShe
 
     override suspend fun wizard(owner:Long?,kind:PriorWizardKind)=readLocal(owner,kind.storageKey,2)
 
+    override suspend fun confirmedWizard(owner:Long,kind:PriorWizardKind):PriorRecord? {
+        require(owner>0)
+        return readLocal(owner,kind.storageKey,2,confirmed=true)
+    }
+
     override suspend fun snapshots(owner:Long,id:String):PriorRecord? {
         require(owner>0 && id.matches(Regex("[a-zA-Z0-9_-]{1,128}")))
         return readLocal(owner,"dndshare.characterSnapshots.v1.$id",8)
     }
-    private suspend fun readLocal(owner:Long?,key:String,limitMb:Int):PriorRecord? {
-        val raw=localRecord(owner?.toString().orEmpty(),key,limitMb*1024*1024).await<JsString>().toString()
+    private suspend fun readLocal(owner:Long?,key:String,limitMb:Int,confirmed:Boolean=false):PriorRecord? {
+        val raw=localRecord(owner?.toString().orEmpty(),key,limitMb*1024*1024,confirmed).await<JsString>().toString()
         return when(raw) {
             "" -> null
             "limit" -> throw Problem(413,"Запись слишком большая. Она осталась в прежнем клиенте.")

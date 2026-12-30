@@ -227,6 +227,12 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
                                                 pages.SaveableStateProvider(path.pageKey) {
                                                     Column(Modifier.fillMaxSize().then(pageMotion)) {
                                                         Feedback(start)
+                                                        if (state.priorBackupFailed && !state.offline) Row(
+                                                            Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
+                                                        ) {
+                                                            ShareHint("Не удалось защитить данные прежнего сайта. До повторной проверки не меняйте аккаунт.", Modifier.weight(1f))
+                                                            ShareTextButton({ start.run { account.restore() } }, enabled = !start.busy) { Text("Повторить") }
+                                                        }
                                                         if (state.offline) Row(
                                                             Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
                                                         ) {

@@ -88,7 +88,7 @@ export async function recoverySmoke(page,url,capture,requests,prior) {
       get.onerror=()=>reject(get.error)
     }
   }),key)
-  assert.equal(original,local?undefined:record)
+  assert.equal(original,local || prior?.archived ? undefined : record)
   const sent=requests.slice(start).filter(r=>r.startsWith('PATCH '))
   assert.deepEqual(sent,prior?.lostReply?[]:['PATCH '+endpoint])
   await page.reload()

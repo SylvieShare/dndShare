@@ -17,6 +17,7 @@ import {recoverGuestChoices,recoverMasterWorkspace} from './switch-preferences.m
 import {recoverVueSnapshot} from './switch-snapshots.mjs'
 import {recoverVueWizards} from './switch-wizards.mjs'
 import {recoverVueEdit} from './switch-prior.mjs'
+import {beforeVueImport} from './switch-before-import.mjs'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const {chromium} = createRequire(path.join(root,'compose/scripts/package.json'))('playwright')
@@ -332,6 +333,14 @@ try {
   await recoverVueEdit(browser,mainOrigin,receiptDir,api.requests,mode=>{active=mode},true)
   api=fixtureApi(true)
   await recoverVueWizards(browser,mainOrigin,output,api.requests,mode=>{active=mode})
+  let identity
+  api=fixtureApi(true,{configure:data=>{identity=data.user}})
+  const archiveDir=path.join(output,'before-import')
+  fs.mkdirSync(archiveDir)
+  const select=mode=>{active=mode}
+  await recoverVueEdit(browser,mainOrigin,archiveDir,api.requests,select,false,{
+    beforeImport:beforeVueImport(mainOrigin,archiveDir,identity,api.requests,select),
+  })
   api=fixtureApi(true)
   await recoverVueSnapshot(browser,mainOrigin,output,api.requests,mode=>{active=mode})
   api=fixtureApi(false,{configure:({types,items})=>{

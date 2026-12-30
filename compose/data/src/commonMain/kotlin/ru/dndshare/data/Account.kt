@@ -22,6 +22,7 @@ data class AccountState(
     val edition: GameContext? = user?.gameContext?.takeIf { it.sourceVersionId > 0 },
     val revision: Int = 0,
     val connectionLost: Boolean = false,
+    val priorBackupFailed: Boolean = false,
 ) {
     val admin get() = !offline && user?.roles?.contains("ADMIN") == true
     val reviewer get() = !offline && (admin || user?.roles?.contains("ERROR_REPORT_REVIEWER") == true)
@@ -30,6 +31,7 @@ data class AccountState(
 class Account internal constructor(
     private val http: Transport,
     private val store: LocalStore,
+    private val archive: PriorArchive? = null,
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
     private val gate = Mutex()
@@ -220,9 +222,14 @@ class Account internal constructor(
 
     private suspend fun accept(user:User,expires:Long?,expected:String?) {
         val until = expires ?: (now() + 30L * 86400000L)
-        store.acceptProfile(user.id,expected,WireJson.encodeToString(Profile(user,until)))
+        val profile = WireJson.encodeToString(Profile(user,until))
+        store.acceptProfile(user.id,expected,profile)
+        val failed = archive?.capture(user.id,profile) == false
+        if (archive != null && store.read("profile") != profile)
+            throw Problem(409,"Аккаунт изменился в другом окне. Откройте приложение заново.")
         val same = current.user == user
-        mutable.value = AccountState(user, checking = false, revision = if (same) current.revision else current.revision + 1)
+        mutable.value = AccountState(user, checking = false, revision = if (same) current.revision else current.revision + 1,
+            priorBackupFailed = failed)
     }
 
     suspend fun receiveWizard(guest: GuestWizard, owner: Long, conflict: WizardConflict? = null): WizardConflict? =
@@ -307,7 +314,8 @@ class Account internal constructor(
         if (saved != null && WireJson.decodeFromString<Profile>(saved).user.id == id) {
             store.commit("profile", saved, null)
         }
-        if (discard) store.clear("account:$id:") else store.expireAccount(id)
+        if (discard && archive == null) store.clear("account:$id:")
+        else store.expireAccount(id,receiptsOnly=discard)
     }
 
     /** The warning is invalidated if a new unconfirmed command arrives before logout. */

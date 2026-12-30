@@ -23,12 +23,12 @@ private val tableKeys = listOf("chronicle:", "challenge:", "impact:", "experienc
 
 /** Archive only unconfirmed work after authorization ends. Restore original receipts on verified login.
  * Never retain role-bound forms, clean documents, lists, or a master sheet cache. */
-internal suspend fun LocalStore.expireAccount(owner: Long) {
+internal suspend fun LocalStore.expireAccount(owner: Long, receiptsOnly: Boolean = false) {
     val profile = read("profile")
     if (profile != null && WireJson.decodeFromString<Profile>(profile).user.id == owner) return
     val root = "account:$owner:"
     val keep = mutableSetOf<String>()
-    for ((index, prefix) in queues) {
+    if (!receiptsOnly) for ((index, prefix) in queues) {
         val members = record<Set<String>>(root + index).orEmpty()
         for (id in members) {
             if (index == "table-requests" && tableKeys.none { id.startsWith(it) }) continue
@@ -47,12 +47,26 @@ internal suspend fun LocalStore.expireAccount(owner: Long) {
     val drafts = setOf("wizard:", "red-wizard:", "wizard-alternate:", "form:item:", "form:word:", "form:personal:")
     val vault = draftVault
     if (vault != null) {
-        for (prefix in drafts) keep += vault.keys(root + prefix)
+        val shelves = root+"wizard-alternate:"
+        if (receiptsOnly) keep += vault.keys(shelves)
+        else for (prefix in drafts) keep += vault.keys(root + prefix)
+        // Preserve the receipt and the original mutation id across a profile
+        // switch. A GM command or a session snapshot must not be archived here.
+        for (prefix in listOf("recovery:attempt:", "recovery:completed:")) {
+            for (record in vault.keys(root + prefix)) {
+                if (priorTarget(record.removePrefix(root + prefix),owner)?.type == PriorType.Character)
+                    keep += record
+            }
+        }
         val copies=root+"snapshot-copy:"
-        keep += vault.keys(copies)
+        if (!receiptsOnly) keep += vault.keys(copies)
         val rows = buildMap {
             for (key in keep) if (key.startsWith(root)) read(key)?.let {
-                if (!key.startsWith(copies) || it.startsWith("sending:")) put(key,it)
+                if (receiptsOnly && key.startsWith(shelves)) {
+                    // Explicit logout discards draft content, but not the import receipt.
+                    val shelf = WireJson.decodeFromString<WizardShelf>(it)
+                    put(key,WireJson.encodeToString(WizardShelf(shelf.imported)))
+                } else if (!key.startsWith(copies) || it.startsWith("sending:")) put(key,it)
             }
         }
         if (rows.isNotEmpty()) {

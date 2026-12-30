@@ -36,20 +36,27 @@ class WizardCheckpoint<T> internal constructor(
         val shelf=raw?.let { WireJson.decodeFromString<WizardShelf>(it) }
         val saved=shelf?.backups.orEmpty().map { WizardOffer(decode(it),it,raw,null,kind,this) }
         // A missing or unreadable legacy store must not hide this owner's local alternatives.
-        val incoming=try { incoming(storage,kind,editions,convert,raw,shelf) }
+        var unclaimed:String?=null
+        val incoming=try { incoming(storage,kind,editions,convert,raw,shelf) { unclaimed=it } }
         catch (failure:Exception) {
             failure.explanation()
             return WizardOffers(saved,true)
         }
-        return WizardOffers(listOfNotNull(incoming)+saved,false)
+        return WizardOffers(listOfNotNull(incoming)+saved,false,unclaimed)
     }
 
     private suspend fun incoming(
         storage:PriorWizards,kind:PriorWizardKind,editions:Map<String,Long>,convert:(String)->T?,
-        raw:String?,shelf:WizardShelf?,
+        raw:String?,shelf:WizardShelf?,unclaimed:(String)->Unit,
     ):WizardOffer<T>? {
         val record=storage.read(kind) ?: return null
         if (record.fingerprint==shelf?.imported) return null
+        // Vue also accepted guest edits after its local identity expired.
+        // Do not decode fields, names or edition until ownership is confirmed.
+        if (!storage.approved(kind,record)) {
+            unclaimed(record.fingerprint)
+            return null
+        }
         if (editions.isNotEmpty()) {
             val version=WireJson.parseToJsonElement(record.value).jsonObject.text("version").ifBlank { "2014" }
             val target=editions[version]?.let { "wizard:$it" }

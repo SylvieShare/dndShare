@@ -6,7 +6,7 @@ import {waitForShell} from './switch-engines.mjs'
 import {recoverySmoke} from '../../compose/scripts/recovery-smoke.mjs'
 
 // A real release of Vue writes this row. The harness must never synthesize or fix it.
-export async function recoverVueEdit(browser,origin,output,requests,selectClient,lostReply=false,{hero='hero',authenticate,afterCommit}={}) {
+export async function recoverVueEdit(browser,origin,output,requests,selectClient,lostReply=false,{hero='hero',authenticate,afterCommit,beforeImport}={}) {
   assert.ok(['localhost','127.0.0.1'].includes(new URL(origin).hostname))
   const context=await browser.newContext({locale:'ru-RU',viewport:{width:1280,height:800}})
   const errors=[]
@@ -19,6 +19,7 @@ export async function recoverVueEdit(browser,origin,output,requests,selectClient
     const prefix='journal:dndshare.document-pending.v1.character:'+owner+':'+hero+':queue:'
     selectClient('split')
     const vue=await context.newPage()
+    if(beforeImport)await beforeImport.create(vue)
     await vue.goto(origin+'/char/'+hero+'?tab=journal')
     await vue.getByText('Проверить карту библиотеки',{exact:true}).first().waitFor({timeout:15000})
     await vue.waitForTimeout(1000)
@@ -45,6 +46,7 @@ export async function recoverVueEdit(browser,origin,output,requests,selectClient
     assert.ok(blocked.length>0)
     for (const packet of blocked) assert.deepEqual(packet,blocked[0])
     await vue.screenshot({path:path.join(output,'vue-pending-note.png')})
+    if(beforeImport)await beforeImport.expire(vue)
     await vue.close()
     const before=await (await context.request.get(actor)).json()
     assert.equal(before.version,blocked[0].baseVersion+Number(lostReply))
@@ -81,10 +83,11 @@ export async function recoverVueEdit(browser,origin,output,requests,selectClient
       }
     }),prefix)
     assert.deepEqual(JSON.parse(prior.record).flight.packet,blocked[0])
+    if(beforeImport)await beforeImport.rollback(next,prior)
     await recoverySmoke(next,origin+'/',async(name,delay=850)=>{
       await next.waitForTimeout(delay)
       await next.screenshot({path:path.join(output,'actual-'+name+'.png')})
-    },requests,{...prior,lostReply,hero,onAccount:true})
+    },requests,{...prior,lostReply,hero,onAccount:true,archived:!!beforeImport})
     const marker='account:'+owner+':recovery:completed:'+prior.key
     const saved=await profileRecords(next)
     assert.ok(saved.keys.includes(marker),'recovery must acknowledge this exact Vue queue')
@@ -105,6 +108,11 @@ export async function recoverVueEdit(browser,origin,output,requests,selectClient
     assert.equal(after.version,blocked[0].baseVersion+(newer?2:1))
     if(lostReply)assert.ok(requests.filter(r=>r==='GET /char/'+hero+'/history').length>historyReads)
     if(newer)assert.deepEqual(after.data,newer.data,'preserve the GM edit after the original receipt')
+    if(beforeImport){
+      await beforeImport.verify(next,prior,lostReply)
+      assert.deepEqual(errors,[])
+      return
+    }
     // Vue still owns its journal after rollback. Its original mutation must resolve
     // to the same receipt when that editor resumes the pending request.
     const replays=[]
