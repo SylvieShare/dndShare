@@ -40,10 +40,22 @@ tasks.named<Test>("jvmTest") {
 }
 
 // Optional public catalogue replay. Keep the network and the snapshot out of ordinary tests.
-if (providers.gradleProperty("wizardMatrix").isPresent) {
+val wizardMatrix = providers.gradleProperty("wizardMatrix").orNull
+if (wizardMatrix != null) {
+    require(wizardMatrix in setOf("", "baseline")) { "Use -PwizardMatrix or -PwizardMatrix=baseline" }
+    val baseline = wizardMatrix == "baseline"
+    val matrix = rootProject.file("build/creation-parity/" + if (baseline) "baseline.json" else "matrix.json")
     kotlin.sourceSets.getByName("jvmTest").kotlin.srcDir(rootProject.file("parity/wizard"))
+    if (baseline) {
+        tasks.register<Exec>("restoreWizardBaseline") {
+            val script = rootProject.file("../scripts/wizard_baseline.py")
+            inputs.files(script, rootProject.file("parity/wizard-v1.json.gz"))
+            outputs.file(matrix)
+            commandLine(if (System.getProperty("os.name").startsWith("Windows")) "python" else "python3", script)
+        }
+    }
     tasks.named<Test>("jvmTest") {
-        val matrix = rootProject.file("build/creation-parity/matrix.json")
+        if (baseline) dependsOn("restoreWizardBaseline")
         inputs.file(matrix)
         systemProperty("creation.matrix", matrix.absolutePath)
     }

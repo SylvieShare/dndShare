@@ -228,7 +228,13 @@ python scripts/test.py compose-db --site /path/to/build/web-switch/run-XXXXXX/sp
 
 При локальной доработке можно выбрать одну или несколько групп, например `python scripts/test.py compose-db --site build/web-switch/run-XXXXXX/split --case Snapshots --case Catalogue`. Допустимые имена показывает `python scripts/test.py compose-db --help`. Частичный отчёт содержит `focused: true` и выбранные имена. Для проверки выпуска запускайте профиль без `--case`. [Проверка состава профиля](../scripts/test_profiles.py) сверяет список с тестами Go. Для кнопок в Compose Canvas [общий помощник](../compose/scripts/canvas-actions.mjs) ждёт видимую активную заливку перед единственным нажатием. Результат действия подтверждают запросы и данные базы.
 
-Для проверки листов старого клиента есть отдельный профиль `vue-db`. Сначала подготовьте [матрицу мастера](../compose/parity/README.md) из локального снимка справочника. Из каталога compose запустите `node parity/wizard.mjs`, затем из корня выполните команду ниже. Матрицы без поля `vueDocument` или раздела `vampire` нужно пересоздать.
+Для проверки листов старого клиента есть отдельный профиль `vue-db`. Вариант с [фиксированным эталоном](../compose/parity/README.md#эталон-без-исходников-vue) запускается из корня без frontend, native и сетевой загрузки данных. Укажите каталог подготовленного сайта. Нужны браузер, зависимости из compose/scripts и временная PostgreSQL, как в `compose-db`.
+
+```sh
+python scripts/test.py vue-db --site /path/to/build/web-switch/run-XXXXXX/standalone --wizard-baseline
+```
+
+Для произвольного экспорта вместо `--wizard-baseline` используйте `--matrix`. Сначала подготовьте [матрицу мастера](../compose/parity/README.md) из локального снимка справочника. Из каталога compose запустите `node parity/wizard.mjs`, затем из корня выполните команду ниже. Матрицы без поля `vueDocument` или раздела `vampire` нужно пересоздать.
 
 ```sh
 python scripts/test.py vue-db --site /path/to/build/web-switch/run-XXXXXX/split --matrix compose/build/creation-parity/matrix.json

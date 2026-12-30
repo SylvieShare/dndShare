@@ -111,6 +111,23 @@ class ComposeReleaseProfile(unittest.TestCase):
                 self.assertEqual(run.call_args.kwargs["env"]["DND_VUE_MATRIX"], str(matrix.resolve()))
                 self.assertEqual(run.call_args.kwargs["env"]["DND_COMPOSE_RELEASE"], str(site.resolve()))
 
+    def test_pinned_matrix_is_explicit_and_never_combined_with_custom_input(self):
+        with tempfile.TemporaryDirectory() as root:
+            site = Path(root) / "web-switch" / "run-test" / "standalone"
+            site.mkdir(parents=True)
+            for name in ("compose.html", "dnd-worker.js"):
+                (site / name).touch()
+            matrix = Path(root) / "pinned.json"
+            with patch("wizard_baseline.restore", return_value=matrix) as restore, patch.object(
+                    runner, "postgres", return_value=contextlib.nullcontext({})), patch.object(runner, "run_browser_db") as run:
+                self.assertEqual(self.dispatch("vue-db", "--site", str(site), "--wizard-baseline"), 0)
+                self.assertEqual(run.call_args.kwargs["env"]["DND_VUE_MATRIX"], str(matrix))
+                for args in [("compose-db", "--site", str(site)), ("vue-db", "--matrix", str(matrix)), ("vue-db",)]:
+                    with self.assertRaises(SystemExit):
+                        self.dispatch(*args, "--wizard-baseline")
+                restore.assert_called_once_with()
+                run.assert_called_once()
+
     def test_selected_groups_are_exact_and_reported_as_focused(self):
         with tempfile.TemporaryDirectory() as root:
             site = Path(root) / "web-switch" / "run-test" / "split"
