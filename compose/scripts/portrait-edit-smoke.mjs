@@ -3,7 +3,7 @@ import {waitForSavedSheet} from './profile-boundary-smoke.mjs'
 import {waitForPrimaryAction} from './canvas-actions.mjs'
 
 // Use a synthetic asymmetric image so an unexpected reset to the centre is detectable.
-export async function portraitEditSmoke(page,url,snapshot,requests){
+export async function portraitEditSmoke(page,url,snapshot,requests,dropped){
   const engine=page.context().browser().browserType().name()
   const capture=(label,delay)=>snapshot(engine+'-'+label,delay)
   console.log('Sheet portrait and formatted text',engine)
@@ -28,9 +28,12 @@ export async function portraitEditSmoke(page,url,snapshot,requests){
     await waitForSavedSheet(page,7,'hero',(await response.json()).version,0)
   }
   if(process.argv.includes('--appearance-edit'))return appearance(before)
+  const packets=[]
   page.on('request',req=>{
     if(req.url()===actor+'/data' && req.method()==='PATCH'){
-      const {mutationId,baseVersion,patches}=req.postDataJSON()
+      const packet=req.postDataJSON()
+      packets.push(packet)
+      const {mutationId,baseVersion,patches}=packet
       console.log('Sheet edit',mutationId,baseVersion,patches.map(p=>p.path))
     }
   })
@@ -122,20 +125,7 @@ export async function portraitEditSmoke(page,url,snapshot,requests){
   const interrupted=process.argv.includes('--portrait-interrupted')
   const history=async()=> (await (await page.request.get(actor+'/history')).json()).changes
   const baseline=await history()
-  const packets=[]
-  const dropped=Promise.withResolvers()
-  if(interrupted)await page.route(actor+'/data',async route=>{
-    const packet=route.request().postDataJSON()
-    packets.push(packet)
-    if(packets.length>1)return route.continue()
-    try{
-      const response=await route.fetch()
-      assert.ok(response.ok())
-      const accepted=await response.json()
-      await route.abort('failed')
-      dropped.resolve(accepted)
-    }catch(error){dropped.reject(error)}
-  })
+  assert.equal(!!dropped,interrupted)
   const sent=page.waitForResponse(r=>r.url()===url+'api/storage/images'&&r.request().method()==='POST',{timeout:8000})
   const patched=page.waitForResponse(r=>r.url()===actor+'/data'&&r.request().method()==='PATCH',{timeout:24000})
   const uploaded=sent.then(async response=>{assert.ok(response.ok());return response.json()})
@@ -143,9 +133,14 @@ export async function portraitEditSmoke(page,url,snapshot,requests){
     await tap(276,713)
     if(interrupted){
       await uploaded
-      const accepted=await dropped.promise
+      let timer
+      const timeout=new Promise((_,reject)=>{
+        timer=setTimeout(()=>reject(Error('Fixture did not commit the portrait')),10000)
+      })
+      const accepted=await Promise.race([dropped.commit.promise,timeout]).finally(()=>clearTimeout(timer))
       assert.equal(accepted.mutationId,packets[0].mutationId)
-      await page.reload()
+      await page.reload({waitUntil:'domcontentloaded'})
+      dropped.release.resolve()
       await page.waitForSelector('canvas')
     }
   })()])
@@ -180,6 +175,7 @@ export async function portraitEditSmoke(page,url,snapshot,requests){
   assert.equal(edits.length,baseline.length+1)
   assert.equal(edits[0].mutationId,change.request().postDataJSON().mutationId)
   if(interrupted){
+    assert.ok(writes().filter(row=>row.startsWith('PATCH')).length>=2)
     assert.ok(packets.length>=2)
     for(const packet of packets)assert.deepEqual(packet,packets[0])
     assert.equal(writes().filter(row=>row.startsWith('POST')).length,1)

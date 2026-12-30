@@ -228,6 +228,17 @@ tasks.named("wasmJsBrowserDistribution") {
     }
 }
 
+tasks.withType<org.jetbrains.kotlin.gradle.targets.js.webpack.KotlinWebpack>().configureEach {
+    inputs.file(project.file("webpack/document-fetch.cjs"))
+}
+
+// Both Wasm variants stage into the same Kotlin package. If requested
+// together, finish reading development inputs before production overwrites
+// them. A normal one-variant build does not pull in the other variant.
+tasks.named("wasmJsProductionExecutableCompileSync") {
+    mustRunAfter("wasmJsBrowserDevelopmentWebpack")
+}
+
 // Sync removes obsolete chunks after a Kotlin or resource rename.
 tasks.register<Sync>("uiDev") {
     dependsOn("wasmJsBrowserDevelopmentWebpack")

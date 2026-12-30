@@ -13,6 +13,28 @@ async function localApi(t,options,signedIn=true) {
   return (path,options={})=>fetch(origin+'/api/'+path,{signal:AbortSignal.timeout(6000),...options})
 }
 
+test('lost sheet receipt disconnects after commit and returns the original change on retry',async t=>{
+  const accepted=[]
+  const api=await localApi(t,{beforeSheetReceipt:(id,receipt)=>{
+    assert.equal(id,'hero')
+    accepted.push(receipt)
+    return 'disconnect'
+  }})
+  const actor='char/hero'
+  const {version}=await (await api(actor)).json()
+  const packet={baseVersion:version,mutationId:'lost-portrait',metadata:[],
+    patches:[{op:'set',path:['values','ava'],value:{upload_id:12}}]}
+  const send=()=>api(actor+'/data',{method:'PATCH',body:JSON.stringify(packet)})
+  await assert.rejects(send,/fetch failed/)
+  const replay=await send()
+  assert.equal(replay.status,200)
+  assert.equal(accepted.length,1)
+  assert.deepEqual(await replay.json(),accepted[0])
+  const changes=(await (await api(actor+'/history')).json()).changes
+  assert.equal(changes.filter(row=>row.mutationId===packet.mutationId).length,1)
+  assert.equal((await (await api(actor)).json()).version,version+1)
+})
+
 test('map writes, uploads and logout are scoped to one fixture instance',async t=>{
   const first=await localApi(t),other=await localApi(t)
   const map=await (await first('maps/library')).json()

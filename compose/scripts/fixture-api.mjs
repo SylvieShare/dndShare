@@ -546,7 +546,10 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],historyStre
             sessionOwnerUserId:7,createdAt:new Date(Date.UTC(2026,11,27,10,0,chronicle.length)).toISOString()})
         }
       }
-      if(beforeSheetReceipt)await beforeSheetReceipt(key)
+      if(beforeSheetReceipt && await beforeSheetReceipt(key,receipt)==='disconnect'){
+        res.destroy()
+        return
+      }
       return reply(receipt)
     }
     if(p==='/handbook/sync'){

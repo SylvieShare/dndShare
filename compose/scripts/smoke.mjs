@@ -120,7 +120,17 @@ const historyStream=process.argv.includes('--chronicle-long')?{connections:[]}:n
 const redAcid=process.argv.includes('--red-impact')
 const historyEvents=redAcid?[redAcidEvent()]:chronicle?[saveEvent]:process.argv.includes('--chronicle-filters')?filterEvents():[]
 let slotActor
+const lostPortrait=process.argv.includes('--portrait-interrupted')
+  ?{commit:Promise.withResolvers(),release:Promise.withResolvers()}:null
 const api = fixtureApi(process.argv.includes('--signed-in'),{
+  beforeSheetReceipt:lostPortrait?async (key,receipt)=>{
+    if(key!=='hero'||!receipt.patches.some(p=>p.path.join('.')==='values.ava'))return
+    lostPortrait.commit.resolve(receipt)
+    // Keep the accepted reply in flight until navigation cancels it. Closing
+    // the socket first can trigger a transparent browser transport retry.
+    await lostPortrait.release.promise
+    return 'disconnect'
+  }:undefined,
   chronicle:historyEvents,historyStream,
   thumbnail:process.argv.includes('--cover') ? fs.readFileSync(path.join(root,'shared/build/generated/dndArtwork/drawable/character_placeholder.png')) : undefined,
   revokeResource:process.argv.includes('--resource-revoked'),
@@ -662,7 +672,8 @@ async function check(){
       }
       if (process.argv.includes('--portrait-edit') || process.argv.includes('--appearance-edit')) {
         const {portraitEditSmoke}=await import('./portrait-edit-smoke.mjs')
-        await portraitEditSmoke(page,url,capture,api.requests)
+        try { await portraitEditSmoke(page,url,capture,api.requests,lostPortrait) }
+        finally { lostPortrait?.release.resolve() }
         assert.deepEqual(errors,[])
         return
       }
