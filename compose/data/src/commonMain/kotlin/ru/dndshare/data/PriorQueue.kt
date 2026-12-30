@@ -12,6 +12,7 @@ const val priorPrefix = "journal:dndshare.document-pending.v1."
 enum class PriorType(val title: String) {
     Character("Лист персонажа"), Command("Изменения листа мастером"), Map("Личная карта"),
     Table("Карта сессии"), World("Карта мира"), Battle("Бой"),
+    RedRoll("Неподтверждённый бросок RED"),
 }
 
 @Serializable
@@ -35,8 +36,17 @@ fun interface PriorStorage {
 
 fun priorPrefixes(account: Long): List<String> {
     require(account > 0)
-    return listOf("character:$account:","character-command:$account:","$account:map:",
-        "$account:session-map:","$account:global-map:","encounter:$account:").map { priorPrefix + it }
+    return PriorType.entries.map { it.prefix(account) }
+}
+
+private fun PriorType.prefix(account: Long) = when (this) {
+    PriorType.Character -> priorPrefix + "character:$account:"
+    PriorType.Command -> priorPrefix + "character-command:$account:"
+    PriorType.Map -> priorPrefix + "$account:map:"
+    PriorType.Table -> priorPrefix + "$account:session-map:"
+    PriorType.World -> priorPrefix + "$account:global-map:"
+    PriorType.Battle -> priorPrefix + "encounter:$account:"
+    PriorType.RedRoll -> "account:$account:red-roll:"
 }
 
 internal data class PriorTarget(val type: PriorType, val id: String, val session: String? = null) {
@@ -46,6 +56,7 @@ internal data class PriorTarget(val type: PriorType, val id: String, val session
         PriorType.Table -> "/sessions/$session/maps/$id"
         PriorType.World -> "/sessions/$session/global-maps/$id"
         PriorType.Battle -> "/sessions/$id/encounter"
+        PriorType.RedRoll -> "/char/$id/red-roll"
     }
 }
 
@@ -54,11 +65,14 @@ fun priorJournalKey(source: String): String =
 
 internal fun priorTarget(source: String, account: Long): PriorTarget? {
     val key = priorJournalKey(source)
-    val prefixes = priorPrefixes(account)
-    val index = prefixes.indexOfFirst { key.startsWith(it) }
-    if (index < 0 || key.length > 420) return null
-    val type = PriorType.entries[index]
-    val parts = key.substring(prefixes[index].length).split(":queue:")
+    if (account <= 0 || key.length > 420) return null
+    val type = PriorType.entries.firstOrNull { key.startsWith(it.prefix(account)) } ?: return null
+    val suffix = key.removePrefix(type.prefix(account))
+    if (type == PriorType.RedRoll) {
+        if (!canonicalRedId(suffix)) return null
+        return PriorTarget(type,suffix)
+    }
+    val parts = suffix.split(":queue:")
     val ids = parts.first().split(':')
     if (parts.size > 2 || parts.size == 2 && !parts.last().matches(Regex("[a-zA-Z0-9_-]{1,128}"))) return null
     if (ids.any { !it.matches(Regex("[a-zA-Z0-9_-]{1,128}")) }) return null

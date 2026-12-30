@@ -36,7 +36,15 @@ internal fun RedRollNotice(result:JsonObject,close:()->Unit) {
         notices.post(card)
         onDispose { notices.dismiss(card) }
     }
-    if (expanded) ShareDialog(onDismissRequest=close,title={ ShareHeading(result.text("title")) },
+    if (expanded) RedRollDetails(result,close)
+}
+
+@Composable
+internal fun RedRollDetails(result: JsonObject, close: () -> Unit) {
+    val parts=remember(result) { redDiceParts(result) }
+    val summary=redRollSummary(result)
+    val total=result.text("total").takeUnless { result.effectWithoutDice() }
+    ShareDialog(onDismissRequest=close,title={ ShareHeading(result.text("title").ifBlank { "Результат броска" }) },
         text={ Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
             verticalArrangement=Arrangement.spacedBy(9.dp)) {
             if (total!=null) Display(total,42f)

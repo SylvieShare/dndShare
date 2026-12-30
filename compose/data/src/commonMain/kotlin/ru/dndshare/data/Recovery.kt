@@ -10,10 +10,11 @@ class PriorItem internal constructor(
     internal val original: String,
     val key: String, val type: PriorType, val id: String, val version: Long, val operations: Int,
     val fields: List<String>, val available: Boolean, val reason: String?, val synchronized: Boolean = false,
-    val archived: Boolean = false,
+    val archived: Boolean = false, val actor: String? = null,
 ) {
     val sourceLabel get() = when {
         key.isEmpty() -> ""
+        type == PriorType.RedRoll -> if (archived) "Копия броска" else "Бросок из прежней версии"
         archived && key.startsWith("local:") -> "Копия резервной очереди"
         archived -> "Копия журнала"
         key.startsWith("local:") -> "Резервная очередь"
@@ -55,6 +56,21 @@ class Recovery internal constructor(
             val target = priorTarget(row.key,requireNotNull(userId)) ?: return@mapNotNull null
             if (!access.permits(target)) return@mapNotNull PriorItem("","",target.type,"",0L,0,
                 emptyList(),false,priorAccessMessage)
+            if (target.type == PriorType.RedRoll) {
+                val actor = http.redRollActor(target) ?: return@mapNotNull PriorItem("","",target.type,"",0L,0,
+                    emptyList(),false,priorAccessMessage)
+                val roll = try { PriorRedRoll(row.value) } catch (_: IllegalArgumentException) { null }
+                    catch (_: NoSuchElementException) { null }
+                val done = local.read(done(row.key)) == marker(row)
+                val reason = when {
+                    row.active -> priorEditorMessage
+                    done -> "Результат получен"
+                    roll == null -> "Не удалось прочитать бросок. Данные не изменены."
+                    else -> null
+                }
+                return@mapNotNull PriorItem(row.value,row.key,target.type,target.id,roll?.version ?: 0L,
+                    1,roll?.description.orEmpty(),reason == null,reason,done,row.archived,actor)
+            }
             val queue = try { parse(row,target) } catch (_: Exception) {
                 return@mapNotNull PriorItem(row.value,row.key,target.type,target.id,0L,0,emptyList(),false,
                     "Не удалось прочитать очередь. Данные не изменены.",archived=row.archived)
@@ -80,7 +96,7 @@ class Recovery internal constructor(
     private suspend fun localInputs(target: PriorTarget): Map<String,String?> {
         val id=target.id
         val checks=when (target.type) {
-            PriorType.Character, PriorType.Command -> {
+            PriorType.Character, PriorType.Command, PriorType.RedRoll -> {
                 val sheet=local.read("sheet:$id")
                 if (sheet!=null && WireJson.decodeFromString<SavedSheet>(sheet).pending)
                     throw Problem(409,"Сначала сохраните правки этого листа.")
@@ -139,14 +155,14 @@ class Recovery internal constructor(
     private fun conflict(): Nothing = throw Problem(409,
         "Версии расходятся. Повторная отправка остановлена. Исходные изменения сохранены для сверки.")
 
-    suspend fun synchronize(item: PriorItem) = lock.withLock {
+    suspend fun synchronize(item: PriorItem): JsonObject? = lock.withLock {
         if (!item.available) throw Problem(409,item.reason ?: "Обновите список правок.")
         val target = priorTarget(item.key,requireNotNull(userId)) ?: conflict()
         val release = requireNotNull(source).reserve(item.key)
         try { transfer(item,target) } finally { release() }
     }
 
-    private suspend fun transfer(item: PriorItem,target: PriorTarget) {
+    private suspend fun transfer(item: PriorItem,target: PriorTarget): JsonObject? {
         suspend fun readOriginal(): PriorRecord {
             val row = requireNotNull(source).selected(requireNotNull(userId),item.key)
             if (row == null || row.archived != item.archived || row.key != item.key || row.value != item.original)
@@ -156,9 +172,24 @@ class Recovery internal constructor(
         }
         PriorAccess(http).verify(target)
         val record = readOriginal()
-        val initial = parse(record,target)
         val stamp = marker(record)
         val completed = local.read(done(item.key))
+        if (target.type == PriorType.RedRoll) {
+            val roll = PriorRedRoll(record.value)
+            if (completed == stamp || roll.version != item.version) conflict()
+            val inputs = localInputs(target)
+            val receipt = LocalChange(done(item.key),completed,stamp)
+            PriorAccess(http).verify(target)
+            readOriginal()
+            // The command is already durable in Vue. Only its fingerprint belongs in Compose.
+            val unchanged = receipt.copy(value = completed)
+            if (!local.replacePair(unchanged, LocalChange("red-roll:${target.id}",null,null),
+                inputs - "red-roll:${target.id}")) conflict()
+            val result = roll.confirm(http,target)
+            if (!local.replace(receipt.key,completed,stamp) && local.read(receipt.key) != stamp) conflict()
+            return result
+        }
+        val initial = parse(record,target)
         if (initial.version != item.version || completed == stamp || completed == initial.version.toString()) conflict()
         val key = progress(item.key)
         var raw = local.read(key)
@@ -220,5 +251,6 @@ class Recovery internal constructor(
         val latest = requireNotNull(source).selected(requireNotNull(userId),item.key)
         if (latest != null && (latest.key != item.key || latest.value != item.original))
             throw Problem(409,"Выбранные правки перенесены. В источнике есть другие изменения. Обновите список.")
+        return null
     }
 }

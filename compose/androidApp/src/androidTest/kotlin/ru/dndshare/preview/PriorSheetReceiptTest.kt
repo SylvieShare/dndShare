@@ -28,6 +28,57 @@ class PriorSheetReceiptTest {
         return AndroidPriorStorage(isolated)
     }
 
+    @Test fun redRollUsesOriginalPacketAfterDatabaseReopen()=runBlocking {
+        val app=InstrumentationRegistry.getInstrumentation().targetContext
+        check(app.packageName=="ru.dndshare.preview.smoke")
+        val file=File.createTempFile("prior-red",".db",app.cacheDir)
+        val prior=priorFile(app,file)
+        val id=java.util.UUID.randomUUID().toString()
+        val key="account:7285:red-roll:$id"
+        val command="""{"actionId":"${java.util.UUID.randomUUID()}","kind":"initiative","version":12,"title":"Инициатива"}"""
+        var sends=0
+        var account=7285
+        val network=Transport { path,_,body ->
+            when(path){
+                "/api/user/checkAuth" -> Response(200,"""{"auth":true,"user":{"id":$account,"login":"test"}}""")
+                "/api/char/$id/history?before=1" -> Response(200,"""{"changes":[]}""")
+                "/api/char/$id" -> Response(200,"""{"data":{"system":"cyberpunk-red","values":{"identity":{"handle":"Астра"}}}}""")
+                "/api/char/$id/red-roll" -> {
+                    assertEquals(command,body)
+                    if(++sends==1)Response(0) else Response(200,"""{"version":13,"roll":{"total":15}}""")
+                }
+                else -> error(path)
+            }
+        }
+        try {
+            SQLiteDatabase.openOrCreateDatabase(file,null).use { db ->
+                db.execSQL("CREATE TABLE records (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+                db.execSQL("INSERT INTO records VALUES(?,?)",arrayOf(key,command))
+            }
+            for((step,user) in listOf(7285,7286,7285,7286,7285).withIndex()){
+                account=user
+                AndroidStorage(app).use { storage ->
+                    val client=Client(network,storage,prior=prior)
+                    client.account.restore()
+                    val service=client.workspace(client.account.state.value).recovery
+                    if(user!=7285)assertTrue(service.list().isEmpty())
+                    else {
+                        val item=service.list().single()
+                        assertEquals("Астра",item.actor)
+                        when(step){
+                            0 -> try { service.synchronize(item);fail("Expected lost response") } catch (_:Problem) {}
+                            2 -> assertEquals(JsonPrimitive(15),service.synchronize(item)?.get("total"))
+                            4 -> assertTrue(item.synchronized)
+                            else -> error("unexpected step")
+                        }
+                    }
+                }
+            }
+            assertEquals(2,sends)
+            assertEquals(command,prior.read(7285).single().value)
+        } finally { SQLiteDatabase.deleteDatabase(file) }
+    }
+
     @Test fun mapKeepsOriginalMutationAcrossAccountSwitchAndDatabaseReopen()=checkMap(false)
 
     @Test fun sessionMapNeedsCurrentRoleToResumeSealedMutation()=checkMap(true)

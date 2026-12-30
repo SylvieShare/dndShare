@@ -97,6 +97,12 @@ import {worldSmoke} from './world-smoke.mjs'
 import {worldSceneSmoke} from './world-scene-smoke.mjs'
 import {sessionSmoke} from './session-smoke.mjs'
 
+// A single PowerShell string splatted as @flags becomes one argument per
+// character. Never silently run an unrelated smoke profile in that case.
+assert.ok(!process.argv.slice(2).includes('-'),'Split smoke option: pass each flag as a complete argument')
+if(process.argv.includes('--prior-red-roll'))
+  assert.ok(['--dev','--signed-in','--recovery'].every(flag=>process.argv.includes(flag)),
+    'Expected --dev --signed-in --recovery --prior-red-roll')
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const output = path.join(root,'build/smoke')
 const chronicle=process.argv.includes('--signed-in') && process.argv.includes('--chronicle')

@@ -30,6 +30,23 @@ func TestComposeRedChecksPostgres(t *testing.T) {
  "skills":[],"roles":[{"key":"lawman","uid":"law","rank":10},{"key":"media","uid":"media","rank":10},{"key":"rockerboy","uid":"rock","rank":4}],
  "health":{"current":40},"luck":{"current":6},"humanity":{"current":60},"economy":{"cashEb":500},
  "inventory":{"spaces":[],"entries":[]},"cyberware":{"installations":[]},"netrunning":{}}}`
+	t.Run("prior-roll", func(t *testing.T) {
+		f := runSeededComposeFixture(t, "prior-red-postgres.mjs", sheet, seedComposeRedRoom)
+		var valid bool
+		err := f.pool.QueryRow(t.Context(), `SELECT data#>>'{values,luck,current}'='5'
+ AND (SELECT count(*)=1 FROM dndshare.session_event WHERE session_id=10)
+ AND (SELECT count(*)=1 AND bool_and(mutation_id::text=(SELECT client_action_id::text FROM dndshare.session_event WHERE session_id=10))
+ FROM dndshare.character_change WHERE char_id=c.id)
+ FROM dndshare."char" c WHERE uuid=$1`, documentTestCharacter).Scan(&valid)
+		if err != nil || !valid {
+			t.Fatalf("expected one recovered RED command, one event and one luck spent: %v", err)
+		}
+	})
+	t.Run("rolls", func(t *testing.T) { checkComposeRedChecks(t, sheet) })
+}
+
+func checkComposeRedChecks(t *testing.T, sheet releaseSheet) {
+	t.Helper()
 	f := runSeededComposeFixture(t, "red-checks-postgres.mjs", sheet, seedComposeRedRoom)
 	var valid bool
 	err := f.pool.QueryRow(t.Context(), `SELECT data#>>'{values,health,current}'='40'

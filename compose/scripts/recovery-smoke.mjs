@@ -44,6 +44,11 @@ export async function recoverySmoke(page,url,capture,requests,prior) {
   } else assert.equal(new URL(page.url()).hash,'#/account')
   await page.waitForSelector('canvas')
   await page.waitForTimeout(1400)
+  if(process.argv.includes('--prior-red-roll')){
+    assert.ok(process.argv.includes('--dev')&&!prior)
+    const {fixtureRedRoll}=await import('./prior-red-roll.mjs')
+    return fixtureRedRoll(page,url,capture)
+  }
   const local=process.argv.includes('--local-outbox')
   const {key,record}=prior ?? await seedPriorQueue(page,local)
   if(!prior && !local)await page.evaluate(({key,record})=>localStorage.setItem(key.slice(8),record),{key,record})

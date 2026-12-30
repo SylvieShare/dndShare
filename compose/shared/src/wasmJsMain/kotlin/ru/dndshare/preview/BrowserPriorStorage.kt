@@ -63,7 +63,9 @@ private external fun release(handle: JsAny)
                     if(!fits(value,rows.length)){
                         failed='limit';tx.abort();return
                     }
-                    rows.push({key:row.key,value,active:active.has(row.key)})
+                    const red=/^account:([0-9]+):red-roll:([a-f0-9-]+)$/.exec(row.key)
+                    const lock=red?'journal:dndshare.document-pending.v1.character:'+red[1]+':'+red[2]:row.key
+                    rows.push({key:row.key,value,active:active.has(lock)})
                     row.continue()
                 }
             }
@@ -170,8 +172,15 @@ internal object BrowserPriorStorage : PriorMigrationSource, PriorSheetStorage, P
 
     override suspend fun reserve(key: String): () -> Unit {
         val journal = priorJournalKey(key)
-        require(journal.startsWith(priorPrefix))
-        val handle = reserveRecord(journal.removePrefix("journal:"))
+        val lock = if (journal.startsWith("account:")) {
+            val owner = requireNotNull(journal.substringAfter(':').substringBefore(':').toLongOrNull())
+            require(priorPrefixes(owner).any { journal.startsWith(it) })
+            priorPrefix.removePrefix("journal:") + "character:$owner:" + journal.substringAfter(":red-roll:")
+        } else {
+            require(journal.startsWith(priorPrefix))
+            journal.removePrefix("journal:")
+        }
+        val handle = reserveRecord(lock)
         try {
             if (ready(handle).await<JsString>().toString()=="busy")
                 throw Problem(409,priorEditorMessage)

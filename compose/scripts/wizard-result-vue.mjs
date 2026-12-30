@@ -4,16 +4,11 @@ import {projectedRedStats} from './red-fixture.mjs'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 
-// Replay the real frozen client against the same disposable fixture API in a clean browser profile.
-export async function openWizardResultInVue(page,url,uuid,original,{kind='grant',redCatalogue,roleTitle='Рокер',caseId=kind}={}) {
-  assert.equal(new URL(url).hostname,'127.0.0.1')
-  const root=fs.realpathSync(process.env.DND_TEST_VUE_DIST)
-  const info=JSON.parse(fs.readFileSync(path.join(root,'build-info.json')))
-  const dir=fileURLToPath(new URL('../build/smoke/',import.meta.url))
-  const context=await page.context().browser().newContext({serviceWorkers:'block',locale:'ru-RU',viewport:{width:1280,height:940}})
-  const failures=[],writes=[]
-  try {
-    await context.route('**/*',async route=>{
+// Local test pages only. Keep API calls on the isolated origin and serve the
+// static files from the exact frozen distribution, never a live site.
+export async function serveFrozenVue(targetPage,url,root,redCatalogue,writes=[]){
+    assert.equal(new URL(url).hostname,'127.0.0.1')
+    await targetPage.route('**/*',async route=>{
       const req=route.request()
       const target=new URL(req.url())
       if(target.origin!==new URL(url).origin)return route.abort()
@@ -27,6 +22,18 @@ export async function openWizardResultInVue(page,url,uuid,original,{kind='grant'
       if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile())return route.fulfill({status:404})
       return route.fulfill({path:file})
     })
+}
+
+// Replay the real frozen client against the same disposable fixture API in a clean browser profile.
+export async function openWizardResultInVue(page,url,uuid,original,{kind='grant',redCatalogue,roleTitle='Рокер',caseId=kind}={}) {
+  assert.equal(new URL(url).hostname,'127.0.0.1')
+  const root=fs.realpathSync(process.env.DND_TEST_VUE_DIST)
+  const info=JSON.parse(fs.readFileSync(path.join(root,'build-info.json')))
+  const dir=fileURLToPath(new URL('../build/smoke/',import.meta.url))
+  const context=await page.context().browser().newContext({serviceWorkers:'block',locale:'ru-RU',viewport:{width:1280,height:940}})
+  const failures=[],writes=[]
+  try {
+    await serveFrozenVue(context,url,root,redCatalogue,writes)
     const vue=await context.newPage()
     vue.on('pageerror',err=>failures.push(err.message))
     const red=kind==='red'

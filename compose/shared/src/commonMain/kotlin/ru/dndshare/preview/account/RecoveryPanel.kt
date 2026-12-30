@@ -6,6 +6,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import kotlinx.serialization.json.JsonObject
 import ru.dndshare.data.*
 import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
@@ -14,9 +15,11 @@ import ru.sylvieshare.ui.*
 internal fun RecoveryPanel(service: Recovery,close: () -> Unit) {
     val request = rememberRequest(service) { service.list() }
     val action = rememberAction()
+    var receipt by remember(service) { mutableStateOf<JsonObject?>(null) }
     var selected by remember(service) { mutableStateOf<PriorItem?>(null) }
     val listScroll = rememberScrollState()
-    if (selected == null) ShareDialog(onDismissRequest = { if (!action.busy) close() },
+    receipt?.let { RedRollDetails(it) { receipt = null } }
+    if (selected == null && receipt == null) ShareDialog(onDismissRequest = { if (!action.busy) close() },
         title = { ShareHeading("Перенос правок") },
         text = {
             Column(Modifier.verticalScroll(listScroll),verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -25,13 +28,20 @@ internal fun RecoveryPanel(service: Recovery,close: () -> Unit) {
                     if (rows.isEmpty()) ShareHint("Локальных правок прежнего клиента в этом хранилище нет. Отдельная установка Preview не видит данные другого приложения или сайта.")
                     else for (item in rows) {
                         ShareTile(Modifier.fillMaxWidth(),color = Share.colors.raised) {
-                            Text(item.type.title,style = MaterialTheme.typography.titleMedium)
-                            if (item.id.isNotBlank()) ShareHint("${item.id} · ${item.sourceLabel}")
+                            val title = if (item.type == PriorType.RedRoll && item.synchronized) "Бросок RED" else item.type.title
+                            Text(title,style = MaterialTheme.typography.titleMedium)
+                            if (item.actor != null) ShareHint(item.actor + " · …" + item.id.takeLast(8))
+                            else if (item.id.isNotBlank()) ShareHint("${item.id} · ${item.sourceLabel}")
                             if (item.available) {
-                                ShareHint("Версия ${item.version} · правок ${item.operations}")
-                                if (item.fields.isNotEmpty()) Text(item.fields.map(::fieldName).distinct().joinToString(", "))
+                                if (item.type == PriorType.RedRoll) {
+                                    Text(item.fields.joinToString("\n"))
+                                    ShareHint("Версия листа · ${item.version}")
+                                } else {
+                                    ShareHint("Версия ${item.version} · правок ${item.operations}")
+                                    if (item.fields.isNotEmpty()) Text(item.fields.map(::fieldName).distinct().joinToString(", "))
+                                }
                                 ShareSecondaryButton({ selected = item },enabled = !action.busy && !request.loading) {
-                                    Text("Проверить и перенести")
+                                    Text(if (item.type == PriorType.RedRoll) "Проверить бросок" else "Проверить и перенести")
                                 }
                             } else if (item.synchronized) {
                                 Text(item.reason.orEmpty(),color=Share.colors.success)
@@ -46,22 +56,26 @@ internal fun RecoveryPanel(service: Recovery,close: () -> Unit) {
         confirmButton = { ShareTextButton(close,enabled = !action.busy) { Text("Закрыть") } },
         dismissButton = { ShareTextButton({ action.error=null; request.retry() },enabled = !request.loading && !action.busy) { Text("Обновить") } })
     selected?.let { row ->
+        val roll = row.type == PriorType.RedRoll
         ShareDialog(onDismissRequest = { selected = null },
-            title = { ShareHeading("Синхронизировать правки?") },
-            text = { Text(row.type.title + " · " + row.id + " · " + row.sourceLabel +
-                "\n\n" + if (row.archived)
+            title = { ShareHeading(if (roll) "Подтвердить бросок RED?" else "Синхронизировать правки?") },
+            text = { Text((if (roll) row.actor.orEmpty() + " · " + row.sourceLabel
+                else row.type.title + " · " + row.id + " · " + row.sourceLabel) +
+                "\n\n" + if (roll) row.fields.joinToString("\n") +
+                    "\n\nЗакройте прежний редактор. Сервер вернёт сохранённый результат. Если бросок ещё не принят, он выполнится сейчас и может потратить удачу, боеприпасы или другие ресурсы."
+                else if (row.archived)
                     "Сверим защищённую копию с сервером. При конфликте остановим перенос. После успешной сверки удалим копию при следующей проверке профиля."
                 else "Закройте прежний редактор. Сверим правки с сервером и отправим недостающие. При конфликте перенос остановится. Запись прежнего клиента не изменится.",Modifier.verticalScroll(rememberScrollState())) },
             confirmButton = { ShareButton({
                 selected = null
                 action.run {
                     try {
-                        service.synchronize(row)
+                        receipt = service.synchronize(row)
                     } finally {
                         request.retry()
                     }
                 }
-            }) { Text("Синхронизировать") } },
+            }) { Text(if (roll) "Подтвердить бросок" else "Синхронизировать") } },
             dismissButton = { ShareTextButton({ selected = null }) { Text("Отмена") } })
     }
 }

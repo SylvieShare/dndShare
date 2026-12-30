@@ -12,12 +12,13 @@ internal class PriorAccess(private val http: Transport) {
     suspend fun permits(target: PriorTarget): Boolean {
         if (target.personal) return true
         val campaign = target.session ?: target.id
-        val path = if (target.type == PriorType.Command) "/char/${target.id}/history?before=1"
+        val sheet = target.type == PriorType.Command || target.type == PriorType.RedRoll
+        val path = if (sheet) "/char/${target.id}/history?before=1"
             else "/sessions/$campaign"
         return checked.getOrPut(path) {
             try {
                 val response = http.json(path)
-                if (target.type == PriorType.Command) response["changes"] is JsonArray
+                if (sheet) response["changes"] is JsonArray
                 else response["myRole"] == JsonPrimitive("gm") &&
                     (response["session"] as? JsonObject)?.get("uuid") == JsonPrimitive(campaign)
             } catch (cancel: CancellationException) {
