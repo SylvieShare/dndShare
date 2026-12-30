@@ -78,6 +78,7 @@ internal fun AuthDialog(account: Account, nav: Navigation) {
 internal fun EditionDialog(account: Account, sources: Request<List<GameSource>>) {
     val nav = LocalNav.current
     val selected = LocalEdition.current
+    val revision = account.state.value.revision
     val action = rememberAction()
     ActionMenu(
         onDismissRequest = { nav.picker = false },
@@ -92,7 +93,7 @@ internal fun EditionDialog(account: Account, sources: Request<List<GameSource>>)
                             source.versions.forEach { version ->
                                 ShareChip(selected?.sourceVersionId == version.id, {
                                     action.run {
-                                        account.choose(source.context(version))
+                                        account.choose(source.context(version), revision)
                                         nav.picker = false
                                         if (nav.current.startsWith("/handbook/")) nav.go("/handbook")
                                     }

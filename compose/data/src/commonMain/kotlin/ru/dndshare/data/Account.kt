@@ -36,6 +36,7 @@ class Account internal constructor(
 ) {
     private val gate = Mutex()
     private val roleChecks = Mutex()
+    private val editionChanges = Mutex()
     private val mutable = MutableStateFlow(AccountState())
     val state = mutable.asStateFlow()
     private val current get() = mutable.value
@@ -64,8 +65,8 @@ class Account internal constructor(
         suspend fun superseded(confirmed:User?=null):Boolean {
             val latest=store.record<Profile>("profile")
             if (latest?.user?.id==beforeCheck?.user?.id) {
-                if (latest==null || latest.user.roles.toSet()==beforeCheck?.user?.roles?.toSet()) return false
-                // A different tab changed permissions during startup. Never write back the older role set.
+                if (latest == null || latest == beforeCheck) return false
+                // Another tab changed permissions, edition or session while startup was pending.
                 if (confirmed?.id==latest.user.id && latest.expires>now()) {
                     val safe=latest.user.copy(roles=latest.user.roles.intersect(confirmed.roles.toSet()).toList())
                     mutable.value=AccountState(safe,checking=false,revision=current.revision+1)
@@ -287,21 +288,57 @@ class Account internal constructor(
         else mutable.value = current.copy(edition = store.record(key))
     }
 
-    suspend fun choose(context: GameContext) = gate.withLock {
-        val user = current.user
-        if (user == null) {
-            store.cache("guest:edition", context)
-            mutable.value = current.copy(edition = context)
-        } else {
-            val reply = http.json("/account/game-context", "PUT", buildJsonObject {
+    /** Serialize picker requests, but never block logout or revocation on the network.
+     * Only the profile that started the request may receive its result. */
+    suspend fun choose(context: GameContext, revision: Int = current.revision) = editionChanges.withLock {
+        require(context.sourceVersionId > 0)
+        val user = gate.withLock {
+            if (current.revision != revision || current.checking) throw Problem(409,"Аккаунт изменился.")
+            val owner = current.user
+            if (owner == null) {
+                store.cache("guest:edition", context)
+                mutable.value = current.copy(edition = context)
+            } else if (current.offline) throw Problem(0,"Сменить редакцию аккаунта можно после подключения к серверу.")
+            owner
+        } ?: return@withLock
+        val expected = store.read("profile")
+        verifySnapshot(revision,user.id,expected)
+        val profile = WireJson.decodeFromString<Profile>(requireNotNull(expected))
+        val reply = try {
+            http.json("/account/game-context", "PUT", buildJsonObject {
                 put("sourceVersionId", context.sourceVersionId)
             })
-            val next = WireJson.decodeFromJsonElement<GameContext>(reply.getValue("gameContext"))
-            val updated = user.copy(gameContext = next)
-            store.record<Profile>("profile")?.takeIf { it.user.id == user.id }?.let {
-                store.cache("profile", it.copy(user = updated))
+        } catch (problem: Problem) {
+            if (problem.status == 401) gate.withLock {
+                if (current.revision == revision) invalidate(user,expectedProfile=expected)
             }
-            mutable.value = current.copy(user = updated, edition = next, offline = false, connectionLost = false)
+            throw problem
+        }
+        val next = WireJson.decodeFromJsonElement<GameContext>(reply.getValue("gameContext"))
+        if (next.sourceId != context.sourceId || next.sourceVersionId != context.sourceVersionId)
+            throw Problem(409,"Сервер вернул другую редакцию. Обновите список игровых систем.")
+        val committed = gate.withLock commit@{
+            if (current.revision != revision || current.user?.id != user.id || current.offline ||
+                profile.expires <= now()) return@commit false
+            val updated = profile.copy(user = profile.user.copy(gameContext = next))
+            if (!store.replace("profile",expected,WireJson.encodeToString(updated))) return@commit false
+            mutable.update { it.copy(user = it.user?.copy(gameContext = next), edition = next) }
+            true
+        }
+        if (!committed) {
+            checkLocalSession(revision)
+            gate.withLock {
+                val latest = store.record<Profile>("profile")
+                if (current.revision == revision && !current.offline &&
+                    latest?.user?.id == user.id && latest.expires == profile.expires && latest.expires > now() &&
+                    latest.user.roles.toSet() == current.user?.roles?.toSet() &&
+                    latest.user.gameContext != profile.user.gameContext) {
+                    val selected = latest.user.gameContext
+                    mutable.update { it.copy(user = it.user?.copy(gameContext = selected), edition = selected) }
+                    throw Problem(409,"В другом окне уже изменили редакцию. Показан сохранённый выбор.")
+                }
+            }
+            throw Problem(409,"Профиль изменился. Обновите страницу или откройте приложение заново.")
         }
     }
 
@@ -368,9 +405,12 @@ class Account internal constructor(
         invalidate(user, discard = true)
     }
 
-    private suspend fun invalidate(user: User, discard: Boolean = false, expired: Boolean = !discard) {
+    private suspend fun invalidate(user: User, discard: Boolean = false, expired: Boolean = !discard,
+                                   expectedProfile: String? = null) {
+        if (expectedProfile != null && !store.replace("profile",expectedProfile,null)) return
         mutable.value = AccountState(checking = false, expired = expired, revision = current.revision + 1)
-        clearProfile(user.id, discard)
+        if (expectedProfile == null) clearProfile(user.id, discard)
+        else withContext(NonCancellable) { store.expireAccount(user.id) }
         mutable.value = current.copy(edition = store.record("guest:edition"))
     }
 

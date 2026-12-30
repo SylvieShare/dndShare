@@ -405,7 +405,8 @@ if (serve) {
 async function check(){
   const require=createRequire(import.meta.url)
   const {chromium,firefox,webkit} = require('playwright')
-  const engine=process.argv.includes('--drawer-check') ? process.env.DND_TEST_ENGINE||'chromium' : 'chromium'
+  const engine=(process.argv.includes('--drawer-check') || process.argv.includes('--edition-race'))
+    ? process.env.DND_TEST_ENGINE||'chromium' : 'chromium'
   assert.ok(['chromium','firefox','webkit'].includes(engine))
   const browser=await {chromium,firefox,webkit}[engine].launch(engine==='chromium'?{
     executablePath:process.env.DND_TEST_CHROMIUM||undefined,args:['--enable-unsafe-swiftshader']

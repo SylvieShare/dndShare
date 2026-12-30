@@ -70,7 +70,14 @@ const server=fixtureServer({handle(req,res){
 server.listen(18645,'127.0.0.1')
 await once(server,'listening')
 try {
-  if(process.argv[3]==='--wizard-ime'){
+  if(process.argv[3]==='--edition'){
+    const result=await shell('am','instrument','-w','-e','class','ru.dndshare.preview.EditionPickerTest',
+      '-e','fixture','edition',runner)
+    assert.match(result,/OK \(1 test\)/,result)
+    assert.equal(api.requests.filter(r=>r==='PUT /account/game-context').length,4)
+    assert.ok(!api.requests.some(createsCharacter))
+    console.log('Verified four Android edition choices, profile and activity recreation')
+  }else if(process.argv[3]==='--wizard-ime'){
     for(const [id,version] of [[1,'2014'],[2,'2024'],[4,'RED']]){
       current.gameContext={sourceId:id===4?3:1,sourceName:id===4?'Cyberpunk':'DND5e',version,sourceVersionId:id}
       const result=await shell('am','instrument','-w','-e','class','ru.dndshare.preview.WizardImeTest',

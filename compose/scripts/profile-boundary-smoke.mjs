@@ -15,6 +15,15 @@ export async function profileBoundarySmoke(page,url,capture,requests,output) {
   const saved=await profileRecords(page)
   assert.equal(saved.profile.user.id,7)
   assert.ok(saved.a.chars.length>0 && saved.a.chars.every(row=>row.userId===7))
+  if(process.argv.includes('--edition-race')){
+    assert.ok(process.argv.includes('--dev'))
+    await page.setViewportSize({width:1280,height:940})
+    await capture('edition-owner',1000)
+    await page.mouse.click(100,164)
+    await capture('edition-picker',900)
+    await editionRace(page,url,capture,requests,saved)
+    return
+  }
   const production=!process.argv.includes('--dev')
   if(production)await page.waitForFunction(()=>!!navigator.serviceWorker.controller,null,{timeout:15000})
   const card={x:116,y:120,width:188,height:78}
@@ -105,6 +114,70 @@ export async function profileBoundarySmoke(page,url,capture,requests,output) {
     assert.deepEqual(errors,[])
     assert.ok(!requests.slice(start).some(call=>!call.startsWith('GET ')))
   } finally { await peer.close() }
+}
+
+// Two independent clients share IndexedDB. Hold only the first *response* so
+// the server processes 2024 before RED but the browser receives them in reverse.
+async function editionRace(page,url,capture,requests,saved){
+  const peer=await page.context().newPage()
+  const endpoint=url+'api/account/game-context'
+  const gate=Promise.withResolvers()
+  const entered=Promise.withResolvers()
+  const errors=[]
+  peer.on('pageerror',err=>errors.push(err.message))
+  const hold=async route=>{
+    try{
+      const response=await route.fetch()
+      assert.equal(response.status(),200)
+      entered.resolve((await response.json()).gameContext.sourceVersionId)
+      await gate.promise
+      await route.fulfill({response})
+    }catch(error){entered.reject(error);await route.abort()}
+  }
+  try{
+    await peer.setViewportSize({width:1280,height:940})
+    const mounted=peer.waitForResponse(r=>r.url()===url+'api/chars' && r.ok())
+    await peer.goto(url+'#/chars')
+    await mounted
+    await peer.waitForTimeout(1000)
+    await peer.mouse.click(100,164)
+    await peer.waitForTimeout(600)
+    await page.route(endpoint,hold)
+    await page.mouse.click(207,271)
+    const timeout=page.waitForTimeout(12000).then(()=>{throw Error('Missing first edition request')})
+    assert.equal(await Promise.race([entered.promise,timeout]),2)
+    const [response]=await Promise.all([peer.waitForResponse(endpoint,{timeout:8500}),peer.mouse.click(135,446)])
+    assert.equal(response.status(),200)
+    assert.equal((await response.json()).gameContext.sourceVersionId,4)
+    for(let i=0;i<80 && (await profileRecords(peer)).profile?.user.gameContext.sourceVersionId!==4;i++)
+      await peer.waitForTimeout(100)
+    const updated=await profileRecords(peer)
+    assert.deepEqual(updated.profile,{...saved.profile,user:{...saved.profile.user,gameContext:(await response.json()).gameContext}})
+    const first=page.waitForResponse(endpoint,{timeout:8500})
+    gate.resolve()
+    assert.equal((await (await first).json()).gameContext.sourceVersionId,2)
+    await capture('edition-conflict',1200)
+    const retained=await profileRecords(page)
+    assert.deepEqual(retained.profile,updated.profile)
+    assert.deepEqual(retained.a,saved.a)
+    assert.equal(requests.filter(r=>r==='PUT /account/game-context').length,2)
+    await page.unroute(endpoint,hold)
+    const caption={x:51,y:132,width:156,height:29}
+    const expected=await peer.screenshot({clip:caption})
+    assert.ok((await page.screenshot({clip:caption})).equals(expected),'edition after delayed reply')
+    const reload=page.waitForResponse(r=>r.url()===url+'api/chars' && r.ok())
+    await page.reload()
+    await reload
+    await capture('edition-reloaded',1400)
+    assert.ok((await page.screenshot({clip:caption})).equals(expected),'edition after reload')
+    assert.deepEqual((await profileRecords(page)).profile,updated.profile)
+    assert.deepEqual(errors,[])
+    console.log('Verified 2024 then RED with reversed responses, owner profile and reload')
+  }finally{
+    gate.resolve()
+    await page.unroute(endpoint,hold)
+    await peer.close()
+  }
 }
 
 export const profileRecords=async target=>target.evaluate(async()=>{

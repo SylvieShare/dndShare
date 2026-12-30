@@ -96,6 +96,17 @@ func TestComposeHandoffPostgres(t *testing.T) {
 }
 
 func TestComposeProfileSwapPostgres(t *testing.T) {
+	t.Run("edition", func(t *testing.T) {
+		f := runComposeFixture(t, "edition-postgres.mjs", composeReleaseSystems()[2])
+		var correct bool
+		err := f.pool.QueryRow(t.Context(), `SELECT
+ (SELECT source_version_id FROM dndshare.users WHERE login='release-owner')=2
+ AND (SELECT source_version_id FROM dndshare.users WHERE login='release-guest')=1
+ AND NOT EXISTS (SELECT 1 FROM dndshare.character_change)`).Scan(&correct)
+		if err != nil || !correct {
+			t.Fatalf("expected only the owner's edition to change: %v", err)
+		}
+	})
 	for _, mode := range []string{"two-tabs", "timer"} {
 		t.Run(mode, func(t *testing.T) {
 			t.Setenv("DND_TEST_PROFILE_RECOVERY", mode)
