@@ -183,6 +183,10 @@ upload. The portrait becomes `values.ava`; the square 256×256 icon is submitted
 When no icon is selected, character cards and sessions continue to fall back to the
 portrait.
 
+В Compose список вариантов берётся из выбранной разновидности, если она задаёт собственные варианты, иначе из основной расы. Смена источника снимает выбор даже при совпадении ключей. При исключении книги мастер сообщает о потерянном варианте. Карточка размера показывает пояснение, а для защиты значок и цвет берутся из словаря типов урона. «Подробные правила» раскрываются без изменения выбора.
+
+В «Заклинаниях происхождения» мастер показывает заклинания выбранной ветки, включая будущие уровни и служебные способности с `choice_only`. Для повторных ссылок используется первый уровень получения. Уровень получения и круг заклинания отображаются отдельно. В лист первого уровня попадают только доступные сейчас заклинания. На шаге класса показаны его собственные дарованные заклинания и заклинания его способностей.
+
 The race step loads base races from handbook type 8 and subraces from the
 separate type 16. It resolves the available variants through the synchronized
 `race.data.subraces[]` / `subrace.data.race` links, without treating children of

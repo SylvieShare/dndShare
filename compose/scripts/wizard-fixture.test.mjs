@@ -50,3 +50,24 @@ test('branch selection grants two blades without the alternative gold',()=>{
   v.weapon.pop()
   assert.throws(check,assert.AssertionError)
 })
+
+test('heritage variants require the selected defense and only first level spells',()=>{
+  const flags=['--wizard-heritage']
+  const data=fixtureData()
+  wizardFixture(data,flags)
+  const north=data.items.find(i=>i.id===9830)
+  const source=data.items.find(i=>i.id===9832)
+  const variant=north.data.variants[0]
+  assert.equal(variant.value,data.items.find(i=>i.id===50).data.variants[0].value)
+  assert.equal(source.data.choice_only,true)
+  const v={name:'Руна',race:{id:50},subrace:{id:north.id},race_variant:variant.value,
+    classes:[{id:51}],hp:{current:10},abilities_race:[{id:source.id}],
+    spells:{grants:[{id:53,casting_ability:6}]},defenses:variant.defenses,weapon:[{item_id:9805}]}
+  const check=()=>checkDndCreation(v,'Руна',false,flags)
+  check()
+  v.spells.grants.push({id:9833,casting_ability:6})
+  assert.throws(check,assert.AssertionError)
+  v.spells.grants.pop()
+  v.defenses=[]
+  assert.throws(check,assert.AssertionError)
+})

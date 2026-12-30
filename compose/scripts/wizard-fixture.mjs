@@ -24,6 +24,24 @@ export function wizardFixture(data,flags=process.argv){
       starting_coins:[{currency_id:2,amount:7},{currency_id:3,amount:8},{currency_id:4,amount:2}]
     })
   }
+  if(flags.includes('--wizard-heritage')){
+    data.types.push({id:16,name:'Разновидности',countItems:2})
+    const race=data.items.find(i=>i.id===50)
+    Object.assign(race.data,{subraces:[9830,9831],variants:[{value:'cold',label:'Родительский вариант',speed:20}]})
+    const add=(id,name,typeId,fields)=>data.items.push({...race,id,name,nameEn:'Origin '+id,typeId,data:fields})
+    add(9830,'Северный род',16,{race:50,variants:[
+      {value:'cold',label:'Северное сияние',damage_type:5,defenses:[{kind:'resistance',damage_type:5}],
+        size_description:'Рост от 150 до 180 см',benefits:[{text:'Сопротивление холоду'}],
+        description:'<p>Полярная ночь дарует защиту от холода.</p>'},
+      {value:'swift',label:'Степной ветер',speed:40,desc:'Скорость 40 футов'},
+    ]})
+    add(9831,'Южный род',16,{race:50,size_description:'Выберите размер при создании',variants:[
+      {value:'s',label:'Маленький',size:'Маленький'},{value:'m',label:'Средний',size:'Средний'},
+    ]})
+    add(9832,'Магия северного рода',3,{race_ids:[50],subrace_ids:[9830],choice_only:true,
+      granted_spells:[{spell:53,level:1,ability:6},{spell:9833,level:3,ability:6}]})
+    add(9833,'Ледяное зеркало',5,{lvl:2,desc:'Появится на третьем уровне.'})
+  }
   if(flags.includes('--wizard-subclass')){
     data.types.push({id:17,name:'Подклассы',countItems:2})
     Object.assign(data.items.find(i=>i.id===51).data,{subclass_level:1,subclasses:[9820,9821]})
@@ -51,6 +69,13 @@ export function checkDndCreation(values,name,revised,flags=process.argv){
   assert.equal(values.name,name)
   assert.equal(values.race.id,50)
   assert.equal(values.classes[0].id,51)
+  if(flags.includes('--wizard-heritage')){
+    assert.equal(values.subrace.id,9830)
+    assert.equal(values.race_variant,'cold')
+    assert.deepEqual(values.defenses,[{kind:'resistance',damage_type:5}])
+    assert.ok(values.abilities_race.some(row=>row.id===9832))
+    assert.deepEqual(values.spells.grants.map(g=>[g.id,g.casting_ability]),[[53,6]])
+  }
   const rollup=flags.includes('--wizard-rollup')
   assert.equal(values.hp.current,rollup?(revised?13:11):10)
   if(rollup){

@@ -43,6 +43,10 @@ data class CreationDraft(
     },
 )
 
+internal fun CatalogueItem.originVariants(): List<JsonObject> =
+    data["variants"].arrayValue().filterIsInstance<JsonObject>()
+        .filter { it.text("value").isNotBlank() }.distinctBy { it.text("value") }
+
 /** Shared only by copies with the same immutable catalogue and book selection. */
 private class CreationIndex(rows:List<CatalogueItem>,sources:JsonObject) {
     val items=rows.associateBy { it.id }
@@ -93,12 +97,14 @@ class CreationContext private constructor(
     val classData
         get() = listOfNotNull(item("charClass"), item("subclass")).map { it.data }
 
-    val variant
-        get() =
-            raceData
-                .flatMap { it["variants"].arrayValue() }
-                .map { it.objectValue() }
-                .firstOrNull { it.text("value") == draft.raceVariant }
+    // A subrace can supply its own list, replacing the parent list as a whole.
+    internal val variantOwner by lazy {
+        listOfNotNull(item("subrace"),item("race")).firstOrNull { it.originVariants().isNotEmpty() }
+    }
+
+    val variants by lazy { variantOwner?.originVariants().orEmpty() }
+
+    val variant get() = variants.firstOrNull { it.text("value") == draft.raceVariant }
 
     val raceOffers
         get() = raceData + listOfNotNull(variant)

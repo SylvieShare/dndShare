@@ -16,8 +16,7 @@ fun creationErrors(context: CreationContext, step: Int): List<String> = buildLis
         add("Выберите разновидность происхождения.")
     if (
         step == 1 &&
-            context.raceData.any { it["variants"].arrayValue().isNotEmpty() } &&
-            draft.raceVariant.isBlank()
+            context.variants.isNotEmpty() && context.variant == null
     )
         add("Выберите вариант происхождения.")
     if (step == 2 && context.item("charClass") == null) add("Выберите класс.")

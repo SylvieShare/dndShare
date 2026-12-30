@@ -135,6 +135,25 @@ class WizardJourneyTest {
             }
             advance(1)
             press("Полуэльф",true)
+            if(args.getString("heritage")=="true"){
+                press("Родительский вариант",true)
+                ui.waitUntil(5000){ saved()?.get("raceVariant")==JsonPrimitive("cold") }
+                press("Южный род",true)
+                find(hasText("Размер персонажа")).assertExists()
+                press("Маленький",true)
+                ui.waitUntil(5000){ saved()?.get("raceVariant")==JsonPrimitive("s") }
+                press("Северный род",true)
+                find(hasText("Северное сияние")).assertExists()
+                ui.waitUntil(5000){ saved()?.get("raceVariant")==JsonPrimitive("") }
+                ui.onNodeWithText("Далее").assertIsNotEnabled()
+                press("Подробные правила",true)
+                find(hasText("Полярная ночь",substring=true)).assertExists()
+                assertEquals(JsonPrimitive(""),saved()?.get("raceVariant"))
+                press("Скрыть правила",true)
+                find(hasText("С 3-го уровня")).assertExists()
+                find(hasText("Ледяное зеркало")).assertExists()
+                press("Северное сияние",true)
+            }
             advance(2)
             press("Бард",true)
             if(alternative) press("Школа легенд",true)

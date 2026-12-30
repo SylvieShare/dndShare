@@ -29,8 +29,13 @@ private data class ChoiceRow(
     val blocked: String?,
     val pending: String?,
     val skill: SkillPreview? = null,
+    val grantedAt: Int? = null,
 ) {
-    val subtitle = spell?.let { listOf(it.level, school).filter(String::isNotBlank).joinToString(" · ") }.orEmpty()
+    val subtitle = spell?.let {
+        val circle = item?.data?.get("lvl").number(-1)
+        val label = if (grantedAt != null && circle > 0) "$circle-й круг" else it.level
+        listOf(label, school).filter(String::isNotBlank).joinToString(" · ")
+    }.orEmpty()
     val timing = spell?.let { listOf(it.time, it.range).filter(String::isNotBlank).joinToString(" · ") }.orEmpty()
     val searchable = listOf(name, item?.nameEn.orEmpty(), school, timing).joinToString(" ")
     val canInspect = spell != null || description.isNotBlank() || item?.coverImageUrl != null
@@ -50,13 +55,16 @@ private fun option(ctx: CreationContext, choice: CreationChoice, value: String, 
 }
 
 @Composable
-internal fun GrantedSpells(ctx: CreationContext, spells: List<CatalogueItem>) {
+internal fun GrantedSpells(
+    ctx: CreationContext, spells: List<CatalogueItem>, levels: Map<Long, Int> = emptyMap(),
+) {
     if (spells.isEmpty()) return
-    val grant = CreationChoice("granted", "Дарованные заклинания", 0, emptyList(), itemOptions = true)
+    val title = if (levels.isEmpty()) "Дарованные заклинания" else "Заклинания происхождения"
+    val grant = CreationChoice("granted", title, 0, emptyList(), itemOptions = true)
     var inspected by rememberSaveable { mutableStateOf<Long?>(null) }
     ShareSection(grant.title) {
         for (spell in spells) key(spell.id) {
-            val row = option(ctx, grant, spell.id.toString(), spell.name)
+            val row = option(ctx, grant, spell.id.toString(), spell.name).copy(grantedAt = levels[spell.id])
             val open = { inspected = spell.id }
             ChoiceTile(row, false, true, Modifier.fillMaxWidth(), open, open)
             if (inspected == spell.id) ChoiceDetails(row) { inspected = null }
@@ -242,6 +250,10 @@ private fun ChoiceTile(
             else if (row.spell != null) Icon(painterResource(Res.drawable.lucide_sparkles), null, Modifier.size(26.dp),
                 tint = Share.colors.highlight)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                row.grantedAt?.let { level ->
+                    Text("С $level-го уровня", color = Share.colors.highlight, fontSize = 12.sp,
+                        lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
+                }
                 Text(row.name, color = if (enabled) Share.colors.text else Share.colors.muted,
                     fontWeight = if (row.spell != null || picked) FontWeight.Bold else FontWeight.Normal,
                     fontSize = 14.sp, lineHeight = 18.sp)

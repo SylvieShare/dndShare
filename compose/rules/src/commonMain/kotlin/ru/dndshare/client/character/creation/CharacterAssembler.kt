@@ -54,7 +54,7 @@ fun assembleCharacter(
     }
     values["race"] = ref(context.item("race"))
     context.item("subrace")?.let { values["subrace"] = ref(it) }
-    if (draft.raceVariant.isNotBlank()) values["race_variant"] = JsonPrimitive(draft.raceVariant)
+    if (context.variant != null) values["race_variant"] = JsonPrimitive(draft.raceVariant)
     context.item("charClass")?.let { item ->
         values["classes"] =
             JsonArray(
@@ -197,7 +197,13 @@ fun assembleCharacter(
     if (choiceIndex.isNotEmpty()) values["feature_choices"] = JsonObject(choiceIndex)
     if (featSelections.isNotEmpty())
         values["abilities_feats"] = JsonArray(featSelections.map { creationFeatEntry(it, values) })
-    val variantDefenses = context.variant?.get("defenses").arrayValue()
+    val variantDefenses = context.variant?.get("defenses").arrayValue().mapNotNull { raw ->
+        val row = raw.objectValue()
+        val kind = row.text("kind")
+        val type = row["damage_type"].referenceId() ?: return@mapNotNull null
+        if (type <= 0 || kind !in setOf("resistance", "immunity", "vulnerability")) return@mapNotNull null
+        buildJsonObject { put("kind",kind); put("damage_type",type) }
+    }
     if (variantDefenses.isNotEmpty()) values["defenses"] = JsonArray(variantDefenses)
     val face = context.classData.classHitDie() ?: 8
     val hp = face + abilityModifier(finalScores["CON"] ?: 10)

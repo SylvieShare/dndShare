@@ -201,7 +201,11 @@ internal fun FeatureSummary(items: List<CatalogueItem>, title: String = "Спо�
                 onClick = if (description.isBlank()) null else ({ expanded = !expanded })) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     if (!item.iconImageUrl.isNullOrBlank()) Artwork(item.iconImageUrl, item.name, Modifier.size(32.dp), handbook = true, fit = true)
-                    Text(item.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                    Column(Modifier.weight(1f)) {
+                        Text(item.name, fontWeight = FontWeight.SemiBold)
+                        val level = item.data["level"].number(1)
+                        if (level > 1) ShareHint("С $level-го уровня")
+                    }
                     if (description.isNotBlank()) Text(if (expanded) "−" else "+", color = Share.colors.highlight)
                 }
                 if (expanded) RichDescription(description)

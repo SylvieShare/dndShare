@@ -280,20 +280,7 @@ private fun ColumnScope.Wizard(
                 1 -> IllustratedStage(ctx, "race", 8L, if (draft.version == "2024") "Вид" else "Раса",
                     if (draft.version == "2024") "О виде" else "О расе", change) {
                     FamilyBranch(ctx, "subrace", "Разновидность", change)
-                    val variants = ctx.raceData.flatMap { it["variants"].arrayValue() }.map { it.jsonObject }
-                    if (variants.isNotEmpty()) ShareSection("Вариант") {
-                        for (row in variants) ShareTile(Modifier.fillMaxWidth(), selected = draft.raceVariant == row.text("value"),
-                            color = Share.colors.raised, onClick = { change(chooseCreationVariant(ctx, row.text("value"))) }) {
-                            Text(row.text("label").ifBlank { row.label() })
-                            val detail = row.text("description").ifBlank { row.text("desc") }.ifBlank { row.text("size_description") }
-                            if (detail.isNotBlank()) RichDescription(detail)
-                            for (benefit in row["benefits"].arrayValue()) {
-                                val text = benefit.objectValue().text("text")
-                                if (text.isNotBlank()) ShareHint(text)
-                            }
-                        }
-                    }
-                    FeatureSummary(ctx.features(true).filterNot { it.data["choice_only"] == JsonPrimitive(true) })
+                    OriginOptions(ctx, change)
                     DraftChoices(ctx, step, change)
                 }
                 2 -> IllustratedStage(ctx, "charClass", 9L, "Класс", "О классе", change) {
@@ -301,8 +288,7 @@ private fun ColumnScope.Wizard(
                         FamilyBranch(ctx, "subclass", "Подкласс", change)
                     FeatureSummary(ctx.features(false))
                     val granted = remember(ctx) {
-                        creationEvaluation(ctx).values["spells"].objectValue()["grants"].arrayValue()
-                            .mapNotNull { ctx.items[it.objectValue()["id"].referenceId()] }.distinctBy { it.id }
+                        ctx.classSpellPreview()
                     }
                     GrantedSpells(ctx, granted)
                     val casting = ctx.classChoice("spellcasting")

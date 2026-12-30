@@ -44,6 +44,55 @@ class CreationSummaryTest {
         assertFalse("DEX +2" in ctx.copy(draft = draft.copy(version = "2024")).summaryFor(race,true).badges)
     }
 
+    @Test fun changingVariantSourceCannotApplyTheOldDefenseEvenWithTheSameKey() {
+        val parent=entry(1,8,"Вид","""{"subraces":[2,3,4],"variants":[{"value":"same","speed":25},{"value":"parent"}]}""")
+        val branch=entry(2,16,"Север","""{"variants":[{"value":"same","speed":40,"defenses":[
+            {"kind":"resistance","damage_type":"5"},{"kind":"other","damage_type":4},{"kind":"immunity","damage_type":0}]}]}""")
+        val ctx=CreationContext(CreationDraft(selected=mapOf("race" to 1L),raceVariant="same"),
+            listOf(parent,branch,entry(3,16,"Юг"),entry(4,16,"Запад")),HandbookMetadata(),json("{}"))
+        val north=ctx.copy(draft=chooseCreationItem(ctx,"subrace",2))
+        assertEquals("",north.draft.raceVariant)
+        assertEquals(1,north.variants.size)
+        val stale=north.copy(draft=north.draft.copy(raceVariant="parent"))
+        assertContains(creationErrors(stale,1),"Выберите вариант происхождения.")
+        assertFalse("race_variant" in assembleCharacter(stale)["values"]!!.jsonObject)
+        val chosen=north.copy(draft=chooseCreationVariant(north,"same"))
+        val values=assembleCharacter(chosen)["values"]!!.jsonObject
+        assertEquals(JsonPrimitive(40),values["speed"]!!.jsonObject["base"])
+        assertEquals(json("""{"kind":"resistance","damage_type":5}"""),values["defenses"]!!.jsonArray.single())
+        assertEquals("",chooseCreationItem(chosen,"subrace",3).raceVariant)
+        val filtered=chosen.copy(
+            draft=chosen.draft.copy(contentSources=json("""{"mode":"selected","ids":[18]}""")),
+            allItems=chosen.allItems.map { if(it.id==2L) it.copy(contentSources=listOf(Book(19,"Другая книга"))) else it },
+        ).refreshSelections()
+        assertNull(filtered.draft.selected["subrace"])
+        assertEquals("",filtered.draft.raceVariant)
+        assertContains(filtered.removed,"Вариант происхождения")
+        val inherited=ctx.copy(draft=chooseCreationItem(ctx,"subrace",3))
+        assertEquals("same",chooseCreationItem(inherited,"subrace",4).raceVariant)
+    }
+
+    @Test fun heritagePreviewListsFutureSpellsWithoutGrantingThemEarlyOrLeakingSiblings() {
+        val rows=listOf(
+            entry(1,8,"Вид","""{"subraces":[2,3]}"""),entry(2,16,"Север"),entry(3,16,"Юг"),
+            entry(10,3,"Скрытая магия","""{"race_ids":[1],"subrace_ids":[2],"choice_only":true,
+                "granted_spells":[{"spell":52,"level":5},{"spell":{"id":51},"level":1,"ability":6},{"spell":52,"level":3}]}"""),
+            entry(11,3,"Соседняя ветка","""{"race_ids":[1],"subrace_ids":[3],"granted_spells":[{"spell":53}]}"""),
+            entry(12,3,"Поздняя магия","""{"race_ids":[1],"level":7,"granted_spells":[{"spell":54},{"spell":55}]}"""),
+            entry(51,5,"Свет"),entry(52,5,"Тьма"),entry(53,5,"Огонь"),entry(54,5,"Звезда"),entry(55,5,"Скрыто").copy(hidden=true))
+        val ctx=CreationContext(CreationDraft(selected=mapOf("race" to 1L,"subrace" to 2L)),rows,HandbookMetadata(),json("{}"))
+        assertEquals(listOf(51L to 1,52L to 3,54L to 7),ctx.originSpellLevels().toList())
+        val values=assembleCharacter(ctx)["values"]!!.jsonObject
+        val grant=values["spells"]!!.jsonObject["grants"]!!.jsonArray.single().jsonObject
+        assertEquals(JsonPrimitive(51),grant["id"])
+        assertEquals(JsonPrimitive(6),grant["casting_ability"])
+        val caster=ctx.copy(draft=ctx.draft.copy(selected=ctx.draft.selected+("charClass" to 4L)),
+            allItems=rows+entry(4,9,"Класс","""{"granted_spells":[{"spell":53,"level":1}]}"""))
+        assertEquals(listOf(53L),caster.classSpellPreview().map { it.id })
+        val other=ctx.copy(draft=chooseCreationItem(ctx,"subrace",3))
+        assertEquals(listOf(53L,54L),other.originSpellLevels().keys.toList())
+    }
+
     @Test fun appearanceUsesTheMostSpecificExportedHintAndFallsBackToParent() {
         val profiles = File(System.getProperty("creation.profiles"))
         val rules = json(File(profiles,"creation.json").readText())

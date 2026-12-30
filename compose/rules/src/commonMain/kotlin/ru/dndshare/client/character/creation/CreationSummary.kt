@@ -22,6 +22,33 @@ fun CreationContext.appearanceHints(): JsonObject {
     return JsonObject(emptyMap())
 }
 
+/** Keep the class step scoped to its grants. The assembled character also
+ * contains heritage and feat spells that belong to other steps. */
+fun CreationContext.classSpellPreview(): List<CatalogueItem> =
+    creationEvaluation(this).values["spells"].objectValue()["grants"].arrayValue()
+        .mapNotNull { raw ->
+            val grant = raw.objectValue()
+            val source = grant["source"].objectValue()
+            val owner = items[source["item_id"].referenceId()]
+            if (source.text("kind") == "class" || owner?.typeId == 4L)
+                items[grant["id"].referenceId()] else null
+        }.distinctBy { it.id }
+
+/** Display future heritage spells without adding them to a first-level sheet. */
+fun CreationContext.originSpellLevels(): Map<Long,Int> {
+    val levels = linkedMapOf<Long,Int>()
+    for (feature in features(race = true, level = 20)) {
+        for (raw in feature.data["granted_spells"].arrayValue()) {
+            val grant = raw.objectValue()
+            val id = grant["spell"].referenceId() ?: continue
+            if (availableItem(id)?.typeId != 5L) continue
+            val level = grant["level"].number(feature.data["level"].number(1)).coerceAtLeast(1)
+            levels[id] = minOf(level, levels[id] ?: level)
+        }
+    }
+    return levels.entries.sortedBy { it.value }.associate { it.key to it.value }
+}
+
 /** Use the same edition, book filter and level-one bindings as the sheet producer. */
 fun CreationContext.summaryFor(candidate: CatalogueItem, selected: Boolean = false): CreationSummary {
     val race = candidate.typeId == 8L || candidate.typeId == 16L

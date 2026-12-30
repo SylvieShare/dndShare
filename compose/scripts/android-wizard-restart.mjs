@@ -28,12 +28,16 @@ const dnd=process.argv[3]==='--dnd-journey'
 const revised=process.argv[4]==='2024'
 if(dnd)assert.ok(revised||process.argv[4]==='2014')
 const alternative=process.argv.includes('--wizard-subclass')
-if(alternative)assert.ok(dnd)
-const flags=alternative?[...journeyFlags,'--wizard-subclass',...(revised?['--edition-2024','--wizard-branches']:[])]:journeyFlags
+const heritage=process.argv.includes('--wizard-heritage')
+if(alternative||heritage)assert.ok(dnd)
+const flags=[...journeyFlags]
+if(revised)flags.push('--edition-2024')
+if(heritage)flags.push('--wizard-heritage')
+if(alternative)flags.push('--wizard-subclass',...(revised?['--wizard-branches']:[]))
 const api=fixtureApi(true,{configure(data){
   current=data.user
   heroes=data.heroes
-  if(alternative)wizardFixture(data,flags)
+  if(alternative||heritage)wizardFixture(data,flags)
   else configureWizardLibrary(data)
 }})
 const items=redFixture()
@@ -66,7 +70,7 @@ try {
     current.gameContext={sourceId:1,sourceName:'DND5e',version:process.argv[4],sourceVersionId:id}
     const before=new Set(heroes.keys())
     const result=await shell('am','instrument','-w','-e','class','ru.dndshare.preview.WizardJourneyTest#createBardFromEmptySlot',
-      '-e','fixture','dnd-journey','-e','edition',String(id),'-e','alternative',String(alternative),runner)
+      '-e','fixture','dnd-journey','-e','edition',String(id),'-e','alternative',String(alternative),'-e','heritage',String(heritage),runner)
     assert.match(result,/OK \(1 test\)/,result)
     const added=[...heroes.keys()].filter(k=>!before.has(k))
     assert.equal(added.length,1)

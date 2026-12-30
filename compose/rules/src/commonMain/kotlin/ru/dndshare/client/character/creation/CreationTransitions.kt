@@ -14,8 +14,10 @@ fun chooseCreationItem(context: CreationContext, key: String, id: Long): Creatio
             if (key == "race") remove("subrace")
             if (key == "charClass") remove("subclass")
         }
-    val next = draft.copy(selected = selected)
-    return resetCreationSource(context, context.copy(draft = next), key)
+    var next = context.copy(draft = draft.copy(selected = selected))
+    if (key == "subrace" && next.variantOwner?.id != context.variantOwner?.id)
+        next = next.copy(draft = next.draft.copy(raceVariant = ""))
+    return resetCreationSource(context, next, key)
 }
 
 fun chooseCreationVariant(context: CreationContext, value: String): CreationDraft {
@@ -98,7 +100,12 @@ fun CreationContext.refreshSelections(): DraftRefresh {
         // choices supplied by the surviving parent.
         if (key == "subrace" || key == "subclass") {
             affectedFields += creationSourceFields(key)
-            current = next
+            // The new book filter already hides the child in current.item().
+            // Inspect its unfiltered definition before accepting a same-named parent value.
+            val ownedVariant = key == "subrace" && old.raceVariant.isNotBlank() &&
+                (items[id]?.originVariants()?.isNotEmpty() ?: true)
+            if (ownedVariant) removed += "Вариант происхождения"
+            current = if (ownedVariant) next.copy(draft = next.draft.copy(raceVariant = "")) else next
             return
         }
         // Include owners hidden by the new book filter when clearing their dependent choices.
