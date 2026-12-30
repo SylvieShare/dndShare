@@ -1,5 +1,6 @@
 import {createsCharacter,creationResponse} from './wizard-requests.mjs'
 import assert from 'node:assert/strict'
+import {waitForCanvasLabel,waitForPrimaryAction} from './canvas-actions.mjs'
 import {redFixture} from './red-fixture.mjs'
 
 export function wizardFixture(data){
@@ -162,13 +163,50 @@ export async function wizardFlow(page,url,capture,requests,review=null) {
     await stage('life')
     await next()
     await stage('method')
-    await tap(115,288)
+    const edge=process.argv.includes('--red-edgerunner')
+    await tap(115,edge?465:288)
     await shot('confirm-method')
     await tap(285,519)
     await next()
     await stage('stats')
     await tap(105,296)
     await stage('rolled')
+    if(edge || process.argv.includes('--red-reroll')){
+      const initial=await draft()
+      assert.equal(initial.method,edge?'edgerunner':'streetrat')
+      assert.equal(initial.rolls.length,edge?10:1)
+      await tap(90,296)
+      await shot('reroll')
+      await tap(163,498)
+      await waitForPrimaryAction(page,331,880)
+      assert.deepEqual(await draft(),initial)
+      await tap(90,296)
+      await waitForCanvasLabel(page,{x:58,y:386,width:259,height:31})
+      await tap(268,498)
+      await waitForPrimaryAction(page,331,880)
+      const rolled=await draft()
+      assert.equal(rolled.rolls.length,initial.rolls.length)
+      assert(rolled.rolls.every(n=>Number.isInteger(n)&&n>=1&&n<=10))
+      await next()
+      await stage('skills')
+      assert.equal((await draft()).step,4)
+      await back()
+      assert.deepEqual(await draft(),rolled)
+      if(edge){
+        await tap(282,32)
+        await shot('partial-rolled')
+        const [response]=await Promise.all([page.waitForResponse(creationResponse,{timeout:8500}),tap(282,520)])
+        assert.equal(response.status(),200)
+        const {values}=response.request().postDataJSON().data
+        assert.equal(values.creation.complete,false)
+        assert.deepEqual(values.creation.statRolls,rolled.rolls)
+        const {default:rules}=await import('../shared/content/rules/red.json',{with:{type:'json'}})
+        const {tables}=rules.templates.find(t=>t.key===rolled.role)
+        assert.deepEqual(values.stats,Object.fromEntries(rules.stats.map(({key},i)=>[key,tables[rolled.rolls[i]-1][key]])))
+        assert.equal(created(),1)
+        return
+      }
+    }
     await next()
     await stage('skills')
     await back()

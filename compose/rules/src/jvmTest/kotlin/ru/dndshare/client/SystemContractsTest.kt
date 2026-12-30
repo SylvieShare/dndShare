@@ -117,11 +117,60 @@ class SystemContractsTest {
                 })
             }
         assertEquals(10, core.roles.size)
+        val products=items.filter { it.redShopProduct() && it.redKind!="cyberware" }
+        val byKey=items.associateBy { it.redKey }
+        val matrix=mutableListOf<JsonObject>()
+        fun review(input:RedDraft) {
+            val wallet=redBudget(input,byKey)
+            val general=if(input.method=="complete") RedLine("ammo-arrow-basic",1000)
+                else products.firstNotNullOf { if (!it.fashion) wallet.offer(it) else null }
+            val clothing=if (wallet.fashion>0) products.firstNotNullOf {
+                if (it.fashion) wallet.offer(it)?.takeIf { line -> line.pool=="fashion" } else null
+            } else null
+            val specialized=if(input.method=="streetrat")input else {
+                val ranks=core.ranks(input)
+                val minimum=core.minimums(input)
+                val key=ranks.keys.first { core.skillPrice(it)==1 && ranks.getValue(it)-(minimum[it] ?: 0)>=2 }
+                val next=input.copy(skills=ranks+(key to (ranks.getValue(key)-2)),nativeRank=5)
+                core.addSpecialization(next,"language","Японский").let { draft ->
+                    draft.copy(extraSkills=listOf(draft.extraSkills.single().copy(rank=1)))
+                }
+            }
+            val draft=specialized.copy(step=6,cart=listOfNotNull(general,clothing),
+                life=mapOf("culture" to "Север"),home="Порт",name="Пилот")
+            val cash=redBudget(draft,byKey)
+            assertTrue(cash.general<wallet.general)
+            if (clothing!=null) assertTrue(cash.fashion<wallet.fashion)
+            assertFailsWith<IllegalArgumentException> { core.assemble(draft,emptyList(),true) }
+            val full=core.assemble(draft,items,false)
+            val partial=core.assemble(draft.copy(name=""),items,true)
+            for ((document,complete) in listOf(full to true,partial to false)) {
+                val values=document.getValue("values").jsonObject
+                assertEquals(complete,values.getValue("creation").jsonObject.getValue("complete").jsonPrimitive.boolean)
+                assertEquals(cash.general,values.getValue("economy").jsonObject.getValue("cashEb").jsonPrimitive.double)
+            }
+            matrix+=buildJsonObject {
+                put("draft",WireJson.encodeToJsonElement(draft))
+                put("full",full)
+                put("partial",partial)
+            }
+        }
         for (role in core.roles) {
             val key = role.text("key")
             val draft = RedDraft(role = key, name = "Тест", method = "streetrat", rolls = listOf(4),
                 specializations = core.skills.associate { it.text("key") to "Практика" })
             assertEquals(role["tables"].arrayValue()[3].jsonObject["BODY"].number(), core.attributes(draft)["BODY"])
+            val answers=role["life"].arrayValue().associate { pair ->
+                val field=pair.jsonArray.first().jsonPrimitive.content
+                field to ("П".repeat(999)+"🌃 $key · $field")
+            }
+            assertTrue(answers.isNotEmpty(),key)
+            for (partial in listOf(false,true)) {
+                val filled=core.assemble(draft.copy(roleLife=answers),items,partial)
+                val path=filled.getValue("values").jsonObject.getValue("lifepath").jsonObject
+                assertEquals(answers,path.getValue("roleSpecific").jsonObject.mapValues { it.value.jsonPrimitive.content })
+            }
+            review(draft)
             val generated = core.assemble(draft, items, false)
             Files.writeString(out.resolve("character-$key-streetrat.json"), generated.toString())
             val built = generated.getValue("values").jsonObject
@@ -146,10 +195,13 @@ class SystemContractsTest {
                 val ready = method.copy(skills = ranks)
                 assertEquals(0, left)
                 assertNull(core.validate(ready, 4))
+                review(ready)
                 val document = core.assemble(ready, items, false)
                 Files.writeString(out.resolve("character-$key-${method.method}.json"), document.toString())
             }
         }
+        assertEquals(30,matrix.size)
+        Files.writeString(out.resolve("finish-matrix.json"),JsonArray(matrix).toString())
     }
 
     private fun verifyRedPlay(role: String,source: JsonObject,core: RedCore,items: List<CatalogueItem>,out: Path) {

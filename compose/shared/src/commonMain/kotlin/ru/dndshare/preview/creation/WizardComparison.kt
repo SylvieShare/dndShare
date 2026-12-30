@@ -42,7 +42,8 @@ internal fun CreationContext.wizardFacts(value:CreationDraft):Map<String,String>
 
 internal fun RedCore.wizardFacts(value:RedDraft):Map<String,String> = buildMap {
     put("Район",value.home)
-    put("Родной язык",value.language)
+    put("Родной язык",value.language+" · "+value.nativeRank)
+    for (row in value.extraSkills) put((byKey[row.key]?.text("name") ?: row.key)+" · "+row.name,row.rank.toString())
     redMethods.firstOrNull { it.first==value.method }?.let { put("Способ",it.second) }
     for ((schema,values) in listOf(data["lifepath"] to value.life,template(value)["life"] to value.roleLife)) {
         for (pair in schema.arrayValue().filterIsInstance<JsonArray>()) {

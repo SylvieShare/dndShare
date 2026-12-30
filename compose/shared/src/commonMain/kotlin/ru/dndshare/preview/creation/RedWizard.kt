@@ -14,6 +14,8 @@ import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
 internal val redMethods = listOf("streetrat" to "Уличная крыса", "edgerunner" to "Эджраннер", "complete" to "Полный пакет")
+private enum class RedFinish { Preview, Create, Partial }
+
 private val steps = listOf("Роль", "Жизненный путь", "Способ создания", "Характеристики", "Навыки", "Магазин", "Завершение")
 
 @Composable
@@ -61,23 +63,38 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
                 else -> core.validate(draft, index)
             }
         } }
-        fun invalid(index:Int)=issues[index]
+        val ready=versions.isNotEmpty()
+        val firstIssue=issues.indexOfFirst { it!=null }.takeIf { it>=0 }
+        val stale by checkpoint.changedElsewhere.collectAsState()
+        val pending by checkpoint.pendingCreation.collectAsState()
+        val busy=action.busy || pending!=null
+        // A restored draft may point past a now-invalid choice. Wait for the
+        // catalogue before moving it and never touch a submitted operation.
+        LaunchedEffect(checkpoint,ready,firstIssue,step,busy,stale) {
+            if (busy || stale) return@LaunchedEffect
+            if (confirmation=="partial" && (!ready || firstIssue==null)) confirmation=""
+            if (ready && firstIssue!=null && firstIssue<step) {
+                update(draft.copy(step=firstIssue))
+                action.error="Проверьте шаг «"+steps[firstIssue]+"»."
+            }
+        }
         fun move(to: Int) {
-            if (to !in steps.indices || action.busy) return
-            if (to > step) for (index in step until to) {
-                val failure = invalid(index)
-                if (failure != null) { action.error = failure; return }
+            if (to !in steps.indices || busy || stale) return
+            if (firstIssue!=null && to>firstIssue) {
+                action.error=issues[firstIssue]
+                return
             }
             update(draft.copy(step = to))
         }
-        fun finish(partial: Boolean, preview: Boolean = false) {
-            if (!partial) for (index in steps.indices) {
-                val issue = invalid(index)
-                if (issue != null) {
-                    update(draft.copy(step = index))
-                    action.error = issue
-                    return
-                }
+        fun finish(mode:RedFinish) {
+            if (busy || stale || !ready) return
+            val partial=mode==RedFinish.Partial
+            val preview=mode==RedFinish.Preview
+            if (partial && firstIssue==null) return
+            if (!partial && firstIssue!=null) {
+                update(draft.copy(step=firstIssue))
+                action.error=issues[firstIssue]
+                return
             }
             val submitted = draft
             if (space.user == null && !preview) {
@@ -100,10 +117,9 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
                 }
             }
         }
-        val incomplete = issues.any { it!=null }
-        val stale by checkpoint.changedElsewhere.collectAsState()
         if (stale) CreationBar(action.busy)
-        else CreationBar(action.busy, if (incomplete) ({ confirmation = "partial" }) else null, { confirmation = "reset" })
+        else CreationBar(busy, if (firstIssue!=null) ({ confirmation = "partial" }) else null,
+            { confirmation = "reset" },partialEnabled=ready)
         if (!stale) PendingCreation(checkpoint,action)
         if (confirmation.isNotEmpty()) {
             val partial = confirmation == "partial"
@@ -112,16 +128,24 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
                 if (partial) "Лист будет отмечен как неполный. Недоступные рецепты, несовместимые покупки и импланты могут быть исключены."
                 else "Параметры, история и содержимое корзины будут очищены.",
                 if (partial) "Создать" else "Сбросить",{ confirmation="" },destructive=!partial,
-            ) { if (partial) finish(true) else update(RedDraft()) }
+            ) { if (partial) finish(RedFinish.Partial) else update(RedDraft()) }
         }
         Column(Modifier.fillMaxSize()) {
             var showCart by remember(step) { mutableStateOf(false) }
-            WizardFrame(stages,step,action.busy,issues[step],::move,
+            WizardFrame(stages,step,busy,if (firstIssue!=null && step>=firstIssue) issues[firstIssue] else null,::move,
                 back={ if (step==0) nav.back() else move(step-1) },
-                finish={ finish(false) },signedIn=space.user!=null,preview={ finish(true,preview=true) },
+                finish={ finish(RedFinish.Create) },signedIn=space.user!=null,preview={ finish(RedFinish.Preview) },
+                reachable=firstIssue ?: steps.lastIndex,previewEnabled=ready && firstIssue==null,
                 cartCount=if (step==5) draft.cart.sumOf { it.count } else null,
                 showCart={ showCart=true },recover=if (stale) start::retry else null) {
                 if (!stale) Feedback(action)
+                if (!ready && (!catalogue.loading || step<5)) {
+                    if (catalogue.loading) ShareHint("Загружаем каталог RED…")
+                    else {
+                        ShareHint(catalogue.failure ?: "В каталоге RED нет записей.")
+                        ShareTextButton(catalogue::retry) { Text("Загрузить каталог снова") }
+                    }
+                }
                 if (!stale) PriorWizardCard(checkpoint,PriorWizardKind.Red,draft,action,core::priorDraft,facts=core::wizardFacts,
                     summary={ other ->
                         listOf(other.name.ifBlank { "Без имени" },core.template(other).text("name"),
@@ -132,7 +156,6 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
                 when (step) {
                     0 -> {
                         RedRole(core, draft, versions, recipes, ::update)
-                        if (recipes.issue != null && catalogue.failure != null) Loaded(catalogue) {}
                     }
                     1 -> LifePath(core, draft, ::update)
                     2 -> {
@@ -152,28 +175,28 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
                         }
                         requested?.let { method ->
                             WizardConfirmation("Изменить способ создания?",
-                                "Характеристики, навыки и снаряжение будут сброшены. Роль и жизненный путь сохранятся.",
+                                "Характеристики и навыки будут сброшены. Роль, жизненный путь и корзина сохранятся. Проверьте покупки по новому бюджету.",
                                 "Изменить",{ requested=null }) { update(draft.method(method)) }
                         }
                     }
                     3 -> RedAttributes(core,draft,artwork.value,::update)
                     4 -> RedSkills(core,draft,artwork.value,::update)
-                    5 -> Loaded(catalogue) { RedShop(draft, role, it, artwork.value ?: HandbookMetadata(), showCart, { showCart = false }, ::update) }
+                    5 -> if (ready) RedShop(draft, role, versions, artwork.value ?: HandbookMetadata(), showCart, { showCart = false }, ::update)
                     6 -> {
                         ShareLabeledField(draft.name, { update(draft.copy(name = it)) }, "Псевдоним")
                         PortraitField(draft.portrait, false, !action.busy) { update(draft.copy(portrait = it)) }
                         ShareValueRow("Роль", role.text("name") + " · 4")
                         ShareValueRow("Родной язык", draft.language)
                         ShareValueRow("Метод", stages[2].detail)
-                        ShareValueRow("Очки навыков", core.skillCost(core.ranks(draft)).toString())
-                        val balance = remember(draft, versions) {
-                            runCatching { redBudget(draft, versions.associateBy { it.redKey }) }.getOrNull()
+                        ShareValueRow("Очки навыков", core.skillCost(draft).toString())
+                        if (ready && (firstIssue==null || firstIssue==steps.lastIndex)) {
+                            val balance=remember(versions,draft.method,draft.cart) {
+                                redBudget(draft,versions.filterNot { it.hidden }.associateBy { it.redKey })
+                            }
+                            ShareValueRow("Останется в кошельке",euros(balance.general),filled=true)
+                            if (balance.fashion>0) ShareHint("Неиспользованный бюджет одежды · "+euros(balance.fashion)+". В кошелёк не переносится.")
                         }
-                        if (balance != null) {
-                            ShareValueRow("Останется в кошельке", balance.general.toString().removeSuffix(".0") + " €$")
-                            if (draft.method == "complete") ShareHint("Остаток бюджета одежды в кошелёк не переносится.")
-                        }
-                        ShareHint("Проверьте лист перед созданием. Для незавершённых выборов доступно создание неполного персонажа.")
+                        if (firstIssue==null) ShareHint("В предпросмотре можно проверить готовый лист до создания персонажа.")
                     }
                 }
             }

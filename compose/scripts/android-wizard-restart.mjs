@@ -1,3 +1,5 @@
+import {readFileSync} from 'node:fs'
+import {redFixture,normalizeRedDocument} from './red-fixture.mjs'
 import {createsCharacter} from './wizard-requests.mjs'
 // Only a disposable emulator with a fresh smoke install, never the public Preview package.
 import assert from 'node:assert/strict'
@@ -19,9 +21,18 @@ assert.equal(await shell('getprop','ro.kernel.qemu'),'1')
 assert.ok((await shell('pm','list','instrumentation')).includes(runner+' (target='+pkg+')'))
 assert.match(await adb('reverse','--list'),/tcp:18645 tcp:18645/)
 
-let current,interrupt
-const api=fixtureApi(true,{configure(data){current=data.user}})
+let current,interrupt,scenario,heroes
+const api=fixtureApi(true,{configure(data){current=data.user;heroes=data.heroes}})
+const items=redFixture()
 const server=fixtureServer({handle(req,res){
+  if(req.url==='/api/cyberpunk-red/catalogue' && req.method==='GET'){
+    res.writeHead(200,{'Content-Type':'application/json'})
+    return res.end(JSON.stringify({items}))
+  }
+  if(scenario && req.url==='/api/test/red-draft' && req.method==='GET'){
+    res.writeHead(200,{'Content-Type':'application/json'})
+    return res.end(JSON.stringify(scenario.draft))
+  }
   const match=req.url.match(/^\/api\/test\/last-input\/(1|2|4)\/(\d+)$/)
   if(match && req.method==='POST' && interrupt && Number(match[1])===current.gameContext.sourceVersionId){
     interrupt(match[2])
@@ -33,7 +44,27 @@ const server=fixtureServer({handle(req,res){
 server.listen(18645,'127.0.0.1')
 await once(server,'listening')
 try {
-  for(const [id,version] of [[1,'2014'],[2,'2024'],[4,'RED']]){
+  if(process.argv.includes('--red-finish')){
+    const matrix=JSON.parse(readFileSync(new URL('../rules/build/test-red/finish-matrix.json',import.meta.url)))
+    current.gameContext={sourceId:3,sourceName:'Cyberpunk',version:'RED',sourceVersionId:4}
+    for(const [role,method] of [['tech','complete'],['medtech','streetrat'],['netrunner','edgerunner']]){
+      scenario=matrix.find(row=>row.draft.role===role && row.draft.method===method)
+      assert.ok(scenario)
+      const before=new Set(heroes.keys())
+      const start=api.requests.length
+      const result=await shell('am','instrument','-w','-e','class','ru.dndshare.preview.RedFinishTest',
+        '-e','fixture','red-finish',runner)
+      assert.match(result,/OK \(1 test\)/,result)
+      const added=[...heroes.keys()].filter(key=>!before.has(key))
+      assert.equal(added.length,1)
+      const requests=api.requests.slice(start)
+      assert.equal(requests.filter(createsCharacter).length,1)
+      assert.ok(requests.some(r=>r.startsWith('PUT /chars/creation/')))
+      assert.ok(requests.includes('GET /char/'+added[0]+'/sessions'))
+      assert.deepEqual(normalizeRedDocument(heroes.get(added[0]).data),normalizeRedDocument(scenario.full))
+      console.log('Verified Android preview, return and creation',role,method)
+    }
+  }else for(const [id,version] of [[1,'2014'],[2,'2024'],[4,'RED']]){
     current.gameContext={sourceId:id===4?3:1,sourceName:id===4?'Cyberpunk':'DND5e',version,sourceVersionId:id}
     const run=phase=>shell('am','instrument','-w','-e','class','ru.dndshare.preview.WizardRestartTest',
       '-e','fixture','wizard-restart','-e','edition',String(id),'-e','phase',phase,runner)

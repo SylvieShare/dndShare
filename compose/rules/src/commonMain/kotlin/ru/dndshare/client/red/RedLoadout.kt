@@ -10,11 +10,13 @@ val CatalogueItem.redKind get() = data.text("red_kind")
 val CatalogueItem.facts get() = data["facts"].objectValue()
 val CatalogueItem.fashion get() = redKind == "clothing" || facts.text("cyberCategory") == "fashionware"
 
+const val maxRedPurchaseCount=9999
+
 data class RedBudget(val general: Double, val fashion: Double)
 
 fun CatalogueItem.redShopProduct(): Boolean {
     val price = facts.text("price").toDoubleOrNull() ?: return false
-    return price.isFinite() && price > 0 && facts["quantity"].number(1) in 1..999 &&
+    return price.isFinite() && price > 0 && facts["quantity"].number(1) in 1..maxRedPurchaseCount &&
         redKey.isNotEmpty() && !hidden && redKind !in setOf("role", "skill", "criticalInjury")
 }
 
@@ -33,7 +35,7 @@ fun RedBudget.offer(item: CatalogueItem): RedLine? {
 fun RedLine.redCost(item: CatalogueItem): Double? {
     val price = item.facts.text("price").toDoubleOrNull() ?: return null
     val quantity = item.facts["quantity"].number(1)
-    if (count !in 1..999 || !price.isFinite() || price < 0 || quantity <= 0) return null
+    if (count !in 1..maxRedPurchaseCount || !price.isFinite() || price < 0 || quantity <= 0) return null
     return price * count / quantity
 }
 

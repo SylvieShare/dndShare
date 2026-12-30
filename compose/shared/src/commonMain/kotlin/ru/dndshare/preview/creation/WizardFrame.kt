@@ -42,7 +42,7 @@ internal fun wizardStages(ctx: CreationContext) = buildList {
 
 @Composable
 internal fun CreationBar(
-    busy: Boolean, partial: (() -> Unit)? = null, reset: (() -> Unit)? = null,
+    busy: Boolean, partial: (() -> Unit)? = null, reset: (() -> Unit)? = null, partialEnabled:Boolean=true,
 ) {
     val nav = LocalNav.current
     Row(Modifier.fillMaxWidth().background(Share.colors.header).heightIn(min = 72.dp)
@@ -62,7 +62,7 @@ internal fun CreationBar(
                     overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
         }
-        if (partial != null) WizardAction("Неполный\nлист", Res.drawable.lucide_user_round, busy, partial)
+        if (partial != null) WizardAction("Неполный\nлист", Res.drawable.lucide_user_round, busy || !partialEnabled, partial)
         if (reset != null) WizardAction("Сбросить", Res.drawable.lucide_undo_2, busy, reset)
     }
     HorizontalDivider(color = Share.colors.border)
@@ -70,11 +70,12 @@ internal fun CreationBar(
 
 @Composable
 private fun WizardAction(label: String, icon: DrawableResource, busy: Boolean, onClick: () -> Unit) {
+    val tint=if (busy) Share.colors.muted else Share.colors.secondary
     Column(Modifier.widthIn(min = 56.dp).heightIn(min = 52.dp)
         .clickable(!busy, role = Role.Button, onClick = onClick).padding(horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Icon(painterResource(icon), null, Modifier.size(18.dp), tint = Share.colors.secondary)
-        Text(label, fontSize = 10.sp, lineHeight = 12.sp, color = Share.colors.secondary,
+        Icon(painterResource(icon), null, Modifier.size(18.dp), tint = tint)
+        Text(label, fontSize = 10.sp, lineHeight = 12.sp, color = tint,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
@@ -83,10 +84,11 @@ private fun WizardAction(label: String, icon: DrawableResource, busy: Boolean, o
 internal fun ColumnScope.WizardFrame(
     stages:List<WizardStage>,position:Int,busy:Boolean,issue:String?,open:(Int)->Unit,
     back:()->Unit,finish:()->Unit,signedIn:Boolean,preview:(()->Unit)?,
-    cartCount:Int?,showCart:()->Unit,recover:(()->Unit)?,content:@Composable ColumnScope.()->Unit,
+    cartCount:Int?,showCart:()->Unit,recover:(()->Unit)?,reachable:Int?=null,previewEnabled:Boolean=true,
+    content:@Composable ColumnScope.()->Unit,
 ) {
     val last=position==stages.lastIndex
-    val allowed=if (issue==null) position+1 else position
+    val allowed=reachable ?: if (issue==null) position+1 else position
     ShareWizardFrame(stages,position,allowed,busy || recover!=null,open,footer={
         if (recover!=null) WizardRecovery(busy,recover)
         else ShareWizardActions(
@@ -97,7 +99,7 @@ internal fun ColumnScope.WizardFrame(
                 cartCount!=null -> ({ CartButton(cartCount,showCart) })
                 last && preview!=null -> ({
                     Spacer(Modifier.weight(1f))
-                    ShareTextButton(preview,enabled=!busy) { Text("Предпросмотр") }
+                    ShareTextButton(preview,enabled=!busy && previewEnabled) { Text("Предпросмотр") }
                 })
                 else -> null
             },

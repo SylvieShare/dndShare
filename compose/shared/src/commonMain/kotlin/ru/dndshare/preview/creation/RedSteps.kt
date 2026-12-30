@@ -19,6 +19,8 @@ import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 import kotlin.random.Random
 
+internal fun euros(value:Double)=value.toString().removeSuffix(".0")+" €$"
+
 @Composable
 internal fun RedRole(core: RedCore, draft: RedDraft, items: List<CatalogueItem>, recipes: StartingRecipes, change: (RedDraft) -> Unit) {
     var choosing by rememberSaveable { mutableStateOf(true) }
@@ -89,8 +91,8 @@ internal fun RedRole(core: RedCore, draft: RedDraft, items: List<CatalogueItem>,
 @Composable
 internal fun LifePath(core: RedCore, draft: RedDraft, change: (RedDraft) -> Unit) {
     ShareSection("Родной язык и район") {
-        ShareLabeledField(draft.language, { change(draft.copy(language = it)) }, "Родной язык", hint = "ранг 4")
-        ShareHint("Родной язык даётся с рангом 4 и не расходует очки навыков.")
+        ShareLabeledField(draft.language, { change(draft.copy(language = it)) }, "Родной язык", hint = "ранг ${draft.nativeRank}")
+        ShareHint("Первые четыре ранга родного языка не расходуют очки навыков.")
         ShareLabeledField(draft.home, { change(draft.copy(home = it)) }, "Родной район")
     }
     for ((role, list) in listOf(false to core.data["lifepath"], true to core.template(draft)["life"])) {
@@ -102,7 +104,7 @@ internal fun LifePath(core: RedCore, draft: RedDraft, change: (RedDraft) -> Unit
                 val label=pair[1].jsonPrimitive.content
                 val old=if (role) draft.roleLife else draft.life
                 ShareLabeledField(old[field].orEmpty(),{
-                    val updated=old+(field to it.take(1000))
+                    val updated=old+(field to it)
                     change(if (role) draft.copy(roleLife=updated) else draft.copy(life=updated))
                 },label)
             }
@@ -138,7 +140,7 @@ internal fun RedAttributes(core: RedCore, draft: RedDraft, metadata:HandbookMeta
         }
         var confirm by remember { mutableStateOf(false) }
         fun roll() {
-            change(draft.copy(rolls=List(if (draft.method=="streetrat") 1 else core.stats.size) { Random.nextInt(1,11) }))
+            change(draft.copy(stats=emptyMap(),rolls=List(if (draft.method=="streetrat") 1 else core.stats.size) { Random.nextInt(1,11) }))
         }
         ShareButton({ if (draft.rolls.isEmpty()) roll() else confirm=true }) {
             Text(if (draft.rolls.isEmpty()) "Бросить кубики" else "Перебросить")
@@ -185,7 +187,7 @@ internal fun RedSkills(core: RedCore, draft: RedDraft, metadata:HandbookMetadata
     val scores=remember(core,draft.stats,draft.role,draft.method,draft.rolls) { core.attributes(draft) }
     val ranks = core.ranks(draft)
     val minimums = core.minimums(draft)
-    val spent = core.skillCost(ranks)
+    val spent = core.skillCost(draft,ranks)
     var query by rememberSaveable { mutableStateOf("") }
     val groups=core.data["groups"].objectValue()
     var filter by rememberSaveable { mutableStateOf("") }
@@ -195,8 +197,11 @@ internal fun RedSkills(core: RedCore, draft: RedDraft, metadata:HandbookMetadata
     ShareSection("Очки навыков") {
         ShareValueRow("Распределено","$spent / "+core.skillBudget)
         ShareSegmentMeter(Share.colors.highlight,spent,core.skillBudget)
-        ShareHint("Родной язык · "+draft.language+" · ранг 4 бесплатно")
+        if (draft.method=="streetrat") ShareHint("Родной язык · "+draft.language+" · ранг $nativeLanguageGrant бесплатно")
+        else ShareHint(if(spent<=core.skillBudget) "Осталось очков · "+(core.skillBudget-spent)
+            else "Сверх бюджета · "+(spent-core.skillBudget))
     }
+    RedSpecializations(core,draft,scores,spent,change)
     val special=visible.filter { it.text("specializationKind") in setOf("science","instrument") }
     if (special.isNotEmpty()) ShareSection("Начальные специализации") {
         ShareAdaptiveGrid(special,260.dp,2,{it.text("key")}) { row ->
@@ -220,7 +225,7 @@ internal fun RedSkills(core: RedCore, draft: RedDraft, metadata:HandbookMetadata
                 ShareAdaptiveGrid(rows,285.dp,3,{it.text("key")}) { row ->
                     val skill=row.text("key")
                     val rank=ranks.getValue(skill)
-                    val cost=row["costMultiplier"].number(1).coerceAtLeast(1)
+                    val cost=core.skillPrice(skill)
                     val name=row.text("name")+if (cost>1) " · ×$cost" else ""
                     val stat=row.text("statKey")
                     val score=scores[stat] ?: 0
@@ -237,13 +242,9 @@ internal fun RedSkills(core: RedCore, draft: RedDraft, metadata:HandbookMetadata
                             }
                         }
                         if (open) ShareHint(hint)
-                        if (draft.method!="streetrat") {
-                            val min=minimums[skill] ?: 0
-                            val max=(rank+(core.skillBudget-spent)/cost).coerceIn(min,core.maxSkill)
-                            Counter("Ранг",rank,min..max) { change(draft.copy(skills=draft.skills+(skill to it))) }
+                        RedStartingRank(core,skill,score,rank,minimums[skill] ?: 0,spent,draft.method=="streetrat") {
+                            change(draft.copy(skills=draft.skills+(skill to it)))
                         }
-                        ShareValueRow("$stat $score + ранг $rank","База "+(score+rank))
-                        ShareSegmentMeter(Share.colors.highlight,rank,core.maxSkill)
                         if (rank>0 && row.text("specializationKind").isNotBlank() && row !in special) {
                             if (skill in setOf("language","local-expert")) ShareHint(core.specialization(draft,skill).orEmpty())
                             else ShareLabeledField(draft.specializations[skill].orEmpty(),{
@@ -274,7 +275,6 @@ internal fun RedShop(draft: RedDraft, role: JsonObject, items: List<CatalogueIte
     val balance = runCatching { redBudget(draft, byKey) }
     val start = redBudget(draft.copy(cart = emptyList()), byKey)
     val goods = remember(items) { items.filter { it.redShopProduct() } }
-    fun euros(value: Double) = value.toString().removeSuffix(".0") + " €$"
     val locations = listOf("" to "Автоматически", "body" to "Тело", "left-eye" to "Левый глаз",
         "right-eye" to "Правый глаз", "flesh-arm-left" to "Левая рука", "flesh-arm-right" to "Правая рука",
         "flesh-leg-left" to "Левая нога", "flesh-leg-right" to "Правая нога")
@@ -320,19 +320,27 @@ internal fun RedShop(draft: RedDraft, role: JsonObject, items: List<CatalogueIte
         cart = { inspect ->
             for ((index, line) in draft.cart.withIndex()) key(line.key, line.pool, index) {
                 val item = byKey[line.key]
-                fun replace(next: RedLine) = buy(draft.copy(cart = draft.cart.toMutableList().apply {
-                    if (next.count == 0) removeAt(index) else set(index, next)
-                }))
+                fun replace(next:RedLine) {
+                    val updated=draft.copy(cart=draft.cart.toMutableList().apply {
+                        if (next.count == 0) removeAt(index) else set(index, next)
+                    })
+                    // After a method change several lines may need correction before the budget fits.
+                    if (next.count<line.count || (balance.isFailure && next.pool!=line.pool)) {
+                        change(updated)
+                        budgetError=""
+                    } else buy(updated)
+                }
                 ShareTile(Modifier.fillMaxWidth()) {
                     val cost = item?.let { line.redCost(it) }
                     ProductLabel(item, item?.name ?: line.key, cost?.let { euros(it) }.orEmpty(), Modifier.fillMaxWidth(), inspect)
-                    Counter("Количество", line.count, 0..999) { replace(line.copy(count = it)) }
+                    WizardNumber("Количество",line.count,0..maxRedPurchaseCount) { replace(line.copy(count = it)) }
                     if (item?.redKind == "cyberware") ChooseRow("Расположение", locations, listOf(line.location)) {
                         replace(line.copy(location = it))
                     }
                     if (draft.method == "complete" && item?.fashion == true)
                         ChooseRow("Оплата", listOf("general" to "Основной бюджет", "fashion" to "Одежда"),
                             listOf(line.pool)) { replace(line.copy(pool = it)) }
+                    else if (line.pool=="fashion") ShareTextButton({replace(line.copy(pool="general"))}) { Text("Оплатить из основного бюджета") }
                     ShareTextButton({ replace(line.copy(count = 0)) }) { Text("Убрать из корзины") }
                 }
             }

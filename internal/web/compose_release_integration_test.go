@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"dndshare/internal/config"
+	"dndshare/internal/cyberpunkred"
 	"dndshare/internal/storage"
 )
 
@@ -45,7 +46,15 @@ func composeReleaseSystems() []releaseSheet {
 func TestComposeCreationPostgres(t *testing.T) {
 	for _, sheet := range composeReleaseSystems() {
 		t.Run(sheet.name, func(t *testing.T) {
-			f := runComposeFixture(t, "creation-postgres.mjs", sheet)
+			f := runSeededComposeFixture(t, "creation-postgres.mjs", sheet, func(t *testing.T, f authHTTPFixture) {
+				if sheet.name != "red" {
+					return
+				}
+				catalogue, err := f.store.InstallRedCatalogue(t.Context(), cyberpunkred.CoreHash(), true)
+				if err != nil || catalogue.Items == 0 || catalogue.VersionID != int64(sheet.edition) {
+					t.Fatalf("RED catalogue for the wizard was not installed: %v", err)
+				}
+			})
 			var sheets, receipts int
 			if err := f.pool.QueryRow(t.Context(), `SELECT count(*),count(r.client_action_id)
                 FROM dndshare."char" c JOIN dndshare.users u ON c.user_id=u.id

@@ -34,12 +34,14 @@ data class RedDraft(
     val kit: Map<String, Int> = emptyMap(),
     val cart: List<RedLine> = emptyList(),
     val portrait: JsonObject? = null,
+    val nativeRank:Int = nativeLanguageGrant,
+    val extraSkills:List<StartingSpecialization> = emptyList(),
 ) {
     fun method(value:String)=if (value==method) this else resetBuild(value)
     private fun resetBuild(value:String) = copy(method = value, stats = emptyMap(), rolls = emptyList(),
-        skills = emptyMap(), kit = emptyMap(), cart = emptyList())
+        skills = emptyMap(), nativeRank = nativeLanguageGrant, extraSkills = emptyList())
 
-    fun role(value:String) = if (value==role) this else resetBuild(method).copy(role = value, roleLife = emptyMap(), roleChoices = null)
+    fun role(value:String) = if (value==role) this else resetBuild(method).copy(role = value, roleLife = emptyMap(), roleChoices = null, kit = emptyMap(), cart = emptyList())
 }
 
 /** Quick actions and the skill list request the same server roll.
@@ -126,7 +128,7 @@ class RedCore(val data: JsonObject) {
     }
 
     fun skillCost(ranks: Map<String, Int>) = ranks.entries.sumOf { (key, rank) ->
-        rank * byKey[key]?.get("costMultiplier").number(1)
+        rank * skillPrice(key)
     }
 
     fun specialization(draft: RedDraft, key: String): String? = when (key) {
@@ -134,6 +136,10 @@ class RedCore(val data: JsonObject) {
         "local-expert" -> draft.home.trim().ifBlank { "Твой дом" }
         else -> if (byKey[key]?.text("specializationKind").isNullOrBlank()) null else draft.specializations[key]?.trim()
     }
+
+    private fun validRolls(draft:RedDraft,scores:Map<String,Int>) =
+        draft.rolls.size == (if (draft.method=="streetrat") 1 else stats.size) &&
+            draft.rolls.all { it in 1..10 } && (draft.stats.isEmpty() || draft.stats==scores)
 
     fun validate(draft: RedDraft, step: Int): String? {
         when (step) {
@@ -144,8 +150,7 @@ class RedCore(val data: JsonObject) {
             3 -> {
                 val scores = attributes(draft)
                 if (draft.method != "complete") {
-                    if (draft.rolls.size != (if (draft.method == "streetrat") 1 else stats.size) ||
-                        draft.rolls.any { it !in 1..10 }) return "Бросьте кубики для характеристик."
+                    if (!validRolls(draft,scores)) return "Бросьте кубики для характеристик."
                 } else if (scores.values.any { it !in minStat..maxStat } || scores.values.sum() != statBudget)
                     return "Распределите ровно $statBudget очков характеристик."
             }
@@ -157,7 +162,8 @@ class RedCore(val data: JsonObject) {
                 val missing = ranks.keys.firstOrNull { key -> ranks.getValue(key) > 0 &&
                     !byKey[key]?.text("specializationKind").isNullOrBlank() && specialization(draft, key).isNullOrBlank() }
                 if (missing != null) return "Укажите специализацию · " + byKey[missing]?.text("name")
-                if (draft.method != "streetrat" && skillCost(ranks) != skillBudget) return "Распределите ровно $skillBudget очков навыков."
+                specializationIssue(draft,ranks)?.let { return it }
+                if (draft.method != "streetrat" && skillCost(draft,ranks) != skillBudget) return "Распределите ровно $skillBudget очков навыков."
             }
             6 -> if (draft.name.isBlank()) return "Введите псевдоним."
         }
@@ -174,14 +180,23 @@ class RedCore(val data: JsonObject) {
     }
 
     fun assemble(draft: RedDraft, items: List<CatalogueItem>, incomplete: Boolean): JsonObject {
+        require(items.isNotEmpty()) { "Дождитесь загрузки каталога RED." }
         val recipes = recipeSelection(draft, items)
         if (!incomplete) {
             require(recipes.issue == null) { recipes.issue.orEmpty() }
             for (step in 0..6) validate(draft, step)?.let { throw IllegalArgumentException(it) }
         }
         val template = template(draft)
-        val scores = attributes(draft)
-        val safeRanks = if (incomplete && skillCost(ranks(draft)) > skillBudget) minimums(draft) else ranks(draft)
+        val rawScores = attributes(draft)
+        // Partial creation keeps a valid underspend. Never turn a missing d10 into a roll of one.
+        val resetStats = incomplete && if (draft.method=="complete")
+            rawScores.values.any { it !in minStat..maxStat } || rawScores.values.sum()>statBudget
+        else !validRolls(draft,rawScores)
+        val scores = if (resetStats) rawScores.mapValues { minStat } else rawScores
+        val ranks = ranks(draft)
+        val resetSkills = incomplete && (validate(draft,1)!=null || ranks.values.any { it !in 0..maxSkill } ||
+            specializationIssue(draft,ranks)!=null || skillCost(draft,ranks)>skillBudget)
+        val safeRanks = if (resetSkills) minimums(draft) else ranks
         val space = Uuid.random().toString()
         val gear = redLoadout(draft, template, scores, items, space, incomplete)
         val doc = template.getValue("doc").jsonObject
@@ -200,7 +215,7 @@ class RedCore(val data: JsonObject) {
         }
         values["creation"] = buildJsonObject {
             put("method", draft.method); put("complete", !incomplete)
-            put("statRolls", JsonArray(draft.rolls.map(::JsonPrimitive)))
+            put("statRolls", JsonArray(if (resetStats) emptyList() else draft.rolls.map(::JsonPrimitive)))
         }
         values["lifepath"] = buildJsonObject {
             put("general", JsonObject(draft.life.mapValues { JsonPrimitive(it.value) }))
@@ -209,13 +224,15 @@ class RedCore(val data: JsonObject) {
         }
         values["stats"] = JsonObject(scores.mapValues { JsonPrimitive(it.value) })
         values["skills"] = buildJsonArray {
-            fun entry(key: String, rank: Int, specialization: String?) = buildJsonObject {
-                put("uid", Uuid.random().toString()); put("key", key); put("rank", rank)
+            fun entry(key: String, rank: Int, specialization: String?,uid:String=Uuid.random().toString()) = buildJsonObject {
+                put("uid", uid); put("key", key); put("rank", rank)
                 put("specialization", specialization?.let(::JsonPrimitive) ?: JsonNull)
             }
             for ((key, rank) in safeRanks) if (rank > 0) add(entry(key, rank, specialization(draft, key)))
             if (draft.language.isNotBlank() && !draft.language.trim().equals("Streetslang", true))
-                add(entry("language", 4, draft.language.trim()))
+                add(entry("language", if (resetSkills) nativeLanguageGrant else draft.nativeRank, draft.language.trim()))
+            if (!resetSkills) for (extra in draft.extraSkills)
+                add(entry(extra.key,extra.rank,extra.name.trim(),extra.uid))
         }
         values["inventory"] = buildJsonObject {
             put("spaces", buildJsonArray { add(buildJsonObject { put("uid", space); put("name", "С собой") }) })

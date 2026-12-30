@@ -28,6 +28,24 @@ export async function recoverVueWizards(browser,origin,output,requests,selectCli
     await vue.locator('input.form-text-input').nth(1).fill('Ночной город')
     await vue.waitForFunction(k=>JSON.parse(localStorage.getItem(k))?.draft?.lifepath?.culture==='Ночной город',red,{timeout:10000})
     await vue.screenshot({path:path.join(output,'before-wizard-red.png')})
+    for(let i=0;i<3;i++){await vue.waitForTimeout(500);await click('Далее')}
+    const chooseRank=async (name,rank)=>{
+      const skill=vue.locator('article.red-skill-card').filter({has:vue.getByText(name,{exact:true})})
+      await skill.locator('.rank-segment').nth(rank-1).click({timeout:8000})
+    }
+    await chooseRank('Русский',5)
+    await click('Добавить специализацию')
+    await vue.getByLabel('Название специализации',{exact:true}).fill('Японский')
+    await vue.locator('.skill-specialization-form').getByRole('button',{name:'Добавить',exact:true}).click()
+    await chooseRank('Японский',3)
+    await vue.waitForFunction(k=>{
+      const skills=JSON.parse(localStorage.getItem(k)).draft.skills
+      return skills.some(row=>row.key==='language' && row.specialization==='Русский' && row.rank===5) &&
+        skills.some(row=>row.key==='language' && row.specialization==='Японский' && row.rank===3)
+    },red,{timeout:8000})
+    await vue.screenshot({path:path.join(output,'before-wizard-red-language.png')})
+    for(let i=0;i<3;i++){await click('Назад');await vue.waitForTimeout(450)}
+    await vue.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).stepKey==='lifepath',red,{timeout:6000})
     const original=await vue.evaluate(keys=>keys.map(k=>localStorage.getItem(k)),[dnd,red])
     assert.ok(original.every(Boolean))
     await vue.close()
@@ -72,6 +90,10 @@ export async function recoverVueWizards(browser,origin,output,requests,selectCli
     assert.equal(cyber.step,1)
     assert.equal(cyber.life.culture,'Ночной город')
     assert.equal(cyber.roleChoices.field,4)
+    assert.equal(cyber.nativeRank,5)
+    assert.equal(cyber.skills.language,2)
+    const japanese=JSON.parse(original[1]).draft.skills.find(s=>s.key==='language'&&s.specialization==='Японский')
+    assert.deepEqual(cyber.extraSkills,[{uid:japanese.uid,key:'language',name:'Японский',rank:3}])
     assert.deepEqual(await next.evaluate(keys=>keys.map(k=>localStorage.getItem(k)),[dnd,red]),original)
     const key='account:7:red-wizard:4'
     const shelf='account:7:wizard-alternate:'+red+':red-wizard:4'

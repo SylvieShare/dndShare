@@ -39,3 +39,12 @@ export function projectedRedStats({stats,humanity,health,inventory,cyberware},ca
   if(!result.red || Object.keys(result.red.stats).length!==10)throw Error('RED projection failed: '+JSON.stringify(result))
   return result.red.stats
 }
+
+export const normalizeRedDocument=doc=>{
+  // Only random instance ids differ. Preserve each reference to an existing id.
+  const ids=new Map()
+  return JSON.parse(JSON.stringify(doc).replace(/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/gi,uid=>{
+    if(!ids.has(uid))ids.set(uid,'#'+ids.size)
+    return ids.get(uid)
+  }))
+}

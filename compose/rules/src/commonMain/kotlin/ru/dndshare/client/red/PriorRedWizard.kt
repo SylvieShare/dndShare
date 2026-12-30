@@ -28,14 +28,35 @@ fun RedCore.priorDraft(source:String):RedDraft {
     val language=draft.string("nativeLanguage","Русский")
     val ranks=mutableMapOf<String,Int>()
     val specs=RedDraft().specializations.toMutableMap().apply { putAll(strings("specializations")) }
-    for (entry in draft["skills"]?.jsonArray.orEmpty()) {
+    // A named skill outside the initial set is a user-created row, even
+    // when it is the first of its kind or still has rank zero.
+    val initial=minimums(RedDraft(role=role,method=method)).keys
+    val extras=mutableListOf<StartingSpecialization>()
+    var nativeRank:Int?=null
+    val home=draft.string("homeArea","Твой дом")
+    for ((index,entry) in draft["skills"]?.jsonArray.orEmpty().withIndex()) {
         val row=entry.jsonObject
         val key=row.string("key")
         val specialization=row.string("specialization").trim()
         val rank=row.getValue("rank").jsonPrimitive.int
-        if (key=="language" && specialization==language.trim() && rank==4 && specialization!="Streetslang") continue
-        require(key in byKey && key !in ranks && rank in 0..maxSkill)
-        if (key=="language") require(specialization=="Streetslang")
+        require(key in byKey && rank in 0..maxSkill)
+        if (key=="language" && specialization.equals(language.trim(),true) && !specialization.equals("Streetslang",true)) {
+            require(nativeRank==null && rank>=nativeLanguageGrant)
+            nativeRank=rank
+            continue
+        }
+        val additional=key in ranks || when (key) {
+            "language" -> !specialization.equals("Streetslang",true)
+            "local-expert" -> !specialization.equals(home.trim().ifBlank { "Твой дом" },true)
+            else -> key !in initial && specialization.isNotBlank()
+        }
+        if (additional) {
+            require(byKey.getValue(key).text("specializationKind").isNotBlank() && specialization.isNotEmpty())
+            val uid=row.string("uid").ifBlank { "legacy-$index" }
+            require(extras.none { it.uid==uid })
+            extras+=StartingSpecialization(uid,key,specialization,rank)
+            continue
+        }
         ranks[key]=rank
         if (specialization.isNotBlank() && key !in setOf("language","local-expert"))
             specs[key]=specialization
@@ -48,7 +69,7 @@ fun RedCore.priorDraft(source:String):RedDraft {
     val cart=draft["cart"]?.jsonArray.orEmpty().map { raw ->
         val row=raw.jsonObject
         RedLine(row.string("key"),row.getValue("count").jsonPrimitive.int,row.string("pool","general"),row.string("location")).also {
-            require(it.key.isNotBlank() && it.count in 1..9999 && it.pool in setOf("general","fashion"))
+            require(it.key.isNotBlank() && it.count in 1..maxRedPurchaseCount && it.pool in setOf("general","fashion"))
         }
     }
     val choices=draft["roleChoices"]?.jsonObject
@@ -57,7 +78,7 @@ fun RedCore.priorDraft(source:String):RedDraft {
         else require(key in roleCosts(role) && value.jsonPrimitive.int in 0..8)
     }
     return RedDraft(step=position,role=role,method=method,name=draft.string("name"),
-        language=language,home=draft.string("homeArea","Твой дом"),life=strings("lifepath"),
+        language=language,home=home,nativeRank=nativeRank ?: nativeLanguageGrant,extraSkills=extras,life=strings("lifepath"),
         roleLife=strings("roleLifepath"),roleChoices=choices,rolls=rolls,stats=attributes,
         skills=ranks,specializations=specs,kit=ints("kitChoices"),cart=cart)
 }

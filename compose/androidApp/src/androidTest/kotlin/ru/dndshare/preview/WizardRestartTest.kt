@@ -48,7 +48,7 @@ class WizardRestartTest {
                 } else assertNull("Unexpected draft $id. Start with a clean smoke installation.",row)
             }
             if (!resume) {
-                val seed=if (edition==4) """{"step":6,"name":"Черновик"}"""
+                val seed=if (edition==4) """{"step":6,"name":"Черновик","role":"rockerboy","method":"streetrat","rolls":[4]}"""
                     else """{"editionId":$edition,"version":"${if(edition==1) "2014" else "2024"}","step":5,"name":"Черновик"}"""
                 assertTrue(runBlocking { storage.replace(key(edition),null,seed) })
             }

@@ -117,6 +117,55 @@ class CreationProfilesTest {
         assertEquals(listOf(12, 12), creationScores(assigned).values.toList())
     }
 
+    @Test fun oldRedDraftKeepsRepeatedSpecializationsAndNativeLanguageGrant(){
+        val core=RedCore(profile("red"))
+        val source="""{"stepKey":"skills","draft":{"schemaVersion":2,"role":"solo","method":"complete",
+            "nativeLanguage":"Русский","homeArea":"Порт","cart":[{"key":"ammo-arrow-basic","count":1000}],
+            "skills":[{"key":"language","rank":5,"specialization":"Русский"},
+                {"key":"language","rank":3,"specialization":"Японский","uid":"japanese"},
+                {"key":"language","rank":2,"specialization":"Streetslang"},
+                {"key":"science","rank":2,"specialization":"Биология"},
+                {"key":"science","rank":4,"specialization":"Химия","uid":"chemistry"},
+                {"key":"martial-arts","rank":1,"specialization":"Дзюдо"},
+                {"key":"martial-arts","rank":2,"specialization":"Карате","uid":"karate"},
+                {"key":"play-instrument","rank":0,"specialization":"Орган","uid":"organ"}]}}"""
+        val draft=core.priorDraft(source)
+        assertEquals(1000,draft.cart.single().count)
+        assertEquals(5,draft.nativeRank)
+        assertEquals(listOf("Японский","Биология","Химия","Дзюдо","Карате","Орган"),draft.extraSkills.map { it.name })
+        assertEquals(core.skillCost(core.ranks(draft))+1+3+2+4+2+4,core.skillCost(draft))
+        assertEquals(draft,WireJson.decodeFromString<RedDraft>(WireJson.encodeToString(draft)))
+        assertFailsWith<IllegalArgumentException>{core.addSpecialization(draft,"language"," яПОнский ")}
+        assertFailsWith<IllegalArgumentException>{core.addSpecialization(draft,"language","Русский")}
+        assertFailsWith<IllegalArgumentException>{core.addSpecialization(draft,"science","биология")}
+        assertFailsWith<IllegalArgumentException>{core.addSpecialization(draft,"athletics","Пример")}
+        assertTrue(core.specialtyOptions(draft.method("streetrat")).isEmpty())
+        val skills=core.assemble(draft.copy(cart=emptyList()),listOf(CatalogueItem(2,1,"other")),true)
+            .getValue("values").jsonObject.getValue("skills").jsonArray.map { it.jsonObject }
+        assertEquals(5,skills.single { it.text("specialization")=="Русский" }["rank"].number())
+        assertEquals(2,skills.single { it.text("uid")=="karate" }["rank"].number())
+        assertEquals(0,skills.single { it.text("uid")=="organ" }["rank"].number())
+    }
+
+    @Test fun incompleteStatsKeepOnlyValidAllocations(){
+        val core=RedCore(profile("red"))
+        val items=listOf(CatalogueItem(2,1,"other"))
+        fun assemble(draft:RedDraft)=core.assemble(draft,items,true).getValue("values").jsonObject
+        for (invalid in listOf(RedDraft(method="streetrat"),RedDraft(method="edgerunner",rolls=listOf(3,5)),
+            RedDraft(method="streetrat",rolls=listOf(11)),
+            RedDraft(method="streetrat",rolls=listOf(3),stats=mapOf("WILL" to 1)),RedDraft(stats=mapOf("BODY" to 10)),
+            RedDraft(stats=mapOf("BODY" to 8)))){
+            val values=assemble(invalid)
+            assertTrue(values["stats"].objectValue().values.all { it.number()==core.minStat })
+            assertTrue(values["creation"].objectValue()["statRolls"].arrayValue().isEmpty())
+            assertEquals(20,values["health"].objectValue()["current"].number())
+            assertEquals(core.minStat,values["luck"].objectValue()["current"].number())
+        }
+        val less=RedDraft(stats=mapOf("WILL" to 4))
+        assertEquals(4,assemble(less)["stats"].objectValue()["WILL"].number())
+        assertEquals(8,assemble(less)["stats"].objectValue()["REF"].number())
+    }
+
     @Test fun restoredRecipesRespectTheCurrentCatalogueWithoutLosingPendingSelections() {
         val core = RedCore(profile("red"))
         fun recipe(key: String) = CatalogueItem(5, 1, key, data = buildJsonObject {
