@@ -5,6 +5,11 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.*
+import ru.dndshare.client.character.DndDerivedValues
+import ru.dndshare.client.model.CatalogueItem
+import ru.dndshare.client.character.CharacterSheet
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -21,6 +26,25 @@ class SheetCalculationTest {
             ui.onAllNodesWithText(label,substring=true,ignoreCase=true,useUnmergedTree=true)
                 .fetchSemanticsNodes().isNotEmpty()
         }
+    }
+
+    @Test fun headerEffectsMatchTheNativeCalculation() = runBlocking {
+        val effect = CatalogueItem(42,15,"Покров",data=Json.parseToJsonElement("""{"derived_effects":[
+            {"kind":"speed_bonus","value":5,"group":"stride"},
+            {"kind":"speed_bonus","value":10,"group":"stride"},
+            {"kind":"speed_multiplier","value":1.5},
+            {"kind":"check_bonus","scopes":["initiative"],"value":3}
+        ]}""").jsonObject)
+        val sheet = CharacterSheet("DND5",1,Json.parseToJsonElement("""{"values":{
+            "speed":{"base":30},"initiative":{"base":1},
+            "states":[{"uid":"ward","effect_id":42}]
+        }}""").jsonObject,1)
+        val result = DndDerivedValues(sheet,mapOf(42L to effect)).evaluate(SheetEngine)
+        assertEquals(60,result.speed())
+        assertEquals(listOf("+10 фт","×1,5"),result.armor.speedSources.map { it.mechanic })
+        assertEquals(4,result.metrics.initiative)
+        assertEquals("+3",result.initiativeSources.single().mechanic)
+        assertEquals(effect,result.initiativeSources.single().item)
     }
 
     @Test fun retryAndExitWithoutChangingTheSelectedSheet() {

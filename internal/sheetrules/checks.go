@@ -56,13 +56,14 @@ type Stat struct {
 }
 
 type Metrics struct {
-	Rest        Recovery        `json:"rest"`
-	Stats       map[string]Stat `json:"stats"`
-	Initiative  int             `json:"initiative"`
-	Proficiency int             `json:"proficiency"`
-	Maximum     int             `json:"maximum"`
-	Speed       int             `json:"speed"`
-	Defense     Defense         `json:"defense"`
+	InitiativeEffects []int           `json:"initiativeEffects"`
+	Rest              Recovery        `json:"rest"`
+	Stats             map[string]Stat `json:"stats"`
+	Initiative        int             `json:"initiative"`
+	Proficiency       int             `json:"proficiency"`
+	Maximum           int             `json:"maximum"`
+	Speed             int             `json:"speed"`
+	Defense           Defense         `json:"defense"`
 }
 
 func (c Caster) adjustments(rules []Adjustment, proficient bool) int {
@@ -138,7 +139,13 @@ func (c Caster) Metrics(values map[string]any, profile Profile) Metrics {
 		out.Stats[key] = stat
 	}
 	initiative := object(values["initiative"])
-	out.Initiative = integer(values["initiative"], number(initiative["base"])) + bonuses(initiative["bonuses"]) + c.adjustments(profile.Initiative, false)
+	out.Initiative = integer(values["initiative"], number(initiative["base"])) + bonuses(initiative["bonuses"])
+	out.InitiativeEffects = make([]int, len(profile.Initiative))
+	for i := range profile.Initiative {
+		value := c.adjustments(profile.Initiative[i:i+1], false)
+		out.InitiativeEffects[i] = value
+		out.Initiative += value
+	}
 	if initiative["use_dex"] == true {
 		out.Initiative += c.Scores[1].Modifier
 	}

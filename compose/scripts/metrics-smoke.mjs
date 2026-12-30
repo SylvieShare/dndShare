@@ -64,6 +64,12 @@ export async function metricsSmoke(page, url, capture, requests) {
   assert.equal(states[0].effect_id, 190)
   await tap(356, 109)
   await capture('metrics-active')
+  for(const [x,name] of [[99,'speed'],[159,'initiative']]){
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(600)
+    await tap(x,109)
+    await capture('metrics-'+name+'-sources')
+  }
   assert.equal(writes(), initial + 5)
 }
 

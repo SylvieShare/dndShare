@@ -20,6 +20,8 @@ export async function sheetEngineSmoke(page,mode='Offline') {
   assert.equal(metrics.stats.WIS.skills['10'].passive,17)
   assert.equal(metrics.defense.total,18)
   assert.equal(metrics.speed,60)
+  assert.deepEqual(metrics.defense.movement,{bonuses:[4],multiplierIndex:6,exhaustionPenalty:5})
+  assert.deepEqual(metrics.initiativeEffects,[1])
   assert.equal(metrics.initiative,8)
   assert.equal(metrics.maximum,34)
   assert.equal(spells.spark.save,16)

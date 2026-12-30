@@ -23,6 +23,24 @@ class RollSourcesTest {
     }}"""),1)
     private fun skill(id: Long) = SheetRollRequest("Своё название","skill_check",2,skill=id,proficiencyRank=1)
 
+    @Test fun headerUsesOnlySourcesSelectedByTheEngine() {
+        val effect = focus.copy(data = json("""{"derived_effects":[
+            {"kind":"speed_bonus","value":5,"group":"stride"},
+            {"kind":"speed_bonus","value":10,"group":"stride"},
+            {"kind":"speed_multiplier","value":1.5},
+            {"kind":"check_bonus","scopes":["initiative"],"value":2},
+            {"kind":"check_bonus","scopes":["initiative"],"value":3}
+        ]}"""))
+        val defense = DefenseValue(0,-1,-1,16,0,0,emptyList(),10,16,MovementValue(listOf(1),2,5))
+        val metrics = SheetMetrics(emptyMap(),4,2,20,30,defense,RestPolicy(0,0,emptyMap()),listOf(0,4))
+        val body = armor.copy(data = json("""{"armor":{"ac":16},"strength_required":15}"""))
+        val view = DndDerivedValues(sheet,mapOf(42L to effect,51L to body),calculated=SheetTotals(metrics,emptyMap()))
+        assertEquals(listOf("−10 фт","−5 фт","+10 фт","×1,5"),view.armor.speedSources.map { it.mechanic })
+        assertEquals("Кольчуга · требуется Сила 15",view.armor.speedSources.first().label)
+        assertEquals(listOf(body,null,effect,effect),view.armor.speedSources.map { it.item })
+        assertEquals(RollSource("Грация","+4",effect),view.initiativeSources.single())
+    }
+
     @Test fun stealthFollowsTheDictionaryEvenForRenamedSkills() {
         for (stealth in listOf(3L, 4L)) {
             val meta = if (stealth == 3L) HandbookMetadata() else HandbookMetadata(suggests = mapOf(

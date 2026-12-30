@@ -120,8 +120,7 @@ internal fun MetricSettings(metric: HeaderMetric, editor: SheetEditor, derived: 
                 HeaderMetric.Speed -> {
                     if (editable) StatBaseField(draft, enabled, limits, "Базовая скорость, фт") { score = it }
                     else ShareValueRow("Базовая скорость", "$initialBase фт")
-                    val penalty = derived.armor.speedPenalty
-                    if (penalty > 0) ShareValueRow("Штраф за доспех", "−$penalty фт")
+                    for (source in derived.armor.speedSources) MetricSourceLine(source)
                 }
                 HeaderMetric.Proficiency -> {
                     val level = sheet.values["lvl"].objectValue()["level"].number(1)
@@ -143,6 +142,7 @@ internal fun MetricSettings(metric: HeaderMetric, editor: SheetEditor, derived: 
                         ShareValueRow("Базовый бонус", signed(initialBase))
                         if (checked) ShareValueRow("Ловкость", signed(dex))
                     }
+                    for (source in derived.initiativeSources) MetricSourceLine(source)
                 }
                 else -> error("Unsupported metric")
             }

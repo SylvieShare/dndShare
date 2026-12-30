@@ -1,5 +1,5 @@
 import {configureHeavySheet} from './fixture-heavy-sheet.mjs'
-import {configureStatMenu} from './fixture-stat.mjs'
+import {configureMetrics,configureStatMenu} from './fixture-stat.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import {fixtureServer} from './fixture-server.mjs'
@@ -109,7 +109,7 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
   thumbnail:process.argv.includes('--cover') ? fs.readFileSync(path.join(root,'shared/build/generated/dndArtwork/drawable/character_placeholder.png')) : undefined,
   revokeResource:process.argv.includes('--resource-revoked'),
   recordSheetEvents:redAcid || process.argv.includes('--dawn') || process.argv.includes('--inventory-events') || process.argv.includes('--resource-events'),
-  configure: process.argv.includes('--red-checks') ? configureRedChecks : (process.argv.includes('--red-roles') || process.argv.includes('--red-records')) ? configureRedRoles : redAcid ? data=>{ Object.assign(data.party.session,{systemName:'Cyberpunk',sourceVersionId:4}) } : process.argv.includes('--red-implants') ? configureRedImplants : process.argv.includes('--red-weapon') ? configureRedWeapon : process.argv.includes('--red-damage') ? configureRedDamage : process.argv.includes('--print-layout') ? printFixture : process.argv.includes('--heavy-sheet') ? configureHeavySheet : process.argv.includes('--stats') ? configureStatMenu : (process.argv.includes('--stock') || process.argv.includes('--stock-wide')) ? data=>{ data.party.session.sourceVersionId=1 } : process.argv.includes('--chat-pair') ? data=>{
+  configure: process.argv.includes('--metrics') ? configureMetrics : process.argv.includes('--red-checks') ? configureRedChecks : (process.argv.includes('--red-roles') || process.argv.includes('--red-records')) ? configureRedRoles : redAcid ? data=>{ Object.assign(data.party.session,{systemName:'Cyberpunk',sourceVersionId:4}) } : process.argv.includes('--red-implants') ? configureRedImplants : process.argv.includes('--red-weapon') ? configureRedWeapon : process.argv.includes('--red-damage') ? configureRedDamage : process.argv.includes('--print-layout') ? printFixture : process.argv.includes('--heavy-sheet') ? configureHeavySheet : process.argv.includes('--stats') ? configureStatMenu : (process.argv.includes('--stock') || process.argv.includes('--stock-wide')) ? data=>{ data.party.session.sourceVersionId=1 } : process.argv.includes('--chat-pair') ? data=>{
     data.mailRoom.participants.push({charUuid:'guide',charId:35,data:{values:{name:'Марек'}},canOpenSheet:false})
     data.offers.length=0
   } : process.argv.includes('--dictionary') ? data=>{

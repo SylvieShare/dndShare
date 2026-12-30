@@ -13,8 +13,11 @@ data class ArmorReadout(
     val shieldValue: Int,
     val features: List<Pair<String, Int>>,
     val minimum: Int,
-
+    val speedSources: List<RollSource>,
 )
+
+internal fun OwnedDerivedRule.metricSource(mechanic:String) =
+    RollSource(sourceLabel.ifBlank { sourceItem?.name ?: "Эффект" }, mechanic, sourceItem)
 
 internal data class ArmorOption(val item:CatalogueItem,val rule:JsonObject,val shield:Boolean,val bonus:Int)
 
@@ -86,12 +89,33 @@ internal class ArmorSources(private val derived:DndDerivedValues) {
         put("manual",armorManualBonus(sheet.values["armor"].objectValue()["bonuses"]))
     }
 
+    private fun speedSources(out:DefenseValue, body:CatalogueItem?) = buildList {
+        val movement = out.movement
+        if (out.penalty > 0) {
+            val strength = body?.data?.get("strength_required").number()
+            val name = body?.name ?: "Доспех"
+            val label = if (strength > 0) "$name · требуется Сила $strength" else name
+            add(RollSource(label, "−${out.penalty} фт", body))
+        }
+        if (movement.exhaustionPenalty > 0)
+            add(RollSource("Истощение", "−${movement.exhaustionPenalty} фт"))
+        for (index in movement.bonuses) {
+            val source = features.getOrNull(index) ?: continue
+            val value = (source.rule["value"] as? JsonPrimitive)?.doubleOrNull?.toInt() ?: continue
+            add(source.metricSource("${signed(value)} фт"))
+        }
+        features.getOrNull(movement.multiplierIndex)?.let { source ->
+            val multiplier = source.rule.text("value").removeSuffix(".0").replace('.', ',')
+            add(source.metricSource("×$multiplier"))
+        }
+    }
+
     fun read(out:DefenseValue):ArmorReadout {
         val body=options.getOrNull(out.body)?.item
         val shield=options.getOrNull(out.shield)?.item
         val name=if (derived.npcArmorBase!=null) "КД существа" else body?.name ?: formulas.getOrNull(out.formula)?.sourceLabel ?: "Без доспеха"
         return ArmorReadout(out.total,body,shield,out.penalty,name,out.base,out.shieldBonus,
-            out.bonuses.map { features[it].let { source -> source.sourceLabel to source.rule["value"].number() } },out.minimum)
+            out.bonuses.map { features[it].let { source -> source.sourceLabel to source.rule["value"].number() } },out.minimum,speedSources(out,body))
     }
 }
 internal fun armorProficient(item: CatalogueItem, derived: DndDerivedValues): Boolean {

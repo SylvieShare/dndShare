@@ -1,6 +1,6 @@
 package sheetrules
 
-import "math"
+import "sort"
 
 // Indices refer to the immutable candidate arrays, never to persistent item IDs.
 type Gear struct {
@@ -33,22 +33,32 @@ type EquipmentRule struct {
 	NoHeavy  bool    `json:"noHeavy"`
 	NoShield bool    `json:"noShield"`
 }
+
+// Source indexes refer to Gear.Features. Only effective rules are returned,
+// ordered as in the input, even when two groups have the same maximum.
+type Movement struct {
+	Bonuses    []int `json:"bonuses"`
+	Multiplier int   `json:"multiplierIndex"`
+	Exhaustion int   `json:"exhaustionPenalty"`
+}
+
 type Defense struct {
-	Body        int   `json:"body"`
-	Shield      int   `json:"shield"`
-	Formula     int   `json:"formula"`
-	Base        int   `json:"base"`
-	ShieldBonus int   `json:"shieldBonus"`
-	Minimum     int   `json:"minimum"`
-	Bonuses     []int `json:"bonuses"`
-	Penalty     int   `json:"penalty"`
-	Total       int   `json:"total"`
+	Movement    Movement `json:"movement"`
+	Body        int      `json:"body"`
+	Shield      int      `json:"shield"`
+	Formula     int      `json:"formula"`
+	Base        int      `json:"base"`
+	ShieldBonus int      `json:"shieldBonus"`
+	Minimum     int      `json:"minimum"`
+	Bonuses     []int    `json:"bonuses"`
+	Penalty     int      `json:"penalty"`
+	Total       int      `json:"total"`
 }
 
 func (c Caster) defense(values map[string]any, p Profile) (Defense, int) {
 	g := p.Gear
 	dex := c.Scores[1].Modifier
-	d := Defense{Body: -1, Shield: -1, Formula: -1, Base: 10 + dex, Bonuses: []int{}}
+	d := Defense{Movement: Movement{Bonuses: []int{}, Multiplier: -1}, Body: -1, Shield: -1, Formula: -1, Base: 10 + dex, Bonuses: []int{}}
 	for i, item := range g.Items {
 		value := item.Base
 		if item.Shield {
@@ -101,7 +111,8 @@ func (c Caster) defense(values map[string]any, p Profile) (Defense, int) {
 	speed := object(values["speed"])
 	movement := number(speed["base"]) + bonuses(speed["bonuses"]) - d.Penalty
 	if p.Edition == "2024" {
-		movement -= 5 * number(object(values["exhaustion"])["level"])
+		d.Movement.Exhaustion = 5 * number(object(values["exhaustion"])["level"])
+		movement -= d.Movement.Exhaustion
 	}
 	groups := map[string]int{}
 	multiplier := 1.0
@@ -116,17 +127,27 @@ func (c Caster) defense(values map[string]any, p Profile) (Defense, int) {
 		case "armor_minimum":
 			d.Minimum = max(d.Minimum, int(rule.Value))
 		case "speed_multiplier":
-			multiplier = math.Max(multiplier, rule.Value)
+			if rule.Value > multiplier {
+				multiplier = rule.Value
+				d.Movement.Multiplier = i
+			}
 		case "speed_bonus":
+			value := int(rule.Value)
 			if rule.Group == "" {
-				movement += int(rule.Value)
-			} else {
-				groups[rule.Group] = max(groups[rule.Group], int(rule.Value))
+				if value != 0 {
+					d.Movement.Bonuses = append(d.Movement.Bonuses, i)
+				}
+			} else if previous, ok := groups[rule.Group]; value > 0 && (!ok || value > int(g.Features[previous].Value)) {
+				groups[rule.Group] = i
 			}
 		}
 	}
-	for _, value := range groups {
-		movement += value
+	for _, i := range groups {
+		d.Movement.Bonuses = append(d.Movement.Bonuses, i)
+	}
+	sort.Ints(d.Movement.Bonuses)
+	for _, i := range d.Movement.Bonuses {
+		movement += int(g.Features[i].Value)
 	}
 	d.Total = max(d.Total, d.Minimum)
 	return d, int(float64(max(0, movement)) * multiplier)

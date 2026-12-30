@@ -58,6 +58,11 @@ private fun StatBreakdownLine(label: String, value: String, icon: @Composable ()
 }
 
 @Composable
+internal fun MetricSourceLine(source: RollSource) {
+    StatBreakdownLine(source.label, source.mechanic) { RollSourceIcon(source, 20.dp) }
+}
+
+@Composable
 internal fun StatBreakdown(
     derived: DndDerivedValues,
     id: String,

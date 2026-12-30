@@ -9,3 +9,13 @@ export function configureStatMenu(data){
     kind:'roll_mode',mode,ability_ids:[1],scopes:['saving_throw'],
   }))
 }
+
+// Added as a state at the end of the metrics scenario, after manual edits.
+export function configureMetrics(data){
+  data.items.find(item=>item.id===190).data.derived_effects=[
+    {kind:'speed_bonus',value:5,group:'stride'},
+    {kind:'speed_bonus',value:10,group:'stride'},
+    {kind:'speed_multiplier',value:1.5},
+    {kind:'check_bonus',scopes:['initiative'],value:3},
+  ]
+}

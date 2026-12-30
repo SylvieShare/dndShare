@@ -16,15 +16,24 @@ data class StatValue(
 )
 
 @Serializable
+data class MovementValue(
+    val bonuses:List<Int> = emptyList(),
+    val multiplierIndex:Int = -1,
+    val exhaustionPenalty:Int = 0,
+)
+
+@Serializable
 data class DefenseValue(
     val body:Int,val shield:Int,val formula:Int,val base:Int,val shieldBonus:Int,
     val minimum:Int,val bonuses:List<Int>,val penalty:Int,val total:Int,
+    val movement:MovementValue = MovementValue(),
 )
 
 @Serializable
 data class SheetMetrics(
     val stats:Map<String,StatValue>,val initiative:Int,val proficiency:Int,
     val maximum:Int,val speed:Int,val defense:DefenseValue,val rest:RestPolicy,
+    val initiativeEffects:List<Int> = emptyList(),
 )
 
 @Serializable
@@ -35,8 +44,10 @@ fun statSkills(id:String,stat:JsonObject):List<String> =
 
 // Handbooks resolve ownership, choices and equipment before crossing the bridge.
 // The engine resolves proficiency, conditional adjustments and arithmetic together.
-private fun DndDerivedValues.adjustments(kind:String,context:RuleContext)=buildJsonArray {
-    for (source in rules(kind,context)) {
+private fun DndDerivedValues.adjustments(kind:String,context:RuleContext)=rules(kind,context).adjustments()
+
+private fun List<OwnedDerivedRule>.adjustments()=buildJsonArray {
+    for (source in this@adjustments) {
         val r=source.rule
         add(buildJsonObject {
             put("value",r["value"].number())
@@ -78,7 +89,7 @@ internal fun DndDerivedValues.profile():JsonObject=buildJsonObject {
             })
         }
     })
-    put("initiative",adjustments("check_bonus",RuleContext(kind="initiative",ability=2)))
+    put("initiative",initiativeRules.adjustments())
     put("gear",gear.input())
     put("rest",restInput())
     put("hp",buildJsonArray {

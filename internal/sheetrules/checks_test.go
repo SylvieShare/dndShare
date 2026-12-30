@@ -3,6 +3,7 @@ package sheetrules
 import (
 	"encoding/json"
 	"os"
+	"slices"
 	"testing"
 )
 
@@ -36,6 +37,9 @@ func TestProfileSharesAbilitiesWithBook(t *testing.T) {
 	}
 	if s := m.Stats["WIS"].Skills["10"]; s.Rank != 0 || s.Total != 2 || s.Passive != 17 {
 		t.Fatalf("passive %+v", s)
+	}
+	if movement := m.Defense.Movement; !slices.Equal(movement.Bonuses, []int{4}) || movement.Multiplier != 6 || movement.Exhaustion != 5 || !slices.Equal(m.InitiativeEffects, []int{1}) {
+		t.Fatalf("unexpected movement or initiative sources: %+v %v", movement, m.InitiativeEffects)
 	}
 	if m.Initiative != 8 || m.Maximum != 34 || m.Speed != 60 {
 		t.Fatalf("movement=%d hp=%d init=%d", m.Speed, m.Maximum, m.Initiative)
@@ -71,5 +75,23 @@ func TestProfileRemovalAndEdition(t *testing.T) {
 	}
 	if MaximumHP(map[string]any{"base": -50}, profile.HP) != 0 || MaximumHP(31, nil) != 31 {
 		t.Fatal("invalid max hp")
+	}
+}
+
+func TestMovementSourcesSurviveTiesAndFilters(t *testing.T) {
+	profile := Profile{Gear: Gear{Features: []EquipmentRule{
+		{Kind: "speed_bonus", Value: 5, Group: "first"},
+		{Kind: "speed_bonus", Value: 15, Group: "second"},
+		{Kind: "speed_bonus", Value: 15, Group: "second"},
+		{Kind: "speed_bonus", Value: -5},
+		{Kind: "speed_bonus", Value: 20, Group: "first"},
+		{Kind: "speed_bonus", Value: 100, Armor: true},
+		{Kind: "speed_multiplier", Value: 1.5},
+		{Kind: "speed_multiplier", Value: 2},
+		{Kind: "speed_multiplier", Value: 3, Armor: true},
+	}}}
+	d, speed := (Caster{}).defense(nil, profile)
+	if speed != 60 || !slices.Equal(d.Movement.Bonuses, []int{1, 3, 4}) || d.Movement.Multiplier != 7 || d.Movement.Exhaustion != 0 {
+		t.Fatalf("wrong speed or sources %d %+v", speed, d.Movement)
 	}
 }
