@@ -96,7 +96,7 @@ internal fun Stock(
         val row=rows[picked.uid] ?: return@let
         val entry=row["entry"].objectValue()
         val title=row.text("name")
-        val item=records[entry["magic_item_id"].referenceId() ?: entry["item_id"].referenceId()]
+        val item=records[entry.inventoryReference()]
         val image=item?.iconImageUrl ?: art[entry["icon_preset_id"].referenceId()]?.text("imageUrl")
         when(panel) {
             StockPanel.Menu -> SheetMenu(title,image,Res.drawable.lucide_box,{ selected=null },
@@ -143,7 +143,7 @@ internal fun Stock(
     }
     detail?.let { row ->
         val entry=row["entry"].objectValue()
-        val id=entry["magic_item_id"].referenceId() ?: entry["item_id"].referenceId()
+        val id=entry.inventoryReference()
         val description=entry["override"].objectValue().text("desc").ifBlank { records[id]?.data?.text("desc").orEmpty() }
         val nav=LocalNav.current
         FormDialog({ detail=null },scrollable=true,

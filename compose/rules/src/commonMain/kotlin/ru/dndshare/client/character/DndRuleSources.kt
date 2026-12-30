@@ -67,15 +67,7 @@ fun magicActive(
     if (item.typeId != 19L) return false
     val params = entry["params"].objectValue()
     val magic = params["magic"].objectValue()
-    if (
-        magic["lost"] == JsonPrimitive(true) ||
-            params["creation"].objectValue()["expired"] == JsonPrimitive(true)
-    )
-        return false
-    if (
-        entry["count"].number(1) <= 0 ||
-            ownerLevel(item.data, sheet) < item.data["level"].number(1).coerceAtLeast(1)
-    )
+    if (!entry.activeUnit() || ownerLevel(item.data, sheet) < item.data["level"].number(1).coerceAtLeast(1))
         return false
     if ((activation.ifBlank { item.data.text("activation") }) != "carried" && !equipped)
         return false
@@ -94,7 +86,7 @@ fun ownedFeatures(sheet: CharacterSheet, items: Map<Long, CatalogueItem>): List<
             }
         }
         for ((entry, equipped) in inventoryInstances(sheet)) {
-            val item = items[(entry["magic_item_id"] ?: entry["item_id"]).referenceId()] ?: continue
+            val item = items[entry.inventoryReference()] ?: continue
             if (item.typeId == 19L && entry.text("uid").isNotBlank()) {
                 val state = entry["params"].objectValue()["magic"].objectValue()
                 val normalized =

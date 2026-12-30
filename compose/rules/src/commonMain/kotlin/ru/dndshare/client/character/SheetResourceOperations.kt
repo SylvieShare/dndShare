@@ -50,14 +50,7 @@ fun resourceControls(
         )
     }
     for (feature in ownedFeatures(sheet, items)) {
-        if (
-            feature.item.typeId == 19L &&
-                (feature.instance["params"].objectValue()["magic"].objectValue()["lost"] ==
-                    JsonPrimitive(true) ||
-                    feature.instance["params"].objectValue()["creation"].objectValue()["expired"] ==
-                        JsonPrimitive(true))
-        )
-            continue
+        if (feature.item.typeId == 19L && !feature.instance.activeUnit()) continue
         val ownerPath =
             if (feature.key == "magic_items")
                 inventoryInstancePath(sheet, feature.instance.text("uid")) +

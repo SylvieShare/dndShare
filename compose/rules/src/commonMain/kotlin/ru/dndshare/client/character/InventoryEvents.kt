@@ -10,7 +10,7 @@ fun inventoryName(entry: JsonObject, items: Map<Long, CatalogueItem>) =
 
 private fun inventoryChange(entry: JsonObject, items: Map<Long, CatalogueItem>, count: Int, remaining: Int) =
     buildJsonObject {
-        val id = entry["magic_item_id"].referenceId() ?: entry["item_id"].referenceId()
+        val id = entry.inventoryReference()
         putJsonObject("source") {
             put("itemId", id)
             put("name", inventoryName(entry, items))

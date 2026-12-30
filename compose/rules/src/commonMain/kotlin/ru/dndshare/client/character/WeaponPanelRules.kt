@@ -108,7 +108,7 @@ fun weaponUseStateEvent(entry: JsonObject, items: Map<Long, CatalogueItem>, use:
         put("weaponUseId", use.text("id"))
         if (miss != null) put("stepKey", miss)
         putJsonObject("source") {
-            put("itemId", entry["magic_item_id"].referenceId() ?: entry["item_id"].referenceId())
+            put("itemId", entry.inventoryReference())
             put("name", inventoryName(entry, items))
             put("instanceUid", uid)
         }

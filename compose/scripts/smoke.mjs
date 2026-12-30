@@ -303,6 +303,17 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
   } : process.argv.includes('--inventory-events') ? data=>{
     data.hero.data.values.items={equipped:[],sections:[{id:'bag',name:'Сумка',slots:{torch:0,rope:1},
       items:[{uid:'torch',name:'Факел',count:3},{uid:'rope',name:'Верёвка',count:2}]}]}
+  } : process.argv.includes('--equipment-source') ? ({hero,items})=>{
+    const values=hero.data.values
+    values.items.equipped=[{uid:'mail',item_id:230,magic_item_id:null,count:1}]
+    const charm=items.find(item=>item.id===231)
+    Object.assign(charm.data,{activation:'carried',attunement:'none',
+      hp_bonuses:[{base:3},{base:5,activation:'equipped'}]})
+    for(const [index,params] of [{},{creation:{expired:true}},{magic:{lost:true}}].entries()){
+      const uid='charm-'+index
+      values.items.sections[0].slots[uid]=index+2
+      values.items.sections[0].items.push({uid,item_id:231,magic_item_id:null,count:1,params})
+    }
   } : process.argv.includes('--rest-dice') ? ({hero})=>{
     hero.data.values.hp={current:28,max:29,temp:2,hitDice:[{die:'d8',total:2,used:0},{die:'d10',total:2,used:2}]}
     hero.data.values.CON={value:14}
@@ -921,6 +932,12 @@ async function check(){
     if (process.argv.includes('--signed-in') && process.argv.includes('--weapons')) {
       const {weaponSmoke}=await import('./weapon-smoke.mjs')
       await weaponSmoke(page,url,capture,api.requests)
+      assert.deepEqual(errors,[])
+      return
+    }
+    if (process.argv.includes('--signed-in') && process.argv.includes('--equipment-source')) {
+      const {equipmentSourceSmoke}=await import('./metrics-smoke.mjs')
+      await equipmentSourceSmoke(page,url,capture,api.requests)
       assert.deepEqual(errors,[])
       return
     }

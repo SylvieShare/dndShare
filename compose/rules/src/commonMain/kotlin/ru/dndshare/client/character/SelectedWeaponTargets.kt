@@ -21,7 +21,7 @@ fun selectedWeaponTargets(
 ): List<SelectedWeaponTarget> =
     inventoryInstances(sheet).mapNotNull { (entry, equipped) ->
         val item =
-            items[(entry["magic_item_id"] ?: entry["item_id"]).referenceId()]
+            items[entry.inventoryReference()]
                 ?: return@mapNotNull null
         val rule = item.data["selected_target"] as? JsonObject ?: return@mapNotNull null
         val uid = entry.text("uid")

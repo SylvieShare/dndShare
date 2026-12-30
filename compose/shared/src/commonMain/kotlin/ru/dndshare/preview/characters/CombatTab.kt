@@ -109,10 +109,9 @@ internal fun CombatTab(editor: SheetEditor, derived: DndDerivedValues) {
         if (!editor.owner) return@remember emptyList()
         inventoryInstances(sheet).filter { (entry, _) ->
             val item = derived.items[entry.inventoryReference()]
-            entry.activeUnit() && entry["count"].number(1) > 0 && entry.text("uid").isNotBlank() &&
+            entry.activeUnit() && entry.text("uid").isNotBlank() &&
                 (item?.data?.get("usable") is JsonObject ||
-                    (derived.items[(entry["magic_item_id"] ?: entry["item_id"]).referenceId()]
-                        ?.data?.get("confirmed_uses").arrayValue().isNotEmpty() &&
+                    (item?.data?.get("confirmed_uses").arrayValue().isNotEmpty() &&
                         confirmedItemUses(sheet, derived.items, entry.text("uid")).isNotEmpty()))
         }
     }

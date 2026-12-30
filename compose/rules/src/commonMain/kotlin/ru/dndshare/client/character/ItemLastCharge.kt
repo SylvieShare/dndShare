@@ -139,7 +139,7 @@ fun lastChargeEvent(sheet: CharacterSheet, uid: String, roll: DiceResult?): Shee
     val rule = check["rule"].objectValue()
     val name = check.text("source_name").ifBlank { "Предмет" }
     val entry = inventoryInstances(sheet).first { it.first.text("uid") == uid }.first
-    val itemId = entry["magic_item_id"].referenceId() ?: entry["item_id"].referenceId()
+    val itemId = entry.inventoryReference()
     val label = when {
         roll == null -> "Отменена проверка последнего заряда"
         roll.total <= rule["failure_max"].number() -> "Последний заряд · $name: магия утрачена"

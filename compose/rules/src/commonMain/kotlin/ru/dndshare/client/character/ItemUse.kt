@@ -33,11 +33,13 @@ data class ItemUse(
 fun JsonObject.inventoryReference() =
     this["magic_item_id"].referenceId()?.takeIf { it>0 } ?: this["item_id"].referenceId()?.takeIf { it>0 }
 
-fun JsonObject.activeUnit():Boolean {
-    val params=this["params"].objectValue()
-    return params["magic"].objectValue()["lost"]!=JsonPrimitive(true) &&
-        params["creation"].objectValue()["expired"]!=JsonPrimitive(true)
-}
+/** Losing magic leaves the physical base intact. Expiry removes the unit itself. */
+fun JsonObject.hasPhysicalUnit(): Boolean =
+    this["count"].number(1) > 0 &&
+        this["params"].objectValue()["creation"].objectValue()["expired"] != JsonPrimitive(true)
+
+fun JsonObject.activeUnit(): Boolean =
+    hasPhysicalUnit() && this["params"].objectValue()["magic"].objectValue()["lost"] != JsonPrimitive(true)
 
 fun CharacterSheet.usableItem(source:String,uid:String,item:CatalogueItem):ItemUse {
     require(templateName=="DND5" && uid.isNotBlank() && uid.encodeToByteArray().size<=200)

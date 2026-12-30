@@ -65,7 +65,7 @@ fun magicBaseKinds(item: CatalogueItem):List<MagicEquipmentKind> =
     MagicEquipmentKind.entries.filter { item.typeId==19L && item.data[it.field] is JsonObject }
 
 fun magicSource(entry:JsonObject,items:Map<Long,CatalogueItem>):CatalogueItem? =
-    items[entry["magic_item_id"].referenceId() ?: entry["item_id"].referenceId()]?.takeIf { it.typeId==19L }
+    items[entry.inventoryReference()]?.takeIf { it.typeId==19L }
 
 fun chosenBase(item:CatalogueItem,entry:JsonObject,kind:MagicEquipmentKind):Long? =
     if (kind==MagicEquipmentKind.Weapon && entry["magic_item_id"].referenceId()==item.id)

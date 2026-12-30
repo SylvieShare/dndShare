@@ -40,7 +40,7 @@ fun inventoryInsertPatch(
     require(slots.values.none { it.number(-1) == slot }) { "Ячейка уже занята." }
     require(item?.typeId!=19L || count<=999) { "Добавьте не более 999 экземпляров за раз." }
     if (item?.typeId==19L) {
-        require(customized!=null && (customized["magic_item_id"].referenceId() ?: customized["item_id"].referenceId())==item.id) {
+        require(customized!=null && customized.inventoryReference()==item.id) {
             "Настройте магический предмет."
         }
     } else require(customized==null)

@@ -142,7 +142,7 @@ fun featureOwnerIds(sheet: CharacterSheet): Set<Long> = buildSet {
         sheet.values[key].arrayValue().mapNotNullTo(this) { it.referenceId() }
     }
     inventoryInstances(sheet).mapNotNullTo(this) {
-        (it.first["magic_item_id"] ?: it.first["item_id"]).referenceId()
+        it.first.inventoryReference()
     }
 }
 

@@ -66,3 +66,47 @@ export async function metricsSmoke(page, url, capture, requests) {
   await capture('metrics-active')
   assert.equal(writes(), initial + 5)
 }
+
+// A nullable magic reference must render exactly like a missing reference.
+// Compare both to a sheet without equipment to avoid two identical empty views.
+export async function equipmentSourceSmoke(page,url,capture,requests){
+  assert.equal(new URL(url).hostname,'127.0.0.1')
+  const browser=page.context().browser()
+  async function visit(tab,mode){
+    await tab.setViewportSize({width:390,height:915})
+    if(mode!=='nullable')await tab.route(url+'api/char/hero',async route=>{
+      const response=await route.fetch()
+      const json=await response.json()
+      const items=json.data.values.items
+      if(mode==='empty') {
+        items.equipped=[]
+        items.sections=[]
+      } else {
+        for(const row of [...items.equipped,...items.sections[0].items])delete row.magic_item_id
+      }
+      await route.fulfill({response,json})
+    })
+    await tab.goto('about:blank')
+    const ready=tab.waitForResponse(r=>r.url()===url+'api/char/hero/sessions' && r.ok())
+    await tab.goto(url+'#/char/hero')
+    await ready
+    await tab.waitForSelector('canvas')
+    await tab.waitForTimeout(2600)
+    return {
+      hp:await tab.screenshot({clip:{x:166,y:38,width:53,height:22}}),
+      armor:await tab.screenshot({clip:{x:32,y:92,width:28,height:26}}),
+    }
+  }
+  const reference=await visit(page,'nullable')
+  await capture('equipment-source')
+  for(const mode of ['absent','empty']){
+    const control=await browser.newPage({locale:'ru-RU',serviceWorkers:'block'})
+    try{
+      const current=await visit(control,mode)
+      for(const field of ['hp','armor'])assert.equal(reference[field].equals(current[field]),mode==='absent',mode+' '+field)
+    }finally{await control.close()}
+  }
+  await page.mouse.click(32,109)
+  await capture('equipment-source-armor',650)
+  assert.ok(!requests.some(r=>r.startsWith('PATCH /char/hero/data')))
+}

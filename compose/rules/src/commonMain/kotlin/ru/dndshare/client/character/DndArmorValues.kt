@@ -22,7 +22,8 @@ internal data class ArmorOption(val item:CatalogueItem,val rule:JsonObject,val s
 internal class ArmorSources(private val derived:DndDerivedValues) {
     private val sheet=derived.sheet
     private val options=inventoryInstances(sheet).filter { it.second }.mapNotNull { (entry,_) ->
-        val original=derived.items[(entry["magic_item_id"] ?: entry["item_id"]).referenceId()] ?: return@mapNotNull null
+        if (!entry.hasPhysicalUnit()) return@mapNotNull null
+        val original=derived.items[entry.inventoryReference()] ?: return@mapNotNull null
         val item=resolveArmor(original,entry,derived) ?: return@mapNotNull null
         val rule=item.data["armor"] as? JsonObject ?: return@mapNotNull null
         if (item.typeId !in listOf(12L,19L)) return@mapNotNull null

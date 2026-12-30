@@ -26,9 +26,9 @@ fun confirmedItemUses(
     val (entry, equipped) =
         inventoryInstances(sheet).firstOrNull { it.first.text("uid") == uid } ?: return emptyList()
     val item =
-        items[(entry["magic_item_id"] ?: entry["item_id"]).referenceId()] ?: return emptyList()
+        items[entry.inventoryReference()] ?: return emptyList()
     val magic = entry["params"].objectValue()["magic"].objectValue()
-    if (magic["lost"] == JsonPrimitive(true)) return emptyList()
+    if (!entry.activeUnit()) return emptyList()
     // Resource activation is independent of a use's refined activation.
     val resources = resourceControls(sheet, items)
     return item.data["confirmed_uses"]
@@ -105,10 +105,10 @@ fun itemUseDawnCandidates(
 ): List<ItemUseDawn> =
     inventoryInstances(sheet).flatMap { (entry, _) ->
         val item =
-            items[(entry["magic_item_id"] ?: entry["item_id"]).referenceId()]
+            items[entry.inventoryReference()]
                 ?: return@flatMap emptyList()
         val magic = entry["params"].objectValue()["magic"].objectValue()
-        if (magic["lost"] == JsonPrimitive(true)) return@flatMap emptyList()
+        if (!entry.activeUnit()) return@flatMap emptyList()
         item.data["confirmed_uses"].arrayValue().mapNotNull { raw ->
             val rule = raw.objectValue()
             val count = magic["use_cooldowns"].objectValue()[rule.text("key")].number()

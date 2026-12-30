@@ -22,7 +22,7 @@ fun weaponUseRules(
     val (entry, equipped) =
         inventoryInstances(sheet).firstOrNull { it.first.text("uid") == uid } ?: return emptyList()
     val item =
-        items[(entry["magic_item_id"] ?: entry["item_id"]).referenceId()] ?: return emptyList()
+        items[entry.inventoryReference()] ?: return emptyList()
     if (!magicActive(item, entry, equipped, sheet)) return emptyList()
     val resources = resourceControls(sheet, items)
     return item.data["weapon_uses"].arrayValue().map { raw ->

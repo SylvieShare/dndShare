@@ -50,7 +50,7 @@ internal class CombatActions(private val derived: DndDerivedValues) {
         weaponReadouts(sheet,weaponEntries,derived.items,derived.metadata)
     }
     val activeWeapons by lazy {
-        weaponEntries.filter { it.text("uid").isNotBlank() && it.activeUnit() && it["count"].number(1)>0 }
+        weaponEntries.filter { it.text("uid").isNotBlank() && it.activeUnit() }
             .mapNotNull { weaponViews[it] }
     }
     val weaponResources by lazy {
