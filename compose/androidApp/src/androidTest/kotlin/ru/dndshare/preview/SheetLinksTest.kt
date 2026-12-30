@@ -32,7 +32,8 @@ class SheetLinksTest {
             .getString("fixture")=="slow-sheet")
         check(ui.activity.packageName=="ru.dndshare.preview.smoke")
         waitFor("Аделина")
-        open("dndshare-preview://open/char/runner?tab=cyberware")
+        // The implicit link case may already have cached runner in the same process.
+        open("dndshare-preview://open/char/cold-runner?tab=cyberware")
         waitFor("Открываем лист")
         for (text in listOf("КД","Инициатива","Кубики","Статы","Магия")) {
             ui.onAllNodesWithText(text,useUnmergedTree=true).assertCountEquals(0)
@@ -76,11 +77,11 @@ class SheetLinksTest {
         waitFor("Персонаж не найден")
         ui.onNodeWithText("К персонажам").performClick()
         waitFor("Аделина")
-        open("https://new.dndshare.ru/char/runner?tab=cyberware")
+        open("https://new.dndshare.ru/char/runner?tab=cyber%77are")
         waitFor("Установить имплант")
         ui.activityRule.scenario.recreate()
         waitFor("Установить имплант")
-        open("dndshare-preview://open/char/night?tab=advantages")
+        open("dndshare-preview://open/index.html#/char/night?tab=advantages")
         waitFor("Дисциплины")
         open("https://dndshare.ru/char/hero?tab=spells")
         waitFor("Ячейки заклинаний")

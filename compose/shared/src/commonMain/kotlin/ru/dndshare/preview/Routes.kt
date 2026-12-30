@@ -38,9 +38,9 @@ internal fun appPath(input: String): String? {
     val anchor = destination.substringAfter('#', "").takeIf(id::matches)?.let { "#$it" }.orEmpty()
     val path = link.substringBefore('?').removeSuffix("/").ifEmpty { "/" }
     if (!path.startsWith('/') || path.contains("//")) return null
-    val query = link.substringAfter('?', "").split('&')
-    fun argument(name: String): String? = query.singleOrNull { it.startsWith("$name=") }
-        ?.substringAfter('=')?.takeIf(id::matches)
+    if (path == "/index.html") return "/"
+    // Vue encodes query values. Decode once, then apply the same token allowlist.
+    fun argument(name: String): String? = linkArgument(link, name)?.takeIf(id::matches)
     fun positive(name: String) = argument(name)?.toLongOrNull()?.takeIf { it > 0 }
     val parts = path.drop(1).split('/')
     if (parts.size == 2 && parts.first() == "sessions" && id.matches(parts.last())) {
@@ -74,7 +74,7 @@ internal fun appPath(input: String): String? {
         return path+if (fields.isEmpty()) "" else "?"+fields.joinToString("&")
     }
     if (path=="/search") return cataloguePath(link,path)
-    if (path == "/handbook/rules") return "/rules/dnd5e/2014"
+    if (path == "/handbook/rules") return "/rules/dnd5e/2014" + anchor
     if (path == "/handbook" || path == "/handbook/objects" || path == "/handbook/dictionary") {
         val type = positive("type")
         val item = positive("item")

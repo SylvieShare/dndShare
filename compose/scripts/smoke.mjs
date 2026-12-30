@@ -380,7 +380,7 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
 const serve = process.argv.includes('--serve')
 const server = fixtureServer(serve && process.argv.includes('--slow-sheet') ? {
   handle(req,res){
-    if(req.method!=='GET'||req.url!=='/api/char/runner')return api.handle(req,res)
+    if(req.method!=='GET'||req.url!=='/api/char/cold-runner')return api.handle(req,res)
     const timer=setTimeout(()=>api.handle(req,res),3500)
     res.once('close',()=>clearTimeout(timer))
   }

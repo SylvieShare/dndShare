@@ -145,6 +145,12 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
 
     private fun accept(safe:String,replaceTop:Boolean) {
         onLeave=null
+        // A confirmed navigation supersedes a pending return from expired authentication.
+        // Leave the form open only if the new page also requires sign-in.
+        if (interrupted != null || (auth && privateRoute(current))) {
+            interrupted = null
+            if (!privateRoute(safe)) cancelAuth()
+        }
         if (safe != current && current.startsWith("/chars/new")) guestWizard = null
         if (current == "/chars/preview" && safe != "/chars/preview") preview = null
         if (canGoBack && (replaceTop || (safe.startsWith("/char/") && safe.pageKey==current.pageKey)))

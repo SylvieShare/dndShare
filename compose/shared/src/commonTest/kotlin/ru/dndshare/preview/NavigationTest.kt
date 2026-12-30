@@ -21,6 +21,53 @@ class NavigationTest {
         }
     }
 
+    @Test fun indexShellAndEscapedQueryValuesKeepTheDestination() {
+        val link="https://new.dndshare.ru/index.html#/char/hero?tab=weap%6Fns&session=table%2D2"
+        val expected="/char/hero?tab=weapons&session=table-2"
+        assertEquals(expected,Navigation(link).current)
+        assertEquals(expected,appPath(expected))
+        assertEquals("/sessions/table?view=npcs&npc=12",appPath("/sessions/table?view=%6Epcs&npc=%31%32"))
+        assertEquals("/handbook/objects/5?item=2",appPath("/handbook/objects?type=%35&item=%32"))
+        assertEquals("/rules/dnd5e/2014#basics",appPath("/handbook/rules#basics"))
+        for (invalid in listOf("/other/index.html#/chars","/index.html#//other","/index.html#/char/a#/account"))
+            assertNull(appPath(invalid), invalid)
+        for (invalid in listOf("a%2Fb","a%5Cb","%252F","%00","x%26y","a%23b","%FF","%zz"))
+            assertEquals("/char/hero",appPath("/char/hero?session=$invalid"))
+    }
+
+    @Test fun newLinkSupersedesExpiredEditorOnlyAfterAcceptance() {
+        val nav=Navigation("/char/hero?tab=spells")
+        nav.resolveOwner(7)
+        nav.resolveOwner(null,expired=true)
+        assertFalse(nav.openLink("https://example.org/char/other"))
+        assertTrue(nav.renewingSession)
+        var accept:(()->Unit)?=null
+        nav.protectExit { accept=it;true }
+        assertTrue(nav.openLink("https://dndshare.ru/sessions/table?view=events"))
+        assertTrue(nav.renewingSession)
+        assertNotNull(accept).invoke()
+        assertFalse(nav.renewingSession)
+        assertTrue(nav.auth)
+        nav.resolveOwner(7)
+        assertEquals("/sessions/table?view=events",nav.current)
+        assertFalse(nav.history().any { it.contains("hero") })
+    }
+
+    @Test fun leavingProtectedRouteDismissesItsLoginWithoutLeakingThePreviousEditor() {
+        val nav=Navigation("/account")
+        nav.resolveOwner(null)
+        nav.login()
+        nav.restore("/handbook")
+        assertFalse(nav.auth)
+        nav.resolveOwner(7)
+        nav.go("/char/hero")
+        nav.resolveOwner(null,expired=true)
+        nav.openLink("https://dndshare.ru/rules/basics")
+        assertFalse(nav.auth || nav.renewingSession)
+        nav.resolveOwner(7)
+        assertEquals("/rules/dnd5e/2014/basics",nav.current)
+    }
+
     @Test fun printRouteKeepsTheOriginalSectionAndSessionInBackHistory() {
         val nav=Navigation()
         val path="/char/runner?tab=combat&session=table"
