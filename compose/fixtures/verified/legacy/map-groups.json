@@ -1,0 +1,820 @@
+{
+  "document": {
+    "version": 2,
+    "kind": "tiles",
+    "width": 6,
+    "height": 4,
+    "grid": {
+      "visible": true
+    },
+    "tags": [],
+    "tiles": [
+      {
+        "id": "@tiles-0",
+        "modelId": "00000000-0000-0000-0000-000000000001",
+        "x": 2,
+        "y": 0,
+        "rotation": 90,
+        "level": 0,
+        "mirrored": true
+      },
+      {
+        "id": "@tiles-1",
+        "modelId": "00000000-0000-0000-0000-000000000002",
+        "x": 2,
+        "y": 1,
+        "rotation": 0,
+        "level": 1
+      }
+    ],
+    "objects": [
+      {
+        "id": "@objects-0",
+        "kind": "crate",
+        "rotation": 45,
+        "scale": 1.0,
+        "open": false,
+        "x": 2.5,
+        "y": 1.8,
+        "modelId": "00000000-0000-0000-0000-000000000003",
+        "placement": {
+          "tileId": "@tiles-0",
+          "point": 0
+        }
+      },
+      {
+        "id": "@objects-1",
+        "kind": "torch",
+        "rotation": 45,
+        "scale": 1.0,
+        "open": true,
+        "x": 3.5,
+        "y": 3.5
+      }
+    ],
+    "zones": [],
+    "areas": [
+      {
+        "id": "@areas-0",
+        "tileIds": [
+          "@tiles-1"
+        ],
+        "objectIds": [],
+        "name": "Кладовая",
+        "hidden": false,
+        "fog": true,
+        "color": "#cccccc"
+      }
+    ],
+    "lights": [
+      {
+        "id": "@lights-0",
+        "name": "Факел",
+        "kind": "torch",
+        "color": "#ff914c",
+        "x": 1.5,
+        "y": 1.5,
+        "elevation": 0,
+        "height": 1,
+        "intensity": 3.0,
+        "radius": 2.0,
+        "enabled": true,
+        "showMarker": true,
+        "shadows": true,
+        "flicker": true,
+        "offset": [
+          0,
+          0
+        ]
+      }
+    ],
+    "lightingEnabled": true,
+    "sun": {
+      "angle": 245,
+      "elevation": 50,
+      "enabled": true
+    },
+    "decals": [
+      {
+        "id": "@decals-0",
+        "name": "Руна",
+        "category": "graffiti",
+        "imageUrl": "/images/maps/decals/rune.svg",
+        "anchor": {
+          "kind": "tile",
+          "id": "@tiles-0"
+        },
+        "position": [
+          0.0,
+          0.5,
+          0.0
+        ],
+        "normal": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "width": 1.0,
+        "height": 1.0,
+        "depth": 0.15,
+        "rotation": 35.0,
+        "opacity": 0.75,
+        "color": "#ffffff"
+      }
+    ]
+  },
+  "models": {
+    "00000000-0000-0000-0000-000000000001": {
+      "id": "00000000-0000-0000-0000-000000000001",
+      "name": "Пол",
+      "tileType": "floor",
+      "width": 2,
+      "height": 1,
+      "collectionName": "",
+      "hidden": false,
+      "previewUrl": null,
+      "canStand": true,
+      "placementPoints": [
+        {
+          "x": 0.2,
+          "y": 0.5,
+          "elevation": 0.5,
+          "cell": {
+            "x": 0,
+            "y": 0
+          }
+        }
+      ],
+      "supportSlots": [
+        {
+          "x": 0,
+          "y": 0,
+          "width": 1,
+          "height": 1,
+          "elevation": 0.75,
+          "insertionRise": 0.05,
+          "insertionRises": {
+            "arm": 0.25
+          }
+        }
+      ],
+      "mountDepth": 0.125,
+      "mountProfile": "",
+      "surfaceHeight": 0.0,
+      "maxHeight": 0.0,
+      "placementOffset": null,
+      "lodUrl": null,
+      "renderUrl": null,
+      "assetBytes": null,
+      "collection": "",
+      "category": "",
+      "code": "",
+      "variantCode": "",
+      "definitionId": "",
+      "groupName": "",
+      "groupNameEn": "",
+      "nameEn": "",
+      "hasDecor": false,
+      "lightCount": 0
+    },
+    "00000000-0000-0000-0000-000000000002": {
+      "id": "00000000-0000-0000-0000-000000000002",
+      "name": "Стена",
+      "tileType": "wall",
+      "width": 1,
+      "height": 1,
+      "collectionName": "",
+      "hidden": false,
+      "previewUrl": null,
+      "canStand": false,
+      "placementPoints": null,
+      "supportSlots": null,
+      "mountDepth": 0.125,
+      "mountProfile": "arm",
+      "surfaceHeight": 0.0,
+      "maxHeight": 0.0,
+      "placementOffset": null,
+      "lodUrl": null,
+      "renderUrl": null,
+      "assetBytes": null,
+      "collection": "",
+      "category": "",
+      "code": "",
+      "variantCode": "",
+      "definitionId": "",
+      "groupName": "",
+      "groupNameEn": "",
+      "nameEn": "",
+      "hasDecor": false,
+      "lightCount": 0
+    },
+    "00000000-0000-0000-0000-000000000003": {
+      "id": "00000000-0000-0000-0000-000000000003",
+      "name": "Стол",
+      "tileType": "object",
+      "width": 1,
+      "height": 1,
+      "collectionName": "",
+      "hidden": false,
+      "previewUrl": null,
+      "canStand": false,
+      "placementPoints": null,
+      "supportSlots": null,
+      "mountDepth": 0.0,
+      "mountProfile": "",
+      "surfaceHeight": 0.0,
+      "maxHeight": 0.0,
+      "placementOffset": null,
+      "lodUrl": null,
+      "renderUrl": null,
+      "assetBytes": null,
+      "collection": "",
+      "category": "",
+      "code": "",
+      "variantCode": "",
+      "definitionId": "",
+      "groupName": "",
+      "groupNameEn": "",
+      "nameEn": "",
+      "hasDecor": false,
+      "lightCount": 0
+    }
+  },
+  "copied": {
+    "version": 2,
+    "kind": "tiles",
+    "width": 6,
+    "height": 4,
+    "grid": {
+      "visible": true
+    },
+    "tags": [],
+    "tiles": [
+      {
+        "id": "@tiles-0",
+        "modelId": "00000000-0000-0000-0000-000000000001",
+        "x": 2,
+        "y": 0,
+        "rotation": 90,
+        "level": 0,
+        "mirrored": true
+      },
+      {
+        "id": "@tiles-1",
+        "modelId": "00000000-0000-0000-0000-000000000002",
+        "x": 2,
+        "y": 1,
+        "rotation": 0,
+        "level": 1
+      },
+      {
+        "id": "@tiles-2",
+        "modelId": "00000000-0000-0000-0000-000000000001",
+        "x": 4,
+        "y": 1,
+        "rotation": 90,
+        "level": 0,
+        "mirrored": true
+      },
+      {
+        "id": "@tiles-3",
+        "modelId": "00000000-0000-0000-0000-000000000002",
+        "x": 4,
+        "y": 2,
+        "rotation": 0,
+        "level": 1
+      }
+    ],
+    "objects": [
+      {
+        "id": "@objects-0",
+        "kind": "crate",
+        "rotation": 45,
+        "scale": 1.0,
+        "open": false,
+        "x": 2.5,
+        "y": 1.8,
+        "modelId": "00000000-0000-0000-0000-000000000003",
+        "placement": {
+          "tileId": "@tiles-0",
+          "point": 0
+        }
+      },
+      {
+        "id": "@objects-1",
+        "kind": "torch",
+        "rotation": 45,
+        "scale": 1.0,
+        "open": true,
+        "x": 3.5,
+        "y": 3.5
+      },
+      {
+        "id": "@objects-2",
+        "kind": "crate",
+        "rotation": 45,
+        "scale": 1.0,
+        "open": false,
+        "x": 4.5,
+        "y": 2.8,
+        "modelId": "00000000-0000-0000-0000-000000000003",
+        "placement": {
+          "tileId": "@tiles-2",
+          "point": 0
+        }
+      }
+    ],
+    "zones": [],
+    "areas": [
+      {
+        "id": "@areas-0",
+        "tileIds": [
+          "@tiles-1"
+        ],
+        "objectIds": [],
+        "name": "Кладовая",
+        "hidden": false,
+        "fog": true,
+        "color": "#cccccc"
+      },
+      {
+        "id": "@areas-1",
+        "tileIds": [
+          "@tiles-2",
+          "@tiles-3"
+        ],
+        "objectIds": [
+          "@objects-2"
+        ],
+        "name": "Второй этаж",
+        "hidden": false,
+        "fog": false,
+        "color": "#8b5cf6"
+      }
+    ],
+    "lights": [
+      {
+        "id": "@lights-0",
+        "name": "Факел",
+        "kind": "torch",
+        "color": "#ff914c",
+        "x": 1.5,
+        "y": 1.5,
+        "elevation": 0,
+        "height": 1,
+        "intensity": 3.0,
+        "radius": 2.0,
+        "enabled": true,
+        "showMarker": true,
+        "shadows": true,
+        "flicker": true,
+        "offset": [
+          0,
+          0
+        ]
+      }
+    ],
+    "lightingEnabled": true,
+    "sun": {
+      "angle": 245,
+      "elevation": 50,
+      "enabled": true
+    },
+    "decals": [
+      {
+        "id": "@decals-0",
+        "name": "Руна",
+        "category": "graffiti",
+        "imageUrl": "/images/maps/decals/rune.svg",
+        "anchor": {
+          "kind": "tile",
+          "id": "@tiles-0"
+        },
+        "position": [
+          0.0,
+          0.5,
+          0.0
+        ],
+        "normal": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "width": 1.0,
+        "height": 1.0,
+        "depth": 0.15,
+        "rotation": 35.0,
+        "opacity": 0.75,
+        "color": "#ffffff"
+      },
+      {
+        "id": "@decals-1",
+        "name": "Руна",
+        "category": "graffiti",
+        "imageUrl": "/images/maps/decals/rune.svg",
+        "anchor": {
+          "kind": "tile",
+          "id": "@tiles-2"
+        },
+        "position": [
+          0.0,
+          0.5,
+          0.0
+        ],
+        "normal": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "width": 1.0,
+        "height": 1.0,
+        "depth": 0.15,
+        "rotation": 35.0,
+        "opacity": 0.75,
+        "color": "#ffffff"
+      }
+    ]
+  },
+  "removed": {
+    "version": 2,
+    "kind": "tiles",
+    "width": 6,
+    "height": 4,
+    "grid": {
+      "visible": true
+    },
+    "tags": [],
+    "tiles": [
+      {
+        "id": "@tiles-0",
+        "modelId": "00000000-0000-0000-0000-000000000001",
+        "x": 2,
+        "y": 0,
+        "rotation": 90,
+        "level": 0,
+        "mirrored": true
+      },
+      {
+        "id": "@tiles-1",
+        "modelId": "00000000-0000-0000-0000-000000000002",
+        "x": 2,
+        "y": 1,
+        "rotation": 0,
+        "level": 1
+      }
+    ],
+    "objects": [
+      {
+        "id": "@objects-0",
+        "kind": "crate",
+        "rotation": 45,
+        "scale": 1.0,
+        "open": false,
+        "x": 2.5,
+        "y": 1.8,
+        "modelId": "00000000-0000-0000-0000-000000000003",
+        "placement": {
+          "tileId": "@tiles-0",
+          "point": 0
+        }
+      },
+      {
+        "id": "@objects-1",
+        "kind": "torch",
+        "rotation": 45,
+        "scale": 1.0,
+        "open": true,
+        "x": 3.5,
+        "y": 3.5
+      }
+    ],
+    "zones": [],
+    "areas": [
+      {
+        "id": "@areas-0",
+        "tileIds": [
+          "@tiles-1"
+        ],
+        "objectIds": [],
+        "name": "Кладовая",
+        "hidden": false,
+        "fog": true,
+        "color": "#cccccc"
+      },
+      {
+        "id": "@areas-1",
+        "tileIds": [],
+        "objectIds": [],
+        "name": "Второй этаж",
+        "hidden": false,
+        "fog": false,
+        "color": "#8b5cf6"
+      }
+    ],
+    "lights": [
+      {
+        "id": "@lights-0",
+        "name": "Факел",
+        "kind": "torch",
+        "color": "#ff914c",
+        "x": 1.5,
+        "y": 1.5,
+        "elevation": 0,
+        "height": 1,
+        "intensity": 3.0,
+        "radius": 2.0,
+        "enabled": true,
+        "showMarker": true,
+        "shadows": true,
+        "flicker": true,
+        "offset": [
+          0,
+          0
+        ]
+      }
+    ],
+    "lightingEnabled": true,
+    "sun": {
+      "angle": 245,
+      "elevation": 50,
+      "enabled": true
+    },
+    "decals": [
+      {
+        "id": "@decals-0",
+        "name": "Руна",
+        "category": "graffiti",
+        "imageUrl": "/images/maps/decals/rune.svg",
+        "anchor": {
+          "kind": "tile",
+          "id": "@tiles-0"
+        },
+        "position": [
+          0.0,
+          0.5,
+          0.0
+        ],
+        "normal": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "width": 1.0,
+        "height": 1.0,
+        "depth": 0.15,
+        "rotation": 35.0,
+        "opacity": 0.75,
+        "color": "#ffffff"
+      }
+    ]
+  },
+  "surfaceHeight": 0.375,
+  "turned": {
+    "version": 2,
+    "kind": "tiles",
+    "width": 6,
+    "height": 4,
+    "grid": {
+      "visible": true
+    },
+    "tags": [],
+    "tiles": [
+      {
+        "id": "@tiles-0",
+        "modelId": "00000000-0000-0000-0000-000000000001",
+        "x": 2,
+        "y": 0,
+        "rotation": 180,
+        "level": 0,
+        "mirrored": true
+      },
+      {
+        "id": "@tiles-1",
+        "modelId": "00000000-0000-0000-0000-000000000002",
+        "x": 2,
+        "y": 0,
+        "rotation": 90,
+        "level": 1
+      }
+    ],
+    "objects": [
+      {
+        "id": "@objects-0",
+        "kind": "crate",
+        "rotation": 135,
+        "scale": 1.0,
+        "open": false,
+        "x": 2.2,
+        "y": 0.5,
+        "modelId": "00000000-0000-0000-0000-000000000003",
+        "placement": {
+          "tileId": "@tiles-0",
+          "point": 0
+        }
+      },
+      {
+        "id": "@objects-1",
+        "kind": "torch",
+        "rotation": 45,
+        "scale": 1.0,
+        "open": true,
+        "x": 3.5,
+        "y": 3.5
+      }
+    ],
+    "zones": [],
+    "areas": [
+      {
+        "id": "@areas-0",
+        "tileIds": [
+          "@tiles-1"
+        ],
+        "objectIds": [],
+        "name": "Кладовая",
+        "hidden": false,
+        "fog": true,
+        "color": "#cccccc"
+      }
+    ],
+    "lights": [
+      {
+        "id": "@lights-0",
+        "name": "Факел",
+        "kind": "torch",
+        "color": "#ff914c",
+        "x": 1.5,
+        "y": 1.5,
+        "elevation": 0,
+        "height": 1,
+        "intensity": 3.0,
+        "radius": 2.0,
+        "enabled": true,
+        "showMarker": true,
+        "shadows": true,
+        "flicker": true,
+        "offset": [
+          0,
+          0
+        ]
+      }
+    ],
+    "lightingEnabled": true,
+    "sun": {
+      "angle": 245,
+      "elevation": 50,
+      "enabled": true
+    },
+    "decals": [
+      {
+        "id": "@decals-0",
+        "name": "Руна",
+        "category": "graffiti",
+        "imageUrl": "/images/maps/decals/rune.svg",
+        "anchor": {
+          "kind": "tile",
+          "id": "@tiles-0"
+        },
+        "position": [
+          0.0,
+          0.5,
+          0.0
+        ],
+        "normal": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "width": 1.0,
+        "height": 1.0,
+        "depth": 0.15,
+        "rotation": 35.0,
+        "opacity": 0.75,
+        "color": "#ffffff"
+      }
+    ]
+  },
+  "mirrored": {
+    "version": 2,
+    "kind": "tiles",
+    "width": 6,
+    "height": 4,
+    "grid": {
+      "visible": true
+    },
+    "tags": [],
+    "tiles": [
+      {
+        "id": "@tiles-0",
+        "modelId": "00000000-0000-0000-0000-000000000001",
+        "x": 2,
+        "y": 0,
+        "rotation": 180,
+        "level": 0
+      },
+      {
+        "id": "@tiles-1",
+        "modelId": "00000000-0000-0000-0000-000000000002",
+        "x": 3,
+        "y": 0,
+        "rotation": 270,
+        "level": 1,
+        "mirrored": true
+      }
+    ],
+    "objects": [
+      {
+        "id": "@objects-0",
+        "kind": "crate",
+        "rotation": 135,
+        "scale": 1.0,
+        "open": false,
+        "x": 3.8,
+        "y": 0.5,
+        "modelId": "00000000-0000-0000-0000-000000000003",
+        "placement": {
+          "tileId": "@tiles-0",
+          "point": 0
+        }
+      },
+      {
+        "id": "@objects-1",
+        "kind": "torch",
+        "rotation": 45,
+        "scale": 1.0,
+        "open": true,
+        "x": 3.5,
+        "y": 3.5
+      }
+    ],
+    "zones": [],
+    "areas": [
+      {
+        "id": "@areas-0",
+        "tileIds": [
+          "@tiles-1"
+        ],
+        "objectIds": [],
+        "name": "Кладовая",
+        "hidden": false,
+        "fog": true,
+        "color": "#cccccc"
+      }
+    ],
+    "lights": [
+      {
+        "id": "@lights-0",
+        "name": "Факел",
+        "kind": "torch",
+        "color": "#ff914c",
+        "x": 1.5,
+        "y": 1.5,
+        "elevation": 0,
+        "height": 1,
+        "intensity": 3.0,
+        "radius": 2.0,
+        "enabled": true,
+        "showMarker": true,
+        "shadows": true,
+        "flicker": true,
+        "offset": [
+          0,
+          0
+        ]
+      }
+    ],
+    "lightingEnabled": true,
+    "sun": {
+      "angle": 245,
+      "elevation": 50,
+      "enabled": true
+    },
+    "decals": [
+      {
+        "id": "@decals-0",
+        "name": "Руна",
+        "category": "graffiti",
+        "imageUrl": "/images/maps/decals/rune.svg",
+        "anchor": {
+          "kind": "tile",
+          "id": "@tiles-0"
+        },
+        "position": [
+          0.0,
+          0.5,
+          0.0
+        ],
+        "normal": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "width": 1.0,
+        "height": 1.0,
+        "depth": 0.15,
+        "rotation": 35.0,
+        "opacity": 0.75,
+        "color": "#ffffff"
+      }
+    ]
+  }
+}

@@ -1,0 +1,699 @@
+[
+  {
+    "kind": "short",
+    "edition": "2014",
+    "values": {
+      "lvl": {
+        "level": 4
+      },
+      "CON": {
+        "value": {
+          "base": 14
+        }
+      },
+      "hp": {
+        "current": 7,
+        "max": {
+          "base": 18
+        },
+        "temp": 3,
+        "hitDice": [
+          {
+            "die": "d8",
+            "total": 2,
+            "used": 1
+          },
+          {
+            "die": "d10",
+            "total": 1,
+            "used": 0
+          }
+        ]
+      },
+      "resources": [
+        {
+          "title": "Утро",
+          "color_point": "#defabc",
+          "total": 4,
+          "value": 1,
+          "short_rest": true,
+          "other": "keep"
+        }
+      ],
+      "abilities_story": [
+        {
+          "id": 11,
+          "count": 1,
+          "resource_version": 1
+        }
+      ],
+      "spells": {
+        "slot_pools": {
+          "short_rest": [
+            {
+              "level": 1,
+              "used": 1
+            }
+          ],
+          "long_rest": [
+            {
+              "level": 2,
+              "used": 1
+            }
+          ]
+        }
+      }
+    },
+    "after": {
+      "lvl": {
+        "level": 4
+      },
+      "CON": {
+        "value": {
+          "base": 14
+        }
+      },
+      "hp": {
+        "current": 15,
+        "max": {
+          "base": 18
+        },
+        "temp": 3,
+        "hitDice": [
+          {
+            "die": "d8",
+            "total": 2,
+            "used": 2
+          },
+          {
+            "die": "d10",
+            "total": 1,
+            "used": 1
+          }
+        ]
+      },
+      "resources": [
+        {
+          "title": "Утро",
+          "color_point": "#defabc",
+          "total": 4,
+          "value": 4,
+          "short_rest": true,
+          "other": "keep"
+        }
+      ],
+      "abilities_story": [
+        {
+          "id": 11,
+          "count": 1,
+          "resource_version": 1
+        }
+      ],
+      "spells": {
+        "slot_pools": {
+          "short_rest": [
+            {
+              "level": 1,
+              "used": 0
+            }
+          ],
+          "long_rest": [
+            {
+              "level": 2,
+              "used": 1
+            }
+          ]
+        }
+      }
+    },
+    "items": [
+      {
+        "id": 11,
+        "typeId": 18,
+        "name": "Свет",
+        "nameEn": null,
+        "data": {
+          "max_use": 4,
+          "dawn_recovery": {
+            "mode": "roll",
+            "formula": "1к4 + 1"
+          }
+        },
+        "hidden": false,
+        "userId": null,
+        "changedAt": "",
+        "iconImageUrl": null,
+        "coverImageUrl": null,
+        "contentSources": [],
+        "compatibility": [],
+        "svg": null,
+        "automationStatus": null,
+        "automationNote": null,
+        "requiresPlayerInteraction": false
+      }
+    ],
+    "rolls": [
+      {
+        "die": "d8",
+        "amount": 4
+      },
+      {
+        "die": "d10",
+        "amount": 4
+      }
+    ],
+    "resources": [
+      [
+        "manual:resources:0",
+        "#defabc",
+        4,
+        4,
+        true
+      ],
+      [
+        "abilities:abilities_story:11",
+        "#38bdf8",
+        1,
+        4,
+        true
+      ]
+    ]
+  },
+  {
+    "kind": "long",
+    "edition": "2014",
+    "values": {
+      "lvl": {
+        "level": 4
+      },
+      "CON": {
+        "value": {
+          "base": 14
+        }
+      },
+      "hp": {
+        "current": 15,
+        "max": {
+          "base": 18
+        },
+        "temp": 3,
+        "hitDice": [
+          {
+            "die": "d8",
+            "total": 2,
+            "used": 2
+          },
+          {
+            "die": "d10",
+            "total": 1,
+            "used": 1
+          }
+        ]
+      },
+      "resources": [
+        {
+          "title": "Утро",
+          "color_point": "#defabc",
+          "total": 4,
+          "value": 4,
+          "short_rest": true,
+          "other": "keep"
+        }
+      ],
+      "abilities_story": [
+        {
+          "id": 11,
+          "count": 1,
+          "resource_version": 1
+        }
+      ],
+      "spells": {
+        "slot_pools": {
+          "short_rest": [
+            {
+              "level": 1,
+              "used": 0
+            }
+          ],
+          "long_rest": [
+            {
+              "level": 2,
+              "used": 1
+            }
+          ]
+        }
+      }
+    },
+    "after": {
+      "lvl": {
+        "level": 4
+      },
+      "CON": {
+        "value": {
+          "base": 14
+        }
+      },
+      "hp": {
+        "current": 18,
+        "max": {
+          "base": 18
+        },
+        "temp": 0,
+        "hitDice": [
+          {
+            "die": "d8",
+            "total": 2,
+            "used": 1
+          },
+          {
+            "die": "d10",
+            "total": 1,
+            "used": 1
+          }
+        ],
+        "ds_success": 0,
+        "ds_failure": 0
+      },
+      "resources": [
+        {
+          "title": "Утро",
+          "color_point": "#defabc",
+          "total": 4,
+          "value": 4,
+          "short_rest": true,
+          "other": "keep"
+        }
+      ],
+      "abilities_story": [
+        {
+          "id": 11,
+          "count": 1,
+          "resource_version": 1
+        }
+      ],
+      "spells": {
+        "slot_pools": {
+          "short_rest": [
+            {
+              "level": 1,
+              "used": 0
+            }
+          ],
+          "long_rest": [
+            {
+              "level": 2,
+              "used": 0
+            }
+          ]
+        }
+      }
+    },
+    "items": [
+      {
+        "id": 11,
+        "typeId": 18,
+        "name": "Свет",
+        "nameEn": null,
+        "data": {
+          "max_use": 4,
+          "dawn_recovery": {
+            "mode": "roll",
+            "formula": "1к4 + 1"
+          }
+        },
+        "hidden": false,
+        "userId": null,
+        "changedAt": "",
+        "iconImageUrl": null,
+        "coverImageUrl": null,
+        "contentSources": [],
+        "compatibility": [],
+        "svg": null,
+        "automationStatus": null,
+        "automationNote": null,
+        "requiresPlayerInteraction": false
+      }
+    ],
+    "rolls": [],
+    "resources": [
+      [
+        "manual:resources:0",
+        "#defabc",
+        4,
+        4,
+        true
+      ],
+      [
+        "abilities:abilities_story:11",
+        "#38bdf8",
+        1,
+        4,
+        true
+      ]
+    ]
+  },
+  {
+    "kind": "long",
+    "edition": "2024",
+    "values": {
+      "lvl": {
+        "level": 4
+      },
+      "CON": {
+        "value": {
+          "base": 14
+        }
+      },
+      "hp": {
+        "current": 15,
+        "max": {
+          "base": 18
+        },
+        "temp": 3,
+        "hitDice": [
+          {
+            "die": "d8",
+            "total": 2,
+            "used": 2
+          },
+          {
+            "die": "d10",
+            "total": 1,
+            "used": 1
+          }
+        ]
+      },
+      "resources": [
+        {
+          "title": "Утро",
+          "color_point": "#defabc",
+          "total": 4,
+          "value": 4,
+          "short_rest": true,
+          "other": "keep"
+        }
+      ],
+      "abilities_story": [
+        {
+          "id": 11,
+          "count": 1,
+          "resource_version": 1
+        }
+      ],
+      "spells": {
+        "slot_pools": {
+          "short_rest": [
+            {
+              "level": 1,
+              "used": 0
+            }
+          ],
+          "long_rest": [
+            {
+              "level": 2,
+              "used": 1
+            }
+          ]
+        }
+      }
+    },
+    "after": {
+      "lvl": {
+        "level": 4
+      },
+      "CON": {
+        "value": {
+          "base": 14
+        }
+      },
+      "hp": {
+        "current": 18,
+        "max": {
+          "base": 18
+        },
+        "temp": 0,
+        "hitDice": [
+          {
+            "die": "d8",
+            "total": 2,
+            "used": 0
+          },
+          {
+            "die": "d10",
+            "total": 1,
+            "used": 0
+          }
+        ],
+        "ds_success": 0,
+        "ds_failure": 0
+      },
+      "resources": [
+        {
+          "title": "Утро",
+          "color_point": "#defabc",
+          "total": 4,
+          "value": 4,
+          "short_rest": true,
+          "other": "keep"
+        }
+      ],
+      "abilities_story": [
+        {
+          "id": 11,
+          "count": 1,
+          "resource_version": 1
+        }
+      ],
+      "spells": {
+        "slot_pools": {
+          "short_rest": [
+            {
+              "level": 1,
+              "used": 0
+            }
+          ],
+          "long_rest": [
+            {
+              "level": 2,
+              "used": 0
+            }
+          ]
+        }
+      }
+    },
+    "items": [
+      {
+        "id": 11,
+        "typeId": 18,
+        "name": "Свет",
+        "nameEn": null,
+        "data": {
+          "max_use": 4,
+          "dawn_recovery": {
+            "mode": "roll",
+            "formula": "1к4 + 1"
+          }
+        },
+        "hidden": false,
+        "userId": null,
+        "changedAt": "",
+        "iconImageUrl": null,
+        "coverImageUrl": null,
+        "contentSources": [],
+        "compatibility": [],
+        "svg": null,
+        "automationStatus": null,
+        "automationNote": null,
+        "requiresPlayerInteraction": false
+      }
+    ],
+    "rolls": [],
+    "resources": [
+      [
+        "manual:resources:0",
+        "#defabc",
+        4,
+        4,
+        true
+      ],
+      [
+        "abilities:abilities_story:11",
+        "#38bdf8",
+        1,
+        4,
+        true
+      ]
+    ]
+  },
+  {
+    "kind": "dawn",
+    "edition": "2014",
+    "values": {
+      "lvl": {
+        "level": 4
+      },
+      "CON": {
+        "value": {
+          "base": 14
+        }
+      },
+      "hp": {
+        "current": 7,
+        "max": {
+          "base": 18
+        },
+        "temp": 3,
+        "hitDice": [
+          {
+            "die": "d8",
+            "total": 2,
+            "used": 1
+          },
+          {
+            "die": "d10",
+            "total": 1,
+            "used": 0
+          }
+        ]
+      },
+      "resources": [
+        {
+          "title": "Утро",
+          "color_point": "#defabc",
+          "total": 4,
+          "value": 1,
+          "short_rest": true,
+          "other": "keep"
+        }
+      ],
+      "abilities_story": [
+        {
+          "id": 11,
+          "count": 1,
+          "resource_version": 1
+        }
+      ],
+      "spells": {
+        "slot_pools": {
+          "short_rest": [
+            {
+              "level": 1,
+              "used": 1
+            }
+          ],
+          "long_rest": [
+            {
+              "level": 2,
+              "used": 1
+            }
+          ]
+        }
+      }
+    },
+    "after": {
+      "lvl": {
+        "level": 4
+      },
+      "CON": {
+        "value": {
+          "base": 14
+        }
+      },
+      "hp": {
+        "current": 7,
+        "max": {
+          "base": 18
+        },
+        "temp": 3,
+        "hitDice": [
+          {
+            "die": "d8",
+            "total": 2,
+            "used": 1
+          },
+          {
+            "die": "d10",
+            "total": 1,
+            "used": 0
+          }
+        ]
+      },
+      "resources": [
+        {
+          "title": "Утро",
+          "color_point": "#defabc",
+          "total": 4,
+          "value": 1,
+          "short_rest": true,
+          "other": "keep"
+        }
+      ],
+      "abilities_story": [
+        {
+          "id": 11,
+          "count": 4,
+          "resource_version": 1
+        }
+      ],
+      "spells": {
+        "slot_pools": {
+          "short_rest": [
+            {
+              "level": 1,
+              "used": 1
+            }
+          ],
+          "long_rest": [
+            {
+              "level": 2,
+              "used": 1
+            }
+          ]
+        }
+      }
+    },
+    "items": [
+      {
+        "id": 11,
+        "typeId": 18,
+        "name": "Свет",
+        "nameEn": null,
+        "data": {
+          "max_use": 4,
+          "dawn_recovery": {
+            "mode": "roll",
+            "formula": "1к4 + 1"
+          }
+        },
+        "hidden": false,
+        "userId": null,
+        "changedAt": "",
+        "iconImageUrl": null,
+        "coverImageUrl": null,
+        "contentSources": [],
+        "compatibility": [],
+        "svg": null,
+        "automationStatus": null,
+        "automationNote": null,
+        "requiresPlayerInteraction": false
+      }
+    ],
+    "rolls": [],
+    "resources": [
+      [
+        "manual:resources:0",
+        "#defabc",
+        1,
+        4,
+        true
+      ],
+      [
+        "abilities:abilities_story:11",
+        "#38bdf8",
+        4,
+        4,
+        true
+      ]
+    ]
+  }
+]

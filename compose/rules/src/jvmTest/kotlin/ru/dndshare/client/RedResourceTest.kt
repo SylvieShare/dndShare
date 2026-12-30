@@ -52,5 +52,6 @@ class RedResourceTest {
         val dir=Path.of("build/test-red")
         Files.createDirectories(dir)
         Files.writeString(dir.resolve("resources.json"),rows.toString())
+        ru.dndshare.testing.verifyRules("red-resources", rows)
     }
 }

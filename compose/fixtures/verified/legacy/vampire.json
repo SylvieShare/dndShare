@@ -1,0 +1,279 @@
+{
+  "points": {
+    "strength": {
+      "label": "Сила",
+      "limit": 5
+    },
+    "dexterity": {
+      "label": "Ловкость",
+      "limit": 5
+    },
+    "stamina": {
+      "label": "Выносливость",
+      "limit": 5
+    },
+    "charisma": {
+      "label": "Обаяние",
+      "limit": 5
+    },
+    "manipulation": {
+      "label": "Манипуляция",
+      "limit": 5
+    },
+    "appearance": {
+      "label": "Внешность",
+      "limit": 5
+    },
+    "perception": {
+      "label": "Восприятие",
+      "limit": 5
+    },
+    "intelligence": {
+      "label": "Интеллект",
+      "limit": 5
+    },
+    "wits": {
+      "label": "Смекалка",
+      "limit": 5
+    },
+    "athletics": {
+      "label": "Атлетика",
+      "limit": 5
+    },
+    "alertness": {
+      "label": "Бдительность",
+      "limit": 5
+    },
+    "brawl": {
+      "label": "Драка",
+      "limit": 5
+    },
+    "intimidation": {
+      "label": "Запугивание",
+      "limit": 5
+    },
+    "expression": {
+      "label": "Красноречие",
+      "limit": 5
+    },
+    "leadership": {
+      "label": "Лидерство",
+      "limit": 5
+    },
+    "streetwise": {
+      "label": "Уличное чутьё",
+      "limit": 5
+    },
+    "subterfuge": {
+      "label": "Хитрость",
+      "limit": 5
+    },
+    "dodge": {
+      "label": "Шестое чувство",
+      "limit": 5
+    },
+    "empathy": {
+      "label": "Эмпатия",
+      "limit": 5
+    },
+    "drive": {
+      "label": "Вождение",
+      "limit": 5
+    },
+    "security": {
+      "label": "Воровство",
+      "limit": 5
+    },
+    "survival": {
+      "label": "Выживание",
+      "limit": 5
+    },
+    "performance": {
+      "label": "Исполнение",
+      "limit": 5
+    },
+    "animal_ken": {
+      "label": "Обращение с животными",
+      "limit": 5
+    },
+    "crafts": {
+      "label": "Ремесло",
+      "limit": 5
+    },
+    "stealth": {
+      "label": "Скрытность",
+      "limit": 5
+    },
+    "firearms": {
+      "label": "Стрельба",
+      "limit": 5
+    },
+    "melee": {
+      "label": "Фехтование",
+      "limit": 5
+    },
+    "etiquette": {
+      "label": "Этикет",
+      "limit": 5
+    },
+    "linguistics": {
+      "label": "Гуманитарные науки",
+      "limit": 5
+    },
+    "academics": {
+      "label": "Естественные науки",
+      "limit": 5
+    },
+    "law": {
+      "label": "Законы",
+      "limit": 5
+    },
+    "computer": {
+      "label": "Информатика",
+      "limit": 5
+    },
+    "medicine": {
+      "label": "Медицина",
+      "limit": 5
+    },
+    "occult": {
+      "label": "Оккультизм",
+      "limit": 5
+    },
+    "politics": {
+      "label": "Политика",
+      "limit": 5
+    },
+    "investigation": {
+      "label": "Расследование",
+      "limit": 5
+    },
+    "finance": {
+      "label": "Финансы",
+      "limit": 5
+    },
+    "electronics": {
+      "label": "Электроника",
+      "limit": 5
+    },
+    "conscience": {
+      "label": "Совесть / Решимость",
+      "limit": 5
+    },
+    "self_control": {
+      "label": "Самоконтроль / Инстинкты",
+      "limit": 5
+    },
+    "courage": {
+      "label": "Смелость",
+      "limit": 5
+    },
+    "humanity": {
+      "label": "Человечность",
+      "limit": 10
+    },
+    "willpower_perm": {
+      "label": "Постоянная",
+      "limit": 10
+    },
+    "willpower_temp": {
+      "label": "Временная",
+      "limit": 10
+    }
+  },
+  "disciplines": [
+    {
+      "name": "",
+      "value": 0
+    },
+    {
+      "name": "",
+      "value": 0
+    },
+    {
+      "name": "",
+      "value": 0
+    },
+    {
+      "name": "",
+      "value": 0
+    },
+    {
+      "name": "Тень",
+      "value": 5
+    }
+  ],
+  "backgrounds": [
+    {
+      "name": "",
+      "value": 0
+    },
+    {
+      "name": "",
+      "value": 0
+    },
+    {
+      "name": "",
+      "value": 0
+    },
+    {
+      "name": "",
+      "value": 0
+    },
+    {
+      "name": "Тень",
+      "value": 5
+    }
+  ],
+  "xp": [
+    {
+      "data": {
+        "base": 15,
+        "bonuses": []
+      },
+      "total": 15
+    },
+    {
+      "data": {
+        "base": 15,
+        "bonuses": [
+          {
+            "name": "",
+            "value": -7
+          }
+        ]
+      },
+      "total": 8
+    },
+    {
+      "data": {
+        "base": 60,
+        "bonuses": [
+          -4,
+          {
+            "name": "Тень",
+            "value": 2
+          }
+        ]
+      },
+      "total": 58
+    },
+    {
+      "data": {
+        "base": 60,
+        "bonuses": [
+          -4,
+          {
+            "name": "Тень",
+            "value": 2
+          },
+          {
+            "name": "",
+            "value": -7
+          }
+        ]
+      },
+      "total": 51
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+[
+  {
+    "hp": 0,
+    "humanity": -1,
+    "maximum": 35,
+    "state": "mortal",
+    "cap": 56,
+    "empathy": 0,
+    "below": true
+  },
+  {
+    "hp": 1,
+    "humanity": 0,
+    "maximum": 35,
+    "state": "serious",
+    "cap": 56,
+    "empathy": 0,
+    "below": false
+  },
+  {
+    "hp": 17,
+    "humanity": 19,
+    "maximum": 35,
+    "state": "serious",
+    "cap": 56,
+    "empathy": 1,
+    "below": false
+  },
+  {
+    "hp": 18,
+    "humanity": 33,
+    "maximum": 35,
+    "state": "light",
+    "cap": 56,
+    "empathy": 3,
+    "below": false
+  },
+  {
+    "hp": 34,
+    "humanity": 56,
+    "maximum": 35,
+    "state": "light",
+    "cap": 56,
+    "empathy": 5,
+    "below": false
+  },
+  {
+    "hp": 35,
+    "humanity": 60,
+    "maximum": 35,
+    "state": "healthy",
+    "cap": 56,
+    "empathy": 6,
+    "below": false
+  }
+]

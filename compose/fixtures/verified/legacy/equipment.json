@@ -1,0 +1,419 @@
+{
+  "catalogue": [
+    {
+      "id": 21,
+      "typeId": 12,
+      "name": "Кольчуга",
+      "nameEn": null,
+      "data": {
+        "armor": {
+          "ac": 13,
+          "use_dex": false
+        },
+        "stealth_disadvantage": true,
+        "strength_required": 12
+      },
+      "hidden": false,
+      "userId": null,
+      "changedAt": "",
+      "iconImageUrl": null,
+      "coverImageUrl": null,
+      "contentSources": [],
+      "compatibility": [],
+      "svg": null,
+      "automationStatus": null,
+      "automationNote": null,
+      "requiresPlayerInteraction": false
+    },
+    {
+      "id": 22,
+      "typeId": 19,
+      "name": "Звёздный плащ",
+      "nameEn": null,
+      "data": {
+        "armor_base": {
+          "allowed_base_item_ids": [
+            21
+          ],
+          "magic_bonus": 2
+        },
+        "attunement": "required",
+        "activation": "equipped",
+        "initial_charges": {
+          "mode": "fixed",
+          "value": 4
+        }
+      },
+      "hidden": false,
+      "userId": null,
+      "changedAt": "",
+      "iconImageUrl": null,
+      "coverImageUrl": null,
+      "contentSources": [],
+      "compatibility": [],
+      "svg": null,
+      "automationStatus": null,
+      "automationNote": null,
+      "requiresPlayerInteraction": false
+    },
+    {
+      "id": 28,
+      "typeId": 1,
+      "name": "Клинок",
+      "nameEn": null,
+      "data": {
+        "attacks": [
+          {
+            "dice_id": "d8",
+            "count": 1
+          }
+        ]
+      },
+      "hidden": false,
+      "userId": null,
+      "changedAt": "",
+      "iconImageUrl": null,
+      "coverImageUrl": null,
+      "contentSources": [],
+      "compatibility": [],
+      "svg": null,
+      "automationStatus": null,
+      "automationNote": null,
+      "requiresPlayerInteraction": false
+    },
+    {
+      "id": 29,
+      "typeId": 19,
+      "name": "Светоч",
+      "nameEn": null,
+      "data": {
+        "attunement": "none",
+        "activation": "equipped",
+        "weapon": {
+          "base_item_id": 28,
+          "magic_bonus": 3
+        },
+        "weapon_bonus_transfer": {
+          "title": "Защитное сияние"
+        }
+      },
+      "hidden": false,
+      "userId": null,
+      "changedAt": "",
+      "iconImageUrl": null,
+      "coverImageUrl": null,
+      "contentSources": [],
+      "compatibility": [],
+      "svg": null,
+      "automationStatus": null,
+      "automationNote": null,
+      "requiresPlayerInteraction": false
+    }
+  ],
+  "configured": {
+    "item_id": 22,
+    "params": {
+      "armor_base_item_id": 21,
+      "magic": {
+        "max_use": 4,
+        "remaining": 4
+      }
+    }
+  },
+  "packed": {
+    "lvl": {
+      "level": 5
+    },
+    "items": {
+      "equipped": [],
+      "sections": [
+        {
+          "id": "bag",
+          "name": "Сумка",
+          "items": [
+            {
+              "uid": "other",
+              "count": 1
+            },
+            {
+              "uid": "@item-0",
+              "count": 1,
+              "item_id": 22,
+              "params": {
+                "armor_base_item_id": 21,
+                "magic": {
+                  "max_use": 4,
+                  "remaining": 4
+                }
+              },
+              "override": null
+            },
+            {
+              "uid": "@item-1",
+              "count": 1,
+              "item_id": 22,
+              "params": {
+                "armor_base_item_id": 21,
+                "magic": {
+                  "max_use": 4,
+                  "remaining": 4
+                }
+              },
+              "override": null
+            },
+            {
+              "uid": "@item-2",
+              "count": 1,
+              "item_id": 22,
+              "params": {
+                "armor_base_item_id": 21,
+                "magic": {
+                  "max_use": 4,
+                  "remaining": 4
+                }
+              },
+              "override": null
+            }
+          ],
+          "slots": {
+            "other": 0,
+            "@item-0": 3,
+            "@item-1": 1,
+            "@item-2": 2
+          }
+        }
+      ]
+    }
+  },
+  "id": "@item-0",
+  "equipped": {
+    "lvl": {
+      "level": 5
+    },
+    "items": {
+      "equipped": [
+        {
+          "uid": "@item-0",
+          "count": 1,
+          "item_id": 22,
+          "params": {
+            "armor_base_item_id": 21,
+            "magic": {
+              "max_use": 4,
+              "remaining": 4
+            }
+          },
+          "override": null
+        }
+      ],
+      "sections": [
+        {
+          "id": "bag",
+          "name": "Сумка",
+          "items": [
+            {
+              "uid": "other",
+              "count": 1
+            },
+            {
+              "uid": "@item-1",
+              "count": 1,
+              "item_id": 22,
+              "params": {
+                "armor_base_item_id": 21,
+                "magic": {
+                  "max_use": 4,
+                  "remaining": 4
+                }
+              },
+              "override": null
+            },
+            {
+              "uid": "@item-2",
+              "count": 1,
+              "item_id": 22,
+              "params": {
+                "armor_base_item_id": 21,
+                "magic": {
+                  "max_use": 4,
+                  "remaining": 4
+                }
+              },
+              "override": null
+            }
+          ],
+          "slots": {
+            "other": 0,
+            "@item-0": 3,
+            "@item-1": 1,
+            "@item-2": 2
+          }
+        }
+      ]
+    }
+  },
+  "active": {
+    "lvl": {
+      "level": 5
+    },
+    "items": {
+      "equipped": [
+        {
+          "uid": "@item-0",
+          "count": 1,
+          "item_id": 22,
+          "params": {
+            "armor_base_item_id": 21,
+            "magic": {
+              "max_use": 4,
+              "remaining": 4,
+              "attuned": true
+            }
+          },
+          "override": null
+        }
+      ],
+      "sections": [
+        {
+          "id": "bag",
+          "name": "Сумка",
+          "items": [
+            {
+              "uid": "other",
+              "count": 1
+            },
+            {
+              "uid": "@item-1",
+              "count": 1,
+              "item_id": 22,
+              "params": {
+                "armor_base_item_id": 21,
+                "magic": {
+                  "max_use": 4,
+                  "remaining": 4
+                }
+              },
+              "override": null
+            },
+            {
+              "uid": "@item-2",
+              "count": 1,
+              "item_id": 22,
+              "params": {
+                "armor_base_item_id": 21,
+                "magic": {
+                  "max_use": 4,
+                  "remaining": 4
+                }
+              },
+              "override": null
+            }
+          ],
+          "slots": {
+            "other": 0,
+            "@item-0": 3,
+            "@item-1": 1,
+            "@item-2": 2
+          }
+        }
+      ]
+    }
+  },
+  "armor": {
+    "armor_base": {
+      "allowed_base_item_ids": [
+        21
+      ],
+      "magic_bonus": 2
+    },
+    "attunement": "required",
+    "activation": "equipped",
+    "initial_charges": {
+      "mode": "fixed",
+      "value": 4
+    },
+    "armor": {
+      "ac": 15,
+      "use_dex": false
+    },
+    "category": null,
+    "subtype": "Кольчуга",
+    "stealth_disadvantage": true,
+    "strength_required": 12,
+    "required_armor_proficiency": null
+  },
+  "setup": {
+    "item_id": 28,
+    "params": {},
+    "magic_item_id": 29
+  },
+  "ready": {
+    "lvl": {
+      "level": 5
+    },
+    "items": {
+      "equipped": [],
+      "sections": [
+        {
+          "id": "bag",
+          "name": "Сумка",
+          "items": [
+            {
+              "uid": "other",
+              "count": 1
+            }
+          ],
+          "slots": {
+            "other": 0
+          }
+        }
+      ]
+    },
+    "weapon": [
+      {
+        "uid": "@weapon-0",
+        "item_id": 28,
+        "magic_item_id": 29,
+        "params": {},
+        "override": null
+      }
+    ]
+  },
+  "selected": "@weapon-0",
+  "transfer": {
+    "lvl": {
+      "level": 5
+    },
+    "items": {
+      "equipped": [],
+      "sections": [
+        {
+          "id": "bag",
+          "name": "Сумка",
+          "items": [
+            {
+              "uid": "other",
+              "count": 1
+            }
+          ],
+          "slots": {
+            "other": 0
+          }
+        }
+      ]
+    },
+    "weapon": [
+      {
+        "uid": "@weapon-0",
+        "item_id": 28,
+        "magic_item_id": 29,
+        "params": {
+          "magic": {
+            "bonus_transfer": 2
+          }
+        },
+        "override": null
+      }
+    ]
+  }
+}

@@ -342,6 +342,20 @@ results.json. Runner сохраняет раздельные отчёты browse
 каталоге target/test-reports frontend. Пути можно задать через
 `DNDSHARE_BROWSER_REPORT` и `DNDSHARE_BROWSER_OUTPUT`.
 
+## Сверка правил после отключения Vue
+
+Для проверки в каталоге compose с предварительно установленными зависимостями выполните следующие команды. В Windows используйте `gradlew.bat`. Понадобятся Go и Node из проектного окружения. Папки frontend и native не нужны.
+
+```sh
+./gradlew --offline --max-workers=2 :rules:jvmTest --tests "*VerifiedRulesTest" --tests "*EquipmentInstanceTest" --tests "*RestAndResourceTest" --tests "*MapTagTest" --tests "*RedResourceTest" --tests "*ScoreDraftTest" :data:jvmTest --tests "*MapWireTest" --tests "*CampaignMapsTest"
+go run ./scripts/testdata/maps
+node --test scripts/export-actions.test.mjs
+```
+
+[Проверка результата текущего теста](../compose/engine/testing/VerifiedRules.kt) сверяет с эталонами отдых, снаряжение, ресурсы RED, параметры V20, теги и группы карты. Эти примеры входят и в обычные JVM-тесты. Случайные идентификаторы получают обозначения по исходным экземплярам. Один словарь применяется ко всем состояниям, включая ключи ячеек инвентаря, владельцев и опоры. Серверный тест отдельно применяет пакеты изменений. Для памяток хода проверяются порядок, принадлежность редакции и контрольная сумма полного содержания со ссылкой на источник.
+
+Для обновления эталона сначала проверьте отличие и согласуйте изменение правил. Если доступен старый клиент с установленным Vite, запустите соответствующий `node scripts/compare-<имя>.mjs` после свежего экспорта. Имена совпадают с именами шести JSON в `compose/fixtures/verified/legacy`. Для памяток используйте `node scripts/compare-actions.mjs`. Файлы в build могут быть устаревшими, поэтому одного вызова compare без пересчёта недостаточно. Эталон меняется отдельной проверяемой правкой. Сравнение не подтверждает внешний вид или работу сетевого обмена.
+
 ## Контракты и качество фикстур
 
 Сетевые подмены должны сопоставлять `url.pathname.startsWith('/api/')`, а не

@@ -22,6 +22,7 @@ class ScoreDraftTest {
         val file=java.nio.file.Path.of("build/test-vampire/client.json")
         java.nio.file.Files.createDirectories(file.parent)
         java.nio.file.Files.writeString(file,values.toString())
+        ru.dndshare.testing.verifyRules("vampire", values)
     }
 
     @Test fun baseAndBonusesRoundTripWithAllSources() {

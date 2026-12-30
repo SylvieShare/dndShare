@@ -137,5 +137,6 @@ class EquipmentInstanceTest {
         val file=java.nio.file.Path.of("build/test-equipment/client.json")
         java.nio.file.Files.createDirectories(file.parent)
         java.nio.file.Files.writeString(file,result.toString())
+        ru.dndshare.testing.verifyRules("equipment", result)
     }
 }

@@ -290,6 +290,7 @@ class RestAndResourceTest {
         }
         val dir=java.nio.file.Files.createDirectories(java.nio.file.Path.of("build/test-rest"))
         java.nio.file.Files.writeString(dir.resolve("client.json"),exports.toString())
+        ru.dndshare.testing.verifyRules("rest", exports)
     }
     @Test fun trainingEditsKeepHandbookAndCustomTagsIndependent() {
         val hero=sheet("""{"proficiencies":{"Доспехи":["Лёгкие"],"Навигация":[{"title":"У штурвала","extra":3}]}}""")

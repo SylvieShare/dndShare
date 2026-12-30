@@ -14,6 +14,7 @@ kotlin {
 
     sourceSets {
         jvmTest.get().kotlin.srcDir(rootProject.file("engine/testing"))
+        jvmTest.get().resources.srcDir(rootProject.file("fixtures/verified"))
         commonMain.dependencies {
             api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.10.0")
         }

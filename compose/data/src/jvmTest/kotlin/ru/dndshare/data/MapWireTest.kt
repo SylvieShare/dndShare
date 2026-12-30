@@ -66,5 +66,6 @@ class MapWireTest {
         }
         Files.createDirectories(Path.of("build/test-maps"))
         Files.writeString(Path.of("build/test-maps/structure.json"), data.toString())
+        ru.dndshare.testing.verifyRules("map-groups", data)
     }
 }

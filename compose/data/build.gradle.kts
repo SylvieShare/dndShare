@@ -14,6 +14,7 @@ kotlin {
 
     sourceSets {
         jvmTest.get().kotlin.srcDir(rootProject.file("engine/testing"))
+        jvmTest.get().resources.srcDir(rootProject.file("fixtures/verified"))
         commonMain.dependencies {
             api(project(":rules"))
             api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")

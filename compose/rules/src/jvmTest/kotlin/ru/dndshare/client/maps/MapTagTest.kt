@@ -39,5 +39,6 @@ class MapTagTest {
         val dir=Path.of("build/test-maps")
         Files.createDirectories(dir)
         Files.writeString(dir.resolve("tags.json"),checks.toString())
+        ru.dndshare.testing.verifyRules("map-tags", checks)
     }
 }
