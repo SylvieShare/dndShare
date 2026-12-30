@@ -141,9 +141,13 @@ def stock_db(env, snapshot):
 
 
 def compose_db(env, site):
+    cases = "Release|Creation|Shared|ProfileSwap|Handoff|Party|Defenses|NpcImpact|Reserves|Chat|Round|Exchange|Stock|Formula|Cast|Resources|ResourceRace|Admin|RedWeapon|RedImpact|RedRole|RedChecks|RedRecords".split("|")
+    if site.name != "split":
+        # The handoff test deliberately loads Vue before and after Compose.
+        cases.remove("Handoff")
     output = Path(env.get("DND_COMPOSE_OUTPUT") or ROOT / "build" / "compose-db").resolve()
     with postgres(env) as pg_env:
-        run(["go", "test", "-count=1", "-v", "-timeout", "20m", "-run", "^TestCompose(Release|Creation|Shared|ProfileSwap|Handoff|Party|Defenses|NpcImpact|Reserves|Chat|Round|Exchange|Stock|Formula|Cast|Resources|ResourceRace|Admin|RedWeapon|RedImpact|RedRole|RedChecks|RedRecords)Postgres$", "./internal/web"],
+        run(["go", "test", "-count=1", "-v", "-timeout", "20m", "-run", "^TestCompose(" + "|".join(cases) + ")Postgres$", "./internal/web"],
             env=dict(pg_env, DND_COMPOSE_RELEASE=str(site), DND_COMPOSE_OUTPUT=str(output)))
 
 
@@ -151,7 +155,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("profile", nargs="?", default="fast", choices=["fast", "db", "compose-db", "stock-db", "browser", "models", "mechanics", "all"])
     parser.add_argument('--full', action='store_true', help='broad profile, only after a direct user request')
-    parser.add_argument("--site", type=Path, help="staged build/web-switch/run-*/split for compose-db")
+    parser.add_argument("--site", type=Path, help="staged split, primary or standalone directory for compose-db")
     parser.add_argument("--snapshot", type=Path, help="local catalogue_audit.py snapshot for stock-db")
     args = parser.parse_args()
     if args.profile == "stock-db":
@@ -164,10 +168,13 @@ def main():
         if args.site is None:
             parser.error("compose-db requires --site")
         args.site = args.site.resolve()
-        if (args.site.name != "split" or not args.site.parent.name.startswith("run-")
-                or args.site.parent.parent.name != "web-switch"
-                or not all((args.site / file).is_file() for file in ("index.html", "compose.html", "dnd-worker.js"))):
-            parser.error("expected a staged build/web-switch/run-*/split site")
+        site = args.site
+        if (site.name not in {"split", "primary", "standalone"} or not site.parent.name.startswith("run-")
+                or site.parent.parent.name != "web-switch"
+                or not all((site / file).is_file() for file in ("compose.html", "dnd-worker.js"))
+                or (site / "index.html").is_file() != (site.name == "split")
+                or (site / "legacy.html").is_file() != (site.name == "primary")):
+            parser.error("expected a staged build/web-switch/run-*/{split,primary,standalone} site")
     elif args.site is not None:
         parser.error("--site is only used by compose-db")
     if args.profile in {'fast', 'browser', 'all'} and not args.full:

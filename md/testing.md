@@ -232,7 +232,17 @@ adb -s emulator-5580 shell am instrument -w -e fixture heavy-sheet -e class ru.d
 python scripts/test.py compose-db --site /path/to/build/web-switch/run-XXXXXX/split
 ```
 
-Возьмите каталог `split` успешной репетиции из `web/web-switch.log`. В нём должны быть HTML обеих версий и service worker. Нужны Go, PostgreSQL, Node и Playwright из `compose/scripts`. По умолчанию работает Chromium, путь к нему задаёт `DND_TEST_CHROMIUM`. Для Firefox и WebKit задайте `DND_TEST_ENGINE=firefox` или `DND_TEST_ENGINE=webkit` и выделите отдельный каталог результатов каждому движку. [Общий запуск браузера](../compose/scripts/postgres-session.mjs) использует только локальный сервер, каждый участник получает отдельный контекст. Для сценария офлайн-запуска отключён перехват запросов, который мешает работе service worker. Проверка входа сверяет атрибуты Set-Cookie и недоступность cookie из JavaScript. В Playwright WebKit на Windows SameSite в списке cookie может отличаться от заголовка ответа, поэтому значение из списка дополнительно проверяется только в Chromium и Firefox. Снимки записываются в `build/compose-db` или в заданный каталог `DND_COMPOSE_OUTPUT`. В Windows с PostgreSQL в WSL можно передать адрес временного кластера по правилам следующего раздела.
+Выберите один каталог из успешной репетиции в `web/web-switch.log`. Во всех режимах обязательны `compose.html` и `dnd-worker.js`. [Стенд Go](../internal/web/compose_release_integration_test.go) проверяет состав каталога и подставляет домен только для статических файлов. Сетевые запросы остаются на локальном сервере.
+
+| Каталог | Домен для статики | Дополнительные HTML | Что проверяется |
+| --- | --- | --- | --- |
+| `split` | `new.dndshare.ru` | `index.html` | Клиент и переход между Vue и Compose в обе стороны |
+| `primary` | `dndshare.ru` | `legacy.html` | Клиент после переключения основного домена |
+| `standalone` | `dndshare.ru` | Нет | Клиент после удаления Vue без доступа к архиву статики |
+
+Для `primary` и `standalone` из профиля исключается только `Handoff`, который запускает прежний редактор. Для приёмки переезда отдельно запустите его в составе `split`. Указывайте разные каталоги вывода для каждого режима, чтобы сохранить результаты.
+
+Нужны Go, PostgreSQL, Node и Playwright из `compose/scripts`. По умолчанию работает Chromium, путь к нему задаёт `DND_TEST_CHROMIUM`. Для Firefox и WebKit задайте `DND_TEST_ENGINE=firefox` или `DND_TEST_ENGINE=webkit` и выделите отдельный каталог результатов каждому движку. [Общий запуск браузера](../compose/scripts/postgres-session.mjs) использует только локальный сервер, каждый участник получает отдельный контекст. Для сценария офлайн-запуска отключён перехват запросов, который мешает работе service worker. Проверка входа сверяет атрибуты Set-Cookie и недоступность cookie из JavaScript. В Playwright WebKit на Windows SameSite в списке cookie может отличаться от заголовка ответа, поэтому значение из списка дополнительно проверяется только в Chromium и Firefox. Снимки записываются в `build/compose-db` или в заданный каталог `DND_COMPOSE_OUTPUT`. В Windows с PostgreSQL в WSL можно передать адрес временного кластера по правилам следующего раздела.
 
 [Отзыв административного доступа](../compose/scripts/admin-postgres.mjs) использует только одноразовые профили локального сервера. Проверяются запрет чтения и назначения ролей для игрока, отказ после открытия подтверждения, переход к заявкам, полное снятие прав, повторное открытие ссылок и сохранность личного листа.
 

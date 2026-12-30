@@ -14,11 +14,50 @@ class ComposeReleaseProfile(unittest.TestCase):
         with patch("sys.argv", ["test.py", *args]), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             return runner.main()
 
-    def test_requires_split_site_and_rejects_mixed_profiles(self):
+    def test_requires_staged_site_and_rejects_mixed_profiles(self):
         for args in [("compose-db",), ("compose-db", "--site", "."), ("db", "--site", "."), ("browser",)]:
             with self.subTest(args=args), self.assertRaises(SystemExit) as stopped:
                 self.dispatch(*args)
             self.assertEqual(stopped.exception.code, 2)
+
+    def test_main_host_modes_require_exact_inventory_and_exclude_vue_handoff(self):
+        for mode in ("primary", "standalone"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as root:
+                site = Path(root) / "web-switch" / "run-test" / mode
+                site.mkdir(parents=True)
+                for name in ("compose.html", "dnd-worker.js"):
+                    (site / name).touch()
+                if mode == "primary":
+                    (site / "legacy.html").touch()
+                with patch.object(runner, "postgres", return_value=contextlib.nullcontext({})), patch.object(runner, "run") as run:
+                    self.assertEqual(self.dispatch("compose-db", "--site", str(site)), 0)
+                    pattern = run.call_args.args[0][-2]
+                    self.assertNotIn("Handoff", pattern)
+                    self.assertIn("ProfileSwap", pattern)
+                    self.assertEqual(run.call_args.kwargs["env"]["DND_COMPOSE_RELEASE"], str(site.resolve()))
+                    (site / "index.html").touch()
+                    with self.assertRaises(SystemExit):
+                        self.dispatch("compose-db", "--site", str(site))
+                    run.assert_called_once()
+
+    def test_mismatched_fallback_or_missing_worker_fails_before_database_start(self):
+        for mode, extra in (("primary", ()), ("standalone", ("legacy.html",)),
+                            ("split", ("index.html", "legacy.html")), ("vue", ("index.html",))):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as root:
+                site = Path(root) / "web-switch" / "run-test" / mode
+                site.mkdir(parents=True)
+                for name in ("compose.html", "dnd-worker.js", *extra):
+                    (site / name).touch()
+                with patch.object(runner, "postgres") as database, self.assertRaises(SystemExit):
+                    self.dispatch("compose-db", "--site", str(site))
+                database.assert_not_called()
+        with tempfile.TemporaryDirectory() as root:
+            site = Path(root) / "web-switch" / "run-test" / "standalone"
+            site.mkdir(parents=True)
+            (site / "compose.html").touch()
+            with patch.object(runner, "postgres") as database, self.assertRaises(SystemExit):
+                self.dispatch("compose-db", "--site", str(site))
+            database.assert_not_called()
 
     def test_stock_requires_local_snapshot(self):
         for args in [("stock-db",), ("stock-db", "--snapshot", "."), ("db", "--snapshot", ".")]:

@@ -13,7 +13,7 @@ import (
 )
 
 // TestComposeReleasePostgres serves the staged release bytes and a real isolated API.
-// Only static routing uses the preview hostname. Credentials stay on loopback.
+// Static routing uses the intended public host. Credentials stay on loopback.
 func TestComposeReleasePostgres(t *testing.T) {
 	f := runComposeFixture(t, "release-postgres.mjs", dndReleaseSheet)
 	checkReleaseField(t, f, dndReleaseSheet, "Навигатор")
@@ -198,16 +198,30 @@ func runSeededComposeFixture(t *testing.T, script string, sheet releaseSheet, se
 	t.Helper()
 	root := os.Getenv("DND_COMPOSE_RELEASE")
 	if root == "" {
-		t.Skip("requires a staged split web release")
+		t.Skip("requires a staged Compose release")
 	}
-	if !filepath.IsAbs(root) || filepath.Base(root) != "split" ||
-		filepath.Base(filepath.Dir(filepath.Dir(root))) != "web-switch" {
-		t.Fatal("expected absolute build/web-switch/run-*/split path")
+	if !filepath.IsAbs(root) || filepath.Base(filepath.Dir(filepath.Dir(root))) != "web-switch" {
+		t.Fatal("expected absolute web-switch release path")
 	}
 	assets := os.DirFS(root)
-	if !fileExists(assets, "compose.html") || !fileExists(assets, "index.html") {
-		t.Fatal("missing split site")
+	mode := filepath.Base(root)
+	host := "dndshare.ru"
+	switch mode {
+	case "split":
+		host = "new.dndshare.ru"
+	case "primary", "standalone":
+		if script == "handoff-postgres.mjs" {
+			t.Fatal("handoff requires the mixed release rehearsal, use split")
+		}
+	default:
+		t.Fatal("unknown Compose release mode", mode)
 	}
+	if !fileExists(assets, "compose.html") || !fileExists(assets, "dnd-worker.js") ||
+		fileExists(assets, "index.html") != (mode == "split") ||
+		fileExists(assets, "legacy.html") != (mode == "primary") {
+		t.Fatal("unexpected site inventory for", mode)
+	}
+	t.Log("serving", mode, "as", host)
 	f := newAuthHTTPFixture(t)
 	if sheet.edition != 1 {
 		if _, err := f.pool.Exec(t.Context(), `INSERT INTO dndshare.source(id,name) VALUES($1,$2)`, sheet.edition, sheet.system); err != nil {
@@ -247,7 +261,7 @@ func runSeededComposeFixture(t *testing.T, script string, sheet releaseSheet, se
 			api.ServeHTTP(w, r)
 			return
 		}
-		r.Host = "new.dndshare.ru"
+		r.Host = host
 		site.ServeHTTP(w, r)
 	}))
 	defer server.Close()
