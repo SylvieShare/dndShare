@@ -209,11 +209,16 @@ internal class EncounterSession(
         action.run { write { repo.revive(view, snapshot, player, uid, hp) } }
     }
 
-    fun apply(next: EncounterBoard, home: String? = null) {
+    fun apply(next: EncounterBoard, home: String? = null, renameIn:ReserveArea?=null) {
         if (!ready || snapshot == null || request.value != snapshot) return
         action.run {
             val actual = write { repo.apply(view, snapshot, next) }
-            if (home != null) state.home = EncounterReserves(actual.board).resolve(home)
+            if (home != null) {
+                val reserves=EncounterReserves(actual.board)
+                state.home=reserves.resolve(home)
+                if (renameIn!=null && state.home!=DefaultReserve)
+                    state.rename=ReserveRename(renameIn,reserves.tabs.first { it.id==state.home })
+            }
         }
     }
 

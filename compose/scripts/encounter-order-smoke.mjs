@@ -21,7 +21,11 @@ export async function encounterOrderSmoke(page,url,capture,requests){
   await page.setViewportSize({width:390,height:915})
   const read=page.waitForResponse(r=>r.url()===endpoint&&r.ok())
   await page.goto(url+'#/sessions/table?view=combat')
-  await read
+  try { await read } catch(error) {
+    await capture('order-load-failure')
+    console.error(requests.slice(-18),await page.url())
+    throw error
+  }
   await capture('order-before',1600)
   const client=await page.context().newCDPSession(page)
   const touch=(type,y)=>client.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x:164,y}]})

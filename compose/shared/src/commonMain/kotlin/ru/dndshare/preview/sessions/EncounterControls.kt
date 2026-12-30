@@ -1,7 +1,6 @@
 package ru.dndshare.preview.sessions
 
 import androidx.compose.foundation.*
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -40,6 +39,7 @@ internal class EncounterSelection {
     var rolling by mutableStateOf(emptySet<String>())
     var challengeError by mutableStateOf<String?>(null)
     var edit by mutableStateOf<NpcCommand?>(null)
+    var rename by mutableStateOf<ReserveRename?>(null)
     var home by mutableStateOf(DefaultReserve)
     var selected by mutableStateOf(emptySet<String>())
     var mounted by mutableStateOf(false)
@@ -58,82 +58,6 @@ internal fun EncounterSelection.bind(board: EncounterBoard): EncounterReserves {
         selected = selected.intersect(board.rows.map { it.text("uid") }.toSet())
     }
     return reserves
-}
-
-private enum class ReserveEdit { Create, Rename, Remove }
-
-@Composable
-internal fun ReserveStrip(
-    state: EncounterSelection, reserves: EncounterReserves, enabled: Boolean,
-    save: (EncounterBoard, String) -> Unit,
-) {
-    val active = reserves.tabs.first { it.id == reserves.resolve(state.home) }
-    var edit by remember(active.id) { mutableStateOf<ReserveEdit?>(null) }
-    var menu by remember(active.id) { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            for (tab in reserves.tabs) key(tab.id) {
-                val focus = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
-                val current = tab.id == active.id
-                LaunchedEffect(current) { if (current) focus.bringIntoView() }
-                ShareChip(current, { state.home = tab.id }, Modifier.bringIntoViewRequester(focus).widthIn(max = 160.dp)) {
-                    Text(tab.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-        ShareIconButton({ edit = ReserveEdit.Create }, enabled = enabled) {
-            Icon(painterResource(Res.drawable.lucide_folder_plus), "Создать запас")
-        }
-        if (active.id != DefaultReserve) {
-            ShareIconButton({ menu = true }, enabled = enabled) {
-                Icon(painterResource(Res.drawable.lucide_ellipsis), "Настройки запаса")
-            }
-            if (menu) ShareActionMenu({ menu = false }, anchor = ShareMenuAnchor.Pointer) {
-                ShareActionItem("Переименовать", icon = { Icon(painterResource(Res.drawable.lucide_pencil), null) }) {
-                    menu = false; edit = ReserveEdit.Rename
-                }
-                ShareActionItem("Удалить вкладку", danger = true, icon = { Icon(painterResource(Res.drawable.lucide_trash), null) }) {
-                    menu = false; edit = ReserveEdit.Remove
-                }
-            }
-        }
-    }
-    val action = edit ?: return
-    val create = action == ReserveEdit.Create
-    val remove = action == ReserveEdit.Remove
-    val original = remember(action) { active.name }
-    var name by remember(action) { mutableStateOf(if (create) reserves.suggestedName() else original) }
-    val stale = !create && original != active.name
-    FormDialog(onDismissRequest = { edit = null }, title = {
-        ShareHeading(when (action) {
-            ReserveEdit.Create -> "Новый запас"
-            ReserveEdit.Rename -> "Название запаса"
-            ReserveEdit.Remove -> "Удалить вкладку?"
-        })
-    }, text = {
-        Column {
-            if (remove) Text("Все существа из «$original» (${reserves.members(active.id).size}) вернутся в «Запас». Их хиты и положение в бою сохранятся.")
-            else ShareLabeledField(name, { name = it.take(255).dropLastWhile { ch -> ch.isHighSurrogate() } }, "Название", Modifier.fillMaxWidth())
-            if (stale) ShareHint("Название изменено в другом окне. Откройте настройки заново.")
-        }
-    }, confirmButton = {
-        ShareButton({
-            val next = when (action) {
-                ReserveEdit.Create -> reserves.create(name)
-                ReserveEdit.Rename -> reserves.rename(active.id, name)
-                ReserveEdit.Remove -> reserves.remove(active.id)
-            }
-            val home = when (action) {
-                ReserveEdit.Create -> EncounterReserves(next).tabs.last().id
-                ReserveEdit.Rename -> active.id
-                ReserveEdit.Remove -> DefaultReserve
-            }
-            save(next, home)
-            edit = null
-        }, enabled = enabled && !stale && name.isNotBlank() && (action != ReserveEdit.Rename || name.trim() != original),
-            destructive = remove) { Text(if (remove) "Удалить вкладку" else if (create) "Создать" else "Сохранить") }
-    }, dismissButton = { ShareTextButton({ edit = null }) { Text("Отмена") } })
 }
 
 @Composable

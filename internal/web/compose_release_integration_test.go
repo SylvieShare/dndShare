@@ -140,6 +140,20 @@ func TestComposeNpcImpactPostgres(t *testing.T) {
 	}
 }
 
+func TestComposeReservesPostgres(t *testing.T) {
+	f := runComposeFixture(t, "reserves-postgres.mjs", dndReleaseSheet)
+	var valid bool
+	err := f.pool.QueryRow(t.Context(), `SELECT count(*)=1 AND bool_and(
+        npc->>'position'='combat' AND npc->>'initiative'='17'
+        AND npc->>'hpCurrent'='10' AND npc->>'hpTemp'='3' AND NOT (npc ? 'reserveTabId')
+        AND jsonb_array_length(e.data->'reserveTabs')=1 AND e.data#>>'{reserveTabs,0,name}'='Север')
+        FROM dndshare.session_encounter e CROSS JOIN LATERAL jsonb_array_elements(e.data->'combatants') AS actors(npc)
+        WHERE npc->>'uid'='wolf'`).Scan(&valid)
+	if err != nil || !valid {
+		t.Fatalf("expected the original wolf on stage and one new reserve: %v", err)
+	}
+}
+
 func TestComposePartyPostgres(t *testing.T) {
 	for _, sheet := range composeReleaseSystems() {
 		t.Run(sheet.name, func(t *testing.T) {

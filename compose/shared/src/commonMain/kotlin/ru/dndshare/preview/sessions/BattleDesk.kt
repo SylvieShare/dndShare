@@ -87,7 +87,7 @@ internal fun BattleDesk(desk: EncounterSession, source: String? = null) {
         }
         val list: @Composable ColumnScope.() -> Unit = {
             ScrollTabs(listOf("Сцена · " + board.onStage.size, "Запас · " + reserves.size, "Выбыли · " + dead.size),mode) { mode = it }
-            if (mode == 1) ReserveStrip(state, homes, canChange, desk::apply)
+            if (mode == 1) ReserveStrip(desk,homes,ReserveArea.Battle)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (state.selected.isNotEmpty()) ShareIconButton({ adding = true }, enabled = canChange) {
                     Icon(painterResource(Res.drawable.lucide_plus), "Добавить NPC")

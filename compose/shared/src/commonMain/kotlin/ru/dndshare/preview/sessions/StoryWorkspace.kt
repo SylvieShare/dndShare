@@ -101,7 +101,7 @@ internal fun AddToHome(desk: EncounterSession, close: () -> Unit, done: () -> Un
 }
 
 @Composable
-internal fun ColumnScope.ReserveRoster(desk: EncounterSession, player: Boolean, embedded: Boolean = false, select: (String) -> Unit) {
+internal fun ColumnScope.ReserveRoster(desk: EncounterSession, player: Boolean, embedded: Boolean = false, overlay:Boolean=false, select: (String) -> Unit) {
     val space = LocalSpace.current
     val view = desk.view
     val state = desk.state
@@ -114,7 +114,7 @@ internal fun ColumnScope.ReserveRoster(desk: EncounterSession, player: Boolean, 
         val roster = desk.participants.associateBy { it["charId"].referenceId() }
         val ids = remember(board,desk.participants) { board.rosterItems(desk.participants) }
         val models = rememberRequest(ids) { space.catalogue.itemsByIds(ids) }
-        if (!player) ReserveStrip(state, homes, desk.ready, desk::apply)
+        if (!player) ReserveStrip(desk,homes,if (overlay) ReserveArea.Overlay else ReserveArea.Sidebar)
         val art=remember(desk.participants,models.value) { RosterPortraits(desk.participants,models.value.orEmpty()) }
         EncounterActions(desk, board, homes, rows, art, desk.ready) { desk.apply(it) }
         if (rows.isEmpty()) ShareHint(if (player) "Пригласите игроков в партию." else "В запасе пока никого нет.")
@@ -191,7 +191,7 @@ internal fun ReserveOverlay(desk: EncounterSession, close: () -> Unit, select: (
         confirmButton = { ShareButton({ adding = true }, enabled = desk.ready) { Text("Добавить NPC") } },
         dismissButton = { ShareTextButton(close) { Text("Закрыть") } }, text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 540.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                ReserveRoster(desk, false) { close(); select(it) }
+                ReserveRoster(desk,false,overlay=true) { close(); select(it) }
             }
         })
     if (adding) AddToHome(desk, { adding = false }) {}

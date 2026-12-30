@@ -1,5 +1,7 @@
 # Реестр переноса dndShare
 
+30 декабря, Preview 0.2.267. [Вкладки запаса](../scripts/reserves-smoke.mjs) сверены с useEncounterReserveSidebar и useEncounterReserves из Vue. [На эмуляторе API 37](../androidApp/src/androidTest/kotlin/ru/dndshare/preview/ReserveRenameTest.kt) проверены сохранение с клавиатуры, отмена, создание, переименование и удаление. [Конфликт имён](../scripts/reserves-postgres.mjs) прошёл в Chromium, Firefox и WebKit с PostgreSQL. Защита постоянного запаса и граница Unicode проверяются [отдельно](../shared/src/commonTest/kotlin/ru/dndshare/preview/ReserveRenameTest.kt).
+
 30 декабря, Preview 0.2.266. [Сводка и состав действий](../scripts/roster-art-smoke.mjs) проверены при ширине 320, 390, 834 и 1440. [Тест группировки](../shared/src/commonTest/kotlin/ru/dndshare/preview/RosterPortraitsTest.kt) воспроизводит пример selectedRosterGroups из Vue. [Android API 37](../androidApp/src/androidTest/kotlin/ru/dndshare/preview/RosterPortraitsTest.kt) проверяет разные наборы участников у четырёх команд и сброс выбора.
 
 30 декабря, Preview 0.2.265. [Выбор целей RED](../scripts/manual-npc-smoke.mjs) с флагами `--manual-npc --npc-red --group-vitals` сверяет смену зоны и сохранение полоски хитов при изменении ширины. [Android API 37](../androidApp/src/androidTest/kotlin/ru/dndshare/preview/ManualNpcTest.kt) проверяет 27/40 и 12/12 у двух выбранных целей, броню тела 9 и 5 SP и головы 6 и 3 SP. В [хронике](../scripts/red-impact-postgres.mjs) проверяется применение кислоты без чтения личного листа мастером.
