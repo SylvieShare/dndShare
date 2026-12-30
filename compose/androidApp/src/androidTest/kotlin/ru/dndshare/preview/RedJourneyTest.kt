@@ -1,0 +1,108 @@
+package ru.dndshare.preview
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import java.net.URL
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.*
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Read-only access to the draft. Every change must be made through the wizard. */
+@RunWith(AndroidJUnit4::class)
+class RedJourneyTest {
+    @get:Rule val ui=createAndroidComposeRule<MainActivity>()
+
+    private fun find(matcher:SemanticsMatcher):SemanticsNodeInteraction {
+        val matches=ui.onAllNodes(matcher,useUnmergedTree=true)
+        ui.waitUntil(15000) { matches.fetchSemanticsNodes().isNotEmpty() }
+        return matches.onFirst()
+    }
+
+    private fun press(label:String,scroll:Boolean=false) {
+        // The text is a child. Disabled and clickable semantics belong to its button.
+        val buttons=ui.onAllNodes(hasText(label) and hasClickAction() and isEnabled())
+        ui.waitUntil(15000) { buttons.fetchSemanticsNodes().isNotEmpty() }
+        val target=buttons.onFirst()
+        if(scroll) target.performScrollTo()
+        target.assertIsDisplayed()
+        if(scroll) target.performTouchInput { click() } else target.performClick()
+    }
+
+    @Test fun createFromEmptySlot(){
+        assumeTrue(InstrumentationRegistry.getArguments().getString("fixture")=="red-journey")
+        check(ui.activity.packageName=="ru.dndshare.preview.smoke")
+        val app=ui.activity.application as PreviewApplication
+        ui.waitUntil(20000){
+            val account=app.client.account.state.value
+            !account.checking && account.user?.id==7L && account.edition?.sourceVersionId==4L
+        }
+        val raw=URL("http://127.0.0.1:18645/api/test/red-journey").openStream().bufferedReader().use { it.readText() }
+        val plan=Json.parseToJsonElement(raw).jsonObject
+        fun value(key:String)=plan.getValue(key).jsonPrimitive.content
+        val key="account:7:red-wizard:4"
+        AndroidStorage(app).use { storage ->
+            fun saved()=runBlocking { storage.read(key) }?.let { Json.parseToJsonElement(it).jsonObject }
+            assertNull(saved())
+            assertNull(runBlocking { storage.read(key+":creation") })
+            ui.runOnUiThread {
+                val activity=ui.activity
+                activity.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("dndshare-preview://open/chars/new"),
+                    activity,MainActivity::class.java))
+            }
+            fun advance(step:Int) {
+                press("Далее")
+                ui.waitUntil(10000) { saved()?.get("step")==JsonPrimitive(step) }
+            }
+            press(value("title"),true)
+            if(value("role")!="solo") press("Изменить")
+            find(hasText("‹  К выбору роли"))
+            advance(1)
+            find(hasSetTextAction() and hasContentDescription("Родной район")).performTextReplacement("Порт")
+            ui.waitUntil(5000) { saved()?.get("home")==JsonPrimitive("Порт") }
+            androidx.test.espresso.Espresso.closeSoftKeyboard()
+            advance(2)
+            if(value("method")!="complete"){
+                press(value("methodTitle"),true)
+                press("Изменить")
+            }
+            advance(3)
+            if(value("method")!="complete") press("Бросить кубики",true)
+            advance(4)
+            val edits=plan.getValue("edits").jsonArray
+            if(edits.isNotEmpty()){
+                ui.onNodeWithText("Далее").assertIsNotEnabled()
+                for(row in edits){
+                    val edit=row.jsonObject
+                    val rank=edit.getValue("rank").jsonPrimitive.int
+                    val skill=edit.getValue("key").jsonPrimitive.content
+                    val index=edit.getValue("index").jsonPrimitive.int
+                    val meter=ui.onAllNodesWithContentDescription("Ранг $rank",useUnmergedTree=true)[index]
+                    meter.performScrollTo().assertIsEnabled().performTouchInput { click() }
+                    ui.waitUntil(5000) { saved()?.get("skills")?.jsonObject?.get(skill)==JsonPrimitive(rank) }
+                }
+            }
+            advance(5)
+            advance(6)
+            find(hasSetTextAction() and hasContentDescription("Псевдоним")).performTextReplacement(value("name"))
+            ui.waitUntil(5000){ saved()?.get("name")==plan["name"] }
+            androidx.test.espresso.Espresso.closeSoftKeyboard()
+            val snapshot=saved()
+            press("Предпросмотр")
+            press("К созданию")
+            find(hasText("Создать"))
+            assertEquals(snapshot,saved())
+            press("Создать")
+            find(hasText("Инициатива",substring=true))
+            ui.waitUntil(10000) { saved()==null }
+            assertNull(runBlocking { storage.read(key+":creation") })
+        }
+    }
+}

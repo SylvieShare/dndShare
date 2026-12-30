@@ -1,3 +1,4 @@
+import {redJourneys} from './android-red-journey.mjs'
 import {readFileSync} from 'node:fs'
 import {redFixture,normalizeRedDocument} from './red-fixture.mjs'
 import {createsCharacter} from './wizard-requests.mjs'
@@ -15,19 +16,23 @@ assert.match(serial,/^emulator-[0-9]+$/)
 const pkg='ru.dndshare.preview.smoke'
 const runner=pkg+'.test/androidx.test.runner.AndroidJUnitRunner'
 const adb=async (...args)=>(await promisify(execFile)(join(process.env.ANDROID_HOME,'platform-tools','adb'),
-  ['-s',serial,...args],{timeout:60000,windowsHide:true})).stdout.trim()
+  ['-s',serial,...args],{timeout:args.includes('red-journey')?150000:60000,windowsHide:true})).stdout.trim()
 const shell=(...args)=>adb('shell',...args)
 assert.equal(await shell('getprop','ro.kernel.qemu'),'1')
 assert.ok((await shell('pm','list','instrumentation')).includes(runner+' (target='+pkg+')'))
 assert.match(await adb('reverse','--list'),/tcp:18645 tcp:18645/)
 
-let current,interrupt,scenario,heroes
+let current,interrupt,scenario,heroes,journey
 const api=fixtureApi(true,{configure(data){current=data.user;heroes=data.heroes}})
 const items=redFixture()
 const server=fixtureServer({handle(req,res){
   if(req.url==='/api/cyberpunk-red/catalogue' && req.method==='GET'){
     res.writeHead(200,{'Content-Type':'application/json'})
     return res.end(JSON.stringify({items}))
+  }
+  if(journey && req.url==='/api/test/red-journey' && req.method==='GET'){
+    res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'})
+    return res.end(JSON.stringify(journey))
   }
   if(scenario && req.url==='/api/test/red-draft' && req.method==='GET'){
     res.writeHead(200,{'Content-Type':'application/json'})
@@ -44,7 +49,13 @@ const server=fixtureServer({handle(req,res){
 server.listen(18645,'127.0.0.1')
 await once(server,'listening')
 try {
-  if(process.argv.includes('--red-finish')){
+  if(process.argv[3]==='--red-journey'){
+    current.gameContext={sourceId:3,sourceName:'Cyberpunk',version:'RED',sourceVersionId:4}
+    await redJourneys({heroes,requests:api.requests,configure:plan=>{journey=plan},
+      onlyRole:process.argv[4],onlyMethod:process.argv[5],
+      run:()=>shell('am','instrument','-w','-e','class','ru.dndshare.preview.RedJourneyTest',
+        '-e','fixture','red-journey',runner)})
+  }else if(process.argv.includes('--red-finish')){
     const matrix=JSON.parse(readFileSync(new URL('../rules/build/test-red/finish-matrix.json',import.meta.url)))
     current.gameContext={sourceId:3,sourceName:'Cyberpunk',version:'RED',sourceVersionId:4}
     for(const [role,method] of [['tech','complete'],['medtech','streetrat'],['netrunner','edgerunner']]){
