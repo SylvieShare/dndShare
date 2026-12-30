@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {waitForPrimaryAction,waitForCanvasLabel} from './canvas-actions.mjs'
 
 // The Compose popup is a separate canvas. Locate its rendered primary button,
 // including the top-aligned layout when a target is below the screen midpoint.
@@ -68,6 +69,39 @@ export async function guideSmoke(page,url,capture,requests) {
     assert.ok(result.ok())
     assert.deepEqual(result.request().postDataJSON(),{...key,status,revision:59})
     await page.waitForTimeout(650)
+  }
+  if(process.argv.includes('--guide-editor')){
+    assert.equal(width,390)
+    await reset(sheet)
+    await page.goto('about:blank')
+    const gate=Promise.withResolvers()
+    const received=page.waitForRequest(r=>r.url()===base && r.method()==='GET',{timeout:15000})
+    await page.route(base,async route=>{
+      const response=await route.fetch()
+      await gate.promise
+      await route.fulfill({response})
+    },{times:1})
+    await page.goto(url+'#/char/hero')
+    const marker=requests.length
+    try {
+      await received
+      await waitForCanvasLabel(page,{x:168,y:36,width:63,height:25},40)
+      await page.mouse.click(356,38,{delay:50})
+      await waitForCanvasLabel(page,{x:121,y:309,width:116,height:16})
+      await page.mouse.click(173,184,{delay:50})
+      await waitForPrimaryAction(page,310,881)
+    } finally { gate.resolve() }
+    await page.waitForTimeout(1000)
+    await shot('delayed-editor')
+    await waitForPrimaryAction(page,310,881)
+    await page.mouse.click(180,881,{delay:50})
+    await page.waitForTimeout(750)
+    assert.equal(await primary(page),null)
+    assert.ok(!requests.slice(marker).some(r=>r.startsWith('PATCH ')||r.startsWith('PUT /account/tutorials')))
+    await load('char/hero')
+    await shot('next-visit')
+    assert.ok(await primary(page),'the pending guide must return on a new visit')
+    return
   }
   if(process.argv.includes('--guide-controls')){
     assert.equal(width,390)

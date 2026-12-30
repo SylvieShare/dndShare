@@ -182,18 +182,14 @@ internal fun SheetPage(
             val guide = sheetGuide(sheet, editable, data != null && !request.loading && !saved.pending, wide)
             val shown = guide.previewTab ?: selected
             val tab = tabs.find { it.name == shown } ?: tabs.first()
-            var leveling by remember(sheet.version) { mutableStateOf(false) }
-            var experienceFloor by remember(sheet.version) { mutableStateOf<Int?>(null) }
+            val levelForm=rememberLevelForm(id,sheet)
             val level = sheet.values["lvl"].objectValue()["level"].number(1)
             val canAdvance = dnd && editor.owner && editor.enabled && !saved.pending && level in 1..19
-            if (leveling && dnd && editor.owner && !saved.pending && level in 1..19) LevelUp(editor, experienceFloor) {
-                leveling = false
-                experienceFloor = null
-            }
+            if (dnd && editor.owner && !saved.pending && level in 1..19) LevelUp(editor,levelForm)
             SheetHeader(editor, derived, wide, preview = preview != null,
                 edition = { next -> action.run { request.value = repo.edition(id,saved,next) } },
                 teach = if (guide.profile != null) guide::start else null,
-                levelUp = if (canAdvance) ({ floor -> experienceFloor = floor; leveling = true }) else null, visibility = {
+                levelUp = if (canAdvance) levelForm::open else null, visibility = {
                 action.run { repo.visibility(id, !sheet.publicVisible); request.retry() }
             }, clone = {
                 action.run { nav.go("/char/" + repo.clone(id)) }
@@ -294,7 +290,7 @@ internal fun SheetPage(
                                 ShareTile(Modifier.fillMaxWidth()) {
                                     ShareHeading("Уровень $level")
                                     ShareHint(sheet.subtitle())
-                                    if (canAdvance) ShareTextButton({ leveling = true }) { Text("Повысить уровень") }
+                                    if (canAdvance) ShareTextButton({ levelForm.open() }) { Text("Повысить уровень") }
                                 }
                                 if (sheet.values["states"].arrayValue().isNotEmpty()) StatusList(editor,derived)
                                 SheetUtilities(editor,derived)

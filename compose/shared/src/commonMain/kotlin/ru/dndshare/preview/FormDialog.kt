@@ -21,6 +21,8 @@ internal fun FormDialog(
     scrollable: Boolean = false,
     width: androidx.compose.ui.unit.Dp = 520.dp,
 ) {
+    val visit=LocalGuideVisit.current
+    if (visit!=null) SideEffect { visit.editorOpened() }
     val phone = LocalWindow.current == ShareWindow.Phone
     // Switching the overlay host destroys the editor subtree and its input state.
     // Keep this presentation for the lifetime of the open form. Its content still reflows.

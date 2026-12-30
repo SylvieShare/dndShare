@@ -28,6 +28,9 @@ class LevelHealthTest {
         visible(hasText("Вручную")).performTouchInput { click() }
         visible(hasSetTextAction()).performTextReplacement("9")
         visible(hasText("Максимум 37 → 48"))
+        ui.activityRule.scenario.recreate()
+        visible(hasText("Максимум 37 → 48"))
+        visible(hasSetTextAction()).assertTextEquals("9")
         visible(hasText("Повысить уровень")).performTouchInput { click() }
         val health = hasContentDescription("Хиты 46 из 48, временные +2")
         visible(health)

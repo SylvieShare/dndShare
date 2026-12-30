@@ -13,6 +13,24 @@ import ru.sylvieshare.ui.*
 
 internal data class GuidePage(val title: String, val body: String, val target: String? = null, val tab: String? = null)
 
+/** An automatic tour has one opportunity per page visit. A window resize
+ * changes the tutorial profile but must not interrupt an editor already in use. */
+internal class GuideVisit {
+    private var requested=false
+    private var edited=false
+
+    fun begin():Boolean {
+        if (requested || edited) return false
+        requested=true
+        return true
+    }
+
+    fun editorOpened() { edited=true }
+    fun mayPresent()=requested && !edited
+}
+
+internal val LocalGuideVisit=staticCompositionLocalOf<GuideVisit?> { null }
+
 internal val LocalGuideTargets = staticCompositionLocalOf<ShareGuideTargets> { error("Нет области обучения") }
 
 /** Reveal just the intended control, even on a horizontally scrolled rail. */
@@ -40,6 +58,7 @@ internal fun rememberGuide(
 ): GuideSession {
     val space = LocalSpace.current
     val targets = LocalGuideTargets.current
+    val visit = LocalGuideVisit.current ?: remember(space) { GuideVisit() }
     val nav = LocalNav.current
     val guide = remember(space,profile,pages) { GuideSession(profile,pages) }
     if (profile == null) return guide
@@ -51,12 +70,13 @@ internal fun rememberGuide(
     LaunchedEffect(guide) {
         // A live-session refresh may toggle loading while the profile request is already in flight.
         snapshotFlow { available }.first { it }
+        if (!visit.begin()) return@LaunchedEffect
         try {
             val result = space.library.tutorials().firstOrNull(profile::sameProfile)
             if (checked) return@LaunchedEffect
             checked = true
             previous = result?.status
-            if (result == null && !nav.report && !nav.auth && !nav.settings && guide.page == null && !guide.manual) guide.position = 0
+            if (result == null && visit.mayPresent() && !nav.report && !nav.auth && !nav.settings && guide.page == null && !guide.manual) guide.position = 0
         } catch (e: Exception) { e.explanation() }
     }
     val current = guide.page ?: return guide

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import {sessionFixture,json} from './postgres-session.mjs'
 import {waitForSavedSheet} from './profile-boundary-smoke.mjs'
-import {waitForCanvasLabel,waitForPrimaryAction} from './canvas-actions.mjs'
+import {levelNavigation} from './postgres-level.mjs'
+import {waitForPrimaryAction} from './canvas-actions.mjs'
 
 const [origin,hero]=process.argv.slice(2)
 const {browser,requests,errors,login,shot,tap,actor}=await sessionFixture(origin,hero,'progression')
@@ -11,17 +12,7 @@ try {
   const read=async()=>json(await page.request.get(actor))
   const initial=await read()
   const stored=async()=> (await waitForSavedSheet(page,initial.userId,hero,initial.version+4,0,{includeRaw:true})).raw
-  const visit=async()=>{
-    await page.goto(origin+'/char/'+hero,{waitUntil:'domcontentloaded'})
-    await page.waitForSelector('canvas')
-    await page.waitForSelector('#dnd-loading',{state:'detached'})
-    await page.waitForTimeout(2100)
-  }
-  const settings=async()=>{
-    await waitForCanvasLabel(page,{x:168,y:36,width:63,height:25},40)
-    await tap(page,356,38)
-    await waitForCanvasLabel(page,{x:121,y:309,width:116,height:16})
-  }
+  const {visit,settings}=levelNavigation(page,origin,hero,tap)
   await visit()
   await settings()
   await shot(page,'menu')

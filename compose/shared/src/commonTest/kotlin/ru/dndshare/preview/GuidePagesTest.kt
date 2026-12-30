@@ -4,6 +4,22 @@ import kotlin.test.*
 import ru.dndshare.preview.characters.*
 
 class GuidePagesTest {
+    @Test fun anEditorSuppressesDelayedAndResizeToursOnlyUntilTheNextVisit() {
+        val delayed=GuideVisit()
+        assertTrue(delayed.begin())
+        assertTrue(delayed.mayPresent())
+        delayed.editorOpened()
+        assertFalse(delayed.mayPresent())
+        assertFalse(delayed.begin())
+        val editing=GuideVisit()
+        editing.editorOpened()
+        assertFalse(editing.begin())
+        val next=GuideVisit()
+        assertTrue(next.begin())
+        assertFalse(next.begin())
+        assertTrue(next.mayPresent())
+    }
+
     @Test fun sheetSectionsUseExistingTabsAndKeepDesktopStatsOnTheSide() {
         for (wide in listOf(false,true)) {
             val pages=sheetPages("DND5",wide,!wide)

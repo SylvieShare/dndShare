@@ -140,7 +140,7 @@ def stock_db(env, snapshot):
             env=dict(pg_env, DNDSHARE_STOCK_MATRIX=str(matrix)))
 
 
-COMPOSE_CASES = "Release|Creation|Shared|ProfileSwap|Handoff|Party|Defenses|NpcImpact|Reserves|Chat|Round|Exchange|Stock|Formula|Cast|Resources|RestDice|ResourceRace|Admin|Catalogue|Snapshots|Progression|RedWeapon|RedImpact|RedRole|RedChecks|RedRecords".split("|")
+COMPOSE_CASES = "Release|Creation|Shared|ProfileSwap|Handoff|Party|Defenses|NpcImpact|Reserves|Chat|Round|Exchange|Stock|Formula|Cast|Resources|RestDice|ResourceRace|Admin|Catalogue|Snapshots|Progression|ClassPath|RedWeapon|RedImpact|RedRole|RedChecks|RedRecords".split("|")
 
 
 def compose_db(env, site, requested=None):

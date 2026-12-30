@@ -10,6 +10,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
@@ -63,23 +65,67 @@ internal suspend fun availableLevels(space: Workspace, sheet: CharacterSheet): L
     return content.copy(entries = content.entries.filterValues { it.id in owned || contentSourceEligible(it, settings) })
 }
 
+/** Keep only the pending answers. The catalogue, preview and write packet
+ * are always recalculated for the current authorized sheet after recreation. */
+internal class LevelForm(private val sheet: CharacterSheet) {
+    var input by mutableStateOf<JsonObject?>(null)
+        private set
+    var plain by mutableStateOf(sheet.sourceVersionId==null)
+
+    fun open(experienceFloor:Int?=null) {
+        val original=initialLevelInput(sheet)
+        val exp=maxOf(original["exp"].number(),experienceFloor ?: 0)
+        input=JsonObject(original+("exp" to JsonPrimitive(exp)))
+        plain=sheet.sourceVersionId==null
+    }
+
+    fun change(key:String,value:JsonElement) {
+        input=input?.let { nextLevelInput(sheet,it,key,value) }
+    }
+
+    fun close() { input=null }
+
+    fun snapshot(id:String):String?=input?.let { answers ->
+        buildJsonObject {
+            put("id",id)
+            put("owner",sheet.userId)
+            put("edition",sheet.sourceVersionId)
+            put("version",sheet.version)
+            put("plain",plain)
+            put("input",answers)
+        }.toString()
+    }
+
+    fun restore(id:String,raw:String) {
+        val saved=runCatching { WireJson.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return
+        if (saved["id"]!=JsonPrimitive(id) || saved["owner"]!=JsonPrimitive(sheet.userId) ||
+            saved["version"]!=JsonPrimitive(sheet.version) || saved["edition"]!=JsonPrimitive(sheet.sourceVersionId)) return
+        input=saved["input"] as? JsonObject ?: return
+        plain=sheet.sourceVersionId==null || saved["plain"]==JsonPrimitive(true)
+    }
+}
+
+@Composable
+internal fun rememberLevelForm(id:String,sheet:CharacterSheet):LevelForm =
+    rememberSaveable(id,sheet,saver=Saver(
+        save={ it.snapshot(id) },
+        restore={ raw -> LevelForm(sheet).apply { restore(id,raw) } },
+    )) { LevelForm(sheet) }
+
 private data class LevelCheck(val result:PreparedAdvancement?=null,val issue:String?=null)
 
 @Composable
-internal fun LevelUp(editor: SheetEditor, experienceFloor: Int?, dismiss: () -> Unit) {
+internal fun LevelUp(editor: SheetEditor, form:LevelForm) {
+    val input=form.input ?: return
+    val dismiss=form::close
     val space = LocalSpace.current
     val sheet = editor.sheet
     val engine=LocalSheetEngine.current
     val save=rememberAction()
-    var plain by remember(sheet) { mutableStateOf(sheet.sourceVersionId==null) }
+    val plain=form.plain
     val request=if (sheet.sourceVersionId==null) null else rememberRequest(space,sheet.sourceVersionId,sheet.data,engine) {
         val content=availableLevels(space,sheet)
         content to advancementPolicy(sheet,content.entries,engine)
-    }
-    var input by remember(sheet, experienceFloor) {
-        val original = initialLevelInput(sheet)
-        val exp = maxOf(original["exp"].number(), experienceFloor ?: 0)
-        mutableStateOf(JsonObject(original + ("exp" to JsonPrimitive(exp))))
     }
     val loaded=request?.value
     val plan = remember(sheet,input,loaded,editor.sheetItems) {
@@ -98,7 +144,7 @@ internal fun LevelUp(editor: SheetEditor, experienceFloor: Int?, dismiss: () -> 
             }.value
         } else null
     val change: (String, JsonElement) -> Unit = { key, value ->
-        input = nextLevelInput(sheet, input, key, value)
+        form.change(key,value)
         save.error = null
     }
     FormDialog(
@@ -108,7 +154,7 @@ internal fun LevelUp(editor: SheetEditor, experienceFloor: Int?, dismiss: () -> 
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (request!=null) ScrollTabs(listOf("Класс","Только уровень"),if (plain) 1 else 0) {
-                    if (!save.busy) { plain=it==1;save.error=null }
+                    if (!save.busy) { form.plain=it==1;save.error=null }
                 }
                 if (plain) {
                     val current=sheet.values["lvl"].objectValue()["level"].number(1)

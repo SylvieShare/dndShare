@@ -209,7 +209,8 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
                 PrepareSheetArtwork(preview = false)
             }
             val targets = remember(space,path.pageKey) { ShareGuideTargets() }
-            CompositionLocalProvider(LocalGuideTargets provides targets) {
+            val visit = remember(space,path.pageKey) { GuideVisit() }
+            CompositionLocalProvider(LocalGuideTargets provides targets, LocalGuideVisit provides visit) {
                 ShareGuideScope(targets) {
                     ShareMenuHost(Modifier.fillMaxSize()) {
                         ReportSurface(platform) {
