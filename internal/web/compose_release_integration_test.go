@@ -86,6 +86,16 @@ func TestComposeHandoffPostgres(t *testing.T) {
 }
 
 func TestComposeProfileSwapPostgres(t *testing.T) {
+	for _, mode := range []string{"two-tabs", "timer"} {
+		t.Run(mode, func(t *testing.T) {
+			t.Setenv("DND_TEST_PROFILE_RECOVERY", mode)
+			checkComposeProfileSwap(t)
+		})
+	}
+}
+
+func checkComposeProfileSwap(t *testing.T) {
+	t.Helper()
 	f := runComposeFixture(t, "profile-swap-postgres.mjs", composeReleaseSystems()[2])
 	var correct bool
 	err := f.pool.QueryRow(t.Context(), `SELECT c.data#>>'{values,health,0}'='bashing'

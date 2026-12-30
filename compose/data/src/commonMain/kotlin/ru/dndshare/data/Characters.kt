@@ -41,6 +41,7 @@ class Characters internal constructor(
     private val http: Transport, private val local: LocalStore, private val account: Account,
     private val photos: Photos = Photos(null),
     private val grant: MasterSheet? = null,
+    private val onQueued:()->Unit = {},
 ) {
     fun masterSheet(id: String, room: String) = MasterSheet(segment(id), segment(room), http, account, this)
     val masterSession get() = grant?.room
@@ -49,6 +50,7 @@ class Characters internal constructor(
 
     private val lock = Mutex()
     private val queue = DocumentQueue(local, "pending")
+    internal suspend fun hasIndexedDrafts()=queue.ids().isNotEmpty()
 
     suspend fun retryPending(except: String? = null) {
         if (account.state.value.offline) return
@@ -301,9 +303,11 @@ class Characters internal constructor(
             next
         }
 
-    private suspend fun write(id: String, before: SavedSheet, after: SavedSheet) =
+    private suspend fun write(id: String, before: SavedSheet, after: SavedSheet) {
         queue.commit(id, LocalChange("sheet:$id", WireJson.encodeToString(before), WireJson.encodeToString(after)), after.pending,
             if (after.pending) sheetConditions(id) else emptyMap())
+        if (after.pending && after.draft.blocked==null) onQueued()
+    }
 
     private suspend fun owned(id: String): CharacterSheet {
         val key="sheet:$id"

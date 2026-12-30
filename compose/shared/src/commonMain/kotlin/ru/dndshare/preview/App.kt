@@ -135,17 +135,14 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
         retained.add(path.pageKey)
     }
     var lastWake by remember(client) { mutableStateOf(foregroundStart to networkRestored) }
-    LaunchedEffect(state.offline,state.checking,foreground,foregroundStart,networkRestored) {
+    LaunchedEffect(space,state.offline,state.connectionLost,state.checking,foreground,foregroundStart,networkRestored) {
         if (!foreground || state.checking) return@LaunchedEffect
         val wake=foregroundStart to networkRestored
         val resumed=lastWake!=wake
         lastWake=wake
         if (!state.offline) return@LaunchedEffect
         if (resumed) start.run { account.restore() }
-        while (true) {
-            delay(60000)
-            start.run { account.restore() }
-        }
+        space.offlineChecks(state) { start.run { account.restore() } }
     }
     LaunchedEffect(space,foreground,state.checking,LocalProfileSignal.current) {
         if (state.user==null || state.checking) return@LaunchedEffect

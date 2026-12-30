@@ -7,13 +7,17 @@ import {waitForVampireTabs} from './vampire-smoke.mjs'
 
 const [origin,hero]=process.argv.slice(2)
 const {browser,newContext}=await databaseBrowser(origin,'profile-swap')
-const out=join(process.env.DND_COMPOSE_OUTPUT,'profile-swap')
+const timer=process.env.DND_TEST_PROFILE_RECOVERY==='timer'
+const out=join(process.env.DND_COMPOSE_OUTPUT,timer?'profile-timer':'profile-swap')
 mkdirSync(out,{recursive:true})
 const actor=origin+'/api/char/'+hero
 const requests=[],writes=[],errors=[]
 try {
   const context=await newContext('allow')
   const first=await context.newPage(),second=await context.newPage()
+  if(timer)await first.addInitScript(()=>{
+    window.addEventListener('online',event=>event.stopImmediatePropagation(),true)
+  })
   for (const tab of [first,second]) {
     tab.on('pageerror',err=>errors.push(err.message))
     tab.on('request',req=>{
@@ -69,10 +73,20 @@ try {
   assert.equal((await profileRecords(first)).profile.user.id,owner)
   assert.deepEqual(writes,[])
   const mark=requests.length
-  await context.setOffline(false)
-  await visit(second,'/chars')
   const vault='sealed-work:v1:'+owner
   const prefix='account:'+owner+':'
+  const started=Date.now()
+  await context.setOffline(false)
+  if(timer){
+    // No second application is running. The stale tab must itself check the changed cookie before delivery.
+    await expectProfile(first,s=>s.profile?.user.id===guest && s.keys.includes(vault) &&
+      !s.keys.some(k=>k.startsWith(prefix)))
+    assert.equal(requests[mark],'GET /api/user/checkAuth')
+    assert.deepEqual(writes,[])
+    console.log('Isolated previous owner after',Date.now()-started,'ms without an online event')
+    await shot(first,'timer-verified')
+  }
+  await visit(second,'/chars')
   await expectProfile(second,s=>s.profile?.user.id===guest && s.keys.includes(vault) &&
     !s.keys.some(k=>k.startsWith(prefix)))
   await first.waitForTimeout(1500)

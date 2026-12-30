@@ -213,7 +213,7 @@ try{for(const name of names){
     const receipt=await delivery
     report.onlineEvent=await page.evaluate(()=>!!window.observedOnline)
     report.deliveryMs=Date.now()-reconnectAt
-    if(report.onlineEvent)assert.ok(report.deliveryMs<15000,'online event must wake the outbox promptly')
+    assert.ok(report.deliveryMs<15000,'a recently restored outbox should recover even without the online event')
     assert.ok(receipt.ok())
     assert.equal(receipt.request().postDataJSON().mutationId,report.before.draft.edits[0].id)
     assert.equal(api.requests[onlineReads],'GET /user/checkAuth','verify the owner before retrying')
@@ -229,7 +229,8 @@ try{for(const name of names){
     phase='map'
     page=await ctx.newPage()
     page.on('pageerror',e=>report.errors.push(e.message.slice(0,320)))
-    await offlineMap(page,origin+'/',api.requests)
+    report.mapDeliveryMs=await offlineMap(page,origin+'/',api.requests)
+    assert.ok(report.mapDeliveryMs<15000,'map confirmation must not wait for the full idle interval')
     await page.screenshot({path:join(dir,'map-reconnected.png')})
     report.mapSaves=api.requests.filter(row=>row==='PATCH /maps/library').length
     assert.equal(report.mapSaves,1)

@@ -37,7 +37,7 @@ export async function offlineMap(page, url, requests) {
   page.on('request',r=>{
     if(r.method()==='PATCH'&&r.url()===url+'api/maps/library')sent.push(r.postDataJSON().mutationId)
   })
-  let mutation
+  let mutation,reconnectAt
   await page.mouse.click(144,31)
   await page.waitForTimeout(540)
   await page.mouse.click(135,445)
@@ -65,10 +65,12 @@ export async function offlineMap(page, url, requests) {
     assert.deepEqual(sent,[],'offline save only queues the packet')
   } finally {
     if(!worker)await page.unroute(api,disconnected)
+    reconnectAt=Date.now()
     await page.context().setOffline(false)
   }
   // Stay on the editor. Its recovered packet must resume without reloading or navigating.
   await until(saved => !saved.sending && saved.draft.remote.name === 'Hall 55',75000)
   assert.equal(patches(), before + 1)
   assert.deepEqual(sent,[mutation])
+  return Date.now()-reconnectAt
 }

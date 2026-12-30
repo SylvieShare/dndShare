@@ -24,17 +24,22 @@ class OfflineDeliveryTest {
         val args=InstrumentationRegistry.getArguments()
         assumeTrue(args.getString("fixture")=="offline-delivery")
         val phase=args.getString("phase")
-        require(phase in listOf("warm","offline","resume"))
+        require(phase in listOf("warm","offline","resume","reconnect"))
         val app=ui.activity.application as PreviewApplication
         check(app.packageName=="ru.dndshare.preview.smoke")
         val state=runBlocking { withTimeout(15000) { app.client.account.state.first { !it.checking && it.user?.id==7L } } }
-        assertEquals(phase=="offline",state.offline)
+        assertEquals(phase=="offline" || phase=="reconnect",state.offline)
         val repo=app.client.workspace(state).characters
         fun cached()=runBlocking { repo.cached("night") }
-        if (phase=="resume") {
+        if (phase=="resume" || phase=="reconnect") {
+            if (phase=="reconnect") {
+                assertTrue(state.connectionLost)
+                assertTrue(requireNotNull(cached()).pending)
+            }
             // Stay on the list: the global queue must deliver without reopening the character.
             ui.waitUntil(15000) { cached()?.sheet?.version==2L }
             val saved=requireNotNull(cached())
+            assertFalse(app.client.account.state.value.offline)
             assertFalse(saved.pending)
             assertNull(saved.draft.sending)
             assertEquals("bashing",saved.sheet.values.getValue("health").jsonArray.first().jsonPrimitive.content)

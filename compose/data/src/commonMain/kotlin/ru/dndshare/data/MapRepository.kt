@@ -35,10 +35,12 @@ data class SavedMap(
     }
 }
 
-class Maps internal constructor(private val http: Transport, private val local: LocalStore) {
+class Maps internal constructor(private val http: Transport, private val local: LocalStore,
+                                private val onQueued:()->Unit = {}) {
     private val lock = Mutex()
     private val previewLock = Mutex()
     private val queue = DocumentQueue(local, "map-drafts")
+    internal suspend fun hasIndexedDrafts()=queue.ids().isNotEmpty()
     private fun path(id: String) = "/maps/" + segment(id)
     private fun key(id: String) = "map:" + segment(id)
 
@@ -252,6 +254,7 @@ class Maps internal constructor(private val http: Transport, private val local: 
         val queued = if (before.sending != null) before else before.copy(sending = before.packet()).also {
             write(before,it,checks)
         }
+        onQueued()
         send(queued)
     }
 

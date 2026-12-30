@@ -21,6 +21,7 @@ data class AccountState(
     val expired: Boolean = false,
     val edition: GameContext? = user?.gameContext?.takeIf { it.sourceVersionId > 0 },
     val revision: Int = 0,
+    val connectionLost: Boolean = false,
 ) {
     val admin get() = !offline && user?.roles?.contains("ADMIN") == true
     val reviewer get() = !offline && (admin || user?.roles?.contains("ERROR_REPORT_REVIEWER") == true)
@@ -40,7 +41,7 @@ class Account internal constructor(
     suspend fun restore() = gate.withLock {
         val profile = try { store.record<Profile>("profile") } catch (error: Exception) {
             error.explanation()
-            mutable.value = current.copy(checking = false, offline = true)
+            mutable.value = current.copy(checking = false, offline = true, connectionLost = false)
             throw Problem(0, "Не удалось прочитать локальный профиль.")
         }
         val visitor = store.record<GameContext>("guest:edition")
@@ -88,7 +89,7 @@ class Account internal constructor(
             }
             val cached = usable?.takeIf { it.expires > now() && store.record<Profile>("profile")==it }
             if (cached == null && current.user != null) detach()
-            mutable.value = AccountState(cached?.user, checking = false, offline = true,
+            mutable.value = AccountState(cached?.user, checking = false, offline = true, connectionLost = error.status == 0,
                 edition = cached?.user?.gameContext?.takeIf { it.sourceVersionId>0 } ?: visitor,
                 revision = current.revision + if (current.user == cached?.user) 0 else 1)
             return@withLock
@@ -293,7 +294,7 @@ class Account internal constructor(
             store.record<Profile>("profile")?.takeIf { it.user.id == user.id }?.let {
                 store.cache("profile", it.copy(user = updated))
             }
-            mutable.value = current.copy(user = updated, edition = next, offline = false)
+            mutable.value = current.copy(user = updated, edition = next, offline = false, connectionLost = false)
         }
     }
 

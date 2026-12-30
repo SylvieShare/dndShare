@@ -128,7 +128,8 @@ class Workspace internal constructor(
     val catalogue = Catalogue(network, local)
     val sheetLibraries=SheetLibraries(catalogue,local,user)
     val catalogueEdits = CatalogueEdits(network,catalogue,user,photos)
-    val characters = Characters(network, local, account, photos)
+    private val reconnect=ReconnectSchedule()
+    val characters = Characters(network, local, account, photos, onQueued=reconnect::queued)
     val snapshots = SheetSnapshots(network, local, user?.id, characters, prior as? PriorSheetStorage)
     val applications = SheetApplications(network,local,characters)
     val redRolls = RemoteRolls(network,local,characters,red = true)
@@ -147,7 +148,7 @@ class Workspace internal constructor(
     val sequences = SequenceCommands(network,local,user,encounters)
     val chronicle = ChronicleCommands(network,local,user,encounters,catalogue)
     val exchange = SessionExchange(network, local, characters)
-    val maps = Maps(network, local)
+    val maps = Maps(network, local, onQueued=reconnect::queued)
     val modelEditor = ModelCatalogue(network,local,user)
     val campaignMaps = CampaignMaps(network, local)
     val journal = Journal(network)
@@ -156,6 +157,13 @@ class Workspace internal constructor(
     val administration = Administration(network,user)
     val reporter = IssueReporter(network)
     val music = Music(network)
+    /** The caller owns the foreground lifetime. Only revalidate the session, never send a draft here. */
+    suspend fun offlineChecks(state:AccountState,check:()->Unit) {
+        if (!state.offline || state.checking) return
+        val fast=state.connectionLost && user!=null && user.id==state.user?.id
+        reconnect.run(fast,{ characters.hasIndexedDrafts() || maps.hasIndexedDrafts() },check)
+    }
+
     suspend fun cachedSources(): List<GameSource> = local.record<SourcesReply>("sources")?.sources.orEmpty()
     suspend fun sources(): List<GameSource> {
         val result = network.get<SourcesReply>("/sources")
