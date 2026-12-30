@@ -1,4 +1,4 @@
-import {configureWizardLibrary,journeyFlags,checkDndCreation} from './wizard-fixture.mjs'
+import {configureWizardLibrary,journeyFlags,checkDndCreation,wizardFixture} from './wizard-fixture.mjs'
 import {redJourneys} from './android-red-journey.mjs'
 import {readFileSync} from 'node:fs'
 import {redFixture,normalizeRedDocument} from './red-fixture.mjs'
@@ -27,10 +27,14 @@ let current,interrupt,scenario,heroes,journey
 const dnd=process.argv[3]==='--dnd-journey'
 const revised=process.argv[4]==='2024'
 if(dnd)assert.ok(revised||process.argv[4]==='2014')
+const alternative=process.argv.includes('--wizard-subclass')
+if(alternative)assert.ok(dnd)
+const flags=alternative?[...journeyFlags,'--wizard-subclass',...(revised?['--edition-2024','--wizard-branches']:[])]:journeyFlags
 const api=fixtureApi(true,{configure(data){
   current=data.user
   heroes=data.heroes
-  configureWizardLibrary(data)
+  if(alternative)wizardFixture(data,flags)
+  else configureWizardLibrary(data)
 }})
 const items=redFixture()
 const server=fixtureServer({handle(req,res){
@@ -62,13 +66,13 @@ try {
     current.gameContext={sourceId:1,sourceName:'DND5e',version:process.argv[4],sourceVersionId:id}
     const before=new Set(heroes.keys())
     const result=await shell('am','instrument','-w','-e','class','ru.dndshare.preview.WizardJourneyTest#createBardFromEmptySlot',
-      '-e','fixture','dnd-journey','-e','edition',String(id),runner)
+      '-e','fixture','dnd-journey','-e','edition',String(id),'-e','alternative',String(alternative),runner)
     assert.match(result,/OK \(1 test\)/,result)
     const added=[...heroes.keys()].filter(k=>!before.has(k))
     assert.equal(added.length,1)
     assert.equal(api.requests.filter(createsCharacter).length,1)
     assert.ok(api.requests.some(r=>r.startsWith('PUT /chars/creation/')))
-    checkDndCreation(heroes.get(added[0]).data.values,'Руна',revised,journeyFlags)
+    checkDndCreation(heroes.get(added[0]).data.values,'Руна',revised,flags)
     console.log('Verified D&D',process.argv[4],'from a fresh slot on Android')
   }else if(process.argv[3]==='--red-journey'){
     current.gameContext={sourceId:3,sourceName:'Cyberpunk',version:'RED',sourceVersionId:4}

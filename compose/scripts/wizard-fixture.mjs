@@ -24,11 +24,22 @@ export function wizardFixture(data,flags=process.argv){
       starting_coins:[{currency_id:2,amount:7},{currency_id:3,amount:8},{currency_id:4,amount:2}]
     })
   }
-  if(flags.includes('--wizard-kit')){
-    assert(flags.includes('--edition-2024'))
-    data.items.find(i=>i.id===51).data.starting_kit={
-      fixedPicks:[{id:'blade',label:'Клинок',count:1,options:['Кинжал','Учебный клинок']}]
+  if(flags.includes('--wizard-subclass')){
+    data.types.push({id:17,name:'Подклассы',countItems:2})
+    Object.assign(data.items.find(i=>i.id===51).data,{subclass_level:1,subclasses:[9820,9821]})
+    for(const [id,name] of [[9820,'Школа легенд'],[9821,'Школа песен']]){
+      data.items.push({...data.items[0],id,name,nameEn:'School '+id,typeId:17,data:{class:51}})
     }
+  }
+  if(flags.includes('--wizard-kit')||flags.includes('--wizard-branches')){
+    assert(flags.includes('--edition-2024'))
+    const blade={id:'blade',label:'Клинок',count:1,options:['Кинжал','Учебный клинок']}
+    data.items.find(i=>i.id===51).data.starting_kit=flags.includes('--wizard-branches')?{
+      groups:[{id:'loadout',label:'Выбор оружия',options:[
+        {id:'money',label:'Монеты',gold:30},
+        {id:'pair',label:'Парные клинки',picks:[{...blade,count:2}]},
+      ]}],
+    }:{fixedPicks:[blade]}
     data.items.push({...data.items[0],id:9806,name:'Кинжал',nameEn:'Dagger',typeId:1,data:{}})
   }
   if(!data.types.some(t=>t.id===1))data.types.push({id:1,name:'Оружие',countItems:1})
@@ -51,6 +62,10 @@ export function checkDndCreation(values,name,revised,flags=process.argv){
   }
   const inventory=[...(values.weapon||[]),...(values.items?.equipped||[]),...(values.items?.sections||[]).flatMap(s=>s.items)]
   assert.ok(inventory.some(i=>i.item_id===9805),'Purchase missing from the created sheet')
+  if(flags.includes('--wizard-branches')){
+    assert.deepEqual(inventory.filter(i=>[9805,9806].includes(i.item_id)).map(i=>i.item_id).sort(),[9805,9806])
+    assert.equal(values.money.amounts[3]??0,flags.includes('--wizard-background')?8:0)
+  }
   if(flags.includes('--wizard-background')){
     assert(!inventory.some(i=>i.item_id===9810),'Tool proficiency became an owned item')
     assert.deepEqual(inventory.filter(i=>i.item_id===9811).map(i=>i.count),revised?[3]:[])

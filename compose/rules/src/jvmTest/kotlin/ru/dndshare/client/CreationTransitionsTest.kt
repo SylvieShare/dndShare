@@ -64,6 +64,33 @@ class CreationTransitionsTest {
         assertEquals(draft, chooseCreationItem(context(), "charClass", 2))
     }
 
+    @Test fun onlyChangingBaseClassResetsGearAndRepricesTheShop() {
+        val kit = obj("""{"weapons":{"optionId":"pair","picks":{"blade":[61,62]}}}""")
+        val purchases = listOf(obj("""{"item_id":61,"count":1}"""))
+        val active = draft.copy(selected=draft.selected+("subclass" to 88L),
+            equipmentChoices=kit, buyEquipment=true, cart=purchases,
+            additionalEquipment=listOf(obj("""{"name":"Набор"}""")),
+            wealth=obj("""{"classKey":"bard","gold":100,"rolls":[2,2,2,2,2]}"""))
+        val ctx=context(active).copy(allItems=items.map {
+            if(it.id==3L) it.copy(nameEn="Wizard",data=obj("""{"starting_gold":73}""")) else it
+        },rules=obj("""{"wealth":{"wizard":{"dice":4,"multiplier":10}}}"""))
+        val child=chooseCreationItem(ctx,"subclass",89)
+        assertEquals(89L,child.selected["subclass"])
+        assertEquals(active.equipmentChoices,child.equipmentChoices)
+        assertEquals(active.additionalEquipment,child.additionalEquipment)
+        assertEquals(active.cart,child.cart)
+        assertEquals(active.wealth,child.wealth)
+        assertTrue(child.buyEquipment)
+        val changed=chooseCreationItem(ctx,"charClass",3)
+        assertNull(changed.selected["subclass"])
+        assertTrue(changed.equipmentChoices.isEmpty() && changed.additionalEquipment.isEmpty())
+        assertTrue(changed.cart.isEmpty() && changed.buyEquipment)
+        assertEquals(obj("""{"classKey":"wizard","gold":73,"rolls":[],"multiplier":10}"""),changed.wealth)
+        val missing=ctx.copy(allItems=items.filterNot { it.id==2L }).refreshSelections().draft
+        assertFalse(missing.buyEquipment)
+        assertNull(missing.wealth)
+    }
+
     @Test fun changingBooksOnlyInvalidatesMissingBranches() {
         val book = Book(19, "Источник")
         val restricted = draft.copy(contentSources = obj("""{"mode":"selected","ids":[18]}"""),
@@ -100,6 +127,19 @@ class CreationTransitionsTest {
         val next=ctx.copy(draft=result.draft)
         assertTrue(next.refreshSelections().removed.isEmpty())
         assertEquals(listOf("51","53","55"),pickCreationChoice(next,"spells1","55",3).choices["spells1"])
+    }
+
+    @Test fun replacingSubclassOnlyRetiresChoicesNoLongerOffered() {
+        val base=CatalogueItem(2,9,"Класс",data=obj("""{"subclass_level":1,"skill_choice":{"count":1},"subclasses":[8,9]}"""))
+        val first=CatalogueItem(8,17,"Школа")
+        val second=CatalogueItem(9,17,"Другая школа")
+        val feature=CatalogueItem(88,4,"Тайная магия",data=obj("""{"class_ids":[2],"subclass_ids":[8]}"""))
+        val selected=draft.copy(selected=draft.selected+("subclass" to 8L),choices=draft.choices+("88|school" to listOf("x")))
+        val ctx=context(selected).copy(allItems=items.filterNot { it.id==2L }+listOf(base,first,second,feature))
+        val next=chooseCreationItem(ctx,"subclass",9)
+        assertNull(next.choices["88|school"])
+        assertEquals(selected.choices["classSkills"],next.choices["classSkills"])
+        assertEquals(selected.choices["20|style"],next.choices["20|style"])
     }
 
     @Test fun lostSubclassKeepsClassSkillsMoneyAndEquipment() {

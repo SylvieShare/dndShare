@@ -40,7 +40,12 @@ private fun resetCreationSource(
     key: String,
 ): CreationDraft {
     val race = key in setOf("race", "subrace", "variant")
-    val characterClass = key in setOf("charClass", "subclass")
+    // A subclass can replace its own features but never owns the parent kit,
+    // funds or choices. Apply the same validity checks as a book change.
+    if (key == "subclass") {
+        return after.refreshCatalogueChoices(creationSourceFields(key), mutableListOf()).draft
+    }
+    val characterClass = key == "charClass"
     val background = key == "background"
     val owners =
         when {
@@ -50,6 +55,7 @@ private fun resetCreationSource(
             }
             .map { it.id.toString() }
             .toSet()
+    val shop = after.draft.buyEquipment && (!characterClass || after.item("charClass") != null)
     val fields = creationSourceFields(key)
     return after.draft.copy(
         choices =
@@ -63,9 +69,14 @@ private fun resetCreationSource(
         raceVariant = if (key == "race") "" else after.draft.raceVariant,
         equipmentChoices =
             if (characterClass) JsonObject(emptyMap()) else after.draft.equipmentChoices,
-        buyEquipment = if (characterClass) false else after.draft.buyEquipment,
+        additionalEquipment = if (characterClass) emptyList() else after.draft.additionalEquipment,
+        buyEquipment = shop,
         cart = if (characterClass) emptyList() else after.draft.cart,
-        wealth = if (characterClass) null else after.draft.wealth,
+        wealth = when {
+            !characterClass -> after.draft.wealth
+            shop -> after.startingFunds()
+            else -> null
+        },
         backgroundAsi = if (background) emptyMap() else after.draft.backgroundAsi,
     )
 }

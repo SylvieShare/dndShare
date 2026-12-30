@@ -120,6 +120,8 @@ class WizardJourneyTest {
         assumeTrue(args.getString("fixture")=="dnd-journey")
         val id=requireNotNull(args.getString("edition")).toLong()
         require(id==1L || id==2L)
+        val alternative=args.getString("alternative")=="true"
+        val pair=alternative && id==2L
         val app=account(id)
         val key="account:7:wizard:$id"
         AndroidStorage(app).use { storage ->
@@ -135,8 +137,26 @@ class WizardJourneyTest {
             press("Полуэльф",true)
             advance(2)
             press("Бард",true)
-            find(isToggleable() and isOff()).performScrollTo().performTouchInput { click() }
-            ui.waitUntil(5000){ saved()?.get("buyEquipment")==JsonPrimitive(true) }
+            if(alternative) press("Школа легенд",true)
+            if(pair){
+                press("Монеты",true)
+                press("Клинок · 2",true)
+                press("Учебный клинок",true)
+                ui.waitUntil(5000){ saved()?.get("equipmentChoices")?.toString()?.contains("9805")==true }
+                press("Клинок · 1",true)
+                press("Кинжал",true)
+                ui.waitUntil(5000){ saved()?.get("equipmentChoices")?.toString()?.contains("9806")==true }
+            }else{
+                find(isToggleable() and isOff()).performScrollTo().performTouchInput { click() }
+                ui.waitUntil(5000){ saved()?.get("buyEquipment")==JsonPrimitive(true) }
+            }
+            if(alternative){
+                val old=requireNotNull(saved())
+                press("Школа песен",true)
+                ui.waitUntil(5000){ saved()?.get("selected")?.jsonObject?.get("subclass")==JsonPrimitive(9821) }
+                val next=requireNotNull(saved())
+                for(field in listOf("equipmentChoices","buyEquipment","wealth","cart")) assertEquals(field,old[field],next[field])
+            }
             advance(3)
             press("Артист",true)
             advance(4)
@@ -147,15 +167,18 @@ class WizardJourneyTest {
                     buttons[index].performScrollTo().assertIsEnabled().performTouchInput { click() }
                 }
             }
-            advance(6)
-            find(hasContentDescription("Купить · Учебный клинок")).performScrollTo().performTouchInput { click() }
-            ui.waitUntil(5000){ saved()?.get("cart")?.jsonArray?.size==1 }
-            press("Назад")
-            ui.waitUntil(5000){ saved()?.get("step")==JsonPrimitive(4) }
-            advance(6)
+            if(!pair){
+                advance(6)
+                find(hasContentDescription("Купить · Учебный клинок")).performScrollTo().performTouchInput { click() }
+                ui.waitUntil(5000){ saved()?.get("cart")?.jsonArray?.size==1 }
+                press("Назад")
+                ui.waitUntil(5000){ saved()?.get("step")==JsonPrimitive(4) }
+                advance(6)
+            }
             advance(5)
             find(hasSetTextAction()).performTextReplacement("Руна")
             ui.waitUntil(5000){ saved()?.get("name")==JsonPrimitive("Руна") }
+            androidx.test.espresso.Espresso.closeSoftKeyboard()
             val snapshot=saved()
             press("Предпросмотр")
             val hp=if(id==2L)13 else 11

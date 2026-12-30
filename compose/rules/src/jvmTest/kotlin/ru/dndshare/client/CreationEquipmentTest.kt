@@ -14,6 +14,28 @@ class CreationEquipmentTest {
             rows.toList() + hero, HandbookMetadata(), json("{}"))
     }
 
+    @Test fun alternativePickActivatesOnlyItsBranchAndKeepsIndependentSlots() {
+        val ctx=kit("""{"groups":[{"id":"gear","options":[{"id":"money","gold":30},
+            {"id":"pair","picks":[{"id":"blade","count":2,"options":["Меч","Кинжал"]}]}]},
+            {"id":"other","options":[{"id":"only","picks":[{"id":"knife","options":["Кинжал"]}]}]}]}""",
+            CatalogueItem(1,1,"Меч"), CatalogueItem(2,1,"Кинжал"))
+        val (group,other)=assertNotNull(equipmentPlan(ctx)).groups
+        val (money,pair)=group.branches
+        val only=other.branches.single()
+        val initial=ctx.draft.pickEquipment(other.id,only.picks.single(),0,2).selectEquipment(group,money)
+        assertSame(initial,initial.selectEquipment(other,only))
+        val candidate=initial.selectEquipment(group,pair)
+        assertEquals(30,selectedEquipment(ctx.copy(draft=initial)).second)
+        val last=candidate.pickEquipment(group.id,pair.picks.single(),1,2)
+        assertTrue(equipmentErrors(ctx.copy(draft=last)).isNotEmpty())
+        val both=last.selectEquipment(group,pair).pickEquipment(group.id,pair.picks.single(),0,1)
+        assertTrue(equipmentErrors(ctx.copy(draft=both)).isEmpty())
+        val (items,gold)=selectedEquipment(ctx.copy(draft=both))
+        assertEquals(0,gold)
+        assertEquals(listOf(1L,2L,2L),items.map { it["item_id"].referenceId() })
+        assertEquals(initial,both.selectEquipment(group,money))
+    }
+
     @Test fun publicPoolResolvesBothFixedItemsAndPicksWithSameStablePriority() {
         val shield = CatalogueItem(8, 12, "Щит", svg = "<svg/>")
         val ctx = kit("""{"fixed":[{"name":"Деревянный щит"}],

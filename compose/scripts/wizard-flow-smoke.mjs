@@ -8,6 +8,7 @@ export {wizardFixture} from './wizard-fixture.mjs'
 
 export async function wizardFlow(page,url,capture,requests,review=null) {
   assert.equal(new URL(url).hostname,'127.0.0.1')
+  const branches=process.argv.includes('--wizard-branches')
   const red=review?.red??process.argv.includes('--red-flow')
   const revised=process.argv.includes('--edition-2024')
   assert(!(red&&revised))
@@ -191,7 +192,43 @@ export async function wizardFlow(page,url,capture,requests,review=null) {
     await next()
     await stage('class')
     await tap(130,236)
-    if(process.argv.includes('--wizard-kit')){
+    if(branches){
+      const selected=async()=> (await draft()).equipmentChoices?.loadout
+      await page.mouse.move(160,649)
+      await page.mouse.wheel(0,565)
+      await stage('branches')
+      // The tablet fits both columns. Returning to the phone resets its scroll offset.
+      if(review || process.argv.includes('--wizard-layout')){
+        await page.mouse.move(160,649)
+        await page.mouse.wheel(0,565)
+        await page.waitForTimeout(700)
+      }
+      assert.equal(await selected(),undefined)
+      await tap(107,608)
+      const money={optionId:'money'}
+      assert.deepEqual(await selected(),money)
+      await tap(262,788)
+      await shot('branch-menu')
+      assert.deepEqual(await selected(),money)
+      await tap(349,719)
+      await shot('branch-reader')
+      assert.deepEqual(await selected(),money)
+      await tap(337,883)
+      await tap(262,788)
+      await tap(123,718)
+      const pair=blade=>({optionId:'pair',picks:{blade}})
+      assert.deepEqual(await selected(),pair([null,9805]))
+      await next()
+      assert.equal((await draft()).step,2)
+      await tap(267,730)
+      await shot('branch-first')
+      await tap(123,615)
+      await shot('branch-both')
+      assert.deepEqual(await selected(),pair([9806,9805]))
+      await tap(90,686)
+      assert.deepEqual(await selected(),pair([9806,9805]))
+      assert.equal(created(),0)
+    }else if(process.argv.includes('--wizard-kit')){
       await page.mouse.move(160,649)
       await page.mouse.wheel(0,565)
       await stage('kit')
@@ -222,8 +259,7 @@ export async function wizardFlow(page,url,capture,requests,review=null) {
       assert.equal((await draft()).step,3)
       assert.equal(created(),0)
       return
-    }
-    await tap(322,671)
+    }else await tap(322,671)
     await stage('equipment')
     await next()
     await stage('background')
@@ -244,13 +280,15 @@ export async function wizardFlow(page,url,capture,requests,review=null) {
       await shot('bonuses')
     }
     await next()
-    await stage('shop')
-    await tap(341,479)
-    await shot('purchase')
-    await back()
-    await shot('return-stats')
-    await next()
-    await next()
+    if(!branches){
+      await stage('shop')
+      await tap(341,479)
+      await shot('purchase')
+      await back()
+      await shot('return-stats')
+      await next()
+      await next()
+    }
     await tap(90,216)
   }
   const name=red?'Nova':'Elara'
@@ -264,9 +302,14 @@ export async function wizardFlow(page,url,capture,requests,review=null) {
     assert.equal(saved.rolls.length,1)
   }else{
     assert.equal(Object.keys(saved.assignments).length,6)
-    assert.equal(saved.buyEquipment,true)
-    assert.equal(saved.cart.length,1)
-    assert.equal(saved.cart[0].item_id,9805)
+    assert.equal(saved.buyEquipment,!branches)
+    if(branches){
+      assert.deepEqual(saved.equipmentChoices.loadout,{optionId:'pair',picks:{blade:[9806,9805]}})
+      assert.deepEqual(saved.cart,[])
+    }else{
+      assert.equal(saved.cart.length,1)
+      assert.equal(saved.cart[0].item_id,9805)
+    }
     assert.equal(saved.selected.background,52)
     if(revised){
       assert.equal(saved.backgroundAsi.STR,2)

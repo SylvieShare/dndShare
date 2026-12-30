@@ -212,7 +212,7 @@ fun equipmentErrors(context: CreationContext): List<String> = buildList {
 
 fun CreationDraft.selectEquipment(group: EquipmentGroup, branch: EquipmentBranch): CreationDraft {
     require(branch in group.branches)
-    if (equipmentChoices[group.id].objectValue().text("optionId") == branch.id) return this
+    if (group.selected(this) == branch) return this
     val next = buildJsonObject { put("optionId", branch.id) }
     return copy(equipmentChoices = JsonObject(equipmentChoices + (group.id to next)))
 }

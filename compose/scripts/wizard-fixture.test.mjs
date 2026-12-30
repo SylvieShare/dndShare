@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {fixtureData} from './fixture-data.mjs'
-import {checkDndCreation,configureWizardLibrary,journeyFlags} from './wizard-fixture.mjs'
+import {checkDndCreation,configureWizardLibrary,journeyFlags,wizardFixture} from './wizard-fixture.mjs'
 
 test('one Android source catalogue contains all wizard grants for both editions',()=>{
   const data=fixtureData()
@@ -30,4 +30,23 @@ test('the same purchase must preserve 2024 background items and replace 2014 gea
     v.weapon=[]
     assert.throws(check,/Purchase missing/)
   }
+})
+
+test('branch selection grants two blades without the alternative gold',()=>{
+  const flags=['--edition-2024','--wizard-branches','--wizard-subclass']
+  const data=fixtureData()
+  wizardFixture(data,flags)
+  const {starting_kit,subclasses}=data.items.find(i=>i.id===51).data
+  assert.equal(subclasses.length,2)
+  const [coins,pair]=starting_kit.groups[0].options
+  assert.equal(pair.picks[0].count,2)
+  const v={name:'Руна',race:{id:50},classes:[{id:51}],hp:{current:10},abilities_feats:[{id:55}],
+    weapon:[{item_id:9805},{item_id:9806}],money:{amounts:{}}}
+  const check=()=>checkDndCreation(v,'Руна',true,flags)
+  check()
+  v.money.amounts[3]=coins.gold
+  assert.throws(check,assert.AssertionError)
+  v.money.amounts[3]=0
+  v.weapon.pop()
+  assert.throws(check,assert.AssertionError)
 })

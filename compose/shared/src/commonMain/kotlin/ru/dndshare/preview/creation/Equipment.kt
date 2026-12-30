@@ -107,10 +107,10 @@ internal fun ProductChoice(
 
 @Composable
 private fun KitPicks(
-    ctx: CreationContext, group: String, picks: List<EquipmentPick>, inspect: (CatalogueItem) -> Unit,
+    draft: CreationDraft, group: String, picks: List<EquipmentPick>, inspect: (CatalogueItem) -> Unit,
     change: (CreationDraft) -> Unit,
 ) {
-    val values = ctx.draft.equipmentChoices[group].objectValue()["picks"].objectValue()
+    val values = draft.equipmentChoices[group].objectValue()["picks"].objectValue()
     for (pick in picks) key(group, pick.key) {
         val selected = values[pick.key].arrayValue()
         repeat(pick.count) { i ->
@@ -120,7 +120,7 @@ private fun KitPicks(
             else Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
                     ProductChoice(label, pick.options, item, inspect) {
-                        change(ctx.draft.pickEquipment(group, pick, i, it.id))
+                        change(draft.pickEquipment(group, pick, i, it.id))
                     }
                 }
                 if (item != null) ShareIconButton({ inspect(item) }, Modifier.size(40.dp)) {
@@ -160,8 +160,11 @@ internal fun Equipment(ctx: CreationContext, change: (CreationDraft) -> Unit) {
                                 Box(Modifier.weight(1f)) { KitContents(ctx, branch.items, branch.gold, inspect) }
                                 Icon(painterResource(Res.drawable.lucide_circle_check), "Выбрано", Modifier.size(18.dp), Share.colors.highlight)
                             } else KitContents(ctx, branch.items, branch.gold, inspect)
-                            if (selected) KitPicks(ctx, group.id, branch.picks, inspect, change)
-                            else for (pick in branch.picks) ShareHint(pick.label + " · " + pick.count + " на выбор")
+                            // Preview the alternative without publishing it until a pick is made.
+                            if (branch.picks.isNotEmpty()) {
+                                val candidate = ctx.draft.selectEquipment(group, branch)
+                                KitPicks(candidate, group.id, branch.picks, inspect, change)
+                            }
                         }
                     }
                 }
@@ -170,7 +173,7 @@ internal fun Equipment(ctx: CreationContext, change: (CreationDraft) -> Unit) {
     }
     if (plan.fixed.isNotEmpty() || plan.fixedPicks.isNotEmpty() || plan.gold > 0) ShareSection("Входит в комплект") {
         KitContents(ctx, plan.fixed, plan.gold, inspect)
-        KitPicks(ctx, "__fixed", plan.fixedPicks, inspect, change)
+        KitPicks(ctx.draft, "__fixed", plan.fixedPicks, inspect, change)
     }
     inspected?.let { InspectProduct(it, Library(ctx.metadata, ctx.items)) { inspected = null } }
 }
