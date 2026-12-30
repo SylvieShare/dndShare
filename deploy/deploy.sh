@@ -77,9 +77,6 @@ prepare() {
       { echo 'Invalid client updates directory.' >&2; exit 1; }
     [[ -z "$(find "$updates" -mindepth 1 ! -name .gitkeep -print -quit)" ]] ||
       { echo 'Use a fresh release checkout for frozen inputs.' >&2; exit 1; }
-    if [[ -f "$frontend/package-lock.json" && -f native/androidApp/build.gradle.kts ]]; then
-      node scripts/release/versions.mjs --check
-    fi
     node scripts/release/frozen-client.mjs --prepare "$1" "$frozen"
     cp "$frozen"/updates/* "$updates/"
     cp "$frozen/release-info.json" "$output/release-info.json"

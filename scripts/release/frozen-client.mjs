@@ -6,7 +6,7 @@ import {execFileSync} from 'node:child_process'
 import {verify} from 'node:crypto'
 import {gzipSync} from 'node:zlib'
 import {fileURLToPath} from 'node:url'
-import {digest,filesUnder,normalizedSourceBytes,readVersions,root} from './metadata.mjs'
+import {digest,filesUnder,fingerprints,normalizedSourceBytes,readVersions,root} from './metadata.mjs'
 import {verifyEvolution} from './version-policy.mjs'
 import {webClient} from './web-client.mjs'
 
@@ -90,6 +90,25 @@ export function backendHash(versions=readVersions()){
   return digest(JSON.stringify({files,extra:{apiContract:versions.contracts.api}}))
 }
 
+// Both versioning and preparation must verify the exact same legacy inputs.
+// In particular an exported client from an unrelated branch is not a baseline.
+export function verifiedFrozenClient(input,versions=readVersions()){
+  const mode=webClient(fs.readFileSync(path.join(root,'deploy/web-client'),'utf8'))
+  if(mode==='vue')throw Error('Frozen input requires Compose')
+  const client=checkedClient({frontend:path.join(input,'frontend'),updates:path.join(input,'updates')},versions)
+  execFileSync('git',['merge-base','--is-ancestor',client.metadata.commitSha,'HEAD'],{cwd:root})
+  // A full checkout must not silently ignore pending changes in either legacy client.
+  const sources = ['frontend/package-lock.json','frontend/src','native/androidApp/build.gradle.kts','native/androidApp/src/main']
+  const present = sources.filter(name => fs.existsSync(path.join(root,name)))
+  if (present.length && present.length !== sources.length) throw Error('Incomplete legacy source trees')
+  if (present.length) {
+    const full = fingerprints(versions)
+    if (full.frontend !== client.metadata.sourceHash || full.android !== client.metadata.nativeRuntime)
+      throw Error('Legacy sources differ from the frozen client')
+  }
+  return {client,mode}
+}
+
 function prepare(input,output){
   const versions=readVersions()
   const git=(...args)=>execFileSync('git',args,{cwd:root,encoding:'utf8'}).trim()
@@ -97,13 +116,11 @@ function prepare(input,output){
   const sourceHash=backendHash(versions)
   if(sourceHash!==versions.fingerprints.backend)throw Error('Unversioned backend inputs')
   if(git('rev-list','--parents','-n','1','HEAD').includes(' '))verifyEvolution(versions,JSON.parse(git('show','HEAD^:release/versions.json')))
-  const client=checkedClient({frontend:path.join(input,'frontend'),updates:path.join(input,'updates')},versions)
-  execFileSync('git',['merge-base','--is-ancestor',client.metadata.commitSha,commitSha],{cwd:root})
+  const {client,mode}=verifiedFrozenClient(input,versions)
   const backend={...versions.backend,commitSha,sourceHash,apiContract:versions.contracts.api}
   if(!/^\d+\.\d+\.\d+$/.test(backend.version)||!Number.isSafeInteger(backend.build)||backend.build<1||
      !Number.isSafeInteger(backend.apiContract)||backend.apiContract<1)throw Error('Invalid server version')
   materialize(client,output,true)
-  const mode=webClient(fs.readFileSync(path.join(root,'deploy/web-client'),'utf8'))
   const release={backend,frontend:client.metadata,android:versions.android,publicKey:readKey(),frozenBundle:client.zip,webClient:mode}
   write(output,'release-info.json',JSON.stringify(release)+'\n')
   const fields={BuildCommit:commitSha,BuildVersion:backend.version,BuildNumber:backend.build,BuildAPIContract:backend.apiContract}

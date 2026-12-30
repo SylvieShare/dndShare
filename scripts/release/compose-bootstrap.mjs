@@ -78,6 +78,38 @@ function load(file) {
   })
 }
 
+function preserveEditBeforeTab(root) {
+  // The backing input and Compose's edit buffer can be one frame apart.
+  // Allow one full render before moving focus. Never copy or reinsert field text.
+  const pending=new WeakMap()
+  root.addEventListener('focusout',event=>pending.delete(event.composedPath()[0]),true)
+  root.addEventListener('input',event=>{
+    const field=event.composedPath()[0]
+    if(!field.classList?.contains('compose-backing-field') || event.isComposing)return
+    const edit={}
+    pending.set(field,edit)
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      if(pending.get(field)!==edit)return
+      pending.delete(field)
+      if(!edit.tab || !field.isConnected || field.getRootNode().activeElement!==field)return
+      field.dispatchEvent(new KeyboardEvent('keydown',edit.tab))
+      if(edit.up)field.dispatchEvent(new KeyboardEvent('keyup',edit.up))
+    }))
+  },true)
+  function tab(event) {
+    if(event.key!=='Tab'||event.isComposing||event.altKey||event.ctrlKey||event.metaKey)return
+    const field=event.composedPath()[0], edit=pending.get(field)
+    if(!edit)return
+    if(event.type==='keydown')edit.tab=event
+    else if(edit.tab)edit.up=event
+    else return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+  }
+  root.addEventListener('keydown',tab,true)
+  root.addEventListener('keyup',tab,true)
+}
+
 async function start() {
   if(typeof WebAssembly==='undefined'||!WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,3,1,95,0]))){
     fail('Браузер не поддерживает WebAssembly GC. Обновите браузер и повторите попытку.')
@@ -102,6 +134,7 @@ async function start() {
   // Existing shared links keep their path and query until navigation changes the screen.
   await Promise.all([load('basis.js'),load('sheet-loader.js')])
   if(typeof window.dndDecodeBasis!=='function'||typeof window.dndSheet!=='function')throw Error('Missing runtime')
+  preserveEditBeforeTab(root)
   await load('dndshare.js')
   // Compose may render into a shadow tree. Wait for the first canvas before
   // precaching so Cache.addAll never races streaming Wasm compilation.

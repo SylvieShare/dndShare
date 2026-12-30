@@ -15,6 +15,17 @@ class ComposeReleaseProfile(unittest.TestCase):
         with patch("sys.argv", ["test.py", *args]), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             return runner.main()
 
+    def test_group_results_ignore_browser_messages_and_reject_skips(self):
+        output = '{"Action":"output","Output":"failed request, --- FAIL: Example"}'
+        passed = '{"Action":"pass","Test":"Example"}'
+        with contextlib.redirect_stdout(io.StringIO()):
+            runner.check_go_events([output, '{"Action":"pass","Test":"Example/part"}', passed], {"Example"})
+            for events in [[], [output], [passed, "{"], [passed, "{}"], [passed, '{"Action":"skip","Test":"Example/part"}'],
+                           [passed, '{"Action":"fail","Test":"Example/part"}'],
+                           [passed, '{"Action":"pass","Test":"Unrelated"}']]:
+                with self.subTest(events=events), self.assertRaises(RuntimeError):
+                    runner.check_go_events(events, {"Example"})
+
     def test_requires_staged_site_and_rejects_mixed_profiles(self):
         for args in [("compose-db",), ("compose-db", "--site", "."), ("db", "--site", "."), ("browser",)]:
             with self.subTest(args=args), self.assertRaises(SystemExit) as stopped:
@@ -30,7 +41,7 @@ class ComposeReleaseProfile(unittest.TestCase):
                     (site / name).touch()
                 if mode == "primary":
                     (site / "legacy.html").touch()
-                with patch.object(runner, "postgres", return_value=contextlib.nullcontext({})), patch.object(runner, "run") as run:
+                with patch.object(runner, "postgres", return_value=contextlib.nullcontext({})), patch.object(runner, "run_browser_db") as run:
                     self.assertEqual(self.dispatch("compose-db", "--site", str(site)), 0)
                     pattern = run.call_args.args[0][-2]
                     self.assertNotIn("Handoff", pattern)
@@ -93,7 +104,7 @@ class ComposeReleaseProfile(unittest.TestCase):
                 with patch.object(runner, "postgres") as database, self.assertRaises(SystemExit):
                     self.dispatch(*flags)
                 database.assert_not_called()
-            with patch.object(runner, "postgres", return_value=contextlib.nullcontext({})), patch.object(runner, "run") as run:
+            with patch.object(runner, "postgres", return_value=contextlib.nullcontext({})), patch.object(runner, "run_browser_db") as run:
                 self.assertEqual(self.dispatch("vue-db", "--site", str(site), "--matrix", str(matrix)), 0)
                 run.assert_called_once()
                 self.assertIn("^TestVueSheetsPostgres$", run.call_args.args[0])
@@ -107,10 +118,11 @@ class ComposeReleaseProfile(unittest.TestCase):
             for name in ("index.html", "compose.html", "dnd-worker.js"):
                 (site / name).touch()
             args = ["test.py", "compose-db", "--site", str(site), "--case", "Snapshots", "--case", "Catalogue"]
-            with patch.object(runner, "postgres", return_value=contextlib.nullcontext({})), patch.object(runner, "run") as run:
+            with patch.object(runner, "postgres", return_value=contextlib.nullcontext({})), patch.object(runner, "run_browser_db") as run:
                 with patch("sys.argv", args), contextlib.redirect_stdout(io.StringIO()) as output:
                     self.assertEqual(runner.main(), 0)
                 self.assertIn("^TestCompose(Snapshots|Catalogue)Postgres$", run.call_args.args[0])
+                self.assertEqual(run.call_args.kwargs["expected"], {"TestComposeSnapshotsPostgres", "TestComposeCataloguePostgres"})
                 self.assertIn('"focused": true', output.getvalue())
 
     def test_invalid_selection_fails_before_database_start(self):
@@ -132,7 +144,7 @@ class ComposeReleaseProfile(unittest.TestCase):
             site.mkdir(parents=True)
             for name in ("index.html", "compose.html", "dnd-worker.js"):
                 (site / name).touch()
-            with patch.object(runner, "postgres", return_value=contextlib.nullcontext({})), patch.object(runner, "run") as run:
+            with patch.object(runner, "postgres", return_value=contextlib.nullcontext({})), patch.object(runner, "run_browser_db") as run:
                 self.assertEqual(self.dispatch("compose-db", "--site", str(site)), 0)
                 run.assert_called_once()
                 groups = [
@@ -144,7 +156,7 @@ class ComposeReleaseProfile(unittest.TestCase):
                 self.assertIn("Catalogue", groups)
                 self.assertCountEqual(runner.COMPOSE_CASES, groups)
                 pattern = "^TestCompose(" + "|".join(runner.COMPOSE_CASES) + ")Postgres$"
-                self.assertEqual(run.call_args.args[0], ["go", "test", "-count=1", "-v", "-timeout", "20m", "-run", pattern, "./internal/web"])
+                self.assertEqual(run.call_args.args[0], ["go", "test", "-count=1", "-json", "-timeout", "20m", "-run", pattern, "./internal/web"])
                 self.assertEqual(run.call_args.kwargs["env"]["DND_COMPOSE_RELEASE"], str(site.resolve()))
 
 

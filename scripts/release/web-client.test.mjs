@@ -251,3 +251,41 @@ test('startup hints skip WebKit without skipping the runtime bridges',t=>{
       [base+'basis.js',base+'sheet-loader.js'],userAgent)
   }
 })
+
+test('Compose defers only same-frame Tab in the edited backing field and respects a later blur',()=>{
+  const start=fs.readFileSync(new URL('./compose-bootstrap.mjs',import.meta.url),'utf8')
+  const listeners={}, frames=[], sent=[]
+  const root={addEventListener:(type,fn)=>{listeners[type]=fn}}
+  const field={isConnected:true,classList:{contains:name=>name==='compose-backing-field'},
+    getRootNode:()=>({activeElement:field}),dispatchEvent:event=>sent.push([event.type,event.shiftKey])}
+  const document={head:{prepend(){},append(){}},getElementById:()=>root,createElement:()=>({})}
+  const env={document,URL,navigator:{userAgent:''},window:{},WebAssembly:{validate:()=>true},
+    requestAnimationFrame:fn=>frames.push(fn),
+    KeyboardEvent:class {constructor(type,event){this.type=type;this.shiftKey=event.shiftKey}}}
+  runInNewContext(start.replace('import.meta.url',"'https://new.dndshare.ru/start.js'"),env)
+  env.preserveEditBeforeTab(root)
+  function fire(type,extra={}){
+    const event={type,key:'Tab',composedPath:()=>[field],preventDefault(){this.blocked=true},
+      stopImmediatePropagation(){this.stopped=true},...extra}
+    listeners[type](event)
+    return Boolean(event.blocked && event.stopped)
+  }
+  assert.equal(fire('keydown'),false)
+  fire('input')
+  for(const extra of [{isComposing:true},{ctrlKey:true},{metaKey:true},{altKey:true},{key:'Enter'}, {composedPath:()=>[{}]}])
+    assert.equal(fire('keydown',extra),false)
+  assert.ok(fire('keydown',{shiftKey:true}))
+  assert.ok(fire('keyup',{shiftKey:true}))
+  frames.shift()()
+  assert.deepEqual(sent,[])
+  frames.shift()()
+  assert.deepEqual(sent,[['keydown',true],['keyup',true]])
+  assert.equal(fire('keydown'),false)
+  fire('input')
+  assert.ok(fire('keydown'))
+  fire('focusout')
+  while(frames.length)frames.shift()()
+  assert.equal(sent.length,2)
+  fire('input',{isComposing:true})
+  assert.equal(fire('keydown'),false)
+})

@@ -143,10 +143,51 @@ def stock_db(env, snapshot):
 COMPOSE_CASES = "Release|Creation|Shared|ProfileSwap|Handoff|Party|Defenses|NpcImpact|Reserves|Chat|Round|Exchange|Stock|Formula|Cast|Resources|RestDice|ResourceRace|Admin|Catalogue|Snapshots|Progression|ClassPath|Replacement|RedWeapon|RedImpact|RedRole|RedChecks|RedRecords".split("|")
 
 
+def check_go_events(lines, expected):
+    """Report only Go results. Browser output includes expected errors and retries."""
+    passed, rejected = set(), set()
+    for line in lines:
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError as error:
+            raise RuntimeError("Invalid go test event stream") from error
+        if not isinstance(event, dict) or not isinstance(event.get("Action"), str):
+            raise RuntimeError("Invalid go test event")
+        if "Output" in event:
+            print(event["Output"], end="", flush=True)
+        name = event.get("Test")
+        if not name:
+            continue
+        if event["Action"] in ("skip", "fail"):
+            rejected.add(name)
+        elif event["Action"] == "pass" and "/" not in name:
+            passed.add(name)
+            print(f"Verified groups {len(passed & expected)}/{len(expected)}: {name}", flush=True)
+    if rejected or expected != passed:
+        raise RuntimeError(f"Incomplete Go checks. Missing {sorted(expected - passed)}, "
+                           f"failed or skipped {sorted(rejected)}, unexpected {sorted(passed - expected)}")
+
+
+def run_browser_db(command, *, env, expected):
+    print("\n> " + " ".join(command), flush=True)
+    with subprocess.Popen(command, cwd=ROOT, env=project_environment(ROOT, env), stdout=subprocess.PIPE,
+                          text=True, encoding="utf-8") as process:
+        try:
+            check_go_events(process.stdout, expected)
+        except BaseException:
+            if process.poll() is None:
+                process.kill()
+            raise
+        if process.wait():
+            raise subprocess.CalledProcessError(process.returncode, command)
+    print(f"Verified all {len(expected)} requested groups", flush=True)
+
+
 def vue_db(env, site, matrix):
     output = Path(env.get("DND_COMPOSE_OUTPUT") or ROOT / "build" / "vue-db").resolve()
     with postgres(env) as pg_env:
-        run(["go", "test", "-count=1", "-v", "-timeout", "10m", "-run", "^TestVueSheetsPostgres$", "./internal/web"],
+        run_browser_db(["go", "test", "-count=1", "-json", "-timeout", "10m", "-run", "^TestVueSheetsPostgres$", "./internal/web"],
+            expected={"TestVueSheetsPostgres"},
             env=dict(pg_env, DND_COMPOSE_RELEASE=str(site), DND_COMPOSE_OUTPUT=str(output), DND_VUE_MATRIX=str(matrix)))
 
 
@@ -157,7 +198,8 @@ def compose_db(env, site, requested=None):
         cases.remove("Handoff")
     output = Path(env.get("DND_COMPOSE_OUTPUT") or ROOT / "build" / "compose-db").resolve()
     with postgres(env) as pg_env:
-        run(["go", "test", "-count=1", "-v", "-timeout", "20m", "-run", "^TestCompose(" + "|".join(cases) + ")Postgres$", "./internal/web"],
+        run_browser_db(["go", "test", "-count=1", "-json", "-timeout", "20m", "-run", "^TestCompose(" + "|".join(cases) + ")Postgres$", "./internal/web"],
+            expected={"TestCompose" + case + "Postgres" for case in cases},
             env=dict(pg_env, DND_COMPOSE_RELEASE=str(site), DND_COMPOSE_OUTPUT=str(output)))
 
 

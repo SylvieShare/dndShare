@@ -80,6 +80,16 @@ export async function priorWizardSmoke(page,url,capture,requests) {
   assert.equal(migrated.skills.language,2)
   assert.equal(migrated.cart[0].count,2)
   assert.equal(migrated.roleChoices.field,4)
+  // Verify replacement and immediate keyboard traversal against the saved record.
+  // The alternate draft button occupies the row above the form.
+  await tap(119,476)
+  await page.keyboard.press('Control+a')
+  await page.keyboard.insertText('Причал')
+  await page.keyboard.press('Tab')
+  const deadline=Date.now()+5000
+  while((await draft()).home!=='Причал' && Date.now()<deadline)await page.waitForTimeout(100)
+  assert.deepEqual(await draft(),{...migrated,home:'Причал'})
+  await capture('prior-wizard-tab')
   assert.equal(await page.evaluate(key=>localStorage.getItem(key),old),source)
   await page.goto(url+'#/chars')
   await page.waitForTimeout(500)
@@ -122,7 +132,7 @@ export async function priorWizardSmoke(page,url,capture,requests) {
   await tap(137,473)
   await capture('prior-wizard-restore-older')
   await tap(279,544)
-  assert.deepEqual(await draft(),migrated)
+  assert.deepEqual(await draft(),{...migrated,home:'Причал'})
   assert.deepEqual(await backups(),['Север','Лиса'])
   assert.equal(await page.evaluate(key=>localStorage.getItem(key),old),updated)
   const dnd='dnd-create-wizard-v2'

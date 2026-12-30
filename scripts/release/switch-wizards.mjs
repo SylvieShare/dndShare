@@ -123,21 +123,26 @@ export async function recoverVueWizards(browser,origin,output,requests,selectCli
     }
     const primary=await active()
     // Edit only Compose. The original Vue data must survive retirement of this worker.
-    await tap(119,416)
-    await next.keyboard.press('Control+a')
-    await next.keyboard.insertText('Причал')
-    await next.keyboard.press('Tab')
-    // Tab can arrive in the same frame as the input. Keep that case and
-    // wait for the actual persisted draft, without retyping or reloading it.
-    const saveDeadline=Date.now()+10000
-    let edited=await read(key)
-    while(edited?.home!=='Причал' && Date.now()<saveDeadline){
-      await next.waitForTimeout(100)
-      edited=await read(key)
+    async function replaceHome(value) {
+      await tap(119,416)
+      await next.keyboard.press('Control+a')
+      await next.keyboard.insertText(value)
+      await next.keyboard.press('Tab')
+      // Exercise same-frame blur, including a second replacement after focus returns.
+      // Poll storage only. Never retry the input or wait between insertion and Tab.
+      const deadline=Date.now()+10000
+      let edited=await read(key)
+      while(edited?.home!==value && Date.now()<deadline){
+        await next.waitForTimeout(100)
+        edited=await read(key)
+      }
+      await capture('compose-home')
+      assert.equal(edited.home,value)
+      assert.equal(edited.life.culture,'Ночной город')
+      return edited
     }
-    await capture('compose-home')
-    assert.equal(edited.home,'Причал')
-    assert.equal(edited.life.culture,'Ночной город')
+    await replaceHome('Станция')
+    const edited=await replaceHome('Причал')
     async function rollback(expected,culture,label){
       selectClient('split')
       await next.evaluate(async()=>{await (await navigator.serviceWorker.ready).update()})
