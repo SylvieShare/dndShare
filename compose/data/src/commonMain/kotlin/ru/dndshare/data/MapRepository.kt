@@ -36,6 +36,7 @@ data class SavedMap(
 }
 
 class Maps internal constructor(private val http: Transport, private val local: LocalStore,
+                                private val screens:PublicScreens=PublicScreens(http),
                                 private val onQueued:()->Unit = {}) {
     private val lock = Mutex()
     private val previewLock = Mutex()
@@ -137,7 +138,7 @@ class Maps internal constructor(private val http: Transport, private val local: 
 
     suspend fun cachedModels(): List<TileModel>? = local.record("maps:models:v2")
     suspend fun publicModels(code: String): List<TileModel> =
-        catalogue("/public/sessions/" + segment(code) + "/map-models")
+        screens.models(code).let { (path,entries) -> decodeModels(path,entries) }
 
     suspend fun models(): List<TileModel> {
         val models = catalogue("/maps/models")
@@ -190,7 +191,7 @@ class Maps internal constructor(private val http: Transport, private val local: 
         if (rating == 0) http.call(target,"DELETE")
         else http.call(target,"PUT",buildJsonObject { put("rating",rating) })
     }
-    suspend fun display(code: String) = http.json("/public/sessions/" + segment(code) + "/map")
+    suspend fun display(code: String) = screens.map(code)
     suspend fun cached(id: String): SavedMap? = local.record(key(id))
     suspend fun pendingIds() = queue.ids().filterTo(mutableSetOf()) { cached(it)?.dirty == true }
 

@@ -430,7 +430,7 @@ if (serve) {
 async function check(){
   const require=createRequire(import.meta.url)
   const {chromium,firefox,webkit} = require('playwright')
-  const engine=['--drawer-check','--edition-race','--rolls','--portrait-edit','--appearance-edit'].some(flag=>process.argv.includes(flag))
+  const engine=['--drawer-check','--edition-race','--rolls','--portrait-edit','--appearance-edit','--display-privacy','--display-reconnect'].some(flag=>process.argv.includes(flag))
     ? process.env.DND_TEST_ENGINE||'chromium' : 'chromium'
   assert.ok(['chromium','firefox','webkit'].includes(engine))
   if(process.argv.includes('--rolls'))console.log('Roll feedback engine',engine)
@@ -454,6 +454,11 @@ async function check(){
       assert.ok(process.argv.includes('--signed-in'))
       const {sheetArtSmoke}=await import('./sheet-art-smoke.mjs')
       await sheetArtSmoke(browser,url,output)
+      return
+    }
+    if (process.argv.includes('--display-privacy')) {
+      const {displayPrivacy}=await import('./display-privacy.mjs')
+      await displayPrivacy(browser,url,output)
       return
     }
     if (process.argv.includes('--display-reconnect')) {

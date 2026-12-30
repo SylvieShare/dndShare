@@ -132,6 +132,10 @@ selected id is deep-linked through `quest` just like locations and NPCs.
 
 ## Главы, сценарии, материалы и экран игроков
 
+В Compose [публичный экран](../../../compose/shared/src/commonMain/kotlin/ru/dndshare/preview/sessions/PlayerDisplay.kt) проверяет режим показа независимо от загрузки боя. При смене режима письмо или видео снимается сразу после получения нового режима. Затемнение убирает содержание, управление, звук и таймеры. Ответ уже закрытого боя не может открыть экран. Пока режим боя разрешён, временная ошибка загрузки участников оставляет последний публичный ход с актуальными настройками видимости и сообщением об ошибке. Если не удалось получить сам режим, материал скрыт до успешного ответа. Отправленный файл или внешний URL отозвать таким способом нельзя.
+
+[Чтение публичных данных](../../../compose/data/src/commonMain/kotlin/ru/dndshare/data/PublicScreens.kt) по коду доступно даже при недоступном checkAuth. Оно охватывает показ, бой, трансляцию музыки, карту, её модели и два потока уведомлений. Для личных данных и управления сессией сохраняется проверка аккаунта. Контрольные интервалы Compose составляют три секунды для показа и пять для карты. Ниже описана реализация Vue.
+
 The previous fight-only TV page is now the session's anonymous player display
 at `/screen/:code`. Its live state is one of `idle`, `material` or `combat` and
 is kept separately from encounter JSON. Starting and finishing

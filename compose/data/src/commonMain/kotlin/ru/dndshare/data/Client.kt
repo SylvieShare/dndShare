@@ -116,7 +116,8 @@ class Client(
             if (current.user?.id != user.id || current.offline || current.checking) throw CancellationException("Сменился аккаунт")
             account.verifyOwner(revision,user.id)
         }
-        return Workspace(bound, local, account, user, events.takeUnless { state.offline }, upload,prior,quality,reader,storage.draftVault)
+        return Workspace(bound, local, account, user, events.takeUnless { state.offline }, upload,prior,quality,reader,storage.draftVault,
+            PublicScreens(transport,events))
     }
 }
 
@@ -127,6 +128,7 @@ class Workspace internal constructor(
     val user: User?, events: EventStream?, upload: PhotoUpload?, prior: PriorStorage? = null,
     val mapQuality:MapQuality=MapQuality(local),
     archived: PriorArchive.Reader? = null, recoveryVault: DraftVault? = null,
+    screens: PublicScreens = PublicScreens(network,events),
 ) {
     val priorPreferences = (prior as? PriorPreferenceStorage)?.preferences
     val formDrafts = FormDrafts(local,user?.id)
@@ -144,7 +146,7 @@ class Workspace internal constructor(
     val redRolls = RemoteRolls(network,local,characters,red = true)
     val formulaEvents=FormulaEvents(network,local)
     val d20Rolls = RemoteRolls(network,local,characters,red = false)
-    val sessions = Sessions(network, events, formDrafts)
+    val sessions = Sessions(network, events, formDrafts, screens)
     val invitations = Invitations(sessions,characters)
     private val priorSession = if (prior is PriorSessionStorage && user!=null) PriorSession(prior,user.id) else null
     val worldPositions = WorldPositions(local,priorSession)
@@ -157,7 +159,7 @@ class Workspace internal constructor(
     val sequences = SequenceCommands(network,local,user,encounters)
     val chronicle = ChronicleCommands(network,local,user,encounters,catalogue)
     val exchange = SessionExchange(network, local, characters)
-    val maps = Maps(network, local, onQueued=reconnect::queued)
+    val maps = Maps(network, local, screens=screens, onQueued=reconnect::queued)
     val modelEditor = ModelCatalogue(network,local,user)
     val campaignMaps = CampaignMaps(network, local)
     val journal = Journal(network)
@@ -165,7 +167,7 @@ class Workspace internal constructor(
     val library = AccountLibrary(network)
     val administration = Administration(network,user)
     val reporter = IssueReporter(network)
-    val music = Music(network)
+    val music = Music(network,screens)
     /** The caller owns the foreground lifetime. Only revalidate the session, never send a draft here. */
     suspend fun offlineChecks(state:AccountState,check:()->Unit) {
         if (!state.offline || state.checking) return

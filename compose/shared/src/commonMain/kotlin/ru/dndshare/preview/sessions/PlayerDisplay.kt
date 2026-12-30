@@ -16,6 +16,7 @@ import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.*
 import org.jetbrains.compose.resources.decodeToImageBitmap
 import org.jetbrains.compose.resources.painterResource
@@ -28,44 +29,39 @@ import ru.sylvieshare.ui.*
 import kotlin.math.*
 import kotlin.time.TimeSource
 
+// Equal JSON still represents a fresh authorization to refresh combat.
+// The encounter can advance without changing the presentation revision.
+private class DisplayPermit(val state: JsonObject)
+
 /** Only consume the server's public projection. Blackout disposes all media immediately. */
 @Composable
 internal fun PlayerDisplay(code: String, audio: @Composable (String, Int) -> Unit) {
     val repo = LocalSpace.current.sessions
     val nav = LocalNav.current
-    val latestPolicy = remember(code) { mutableStateOf<JsonObject?>(null) }
-    val snapshot = rememberRequest(code) {
-        val presentation = repo.publicDisplay(code)
-        // Visibility can change even when the subsequent encounter request is interrupted.
-        latestPolicy.value = presentation
-        val combat = if (presentation["visible"] == JsonPrimitive(true) && presentation.text("mode") == "combat")
-            repo.display(code) else null
-        presentation to combat
-    }
-    var audioRevision by remember(code) { mutableIntStateOf(0) }
-    ScreenUpdates(code,ScreenChannel.Players,snapshot,3000L) { audioRevision++ }
-    val previous = snapshot.value
-    val policy = latestPolicy.value
-    val data = if (previous != null && policy != null && policy["visible"] != JsonPrimitive(true))
-        policy to null
-    else if (previous?.second != null && policy?.text("mode") == "combat")
-        policy to previous.second
-    else previous
-    val staleCombat = data?.second != null && policy?.text("mode") == "combat"
-    if (data == null || data.first["visible"] != JsonPrimitive(true) || snapshot.failure != null && !staleCombat) {
+    // The presentation alone grants visibility. Never retain a material
+    // through a failed policy read or wait for a combat request to hide it.
+    val policy = rememberRequest(repo,code,retainOnFailure=false) { DisplayPermit(repo.publicDisplay(code)) }
+    var audioRevision by remember(repo,code) { mutableIntStateOf(0) }
+    ScreenUpdates(code,ScreenChannel.Players,policy,3000L) { audioRevision++ }
+    val permit = policy.value
+    val state = permit?.state
+    val visible = state?.get("visible") == JsonPrimitive(true)
+    val mode = state?.text("mode")
+    val combat = if (visible && mode == "combat") playerTurn(repo,code,requireNotNull(permit)) else null
+    val encounter = combat?.value
+    val failed = policy.failure != null || combat?.failure != null
+    if (state == null || !visible || combat != null && encounter == null) {
         Box(Modifier.fillMaxSize().background(Color.Black),contentAlignment = Alignment.Center) {
-            if (snapshot.failure!=null) {
+            if (failed) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     ShareHeading("Связь с экраном потеряна")
-                    ShareTextButton(snapshot::retry) { Text("Подключиться снова") }
+                    ShareTextButton(policy::retry) { Text("Подключиться снова") }
                     ShareTextButton(nav::back) { Text("Назад") }
                 }
-            } else if (data==null) ShareSpinner(Modifier.size(24.dp))
+            } else if (state == null || visible) ShareSpinner(Modifier.size(24.dp))
         }
         return
     }
-    val (state,encounter) = data
-    val mode = state.text("mode")
     val material = state["material"].objectValue()
     val video = mode=="material" && material.text("kind")=="video"
     val scale = state["displayScale"].number(100).coerceIn(75,125)/100f
@@ -91,8 +87,8 @@ internal fun PlayerDisplay(code: String, audio: @Composable (String, Int) -> Uni
             }
         }
         if (!video) Weather(state.text("effect"))
-        if (staleCombat && snapshot.failure != null) {
-            ShareTextButton(snapshot::retry,Modifier.align(Alignment.TopCenter).background(Color.Black.copy(alpha=.85f))) {
+        if (combat?.failure != null) {
+            ShareTextButton(policy::retry,Modifier.align(Alignment.TopCenter).background(Color.Black.copy(alpha=.85f))) {
                 Text("Связь прервана · Обновить")
             }
         }
@@ -105,6 +101,23 @@ internal fun PlayerDisplay(code: String, audio: @Composable (String, Int) -> Uni
         }
         if (timers.isNotEmpty()) BroadcastTimers(state,timers,Modifier.align(Alignment.BottomCenter))
     }
+}
+
+// Scoped to one uninterrupted visible combat. Dropping this composition
+// cancels the reader and discards the turn even if the network replies late.
+@Composable
+private fun playerTurn(repo: Sessions, code: String, permit: DisplayPermit): Request<JsonObject> {
+    val turn = rememberRequest(repo,code) { repo.display(code) }
+    var requested by remember(turn) { mutableStateOf(permit) }
+    LaunchedEffect(turn,permit) {
+        if (requested !== permit) {
+            // Coalesce refreshes without starving a slower turn request.
+            snapshotFlow { turn.loading }.first { !it }
+            requested = permit
+            turn.retry()
+        }
+    }
+    return turn
 }
 
 @Composable

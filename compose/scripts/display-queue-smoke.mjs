@@ -5,6 +5,11 @@ export async function displayQueueSmoke(page,url,capture,requests){
   assert.equal(new URL(url).hostname,'127.0.0.1')
   const root=url+'api/public/sessions/SHOW/'
   const start=requests.length
+  const refresh=[]
+  page.on('request',req=>{
+    if(req.url()===root+'presentation')refresh.push('mode')
+    if(req.url()===root+'encounter')refresh.push('turn')
+  })
   const svg='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 1L23 10L18 21H6L1 10Z"/></svg>'
   const state='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12h16M12 4v16"/><circle cx="12" cy="12" r="10"/></svg>'
   const combatants=Array.from({length:31},(_,i)=>({
@@ -17,7 +22,7 @@ export async function displayQueueSmoke(page,url,capture,requests){
   let interrupted=false,visible=true
   let currentUid='actor-0',round=0,displayScale=100,showHealth=true,showGraveyard=true
   await page.route(root+'presentation',route=>route.fulfill({json:{
-    visible,mode:'combat',showHealth,healthDisplay:'numbers',showGraveyard,displayScale,timers:[],serverTime:Date.now()
+    visible,mode:'combat',showHealth,healthDisplay:'numbers',showGraveyard,displayScale,timers:[],serverTime:1700000000000
   }}))
   await page.route(root+'encounter',route=>interrupted?route.abort():route.fulfill({json:{active:true,currentUid,round,combatants,graveyard}}))
   const next=()=>page.waitForResponse(r=>r.url()===root+'encounter'&&r.ok(),{timeout:10000})
@@ -48,6 +53,7 @@ export async function displayQueueSmoke(page,url,capture,requests){
   await capture('display-queue-wide',1700)
   const before=await ink()
   assert.ok(before.hero>18000&&before.queue>20,JSON.stringify(before))
+  refresh.length=0
   currentUid='actor-1'
   round=1
   showHealth=false
@@ -66,11 +72,20 @@ export async function displayQueueSmoke(page,url,capture,requests){
     const result=await ink()
     assert.ok(result.hero>2800&&result.queue>2,JSON.stringify({name,...result}))
   }
+  // The encounter changes independently of the presentation revision.
+  // Even identical mode responses must refresh the current turn.
+  const complete=refresh.slice(0,refresh.lastIndexOf('turn')+1)
+  assert.ok(complete.length>=10,JSON.stringify(complete))
+  assert.deepEqual(complete,Array(Math.floor(complete.length/2)).fill(['mode','turn']).flat())
+  console.log('Verified mode and combat reads',complete.length/2)
+  // Register before the viewport changes. A pending refresh may fail
+  // while setViewportSize is still waiting for the new layout.
+  const failed=page.waitForEvent('requestfailed',{predicate:r=>r.url()===root+'encounter',timeout:8500})
   interrupted=true
   showHealth=false
   showGraveyard=false
   await page.setViewportSize({width:1440,height:980})
-  await page.waitForEvent('requestfailed',{predicate:r=>r.url()===root+'encounter',timeout:8500})
+  await failed
   await capture('display-queue-disconnected',600)
   assert.ok((await ink()).hero>18000,'A transient refresh discarded the last public turn')
   visible=false

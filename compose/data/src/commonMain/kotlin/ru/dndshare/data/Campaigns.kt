@@ -20,8 +20,12 @@ data class SessionView(
     val master get() = myRole == "gm"
 }
 
-class Sessions internal constructor(private val http: Transport, private val stream: EventStream?, private val drafts:FormDrafts?=null) {
-    fun screenEvents(id: String,channel: ScreenChannel) = refreshEvents(stream,id,channel)
+class Sessions internal constructor(private val http: Transport, private val stream: EventStream?, private val drafts:FormDrafts?=null,
+    private val screens:PublicScreens=PublicScreens(http,stream)) {
+    fun screenEvents(id: String,channel: ScreenChannel) = when(channel) {
+        ScreenChannel.Players, ScreenChannel.PublicMap -> screens.updates(id,channel)
+        else -> refreshEvents(stream,id,channel)
+    }
     fun live(id: String) = sessionStream(stream, id) { get(id) }
     fun story(view: SessionView):Story {
         val id=view.session.uuid
@@ -101,8 +105,8 @@ class Sessions internal constructor(private val http: Transport, private val str
         http.call(path(id) + "/current-chapter", "PATCH", buildJsonObject { put("chapterId", chapter) })
     }
     suspend fun events(id: String) = http.json(path(id) + "/events")
-    suspend fun display(code: String) = http.json("/public/sessions/" + segment(code) + "/encounter")
-    suspend fun publicDisplay(code: String) = http.json("/public/sessions/" + segment(code) + "/presentation")
+    suspend fun display(code: String) = screens.encounter(code)
+    suspend fun publicDisplay(code: String) = screens.presentation(code)
     suspend fun presentation(view: SessionView): JsonObject {
         require(view.master)
         return http.json(path(view.session.uuid) + "/presentation")

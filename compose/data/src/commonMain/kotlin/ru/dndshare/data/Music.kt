@@ -66,7 +66,7 @@ internal fun musicSnapshot(data: JsonObject): SoundState {
     return state.copy(positionSec = state.positionSec + elapsed)
 }
 
-class Music internal constructor(private val http: Transport) {
+class Music internal constructor(private val http: Transport, private val screens:PublicScreens=PublicScreens(http)) {
     private fun id(value: Long) = value.also { require(it > 0) }
     private fun albumPath(value: Long) = "/music/albums/" + id(value)
     private fun trackPath(value: Long) = "/music/tracks/" + id(value)
@@ -141,7 +141,7 @@ class Music internal constructor(private val http: Transport) {
         http.call(owner(view),"PUT",WireJson.encodeToJsonElement(state.clean()))
     }
     suspend fun broadcast(code: String): Broadcast? {
-        val raw = http.json("/public/sessions/" + segment(code) + "/presentation/music")
+        val raw = screens.music(code)
         if (raw["enabled"] != JsonPrimitive(true)) return null
         val stamp = raw.text("syncedAt").toLongOrNull() ?: 0L
         val now = raw.text("serverTime").toLongOrNull() ?: stamp
