@@ -24,7 +24,9 @@ internal fun ForeignCollection(active:GameContext,type:Long,repo:Catalogue) {
         val preferred=space.user?.gameContext
         val source=if (localOnly) repo.downloadedSourceForType(type,sources.map { it.id }) else repo.sourceForType(type)
         val id=collectionEdition(source,active,sources,preferred)
-        if(id==null) "" else ListSelection.read(link).route(type,id,linkArgument(link,"q").orEmpty())
+        if(id==null) "" else ListSelection.read(link).route(
+            type,id,linkArgument(link,"q").orEmpty(),linkArgument(link,"item")?.toLongOrNull(),
+        )
     }
     Loaded(request) { route->
         if (route.isBlank() || route.length>1024) {

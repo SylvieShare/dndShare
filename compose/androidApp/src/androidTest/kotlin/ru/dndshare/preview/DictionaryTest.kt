@@ -23,6 +23,22 @@ class DictionaryTest {
             .fetchSemanticsNodes().isNotEmpty() }
     }
 
+    @Test fun systemBackFromRestoredDirectLinkClosesOnlyTheWord() {
+        waitFor("Аделина")
+        ui.runOnUiThread {
+            val current=ui.activity
+            val address=android.net.Uri.parse("https://dndshare.ru/handbook/dictionary?type=1&item=28")
+            current.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,address,current,MainActivity::class.java))
+        }
+        waitFor("Язык лесных народов")
+        ui.activityRule.scenario.recreate()
+        waitFor("Язык лесных народов")
+        ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
+        waitFor("Общий")
+        ui.onNodeWithText("Язык лесных народов",substring=true,useUnmergedTree=true).assertDoesNotExist()
+        ui.onNodeWithText("Лесной").assertIsDisplayed()
+    }
+
     @Test fun oldLinkSearchAndSwipeRespectSharedOwnership() {
         waitFor("Аделина")
         val nav=Navigation("/handbook/dictionary?type=1&item=28")

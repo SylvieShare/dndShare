@@ -234,7 +234,11 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
 
     fun back() {
         if (report) { report = false; return }
-        if (canGoBack) move(stack[stack.lastIndex-1])
+        // A direct link or reload has no list entry on the stack. Close the
+        // selected record before leaving the filtered collection or dictionary.
+        val list = current.pageKey
+        if (current.startsWith("/handbook/") && list != current) replace(list)
+        else if (canGoBack) move(stack[stack.lastIndex-1])
     }
 
     fun login(registration: Boolean = false) {

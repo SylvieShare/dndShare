@@ -109,6 +109,34 @@ class NavigationTest {
         assertEquals(listOf("/chars",route),nav.history())
     }
 
+    @Test fun deepLinkedCardReturnsToItsListBeforeLeavingTheHandbook() {
+        for (incoming in listOf(
+            "/handbook/objects?type=5&item=12&sourceVersionId=2&q=A%26B&contentSourceIds=9,4&group=lvl&filters=%7B%22lvl%22%3A%5B0%5D%7D",
+            "/handbook/dictionary?type=1&item=24",
+        )) {
+            val nav=Navigation(incoming)
+            nav.resolveOwner(7)
+            val card=nav.current
+            val list=card.pageKey
+            val addresses=mutableListOf<String>()
+            nav.replaceAddress={addresses.add(it)}
+            var confirm:(()->Unit)?=null
+            nav.protectExit { confirm=it;true }
+            nav.back()
+            assertEquals(card,nav.current)
+            assertNotNull(confirm).invoke()
+            assertEquals(list,nav.current)
+            assertEquals(listOf("/chars",list),nav.history())
+            assertEquals(listOf(list),addresses)
+            nav.back()
+            assertEquals("/chars",nav.current)
+        }
+        val standalone=Navigation("/handbook/item/12?sourceVersionId=2")
+        standalone.resolveOwner(null)
+        standalone.back()
+        assertEquals("/handbook",standalone.current)
+    }
+
     @Test fun legacyLinkIncludesTypeAndEditionOnlyForDirectItems() {
         val link="/handbook/item/54?sourceVersionId=1"
         assertEquals("/handbook/objects/3?item=54&sourceVersionId=1",legacyRoute(link,3L))

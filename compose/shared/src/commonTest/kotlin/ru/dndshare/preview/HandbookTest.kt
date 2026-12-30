@@ -28,6 +28,16 @@ class HandbookTest {
         assertEquals(listOf(50L,51L,52L),groups.single().second.map { it.id })
     }
 
+    @Test fun switchingEditionKeepsTheSelectedRecordAndFilterContext() {
+        val original=ListSelection(setOf(7L,2L),buildJsonObject { put("ritual",false) },"classes.id")
+        val collection=assertNotNull(appPath(original.route(5,1,"Лёд & огонь")))
+        val detail=assertNotNull(appPath(original.route(5,1,"Лёд & огонь",24)))
+        assertEquals("24",linkArgument(detail,"item"))
+        assertEquals(collection,detail.pageKey)
+        assertEquals(original,ListSelection.read(detail))
+        assertEquals(detail,appPath(detail))
+    }
+
     @Test fun removingOneFilterKeepsOtherFieldsAndTheBook() {
         val original=ListSelection(setOf(4L),JsonObject(emptyMap()),"lvl")
         val edited=original.toggle("classes.id",JsonPrimitive(12),false)

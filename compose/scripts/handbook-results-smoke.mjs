@@ -16,6 +16,9 @@ export async function handbookResultsSmoke(page,url,capture,requests) {
       {key:'lvl',name:'Круг',type:'int',filter:true,group:true,filter_values:[0,1,2],filter_labels:{0:'Заговор'}},
       {key:'ritual',name:'Ритуал',type:'boolean',filter:true},
     ]
+    const scope=new URL(route.request().url()).searchParams.get('sourceId')
+    if(scope==='2')reply.types=reply.types.filter(t=>t.id!==5)
+    if(!scope)reply.types.find(t=>t.id===5).sourceId=1
     await route.fulfill({response,json:reply})
   })
   await page.route(url+'api/items**',async route=>{
@@ -95,5 +98,31 @@ export async function handbookResultsSmoke(page,url,capture,requests) {
   await tap(75,151)
   assert.equal(params().get('filters'),null)
   assert.equal(params().get('q'),'Frost')
+  // A shared D&D collection link can arrive with the caller's V20 edition.
+  await page.setViewportSize({width:390,height:915})
+  const filters=encodeURIComponent(JSON.stringify({lvl:[0]}))
+  const incoming='handbook/objects?type=5&item=13000&q=Frost&group=lvl&filters='+filters+'&contentSourceIds=1&sourceVersionId=3'
+  await page.goto(url+'#/'+incoming)
+  await page.reload()
+  await page.waitForSelector('canvas')
+  await page.waitForURL(u=>u.hash.startsWith('#/handbook/objects/5?') && u.hash.includes('sourceVersionId=1'),{timeout:10000})
+  const checkList=()=>{
+    assert.equal(params().get('sourceVersionId'),'1')
+    assert.equal(params().get('q'),'Frost')
+    assert.equal(params().get('group'),'lvl')
+    assert.equal(params().get('contentSourceIds'),'1')
+    assert.deepEqual(JSON.parse(params().get('filters')),{lvl:[0]})
+  }
+  checkList()
+  assert.equal(params().get('item'),'13000')
+  await capture('handbook-foreign-card',1300)
+  await page.reload()
+  await page.waitForSelector('canvas')
+  await capture('handbook-card-reload',1900)
+  assert.equal(params().get('item'),'13000')
+  await tap(80,33)
+  await capture('handbook-foreign-return',1200)
+  assert.equal(params().get('item'),null)
+  checkList()
   assert.ok(requests.every(r=>r.startsWith('GET ')))
 }

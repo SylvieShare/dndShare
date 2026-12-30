@@ -30,10 +30,11 @@ internal data class ListSelection(val books:Set<Long>,val fields:JsonObject,val 
         return copy(fields = JsonObject(next))
     }
 
-    fun route(type:Long?,version:Long,search:String):String {
+    fun route(type:Long?,version:Long,search:String,item:Long?=null):String {
         val path=type?.let { "/handbook/objects/$it" } ?: "/search"
         val args=buildList {
             add("sourceVersionId=$version")
+            if (type!=null && item!=null) add("item=$item")
             if(search.isNotBlank()) add("q="+encodeQueryValue(search.trim()))
             if(books.isNotEmpty()) add("contentSourceIds="+books.sorted().joinToString(","))
             if(group.isNotEmpty()) add("group="+group)

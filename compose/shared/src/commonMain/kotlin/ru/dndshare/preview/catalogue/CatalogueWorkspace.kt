@@ -42,8 +42,8 @@ internal fun CatalogueWorkspace(context:GameContext,repo:Catalogue,index:Index?,
                     Collection(context,repo,index,type,local,selected) { id,query->
                         if (type==null) nav.go(itemAddress(id,context.sourceVersionId))
                         else {
-                            val base=ListSelection.read(current).route(type,context.sourceVersionId,query)
-                            val next=appPath("$base&item=$id") ?: itemAddress(id,context.sourceVersionId)
+                            val link=ListSelection.read(current).route(type,context.sourceVersionId,query,id)
+                            val next=appPath(link) ?: itemAddress(id,context.sourceVersionId)
                             if(selected==null) nav.go(next) else nav.replace(next)
                         }
                     }
@@ -52,7 +52,7 @@ internal fun CatalogueWorkspace(context:GameContext,repo:Catalogue,index:Index?,
             if(selected!=null) {
                 if(split) VerticalDivider(color=Share.colors.border)
                 Box(Modifier.weight(1f).fillMaxHeight().sharePageTransition(selected)
-                    .sharePageSwipe(!split) { if (it<0) nav.replace(current.withoutSelection()) }) {
+                    .sharePageSwipe(!split) { if (it<0 && nav.current==current) nav.back() }) {
                     key(selected) {
                         ItemPage(repo,selected,local,index,revision) {
                             nav.replace(current.withoutSelection())

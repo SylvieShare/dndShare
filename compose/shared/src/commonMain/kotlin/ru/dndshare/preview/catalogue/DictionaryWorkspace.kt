@@ -109,12 +109,12 @@ internal fun DictionaryWorkspace(source:Long,index:Request<Index>,revision:Int,p
                 if (listVisible) VerticalDivider(Modifier.padding(horizontal=12.dp),color=Share.colors.border)
                 val size=if(split) Modifier.width(if(wide) 360.dp else 328.dp) else Modifier.weight(1f)
                 Box(size.fillMaxHeight().sharePageTransition(selected).sharePageSwipe(!split) {
-                    if(it<0) nav.replace(list)
+                    if(it<0 && nav.current==path) nav.back()
                 }) {
                     key(selected) {
                         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom=18.dp),
                             verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                            if(!split) ShareTextButton({nav.replace(list)}) {
+                            if(!split) ShareTextButton(nav::back) {
                                 Icon(painterResource(Res.drawable.lucide_arrow_left),null,Modifier.size(16.dp))
                                 Text(" К значениям")
                             }
