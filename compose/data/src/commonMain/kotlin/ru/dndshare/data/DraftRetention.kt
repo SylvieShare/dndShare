@@ -51,18 +51,20 @@ internal suspend fun LocalStore.expireAccount(owner: Long, receiptsOnly: Boolean
         if (receiptsOnly) keep += vault.keys(shelves)
         else for (prefix in drafts) keep += vault.keys(root + prefix)
         // Preserve the receipt and the original mutation id across a profile
-        // switch. A GM command or a session snapshot must not be archived here.
-        for (prefix in listOf("recovery:attempt:", "recovery:completed:")) {
-            for (record in vault.keys(root + prefix)) {
-                if (isPersonalPriorQueue(record.removePrefix(root + prefix),owner))
-                    keep += record
-            }
-        }
+        // switch. A role-bound checkpoint must stay sealed until rights are verified.
+        val attempt = root+"recovery:attempt:"
+        val completed = root+"recovery:completed:"
+        for (prefix in listOf(attempt,completed)) keep += vault.keys(prefix)
         val copies=root+"snapshot-copy:"
         if (!receiptsOnly) keep += vault.keys(copies)
         val rows = buildMap {
             for (key in keep) if (key.startsWith(root)) read(key)?.let {
-                if (receiptsOnly && key.startsWith(shelves)) {
+                if (key.startsWith(attempt) || key.startsWith(completed)) {
+                    val pending = key.startsWith(attempt)
+                    val target = priorTarget(key.removePrefix(if (pending) attempt else completed),owner) ?: return@let
+                    val protected = if (pending) it.startsWith(sealedPriorAttempt) else it.matches(Regex("sha256:[a-f0-9]{64}"))
+                    if (target.personal || protected) put(key,it)
+                } else if (receiptsOnly && key.startsWith(shelves)) {
                     // Explicit logout discards draft content, but not the import receipt.
                     val shelf = WireJson.decodeFromString<WizardShelf>(it)
                     put(key,WireJson.encodeToString(WizardShelf(shelf.imported)))

@@ -22,6 +22,7 @@ private data class CurrentSnapshot(val data: JsonObject,val version: Long)
 /** A recovery is opt-in. The old database stays usable, including after a partial import. */
 class Recovery internal constructor(
     private val source: PriorStorage?, private val userId: Long?, private val http: Transport, private val local: LocalStore,
+    private val vault: DraftVault? = local.draftVault,
 ) {
     private val lock = Mutex()
     val supported get() = source != null && userId != null
@@ -42,8 +43,11 @@ class Recovery internal constructor(
 
     suspend fun list(): List<PriorItem> = lock.withLock {
         val rows = records()
+        val access = PriorAccess(http)
         rows.mapNotNull { row ->
             val target = priorTarget(row.key,requireNotNull(userId)) ?: return@mapNotNull null
+            if (!access.permits(target)) return@mapNotNull PriorItem("","",target.type,"",0L,0,
+                emptyList(),false,priorAccessMessage)
             val queue = try { parse(row,target) } catch (_: Exception) {
                 return@mapNotNull PriorItem(row.value,row.key,target.type,target.id,0L,0,emptyList(),false,
                     "Не удалось прочитать очередь. Исходная запись сохранена.")
@@ -126,7 +130,7 @@ class Recovery internal constructor(
     }
 
     private fun conflict(): Nothing = throw Problem(409,
-        "Версии расходятся. Повторная отправка остановлена. Исходные изменения остались в прежнем клиенте.")
+        "Версии расходятся. Повторная отправка остановлена. Исходные изменения сохранены для сверки.")
 
     suspend fun synchronize(item: PriorItem) = lock.withLock {
         val target = requireNotNull(priorTarget(item.key,requireNotNull(userId)))
@@ -141,6 +145,7 @@ class Recovery internal constructor(
             if (row.active || row.key!=item.key || row.value!=item.original) conflict()
             return row
         }
+        PriorAccess(http).verify(target)
         val record = readOriginal()
         val initial = parse(record,target)
         val stamp = marker(record)
@@ -148,11 +153,18 @@ class Recovery internal constructor(
         if (initial.version != item.version || completed == stamp || completed == initial.version.toString()) conflict()
         val key = progress(item.key)
         var raw = local.read(key)
-        val checkpoint = raw?.let { WireJson.decodeFromString<RecoveryCheckpoint>(it) }
+        val label = "account:$userId:$key"
+        val checkpoint = raw?.let {
+            val value = if (it.startsWith(sealedPriorAttempt))
+                requireNotNull(vault).recover(label,it.removePrefix(sealedPriorAttempt)) else it
+            WireJson.decodeFromString<RecoveryCheckpoint>(value)
+        }
         if (checkpoint != null && checkpoint.source != record.value && checkpoint.source != stamp) conflict()
         val inputs=localInputs(target)
         suspend fun save(queue: PriorQueue, beforeSend: Boolean = false) {
-            val next = WireJson.encodeToString(RecoveryCheckpoint(stamp,queue))
+            val plain = WireJson.encodeToString(RecoveryCheckpoint(stamp,queue))
+            val next = if (target.personal || vault == null) plain else
+                sealedPriorAttempt + vault.protect(label,plain)
             val checks=if (beforeSend) inputs else emptyMap()
             if (!local.replacePair(LocalChange(key,raw,next),LocalChange(done(item.key),completed,completed),checks)) conflict()
             raw = next
@@ -180,6 +192,7 @@ class Recovery internal constructor(
                     val groups = pending.queue.take(packet.metadata.size)
                     pending = pending.copy(queue = rest,flight = PriorFlight(groups,packet))
                 }
+                PriorAccess(http).verify(target)
                 readOriginal()
                 save(pending,beforeSend=true)
                 val receipt = http.submit(target.endpoint,packet)

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import path from 'node:path'
+import {createHash} from 'node:crypto'
 import {recoverySmoke} from '../../compose/scripts/recovery-smoke.mjs'
 import {readVueQueue} from './switch-prior.mjs'
 import {wizardButton} from './switch-wizards.mjs'
@@ -122,21 +123,64 @@ export function beforeVueImport(origin,output,identity,requests,select){
   }
 }
 
-// Edit through the previous map editor. No writes to IndexedDB or localStorage from the harness.
-export async function recoverPriorMap(browser,origin,output,identity,requests,select,lostReply){
+export function configurePriorDocument(data,kind){
+  if(kind==='world')data.worlds.push({id:'atlas1',revision:1,name:'Архипелаг',imageId:1,
+    imageUrl:'/api/storage/images/1',current:true,routes:[]})
+  if(kind==='command'){
+    Object.assign(data.party.participants[0],{templateId:1,templateName:'DND5',version:data.hero.version,hpMaximum:29})
+    Object.assign(data.hero,{userId:8,publicVisible:true})
+  }
+}
+
+const documents={
+  command:{resource:'/char/hero/data',key:'character-command:7:hero',editor:'/sessions/table?view=story'},
+  map:{resource:'/maps/library',key:'7:map:library',editor:'/maps/editor?id=library'},
+  battle:{resource:'/sessions/table/encounter',key:'encounter:7:table',editor:'/sessions/table'},
+  table:{resource:'/sessions/table/maps/copy',key:'7:session-map:table:copy',editor:'/sessions/table?view=maps',id:'copy'},
+  world:{resource:'/sessions/table/global-maps/atlas1',key:'7:global-map:table:atlas1',editor:'/sessions/table?view=globalMaps',id:'atlas1'},
+}
+
+async function renameMap(vue,kind,name){
+  if(kind==='map'){
+    await vue.getByText('Настройки',{exact:true}).last().click({timeout:15000})
+    const input=vue.getByLabel('Название карты',{exact:true})
+    await input.fill(name,{timeout:6000})
+    await input.blur()
+  }else if(kind==='world'){
+    await vue.getByText('Карты мира',{exact:true}).last().click({timeout:12000})
+    await vue.getByLabel('Переименовать карту Архипелаг',{exact:true}).click({timeout:6000})
+    await vue.getByLabel('Название карты Архипелаг',{exact:true}).fill(name)
+    await vue.getByLabel('Сохранить название',{exact:true}).click()
+  }else{
+    await vue.getByText('Карты',{exact:true}).last().click({timeout:12000})
+    await vue.getByLabel('Переименовать карту «Затопленный зал»',{exact:true}).click({timeout:6000})
+    await vue.getByLabel('Название карты сессии',{exact:true}).fill(name)
+    await vue.getByLabel('Название карты сессии',{exact:true}).press('Enter')
+  }
+}
+
+// Journals are created by the previous client. No harness writes to browser storage.
+export async function recoverPriorDocument(browser,origin,output,identity,requests,select,lostReply,kind,revoke){
   assert.ok(['localhost','127.0.0.1'].includes(new URL(origin).hostname))
   const context=await browser.newContext({locale:'ru-RU',viewport:{width:1360,height:940}})
   await context.route(/^https:/,route=>route.abort())
   const url=origin+'/#/account'
-  const endpoint=origin+'/api/maps/library'
-  const count=()=>requests.filter(r=>r==='PATCH /maps/library').length
+  const {resource,key,editor,id}=documents[kind]
+  const battle=kind==='battle',command=kind==='command'
+  const endpoint=origin+'/api'+resource
+  const count=()=>requests.filter(r=>r==='PATCH '+resource).length
+  const readPath=id||command?resource.slice(0,resource.lastIndexOf('/')):resource
+  const read=async()=>{
+    const result=await (await context.request.get(origin+'/api'+readPath)).json()
+    return id?result.maps.find(m=>m.id===id):result
+  }
   const name='Башня из старого редактора'
   const snapshot='sealed-vue:v1:7'
   try {
     identity.id=7
     select('split')
     const vue=await context.newPage()
-    const {revision}=await (await context.request.get(endpoint)).json()
+    const before=await read()
     const blocked=[]
     const initial=count()
     await vue.route(endpoint,async route=>{
@@ -145,14 +189,19 @@ export async function recoverPriorMap(browser,origin,output,identity,requests,se
       if(lostReply && blocked.length===1)assert.ok((await route.fetch()).ok())
       await route.abort('failed')
     })
-    await vue.goto(origin+'/maps/editor?id=library')
-    await vue.getByText('Настройки',{exact:true}).last().click({timeout:15000})
-    const input=vue.getByLabel('Название карты',{exact:true})
-    await input.fill(name,{timeout:6000})
-    await input.blur()
+    // Vue inserts the party member missing from the fixture's encounter reserve.
+    await vue.goto(origin+editor)
+    if(command){
+      await vue.getByLabel(/Здоровье: 21 из/).first().click({timeout:15000})
+      for(const name of ['4','Лечение'])await vue.getByRole('button',{name,exact:true}).last().click({timeout:6000})
+    }else if(!battle)await renameMap(vue,kind,name)
     await until(vue,()=>blocked.length>0)
     await vue.waitForTimeout(900)
-    await vue.screenshot({path:path.join(output,'vue-pending-map.png')})
+    await vue.screenshot({path:path.join(output,'vue-pending-'+kind+'.png')})
+    // The encounter editor has a final keepalive flush during pagehide.
+    // Navigate away while the interceptor is still alive to catch that request.
+    await vue.goto('about:blank')
+    await vue.waitForTimeout(300)
     await vue.close()
     for(const packet of blocked)assert.deepEqual(packet,blocked[0])
     assert.equal(count(),initial+Number(lostReply))
@@ -161,11 +210,11 @@ export async function recoverPriorMap(browser,origin,output,identity,requests,se
     await page.setViewportSize({width:390,height:915})
     await page.goto(url)
     await page.waitForSelector('canvas')
-    const entry=await readVueQueue(page,'journal:dndshare.document-pending.v1.7:map:library')
+    const entry=await readVueQueue(page,'journal:dndshare.document-pending.v1.'+key)
     assert.deepEqual(JSON.parse(entry.record).flight.packet,blocked[0])
     await until(page,async()=>!!await saved(page,snapshot))
     const sealed=await saved(page,snapshot)
-    assert.ok(!sealed.includes(name))
+    assert.ok(!sealed.includes(name) && !sealed.includes(blocked[0].mutationId))
     identity.id=9
     await page.reload()
     await until(page,async()=>JSON.parse(await saved(page,'profile'))?.user.id===9)
@@ -185,15 +234,53 @@ export async function recoverPriorMap(browser,origin,output,identity,requests,se
     await page.goto(url)
     await until(page,async()=>JSON.parse(await saved(page,'profile'))?.user.id===7)
     assert.equal(count(),initial+Number(lostReply))
+    if(kind!=='map'){
+      const scope={path:command?'/api/char/hero/history?before=1':'/api/sessions/table',command,checks:0}
+      revoke(scope)
+      const reads=requests.filter(r=>r==='GET '+readPath).length
+      await page.waitForSelector('canvas')
+      await page.waitForTimeout(1400)
+      await page.mouse.click(350,112)
+      await page.waitForTimeout(850)
+      await page.mouse.click(260,215)
+      await until(page,()=>scope.checks>0)
+      await page.waitForTimeout(850)
+      await page.screenshot({path:path.join(output,'denied-'+kind+'.png')})
+      assert.equal(requests.filter(r=>r==='GET '+readPath).length,reads)
+      assert.equal(count(),initial+Number(lostReply))
+      assert.equal(await saved(page,snapshot),sealed)
+      revoke(null)
+      await page.reload()
+    }
+    const receipt='sha256:'+createHash('sha256').update(entry.record).digest('hex')
     await recoverySmoke(page,origin+'/',async(label,delay=600)=>{
+      // A lost response can require a second history read. Never reload while
+      // the confirmation and its encrypted checkpoint are still being committed.
+      if(label==='recovery-saved'){
+        await until(page,async()=>await saved(page,'account:7:recovery:completed:'+entry.key)===receipt)
+        assert.equal(await saved(page,'account:7:recovery:attempt:'+entry.key),null)
+      }
       await page.waitForTimeout(delay)
-      await page.screenshot({path:path.join(output,'map-'+label+'.png')})
-    },requests,{onAccount:true,...entry,map:true,archived:true,lostReply})
-    const after=await (await context.request.get(endpoint)).json()
-    assert.equal(after.name,name)
-    assert.equal(after.revision,revision+1)
+      await page.screenshot({path:path.join(output,kind+'-'+label+'.png')})
+    },requests,{onAccount:true,...entry,resource,archived:true,lostReply})
+    const after=await read()
+    if(command){
+      assert.equal(after.data.values.hp.current,25)
+      assert.equal(after.version,before.version+1)
+    }else if(battle){
+      assert.equal(after.data.combatants.filter(c=>c.uid==='p-27').length,1)
+      assert.equal(after.version,before.version+1)
+    }else{
+      assert.equal(after.name,name)
+      assert.equal(after.revision,before.revision+1)
+    }
     assert.equal(count(),initial+1)
     await until(page,async()=>await saved(page,snapshot)===null)
-    console.log('Personal map recovered once',{lostReply})
+    console.log('Recovered once',{kind,lostReply})
+  } catch(error) {
+    for(const tab of context.pages()){
+      if(!tab.isClosed())await tab.screenshot({path:path.join(output,kind+'-failure.png'),timeout:4500}).catch(()=>{})
+    }
+    throw error
   } finally {await context.close()}
 }

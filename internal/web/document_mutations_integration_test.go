@@ -67,6 +67,7 @@ func TestDocumentMutationsPostgres(t *testing.T) {
 	server.routesJournals(mux)
 	server.routesItemTransfers(mux)
 	server.routesMoneyTransfers(mux)
+	mux.HandleFunc("GET /api/sessions/{uuid}", server.handleGetSession)
 	mux.HandleFunc("GET /api/sessions/{a}/{b}", server.handleSessionTwoSegGET)
 	mux.HandleFunc("POST /api/sessions/{uuid}/join", server.handleJoinSession)
 	mux.HandleFunc("GET /api/char/{uuid}/sessions", server.handleGetCharSessions)
@@ -129,6 +130,26 @@ func TestDocumentMutationsPostgres(t *testing.T) {
 	if w := request(2, "GET", "/api/char/"+documentTestCharacter+"/history", ""); w.Code != 200 || !strings.Contains(w.Body.String(), "private-past-value") {
 		t.Fatal("DM history", w.Code, w.Body.String())
 	}
+	t.Run("prior journal permissions", func(t *testing.T) {
+		// Compose probes the writable history endpoint without loading any past values.
+		probe := "/api/char/" + documentTestCharacter + "/history?before=1"
+		for _, uid := range []int64{1, 2} {
+			w := request(uid, "GET", probe, "")
+			if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"changes":[]}` {
+				t.Fatal("owner or GM permission", uid, w.Code, w.Body.String())
+			}
+		}
+		if w := request(3, "GET", probe, ""); w.Code != http.StatusUnauthorized {
+			t.Fatal("public read access must not imply write access", w.Code)
+		}
+		for uid, role := range map[int64]string{2: "gm", 3: "player"} {
+			w := request(uid, "GET", "/api/sessions/"+documentTestSession, "")
+			var view sessionDetailResponse
+			if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &view) != nil || view.MyRole != role || view.Session.UUID != documentTestSession {
+				t.Fatal("session scope", uid, w.Code, view.MyRole, view.Session.UUID)
+			}
+		}
+	})
 	t.Run("authorized live roster", func(t *testing.T) { testDocumentLiveRoster(t, server) })
 	t.Run("chronicle commit order", func(t *testing.T) {
 		projection := sessionLiveProjection{}

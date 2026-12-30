@@ -50,7 +50,11 @@ class RecoveryTest {
             prior(priorPrefix + "7:map:../invalid","{}"),prior("identity","{}"),
             prior(priorPrefix + "encounter:7:room","invalid"))
         val reader = PriorStorage { rows }
-        val service = Recovery(reader,7,Transport { _,_,_ -> error("Should not send while inspecting") },Memory())
+        val service = Recovery(reader,7,Transport { path,method,_ ->
+            assertEquals("GET",method)
+            assertEquals("/api/sessions/room",path)
+            Response(403)
+        },Memory())
         val result = service.list()
         assertEquals(2,result.size)
         assertTrue(result.first().available)

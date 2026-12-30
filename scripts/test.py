@@ -145,7 +145,7 @@ def stock_db(env, snapshot):
             env=dict(pg_env, DNDSHARE_STOCK_MATRIX=str(matrix)))
 
 
-COMPOSE_CASES = "Release|Creation|Shared|ProfileSwap|Handoff|Party|Defenses|NpcImpact|Reserves|Chat|Round|Exchange|Stock|Formula|Cast|Resources|RestDice|ResourceRace|Admin|Catalogue|Snapshots|Progression|ClassPath|Replacement|RedWeapon|RedImpact|RedRole|RedChecks|RedRecords".split("|")
+COMPOSE_CASES = "Release|Creation|Shared|ProfileSwap|Handoff|PriorCommand|MasterGuide|Party|Defenses|NpcImpact|Reserves|Chat|Round|Exchange|Stock|Formula|Cast|Resources|RestDice|ResourceRace|Admin|Catalogue|Snapshots|Progression|ClassPath|Replacement|RedWeapon|RedImpact|RedRole|RedChecks|RedRecords".split("|")
 
 
 def check_go_events(lines, expected):
@@ -197,11 +197,13 @@ def vue_db(env, site, matrix, *, baseline):
                      DND_WIZARD_BASELINE="1" if baseline else "0"))
 
 
+SPLIT_ONLY = {"Handoff", "PriorCommand"}
+
+
 def compose_db(env, site, requested=None):
     cases = list(requested or COMPOSE_CASES)
-    if site.name != "split" and "Handoff" in cases:
-        # The handoff test deliberately loads Vue before and after Compose.
-        cases.remove("Handoff")
+    if site.name != "split":
+        cases = [case for case in cases if case not in SPLIT_ONLY]
     output = Path(env.get("DND_COMPOSE_OUTPUT") or ROOT / "build" / "compose-db").resolve()
     with postgres(env) as pg_env:
         run_browser_db(["go", "test", "-count=1", "-json", "-timeout", "20m", "-run", "^TestCompose(" + "|".join(cases) + ")Postgres$", "./internal/web"],
@@ -243,8 +245,8 @@ def main():
             parser.error(args.profile + " requires --site")
         args.site = args.site.resolve()
         site = args.site
-        if site.name != "split" and "Handoff" in (args.case or []):
-            parser.error("Handoff requires a staged split site")
+        if site.name != "split" and SPLIT_ONLY.intersection(args.case or []):
+            parser.error("Vue handoff cases require a staged split site")
         if (site.name not in {"split", "primary", "standalone"} or not site.parent.name.startswith("run-")
                 or site.parent.parent.name != "web-switch"
                 or not all((site / file).is_file() for file in ("compose.html", "dnd-worker.js"))

@@ -28,7 +28,11 @@ class PriorSheetReceiptTest {
         return AndroidPriorStorage(isolated)
     }
 
-    @Test fun mapKeepsOriginalMutationAcrossAccountSwitchAndDatabaseReopen()=runBlocking {
+    @Test fun mapKeepsOriginalMutationAcrossAccountSwitchAndDatabaseReopen()=checkMap(false)
+
+    @Test fun sessionMapNeedsCurrentRoleToResumeSealedMutation()=checkMap(true)
+
+    private fun checkMap(session:Boolean)=runBlocking {
         val app=InstrumentationRegistry.getInstrumentation().targetContext
         check(app.packageName=="ru.dndshare.preview.smoke")
         val file=File.createTempFile("prior-map",".db",app.cacheDir)
@@ -36,7 +40,9 @@ class PriorSheetReceiptTest {
         val owner=7285
         var account=owner
         val id="room-"+java.util.UUID.randomUUID()
-        val key=priorPrefix+"$owner:map:$id"
+        val key=priorPrefix+if(session) "$owner:session-map:room:$id" else "$owner:map:$id"
+        val endpoint=if(session) "/api/sessions/room/maps/$id" else "/api/maps/$id"
+        var role="gm"
         val changes="""[{"op":"set","path":["name"],"value":"Башня"}]"""
         val journal="""{"version":4,"base":{"name":"Дом","document":{}},
             "queue":[{"patches":$changes,"metadata":{}}]}"""
@@ -44,7 +50,20 @@ class PriorSheetReceiptTest {
         val network=Transport { path,method,body ->
             when(path) {
                 "/api/user/checkAuth" -> Response(200,"""{"auth":true,"user":{"id":$account,"login":"fixture"}}""")
-                "/api/maps/$id" -> {
+                "/api/sessions/room" -> {
+                    assertTrue(session)
+                    assertEquals("GET",method)
+                    assertEquals(owner,account)
+                    Response(200,"""{"session":{"uuid":"room"},"myRole":"$role"}""")
+                }
+                "/api/sessions/room/maps" -> {
+                    assertTrue(session)
+                    assertEquals("gm",role)
+                    assertEquals("GET",method)
+                    Response(200,"""{"maps":[{"id":"$id","revision":4,"document":{},"name":"Дом"}]}""")
+                }
+                endpoint -> {
+                    assertEquals("gm",role)
                     assertEquals(owner,account)
                     if(method=="GET") Response(200,"""{"id":"$id","revision":4,"document":{},"name":"Дом","owned":true}""")
                     else {
@@ -71,9 +90,24 @@ class PriorSheetReceiptTest {
                     val recovery=client.workspace(client.account.state.value).recovery
                     if(user!=owner) assertTrue(recovery.list().isEmpty())
                     else {
+                        if(step==2 && session){
+                            role="player"
+                            val denied=recovery.list().single()
+                            assertFalse(denied.available)
+                            assertTrue(denied.id.isBlank() && denied.fields.isEmpty())
+                            assertEquals(1,packets.size)
+                            role="gm"
+                        }
                         val item=recovery.list().single()
                         when(step){
-                            0 -> try { recovery.synchronize(item);fail("Expected network failure") } catch (_:Problem) {}
+                            0 -> {
+                                try { recovery.synchronize(item);fail("Expected network failure") } catch (_:Problem) {}
+                                if(session){
+                                    val checkpoint=requireNotNull(storage.read("account:$owner:recovery:attempt:$key"))
+                                    assertFalse(checkpoint.contains("Башня"))
+                                    assertFalse(checkpoint.contains(packets.single().getValue("mutationId").jsonPrimitive.content))
+                                }
+                            }
                             2 -> recovery.synchronize(item)
                             4 -> assertTrue(item.synchronized)
                         }

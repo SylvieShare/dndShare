@@ -3,8 +3,8 @@ import {waitForPrimaryAction,waitForCanvasLabel} from './canvas-actions.mjs'
 
 // The Compose popup is a separate canvas. Locate its rendered primary button,
 // including the top-aligned layout when a target is below the screen midpoint.
-async function primary(page) {
-  const shot=await page.screenshot()
+export async function primary(page,clip) {
+  const shot=await page.screenshot({clip})
   return page.evaluate(async data=>{
     const img=new Image()
     img.src='data:image/png;base64,'+data

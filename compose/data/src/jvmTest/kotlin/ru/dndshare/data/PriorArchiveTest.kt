@@ -14,7 +14,7 @@ class PriorArchiveTest {
     private val bob = Response(200,"""{"auth":true,"user":{"id":9,"login":"bob"}}""")
 
     private inner class Vue : PriorMigrationSource {
-        var entries = listOf(row,row.copy(key=row.key.replace("character:7","character-command:7")),
+        var entries = listOf(row,
             row.copy(key=row.key.replace("character:7","character:72")))
         var wizard: PriorRecord? = draft
         var denied = false
@@ -83,23 +83,24 @@ class PriorArchiveTest {
         assertEquals(newer,returned.wizard(7,PriorWizardKind.Red))
     }
 
-    @Test fun preserveOnlyPersonalMapQueuesForTheirExactOwner()=runTest {
+    @Test fun preserveMapAndBattleQueuesForTheirExactOwner()=runTest {
         val db=Memory()
         val legacy=Vue()
         legacy.wizard=null
         val journal=row.copy(key=priorPrefix+"7:map:room:queue:a")
         val backup=journal.copy(key=journal.key.replace("journal:","local:").replace("room","other"))
-        legacy.entries=listOf(journal,backup)+listOf("7:session-map:s:room","7:global-map:s:room",
-            "encounter:7:s","72:map:room","7:map:room:bad").map { row.copy(key=priorPrefix+it) }
+        val master=listOf("7:session-map:s:room","7:global-map:s:room","encounter:7:s",
+            "character-command:7:hero").map { row.copy(key=priorPrefix+it) }
+        legacy.entries=listOf(journal,backup)+master+listOf("72:map:room","7:map:room:bad").map { row.copy(key=priorPrefix+it) }
         val archive=PriorArchive(legacy,db,db)
         db.rows["profile"]="alice"
         assertTrue(archive.capture(7,"alice"))
         legacy.entries=emptyList()
         assertTrue(archive.Reader(9) {}.read(9).isEmpty())
-        assertEquals(listOf(journal,backup),archive.Reader(7) {}.read(7))
+        assertEquals(listOf(journal,backup)+master,archive.Reader(7) {}.read(7))
         db.rows["account:7:recovery:completed:"+journal.key]="sha256:"+journal.fingerprint
         assertTrue(archive.capture(7,"alice"))
-        assertEquals(listOf(backup),archive.Reader(7) {}.read(7))
+        assertEquals(listOf(backup)+master,archive.Reader(7) {}.read(7))
     }
 
     @Test fun mapRequiresLiveOwnershipAndResumesWithoutRepeatingALostWrite()=runTest {
@@ -160,7 +161,7 @@ class PriorArchiveTest {
         assertEquals(1,writes)
     }
 
-    @Test fun onlyPersonalReceiptAndCheckpointReturnAfterProfileSwitch()=runTest {
+    @Test fun unrecognizedRoleReceiptDoesNotReturnAfterProfileSwitch()=runTest {
         val db=Memory()
         val legacy=Vue()
         val prefix="account:7:recovery:"

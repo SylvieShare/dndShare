@@ -66,7 +66,7 @@ export async function recoverySmoke(page,url,capture,requests,prior) {
   await tap(120,563)
   assert.ok(!requests.slice(start).some(r=>r.startsWith('PATCH ')))
   await tap(147,526)
-  const endpoint=prior?.map ? '/maps/library' : '/char/'+(prior?.hero??'hero')+'/data'
+  const endpoint=prior?.resource??'/char/'+(prior?.hero??'hero')+'/data'
   const request=prior?.lostReply?null:page.waitForResponse(r=>r.request().method()==='PATCH'&&r.url()===url+'api'+endpoint,{timeout:8500})
   await tap(235,567)
   if(request){

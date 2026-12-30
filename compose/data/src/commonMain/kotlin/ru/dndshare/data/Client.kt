@@ -116,7 +116,7 @@ class Client(
             if (current.user?.id != user.id || current.offline || current.checking) throw CancellationException("Сменился аккаунт")
             account.verifyOwner(revision,user.id)
         }
-        return Workspace(bound, local, account, user, events.takeUnless { state.offline }, upload,prior,quality,reader)
+        return Workspace(bound, local, account, user, events.takeUnless { state.offline }, upload,prior,quality,reader,storage.draftVault)
     }
 }
 
@@ -126,11 +126,11 @@ class Workspace internal constructor(
     private val account: Account,
     val user: User?, events: EventStream?, upload: PhotoUpload?, prior: PriorStorage? = null,
     val mapQuality:MapQuality=MapQuality(local),
-    archived: PriorArchive.Reader? = null,
+    archived: PriorArchive.Reader? = null, recoveryVault: DraftVault? = null,
 ) {
     val priorPreferences = (prior as? PriorPreferenceStorage)?.preferences
     val formDrafts = FormDrafts(local,user?.id)
-    val recovery = Recovery(archived ?: prior,user?.id,network,local)
+    val recovery = Recovery(archived ?: prior,user?.id,network,local,recoveryVault)
     val priorWizards = PriorWizards(archived ?: (prior as? PriorWizardStorage),user?.id)
     val artwork = ArtworkCache(if (user == null) null else local)
     val photos = Photos(upload)

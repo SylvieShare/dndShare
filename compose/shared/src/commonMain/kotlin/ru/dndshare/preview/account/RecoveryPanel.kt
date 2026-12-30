@@ -25,7 +25,7 @@ internal fun RecoveryPanel(service: Recovery,close: () -> Unit) {
                     else for (item in rows) {
                         ShareTile(Modifier.fillMaxWidth(),color = Share.colors.raised) {
                             Text(item.type.title,style = MaterialTheme.typography.titleMedium)
-                            ShareHint("${item.id} · ${item.sourceLabel}")
+                            if (item.id.isNotBlank()) ShareHint("${item.id} · ${item.sourceLabel}")
                             if (item.available) {
                                 ShareHint("Версия ${item.version} · правок ${item.operations}")
                                 if (item.fields.isNotEmpty()) Text(item.fields.map(::fieldName).distinct().joinToString(", "))

@@ -58,6 +58,8 @@ class ComposeReleaseProfile(unittest.TestCase):
                     self.assertEqual(self.dispatch("compose-db", "--site", str(site)), 0)
                     pattern = run.call_args.args[0][-2]
                     self.assertNotIn("Handoff", pattern)
+                    self.assertNotIn("PriorCommand", pattern)
+                    self.assertIn("MasterGuide", pattern)
                     self.assertIn("ProfileSwap", pattern)
                     self.assertEqual(run.call_args.kwargs["env"]["DND_COMPOSE_RELEASE"], str(site.resolve()))
                     (site / "index.html").touch()
@@ -163,7 +165,7 @@ class ComposeReleaseProfile(unittest.TestCase):
             site.mkdir(parents=True)
             for name in ("compose.html", "dnd-worker.js"):
                 (site / name).touch()
-            for flags in (["--case", "Handoff"], ["--case", ".*"], ["--case", "Chat", "--case", "Chat"]):
+            for flags in (["--case", "Handoff"], ["--case", "PriorCommand"], ["--case", ".*"], ["--case", "Chat", "--case", "Chat"]):
                 with patch.object(runner, "postgres") as database, self.assertRaises(SystemExit):
                     self.dispatch("compose-db", "--site", str(site), *flags)
                 database.assert_not_called()

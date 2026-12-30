@@ -8,12 +8,13 @@ import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {databaseBrowser,json} from './postgres-session.mjs'
 import {browserHost} from '../../scripts/release/browser-host.mjs'
+import {priorCommand} from './prior-command-postgres.mjs'
 import {recoverVueEdit} from '../../scripts/release/switch-prior.mjs'
 
 const [api,hero,scenario]=process.argv.slice(2)
 assert.match(api,/^http:\/\/127\.0\.0\.1:\d+$/)
 assert.match(hero,/^[0-9a-f-]{36}$/)
-assert.ok(['edit','receipt','later'].includes(scenario))
+assert.ok(['edit','receipt','later','command','command-receipt'].includes(scenario))
 const output=path.join(process.env.DND_COMPOSE_OUTPUT,'handoff-'+scenario)
 mkdirSync(output,{recursive:true})
 const root=fileURLToPath(new URL('../..',import.meta.url))
@@ -70,7 +71,9 @@ try {
       return changed
     } finally {await gm.close()}
   }
-  await recoverVueEdit(browser,origin,output,requests,client=>{mode=client},scenario!=='edit',
+  if(scenario.startsWith('command')){
+    await priorCommand(browser,origin,hero,output,requests,client=>{mode=client},scenario==='command-receipt')
+  }else await recoverVueEdit(browser,origin,output,requests,client=>{mode=client},scenario!=='edit',
     {hero,authenticate,afterCommit:scenario==='later'?afterCommit:null})
 } catch(e) {
   console.error(requests.slice(-18))
