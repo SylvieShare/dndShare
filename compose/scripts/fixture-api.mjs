@@ -6,7 +6,7 @@ import {fixtureStreams} from './fixture-streams.mjs'
 import {applyDocumentPatches} from './fixture-patch.mjs'
 
 // Synthetic contract data for the local Compose smoke tests. Never connects to a real account.
-export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],historyStream,configure,recordSheetEvents=false,revokeResource=false} = {}) {
+export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],historyStream,configure,beforeSheetReceipt,recordSheetEvents=false,revokeResource=false} = {}) {
   let excluded=false
   const ritual=ritualFixture()
   const data=fixtureData(thumbnail)
@@ -546,6 +546,7 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],historyStre
             sessionOwnerUserId:7,createdAt:new Date(Date.UTC(2026,11,27,10,0,chronicle.length)).toISOString()})
         }
       }
+      if(beforeSheetReceipt)await beforeSheetReceipt(key)
       return reply(receipt)
     }
     if(p==='/handbook/sync'){

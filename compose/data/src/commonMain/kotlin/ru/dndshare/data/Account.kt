@@ -34,6 +34,7 @@ class Account internal constructor(
     private val archive: PriorArchive? = null,
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
+    internal val sheetDeliveries = SheetDeliveries()
     private val gate = Mutex()
     private val roleChecks = Mutex()
     private val editionChanges = Mutex()

@@ -2,6 +2,10 @@ package ru.dndshare.data
 
 import kotlinx.coroutines.sync.*
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -357,7 +361,12 @@ class Characters internal constructor(
     }
 
     /** The immutable packet is persisted before I/O, including the original mutation id. */
-    suspend fun flush(id: String): SavedSheet = lock.withLock {
+    suspend fun flush(id: String): SavedSheet {
+        if (grant != null) return drain(id)
+        return account.sheetDeliveries.exclusive(account.state.value.revision, id) { drain(id) }
+    }
+
+    private suspend fun drain(id: String): SavedSheet = lock.withLock {
         var saved = requireNotNull(cached(id))
         require(writable(id, saved.sheet))
         var retries = 0
@@ -370,35 +379,44 @@ class Characters internal constructor(
                 write(id, saved, marked)
                 saved = marked
             }
-            val next = try {
-                val receipt = http.submit(path(id) + "/data", packet)
-                acknowledge(saved, receipt)
-            } catch (error: Problem) {
-                when (error.status) {
-                    403,404 -> {
-                        if (grant != null) throw error
-                        // A rejected write alone is not proof that read access was revoked.
-                        owned(id)
-                        val room = edit.chronicleSession() ?: throw error
-                        if (sessions(id).any { it.uuid == room }) throw error
-                        saved.copy(rejected = true, lostSession = true, draft = saved.draft.copy(
+            val caller = currentCoroutineContext()
+            caller.ensureActive()
+            // Finish just this packet and its local acknowledgement across
+            // screen disposal. Never continue the queue for a cancelled caller.
+            suspend fun deliver(): SavedSheet {
+                val next = try {
+                    val receipt = http.submit(path(id) + "/data", packet)
+                    acknowledge(saved, receipt)
+                } catch (error: Problem) {
+                    caller.ensureActive()
+                    when (error.status) {
+                        403,404 -> {
+                            if (grant != null) throw error
+                            // A rejected write alone is not proof that read access was revoked.
+                            owned(id)
+                            val room = edit.chronicleSession() ?: throw error
+                            if (sessions(id).any { it.uuid == room }) throw error
+                            saved.copy(rejected = true, lostSession = true, draft = saved.draft.copy(
+                                sending = null,
+                                blocked = "Персонаж больше не в сессии. Правка сохранена на устройстве. Сравните её с листом.",
+                            ))
+                        }
+                        409 -> {
+                            if (retries++ >= 2) throw error
+                            rebase(saved, owned(id))
+                        }
+                        400, 413, 422 -> saved.copy(rejected = true, draft = saved.draft.copy(
                             sending = null,
-                            blocked = "Персонаж больше не в сессии. Правка сохранена на устройстве. Сравните её с листом.",
+                            blocked = "Сервер отклонил правку. Сравните её с листом и выберите, какие изменения сохранить.",
                         ))
+                        else -> throw error
                     }
-                    409 -> {
-                        if (retries++ >= 2) throw error
-                        rebase(saved, owned(id))
-                    }
-                    400, 413, 422 -> saved.copy(rejected = true, draft = saved.draft.copy(
-                        sending = null,
-                        blocked = "Сервер отклонил правку. Сравните её с листом и выберите, какие изменения сохранить.",
-                    ))
-                    else -> throw error
                 }
+                write(id, saved, next)
+                return next
             }
-            write(id, saved, next)
-            saved = next
+            saved = if (grant == null) withContext(NonCancellable) { deliver() } else deliver()
+            caller.ensureActive()
         }
         saved
     }

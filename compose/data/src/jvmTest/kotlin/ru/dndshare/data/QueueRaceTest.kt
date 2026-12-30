@@ -38,6 +38,105 @@ class QueueRaceTest {
         assertEquals(2L,first.cached("b")?.sheet?.version)
     }
 
+    @Test fun reopeningAnOwnerSheetWaitsForItsInFlightAcknowledgement() = runTest {
+        val db=Memory()
+        val started=CompletableDeferred<Unit>()
+        val finish=CompletableDeferred<Unit>()
+        val packets=mutableListOf<String>()
+        val api=Transport { path,method,body ->
+            when {
+                path.endsWith("checkAuth") -> alice
+                method=="PATCH" -> {
+                    packets+=requireNotNull(body)
+                    val request=WireJson.parseToJsonElement(body).jsonObject
+                    started.complete(Unit)
+                    finish.await()
+                    Response(200,WireJson.encodeToString(SheetChange(1,2,request.text("mutationId"),rename)))
+                }
+                else -> Response(200,WireJson.encodeToString(saved))
+            }
+        }
+        val (client,first)=login(api,db)
+        first.characters.edit("a",first.characters.open("a"),rename)
+        val old=launch { first.characters.flush("a") }
+        started.await()
+        old.cancel()
+        client.account.restore()
+        val next=client.workspace(client.account.state.value).characters
+        val reopened=async(start=CoroutineStart.UNDISPATCHED) { next.flush("a") }
+        try {
+            assertEquals(1,packets.size,"A second workspace started a duplicate PATCH")
+            assertFalse(reopened.isCompleted)
+        } finally { finish.complete(Unit) }
+        old.join()
+        assertTrue(old.isCancelled)
+        val confirmed=reopened.await()
+        assertEquals(2L,confirmed.sheet.version)
+        assertFalse(confirmed.pending)
+        assertEquals("Юна",confirmed.sheet.name)
+        assertEquals(1,packets.size)
+    }
+
+    @Test fun closedScreenFinishesAtMostOnePacketAndALostReplyKeepsTheOriginalId() = runTest {
+        for (lose in listOf(false,true)) {
+            val started=CompletableDeferred<Unit>()
+            val finish=CompletableDeferred<Unit>()
+            val packets=mutableListOf<String>()
+            val api=Transport { path,method,body ->
+                when {
+                    path.endsWith("checkAuth") -> alice
+                    method=="PATCH" -> {
+                        packets+=requireNotNull(body)
+                        val packet=WireJson.parseToJsonElement(body).jsonObject
+                        val base=packet.getValue("baseVersion").jsonPrimitive.long
+                        if (packets.size==1) {
+                            started.complete(Unit)
+                            finish.await()
+                            if (lose) return@Transport Response(0)
+                        }
+                        Response(200,WireJson.encodeToString(SheetChange(base,base+1,packet.text("mutationId"),
+                            if (base==1L) rename else note)))
+                    }
+                    else -> Response(200,WireJson.encodeToString(saved))
+                }
+            }
+            val (client,first)=login(api,Memory())
+            val repo=first.characters
+            val edited=repo.edit("a",repo.open("a"),rename)
+            repo.edit("a",edited,note)
+            val old=launch { repo.flush("a") }
+            started.await()
+            old.cancel()
+            finish.complete(Unit)
+            old.join()
+            assertEquals(1,packets.size)
+            val next=client.workspace(client.account.state.value).characters
+            val pending=assertNotNull(next.cached("a")).draft
+            assertEquals(if(lose)2 else 1,pending.edits.size)
+            assertEquals(lose,pending.sending!=null)
+            val result=next.flush("a")
+            assertEquals(3L,result.sheet.version)
+            assertFalse(result.pending)
+            assertEquals(if(lose)3 else 2,packets.size)
+            if (lose) assertEquals(packets[0],packets[1])
+            assertNotEquals(packets.first(),packets.last())
+        }
+    }
+
+    @Test fun deliveryWaitersAreCancellableAndIsolatedBySheetAndProfile() = runTest {
+        val gate=SheetDeliveries()
+        val finish=CompletableDeferred<Unit>()
+        val first=launch(start=CoroutineStart.UNDISPATCHED) { gate.exclusive(1,"a") { finish.await() } }
+        val waiting=launch(start=CoroutineStart.UNDISPATCHED) { gate.exclusive(1,"a") { fail("cancelled waiter ran") } }
+        waiting.cancelAndJoin()
+        assertEquals("b",gate.exclusive(1,"b") { "b" })
+        assertEquals(2,gate.exclusive(2,"a") { 2 })
+        assertTrue(first.isActive)
+        first.cancelAndJoin()
+        assertFailsWith<Problem> { gate.exclusive(1,"a") { throw Problem(409,"stale") } }
+        assertEquals(1,gate.exclusive(1,"a") { 1 })
+    }
+
     @Test fun delayedReceiptCannotEraseNewerEditOrLoseItsRetryMarker() = runTest {
         val db = Memory()
         val started = CompletableDeferred<Unit>()
