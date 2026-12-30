@@ -142,7 +142,7 @@ func (s *Store) resolveItemTransferTx(ctx context.Context, tx pgx.Tx, userID, ch
 			if npc != nil {
 				result, err = applyApplication(doc, plan, fmt.Sprintf("transfer-%d", t.ID), secureApplicationDie)
 			} else {
-				result, err = applyApplicationTx(ctx, tx, doc, plan, fmt.Sprintf("transfer-%d", t.ID))
+				result, err = applyApplicationTx(ctx, tx, chars[destination].UserID, doc, plan, fmt.Sprintf("transfer-%d", t.ID))
 			}
 			if err != nil {
 				return t, err

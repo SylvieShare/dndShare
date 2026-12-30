@@ -18,23 +18,23 @@ func TestParticipantMaximumUsesOnlyActiveOwnedSources(t *testing.T) {
 		t.Fatal(err)
 	}
 	actor := SessionParticipantData{UserID: 8, TemplateName: "DND5", Data: map[string]any{"values": values}}
-	source := func(raw string) participantBonusItem {
-		var item participantBonusItem
+	source := func(kind int, raw string) applicationRuleItem {
+		var item applicationRuleItem
 		if err := json.Unmarshal([]byte(raw), &item.data); err != nil {
 			t.Fatal(err)
 		}
-		item.kind = 19
+		item.kind = kind
 		return item
 	}
-	hidden := source(`{"hp_bonuses":[{"base":100}]}`)
+	hidden := source(7, `{"hp_bonuses":[{"base":100}]}`)
 	other := int64(9)
 	hidden.owner = &other
-	items := map[int64]participantBonusItem{
-		1: source(`{"hp_bonuses":[{"per_level":1},{"base":50,"level":6}]}`),
-		2: source(`{"class_ids":[11],"hp_bonuses":[{"per_level":2}]}`),
-		3: source(`{"hp_bonuses":[{"base":10}]}`), 4: hidden,
-		5: source(`{"activation":"equipped","attunement":"required","hp_bonuses":[{"base":2}]}`),
-		6: source(`{"activation":"carried","attunement":"none","hp_bonuses":[{"base":1}]}`),
+	items := map[int64]applicationRuleItem{
+		1: source(3, `{"hp_bonuses":[{"per_level":1},{"base":50,"level":6}]}`),
+		2: source(4, `{"class_ids":[11],"hp_bonuses":[{"per_level":2}]}`),
+		3: source(7, `{"hp_bonuses":[{"base":10}]}`), 4: hidden,
+		5: source(19, `{"activation":"equipped","attunement":"required","hp_bonuses":[{"base":2}]}`),
+		6: source(19, `{"activation":"carried","attunement":"none","hp_bonuses":[{"base":1}]}`),
 	}
 	candidates := ruleCandidates(values)
 	got := participantMaximum(actor, candidates, items)

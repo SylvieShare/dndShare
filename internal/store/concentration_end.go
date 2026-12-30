@@ -235,7 +235,7 @@ func (s *Store) ChangeConcentration(ctx context.Context, userID, charID, version
 		if e != nil {
 			return nil, e
 		}
-		if allowed, err := canUseApplicationSpell(ctx, tx, doc.values(), int(spellID)); err != nil {
+		if allowed, err := canUseApplicationSpell(ctx, tx, userID, doc.values(), int(spellID)); err != nil {
 			return nil, err
 		} else if !allowed {
 			return nil, ErrNotFound

@@ -49,7 +49,7 @@ func (s *Store) UseSpellSelf(ctx context.Context, userID, charID, version, spell
 	if err != nil {
 		return result, err
 	}
-	if allowed, err := canUseApplicationSpell(ctx, tx, doc.values(), int(spellID)); err != nil {
+	if allowed, err := canUseApplicationSpell(ctx, tx, userID, doc.values(), int(spellID)); err != nil {
 		return ApplicationResult{}, err
 	} else if !allowed {
 		return result, ErrNotFound
@@ -74,7 +74,7 @@ func (s *Store) UseSpellSelf(ctx context.Context, userID, charID, version, spell
 			return result, err
 		}
 	}
-	result, err = applyApplicationTx(ctx, tx, doc, plan, actionID)
+	result, err = applyApplicationTx(ctx, tx, userID, doc, plan, actionID)
 	if err != nil {
 		return result, err
 	}

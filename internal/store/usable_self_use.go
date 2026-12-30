@@ -58,7 +58,7 @@ func (s *Store) UseItemSelf(ctx context.Context, userID, charID, version int64, 
 	if err != nil {
 		return result, err
 	}
-	result, err = applyApplicationTx(ctx, tx, doc, plan, actionID)
+	result, err = applyApplicationTx(ctx, tx, userID, doc, plan, actionID)
 	if err != nil {
 		return result, err
 	}

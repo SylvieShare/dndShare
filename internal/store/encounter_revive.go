@@ -29,7 +29,7 @@ type RevivalReceipt struct {
 	CharID           int64  `json:"-"`
 }
 
-func reviveHealth(ctx context.Context, tx pgx.Tx, doc transferDocument, amount int) (ImpactHP, ImpactHP, error) {
+func reviveHealth(ctx context.Context, tx pgx.Tx, characterOwner int64, doc transferDocument, amount int) (ImpactHP, ImpactHP, error) {
 	v := doc.values()
 	red := doc["system"] == "cyberpunk-red"
 	hp := object(v["hp"])
@@ -39,7 +39,7 @@ func reviveHealth(ctx context.Context, tx pgx.Tx, doc transferDocument, amount i
 		maximum = cyberpunkred.MaximumHP(v)
 	} else {
 		var err error
-		maximum, err = applicationHPMaximum(ctx, tx, v)
+		maximum, err = applicationHPMaximum(ctx, tx, characterOwner, v)
 		if err != nil {
 			return ImpactHP{}, ImpactHP{}, err
 		}
@@ -118,10 +118,11 @@ func (s *Store) ReviveParticipant(ctx context.Context, userID, sessionID int64, 
 		return out, err
 	}
 	var raw json.RawMessage
-	err = tx.QueryRow(ctx, `SELECT c.id,c.data,c.version FROM dndshare."char" c JOIN dndshare.session_participant p ON p.char_id=c.id AND p.user_id=c.user_id
+	var characterOwner int64
+	err = tx.QueryRow(ctx, `SELECT c.id,c.user_id,c.data,c.version FROM dndshare."char" c JOIN dndshare.session_participant p ON p.char_id=c.id AND p.user_id=c.user_id
  JOIN dndshare.char_template t ON t.id=c.template_id
  WHERE p.session_id=$1 AND c.uuid=$2::uuid AND NOT c.deleted
- AND t.name=CASE WHEN c.data->>'system'='cyberpunk-red' THEN 'CYBERPUNK_RED' ELSE 'DND5' END FOR UPDATE OF c,p`, sessionID, req.CharUUID).Scan(&out.CharID, &raw, &out.CharacterVersion)
+ AND t.name=CASE WHEN c.data->>'system'='cyberpunk-red' THEN 'CYBERPUNK_RED' ELSE 'DND5' END FOR UPDATE OF c,p`, sessionID, req.CharUUID).Scan(&out.CharID, &characterOwner, &raw, &out.CharacterVersion)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return out, ErrNotFound
 	}
@@ -176,7 +177,7 @@ func (s *Store) ReviveParticipant(ctx context.Context, userID, sessionID int64, 
 	if err != nil {
 		return out, err
 	}
-	before, after, err := reviveHealth(ctx, tx, doc, req.HP)
+	before, after, err := reviveHealth(ctx, tx, characterOwner, doc, req.HP)
 	if err != nil {
 		return out, err
 	}

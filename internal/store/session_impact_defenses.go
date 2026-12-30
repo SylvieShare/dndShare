@@ -5,24 +5,30 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func impactDefenses(ctx context.Context, tx pgx.Tx, values, npc map[string]any, manualStates []any) ([]any, error) {
+func impactDefenses(ctx context.Context, tx pgx.Tx, values, npc map[string]any, manualStates []any, sources []applicationRuleSource) ([]any, error) {
 	rows := append([]any{}, array(values["defenses"])...)
-	sources, err := applicationRuleSources(ctx, tx, values)
-	if err != nil {
-		return nil, err
-	}
 	for _, source := range sources {
 		for _, v := range array(source.Data["defenses"]) {
-			if source.Level >= max(1, number(object(v)["level"])) {
+			if source.grants(object(v)) {
 				rows = append(rows, v)
 			}
+		}
+		if !source.active(nil) {
+			continue
 		}
 		for _, v := range array(source.Data["choice_defenses"]) {
 			rule := object(v)
 			entry := map[string]any{}
+			id := int64(applicationRefID(rule["source_item_id"]))
 			for _, candidate := range sources {
-				if number(candidate.Entry["id"]) == number(rule["source_item_id"]) {
+				if candidate.id == id && candidate.active(nil) {
+					if source.id == id {
+						candidate = source
+					}
 					entry = candidate.Entry
+					if candidate.magic {
+						entry = object(object(entry["params"])["magic"])
+					}
 					break
 				}
 			}

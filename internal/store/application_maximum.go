@@ -15,26 +15,21 @@ func applicationOwnerLevel(data, values map[string]any) int {
 	ids := map[int]bool{}
 	subs := map[int]bool{}
 	if mode == "class" {
-		id := number(data["level_class_id"])
-		if id == 0 {
-			id = number(object(data["level_class_id"])["id"])
+		id := applicationRefID(data["level_class_id"])
+		if id <= 0 {
+			return 0
 		}
-		ids[id] = true
-		subs[id] = true
+		ids[id], subs[id] = true, true
 	} else {
 		for _, v := range array(data["class_ids"]) {
-			id := number(v)
-			if id == 0 {
-				id = number(object(v)["id"])
+			if id := applicationRefID(v); id > 0 {
+				ids[id] = true
 			}
-			ids[id] = true
 		}
 		for _, v := range array(data["subclass_ids"]) {
-			id := number(v)
-			if id == 0 {
-				id = number(object(v)["id"])
+			if id := applicationRefID(v); id > 0 {
+				subs[id] = true
 			}
-			subs[id] = true
 		}
 	}
 	if len(ids)+len(subs) == 0 {
@@ -44,7 +39,7 @@ func applicationOwnerLevel(data, values map[string]any) int {
 	found := 0
 	for _, v := range classes {
 		c := object(v)
-		if ids[number(c["id"])] || subs[number(object(c["subclass"])["id"])] {
+		if ids[applicationRefID(c["id"])] || subs[applicationRefID(c["subclass"])] {
 			if len(classes) == 1 && level > 0 {
 				return level
 			}
@@ -56,8 +51,8 @@ func applicationOwnerLevel(data, values map[string]any) int {
 
 // Mirror the sheet's hp_bonuses contract, including class level and active
 // magic equipment. The cap is calculated from the locked recipient document.
-func applicationHPMaximum(ctx context.Context, tx pgx.Tx, values map[string]any) (int, error) {
-	sources, err := applicationRuleSources(ctx, tx, values)
+func applicationHPMaximum(ctx context.Context, tx pgx.Tx, owner int64, values map[string]any) (int, error) {
+	sources, err := applicationRuleSources(ctx, tx, owner, values)
 	if err != nil {
 		return 0, err
 	}
@@ -71,7 +66,7 @@ func maximumWithSources(values map[string]any, sources []applicationRuleSource) 
 		data, level := source.Data, source.Level
 		for _, v := range array(data["hp_bonuses"]) {
 			r := object(v)
-			if level >= max(1, number(r["level"])) {
+			if source.grants(r) {
 				features = append(features, sheetrules.HitPointBonus{Base: number(r["base"]), PerLevel: number(r["per_level"]), Level: level})
 			}
 		}
@@ -79,12 +74,12 @@ func maximumWithSources(values map[string]any, sources []applicationRuleSource) 
 	return sheetrules.MaximumHP(hp["max"], features)
 }
 
-func applyApplicationTx(ctx context.Context, tx pgx.Tx, doc transferDocument, p ApplicationPlan, uid string) (ApplicationResult, error) {
+func applyApplicationTx(ctx context.Context, tx pgx.Tx, owner int64, doc transferDocument, p ApplicationPlan, uid string) (ApplicationResult, error) {
 	if err := prepareSpellHealth(ctx, tx, &p); err != nil {
 		return ApplicationResult{}, err
 	}
 	if p.Healing != "" {
-		maximum, err := applicationHPMaximum(ctx, tx, doc.values())
+		maximum, err := applicationHPMaximum(ctx, tx, owner, doc.values())
 		if err != nil {
 			return ApplicationResult{}, err
 		}

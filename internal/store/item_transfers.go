@@ -218,7 +218,7 @@ func (s *Store) createItemTransferTx(ctx context.Context, tx pgx.Tx, userID, ses
 	}
 	var entry map[string]any
 	if source == "spells" {
-		if allowed, err := canUseApplicationSpell(ctx, tx, doc.values(), number(uid)); err != nil {
+		if allowed, err := canUseApplicationSpell(ctx, tx, userID, doc.values(), number(uid)); err != nil {
 			return ItemTransfer{}, err
 		} else if !allowed {
 			return ItemTransfer{}, ErrNotFound

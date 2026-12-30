@@ -78,8 +78,11 @@ func (s *Store) CastSpell(ctx context.Context, userID, charID int64, r SpellCast
 	if err != nil {
 		return result, err
 	}
-	var grant map[string]any
-	allowed, err := canUseApplicationSpell(ctx, tx, doc.values(), int(r.SpellID), &grant)
+	reference, entry := spellCastingReference(doc.values(), r.SpellID, r.EntryKey)
+	if r.EntryKey != "" && reference == nil {
+		return result, ErrNotFound
+	}
+	grant, allowed, err := applicationSpellAccess(ctx, tx, userID, doc.values(), int(r.SpellID), reference)
 	if err != nil {
 		return result, err
 	}
@@ -94,7 +97,6 @@ func (s *Store) CastSpell(ctx context.Context, userID, charID int64, r SpellCast
 		return result, ErrApplication
 	}
 	base := number(data["lvl"])
-	reference, entry := spellCastingReference(doc.values(), r.SpellID, r.EntryKey)
 	if reference == nil && grant != nil {
 		reference = grant
 		entry.Ability = castingAbility(grant["ability"])
@@ -240,7 +242,7 @@ func (s *Store) CastSpell(ctx context.Context, userID, charID int64, r SpellCast
 		if creating {
 			applied.CreatedItems, e = createSpellItems(ctx, tx, doc, userID, data, r)
 		} else {
-			applied, e = applyApplicationTx(ctx, tx, doc, plan, r.ClientActionID)
+			applied, e = applyApplicationTx(ctx, tx, userID, doc, plan, r.ClientActionID)
 		}
 		if e != nil {
 			return result, e

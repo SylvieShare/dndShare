@@ -191,28 +191,29 @@ func (s *Store) ApplySessionImpact(ctx context.Context, userID, sessionID int64,
 		}
 		maximum := 0
 		isRed := doc["system"] == "cyberpunk-red"
+		var manualStates, defenses []any
 		if npc != nil {
 			maximum = number(object(doc.values()["hp"])["max"])
-		} else if !isRed {
-			maximum, err = applicationHPMaximum(ctx, tx, doc.values())
+			manualStates = array(npc.combatant["states"])
+		} else {
+			out.CharacterIDs = append(out.CharacterIDs, target.CharID)
+		}
+		if !isRed {
+			owner := target.ownerID
+			if npc != nil {
+				owner = userID
+			}
+			sources, err := applicationRuleSources(ctx, tx, owner, doc.values())
 			if err != nil {
 				return out, err
 			}
-			out.CharacterIDs = append(out.CharacterIDs, target.CharID)
-		}
-		if isRed && npc == nil {
-			out.CharacterIDs = append(out.CharacterIDs, target.CharID)
-		}
-		var manualStates []any
-		if npc != nil {
-			manualStates = array(npc.combatant["states"])
-		}
-		var defenses []any
-		if !isRed {
-			defenses, err = impactDefenses(ctx, tx, doc.values(), npcData, manualStates)
-		}
-		if err != nil {
-			return out, err
+			if npc == nil {
+				maximum = maximumWithSources(doc.values(), sources)
+			}
+			defenses, err = impactDefenses(ctx, tx, doc.values(), npcData, manualStates, sources)
+			if err != nil {
+				return out, err
+			}
 		}
 		multiplier := 1.0
 		if choice.Outcome == "success" {
@@ -309,7 +310,7 @@ func impactTargetDocument(ctx context.Context, tx pgx.Tx, sessionID int64, targe
 		return npc.document, npc, data, nil
 	}
 	var raw json.RawMessage
-	err := tx.QueryRow(ctx, `SELECT c.id,c.data FROM dndshare."char" c JOIN dndshare.session_participant p ON p.char_id=c.id WHERE c.uuid=$1::uuid AND p.session_id=$2 AND NOT c.deleted FOR UPDATE OF c`, target.CharUUID, sessionID).Scan(&target.CharID, &raw)
+	err := tx.QueryRow(ctx, `SELECT c.id,c.user_id,c.data FROM dndshare."char" c JOIN dndshare.session_participant p ON p.char_id=c.id WHERE c.uuid=$1::uuid AND p.session_id=$2 AND NOT c.deleted FOR UPDATE OF c`, target.CharUUID, sessionID).Scan(&target.CharID, &target.ownerID, &raw)
 	if err != nil {
 		return nil, nil, nil, ErrNotFound
 	}

@@ -12,6 +12,7 @@ type ApplicationTargetHP struct {
 }
 
 type ApplicationTarget struct {
+	ownerID     int64                // Resolved only from the locked character, never from a request.
 	Snapshot    map[string]any       `json:"snapshot,omitempty"`
 	Kind        string               `json:"kind,omitempty"`
 	CharUUID    string               `json:"charUuid,omitempty"`
@@ -31,30 +32,6 @@ func applicationRecipientName(id int64, data json.RawMessage) string {
 		return "Мастер"
 	}
 	return characterName(data)
-}
-
-func ownsApplicationSpell(v any, id int) bool {
-	if id <= 0 {
-		return false
-	}
-	switch value := v.(type) {
-	case map[string]any:
-		if number(value["id"]) == id {
-			return true
-		}
-		for _, child := range value {
-			if ownsApplicationSpell(child, id) {
-				return true
-			}
-		}
-	case []any:
-		for _, child := range value {
-			if ownsApplicationSpell(child, id) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 func (s *Store) CreateSpellApplication(ctx context.Context, userID, sessionID, senderID, recipientID, version int64, uid, actionID, option string) (ItemTransfer, error) {
@@ -91,8 +68,8 @@ func (s *Store) sessionApplicationTargets(ctx context.Context, userID, sessionID
 		return nil, ErrNotFound
 	}
 	targets := []ApplicationTarget{}
-	characterValues := []map[string]any{}
-	rows, err := tx.Query(ctx, `SELECT c.uuid::text,c.data,COALESCE(icon.url,c.data #>> '{values,ava,url}',''),COALESCE(v.version,'2014')
+	players := []SessionParticipantData{}
+	rows, err := tx.Query(ctx, `SELECT c.uuid::text,c.user_id,c.data,COALESCE(icon.url,c.data #>> '{values,ava,url}',''),COALESCE(v.version,'2014')
  FROM dndshare.session_participant p JOIN dndshare."char" c ON c.id=p.char_id
  LEFT JOIN dndshare.source_version v ON v.id=c.source_version_id
  LEFT JOIN dndshare.storage_image icon ON icon.id=c.icon_image_id AND icon.deleted=false
@@ -107,8 +84,9 @@ func (s *Store) sessionApplicationTargets(ctx context.Context, userID, sessionID
 	}
 	for rows.Next() {
 		var uuid, imageURL, rulesVersion string
+		var ownerID int64
 		var raw json.RawMessage
-		if err = rows.Scan(&uuid, &raw, &imageURL, &rulesVersion); err != nil {
+		if err = rows.Scan(&uuid, &ownerID, &raw, &imageURL, &rulesVersion); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -117,7 +95,7 @@ func (s *Store) sessionApplicationTargets(ctx context.Context, userID, sessionID
 			rows.Close()
 			return nil, err
 		}
-		characterValues = append(characterValues, object(data["values"]))
+		players = append(players, SessionParticipantData{UserID: ownerID, Data: data})
 		targets = append(targets, ApplicationTarget{Kind: "character", CharUUID: uuid, Name: characterName(raw), ImageURL: imageURL})
 		if snapshots {
 			data["rulesVersion"] = rulesVersion
@@ -129,11 +107,14 @@ func (s *Store) sessionApplicationTargets(ctx context.Context, userID, sessionID
 	if err != nil {
 		return nil, err
 	}
-	for i, values := range characterValues {
-		if hp, ok := values["hp"].(map[string]any); ok {
-			maximum, err := applicationHPMaximum(ctx, tx, values)
-			if err != nil {
-				return nil, err
+	if err := attachMaxima(ctx, tx, players); err != nil {
+		return nil, err
+	}
+	for i, player := range players {
+		if hp, ok := object(player.Data["values"])["hp"].(map[string]any); ok {
+			maximum := maximumWithSources(object(player.Data["values"]), nil)
+			if player.HPMaximum != nil {
+				maximum = *player.HPMaximum
 			}
 			targets[i].HP = &ApplicationTargetHP{Current: max(0, number(hp["current"])), Max: maximum, Temp: max(0, number(hp["temp"]))}
 		}

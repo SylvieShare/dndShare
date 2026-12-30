@@ -1,25 +1,20 @@
 package store
 
-import (
-	"context"
-	"encoding/json"
-)
-
-type participantBonusItem struct {
-	owner *int64
-	kind  int
-	data  map[string]any
-}
+import "context"
 
 // All player sheets share one lookup. No catalogue rows or source descriptions
 // leave the store, and a private rule only applies to its owner's character.
 func (s *Store) attachParticipantMaxima(ctx context.Context, players []SessionParticipantData) error {
+	return attachMaxima(ctx, s.pool, players)
+}
+
+func attachMaxima(ctx context.Context, q ruleItemReader, players []SessionParticipantData) error {
 	plans := make([][]ruleCandidate, len(players))
 	ids := make(map[int64]bool)
 	var keys []int64
 	for i, player := range players {
 		values := object(player.Data["values"])
-		if player.TemplateName != "DND5" || object(values["hp"])["max"] == nil {
+		if (player.TemplateName != "" && player.TemplateName != "DND5") || object(values["hp"])["max"] == nil {
 			continue
 		}
 		plans[i] = ruleCandidates(values)
@@ -30,29 +25,8 @@ func (s *Store) attachParticipantMaxima(ctx context.Context, players []SessionPa
 			}
 		}
 	}
-	if len(keys) == 0 {
-		return nil
-	}
-	rows, err := s.pool.Query(ctx, `SELECT id, user_id, type_id, data FROM dndshare.active_item
-        WHERE id = ANY($1) AND data ? 'hp_bonuses'`, keys)
+	items, err := loadRuleItems(ctx, q, keys, true)
 	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	items := make(map[int64]participantBonusItem)
-	for rows.Next() {
-		var id int64
-		var item participantBonusItem
-		var raw []byte
-		if err := rows.Scan(&id, &item.owner, &item.kind, &raw); err != nil {
-			return err
-		}
-		if err := json.Unmarshal(raw, &item.data); err != nil {
-			return err
-		}
-		items[id] = item
-	}
-	if err := rows.Err(); err != nil {
 		return err
 	}
 	for i, plan := range plans {
@@ -61,18 +35,9 @@ func (s *Store) attachParticipantMaxima(ctx context.Context, players []SessionPa
 	return nil
 }
 
-func participantMaximum(player SessionParticipantData, plan []ruleCandidate, items map[int64]participantBonusItem) *int {
+func participantMaximum(player SessionParticipantData, plan []ruleCandidate, items map[int64]applicationRuleItem) *int {
 	values := object(player.Data["values"])
-	var active []applicationRuleSource
-	for _, c := range plan {
-		item, ok := items[c.id]
-		if !ok || (item.owner != nil && *item.owner != player.UserID) {
-			continue
-		}
-		if rule, ok := c.resolve(values, item.data, item.kind); ok {
-			active = append(active, rule)
-		}
-	}
+	active := resolveRuleSources(values, plan, items, player.UserID)
 	if len(active) == 0 {
 		return nil
 	}
