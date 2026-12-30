@@ -126,7 +126,7 @@ export const scenarios = [
   ['sheet.level-magic',1,'~+~~','Выдача заклинаний и замены, лимиты с учётом дарованных заклинаний, обычные ячейки и магия договора.','level-up'],
   ['sheet.level-health',1,'~+~~','Среднее и бросок с постоянным Телосложением, ручной итог, история и запас костей при мультиклассе. Учитывается рост бонуса способности, включая ссылку вне доступных книг. Проверить на физическом телефоне.','level-up'],
   ['sheet.level-only',1,'++~~','Общий уровень без изменения классов, хитов и магии. Один пакет с отменой и повтором для листа с редакцией в браузере.','level-up'],
-  ['sheet.level',1,'~~~~','Опыт, повышение уровня, подклассы, черты, откат и пересчёт зависимых эффектов.','sheet feats level-up'],
+  ['sheet.level',1,'~~~~','Опыт, повышение уровня, подклассы, черты, откат и пересчёт зависимых эффектов. Группа Progression проверяет повтор запроса, отмену и конфликты с другой вкладкой на PostgreSQL.','sheet feats level-up'],
   ['dice.roll',1,'~~~~','Проверки, формулы в тексте и меню, офлайн, явный выбор после устаревшей ссылки, повтор и отзыв доступа на локальном PostgreSQL. Открыты роли на рабочем домене и физические устройства.','roll reroll rich-roll'],
   ['dice.feedback',2,'~?~~','Кубики и всплывающие результаты, таймер, плавное закрытие, серия быстрых бросков.','roll'],
   ['systems.red',1,'~~~~','Бой, слои брони, восстановление импланта, печать, Сеть, фильтр навыков и баланс. Оружие, смена боеприпасов и автоогонь. Терапия и снятие кибероружия проверены на API 37. Остаются особые боеприпасы и физические устройства.','red red-surface red-damage red-weapon red-implants red-roles red-records rooms tablet','red'],
@@ -362,10 +362,10 @@ export const evidence = {
   'sheet.level-branches': {0: ['compose/scripts/level-up-smoke.mjs'],
     1: [advancement,'compose/parity/advancement.mjs',tests+'AdvancementMagicTest.kt',tests+'AdvancementTrainingTest.kt',tests+'AbilityReplacementTest.kt'],
     2: ['compose/parity/README.md'], 3: ['compose/scripts/level-up-smoke.mjs']},
-  'sheet.level-magic': {1: [advancement,tests+'AdvancementMagicTest.kt'],3:['compose/scripts/level-up-smoke.mjs']},
-  'sheet.level-health': {1: [tests+'AdvancementHealthTest.kt'],3:['compose/scripts/level-up-smoke.mjs','compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/LevelHealthTest.kt']},
+  'sheet.level-magic': {1: [advancement,tests+'AdvancementMagicTest.kt'],3:['compose/scripts/progression-postgres.mjs','internal/web/compose_progression_integration_test.go','compose/scripts/level-up-smoke.mjs']},
+  'sheet.level-health': {1: [tests+'AdvancementHealthTest.kt'],3:['compose/scripts/progression-postgres.mjs','internal/web/compose_progression_integration_test.go','compose/scripts/level-up-smoke.mjs','compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/LevelHealthTest.kt']},
   'sheet.level-only': {0: ['compose/scripts/level-up-smoke.mjs'],1:[tests+'AdvancementHealthTest.kt'],3:['compose/scripts/level-up-smoke.mjs']},
-  'sheet.level': {1: [tests+'CreationDocumentTest.kt',tests+'CharacterRuleParityTest.kt',tests+'AdvancementHealthTest.kt'],3:['compose/scripts/level-up-smoke.mjs']},
+  'sheet.level': {1: [tests+'CreationDocumentTest.kt',tests+'CharacterRuleParityTest.kt',tests+'AdvancementHealthTest.kt'],3:['compose/scripts/progression-postgres.mjs','internal/web/compose_progression_integration_test.go','compose/scripts/level-up-smoke.mjs']},
 }
 
 export function referenceFor(scene) {

@@ -130,9 +130,9 @@ export const profileRecords=async target=>target.evaluate(async()=>{
 
 // Response headers can arrive before Compose has committed its acknowledgement.
 // Observe the actual account and persisted draft before closing the current tab.
-export async function waitForSavedSheet(page,owner,id,version,count){
+export async function waitForSavedSheet(page,owner,id,version,count,{includeRaw=false}={}){
   for(let i=0;i<80;i++){
-    const state=await page.evaluate(async ({owner,id})=>{
+    const state=await page.evaluate(async ({owner,id,includeRaw})=>{
       const db=await new Promise((ok,fail)=>{
         const req=indexedDB.open('dndshare-compose')
         req.onsuccess=()=>ok(req.result)
@@ -149,12 +149,12 @@ export async function waitForSavedSheet(page,owner,id,version,count){
           tx.onabort=()=>fail(tx.error)
           tx.oncomplete=()=>{
             const record=JSON.parse(sheet.result??'null')
-            ok({version:record?.sheet?.version,draft:record?.draft,
+            ok({...(includeRaw?{raw:sheet.result}:{}),version:record?.sheet?.version,draft:record?.draft,
               queue:JSON.parse(queue.result??'null'),profile:JSON.parse(profile.result??'null')?.user?.id})
           }
         })
       }finally{db.close()}
-    },{owner,id})
+    },{owner,id,includeRaw})
     if(state.profile===owner && state.version===version && state.draft?.edits?.length===count &&
       (count || !state.draft.sending))return state
     await page.waitForTimeout(100)

@@ -31,7 +31,9 @@ class SheetRestartTest {
                 when {
                     path == "/api/user/checkAuth" -> Response(200,"""{"auth":true,"user":{"id":$owner,"login":"fixture"}}""")
                     path == endpoint && method == "GET" && !resume ->
-                        Response(200,"""{"templateName":"DND5","data":{"values":{"notes":"Из Vue"}},"version":3,"userId":$owner}""")
+                        Response(200,"""{"templateName":"DND5","data":{"values":{"notes":"Из Vue","hp":{"current":21,"max":29}}},"version":3,"userId":$owner}""")
+                    path == endpoint && method == "GET" && resume && attempts==1 ->
+                        Response(200,"""{"templateName":"DND5","data":{"values":{"hp":{"max":29,"current":21},"notes":"После возврата"}},"version":4,"userId":$owner}""")
                     path == "$endpoint/data" && method == "PATCH" -> {
                         assertEquals(1, ++attempts)
                         val packet = requireNotNull(body)
@@ -41,7 +43,7 @@ class SheetRestartTest {
                             proof.writeText(packet)
                             if (phase == "hold") {
                                 delay(90000)
-                                error("External stop was not observed")
+                                throw AssertionError("External stop was not observed")
                             }
                             Response(0)
                         } else {
@@ -75,6 +77,11 @@ class SheetRestartTest {
                     assertNull(saved.draft.sending)
                     assertEquals(saved,repo.cached(id))
                     assertEquals(saved,repo.flush(id))
+                    val key="account:$owner:sheet:$id"
+                    val before=requireNotNull(storage.read(key))
+                    assertEquals(saved,repo.open(id))
+                    assertEquals(before,storage.read(key))
+                    assertEquals(before,WireJson.encodeToString(saved))
                 }
                 assertEquals(1,attempts)
             }

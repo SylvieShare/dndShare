@@ -13,6 +13,31 @@ class QueueRaceTest {
     private val rename = listOf(SheetPatch(path = sheetPath("values","name"), value = JsonPrimitive("Юна")))
     private val note = listOf(SheetPatch(path = sheetPath("values","notes"), value = JsonPrimitive("Новая запись")))
 
+    @Test fun refreshWithReorderedJsonKeepsDisplayedSheetWritableButRejectsRealChanges() = runTest {
+        val db=Memory()
+        var remote=saved
+        val api=Transport { path,_,_ ->
+            if (path.endsWith("checkAuth")) alice else Response(200,WireJson.encodeToString(remote))
+        }
+        val first=login(api,db).second.characters
+        val second=login(api,db).second.characters
+        val displayed=first.open("a")
+        remote=saved.copy(data=Json.parseToJsonElement(
+            """{"values":{"notes":"Старая запись","name":"Алла"}}""").jsonObject)
+        assertEquals(saved,remote)
+        assertNotEquals(WireJson.encodeToString(saved),WireJson.encodeToString(remote))
+        assertEquals(displayed,second.open("a"))
+        val edited=first.edit("a",displayed,rename)
+        assertEquals("Юна",edited.displayed.values.text("name"))
+        assertEquals(409,assertFailsWith<Problem> { second.edit("a",displayed,note) }.status)
+        assertEquals(edited,second.cached("a"))
+        val prior=first.open("b")
+        remote=remote.copy(version=2)
+        assertEquals(2L,second.open("b").sheet.version)
+        assertEquals(409,assertFailsWith<Problem> { first.edit("b",prior,rename) }.status)
+        assertEquals(2L,first.cached("b")?.sheet?.version)
+    }
+
     @Test fun delayedReceiptCannotEraseNewerEditOrLoseItsRetryMarker() = runTest {
         val db = Memory()
         val started = CompletableDeferred<Unit>()

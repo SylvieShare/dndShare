@@ -268,7 +268,11 @@ class Characters internal constructor(
             }
             throw e
         }
-        val fresh = SavedSheet(remote, saved?.takeIf { it.sheet.userId==remote.userId }?.draft ?: SheetDraft())
+        val fetched = SavedSheet(remote, saved?.takeIf { it.sheet.userId==remote.userId }?.draft ?: SheetDraft())
+        // A PATCH receipt and a later GET can order identical JSON keys differently.
+        // Compose retains the equal cached model. Keep its representation for the
+        // next byte-exact compare-and-set, including across simultaneous tabs.
+        val fresh = saved?.takeIf { it == fetched } ?: fetched
         // Only owned sheets are available persistently. Guests and guests of a session retain no foreign copy.
         if (writable(id, remote)) local.commit(key, prev, WireJson.encodeToString(fresh))
         else if (prev!=null && local.replace(key,prev,null)) local.forgetSheetExtras(id)
