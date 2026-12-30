@@ -1,9 +1,15 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {validate,inventory} from './check.mjs'
-import {areas,scenarios} from './registry.mjs'
+import {areas,scenarios,evidence} from './registry.mjs'
 
 test('the checked-in registry covers source inventories',()=>assert.deepEqual(validate(),[]))
+test('wizard migration keeps both the Vue inventory and real client checks',()=>{
+  const sources=evidence['sync.wizard-import'][0]
+  for(const name of ['compare-vue-inputs.mjs','switch-wizards.mjs','CreationRestartTest.kt']){
+    assert.ok(sources.some(source=>source.endsWith('/'+name)),name)
+  }
+})
 for(const domain of Object.keys(inventory)) test('new '+domain+' requires a scenario',()=>{
   const changed={...inventory,[domain]:[...inventory[domain],'added']}
   assert.ok(validate(undefined,undefined,undefined,changed).includes('Untracked '+domain+' added'))
