@@ -65,7 +65,7 @@ internal fun resourceMaximum(
 
 fun sheetDefenses(sheet: CharacterSheet, items: Map<Long, CatalogueItem>): List<JsonObject> =
     buildList {
-        addAll(sheet.values["defenses"].arrayValue().map { it.objectValue() })
+        addAll(sheet.values["defenses"].arrayValue().mapNotNull(::manualDefenseRow))
         addAll(ownedFeatureRules(sheet, items, "defenses").map { it.rule }.filter { it["damage_type"].referenceId() != null })
         val owners = ownedFeatures(sheet, items).filter { it.active(sheet) }
         for (owner in owners) {

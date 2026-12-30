@@ -35,10 +35,11 @@ export async function resourcesSmoke(page,url,capture,requests) {
   await reopen()
   await tap(740,41)
   await tap(477,112)
-  await tap(645,575)
+  await tap(301,446)
+  await tap(645,593)
   await capture('rest-short')
   assert.ok(requests.slice(start).every(s=>s.startsWith('GET ')))
-  const short=await patch(622,732)
+  const short=await patch(622,756)
   assert.equal(short['values.hp'].hitDice[0].used,2)
   assert.equal(short['values.hp'].temp,2)
   assert.ok(short['values.hp'].current>=7 && short['values.hp'].current<=14)
@@ -75,4 +76,44 @@ export async function resourcesSmoke(page,url,capture,requests) {
   assert.equal(saved.abilities_story[0].count,light.count)
   await tap(323,178)
   await capture('resource-hidden')
+}
+
+export async function mixedRowsSmoke(page,url,capture,requests){
+  assert.equal(new URL(url).hostname,'127.0.0.1')
+  const endpoint=url+'api/char/hero'
+  const read=async()=> (await (await page.request.get(endpoint)).json()).data.values
+  const original=await read()
+  const tap=async(x,y)=>{await page.mouse.click(x,y,{delay:50});await page.waitForTimeout(600)}
+  await page.setViewportSize({width:390,height:915})
+  await page.goto('about:blank')
+  const ready=page.waitForResponse(r=>r.url()===endpoint+'/sessions'&&r.ok())
+  await page.goto(url+'#/char/hero?tab=abilities')
+  await ready
+  await capture('mixed-list',2100)
+  await tap(344,245)
+  await capture('mixed-resources')
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(600)
+  assert.deepEqual(await read(),original)
+  const saved=page.waitForResponse(r=>r.url()===endpoint+'/data'&&r.request().method()==='PATCH',{timeout:8000})
+  await tap(82,307)
+  assert.ok((await saved).ok())
+  const expected=structuredClone(original)
+  expected.resources[1].value=1
+  assert.deepEqual(await read(),expected)
+  await page.reload()
+  await page.waitForSelector('canvas')
+  await capture('mixed-reopen',2000)
+  assert.deepEqual(await read(),expected)
+  assert.equal(requests.filter(r=>r==='PATCH /char/hero/data').length,1)
+  await tap(344,439)
+  await capture('mixed-defenses')
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(500)
+  await tap(344,556)
+  await capture('mixed-training')
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(500)
+  assert.deepEqual(await read(),expected)
+  assert.equal(requests.filter(r=>r==='PATCH /char/hero/data').length,1)
 }

@@ -46,6 +46,7 @@ internal fun applyAdvancementFeat(
     metadata: HandbookMetadata,
     sheet: CharacterSheet,
     sourceKey: String = "feat:${feat.id}",
+    preview: Boolean = false,
 ) {
     for (increase in featAbilityBonuses(feat, choices)) {
         val stat = increase.stat
@@ -60,7 +61,6 @@ internal fun applyAdvancementFeat(
     // Proficiency labels come from the same suggestions captured in the form, not guessed ids.
     val types =
         mapOf("armor_prof" to "3", "weapon_prof" to "4", "tool_prof" to "5", "languages" to "6")
-    val prof = values["proficiencies"].objectValue().toMutableMap()
     for ((field, bucket) in
         mapOf(
             "armor_prof" to "Доспехи",
@@ -73,11 +73,9 @@ internal fun applyAdvancementFeat(
             metadata.suggests[types[field]]
                 .orEmpty()
                 .filter { it.id in ids }
-                .map { JsonPrimitive(it.value) }
-        if (added.isNotEmpty())
-            prof[bucket] = JsonArray((prof[bucket].arrayValue() + added).distinct())
+                .map { it.value }
+        values.grantProficiencies(bucket, added, preview)
     }
-    if (prof.isNotEmpty()) values["proficiencies"] = JsonObject(prof)
     for (id in grants["skill_prof"].arrayValue().mapNotNull { it.referenceId() }) {
         val stat = skillStat(id) ?: continue
         val block = values[stat].objectValue()

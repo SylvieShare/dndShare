@@ -47,14 +47,7 @@ internal fun advancementProficiencies(
     preview: Boolean = false,
 ) {
     val item = plan.charClass ?: return
-    val proficiencies = values["proficiencies"].objectValue().toMutableMap()
-    fun labels(bucket: String, labels: List<String>) {
-        if (labels.isNotEmpty())
-            proficiencies[bucket] =
-                JsonArray(
-                    (proficiencies[bucket].arrayValue() + labels.map(::JsonPrimitive)).distinct()
-                )
-    }
+    fun labels(bucket: String, labels: List<String>) = values.grantProficiencies(bucket, labels, preview)
     if (plan.oldClass == null && plan.oldClasses.isNotEmpty()) {
         val key = item.nameEn.orEmpty().trim().lowercase()
         val grants = multiclassGrants[key].orEmpty()
@@ -100,7 +93,6 @@ internal fun advancementProficiencies(
             )
         }
     }
-    if (proficiencies.isNotEmpty()) values["proficiencies"] = JsonObject(proficiencies)
 }
 
 private val multiclassGrants =

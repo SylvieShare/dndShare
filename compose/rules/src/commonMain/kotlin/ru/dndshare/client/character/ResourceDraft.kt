@@ -32,24 +32,27 @@ fun newPool()=buildJsonObject {
 }
 
 data class ResourceDraft(
-    val rows:List<JsonObject>,val visibility:JsonObject,
+    private val entries:List<JsonElement>,val visibility:JsonObject,
     private val source:JsonElement?,private val preferences:JsonElement?,
 ) {
     companion object {
         fun read(sheet:CharacterSheet):ResourceDraft {
             val raw=sheet.values["resources"]
             val preferences=sheet.values["resource_visibility"]
-            require(raw==null || raw==JsonNull || raw is JsonArray && raw.all { it is JsonObject })
-            require(preferences==null || preferences==JsonNull || preferences is JsonObject)
-            return ResourceDraft(raw.arrayValue().filterIsInstance<JsonObject>(),preferences.objectValue(),raw,preferences)
+            return ResourceDraft(raw.arrayValue(),preferences.objectValue(),raw,preferences)
         }
     }
-    fun add()=copy(rows=rows+listOf(newPool()))
-    fun remove(index:Int)=copy(rows=rows.toMutableList().apply { removeAt(index) })
-    fun move(index:Int,to:Int):ResourceDraft {
-        require(index in rows.indices && to in rows.indices)
-        return copy(rows=rows.toMutableList().apply { add(to,removeAt(index)) })
+    private val editable=ManualSheetRows(entries,::manualResourceRow)
+    val rows get()=editable.visible
+    val preserved get()=editable.preserved
+    val canEditRows get()=source==null || source==JsonNull || source is JsonArray
+    val canEditVisibility get()=preferences==null || preferences==JsonNull || preferences is JsonObject
+    fun add():ResourceDraft {
+        require(canEditRows)
+        return copy(entries=entries+listOf(newPool()))
     }
+    fun remove(index:Int)=copy(entries=editable.remove(index))
+    fun move(index:Int,to:Int)=copy(entries=editable.move(index,to))
     fun update(index:Int,key:String,value:JsonPrimitive):ResourceDraft {
         val before=rows[index]
         require(key in setOf("title","color_point","total","short_rest","long_rest"))
@@ -62,10 +65,15 @@ data class ResourceDraft(
             row["value"]=JsonPrimitive(before["value"].number().coerceIn(0,count))
         }
         row[key]=value
-        return copy(rows=rows.toMutableList().apply { set(index,JsonObject(row)) })
+        return copy(entries=editable.replace(index,JsonObject(row)))
+    }
+    fun supportsVisibility(resource:ResourceControl):Boolean {
+        val raw=visibility[resource.key]
+        return canEditVisibility && (raw==null || raw==JsonNull ||
+            raw is JsonPrimitive && !raw.isString && raw.booleanOrNull!=null)
     }
     fun show(resource:ResourceControl,visible:Boolean):ResourceDraft {
-        require(!resource.key.startsWith("manual:"))
+        require(supportsVisibility(resource) && !resource.key.startsWith("manual:"))
         return copy(visibility=JsonObject(visibility+(resource.key to JsonPrimitive(visible))))
     }
     fun changes(sheet:CharacterSheet):List<SheetPatch> {
@@ -73,8 +81,8 @@ data class ResourceDraft(
             "Ресурсы изменились. Откройте настройки заново."
         }
         return buildList {
-            if (source.arrayValue()!=rows) add(SheetPatch(path=sheetPath("values","resources"),value=JsonArray(rows)))
-            if (preferences.objectValue()!=visibility)
+            if (canEditRows && source.arrayValue()!=entries) add(SheetPatch(path=sheetPath("values","resources"),value=JsonArray(entries)))
+            if (canEditVisibility && preferences.objectValue()!=visibility)
                 add(SheetPatch(path=sheetPath("values","resource_visibility"),value=visibility))
         }
     }

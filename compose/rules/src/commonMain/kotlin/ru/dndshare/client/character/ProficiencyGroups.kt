@@ -5,9 +5,7 @@ import kotlinx.serialization.json.*
 /** Display-only grants follow the same conditions as the attack, armor and tool calculators. */
 fun DndDerivedValues.proficiencyGroups(): Map<String, List<String>> {
     val groups = sheet.values["proficiencies"].objectValue().mapValues { (_, rows) ->
-        rows.arrayValue().map {
-            if (it is JsonObject) it.label() else (it as? JsonPrimitive)?.content.orEmpty()
-        }
+        rows.arrayValue().mapNotNull(::proficiencyLabel)
     }.toMutableMap()
     for ((title, dictionary, kind) in listOf(
         Triple("Оружие", "4", "weapon_proficiency"),

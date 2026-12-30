@@ -34,7 +34,7 @@ fun resourceControls(
     limits: Map<String,PoolRecovery> = emptyMap(),
 ): List<ResourceControl> = buildList {
     for ((index, raw) in sheet.values["resources"].arrayValue().withIndex()) {
-        val row = raw.objectValue()
+        val row = manualResourceRow(raw) ?: continue
         val total = row["total"].number().coerceAtLeast(0)
         // Manual resources historically have no stable ids, so this control replaces their bucket.
         add(
@@ -187,7 +187,10 @@ fun resourceValuePatch(sheet: CharacterSheet, resource: ResourceControl, amount:
     if (resource.key.startsWith("manual:")) {
         val index = resource.key.substringAfterLast(':').toInt()
         val rows = sheet.values["resources"].arrayValue().toMutableList()
-        rows[index] = JsonObject(rows[index].objectValue() + ("value" to JsonPrimitive(value)))
+        require(rows.getOrNull(index) == resource.rule && manualResourceRow(resource.rule) != null) {
+            "Ресурс изменился. Откройте его заново."
+        }
+        rows[index] = JsonObject(resource.rule + ("value" to JsonPrimitive(value)))
         return SheetPatch(path = sheetPath("values", "resources"), value = JsonArray(rows))
     }
     resource.owner?.let { owner ->

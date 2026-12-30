@@ -71,14 +71,7 @@ internal fun ResourceRows(editor: SheetEditor, derived: DndDerivedValues, pools:
 
 @Composable
 internal fun ResourceSettings(editor:SheetEditor,pools:ResourceList,close:()->Unit) {
-    val initial=remember { runCatching { ResourceDraft.read(editor.sheet) }.getOrNull() }
-    if (initial==null) {
-        ShareDialog(onDismissRequest=close,title={ ShareHeading("Неизвестный формат ресурсов") },
-            text={ Text("Откройте лист на сайте. Данные не изменены.") },
-            confirmButton={ ShareTextButton(close) { Text("Закрыть") } })
-        return
-    }
-    var draft by remember { mutableStateOf(initial) }
+    var draft by remember { mutableStateOf(ResourceDraft.read(editor.sheet)) }
     var removing by remember { mutableStateOf<Int?>(null) }
     var focus by remember { mutableIntStateOf(-1) }
     val checks=remember(draft,editor.sheet) { runCatching { draft.changes(editor.sheet) } }
@@ -86,6 +79,8 @@ internal fun ResourceSettings(editor:SheetEditor,pools:ResourceList,close:()->Un
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding(),
             verticalArrangement=Arrangement.spacedBy(8.dp)) {
             SectionHeading("Свои ресурсы",draft.rows.size)
+            if (!draft.canEditRows) ShareHint("Формат списка ресурсов не поддерживается. Список останется без изменений.")
+            PreservedRowsHint(draft.preserved)
             for ((i,row) in draft.rows.withIndex()) {
                 fun set(field:String,value:JsonPrimitive) { draft=draft.update(i,field,value) }
                 fun move(next:Int) {
@@ -118,12 +113,14 @@ internal fun ResourceSettings(editor:SheetEditor,pools:ResourceList,close:()->Un
                     } else ShareHint(row["value"].number().toString()+" / "+row["total"].number())
                 }
             }
-            ShareSecondaryButton({ draft=draft.add();focus=draft.rows.lastIndex }) { Text("+ Ресурс") }
+            if (draft.canEditRows) ShareSecondaryButton({ draft=draft.add();focus=draft.rows.lastIndex }) { Text("+ Ресурс") }
             val other=pools.all.filterNot { it.key.startsWith("manual:") }
             if (other.isNotEmpty()) SectionHeading("Из листа",other.size)
+            if (other.any { !draft.supportsVisibility(it) })
+                ShareHint("Недоступные переключатели используют другой формат и останутся без изменений.")
             for (pool in other) {
                 val visible=(draft.visibility[pool.key] as? JsonPrimitive)?.booleanOrNull ?: (pool in pools.shown)
-                ShareValueRow(pool.title,"",trailing={ ShareSwitch(visible,{ draft=draft.show(pool,it) }) })
+                ShareValueRow(pool.title,"",trailing={ ShareSwitch(visible,{ draft=draft.show(pool,it) },enabled=draft.supportsVisibility(pool)) })
             }
             checks.exceptionOrNull()?.let { ShareHint(it.message.orEmpty()) }
         }

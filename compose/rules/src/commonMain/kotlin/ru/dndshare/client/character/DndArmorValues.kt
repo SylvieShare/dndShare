@@ -100,9 +100,8 @@ internal fun armorProficient(item: CatalogueItem, derived: DndDerivedValues): Bo
     val requiredId = required.jsonPrimitive.content
     if (requiredId in derived.grantedTargets("armor_proficiency")) return true
     val owned =
-        derived.sheet.values["proficiencies"].objectValue()["Доспехи"].arrayValue().map {
-            (if (it is JsonObject) it.label() else it.jsonPrimitive.content).trim().lowercase()
-        }
+        derived.sheet.values["proficiencies"].objectValue()["Доспехи"].arrayValue()
+            .mapNotNull(::proficiencyLabel).map { it.trim().lowercase() }
     return derived.metadata.suggests["3"].orEmpty().any {
         it.id.toString() == requiredId && it.value.trim().lowercase() in owned
     }

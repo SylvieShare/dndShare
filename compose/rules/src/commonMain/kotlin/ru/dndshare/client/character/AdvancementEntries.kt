@@ -76,7 +76,7 @@ internal fun applyLevelImprovement(plan: LevelAdvancement, values: MutableMap<St
             featureIdentity(feat, choices)
         }
         val owner = entry.text("uid").ifBlank { feat.id.toString() }
-        applyAdvancementFeat(values, feat, choices, plan.metadata, sheet, "feat:$owner")
+        applyAdvancementFeat(values, feat, choices, plan.metadata, sheet, "feat:$owner", preview)
         val projected = sheet.copy(data = JsonObject(sheet.data + ("values" to JsonObject(values))))
         val added = initialResources(feat, entry, projected)
         values["abilities_feats"] = JsonArray(values["abilities_feats"].arrayValue() + added)

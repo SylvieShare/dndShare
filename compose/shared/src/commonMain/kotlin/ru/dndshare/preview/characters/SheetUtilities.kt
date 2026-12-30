@@ -100,6 +100,7 @@ private fun Defenses(editor: SheetEditor, derived: DndDerivedValues, close: () -
     val patches=remember(draft,editor.sheet) { runCatching { draft.changes(editor.sheet) } }
     ShareDialog(onDismissRequest=close,title={ ShareHeading("Защиты") },text={
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+            PreservedRowsHint(draft.preserved)
             for ((index,row) in draft.rows.withIndex()) {
                 ShareTile(Modifier.fillMaxWidth(),color=Share.colors.raised) {
                     ChooseRow("Защита",defenseNames.toList(),listOf(row.text("kind").ifBlank { "resistance" })) {
@@ -127,9 +128,14 @@ private fun Defenses(editor: SheetEditor, derived: DndDerivedValues, close: () -
 }
 
 @Composable
+internal fun PreservedRowsHint(count:Int) {
+    if (count>0) ShareHint("Строки в другом формате не показаны ($count). При сохранении они останутся без изменений.")
+}
+
+@Composable
 private fun FormatNotice(close:()->Unit) {
-    ShareDialog(onDismissRequest=close,title={ ShareHeading("Неизвестный формат данных") },
-        text={ Text("Откройте запись на сайте. Значения не изменены.") },
+    ShareDialog(onDismissRequest=close,title={ ShareHeading("Раздел недоступен для правки") },
+        text={ Text("Формат этого раздела не поддерживается. Данные сохранены. Остальные разделы можно редактировать.") },
         confirmButton={ ShareTextButton(close) { Text("Закрыть") } })
 }
 
@@ -150,6 +156,7 @@ private fun Training(editor: SheetEditor, derived: DndDerivedValues, close: () -
             ChooseRow("Раздел",draft.names.map { it to it },listOf(name)) { name=it }
             val supported=name !in draft.values || draft.values[name] is JsonArray
             if (supported) {
+                PreservedRowsHint(draft.preserved(name))
                 for ((i,value) in tags.withIndex()) ShareValueRow(value,"Убрать",onClick={ draft=draft.remove(name,i) })
                 val extras=groups[name].orEmpty().filterNot { it in initial.tags(name) }
                 if (extras.isNotEmpty()) ShareHint("Получено от способностей · "+extras.joinToString())
@@ -159,7 +166,7 @@ private fun Training(editor: SheetEditor, derived: DndDerivedValues, close: () -
                 ShareLabeledField(input,{ input=it },"Своё значение")
                 ShareSecondaryButton({ draft=draft.add(name,input);input="" },
                     enabled=input.isNotBlank() && tags.none { it.equals(input.trim(),true) }) { Text("Добавить") }
-                if (name !in proficiencyTypes && tags.isEmpty()) ShareTextButton({
+                if (name !in proficiencyTypes && tags.isEmpty() && draft.preserved(name)==0) ShareTextButton({
                     draft=draft.drop(name);name="Доспехи"
                 }) { Text("Удалить пустой раздел") }
             } else ShareHint("Поле использует неизвестный формат.")

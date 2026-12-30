@@ -347,6 +347,14 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
   } : process.argv.includes('--rest-dice') ? ({hero})=>{
     hero.data.values.hp={current:28,max:29,temp:2,hitDice:[{die:'d8',total:2,used:0},{die:'d10',total:2,used:2}]}
     hero.data.values.CON={value:14}
+  } : process.argv.includes('--mixed-rows') ? ({hero})=>{
+    const values=hero.data.values
+    values.resources=[null,{title:'Печати',value:3,total:4,extra:23},{future:[1,2]},'legacy',
+      {title:'Руны',total:3,value:1},{value:{formula:'new'}}]
+    values.resource_visibility=['legacy']
+    values.defenses=[null,{kind:'resistance',damage_type:5,extra:12},{future:15}]
+    values.proficiencies={'Доспехи':[null,'Кожа',{future:true},['extension'],{title:'Латы',book:7}]}
+    values.actions=[]
   } : process.argv.includes('--resource-events') || process.argv.includes('--resource-revoked') ? data=>{
     Object.assign(data.hero.data.values,structuredClone(data.rested.data.values))
     data.hero.data.values.spells.slot_pools.short_rest=[{level:2,total:2,used:1}]
@@ -792,6 +800,17 @@ async function check(){
         const {revokedResourceSmoke}=await import('./resource-revoked-smoke.mjs')
         await revokedResourceSmoke(page,url,capture)
         assert.deepEqual(errors,['403 '+url+'api/char/hero/data'])
+        return
+      }
+      if (process.argv.includes('--resources')) {
+        await resourcesSmoke(page,url,capture,api.requests)
+        assert.deepEqual(errors,[])
+        return
+      }
+      if (process.argv.includes('--mixed-rows')) {
+        const {mixedRowsSmoke}=await import('./resources-smoke.mjs')
+        await mixedRowsSmoke(page,url,capture,api.requests)
+        assert.deepEqual(errors,[])
         return
       }
       if (process.argv.includes('--resource-events')) {

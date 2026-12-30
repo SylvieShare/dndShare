@@ -299,7 +299,7 @@ private fun weaponProficient(item: CatalogueItem, derived: DndDerivedValues): Bo
         derived.sheet.values["proficiencies"]
             .objectValue()["Оружие"]
             .arrayValue()
-            .map { if (it is JsonObject) it.label() else it.jsonPrimitive.content }
+            .mapNotNull(::proficiencyLabel)
             .map { it.trim().lowercase().replace('ё', 'е') }
     val allowed =
         derived.metadata.suggests["4"]

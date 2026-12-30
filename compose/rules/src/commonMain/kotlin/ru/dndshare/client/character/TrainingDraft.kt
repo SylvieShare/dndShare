@@ -26,12 +26,12 @@ data class TrainingDraft(
         return copy(values=JsonObject(values+(key to JsonArray(emptyList()))))
     }
     fun drop(name:String):TrainingDraft {
-        require(name !in proficiencyTypes && values[name] is JsonArray)
+        require(name !in proficiencyTypes && values[name] is JsonArray && values[name].arrayValue().isEmpty())
         return copy(values=JsonObject(values-name))
     }
-    fun tags(key:String)=values[key].arrayValue().map {
-        if (it is JsonObject) it.label() else (it as? JsonPrimitive)?.contentOrNull.orEmpty()
-    }
+    private fun group(key:String)=ManualSheetRows(values[key].arrayValue(),::proficiencyLabel)
+    fun tags(key:String)=group(key).visible
+    fun preserved(key:String)=group(key).preserved
     fun add(key:String,value:String):TrainingDraft {
         val tag=value.trim()
         require(key in names && (key !in values || values[key] is JsonArray))
@@ -39,9 +39,7 @@ data class TrainingDraft(
         return copy(values=JsonObject(values+(key to JsonArray(values[key].arrayValue()+JsonPrimitive(tag)))))
     }
     fun remove(key:String,at:Int):TrainingDraft {
-        val entries=values[key].arrayValue().toMutableList()
-        require(at in entries.indices)
-        entries.removeAt(at)
+        val entries=group(key).remove(at)
         return copy(values=JsonObject(values+(key to JsonArray(entries))))
     }
     fun changes(sheet:CharacterSheet):List<SheetPatch> {
@@ -51,27 +49,30 @@ data class TrainingDraft(
     }
 }
 
-data class DefenseDraft(val rows:List<JsonObject>,private val previous:JsonElement?) {
+data class DefenseDraft(private val entries:List<JsonElement>,private val previous:JsonElement?) {
+    private val editable=ManualSheetRows(entries,::manualDefenseRow)
+    val rows get()=editable.visible
+    val preserved get()=editable.preserved
     companion object {
         fun read(sheet:CharacterSheet):DefenseDraft {
             val value=sheet.values["defenses"]
-            require(value==null || value==JsonNull || value is JsonArray && value.all { it is JsonObject })
-            return DefenseDraft(value.arrayValue().filterIsInstance<JsonObject>(),value)
+            require(value==null || value==JsonNull || value is JsonArray)
+            return DefenseDraft(value.arrayValue(),value)
         }
     }
-    fun add()=copy(rows=rows+listOf(buildJsonObject { put("kind","resistance");put("damage_type",JsonNull) }))
-    fun remove(index:Int)=copy(rows=rows.toMutableList().apply { removeAt(index) })
+    fun add()=copy(entries=entries+listOf(buildJsonObject { put("kind","resistance");put("damage_type",JsonNull) }))
+    fun remove(index:Int)=copy(entries=editable.remove(index))
     fun update(index:Int,kind:String?=null,damage:Long?=null):DefenseDraft {
         require(index in rows.indices && (kind==null || kind in defenseNames) && (damage==null || damage>0))
         val row=rows[index].toMutableMap()
         if (kind!=null) row["kind"]=JsonPrimitive(kind)
         if (damage!=null) row["damage_type"]=JsonPrimitive(damage)
-        return copy(rows=rows.toMutableList().apply { set(index,JsonObject(row)) })
+        return copy(entries=editable.replace(index,JsonObject(row)))
     }
     fun changes(sheet:CharacterSheet):List<SheetPatch> {
         require(sheet.values["defenses"]==previous) { "Защиты уже изменились. Откройте настройки заново." }
-        if (rows==previous.arrayValue()) return emptyList()
+        if (entries==previous.arrayValue()) return emptyList()
         require(rows.all { it["damage_type"].referenceId()!=null || it in previous.arrayValue() }) { "Выберите тип урона." }
-        return listOf(SheetPatch(path=sheetPath("values","defenses"),value=JsonArray(rows)))
+        return listOf(SheetPatch(path=sheetPath("values","defenses"),value=JsonArray(entries)))
     }
 }
