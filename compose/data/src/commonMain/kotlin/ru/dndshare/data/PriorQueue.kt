@@ -15,7 +15,12 @@ enum class PriorType(val title: String) {
 }
 
 @Serializable
-data class PriorRecord(val key: String, val value: String, val fingerprint: String, val active: Boolean = false, val unclaimed: Boolean = false) {
+data class PriorRecord(
+    val key: String, val value: String, val fingerprint: String,
+    val active: Boolean = false, val unclaimed: Boolean = false,
+    // Source is determined on read. It must not be inherited from serialized content.
+    @kotlinx.serialization.Transient val archived: Boolean = false,
+) {
     init { require(fingerprint.matches(Regex("[a-f0-9]{64}"))) }
 }
 

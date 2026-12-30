@@ -42,7 +42,7 @@ internal fun <T> PriorWizardCard(
     var selected by remember(checkpoint) { mutableStateOf<WizardOffer<T>?>(null) }
     var choosing by remember(checkpoint,kind) { mutableStateOf(false) }
     if (offer.failure!=null || offer.value?.first?.sourceUnavailable==true) {
-        ShareHint("Не удалось прочитать черновик. Исходная запись сохранена.")
+        ShareHint("Не удалось прочитать черновик. Данные не изменены.")
         ShareTextButton(offer::retry,enabled=!offer.loading) { Text("Проверить снова") }
     }
     offer.value?.first?.unclaimed?.let { fingerprint ->
@@ -61,7 +61,11 @@ internal fun <T> PriorWizardCard(
     }
     val rows=offer.value?.first?.rows.orEmpty()
     val compact=kind==PriorWizardKind.CompactDnd
-    fun label(row:WizardOffer<T>)=if (row.fromBackup) "Другой черновик на устройстве" else "Черновик прежнего сайта"
+    fun label(row:WizardOffer<T>)=when {
+        row.fromBackup -> "Другой черновик на устройстве"
+        row.fromArchive -> "Защищённая копия"
+        else -> "Черновик прежнего сайта"
+    }
     if (rows.isNotEmpty()) {
         val title=rows.singleOrNull()?.let(::label) ?: "Черновики · "+rows.size
         ShareSecondaryButton({
@@ -96,8 +100,11 @@ internal fun <T> PriorWizardCard(
                     Text(summary(row.value))
                     for (detail in notes.getOrNull(rows.indexOf(row)).orEmpty()) Text(detail,fontSize=14.sp)
                     ShareHint(space.user?.let { "Профиль · "+it.login } ?: "Гостевой режим")
-                    Text("Текущий сохранённый черновик останется на устройстве. К нему можно вернуться из этого же окна.")
-                    if (!row.fromBackup) ShareHint("Запись прежнего сайта не изменится.")
+                    if (checkpoint.hasSavedDraft && current!=row.value)
+                        Text("Сохраним текущий черновик на устройстве. К нему можно вернуться из этого окна.")
+                    else Text("Откроем черновик для редактирования. Персонаж появится в списке только после завершения создания.")
+                    if (row.fromArchive) ShareHint("После открытия защищённая копия будет удалена при следующей проверке профиля.")
+                    else if (!row.fromBackup) ShareHint("Запись прежнего сайта не изменится.")
                 }
             },
             dismissButton={ShareTextButton({selected=null}) { Text("Отмена") }},

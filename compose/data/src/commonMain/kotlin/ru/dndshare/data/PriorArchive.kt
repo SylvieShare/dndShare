@@ -88,7 +88,7 @@ internal class PriorArchive(
             check()
             val live = source.confirmedWizard(this.owner,kind)
             if (live != null) seenLive += kind.storageKey
-            val row = live ?: if (kind.storageKey in seenLive) null else saved()[kind.storageKey]
+            val row = live ?: if (kind.storageKey in seenLive) null else saved()[kind.storageKey]?.copy(archived=true)
             check()
             return row
         }
@@ -102,7 +102,7 @@ internal class PriorArchive(
                 priorTarget(it.key,owner) != null && priorJournalKey(it.key) !in seenLive
             }
             check()
-            return live + backup
+            return live + backup.map { it.copy(archived=true) }
         }
 
         override suspend fun reserve(key: String) = source.reserve(key)

@@ -255,6 +255,49 @@ class RecoveryTest {
         }
     }
 
+    @Test fun sameBytesFromAnotherSourceNeedFreshConsent()=runTest {
+        for (local in listOf(false,true)) {
+            val original=record()
+            var row=original.copy(key=if(local) key.replaceFirst("journal:","local:") else key,archived=true)
+            val db=Memory()
+            var writes=0
+            val repo=Recovery(PriorStorage { listOf(row) },7,Transport { _,method,body ->
+                if(method=="GET"){
+                    row=row.copy(archived=false)
+                    sheet()
+                }else{
+                    writes++
+                    receipt(requireNotNull(body))
+                }
+            },db)
+            val review=repo.list().single()
+            assertEquals(if(local) "Копия резервной очереди" else "Копия журнала",review.sourceLabel)
+            assertEquals(409,assertFailsWith<Problem> { repo.synchronize(review) }.status)
+            assertEquals(0,writes)
+            assertTrue(db.rows.isEmpty())
+            val next=repo.list().single()
+            assertFalse(next.archived)
+            repo.synchronize(next)
+            assertEquals(1,writes)
+        }
+    }
+
+    @Test fun disappearingSourceAfterCommitDoesNotTurnSuccessIntoConflict()=runTest {
+        val db=Memory()
+        val source=record().copy(archived=true)
+        var rows=listOf(source)
+        val repo=Recovery(PriorStorage { rows },7,Transport { _,method,body ->
+            if(method=="GET") sheet() else {
+                rows=emptyList()
+                receipt(requireNotNull(body))
+            }
+        },db)
+        repo.synchronize(repo.list().single())
+        assertEquals("sha256:"+source.fingerprint,db.rows["recovery:completed:$key"])
+        assertNull(db.rows["recovery:attempt:$key"])
+        assertTrue(repo.list().isEmpty())
+    }
+
     @Test fun acceptedOldRecordCannotHideReplacementDuringFlight() = runTest {
         val db=Memory()
         var row=record()

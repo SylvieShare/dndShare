@@ -39,4 +39,5 @@ class WizardOffer<T> internal constructor(
     internal val kind:PriorWizardKind, internal val checkpoint:WizardCheckpoint<T>,
 ) {
     val fromBackup get()=backup!=null
+    val fromArchive get()=source?.archived==true
 }

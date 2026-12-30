@@ -10,8 +10,15 @@ class PriorItem internal constructor(
     internal val original: String,
     val key: String, val type: PriorType, val id: String, val version: Long, val operations: Int,
     val fields: List<String>, val available: Boolean, val reason: String?, val synchronized: Boolean = false,
+    val archived: Boolean = false,
 ) {
-    val sourceLabel get() = if (key.startsWith("local:")) "Резервная очередь" else "Журнал"
+    val sourceLabel get() = when {
+        key.isEmpty() -> ""
+        archived && key.startsWith("local:") -> "Копия резервной очереди"
+        archived -> "Копия журнала"
+        key.startsWith("local:") -> "Резервная очередь"
+        else -> "Журнал"
+    }
 }
 
 @Serializable
@@ -50,7 +57,7 @@ class Recovery internal constructor(
                 emptyList(),false,priorAccessMessage)
             val queue = try { parse(row,target) } catch (_: Exception) {
                 return@mapNotNull PriorItem(row.value,row.key,target.type,target.id,0L,0,emptyList(),false,
-                    "Не удалось прочитать очередь. Исходная запись сохранена.")
+                    "Не удалось прочитать очередь. Данные не изменены.",archived=row.archived)
             }
             val edits = (queue.flight?.groups.orEmpty() + queue.queue).flatMap { it.patches }
             val fields = edits.map { p ->
@@ -64,7 +71,7 @@ class Recovery internal constructor(
                 else -> null
             }
             PriorItem(row.value,row.key,target.type,target.id,queue.version,edits.size,fields,reason==null,reason,
-                synchronized = !row.active && completed == marker(row))
+                synchronized = !row.active && completed == marker(row),archived=row.archived)
         }
     }
 
@@ -133,16 +140,18 @@ class Recovery internal constructor(
         "Версии расходятся. Повторная отправка остановлена. Исходные изменения сохранены для сверки.")
 
     suspend fun synchronize(item: PriorItem) = lock.withLock {
-        val target = requireNotNull(priorTarget(item.key,requireNotNull(userId)))
-        if (!item.available) conflict()
+        if (!item.available) throw Problem(409,item.reason ?: "Обновите список правок.")
+        val target = priorTarget(item.key,requireNotNull(userId)) ?: conflict()
         val release = requireNotNull(source).reserve(item.key)
         try { transfer(item,target) } finally { release() }
     }
 
     private suspend fun transfer(item: PriorItem,target: PriorTarget) {
         suspend fun readOriginal(): PriorRecord {
-            val row = requireNotNull(source).selected(requireNotNull(userId),item.key) ?: conflict()
-            if (row.active || row.key!=item.key || row.value!=item.original) conflict()
+            val row = requireNotNull(source).selected(requireNotNull(userId),item.key)
+            if (row == null || row.archived != item.archived || row.key != item.key || row.value != item.original)
+                throw Problem(409,"Источник правок изменился. Обновите список и подтвердите перенос заново.")
+            if (row.active) throw Problem(409,priorEditorMessage)
             return row
         }
         PriorAccess(http).verify(target)
@@ -206,6 +215,10 @@ class Recovery internal constructor(
         // The acknowledgement belongs to the reviewed bytes only. Release the checkpoint
         // even when a non-locking editor has meanwhile replaced its original record.
         if (!local.replacePair(LocalChange(done(item.key),completed,stamp),LocalChange(key,raw,null))) conflict()
-        readOriginal()
+        // The archived copy may already have been pruned by another login.
+        // A replacement still needs its own review, but cannot undo this receipt.
+        val latest = requireNotNull(source).selected(requireNotNull(userId),item.key)
+        if (latest != null && (latest.key != item.key || latest.value != item.original))
+            throw Problem(409,"Выбранные правки перенесены. В источнике есть другие изменения. Обновите список.")
     }
 }

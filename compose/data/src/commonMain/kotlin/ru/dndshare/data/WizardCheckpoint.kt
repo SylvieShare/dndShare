@@ -19,6 +19,7 @@ class WizardCheckpoint<T> internal constructor(
     private var closed=false
     private val submission=WizardSubmission(store,key,pending)
     val pendingCreation get()=submission.pending
+    val hasSavedDraft get()=expected!=null
     private val stale=MutableStateFlow(false)
     val changedElsewhere=stale.asStateFlow()
 

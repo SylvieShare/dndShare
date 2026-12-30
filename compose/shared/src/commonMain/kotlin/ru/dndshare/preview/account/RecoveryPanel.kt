@@ -14,12 +14,13 @@ import ru.sylvieshare.ui.*
 internal fun RecoveryPanel(service: Recovery,close: () -> Unit) {
     val request = rememberRequest(service) { service.list() }
     val action = rememberAction()
-    var selected by remember { mutableStateOf<PriorItem?>(null) }
-    ShareDialog(onDismissRequest = { if (!action.busy) close() },
+    var selected by remember(service) { mutableStateOf<PriorItem?>(null) }
+    val listScroll = rememberScrollState()
+    if (selected == null) ShareDialog(onDismissRequest = { if (!action.busy) close() },
         title = { ShareHeading("Перенос правок") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Проверяем только журнал этого аккаунта на устройстве. Серверные данные уже доступны после входа.")
+            Column(Modifier.verticalScroll(listScroll),verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Здесь собраны правки этого аккаунта на устройстве. Выберите запись для сверки с сервером.")
                 Loaded(request) { rows ->
                     if (rows.isEmpty()) ShareHint("Локальных правок прежнего клиента в этом хранилище нет. Отдельная установка Preview не видит данные другого приложения или сайта.")
                     else for (item in rows) {
@@ -48,7 +49,9 @@ internal fun RecoveryPanel(service: Recovery,close: () -> Unit) {
         ShareDialog(onDismissRequest = { selected = null },
             title = { ShareHeading("Синхронизировать правки?") },
             text = { Text(row.type.title + " · " + row.id + " · " + row.sourceLabel +
-                "\n\nЗакройте прежний редактор. Изменения будут отправлены на сервер после сверки документа. При расхождении клиент остановится. Исходный журнал останется на устройстве.") },
+                "\n\n" + if (row.archived)
+                    "Сверим защищённую копию с сервером. При конфликте остановим перенос. После успешной сверки удалим копию при следующей проверке профиля."
+                else "Закройте прежний редактор. Сверим правки с сервером и отправим недостающие. При конфликте перенос остановится. Запись прежнего клиента не изменится.",Modifier.verticalScroll(rememberScrollState())) },
             confirmButton = { ShareButton({
                 selected = null
                 action.run {

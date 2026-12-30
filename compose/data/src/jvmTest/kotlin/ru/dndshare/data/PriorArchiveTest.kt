@@ -48,8 +48,11 @@ class PriorArchiveTest {
         assertFailsWith<CancellationException> { initial.priorWizards.read(PriorWizardKind.Red) }
         identity=alice
         val returned=open()
-        assertEquals(draft,returned.priorWizards.read(PriorWizardKind.Red))
-        assertEquals(row.key,returned.recovery.list().single().key)
+        assertEquals(draft.copy(archived=true),returned.priorWizards.read(PriorWizardKind.Red))
+        val recovered=returned.recovery.list().single()
+        assertEquals(row.key,recovered.key)
+        assertTrue(recovered.archived)
+        assertEquals("Копия журнала",recovered.sourceLabel)
         assertEquals(sealed,db.rows["sealed-vue:v1:7"])
         identity=Response(0)
         val offline=open()
@@ -79,8 +82,8 @@ class PriorArchiveTest {
         assertTrue(reader.read(7).isEmpty())
         assertNull(reader.wizard(7,PriorWizardKind.Red))
         val returned=archive.Reader(7) {}
-        assertEquals(listOf(fallback),returned.read(7))
-        assertEquals(newer,returned.wizard(7,PriorWizardKind.Red))
+        assertEquals(listOf(fallback.copy(archived=true)),returned.read(7))
+        assertEquals(newer.copy(archived=true),returned.wizard(7,PriorWizardKind.Red))
     }
 
     @Test fun preserveMapAndBattleQueuesForTheirExactOwner()=runTest {
@@ -97,10 +100,10 @@ class PriorArchiveTest {
         assertTrue(archive.capture(7,"alice"))
         legacy.entries=emptyList()
         assertTrue(archive.Reader(9) {}.read(9).isEmpty())
-        assertEquals(listOf(journal,backup)+master,archive.Reader(7) {}.read(7))
+        assertEquals((listOf(journal,backup)+master).map { it.copy(archived=true) },archive.Reader(7) {}.read(7))
         db.rows["account:7:recovery:completed:"+journal.key]="sha256:"+journal.fingerprint
         assertTrue(archive.capture(7,"alice"))
-        assertEquals(listOf(backup)+master,archive.Reader(7) {}.read(7))
+        assertEquals((listOf(backup)+master).map { it.copy(archived=true) },archive.Reader(7) {}.read(7))
     }
 
     @Test fun mapRequiresLiveOwnershipAndResumesWithoutRepeatingALostWrite()=runTest {
@@ -187,6 +190,28 @@ class PriorArchiveTest {
         assertEquals("map packet",db.rows[mapAttempt])
     }
 
+    @Test fun identicalLiveWizardReappearingRequiresNewConfirmation()=runTest {
+        val db=Memory()
+        val legacy=Vue()
+        val client=Client(Transport { _,_,_ -> alice },db,prior=legacy)
+        client.account.restore()
+        legacy.wizard=null
+        val source=client.workspace(client.account.state.value).priorWizards
+        val checkpoint=WizardCheckpoint(db,kotlinx.coroutines.sync.Mutex(),"red-wizard:4",null,"",null,{it},{it})
+        suspend fun offer()=checkpoint.offers(source,PriorWizardKind.Red) { it }.rows.single()
+        assertFalse(checkpoint.hasSavedDraft)
+        val saved=offer()
+        assertTrue(saved.fromArchive)
+        assertFalse(saved.fromBackup)
+        legacy.wizard=draft
+        assertEquals(409,assertFailsWith<Problem> { checkpoint.accept(source,saved,"") }.status)
+        assertNull(db.rows["red-wizard:4"])
+        val live=offer()
+        assertFalse(live.fromArchive)
+        assertEquals(draft.value,checkpoint.accept(source,live,""))
+        assertTrue(checkpoint.hasSavedDraft)
+    }
+
     @Test fun expiredIdentityDoesNotRevealDetailsBeforeClaimingTheseExactBytes()=runTest {
         val db=Memory()
         val legacy=Vue()
@@ -253,7 +278,7 @@ class PriorArchiveTest {
         assertTrue(archive.capture(7,"alice"))
         assertEquals(2,attempts)
         legacy.wizard=null
-        assertEquals(next,archive.Reader(7) {}.wizard(7,PriorWizardKind.Red))
+        assertEquals(next.copy(archived=true),archive.Reader(7) {}.wizard(7,PriorWizardKind.Red))
     }
 
     @Test fun failureDoesNotBlockLoginOrOverwriteAnotherProfile()=runTest {
