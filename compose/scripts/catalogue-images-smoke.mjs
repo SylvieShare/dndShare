@@ -30,7 +30,13 @@ export async function catalogueImagesSmoke(page,url,capture,requests) {
   assert.deepEqual(writes(),[])
   // Drop the first cover request before it reaches the fixture. The icon is already committed.
   let interrupted=false
-  await page.route(url+'api/items/117/cover-image',async route=>{
+  const imageVersions=[]
+  page.on('request',req=>{
+    const location=new URL(req.url())
+    if(location.pathname.startsWith('/api/items/117/') && ['POST','DELETE'].includes(req.method()))
+      imageVersions.push(location.searchParams.get('expectedVersion'))
+  })
+  await page.route(u=>u.pathname==='/api/items/117/cover-image',async route=>{
     interrupted=true
     await route.abort('internetdisconnected')
   },{times:1})
@@ -57,4 +63,9 @@ export async function catalogueImagesSmoke(page,url,capture,requests) {
   await tap(315,883)
   await capture('images-removed',1400)
   assert.deepEqual(writes(),[...saved,'DELETE /items/117/cover'])
+  assert.equal(imageVersions.length,4)
+  assert.ok(imageVersions.every(Boolean))
+  assert.notEqual(imageVersions[0],imageVersions[1])
+  assert.equal(imageVersions[1],imageVersions[2])
+  assert.notEqual(imageVersions[2],imageVersions[3])
 }

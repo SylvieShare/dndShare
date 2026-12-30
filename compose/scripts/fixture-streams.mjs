@@ -61,9 +61,17 @@ export function fixtureStreams({tunes,items,hero,uploads,user}) {
     const heroIcon = p==='/char/hero/icon-image'
     const art = heroIcon ? hero : ['cover','icon'].includes(itemSlot) && items.find(r=>r.id===117)
     const field = (itemSlot || 'icon') + 'ImageUrl'
+    if(signedIn && art && itemSlot && ['POST','DELETE'].includes(req.method)){
+      const versions=new URL(req.url,'http://127.0.0.1').searchParams.getAll('expectedVersion')
+      if(versions.length!==1 || versions[0]!==art.changedAt)return reply({desc:'stale image version'},409)
+    }
+    function advanceArtwork(){
+      if(heroIcon)hero.version++
+      else art.changedAt=new Date(Date.parse(art.changedAt)+1000).toISOString()
+    }
     if(signedIn && art && req.method==='DELETE' && (heroIcon || p==='/items/117/'+itemSlot)) {
       art[field]=null
-      if(heroIcon)hero.version++
+      advanceArtwork()
       return reply({},heroIcon?200:204)
     }
     if(signedIn && (p==='/storage/images' || art && p.endsWith('-image')) && req.method==='POST') {
@@ -85,7 +93,7 @@ export function fixtureStreams({tunes,items,hero,uploads,user}) {
       if(icon && !art)creationIcons.set(id,user.id)
       if(art){
         art[field]='/api/storage/images/'+id
-        if(heroIcon)hero.version++
+        advanceArtwork()
         return reply({[field]:art[field],[(itemSlot || 'icon')+'ImageId']:id})
       }
       return reply({upload_id:id,url:'/api/storage/images/'+id,width,height})

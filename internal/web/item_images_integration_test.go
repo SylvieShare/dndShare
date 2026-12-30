@@ -7,10 +7,12 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"dndshare/internal/config"
 	"dndshare/internal/storage"
@@ -25,6 +27,8 @@ func TestItemImageRoutesPostgres(t *testing.T) {
 
 	var mu sync.Mutex
 	objects := make(map[string][]byte)
+	// Force a concurrent commit between authorization and attachment.
+	duringUpload := make(chan func(), 1)
 	fakeS3 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -35,6 +39,11 @@ func TestItemImageRoutesPostgres(t *testing.T) {
 				t.Error(err)
 			}
 			objects[r.URL.Path] = body
+			select {
+			case commit := <-duringUpload:
+				commit()
+			default:
+			}
 			w.WriteHeader(http.StatusOK)
 		case http.MethodDelete:
 			delete(objects, r.URL.Path)
@@ -83,7 +92,7 @@ func TestItemImageRoutesPostgres(t *testing.T) {
 	other := authClient(t)
 	f.request(other, "POST", "/api/user/registration", `{"login":"reader","password":"test-reader-password"}`, 200)
 
-	upload := func(client *http.Client, path string, data []byte, status int) map[string]any {
+	upload := func(client *http.Client, path string, data []byte, status int, query ...string) map[string]any {
 		t.Helper()
 		var body bytes.Buffer
 		form := multipart.NewWriter(&body)
@@ -97,7 +106,7 @@ func TestItemImageRoutesPostgres(t *testing.T) {
 		if err := form.Close(); err != nil {
 			t.Fatal(err)
 		}
-		r, err := http.NewRequestWithContext(t.Context(), http.MethodPost, f.url+path+"-image", &body)
+		r, err := http.NewRequestWithContext(t.Context(), http.MethodPost, f.url+path+"-image"+strings.Join(query, ""), &body)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -124,8 +133,27 @@ func TestItemImageRoutesPostgres(t *testing.T) {
 	}
 	assertObjects()
 
-	icon := upload(owner, iconPath, png, http.StatusOK)
-	cover := upload(owner, coverPath, jpeg, http.StatusOK)
+	version := func() string {
+		t.Helper()
+		var stamp time.Time
+		if err := f.pool.QueryRow(t.Context(), "SELECT changed_at FROM dndshare.item WHERE id=100").Scan(&stamp); err != nil {
+			t.Fatal(err)
+		}
+		return "?expectedVersion=" + url.QueryEscape(stamp.Format(time.RFC3339Nano))
+	}
+	first := version()
+	for _, invalid := range []string{"?expectedVersion=", "?expectedVersion=bad", first + "&expectedVersion=bad"} {
+		upload(owner, iconPath, png, http.StatusBadRequest, invalid)
+		f.request(owner, "DELETE", coverPath+invalid, "", http.StatusBadRequest)
+	}
+	icon := upload(owner, iconPath, png, http.StatusOK, first)
+	second := version()
+	if first == second {
+		t.Fatal("icon replacement did not advance revision")
+	}
+	upload(owner, coverPath, jpeg, http.StatusConflict, first)
+	assertObjects(png)
+	cover := upload(owner, coverPath, jpeg, http.StatusOK, second)
 	for slot, result := range map[string]map[string]any{"icon": icon, "cover": cover} {
 		url, _ := result[slot+"ImageUrl"].(string)
 		if result[slot+"ImageId"] == nil || !strings.Contains(url, "media/") || len(result) != 2 {
@@ -134,13 +162,37 @@ func TestItemImageRoutesPostgres(t *testing.T) {
 	}
 	assertObjects(png, jpeg)
 
+	third := version()
+	if second == third {
+		t.Fatal("cover replacement did not advance revision")
+	}
+	for _, slot := range []string{iconPath, coverPath} {
+		f.request(owner, "DELETE", slot+second, "", http.StatusConflict)
+		f.request(other, "DELETE", slot+second, "", http.StatusUnauthorized)
+	}
+	assertObjects(png, jpeg)
+	duringUpload <- func() {
+		if _, err := f.pool.Exec(t.Context(), `UPDATE dndshare.item SET name='Правка из второго окна' WHERE id=100`); err != nil {
+			t.Error(err)
+		}
+	}
+	upload(owner, iconPath, append(png, 1), http.StatusConflict, third)
+	assertObjects(png, jpeg)
+	var unchanged bool
+	if err := f.pool.QueryRow(t.Context(), `SELECT name='Правка из второго окна' AND icon_image_id=$1 AND cover_image_id=$2
+	FROM dndshare.item WHERE id=100`, int64(icon["iconImageId"].(float64)), int64(cover["coverImageId"].(float64))).Scan(&unchanged); err != nil || !unchanged {
+		t.Fatalf("concurrent edit lost: %v", err)
+	}
+
 	// Force the database write to fail after S3 has accepted the new cover.
 	exec("ALTER TABLE dndshare.item ADD CONSTRAINT keep_original_cover CHECK (cover_image_id IS NULL OR cover_image_id = " + strconv.FormatInt(int64(cover["coverImageId"].(float64)), 10) + ")")
 	upload(owner, coverPath, png, http.StatusInternalServerError)
 	assertObjects(png, jpeg)
 
 	f.request(other, "DELETE", coverPath, "", http.StatusUnauthorized)
-	f.request(owner, "DELETE", coverPath, "", http.StatusNoContent)
+	beforeClear := version()
+	f.request(owner, "DELETE", coverPath+beforeClear, "", http.StatusNoContent)
+	f.request(owner, "DELETE", iconPath+beforeClear, "", http.StatusConflict)
 	assertObjects(png)
 	f.request(owner, "DELETE", iconPath, "", http.StatusNoContent)
 	assertObjects()

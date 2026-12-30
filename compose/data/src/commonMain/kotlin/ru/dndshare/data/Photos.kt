@@ -22,9 +22,9 @@ class PhotoDestination private constructor(val path: String, val creationIcon: B
             require(type>0 && id>0)
             return PhotoDestination("/api/suggest/$type/$id/svg",svg=true)
         }
-        fun item(id: Long, cover: Boolean): PhotoDestination {
+        fun item(id: Long, cover: Boolean, version: String): PhotoDestination {
             require(id > 0)
-            return PhotoDestination("/api/items/$id/" + if (cover) "cover-image" else "icon-image")
+            return PhotoDestination(("/api/items/$id/" + if (cover) "cover-image" else "icon-image").guardedBy(version))
         }
     }
 }
@@ -95,10 +95,10 @@ class Photos internal constructor(private val sender: PhotoUpload?) {
         return decalImage(data) ?: throw Problem(502,"Не удалось получить ссылку на декаль.")
     }
 
-    internal suspend fun item(bytes: ByteArray, id: Long, cover: Boolean) {
+    internal suspend fun item(bytes: ByteArray, id: Long, cover: Boolean, version: String) {
         validateItemImage(bytes)
         val slot = if (cover) "cover" else "icon"
-        send(bytes, PhotoDestination.item(id,cover), slot + "ImageId", slot + "ImageUrl")
+        send(bytes, PhotoDestination.item(id,cover,version), slot + "ImageId", slot + "ImageUrl")
     }
 
     internal suspend fun character(bytes: ByteArray, id: String) {
@@ -115,6 +115,7 @@ class Photos internal constructor(private val sender: PhotoUpload?) {
         if (response.status !in 200..299) throw Problem(response.status, when (response.status) {
             401 -> "Войдите в аккаунт ещё раз."
             403 -> "Недостаточно прав для замены изображения."
+            409 -> "Запись изменилась в другом окне. Обновите её перед заменой изображения."
             413 -> "Слишком большой файл."
             400 -> "Сервер отклонил изображение. Проверьте формат и размер."
             else -> "Не удалось загрузить изображение. Попробуйте ещё раз."

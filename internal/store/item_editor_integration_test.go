@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 )
 
 func TestItemCoverOwnership(t *testing.T) {
@@ -66,5 +67,52 @@ func TestItemCoverOwnership(t *testing.T) {
 	}
 	if err := pool.QueryRow(ctx, `SELECT user_id IS NULL FROM dndshare.storage_image WHERE id=$1`, id).Scan(&same); err != nil || !same {
 		t.Fatal("system image must stay system-owned")
+	}
+}
+
+func TestConcurrentItemImageWritesPostgres(t *testing.T) {
+	pool := currentSchemaTestPool(t)
+	seedTestUsers(t, pool, 10)
+	seedTestItemTypes(t, pool, 2)
+	ctx := t.Context()
+	s := &Store{pool: pool}
+	var stamp time.Time
+	err := pool.QueryRow(ctx, `INSERT INTO dndshare.item(id,user_id,custom_source_id,name,type_id,data)
+        VALUES(101,10,(SELECT id FROM dndshare.custom_item_source WHERE user_id=10 AND is_default),'Race',2,'{}') RETURNING changed_at`).Scan(&stamp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, slot := range []string{"icon", "cover"} {
+		type result struct {
+			id  int64
+			err error
+		}
+		done := make(chan result, 2)
+		start := make(chan struct{})
+		for _, suffix := range []string{"a", "b"} {
+			go func(key string, expected time.Time) {
+				<-start
+				id, _, err := s.ChangeItemImage(ctx, 101, 10, false, slot, &ItemImageUpload{
+					Key: key, URL: "/" + key, FileName: "photo.png", MimeType: "image/png", Size: 40,
+				}, &expected)
+				done <- result{id, err}
+			}(slot+suffix, stamp)
+		}
+		close(start)
+		first, second := <-done, <-done
+		if first.err != nil {
+			first, second = second, first
+		}
+		if first.err != nil || first.id <= 0 || !errors.Is(second.err, ErrEditConflict) || second.id != 0 {
+			t.Fatalf("%s: expected one success and one conflict, got %+v and %+v", slot, first, second)
+		}
+		var actual int64
+		var count int
+		err = pool.QueryRow(ctx, `SELECT changed_at, CASE WHEN $1='cover' THEN cover_image_id ELSE icon_image_id END,
+            (SELECT count(*) FROM dndshare.storage_image WHERE "key" IN ($2,$3))
+            FROM dndshare.item WHERE id=101`, slot, slot+"a", slot+"b").Scan(&stamp, &actual, &count)
+		if err != nil || actual != first.id || count != 1 {
+			t.Fatalf("%s: incorrect attachment or orphan: %v %d %d", slot, err, actual, count)
+		}
 	}
 }

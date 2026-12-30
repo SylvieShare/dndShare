@@ -17,7 +17,7 @@ class PhotosTest {
     @Test fun catalogueRetriesOnlyUnconfirmedImagesAndRejectsConcurrentReplacement() = runTest {
         val game = GameContext(1,"DND5e",2,"2024")
         val type = ItemType(8,"Раса")
-        var row = CatalogueItem(81,8,"Тест",userId=11)
+        var row = CatalogueItem(81,8,"Тест",userId=11,changedAt="v1")
         val writes = mutableListOf<String>()
         val http = Transport { path,method,_ ->
             when (method) {
@@ -29,7 +29,7 @@ class PhotosTest {
         var offline = true
         val photos = Photos(PhotoUpload { _,target ->
             writes += target.path
-            if (target.path.endsWith("icon-image")) {
+            if (target.path.substringBefore('?').endsWith("icon-image")) {
                 row = row.copy(iconImageUrl="/api/storage/images/5",changedAt="v2")
                 Response(200,"""{"iconImageId":5,"iconImageUrl":"/api/storage/images/5"}""")
             } else if (offline) Response(503)
@@ -53,8 +53,8 @@ class PhotosTest {
         assertEquals(81L,submission.submit(edits))
         assertTrue(submission.pending.isEmpty())
         assertTrue(writes.first().matches(Regex("/api/handbook/creations/[0-9a-f-]{36}/items")))
-        assertEquals(listOf(writes.first(),"/api/items/81/icon-image","/api/items/81/cover-image",
-            "/api/items/81/cover-image"),writes)
+        assertEquals(listOf(writes.first(),"/api/items/81/icon-image?expectedVersion=v1","/api/items/81/cover-image?expectedVersion=v2",
+            "/api/items/81/cover-image?expectedVersion=v2"),writes)
     }
 
     @Test fun invalidShapesNeverReachStorage() = runTest {
@@ -136,7 +136,7 @@ class PhotosTest {
 
     @Test fun catalogueSlotsUseDifferentEndpointsAndCheckPermissionsBeforeUploading() = runTest {
         val sent = mutableListOf<String>()
-        val item = CatalogueItem(73,8,"Сказка",userId = 7)
+        val item = CatalogueItem(73,8,"Сказка",userId = 7,changedAt="v1")
         val client = Client(Transport { path,method,_ ->
             when (path) {
                 "/api/user/checkAuth" -> alice
@@ -146,7 +146,7 @@ class PhotosTest {
         },Memory(),photos = PhotoUpload { _,target ->
             assertFalse(target.creationIcon)
             sent.add("POST " + target.path)
-            val slot = if (target.path.endsWith("cover-image")) "cover" else "icon"
+            val slot = if (target.path.substringBefore('?').endsWith("cover-image")) "cover" else "icon"
             Response(200,"""{"${slot}ImageId":5,"${slot}ImageUrl":"/api/storage/images/5"}""")
         })
         val guest = client.workspace(client.account.state.value)
@@ -159,8 +159,8 @@ class PhotosTest {
             repo.artwork(item,cover,header(640,350))
             repo.artwork(item,cover,null)
         }
-        assertEquals(listOf("POST /api/items/73/cover-image","DELETE /api/items/73/cover",
-            "POST /api/items/73/icon-image","DELETE /api/items/73/icon"),sent)
+        assertEquals(listOf("POST /api/items/73/cover-image?expectedVersion=v1","DELETE /api/items/73/cover?expectedVersion=v1",
+            "POST /api/items/73/icon-image?expectedVersion=v1","DELETE /api/items/73/icon?expectedVersion=v1"),sent)
     }
 
     @Test fun customDecalRequiresValidUploadAndAnOwnedCatalogueImagePath() = runTest {

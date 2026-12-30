@@ -15,7 +15,7 @@ export async function catalogueSmoke(page,url,capture,requests) {
     await page.waitForTimeout(800)
   }
   async function confirm(path,x,y) {
-    const finished=page.waitForResponse(r=>r.request().method()==='POST' && r.url()===url+'api/'+path,{timeout:8500})
+    const finished=page.waitForResponse(r=>r.request().method()==='POST' && r.url().split('?')[0]===url+'api/'+path,{timeout:8500})
     await tap(x,y)
     const result=await finished
     assert.ok(result.ok())

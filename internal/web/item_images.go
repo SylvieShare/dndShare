@@ -17,8 +17,6 @@ type itemImageSlot struct {
 	name        string
 	allowJPEG   bool
 	formatError string
-	set         func(*store.Store, context.Context, int64, int64, bool, string, string, string, string, int64) (int64, store.ItemIconRefs, error)
-	clear       func(*store.Store, context.Context, int64, int64, bool) (store.ItemIconRefs, error)
 }
 
 func init() { registerRoutes((*Server).routesItemImages) }
@@ -27,15 +25,11 @@ func (s *Server) routesItemImages(mux *http.ServeMux) {
 	s.registerItemImageSlot(mux, itemImageSlot{
 		name:        "icon",
 		formatError: "only PNG and WebP icons are allowed",
-		set:         (*store.Store).SetItemIconImage,
-		clear:       (*store.Store).ClearItemIcon,
 	})
 	s.registerItemImageSlot(mux, itemImageSlot{
 		name:        "cover",
 		allowJPEG:   true,
 		formatError: "only PNG, WebP and JPEG covers are allowed",
-		set:         (*store.Store).SetItemCoverImage,
-		clear:       (*store.Store).ClearItemCover,
 	})
 }
 
@@ -57,11 +51,15 @@ func (s *Server) uploadItemImage(w http.ResponseWriter, r *http.Request, slot it
 	if !ok {
 		return
 	}
+	expected, ok := itemEditVersion(w, r)
+	if !ok {
+		return
+	}
 	isAdmin, ok := s.hasRole(w, r, uid, RoleHandbookAdmin, RoleAdmin)
 	if !ok {
 		return
 	}
-	if err := s.store.CanEditItemIcon(r.Context(), itemID, uid, isAdmin); err != nil {
+	if err := s.store.CheckItemImageEdit(r.Context(), itemID, uid, isAdmin, expected); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			unauthorized(w)
 			return
@@ -100,10 +98,9 @@ func (s *Server) uploadItemImage(w http.ResponseWriter, r *http.Request, slot it
 		return
 	}
 
-	imageID, replaced, err := slot.set(s.store,
-		r.Context(), itemID, uid, isAdmin, stored.Key, stored.URL,
-		safeUploadFileName(header.Filename), contentType, header.Size,
-	)
+	imageID, replaced, err := s.store.ChangeItemImage(r.Context(), itemID, uid, isAdmin, slot.name,
+		&store.ItemImageUpload{Key: stored.Key, URL: stored.URL, FileName: safeUploadFileName(header.Filename),
+			MimeType: contentType, Size: header.Size}, expected)
 	if err != nil {
 		if deleteErr := s.s3.DeleteObject(r.Context(), stored.Key); deleteErr != nil {
 			log.Printf("delete unattached item %s %q: %v", slot.name, stored.Key, deleteErr)
@@ -131,11 +128,15 @@ func (s *Server) clearItemImage(w http.ResponseWriter, r *http.Request, slot ite
 	if !ok {
 		return
 	}
+	expected, ok := itemEditVersion(w, r)
+	if !ok {
+		return
+	}
 	isAdmin, ok := s.hasRole(w, r, uid, RoleHandbookAdmin, RoleAdmin)
 	if !ok {
 		return
 	}
-	refs, err := slot.clear(s.store, r.Context(), itemID, uid, isAdmin)
+	_, refs, err := s.store.ChangeItemImage(r.Context(), itemID, uid, isAdmin, slot.name, nil, expected)
 	if errors.Is(err, store.ErrNotFound) {
 		unauthorized(w)
 		return

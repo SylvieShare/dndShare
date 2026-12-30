@@ -123,8 +123,8 @@ class CatalogueEdits internal constructor(
         unchanged(item)
         if (png == null) {
             val slot = if (cover) "cover" else "icon"
-            http.call("/items/" + valid(item.id) + "/" + slot,"DELETE")
-        } else photos.item(png, item.id, cover)
+            http.call(("/items/" + valid(item.id) + "/" + slot).guardedBy(item.changedAt),"DELETE")
+        } else photos.item(png, item.id, cover, item.changedAt)
         Unit
     }
 
