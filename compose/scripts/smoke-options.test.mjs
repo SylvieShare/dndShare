@@ -6,6 +6,9 @@ import {fileURLToPath} from 'node:url'
 const script=fileURLToPath(new URL('./smoke.mjs',import.meta.url))
 for(const [name,args,reason] of [
   ['split PowerShell flag',['--dev','--signed-in',...'--red-flow'],/Split smoke option/],
+  ['unselected portrait',['--portrait-interrupted'],/Expected --portrait-edit/],
+  ['missing signed-in profile',['--dev','--appearance-edit'],/Expected --signed-in/],
+  ['ambiguous personality case',['--dev','--signed-in','--portrait-edit','--appearance-edit'],/one personality scenario/],
   ['missing recovery profile',['--prior-red-roll'],/Expected --dev --signed-in --recovery/],
 ]){
   test('reject '+name+' before starting a browser',()=>{

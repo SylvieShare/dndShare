@@ -100,6 +100,15 @@ import {sessionSmoke} from './session-smoke.mjs'
 // A single PowerShell string splatted as @flags becomes one argument per
 // character. Never silently run an unrelated smoke profile in that case.
 assert.ok(!process.argv.slice(2).includes('-'),'Split smoke option: pass each flag as a complete argument')
+if(process.argv.includes('--portrait-edit')||process.argv.includes('--appearance-edit'))
+  assert.ok(process.argv.includes('--signed-in') && (process.argv.includes('--dev')||process.argv.includes('--focused')) &&
+    !(process.argv.includes('--portrait-edit') && process.argv.includes('--appearance-edit')),
+    'Expected --signed-in with --dev or --focused and one personality scenario')
+if(process.argv.includes('--portrait-double-reload'))
+  assert.ok(process.argv.includes('--portrait-interrupted'),'Expected --portrait-interrupted')
+if(process.argv.includes('--portrait-interrupted'))
+  assert.ok(process.argv.includes('--portrait-edit') && !process.argv.includes('--appearance-edit'),
+    'Expected --portrait-edit --portrait-interrupted')
 if(process.argv.includes('--prior-red-roll'))
   assert.ok(['--dev','--signed-in','--recovery'].every(flag=>process.argv.includes(flag)),
     'Expected --dev --signed-in --recovery --prior-red-roll')
@@ -411,7 +420,7 @@ if (serve) {
 async function check(){
   const require=createRequire(import.meta.url)
   const {chromium,firefox,webkit} = require('playwright')
-  const engine=['--drawer-check','--edition-race','--rolls'].some(flag=>process.argv.includes(flag))
+  const engine=['--drawer-check','--edition-race','--rolls','--portrait-edit','--appearance-edit'].some(flag=>process.argv.includes(flag))
     ? process.env.DND_TEST_ENGINE||'chromium' : 'chromium'
   assert.ok(['chromium','firefox','webkit'].includes(engine))
   if(process.argv.includes('--rolls'))console.log('Roll feedback engine',engine)
@@ -424,7 +433,7 @@ async function check(){
     const context=await browser.newContext({locale:'ru-RU',viewport:{width:412,height:915}})
     const page=await context.newPage()
     page.on('pageerror',err=>{
-      if(process.argv.includes('--drawer-check'))console.error(page.url(),err.stack?.slice(0,2000))
+      if(process.argv.includes('--drawer-check')||process.argv.includes('--portrait-edit'))console.error(page.url(),err.stack?.slice(0,2400))
       errors.push(err.message)
     })
     // Install Chromium's file chooser interception before the first navigation and retain it across reloads.
@@ -648,6 +657,12 @@ async function check(){
     if ((process.argv.includes('--dev') || process.argv.includes('--focused')) && process.argv.includes('--signed-in')) {
       if (process.argv.includes('--collections')) {
         await collectionSmoke(page,url,capture,api.requests)
+        assert.deepEqual(errors,[])
+        return
+      }
+      if (process.argv.includes('--portrait-edit') || process.argv.includes('--appearance-edit')) {
+        const {portraitEditSmoke}=await import('./portrait-edit-smoke.mjs')
+        await portraitEditSmoke(page,url,capture,api.requests)
         assert.deepEqual(errors,[])
         return
       }

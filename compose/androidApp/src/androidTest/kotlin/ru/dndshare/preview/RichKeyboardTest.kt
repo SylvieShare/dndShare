@@ -106,6 +106,49 @@ class RichKeyboardTest {
         assertEquals(expected,saved())
     }
 
+    private fun history():JsonArray {
+        val connection=URL("http://127.0.0.1:18645/api/char/hero/history").openConnection() as HttpURLConnection
+        return try {
+            connection.connectTimeout=5000
+            connection.readTimeout=5000
+            val body=connection.inputStream.bufferedReader().use { it.readText() }
+            Json.parseToJsonElement(body).jsonObject.getValue("changes").jsonArray
+        } finally { connection.disconnect() }
+    }
+
+    @Test fun formattingUsesTheSelectedRangeAfterTouch() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("fixture")=="rich-keyboard")
+        check(ui.activity.packageName=="ru.dndshare.preview.smoke")
+        openActions()
+        val before=saved()
+        val baseline=history()
+        val original="Отметить находку в дневнике."
+        assertEquals(original,before.second)
+        waitFor(original)
+        shown(original).performTouchInput { click() }
+        val field=ui.onNode(hasSetTextAction())
+        ui.waitUntil(8000) { field.isDisplayed() }
+        field.performTouchInput { click() }
+        val word="находку"
+        val start=original.indexOf(word)
+        field.performTextInputSelection(TextRange(start,start+word.length))
+        val bold=ui.onNodeWithContentDescription("Жирный")
+        bold.performScrollTo().performTouchInput { click() }
+        val done=ui.onNodeWithText("Готово")
+        done.assertIsEnabled().performScrollTo().performTouchInput { click() }
+        val expected=(before.first+1) to "<p>Отметить <strong>находку</strong> в дневнике.</p>"
+        ui.waitUntil(12000) { saved()==expected }
+        ui.activityRule.scenario.recreate()
+        waitFor(original)
+        assertEquals(expected,saved())
+        val changes=history()
+        assertEquals(baseline.size+1,changes.size)
+        val change=changes.first().jsonObject
+        assertEquals(before.first,change.getValue("fromVersion").jsonPrimitive.int)
+        assertEquals(expected.first,change.getValue("version").jsonPrimitive.int)
+        assertTrue(change.getValue("mutationId").jsonPrimitive.content.isNotBlank())
+    }
+
     @Test fun editDescriptionAboveKeyboard() {
         assumeTrue(Build.VERSION.SDK_INT>=30 && InstrumentationRegistry.getArguments().getString("fixture")=="rich-keyboard")
         check(ui.activity.packageName=="ru.dndshare.preview.smoke")
