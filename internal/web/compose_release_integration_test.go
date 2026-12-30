@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"dndshare/internal/config"
+	"dndshare/internal/storage"
 )
 
 // TestComposeReleasePostgres serves the staged release bytes and a real isolated API.
@@ -196,6 +197,11 @@ func runComposeFixture(t *testing.T, script string, sheet releaseSheet, players 
 
 func runSeededComposeFixture(t *testing.T, script string, sheet releaseSheet, seed func(*testing.T, authHTTPFixture), players ...string) authHTTPFixture {
 	t.Helper()
+	return runComposeWithStorage(t, script, sheet, seed, nil, players...)
+}
+
+func runComposeWithStorage(t *testing.T, script string, sheet releaseSheet, seed func(*testing.T, authHTTPFixture), media *storage.Service, players ...string) authHTTPFixture {
+	t.Helper()
 	root := os.Getenv("DND_COMPOSE_RELEASE")
 	if root == "" {
 		t.Skip("requires a staged Compose release")
@@ -254,7 +260,7 @@ func runSeededComposeFixture(t *testing.T, script string, sheet releaseSheet, se
 	if seed != nil {
 		seed(t, f)
 	}
-	api := New(config.Config{SecureCookie: "false"}, f.store, nil).Handler()
+	api := New(config.Config{SecureCookie: "false"}, f.store, media).Handler()
 	site := newSPAHandler(assets, nil)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if isAPIPath(r.URL.Path) {
