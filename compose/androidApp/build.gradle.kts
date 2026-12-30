@@ -123,6 +123,7 @@ tasks.register<Exec>("publishAdminShare") {
         }
     )
     val apk = previewArchive
+    val retention = rootProject.file("../scripts/release/preview-retention.ps1")
     val checkOnly = providers.gradleProperty("adminShareCheckOnly").map { it.toBooleanStrict() }.orElse(false)
     val python = providers.environmentVariable("ADMINSHARE_PYTHON").orElse("python")
     doFirst {
@@ -130,5 +131,16 @@ tasks.register<Exec>("publishAdminShare") {
         require(script != null && script.isFile) { "Install the AdminShare publisher or set ADMINSHARE_PUBLISHER" }
         commandLine(python.get(), "-I", script.absolutePath, "dndshare-preview", apk.get().asFile.absolutePath)
         if (checkOnly.get()) args("--check-only")
+    }
+    doLast {
+        if (!checkOnly.get() && System.getProperty("os.name").startsWith("Windows")) {
+            runCatching {
+                val cleanup = ProcessBuilder(
+                    "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", retention.absolutePath,
+                    "-PublishedApk", apk.get().asFile.absolutePath, "-Apply",
+                ).inheritIO().start()
+                check(cleanup.waitFor() == 0) { "Preview retention returned ${cleanup.exitValue()}" }
+            }.onFailure { logger.warn("Local Preview cleanup deferred", it) }
+        }
     }
 }

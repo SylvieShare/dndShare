@@ -88,3 +88,11 @@ Write-Host "$($outcome.status): $($outcome.actualCommit)"
 if($Android -and $outcome.status -eq 'published' -and $outcome.actualCommit -eq $sha){
     Publish-ReleaseAndroid -Directory $directory -Commit $sha
 }
+
+# A failed or busy cleanup must never turn a verified publication into a failure.
+if ($action -eq 'publish' -and $outcome.status -eq 'published' -and $outcome.actualCommit -eq $sha) {
+    try {
+        . (Join-Path $PSScriptRoot 'release\local-retention.ps1')
+        Invoke-LocalReleaseRetention -RepositoryRoot $root -GitBash $GitBash -Apply -Limit 1
+    } catch { Write-Warning "Local release cleanup deferred: $($_.Exception.Message)" }
+}
