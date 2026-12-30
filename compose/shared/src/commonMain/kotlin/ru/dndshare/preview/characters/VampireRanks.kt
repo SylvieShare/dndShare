@@ -41,8 +41,8 @@ internal fun rememberVampireRanks(editor:SheetEditor):RankSelection {
     var selected by rememberSaveable(editor.id,editor.owner,stateSaver=saver) { mutableStateOf<RankTarget?>(null) }
     selected?.takeIf { editor.canEdit }?.let { target ->
         val key=target.kind.field
-        val current=editor.sheet.values[key].arrayValue().getOrNull(target.index).objectValue()
-        val conflict=current.text("name")!=target.original
+        val current=editor.sheet.values.vampireRankEntry(key,target.index)
+        val conflict=current==null || current.text("name")!=target.original
         var name by rememberSaveable(editor.id,target.kind.name,target.index,target.original) { mutableStateOf(target.original) }
         val close={ selected=null }
         FormDialog(onDismissRequest=close,title={ ShareHeading(target.kind.single+" · "+(target.index+1)) },
@@ -79,19 +79,20 @@ internal fun Advantages(editor:SheetEditor,select:RankSelection) {
 @Composable
 internal fun NamedRanks(editor:SheetEditor,kind:VampireRankKind,select:RankSelection) {
     val values=editor.sheet.values
-    val rows=values[kind.field].arrayValue()
+    val rows=(0..4).map { values.vampireRankEntry(kind.field,it) }
     VampirePanel {
         VampireHeading(kind.title)
         // Preserve the five Vue positions, including gaps and ranks with no label.
         // Show a single free row until it receives a name or points.
         val used=(0..4).filter { index ->
-            val row=rows.getOrNull(index).objectValue()
+            val row=rows[index] ?: return@filter false
             row.text("name").isNotBlank() || row["value"].number()!=0
         }
-        val free=if (editor.canEdit) (0..4).firstOrNull { it !in used } else null
-        if (used.isEmpty() && free==null) ShareHint("Нет записей")
+        val free=if (editor.canEdit) rows.indices.firstOrNull { rows[it]!=null && it !in used } else null
+        if (rows.any { it==null }) ShareHint("Строки в другом формате сохранены без изменений.")
+        else if (used.isEmpty() && free==null) ShareHint("Нет записей")
         for (index in used+listOfNotNull(free)) key(index) {
-            val row=rows.getOrNull(index).objectValue()
+            val row=requireNotNull(rows[index])
             val name=row.text("name")
             ScoreLine(name,row["value"].number(),5,editor.enabled,
                 description="${kind.single} ${index+1}",
@@ -110,7 +111,10 @@ internal fun VampireGroups(editor:SheetEditor,range:IntRange) {
         VampirePanel {
             VampireHeading(group)
             for ((key,label) in fields) {
-                ScoreLine(label,values[key].number(),if(index==7)10 else 5,editor.enabled) {
+                val limit=if (index==7) 10 else 5
+                val points=values[key].vampirePoints(limit)
+                if (points==null) ShareValueRow(label,"Другой формат")
+                else ScoreLine(label,points,limit,editor.enabled) {
                     editor.set(listOf(key),JsonPrimitive(it))
                 }
             }

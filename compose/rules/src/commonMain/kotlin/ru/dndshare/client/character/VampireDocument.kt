@@ -12,6 +12,7 @@ data class VampireTotals(
 ) {
     fun nextWound(values:JsonObject,index:Int):JsonArray {
         require(index in woundLevels.indices && nextMarks.size==woundLevels.size)
+        require(values.canChangeVampireWound(index)) { "Неизвестный формат ранения." }
         val old=values["health"].arrayValue()
         return JsonArray(List(maxOf(old.size,woundLevels.size)) { i ->
             if (i==index) JsonPrimitive(nextMarks[i]) else old.getOrNull(i) ?: JsonPrimitive("")
@@ -42,6 +43,41 @@ suspend fun vampireTotals(values:JsonObject,engine:SheetEngine):VampireTotals {
     check(result.maximum>=1 && result.current in 0..result.maximum && result.nextMarks.size==woundLevels.size)
     return result
 }
+private fun JsonElement?.emptyField()=this==null || this==JsonNull
+
+fun JsonObject.canChangeVampireWound(index:Int):Boolean {
+    if (index !in woundLevels.indices) return false
+    val pool=this["health"]
+    if (!pool.emptyField() && pool !is JsonArray) return false
+    val mark=pool.arrayValue().getOrNull(index)
+    return mark.emptyField() || mark is JsonPrimitive && mark.content in listOf("","bashing","lethal","aggravated")
+}
+
+fun JsonObject.vampireBloodPool():JsonObject? {
+    val raw=this["blood_pool"]
+    if (raw.emptyField()) return JsonObject(emptyMap())
+    if (raw !is JsonObject) return null
+    if (!raw["max"].emptyField() && raw["max"].number(0)<1) return null
+    if (!raw["current"].emptyField() && raw["current"].number(-1)<0) return null
+    return raw
+}
+
+fun JsonElement?.vampirePoints(maximum:Int):Int? =
+    if (emptyField()) 0 else number(-1).takeIf { it in 0..maximum }
+
+/** A missing slot is editable. An opaque imported row is neither free nor safe to replace. */
+fun JsonObject.vampireRankEntry(key:String,index:Int):JsonObject? {
+    require(key in setOf("disciplines","backgrounds") && index in 0..4)
+    val raw=this[key]
+    if (!raw.emptyField() && raw !is JsonArray) return null
+    val entry=raw.arrayValue().getOrNull(index)
+    if (entry.emptyField()) return JsonObject(emptyMap())
+    if (entry !is JsonObject || entry.isNotEmpty() && "name" !in entry && "value" !in entry) return null
+    val name=entry["name"]
+    if (!name.emptyField() && (name as? JsonPrimitive)?.isString!=true) return null
+    return entry.takeIf { it["value"].vampirePoints(5)!=null }
+}
+
 fun changeBlood(pool: JsonObject, max: Int, current: Int): JsonObject {
     require(max > 0)
     return JsonObject(pool + mapOf("max" to JsonPrimitive(max), "current" to JsonPrimitive(current.coerceIn(0, max))))
@@ -52,13 +88,16 @@ fun editVampireRow(
 ): JsonArray {
     require(key in setOf("disciplines", "backgrounds") && row in 0..4)
     require(points == null || points in 0..5)
-    val before = values[key].arrayValue()
-    return JsonArray(List(maxOf(5, before.size)) { index ->
-        val current = before.getOrNull(index).objectValue()
-        if (index != row && current.isNotEmpty()) current else JsonObject(current + mapOf(
-            "name" to JsonPrimitive(if (index == row && name != null) name else current.text("name")),
-            "value" to JsonPrimitive(if (index == row && points != null) points else current["value"].number()),
-        ))
+    val current=requireNotNull(values.vampireRankEntry(key,row)) { "Неизвестный формат строки." }
+    val before=values[key].arrayValue()
+    val blank=buildJsonObject { put("name","");put("value",0) }
+    val updated=buildJsonObject {
+        current.forEach { (field,value)->put(field,value) }
+        if (name!=null || "name" !in current) put("name",name.orEmpty())
+        if (points!=null || "value" !in current) put("value",points ?: 0)
+    }
+    return JsonArray(List(maxOf(5,before.size)) { index ->
+        if (index==row) updated else before.getOrNull(index) ?: blank
     })
 }
 

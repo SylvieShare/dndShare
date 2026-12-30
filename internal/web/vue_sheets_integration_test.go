@@ -39,6 +39,7 @@ func TestVueSheetsPostgres(t *testing.T) {
 		Suggests json.RawMessage
 		Red      json.RawMessage
 		RedCases []vueSheetCase
+		Vampire  struct{ Cases []vueSheetCase }
 	}
 	if err = json.Unmarshal(raw, &matrix); err != nil {
 		t.Fatal(err)
@@ -62,7 +63,12 @@ func TestVueSheetsPostgres(t *testing.T) {
 					chosen = i
 				}
 			}
-			if cases[chosen].selectionSize() == 0 {
+			if sheet.template == "VTM20" {
+				if len(cases) != 2 {
+					t.Fatal("expected a fresh and a populated V20 document")
+				}
+				chosen = 1
+			} else if cases[chosen].selectionSize() == 0 {
 				t.Fatal("no spell or deck sample in this matrix")
 			}
 			batch, err := json.Marshal(docs)
@@ -119,4 +125,6 @@ func TestVueSheetsPostgres(t *testing.T) {
 	}
 	red := composeReleaseSystems()[1]
 	run(red, red.edition, matrix.Red, matrix.RedCases)
+	vampire := composeReleaseSystems()[2]
+	run(vampire, vampire.edition, json.RawMessage("[]"), matrix.Vampire.Cases)
 }

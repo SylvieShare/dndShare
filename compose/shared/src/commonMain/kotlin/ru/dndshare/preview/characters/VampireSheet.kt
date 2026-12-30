@@ -147,20 +147,22 @@ private fun VampireHealth(editor:SheetEditor,totals:VampireTotals) {
     val wide=LocalWindow.current==ShareWindow.Desktop
     val values=editor.sheet.values
     VampirePanel {
-        val wound=woundLevels.getOrNull(totals.lastWound)
+        val unknown=woundLevels.indices.any { !values.canChangeVampireWound(it) }
+        val wound=woundLevels.getOrNull(totals.lastWound)?.takeUnless { unknown }
         VampireHeading(if(wound==null) "Здоровье" else "Здоровье · "+wound.first+" "+wound.second)
         val health = values["health"].arrayValue()
         woundLevels.forEachIndexed { index, (name, penalty) ->
+            val supported=values.canChangeVampireWound(index)
             val severity = when ((health.getOrNull(index) as? JsonPrimitive)?.contentOrNull) {
                 "bashing" -> "/"
                 "lethal" -> "X"
                 "aggravated" -> "*"
-                else -> ""
+                else -> if (supported) "" else "?"
             }
             Row(Modifier.fillMaxWidth().heightIn(min=if(wide)32.dp else 38.dp)
-                .clickable(enabled=editor.enabled,role=Role.Checkbox) {
+                .clickable(enabled=editor.enabled && supported,role=Role.Checkbox) {
                     editor.set(listOf("health"),totals.nextWound(values,index))
-                }.semantics { contentDescription = name+" · "+severity.ifEmpty { "Нет ранения" } },
+                }.semantics { contentDescription = name+" · "+(if (supported) severity.ifEmpty { "Нет ранения" } else "Другой формат") },
                 verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                 Text(penalty,Modifier.width(30.dp),color=Share.colors.danger,fontSize=13.sp)
                 Text(name,Modifier.weight(1f),fontSize=14.sp)
@@ -169,6 +171,7 @@ private fun VampireHealth(editor:SheetEditor,totals:VampireTotals) {
             }
         }
         ShareHint("/ поверхностный · X смертельный · * агравированный")
+        if (unknown) ShareHint("Знак ? обозначает неизвестную отметку. Она сохранена, общий штраф не показан.")
     }
 }
 
@@ -177,7 +180,11 @@ private fun BloodPool(editor:SheetEditor,totals:VampireTotals) {
     val values=editor.sheet.values
     VampirePanel {
         VampireHeading("Запас крови")
-        val pool = values["blood_pool"].objectValue()
+        val pool = values.vampireBloodPool()
+        if (pool==null) {
+            ShareHint("Запас крови в другом формате сохранён без изменений.")
+            return@VampirePanel
+        }
         val maximum=totals.maximum
         val current=totals.current
         if (editor.enabled) {

@@ -105,6 +105,38 @@ function vectors({version,items},build,grantedSpellsAt,suggests,{abilitySpellGra
   console.log(version,cases.length,'base vectors,',Math.max(races.length,classes.length,bg.length),'full drafts,',refreshed,'changed by Vue on opening')
   return cases
 }
+// V20 creates a name-only document. The second fixture models later edits
+// using the actual Vue field definitions, including gaps in named ranks.
+async function vampireVectors(server) {
+  const {resolveSetting}=await server.ssrLoadModule('/src/features/character-editor/settings/index.js')
+  const setting=resolveSetting('VTM20')
+  const blocks=setting.sheet.blocks
+  const fresh=setting.createData('Агата')
+  assert.deepEqual(fresh,{values:{char_name:'Агата'}})
+  const populated=structuredClone(fresh)
+  const values=populated.values
+  const pointLimits={}
+  for(const block of Object.values(blocks)){
+    const {id,type,content}=block
+    if(type==='LINE_POINTS'){
+      pointLimits[id]=content.max
+      values[id]=content.max
+    }else if(type==='LINE_POINTS_LIST'){
+      values[id]=Array.from({length:content.rows},(_,i)=>({
+        name:i===0?'Влияние':i===2?'Тень':'',value:i===0?3:i===2?content.max:0,
+      }))
+    }
+  }
+  assert.ok(Object.keys(pointLimits).length>0)
+  Object.assign(values,{clan:'Тореадор',persona:'Наблюдатель',mask:'Хранитель',sire:'Роза',
+    nature:'Творец',clan_weakness:'<p>Искусство</p>',notes:'<p>Запись хроники</p>',
+    blood_pool:{current:12,max:blocks.blood_pool.content.default},
+    health:['bashing','lethal','aggravated','','','',''],
+    xp_total:{base:80,bonuses:[{name:'Сцена',value:4}]},xp_spent:15,
+    money:{order:blocks.money.preset.map(row=>row.id),amounts:{1:216}}})
+  return {pointLimits,cases:[{vueDocument:fresh},{vueDocument:populated}]}
+}
+
 async function redVectors(server, rows) {
   const load=name=>server.ssrLoadModule('/src/features/character-editor/settings/cyberpunk-red/'+name+'.js')
   const {RED_ROLES,RED_STATS,RED_SKILLS}=await load('catalogue')
@@ -245,5 +277,6 @@ try {
   }
   for(const edition of sample.editions)edition.advancement=await advancementVectors(server,edition)
   sample.redCases=await redVectors(server,sample.red)
+  sample.vampire=await vampireVectors(server)
   await fs.writeFile(path.join(output,'matrix.json'),JSON.stringify(sample))
 } finally { await server.close() }

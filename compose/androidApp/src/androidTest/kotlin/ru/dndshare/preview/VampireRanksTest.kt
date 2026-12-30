@@ -7,6 +7,9 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assume.assumeTrue
+import java.net.URL
+import kotlinx.serialization.json.*
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -17,6 +20,32 @@ class VampireRanksTest {
 
     private fun waitFor(label:String) = ui.waitUntil(20000) {
         ui.onAllNodesWithText(label,ignoreCase=true,useUnmergedTree=true).onFirst().isDisplayed()
+    }
+
+    @Test fun importedRowsRemainInTheirOriginalPositions() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("fixture")=="vampire-mixed")
+        check(ui.activity.packageName=="ru.dndshare.preview.smoke")
+        fun values()=URL("http://127.0.0.1:18645/api/char/night").openStream().bufferedReader().use {
+            Json.parseToJsonElement(it.readText()).jsonObject.getValue("data").jsonObject.getValue("values").jsonObject
+        }
+        waitFor("Аделина")
+        val before=values()
+        ui.runOnUiThread {
+            val current=ui.activity
+            current.startActivity(Intent(Intent.ACTION_VIEW,
+                Uri.parse("dndshare-preview://open/char/night?tab=advantages"),current,MainActivity::class.java))
+        }
+        waitFor("Тень")
+        ui.onNodeWithContentDescription("Дисциплина 1 · 1 из 5").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Дисциплина 3 · 1 из 5").assertIsNotSelected()
+        ui.onNodeWithContentDescription("Тень · 4 из 5").performClick()
+        ui.waitUntil(15000) { values()["disciplines"]!=before["disciplines"] }
+        val rows=before.getValue("disciplines").jsonArray.toMutableList()
+        rows[1]=JsonObject(rows[1].jsonObject+("value" to JsonPrimitive(4)))
+        assertEquals(JsonObject(before+("disciplines" to JsonArray(rows))),values())
+        ui.activityRule.scenario.recreate()
+        waitFor("Тень")
+        ui.onNodeWithContentDescription("Тень · 4 из 5").assertIsSelected()
     }
 
     @Test fun renameAfterRecreationAndCancelNewName() {

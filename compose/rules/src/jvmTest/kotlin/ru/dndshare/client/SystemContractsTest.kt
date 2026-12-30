@@ -33,6 +33,45 @@ class SystemContractsTest {
         assertEquals(3, changeBlood(JsonObject(emptyMap()), 3, 5)["current"].number())
     }
 
+    @Test fun importedV20RowsOnlyChangeTheSelectedField() {
+        for (key in listOf("disciplines","backgrounds")) {
+            val rows=Json.parseToJsonElement("""[null,"archive",{"name":"Тень","value":"3","extra":42},
+                {"future":1},{},["old"],{"value":{"points":3}}]""").jsonArray
+            val doc=JsonObject(mapOf(key to rows))
+            val renamed=editVampireRow(doc,key,2,name="Величие")
+            val expected=rows.toMutableList()
+            expected[2]=JsonObject(rows[2].jsonObject+("name" to JsonPrimitive("Величие")))
+            assertEquals(JsonArray(expected),renamed)
+            for(index in listOf(1,3)) assertFailsWith<IllegalArgumentException>{ editVampireRow(doc,key,index,points=2) }
+            val unsupported=JsonObject(mapOf(key to JsonPrimitive("old")))
+            assertFailsWith<IllegalArgumentException>{ editVampireRow(unsupported,key,0,name="Новая") }
+        }
+    }
+
+    @Test fun unknownV20CountersAreNotPresentedAsEmpty() {
+        for (raw in listOf("""{"max":"custom","current":1}""","""{"current":{"unknown":true}}""","""[12,20]""")) {
+            assertNull(Json.parseToJsonElement("""{"blood_pool":$raw}""").jsonObject.vampireBloodPool())
+        }
+        assertEquals(JsonObject(emptyMap()),JsonObject(emptyMap()).vampireBloodPool())
+        assertNull(JsonPrimitive(7).vampirePoints(5))
+        assertEquals(7,JsonPrimitive(7).vampirePoints(10))
+        assertNull(JsonObject(emptyMap()).vampirePoints(5))
+        assertEquals(0,JsonNull.vampirePoints(5))
+        val values=Json.parseToJsonElement("""{"disciplines":["legacy",{"name":"Тень","value":3},null,{"future":1}]}""").jsonObject
+        assertEquals(listOf(1,2,4),(0..4).filter { values.vampireRankEntry("disciplines",it)!=null })
+    }
+
+    @Test fun unrecognizedV20HealthIsNeverResetOnClick() {
+        val document=Json.parseToJsonElement("""{"health":["custom","lethal",null,{"severity":2},"","","","tail"]}""").jsonObject
+        val totals=testVampire(document)
+        assertFailsWith<IllegalArgumentException>{ totals.nextWound(document,0) }
+        assertFailsWith<IllegalArgumentException>{ totals.nextWound(document,3) }
+        val expected=document.getValue("health").jsonArray.toMutableList()
+        expected[1]=JsonPrimitive("aggravated")
+        assertEquals(JsonArray(expected),totals.nextWound(document,1))
+        assertFailsWith<IllegalArgumentException>{ totals.nextWound(JsonObject(mapOf("health" to JsonPrimitive("old"))),1) }
+    }
+
     @Test fun v20RenamingAndChangingRankKeepTheOtherFieldsAndAdditionalRows() {
         for (key in listOf("disciplines","backgrounds")) {
             val rows=JsonArray(List(6) { index -> buildJsonObject {

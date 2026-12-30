@@ -274,6 +274,36 @@ class WizardMatrixTest {
             .map { (key,rows)->"$key (${rows.size}) ${rows.first().take(350)}" }.joinToString("\n"))
     }
 
+    @Test fun reopenVueVampireWithAndWithoutLaterEdits() {
+        val vampire=sample.getValue("vampire").jsonObject
+        val limits=vampire.getValue("pointLimits").jsonObject
+        val fields=vtmPointGroups.flatMap { it.second }.map { it.first }
+        assertEquals(limits.keys,fields.toSet())
+        assertEquals(fields.size,fields.distinct().size)
+        val cases=vampire.getValue("cases").jsonArray
+        assertEquals(2,cases.size)
+        val fresh=importedDocument(cases.first().jsonObject).getValue("values").jsonObject
+        assertEquals(setOf("char_name"),fresh.keys)
+        assertEquals(20,testVampire(fresh).maximum)
+        val doc=importedDocument(cases.last().jsonObject)
+        val values=doc.getValue("values").jsonObject
+        for ((group,section) in vtmPointGroups.withIndex()) for ((field,_) in section.second) {
+            assertEquals(if(group==7) 10 else 5,limits[field].number(),field)
+            assertEquals(limits[field],values[field],field)
+        }
+        val totals=testVampire(values)
+        assertEquals(69L,totals.available)
+        assertEquals(12,totals.current)
+        assertEquals(20,totals.maximum)
+        assertEquals("lethal",totals.nextWound(values,0)[0].jsonPrimitive.content)
+        for(field in listOf("disciplines","backgrounds")) {
+            val renamed=editVampireRow(values,field,2,"Величие")
+            verifyUndo(doc,listOf(SheetPatch(path=sheetPath("values",field),value=renamed)),field)
+            assertEquals(5,renamed[2].jsonObject["value"].number())
+            assertEquals(values[field].arrayValue().filterIndexed { i,_ -> i!=2 },renamed.filterIndexed { i,_ -> i!=2 })
+        }
+    }
+
     @Test fun reopenVueRedCharactersWithoutRebuildingThem() {
         val core=RedCore(read(File(profiles,"red.json")))
         val items=catalogue(sample.getValue("red")).associateBy { it.redKey }

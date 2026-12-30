@@ -23,6 +23,28 @@ export async function vampireSmoke(page,url,capture,requests) {
     await page.waitForSelector('canvas')
     await waitForVampireTabs(page)
   }
+  if(process.argv.includes('--v20-mixed')){
+    const read=async()=> (await (await page.request.get(url+'api/char/night')).json()).data.values
+    const before=await read()
+    await open('')
+    await capture('night-imported-health',1200)
+    await tap(282,499)
+    assert.deepEqual(await read(),before)
+    const expected=structuredClone(before)
+    expected.health[1]='aggravated'
+    assert.deepEqual(await save('health',282,539),expected.health)
+    await open('?tab=advantages')
+    await capture('night-imported-ranks',1100)
+    expected.disciplines[1].value=4
+    assert.deepEqual(await save('disciplines',315,259),expected.disciplines)
+    await open('?tab=stats')
+    await capture('night-imported-scores',950)
+    await page.reload()
+    await waitForVampireTabs(page)
+    assert.deepEqual(await read(),expected)
+    assert.equal(requests.filter(r=>r==='PATCH /char/night/data').length,2)
+    return
+  }
   if(process.argv.includes('--v20-rename')){
     await open('?tab=advantages')
     await capture('night-before-name',1800)
@@ -192,7 +214,7 @@ export async function waitForVampireTabs(page,offset=0,base=false){
       let count=0,gold=0
       for(let j=0;j<pixels.length;j+=4){
         if(j<40*image.width*4 && pixels[j+2]-pixels[j+1]>18)count++
-        // The D&D placeholder can also show a purple tab while V20 loads.
+        // Check the editable name as well as the active tab before typing.
         const x=j/4%image.width
         if(j>=85*image.width*4 && x>16 && x<110 && pixels[j]>145 &&
             pixels[j+1]>pixels[j+2]+45 && pixels[j]>pixels[j+1]+25)gold++
