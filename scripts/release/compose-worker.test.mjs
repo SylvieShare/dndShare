@@ -5,7 +5,7 @@ import {runInNewContext} from 'node:vm'
 import {routeSamples,composeSamples} from '../../compose/parity/route-samples.mjs'
 
 const script=readFileSync(new URL('./compose-worker.js',import.meta.url),'utf8')
-function harness({existing=false,changed=false,full=false}={}){
+function harness({existing=false,changed=false,full=false,moduleError=''}={}){
   const handlers={}
   const bundle='static/compose-current'
   const name='dndshare-shell-'+bundle
@@ -23,8 +23,20 @@ function harness({existing=false,changed=false,full=false}={}){
       if(!stores.has(key))stores.set(key,new Map())
       const rows=stores.get(key)
       return {
-        addAll(paths){for(const path of paths)rows.set(path,'static')},
-        put:async(path,response)=>{if(full)throw Error('quota');rows.set(path,await response.text())},
+        addAll(paths){
+          assert.ok(!paths.some(path=>path.endsWith('.wasm')))
+          for(const path of paths)rows.set(path,'static')
+        },
+        put:async(path,response)=>{
+          if(full)throw Error('quota')
+          if(path.endsWith('.wasm')){
+            assert.equal(response.headers.get('content-type'),'application/wasm')
+            assert.equal(response.headers.get('content-encoding'),null)
+            assert.equal(response.headers.get('content-length'),null)
+            assert.equal(response.headers.get('cache-control'),'public, immutable')
+            rows.set(path,new Uint8Array(await response.arrayBuffer()))
+          }else rows.set(path,await response.text())
+        },
         match:req=>rows.get(typeof req==='string'?req:new URL(req.url).pathname)
       }
     }
@@ -33,13 +45,21 @@ function harness({existing=false,changed=false,full=false}={}){
   const self={assets,bundle,clients:{claim(){claimed=true}},addEventListener(key,fn){handlers[key]=fn}}
   const fetch=async(req,options)=>{
     if(offline)throw Error('offline')
+    if(req===assets[1]){
+      assert.equal(options.redirect,'error')
+      return new Response(moduleError==='body'?'html':new Uint8Array([0,97,115,109,1,0,0,0]),{
+        status:moduleError==='status'?404:200,
+        headers:{'content-type':moduleError==='type'?'text/html':'application/wasm','content-encoding':'br',
+          'content-length':'4','cache-control':'public, immutable'},
+      })
+    }
     if(req==='/index.html'){
       assert.equal(options.cache,'no-store')
       return new Response(changed?'different release':shell)
     }
     return 'network'
   }
-  runInNewContext(script,{self,caches,fetch,location,URL,Response})
+  runInNewContext(script,{self,caches,fetch,location,URL,Response,Headers})
   function lifecycle(key){
     let task
     handlers[key]({waitUntil(value){task=value}})
@@ -53,6 +73,19 @@ function harness({existing=false,changed=false,full=false}={}){
   }
   return {stores,name,lifecycle,request,shell,claimed:()=>claimed,disconnect(){offline=true}}
 }
+
+test('offline Wasm uses decoded bytes and rejects incomplete releases',async()=>{
+  const ready=harness()
+  await ready.lifecycle('install')
+  ready.disconnect()
+  assert.deepEqual(await ready.request('/static/compose-current/sheet.wasm'),new Uint8Array([0,97,115,109,1,0,0,0]))
+  for(const moduleError of ['status','type','body']){
+    const env=harness({moduleError})
+    await assert.rejects(env.lifecycle('install'),/Wasm module/)
+    assert.equal(env.stores.has(env.name),false)
+    assert.ok(env.stores.has('dndshare-shell-previous'))
+  }
+})
 
 test('interrupted installation leaves the current release and unrelated storage intact',async()=>{
   for(const options of [{changed:true},{full:true},{existing:true,changed:true}]){
@@ -104,7 +137,7 @@ test('waiting releases serve only their exact, fully staged assets to an older c
   assert.equal(env.request(asset,'GET',{Range:'bytes=0-1'}),undefined)
   env.disconnect()
   assert.equal(await env.request(asset),'new wasm')
-  assert.equal(await env.request('/static/compose-current/sheet.wasm'),'static')
+  assert.deepEqual(await env.request('/static/compose-current/sheet.wasm'),new Uint8Array([0,97,115,109,1,0,0,0]))
   assert.equal(await env.request('/char/demo'),env.shell)
   await assert.rejects(env.request('/'+bundle+'/unknown.js'),/offline/)
   env.stores.delete(name)

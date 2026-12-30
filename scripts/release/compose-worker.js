@@ -3,12 +3,31 @@
 const group='dndshare-shell-'
 const cacheId=group+self.bundle
 const files=new Set(self.assets)
+// Chromium can reject a large network-backed response while moving it into
+// persistent Cache Storage. Read one module at a time, keeping HTTP caching
+// enabled so a module already downloaded by the page need not be fetched twice.
+async function cacheModule(cache,path){
+  const response=await fetch(path,{redirect:'error'})
+  if(response.status!==200 || response.headers.get('content-type')?.split(';')[0].trim()!=='application/wasm')
+    throw Error('Missing Wasm module: '+path)
+  const bytes=await response.arrayBuffer()
+  const magic=new Uint8Array(bytes,0,Math.min(4,bytes.byteLength))
+  if(magic[0]!==0 || magic[1]!==97 || magic[2]!==115 || magic[3]!==109)
+    throw Error('Invalid Wasm module: '+path)
+  // Fetch decoded the body. Never replay the wire encoding or compressed size.
+  const headers=new Headers(response.headers)
+  headers.delete('content-encoding')
+  headers.delete('content-length')
+  await cache.put(path,new Response(bytes,{headers}))
+}
+
 self.addEventListener('install',event=>{
   event.waitUntil((async()=>{
     const existing=await caches.has(cacheId)
     try {
       const cache=await caches.open(cacheId)
-      await cache.addAll(self.assets)
+      for(const path of files)if(path.endsWith('.wasm'))await cacheModule(cache,path)
+      await cache.addAll(self.assets.filter(path=>!path.endsWith('.wasm')))
       const page=await fetch('/index.html',{cache:'no-store'})
       if(!page.ok || !((await page.clone().text()).includes('/'+self.bundle+'/start.js')))throw Error('Release changed')
       await cache.put('/index.html',page)
