@@ -11,6 +11,7 @@ class PriorItem internal constructor(
     val key: String, val type: PriorType, val id: String, val version: Long, val operations: Int,
     val fields: List<String>, val available: Boolean, val reason: String?, val synchronized: Boolean = false,
     val archived: Boolean = false, val actor: String? = null,
+    val warning: String? = null,
 ) {
     val sourceLabel get() = when {
         key.isEmpty() -> ""
@@ -69,7 +70,7 @@ class Recovery internal constructor(
                     else -> null
                 }
                 return@mapNotNull PriorItem(row.value,row.key,target.type,target.id,roll?.version ?: 0L,
-                    1,roll?.description.orEmpty(),reason == null,reason,done,row.archived,actor)
+                    1,roll?.description.orEmpty(),reason == null,reason,done,row.archived,actor,roll?.warning)
             }
             val queue = try { parse(row,target) } catch (_: Exception) {
                 return@mapNotNull PriorItem(row.value,row.key,target.type,target.id,0L,0,emptyList(),false,

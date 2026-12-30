@@ -411,9 +411,10 @@ if (serve) {
 async function check(){
   const require=createRequire(import.meta.url)
   const {chromium,firefox,webkit} = require('playwright')
-  const engine=(process.argv.includes('--drawer-check') || process.argv.includes('--edition-race'))
+  const engine=['--drawer-check','--edition-race','--rolls'].some(flag=>process.argv.includes(flag))
     ? process.env.DND_TEST_ENGINE||'chromium' : 'chromium'
   assert.ok(['chromium','firefox','webkit'].includes(engine))
+  if(process.argv.includes('--rolls'))console.log('Roll feedback engine',engine)
   const browser=await {chromium,firefox,webkit}[engine].launch(engine==='chromium'?{
     executablePath:process.env.DND_TEST_CHROMIUM||undefined,args:['--enable-unsafe-swiftshader']
   }:{})

@@ -196,13 +196,10 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, members
             title = { ShareHeading(request.text("title")) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (injury) ShareHint("Бросок 2d6 добавит новую травму. Урон и удача не списываются. Повторяющиеся травмы перебрасываются.")
-                    else if (threat) ShareHint("Это ход игрового противника. Персонаж не тратит удачу.")
-                    else if (backup) ShareHint("Подкрепление · d10 без модификаторов и удачи.")
+                    if (backup) ShareHint("Подкрепление · d10 без модификаторов и удачи.")
                     else if (publication) Counter("Доказательства",modifier,0..3) {modifier=it}
-                    else if (request.text("kind")!="death") Counter("Модификатор", modifier, -100..100) { modifier = it }
-                    if (request.text("kind")=="manufacture-medicine")
-                        ShareHint("Изготовление займёт час. Материалы стоят 200 €$ при любом исходе.")
+                    else if (!injury && !threat && request.text("kind")!="death") Counter("Модификатор", modifier, -100..100) { modifier = it }
+                    request.redRollWarning()?.let { ShareHint(it) }
                     if (!injury && !threat && !backup && !publication && request.text("kind") != "death") Counter("Потратить удачу", luck, 0..values["luck"].objectValue()["current"].number().coerceIn(0,20)) { luck = it }
                     if (request["dv"]!=null) ShareValueRow("Сложность",request.text("dv"))
                     if (request.redOptionalDifficulty() || manualDifficulty) ShareLabeledField(difficulty, {

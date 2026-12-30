@@ -9,6 +9,14 @@ export function waitForCanvasLabel(page,clip,minPixels=60){
   return waitForCanvas(page,clip,'label',minPixels)
 }
 
+// Dialog height varies with the consequences of the action. Locate the
+// primary button within the expected footer range, away from text links.
+export async function primaryActionY(page,x,top,bottom){
+  const clip={x:x-42,y:top,width:84,height:bottom-top}
+  const row=await waitForCanvas(page,clip,'button row',38)
+  return top+row
+}
+
 async function waitForCanvas(page,clip,kind,minPixels){
   const deadline=Date.now()+8000
   while(true){
@@ -22,6 +30,22 @@ async function waitForCanvas(page,clip,kind,minPixels){
       canvas.height=image.height
       ctx.drawImage(image,0,0)
       const pixels=ctx.getImageData(0,0,image.width,image.height).data
+      if(kind==='button row'){
+        const rows=[]
+        for(let y=0;y<image.height;y++){
+          let count=0
+          for(let x=0;x<image.width;x++){
+            const i=(y*image.width+x)*4
+            if(pixels[i+2]>180 && pixels[i+2]-pixels[i+1]>70)count++
+          }
+          rows.push(count>=minPixels)
+          // Sample the top and bottom padding. White label glyphs can
+          // interrupt several consecutive rows through the centre.
+          if(y>=30 && rows.slice(y-30,y-25).every(Boolean) &&
+              rows.slice(y-4,y+1).every(Boolean))return y-15
+        }
+        return false
+      }
       let active=0
       for(let i=0;i<pixels.length;i+=4){
         const [r,g,b]=[pixels[i],pixels[i+1],pixels[i+2]]
@@ -29,7 +53,7 @@ async function waitForCanvas(page,clip,kind,minPixels){
       }
       return active>minPixels
     },{data:sample.toString('base64'),kind,minPixels})
-    if(ready)break
+    if(ready)return ready
     assert.ok(Date.now()<deadline,kind+' did not become available at '+clip.x+','+clip.y)
     await page.waitForTimeout(100)
   }

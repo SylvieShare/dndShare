@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto'
 import assert from 'node:assert/strict'
+import {primaryActionY} from './canvas-actions.mjs'
 import {profileRecords} from './profile-boundary-smoke.mjs'
 
 // Vue's useRedCommands.js writes the object itself under an actor-scoped key,
@@ -60,13 +61,18 @@ export async function redRollRecovery(page,url,capture,hero,original,receipt,fro
   assert.equal(sent.length,0)
   await tap(144,557)
   await capture('prior-roll-confirm')
-  await tap(118,598)
+  const buttonY=await primaryActionY(page,240,535,735)
+  await tap(118,buttonY)
   assert.equal(await readStamp(),previous)
   assert.equal(sent.length,0)
   await tap(144,557)
-  const [response]=await Promise.all([page.waitForResponse(endpoint,{timeout:10000}),tap(235,598)])
-  assert.equal(response.status(),expectedStatus)
-  const received=await response.json()
+  const delivery=expectedStatus===0
+    ?page.waitForEvent('requestfailed',{predicate:r=>r.url()===endpoint,timeout:10000})
+    :page.waitForResponse(endpoint,{timeout:10000})
+  const [response]=await Promise.all([delivery,tap(235,buttonY)])
+  if(expectedStatus!==0)assert.equal(response.status(),expectedStatus)
+  const received=expectedStatus===0?null:await response.json()
+  if(expectedStatus!==200)await page.waitForTimeout(900)
   if(receipt)assert.deepEqual(received,receipt)
   await capture(expectedStatus===200?'prior-roll-receipt':'prior-roll-rejected')
   const expectedStamp=expectedStatus===200?stamp:previous
@@ -87,9 +93,9 @@ export async function redRollRecovery(page,url,capture,hero,original,receipt,fro
 
 export async function fixtureRedRoll(page,url,capture){
   const hero='63000000-0000-4000-8000-000000000001'
-  const packet={actionId:'63000000-0000-4000-8000-000000000002',version:7,kind:'initiative',title:'Инициатива',
+  const packet={actionId:'63000000-0000-4000-8000-000000000002',version:7,kind:'manufacture-medicine',title:'Изготовить препарат',entryUid:'pharma-speedheal',
     sessionUuid:'62000000-0000-4000-8000-000000000010',luck:1}
-  const receipt={version:8,eventId:19,roll:{total:16,dice:[7],title:'Инициатива',luckSpent:1,expression:'1d10 + 9'}}
+  const receipt={version:8,eventId:19,roll:{total:16,dice:[7],title:packet.title,luckSpent:1,expression:'1d10 + 9',success:true,effect:'Изготовлено 3 дозы.'}}
   await page.route(url+'api/char/'+hero,route=>route.fulfill({json:{data:{system:'cyberpunk-red',values:{identity:{handle:'Астра'}}}}}))
   await page.route(url+'api/char/'+hero+'/history?before=1',route=>route.fulfill({json:{changes:[]}}))
   const owner=(await profileRecords(page)).profile.user.id
@@ -99,9 +105,24 @@ export async function fixtureRedRoll(page,url,capture){
   const probes=[]
   await page.route(url+'api/char/'+hero+'/red-roll',async route=>{
     probes.push(await canEdit())
+    if(probes.length===1)return route.abort('failed')
     await route.fulfill({json:receipt})
   })
-  await redRollRecovery(page,url,capture,hero,packet,receipt)
-  assert.deepEqual(probes,[false])
+  const interrupted=async label=>{
+    await capture('interrupted-'+label)
+    if(label!=='prior-roll-confirm')return
+    for(const [width,height] of [[834,1112],[1440,900],[390,915]]){
+      await page.setViewportSize({width,height})
+      await capture('interrupted-'+label+'-'+width)
+      assert.equal(probes.length,0)
+    }
+  }
+  await redRollRecovery(page,url,interrupted,hero,packet,null,false,0)
+  assert.equal(await canEdit(),true)
+  await page.reload()
+  await page.waitForSelector('canvas')
+  await page.waitForTimeout(1700)
+  await redRollRecovery(page,url,capture,hero,packet,receipt,true)
+  assert.deepEqual(probes,[false,false])
   assert.equal(await canEdit(),true)
 }

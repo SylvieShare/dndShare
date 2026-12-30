@@ -118,6 +118,56 @@ class PriorRedRollTest {
         assertEquals(1,sent)
     }
 
+    @Test fun recoveryExplainsTheActualRiskBeforeSending()=runTest {
+        var current=row()
+        val service=Recovery(PriorStorage { listOf(current) },7,Transport { path,method,_ ->
+            assertEquals("GET",method)
+            if(path.endsWith(id))actor else allowed
+        },Memory())
+        suspend fun offer(kind:String,mode:String=""):PriorItem {
+            current=row(raw.replace("initiative",kind).replace("Инициатива","")
+                .replace("\"luck\":1","\"mode\":\"$mode\""))
+            return service.list().single()
+        }
+        assertNull(offer("initiative").warning)
+        assertNull(offer("interface","scanner").warning)
+        assertNull(offer("interface","speed").warning)
+        for ((kind,risk) in mapOf("attack" to "боеприпасы", "death" to "погибнет",
+            "damage" to "один раз", "net-threat" to "ЛЁД","interface" to "сетевые",
+            "manufacture-medicine" to "200", "injury" to "травму")) {
+            val item=offer(kind)
+            assertContains(requireNotNull(item.warning),risk)
+            assertNotEquals("Бросок RED",item.fields.first())
+        }
+    }
+
+    @Test fun rejectedOrAmbiguousResponsesKeepTheExactCommandAvailable()=runTest {
+        val db=Memory()
+        var response=Response(409)
+        val service=Recovery(PriorStorage { listOf(row()) },7,Transport { path,method,body ->
+            if(method=="GET") { if(path.endsWith(id))actor else allowed }
+            else { assertEquals(raw,body);response }
+        },db)
+        for(status in listOf(409,400,422,0,408,503,200)){
+            response=Response(status,"not json")
+            val error=assertFailsWith<Problem>{service.synchronize(service.list().single())}
+            assertEquals(if(status==200)502 else status,error.status)
+            val text=error.explanation()
+            assertContains(text,"Запись сохранена")
+            assertFalse("другом устройстве" in text)
+            assertContains(text,when(status){
+                409 -> "Сверьте лист"
+                400,422 -> "условия действия"
+                else -> "Повторите проверку"
+            })
+            assertTrue(service.list().single().available)
+            assertTrue(db.rows.isEmpty())
+        }
+        response=receipt
+        assertEquals(JsonPrimitive(15),service.synchronize(service.list().single())?.get("total"))
+        assertTrue(service.list().single().synchronized)
+    }
+
     @Test fun rejectMalformedKeysPacketsAndInconsistentReceipts()=runTest {
         assertNull(priorTarget(key+":queue:a",7))
         assertNull(priorTarget(key,8))

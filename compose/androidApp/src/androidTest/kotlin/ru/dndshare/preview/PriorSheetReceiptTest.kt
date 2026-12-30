@@ -45,7 +45,7 @@ class PriorSheetReceiptTest {
                 "/api/char/$id" -> Response(200,"""{"data":{"system":"cyberpunk-red","values":{"identity":{"handle":"Астра"}}}}""")
                 "/api/char/$id/red-roll" -> {
                     assertEquals(command,body)
-                    if(++sends==1)Response(0) else Response(200,"""{"version":13,"roll":{"total":15}}""")
+                    if(++sends==1)Response(0) else if(sends==2)Response(409) else Response(200,"""{"version":13,"roll":{"total":15}}""")
                 }
                 else -> error(path)
             }
@@ -55,7 +55,7 @@ class PriorSheetReceiptTest {
                 db.execSQL("CREATE TABLE records (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
                 db.execSQL("INSERT INTO records VALUES(?,?)",arrayOf(key,command))
             }
-            for((step,user) in listOf(7285,7286,7285,7286,7285).withIndex()){
+            for((step,user) in listOf(7285,7286,7285,7286,7285,7286,7285).withIndex()){
                 account=user
                 AndroidStorage(app).use { storage ->
                     val client=Client(network,storage,prior=prior)
@@ -66,15 +66,19 @@ class PriorSheetReceiptTest {
                         val item=service.list().single()
                         assertEquals("Астра",item.actor)
                         when(step){
-                            0 -> try { service.synchronize(item);fail("Expected lost response") } catch (_:Problem) {}
-                            2 -> assertEquals(JsonPrimitive(15),service.synchronize(item)?.get("total"))
-                            4 -> assertTrue(item.synchronized)
+                            0,2 -> try { service.synchronize(item);fail("Expected incomplete recovery") } catch (e:Problem) {
+                                assertEquals(if(step==0)0 else 409,e.status)
+                                assertTrue(e.message.orEmpty().contains(if(step==0)"Повторите проверку" else "Сверьте лист"))
+                                assertTrue(service.list().single().available)
+                            }
+                            4 -> assertEquals(JsonPrimitive(15),service.synchronize(item)?.get("total"))
+                            6 -> assertTrue(item.synchronized)
                             else -> error("unexpected step")
                         }
                     }
                 }
             }
-            assertEquals(2,sends)
+            assertEquals(3,sends)
             assertEquals(command,prior.read(7285).single().value)
         } finally { SQLiteDatabase.deleteDatabase(file) }
     }
