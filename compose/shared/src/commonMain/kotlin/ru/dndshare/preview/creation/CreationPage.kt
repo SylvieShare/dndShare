@@ -291,12 +291,12 @@ private fun ColumnScope.Wizard(
                         ctx.classSpellPreview()
                     }
                     GrantedSpells(ctx, granted)
-                    val casting = ctx.classChoice("spellcasting")
-                    if (casting["start_level"].number(1) <= 1) {
-                        if (casting.text("note").isNotBlank()) RichDescription(casting.text("note"))
-                        if (draft.version == "2024" && casting.text("selection_mode") == "spellbook")
+                    ctx.startingMagic?.let { (source, rules) ->
+                        val note = source.data["spellcasting"].objectValue().text("note")
+                        if (note.isNotBlank()) RichDescription(note)
+                        if (draft.version == "2024" && rules.mode == "spellbook")
                             ShareHint("Выберите заклинания для книги. После создания отметьте подготовленные заклинания в листе.")
-                        else if (casting["prepares"] == JsonPrimitive(true) && casting["spells_known"].number() == 0)
+                        else if (rules.mode == "prepared" && (rules.spells ?: 0) == 0)
                             ShareHint("Заклинания первого круга можно готовить каждый день из списка класса.")
                     }
                     DraftChoices(ctx, step, change)

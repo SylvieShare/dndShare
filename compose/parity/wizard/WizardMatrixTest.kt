@@ -17,6 +17,71 @@ class WizardMatrixTest {
         assertEquals(setOf("2014", "2024"), it.map { edition -> edition.text("version") }.toSet())
     }
 
+    @Test fun firstLevelMagicForEveryClassAndAvailableSubclass() {
+        val rules=read(File(profiles,"creation.json"))
+        for(edition in editions){
+            val version=edition.text("version")
+            val items=catalogue(edition.getValue("items"))
+            val base=CreationContext(CreationDraft(version=version),items,HandbookMetadata(),rules)
+            val classes=base.catalogue.filter { it.typeId==9L }
+            assertTrue(classes.isNotEmpty())
+            var profiles=0
+            var casters=0
+            for(owner in classes){
+                val children=if(owner.data["subclass_level"].number(3)==1)base.branches(owner) else emptyList()
+                for(child in children.ifEmpty { listOf<CatalogueItem?>(null) }){
+                    profiles++
+                    val label="$version ${owner.name} ${child?.name.orEmpty()}"
+                    val selected=buildMap {
+                        put("charClass",owner.id)
+                        if(child!=null)put("subclass",child.id)
+                    }
+                    val ctx=base.copy(draft=base.draft.copy(selected=selected))
+                    val raw=listOfNotNull(owner,child).map { it.data["spellcasting"].objectValue() }
+                        .lastOrNull { it["start_level"].number(1)<=1 && (it["ability"].number()>0 || it["cantrips_known"]!=null) }
+                    val choices=creationChoices(ctx,2).filter { it.key=="cantrips" || it.key=="spells1" }
+                    if(raw==null){
+                        assertTrue(choices.isEmpty(),label)
+                        assertNull(ctx.startingMagic,label)
+                        continue
+                    }
+                    casters++
+                    val picks=mutableMapOf<String,List<String>>()
+                    for((circle,key) in listOf("cantrips","spells1").withIndex()){
+                        val required=raw[if(circle==0)"cantrips_known" else "spells_known"].number()
+                        val choice=choices.singleOrNull { it.key==key }
+                        assertEquals(required,choice?.count ?: 0,label)
+                        if(required==0)continue
+                        val allowed=ctx.catalogue.filter { item ->
+                            item.typeId==5L && item.data["lvl"].number()==circle &&
+                                item.data["classes"].arrayValue().any { it.referenceId()==owner.id }
+                        }.map { it.id.toString() }
+                        assertEquals(allowed.toSet(),requireNotNull(choice).options.map { it.first }.toSet(),label)
+                        assertTrue(allowed.size>=required,label)
+                        picks[key]=allowed.take(required)
+                    }
+                    val ready=ctx.copy(draft=ctx.draft.copy(choices=picks))
+                    val sheet=creationEvaluation(ready)
+                    val tab=sheet.values["spells"].objectValue()["tabs"].arrayValue().single().jsonObject
+                    val mode=owner.data["spellcasting"].objectValue().text("selection_mode").ifBlank {
+                        if(raw["prepares"]==JsonPrimitive(true))"prepared" else "known"
+                    }
+                    assertEquals(mode,tab.text("mode"),label)
+                    assertEquals(raw["ability"].number(),tab["casting_ability"].number(),label)
+                    val entries=tab["spells"].arrayValue().map { it.jsonObject }
+                    assertEquals(picks.values.flatten(),entries.map { it.text("id") },label)
+                    for(entry in entries){
+                        val prepared=mode!="known" && !(version=="2024" && mode=="spellbook") &&
+                            entry.text("id") in picks["spells1"].orEmpty()
+                        assertEquals(JsonPrimitive(prepared),entry["prepared"],label)
+                    }
+                }
+            }
+            assertTrue(casters>0 && profiles>=classes.size)
+            println("$version: ${classes.size} classes, $profiles starting profiles, $casters casters")
+        }
+    }
+
     @Test fun compareEveryStarterBranchWithVue() {
         val rules = read(File(profiles, "creation.json"))
         fun parts(items: List<JsonObject>, picks: List<EquipmentPick>, gold: Int) = buildJsonObject {

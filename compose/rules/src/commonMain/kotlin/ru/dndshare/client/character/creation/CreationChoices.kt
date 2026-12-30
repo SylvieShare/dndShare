@@ -90,39 +90,7 @@ internal fun creationChoices(context: CreationContext, step: Int, assessRequirem
         if (count > 0) featChoice("feats", "Черты происхождения", count)
     }
     if (step == 2) {
-        val casting =
-            context.classData
-                .lastOrNull { it["spellcasting"] is JsonObject }
-                ?.get("spellcasting")
-                .objectValue()
-        if (casting["start_level"].number(1) <= 1) {
-            val classId = casting["list_class"].referenceId() ?: context.item("charClass")?.id
-            for ((key, title, level) in
-                listOf(
-                    Triple("cantrips", "Заговоры", 0),
-                    Triple("spells1", "Заклинания первого круга", 1),
-                )) {
-                val limit = casting[if (level == 0) "cantrips_known" else "spells_known"].number()
-                if (limit > 0)
-                    add(
-                        CreationChoice(
-                            key,
-                            title,
-                            limit,
-                            context.catalogue
-                                .filter {
-                                    it.typeId == 5L &&
-                                        it.data["lvl"].number() == level &&
-                                        it.data["classes"].arrayValue().any { ref ->
-                                            ref.referenceId() == classId
-                                        }
-                                }
-                                .map { it.id.toString() to it.name },
-                            itemOptions = true,
-                        )
-                    )
-            }
-        }
+        addAll(context.startingSpellChoices)
         for (parent in
             context.features(false).filter { it.data["ability_selection"] is JsonObject }) {
             val count =

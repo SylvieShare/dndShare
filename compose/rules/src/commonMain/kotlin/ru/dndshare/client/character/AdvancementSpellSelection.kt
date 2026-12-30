@@ -33,7 +33,7 @@ fun spellcastingRules(item: CatalogueItem?, level: Int): SpellcastingRules? {
     if (cantrips==null && spells==null && data["list_class"].referenceId()==null &&
         data["ability"].referenceId()==null && data["prepares"]!=JsonPrimitive(true)) return null
     return SpellcastingRules(
-        data["ability"].number(),
+        data["ability"].referenceId()?.toInt() ?: 0,
         start,
         data.text("selection_mode").ifBlank {
             if (data["prepares"] == JsonPrimitive(true)) "prepared" else "known"
@@ -48,9 +48,24 @@ fun spellcastingRules(item: CatalogueItem?, level: Int): SpellcastingRules? {
     )
 }
 
+/** The subclass replaces the class profile only once its own magic is active. */
+data class ClassCasting(val source: CatalogueItem, val rules: SpellcastingRules)
+
+fun classCasting(base: CatalogueItem?, subclass: CatalogueItem?, level: Int, classId: Long? = base?.id): ClassCasting? =
+    listOfNotNull(subclass, base).firstNotNullOfOrNull { source ->
+        spellcastingRules(source, level)?.let { ClassCasting(source, it.copy(classId = it.classId ?: classId)) }
+    }
+
+internal fun SpellcastingRules.outsideSchool(item: CatalogueItem): Boolean =
+    allowedSchools.isNotEmpty() && item.data["lvl"].number() > 0 &&
+        item.data["schoolId"].referenceId() !in allowedSchools
+
+internal fun SpellcastingRules.schoolIssue(item: CatalogueItem, others: List<CatalogueItem>): String? =
+    if (outsideSchool(item) && others.count { outsideSchool(it) } >= unrestricted)
+        "Лимит заклинаний вне основных школ исчерпан." else null
+
 data class AdvancementSpellSelection(val plan: LevelAdvancement) {
-    val rules = (spellcastingRules(plan.subclass,plan.classLevel)
-        ?: spellcastingRules(plan.charClass,plan.classLevel))?.let { it.copy(classId=it.classId ?: plan.classId) }
+    val rules = classCasting(plan.charClass,plan.subclass,plan.classLevel,plan.classId)?.rules
     val tab =
         plan.sheet.values["spells"]
             .objectValue()["tabs"]
@@ -152,19 +167,9 @@ data class AdvancementSpellSelection(val plan: LevelAdvancement) {
             if (item.id in excluded || (!ignoreDuplicate && (item.id in selected || item.id in original)))
                 add("Уже известно или выбрано.")
             if (replacing!=null && circle==0) add("Нельзя заменять заклинание заговором.")
-            if (
-                circle > 0 &&
-                    rule.allowedSchools.isNotEmpty() &&
-                    item.data["schoolId"].referenceId() !in rule.allowedSchools
-            ) {
-                val count =
-                    (selected+counted)
-                        .filter { it != item.id && it != replacing && circle(it) > 0 }
-                        .count {
-                            knownItem(it)?.data?.get("schoolId").referenceId() !in
-                                rule.allowedSchools
-                        }
-                if (count >= rule.unrestricted) add("Лимит заклинаний вне основных школ исчерпан.")
+            if (rule.outsideSchool(item)) {
+                val others = (selected + counted).filter { it != item.id && it != replacing }.mapNotNull(::knownItem)
+                rule.schoolIssue(item, others)?.let { add(it) }
             }
         }
 }

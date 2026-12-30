@@ -156,6 +156,21 @@ class WizardJourneyTest {
             }
             advance(2)
             press("Бард",true)
+            if(args.getString("magic")=="true"){
+                find(hasText("Доменный дар")).assertExists()
+                ui.onNodeWithText("Поздний дар").assertDoesNotExist()
+                ui.onNodeWithText("Далее").assertIsNotEnabled()
+                press("Искра",true)
+                press("Луч",true)
+                find(hasText("Вне основных школ · 1 / 1")).assertExists()
+                assertEquals(JsonPrimitive("9840"),saved()?.get("choices")?.jsonObject?.get("cantrips")?.jsonArray?.single())
+                press("Все школы",true)
+                press("Иллюзия",true)
+                ui.onNodeWithText("Волна").assertDoesNotExist()
+                find(hasText("Луч")).assertExists()
+                press("Зеркало",true)
+                ui.waitUntil(5000){ saved()?.get("choices")?.jsonObject?.get("spells1")?.jsonArray?.size==2 }
+            }
             if(alternative) press("Школа легенд",true)
             if(pair){
                 press("Монеты",true)

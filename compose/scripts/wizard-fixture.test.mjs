@@ -71,3 +71,23 @@ test('heritage variants require the selected defense and only first level spells
   v.defenses=[]
   assert.throws(check,assert.AssertionError)
 })
+
+test('cantrips, written spells and always granted spells keep distinct preparation rules',()=>{
+  const flags=['--wizard-magic']
+  const data=fixtureData()
+  wizardFixture(data,flags)
+  for(const revised of [false,true]){
+    const tab={key:'class:51',class_item_id:51,casting_ability:6,mode:'spellbook',
+      spells:[{id:9840,prepared:false},{id:9842,prepared:!revised},{id:9841,prepared:!revised}]}
+    const spells={tabs:[tab],grants:[{id:9844,tab_key:tab.key}]}
+    const v={name:'Руна',race:{id:50},classes:[{id:51}],hp:{current:10},
+      abilities_feats:[{id:55}],weapon:[{item_id:9805}],spells}
+    const check=()=>checkDndCreation(v,'Руна',revised,flags)
+    check()
+    tab.spells[1].prepared=revised
+    assert.throws(check,assert.AssertionError)
+    tab.spells[1].prepared=!revised
+    spells.grants.push({id:9845,tab_key:tab.key})
+    assert.throws(check,assert.AssertionError)
+  }
+})

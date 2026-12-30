@@ -24,6 +24,20 @@ export function wizardFixture(data,flags=process.argv){
       starting_coins:[{currency_id:2,amount:7},{currency_id:3,amount:8},{currency_id:4,amount:2}]
     })
   }
+  if(flags.includes('--wizard-magic')){
+    const owner=data.items.find(i=>i.id===51)
+    Object.assign(owner.data,{caster_progression:'full',
+      spellcasting:{ability:6,selection_mode:'spellbook',prepares:true,
+        known_progression:[{level:1,cantrips:1,spells:2}],allowed_schools:[1],
+        unrestricted_progression:[{level:1,count:1}]},
+      granted_spells:[{level:1,spell:9844},{level:3,spell:9845}]})
+    data.reviewSuggests={...data.reviewSuggests,7:[{id:1,typeId:7,value:'Иллюзия'},{id:2,typeId:7,value:'Воплощение'}]}
+    for(const [id,name,lvl,schoolId] of [[9840,'Искра',0,2],[9841,'Зеркало',1,1],
+      [9842,'Луч',1,2],[9843,'Волна',1,2],[9844,'Доменный дар',1,1],[9845,'Поздний дар',2,1]]){
+      data.items.push({...owner,id,typeId:5,name,nameEn:'Spell '+id,data:{
+        lvl,schoolId,classes:id<9844?[{id:51}]:[],desc:'Описание заклинания '+name}})
+    }
+  }
   if(flags.includes('--wizard-heritage')){
     data.types.push({id:16,name:'Разновидности',countItems:2})
     const race=data.items.find(i=>i.id===50)
@@ -75,6 +89,15 @@ export function checkDndCreation(values,name,revised,flags=process.argv){
     assert.deepEqual(values.defenses,[{kind:'resistance',damage_type:5}])
     assert.ok(values.abilities_race.some(row=>row.id===9832))
     assert.deepEqual(values.spells.grants.map(g=>[g.id,g.casting_ability]),[[53,6]])
+  }
+  if(flags.includes('--wizard-magic')){
+    assert.equal(values.spells.tabs.length,1)
+    const [tab]=values.spells.tabs
+    assert.equal(tab.mode,'spellbook')
+    assert.equal(tab.casting_ability,6)
+    assert.equal(tab.class_item_id,51)
+    assert.deepEqual(tab.spells.map(s=>[s.id,s.prepared]).sort((a,b)=>a[0]-b[0]),[[9840,false],[9841,!revised],[9842,!revised]])
+    assert.deepEqual(values.spells.grants.map(g=>[g.id,g.tab_key]),[[9844,tab.key]])
   }
   const rollup=flags.includes('--wizard-rollup')
   assert.equal(values.hp.current,rollup?(revised?13:11):10)

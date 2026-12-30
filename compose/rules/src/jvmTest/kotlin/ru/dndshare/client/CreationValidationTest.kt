@@ -76,6 +76,50 @@ class CreationValidationTest {
         assertTrue("77" !in choices(true).invalidOptions)
     }
 
+    @Test fun delayedSubclassKeepsClassMagicAndSchoolLimitsMatchTheSheet() {
+        val caster=fighter.copy(data=obj("""{"caster_progression":"full","spellcasting":{
+            "ability":{"id":4},"selection_mode":"spellbook","list_class":{"id":90},
+            "known_progression":[{"level":1,"cantrips":1,"spells":2},{"level":3,"spells":5}],
+            "allowed_schools":[1],"unrestricted_progression":[{"level":1,"count":1}]}}"""))
+        val branch=CatalogueItem(92,17,"Архетип",data=obj("""{"spellcasting":{"start_level":3,"ability":5}}"""))
+        fun spell(id:Long,level:Int,school:Int,source:Int=90)=CatalogueItem(id,5,"Магия $id",
+            data=obj("""{"classes":[{"id":$source}],"lvl":$level,"schoolId":$school}"""))
+        val rows=listOf(caster,branch,spell(11,0,2),spell(12,1,1),spell(13,1,2),spell(14,1,3),spell(15,1,1,91))
+        val draft=CreationDraft(selected=mapOf("charClass" to 91L,"subclass" to 92L),
+            choices=mapOf("cantrips" to listOf("11"),"spells1" to listOf("12","13")))
+        val ctx=context(draft,rows)
+        val choice=creationChoices(ctx,2).single { it.key=="spells1" }
+        assertEquals(2,choice.count)
+        assertEquals(listOf("12","13","14"),choice.options.map { it.first })
+        assertEquals(setOf("14"),choice.invalidOptions.keys)
+        assertTrue(creationErrors(ctx,2).isEmpty())
+        val invalid=ctx.copy(draft=draft.copy(choices=draft.choices+("spells1" to listOf("13","14"))))
+        assertTrue(creationErrors(invalid,2).any { it.contains("вне основных школ") })
+        for(version in listOf("2014","2024")){
+            val sheet=creationEvaluation(ctx.copy(draft=draft.copy(version=version)))
+            val tab=sheet.values["spells"].objectValue()["tabs"].arrayValue().single().jsonObject
+            assertEquals("spellbook",tab.text("mode"))
+            assertEquals(4,tab["casting_ability"].number())
+            val entries=tab["spells"].arrayValue().map { it.jsonObject }
+            assertEquals(listOf(11L,12L,13L),entries.map { it.referenceId() })
+            assertEquals(listOf(false,version=="2014",version=="2014"),entries.map { it.getValue("prepared").jsonPrimitive.boolean })
+            assertContains(spellBookEligibility(sheet,tab,rows[5],ctx.items),choice.invalidOptions.getValue("14"))
+            assertEquals(ctx.startingMagic?.rules,spellBookRules(sheet,tab,ctx.items)?.casting)
+        }
+    }
+
+    @Test fun grantOnlyClassHasATabWithoutInventingFreeSelections() {
+        val owner=fighter.copy(data=obj("""{"granted_spells":[{"spell":11,"level":1},{"spell":12,"level":3}]}"""))
+        val ctx=context(CreationDraft(selected=mapOf("charClass" to 91L),choices=mapOf("spells1" to listOf("12"))),
+            listOf(owner,CatalogueItem(11,5,"Свет"),CatalogueItem(12,5,"Тьма")))
+        val book=creationEvaluation(ctx).values["spells"].objectValue()
+        val tab=book["tabs"].arrayValue().single().jsonObject
+        assertTrue(tab["spells"].arrayValue().isEmpty())
+        val grant=book["grants"].arrayValue().single().jsonObject
+        assertEquals(11L,grant.referenceId())
+        assertEquals(tab.text("key"),grant.text("tab_key"))
+    }
+
     @Test
     fun classChoicesCanRequireASpellSelectedOnThatSameWizardStep() {
         val caster =

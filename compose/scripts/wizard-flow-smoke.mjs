@@ -217,7 +217,42 @@ export async function wizardFlow(page,url,capture,requests,review=null) {
     await next()
     await stage('class')
     await tap(130,236)
-    if(branches){
+    if(process.argv.includes('--wizard-magic')){
+      await page.mouse.move(160,649)
+      await page.mouse.wheel(0,1250)
+      await page.waitForTimeout(700)
+      // 2014 has the bard's additional kit choices below the shop switch.
+      if(!revised){
+        await page.mouse.wheel(0,-120)
+        await page.waitForTimeout(600)
+        await tap(329,405)
+        assert.equal((await draft()).buyEquipment,true)
+        await page.mouse.wheel(0,1250)
+        await page.waitForTimeout(700)
+      }
+      await page.mouse.wheel(0,revised?-120:-212)
+      await page.waitForTimeout(600)
+      await shot('magic')
+      await tap(129,258)
+      await shot('magic-cantrip')
+      assert.deepEqual((await draft()).choices.cantrips,['9840'])
+      await tap(119,734)
+      await shot('magic-limit')
+      const selections=async()=> (await draft()).choices
+      assert.deepEqual((await selections()).cantrips,['9840'])
+      assert.deepEqual((await selections()).spells1,['9842'])
+      await tap(115,615)
+      assert.deepEqual((await selections()).spells1,['9842'])
+      await tap(236,431)
+      await shot('magic-schools')
+      await tap(112,628)
+      await shot('magic-filtered')
+      await tap(116,revised?619:527)
+      assert.deepEqual((await selections()).spells1,['9842','9841'])
+      assert.deepEqual((await selections()).cantrips,['9840'])
+      if(revised)await tap(324,796)
+      await stage('magic-ready')
+    }else if(branches){
       const selected=async()=> (await draft()).equipmentChoices?.loadout
       await page.mouse.move(160,649)
       await page.mouse.wheel(0,565)

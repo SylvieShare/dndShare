@@ -63,6 +63,7 @@ internal fun GrantedSpells(
     val grant = CreationChoice("granted", title, 0, emptyList(), itemOptions = true)
     var inspected by rememberSaveable { mutableStateOf<Long?>(null) }
     ShareSection(grant.title) {
+        if (levels.isEmpty()) ShareHint("Эти заклинания не занимают места в списке выбора.")
         for (spell in spells) key(spell.id) {
             val row = option(ctx, grant, spell.id.toString(), spell.name).copy(grantedAt = levels[spell.id])
             val open = { inspected = spell.id }
@@ -85,18 +86,18 @@ internal fun DraftChoices(ctx: CreationContext, step: Int, change: (CreationDraf
         if (choice.sourceItem == null || choice.key.substringBefore('|') !in grouped) {
             var edit by remember { mutableStateOf<FeatChoiceDraft?>(null) }
             val feat = choice.key == "feats" || choice.key == "originFeat"
-            fun pick(value: String) {
+            // Capture this revision of the draft even if a sibling choice alone changed.
+            ChoiceSection(ctx, choice, skills) { value ->
                 val next = pickCreationChoice(ctx, choice.key, value, choice.count)
                 if (feat && value !in ctx.picked(choice.key) && value in next.choices[choice.key].orEmpty()) {
                     val fields = nestedChoices(ctx.copy(draft = next), step, choice.childPrefix(value))
                     if (fields.isNotEmpty()) {
                         edit = choice.editFeat(value, next)
-                        return
+                        return@ChoiceSection
                     }
                 }
                 change(next)
             }
-            ChoiceSection(ctx, choice, skills, ::pick)
             if (feat) {
                 for (id in ctx.picked(choice.key)) {
                     val fields = children[choice.childPrefix(id)].orEmpty()
@@ -193,12 +194,23 @@ private fun ChoiceSection(
             }
         }
         if (choice.waitingForChoice) ShareHint("Сначала сделайте предыдущий выбор.")
-        else ChoiceGrid(rows, selected, choice.count, choice.itemOptions, pick)
+        else {
+            val schools = ctx.startingMagic?.rules?.takeIf { choice.key == "spells1" && it.allowedSchools.isNotEmpty() }
+            if (schools != null) {
+                val names = schools.allowedSchools.mapNotNull { ctx.label("7", it).ifBlank { null } }
+                val outside = selected.count { id ->
+                    ctx.items[id.toLongOrNull()]?.data?.get("schoolId").referenceId() !in schools.allowedSchools
+                }
+                if (names.isNotEmpty()) ShareHint("Основные школы · " + names.joinToString())
+                ShareHint("Вне основных школ · $outside / " + schools.unrestricted)
+            }
+            ChoiceGrid(rows, selected, choice.count, choice.itemOptions, pick, schools != null)
+        }
     }
 }
 
 @Composable
-private fun ChoiceGrid(rows: List<ChoiceRow>, selected: List<String>, count: Int, items: Boolean, pick: (String) -> Unit) {
+private fun ChoiceGrid(rows: List<ChoiceRow>, selected: List<String>, count: Int, items: Boolean, pick: (String) -> Unit, schoolLimit: Boolean = false) {
     var query by rememberSaveable { mutableStateOf("") }
     var school by rememberSaveable { mutableStateOf("") }
     var availableOnly by rememberSaveable { mutableStateOf(false) }
@@ -209,7 +221,7 @@ private fun ChoiceGrid(rows: List<ChoiceRow>, selected: List<String>, count: Int
     if (schools.size > 1 || filter.isNotBlank()) {
         ChooseRow("Школа", listOf("" to "Все школы") + schools.map { it to it }, listOf(filter)) { school = it }
     }
-    val hasRestrictions = rows.any { it.blocked != null || it.pending != null }
+    val hasRestrictions = schoolLimit || rows.any { it.blocked != null || it.pending != null }
     if (hasRestrictions) ShareChip(availableOnly, { availableOnly = !availableOnly }) { Text("Только доступные сейчас") }
     val visible = rows.filter { row ->
         row.value in selected || (row.searchable.contains(query.trim(), true) &&
@@ -227,7 +239,8 @@ private fun ChoiceGrid(rows: List<ChoiceRow>, selected: List<String>, count: Int
             for (row in shown) key(row.value) {
                 val picked = row.value in selected
                 val enabled = picked || (row.blocked == null && (selected.size < count || (count == 1 && row.spell == null)))
-                ChoiceTile(row, picked, enabled, Modifier.width(width), { pick(row.value) }, { inspected = row.value })
+                val display = if (schoolLimit && !picked) row.copy(blocked = null) else row
+                ChoiceTile(display, picked, enabled, Modifier.width(width), { pick(row.value) }, { inspected = row.value })
             }
         }
     }

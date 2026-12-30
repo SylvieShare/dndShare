@@ -443,13 +443,15 @@ Key rules:
   preferring the selected subrace and avoiding an unchanged consecutive result;
 - the Personality step uses the same fixed 3×3 D&D alignment enum as the sheet,
   with a distinct icon above each compact caption and a checkmark on the selected value;
-- classes whose handbook `spellcasting.start_level` is 1 create a spellbook in
-  the creation wizard; the class item becomes the unique owner of its tab.
-  When the tab mode supports preparation, selected
-  cantrips are stored unprepared, selected leveled spells begin prepared, and
-  granted archetype/domain spells are stored in the separate readonly grants
-  list. Half-casters
-  with `start_level: 2` receive the spellbook from level-up instead;
+- creation, advancement and the sheet resolve the active spellcasting profile
+  at the class level. A subclass with later spellcasting leaves the class
+  profile active until that level. All three use the same school allowance.
+  Creation reads first-level progression, falling back to explicit counts.
+  The class owns the tab, including when it exists only to link a direct
+  class or domain grant. Future grants stay out of the first-level sheet.
+  Cantrips and known spells start unprepared. Leveled prepared spells and
+  2014 spellbook selections start prepared. The 2024 spellbook starts with
+  the selected entries unprepared. Class grants remain separate from picks.
 - every spell selected in the creation wizard is written directly into its
   class tab; old sheets are migrated once on the server and are not repaired by
   runtime heuristics;

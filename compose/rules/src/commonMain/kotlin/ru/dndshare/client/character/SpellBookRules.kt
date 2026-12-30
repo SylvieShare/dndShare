@@ -21,11 +21,7 @@ fun spellBookRules(
             .map { it.objectValue() }
             .firstOrNull { it.referenceId() == id } ?: return null
     val level = entry["level"].number(1)
-    val source =
-        listOfNotNull(items[entry["subclass"].referenceId()], items[id]).firstOrNull {
-            spellcastingRules(it, level) != null
-        } ?: return null
-    val casting = spellcastingRules(source, level)!!.let { it.copy(classId = it.classId ?: id) }
+    val (source, casting) = classCasting(items[id],items[entry["subclass"].referenceId()],level,id) ?: return null
     val data = source.data["spellcasting"].objectValue()
     fun progression(key: String) =
         data[key]
@@ -87,16 +83,7 @@ fun spellBookEligibility(
             known.count { it.data["lvl"].number() > 0 } >= rule.spells
     )
         add("Лимит известных заклинаний уже заполнен.")
-    if (
-        level > 0 &&
-            rule.allowedSchools.isNotEmpty() &&
-            item.data["schoolId"].referenceId() !in rule.allowedSchools &&
-            known.count {
-                it.data["lvl"].number() > 0 &&
-                    it.data["schoolId"].referenceId() !in rule.allowedSchools
-            } >= rule.unrestricted
-    )
-        add("Лимит заклинаний вне основных школ исчерпан.")
+    rule.schoolIssue(item, known)?.let { add(it) }
 }
 
 fun preparedSpellCount(entries: List<JsonElement>, items: Map<Long, CatalogueItem>) =

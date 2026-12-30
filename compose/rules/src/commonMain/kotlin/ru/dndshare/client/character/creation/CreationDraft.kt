@@ -94,6 +94,9 @@ class CreationContext private constructor(
     val raceData
         get() = listOfNotNull(item("race"), item("subrace")).map { it.data }
 
+    val startingMagic by lazy { classCasting(item("charClass"), item("subclass"), 1) }
+    internal val startingSpellChoices by lazy { spellChoices(index.byType[5L].orEmpty()) }
+
     val classData
         get() = listOfNotNull(item("charClass"), item("subclass")).map { it.data }
 
