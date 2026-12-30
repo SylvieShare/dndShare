@@ -22,15 +22,9 @@ internal fun FormDialog(
     width: androidx.compose.ui.unit.Dp = 520.dp,
 ) {
     val phone = LocalWindow.current == ShareWindow.Phone
-    var compact by remember { mutableStateOf(phone) }
-    // A window resize can recompose this host inside a measure pass. Finish that pass
-    // before replacing the sheet's scene layer with a dialog (and vice versa).
-    LaunchedEffect(phone) {
-        if (phone != compact) {
-            withFrameNanos { }
-            compact = phone
-        }
-    }
+    // Switching the overlay host destroys the editor subtree and its input state.
+    // Keep this presentation for the lifetime of the open form. Its content still reflows.
+    val compact = remember { phone }
     ShareEditorPanel(
         compact = compact,
         close = onDismissRequest,

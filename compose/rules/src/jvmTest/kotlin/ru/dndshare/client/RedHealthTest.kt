@@ -16,6 +16,29 @@ class RedHealthTest {
         """{"facts":{"bodySP":11,"headSP":0},"red_kind":"armor","red_key":"jacket"}""").jsonObject))
     private fun game(doc: JsonObject)=testRedHealth(RedPlay(doc.getValue("values").jsonObject,RedCore(JsonObject(emptyMap())),items))
 
+    @Test fun manualNpcProjectionMatchesServerArmorReceipts() {
+        // Same manual cases as TestRedImpactArmorReceipt, including an odd SP and a blocked hit.
+        fun verify(hit:RedHit,amount:Int,current:Int,sp:Int,hp:Int,nextSp:Int,protection:Int) {
+            val result=hit.preview(amount,current,sp)
+            assertEquals(hp,result.remaining)
+            assertEquals(protection,result.protection)
+            assertEquals(nextSp,(sp-result.wear).coerceAtLeast(0))
+            assertTrue(result.edits.isEmpty())
+        }
+        verify(RedHit(),8,23,5,20,4,5)
+        verify(RedHit(),10,30,11,30,11,11)
+        verify(RedHit(mode="half"),10,30,11,26,10,6)
+        verify(RedHit(nonlethal=true,critical=true),30,4,7,1,7,7)
+        verify(RedHit(location="head",critical=true),12,30,5,11,4,5)
+        verify(RedHit(mode="ignore"),14,30,11,16,11,0)
+        verify(RedHit(location="head",mode="half",wear=2),9,23,7,13,5,4)
+        verify(RedHit(wear=10),3,9,1,7,0,1)
+        assertEquals(WireJson.parseToJsonElement("""{"location":"head","armorMode":"half","critical":false,"nonlethal":true,"ablation":2}"""),
+            RedHit("head","half",2,true,true).packet())
+        assertFailsWith<IllegalArgumentException> { RedHit(wear=11) }
+        assertFailsWith<IllegalArgumentException> { RedHit(location="leg") }
+    }
+
     @Test fun damagePreviewUsesActualHealthAndIncludesTheMortalInjuryRule() {
         val hp=game(source)
         val head=hp.damage(12,"head","half",1,true,false)

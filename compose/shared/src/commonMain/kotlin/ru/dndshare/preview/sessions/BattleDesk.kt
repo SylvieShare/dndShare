@@ -37,7 +37,6 @@ internal fun BattleDesk(desk: EncounterSession, source: String? = null) {
     val roster = participants.associateBy { it["charId"].referenceId() }
     var mode by rememberSaveable { mutableIntStateOf(if (source==null) 0 else 1) }
     var adding by remember { mutableStateOf(false) }
-    var healthId by remember(session.uuid) { mutableStateOf<String?>(null) }
     var revivalId by remember(session.uuid) { mutableStateOf<String?>(null) }
     var stopping by remember { mutableStateOf(false) }
     Loaded(desk.request) {
@@ -121,7 +120,7 @@ internal fun BattleDesk(desk: EncounterSession, source: String? = null) {
                         }
                         ChallengeRow(desk, row, label(row)) {
                             val health: @Composable () -> Unit = {
-                                if (npc) NpcVitals(view,row,catalogue) { healthId = uid }
+                                if (npc) NpcVitals(view,row,catalogue) { state.healthFocus = NpcHealthFocus(uid,item) }
                                 else if (player != null) ParticipantHealth(desk, player)
                             }
                             BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -153,7 +152,7 @@ internal fun BattleDesk(desk: EncounterSession, source: String? = null) {
                         if (npc) {
                             ShareActionItem(if (position == "dead") "Воскресить" else "Изменить хиты") {
                                 expanded = false
-                                healthId = uid
+                                state.healthFocus = NpcHealthFocus(uid,item)
                             }
                             ReserveDestination(homes, setOf(uid), canChange, { expanded = false }) { desk.apply(it) }
                             NpcCommands(desk, row) { expanded = false }
@@ -196,23 +195,15 @@ internal fun BattleDesk(desk: EncounterSession, source: String? = null) {
                     }
                 }
             }
-            revivalId?.let { id ->
-                val row = board.rows.singleOrNull { it.text("uid") == id && it.text("position") == "dead" }
-                val member = row?.let { roster[it["charId"].referenceId()] }
-                if (row == null || member == null || member["canOpenSheet"] != JsonPrimitive(true))
-                    LaunchedEffect(id) { revivalId = null }
-                else key(id) { PlayerReturnDialog(desk,row,member) { revivalId = null } }
-            }
-            healthId?.let { id ->
-                val row = board.rows.singleOrNull { it.text("uid") == id && it.text("type") == "npc" }
-                if (row == null) LaunchedEffect(id) { healthId = null }
-                else key(id) {
-                    EncounterHealthDialog(row, items[row["itemId"].referenceId()], label(row), board,
-                        desk, { healthId = null }) { next -> apply { next } }
-                }
-            }
         }
         BattleLayout(drag, desk, controls, list, mode == 0)
+        revivalId?.let { id ->
+            val row = board.rows.singleOrNull { it.text("uid") == id && it.text("position") == "dead" }
+            val member = row?.let { roster[it["charId"].referenceId()] }
+            if (row == null || member == null || member["canOpenSheet"] != JsonPrimitive(true))
+                LaunchedEffect(id) { revivalId = null }
+            else key(id) { PlayerReturnDialog(desk,row,member) { revivalId = null } }
+        }
         if (adding) AddToHome(desk, { adding = false }) { mode = 1 }
         if (stopping) ShareDialog(onDismissRequest = { stopping = false }, title = { ShareHeading("Завершить бой?") },
             text = { Text("Раунд и инициатива сбросятся. Участники останутся на сцене.") },

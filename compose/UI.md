@@ -115,6 +115,10 @@ Fold 690 × 820 моделирует раскрытое окно. Large испо
 
 [TargetPortrait](shared/src/commonMain/kotlin/ru/dndshare/preview/TargetPortrait.kt) показывает снимок цели без дополнительного запроса чужого листа. Порядок источников — изображение, поддерживаемый SVG, портрет по умолчанию. Буква NPC использует общий маркер боя. Компонент применяется в выборе цели мастером, последствиях и [карточке концентрации](shared/src/commonMain/kotlin/ru/dndshare/preview/characters/ConcentrationCard.kt). В карточке сохраняйте имя цели рядом с эффектом и передавайте редакцию листа при переходе в справочник.
 
+[RedHitControls](shared/src/commonMain/kotlin/ru/dndshare/preview/RedHitControls.kt) задаёт зону попадания, применение брони, тип удара и износ одинаково для листа, группы и отдельного NPC. Для группы значения SP у целей могут различаться. В [калькуляторе NPC](shared/src/commonMain/kotlin/ru/dndshare/preview/sessions/RedNpcCalculator.kt) параметры раскрываются нажатием на строку защиты. Для RED доступны урон и лечение, для D&D также временные хиты.
+
+[FormDialog](shared/src/commonMain/kotlin/ru/dndshare/preview/FormDialog.kt) выбирает нижнюю панель или диалог в момент открытия. Изменение размеров окна перестраивает содержимое, сохраняя открытый редактор и введённые значения. При следующем открытии формат выбирается заново.
+
 [ManualNpcFields](shared/src/commonMain/kotlin/ru/dndshare/preview/sessions/ManualNpcFields.kt) обслуживает ручное добавление в резерв и редактор боевой сцены. Источник полей RED — `redCore().stats`. На узком экране характеристики собраны в три колонки, на широком в пять. Смена вкладки бестиария сохраняет ручной черновик отдельно. [NpcVitals](shared/src/commonMain/kotlin/ru/dndshare/preview/sessions/TargetArmor.kt) показывает КД D&D либо SP по зонам RED из боевой записи. Модели и эффекты поступают из общей загрузки участников.
 
 После повтора запроса [окно урона](shared/src/commonMain/kotlin/ru/dndshare/preview/sessions/ImpactPanel.kt) поясняет, что цифры относятся к моменту удара. В карточке участника остаются актуальные хиты. Повторное подтверждение не подменяет значения нового снимка сессии.

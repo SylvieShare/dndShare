@@ -130,12 +130,33 @@ internal fun EncounterPools(hp: HealthPools?, dead: Boolean, open: (() -> Unit)?
 
 private enum class HealthMode { Calculate, Edit, Revive }
 
+/** The active editor belongs to the session, not a row that can leave the viewport. */
 @Composable
-internal fun EncounterHealthDialog(
+internal fun NpcHealthEditor(desk:EncounterSession,focus:NpcHealthFocus) {
+    val uid=focus.uid
+    val board=desk.board ?: return
+    val row=board.rows.singleOrNull { it.text("uid")==uid && it.text("type")=="npc" }
+    val close={ desk.state.healthFocus=null }
+    if (row==null) {
+        LaunchedEffect(uid) { close() }
+        return
+    }
+    val id=row["itemId"].referenceId()
+    val repo=LocalSpace.current.catalogue
+    val cached=focus.item?.takeIf { it.id==id }
+    val source=if (id==null || cached!=null) null else rememberRequest(repo,id) { repo.sheetItems(setOf(id))[id] }
+    val item=cached ?: source?.value
+    val name=row["override"].objectValue().text("name").ifBlank { item?.name ?: row.text("name").ifBlank { "Существо" } }
+    EncounterHealthDialog(row,item,name,board,desk,close) { desk.apply(it) }
+}
+
+@Composable
+private fun EncounterHealthDialog(
     row: JsonObject, item: CatalogueItem?, name: String, board: EncounterBoard,
     desk: EncounterSession, close: () -> Unit, save: (EncounterBoard) -> Unit,
 ) {
     val enabled = desk.ready
+    val red = desk.view.session.systemName=="Cyberpunk"
     val hp = row.npcHealth(item)
     val dead = row.text("position") == "dead"
     val id = row.text("uid")
@@ -182,7 +203,7 @@ internal fun EncounterHealthDialog(
                     if (!dead || revive) ShareLabeledField(value, { value = it.filter(Char::isDigit).take(7) }, "Текущие хиты", keyboardOptions = keyboard)
                     if (!revive) {
                         ShareLabeledField(maximum, { maximum = it.filter(Char::isDigit).take(7) }, "Максимум хитов", keyboardOptions = keyboard)
-                        ShareLabeledField(temp, { temp = it.filter(Char::isDigit).take(7) }, "Временные хиты", keyboardOptions = keyboard)
+                        if (!red) ShareLabeledField(temp, { temp = it.filter(Char::isDigit).take(7) }, "Временные хиты", keyboardOptions = keyboard)
                     }
                     if (!valid) ShareHint("Проверьте значения. Текущие хиты не могут превышать максимум.")
                 } else if (hp != null) {
@@ -193,7 +214,9 @@ internal fun EncounterHealthDialog(
                             close()
                         }, enabled = enabled) { Text("Отметить погибшим") }
                     }
-                    HealthCalculator(hp, enabled, damageLimit = 100000) { operation, amount, clear ->
+                    if (red) RedNpcCalculator(desk,row,hp,enabled) { amount ->
+                        save(board.applyHealth(id,hp,HealthOperation.Heal,amount,item))
+                    } else HealthCalculator(hp, enabled, damageLimit = 100000) { operation, amount, clear ->
                         if (operation == HealthOperation.Damage) desk.damageNpc(row, amount)
                         else save(board.applyHealth(id, hp, operation, amount, item))
                         clear()

@@ -51,5 +51,22 @@ class ManualNpcTest {
         val description=visible(hasText("На переправе"))
         if (!description.isDisplayed()) description.performScrollTo()
         description.assertIsDisplayed()
+        visible(hasText("Закрыть") and hasClickAction()).performClick()
+        ui.waitForIdle()
+        visible(hasText("8 / 23") and hasClickAction()).performClick()
+        if (!red) {
+            visible(hasText("Временные")).assertExists()
+            return
+        }
+        visible(hasText("Тело") and hasClickAction()).performClick()
+        visible(hasText("Голова ×2") and hasClickAction()).performClick()
+        visible(hasText("Половина") and hasClickAction()).performClick()
+        visible(hasText("Голова ×2") and hasText("4 SP")).performClick()
+        visible(hasText("6") and hasClickAction()).performClick()
+        visible(hasText("→ 4 HP · 6 SP")).assertExists()
+        ui.onAllNodesWithText("Временные").assertCountEquals(0)
+        visible(hasText("Изменить значения")).performClick()
+        visible(hasText("Максимум хитов",ignoreCase=true)).assertExists()
+        ui.onAllNodesWithText("Временные хиты",ignoreCase=true).assertCountEquals(0)
     }
 }

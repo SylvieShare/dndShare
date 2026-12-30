@@ -66,8 +66,8 @@ internal class EncounterSession(
         if (ready) applyImpact(true) { impacts.damage(view, targets, amount, red) }
     }
 
-    fun damageNpc(row: JsonObject, amount: Int) {
-        if (ready) applyImpact(false) { impacts.damage(view, impacts.targets(view, listOf(row)), amount) }
+    fun damageNpc(row: JsonObject, amount: Int, options:JsonObject?=null) {
+        if (ready) applyImpact(false) { impacts.damage(view, impacts.targets(view, listOf(row)), amount, options) }
     }
 
     private fun applyImpact(show: Boolean, job: suspend () -> ImpactReceipt) {

@@ -20,6 +20,7 @@ import ru.dndshare.preview.*
 import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
 
+internal data class NpcHealthFocus(val uid:String,val item:CatalogueItem?)
 internal data class ImpactSummary(val rows:List<JsonObject>,val replayed:Boolean)
 
 /** Owned by the session, never by a row or a particular screen width. */
@@ -29,6 +30,7 @@ internal class EncounterSelection {
     var experienceTargets by mutableStateOf<Set<String>?>(null)
     var experienceResult by mutableStateOf<String?>(null)
     var damageSetup by mutableStateOf<Set<String>?>(null)
+    var healthFocus by mutableStateOf<NpcHealthFocus?>(null)
     var historyUid by mutableStateOf<String?>(null)
     var impactSummary by mutableStateOf<ImpactSummary?>(null)
     var challengeSetup by mutableStateOf<Set<String>?>(null)

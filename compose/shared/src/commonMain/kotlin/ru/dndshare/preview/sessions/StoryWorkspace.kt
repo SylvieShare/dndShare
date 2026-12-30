@@ -117,7 +117,6 @@ internal fun ColumnScope.ReserveRoster(desk: EncounterSession, player: Boolean, 
         val roster = desk.participants.associateBy { it["charId"].referenceId() }
         val ids = remember(board,desk.participants) { board.rosterItems(desk.participants) }
         val models = rememberRequest(ids) { space.catalogue.itemsByIds(ids) }
-        var healthId by remember(player) { mutableStateOf<String?>(null) }
         if (!player) ReserveStrip(state, homes, desk.ready, desk::apply)
         EncounterActions(desk, board, homes, rows, desk.ready) { desk.apply(it) }
         if (rows.isEmpty()) ShareHint(if (player) "Пригласите игроков в партию." else "В запасе пока никого нет.")
@@ -157,7 +156,7 @@ internal fun ColumnScope.ReserveRoster(desk: EncounterSession, player: Boolean, 
                                     }
                                     if (row.text("note").isNotBlank()) ShareHint(row.text("note"))
                                     if (member != null) ParticipantHealth(desk, member)
-                                    if (!player) NpcVitals(view,row,models) { healthId = uid }
+                                    if (!player) NpcVitals(view,row,models) { state.healthFocus = NpcHealthFocus(uid,model) }
                                     EncounterStatuses(desk, row, member, models.value.orEmpty())
                                 }
                             }
@@ -170,7 +169,7 @@ internal fun ColumnScope.ReserveRoster(desk: EncounterSession, player: Boolean, 
                                 }
                             if (!player) {
                                 ShareActionItem("Изменить хиты", icon = { Icon(painterResource(Res.drawable.lucide_heart), null) }) {
-                                    menu = false; healthId = uid
+                                    menu = false; state.healthFocus = NpcHealthFocus(uid,model)
                                 }
                                 ReserveDestination(homes, setOf(uid), desk.ready, { menu = false }) { desk.apply(it) }
                                 NpcCommands(desk, row) { menu = false }
@@ -182,8 +181,6 @@ internal fun ColumnScope.ReserveRoster(desk: EncounterSession, player: Boolean, 
                                 menu = false
                             }
                         }
-                        if (!player && healthId == uid) EncounterHealthDialog(row, model, title, board,
-                            desk, { healthId = null }) { desk.apply(it) }
                     }
                 }
             }

@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
+import ru.dndshare.client.red.RedHit
 import ru.dndshare.data.*
 import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
@@ -176,11 +177,7 @@ private fun DamageDialog(desk: EncounterSession, ids: Set<String>, close: () -> 
     }
     var excluded by remember(ids) { mutableStateOf(emptySet<String>()) }
     val selected = request.value.orEmpty().filter { sequenceTargetKey(it) !in excluded }
-    var location by remember { mutableStateOf("body") }
-    var armor by remember { mutableStateOf("full") }
-    var critical by remember { mutableStateOf(false) }
-    var nonlethal by remember { mutableStateOf(false) }
-    var wear by remember { mutableIntStateOf(1) }
+    var hit by remember(ids) { mutableStateOf(RedHit()) }
     FormDialog(onDismissRequest = close, scrollable = true, title = { ShareHeading("Урон · " + selected.size) },
         confirmButton = { ShareTextButton(close) { Text("Отмена") } }, text = {
             Loaded(request) { targets ->
@@ -194,22 +191,11 @@ private fun DamageDialog(desk: EncounterSession, ids: Set<String>, close: () -> 
                             }
                         }
                     }
-                    if (red) {
-                        ChooseRow("Попадание", listOf("body" to "Тело", "head" to "Голова"), listOf(location)) { location = it }
-                        ChooseRow("Броня", listOf("full" to "Полная", "half" to "Половина", "ignore" to "Игнорировать"), listOf(armor)) { armor = it }
-                        if (armor!="ignore" && !nonlethal) Counter("Износ при пробитии",wear,0..10) { wear=it }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            ShareChip(critical, { critical = !critical; if(critical) nonlethal=false }) { Text("Критическое") }
-                            ShareChip(nonlethal, { nonlethal = !nonlethal; if(nonlethal) critical=false }) { Text("Нелетальный") }
-                        }
-                    }
+                    if (red) RedHitControls(hit) { hit=it }
                     if (selected.size > 50) ShareHint("Можно выбрать до 50 целей.")
                     SheetCalculator(desk.ready && selected.size in 1..50 && !request.loading, 100000L) { value, _ ->
                         CalculatorAction("Нанести урон", Share.colors.danger, value?.let { "$it · каждому" }, value != null && value > 0) {
-                            val options = if (red) buildJsonObject {
-                                put("location", location); put("armorMode", armor)
-                                put("critical", critical); put("nonlethal", nonlethal); put("ablation",wear)
-                            } else null
+                            val options = if (red) hit.packet() else null
                             desk.damage(selected, requireNotNull(value).toInt(), options)
                             close()
                         }

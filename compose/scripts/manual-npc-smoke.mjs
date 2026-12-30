@@ -57,6 +57,24 @@ export async function manualNpcSmoke(page,url,capture,red){
   await capture(label+'-menu')
   await tap(144,red?263:323)
   await capture(label+'-details',700)
+  await tap(334,886)
+  await tap(174,red?725:783)
+  await capture(label+'-calculator')
+  if(red){
+    await tap(90,385)
+    await capture(label+'-options')
+    await tap(251,218)
+    await tap(195,284)
+    await tap(237,597)
+    await capture(label+'-head')
+    const preview=()=>page.screenshot({clip:{x:26,y:765,width:156,height:22}})
+    const beforeResize=await preview()
+    for(const [width,height] of [[320,640],[834,1112],[1440,900],[390,915]]){
+      await page.setViewportSize({width,height})
+      await capture(label+'-options-'+width,850)
+    }
+    assert.ok(beforeResize.equals(await preview()),'head selection and the formula must survive resizing')
+  }
   const restored=await (await page.request.get(endpoint)).json()
   assert.deepEqual(restored.data.combatants.find(row=>row.uid===created.uid),created)
 }
