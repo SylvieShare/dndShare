@@ -5,6 +5,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.resources.*
@@ -59,10 +60,12 @@ private fun RestDialog(kind:String,editor:SheetEditor,derived:DndDerivedValues,c
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             if (result!=null) {
                 if (result.recovered!=0) ShareValueRow("Изменение хитов",signed(result.recovered))
+                if (result.restoredDice.isNotEmpty()) RecoveryRows(result.restoredDice)
                 if (result.dawn != null) DawnDetails(requireNotNull(result.dawn))
                 else for (line in result.rolls) {
                     ShareValueRow(line.title,"+"+line.amount,filled=true)
-                    ShareHint(listOf(line.formula,line.dice.joinToString()).filter { it.isNotBlank() }.joinToString(" · "))
+                    val rolled=line.formula+" · выпало "+line.dice.joinToString()
+                    ShareHint(if (line.rolled>line.amount) "$rolled · до максимума +${line.amount}" else rolled)
                 }
                 if (result.changes.isEmpty()) Text("Все доступные значения уже восстановлены.")
                 else ShareHint("Изменения записаны в лист.")
@@ -73,18 +76,30 @@ private fun RestDialog(kind:String,editor:SheetEditor,derived:DndDerivedValues,c
                     ShareValueRow("Хиты",hp["current"].number().toString()+" / "+maximum)
                 }
                 if (kind=="short") {
-                    ShareHint("Выберите кости хитов. Бросок произойдёт при подтверждении. Можно отдохнуть без расхода костей.")
-                    if (pools.isNotEmpty()) ShareValueRow("Модификатор Телосложения",signed(derived.metrics.stats.getValue("CON").modifier))
-                    for (pool in pools) {
-                        if (pool.remaining>0) Counter(pool.die+" · доступно "+pool.remaining,
-                            selected[pool.die] ?: 0,0..pool.remaining) { count -> selected=selected+(pool.die to count) }
-                        else ShareHint(pool.die+" · нет доступных костей")
+                    when {
+                        hp["current"].number()>=derived.hpMaximum() -> ShareHint("Хиты полные. Кости тратить не нужно.")
+                        pools.none { it.remaining>0 } -> ShareHint("Нет доступных костей хитов.")
+                        else -> {
+                            ShareHint("При подтверждении бросим кости по порядку до полных хитов. Остальные сохранятся.")
+                            ShareValueRow("Модификатор Телосложения",signed(derived.metrics.stats.getValue("CON").modifier))
+                            for (pool in pools.filter { it.remaining>0 }) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
+                                    SystemDie(pool.sides, 30.dp, tint=Share.colors.success)
+                                    Spacer(Modifier.width(8.dp))
+                                    ShareCounter(pool.die+" · "+pool.remaining+" из "+pool.total,
+                                        selected[pool.die] ?: 0,0..pool.remaining,enabled=editor.enabled) { count ->
+                                        selected=selected+(pool.die to count)
+                                    }
+                                }
+                            }
+                        }
                     }
                     Text("Восстановятся ячейки и ресурсы короткого отдыха.")
                 }
                 if (kind=="long") {
                     Text("Хиты и ячейки восстановятся полностью. Временные хиты и отметки спасбросков от смерти обнулятся.")
-                    ShareValueRow("Вернётся костей хитов",policy.hitDice.toString())
+                    if (policy.hitDice==0) ShareHint("Все кости хитов уже доступны.")
+                    else RecoveryRows(derived.longRestDice().filter { it.count>0 })
                     val level=sheet.values["exhaustion"].objectValue()["level"].number()
                     if (level>0) ShareValueRow("Истощение","Было $level, станет "+policy.nextExhaustion)
                 }
@@ -117,4 +132,19 @@ private fun RestDialog(kind:String,editor:SheetEditor,derived:DndDerivedValues,c
         if (result!=null) ShareButton(close) { Text("Готово") }
         else ShareButton(::apply,enabled=editor.enabled) { Text(if (kind=="dawn") "Применить" else "Отдохнуть") }
     },dismissButton={ if (result==null) ShareTextButton(close) { Text("Отмена") } })
+}
+
+@Composable
+private fun RecoveryRows(rows:List<HitDieRecovery>) {
+    ShareHeading("Кости хитов")
+    for (row in rows) {
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            SystemDie(row.pool.sides,30.dp,tint=Share.colors.success)
+            Spacer(Modifier.width(8.dp))
+            Text(row.pool.die,Modifier.weight(1f))
+            Text("${row.pool.remaining} → ${row.availableAfter} из ${row.pool.total}")
+            Spacer(Modifier.width(12.dp))
+            Text(signed(row.count),color=Share.colors.success)
+        }
+    }
 }

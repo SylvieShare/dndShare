@@ -303,6 +303,9 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
   } : process.argv.includes('--inventory-events') ? data=>{
     data.hero.data.values.items={equipped:[],sections:[{id:'bag',name:'Сумка',slots:{torch:0,rope:1},
       items:[{uid:'torch',name:'Факел',count:3},{uid:'rope',name:'Верёвка',count:2}]}]}
+  } : process.argv.includes('--rest-dice') ? ({hero})=>{
+    hero.data.values.hp={current:28,max:29,temp:2,hitDice:[{die:'d8',total:2,used:0},{die:'d10',total:2,used:2}]}
+    hero.data.values.CON={value:14}
   } : process.argv.includes('--resource-events') || process.argv.includes('--resource-revoked') ? data=>{
     Object.assign(data.hero.data.values,structuredClone(data.rested.data.values))
     data.hero.data.values.spells.slot_pools.short_rest=[{level:2,total:2,used:1}]

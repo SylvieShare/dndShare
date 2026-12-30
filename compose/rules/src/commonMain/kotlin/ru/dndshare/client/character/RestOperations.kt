@@ -32,14 +32,9 @@ fun restPatches(
             "used" to JsonPrimitive(pool.used)))
     }
     if (kind == "long") {
-        var remaining = policy.hitDice
-        val restored = pools.map { row ->
-            val used = row["used"].number()
-            val requested = if (input["recovery"] is JsonObject)
-                input["recovery"].objectValue()[row.text("die")].number() else remaining
-            val amount = minOf(remaining, used, requested.coerceAtLeast(0))
-            remaining -= amount
-            JsonObject(row + ("used" to JsonPrimitive(used - amount)))
+        val recovery = derived.longRestDice(input["recovery"] as? JsonObject)
+        val restored = pools.zip(recovery) { row, allocation ->
+            JsonObject(row + ("used" to JsonPrimitive(allocation.pool.used - allocation.count)))
         }
         update(
             "hp",

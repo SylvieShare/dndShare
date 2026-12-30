@@ -22,6 +22,21 @@ fun CharacterSheet.hitPools():List<HitPool> {
     return grouped.values.toList()
 }
 
+data class HitDieRecovery(val pool: HitPool, val count: Int) {
+    val availableAfter get() = pool.remaining + count
+}
+
+/** Go sets the edition budget. Spend it in sheet order, as in the original editor. */
+fun DndDerivedValues.longRestDice(requested: JsonObject? = null): List<HitDieRecovery> {
+    var left = metrics.rest.hitDice
+    return sheet.hitPools().map { pool ->
+        val wanted = if (requested == null) left else requested[pool.die].number().coerceAtLeast(0)
+        val count = minOf(left, pool.used, wanted)
+        left -= count
+        HitDieRecovery(pool, count)
+    }
+}
+
 fun CharacterSheet.withHitPoolRemaining(pool: HitPool, remaining: Int): JsonArray {
     require(remaining in 0..pool.total)
     var used = pool.total - remaining
@@ -53,7 +68,7 @@ fun validDawnFormula(value:String):Boolean {
 data class RestRoll(val title:String,val formula:String,val dice:List<Int>,val amount:Int,
     val key:String="",val rolled:Int=amount)
 data class RestResult(val changes:List<SheetPatch>,val rolls:List<RestRoll>,val recovered:Int,
-    val dawn:JsonObject?=null)
+    val dawn:JsonObject?=null,val restoredDice:List<HitDieRecovery> = emptyList())
 
 /** Resolve only on confirmation. The generated patches, including every rolled
  * amount, enter the same durable edit and are never rolled again on delivery. */
@@ -77,12 +92,19 @@ fun prepareRest(
         if (kind=="short") {
             val modifier=derived.metrics.stats.getValue("CON").modifier
             put("hitDiceSpent",buildJsonArray {
-                for (pool in pools) repeat(spent[pool.die] ?: 0) {
-                    val face=die(pool.sides)
-                    require(face in 1..pool.sides)
-                    val healing=(face+modifier).coerceAtLeast(0)
-                    add(buildJsonObject { put("die",pool.die);put("healing",healing) })
-                    lines+=RestRoll("Кость хитов","1"+pool.die+signed(modifier),listOf(face),healing)
+                val current=sheet.values["hp"].objectValue()["current"].number().coerceAtLeast(0)
+                var missing=(derived.hpMaximum()-current).coerceAtLeast(0)
+                for (pool in pools) {
+                    for (n in 0 until (spent[pool.die] ?: 0)) {
+                        if (missing==0) break
+                        val face=die(pool.sides)
+                        require(face in 1..pool.sides)
+                        val healing=(face+modifier).coerceAtLeast(0)
+                        val applied=minOf(healing,missing)
+                        missing-=applied
+                        add(buildJsonObject { put("die",pool.die);put("healing",applied) })
+                        lines+=RestRoll("Кость хитов","1"+pool.die+signed(modifier),listOf(face),applied,rolled=healing)
+                    }
                 }
             })
         }
@@ -107,5 +129,6 @@ fun prepareRest(
     val changes=restPatches(derived,input)
     val next=sheet.copy(data=applySheetPatches(sheet.data,changes))
     val delta=next.values["hp"].objectValue()["current"].number()-sheet.values["hp"].objectValue()["current"].number()
-    return RestResult(changes,lines,delta,if (kind=="dawn") dawnSummary(derived,next,lines) else null)
+    return RestResult(changes,lines,delta,if (kind=="dawn") dawnSummary(derived,next,lines) else null,
+        if (kind=="long") derived.longRestDice().filter { it.count>0 } else emptyList())
 }

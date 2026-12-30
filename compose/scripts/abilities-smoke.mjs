@@ -165,7 +165,7 @@ export async function dawnSmoke(page,url,capture,requests,historyEvents){
   await tap(58,390)
   await capture('last-pending')
   assert.equal(writes(),0)
-  const rolled=await commit(169,659,'dice_roll')
+  const rolled=await commit(169,700,'dice_roll')
   const lost=await magic()
   assert.equal(rolled.checkId,'check-amber')
   assert.equal(rolled.source.itemId,879)

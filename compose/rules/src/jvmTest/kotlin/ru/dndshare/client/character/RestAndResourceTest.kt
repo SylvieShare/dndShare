@@ -28,7 +28,9 @@ class RestAndResourceTest {
         }
         assertEquals(2,calls)
         assertEquals(11,outcome.recovered)
-        assertEquals(listOf(8,5),outcome.rolls.map { it.amount })
+        assertEquals(listOf(8,5),outcome.rolls.map { it.rolled })
+        assertEquals(listOf(8,3),outcome.rolls.map { it.amount })
+        assertEquals(outcome.recovered,outcome.rolls.sumOf { it.amount })
         val changed=base.applyList(outcome.changes)
         assertEquals(18,changed.values["hp"].objectValue()["current"].number())
         assertEquals(3,changed.values["hp"].objectValue()["temp"].number())
@@ -43,6 +45,40 @@ class RestAndResourceTest {
         assertEquals(2,calls)
         assertFailsWith<IllegalArgumentException> { prepareRest(DndDerivedValues(base,items).tested(),"short",mapOf("d8" to 2)) }
         assertFailsWith<IllegalArgumentException> { prepareRest(DndDerivedValues(base,items).tested(),"short",mapOf("d12" to 1)) }
+    }
+
+    @Test fun shortRestStopsBeforeRollingUnneededDiceAndOnlyLogsActualHealing() {
+        val hero=sheet("""{"hp":{"current":9,"max":10,"temp":2,"hitDice":[
+            {"die":"d8","total":3,"used":0},{"die":"d10","total":1,"used":0}]},"CON":{"value":14}}""")
+        val derived=DndDerivedValues(hero,emptyMap()).tested()
+        var rolls=0
+        val short=prepareRest(derived,"short",mapOf("d10" to 1,"d8" to 3)) {
+            assertEquals(8,it)
+            rolls++
+            6
+        }
+        assertEquals(1,rolls)
+        assertEquals(1,short.recovered)
+        assertEquals(8,short.rolls.single().rolled)
+        assertEquals(1,short.rolls.single().amount)
+        val after=hero.applyList(short.changes)
+        assertEquals(listOf(1,0),after.hitPools().map { it.used })
+        val event=short.events(derived,"short").single().data
+        assertEquals(1,event["hpRecovered"].number())
+        assertEquals(json("""{"die":"d8","count":1}"""),event["hitDiceSpent"].arrayValue().single())
+        val full=prepareRest(DndDerivedValues(after,emptyMap()).tested(),"short",mapOf("d8" to 1)) {
+            error("A full character must not roll")
+        }
+        assertTrue(full.changes.isEmpty())
+        assertTrue(full.rolls.isEmpty())
+    }
+
+    @Test fun zeroHealingStillSpendsTheDieAndContinuesToNextRoll() {
+        val hero=sheet("""{"hp":{"current":3,"max":4,"hitDice":[{"die":"d6","total":3,"used":0}]},"CON":{"value":6}}""")
+        val faces=listOf(1,4).iterator()
+        val short=prepareRest(DndDerivedValues(hero,emptyMap()).tested(),"short", mapOf("d6" to 3)) { faces.next() }
+        assertEquals(listOf(0,1),short.rolls.map { it.amount })
+        assertEquals(2,hero.applyList(short.changes).hitPools().single().used)
     }
 
     @Test fun restHistoryAndSheetAgreeWhenPenaltyExceedsBase() {
@@ -74,10 +110,20 @@ class RestAndResourceTest {
         assertEquals(3,edited.hitPools().first().used)
         assertEquals(2,DndDerivedValues(edited,emptyMap()).tested().metrics.rest.hitDice)
         assertEquals(4,DndDerivedValues(edited.copy(sourceVersion="2024"),emptyMap()).tested().metrics.rest.hitDice)
-        val fresh=edited.applyList(prepareRest(DndDerivedValues(edited,emptyMap()).tested(),"long").changes)
+        val derived=DndDerivedValues(edited,emptyMap()).tested()
+        val long=prepareRest(derived,"long")
+        val fresh=edited.applyList(long.changes)
+        assertEquals(listOf(2,0),derived.longRestDice().map { it.count })
+        assertEquals(fresh.hitPools().map { it.remaining },derived.longRestDice().map { it.availableAfter })
+        assertEquals(2,long.restoredDice.single().count)
+        assertEquals("d8",long.restoredDice.single().pool.die)
+        assertEquals(2,long.events(derived,"long").single().data["hitDiceRecovered"].number())
         assertEquals(listOf(1,1),fresh.hitPools().map { it.used })
         val updated=edited.copy(sourceVersion="2024")
-        assertTrue(updated.applyList(prepareRest(DndDerivedValues(updated,emptyMap()).tested(),"long").changes).hitPools().all { it.used==0 })
+        val modern=DndDerivedValues(updated,emptyMap()).tested()
+        val all=prepareRest(modern,"long")
+        assertEquals(listOf(3,1),all.restoredDice.map { it.count })
+        assertTrue(updated.applyList(all.changes).hitPools().all { it.used==0 })
     }
 
     @Test fun dawnValidatesBeforeRollingAndDoesNotRerollAFullSource() {
