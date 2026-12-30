@@ -42,6 +42,7 @@ func TestComposeRedChecksPostgres(t *testing.T) {
 			t.Fatalf("expected one recovered RED command, one event and one luck spent: %v", err)
 		}
 	})
+	t.Run("prior-series", checkPriorRedSeries)
 	t.Run("rolls", func(t *testing.T) { checkComposeRedChecks(t, sheet) })
 }
 

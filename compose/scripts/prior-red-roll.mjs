@@ -1,9 +1,10 @@
+import {createHash} from 'node:crypto'
 import assert from 'node:assert/strict'
 import {profileRecords} from './profile-boundary-smoke.mjs'
 
 // Vue's useRedCommands.js writes the object itself under an actor-scoped key,
 // outside the journal namespace. Do not initialize any Compose action slots.
-export async function redRollRecovery(page,url,capture,hero,original,receipt,fromVue=false){
+export async function redRollRecovery(page,url,capture,hero,original,receipt,fromVue=false,expectedStatus=200){
   assert.match(url,/^http:\/\/127\.0\.0\.1:\d+\/$/)
   const endpoint=url+'api/char/'+hero+'/red-roll'
   const {profile}=await profileRecords(page)
@@ -21,8 +22,8 @@ export async function redRollRecovery(page,url,capture,hero,original,receipt,fro
       tx.onabort=()=>reject(tx.error)
     }
   }),{key,original})
-  const readOriginal=()=>page.evaluate(key=>new Promise((resolve,reject)=>{
-    const open=indexedDB.open('dndshare-local',1)
+  const read=(database,key)=>page.evaluate(([database,key])=>new Promise((resolve,reject)=>{
+    const open=indexedDB.open(database)
     open.onerror=()=>reject(open.error)
     open.onsuccess=()=>{
       const db=open.result
@@ -31,38 +32,56 @@ export async function redRollRecovery(page,url,capture,hero,original,receipt,fro
       tx.oncomplete=()=>{db.close();resolve(row.result)}
       tx.onabort=()=>reject(tx.error)
     }
-  }),key)
-  assert.deepEqual(await readOriginal(),original)
+  }),[database,key])
+  const readOriginal=()=>read('dndshare-local',key)
+  const saved=await readOriginal()
+  assert.deepEqual(saved,original)
+  const stamp='sha256:'+createHash('sha256').update(JSON.stringify(saved)).digest('hex')
+  const marker='account:'+owner+':recovery:completed:'+key
+  const readStamp=()=>read('dndshare-compose',marker)
+  const previous=await readStamp()
+  assert.notEqual(previous,stamp)
   const sent=[]
-  page.on('request',req=>{if(req.url()===endpoint)sent.push(req.postDataJSON())})
+  const observe=req=>{if(req.url()===endpoint)sent.push(req.postDataJSON())}
+  page.on('request',observe)
   const tap=async(x,y)=>{await page.mouse.click(x,y,{delay:40});await page.waitForTimeout(550)}
-  await tap(350,112)
-  await capture('prior-roll-tools')
-  await tap(260,215)
+  async function openList(first=false){
+    await tap(350,112)
+    if(first)await capture('prior-roll-tools')
+    // A cold browser can still be showing the loading placeholders. Wait
+    // for the permission-checked actor lookup on both visits.
+    const actor=page.waitForResponse(r=>r.url()===url+'api/char/'+hero && r.ok(),{timeout:15000})
+    const [response]=await Promise.all([actor,tap(260,215)])
+    await response.finished()
+    await page.waitForTimeout(300)
+  }
+  await openList(true)
   await capture('prior-roll-list')
   assert.equal(sent.length,0)
   await tap(144,557)
   await capture('prior-roll-confirm')
   await tap(118,598)
+  assert.equal(await readStamp(),previous)
   assert.equal(sent.length,0)
   await tap(144,557)
   const [response]=await Promise.all([page.waitForResponse(endpoint,{timeout:10000}),tap(235,598)])
-  assert.equal(response.status(),200)
+  assert.equal(response.status(),expectedStatus)
   const received=await response.json()
   if(receipt)assert.deepEqual(received,receipt)
-  await capture('prior-roll-receipt')
-  const marker='account:'+owner+':recovery:completed:'+key
-  for(let n=0;n<40 && !(await profileRecords(page)).keys.includes(marker);n++)await page.waitForTimeout(100)
-  assert.ok((await profileRecords(page)).keys.includes(marker))
+  await capture(expectedStatus===200?'prior-roll-receipt':'prior-roll-rejected')
+  const expectedStamp=expectedStatus===200?stamp:previous
+  for(let n=0;n<40 && await readStamp()!==expectedStamp;n++)await page.waitForTimeout(100)
+  assert.equal(await readStamp(),expectedStamp)
   await page.reload()
   await page.waitForSelector('canvas')
   await page.waitForTimeout(1700)
-  await tap(350,112)
-  await tap(260,215)
+  await openList()
   await capture('prior-roll-reopened')
+  page.off('request',observe)
+  assert.equal(await readStamp(),expectedStamp)
   assert.deepEqual(sent,[original])
   assert.deepEqual(await readOriginal(),original)
-  console.log('Verified explicit confirmation, durable marker and unchanged source')
+  console.log('Verified explicit confirmation, marker and unchanged source',expectedStatus)
   return received
 }
 
