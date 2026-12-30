@@ -1,3 +1,4 @@
+import {configurePartySheet} from './fixture-party.mjs'
 import {configureHeavySheet} from './fixture-heavy-sheet.mjs'
 import {configureMetrics,configureStatMenu} from './fixture-stat.mjs'
 import fs from 'node:fs'
@@ -215,12 +216,8 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
       override:{name:'Дозорный',hp:14},hpCurrent:10,hpTemp:0,side:'enemy',tieBreak:2})
   } : process.argv.includes('--master-pair') ? data=>{
     const alt=process.argv.includes('--master-red')?data.runner:process.argv.includes('--master-v20')?data.heroes.get('night'):null
-    if(alt)Object.assign(data.hero,structuredClone(alt),{uuid:'hero',id:27})
-    Object.assign(data.hero,{userId:8,publicVisible:false})
-    Object.assign(data.party.session,{systemId:data.hero.sourceId,sourceVersionId:data.hero.sourceVersionId,
-      systemName:data.hero.sourceName,rulesVersion:data.hero.sourceVersion})
-    data.livePeers=true
-    data.masterPair=true
+    configurePartySheet(data,alt)
+    data.playerSheet=process.argv.includes('--serve') && process.argv.includes('--sheet-player')
     if(process.argv.includes('--master-turns')){
       assert.equal(alt,data.runner)
       data.tutorials.push({flowId:'session-dm',sourceKey:'source:3',device:'mobile',revision:57,status:'dismissed'})

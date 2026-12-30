@@ -3,11 +3,13 @@ import {profileRecords} from './profile-boundary-smoke.mjs'
 import {randomUUID} from 'node:crypto'
 import {sessionFixture,json} from './postgres-session.mjs'
 
-const [origin,hero]=process.argv.slice(2)
-const {browser,requests,errors,players,shot,tap}=await sessionFixture(origin,hero,'chat')
+const [origin,hero,kind]=process.argv.slice(2)
+const edition={dnd:1,red:3,v20:2}[kind]
+assert.ok(edition)
+const {browser,requests,errors,players,shot,tap}=await sessionFixture(origin,hero,'chat-'+kind)
 const mail=id=>origin+'/api/char/'+id+'/interactions'
 try{
-  const {master,uuid,room,owner,peer,observer,inbox,history}=await players(true)
+  const {master,uuid,room,owner,peer,observer,inbox,history}=await players(true,edition)
   // Wait for the application's own live refresh, without polling from the test.
   const delivery=({page,id})=>page.waitForResponse(async r=>{
     if(!r.url().startsWith(inbox(id))||!r.ok())return false
@@ -22,7 +24,7 @@ try{
   assert.deepEqual(received.events.map(e=>e.id),[event.id])
   await owner.page.waitForTimeout(900)
   await shot(owner.page,'received')
-  await tap(owner.page,302,41)
+  await tap(owner.page,kind==='dnd'?302:285,41)
   await shot(owner.page,'inbox')
   await tap(owner.page,115,183)
   await shot(owner.page,'thread')
@@ -74,6 +76,9 @@ try{
   for(const text of [first,'В полночь'])assert.ok(!JSON.stringify(outsider).includes(text))
   assert.deepEqual((await json(await observer.page.request.get(inbox(observer.id)))).events,[])
   assert.equal((await observer.page.request.get(history(hero,peer.id))).status(),403)
+  for(const name of ['owner','peer']){
+    assert.equal(requests.filter(r=>r.startsWith(name+' 200 GET /api/sessions/'+uuid+'/live')).length,1)
+  }
   assert.deepEqual(errors,[])
 }finally{
   console.log(requests.join('\n'),errors)

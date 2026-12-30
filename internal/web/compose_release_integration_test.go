@@ -183,10 +183,25 @@ func TestComposeRoundPostgres(t *testing.T) {
 }
 
 func TestComposeChatPostgres(t *testing.T) {
-	f := runComposeFixture(t, "chat-postgres.mjs", dndReleaseSheet, "peer", "observer")
-	var count int
-	if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM dndshare.session_interaction WHERE kind='chat_message'`).Scan(&count); err != nil || count != 2 {
-		t.Fatalf("expected exactly two chat messages, got %d: %v", count, err)
+	for _, sheet := range composeReleaseSystems() {
+		t.Run(sheet.name, func(t *testing.T) {
+			seed := func(t *testing.T, f authHTTPFixture) {
+				if sheet.name == "dnd" {
+					return
+				}
+				// Use the system's real name and document shape for the second player.
+				_, err := f.pool.Exec(t.Context(), `UPDATE dndshare."char" c SET data=jsonb_set($1::jsonb,$2::text[],to_jsonb(u.login))
+                    FROM dndshare.users u WHERE u.id=c.user_id AND u.login IN ('release-peer','release-observer')`, sheet.document, sheet.field)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			f := runSeededComposeFixture(t, "chat-postgres.mjs", sheet, seed, "peer", "observer")
+			var count int
+			if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM dndshare.session_interaction WHERE kind='chat_message'`).Scan(&count); err != nil || count != 2 {
+				t.Fatalf("expected exactly two chat messages, got %d: %v", count, err)
+			}
+		})
 	}
 }
 

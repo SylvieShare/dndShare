@@ -151,23 +151,12 @@ internal fun SheetPage(
             // An old membership reply may race a closed stream. Do not reopen a rejected room
             // during this visit. A transfer to another room should still be discovered immediately.
             var detached by remember(id,space) { mutableStateOf(emptySet<String>()) }
-            val memberships = rememberRequest(id,space,editable,dnd,detached) {
+            val memberships = rememberRequest(id,space,editable,detached) {
                 if (editable) repo.sessions(id).filterNot { it.uuid in detached } else emptyList()
             }
             val eventSession=repo.masterSession ?: activeSheetSession(memberships.value.orEmpty(),rolls.chosen)
-            if (editable && !dnd && eventSession != null && !offline) {
-                val stream = remember(space,eventSession) { space.sessions.live(eventSession) }
-                val liveRoom by key(eventSession) { stream.collectAsState(LiveSession()) }
-                val members = liveRoom.participants
-                val member = members?.singleOrNull { it.text("charUuid") == id }
-                LaunchedEffect(eventSession, liveRoom.revoked, members) {
-                    if (liveRoom.revoked || (members != null && member == null)) {
-                        detached = detached + eventSession
-                    }
-                }
-                RefreshLiveSheet(eventSession to id, liveRoom, member?.get("version").referenceId(),
-                    sheet.version, current && !saved.pending && !request.loading && !action.busy, request::retry)
-            }
+            // PartyButton owns the single owner stream for every system.
+            // A GM editing someone else's sheet has a separate, revocable grant.
             val editor=remember(repo,id,saved,editable,data,current,eventSession) {
                 SheetEditor(saved,editable,action,repo,id,{ request.value=it },rolls,data,current,eventSession)
             }
@@ -194,9 +183,9 @@ internal fun SheetPage(
             }, clone = {
                 action.run { nav.go("/char/" + repo.clone(id)) }
             }, history = { selectTab(SheetTab.History) }, party = {
-                if (editable && dnd) party(PartyAccess(id,memberships,rolls.chosen,{ rolls.chosen=it },
+                if (editable) party(PartyAccess(id,memberships,rolls.chosen,{ rolls.chosen=it },
                     { room -> detached=detached+room },
-                    editor.enabled && !saved.pending && !request.loading && !action.busy,sheet.version,{ request.retry() }))
+                    editor.enabled && !saved.pending && !request.loading && !action.busy,sheet,{ request.retry() }))
             })
             val sharing=if (dnd) rememberFormulaSharing(id,editor.owner) else null
             if (dnd) {

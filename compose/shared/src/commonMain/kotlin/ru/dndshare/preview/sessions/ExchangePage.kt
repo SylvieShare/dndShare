@@ -163,17 +163,17 @@ private fun OfferItem(view: SessionView, peer: Pair<String,String>, id: String, 
 ) {
     val space = LocalSpace.current
     val repo = space.exchange
-    val data = rememberRequest(id,revision) {
+    val data = rememberRequest(id,revision,view.allowsApplications("items")) {
         val saved = space.characters.open(id)
         if (saved.pending) throw Problem(409,"Сначала сохраните лист и разрешите конфликты.")
-        saved.sheet to space.catalogue.references(saved.sheet.data)
+        val stacks=saved.sheet.partyStacks().toList()
+        val sources=if (stacks.isEmpty() || !view.allowsApplications("items")) emptyMap()
+            else space.catalogue.references(saved.sheet.data)
+        Triple(saved.sheet,stacks,sources)
     }
     var confirmation by remember(id, peer.first, view.session.uuid) { mutableStateOf<Pair<String,suspend () -> Unit>?>(null) }
-    Loaded(data) { (sheet, sources) ->
-        val model = sheet.values["items"].objectValue()
-        val stock = model["equipped"].arrayValue() + model["sections"].arrayValue().flatMap { it.objectValue()["items"].arrayValue() }
-        val wallet = sheet.values["money"].objectValue()["amounts"].objectValue()
-        if (peer.first != "dm" && wallet.isNotEmpty()) {
+    Loaded(data) { (sheet, stacks, sources) ->
+        if (peer.first != "dm" && sheet.hasPartyWallet()) {
             OfferCoins(sheet, enabled) { coin, amount, complete ->
                 confirmation = ("Передать $amount · ${coin.title} → " + peer.second) to suspend {
                     repo.coins(view, peer.first, sheet.version, coin.id.toLong(), amount)
@@ -186,18 +186,16 @@ private fun OfferItem(view: SessionView, peer: Pair<String,String>, id: String, 
             ShareHint("Мастер отключил передачу предметов.")
             return@Loaded
         }
-        for ((key,rows) in listOf("items" to stock,"weapon" to sheet.values["weapon"].arrayValue())) {
-            for (entry in rows.filterIsInstance<JsonObject>()) {
-                val uid = entry.text("uid").takeIf { it.isNotBlank() } ?: continue
-                if (!entry.activeUnit()) continue
-                val name = inventoryName(entry, sources)
-                val label = name + " × " + entry["count"].number(1)
-                ShareValueRow(label, "Передать", filled = true, onClick = if (!enabled) null else ({
-                    confirmation = ("Передать всю стопку «$label» → " + peer.second) to suspend {
-                        repo.give(view, peer.first, sheet.version, key, uid, name)
-                    }
-                }))
-            }
+        if (stacks.isEmpty()) ShareHint("Нет предметов для передачи.")
+        for ((key,entry) in stacks) {
+            val uid = entry.text("uid")
+            val name = inventoryName(entry, sources)
+            val label = name + " × " + entry["count"].number(1)
+            ShareValueRow(label, "Передать", filled = true, onClick = if (!enabled) null else ({
+                confirmation = ("Передать всю стопку «$label» → " + peer.second) to suspend {
+                    repo.give(view, peer.first, sheet.version, key, uid, name)
+                }
+            }))
         }
     }
     confirmation?.let { (label,commit) ->

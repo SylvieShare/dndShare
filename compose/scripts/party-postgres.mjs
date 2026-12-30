@@ -35,6 +35,19 @@ try{
     await page.waitForTimeout(2200)
     await shot(page,gm?'master':'owner')
   }
+  // A stale link must not silently open the only remaining room or read its inbox.
+  const retired='61111111-0000-4000-8000-000000000022'
+  const memberships=owner.waitForResponse(r=>r.url()===actor+'/sessions'&&r.ok(),{timeout:15000})
+  const ownerRequests=[]
+  owner.on('request',r=>ownerRequests.push(r.url()))
+  await owner.goto(origin+'/char/'+hero+'?session='+retired,{waitUntil:'domcontentloaded'})
+  assert.deepEqual((await (await memberships).json()).sessions.map(s=>s.uuid),[uuid])
+  await owner.waitForSelector('canvas')
+  await owner.waitForTimeout(1400)
+  await tap(owner,kind==='dnd'?302:285,41)
+  await shot(owner,'unavailable-session')
+  assert.ok(!ownerRequests.some(url=>url.includes('/live')||url.includes('/interactions')||url.includes('/item-transfers')))
+  await owner.goto('about:blank')
   await Promise.all([open(owner,false),open(master,true)])
   assert.ok(!(await profileRecords(master)).keys.some(key=>key.endsWith(':sheet:'+hero)))
   async function draft(page,value,gm){
@@ -80,6 +93,9 @@ try{
     assert.ok((await field(page,gm)).equals(updated),'Owner and master show different values')
     return body
   }
+  assert.ok(ownerRequests.includes(actor+'/interactions?sessionUuid='+uuid))
+  assert.equal(ownerRequests.filter(url=>url.startsWith(room+'/live')).length,1)
+  assert.ok(!requests.some(r=>r.startsWith('guest ') && r.endsWith('/interactions')))
   const initial=await (await owner.request.get(actor)).json()
   assert.equal(initial.templateName,red?'CYBERPUNK_RED':vampire?'VTM20':'DND5')
   assert.equal(initial.sourceVersionId,edition)

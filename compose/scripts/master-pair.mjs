@@ -10,6 +10,9 @@ export async function masterPair(page,url,capture,output,requests){
   const owner=await page.context().browser().newContext({viewport,locale:'ru-RU',extraHTTPHeaders:{'x-test-role':'player'}})
   const player=await owner.newPage()
   const errors=[]
+  const ownerRequests=[],gmRequests=[]
+  player.on('request',r=>ownerRequests.push(r.url()))
+  page.on('request',r=>gmRequests.push(r.url()))
   player.on('pageerror',error=>errors.push(error.message))
   const base=url+'api/char/hero'
   const room=url+'api/sessions/table'
@@ -31,6 +34,18 @@ export async function masterPair(page,url,capture,output,requests){
     assert.equal(original.templateName,red?'CYBERPUNK_RED':vampire?'VTM20':'DND5')
     await shot('sheet')
     await player.screenshot({path:path.join(output,prefix+'-owner.png')})
+    const inbox=address=>address.startsWith(base+'/interactions?sessionUuid=table')
+    assert.ok(ownerRequests.some(inbox),'Owner did not subscribe to the party inbox')
+    assert.ok(!gmRequests.some(inbox),'GM must not open another player’s inbox')
+    const details=player.waitForResponse(r=>r.url()===room && r.ok(),{timeout:10000})
+    await tap(player,red||vampire?285:302,40)
+    const view=await (await details).json()
+    assert.equal(view.myCharUuid,'hero')
+    assert.equal(view.myRole,'player')
+    await player.screenshot({path:path.join(output,prefix+'-party.png')})
+    assert.equal(ownerRequests.filter(value=>value.startsWith(room+'/live')).length,1)
+    await player.keyboard.press('Escape')
+    await player.waitForTimeout(600)
     const value=doc=>red?doc.data.values.identity.handle:vampire?doc.data.values.char_name:doc.data.values.notes
     const name=doc=>value(doc).replace(/<[^>]+>/g,'')
     const stored=async(target,id)=>target.evaluate(async id=>{

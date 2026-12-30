@@ -1,6 +1,10 @@
 package ru.dndshare.preview
 
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import ru.dndshare.client.character.CharacterSheet
+import ru.dndshare.client.character.activeUnit
+import ru.dndshare.client.character.arrayValue
 import ru.dndshare.client.character.objectValue
 import ru.dndshare.client.model.*
 
@@ -12,9 +16,23 @@ internal data class PartyAccess(
     val select:(String)->Unit,
     val detached:(String)->Unit,
     val ready:Boolean,
-    val version:Long,
+    val sheet:CharacterSheet,
     val refresh:()->Unit,
 )
+
+/** The exchange API accepts inventory and weapon stacks by uid. Derive
+ * availability from the actual document, including imported sheets. */
+internal fun CharacterSheet.partyStacks():Sequence<Pair<String,JsonObject>> = sequence {
+    val bag=values["items"].objectValue()
+    suspend fun SequenceScope<Pair<String,JsonObject>>.emitRows(key:String,rows:List<JsonElement>) {
+        for (row in rows) if (row is JsonObject && row.text("uid").isNotBlank() && row.activeUnit()) yield(key to row)
+    }
+    emitRows("items",bag["equipped"].arrayValue())
+    for (section in bag["sections"].arrayValue()) emitRows("items",section.objectValue()["items"].arrayValue())
+    emitRows("weapon",values["weapon"].arrayValue())
+}
+
+internal fun CharacterSheet.hasPartyWallet()=values["money"].objectValue()["amounts"].objectValue().isNotEmpty()
 
 internal fun JsonObject.participantName(): String {
     val fields = this["data"].objectValue()["values"].objectValue()

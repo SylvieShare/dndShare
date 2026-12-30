@@ -1,5 +1,14 @@
+export function configurePartySheet(data,alt){
+  if(alt)Object.assign(data.hero,structuredClone(alt),{uuid:'hero',id:27})
+  Object.assign(data.hero,{userId:8,publicVisible:false})
+  Object.assign(data.party.session,{systemId:data.hero.sourceId,sourceVersionId:data.hero.sourceVersionId,
+    systemName:data.hero.sourceName,rulesVersion:data.hero.sourceVersion})
+  data.livePeers=true
+  data.masterPair=true
+}
+
 // Separate browser contexts use different identities, one shared local room and real SSE sockets.
-export function partyServer({party,hero,user,masterPair}){
+export function partyServer({party,hero,user,masterPair,playerSheet=false}){
   const root='/sessions/table'
   const clients=new Set()
   const lead={...party.participants[0],version:hero.version,templateName:hero.templateName,data:hero.data,color:'#7c5cff'}
@@ -19,7 +28,7 @@ export function partyServer({party,hero,user,masterPair}){
   }
   function notify(){for(const client of clients)push(client)}
   return (p,req,res,body,reply)=>{
-    const member=req.headers['x-test-role']==='player'
+    const member=playerSheet || req.headers['x-test-role']==='player'
     if(p==='/user/checkAuth'&&member)return reply({auth:true,user:{...user,id:8,roles:[],login:'Игрок'}})
     if(masterPair){
       if(p==='/chars')return reply({chars:member?[hero]:[],sessionsByChar:{}})

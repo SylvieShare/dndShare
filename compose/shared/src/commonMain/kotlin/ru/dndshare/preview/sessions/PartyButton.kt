@@ -27,16 +27,15 @@ internal fun PartyButton(access:PartyAccess) {
     if (roster.isEmpty() && !open) return
     val session=current?.uuid
     val offline=LocalOffline.current
-    val stream=remember(space,session,offline) {
+    val stream=remember(space,id,session,offline) {
         if (session==null || offline) kotlinx.coroutines.flow.flowOf(LiveSession())
         else space.sessions.live(session)
     }
-    val live by key(session,offline) { stream.collectAsState(LiveSession()) }
+    val live by key(space,id,session,offline) { stream.collectAsState(LiveSession()) }
     val member = live.participants?.singleOrNull { it.text("charUuid")==id }
-    var seen by remember(session,id) { mutableStateOf(false) }
-    if (member!=null) SideEffect { seen=true }
-    val detached = live.revoked || (seen && live.connected && live.participants!=null && member==null)
-    LaunchedEffect(session,detached) {
+    // A membership can disappear before the very first roster snapshot.
+    val detached = live.revoked || (current?.isGm==false && live.connected && live.participants!=null && member==null)
+    LaunchedEffect(space,id,session,detached) {
         if (session!=null && detached) {
             open=false
             access.detached(session)
@@ -44,7 +43,7 @@ internal fun PartyButton(access:PartyAccess) {
     }
     if (detached) return
     val remoteVersion = member?.text("version")?.toLongOrNull()
-    RefreshLiveSheet(session to id, live, remoteVersion, access.version, access.ready, access.refresh)
+    RefreshLiveSheet(session to id, live, remoteVersion, access.sheet.version, access.ready, access.refresh)
     val relevant=remember(live.events) {
         live.events.filter { it.text("type") in setOf("item_transfer","chat_message","rps_challenge") }
     }
@@ -117,7 +116,6 @@ internal fun PartyButton(access:PartyAccess) {
                 Loaded(details) { view ->
                     if (view.master || view.myCharUuid!=id || view.session.uuid!=current.uuid) {
                         ShareHint("Для этого персонажа отправка в сессии недоступна.")
-                        ShareSecondaryButton({ finish();nav.go("/sessions/"+current.uuid) },enabled=!busy) { Text("К сессии") }
                     } else {
                         val people=live.participants ?: view.participants
                         var tab by remember { mutableIntStateOf(startTab) }
@@ -132,6 +130,8 @@ internal fun PartyButton(access:PartyAccess) {
                             page=section
                             tab=2
                         }
+                        val canGiveItems=view.allowsApplications("items") && remember(access.sheet) { access.sheet.partyStacks().any() }
+                        val canGive=canGiveItems || access.sheet.hasPartyWallet()
                         val others=people.filter { it.text("charUuid").isNotBlank() && it.text("charUuid")!=id }
                         if (!busy) ScrollTabs(listOf("Игроки · "+others.size,"События · $waiting","Обмен"),tab) {
                             if (it==2 && tab!=it) { page=0;peer="" }
@@ -147,14 +147,14 @@ internal fun PartyButton(access:PartyAccess) {
                                         MemberIdentity(person,menu=false,compact=true)
                                         FlowRow {
                                             ShareTextButton({ openExchange(uuid,0) }) { Text("Написать") }
-                                            ShareTextButton({ openExchange(uuid,1) }) { Text("Передать") }
+                                            if (canGive) ShareTextButton({ openExchange(uuid,1) }) { Text("Передать") }
                                             ShareTextButton({ startRound=true;openExchange(uuid,0) }) { Text("Игра") }
                                             if (person["canOpenSheet"]==JsonPrimitive(true))
                                                 ShareTextButton({ finish();nav.go("/char/"+uuid) }) { Text("Лист") }
                                         }
                                     }
                                 }
-                                ShareSecondaryButton({ openExchange("dm",1) }) { Text("Передать мастеру") }
+                                if (canGiveItems) ShareSecondaryButton({ openExchange("dm",1) }) { Text("Передать мастеру") }
                             }
                             1 -> Loaded(inbox) { received ->
                                 if (received.partial) ShareTextButton(inbox::retry) { Text("Повторить загрузку части событий") }
@@ -184,5 +184,15 @@ internal fun PartyButton(access:PartyAccess) {
             }
         }
     },confirmButton={ ShareTextButton(::finish,enabled=!busy) { Text("Закрыть") } },
-        dismissButton={ ShareTextButton({ menu.retry();revision++ },enabled=!busy) { Text("Обновить") } })
+        dismissButton={
+            ShareTextButton({ menu.retry();revision++ },enabled=!busy) { Text("Обновить") }
+            if (current!=null) ShareTextButton({
+                open=false
+                nav.go("/sessions/"+current.uuid)
+            },enabled=!busy && !offline) {
+                Icon(painterResource(Res.drawable.lucide_scroll_text),null,Modifier.size(16.dp))
+                Spacer(Modifier.width(5.dp))
+                Text("К сессии")
+            }
+        })
 }

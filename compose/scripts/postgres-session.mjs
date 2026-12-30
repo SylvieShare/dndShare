@@ -59,10 +59,10 @@ export async function sessionFixture(origin,hero,label){
   }
   const shot=(page,name)=>page.screenshot({path:join(output,name+'.png')})
   const tap=async(page,x,y)=>{await page.mouse.click(x,y,{delay:50});await page.waitForTimeout(650)}
-  async function players(withObserver=false){
+  async function players(withObserver=false,edition=1){
     const mail=id=>origin+'/api/char/'+id+'/interactions'
     const master=await login('guest')
-    const {uuid}=await json(await master.request.post(sessions,{data:{name:'Маяк',systemId:1,sourceVersionId:1}}))
+    const {uuid}=await json(await master.request.post(sessions,{data:{name:'Маяк',systemId:edition,sourceVersionId:edition}}))
     const room=sessions+'/'+uuid
     async function join(name){
       const page=await login(name)

@@ -219,12 +219,11 @@ internal fun SheetLoadingHeader(sheet: CharacterSheet?, entry: SheetEntry?, dnd:
             }
         }
     }, actions = {
-        if (dnd && !preview && own) {
+        if (!preview && own) {
             ShareIconButton({}, enabled = false) { Icon(painterResource(Res.drawable.lucide_users), null) }
-            if (wide || tablet) ShareIconButton({}, enabled = false) { Icon(painterResource(Res.drawable.lucide_moon), null) }
+            if (dnd && (wide || tablet)) ShareIconButton({}, enabled = false) { Icon(painterResource(Res.drawable.lucide_moon), null) }
         }
         if (preview) ShareTextButton(LocalNav.current::back) { Text("К созданию") }
-        else if (!dnd) ShareTextButton({}, enabled = false) { Text("Меню") }
         else ShareIconButton({}, enabled = false) { Icon(painterResource(Res.drawable.lucide_settings), null) }
     })
 }
@@ -267,18 +266,17 @@ internal fun SheetHeader(
                     SheetHealth(hp, max, readOnly = !editor.canEdit,
                         open = if (!editor.canEdit || editor.enabled) ({ panel = "Хиты" }) else null)
                 } else if (sheet.templateName=="CYBERPUNK_RED") {
-                    Text(redRoleSummary(sheet.values,redRoleNames),color=Share.colors.secondary,fontSize=11.sp,lineHeight=14.sp,maxLines=2)
+                    val roles=redRoleSummary(sheet.values,redRoleNames).replace(" · ","\u00a0·\u00a0")
+                    Text(roles,color=Share.colors.secondary,fontSize=11.sp,lineHeight=14.sp,maxLines=2,
+                        overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 } else if (dnd) ShareHint(sheet.subtitle().ifBlank { sheet.sourceName })
             }
     }, actions = {
-            if (dnd && !preview) {
-                if (editor.owner) party()
-                if ((wide || tablet) && editor.canEdit) ShareIconButton({ panel = "Отдых" }) {
-                    Icon(painterResource(Res.drawable.lucide_moon),"Отдых")
-                }
+            if (editor.owner && !preview) party()
+            if (dnd && !preview && (wide || tablet) && editor.canEdit) ShareIconButton({ panel = "Отдых" }) {
+                Icon(painterResource(Res.drawable.lucide_moon),"Отдых")
             }
             if (preview) ShareTextButton(nav::back) { Text("К созданию") }
-            else if (!dnd) ShareTextButton({ panel="Настройки листа" },Modifier.shareGuideAnchor("sheet-settings")) { Text("Меню") }
             else ShareIconButton({ panel = "Настройки листа" },Modifier.shareGuideAnchor("sheet-settings")) {
                 Icon(painterResource(Res.drawable.lucide_settings), "Настройки листа")
             }
