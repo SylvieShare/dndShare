@@ -39,7 +39,7 @@ internal class PriorArchive(
         val drafts = PriorWizardKind.entries.mapNotNull { kind ->
             source.confirmedWizard(owner,kind)?.also { require(it.key == kind.storageKey) }
         }
-        val queues = source.read(owner).filter { priorTarget(it.key,owner)?.type == PriorType.Character }
+        val queues = source.read(owner).filter { isPersonalPriorQueue(it.key,owner) }
         // Locks belong to the running Vue tab, not to the archived bytes.
         // Recovery always acquires the original editor lock before sending.
         val fresh = (drafts + queues).associate { it.key to it.copy(active=false) }
@@ -51,7 +51,7 @@ internal class PriorArchive(
         // Never discard a later edit to the same slot.
         val root = "account:$owner:"
         val merged = candidates.filterValues { row ->
-            if (priorTarget(row.key,owner)?.type == PriorType.Character) {
+            if (isPersonalPriorQueue(row.key,owner)) {
                 storage.read(root+"recovery:completed:"+row.key) != "sha256:"+row.fingerprint
             } else {
                 require(PriorWizardKind.entries.any { it.storageKey == row.key })
@@ -99,7 +99,7 @@ internal class PriorArchive(
             val live = source.read(account)
             live.mapTo(seenLive) { priorJournalKey(it.key) }
             val backup = saved().values.filter {
-                priorTarget(it.key,owner)?.type == PriorType.Character && priorJournalKey(it.key) !in seenLive
+                isPersonalPriorQueue(it.key,owner) && priorJournalKey(it.key) !in seenLive
             }
             check()
             return live + backup
@@ -112,7 +112,7 @@ internal class PriorArchive(
             check()
             val live = source.selected(account,key)
             if (live != null) seenLive += priorJournalKey(key)
-            if (live != null || priorTarget(key,owner)?.type != PriorType.Character) {
+            if (live != null || !isPersonalPriorQueue(key,owner)) {
                 check()
                 return live
             }

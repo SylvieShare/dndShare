@@ -65,23 +65,7 @@ export async function recoverVueEdit(browser,origin,output,requests,selectClient
     const next=await context.newPage()
     await next.goto(origin+'/#/account')
     await next.waitForSelector('canvas',{timeout:15000})
-    const prior=await next.evaluate(prefix=>new Promise((resolve,reject)=>{
-      const open=indexedDB.open('dndshare-local',1)
-      open.onerror=()=>reject(open.error)
-      open.onsuccess=()=>{
-        const db=open.result
-        const tx=db.transaction('records','readonly')
-        const store=tx.objectStore('records')
-        const range=IDBKeyRange.bound(prefix,prefix+String.fromCharCode(65535))
-        const keys=store.getAllKeys(range), values=store.getAll(range)
-        tx.oncomplete=()=>{
-          db.close()
-          if(keys.result.length!==1){reject(Error('Expected one real pending Vue edit'));return}
-          resolve({key:keys.result[0],record:values.result[0]})
-        }
-        tx.onabort=()=>reject(tx.error)
-      }
-    }),prefix)
+    const prior=await readVueQueue(next,prefix)
     assert.deepEqual(JSON.parse(prior.record).flight.packet,blocked[0])
     if(beforeImport)await beforeImport.rollback(next,prior)
     await recoverySmoke(next,origin+'/',async(name,delay=850)=>{
@@ -167,4 +151,24 @@ export async function recoverVueEdit(browser,origin,output,requests,selectClient
     }
     throw error
   } finally {await context.close()}
+}
+
+export function readVueQueue(page,prefix){
+  return page.evaluate(prefix=>new Promise((resolve,reject)=>{
+    const open=indexedDB.open('dndshare-local',1)
+    open.onerror=()=>reject(open.error)
+    open.onsuccess=()=>{
+      const db=open.result
+      const tx=db.transaction('records','readonly')
+      const store=tx.objectStore('records')
+      const range=IDBKeyRange.bound(prefix,prefix+String.fromCharCode(65535))
+      const keys=store.getAllKeys(range), values=store.getAll(range)
+      tx.oncomplete=()=>{
+        db.close()
+        if(keys.result.length!==1){reject(Error('Expected one real pending Vue edit'));return}
+        resolve({key:keys.result[0],record:values.result[0]})
+      }
+      tx.onabort=()=>reject(tx.error)
+    }
+  }),prefix)
 }

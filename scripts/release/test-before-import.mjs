@@ -7,7 +7,7 @@ import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {fixtureApi} from '../../compose/scripts/fixture-api.mjs'
 import {browserHost} from './browser-host.mjs'
-import {beforeVueImport} from './switch-before-import.mjs'
+import {beforeVueImport,recoverPriorMap} from './switch-before-import.mjs'
 import {recoverVueEdit} from './switch-prior.mjs'
 
 const root=fileURLToPath(new URL('../../',import.meta.url))
@@ -38,6 +38,8 @@ try {
         await recoverVueEdit(browser,origin,output,api.requests,select,lost,{
           beforeImport:beforeVueImport(origin,output,identity,api.requests,select),
         })
+        api=fixtureApi(true,{configure:data=>{identity=data.user}})
+        await recoverPriorMap(browser,origin,output,identity,api.requests,select,lost)
       }
     } finally {await browser.close()}
   }

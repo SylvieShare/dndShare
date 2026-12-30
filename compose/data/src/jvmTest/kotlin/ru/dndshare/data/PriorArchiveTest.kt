@@ -3,6 +3,10 @@ package ru.dndshare.data
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import kotlin.test.*
+import kotlinx.serialization.json.*
+import ru.dndshare.client.character.*
+import ru.dndshare.client.maps.*
+import ru.dndshare.client.model.*
 
 class PriorArchiveTest {
     private val draft = PriorRecord(PriorWizardKind.Red.storageKey,"secret draft","a".repeat(64))
@@ -79,6 +83,83 @@ class PriorArchiveTest {
         assertEquals(newer,returned.wizard(7,PriorWizardKind.Red))
     }
 
+    @Test fun preserveOnlyPersonalMapQueuesForTheirExactOwner()=runTest {
+        val db=Memory()
+        val legacy=Vue()
+        legacy.wizard=null
+        val journal=row.copy(key=priorPrefix+"7:map:room:queue:a")
+        val backup=journal.copy(key=journal.key.replace("journal:","local:").replace("room","other"))
+        legacy.entries=listOf(journal,backup)+listOf("7:session-map:s:room","7:global-map:s:room",
+            "encounter:7:s","72:map:room","7:map:room:bad").map { row.copy(key=priorPrefix+it) }
+        val archive=PriorArchive(legacy,db,db)
+        db.rows["profile"]="alice"
+        assertTrue(archive.capture(7,"alice"))
+        legacy.entries=emptyList()
+        assertTrue(archive.Reader(9) {}.read(9).isEmpty())
+        assertEquals(listOf(journal,backup),archive.Reader(7) {}.read(7))
+        db.rows["account:7:recovery:completed:"+journal.key]="sha256:"+journal.fingerprint
+        assertTrue(archive.capture(7,"alice"))
+        assertEquals(listOf(backup),archive.Reader(7) {}.read(7))
+    }
+
+    @Test fun mapRequiresLiveOwnershipAndResumesWithoutRepeatingALostWrite()=runTest {
+        val db=Memory()
+        val legacy=Vue()
+        legacy.wizard=null
+        val scene=newMapDocument(12,9)
+        val base=buildJsonObject { put("name","Дом"); put("document",scene) }
+        val edit=SheetPatch(path=sheetPath("name"),value=JsonPrimitive("Башня"))
+        val queue=PriorQueue(base,1,listOf(PriorGroup(listOf(edit))))
+        val entry=row.copy(key=priorPrefix+"7:map:room",value=WireJson.encodeToString(queue))
+        legacy.entries=listOf(entry)
+        var owned=false
+        var published=false
+        var writes=0
+        var identity=alice
+        fun remote()=buildJsonObject {
+            put("id","room");put("owned",owned);put("revision",1+writes)
+            put("name",if(writes==0) "Дом" else "Башня");put("document",scene)
+            if (published) put("publishedAt","2026-12-01")
+        }
+        val client=Client(Transport { path,method,_ ->
+            if (path!="/api/maps/room") identity
+            else if (method=="GET") Response(200,remote().toString())
+            else {
+                assertEquals("PATCH",method)
+                writes++
+                Response(0)
+            }
+        },db,prior=legacy)
+        suspend fun open(): Recovery {
+            client.account.restore()
+            return client.workspace(client.account.state.value).recovery
+        }
+        open()
+        legacy.entries=emptyList()
+        val service=open()
+        val item=service.list().single()
+        assertTrue(item.available)
+        assertFailsWith<Problem> { service.synchronize(item) }
+        owned=true
+        published=true
+        assertFailsWith<Problem> { service.synchronize(item) }
+        published=false
+        db.rows["account:7:map:room"]=WireJson.encodeToString(SavedMap(MapDraft(remote()),"Башня в работе"))
+        assertFailsWith<Problem> { service.synchronize(item) }
+        db.rows.remove("account:7:map:room")
+        assertEquals(0,writes)
+        assertFailsWith<Problem> { service.synchronize(item) }
+        assertEquals(1,writes)
+        identity=bob
+        assertTrue(open().list().isEmpty())
+        identity=alice
+        val returned=open()
+        returned.synchronize(returned.list().single())
+        assertTrue(returned.list().single().synchronized)
+        assertTrue(open().list().isEmpty())
+        assertEquals(1,writes)
+    }
+
     @Test fun onlyPersonalReceiptAndCheckpointReturnAfterProfileSwitch()=runTest {
         val db=Memory()
         val legacy=Vue()
@@ -92,6 +173,8 @@ class PriorArchiveTest {
         db.rows[marker]="sha256:"+row.fingerprint
         db.rows[attempt]="original mutation"
         db.rows[gm]="not personal"
+        val mapAttempt=attempt.replace("character:7:hero","7:map:room")
+        db.rows[mapAttempt]="map packet"
         identity=bob
         client.account.restore()
         assertTrue(db.rows.keys.none { it.startsWith(prefix) })
@@ -100,6 +183,7 @@ class PriorArchiveTest {
         assertEquals("sha256:"+row.fingerprint,db.rows[marker])
         assertEquals("original mutation",db.rows[attempt])
         assertNull(db.rows[gm])
+        assertEquals("map packet",db.rows[mapAttempt])
     }
 
     @Test fun expiredIdentityDoesNotRevealDetailsBeforeClaimingTheseExactBytes()=runTest {

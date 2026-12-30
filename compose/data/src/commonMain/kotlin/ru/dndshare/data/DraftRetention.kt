@@ -54,7 +54,7 @@ internal suspend fun LocalStore.expireAccount(owner: Long, receiptsOnly: Boolean
         // switch. A GM command or a session snapshot must not be archived here.
         for (prefix in listOf("recovery:attempt:", "recovery:completed:")) {
             for (record in vault.keys(root + prefix)) {
-                if (priorTarget(record.removePrefix(root + prefix),owner)?.type == PriorType.Character)
+                if (isPersonalPriorQueue(record.removePrefix(root + prefix),owner))
                     keep += record
             }
         }

@@ -17,10 +17,7 @@ import ru.dndshare.data.*
 
 @RunWith(AndroidJUnit4::class)
 class PriorSheetReceiptTest {
-    @Test fun replayAfterLaterEditUsesHistoryAndKeepsTheCapacitorJournal()=runBlocking {
-        val app=InstrumentationRegistry.getInstrumentation().targetContext
-        check(app.packageName=="ru.dndshare.preview.smoke")
-        val file=File.createTempFile("prior-sheet",".db",app.cacheDir)
+    private fun priorFile(app:Context,file:File):AndroidPriorStorage {
         val isolated=object:ContextWrapper(app) {
             override fun getApplicationContext():Context=this
             override fun getDatabasePath(name:String):File {
@@ -28,7 +25,73 @@ class PriorSheetReceiptTest {
                 return file
             }
         }
-        val prior=AndroidPriorStorage(isolated)
+        return AndroidPriorStorage(isolated)
+    }
+
+    @Test fun mapKeepsOriginalMutationAcrossAccountSwitchAndDatabaseReopen()=runBlocking {
+        val app=InstrumentationRegistry.getInstrumentation().targetContext
+        check(app.packageName=="ru.dndshare.preview.smoke")
+        val file=File.createTempFile("prior-map",".db",app.cacheDir)
+        val prior=priorFile(app,file)
+        val owner=7285
+        var account=owner
+        val id="room-"+java.util.UUID.randomUUID()
+        val key=priorPrefix+"$owner:map:$id"
+        val changes="""[{"op":"set","path":["name"],"value":"Башня"}]"""
+        val journal="""{"version":4,"base":{"name":"Дом","document":{}},
+            "queue":[{"patches":$changes,"metadata":{}}]}"""
+        val packets=mutableListOf<JsonObject>()
+        val network=Transport { path,method,body ->
+            when(path) {
+                "/api/user/checkAuth" -> Response(200,"""{"auth":true,"user":{"id":$account,"login":"fixture"}}""")
+                "/api/maps/$id" -> {
+                    assertEquals(owner,account)
+                    if(method=="GET") Response(200,"""{"id":"$id","revision":4,"document":{},"name":"Дом","owned":true}""")
+                    else {
+                        assertEquals("PATCH",method)
+                        val packet=Json.parseToJsonElement(requireNotNull(body)).jsonObject
+                        packets.add(packet)
+                        if(packets.size==1) Response(0) else
+                            Response(200,"""{"fromVersion":4,"version":5,"mutationId":${packet["mutationId"]},"patches":$changes}""")
+                    }
+                }
+                else -> error(path)
+            }
+        }
+        try {
+            SQLiteDatabase.openOrCreateDatabase(file,null).use { db->
+                db.execSQL("CREATE TABLE records (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+                db.execSQL("INSERT INTO records VALUES(?,?)",arrayOf(key,journal))
+            }
+            for ((step,user) in listOf(owner,7286,owner,7286,owner).withIndex()){
+                account=user
+                AndroidStorage(app).use { storage ->
+                    val client=Client(network,storage,prior=prior)
+                    client.account.restore()
+                    val recovery=client.workspace(client.account.state.value).recovery
+                    if(user!=owner) assertTrue(recovery.list().isEmpty())
+                    else {
+                        val item=recovery.list().single()
+                        when(step){
+                            0 -> try { recovery.synchronize(item);fail("Expected network failure") } catch (_:Problem) {}
+                            2 -> recovery.synchronize(item)
+                            4 -> assertTrue(item.synchronized)
+                        }
+                    }
+                }
+            }
+            assertEquals(2,packets.size)
+            assertEquals(packets.first(),packets.last())
+            assertEquals(journal,prior.read(owner.toLong()).single().value)
+        } finally { SQLiteDatabase.deleteDatabase(file) }
+        Unit
+    }
+
+    @Test fun replayAfterLaterEditUsesHistoryAndKeepsTheCapacitorJournal()=runBlocking {
+        val app=InstrumentationRegistry.getInstrumentation().targetContext
+        check(app.packageName=="ru.dndshare.preview.smoke")
+        val file=File.createTempFile("prior-sheet",".db",app.cacheDir)
+        val prior=priorFile(app,file)
         val key=priorPrefix+"character:7284:hero:queue:android"
         val changes="""[{"op":"set","path":["values","notes"],"value":"Запись игрока"}]"""
         val journal="""{"version":4,"base":{"values":{"notes":"До"}},"queue":[],

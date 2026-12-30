@@ -63,6 +63,14 @@ internal fun priorTarget(source: String, account: Long): PriorTarget? {
     }
 }
 
+/** Only queues with a personal owner can survive a login change.
+ * Session access and GM rights must be re-established independently. */
+internal fun isPersonalPriorQueue(key: String, owner: Long): Boolean =
+    when (priorTarget(key,owner)?.type) {
+        PriorType.Character, PriorType.Map -> true
+        else -> false
+    }
+
 @Serializable
 internal data class PriorGroup(val patches: List<SheetPatch>, val metadata: JsonObject = buildJsonObject {})
 
