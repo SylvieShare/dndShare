@@ -42,13 +42,12 @@ internal fun GlobalSearch(context: GameContext,close: () -> Unit) {
     val found=rememberRequest(context,query,library) {
         if (!enough) return@rememberRequest emptyList<CatalogueItem>()
         delay(250)
-        library?.filter(context.sourceVersionId,null,query)?.take(8) ?: repo.page(context,null,query,null,0,8)
+        library?.quickItems(context.sourceVersionId,query) ?: repo.page(context,null,query,null,0,8)
     }
     val words=rememberRequest(context,query,library) {
         if (!enough) return@rememberRequest emptyList<Suggest>()
         delay(250)
-        library?.metadata?.suggests?.values?.asSequence()?.flatten()?.filter { it.matchesSearch(query) }
-            ?.take(8)?.toList() ?: repo.searchWords(context,query)
+        library?.quickWords(query) ?: repo.searchWords(context,query)
     }
     val rows=remember(articles,found.value,words.value,index.value,library) {
         val categories=(index.value?.types ?: library?.metadata?.types).orEmpty().associateBy { it.id }

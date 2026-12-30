@@ -68,12 +68,11 @@ func collectSuggests(rows pgx.Rows) ([]Suggest, error) {
 	return out, rows.Err()
 }
 
-// SearchSuggestsByName ищет подсказки по подстроке value (ILIKE). При userId != nil видны
+// SearchSuggestsByName ищет подсказки по значению и коду. При userId != nil видны
 // базовые (user_id IS NULL) и собственные; иначе — только базовые.
 func (s *Store) SearchSuggestsByName(ctx context.Context, q string, userID *int64, limit int, sourceID *int64) ([]Suggest, error) {
-	pattern := "%" + q + "%"
-	args := []any{pattern}
-	where := []string{"s.value ILIKE $1"}
+	args := []any{catalogueTerm(q)}
+	where := []string{"(" + catalogueContainsSQL("s.value", "$1") + " OR " + catalogueContainsSQL("s.code", "$1") + ")"}
 	if userID != nil {
 		args = append(args, *userID)
 		where = append(where, fmt.Sprintf("(s.user_id IS NULL OR s.user_id = $%d)", len(args)))
@@ -86,7 +85,7 @@ func (s *Store) SearchSuggestsByName(ctx context.Context, q string, userID *int6
 	}
 	args = append(args, limit)
 	query := suggestSelect + ` JOIN dndshare.suggest_type st ON st.id = s.type_id WHERE ` +
-		strings.Join(where, " AND ") + fmt.Sprintf(" ORDER BY lower(s.value), s.id LIMIT $%d", len(args))
+		strings.Join(where, " AND ") + fmt.Sprintf(` ORDER BY %s COLLATE "C", s.id, s.type_id LIMIT $%d`, catalogueKeySQL("s.value"), len(args))
 	rows, err := s.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err

@@ -85,6 +85,33 @@ class CatalogueFiltersTest {
         assertEquals(listOf(12L,13L),find("spell","magic_item"))
     }
 
+    @Test fun quickResultsMatchPostgresBeforeTakingEight() {
+        val records = listOf(
+            entry(15,9).copy(name="Ежовый щит"),
+            entry(11,9).copy(name="Ёжовый щит"),
+            entry(12,9).copy(name="Ежовый шлем",nameEn="Ward_100%"),
+            entry(13,9).copy(name="Ёжовый посох",hidden=true),
+            entry(14,9).copy(name="Ежовый жезл",compatibility=listOf(Compatibility(2,"native"))),
+            entry(16,9).copy(name="Копьё",nameEn="WardB1000"),
+            entry(21,9).copy(name="Ёжовый амулет",userId=101),
+            entry(2,7).copy(name="Ёжовый плащ"),
+        )
+        val words = listOf(Suggest(3,4,"Ёжовый щит",code="light_armor"),
+            Suggest(1,4,"Ежовый шлем",code="lightXarmor"),Suggest(2,4,"Ёжовый плащ",code="light_armor_own",userId=101))
+        val meta = HandbookMetadata(types=listOf(ItemType(9,"Класс")),suggests=mapOf("4" to words))
+        val library = Library(meta,records.associateBy { it.id })
+        assertEquals(listOf(21L,11L,12L,15L),library.quickItems(1,"  ёЖОВЫЙ  ").map { it.id })
+        assertEquals(listOf(21L,12L,11L,15L),library.filter(1,9,"еЖовый").map { it.id })
+        for (term in listOf("100%","WARD_")) assertEquals(12L,library.quickItems(1,term).single().id)
+        assertEquals(16L,library.quickItems(1,"КОПЬЕ").single().id)
+        assertEquals(listOf(2L,3L),library.quickWords("LIGHT_").map { it.id })
+        assertEquals(listOf(2L,1L,3L),library.quickWords(" ежовый ").map { it.id })
+        val many = (50L downTo 30L).map { entry(it,9).copy(name="Тест",userId=if(it==50L)101L else null) }
+        val crowded = Library(meta.copy(suggests=mapOf("4" to many.map { Suggest(it.id,4,it.name) })),many.associateBy { it.id })
+        assertEquals(listOf(50L)+(30L..36L),crowded.quickItems(1,"тест").map { it.id })
+        assertEquals((30L..37L).toList(),crowded.quickWords("тест").map { it.id })
+    }
+
     @Test fun sameNameReferencesRemainDistinctAndFindable() {
         val field=CatalogueFacet("classes.id",buildJsonObject { put("filter_item_type",9) })
         val options=field.options(emptyList(),listOf(entry(1,9).copy(name="Бард"),entry(2,9).copy(name="Бард")))

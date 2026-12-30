@@ -81,6 +81,8 @@ Vite HMR может перезагрузить страницу и искази�
 
 ## Профили runner
 
+Профили backend и db игнорируют оставшиеся в окружении пути `DND_COMPOSE_RELEASE`, `DND_VUE_MATRIX` и `DNDSHARE_STOCK_MATRIX`. Для репетиций с браузером или снимком используйте соответствующий явный профиль compose-db, vue-db или stock-db. Это исключает незапланированный запуск браузера с тайм-аутом обычных Go-тестов.
+
 Нативные Gradle-проверки запускаются отдельно на Windows из
 [инструкции сборки](../native/README.md). `testDebugUnitTest` проверяет чистую
 логику, а `connectedDebugAndroidTest` — Room/SQLite и Ktor MockEngine на Android:

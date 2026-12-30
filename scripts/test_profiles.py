@@ -15,6 +15,19 @@ class ComposeReleaseProfile(unittest.TestCase):
         with patch("sys.argv", ["test.py", *args]), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             return runner.main()
 
+    def test_backend_does_not_inherit_browser_or_matrix_inputs(self):
+        env = {"DND_COMPOSE_RELEASE": "standalone", "DND_VUE_MATRIX": "matrix.json",
+               "DNDSHARE_STOCK_MATRIX": "stock.json", "GOCACHE": "cache"}
+        for database in [True, False]:
+            with patch.object(runner, "postgres", side_effect=lambda values: contextlib.nullcontext(
+                    dict(values, DNDSHARE_TEST_REQUIRED="1"))), patch.object(runner, "run") as run:
+                runner.backend(env, database)
+                self.assertEqual(len(run.call_args_list), 3)
+                for call in run.call_args_list:
+                    self.assertEqual(set(call.kwargs["env"]).intersection(env), {"GOCACHE"})
+                self.assertEqual("DNDSHARE_TEST_REQUIRED" in run.call_args_list[0].kwargs["env"], database)
+                self.assertEqual(env["DND_COMPOSE_RELEASE"], "standalone")
+
     def test_group_results_ignore_browser_messages_and_reject_skips(self):
         output = '{"Action":"output","Output":"failed request, --- FAIL: Example"}'
         passed = '{"Action":"pass","Test":"Example"}'

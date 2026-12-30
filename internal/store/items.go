@@ -154,14 +154,27 @@ func (s *Store) GetByTypeAndUser(ctx context.Context, typeID int64, userID *int6
 	return s.searchItems(ctx, typeID, nil, userID, limit, offset, filters, scope)
 }
 
-// SearchByTypeAndName — то же, но с ILIKE-поиском по русскому или английскому имени.
+// SearchByTypeAndName ищет буквальную подстроку в русском и английском имени.
 func (s *Store) SearchByTypeAndName(ctx context.Context, typeID int64, q string, userID *int64, limit, offset int, filters []ItemFilter, scope ContentScope) ([]Item, error) {
 	return s.searchItems(ctx, typeID, &q, userID, limit, offset, filters, scope)
 }
 
+// Match the downloaded catalogue even on clusters using the C locale (where
+// lower leaves Cyrillic uppercase). Only fixed column names enter SQL here.
+func catalogueKeySQL(column string) string {
+	return "translate(lower(btrim(" + column + ")), 'ЁёАБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ', 'ееабвгдежзийклмнопрстуфхцчшщъыьэюя')"
+}
+
+func catalogueTerm(q string) string {
+	return strings.ReplaceAll(strings.ToLower(strings.TrimSpace(q)), "ё", "е")
+}
+
+func catalogueContainsSQL(column, placeholder string) string {
+	return "strpos(" + catalogueKeySQL(column) + ", " + placeholder + ") > 0"
+}
+
 func itemNameSearchPredicate(alias, placeholder string) string {
-	return "(" + alias + ".name ILIKE " + placeholder +
-		" OR COALESCE(" + alias + ".name_en, '') ILIKE " + placeholder + ")"
+	return "(" + catalogueContainsSQL(alias+".name", placeholder) + " OR " + catalogueContainsSQL(alias+".name_en", placeholder) + ")"
 }
 
 func prefixedItemColumns(alias string) string {
@@ -232,7 +245,7 @@ func (s *Store) searchItems(ctx context.Context, typeID int64, q *string, userID
 	}
 
 	if q != nil && strings.TrimSpace(*q) != "" {
-		where = append(where, itemNameSearchPredicate("i", add("%"+*q+"%")))
+		where = append(where, itemNameSearchPredicate("i", add(catalogueTerm(*q))))
 	}
 
 	where = appendContentScopeSQL(where, &args, scope)
@@ -296,7 +309,7 @@ func (s *Store) searchItems(ctx context.Context, typeID int64, q *string, userID
 	}
 
 	sql := "SELECT " + itemSelectColumns("i") + " FROM dndshare.active_item i " + itemMediaJoins("i") + " WHERE " + strings.Join(where, " AND ") +
-		" ORDER BY i.name, i.id LIMIT " + add(limit) + " OFFSET " + add(offset)
+		" ORDER BY " + catalogueKeySQL("i.name") + ` COLLATE "C", i.id LIMIT ` + add(limit) + " OFFSET " + add(offset)
 	rows, err := s.pool.Query(ctx, sql, args...)
 	if err != nil {
 		return nil, err
@@ -348,11 +361,11 @@ func (s *Store) SearchByTypesAndName(ctx context.Context, typeIDs []int64, q str
 	for i, id := range typeIDs {
 		ph[i] = add(id)
 	}
-	like := add("%" + q + "%")
+	term := add(catalogueTerm(q))
 	where := []string{
 		"NOT i.hidden",
 		"i.type_id IN (" + strings.Join(ph, ", ") + ")",
-		itemNameSearchPredicate("i", like),
+		itemNameSearchPredicate("i", term),
 	}
 	if userID != nil {
 		where = append(where, "(i.user_id IS NULL OR i.user_id = "+add(*userID)+")")

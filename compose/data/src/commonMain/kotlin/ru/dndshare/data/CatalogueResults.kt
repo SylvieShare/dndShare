@@ -7,9 +7,19 @@ import ru.dndshare.client.model.*
 
 fun String.searchKey(): String = trim().lowercase().replace('ё', 'е')
 
-fun Suggest.matchesSearch(query: String): Boolean {
-    val term = query.searchKey()
-    return value.searchKey().contains(term) || code.orEmpty().searchKey().contains(term)
+fun Suggest.matchesSearch(query: String): Boolean = matchesKey(query.searchKey())
+
+private fun Suggest.matchesKey(term: String): Boolean =
+    value.searchKey().contains(term) || code.orEmpty().searchKey().contains(term)
+
+/** Apply the server order before the limit, independently of dictionary download order. */
+fun Library.quickWords(term: String): List<Suggest> {
+    val query = term.searchKey()
+    if (query.length !in 2..120) return emptyList()
+    return metadata.suggests.values.asSequence().flatten()
+        .filter { it.matchesKey(query) }
+        .sortedWith(compareBy<Suggest>({ it.value.searchKey() }, { it.id }, { it.typeId }))
+        .take(8).toList()
 }
 
 internal val catalogueOrder = compareBy<CatalogueItem>({ it.name.searchKey() }, { it.id })

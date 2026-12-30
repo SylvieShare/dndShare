@@ -21,9 +21,22 @@ data class Index(val types: List<ItemType>, val dictionaries: List<SuggestType>,
 @Serializable
 data class Library(val metadata: HandbookMetadata, val entries: Map<Long, CatalogueItem>) {
     fun filter(edition: Long, type: Long?, term: String, book: Long? = null,
-               books:Set<Long> = emptySet(),filters:JsonObject=JsonObject(emptyMap())): List<CatalogueItem> {
+               books:Set<Long> = emptySet(),filters:JsonObject=JsonObject(emptyMap())): List<CatalogueItem> =
+        matching(edition,type,term,if (book == null) books else setOf(book),filters).sortedWith(catalogueOrder).toList()
+
+    /** The header shows the first eight search-multi results, personal items first. */
+    fun quickItems(edition: Long, term: String): List<CatalogueItem> {
+        if (term.trim().length < 2) return emptyList()
+        val types = metadata.types.mapTo(mutableSetOf()) { it.id }
+        return matching(edition,null,term,emptySet(),JsonObject(emptyMap()))
+            .filter { it.typeId in types }
+            .sortedWith(compareBy<CatalogueItem>({ it.userId == null }, { it.id }))
+            .take(8).toList()
+    }
+
+    private fun matching(edition: Long, type: Long?, term: String, publications: Set<Long>,
+                         filters: JsonObject): Sequence<CatalogueItem> {
         val query = term.searchKey()
-        val publications = if (book == null) books else setOf(book)
         val fields = filters.fieldFilters()
         return entries.values.asSequence().filter { item ->
             !item.hidden && (type == null || item.typeId == type) &&
@@ -31,7 +44,7 @@ data class Library(val metadata: HandbookMetadata, val entries: Map<Long, Catalo
                     item.contentSources.any { it.id in publications }) && fields.all { it.matches(item, entries) } &&
                 item.compatibility.any { it.sourceVersionId == edition && it.status in setOf("native", "compatible") } &&
                 (query.isBlank() || item.name.searchKey().contains(query) || item.nameEn.orEmpty().searchKey().contains(query))
-        }.sortedWith(catalogueOrder).toList()
+        }
     }
 }
 

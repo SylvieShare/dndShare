@@ -52,6 +52,11 @@ def postgres(env):
 
 
 def backend(env, database):
+    # These inputs belong to the explicit compose-db, vue-db and stock-db profiles.
+    # An inherited site must not start a browser under Go's ordinary test timeout.
+    env = env.copy()
+    for name in ("DND_COMPOSE_RELEASE", "DND_VUE_MATRIX", "DNDSHARE_STOCK_MATRIX"):
+        env.pop(name, None)
     if database:
         with postgres(env) as pg_env:
             run(["go", "test", "-count=1", "./..."], env=pg_env)
