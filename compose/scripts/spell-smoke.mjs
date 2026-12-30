@@ -348,3 +348,60 @@ export async function spellChargeSmoke(page,url,capture,requests){
   assert.deepEqual(amounts(await read()),[4,0])
   assert.equal(requests.filter(row=>row==='PATCH /char/hero/data').length,1)
 }
+
+// Open from a warm local document while the newer revision is still in flight.
+export async function slotRefreshSmoke(page,url,capture,requests,actor){
+  assert.equal(new URL(url).hostname,'127.0.0.1')
+  await page.setViewportSize({width:390,height:915})
+  const endpoint=url+'api/char/hero'
+  const route=url+'#/char/hero?tab=combat'
+  const tap=async(x,y)=>{await page.mouse.click(x,y,{delay:45});await page.waitForTimeout(600)}
+  await page.goto('about:blank')
+  const ready=page.waitForResponse(r=>r.url()===endpoint+'/sessions'&&r.ok())
+  await page.goto(route)
+  await ready
+  await page.waitForTimeout(1800)
+  await page.goto('about:blank')
+  const replacing=process.argv.includes('--replace-entry')
+  const gate=Promise.withResolvers()
+  await page.route(endpoint,async request=>{await gate.promise;await request.continue()},{times:1})
+  const refreshed=page.waitForResponse(r=>r.url()===endpoint&&r.ok())
+  await page.goto(route,{waitUntil:'domcontentloaded'})
+  await page.waitForSelector('canvas')
+  await capture('slots-cached',2000)
+  const controls=()=>page.screenshot({clip:{x:12,y:849,width:365,height:64}})
+  const closed=await controls()
+  await tap(144,455)
+  await capture('slots-menu')
+  await tap(150,655)
+  await capture('slots-before',1100)
+  assert.ok(!closed.equals(await controls()),'cast controls must be open before the refresh')
+  if(replacing)actor.data.values.spells.tabs[0].spells[0].id=53
+  else actor.data.values.spells.slot_pools.short_rest[0].used=1
+  actor.version++
+  gate.resolve()
+  await refreshed
+  await capture(replacing?'slots-replaced':'slots-after',1700)
+  assert.equal(closed.equals(await controls()),replacing,'only a replacement should close the old confirmation')
+  await tap(304,883)
+  assert.equal(requests.filter(r=>r==='POST /char/hero/spell-cast').length,0)
+  if(replacing){
+    assert.equal(actor.data.values.spells.slot_pools.long_rest[0].used,1)
+    assert.equal(actor.data.values.spells.slot_pools.short_rest[0].used,0)
+    return
+  }
+  await tap(235,654)
+  await capture('slots-choice')
+  await tap(122,752)
+  await capture('slots-confirm')
+  const cast=page.waitForResponse(r=>r.url()===endpoint+'/spell-cast',{timeout:8500})
+  await tap(304,883)
+  const response=await cast
+  assert.ok(response.ok())
+  const packet=response.request().postDataJSON()
+  assert.equal(packet.pool,'long_rest')
+  assert.equal(packet.spendSlot,true)
+  assert.equal(actor.data.values.spells.slot_pools.long_rest[0].used,2)
+  assert.equal(actor.data.values.spells.slot_pools.short_rest[0].used,1)
+  assert.equal(requests.filter(r=>r==='POST /char/hero/spell-cast').length,1)
+}

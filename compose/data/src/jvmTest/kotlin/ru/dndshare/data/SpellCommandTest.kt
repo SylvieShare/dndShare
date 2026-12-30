@@ -24,6 +24,27 @@ class SpellCommandTest {
         put("targets",JsonArray(targets.map(::JsonPrimitive)))
     }
 
+    @Test fun exhaustedSelectionCannotSilentlySwitchRestPool() {
+        val reference=assertNotNull(findSpellReference(sheet,"spark"))
+        val options=spellSlotOptions(sheet,spell,reference)
+        val choice=SpellSlotSelection.initial(1,options)
+        assertEquals("short_rest",choice.pool)
+        val used=sheet.copy(data=applySheetPatches(raw,listOf(spellSlotUsedPatch(sheet,"short_rest",1,1))))
+        val remaining=spellSlotOptions(used,spell,reference)
+        assertNull(choice.available(remaining))
+        assertEquals("long_rest",remaining.single().text("pool"))
+        assertFailsWith<IllegalArgumentException> { spellCastIntent(used,cast("self"),derived.items,null) }
+        val switched=choice.copy(pool="long_rest")
+        assertNotNull(switched.available(remaining))
+        assertEquals("long_rest",switched.available(options.reversed())?.text("pool"))
+        val fields=JsonObject(cast("self")+("pool" to JsonPrimitive(switched.pool)))
+        assertEquals("long_rest",spellCastIntent(used,fields,derived.items,null).text("pool"))
+        assertNull(switched.available(remaining+remaining))
+        assertEquals((1..9).toList(),castCircles(1,remaining,false,true))
+        assertEquals(listOf(1),castCircles(1,remaining,true,true))
+        assertEquals(listOf(1),castCircles(1,remaining,false,false))
+    }
+
     @Test fun bookChangesPreserveGrantsAndSpend() {
         val config=BookConfig("Ритуалы",null,"spellbook",5,2,-1)
         val add=sheet.configureBook(null,config)

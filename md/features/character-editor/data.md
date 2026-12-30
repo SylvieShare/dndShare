@@ -186,6 +186,8 @@ copy in a tab remains. Creation, level-up, live sheet and print use this model.
 
 Смена экипировки и изменение доступных даров сохраняются одной правкой. Это работает и у персонажа без черт. Открытие листа не меняет документ. Для ручного пересчёта источников предусмотрена кнопка «Обновить черты и дары».
 
+Открытое окно сотворения в Compose [помнит круг и источник ячейки](../../../compose/rules/src/commonMain/kotlin/ru/dndshare/client/character/SpellSlotSelection.kt). Если после загрузки новой версии листа выбранный запас исчерпан, кнопка подтверждения недоступна до явного выбора другой ячейки или отключения расхода. Появление свободной ячейки другого источника не меняет прежний выбор. В режиме ручной отметки без расхода доступны круги от базового до девятого. Замена записи или смена режима подготовки закрывает старое меню.
+
 Spellbooks are stored in the current tabs-based contract. Components neither
 recognize nor write previous shared-list/source-setting fields. Preparation
 of older data is an explicit operation outside structural migrations.

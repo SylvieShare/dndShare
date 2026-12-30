@@ -110,9 +110,7 @@ fun spellCastIntent(
     require(pool in setOf("long_rest", "short_rest", "cantrip", "slotless"))
     if (spend)
         require(
-            spellSlotOptions(sheet, item, reference).any {
-                it.text("pool") == pool && it["level"].number() == level
-            }
+            SpellSlotSelection(level, pool).available(spellSlotOptions(sheet, item, reference)) != null
         ) {
             "Нет свободной ячейки выбранного круга."
         }

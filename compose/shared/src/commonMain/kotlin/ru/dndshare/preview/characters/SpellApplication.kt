@@ -24,12 +24,12 @@ internal fun CastPanel(
     val source = readout.reference
     val base = item.data["lvl"].number()
     val managed = base > 0 && source["slotless"] != JsonPrimitive(true)
-    val levels = slots.map { it["level"].number() }.distinct().sorted()
-    var level by remember(source, initial) { mutableIntStateOf(initial) }
+    var selection by remember(source, initial) { mutableStateOf(SpellSlotSelection.initial(initial,slots)) }
+    val level = selection.level
     val eligible = slots.filter { it["level"].number() == level }
-    var selectedPool by remember(level) { mutableStateOf("") }
-    val cost = eligible.firstOrNull { it.text("pool") == selectedPool } ?: eligible.firstOrNull()
+    val cost = selection.available(slots)
     var spend by remember(source) { mutableStateOf(managed && cost != null) }
+    val missingSlot = spend && cost == null
     val policy = remember(item, level) { spellTargetPolicy(item, level) }
     val creations = item.data["item_creation"].arrayValue().filterIsInstance<JsonObject>()
     var creation by remember(item) {
@@ -51,13 +51,14 @@ internal fun CastPanel(
     var option by remember(options) { mutableStateOf(options.firstOrNull()?.text("key").orEmpty()) }
     var manual by remember(item) { mutableStateOf(!policy.applicable) }
     val automatic = recipe == null && !manual
+    val levels = castCircles(base,slots,spend,manual && recipe == null)
     val condition = (recipe ?: options.find { automatic && it.text("key") == option })?.text("condition").orEmpty()
     val party = rememberApplicationParty(page.editor, automatic && !policy.selfOnly)
     val session = party.selected
     val room = party.view
     val others = automatic && !policy.selfOnly && room?.allowsApplications("spells") == true
     val players = if (others) room.applicationRecipients(page.id) else emptyMap()
-    var confirmed by remember(condition, option, recipe, level, session?.uuid) { mutableStateOf(false) }
+    var confirmed by remember(condition, option, recipe, selection, spend, session?.uuid) { mutableStateOf(false) }
     var targets by remember(session?.uuid, automatic, policy.maximum) {
         mutableStateOf(if (automatic && policy.selfOnly) SpellTargets(listOf("self")) else SpellTargets())
     }
@@ -65,7 +66,7 @@ internal fun CastPanel(
     val fields = buildJsonObject {
         put("entryKey", source.text("key"))
         put("castLevel", level)
-        put("pool", cost?.text("pool") ?: "long_rest")
+        put("pool", selection.pool.ifBlank { "long_rest" })
         put("spendSlot", spend)
         put("targets", JsonArray(targets.selected.map(::JsonPrimitive)))
         put("dmCount", targets.dm)
@@ -83,7 +84,7 @@ internal fun CastPanel(
     LaunchedEffect(busy, page.editor.rolls.applying) {
         if (!busy && page.editor.rolls.applying) close()
     }
-    val ready = page.enabled && check.isSuccess && validParty && !party.missing &&
+    val ready = page.enabled && !missingSlot && check.isSuccess && validParty && !party.missing &&
         !party.memberships.loading && party.memberships.failure == null
     FormDialog({ if (!busy) back() }, scrollable = true, title = { ShareHeading(item.name) },
         text = {
@@ -91,14 +92,20 @@ internal fun CastPanel(
                 if (managed) {
                     if (levels.size > 1 || level !in levels && levels.isNotEmpty())
                         ChooseRow("Круг ячейки", levels.map { it.toString() to "$it круг" }, listOf(level.toString())) {
-                            level = it.toInt()
+                            selection = SpellSlotSelection.initial(it.toInt(), slots)
                         }
                     CastSwitch("Потратить ячейку · $level круг", spend, !busy) { spend = it }
-                    if (spend && eligible.size > 1) ChooseRow("Источник ячейки", eligible.map {
+                    if (missingSlot) Text("Выбранная ячейка недоступна. Выберите другую или отключите расход.",
+                        color = Share.colors.warning)
+                    if (spend && (eligible.size > 1 || missingSlot && eligible.isNotEmpty())) ChooseRow("Источник ячейки", eligible.map {
                         val pool = it.text("pool")
                         pool to if (pool == "short_rest") "Короткий отдых" else "Долгий отдых"
-                    }, listOfNotNull(cost?.text("pool"))) { selectedPool = it }
-                    if (spend && cost != null) ShareHint("Останется ячеек · " + (cost["total"].number()-cost["used"].number()-1))
+                    }, listOfNotNull(cost?.text("pool"))) { selection = selection.copy(pool = it) }
+                    if (spend && cost != null) {
+                        val pool = if (selection.pool == "short_rest") "Короткий отдых" else "Долгий отдых"
+                        val left = cost["total"].number() - cost["used"].number() - 1
+                        ShareHint(if (eligible.size == 1) "$pool · останется $left" else "Останется ячеек · $left")
+                    }
                 } else if (base > 0) ShareHint("$level круг · без траты ячейки")
                 if (item.data["concentration"] == JsonPrimitive(true) && !held.isNullOrEmpty())
                     ShareHint("Прежняя концентрация и связанные эффекты прекратятся.")
@@ -160,7 +167,7 @@ internal fun CastPanel(
                     }) { Text("Сбросить недоступные цели") }
                 } else if (recipe == null) ShareHint("Ручная отметка не применяет эффекты к целям.")
                 if (linked.failure != null) ShareTextButton(linked::retry) { Text("Обновить названия из справочника") }
-                if (check.isFailure && !(automatic && targets.count == 0) && (condition.isBlank() || confirmed))
+                if (!missingSlot && check.isFailure && !(automatic && targets.count == 0) && (condition.isBlank() || confirmed))
                     Text(check.exceptionOrNull()?.message ?: "Проверьте параметры.", color = Share.colors.danger)
                 Feedback(page.action)
             }

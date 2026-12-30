@@ -103,6 +103,7 @@ const offlineHandbook = process.argv.includes('--offline-handbook')
 const historyStream=process.argv.includes('--chronicle-long')?{connections:[]}:null
 const redAcid=process.argv.includes('--red-impact')
 const historyEvents=redAcid?[redAcidEvent()]:chronicle?[saveEvent]:process.argv.includes('--chronicle-filters')?filterEvents():[]
+let slotActor
 const api = fixtureApi(process.argv.includes('--signed-in'),{
   chronicle:historyEvents,historyStream,
   thumbnail:process.argv.includes('--cover') ? fs.readFileSync(path.join(root,'shared/build/generated/dndArtwork/drawable/character_placeholder.png')) : undefined,
@@ -272,7 +273,13 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
     data.spark.data.concentration=false
     data.spark.data.item_creation=[{title:'Путевой запас',key:'rations',choose_count:true,
       condition:'Нужен мешочек.',outputs:[{item:902,count:3,duration:{kind:'hours',value:8}}]}]
-  } : process.argv.includes('--group-cast') || process.argv.includes('--spells') ? data=>{
+  } : process.argv.includes('--group-cast') || process.argv.includes('--spells') || process.argv.includes('--slot-refresh') ? data=>{
+    if(process.argv.includes('--slot-refresh')){
+      slotActor=data.hero
+      const book=slotActor.data.values.spells
+      book.tabs[0].spells=book.tabs[0].spells.filter(row=>row.key==='spark')
+      book.slot_pools.short_rest=[{level:1,total:1,used:0}]
+    }
     const group=process.argv.includes('--group-cast')
     data.spark.data.status_effects=[{key:'light',effect:{id:190,name:'Покров'},apply_on:'cast',
       condition:group?'Цель видит источник света.':''}]
@@ -955,6 +962,12 @@ async function check(){
     if (process.argv.includes('--signed-in') && process.argv.includes('--weapons')) {
       const {weaponSmoke}=await import('./weapon-smoke.mjs')
       await weaponSmoke(page,url,capture,api.requests)
+      assert.deepEqual(errors,[])
+      return
+    }
+    if (process.argv.includes('--signed-in') && process.argv.includes('--slot-refresh')) {
+      const {slotRefreshSmoke}=await import('./spell-smoke.mjs')
+      await slotRefreshSmoke(page,url,capture,api.requests,slotActor)
       assert.deepEqual(errors,[])
       return
     }

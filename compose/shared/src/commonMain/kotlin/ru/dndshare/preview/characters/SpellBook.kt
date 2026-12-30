@@ -273,7 +273,9 @@ internal fun SpellRow(
     val editor = page.editor
     val level = item?.data?.get("lvl").number()
     val prepare = tab?.text("mode") in setOf("prepared","spellbook") && level > 0
-    var panel by remember { mutableStateOf("") }
+    // A replacement may reuse an entry key. Never carry the previous
+    // confirmation, targets or removal dialog over to a different spell.
+    var panel by remember(page.id,ref,tab?.text("key"),tab?.text("mode"),item?.data) { mutableStateOf("") }
     val score=page.calculations[key]
     val readout = remember(page.derived,key,score) {
         if (score == null || item == null) null else runCatching {
