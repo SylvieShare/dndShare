@@ -248,7 +248,7 @@ internal fun SheetPage(
             if (red || sheet.templateName == "VTM20") {
                 if (tab == SheetTab.History) {
                     ShareTextButton({ selectTab(SheetTab.Stats) }) { Text("Вернуться к листу") }
-                    Page { ChangeList(editor, repo) }
+                    Page { ChangeList(editor, repo, request::retry) }
                 } else if (red) RedSheet(id, editor, preview != null, memberships, master?.takeIf { repo.masterSession != null }) { request.value = it }
                 else VampireSheet(editor,requireNotNull(display.vampire))
                 return@Loaded
@@ -283,7 +283,7 @@ internal fun SheetPage(
                                     SheetTab.Features -> Page { Abilities(editor, derived) }
                                     SheetTab.Inventory -> Page { Inventory(editor, derived) }
                                     SheetTab.Personality -> Page { Personality(editor) }
-                                    SheetTab.History -> Page { if (tab == page) ChangeList(editor, repo) }
+                                    SheetTab.History -> Page { if (tab == page) ChangeList(editor, repo, request::retry) }
                                     SheetTab.Reference -> Page { CombatTab(editor, derived) }
                                 }
                             }

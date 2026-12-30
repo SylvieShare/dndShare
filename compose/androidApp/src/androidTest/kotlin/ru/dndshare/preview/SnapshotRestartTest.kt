@@ -27,6 +27,7 @@ class SnapshotRestartTest {
             put("values",buildJsonObject { put("name",name);put("notes",notes) })
         }
         val sheet=CharacterSheet("DND5",owner,document("Лиса"),9,true,1,"DND5e",1,"2014")
+        val later=sheet.copy(version=10,data=document("Мира"))
         val key="account:$owner:sheet:$id"
         suspend fun run(resume:Boolean) {
             var attempts=0
@@ -34,7 +35,7 @@ class SnapshotRestartTest {
             val transport=Transport { path,method,raw ->
                 when {
                     path=="/api/user/checkAuth" -> Response(200,"""{"auth":true,"user":{"id":$owner,"login":"fixture"}}""")
-                    path==endpoint && method=="GET" -> Response(200,WireJson.encodeToString(sheet))
+                    path==endpoint && method=="GET" -> Response(200,WireJson.encodeToString(if (resume) later else sheet))
                     path=="$endpoint/snapshot-copy" && method=="POST" -> {
                         assertEquals(1,++attempts)
                         val packet=requireNotNull(raw)
@@ -50,7 +51,7 @@ class SnapshotRestartTest {
                             temp.writeText(packet)
                             assertTrue(temp.length()>300000)
                             assertTrue(temp.renameTo(proof))
-                            if (phase=="hold") { delay(90000);error("Process was not stopped") }
+                            if (phase=="hold") { delay(90000);throw AssertionError("Process was not stopped") }
                             Response(0)
                         }
                     }
@@ -67,13 +68,26 @@ class SnapshotRestartTest {
                     val saved=SavedSheet(sheet,SheetDraft(undo=listOf(step)))
                     assertTrue(storage.replace(key,storage.read(key),WireJson.encodeToString(saved)))
                 }
+                if (resume) {
+                    val current=requireNotNull(space.characters.cached(id))
+                    assertEquals(sheet,current.sheet)
+                    val step=sheetHistoryStep(sheet.data,listOf(
+                        SheetPatch(path=sheetPath("values","name"),value=JsonPrimitive("Мира"))))
+                    val newer=SavedSheet(later,current.draft.copy(undo=current.draft.undo+step))
+                    assertTrue(storage.replace(key,WireJson.encodeToString(current),WireJson.encodeToString(newer)))
+                }
                 val current=requireNotNull(space.characters.cached(id))
-                assertEquals(sheet,current.sheet)
-                val version=space.snapshots.list(id,current).rows.single()
+                assertEquals(if (resume) later else sheet,current.sheet)
+                val rows=space.snapshots.list(id,current).rows
+                if (resume) {
+                    assertEquals(2,rows.size)
+                    assertFalse(rows.first().unconfirmed)
+                }
+                val version=rows.last()
                 assertEquals(resume,version.unconfirmed)
                 if (resume) {
                     assertEquals("private-copy",space.snapshots.copy(version,retryConfirmed=true))
-                    assertEquals("private-copy",space.snapshots.list(id,current).rows.single().copyId)
+                    assertEquals("private-copy",space.snapshots.list(id,current).rows.last().copyId)
                 } else {
                     val failure=runCatching { space.snapshots.copy(version) }.exceptionOrNull()
                     assertEquals(0,(failure as Problem).status)

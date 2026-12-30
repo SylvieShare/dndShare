@@ -18,12 +18,12 @@ import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
 
 @Composable
-internal fun ChangeList(editor: SheetEditor, repo: Characters) {
+internal fun ChangeList(editor: SheetEditor, repo: Characters, refreshSheet: () -> Unit) {
     if (!editor.canEdit) return
     val id = editor.id
     var snapshots by remember(repo,id,editor.saved) { mutableStateOf(false) }
     val owner=editor.owner && repo.masterSession==null
-    if (owner && snapshots) SnapshotPanel(editor) { snapshots=false }
+    if (owner && snapshots) SnapshotPanel(editor,refreshSheet) { snapshots=false }
     var cursors by remember(repo, id, editor.sheet.version) { mutableStateOf(emptyList<Long>()) }
     val before = cursors.lastOrNull()
     val request = rememberRequest(repo, id, before, editor.sheet.version) { repo.history(id, before) }

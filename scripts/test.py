@@ -140,9 +140,12 @@ def stock_db(env, snapshot):
             env=dict(pg_env, DNDSHARE_STOCK_MATRIX=str(matrix)))
 
 
-def compose_db(env, site):
-    cases = "Release|Creation|Shared|ProfileSwap|Handoff|Party|Defenses|NpcImpact|Reserves|Chat|Round|Exchange|Stock|Formula|Cast|Resources|RestDice|ResourceRace|Admin|Catalogue|RedWeapon|RedImpact|RedRole|RedChecks|RedRecords".split("|")
-    if site.name != "split":
+COMPOSE_CASES = "Release|Creation|Shared|ProfileSwap|Handoff|Party|Defenses|NpcImpact|Reserves|Chat|Round|Exchange|Stock|Formula|Cast|Resources|RestDice|ResourceRace|Admin|Catalogue|Snapshots|RedWeapon|RedImpact|RedRole|RedChecks|RedRecords".split("|")
+
+
+def compose_db(env, site, requested=None):
+    cases = list(requested or COMPOSE_CASES)
+    if site.name != "split" and "Handoff" in cases:
         # The handoff test deliberately loads Vue before and after Compose.
         cases.remove("Handoff")
     output = Path(env.get("DND_COMPOSE_OUTPUT") or ROOT / "build" / "compose-db").resolve()
@@ -157,7 +160,13 @@ def main():
     parser.add_argument('--full', action='store_true', help='broad profile, only after a direct user request')
     parser.add_argument("--site", type=Path, help="staged split, primary or standalone directory for compose-db")
     parser.add_argument("--snapshot", type=Path, help="local catalogue_audit.py snapshot for stock-db")
+    parser.add_argument("--case", action="append", choices=COMPOSE_CASES,
+                        help="run a named compose-db group, repeat for more. Omit for release validation")
     args = parser.parse_args()
+    if args.case and args.profile != "compose-db":
+        parser.error("--case is only used by compose-db")
+    if args.case and len(set(args.case)) != len(args.case):
+        parser.error("specify each --case only once")
     if args.profile == "stock-db":
         if args.snapshot is None or not args.snapshot.is_file():
             parser.error("stock-db requires --snapshot pointing at a local catalogue JSON file")
@@ -169,6 +178,8 @@ def main():
             parser.error("compose-db requires --site")
         args.site = args.site.resolve()
         site = args.site
+        if site.name != "split" and "Handoff" in (args.case or []):
+            parser.error("Handoff requires a staged split site")
         if (site.name not in {"split", "primary", "standalone"} or not site.parent.name.startswith("run-")
                 or site.parent.parent.name != "web-switch"
                 or not all((site / file).is_file() for file in ("compose.html", "dnd-worker.js"))
@@ -192,7 +203,9 @@ def main():
     }
     selected = {"stock-db": ["stock-db"], "compose-db": ["compose-db"], "fast": ["backend", "frontend", "scripts", "wiki"], "db": ["backend"], "browser": ["browser"], "models": ["models"], "mechanics": ["mechanics"], "all": list(stages)}[args.profile]
     if args.profile == "compose-db":
-        stages["compose-db"] = lambda: compose_db(env, args.site)
+        stages["compose-db"] = lambda: compose_db(env, args.site, args.case)
+        if args.case:
+            print("Focused compose-db checks only: " + ", ".join(args.case), flush=True)
     if args.profile == "stock-db":
         stages["stock-db"] = lambda: stock_db(env, args.snapshot)
     results = []
@@ -204,6 +217,9 @@ def main():
         except (subprocess.CalledProcessError, RuntimeError, OSError) as error:
             print(f"{name}: {error}", file=sys.stderr)
             results.append({"stage": name, "status": "failed", "seconds": round(time.monotonic() - start, 2)})
+    if args.case:
+        results[0]["cases"] = args.case
+        results[0]["focused"] = True
     print("\nTest profile " + args.profile + ":\n" + json.dumps(results, indent=2), flush=True)
     return int(any(result["status"] != "passed" for result in results))
 

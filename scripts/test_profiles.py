@@ -1,6 +1,7 @@
 """Dispatch checks for the focused release profile. Never start a database or browser here."""
 import contextlib
 import io
+import re
 from pathlib import Path
 import tempfile
 import unittest
@@ -78,6 +79,32 @@ class ComposeReleaseProfile(unittest.TestCase):
                 self.assertEqual(Path(replay.kwargs["env"]["DNDSHARE_STOCK_MATRIX"]),
                                  runner.ROOT / "compose/build/stock-parity/commands.json")
 
+    def test_selected_groups_are_exact_and_reported_as_focused(self):
+        with tempfile.TemporaryDirectory() as root:
+            site = Path(root) / "web-switch" / "run-test" / "split"
+            site.mkdir(parents=True)
+            for name in ("index.html", "compose.html", "dnd-worker.js"):
+                (site / name).touch()
+            args = ["test.py", "compose-db", "--site", str(site), "--case", "Snapshots", "--case", "Catalogue"]
+            with patch.object(runner, "postgres", return_value=contextlib.nullcontext({})), patch.object(runner, "run") as run:
+                with patch("sys.argv", args), contextlib.redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(runner.main(), 0)
+                self.assertIn("^TestCompose(Snapshots|Catalogue)Postgres$", run.call_args.args[0])
+                self.assertIn('"focused": true', output.getvalue())
+
+    def test_invalid_selection_fails_before_database_start(self):
+        with tempfile.TemporaryDirectory() as root:
+            site = Path(root) / "web-switch" / "run-test" / "standalone"
+            site.mkdir(parents=True)
+            for name in ("compose.html", "dnd-worker.js"):
+                (site / name).touch()
+            for flags in (["--case", "Handoff"], ["--case", ".*"], ["--case", "Chat", "--case", "Chat"]):
+                with patch.object(runner, "postgres") as database, self.assertRaises(SystemExit):
+                    self.dispatch("compose-db", "--site", str(site), *flags)
+                database.assert_not_called()
+            with self.assertRaises(SystemExit):
+                self.dispatch("db", "--case", "Chat")
+
     def test_only_selected_test_uses_release_path(self):
         with tempfile.TemporaryDirectory() as root:
             site = Path(root) / "web-switch" / "run-test" / "split"
@@ -87,7 +114,16 @@ class ComposeReleaseProfile(unittest.TestCase):
             with patch.object(runner, "postgres", return_value=contextlib.nullcontext({})), patch.object(runner, "run") as run:
                 self.assertEqual(self.dispatch("compose-db", "--site", str(site)), 0)
                 run.assert_called_once()
-                self.assertEqual(run.call_args.args[0], ["go", "test", "-count=1", "-v", "-timeout", "20m", "-run", "^TestCompose(Release|Creation|Shared|ProfileSwap|Handoff|Party|Defenses|NpcImpact|Reserves|Chat|Round|Exchange|Stock|Formula|Cast|Resources|RestDice|ResourceRace|Admin|Catalogue|RedWeapon|RedImpact|RedRole|RedChecks|RedRecords)Postgres$", "./internal/web"])
+                groups = [
+                    name
+                    for file in (runner.ROOT / "internal/web").glob("*_test.go")
+                    for name in re.findall(r"^func TestCompose(\w+)Postgres\(", file.read_text(encoding="utf-8"), re.M)
+                ]
+                self.assertIn("Snapshots", groups)
+                self.assertIn("Catalogue", groups)
+                self.assertCountEqual(runner.COMPOSE_CASES, groups)
+                pattern = "^TestCompose(" + "|".join(runner.COMPOSE_CASES) + ")Postgres$"
+                self.assertEqual(run.call_args.args[0], ["go", "test", "-count=1", "-v", "-timeout", "20m", "-run", pattern, "./internal/web"])
                 self.assertEqual(run.call_args.kwargs["env"]["DND_COMPOSE_RELEASE"], str(site.resolve()))
 
 

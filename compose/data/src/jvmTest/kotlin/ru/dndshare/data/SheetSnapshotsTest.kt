@@ -20,15 +20,13 @@ class SheetSnapshotsTest {
         var denied=false
         var lost=false
         override suspend fun read(account:Long)=emptyList<PriorRecord>()
-        override suspend fun documentFingerprint(document:String)=
-            java.security.MessageDigest.getInstance("SHA-256").digest(document.encodeToByteArray()).toHexString()
         override suspend fun snapshots(owner:Long,id:String):PriorRecord? {
             assertEquals(7,owner.toInt())
             assertEquals("hero",id)
             reads++
             val value=JsonArray(originals).toString()
             return PriorRecord("dndshare.characterSnapshots.v1.hero",value,
-                documentFingerprint(value))
+                snapshotFingerprint(value))
         }
         val http=Transport { path,method,raw ->
             when(path) {
@@ -186,6 +184,62 @@ class SheetSnapshotsTest {
         assertEquals(doc("Ада"),row.document)
         assertEquals("new-copy",a.snapshots.copy(row))
         assertEquals(saved,a.characters.cached("hero"))
+    }
+
+    @Test fun lostUndoReceiptFollowsSameDocumentAfterMoreEditsAndRestart()=runTest {
+        val f=Fixture()
+        f.originals=emptyList()
+        val a=f.open()
+        val first=sheetHistoryStep(doc("Ада"),listOf(SheetPatch(path=sheetPath("values","name"),value=JsonPrimitive("Лиса"))))
+        fun save(vararg steps:SheetHistoryStep)=SavedSheet(f.sheet,SheetDraft(undo=steps.toList())).also {
+            f.db.rows["account:7:sheet:hero"]=WireJson.encodeToString(it)
+        }
+        val original=a.snapshots.list("hero",save(first)).rows.single()
+        f.lost=true
+        assertEquals(0,assertFailsWith<Problem> { a.snapshots.copy(original) }.status)
+        val second=sheetHistoryStep(f.sheet.data,listOf(SheetPatch(path=sheetPath("values","notes"),value=JsonPrimitive("Новая запись"))))
+        f.sheet=f.sheet.copy(version=10,data=buildJsonObject {
+            put("values",buildJsonObject { put("notes","Новая запись");put("name","Лиса") })
+        })
+        val saved=save(first,second)
+        val reopened=f.open()
+        val rows=reopened.snapshots.list("hero",saved).rows
+        assertEquals(listOf(doc("Лиса"),doc("Ада")),rows.map { it.document })
+        assertFalse(rows.first().unconfirmed)
+        assertTrue(rows.last().unconfirmed)
+        assertFailsWith<Problem> { reopened.snapshots.copy(rows.last()) }
+        f.lost=false
+        assertEquals("new-copy",reopened.snapshots.copy(rows.last(),true))
+        assertEquals(2,f.posted.size)
+        assertEquals(f.posted.first().toString(),f.posted.last().toString())
+        assertEquals("new-copy",reopened.snapshots.list("hero",saved).rows.last().copyId)
+        f.sheet=f.sheet.copy(version=11,data=doc("Лиса","Чужая правка"))
+        val different=reopened.snapshots.list("hero",save(first)).rows.single()
+        assertEquals(doc("Ада","Чужая правка"),different.document)
+        assertNull(different.copyId)
+        assertFalse(different.unconfirmed)
+    }
+
+    @Test fun oldUndoAttemptKeepsTheOriginalWireOrderAndId()=runTest {
+        val f=Fixture()
+        f.originals=emptyList()
+        val space=f.open()
+        val step=sheetHistoryStep(doc("Ада"),listOf(SheetPatch(path=sheetPath("values","name"),value=JsonPrimitive("Лиса"))))
+        f.sheet=f.sheet.copy(data=buildJsonObject {
+            put("values",buildJsonObject { put("notes","Записка");put("name","Лиса") })
+        })
+        val saved=SavedSheet(f.sheet,SheetDraft(undo=listOf(step)))
+        f.db.rows["account:7:sheet:hero"]=WireJson.encodeToString(saved)
+        val key="account:7:snapshot-copy:hero:undo:9:"+step.undo.id
+        val action="52000000-0000-4000-8000-000000000001"
+        f.db.rows[key]="sending:$action:9"
+        val row=space.snapshots.list("hero",saved).rows.single()
+        assertTrue(row.unconfirmed)
+        assertEquals("new-copy",space.snapshots.copy(row,true))
+        val packet=f.posted.single()
+        assertEquals(action,packet.text("clientActionId"))
+        assertEquals("""{"values":{"notes":"Записка","name":"Ада · снимок"}}""",packet["data"].toString())
+        assertEquals("sending:$action:9",f.db.rows[key])
     }
 
     @Test fun honorsRedAndVampireNamesAndSkipsUnknownShapes()=runTest {

@@ -6,8 +6,15 @@ import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 import kotlin.uuid.Uuid
 
+internal expect suspend fun snapshotFingerprint(document:String):String
+
+private fun JsonElement.orderedSnapshot():JsonElement=when(this) {
+    is JsonObject -> JsonObject(keys.sorted().associateWith { getValue(it).orderedSnapshot() })
+    is JsonArray -> JsonArray(map { it.orderedSnapshot() })
+    is JsonPrimitive -> this
+}
+
 interface PriorSheetStorage {
-    suspend fun documentFingerprint(document:String):String
     suspend fun snapshots(owner:Long,id:String):PriorRecord?
 }
 
@@ -29,7 +36,7 @@ class SheetSnapshots internal constructor(
     private val characters:Characters, private val prior:PriorSheetStorage?,
 ) {
     private val gate=Mutex()
-    private fun changed():Nothing=throw Problem(409,"Лист или снимки изменились. Откройте историю заново.")
+    private fun changed():Nothing=throw Problem(409,"Лист или снимки изменились. Обновите лист и выберите снимок заново.")
     private fun receipt(id:String,stamp:String)="snapshot-copy:$id:$stamp"
 
     private suspend fun verify(id:String,expected:SavedSheet):CharacterSheet {
@@ -58,13 +65,15 @@ class SheetSnapshots internal constructor(
         val remote=verify(id,expected)
         val rows=mutableListOf<LocalSheetVersion>()
         var warning:String?=null
-        suspend fun append(stamp:String,index:Int,legacy:Boolean,title:String,data:JsonObject) {
-            // The Vue list rotates. Keep the list stamp for freshness checks, but
-            // key recovery by this document so its receipt follows it across positions.
+        suspend fun append(stamp:String,index:Int,legacy:Boolean,title:String,data:JsonObject,stepId:String?=null) {
+            // The list position and source version are freshness guards, not the
+            // identity of a saved copy. Preserve the existing Vue key format.
             val oldKey=receipt(id,stamp)
-            val key=if (legacy) receipt(id,"document:"+requireNotNull(prior).documentFingerprint(data.toString())) else oldKey
+            val key=if (legacy) receipt(id,"document:"+snapshotFingerprint(data.toString()))
+                else receipt(id,"undo-document:${remote.templateName}:${remote.sourceVersionId}:${requireNotNull(stepId)}:"+
+                    snapshotFingerprint(data.orderedSnapshot().toString()))
             var state=local.read(key)
-            if (legacy && state==null) {
+            if (state==null) {
                 val previous=local.read(oldKey)
                 if (previous!=null) {
                     // The preceding client may still be open. Do not remove its marker.
@@ -77,7 +86,7 @@ class SheetSnapshots internal constructor(
                 state?.takeIf { it.startsWith("sending:") })
         }
         for ((i,pair) in history(expected).withIndex()) {
-            append("undo:${remote.version}:${pair.first}",i,false,listOf("До последней правки","Две правки назад","Три правки назад")[i],pair.second)
+            append("undo:${remote.version}:${pair.first}",i,false,listOf("До последней правки","Две правки назад","Три правки назад")[i],pair.second,pair.first)
         }
         if (prior!=null) try {
             val record=prior.snapshots(remote.userId,id)
@@ -118,15 +127,19 @@ class SheetSnapshots internal constructor(
             val pair=history(version.baseline).getOrNull(version.index) ?: changed()
             if (version.document!=pair.second || version.stamp!="undo:${base.version}:${pair.first}") changed()
         }
-        val next=copyDocument(base,version.document)
         val key=version.receiptKey
         // Older markers contain only the UUID. Never generate another UUID on retry.
-        val priorAttempt=version.attempt?.removePrefix("sending:")
+        // The API checks exact JSON bytes. Sort nested keys for new undo
+        // requests only. Vue and older pending packets retain their wire order.
+        val ordered=!version.legacy && (version.attempt==null || version.attempt.endsWith(":ordered"))
+        val document=copyDocument(base,version.document)
+        val next=if (ordered) document.orderedSnapshot() else document
+        val priorAttempt=version.attempt?.removePrefix("sending:")?.removeSuffix(":ordered")
         val action=priorAttempt?.substringBefore(':') ?: Uuid.random().toString()
         val submittedVersion=if (priorAttempt!=null && ':' in priorAttempt)
             priorAttempt.substringAfter(':').toLongOrNull()?.takeIf { it>=0 } ?: changed()
         else base.version
-        val sending="sending:$action:$submittedVersion"
+        val sending="sending:$action:$submittedVersion"+if (ordered) ":ordered" else ""
         val sheet=WireJson.encodeToString(version.baseline)
         // Keep the same request id across restarts and lost replies. Never fall back to public creation.
         if (!local.replacePair(LocalChange(key,version.attempt,sending),LocalChange("sheet:$id",sheet,sheet),sheetConditions(id)))

@@ -125,12 +125,6 @@ private external fun priorRecords(raw: String, exact: Boolean): Promise<JsString
 }""")
 private external fun localRecord(owner:String,key:String,limit:Int):Promise<JsString>
 
-@JsFun("""async raw => {
-    const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw))
-    return Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
-}""")
-private external fun snapshotDigest(raw:String):Promise<JsString>
-
 @JsFun("""key => {try{return localStorage.getItem(key)}catch{return null}}""")
 private external fun preference(key:String):String?
 
@@ -154,7 +148,6 @@ internal object BrowserPriorStorage : PriorStorage, PriorWizardStorage, PriorShe
     }
 
     override suspend fun wizard(owner:Long?,kind:PriorWizardKind)=readLocal(owner,kind.storageKey,2)
-    override suspend fun documentFingerprint(document:String)=snapshotDigest(document).await<JsString>().toString()
 
     override suspend fun snapshots(owner:Long,id:String):PriorRecord? {
         require(owner>0 && id.matches(Regex("[a-zA-Z0-9_-]{1,128}")))

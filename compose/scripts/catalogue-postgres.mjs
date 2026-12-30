@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
+import {waitForPrimaryAction} from './canvas-actions.mjs'
 import {sessionFixture,json} from './postgres-session.mjs'
 
 const [origin,hero]=process.argv.slice(2)
@@ -71,24 +72,7 @@ try {
   assert.equal(new URL(refused.url()).searchParams.get('expectedVersion'),saved.changedAt)
   // Compose renders the button on canvas. The rejected POST is followed
   // by a fresh GET, during which the retry action is still disabled.
-  const deadline=Date.now()+8000
-  while(true){
-    const sample=await page.screenshot({clip:{x:302,y:867,width:40,height:29}})
-    const ready=await page.evaluate(async data=>{
-      const image=new Image()
-      image.src='data:image/png;base64,'+data
-      await image.decode()
-      const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d')
-      ctx.drawImage(image,0,0)
-      const pixels=ctx.getImageData(0,0,40,29).data
-      let active=0
-      for(let i=0;i<pixels.length;i+=4)if(pixels[i+2]>180 && pixels[i+2]-pixels[i+1]>70)active++
-      return active>450
-    },sample.toString('base64'))
-    if(ready)break
-    assert.ok(Date.now()<deadline,'retry did not become available')
-    await page.waitForTimeout(100)
-  }
+  await waitForPrimaryAction(page,322,881)
   await shot(page,'conflict')
   const retry=page.waitForResponse(r=>r.url().startsWith(cover),{timeout:8000})
   await tap(page,315,883)

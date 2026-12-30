@@ -48,7 +48,7 @@ private fun ComparisonValue(label:String,value:JsonElement?) {
 }
 
 @Composable
-internal fun SnapshotPanel(editor:SheetEditor,close:()->Unit) {
+internal fun SnapshotPanel(editor:SheetEditor,refreshSheet:()->Unit,close:()->Unit) {
     val service=LocalSpace.current.snapshots
     val nav=LocalNav.current
     val request=rememberRequest(service,editor.id,editor.saved,retainOnFailure=false) {
@@ -58,6 +58,7 @@ internal fun SnapshotPanel(editor:SheetEditor,close:()->Unit) {
     var selected by remember(request.value) { mutableStateOf<LocalSheetVersion?>(null) }
     var confirming by remember(selected) { mutableStateOf(false) }
     val row=selected
+    val stale=row==null && request.failureStatus==409
     fun back() {
         if (action.busy) return
         action.error=null
@@ -67,7 +68,10 @@ internal fun SnapshotPanel(editor:SheetEditor,close:()->Unit) {
         dismissButton={ShareTextButton(::back,enabled=!action.busy) { Text(if (row==null) "Закрыть" else "Назад") }},
         confirmButton={
             when {
-                row==null -> ShareTextButton(request::retry,enabled=!request.loading) { Text("Обновить") }
+                stale -> ShareButton({close();refreshSheet()},enabled=!request.loading && !action.busy) { Text("Обновить лист") }
+                row==null -> if (request.failure==null) {
+                    ShareTextButton({action.error=null;request.retry()},enabled=!request.loading) { Text("Обновить") }
+                }
                 row.copyId!=null -> ShareButton({close();nav.go("/char/"+row.copyId)}) { Text("Открыть копию") }
                 row.unconfirmed -> ShareButton({confirming=true},enabled=editor.enabled,busy=action.busy) { Text("Повторить") }
                 !row.matches -> ShareButton({confirming=true},enabled=editor.enabled && !request.loading,busy=action.busy) {
@@ -77,8 +81,10 @@ internal fun SnapshotPanel(editor:SheetEditor,close:()->Unit) {
         },
         text={
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                Feedback(action)
-                if (row==null) Loaded(request) { result ->
+                if (request.failure==null && !request.loading) Feedback(action)
+                if (stale) {
+                    ShareHint(request.failure.orEmpty())
+                } else if (row==null) Loaded(request) { result ->
                     if (result.rows.isEmpty()) ShareHint("Здесь пока нет снимков этого персонажа.")
                     else ShareHint("Сравните данные с текущим листом. Восстановление создаёт отдельного персонажа.")
                     result.warning?.let { ShareHint(it) }
