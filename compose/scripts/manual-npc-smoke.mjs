@@ -8,6 +8,27 @@ export async function manualNpcSmoke(page,url,capture,red){
   await page.goto(url+'#/sessions/table?view=combat')
   await page.waitForSelector('canvas')
   await capture(label+'-start',2400)
+  if(process.argv.includes('--group-vitals')){
+    await tap(144,271)
+    await tap(158,386)
+    await tap(275,386)
+    await tap(146,582)
+    await capture('group-vitals-body',1300)
+    const clip=(x,y,width,height)=>page.screenshot({clip:{x,y,width,height}})
+    const armor=()=>clip(265,78,99,124)
+    const hp=()=>clip(95,203,269,29)
+    const body=await armor(),unchanged=await hp()
+    await tap(270,282)
+    await capture('group-vitals-head',650)
+    assert.ok(!body.equals(await armor()),'target armor should change when selecting the head')
+    assert.ok(unchanged.equals(await hp()),'a zone change must not alter health')
+    for(const [width,height] of [[320,680],[834,1112],[1440,900],[390,915]]){
+      await page.setViewportSize({width,height})
+      await capture('group-vitals-'+width,790)
+    }
+    assert.ok(unchanged.equals(await hp()),'health should survive the width change')
+    return
+  }
   await tap(72,338)
   await capture(label+'-form',700)
   const fill=async(x,y,text)=>{

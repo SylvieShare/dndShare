@@ -59,25 +59,7 @@ internal fun MemberHealth(view: SessionView, player: JsonObject, rules: Request<
             return
         }
         val open: (() -> Unit)? = if (editable) ({ nav.go(participantSheetAddress(view, player) + "&tab=base") }) else null
-        val engine = LocalSheetEngine.current
-        val source = rules.value
-        val stats = if (source != null) rememberRequest(source, values, engine) { source.modifiers(values, engine) } else null
-        val maximum = stats?.value?.maximum
-        val current = confirmed?.current ?: health["current"].number()
-        val dead = health["dead"] == JsonPrimitive(true)
-        if (maximum == null && confirmed == null) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (open == null) ShareHint("Здоровье · $current")
-                else ShareTextButton(open) { Text("Здоровье · $current") }
-                if (rules.failure != null || stats?.failure != null)
-                    ShareTextButton({ if (source == null) rules.retry() else stats?.retry() }) { Text("Повторить") }
-            }
-        } else {
-            val pools = confirmed ?: HealthPools(current, requireNotNull(maximum), 0)
-            EncounterPools(pools, dead, open) {
-                if (!dead && current <= 0) Text("Проверка смерти · d10", Modifier.weight(2f), color = Share.colors.secondary)
-            }
-        }
+        RedParticipantBar(values,rules,rememberRedHealth(values,rules),confirmed,open)
         return
     }
     val hp = values["hp"] as? JsonObject ?: return

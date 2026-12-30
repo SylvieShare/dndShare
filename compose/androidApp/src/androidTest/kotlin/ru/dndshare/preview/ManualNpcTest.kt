@@ -15,6 +15,31 @@ import org.junit.runner.RunWith
 class ManualNpcTest {
     @get:Rule val ui=createAndroidComposeRule<MainActivity>()
 
+    @Test fun groupVitalsFollowZone() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("fixture")=="group-vitals")
+        check(ui.activity.packageName=="ru.dndshare.preview.smoke")
+        fun visible(matcher:SemanticsMatcher):SemanticsNodeInteraction {
+            ui.waitUntil(16000) { ui.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+            return ui.onAllNodes(matcher).onFirst()
+        }
+        visible(hasText("Аделина"))
+        ui.runOnUiThread {
+            val current=ui.activity
+            current.startActivity(Intent(Intent.ACTION_VIEW,
+                Uri.parse("dndshare-preview://open/sessions/table?view=combat"),current,MainActivity::class.java))
+        }
+        visible(hasText("Запас · 2")).performClick()
+        visible(hasContentDescription("Выбрать всех в группе")).performClick()
+        visible(hasText("Действия") and hasClickAction()).performClick()
+        visible(hasText("Нанести урон · 2")).performClick()
+        visible(hasText("Тело · 9 SP") and hasText("27 / 40")).assertIsDisplayed()
+        visible(hasText("Тело · 5 SP") and hasText("12 / 12")).assertIsDisplayed()
+        visible(hasText("Голова") and hasClickAction()).performClick()
+        visible(hasText("Голова · 6 SP") and hasText("27 / 40")).assertIsDisplayed()
+        visible(hasText("Голова · 3 SP") and hasText("12 / 12")).assertIsDisplayed()
+        visible(hasText("Урон · 2")).assertExists()
+    }
+
     @Test fun createInReserve() {
         val fixture=InstrumentationRegistry.getArguments().getString("fixture")
         assumeTrue(fixture=="npc-red" || fixture=="npc-dnd")

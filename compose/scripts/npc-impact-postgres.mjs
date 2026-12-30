@@ -85,9 +85,17 @@ try {
   await tap(second,146,582)
   await second.waitForTimeout(800)
   await shot(second,'group-options')
+  const indicator=()=>second.screenshot({clip:{x:265,y:78,width:99,height:124}})
+  const bodySP=await indicator()
   await tap(second,273,282)
+  assert.ok(!bodySP.equals(await indicator()),'NPC head armor should replace body armor')
   await tap(second,241,608)
   await shot(second,'group-ready')
+  assert.ok(!requests.some(r=>r.startsWith('guest ')&&r.includes('/api/char/'+hero)))
+  for(const client of [gm,second]){
+    const {keys}=await profileRecords(client)
+    assert.ok(!keys.some(key=>key.endsWith(':sheet:'+hero)||key.endsWith(':sheet-library:'+hero)))
+  }
   const sync=player.waitForResponse(r=>r.url()===actor&&r.ok(),{timeout:16000}).catch(err=>err)
   const sent=second.waitForResponse(r=>r.url()===endpoint&&r.request().method()==='POST',{timeout:14000})
   await tap(second,184,824)

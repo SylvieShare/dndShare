@@ -10,6 +10,11 @@ import ru.dndshare.preview.redCore
 
 internal class RedEncounterRules(private val core: RedCore, private val items: Map<String,CatalogueItem>) {
     suspend fun modifiers(values: JsonObject, engine: SheetEngine) = RedPlay(values, core, items).modifiers(engine)
+
+    suspend fun health(values:JsonObject,engine:SheetEngine):RedHealth {
+        val actor=RedPlay(values,core,items)
+        return RedHealth(actor,actor.modifiers(engine))
+    }
 }
 
 internal suspend fun Catalogue.redEncounterRules() =

@@ -2,9 +2,24 @@ package ru.dndshare.preview
 
 import kotlinx.serialization.json.*
 import kotlin.test.*
+import ru.dndshare.preview.sessions.redTargetSP
+import ru.dndshare.preview.sessions.redTargetValues
 
 class RedOutcomesTest {
     private fun row(raw:String)=Json.parseToJsonElement(raw).jsonObject
+
+    @Test fun pickerOnlyReadsHealthFromAnAvailableSnapshot() {
+        val zero=row("""{"kind":"character","snapshot":{"values":{"health":{"current":0}}}}""")
+        assertNotNull(zero.redTargetValues())
+        assertNull(row("""{"kind":"character","snapshot":{"values":{"health":{"current":null}}}}""").redTargetValues())
+        assertNull(row("""{"kind":"character","charUuid":"other"}""").redTargetValues())
+        assertNull(redTargetSP(zero,null,"body"))
+        val npc=row("""{"kind":"npc","snapshot":{"combatant":{"override":{"ac":17,"redArmor":{"body":9,"head":0}}}}}""")
+        assertEquals(9,redTargetSP(npc,null,"body"))
+        assertEquals(0,redTargetSP(npc,null,"head"))
+        assertNull(npc.redTargetValues())
+        assertNull(redTargetSP(row("""{"kind":"npc"}"""),null,"body"))
+    }
 
     @Test fun criticalFailureSubtractsTheExtraDieAndPreservesTheOutcomeForTheMaster() {
         val roll=row("""{"total":-3,"dice":[1,6],"critical":"failure","base":2,"dv":0,"success":false,"luckSpent":1}""")

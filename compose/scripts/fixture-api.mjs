@@ -585,7 +585,13 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],historyStre
           kind:'npc',npcUid:row.uid,encounterId:72,name:row.override.name,
           hp:{current:row.hpCurrent,max:row.override.hp,temp:row.hpTemp??0}
         }))]
-      if(p.endsWith('/save-targets'))return reply({targets})
+      if(p.endsWith('/save-targets')){
+        if(data.redTargets){
+          targets[0]={kind:'character',charUuid:'hero',name:'Астра',snapshot:runner.data}
+          for(const row of targets.slice(1))row.snapshot={combatant:battle.data.combatants.find(c=>c.uid===row.npcUid)}
+        }
+        return reply({targets})
+      }
       if(req.method!=='POST'||!body.clientActionId||!Number.isInteger(body.amount)||body.amount<1||body.amount>100000||
          !Array.isArray(body.targets)||body.targets.length>50)return reply({},400)
       const receiptKey='damage:'+body.clientActionId

@@ -194,6 +194,17 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
     if(process.argv.includes('--npc-red'))data.party.session.sourceVersionId=3
     else delete data.party.session.sourceVersionId
     Object.assign(data.battle.data.combatants[0],{position:'combat',override:{name:'Страж',hp:12,ac:17}})
+    if(process.argv.includes('--group-vitals')){
+      configureRedDamage(data)
+      const values=data.runner.data.values
+      values.health.current=27
+      values.inventory.entries.find(entry=>entry.uid==='armor').ablation={body:2}
+      values.cyberware.installations.find(entry=>entry.uid==='skin').ablation={head:1}
+      Object.assign(data.party.participants[0],{templateName:'CYBERPUNK_RED',data:data.runner.data})
+      Object.assign(data.battle.data.combatants[0].override,{redArmor:{body:5,head:3},redStats:{REF:6}})
+      data.battle.data.combatants[0].hpTemp=0
+      data.redTargets=true
+    }
   } : process.argv.includes('--participant-defenses') ? defenseFixture : process.argv.includes('--encounter-health') ? data=>{
     data.hero.userId=8
     Object.assign(data.battle.data.combatants[0],{position:'combat',reserveTabId:'wolves',hpDsFailure:2})
