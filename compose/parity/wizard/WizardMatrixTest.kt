@@ -17,6 +17,38 @@ class WizardMatrixTest {
         assertEquals(setOf("2014", "2024"), it.map { edition -> edition.text("version") }.toSet())
     }
 
+    @Test fun mixedExpertiseFollowsSelectedClassSkillsAndTools() {
+        val rules=read(File(profiles,"creation.json"))
+        val meta=HandbookMetadata(suggests=sample.getValue("suggests").jsonObject.mapValues { (_, rows) ->
+            rows.jsonArray.map { WireJson.decodeFromJsonElement<Suggest>(it) }
+        })
+        var checked=0
+        for(edition in editions){
+            val items=catalogue(edition.getValue("items"))
+            for(owner in items.filter { it.typeId==9L }){
+                val base=CreationContext(CreationDraft(version=edition.text("version"),
+                    selected=mapOf("charClass" to owner.id)),items,meta,rules)
+                val offered=creationChoices(base,2)
+                val mixed=offered.firstOrNull { it.requiresTraining && it.dictionaries["skill"]=="15" &&
+                    it.dictionaries["tool"]=="5" } ?: continue
+                val skills=offered.single { it.key=="classSkills" }
+                val chosen=skills.options.take(skills.count).map { it.first }
+                val tool=owner.data["tool_prof"].arrayValue().first().referenceId()
+                val selected=listOf("skill:"+chosen.first(),"tool:"+tool)
+                val ready=base.copy(draft=base.draft.copy(choices=mapOf("classSkills" to chosen,mixed.key to selected)))
+                val choice=creationChoices(ready,2).single { it.key==mixed.key }
+                assertNull(choice.issue(ready),owner.name)
+                assertEquals(chosen.map { "skill:"+it }.toSet(),choice.options.map { it.first }.filter { it.startsWith("skill:") }.toSet())
+                val sheet=creationEvaluation(ready)
+                for(value in selected)assertEquals(2,characterChoiceRank(value,sheet,ready.items,meta),owner.name)
+                val removed=ready.reconcileTraining(pickCreationChoice(ready,"classSkills",chosen.first(),skills.count))
+                assertEquals(selected.drop(1),removed.draft.choices[mixed.key])
+                checked++
+            }
+        }
+        assertTrue(checked>0)
+    }
+
     @Test fun firstLevelMagicForEveryClassAndAvailableSubclass() {
         val rules=read(File(profiles,"creation.json"))
         for(edition in editions){

@@ -25,6 +25,7 @@ fun assembleCharacter(
     context: CreationContext,
     includePossessions: Boolean = true,
     stableIds: Boolean = false,
+    onSkillGrant: ((Long,Int,String) -> Unit)? = null,
 ): JsonObject {
     val draft = context.draft
     if (draft.template == "VTM20")
@@ -131,8 +132,9 @@ fun assembleCharacter(
             values[stat] =
                 JsonObject(values[stat].objectValue() + ("save_up" to JsonPrimitive(true)))
         }
-    fun skill(id: Long, rank: Int = 1) {
+    fun skill(id: Long, rank: Int, source: String) {
         val stat = skillStat(id) ?: return
+        onSkillGrant?.invoke(id,rank,source)
         val data = values[stat].objectValue()
         val skills = data["skills"].objectValue()
         val existing = skills[id.toString()].objectValue()
@@ -157,15 +159,17 @@ fun assembleCharacter(
                         ))
             )
     }
-    val skills =
-        context.raceData.flatMap {
-            it["skill_prof"].arrayValue().mapNotNull { id -> id.referenceId() }
-        } +
-            bg["skills"].arrayValue().mapNotNull { it.referenceId() } +
-            (context.picked("classSkills") + context.picked("raceSkills")).mapNotNull(
-                String::toLongOrNull
-            )
-    skills.forEach { skill(it) }
+    for (origin in listOfNotNull(context.item("race"),context.item("subrace"))) {
+        origin.data["skill_prof"].arrayValue().mapNotNull { it.referenceId() }.forEach { skill(it,1,origin.name) }
+    }
+    bg["skills"].arrayValue().mapNotNull { it.referenceId() }.forEach {
+        skill(it,1,context.item("background")?.name ?: "Предыстория")
+    }
+    for ((field,parent,child) in listOf(Triple("raceSkills","race","subrace"),Triple("classSkills","charClass","subclass"))) {
+        val owner=context.item(child)?.takeIf { it.data["skill_choice"] is JsonObject } ?: context.item(parent)
+        val label=owner?.name ?: if (field=="raceSkills") "Происхождение" else "Навыки класса"
+        context.picked(field).mapNotNull(String::toLongOrNull).forEach { skill(it,1,label) }
+    }
     applyCreationFeatureGrants(context, featSelections, values, ::proficiency, ::skill)
     values["proficiencies"] =
         JsonObject(profs.mapValues { JsonArray(it.value.map(::JsonPrimitive)) })

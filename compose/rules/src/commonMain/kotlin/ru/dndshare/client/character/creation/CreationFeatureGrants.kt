@@ -9,7 +9,7 @@ internal fun applyCreationFeatureGrants(
     feats: List<CreationFeatSelection>,
     values: MutableMap<String, JsonElement>,
     proficiency: (String, String, List<Long>) -> Unit,
-    skill: (Long, Int) -> Unit,
+    skill: (Long, Int, String) -> Unit,
 ) {
     for (selection in feats) {
         val item = selection.item
@@ -21,7 +21,7 @@ internal fun applyCreationFeatureGrants(
                 Triple("tool_prof", "Инструменты", "5"),
                 Triple("languages", "Языки", "6"),
             )) proficiency(bucket, type, grants[key].arrayValue().mapNotNull { it.referenceId() })
-        grants["skill_prof"].arrayValue().mapNotNull { it.referenceId() }.forEach { skill(it, 1) }
+        grants["skill_prof"].arrayValue().mapNotNull { it.referenceId() }.forEach { skill(it, 1, item.name) }
         for (id in grants["save_prof"].arrayValue()) creationStats
             .getOrNull(id.number() - 1)
             ?.let { stat ->
@@ -43,7 +43,7 @@ internal fun applyCreationFeatureGrants(
             selected
                 .mapNotNull { it.referenceId() }
                 .forEach { skill(it, if (choice["expertise"] == JsonPrimitive(true) ||
-                    (choice["requires_proficiency"] == JsonPrimitive(true) && choice["exclude_rank"].number() >= 2)) 2 else 1) }
+                    (choice["requires_proficiency"] == JsonPrimitive(true) && choice["exclude_rank"].number() >= 2)) 2 else 1, item.name) }
         if (choice["from_suggest_id"].number() == 6 &&
             (item.typeId != 7L || !derived("language_proficiency")))
             proficiency("Языки", "6", selected.mapNotNull { it.referenceId() })

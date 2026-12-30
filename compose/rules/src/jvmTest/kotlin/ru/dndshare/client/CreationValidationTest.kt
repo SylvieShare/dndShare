@@ -48,9 +48,63 @@ class CreationValidationTest {
             scores = mapOf("STR" to 14), choices = mapOf("classSkills" to listOf("1")))
         val meta = HandbookMetadata(suggests = mapOf("15" to listOf(Suggest(1, 15, "Атлетика"))))
         val ctx = context(draft, listOf(trained)).copy(metadata = meta)
-        assertEquals(SkillPreview("STR", 1, 4), ctx.skillPreviews()[1L])
+        val base=SkillPreview("STR",1,4,2,2,listOf(SkillGrant("Человек",1),SkillGrant("Навыки класса",1)))
+        assertEquals(base,ctx.skillPreviews()[1L])
+        assertEquals(2,base.breakdown().single().second)
         val changed = ctx.copy(draft = draft.copy(scores = mapOf("STR" to 8)))
-        assertEquals(SkillPreview("STR", 1, 1), changed.skillPreviews()[1L])
+        assertEquals(base.copy(modifier=1,abilityBonus=-1),changed.skillPreviews()[1L])
+    }
+
+    @Test fun expertiseTracksEverySourceAndNeverQualifiesItself() {
+        val feature=CatalogueItem(98,4,"Компетентность",data=obj("""{"class_ids":[91],"choices":[{
+          "key":"focus","source":"suggest_union","count":2,"requires_proficiency":true,"exclude_rank":2,
+          "suggest_sources":[{"suggest_id":15,"prefix":"skill"},{"suggest_id":5,"prefix":"tool"}]}],
+          "derived_effects":[{"kind":"skill_proficiency","rank":2,"choice_key":"focus",
+          "target_from_choice":true,"choice_value_prefix":"skill"},{"kind":"tool_proficiency",
+          "rank":2,"choice_key":"focus","target_from_choice":true,"choice_value_prefix":"tool"}]}"""))
+        val meta=HandbookMetadata(suggests=mapOf("15" to listOf(Suggest(1,15,"Атлетика"),Suggest(2,15,"Акробатика")),
+            "5" to listOf(Suggest(1,5,"Лютня"),Suggest(2,5,"Флейта"))))
+        val bg=CatalogueItem(92,11,"Спортсмен",data=obj("""{"skills":[1]}"""))
+        val owner=fighter.copy(data=obj("""{"skill_choice":{"count":1},"tool_prof_choice":{"count":1}}"""))
+        val draft=CreationDraft(selected=mapOf("charClass" to 91L,"background" to 92L),
+            choices=mapOf("classSkills" to listOf("1"),"classTools" to listOf("1"),
+                "98|focus" to listOf("tool:1","skill:1")))
+        val ctx=context(draft,listOf(owner,feature,bg)).copy(metadata=meta)
+        val choice=creationChoices(ctx,2).single { it.key=="98|focus" }
+        assertEquals(setOf("tool:1","skill:1"),choice.options.map { it.first }.toSet())
+        assertNull(choice.issue(ctx))
+        assertEquals(2,ctx.skillPreviews().getValue(1).rank)
+        val preview=ctx.skillPreviews().getValue(1)
+        assertEquals(4,preview.trainingBonus)
+        assertEquals(listOf("Владение · Спортсмен · Воин" to 2,"Компетентность" to 2),preview.breakdown())
+        assertEquals(preview.modifier,preview.abilityBonus+preview.breakdown().sumOf { it.second })
+        assertEquals(listOf(SkillGrant("Спортсмен",1),SkillGrant("Воин",1),SkillGrant("Компетентность",2)),preview.grants)
+        assertEquals(2,characterChoiceRank("tool:1",creationEvaluation(ctx),ctx.items,meta))
+        val noClass=ctx.reconcileTraining(pickCreationChoice(ctx,"classSkills","1",1))
+        assertTrue(noClass.removed.isEmpty())
+        val trained=ctx.copy(draft=noClass.draft)
+        val noBackground=trained.reconcileTraining(noClass.draft.copy(selected=draft.selected-"background"))
+        assertEquals(listOf("tool:1"),noBackground.draft.choices["98|focus"])
+        assertEquals(listOf("Компетентность · Атлетика"),noBackground.removed)
+        val noTool=ctx.reconcileTraining(pickCreationChoice(ctx,"classTools","1",1))
+        assertEquals(listOf("skill:1"),noTool.draft.choices["98|focus"])
+        assertEquals(noTool.draft,ctx.copy(draft=noTool.draft).refreshSelections().draft)
+        val offline=ctx.copy(metadata=HandbookMetadata())
+        assertEquals(draft.choices["98|focus"],offline.reconcileTraining(pickCreationChoice(offline,"classTools","1",1)).draft.choices["98|focus"])
+    }
+
+    @Test fun simpleDictionaryExpertiseUsesTheUnderlyingRankBeforeWritingTheStat() {
+        val feature=CatalogueItem(98,4,"Компетентность",data=obj("""{"class_ids":[91],"choice":{
+          "key":"focus","from_suggest_id":15,"requires_proficiency":true,"exclude_rank":2}}"""))
+        val meta=HandbookMetadata(suggests=mapOf("15" to listOf(Suggest(1,15,"Атлетика"),Suggest(2,15,"Акробатика"))))
+        val draft=CreationDraft(selected=mapOf("charClass" to 91L),choices=mapOf("98|focus" to listOf("1"),"classSkills" to listOf("1")))
+        val ctx=context(draft,listOf(fighter,feature)).copy(metadata=meta)
+        val offer=creationChoices(ctx,2).single { it.key=="98|focus" }
+        assertEquals(listOf("1" to "Атлетика"),offer.options)
+        assertNull(offer.issue(ctx))
+        assertEquals(2,ctx.skillPreviews().getValue(1).rank)
+        val lost=ctx.reconcileTraining(pickCreationChoice(ctx,"classSkills","1",1))
+        assertTrue(lost.draft.choices["98|focus"].isNullOrEmpty())
     }
 
     @Test

@@ -24,6 +24,20 @@ export function wizardFixture(data,flags=process.argv){
       starting_coins:[{currency_id:2,amount:7},{currency_id:3,amount:8},{currency_id:4,amount:2}]
     })
   }
+  if(flags.includes('--wizard-training')){
+    const owner=data.items.find(i=>i.id===51)
+    Object.assign(owner.data,{skill_choice:{count:1,from:[1,2]},tool_prof:[1]})
+    data.reviewSuggests={...data.reviewSuggests,
+      15:[{id:1,typeId:15,value:'Атлетика'},{id:2,typeId:15,value:'Акробатика'}],
+      5:[{id:1,typeId:5,value:'Воровские инструменты'},{id:2,typeId:5,value:'Набор травника'}]}
+    data.items.push({...owner,id:9870,typeId:4,name:'Компетентность',nameEn:'Expertise',data:{
+      class_ids:[{id:51}],level:1,choices:[{key:'focus',text:'Выберите два владения',source:'suggest_union',
+        count:2,requires_proficiency:true,exclude_rank:2,suggest_sources:[
+          {prefix:'skill',suggest_id:15},{prefix:'tool',suggest_id:5}]}],
+      derived_effects:['skill','tool'].map(prefix=>({kind:prefix+'_proficiency',choice_key:'focus',
+        rank:2,target_from_choice:true,choice_value_prefix:prefix})),
+    }})
+  }
   if(flags.includes('--wizard-magic')){
     const owner=data.items.find(i=>i.id===51)
     Object.assign(owner.data,{caster_progression:'full',
@@ -98,6 +112,13 @@ export function checkDndCreation(values,name,revised,flags=process.argv){
     assert.equal(tab.class_item_id,51)
     assert.deepEqual(tab.spells.map(s=>[s.id,s.prepared]).sort((a,b)=>a[0]-b[0]),[[9840,false],[9841,!revised],[9842,!revised]])
     assert.deepEqual(values.spells.grants.map(g=>[g.id,g.tab_key]),[[9844,tab.key]])
+  }
+  if(flags.includes('--wizard-training')){
+    assert.deepEqual(values.abilities_class.find(i=>i.id===9870).choices.focus.slice().sort(),['skill:2','tool:1'])
+    assert.deepEqual(values.feature_choices['9870'].slice().sort(),['skill:2','tool:1'])
+    assert.equal(values.DEX.skills['2'].up,1)
+    assert.equal(values.STR.skills?.['1']?.up??0,0)
+    assert.ok(values.proficiencies['Инструменты'].includes('Воровские инструменты'))
   }
   const rollup=flags.includes('--wizard-rollup')
   assert.equal(values.hp.current,rollup?(revised?13:11):10)

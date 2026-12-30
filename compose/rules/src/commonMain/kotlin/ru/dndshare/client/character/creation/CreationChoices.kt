@@ -16,6 +16,8 @@ data class CreationChoice(
     val itemOptions: Boolean = false,
     val dictionary: String? = null,
     val waitingForChoice: Boolean = false,
+    val dictionaries: Map<String, String> = emptyMap(),
+    val requiresTraining: Boolean = false,
 )
 
 fun creationChoices(context: CreationContext, step: Int): List<CreationChoice> =
@@ -171,51 +173,35 @@ internal fun creationChoices(context: CreationContext, step: Int, assessRequirem
         val needsRank =
             definition["requires_proficiency"] == JsonPrimitive(true) ||
                 definition["exclude_rank"].number() > 0
-        val invalid = if (!assessRequirements) emptyMap() else
-            options
-                .mapNotNull { (value, _) ->
-                    val reason =
-                        if (value in occupied) "Этот вариант уже выбран другим экземпляром черты."
-                        else if (needsRank) {
-                            val owned = feats.firstOrNull { it.prefix == prefix }
-                            val entry =
-                                listOf(
-                                        "abilities_race",
-                                        "abilities_class",
-                                        "abilities_feats",
-                                        "abilities_story",
-                                    )
-                                    .flatMap { evaluation.values[it].arrayValue() }
-                                    .map { it.objectValue() }
-                                    .firstOrNull {
-                                        it.referenceId() == item.id &&
-                                            (owned == null ||
-                                                it.text("uid") == owned.uid ||
-                                                item.data["repeatable"] != JsonPrimitive(true))
-                                    }
-                                    .objectValue()
-                            characterChoiceErrors(
-                                    definition,
-                                    value,
-                                    choiceEvaluationSheet(evaluation, entry, key),
-                                    context.items,
-                                    context.metadata,
-                                )
-                                .firstOrNull()
-                                .orEmpty()
-                        } else ""
-                    reason.takeIf(String::isNotBlank)?.let { value to it }
-                }
-                .toMap()
+        val ranks = if (assessRequirements && needsRank) context.beforeTraining("$prefix|$key") else null
+        val eligible = if (ranks != null && definition.requiresTraining()) options.filter { (value, _) ->
+            ranks.choiceRank(definition.trainingKey(value)) > 0
+        } else options
+        val excluded = definition["exclude_rank"].number()
+        val invalid = if (!assessRequirements) emptyMap() else eligible.mapNotNull { (value, _) ->
+            val reason = when {
+                value in occupied -> "Этот вариант уже выбран другим экземпляром черты."
+                ranks != null && excluded > 0 && ranks.choiceRank(definition.trainingKey(value)) >= excluded ->
+                    "Уже имеет ранг владения $excluded"
+                else -> return@mapNotNull null
+            }
+            value to reason
+        }.toMap()
         add(
             CreationChoice(
                 "$prefix|$key",
                 item.name + " · " + definition.text("text").ifBlank { definition.text("label").ifBlank { "Выбор" } },
                 definition["count"].number(1),
-                options,
+                eligible,
                 item.id,
                 key,
                 invalid,
+                requiresTraining = definition.requiresTraining(),
+                dictionaries = definition["suggest_sources"].arrayValue().associate { source ->
+                    val row = source.objectValue()
+                    val type = row.text("suggest_id").ifBlank { row.text("type_id") }
+                    row.text("prefix").ifBlank { type } to type
+                },
                 itemOptions = definition.text("source") == "item",
                 dictionary = definition["from_suggest_id"].referenceId()?.toString(),
                 waitingForChoice = choiceDependencies(definition).any { selections[it].arrayValue().isEmpty() },

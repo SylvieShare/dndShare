@@ -132,10 +132,11 @@ private fun ColumnScope.Wizard(
     var incomplete by remember { mutableStateOf(false) }
     var notice by remember(setup) { mutableStateOf(emptyList<String>()) }
     val ready = resources.value != null
-    val change: (CreationDraft) -> Unit = {
-        draft = it
+    val change: (CreationDraft) -> Unit = { proposed ->
+        val update = if (ready) ctx.reconcileTraining(proposed) else DraftRefresh(proposed, emptyList())
+        draft = update.draft
         action.error = null
-        write(it)
+        write(update.draft)
     }
     fun applyRefresh(result: DraftRefresh) {
         // Commit the same choices that the player inspected, in a single checkpoint.

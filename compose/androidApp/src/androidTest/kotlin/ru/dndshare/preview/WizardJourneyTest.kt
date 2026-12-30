@@ -156,6 +156,35 @@ class WizardJourneyTest {
             }
             advance(2)
             press("Бард",true)
+            if(args.getString("training")=="true"){
+                fun expertise()=saved()?.get("choices")?.jsonObject?.get("9870|focus")?.jsonArray
+                    ?.map { it.jsonPrimitive.content }?.toSet().orEmpty()
+                fun specialize(label:String){
+                    val choices=ui.onAllNodes(hasText(label) and hasClickAction())
+                    ui.waitUntil(5000){ choices.fetchSemanticsNodes().size==2 }
+                    choices[1].performScrollTo().performTouchInput { click() }
+                }
+                ui.onNodeWithText("Набор травника").assertDoesNotExist()
+                press("Атлетика",true)
+                specialize("Атлетика")
+                press("Воровские инструменты",true)
+                ui.waitUntil(5000){ expertise()==setOf("skill:1","tool:1") }
+                find(hasText("STR · Компетентность")).assertExists()
+                find(hasContentDescription("Описание · Атлетика")).performScrollTo().performTouchInput { click() }
+                find(hasText("Владение · Бард")).assertIsDisplayed()
+                ui.waitUntil(5000) { ui.onAllNodesWithText("+2",useUnmergedTree=true).fetchSemanticsNodes().size >= 2 }
+                find(hasText("Итого")).assertIsDisplayed()
+                ui.onNodeWithText("Компетентность · Компетентность").assertDoesNotExist()
+                press("Закрыть")
+                assertEquals(setOf("skill:1","tool:1"),expertise())
+                press("Атлетика",true)
+                ui.waitUntil(5000){ expertise()==setOf("tool:1") }
+                ui.onNodeWithText("Далее").assertIsNotEnabled()
+                press("Акробатика",true)
+                specialize("Акробатика")
+                ui.waitUntil(5000){ expertise()==setOf("skill:2","tool:1") }
+                find(hasText("DEX · Компетентность")).assertExists()
+            }
             if(args.getString("magic")=="true"){
                 find(hasText("Доменный дар")).assertExists()
                 ui.onNodeWithText("Поздний дар").assertDoesNotExist()
@@ -221,6 +250,13 @@ class WizardJourneyTest {
                 find(hasText("35")).assertIsDisplayed()
             }
             checkSheet()
+            // A system Back while the IME is still visible only dismisses the IME.
+            ui.waitUntil(5000) {
+                val root=ui.activity.window.decorView
+                androidx.core.view.ViewCompat.getRootWindowInsets(root)
+                    ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == false
+            }
+            ui.waitForIdle()
             androidx.test.espresso.Espresso.pressBack()
             find(hasText("Создать"))
             assertEquals(snapshot,saved())

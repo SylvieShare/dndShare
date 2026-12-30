@@ -126,5 +126,6 @@ fun CreationContext.refreshSelections(): DraftRefresh {
         drop("subclass", "Подкласс")
     if (current.item("background")?.typeId != 11L) drop("background", "Предыстория")
     current = current.refreshCatalogueChoices(affectedFields, removed)
+    current = current.copy(draft = current.refreshTraining(removed))
     return DraftRefresh(current.refreshEquipment(removed), removed.distinct())
 }

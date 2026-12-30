@@ -30,6 +30,7 @@ private data class ChoiceRow(
     val pending: String?,
     val skill: SkillPreview? = null,
     val grantedAt: Int? = null,
+    val sourceLabel: String = "",
 ) {
     val subtitle = spell?.let {
         val circle = item?.data?.get("lvl").number(-1)
@@ -38,20 +39,23 @@ private data class ChoiceRow(
     }.orEmpty()
     val timing = spell?.let { listOf(it.time, it.range).filter(String::isNotBlank).joinToString(" · ") }.orEmpty()
     val searchable = listOf(name, item?.nameEn.orEmpty(), school, timing).joinToString(" ")
-    val canInspect = spell != null || description.isNotBlank() || item?.coverImageUrl != null
+    val canInspect = skill != null || spell != null || description.isNotBlank() || item?.coverImageUrl != null
 }
 
 private fun option(ctx: CreationContext, choice: CreationChoice, value: String, name: String): ChoiceRow {
     val id = value.toLongOrNull()
     val item = if (choice.itemOptions) ctx.items[id] else null
-    val suggest = choice.dictionary?.let { ctx.metadata.suggests[it]?.find { row -> row.id == id } }
+    val dictionary = choice.dictionary ?: choice.dictionaries[value.substringBefore(':')]
+    val suggestId = value.substringAfter(':').toLongOrNull()
+    val suggest = dictionary?.let { ctx.metadata.suggests[it]?.find { row -> row.id == suggestId } }
     val spell = item?.takeIf { it.typeId == 5L }?.let { spellPresentation(it.data) }
     val school = item?.data?.get("schoolId").referenceId()?.let { ctx.label("7", it) }.orEmpty()
         .ifBlank { item?.data?.text("school").orEmpty() }
     val description = spell?.description ?: item?.data?.let { it.text("description").ifBlank { it.text("desc") } }
         ?: suggest?.desc.orEmpty()
     return ChoiceRow(value, name, item, item?.iconImageUrl ?: suggest?.iconImageUrl, description, spell, school,
-        choice.invalidOptions[value], choice.pendingRequirements[value])
+        choice.invalidOptions[value], choice.pendingRequirements[value],
+        sourceLabel = if (dictionary == "5" && choice.dictionaries.isNotEmpty()) "Инструмент" else "")
 }
 
 @Composable
@@ -78,7 +82,7 @@ internal fun DraftChoices(ctx: CreationContext, step: Int, change: (CreationDraf
     val choices = remember(ctx, step) { creationChoices(ctx, step) }
     val children = choices.filter { it.sourceItem != null }.groupBy { it.key.substringBefore('|') }
     val skills = remember(ctx, choices) {
-        if (choices.any { it.dictionary == "15" }) ctx.skillPreviews() else emptyMap()
+        if (choices.any { it.dictionary == "15" || "15" in it.dictionaries.values }) ctx.skillPreviews() else emptyMap()
     }
     val grouped = choices.filter { it.key == "feats" || it.key == "originFeat" }
         .flatMap { parent -> ctx.picked(parent.key).map { parent.childPrefix(it) } }.toSet()
@@ -184,7 +188,8 @@ private fun ChoiceSection(
     val rows = remember(choice, ctx.allItems, ctx.metadata, skills) {
         choice.options.map { (id, name) ->
             val row = option(ctx, choice, id, name)
-            if (choice.dictionary == "15") row.copy(skill = skills[id.toLongOrNull()]) else row
+            if (choice.dictionary == "15" || choice.dictionaries[id.substringBefore(':')] == "15")
+                row.copy(skill = skills[id.substringAfter(':').toLongOrNull()]) else row
         }
     }
     ShareSection(choice.title + " · " + selected.size + " / " + choice.count) {
@@ -194,6 +199,7 @@ private fun ChoiceSection(
             }
         }
         if (choice.waitingForChoice) ShareHint("Сначала сделайте предыдущий выбор.")
+        else if (choice.requiresTraining && rows.isEmpty()) ShareHint("Сначала выберите владения.")
         else {
             val schools = ctx.startingMagic?.rules?.takeIf { choice.key == "spells1" && it.allowedSchools.isNotEmpty() }
             if (schools != null) {
@@ -270,6 +276,7 @@ private fun ChoiceTile(
                 Text(row.name, color = if (enabled) Share.colors.text else Share.colors.muted,
                     fontWeight = if (row.spell != null || picked) FontWeight.Bold else FontWeight.Normal,
                     fontSize = 14.sp, lineHeight = 18.sp)
+                if (row.sourceLabel.isNotEmpty()) ShareHint(row.sourceLabel)
                 row.skill?.let { skill ->
                     val rank = when (skill.rank) { 2 -> " · Компетентность"; 1 -> " · Владение"; else -> "" }
                     Text(skill.ability + rank, color = Share.colors.secondary, fontSize = 12.sp, lineHeight = 16.sp)
@@ -298,6 +305,13 @@ private fun ChoiceDetails(row: ChoiceRow, close: () -> Unit) {
         confirmButton = { ShareTextButton(close) { Text("Закрыть") } }, text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.item?.coverImageUrl?.let { Artwork(it, row.name, Modifier.fillMaxWidth().aspectRatio(2.2f), handbook = true) }
+                row.skill?.let { skill ->
+                    ShareValueRow("Модификатор · " + skill.ability, signed(skill.abilityBonus))
+                    for ((source, bonus) in skill.breakdown()) ShareValueRow(source, signed(bonus))
+                    ShareValueRow("Итого", signed(skill.modifier), filled = true)
+                    if (skill.grants.distinctBy { it.rank }.size < skill.grants.size)
+                        ShareHint("Повторное владение не увеличивает бонус.")
+                }
                 if (row.subtitle.isNotBlank()) Text(row.subtitle, color = Share.colors.highlight)
                 row.spell?.let { spell ->
                     if (spell.traits.isNotEmpty()) ShareHint(spell.traits.joinToString(" · "))

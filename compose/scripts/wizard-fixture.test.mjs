@@ -91,3 +91,21 @@ test('cantrips, written spells and always granted spells keep distinct preparati
     assert.throws(check,assert.AssertionError)
   }
 })
+
+test('mixed expertise keeps tool and skill identities and stores the base skill rank once',()=>{
+  const flags=['--wizard-training']
+  const data=fixtureData()
+  wizardFixture(data,flags)
+  const feature=data.items.find(i=>i.id===9870)
+  assert.deepEqual(feature.data.choices[0].suggest_sources.map(s=>s.suggest_id),[15,5])
+  const values={name:'Руна',race:{id:50},classes:[{id:51}],hp:{current:10},weapon:[{item_id:9805}],
+    abilities_class:[{id:9870,choices:{focus:['tool:1','skill:2']}}],feature_choices:{9870:['skill:2','tool:1']},
+    DEX:{skills:{2:{up:1}}},STR:{},proficiencies:{'Инструменты':['Воровские инструменты']}}
+  const check=()=>checkDndCreation(values,'Руна',false,flags)
+  check()
+  values.DEX.skills[2].up=2
+  assert.throws(check,assert.AssertionError)
+  values.DEX.skills[2].up=1
+  values.abilities_class[0].choices.focus=['skill:1','skill:2']
+  assert.throws(check,assert.AssertionError)
+})
