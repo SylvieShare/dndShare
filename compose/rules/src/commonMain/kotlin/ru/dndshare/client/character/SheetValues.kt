@@ -2,6 +2,7 @@ package ru.dndshare.client.character
 
 import kotlinx.serialization.json.*
 import kotlin.math.floor
+import ru.dndshare.client.model.CatalogueItem
 import ru.dndshare.client.model.text
 
 fun JsonElement?.number(default: Int = 0): Int = (this as? JsonPrimitive)?.intOrNull ?: default
@@ -16,9 +17,24 @@ fun CharacterSheet.statScore(id: String): Int {
     return if (value is JsonObject) value["base"].number(10) + value["bonuses"].bonusTotal() else value.number(10)
 }
 fun abilityModifier(value: Int): Int = floor((value - 10) / 2.0).toInt()
-fun CharacterSheet.hpMaximum(): Int {
+/** Match Go MaximumHP even when a manual penalty exceeds the base. */
+fun CharacterSheet.hpMaximum(items: Map<Long, CatalogueItem> = emptyMap()): Int {
     val max = values["hp"].objectValue()["max"]
-    return (if (max is JsonObject) max["base"].number() + max["bonuses"].bonusTotal() else max.number()).coerceAtLeast(0)
+    val stored = if (max is JsonObject) max["base"].number() + max["bonuses"].bonusTotal() else max.number()
+    return (stored + featureHpBonus(this, items)).coerceAtLeast(0)
+}
+
+internal fun JsonObject.withCurrentHp(next: Int): JsonObject {
+    val previous = this["current"].number()
+    if (previous == next) return this
+    return buildJsonObject {
+        for ((key, value) in this@withCurrentHp) put(key, value)
+        put("current", next)
+        if (previous <= 0 && next > 0) {
+            for (key in listOf("ds_success", "ds_failure"))
+                if (this@withCurrentHp[key].number() != 0) put(key, 0)
+        }
+    }
 }
 fun CharacterSheet.proficiency(): Int {
     val prof = values["prof_bonus"].objectValue()
@@ -43,11 +59,8 @@ fun CharacterSheet.hpPatches(current: Int, temp: Int, maximumBase: Int): List<Sh
     val maximum = hp["max"]
     val oldBase = if (maximum is JsonObject) maximum["base"].number() else maximum.number()
     val patches = mutableListOf<SheetPatch>()
-    if (current != hp["current"].number()) patches += SheetPatch(path = sheetPath("values", "hp", "current"), value = JsonPrimitive(current))
-    if (current > 0 && hp["current"].number() <= 0) {
-        for (field in listOf("ds_success", "ds_failure")) {
-            if (hp[field].number() != 0) patches += SheetPatch(path = sheetPath("values", "hp", field), value = JsonPrimitive(0))
-        }
+    for ((key, value) in hp.withCurrentHp(current)) {
+        if (hp[key] != value) patches += SheetPatch(path = sheetPath("values", "hp", key), value = value)
     }
     if (temp != hp["temp"].number()) patches += SheetPatch(path = sheetPath("values", "hp", "temp"), value = JsonPrimitive(temp))
     if (maximumBase != oldBase) {

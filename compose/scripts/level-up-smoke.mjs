@@ -1,5 +1,12 @@
 import assert from 'node:assert/strict'
 
+export function healthFixture({items,hero}){
+  const feature=items.find(row=>row.id===54)
+  feature.name='Стойкость'
+  feature.data.hp_bonuses=[{per_level:2}]
+  hero.data.values.hp.current=37
+}
+
 export function selectionFixture({items,hero,types}){
   const job=items.find(row=>row.id===51)
   if(!types.some(t=>t.id===4))types.push({id:4,name:'Способности класса',countItems:3})
@@ -221,7 +228,8 @@ export async function levelSmoke(page,url,capture,requests) {
     assert.equal(values['values.classes'][0].level,5)
     const hp=values['values.hp']
     assert.equal(hp.max.base,38)
-    assert.equal(hp.current,30)
+    assert.equal(hp.current,original.hp.current+9)
+    assert.deepEqual(hp.max.bonuses,original.hp.max.bonuses)
     assert.equal(hp.temp,2)
     assert.equal(hp.history.at(-1).gain,9)
     assert.deepEqual(hp.hitDice,[{die:'d8',total:5,used:0}])

@@ -14,7 +14,7 @@ import {choiceFixture,choiceSmoke} from './wizard-choices-smoke.mjs'
 import {sheetSmoke} from './sheet-smoke.mjs'
 import {printFixture,printLayout} from './print-layout.mjs'
 import {wizardFixture} from './wizard-flow-smoke.mjs'
-import {progressionFixture,trainingFixture,selectionFixture} from './level-up-smoke.mjs'
+import {progressionFixture,trainingFixture,selectionFixture,healthFixture} from './level-up-smoke.mjs'
 import {systemSmoke} from './systems-smoke.mjs'
 import {collectionSmoke} from './collection-smoke.mjs'
 import {recoverySmoke} from './recovery-smoke.mjs'
@@ -307,6 +307,7 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
     Object.assign(data.hero.data.values,structuredClone(data.rested.data.values))
     data.hero.data.values.spells.slot_pools.short_rest=[{level:2,total:2,used:1}]
   } : process.argv.includes('--wizard-flow') ? wizardFixture
+    : process.argv.includes('--level-health') ? healthFixture
     : process.argv.includes('--level-set') ? selectionFixture
     : process.argv.includes('--level-training') ? trainingFixture
     : process.argv.includes('--level-magic') ? progressionFixture : process.argv.includes('--wizard-choices') ? choiceFixture : offlineHandbook ? configureOfflineHandbook : undefined,

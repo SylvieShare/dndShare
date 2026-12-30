@@ -69,7 +69,7 @@ private fun RestDialog(kind:String,editor:SheetEditor,derived:DndDerivedValues,c
             } else {
                 if (missing) ShareHint("Не все источники доступны. Проверьте справочник перед восстановлением.")
                 if (kind!="dawn") {
-                    val maximum=sheet.hpMaximum()+featureHpBonus(sheet,items)
+                    val maximum=derived.hpMaximum()
                     ShareValueRow("Хиты",hp["current"].number().toString()+" / "+maximum)
                 }
                 if (kind=="short") {

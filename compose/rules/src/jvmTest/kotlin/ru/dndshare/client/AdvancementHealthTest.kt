@@ -18,6 +18,35 @@ class AdvancementHealthTest {
     private fun hp(plan:LevelAdvancement)=applySheetPatches(plan.sheet.data,
         levelAdvancementPatches(plan))["values"].objectValue()["hp"].objectValue()
 
+    @Test fun effectiveCapUsesExistingSourcesEvenOutsideTheLevelPicker() {
+        val feature=CatalogueItem(71,3,"Стойкость",data=obj("""{"hp_bonuses":[{"per_level":2}]}"""))
+        val hero=sheet.copy(data=obj("""{"values":{"lvl":{"level":2},"classes":[{"id":11,"level":2}],
+            "abilities_race":[{"id":71}],"hp":{"max":{"base":15,"bonuses":[{"value":3}]},"current":22,"temp":4}}}"""))
+        val level=plan("""{"classId":11,"hpMethod":"manual","hpManual":3}""",hero)
+            .copy(sheetItems=mapOf(71L to feature))
+        val prepared=prepareAdvancement(level)
+        val after=hero.copy(data=applySheetPatches(hero.data,prepared.patches))
+        val result=after.values["hp"].objectValue()
+        assertEquals(22,level.health.maximum)
+        assertEquals(27,prepared.maximum)
+        assertEquals(25,result["current"].number())
+        assertEquals(4,result["temp"].number())
+        assertEquals(18,result["max"].objectValue()["base"].number())
+        assertEquals(3,result["history"].arrayValue().last().objectValue()["gain"].number())
+        assertEquals(prepared.maximum,DndDerivedValues(after,level.references).tested().hpMaximum())
+    }
+
+    @Test fun levelFromZeroClearsSavesOnlyIfHealthReturns() {
+        for (penalty in listOf(0,-50)) {
+            val hero=sheet.copy(data=obj("""{"values":{"lvl":{"level":2},"classes":[{"id":11,"level":2}],
+                "hp":{"current":0,"max":{"base":10,"bonuses":[{"value":$penalty}]},"ds_failure":1,"ds_success":2}}}"""))
+            val result=hp(plan("""{"classId":11,"hpMethod":"manual","hpManual":3}""",hero))
+            assertEquals(if(penalty==0) 3 else 0,result["current"].number())
+            assertEquals(if(penalty==0) 0 else 1,result["ds_failure"].number())
+            assertEquals(if(penalty==0) 0 else 2,result["ds_success"].number())
+        }
+    }
+
     @Test fun averageRollAndManualDoNotDoubleApplyConstitution() {
         val average=plan("""{"classId":11,"exp":930}""")
         assertEquals(7,average.health.gain)

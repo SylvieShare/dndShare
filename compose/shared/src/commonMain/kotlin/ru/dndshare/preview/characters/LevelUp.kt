@@ -63,7 +63,7 @@ internal suspend fun availableLevels(space: Workspace, sheet: CharacterSheet): L
     return content.copy(entries = content.entries.filterValues { it.id in owned || contentSourceEligible(it, settings) })
 }
 
-private data class LevelCheck(val patches:List<SheetPatch>?=null,val issue:String?=null)
+private data class LevelCheck(val result:PreparedAdvancement?=null,val issue:String?=null)
 
 @Composable
 internal fun LevelUp(editor: SheetEditor, experienceFloor: Int?, dismiss: () -> Unit) {
@@ -90,7 +90,7 @@ internal fun LevelUp(editor: SheetEditor, experienceFloor: Int?, dismiss: () -> 
         key(plan) {
             produceState(LevelCheck()) {
                 value=withContext(Dispatchers.Default) {
-                    try { LevelCheck(patches=levelAdvancementPatches(plan)) }
+                    try { LevelCheck(result=prepareAdvancement(plan)) }
                     catch (e:CancellationException) { throw e }
                     catch (e:IllegalArgumentException) { LevelCheck(issue=e.message ?: "Проверьте выбранные значения.") }
                     catch (e:IllegalStateException) { LevelCheck(issue=e.message ?: "Проверьте доступность способностей.") }
@@ -119,7 +119,7 @@ internal fun LevelUp(editor: SheetEditor, experienceFloor: Int?, dismiss: () -> 
                         LevelClass(plan, change)
                         for (message in plan.missingRequirements) Text(message,color=Share.colors.danger)
                         if (plan.charClass != null) {
-                            LevelHealth(plan, change)
+                            LevelHealth(plan, prepared?.result?.maximum, change)
                             if (plan.hasAsi) LevelImprovement(plan, change)
                             LevelFeatures(plan, change)
                             LevelSpells(plan, change)
@@ -134,12 +134,12 @@ internal fun LevelUp(editor: SheetEditor, experienceFloor: Int?, dismiss: () -> 
             ShareButton({
                 val onlyLevel=plain
                 val patches=if (onlyLevel) levelOnlyPatches(sheet,input["exp"].number())
-                    else prepared?.patches ?: return@ShareButton
+                    else prepared?.result?.patches ?: return@ShareButton
                 save.run {
                     editor.advance(patches,if (onlyLevel) null else requireNotNull(loaded).first)
                     dismiss()
                 }
-            },busy=save.busy,enabled=editor.enabled && (plain || prepared?.patches!=null)) { Text("Повысить уровень") }
+            },busy=save.busy,enabled=editor.enabled && (plain || prepared?.result?.patches!=null)) { Text("Повысить уровень") }
         },
         dismissButton = { ShareTextButton(dismiss,enabled=!save.busy) { Text("Отмена") } },
     )
@@ -172,7 +172,7 @@ private fun LevelClass(plan: LevelAdvancement, set: (String, JsonElement) -> Uni
 }
 
 @Composable
-private fun LevelHealth(plan: LevelAdvancement, set: (String, JsonElement) -> Unit) {
+private fun LevelHealth(plan: LevelAdvancement, maximum: Int?, set: (String, JsonElement) -> Unit) {
     val hp=plan.health
     val modes=listOf("average","roll","manual")
     val gain=hp.gain
@@ -182,9 +182,12 @@ private fun LevelHealth(plan: LevelAdvancement, set: (String, JsonElement) -> Un
             Text(gain?.let { "+$it" } ?: "—",color=Share.colors.success,
                 fontSize=30.sp,lineHeight=34.sp,fontWeight=FontWeight.Bold)
             Column(Modifier.weight(1f)) {
-                Text("К максимуму хитов",fontWeight=FontWeight.SemiBold)
-                ShareHint(if (gain!=null) hp.maximum.toString()+" → "+(hp.maximum+gain)
-                    else hp.issue.orEmpty())
+                Text("К базовым хитам",fontWeight=FontWeight.SemiBold)
+                ShareHint(when {
+                    gain == null -> hp.issue.orEmpty()
+                    maximum != null -> "Максимум ${hp.maximum} → $maximum"
+                    else -> "Текущий максимум ${hp.maximum}"
+                })
             }
         }
         ScrollTabs(listOf("Среднее","Бросок","Вручную"),modes.indexOf(hp.method).coerceAtLeast(0)) {

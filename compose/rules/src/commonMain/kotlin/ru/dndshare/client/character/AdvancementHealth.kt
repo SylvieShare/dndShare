@@ -10,7 +10,7 @@ internal fun List<JsonObject>.classHitDie() =
     asReversed().firstNotNullOfOrNull { it.text("hit_die").hitDieFace() }
 
 /** Only a confirmed manual amount already includes Constitution. Other gains come from Go. */
-class AdvancementHealth(input:JsonObject,val face:Int,policy:AdvancementPolicy,sheet:CharacterSheet) {
+class AdvancementHealth(input:JsonObject,val face:Int,policy:AdvancementPolicy,sheet:CharacterSheet,items:Map<Long,CatalogueItem>) {
     val method=input.text("hpMethod").ifBlank { "average" }
     val average=face/2+1
     val manual=input["hpManual"]?.let { input.text("hpManual") } ?: average.toString()
@@ -21,7 +21,7 @@ class AdvancementHealth(input:JsonObject,val face:Int,policy:AdvancementPolicy,s
         else -> null
     }
     val constitution=abilityModifier(sheet.statScore("CON"))
-    val maximum=sheet.hpMaximum()
+    val maximum=sheet.hpMaximum(items)
     val issue=when {
         gain!=null -> null
         method=="manual" -> "Введите итоговый прирост от 1 до 99."

@@ -38,7 +38,7 @@ data class LevelAdvancement(
     val subclassId = input["subclassId"].referenceId() ?: oldClass?.get("subclass").referenceId()
     val subclass = items[subclassId]
     val face=subclassId?.let { policy.classes[it.toString()]?.die }?.takeIf { it>0 } ?: option?.die ?: 8
-    val health=AdvancementHealth(input,face,policy,sheet)
+    val health=AdvancementHealth(input,face,policy,sheet,references)
     val hasAsi=option?.improvement==true
     val missingRequirements:List<String> get() {
         val target=charClass ?: return emptyList()
@@ -169,7 +169,11 @@ fun levelOnlyPatches(sheet:CharacterSheet,experience:Int):List<SheetPatch> {
     ))))
 }
 
-fun levelAdvancementPatches(plan: LevelAdvancement): List<SheetPatch> {
+data class PreparedAdvancement(val patches: List<SheetPatch>, val maximum: Int? = null)
+
+fun levelAdvancementPatches(plan: LevelAdvancement): List<SheetPatch> = prepareAdvancement(plan).patches
+
+fun prepareAdvancement(plan: LevelAdvancement): PreparedAdvancement {
     val sheet = plan.sheet
     val input = plan.input
     val values = sheet.values.toMutableMap()
@@ -177,7 +181,7 @@ fun levelAdvancementPatches(plan: LevelAdvancement): List<SheetPatch> {
     val item = plan.charClass
     if (item == null) {
         require(plan.oldClasses.isEmpty() && plan.classId == null) { "Выберите класс." }
-        return levelOnlyPatches(sheet,input["exp"].number(sheet.values["lvl"].objectValue()["exp"].number()))
+        return PreparedAdvancement(levelOnlyPatches(sheet,input["exp"].number(sheet.values["lvl"].objectValue()["exp"].number())))
     }
     require(plan.classLevel <= 20)
     require(plan.missingRequirements.isEmpty()) { plan.missingRequirements.joinToString(". ") }
@@ -228,7 +232,6 @@ fun levelAdvancementPatches(plan: LevelAdvancement): List<SheetPatch> {
                         JsonObject(
                             maximum + ("base" to JsonPrimitive(maximum["base"].number() + gain))
                         ),
-                    "current" to JsonPrimitive(minOf(hp["current"].number(),plan.health.maximum)+gain),
                     "history" to history,
                     "hitDice" to dice,
                 )
@@ -246,8 +249,15 @@ fun levelAdvancementPatches(plan: LevelAdvancement): List<SheetPatch> {
         validateEntryChoices(feature, plan.choices(feature))
     }
     validateChangedCharacterChoices(sheet, evaluation, plan.references, plan.metadata)
-    return values.mapNotNull { (key, value) ->
+    // Only the confirmed gain heals. Recompute the cap after applying the
+    // new level, granted abilities and replacements, including other books.
+    val cap = evaluation.hpMaximum(plan.references)
+    val current = hp["current"].number().coerceAtLeast(0)
+    val healed = minOf(cap.toLong(), current.toLong() + gain).toInt()
+    values["hp"] = values["hp"].objectValue().withCurrentHp(healed)
+    val patches = values.mapNotNull { (key, value) ->
         if (value == sheet.values[key]) null
         else SheetPatch(path = sheetPath("values", key), value = value)
     }
+    return PreparedAdvancement(patches, cap)
 }

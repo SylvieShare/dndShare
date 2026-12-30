@@ -150,7 +150,7 @@ class DndDerivedValues(
         return value
     }
 
-    fun hpMaximum():Int=calculated?.metrics?.maximum ?: (sheet.hpMaximum()+featureHpBonus(sheet,items)).coerceAtLeast(0)
+    fun hpMaximum():Int=calculated?.metrics?.maximum ?: sheet.hpMaximum(items)
     val armor by lazy { gear.read(metrics.defense) }
     fun speed():Int=metrics.speed
 }

@@ -74,24 +74,12 @@ fun restPatches(
             }
             JsonObject(row + ("used" to JsonPrimitive(row["used"].number() + count)))
         }
-        if (spent.isNotEmpty())
-            update(
-                "hp",
-                JsonObject(
-                    hp +
-                        mapOf(
-                            "current" to
-                                JsonPrimitive(
-                                    minOf(
-                                        maximum,
-                                        hp["current"].number() +
-                                            spent.sumOf { it["healing"].number().coerceAtLeast(0) },
-                                    )
-                                ),
-                            "hitDice" to JsonArray(updatedPools),
-                        )
-                ),
-            )
+        if (spent.isNotEmpty()) {
+            val current = hp["current"].number().coerceAtLeast(0)
+            val healing = spent.sumOf { it["healing"].number().coerceAtLeast(0).toLong() }
+            val recovered = minOf(healing, (maximum - current).coerceAtLeast(0).toLong()).toInt()
+            update("hp", JsonObject(hp.withCurrentHp(current + recovered) + ("hitDice" to JsonArray(updatedPools))))
+        }
     }
     if (kind != "dawn" && sheet.values["spells"] is JsonObject) {
         val spells = sheet.values["spells"].objectValue()

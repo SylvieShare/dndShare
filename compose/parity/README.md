@@ -1,5 +1,7 @@
 # Реестр переноса dndShare
 
+30 декабря, Preview 0.2.271. [Расчёт повышения](../rules/src/jvmTest/kotlin/ru/dndshare/client/AdvancementHealthTest.kt) проверяет бонус из книги вне списка выбора и сравнивает новый максимум с результатом Go. [Отдых](../rules/src/jvmTest/kotlin/ru/dndshare/client/character/RestAndResourceTest.kt) проверяет отрицательную поправку больше базы, итог истории и сброс спасбросков. [На Android API 37](../androidApp/src/androidTest/kotlin/ru/dndshare/preview/LevelHealthTest.kt) переход 37/37 → 46/48 с двумя временными хитами сохранился после пересоздания экрана. Для повтора нужен локальный сервер с `--serve --signed-in --level-health` и аргумент `fixture=level-health`. [В браузере](../scripts/level-up-smoke.mjs) те же данные проверены с отменой и повтором.
+
 30 декабря, [проверки с PostgreSQL](../../md/testing.md#веб-сборка-compose-с-настоящим-api) для сборки 7b31f2122. [Стенд](../../internal/web/compose_release_integration_test.go) выбирает домен для обработчика статики по составу выпуска. Базы и пользователи временные.
 
 | Сборка | Движок | Подтверждено |

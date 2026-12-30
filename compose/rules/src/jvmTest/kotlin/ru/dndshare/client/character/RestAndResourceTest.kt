@@ -45,6 +45,27 @@ class RestAndResourceTest {
         assertFailsWith<IllegalArgumentException> { prepareRest(DndDerivedValues(base,items).tested(),"short",mapOf("d12" to 1)) }
     }
 
+    @Test fun restHistoryAndSheetAgreeWhenPenaltyExceedsBase() {
+        val source=CatalogueItem(7,3,"Стойкость",data=json("""{"hp_bonuses":[{"base":8}]}"""))
+        val hero=sheet("""{"lvl":{"level":1},"abilities_race":[{"id":7}],"CON":{"value":10},
+            "hp":{"current":0,"max":{"base":10,"bonuses":[{"value":-15}]},"temp":3,
+            "ds_success":1,"ds_failure":2,"hitDice":[{"die":"d8","total":1,"used":0}]}}""")
+        val fallback=DndDerivedValues(hero,mapOf(7L to source))
+        val derived=fallback.tested()
+        assertEquals(3,derived.hpMaximum())
+        assertEquals(derived.hpMaximum(),fallback.hpMaximum())
+        assertEquals(derived.hpMaximum(),derived.healthHistory().sumOf { it.amount })
+        val result=hero.applyList(prepareRest(derived,"short",mapOf("d8" to 1)) { 8 }.changes)
+        val hp=result.values["hp"].objectValue()
+        assertEquals(3,hp["current"].number())
+        assertEquals(3,hp["temp"].number())
+        assertEquals(0,hp.getValue("ds_failure").number())
+        assertEquals(0,hp.getValue("ds_success").number())
+        assertEquals(0,result.hitPools().single().remaining)
+        val idle=hero.applyList(prepareRest(derived,"short").changes)
+        assertEquals(hero.values["hp"],idle.values["hp"])
+    }
+
     @Test fun repeatedLegacyPoolsAreMergedBeforeSpendingAndLongRestHonorsEdition() {
         val old=sheet("""{"hp":{"current":1,"max":30,"hitDice":[{"die":"d8","total":2,"used":1},
             {"die":"к8","total":1,"used":1},{"die":"d6","total":2,"used":1}]},"CON":{"value":10}}""")
