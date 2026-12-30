@@ -10,6 +10,7 @@ import {chromium,firefox,webkit} from 'playwright'
 import {configureOfflineCover} from './handbook-offline-smoke.mjs'
 import {priorWizardSmoke} from './prior-wizard-smoke.mjs'
 import {offlineMap} from './offline-map.mjs'
+import {verifyDrawerKeyboard} from './menu-smoke.mjs'
 import {fixtureApi} from './fixture-api.mjs'
 import {browserHost} from '../../scripts/release/browser-host.mjs'
 import {firstSheetFrame} from './sheet-art-smoke.mjs'
@@ -174,6 +175,11 @@ try{for(const name of names){
     const restored=await card(true)
     assert.ok(reference.edition.equals(restored.edition),'offline handbook edition changed')
     assert.ok(reference.body.equals(restored.body),'offline effect title, option or description changed')
+    await verifyDrawerKeyboard(page,async(label,delay=650)=>{
+      await page.waitForTimeout(delay)
+      await page.screenshot({path:join(dir,'offline-'+label+'.png')})
+    })
+    report.offlineDrawer=true
     await page.close()
     await open(dictionary,'dictionary-restored')
     const offlineWord=await card(true)

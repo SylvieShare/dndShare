@@ -421,7 +421,7 @@ private fun Header(state: AccountState, openMenu: (() -> Unit)?) {
             .padding(horizontal = if (openMenu == null || LocalWindow.current != ShareWindow.Phone) 16.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (openMenu != null) ShareIconButton(openMenu) {
+        if (openMenu != null) ShareIconButton(openMenu,Modifier.shareDrawerToggle()) {
             Icon(painterResource(Res.drawable.lucide_menu), "Открыть меню")
         }
         if (path == "/account" || (path.startsWith("/rules/") && openMenu != null)) ShareTextButton(nav::back) {

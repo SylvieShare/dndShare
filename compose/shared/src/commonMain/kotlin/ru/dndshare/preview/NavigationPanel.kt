@@ -33,7 +33,7 @@ internal fun Sidebar(state: AccountState, expanded: Boolean, overlay: Boolean, t
                 }
                 Text("DnD Share", Modifier.weight(1f).clickable { if(overlay)toggle();nav.go("/") }.padding(8.dp),
                     fontWeight=FontWeight.Bold,color=Share.colors.highlight,fontSize=15.sp)
-                if (overlay) ShareIconButton(toggle) {
+                if (overlay) ShareIconButton(toggle,Modifier.shareDrawerToggle()) {
                     Icon(painterResource(Res.drawable.lucide_x),"Закрыть меню")
                 }
             }

@@ -333,15 +333,21 @@ if (serve) {
 
 async function check(){
   const require=createRequire(import.meta.url)
-  const {chromium} = require('playwright')
-  const browser=await chromium.launch({executablePath:process.env.DND_TEST_CHROMIUM || undefined,
-    args:['--enable-unsafe-swiftshader']})
+  const {chromium,firefox,webkit} = require('playwright')
+  const engine=process.argv.includes('--drawer-check') ? process.env.DND_TEST_ENGINE||'chromium' : 'chromium'
+  assert.ok(['chromium','firefox','webkit'].includes(engine))
+  const browser=await {chromium,firefox,webkit}[engine].launch(engine==='chromium'?{
+    executablePath:process.env.DND_TEST_CHROMIUM||undefined,args:['--enable-unsafe-swiftshader']
+  }:{})
   try {
     fs.mkdirSync(output,{recursive:true})
     const errors=[]
     const context=await browser.newContext({locale:'ru-RU',viewport:{width:412,height:915}})
     const page=await context.newPage()
-    page.on('pageerror',err=>errors.push(err.message))
+    page.on('pageerror',err=>{
+      if(process.argv.includes('--drawer-check'))console.error(page.url(),err.stack?.slice(0,2000))
+      errors.push(err.message)
+    })
     // Install Chromium's file chooser interception before the first navigation and retain it across reloads.
     page.on('filechooser',()=>{})
     page.on('response', r=>{if(r.status()>=400 && !r.url().endsWith('favicon.ico')) errors.push(r.status()+' '+r.url())})
@@ -375,7 +381,9 @@ async function check(){
       return
     }
     // Load the wizard permalink before the app resolves the default route.
-    await page.goto(process.argv.includes('--wizard-choices') ? url+'#/chars/new' : url)
+    const initial=process.argv.includes('--wizard-choices')?'#/chars/new':
+      process.argv.includes('--drawer-check')?'#/handbook':''
+    await page.goto(url+initial)
     await page.waitForSelector('canvas',{timeout:20000})
     const capture=async (name,ms=850)=>{
       await page.waitForTimeout(ms)

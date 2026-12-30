@@ -233,5 +233,11 @@ tasks.register<Sync>("uiDev") {
     dependsOn("wasmJsBrowserDevelopmentWebpack")
     from(layout.buildDirectory.dir("processedResources/wasmJs/main"))
     from(layout.buildDirectory.dir("kotlin-webpack/wasmJs/developmentExecutable"))
+    // Only the production distribution creates worker.js. The development server must
+    // neither request a missing worker nor install a stale offline shell during a UI test.
+    exclude("register.js")
+    filesMatching("index.html") {
+        filter { line: String -> if (line.contains("src=\"register.js\"")) null else line }
+    }
     into(rootProject.layout.buildDirectory.dir("ui-dev"))
 }
