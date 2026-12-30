@@ -3,41 +3,8 @@ import assert from 'node:assert/strict'
 import {waitForCanvasLabel,waitForPrimaryAction} from './canvas-actions.mjs'
 import {redFixture} from './red-fixture.mjs'
 
-export function wizardFixture(data){
-  if(process.argv.includes('--wizard-rollup')){
-    Object.assign(data.items.find(i=>i.id===54).data,{
-      race_ids:[50],hp_bonuses:[{per_level:1},{base:25,level:2}],
-      defenses:[{kind:'resistance',damage_type:5}],
-      derived_effects:[{kind:'speed_bonus',value:5}],
-    })
-    data.items.find(i=>i.id===50).data.speed=30
-    data.items.find(i=>i.id===55).data.hp_bonuses=[{per_level:2}]
-  }
-  if(process.argv.includes('--edition-2024')){
-    for(const item of data.items)item.compatibility=[{sourceVersionId:2,status:'native'}]
-    data.items.find(i=>i.id===52).data.origin_feat_id=55
-    data.items.find(i=>i.id===55).data.category='origin'
-  }
-  if(process.argv.includes('--wizard-background')){
-    if(!data.types.some(t=>t.id===2))data.types.push({id:2,name:'Снаряжение',countItems:2})
-    data.items.push({...data.items[0],id:9810,name:'Лютня',nameEn:'Lute',typeId:2,data:{}},
-      {...data.items[0],id:9811,name:'Свеча',nameEn:'Candle',typeId:2,data:{}})
-    Object.assign(data.items.find(i=>i.id===52).data,{
-      tool_items:[{item_id:9810}],equipment_items:[{item_id:9811,count:3}],
-      starting_coins:[{currency_id:2,amount:7},{currency_id:3,amount:8},{currency_id:4,amount:2}]
-    })
-  }
-  if(process.argv.includes('--wizard-kit')){
-    assert(process.argv.includes('--edition-2024'))
-    data.items.find(i=>i.id===51).data.starting_kit={
-      fixedPicks:[{id:'blade',label:'Клинок',count:1,options:['Кинжал','Учебный клинок']}]
-    }
-    data.items.push({...data.items[0],id:9806,name:'Кинжал',nameEn:'Dagger',typeId:1,data:{}})
-  }
-  if(!data.types.some(t=>t.id===1))data.types.push({id:1,name:'Оружие',countItems:1})
-  data.items.push({...data.items[0],id:9805,name:'Учебный клинок',nameEn:'Practice blade',typeId:1,
-    data:{available_in_starting_shop:true,cost:{value:2,suggest_id:3},weight:1}})
-}
+import {checkDndCreation} from './wizard-fixture.mjs'
+export {wizardFixture} from './wizard-fixture.mjs'
 
 export async function wizardFlow(page,url,capture,requests,review=null) {
   assert.equal(new URL(url).hostname,'127.0.0.1')
@@ -357,27 +324,7 @@ export async function wizardFlow(page,url,capture,requests,review=null) {
     assert.deepEqual(values.creation.statRolls,saved.rolls)
     assert(values.inventory.entries.length>0)
   }else{
-    assert.equal(values.name,name)
-    assert.equal(values.race.id,50)
-    assert.equal(values.classes[0].id,51)
-    const rollup=process.argv.includes('--wizard-rollup')
-    assert.equal(values.hp.current,rollup?(revised?13:11):10)
-    if(rollup){
-      assert.equal(values.hp.max.base,10)
-      assert.deepEqual(values.hp.max.bonuses,[])
-      assert.equal(values.hp.history[0].gain,10)
-      assert.ok(values.abilities_race.some(row=>row.id===54))
-      assert.equal(values.speed.base,30)
-    }
-    const inventory=[...(values.weapon||[]),...(values.items?.equipped||[]),...(values.items?.sections||[]).flatMap(s=>s.items)]
-    assert.ok(inventory.some(i=>i.item_id===9805),'Purchase missing from the created sheet')
-    if(process.argv.includes('--wizard-background')){
-      assert(!inventory.some(i=>i.item_id===9810),'Tool proficiency became an owned item')
-      assert.deepEqual(inventory.filter(i=>i.item_id===9811).map(i=>i.count),revised?[3]:[])
-      assert.equal(values.money.amounts[2],revised?7:0)
-      assert.equal(values.money.amounts[4],revised?2:0)
-    }
-    if(revised)assert(values.abilities_feats.some(item=>item.id===55))
+    checkDndCreation(values,name,revised)
   }
   assert.equal(await draft(),null)
   await page.reload()

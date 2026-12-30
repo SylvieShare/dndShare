@@ -127,6 +127,34 @@ class HandbookSyncTest {
         assertEquals(originalBlocks, db.rows.filterKeys { ":block:" in it })
     }
 
+    @Test fun newShopItemAppearsOnFirstDueCheckAcrossRestarts() = runTest {
+        val db=Memory()
+        var time=10_000L
+        val paths=mutableListOf<String>()
+        val item=CatalogueItem(9805,1,"Учебный клинок")
+        val metadata=HandbookMetadata(types=listOf(ItemType(1,"Оружие")))
+        var response=SyncPage(1, emptyList(),metadata,full=true,hasMore=false,
+            cursor="before",visibleIds=emptyList(),serverTime="a")
+        val api=Transport { path,_,_ ->
+            paths+=path
+            Response(200,WireJson.encodeToString(response))
+        }
+        Catalogue(api,db){time}.refreshIfDue(1)
+        val library=Catalogue(api,db){time}
+        response=response.copy(full=false,cursor="after",entries=listOf(SyncEntry(9805,2,"b",false,item)),
+            visibleIds=listOf(9805),serverTime="b")
+        time+=299_999
+        assertEquals(1L,library.refreshIfDue(1))
+        assertEquals(1,paths.size)
+        assertTrue(requireNotNull(library.offline(1)).entries.isEmpty())
+        time++
+        library.refreshIfDue(1)
+        assertEquals(2,paths.size)
+        assertTrue(paths.last().endsWith("&cursor=before"))
+        assertEquals(item,library.offline(1)?.entries?.get(9805))
+        assertEquals(item,Catalogue(api,db){time}.offline(1)?.entries?.get(9805))
+    }
+
     @Test fun redSchemaAndDictionaryRefreshWithoutAnItemRevision() = runTest {
         val db=Memory()
         val item=CatalogueItem(40,26,"Киберимплант")

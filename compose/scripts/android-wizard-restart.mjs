@@ -1,3 +1,4 @@
+import {configureWizardLibrary,journeyFlags,checkDndCreation} from './wizard-fixture.mjs'
 import {redJourneys} from './android-red-journey.mjs'
 import {readFileSync} from 'node:fs'
 import {redFixture,normalizeRedDocument} from './red-fixture.mjs'
@@ -23,7 +24,14 @@ assert.ok((await shell('pm','list','instrumentation')).includes(runner+' (target
 assert.match(await adb('reverse','--list'),/tcp:18645 tcp:18645/)
 
 let current,interrupt,scenario,heroes,journey
-const api=fixtureApi(true,{configure(data){current=data.user;heroes=data.heroes}})
+const dnd=process.argv[3]==='--dnd-journey'
+const revised=process.argv[4]==='2024'
+if(dnd)assert.ok(revised||process.argv[4]==='2014')
+const api=fixtureApi(true,{configure(data){
+  current=data.user
+  heroes=data.heroes
+  configureWizardLibrary(data)
+}})
 const items=redFixture()
 const server=fixtureServer({handle(req,res){
   if(req.url==='/api/cyberpunk-red/catalogue' && req.method==='GET'){
@@ -49,11 +57,24 @@ const server=fixtureServer({handle(req,res){
 server.listen(18645,'127.0.0.1')
 await once(server,'listening')
 try {
-  if(process.argv[3]==='--red-journey'){
+  if(dnd){
+    const id=revised?2:1
+    current.gameContext={sourceId:1,sourceName:'DND5e',version:process.argv[4],sourceVersionId:id}
+    const before=new Set(heroes.keys())
+    const result=await shell('am','instrument','-w','-e','class','ru.dndshare.preview.WizardJourneyTest#createBardFromEmptySlot',
+      '-e','fixture','dnd-journey','-e','edition',String(id),runner)
+    assert.match(result,/OK \(1 test\)/,result)
+    const added=[...heroes.keys()].filter(k=>!before.has(k))
+    assert.equal(added.length,1)
+    assert.equal(api.requests.filter(createsCharacter).length,1)
+    assert.ok(api.requests.some(r=>r.startsWith('PUT /chars/creation/')))
+    checkDndCreation(heroes.get(added[0]).data.values,'Руна',revised,journeyFlags)
+    console.log('Verified D&D',process.argv[4],'from a fresh slot on Android')
+  }else if(process.argv[3]==='--red-journey'){
     current.gameContext={sourceId:3,sourceName:'Cyberpunk',version:'RED',sourceVersionId:4}
     await redJourneys({heroes,requests:api.requests,configure:plan=>{journey=plan},
       onlyRole:process.argv[4],onlyMethod:process.argv[5],
-      run:()=>shell('am','instrument','-w','-e','class','ru.dndshare.preview.RedJourneyTest',
+      run:()=>shell('am','instrument','-w','-e','class','ru.dndshare.preview.WizardJourneyTest#createFromEmptySlot',
         '-e','fixture','red-journey',runner)})
   }else if(process.argv.includes('--red-finish')){
     const matrix=JSON.parse(readFileSync(new URL('../rules/build/test-red/finish-matrix.json',import.meta.url)))

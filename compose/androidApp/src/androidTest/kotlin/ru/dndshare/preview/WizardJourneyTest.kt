@@ -17,7 +17,7 @@ import org.junit.runner.RunWith
 
 /** Read-only access to the draft. Every change must be made through the wizard. */
 @RunWith(AndroidJUnit4::class)
-class RedJourneyTest {
+class WizardJourneyTest {
     @get:Rule val ui=createAndroidComposeRule<MainActivity>()
 
     private fun find(matcher:SemanticsMatcher):SemanticsNodeInteraction {
@@ -36,14 +36,27 @@ class RedJourneyTest {
         if(scroll) target.performTouchInput { click() } else target.performClick()
     }
 
-    @Test fun createFromEmptySlot(){
-        assumeTrue(InstrumentationRegistry.getArguments().getString("fixture")=="red-journey")
+    private fun account(id:Long):PreviewApplication {
         check(ui.activity.packageName=="ru.dndshare.preview.smoke")
         val app=ui.activity.application as PreviewApplication
         ui.waitUntil(20000){
             val account=app.client.account.state.value
-            !account.checking && account.user?.id==7L && account.edition?.sourceVersionId==4L
+            !account.checking && account.user?.id==7L && account.edition?.sourceVersionId==id
         }
+        return app
+    }
+
+    private fun open(){
+        ui.runOnUiThread {
+            val activity=ui.activity
+            activity.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("dndshare-preview://open/chars/new"),
+                activity,MainActivity::class.java))
+        }
+    }
+
+    @Test fun createFromEmptySlot(){
+        assumeTrue(InstrumentationRegistry.getArguments().getString("fixture")=="red-journey")
+        val app=account(4L)
         val raw=URL("http://127.0.0.1:18645/api/test/red-journey").openStream().bufferedReader().use { it.readText() }
         val plan=Json.parseToJsonElement(raw).jsonObject
         fun value(key:String)=plan.getValue(key).jsonPrimitive.content
@@ -52,11 +65,7 @@ class RedJourneyTest {
             fun saved()=runBlocking { storage.read(key) }?.let { Json.parseToJsonElement(it).jsonObject }
             assertNull(saved())
             assertNull(runBlocking { storage.read(key+":creation") })
-            ui.runOnUiThread {
-                val activity=ui.activity
-                activity.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("dndshare-preview://open/chars/new"),
-                    activity,MainActivity::class.java))
-            }
+            open()
             fun advance(step:Int) {
                 press("Далее")
                 ui.waitUntil(10000) { saved()?.get("step")==JsonPrimitive(step) }
@@ -103,6 +112,67 @@ class RedJourneyTest {
             find(hasText("Инициатива",substring=true))
             ui.waitUntil(10000) { saved()==null }
             assertNull(runBlocking { storage.read(key+":creation") })
+        }
+    }
+
+    @Test fun createBardFromEmptySlot(){
+        val args=InstrumentationRegistry.getArguments()
+        assumeTrue(args.getString("fixture")=="dnd-journey")
+        val id=requireNotNull(args.getString("edition")).toLong()
+        require(id==1L || id==2L)
+        val app=account(id)
+        val key="account:7:wizard:$id"
+        AndroidStorage(app).use { storage ->
+            fun saved()=runBlocking { storage.read(key) }?.let { Json.parseToJsonElement(it).jsonObject }
+            assertNull(saved())
+            assertNull(runBlocking { storage.read(key+":creation") })
+            open()
+            fun advance(step:Int) {
+                press("Далее")
+                ui.waitUntil(10000) { saved()?.get("step")==JsonPrimitive(step) }
+            }
+            advance(1)
+            press("Полуэльф",true)
+            advance(2)
+            press("Бард",true)
+            find(isToggleable() and isOff()).performScrollTo().performTouchInput { click() }
+            ui.waitUntil(5000){ saved()?.get("buyEquipment")==JsonPrimitive(true) }
+            advance(3)
+            press("Артист",true)
+            advance(4)
+            press("Быстрая сборка",true)
+            if(id==2L){
+                val buttons=ui.onAllNodesWithContentDescription("Предыстория +1",useUnmergedTree=true)
+                for(index in listOf(0,0,1)){
+                    buttons[index].performScrollTo().assertIsEnabled().performTouchInput { click() }
+                }
+            }
+            advance(6)
+            find(hasContentDescription("Купить · Учебный клинок")).performScrollTo().performTouchInput { click() }
+            ui.waitUntil(5000){ saved()?.get("cart")?.jsonArray?.size==1 }
+            press("Назад")
+            ui.waitUntil(5000){ saved()?.get("step")==JsonPrimitive(4) }
+            advance(6)
+            advance(5)
+            find(hasSetTextAction()).performTextReplacement("Руна")
+            ui.waitUntil(5000){ saved()?.get("name")==JsonPrimitive("Руна") }
+            val snapshot=saved()
+            press("Предпросмотр")
+            val hp=if(id==2L)13 else 11
+            fun checkSheet(){
+                find(hasContentDescription("Хиты $hp из $hp")).assertIsDisplayed()
+                find(hasText("35")).assertIsDisplayed()
+            }
+            checkSheet()
+            androidx.test.espresso.Espresso.pressBack()
+            find(hasText("Создать"))
+            assertEquals(snapshot,saved())
+            press("Создать")
+            checkSheet()
+            ui.waitUntil(10000) { saved()==null }
+            assertNull(runBlocking { storage.read(key+":creation") })
+            ui.activityRule.scenario.recreate()
+            checkSheet()
         }
     }
 }
