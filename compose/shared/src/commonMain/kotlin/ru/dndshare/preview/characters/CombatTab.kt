@@ -44,9 +44,13 @@ private fun LinkedSpell(editor: SheetEditor, derived: DndDerivedValues, spell: C
     val page = SpellPage(editor.id, editor, derived, api, action, LocalCombatSession.current,
         derived.calculated?.spells.orEmpty())
     val combat = LocalCombat.current
-    val pool = combat.charge(spell)
-    val detail = spell.detail(editor.sheet, combat.blocked) +
-        (pool?.let { " · ${it.value} / ${it.total}" } ?: "")
+    val charge = combat.charge(spell)
+    val pool = charge?.resource
+    val detail = spell.detail(editor.sheet, combat.blocked, combat.sourceLabel(spell), charge != null) +
+        (charge?.let {
+            " · " + combat.chargeLabel(it) +
+                if (it.available) "" else " · недостаточно зарядов"
+        } ?: "")
     val prefix = if (atSource) (combat.sourceAction(spell)?.type ?: spell.type).actionLabel() + " · " else ""
     SpellRow(page, spell.ref, spell.tab, null, compact = true, detail = prefix + detail)
     val linked = combat.sourceAction(spell)
@@ -147,7 +151,7 @@ internal fun CombatTab(editor: SheetEditor, derived: DndDerivedValues) {
             for (action in actions) key(action.key) {
                 var open by remember { mutableStateOf(false) }
                 val resource = action.resource
-                val cost = action.definition["resource_cost"].number()
+                val cost = action.resourceCost
                 val meta = listOfNotNull(action.feature?.item?.name?.takeUnless { it == action.title },
                     resource?.let { "${it.value} / ${it.total}" },
                     if (cost > 0) "Расход · $cost" else null,

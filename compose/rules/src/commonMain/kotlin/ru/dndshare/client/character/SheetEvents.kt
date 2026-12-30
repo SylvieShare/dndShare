@@ -41,6 +41,7 @@ fun ResourceControl.changeEvent(next:Int,items:Map<Long,CatalogueItem>,
             put("itemId",id)
             if (item!=null) put("name",item.name)
         }
+        if (use==null && owner?.valueId=="magic_items") put("instanceUid",owner.entryKey)
         if (use!=null) {
             put("instanceUid",use.uid)
             put("resourceSpent",use.cost)
@@ -95,7 +96,7 @@ fun FeatureAction.counterEvent(effectKey:String,effect:JsonObject)=SheetEvent("f
     })
 
 fun FeatureAction.targetEvent(entry:JsonObject,items:Map<Long,CatalogueItem>):SheetEvent {
-    val cost=definition["resource_cost"].number().coerceAtLeast(0)
+    val cost=resourceCost
     val weapon=resolveWeapon(entry,items)
     return SheetEvent("feature_action_effect",title+": "+(weapon?.name ?: "оружие"),buildJsonObject {
         if (cost>0 && resource!=null) resource.changeEvent(resource.value-cost,items)?.let { it.data.forEach { (key,value) -> put(key,value) } }

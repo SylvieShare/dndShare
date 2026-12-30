@@ -193,7 +193,7 @@ internal fun ActionCard(
             val text = (requirement as? JsonPrimitive)?.contentOrNull.orEmpty()
             if (text.isNotBlank()) ShareHint(text)
         }
-        val cost = action.definition["resource_cost"].number()
+        val cost = action.resourceCost
         if (cost > 0) ShareHint("Расход · $cost")
         if (showResource) action.resource?.let { resource ->
             Row(verticalAlignment = Alignment.CenterVertically) {

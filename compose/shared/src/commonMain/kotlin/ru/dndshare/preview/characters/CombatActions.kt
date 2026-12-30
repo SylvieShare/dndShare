@@ -27,18 +27,19 @@ internal data class CombatSpell(val ref: JsonObject, val tab: JsonObject?, val i
     val unprepared = tab?.text("mode") in setOf("prepared", "spellbook") &&
         item.data["lvl"].number() > 0 && ref["prepared"] != JsonPrimitive(true)
 
-    fun detail(sheet: CharacterSheet, blocked: Boolean): String {
+    fun detail(sheet: CharacterSheet, blocked: Boolean, label: String, hasCharge: Boolean): String {
         val level = ref["cast_level"].number(item.data["lvl"].number())
         val slots = spellSlotOptions(sheet, item, ref)
         val state = when {
             blocked -> "Сотворение заблокировано"
             unprepared -> "Не подготовлено"
+            hasCharge -> ""
             ref["slotless"] == JsonPrimitive(true) -> "Без ячейки"
             level == 0 -> "Заговор"
             slots.isEmpty() -> "Нет ячеек"
             else -> "Ячейки · " + slots.sumOf { it["total"].number() - it["used"].number() }
         }
-        return listOf(source.text("label").ifBlank { tab?.text("name").orEmpty() },
+        return listOf(label.ifBlank { tab?.text("name").orEmpty() },
             if (level > 0) "$level круг" else "", state).filter(String::isNotBlank).joinToString(" · ")
     }
 }
@@ -88,6 +89,34 @@ internal class CombatActions(private val derived: DndDerivedValues) {
             for (ref in derived.spellGrants) spell(ref, null)
         }.distinctBy { it.ref.text("key").ifBlank { it.ref.toString() } }
     }
+    private val grantsByKey by lazy {
+        spells.filter { it.tab == null }.associateBy { it.ref.text("key") }
+    }
+    fun grant(key: String) = grantsByKey[key]
+
+    private val instanceNames by lazy {
+        val owners = derived.spellGrants.map { it["source"].objectValue() }
+            .filter { it.text("kind") == "magic_item" }.map { it.text("entry_key") }.toSet()
+        val entries = inventoryInstances(sheet).map { it.first }.filter { it.text("uid") in owners }
+        buildMap {
+            for ((name, copies) in entries.groupBy { inventoryName(it, derived.items) }) {
+                copies.forEachIndexed { index, entry ->
+                    put(entry.text("uid"), if (copies.size == 1) name else "$name №${index + 1}")
+                }
+            }
+        }
+    }
+
+    fun sourceLabel(spell: CombatSpell): String {
+        val source = spell.source
+        if (source.text("kind") == "magic_item")
+            instanceNames[source.text("entry_key")]?.let { return it }
+        return source.text("label")
+    }
+
+    fun chargeLabel(charge: SpellCharge): String =
+        "${charge.resource.value} / ${charge.resource.total} · расход ${charge.cost}"
+
     fun sourceAction(spell: CombatSpell): FeatureAction? {
         val owner = spell.source["item_id"].referenceId() ?: return null
         val uid = spell.source.text("entry_key")
@@ -99,17 +128,8 @@ internal class CombatActions(private val derived: DndDerivedValues) {
         }
     }
 
-    fun charge(spell: CombatSpell): ResourceControl? {
-        if (spell.ref["slotless"] != JsonPrimitive(true)) return null
-        sourceAction(spell)?.resource?.let { return it }
-        val owner = spell.source["item_id"].referenceId() ?: return null
-        val uid = spell.source.text("entry_key")
-        return resources.all.singleOrNull { pool ->
-            val source = pool.owner ?: return@singleOrNull false
-            source.itemId == owner && (uid.isBlank() || uid == source.entryKey) &&
-                pool.title.equals(spell.item.name, ignoreCase = true)
-        }
-    }
+    fun charge(spell: CombatSpell) =
+        spellCharge(spell.ref,spell.item.name,sourceAction(spell),resources.all)
 
     fun grants(item: CatalogueItem, key: String) = spells.filter {
         it.tab == null && it.source["item_id"].referenceId() == item.id &&

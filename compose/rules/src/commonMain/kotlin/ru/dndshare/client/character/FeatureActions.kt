@@ -22,7 +22,10 @@ data class FeatureAction(
     val feature: OwnedFeature? = null,
     val resource: ResourceControl? = null,
     val manualIndex: Int? = null,
-)
+) {
+    // Schemas populate resource_cost even on actions with no resource.
+    val resourceCost: Int get() = ActionResourceBinding(definition).cost
+}
 
 fun featureActions(sheet: CharacterSheet, items: Map<Long, CatalogueItem>,
                    resources:List<ResourceControl> = resourceControls(sheet,items)): List<FeatureAction> {
@@ -60,38 +63,7 @@ fun featureActions(sheet: CharacterSheet, items: Map<Long, CatalogueItem>,
                         }
                 )
                     continue
-                val pool = row.text("resource_pool_key")
-                val ownerId = row["resource_item_id"].referenceId()
-                val owner =
-                    if (ownerId != null && ownerId > 0)
-                        ownedFeatures(sheet, items).firstOrNull {
-                            it.item.id == ownerId &&
-                                (feature.key != "magic_items" ||
-                                    ownerId != feature.item.id ||
-                                    featureEntryKey(it) == featureEntryKey(feature))
-                        }
-                    else feature
-                val prefix = owner?.let { "abilities:${it.key}:${featureEntryKey(it)}" }
-                val resourceKey = row.text("resource_key")
-                val resource =
-                    when {
-                        pool.isNotBlank() ->
-                            resources.firstOrNull {
-                                it.key == "classes:$pool" || it.rule.text("pool_key") == pool
-                            }
-                        ownerId != null && ownerId > 0 ||
-                            row["uses_resource"] == JsonPrimitive(true) ||
-                            resourceKey.isNotBlank() ->
-                            resources.firstOrNull { resource ->
-                                if (prefix == null) false
-                                else if (resourceKey.isNotBlank())
-                                    resource.key == "$prefix:$resourceKey"
-                                else
-                                    resource.key == prefix ||
-                                        (ownerId != null && resource.key.startsWith("$prefix:"))
-                            }
-                        else -> null
-                    }
+                val resource = ActionResourceBinding(row).resolve(feature, resources)
                 add(
                     FeatureAction(
                         "feature:${feature.key}:${featureEntryKey(feature)}:${row.text("key").ifBlank { index.toString() }}",
@@ -190,7 +162,7 @@ fun featureActionPatches(
     ) {
         "Эффект уже действует на это оружие."
     }
-    val cost = action.definition["resource_cost"].number().coerceAtLeast(0)
+    val cost = action.resourceCost
     val patches = mutableListOf<SheetPatch>()
     if (cost > 0) {
         val resource = action.resource ?: error("Ресурс действия недоступен.")

@@ -303,6 +303,20 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
   } : process.argv.includes('--inventory-events') ? data=>{
     data.hero.data.values.items={equipped:[],sections:[{id:'bag',name:'Сумка',slots:{torch:0,rope:1},
       items:[{uid:'torch',name:'Факел',count:3},{uid:'rope',name:'Верёвка',count:2}]}]}
+  } : process.argv.includes('--spell-charge') ? ({hero,items})=>{
+    items.push({...items.find(item=>item.id===231),id:980,name:'Знак луны',data:{
+      attunement:'none',activation:'equipped',granted_spells:[{spell:53,ability:5,slotless:true}],
+      use_resources:[{key:'moon',title:'Лунное сияние',max_use:4}],
+      feature_actions:[{key:'light',title:'Волшебная рука',action_type:'action',
+        resource_item_id:980,resource_key:'moon',resource_cost:2}],
+    }})
+    const values=hero.data.values
+    values.actions=[]
+    values.items.equipped=['first','second'].map((uid,i)=>({uid,item_id:980,count:1,
+      params:{magic:{resource_counts:{moon:i?2:4}}}}))
+    values.spells.tabs=[]
+    values.spells.grants=values.items.equipped.map(({uid})=>({id:53,key:'magic_item:980:'+uid+':spell:53',
+      casting_ability:5,slotless:true,source:{kind:'magic_item',item_id:980,entry_key:uid,label:'Знак луны'}}))
   } : process.argv.includes('--grant-visibility') ? ({hero,items})=>{
     items.push({...items.find(item=>item.id===231),id:980,name:'Знак луны',data:{
       attunement:'required',activation:'equipped',granted_spells:[{spell:96,ability:5},{spell:53,ability:5}],
@@ -941,6 +955,12 @@ async function check(){
     if (process.argv.includes('--signed-in') && process.argv.includes('--weapons')) {
       const {weaponSmoke}=await import('./weapon-smoke.mjs')
       await weaponSmoke(page,url,capture,api.requests)
+      assert.deepEqual(errors,[])
+      return
+    }
+    if (process.argv.includes('--signed-in') && process.argv.includes('--spell-charge')) {
+      const {spellChargeSmoke}=await import('./spell-smoke.mjs')
+      await spellChargeSmoke(page,url,capture,api.requests)
       assert.deepEqual(errors,[])
       return
     }

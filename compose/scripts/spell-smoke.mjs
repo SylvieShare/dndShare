@@ -307,3 +307,44 @@ export async function grantVisibilitySmoke(root,url,capture,requests){
   }
   assert.ok(!requests.some(r=>r.startsWith('PATCH /char/hero/data')))
 }
+
+export async function spellChargeSmoke(page,url,capture,requests){
+  assert.equal(new URL(url).hostname,'127.0.0.1')
+  await page.setViewportSize({width:390,height:915})
+  const actor=url+'api/char/hero'
+  const read=async()=> (await (await page.request.get(actor)).json()).data.values
+  const amounts=state=>state.items.equipped.map(entry=>entry.params.magic.resource_counts.moon)
+  const tap=async(x,y)=>{await page.mouse.click(x,y,{delay:55});await page.waitForTimeout(650)}
+  await page.goto('about:blank')
+  const ready=page.waitForResponse(r=>r.url()===actor+'/sessions'&&r.ok())
+  await page.goto(url+'#/char/hero?tab=combat&session=table')
+  await ready
+  await capture('charge-source',2300)
+  const start=await read()
+  assert.deepEqual(amounts(start),[4,2])
+  await tap(165,522)
+  await capture('charge-menu')
+  const saved=page.waitForResponse(r=>r.url()===actor+'/data'&&r.request().method()==='PATCH',{timeout:8500})
+  await tap(175,632)
+  const response=await saved
+  assert.ok(response.ok())
+  const packet=response.request().postDataJSON()
+  const event=packet.metadata[0].events[0]
+  assert.equal(packet.metadata[0].events.length,1)
+  assert.equal(event.type,'resource_used')
+  assert.equal(event.data.instanceUid,'second')
+  assert.equal(event.data.resourceChanges[0].delta,-2)
+  assert.equal(event.data.remaining,0)
+  const end=await read()
+  assert.deepEqual(amounts(end),[4,0])
+  assert.deepEqual(end.spells,start.spells)
+  await capture('charge-spent')
+  await tap(165,522)
+  await capture('charge-empty')
+  await tap(175,632)
+  await page.keyboard.press('Escape')
+  await page.goto(url+'#/char/hero?tab=spells&session=table')
+  await capture('charge-book',1400)
+  assert.deepEqual(amounts(await read()),[4,0])
+  assert.equal(requests.filter(row=>row==='PATCH /char/hero/data').length,1)
+}

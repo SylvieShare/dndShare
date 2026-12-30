@@ -41,6 +41,17 @@ internal fun SpellCard(page: SpellPage, item: CatalogueItem?, id: Long, readout:
                 item?.nameEn?.takeIf { it.isNotBlank() }?.let {
                     Text(it, color = Share.colors.muted, fontSize = 11.sp, lineHeight = 15.sp)
                 }
+                if (readout?.reference?.get("source") is JsonObject) {
+                    val combat = LocalCombat.current
+                    combat.grant(readout.reference.text("key"))?.let { grant ->
+                        val charge = combat.charge(grant)
+                        val label = combat.sourceLabel(grant)
+                        val balance = charge?.let(combat::chargeLabel)
+                        val detail = listOfNotNull(label.takeIf(String::isNotBlank),balance).joinToString(" · ")
+                        if (detail.isNotEmpty()) Text(detail, color = if (charge?.available == false) Share.colors.warning
+                            else Share.colors.highlight, fontSize = 12.sp, lineHeight = 16.sp)
+                    }
+                }
             }
         }
         if (info != null) {

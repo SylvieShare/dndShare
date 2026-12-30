@@ -78,8 +78,11 @@ internal fun SpellPanel(
             dismissButton = { ShareTextButton({ details = false }) { Text("Назад") } })
         return
     }
+    val combat = LocalCombat.current
+    val grant = combat.grant(key)
+    val sourceName = grant?.let(combat::sourceLabel).orEmpty()
     if (!applying && !confirm) SheetMenu(item.name, item.iconImageUrl, Res.drawable.lucide_wand_sparkles,
-        { if (!busy) close() }, item.nameEn, openDescription = { details = true }) {
+        { if (!busy) close() }, sourceName.ifBlank { item.nameEn }, openDescription = { details = true }) {
         if (page.editor.canEdit && canPrepare) {
             SheetCommand(if (unprepared) "Подготовить" else "Снять подготовку",
                 Res.drawable.lucide_bookmark_check, page.editor.enabled) {
@@ -91,14 +94,21 @@ internal fun SpellPanel(
         if (unprepared) SheetMenuHint("Подготовьте заклинание в книге, чтобы применить его.")
         if (blocked) SheetMenuHint("Действующий эффект или доспех препятствует сотворению.")
         if (available) {
-            val grant = LocalCombat.current.spells.find { it.ref.text("key") == key && it.tab == null }
-            val charge = grant?.let { LocalCombat.current.charge(it) }
-            if (grant != null && charge != null && owner) {
-                val cost = LocalCombat.current.sourceAction(grant)?.definition?.get("resource_cost").number(1).coerceAtLeast(1)
-                SheetCommand("Потратить заряд", Res.drawable.lucide_zap, page.editor.enabled && charge.value >= cost,
-                    value = "${charge.value} / ${charge.total}") {
-                    page.editor.changeResource(charge,charge.value-cost,page.derived.items,close)
+            val charge = grant?.let(combat::charge)
+            if (charge != null && owner) {
+                val pool = charge.resource
+                val word = when {
+                    charge.cost % 100 in 11..14 -> "зарядов"
+                    charge.cost % 10 == 1 -> "заряд"
+                    charge.cost % 10 in 2..4 -> "заряда"
+                    else -> "зарядов"
                 }
+                val label = if (charge.cost == 1) "Потратить заряд" else "Потратить ${charge.cost} $word"
+                SheetCommand(label, Res.drawable.lucide_zap, page.editor.enabled && charge.available,
+                    value = "${pool.value} / ${pool.total}") {
+                    page.editor.changeResource(pool,pool.value-charge.cost,page.derived.items,close)
+                }
+                if (!charge.available) SheetMenuHint("Недостаточно зарядов · нужно ${charge.cost}")
             }
             if (managed || owner) ShareMenuDivider()
             if (managed) {

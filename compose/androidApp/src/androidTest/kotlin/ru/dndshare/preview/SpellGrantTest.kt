@@ -15,6 +15,31 @@ import org.junit.runner.RunWith
 class SpellGrantTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
 
+    @Test fun chargesBelongToTheSelectedCopy() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("fixture") == "spell-charge")
+        check(ui.activity.packageName == "ru.dndshare.preview.smoke")
+        fun row(value: String) = ui.onAllNodesWithText(value, substring = true, useUnmergedTree = true).onFirst()
+        fun visible(value: String) {
+            ui.waitUntil(20000) { row(value).isDisplayed() }
+        }
+        visible("Аделина")
+        ui.runOnUiThread {
+            val uri = Uri.parse("dndshare-preview://open/char/hero?tab=combat&session=table")
+            ui.activity.startActivity(Intent(Intent.ACTION_VIEW, uri, ui.activity, MainActivity::class.java))
+        }
+        visible("Знак луны №1")
+        visible("Знак луны №2")
+        visible("2 / 4 · расход 2")
+        visible("4 / 4 · расход 2")
+        row("2 / 4 · расход 2").performTouchInput { click() }
+        visible("Потратить 2 заряда")
+        row("Потратить 2 заряда").performTouchInput { click() }
+        visible("0 / 4 · расход 2")
+        visible("4 / 4 · расход 2")
+        row("0 / 4 · расход 2").performTouchInput { click() }
+        visible("Недостаточно зарядов · нужно 2")
+    }
+
     @Test fun inactiveItemDoesNotHideTheLearnedCopy() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("fixture") == "grant-visibility")
         check(ui.activity.packageName == "ru.dndshare.preview.smoke")
