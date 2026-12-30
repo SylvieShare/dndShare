@@ -202,8 +202,8 @@ class WizardMatrixTest {
     }
 
     /** Reopen the first-level values with the same Go dispatcher as the actual sheet. */
-    private fun opened(sheet: CharacterSheet, ctx: CreationContext): JsonObject {
-        val derived = DndDerivedValues(sheet, ctx.items, ctx.metadata).tested()
+    private fun opened(sheet: CharacterSheet, items:Map<Long,CatalogueItem>, metadata:HandbookMetadata): JsonObject {
+        val derived = DndDerivedValues(sheet, items, metadata).tested()
         val totals = derived.metrics
         return buildJsonObject {
             putJsonArray("stats") {
@@ -214,12 +214,83 @@ class WizardMatrixTest {
             }
             put("proficiency", totals.proficiency)
             put("armor", totals.defense.total)
+            put("castingBlocked",spellCastingBlocked(sheet,items,metadata))
+            val untrained=sheet.copy(data=JsonObject(sheet.data+("values" to JsonObject(sheet.values-"proficiencies"))))
+            put("untrainedBlocked",spellCastingBlocked(untrained,items,metadata))
+            put("stealthDisadvantage",derived.gear.worn(false)?.data?.get("stealth_disadvantage")==JsonPrimitive(true))
             put("initiative", totals.initiative)
             put("speed", derived.speed())
             put("maximum", derived.hpMaximum())
-            put("defenses", JsonArray(sheetDefenses(sheet, ctx.items).map {
+            put("defenses", JsonArray(sheetDefenses(sheet, items).map {
                 it.text("kind").ifBlank { "resistance" } + ":" + it["damage_type"].referenceId()
             }.sorted().map(::JsonPrimitive)))
+        }
+    }
+
+    private fun importedDocument(row:JsonObject):JsonObject = assertNotNull(row["vueDocument"] as? JsonObject,
+        "Regenerate the local reference with node parity/wizard.mjs")
+
+    private fun verifyUndo(document:JsonObject,edits:List<SheetPatch>,label:String) {
+        assertTrue(edits.isNotEmpty(),label)
+        val changed=applySheetPatches(document,edits)
+        val step=sheetHistoryStep(document,edits)
+        assertEquals(document,applySheetPatches(changed,historyEdit(step,changed,false).patches),label)
+        assertEquals(changed,applySheetPatches(document,historyEdit(step,document,true).patches),label)
+    }
+
+    @Test fun reopenVueCharactersWithoutRebuildingThem() {
+        val metadata=HandbookMetadata(suggests=sample.getValue("suggests").jsonObject.mapValues { (_, rows) ->
+            rows.jsonArray.map { WireJson.decodeFromJsonElement<Suggest>(it) }
+        })
+        val mismatches=mutableListOf<String>()
+        for (edition in editions) {
+            val items=catalogue(edition.getValue("items")).associateBy { it.id }
+            val cases=edition.getValue("cases").jsonArray
+            assertTrue(cases.isNotEmpty())
+            for (raw in cases) {
+                val row=raw.jsonObject
+                val label=edition.text("version")+" "+row["selected"]+" "+row.text("raceVariant")
+                val doc=importedDocument(row)
+                val sheet=CharacterSheet("DND5",1,doc,1,true,1,"DND5e",edition.getValue("id").jsonPrimitive.long,edition.text("version"))
+                val expected=row.getValue("opened").jsonObject
+                val actual=opened(sheet,items,metadata)
+                assertEquals(expected.keys,actual.keys)
+                for ((key,value) in actual) if (value!=expected[key]) mismatches.add("$key $label $value vs ${expected[key]}")
+                assertEquals(row["hp"],sheet.values["hp"].objectValue()["current"],label)
+                val note=SheetPatch(path=sheetPath("values","notes"),value=JsonPrimitive("Правка после перехода"))
+                val changes=reconcileFeatures(sheet,listOf(note),items,metadata)
+                assertEquals(listOf(note),changes,label)
+                verifyUndo(doc,changes,label)
+                val synced=reconcileFeatures(sheet,emptyList(),items,metadata,syncGrants=true)
+                if (synced.isNotEmpty()) verifyUndo(doc,synced,label)
+                val updated=sheet.copy(data=applySheetPatches(doc,synced))
+                val ids=updated.availableGrants(items).mapNotNull { it.referenceId() }.sorted()
+                val grants=row.getValue("spells").jsonArray.map { it.jsonPrimitive.long }
+                if (ids!=grants) mismatches.add("grants $label $ids vs $grants")
+                assertTrue(reconcileFeatures(updated,emptyList(),items,metadata,syncGrants=true).isEmpty(),label)
+            }
+        }
+        assertTrue(mismatches.isEmpty(),mismatches.groupBy { it.substringBefore(" ") }
+            .map { (key,rows)->"$key (${rows.size}) ${rows.first().take(350)}" }.joinToString("\n"))
+    }
+
+    @Test fun reopenVueRedCharactersWithoutRebuildingThem() {
+        val core=RedCore(read(File(profiles,"red.json")))
+        val items=catalogue(sample.getValue("red")).associateBy { it.redKey }
+        val cases=sample.getValue("redCases").jsonArray
+        assertEquals(core.roles.size*3,cases.size)
+        for (raw in cases) {
+            val row=raw.jsonObject
+            val label=row.text("role")+" "+row.text("method")
+            val doc=importedDocument(row)
+            val actor=RedPlay(doc.getValue("values").jsonObject,core,items)
+            val health=testRedHealth(actor)
+            val expected=row.getValue("expected").jsonObject
+            assertEquals(expected["hp"].number(),health.current,label)
+            assertEquals(health.current,health.stats.maximum,label)
+            assertEquals(expected["cash"].number(),actor.cash,label)
+            val edit=SheetPatch(path=sheetPath("values","identity","handle"),value=JsonPrimitive("Новое имя"))
+            verifyUndo(doc,listOf(edit),label)
         }
     }
 
@@ -283,7 +354,7 @@ class WizardMatrixTest {
                 // Keep comparing the raw legacy grant above. The new sheet starts
                 // at the projected maximum instead of starting injured.
                 val created = sheet.copy(data = ctx.testedCreation())
-                val effective = opened(created,ctx)
+                val effective = opened(created,ctx.items,ctx.metadata)
                 val hp = created.values["hp"].objectValue()
                 val label = "${draft.version} ${draft.selected} ${draft.raceVariant}"
                 assertEquals(row["hp"], hp["max"].objectValue()["base"], label)

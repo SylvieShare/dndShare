@@ -72,10 +72,13 @@ function vectors({version,items},build,grantedSpellsAt,suggests,{abilitySpellGra
         const raceVariant=variant?.value??''
         const grantedSpellIds=[...new Set(grantedSpellsAt([cls,spec].filter(Boolean),1).map(row=>row.spellId))]
         const {kit,equipment}=outfits.get(cls.id)
-        const result=build({...chosen,rulesVersion:version,raceVariant,suggestValue,persona,
+        const built=build({...chosen,rulesVersion:version,raceVariant,suggestValue,persona,
           equipment,backgroundEquipment:bgRules.backgroundStartingEquipment(chosen.background.item,items,{}),
           originFeat:items.find(item=>item.id===chosen.background.item.data.origin_feat_id),
-          raceAbilityItems,classAbilityItems,grantedSpellIds,scores:{STR:15,DEX:14,CON:13,INT:12,WIS:10,CHA:8}}).data.values
+          raceAbilityItems,classAbilityItems,grantedSpellIds,scores:{STR:15,DEX:14,CON:13,INT:12,WIS:10,CHA:8}})
+        // Capture the exact persisted shape before the editor recomputes grants.
+        const vueDocument=structuredClone(built.data)
+        const result=built.data.values
         const scores=['STR','DEX','CON','INT','WIS','CHA'].map(stat=>result[stat].value.base+result[stat].value.bonuses.reduce((n,x)=>n+x.value,0))
         const selected=Object.fromEntries(Object.entries(chosen).filter(([,v])=>v).map(([k,v])=>[k,v.id]))
         const ids=list=>(list||[]).map(row=>Number(row.id)).sort((a,b)=>a-b)
@@ -90,7 +93,7 @@ function vectors({version,items},build,grantedSpellsAt,suggests,{abilitySpellGra
           .filter(([,v])=>v.length).map(([key,v])=>[key,[...new Set(v)].sort()]))
         const skills=Object.fromEntries(stats.flatMap(stat=>Object.entries(result[stat].skills||{})
           .filter(([,row])=>row.up).map(([key,row])=>[key,Number(row.up)])))
-        cases.push({selected,raceVariant,kit,opened:opened(result),hp:result.hp.current,speed:result.speed.base,scores,defenses:result.defenses||[],
+        cases.push({selected,raceVariant,kit,vueDocument,opened:opened(result),hp:result.hp.current,speed:result.speed.base,scores,defenses:result.defenses||[],
           raceFeatures:ids(result.abilities_race),classFeatures:ids(result.abilities_class),
           feats:ids(result.abilities_feats),saves:stats.filter(stat=>result[stat].save_up),proficiencies,skills,notes:result.notes||'',
           identity:Object.fromEntries(Object.keys(persona).map(k=>[k,result['person_'+k]])),
@@ -134,9 +137,10 @@ async function redVectors(server, rows) {
     }
     const kitChoices=Object.fromEntries(RED_STARTING_KITS[role].filter(row=>row.choice).map(row=>[row.choice,0]))
     const draft={name:'Test',role,method,stats,skills,statRolls:rolls,kitChoices,cart:[],...choices}
-    const {values:v}=finishRedCreation(draft,items)
+    const vueDocument=finishRedCreation(draft,items)
+    const v=vueDocument.values
     const installed=new Map(v.cyberware.installations.map(row=>[row.uid,row.key]))
-    vectors.push({role,method,rolls,ranks:Object.fromEntries(paid.map(s=>[s.key,s.rank])),specializations:choices.specializations,
+    vectors.push({role,method,vueDocument,rolls,ranks:Object.fromEntries(paid.map(s=>[s.key,s.rank])),specializations:choices.specializations,
       expected:{stats:v.stats,hp:v.health.current,humanity:v.humanity.current,luck:v.luck.current,
         cash:v.economy.cashEb,choices:v.roles[0].choices,
         skills:v.skills.map(s=>[s.key,s.rank,s.specialization||''].join('|')).sort(),

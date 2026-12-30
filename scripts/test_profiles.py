@@ -79,6 +79,27 @@ class ComposeReleaseProfile(unittest.TestCase):
                 self.assertEqual(Path(replay.kwargs["env"]["DNDSHARE_STOCK_MATRIX"]),
                                  runner.ROOT / "compose/build/stock-parity/commands.json")
 
+    def test_vue_replay_is_explicit_and_never_fetches_a_matrix(self):
+        with tempfile.TemporaryDirectory() as root:
+            site=Path(root) / "web-switch" / "run-test" / "standalone"
+            site.mkdir(parents=True)
+            for name in ("compose.html", "dnd-worker.js"):
+                (site / name).touch()
+            matrix=Path(root) / "wizard sample.json"
+            matrix.touch()
+            for flags in (["vue-db", "--site", str(site)], ["vue-db", "--matrix", str(matrix)],
+                          ["compose-db", "--site", str(site), "--matrix", str(matrix)],
+                          ["vue-db", "--site", str(site), "--matrix", str(matrix), "--case", "Release"]):
+                with patch.object(runner, "postgres") as database, self.assertRaises(SystemExit):
+                    self.dispatch(*flags)
+                database.assert_not_called()
+            with patch.object(runner, "postgres", return_value=contextlib.nullcontext({})), patch.object(runner, "run") as run:
+                self.assertEqual(self.dispatch("vue-db", "--site", str(site), "--matrix", str(matrix)), 0)
+                run.assert_called_once()
+                self.assertIn("^TestVueSheetsPostgres$", run.call_args.args[0])
+                self.assertEqual(run.call_args.kwargs["env"]["DND_VUE_MATRIX"], str(matrix.resolve()))
+                self.assertEqual(run.call_args.kwargs["env"]["DND_COMPOSE_RELEASE"], str(site.resolve()))
+
     def test_selected_groups_are_exact_and_reported_as_focused(self):
         with tempfile.TemporaryDirectory() as root:
             site = Path(root) / "web-switch" / "run-test" / "split"

@@ -16,6 +16,7 @@ export async function wizardOpening(server) {
     return values=>{
       const effects=useCharacterDerivedEffects({value:values},{value:byId},()=>version)
       const armor=deriveEquippedArmor(values,catalogue,id=>suggests[id]||[],effects.armorRules.value,[],version)
+      const untrained=deriveEquippedArmor({...values,proficiencies:{}},catalogue,id=>suggests[id]||[],effects.armorRules.value,[],version)
       const maximum=normalizeHpMaximum(values.hp.max)
       const hpBonuses=collectCharacterHpBonuses(values,byId)
       const context={characterDerivedEffects:effects,characterArmor:{state:armor}}
@@ -30,7 +31,7 @@ export async function wizardOpening(server) {
         return [total,modifier,modifier+(trained?proficiency:0)+sumBonuses(stat.save_bonuses)+bonus]
       })
       return {
-        stats,proficiency,armor:armor.total,
+        stats,proficiency,armor:armor.total,castingBlocked:armor.castingBlocked,untrainedBlocked:untrained.castingBlocked,stealthDisadvantage:armor.stealthDisadvantage,
         initiative:initiativeSummary(values.initiative,values,context).total,
         speed:speedSummary(values.speed,context).total,
         maximum:hpMaximum({...maximum,bonuses:[...maximum.bonuses,...hpBonuses]}),
