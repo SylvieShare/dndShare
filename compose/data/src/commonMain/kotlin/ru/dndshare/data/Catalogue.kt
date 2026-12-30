@@ -24,10 +24,11 @@ data class Library(val metadata: HandbookMetadata, val entries: Map<Long, Catalo
                books:Set<Long> = emptySet(),filters:JsonObject=JsonObject(emptyMap())): List<CatalogueItem> {
         val query = term.searchKey()
         val publications = if (book == null) books else setOf(book)
+        val fields = filters.fieldFilters()
         return entries.values.asSequence().filter { item ->
             !item.hidden && (type == null || item.typeId == type) &&
                 (publications.isEmpty() || item.userId != null || item.contentSources.isEmpty() ||
-                    item.contentSources.any { it.id in publications }) && item.matchesFields(filters, entries) &&
+                    item.contentSources.any { it.id in publications }) && fields.all { it.matches(item, entries) } &&
                 item.compatibility.any { it.sourceVersionId == edition && it.status in setOf("native", "compatible") } &&
                 (query.isBlank() || item.name.searchKey().contains(query) || item.nameEn.orEmpty().searchKey().contains(query))
         }.sortedWith(catalogueOrder).toList()

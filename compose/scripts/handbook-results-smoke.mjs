@@ -100,7 +100,7 @@ export async function handbookResultsSmoke(page,url,capture,requests) {
   assert.equal(params().get('q'),'Frost')
   // A shared D&D collection link can arrive with the caller's V20 edition.
   await page.setViewportSize({width:390,height:915})
-  const filters=encodeURIComponent(JSON.stringify({lvl:[0]}))
+  const filters=encodeURIComponent(JSON.stringify({lvl:0}))
   const incoming='handbook/objects?type=5&item=13000&q=Frost&group=lvl&filters='+filters+'&contentSourceIds=1&sourceVersionId=3'
   await page.goto(url+'#/'+incoming)
   await page.reload()

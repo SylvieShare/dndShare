@@ -183,12 +183,13 @@ def run_browser_db(command, *, env, expected):
     print(f"Verified all {len(expected)} requested groups", flush=True)
 
 
-def vue_db(env, site, matrix):
+def vue_db(env, site, matrix, *, baseline):
     output = Path(env.get("DND_COMPOSE_OUTPUT") or ROOT / "build" / "vue-db").resolve()
     with postgres(env) as pg_env:
         run_browser_db(["go", "test", "-count=1", "-json", "-timeout", "10m", "-run", "^TestVueSheetsPostgres$", "./internal/web"],
             expected={"TestVueSheetsPostgres"},
-            env=dict(pg_env, DND_COMPOSE_RELEASE=str(site), DND_COMPOSE_OUTPUT=str(output), DND_VUE_MATRIX=str(matrix)))
+            env=dict(pg_env, DND_COMPOSE_RELEASE=str(site), DND_COMPOSE_OUTPUT=str(output), DND_VUE_MATRIX=str(matrix),
+                     DND_WIZARD_BASELINE="1" if baseline else "0"))
 
 
 def compose_db(env, site, requested=None):
@@ -265,7 +266,7 @@ def main():
         if args.wizard_baseline:
             from wizard_baseline import restore
             args.matrix = restore()
-        stages["vue-db"] = lambda: vue_db(env, args.site, args.matrix)
+        stages["vue-db"] = lambda: vue_db(env, args.site, args.matrix, baseline=args.wizard_baseline)
     if args.profile == "compose-db":
         stages["compose-db"] = lambda: compose_db(env, args.site, args.case)
         if args.case:

@@ -24,6 +24,18 @@ kotlin {
     }
 }
 
+// Replay the same filters as the temporary PostgreSQL fixture, using the
+// checked-in catalogue only when the explicit baseline profile is selected.
+if (providers.gradleProperty("wizardMatrix").orNull == "baseline") {
+    kotlin.sourceSets.getByName("jvmTest").kotlin.srcDir(rootProject.file("parity/catalogue"))
+    tasks.named<Test>("jvmTest") {
+        dependsOn(":rules:restoreWizardBaseline")
+        val matrix = rootProject.file("build/creation-parity/baseline.json")
+        inputs.file(matrix)
+        systemProperty("creation.matrix", matrix.absolutePath)
+    }
+}
+
 // Opt in to a local, immutable snapshot. Ordinary tests never access the public service.
 if (providers.gradleProperty("stockCatalogue").isPresent) {
     val source = providers.environmentVariable("DNDSHARE_STOCK_CATALOGUE").get()

@@ -45,6 +45,11 @@ class CatalogueGroupsTest {
         open("dndshare-preview://open/handbook/objects/15?sourceVersionId=1")
         waitFor("Покров")
         waitFor("След")
+        val filters=android.net.Uri.encode("""{"stacking":"multiple"}""")
+        open("dndshare-preview://open/handbook/objects?type=15&sourceVersionId=1&filters=$filters")
+        waitFor("Наложение")
+        waitFor("Покров")
+        ui.onNodeWithText("След").assertDoesNotExist()
         println("Offline handbook $phase pid="+android.os.Process.myPid())
     }
 

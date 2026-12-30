@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
 import {sessionFixture,json} from './postgres-session.mjs'
 import {waitForCanvasLabel,waitForPrimaryAction} from './canvas-actions.mjs'
 import {verifyUnknownSheet} from './sheet-loading-smoke.mjs'
@@ -8,6 +9,18 @@ const [origin,hero,kind]=process.argv.slice(2)
 const {browser,requests,errors,login,shot,tap,actor}=await sessionFixture(origin,hero,'vue-'+kind)
 try{
   const owner=await login('owner'),reader=await login('guest')
+  if(process.env.DND_WIZARD_BASELINE==='1' && ['2014','2024'].includes(kind)){
+    const cases=JSON.parse(readFileSync(new URL('../fixtures/verified/legacy/catalogue-filters.json',import.meta.url)))
+      .filter(row=>row.edition===kind)
+    assert.equal(cases.length,7)
+    for(const row of cases){
+      const params=new URLSearchParams({sourceId:1,sourceVersionId:row.version,typeId:row.type,limit:500,
+        filters:JSON.stringify(row.filters)})
+      const {items}=await json(await owner.request.get(origin+'/api/items?'+params))
+      assert.deepEqual(items.map(item=>item.id).sort((a,b)=>a-b),row.expected,JSON.stringify(row.filters))
+    }
+    console.log('Verified',cases.length,'PostgreSQL catalogue filters for',kind)
+  }
   const read=async()=>json(await owner.request.get(actor))
   const initial=await read()
   const red=kind==='red',vampire=kind==='v20'

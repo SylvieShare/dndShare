@@ -16,7 +16,7 @@ export function configureOfflineHandbook(data){
 
 function configureOfflineCover({types,items}){
   types.push({id:15,name:'Эффекты',countItems:2,fields:[
-    {key:'stacking',name:'Наложение',type:'select',options:[{value:'multiple',label:'Несколько экземпляров'}]},
+    {key:'stacking',name:'Наложение',type:'select',filter:true,options:[{value:'multiple',label:'Несколько экземпляров'}]},
   ]})
   const cover=items.find(item=>item.id===190)
   cover.data.stacking='multiple'

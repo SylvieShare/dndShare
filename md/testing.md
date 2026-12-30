@@ -234,6 +234,8 @@ python scripts/test.py compose-db --site /path/to/build/web-switch/run-XXXXXX/sp
 python scripts/test.py vue-db --site /path/to/build/web-switch/run-XXXXXX/standalone --wizard-baseline
 ```
 
+В том же профиле сервер выполняет по семь запросов `/api/items` для каждой редакции D&D. Для сверки с локальным справочником выполните в каталоге compose команду `./gradlew --offline -PwizardMatrix=baseline :data:jvmTest --tests "*CatalogueMatrixTest" --tests "*CatalogueFiltersTest"`. Обе проверки используют [одинаковые фильтры и идентификаторы](../compose/fixtures/verified/legacy/catalogue-filters.json). Проверяются одиночные значения из ссылок Vue, списки владельцев, компоненты заклинаний и сочетания с логическим переключателем. Пользовательская матрица может содержать другие идентификаторы и не использует этот набор.
+
 Для произвольного экспорта вместо `--wizard-baseline` используйте `--matrix`. Сначала подготовьте [матрицу мастера](../compose/parity/README.md) из локального снимка справочника. Из каталога compose запустите `node parity/wizard.mjs`, затем из корня выполните команду ниже. Матрицы без поля `vueDocument` или раздела `vampire` нужно пересоздать.
 
 ```sh

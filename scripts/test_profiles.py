@@ -109,6 +109,7 @@ class ComposeReleaseProfile(unittest.TestCase):
                 run.assert_called_once()
                 self.assertIn("^TestVueSheetsPostgres$", run.call_args.args[0])
                 self.assertEqual(run.call_args.kwargs["env"]["DND_VUE_MATRIX"], str(matrix.resolve()))
+                self.assertEqual(run.call_args.kwargs["env"]["DND_WIZARD_BASELINE"], "0")
                 self.assertEqual(run.call_args.kwargs["env"]["DND_COMPOSE_RELEASE"], str(site.resolve()))
 
     def test_pinned_matrix_is_explicit_and_never_combined_with_custom_input(self):
@@ -122,6 +123,7 @@ class ComposeReleaseProfile(unittest.TestCase):
                     runner, "postgres", return_value=contextlib.nullcontext({})), patch.object(runner, "run_browser_db") as run:
                 self.assertEqual(self.dispatch("vue-db", "--site", str(site), "--wizard-baseline"), 0)
                 self.assertEqual(run.call_args.kwargs["env"]["DND_VUE_MATRIX"], str(matrix))
+                self.assertEqual(run.call_args.kwargs["env"]["DND_WIZARD_BASELINE"], "1")
                 for args in [("compose-db", "--site", str(site)), ("vue-db", "--matrix", str(matrix)), ("vue-db",)]:
                     with self.assertRaises(SystemExit):
                         self.dispatch(*args, "--wizard-baseline")

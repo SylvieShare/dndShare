@@ -57,18 +57,24 @@ fun catalogueControls(type:ItemType?):CatalogueControls {
     return CatalogueControls(filters.distinctBy { it.path },groups.distinctBy { it.path })
 }
 
-private val validFacet=Regex("[a-zA-Z0-9_]+(?:[.][a-zA-Z0-9_]+){0,9}")
+private val validFacet=Regex("[a-zA-Z_][a-zA-Z0-9_]*(?:[.][a-zA-Z_][a-zA-Z0-9_]*){0,9}")
 
 fun catalogueFilters(raw:String?):JsonObject {
     val input=raw?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() } as? JsonObject
         ?: return JsonObject(emptyMap())
-    return JsonObject(input.filter { (k,v)->
-        validFacet.matches(k) && when (v) {
-            is JsonArray -> v.isNotEmpty() && v.size<=128 && v.all { it is JsonPrimitive && it!=JsonNull && it.content.length<=160 }
-            is JsonPrimitive -> !v.isString && v.booleanOrNull!=null
-            else -> false
+    return buildJsonObject {
+        for ((key, rawValue) in input) {
+            if (!validFacet.matches(key)) continue
+            val list = if (rawValue is JsonArray) rawValue else listOf(rawValue)
+            if (list.size > 128) continue
+            val values = list.filterNot { it == JsonNull }
+            if (values.any { it !is JsonPrimitive || it.content.length > 160 }) continue
+            val first = values.firstOrNull() as? JsonPrimitive ?: continue
+            // The API treats the first non-null boolean as a switch. All other
+            // scalars use the same editable multi-selection as a one-element list.
+            put(key, if (!first.isString && first.booleanOrNull != null) first else JsonArray(values))
         }
-    })
+    }
 }
 
 fun CatalogueItem.facetValues(path:String):List<String> {
@@ -103,13 +109,40 @@ private fun CatalogueItem.effectSources(entries: Map<Long, CatalogueItem>) = bui
     }
 }
 
-internal fun CatalogueItem.matchesFields(filters: JsonObject, entries: Map<Long, CatalogueItem> = emptyMap()) = filters.all { (path,filter) ->
-    val values = if (typeId == 15L && path == "effect_source") effectSources(entries) else facetValues(path)
-    when(filter) {
-        is JsonArray -> filter.any { it.jsonPrimitive.content in values }
-        else -> (values.firstOrNull() ?: "false")==filter.jsonPrimitive.content
+/** Match searchItems in internal/store/items.go. Grouping may flatten arrays,
+ * but only an owner filter (e.g. class_ids.id) traverses an array of objects. */
+internal class CatalogueFieldFilter(val path: String, raw: JsonElement) {
+    private val segments = path.split('.')
+    private val choices = (if (raw is JsonArray) raw else listOf(raw)).filterIsInstance<JsonPrimitive>()
+    private val texts = choices.mapTo(mutableSetOf()) { it.content }
+    private val flag = choices.firstOrNull()?.takeUnless { it.isString }?.booleanOrNull
+
+    fun matches(item: CatalogueItem, entries: Map<Long, CatalogueItem>): Boolean {
+        if (item.typeId == 15L && path == "effect_source")
+            return item.effectSources(entries).any { it in texts }
+        if (segments.size == 2 && segments.last() == "id") {
+            return item.data[segments.first()].arrayValue().any { row ->
+                (row.objectValue()["id"] as? JsonPrimitive)?.contentOrNull in texts
+            }
+        }
+        var node: JsonElement? = item.data
+        for (key in segments) node = (node as? JsonObject)?.get(key)
+        val scalar = (node as? JsonPrimitive)?.contentOrNull
+        if (flag != null) return (scalar?.lowercase() in trueValues) == flag
+        // PostgreSQL uses textual extraction for scalar fields and typed JSON
+        // containment for array members (the number 7 differs from the string "7").
+        return if (node is JsonArray) node.any { it in choices } else scalar in texts
+    }
+
+    private companion object {
+        val trueValues = setOf("true","t","yes","y","on","1")
     }
 }
+
+internal fun JsonObject.fieldFilters() = map { (path, value) -> CatalogueFieldFilter(path, value) }
+
+internal fun CatalogueItem.matchesFields(filters: JsonObject, entries: Map<Long, CatalogueItem> = emptyMap()) =
+    filters.fieldFilters().all { it.matches(this, entries) }
 
 suspend fun catalogueOptions(repo:Catalogue,ctx:GameContext,fields:List<CatalogueFacet>,local:Library?):
     Map<String,List<Pair<JsonPrimitive,String>>> {

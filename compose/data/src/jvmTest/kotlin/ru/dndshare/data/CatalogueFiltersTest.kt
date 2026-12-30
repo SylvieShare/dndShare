@@ -18,6 +18,22 @@ class CatalogueFiltersTest {
         assertEquals(JsonPrimitive(23L),facets[1].options(emptyList(),listOf(CatalogueItem(23,9,"Бард"))).single().first)
     }
 
+    @Test fun legacyScalarAndBooleanFiltersHaveOneEditableRepresentation() {
+        val parsed = catalogueFilters("""{"race":123,"class":"456","lvl":0,"kind":"basic","ritual":[null,false],"classes.id":[1,null,2]}""")
+        assertEquals(Json.parseToJsonElement("""{"race":[123],"class":["456"],"lvl":[0],"kind":["basic"],"ritual":false,"classes.id":[1,2]}"""),parsed)
+        assertEquals(parsed,catalogueFilters(parsed.toString()))
+        assertTrue(catalogueFilters("""{"4bad":1,"a.0":3,"path":null,"x":[null],"y":[{}]}""").isEmpty())
+    }
+
+    @Test fun arraysUseTypedContainmentAndOnlyOwnerPathsWalkAcrossObjects() {
+        val filter = catalogueFilters("""{"k":[7],"owner.id":[3],"flags.set":false}""")
+        assertTrue(entry(1,5,"""{"k":"7","owner":[{"id":"3"}]}""").matchesFields(filter))
+        assertTrue(entry(1,5,"""{"k":[7],"owner":[{"id":3}]}""").matchesFields(filter))
+        assertFalse(entry(1,5,"""{"k":["7"],"owner":[{"id":3}]}""").matchesFields(filter))
+        assertFalse(entry(1,5,"""{"k":[7],"owner":{"id":3}}""").matchesFields(filter))
+        assertFalse(entry(1,5,"""{"data":[{"key":7}]}""").matchesFields(catalogueFilters("""{"data.key":[7]}""")))
+    }
+
     @Test fun sameNestedSelectionOfflineAndOnline()=runTest {
         val query=catalogueFilters("""{"identity.size":[7,9],"classes.id":[42],"legendary":false,"lvl":[0]}""")
         val row=CatalogueItem(1,5,"Свет",data=Json.parseToJsonElement(
