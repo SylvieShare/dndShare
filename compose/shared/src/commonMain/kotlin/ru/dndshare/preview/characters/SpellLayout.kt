@@ -41,7 +41,11 @@ internal fun SpellNotice(text: String, warning: Boolean = false) {
 @Composable
 internal fun SpellPools(page: SpellPage, pools: JsonObject, edit: () -> Unit) {
     val editor = page.editor
-    val active = pools.filterValues { rows -> rows.arrayValue().any { it.objectValue()["total"].number() > 0 } }
+    val active = remember(pools) {
+        pools.filterKeys { it=="short_rest" || it=="long_rest" }
+            .mapValues { SpellPoolRows(it.value).rows.values.filter { row -> row["total"].number()>0 }.sortedBy { row -> row["level"].number() } }
+            .filterValues { it.isNotEmpty() }
+    }
     ShareTile(Modifier.fillMaxWidth(), padding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), gap = 0.dp) {
         Row(Modifier.heightIn(min = 40.dp).clip(MaterialTheme.shapes.small)
             .clickable(enabled = editor.enabled && editor.canEdit, onClick = edit),
@@ -53,7 +57,7 @@ internal fun SpellPools(page: SpellPage, pools: JsonObject, edit: () -> Unit) {
         for ((pool, entries) in active) {
             if (active.size > 1)
                 ShareHint(if (pool == "short_rest") "Короткий отдых" else "Долгий отдых")
-            for (row in entries.arrayValue().filterIsInstance<JsonObject>().sortedBy { it["level"].number() }) {
+            for (row in entries) {
                 val level = row["level"].number()
                 val total = row["total"].number()
                 if (total <= 0) continue

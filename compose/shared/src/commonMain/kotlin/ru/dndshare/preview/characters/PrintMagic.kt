@@ -19,7 +19,7 @@ internal fun printMagic(derived:DndDerivedValues):List<PrintSection> = buildList
     summary.section("Магия",false)?.let { add(it) }
     val slots=PrintRows()
     for((pool,rest) in listOf("long_rest" to "Длительный отдых","short_rest" to "Короткий отдых")) {
-        for(slot in book["slot_pools"].objectValue()[pool].arrayValue().filterIsInstance<JsonObject>()) {
+        for(slot in SpellPoolRows(book["slot_pools"].objectValue()[pool]).rows.values) {
             val total=slot["total"].number().coerceAtLeast(0)
             val used=slot["used"].number().coerceIn(0,total)
             val marks=if(total in 1..20) "●".repeat(used)+"○".repeat(total-used)+"  " else ""

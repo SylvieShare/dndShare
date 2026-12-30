@@ -83,15 +83,10 @@ fun restPatches(
         val spells = sheet.values["spells"].objectValue()
         val slots = spells["slot_pools"].objectValue()
         val updated = slots.toMutableMap()
-        for (pool in
-            if (kind == "long") listOf("long_rest", "short_rest")
-            else listOf("short_rest")) updated[pool] =
-            JsonArray(
-                slots[pool].arrayValue().map {
-                    JsonObject(it.objectValue() + ("used" to JsonPrimitive(0)))
-                }
-            )
-        update("spells", JsonObject(spells + ("slot_pools" to JsonObject(updated))))
+        for (pool in if (kind=="long") listOf("long_rest","short_rest") else listOf("short_rest")) {
+            if (slots[pool] is JsonArray) updated[pool]=SpellPoolRows(slots[pool]).recovered()
+        }
+        if (updated!=slots) update("spells", JsonObject(spells + ("slot_pools" to JsonObject(updated))))
     }
     for (resource in resourceControls(next, items, includeInactive = true,limits=policy.pools)) {
         val row=policy.pools.getValue(resource.key)

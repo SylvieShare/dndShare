@@ -23,7 +23,7 @@ import ru.dndshare.preview.FormulaOperator
 import ru.sylvieshare.ui.*
 
 internal fun CharacterSheet.highestSpellSlot(): Int = values["spells"].objectValue()["slot_pools"].objectValue()
-    .values.flatMap { it.arrayValue() }.map { it.objectValue() }
+    .filterKeys { it=="short_rest" || it=="long_rest" }.values.flatMap { SpellPoolRows(it).rows.values }
     .filter { it["total"].number() > 0 }.maxOfOrNull { it["level"].number() } ?: 0
 
 @Composable

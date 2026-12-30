@@ -43,12 +43,8 @@ fun spellPreparationPatch(
 
 fun spellSlotUsedPatch(sheet: CharacterSheet, pool: String, level: Int, used: Int): SheetPatch {
     require(pool in setOf("long_rest", "short_rest"))
-    val rows =
-        sheet.values["spells"].objectValue()["slot_pools"].objectValue()[pool].arrayValue().map {
-            it.objectValue()
-        }
-    val row =
-        rows.singleOrNull { it["level"].number() == level } ?: error("Ячейка больше не существует.")
+    val pools=sheet.values["spells"].objectValue()["slot_pools"].objectValue()
+    val row=SpellPoolRows(pools[pool]).rows[level] ?: error("Ячейка больше не существует или неоднозначна.")
     require(level in 1..9 && used in 0..row["total"].number()) {
         "Недопустимое число потраченных ячеек."
     }

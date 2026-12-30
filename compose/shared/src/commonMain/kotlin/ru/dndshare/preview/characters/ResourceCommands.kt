@@ -24,8 +24,7 @@ internal fun SheetEditor.confirmUse(use:ConfirmedItemUse,items:Map<Long,Catalogu
 
 internal fun SheetEditor.changeSlot(pool:String,level:Int,used:Int,committed:()->Unit={}) {
     if (!enabled) return
-    val row=sheet.values["spells"].objectValue()["slot_pools"].objectValue()[pool].arrayValue()
-        .map { it.objectValue() }.singleOrNull { it["level"].number()==level } ?: return
+    val row=SpellPoolRows(sheet.values["spells"].objectValue()["slot_pools"].objectValue()[pool]).rows[level] ?: return
     val event=slotChangeEvent(pool,level,row["total"].number(),row["used"].number(),used) ?: return
     checked(committed,metadata=listOf(event).eventMetadata(eventSession)) {
         listOf(spellSlotUsedPatch(sheet,pool,level,used))

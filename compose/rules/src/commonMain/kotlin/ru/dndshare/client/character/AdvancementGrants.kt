@@ -106,73 +106,65 @@ internal fun applyAdvancementSpellbook(
     preview:Boolean=false,
 ) {
     val old = values["spells"].objectValue()
+    if (!preview) {
+        values["spells"].checkedBookObject()
+        old["slot_pools"].checkedBookObject()
+        old["tabs"].checkedBookRows()
+        old["grants"].checkedBookRows()
+    }
     val result = old.toMutableMap()
     val original = spellSlotPools(plan.oldClasses, plan.items)
     val expected = spellSlotPools(plan.classesAfter(), plan.items)
     val pools = old["slot_pools"].objectValue().toMutableMap()
     for (pool in listOf("long_rest", "short_rest")) {
-        val actual = pools[pool].arrayValue().map { it.objectValue() }.toMutableList()
-        val oldRows = original[pool].arrayValue().map { it.objectValue() }
-        val newRows = expected[pool].arrayValue().map { it.objectValue() }
-        var spentToMove = 0
-        for (row in oldRows) {
-            val level = row["level"].number()
-            val next = newRows.firstOrNull { it["level"].number() == level }?.get("total").number()
-            val removed = (row["total"].number() - next).coerceAtLeast(0)
-            val at = actual.indexOfFirst { it["level"].number() == level }
-            if (at >= 0 && removed > 0) {
-                val amount = minOf(removed, actual[at]["total"].number())
-                val used = minOf(amount, actual[at]["used"].number())
-                spentToMove += used
-                actual[at] =
-                    JsonObject(
-                        actual[at] +
-                            mapOf(
-                                "total" to JsonPrimitive(actual[at]["total"].number() - amount),
-                                "used" to JsonPrimitive(actual[at]["used"].number() - used),
-                            )
-                    )
-            }
+        val rows=SpellPoolRows(pools[pool])
+        fun totals(book:JsonObject)=book[pool].arrayValue().associate {
+            val row=it.objectValue()
+            row["level"].number() to row["total"].number()
         }
-        for (row in newRows) {
-            val level = row["level"].number()
-            val before =
-                oldRows.firstOrNull { it["level"].number() == level }?.get("total").number()
-            val amount = (row["total"].number() - before).coerceAtLeast(0)
-            if (amount > 0) {
-                val at = actual.indexOfFirst { it["level"].number() == level }
-                val current =
-                    actual.getOrNull(at)
-                        ?: buildJsonObject {
-                            put("level", level)
-                            put("total", 0)
-                            put("used", 0)
-                        }
-                val moved = minOf(spentToMove, amount)
-                spentToMove -= moved
-                val next =
-                    JsonObject(
-                        current +
-                            mapOf(
-                                "total" to JsonPrimitive(current["total"].number() + amount),
-                                "used" to JsonPrimitive(current["used"].number() + moved),
-                            )
-                    )
-                if (at < 0) actual.add(next) else actual[at] = next
-            }
+        val previous=totals(original)
+        val next=totals(expected)
+        val changes=mutableMapOf<Int,JsonObject?>()
+        var spentToMove=0
+        for ((level,total) in previous) {
+            val removed=total-(next[level] ?: 0)
+            if (removed<=0) continue
+            if (!preview) require(rows.editable(level)) { "Проверьте ячейки круга $level перед повышением." }
+            val row=rows.rows[level] ?: continue
+            val amount=minOf(removed,row["total"].number())
+            if (amount==0) continue
+            val used=minOf(amount,row["used"].number())
+            spentToMove+=used
+            val left=row["total"].number()-amount
+            changes[level]=if (left==0) null else JsonObject(row+mapOf(
+                "total" to JsonPrimitive(left),"used" to JsonPrimitive(row["used"].number()-used)))
         }
-        pools[pool] =
-            JsonArray(actual.filter { it["total"].number() > 0 }.sortedBy { it["level"].number() })
+        for ((level,total) in next) {
+            val added=total-(previous[level] ?: 0)
+            if (added<=0) continue
+            if (!rows.editable(level)) {
+                require(preview) { "Проверьте ячейки круга $level перед повышением." }
+                continue
+            }
+            val row=rows.rows[level] ?: buildJsonObject { put("level",level) }
+            val moved=minOf(spentToMove,added)
+            spentToMove-=moved
+            changes[level]=JsonObject(row+mapOf(
+                "total" to JsonPrimitive(row["total"].number()+added),
+                "used" to JsonPrimitive(row["used"].number()+moved)))
+        }
+        if (changes.isNotEmpty()) pools[pool]=rows.rewrite(changes)
+        else if (pool !in pools) pools[pool]=JsonArray(emptyList())
     }
     result["slot_pools"] = JsonObject(pools)
-    val tabs = old["tabs"].arrayValue().map { it.objectValue() }.toMutableList()
+    val tabs = old["tabs"].arrayValue().toMutableList()
     val classItem = plan.charClass!!
     val selection=plan.magic
     val rules=selection.rules
     if (rules!=null) {
-        val at = tabs.indexOfFirst { it["class_item_id"].referenceId() == classItem.id }
+        val at = tabs.indexOfFirst { it.objectValue()["class_item_id"].referenceId() == classItem.id }
         val tab =
-            tabs.getOrNull(at)
+            tabs.getOrNull(at) as? JsonObject
                 ?: buildJsonObject {
                     put("key", "class:${classItem.id}")
                     put("name", classItem.name)
@@ -187,6 +179,7 @@ internal fun applyAdvancementSpellbook(
                     put("spells", JsonArray(emptyList()))
                 }
         val selected = selection.selected
+        if (!preview && plan.input["spells"]!=null) tab["spells"].checkedBookRows()
         val previous = tab["spells"].arrayValue()
         val next =
             if (plan.input["spells"] == null) tab

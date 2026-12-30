@@ -24,6 +24,31 @@ class AdvancementMagicTest {
         return LevelAdvancement(sheet,obj(input),items,testPolicy(sheet,items))
     }
 
+    @Test fun replacementPreservesOpaqueRowsAndSpentSlots() {
+        val mixed=hero.copy(data=obj("""{"values":{"lvl":{"level":1},"classes":[{"id":1,"level":1}],
+            "spells":{"tabs":[null,"archive",{"key":"custom","class_item_id":1,"mode":"known","spells":[
+              {"id":10,"key":"cantrip","custom":true},{"id":11,"key":"first"}]},{"key":"manual","spells":[{"id":11,"key":"own"}]}],
+            "slot_pools":{"long_rest":[null,{"level":1,"total":2,"used":1,"note":"saved"},"legacy",{"future":true}],
+                "short_rest":[{"level":2,"total":0,"note":"custom"}],"custom":{"x":2}},
+            "grants":[null,{"id":14,"key":"source","tab_key":"custom","counts_as_known":true}]}}}"""))
+        val before=mixed.values["spells"].objectValue()
+        val p=plan("""{"advance":true,"spells":[10,12,13]}""",sheet=mixed)
+        val patches=levelAdvancementPatches(p)
+        val next=applySheetPatches(mixed.data,patches)
+        val after=next["values"].objectValue()["spells"].objectValue()
+        val tabs=after["tabs"].arrayValue()
+        assertEquals(before["tabs"].arrayValue().take(2),tabs.take(2))
+        assertEquals(before["tabs"].arrayValue().last(),tabs.last())
+        val spells=tabs[2].jsonObject["spells"].arrayValue()
+        assertEquals(listOf(10L,12L,13L),spells.map { it.referenceId() })
+        assertEquals(before["tabs"].arrayValue()[2].jsonObject["spells"].arrayValue().first(),spells.first())
+        assertEquals(before["grants"],after["grants"])
+        assertEquals(obj("""{"long_rest":[null,{"level":1,"total":3,"used":1,"note":"saved"},"legacy",{"future":true}],
+            "short_rest":[{"level":2,"total":0,"note":"custom"}],"custom":{"x":2}}"""),after["slot_pools"])
+        val step=sheetHistoryStep(mixed.data,patches)
+        assertEquals(mixed.data,applySheetPatches(next,historyEdit(step,next,false).patches))
+    }
+
     @Test fun countedGrantsUseTheExistingTabAndReplacementIsSeparate() {
         val p=plan("""{"advance":true,"spells":[10,12,13]}""")
         assertEquals(1,p.magic.allowance(false))

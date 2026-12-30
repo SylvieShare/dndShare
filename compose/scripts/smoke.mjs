@@ -347,6 +347,12 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
   } : process.argv.includes('--rest-dice') ? ({hero})=>{
     hero.data.values.hp={current:28,max:29,temp:2,hitDice:[{die:'d8',total:2,used:0},{die:'d10',total:2,used:2}]}
     hero.data.values.CON={value:14}
+  } : process.argv.includes('--mixed-magic') ? ({hero})=>{
+    const book=hero.data.values.spells
+    book.tabs=[null,...book.tabs,'archive']
+    book.slot_pools.long_rest=[null,{level:1,total:4,used:2,extra:17},'legacy',{future:true},
+      {level:2,total:1,used:1},{level:2,total:3,used:1}]
+    book.slot_pools.short_rest=[{level:3,total:2,used:1}]
   } : process.argv.includes('--mixed-rows') ? ({hero})=>{
     const values=hero.data.values
     values.resources=[null,{title:'Печати',value:3,total:4,extra:23},{future:[1,2]},'legacy',

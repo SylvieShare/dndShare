@@ -14,8 +14,8 @@ data class BookConfig(val name:String, val classId:Long?, val mode:String, val a
 }
 
 fun CharacterSheet.configureBook(key:String?, config:BookConfig):List<SheetPatch> {
-    val book=values["spells"].objectValue()
-    val rows=book["tabs"].arrayValue().map { it.jsonObject }
+    val book=values["spells"].checkedBookObject()
+    val rows=book["tabs"].checkedBookRows().filterIsInstance<JsonObject>()
     val id=key ?: "tab:"+Uuid.random()
     val previous=rows.singleOrNull { it.text("key")==id }
     require(id.isNotBlank() && (key==null || previous!=null)) { "Книга уже изменилась." }
@@ -52,41 +52,46 @@ fun CharacterSheet.configureBook(key:String?, config:BookConfig):List<SheetPatch
 }
 
 fun CharacterSheet.removeBook(key:String):List<SheetPatch> {
-    val book=values["spells"].objectValue()
-    require(key.isNotBlank() && book["tabs"].arrayValue().count { it.jsonObject.text("key")==key }==1)
+    val book=values["spells"].checkedBookObject()
+    require(key.isNotBlank() && book["tabs"].checkedBookRows().count { it.objectValue().text("key")==key }==1)
     val path=sheetPath("values","spells")
     return buildList {
-        val grants=book["grants"].arrayValue()
-        for (grant in grants.map { it.jsonObject }.filter { it.text("tab_key")==key }) {
+        val grants=book["grants"].checkedBookRows().filterIsInstance<JsonObject>()
+        for (grant in grants.filter { it.text("tab_key")==key }) {
             val grantKey=grant.text("key")
-            require(grantKey.isNotEmpty() && grants.count { it.jsonObject.text("key")==grantKey }==1)
+            require(grantKey.isNotEmpty() && grants.count { it.text("key")==grantKey }==1)
             add(SheetPatch("remove",path+JsonPrimitive("grants")+sheetSelector("key",JsonPrimitive(grantKey))+JsonPrimitive("tab_key")))
         }
-        add(SheetPatch("remove",path+JsonPrimitive("tabs")+sheetSelector("key",JsonPrimitive(key))))
+        val tabs=book["tabs"].arrayValue()
+        // A legacy neighbour without a key cannot anchor an inverse insert.
+        // Guard the complete list in that case so undo restores its exact order.
+        if (tabs.any { it.objectValue().text("key").isBlank() }) {
+            add(SheetPatch(path=path+JsonPrimitive("tabs"),value=JsonArray(tabs.filterNot { it.objectValue().text("key")==key })))
+        } else add(SheetPatch("remove",path+JsonPrimitive("tabs")+sheetSelector("key",JsonPrimitive(key))))
     }
 }
 
 private fun CharacterSheet.newSlots(pool:String, totals:List<Int>):JsonArray {
     require(pool in setOf("short_rest","long_rest") && totals.size==9 && totals.all { it in 0..99 })
-    val book=values["spells"].objectValue()
-    val pools=book["slot_pools"].objectValue()
-    val rows=pools[pool].arrayValue().map { it.jsonObject }
-    val byLevel=rows.associateBy { it["level"].number() }
-    require(byLevel.keys.all { it in 1..9 } && rows.size==byLevel.size) { "Неизвестный формат ячеек." }
-    val next=JsonArray(totals.mapIndexedNotNull { i,total ->
-        if (total==0) return@mapIndexedNotNull null
-        val before=byLevel[i+1].orEmpty()
-        buildJsonObject {
+    val book=values["spells"].checkedBookObject()
+    val poolRows=SpellPoolRows(book["slot_pools"].checkedBookObject()[pool])
+    val changes=mutableMapOf<Int,JsonObject?>()
+    for ((index,total) in totals.withIndex()) {
+        val level=index+1
+        val before=poolRows.rows[level].orEmpty()
+        if (before["total"].number()==total) continue
+        changes[level]=if (total==0) null else buildJsonObject {
             before.forEach { (k,v)->put(k,v) }
-            put("level",i+1);put("total",total)
+            if ("level" !in before) put("level",level)
+            put("total",total)
             put("used",before["used"].number().coerceIn(0,total))
         }
-    })
-    return next
+    }
+    return poolRows.rewrite(changes)
 }
 
 fun CharacterSheet.configurePools(entries:Map<String,List<Int>>):List<SheetPatch> {
-    val book=values["spells"].objectValue()
+    val book=values["spells"].checkedBookObject()
     val path=sheetPath("values","spells")
     val updated=JsonObject(entries.mapValues { (pool,totals)->newSlots(pool,totals) })
     if (book["slot_pools"] is JsonObject) return updated.mapNotNull { (pool,next)->

@@ -50,7 +50,7 @@ internal fun Spells(id: String,editor: SheetEditor,derived: DndDerivedValues,inS
     val scores=if (derived.missingEffects) emptyMap() else requireNotNull(derived.calculated).spells
     val page=SpellPage(id,editor,derived,api,action,inSession,scores)
     val book = editor.sheet.values["spells"].objectValue()
-    val tabs = book["tabs"].arrayValue().map { it.objectValue() }
+    val tabs = book["tabs"].arrayValue().filterIsInstance<JsonObject>().filter { it.text("key").isNotBlank() || it["spells"] is JsonArray }
     val grants = derived.spellGrants
     // The pager may compose the spellbook during a swipe from stats to weapons.
     // Keep local cards available, but only the selected book owns a live request.

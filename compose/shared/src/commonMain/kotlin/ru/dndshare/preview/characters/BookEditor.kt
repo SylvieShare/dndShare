@@ -71,9 +71,10 @@ internal fun PoolEditor(page:SpellPage,close:()->Unit) {
     val sheet=page.sheet
     val pools=sheet.values["spells"].objectValue()["slot_pools"].objectValue()
     val choices=listOf("long_rest","short_rest")
+    val formats=remember(pools) { choices.associateWith { SpellPoolRows(pools[it]) } }
     fun read(pool:String):List<Int> {
-        val rows=pools[pool].arrayValue().associate { it.jsonObject["level"].number() to it.jsonObject["total"].number() }
-        return (1..9).map { rows[it] ?: 0 }
+        val rows=formats.getValue(pool).rows
+        return (1..9).map { rows[it]?.get("total").number() }
     }
     var selected by remember { mutableIntStateOf(0) }
     val before=remember(pools) { choices.associateWith(::read) }
@@ -83,9 +84,12 @@ internal fun PoolEditor(page:SpellPage,close:()->Unit) {
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)) {
             ScrollTabs(listOf("Долгий отдых","Короткий отдых"),selected) { selected=it }
             ShareHint("Задайте общее число ячеек. При уменьшении расход ограничится новым пределом. Ноль убирает круг.")
+            val format=formats.getValue(current)
+            if (format.hasUnknown) ShareHint("Нераспознанные записи сохранены. Неоднозначные круги недоступны для изменения.")
             val rows=updated.getValue(current)
             rows.forEachIndexed { index,total ->
-                Counter("Круг ${index+1}",total,0..99) { next->
+                if (!format.editable(index+1)) ShareValueRow("Круг ${index+1}","Недоступен")
+                else Counter("Круг ${index+1}",total,0..99) { next->
                     updated=updated+(current to rows.toMutableList().apply { set(index,next) })
                 }
             }

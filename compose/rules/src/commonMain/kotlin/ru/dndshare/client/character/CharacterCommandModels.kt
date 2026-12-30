@@ -25,12 +25,8 @@ fun spellSlotOptions(
         )
     return listOf("short_rest", "long_rest")
         .flatMap { pool ->
-            sheet.values["spells"]
-                .objectValue()["slot_pools"]
-                .objectValue()[pool]
-                .arrayValue()
-                .mapNotNull { raw ->
-                    val slot = raw.objectValue()
+            SpellPoolRows(sheet.values["spells"].objectValue()["slot_pools"].objectValue()[pool])
+                .rows.values.mapNotNull { slot ->
                     if (
                         slot["level"].number() < base ||
                             slot["used"].number() >= slot["total"].number()

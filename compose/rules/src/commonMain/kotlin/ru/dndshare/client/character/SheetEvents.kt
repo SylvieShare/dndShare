@@ -124,8 +124,8 @@ fun RestResult.events(derived:DndDerivedValues,kind:String):List<SheetEvent> = b
     }
     val before=derived.sheet
     val after=before.copy(data=applySheetPatches(before.data,changes))
-    fun slots(sheet:CharacterSheet,pool:String)=sheet.values["spells"].objectValue()["slot_pools"]
-        .objectValue()[pool].arrayValue().filterIsInstance<JsonObject>()
+    fun slots(sheet:CharacterSheet,pool:String)=SpellPoolRows(
+        sheet.values["spells"].objectValue()["slot_pools"].objectValue()[pool]).rows.values
     for (pool in listOf("long_rest","short_rest")) {
         val old=slots(before,pool).associateBy { it["level"].number() }
         for (row in slots(after,pool)) {
