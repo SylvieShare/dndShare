@@ -1,6 +1,20 @@
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
 
-export function configureOfflineCover({types,items}){
+export function configureOfflineHandbook(data){
+  configureOfflineCover(data)
+  const icon = readFileSync(new URL('../shared/artwork/character_placeholder.png',import.meta.url))
+  for(let id=9200;id<=9207;id++)data.uploads.set(id,icon)
+  const word = (id,typeId,value,image) => ({id,typeId,value,iconImageUrl:'/api/storage/images/'+image})
+  data.reviewSuggests = {
+    1:[...data.glossary,word(25,1,'Торговый',9206)],
+    16:['Сила','Ловкость','Телосложение','Интеллект','Мудрость','Харизма']
+      .map((value,index)=>word(index+1,16,value,9200+index)),
+  }
+  data.spark.iconImageUrl='/api/storage/images/9207'
+}
+
+function configureOfflineCover({types,items}){
   types.push({id:15,name:'Эффекты',countItems:2,fields:[
     {key:'stacking',name:'Наложение',type:'select',options:[{value:'multiple',label:'Несколько экземпляров'}]},
   ]})

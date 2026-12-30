@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {test} from 'node:test'
 import {runInNewContext} from 'node:vm'
+import {routeSamples,composeSamples} from '../../compose/parity/route-samples.mjs'
 
 const script=readFileSync(new URL('./compose-worker.js',import.meta.url),'utf8')
 function harness({existing=false,changed=false,full=false}={}){
@@ -72,10 +73,10 @@ test('only versioned assets and offline navigations use shell storage',async()=>
   assert.ok(!env.stores.has('dndshare-shell-previous')&&env.stores.has('another-app'))
   assert.equal(await env.request('/char/a?tab=magic'),'network')
   env.disconnect()
-  for(const path of ['/','/index.html','/char/a?tab=magic','/map-screen/7','/sessions/s','/handbook/objects?q=x'])
+  for(const path of [...routeSamples,...composeSamples,'/char/a?tab=magic','/map-screen/7','/sessions/s','/handbook/objects?q=x'])
     assert.equal(await env.request(path),env.shell)
   assert.equal(await env.request('/static/compose-current/start.js'),'static')
-  for(const path of ['/api/char/a','/api/health','/static/compose-current/start.js?query','/other','https://other.invalid/char/a'])
+  for(const path of ['/api/char/a','/api/health','/legacy.html','/compose.html','/handbook-other','/static/compose-current/start.js?query','/other','https://other.invalid/char/a'])
     assert.equal(env.request(path),undefined)
   assert.equal(env.request('/char/a','POST'),undefined)
   assert.equal(env.request('/static/compose-current/sheet.wasm','GET',{Range:'bytes=0-8'}),undefined)

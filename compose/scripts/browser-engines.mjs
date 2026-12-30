@@ -1,13 +1,13 @@
 // Only local, synthetic session data. Never use an existing browser profile.
 import assert from 'node:assert/strict'
-import {copyFileSync,mkdirSync,mkdtempDisposableSync,readFileSync,writeFileSync} from 'node:fs'
+import {existsSync,copyFileSync,mkdirSync,mkdtempDisposableSync,readFileSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {dirname,join,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import http from 'node:http'
 import {once} from 'node:events'
 import {chromium,firefox,webkit} from 'playwright'
-import {configureOfflineCover} from './handbook-offline-smoke.mjs'
+import {configureOfflineHandbook} from './handbook-offline-smoke.mjs'
 import {priorWizardSmoke} from './prior-wizard-smoke.mjs'
 import {offlineMap} from './offline-map.mjs'
 import {verifyDrawerKeyboard} from './menu-smoke.mjs'
@@ -19,6 +19,8 @@ import {inspectShell} from '../../scripts/release/preview-check.mjs'
 import {waitForVampireTabs} from './vampire-smoke.mjs'
 import {profileRecords,waitForSavedSheet} from './profile-boundary-smoke.mjs'
 
+import {routeSamples,composeSamples} from '../parity/route-samples.mjs'
+
 const engines={chromium,firefox,webkit}
 const restart=process.argv.includes('--restart')
 const wizard=process.argv.includes('--wizard-import')
@@ -28,12 +30,19 @@ assert.ok(names.length && names.every(name=>Object.hasOwn(engines,name)))
 const dist=resolve(process.env.DND_TEST_COMPOSE_DIST)
 const output=resolve(process.env.DND_COMPOSE_OUTPUT)
 const bundle=readFileSync(join(dist,'compose.html'),'utf8').match(/src="\/(static\/compose-[a-f0-9]{24})\/start.js"/)[1]
-assert.equal(dist,join(dirname(dist),'split'))
+const standalone=dist===join(dirname(dist),'standalone')
+assert.ok(standalone || dist===join(dirname(dist),'split'))
+const client=standalone?'standalone':'split'
+const domain=standalone?'dndshare.ru':'new.dndshare.ru'
+if(standalone){
+  for(const name of ['index.html','legacy.html'])assert.ok(!existsSync(join(dist,name)),name)
+  assert.match(readFileSync(join(dist,'compose.html'),'utf8'),/data-alternate=""/)
+}
 const host=await browserHost(fileURLToPath(new URL('../..',import.meta.url)),dirname(dist),600)
 try{for(const name of names){
-  const dir=join(output,wizard?name+'-wizard':restart?name+'-restart':name)
+  const dir=join(output,standalone?'standalone':'',wizard?name+'-wizard':restart?name+'-restart':name)
   mkdirSync(dir,{recursive:true})
-  const api=fixtureApi(true,{configure:configureOfflineCover})
+  const api=fixtureApi(true,{configure:configureOfflineHandbook})
   const downloads=[],assetFailures=[]
   let phase='startup'
   const server=http.createServer((req,res)=>{
@@ -51,14 +60,32 @@ try{for(const name of names){
       const write=res.write
       res.write=function(data,...args){sample.bytes+=data.length;return write.call(this,data,...args)}
     }
-    host.serve(req,res,'split','new.dndshare.ru')
+    if(standalone && req.url.startsWith('/static/')){
+      const path=new URL(req.url,'http://127.0.0.1').pathname
+      if(!path.startsWith('/'+bundle+'/') || !existsSync(join(dist,path))){
+        assetFailures.push({path,status:'outside standalone bundle'})
+        res.writeHead(404).end()
+        return
+      }
+    }
+    host.serve(req,res,client,domain)
   })
   server.listen(0,'127.0.0.1')
   await once(server,'listening')
   const origin='http://127.0.0.1:'+server.address().port
-  const report={name,bundle,restart,wizard,passed:false,errors:[],warnings:[],pages:[],downloads,assetFailures,failed:[]}
+  const report={name,client,bundle,restart,wizard,passed:false,errors:[],warnings:[],pages:[],downloads,assetFailures,failed:[]}
   let browser,page,ctx,profile
   try{
+    if(standalone){
+      report.routes=[]
+      const html=readFileSync(join(dist,'compose.html'),'utf8')
+      for(const path of new Set([...routeSamples,...composeSamples])){
+        const response=await fetch(origin+path,{redirect:'error'})
+        assert.equal(response.status,200,path)
+        assert.equal(await response.text(),html,path)
+        report.routes.push(path)
+      }
+    }
     const options={locale:'ru-RU',viewport:{width:390,height:915},serviceWorkers:'allow'}
     if(restart){
       profile=mkdtempDisposableSync(join(tmpdir(),'dndshare-browser-'))
@@ -84,11 +111,14 @@ try{for(const name of names){
       const response=await page.goto(origin+route,{waitUntil:'domcontentloaded',timeout:35000})
       assert.equal(response.status(),200)
       await page.waitForSelector('canvas',{timeout:24000})
+      if(standalone)assert.equal(await page.evaluate(()=>window.dndLegacyPage('/chars')),'')
       await page.waitForSelector('#dnd-loading',{state:'detached',timeout:15000})
       if(route==='/char/hero'){
-        const offline=label==='sheet-offline'
+        const offline=label.endsWith('-offline')
         const frame=await firstSheetFrame(page,dir,offline?'offline':'sheet',offline?48:0)
         report[label]=frame
+        if(offline)assert.ok(frame.dictionaryIcons.every(n=>n>20),
+          'The first offline frame must include all visible stat icons: '+frame.dictionaryIcons)
         copyFileSync(join(dir,'sheet-art-'+(offline?'offline':'sheet')+'.png'),join(dir,label+'-first.png'))
         let settled=frame
         const appeared=Date.now()
@@ -150,6 +180,9 @@ try{for(const name of names){
     await open(dictionary,'dictionary-online')
     const word=await card(false)
     assert.ok(!word.body.equals(reference.body),'the dictionary must render its own record')
+    const dictionaryArt=Array.from({length:7},(_,i)=>'account:7:art:v1:d:/api/storage/images/'+(9200+i))
+    const cachedKeys=(await profileRecords(page)).keys
+    assert.deepEqual(dictionaryArt.filter(key=>!cachedKeys.includes(key)),[],'missing dictionary art before disconnect')
     await page.close()
     await open('/char/night','v20')
     assert.ok((await profileRecords(page)).keys.includes('account:7:sheet:night'))
@@ -170,6 +203,10 @@ try{for(const name of names){
     if(restart){
       await ctx.close()
       ctx=await engines[name].launchPersistentContext(profile.path,{...options,headless:true,offline:true})
+      await open('/char/hero','restart-offline')
+      const restoredKeys=(await profileRecords(page)).keys
+      assert.deepEqual(dictionaryArt.filter(key=>!restoredKeys.includes(key)),[])
+      await page.close()
     }
     await open(effect,'effect-restored')
     const restored=await card(true)
@@ -248,6 +285,11 @@ try{for(const name of names){
     report.failure=error.message.slice(0,420)
     if(page&&!page.isClosed())await page.screenshot({path:join(dir,'failure.png'),timeout:4000}).catch(()=>{})
   }finally{
+    if(standalone && assetFailures.length){
+      report.passed=false
+      report.failure??='Unexpected standalone assets: '+JSON.stringify(assetFailures.slice(0,3))
+      process.exitCode=1
+    }
     report.requests=api.requests
     writeFileSync(join(dir,'report.json'),JSON.stringify(report,null,2))
     console.log(name,report.version,report.failure||'passed',report.errors.slice(0,3),report.warnings.slice(-3))

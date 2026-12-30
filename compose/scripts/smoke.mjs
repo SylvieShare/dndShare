@@ -87,7 +87,7 @@ import {sceneSmoke} from './scene-smoke.mjs'
 import {reconnectSmoke} from './reconnect-smoke.mjs'
 import {storyMotionSmoke} from './story-motion-smoke.mjs'
 import {storyBlocksSmoke} from './story-blocks-smoke.mjs'
-import {configureOfflineCover} from './handbook-offline-smoke.mjs'
+import {configureOfflineHandbook} from './handbook-offline-smoke.mjs'
 import {rosterArtFixture,rosterArtSmoke} from './roster-art-smoke.mjs'
 import {defenseFixture,participantDefensesSmoke} from './participant-defenses-smoke.mjs'
 import {potionsSmoke} from './potions-smoke.mjs'
@@ -309,18 +309,7 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
   } : process.argv.includes('--wizard-flow') ? wizardFixture
     : process.argv.includes('--level-set') ? selectionFixture
     : process.argv.includes('--level-training') ? trainingFixture
-    : process.argv.includes('--level-magic') ? progressionFixture : process.argv.includes('--wizard-choices') ? choiceFixture : offlineHandbook ? data => {
-    configureOfflineCover(data)
-    const icon = fs.readFileSync(path.join(root,'shared/artwork/character_placeholder.png'))
-    for(let id=9200;id<=9207;id++)data.uploads.set(id,icon)
-    const word = (id,typeId,value,image) => ({id,typeId,value,iconImageUrl:'/api/storage/images/'+image})
-    data.reviewSuggests = {
-      1:[...data.glossary,word(25,1,'Торговый',9206)],
-      16:['Сила','Ловкость','Телосложение','Интеллект','Мудрость','Харизма']
-        .map((value,index)=>word(index+1,16,value,9200+index)),
-    }
-    data.spark.iconImageUrl='/api/storage/images/9207'
-  } : undefined,
+    : process.argv.includes('--level-magic') ? progressionFixture : process.argv.includes('--wizard-choices') ? choiceFixture : offlineHandbook ? configureOfflineHandbook : undefined,
 })
 const server = fixtureServer(api)
 const serve = process.argv.includes('--serve')

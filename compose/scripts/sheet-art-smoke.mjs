@@ -125,7 +125,11 @@ export async function firstSheetFrame(page,output,name,offset=0){
       for(const [i,x] of [20,85,150,214,357].entries()){
         if(count(x-10,90,20,27,ink)<18) missing.push('metric-'+i)
       }
-      return {missing}
+      // The offline catalogue fixture uses a dark hood glyph. Blank tiles
+      // and the unillustrated stat text have no dark strokes in this region.
+      const dictionaryIcons=[257,385,588,676].map(y=>
+        count(36,y-20,40,40,(r,g,b)=>Math.max(r,g,b)<37))
+      return {missing,dictionaryIcons}
     },{data:shot.toString('base64'),saved:['sheet','offline','direct'].includes(name),offset})
     if(frame){
       writeFileSync(join(output,'sheet-art-'+name+'.png'),shot)
