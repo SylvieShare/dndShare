@@ -69,7 +69,17 @@ const server=fixtureServer({handle(req,res){
 server.listen(18645,'127.0.0.1')
 await once(server,'listening')
 try {
-  if(dnd){
+  if(process.argv[3]==='--wizard-ime'){
+    for(const [id,version] of [[1,'2014'],[2,'2024'],[4,'RED']]){
+      current.gameContext={sourceId:id===4?3:1,sourceName:id===4?'Cyberpunk':'DND5e',version,sourceVersionId:id}
+      const result=await shell('am','instrument','-w','-e','class','ru.dndshare.preview.WizardImeTest',
+        '-e','fixture','wizard-ime','-e','edition',String(id),runner)
+      assert.match(result,/OK \(1 test\)/,result)
+      assert.ok(!api.requests.some(createsCharacter))
+      assert.ok(!api.requests.some(r=>/^GET \/char\/preview(?:[/?]|$)/.test(r)))
+      console.log(version,'verified system Back during keyboard motion, preserved wizard and no creation')
+    }
+  }else if(dnd){
     const id=revised?2:1
     current.gameContext={sourceId:1,sourceName:'DND5e',version:process.argv[4],sourceVersionId:id}
     const before=new Set(heroes.keys())

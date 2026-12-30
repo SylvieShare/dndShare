@@ -411,6 +411,7 @@ export async function wizardFlow(page,url,capture,requests,review=null) {
   await tap(207,881)
   await page.waitForURL(url+'#/chars/preview',{timeout:5500})
   await shot('preview')
+  assert.ok(!requests.some(r=>/^GET \/char\/preview(?:[/?]|$)/.test(r)),'Preview must use the wizard snapshot')
   assert.equal(created(),0)
   await tap(31,35)
   await page.waitForTimeout(1000)

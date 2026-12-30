@@ -13,6 +13,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
@@ -45,6 +47,16 @@ internal val SheetThreeColumnMinWidth = SheetStatsWidth + 600.dp + SheetUtilitie
 internal val SheetDesktopMaxWidth = SheetStatsWidth + LegacySheetCenterWidth + SheetUtilitiesWidth
 internal val LocalSheetSidePanels = staticCompositionLocalOf { false }
 
+/** The wizard already owns this immutable snapshot. No cache read, remote
+ * refresh or lifecycle retry is needed before rendering it. */
+@Composable
+private fun <T> previewSnapshot(snapshot: T): Request<T> = remember(snapshot) {
+    Request<T>().apply {
+        value = snapshot
+        loading = false
+    }
+}
+
 @Composable
 internal fun SheetPage(
     id: String, preview: SheetPreview? = null, loadingAllowed: Boolean? = null,
@@ -59,8 +71,9 @@ internal fun SheetPage(
     }
     val repo = space.characters
     val gallery=LocalGalleryDisplay.current
-    val request = rememberRequest(repo, id, preview, master, cache = { preview?.saved ?: repo.cached(id) }) {
-        try { preview?.saved ?: master?.open() ?: repo.open(id) }
+    val request = if (preview != null) previewSnapshot(preview.saved)
+    else rememberRequest(repo, id, master, cache = { repo.cached(id) }) {
+        try { master?.open() ?: repo.open(id) }
         catch (error:Problem) {
             if (gallery!=null && error.status in setOf(401,403,404))
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { gallery.stop(id) }
@@ -89,7 +102,8 @@ internal fun SheetPage(
     val registry = androidx.compose.runtime.saveable.LocalSaveableStateRegistry
     CompositionLocalProvider(registry provides if (master != null && request.value?.sheet?.userId != space.user?.id) null else registry.current) {
     SheetPalette(template=="CYBERPUNK_RED") {
-    Column(Modifier.fillMaxSize()) {
+    val pane = if (preview == null) Modifier else Modifier.semantics { paneTitle = "Предпросмотр персонажа" }
+    Column(Modifier.fillMaxSize().then(pane)) {
         if (request.value == null && request.loading) {
             loading(null)
             return@Column
@@ -115,11 +129,12 @@ internal fun SheetPage(
             }
             val editable=preview==null && live.userId==space.user?.id
             val rolls=remember(repo,id,editable,session) { RollPanelState(session) }
-            val referenceIds=remember(live.data) { space.catalogue.referenceIds(live.data) }
-            val sources=rememberRequest(id,live.userId,live.sourceId,latest.sheet.sourceVersionId,referenceIds) {
-                if (preview!=null) return@rememberRequest preview.library
-                if (live.templateName!="DND5") return@rememberRequest Library(HandbookMetadata(),emptyMap())
-                space.sheetLibraries.load(id,live,referenceIds)
+            val sources = if (preview != null) previewSnapshot(preview.library) else {
+                val referenceIds=remember(live.data) { space.catalogue.referenceIds(live.data) }
+                rememberRequest(id,live.userId,live.sourceId,latest.sheet.sourceVersionId,referenceIds) {
+                    if (live.templateName!="DND5") return@rememberRequest Library(HandbookMetadata(),emptyMap())
+                    space.sheetLibraries.load(id,live,referenceIds)
+                }
             }
             // Sync follows the durable outbox, never a transient projection.
             // Recomputing values must not replay a different tab's pending packet.
