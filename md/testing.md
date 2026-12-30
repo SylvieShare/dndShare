@@ -110,6 +110,8 @@ pagination, права, сохранность строки после soft dele
 
 ### Броски из описаний
 
+Для RED и V20 запустите в compose `node scripts/smoke.mjs --dev --signed-in --note-red` и `node scripts/smoke.mjs --dev --signed-in --note-v20`. Они проверяют восстановление текста после прерывания, сохранение встроенных кубиков и единственную запись по нужному пути. На Android используйте `node scripts/android-sheet-party.mjs <эмулятор> <результаты> --notes` с установленными smoke APK и перенаправленным портом 18645. В `compose-db` группа `Formula` проверяет три системы на отдельных базах.
+
 В compose запустите `node scripts/smoke.mjs --dev --signed-in --rich-roll`. [Сценарий](../compose/scripts/rich-roll-smoke.mjs) использует локального участника veiled и составную формулу в действии. Проверяет предпросмотр над панелью, броски из цитаты без сети и из таблицы, отсутствие изменений листа, повтор того же пакета после потери подтверждения и единственную запись в хронике. Для [Android](../compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/DescriptionRollTest.kt) запустите тот же сервер с `--serve`, перенаправьте порт 18645 и выполните DescriptionRollTest с `-e fixture rich-roll` в сборке smoke. Сервер должен быть новым для каждого прогона.
 
 ### Редактор описаний и экранная клавиатура

@@ -887,7 +887,8 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],historyStre
         (party.participants.some(p=>p.charUuid===body.actorCharUuid)||battle.data.combatants.some(row=>row.uid===body.data.npcActor?.uid))
       const effect=body.type==='dice_roll'&&['dice','saving_throw'].includes(body.data?.kind)&&
         !body.data.damageRoll&&battle.data.combatants.some(row=>row.type==='npc'&&row.uid===body.data.npcActor?.uid)
-      if (!body.clientActionId || !['dice_roll','spell_used'].includes(body.type) || (!initiative&&!effect&&body.actorCharUuid!=='veiled') ||
+      const note=data.noteRoll && body.type==='dice_roll' && body.data?.kind==='formula' && body.actorCharUuid===data.hero.uuid
+      if (!body.clientActionId || !['dice_roll','spell_used'].includes(body.type) || (!initiative&&!effect&&!note&&body.actorCharUuid!=='veiled') ||
           body.visibility!=='public')return reply({},400)
       if(body.type==='dice_roll' && !Number.isFinite(body.data?.result?.total))return reply({},400)
       if(body.type==='spell_used' && (!body.data?.savingThrow || body.data?.result))return reply({},400)

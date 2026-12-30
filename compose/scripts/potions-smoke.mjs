@@ -10,9 +10,9 @@ export async function potionsSmoke(page,url,capture,requests) {
   const self=hero+'/usable-use'
   const role=async r=>{
     const party=await (await page.request.get(session)).json()
-    await r.fulfill({json:{...party,myRole:'player',myCharUuid:'elixir',participants:[
-      {charId:37,charUuid:'elixir',data:{values:{name:'Веста'}}},...party.participants
-    ]}})
+    assert.equal(party.myRole,'gm')
+    assert.equal(party.participants.filter(row=>row.charUuid==='elixir').length,1)
+    await r.fulfill({json:{...party,myRole:'player',myCharUuid:'elixir'}})
   }
   async function tap(x,y){
     await page.mouse.click(x,y,{delay:65})

@@ -175,11 +175,11 @@ internal fun SpellSaveDialog(
 /** The description renderer knows neither the active character nor the party.
  * Only the owning sheet can supply the action that opens chronicle controls. */
 internal class SheetDescriptionRolls(
-    private val rolls:RollPanelState,private val derived:DndDerivedValues,
+    private val rolls:RollPanelState,
     private val sharing:FormulaSharing,private val sessions:Request<List<CharacterSession>>,
 ):DescriptionRollHandler {
     override fun roll(request:SheetRollRequest,overlay:DescriptionOverlay?) {
-        val card=formulaCard(request,rollSheet(request,derived))
+        val card=formulaCard(request,rollSheetFormula(request))
         if (overlay==null) rolls.result=card
         else overlay.show(card.roll) { dismiss ->
             val options=sessions.value.orEmpty()

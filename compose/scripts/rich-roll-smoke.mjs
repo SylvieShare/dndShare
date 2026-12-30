@@ -7,9 +7,16 @@ const description='<p>Находка: '+node(expression,'Добыча')+'</p>'+
  '<table><tr><td>Засада</td><td>'+node('1d8+3','Урон')+'</td></tr></table>'
 const actions=[{uid:'loot',title:'Тайник',description,action_type:'free'}]
 
-export function checkRichRoll(published,hero){
+export function configureNoteRoll(data,kind){
+  const values=data.hero.data.values
+  const destination=kind==='red'?values.lifepath:values
+  destination.notes='<p>Находка: '+node(expression,'Добыча')+'</p>'
+  data.noteRoll=true
+}
+
+export function checkRichRoll(published,hero,title='Тайник · Добыча'){
   assert.equal(published.actorCharUuid,hero)
-  assert.equal(published.action,'Тайник · Добыча')
+  assert.equal(published.action,title)
   assert.equal(published.type,'dice_roll')
   assert.equal(published.data.kind,'formula')
   assert.ok(!published.data.damageRoll && !published.data.attackRoll && !published.data.castId)
@@ -69,7 +76,7 @@ export async function richRollSmoke(page,url,capture,requests){
   await tap(145,402)
   await tap(128,852)
   await capture('rich-roll-expired')
-  await tap(140,551)
+  await tap(140,535)
   assert.deepEqual(writes(),[])
   await open()
   await tap(313,319)
@@ -90,7 +97,7 @@ export async function richRollSmoke(page,url,capture,requests){
   }
   await page.route(events,interrupt)
   try {
-    await tap(140,551)
+    await tap(140,535)
     await capture('rich-roll-lost')
     assert.equal(packets.length,1)
     const published=packets[0]
@@ -118,4 +125,72 @@ export async function richRollSmoke(page,url,capture,requests){
   assert.ok(!before.equals(await toast()),'The table did not roll')
   assert.deepEqual(await get(),baseline)
   assert.deepEqual(writes(),['POST /sessions/table/events','POST /sessions/table/events'])
+}
+
+// Preserve a real inline node across an interrupted edit, then roll the saved formula.
+export async function noteRollEditorSmoke(page,url,capture,requests,red){
+  assert.equal(new URL(url).hostname,'127.0.0.1')
+  const actor=url+'api/char/hero'
+  const read=async()=>await (await page.request.get(actor)).json()
+  const original=await read()
+  const label=red?'note-red':'note-v20'
+  const tab=red?'personality':'journal'
+  const tap=async(x,y)=>{await page.mouse.click(x,y,{delay:50});await page.waitForTimeout(620)}
+  const bottom=async()=>{
+    if(!red)return
+    await page.mouse.move(271,747)
+    await page.mouse.wheel(0,3500)
+    await page.waitForTimeout(1000)
+  }
+  async function open(){
+    await page.goto('about:blank')
+    const ready=page.waitForResponse(r=>r.url()===actor+'/sessions' && r.ok(),{timeout:15000})
+    await page.goto(url+'#/char/hero?tab='+tab)
+    await ready
+    await page.waitForSelector('canvas')
+    await page.waitForTimeout(1700)
+    await bottom()
+  }
+  async function edit(){
+    await tap(44,red?824:182)
+    await bottom()
+  }
+  const writes=()=>requests.filter(r=>!r.startsWith('GET '))
+  await page.setViewportSize({width:390,height:915})
+  await open()
+  await edit()
+  await tap(80,red?726:311)
+  await page.keyboard.press('End')
+  await page.keyboard.insertText(' новый текст')
+  await capture(label+'-draft',950)
+  await open()
+  await edit()
+  await capture(label+'-restored')
+  assert.deepEqual(writes(),[])
+  const saved=page.waitForResponse(r=>r.url()===actor+'/data' && r.request().method()==='PATCH',{timeout:9000})
+  await tap(323,red?875:475)
+  const response=await saved
+  assert.ok(response.ok())
+  const changes=response.request().postDataJSON().patches
+  assert.deepEqual(changes.map(p=>p.path),[red?['values','lifepath','notes']:['values','notes']])
+  const html=changes[0].value
+  assert.ok(html.includes('новый текст') && html.includes('data-rich-node="dice"'))
+  assert.deepEqual(JSON.parse(decodeURIComponent(html.match(/data-rich-payload="([^"]+)"/)[1])),{formula:expression,label:'Добыча'})
+  const expected=structuredClone(original.data)
+  const fields=red?expected.values.lifepath:expected.values
+  fields.notes=html
+  assert.deepEqual((await read()).data,expected)
+  await open()
+  await tap(144,red?850:201)
+  await capture(label+'-roll',350)
+  await tap(128,852)
+  await capture(label+'-details')
+  assert.deepEqual(writes(),['PATCH /char/hero/data'])
+  const sent=page.waitForResponse(r=>r.url()===url+'api/sessions/table/events' && r.request().method()==='POST',{timeout:9000})
+  await tap(139,535)
+  const event=await sent
+  assert.ok(event.ok())
+  checkRichRoll(event.request().postDataJSON(),'hero','Добыча')
+  assert.deepEqual((await read()).data,expected)
+  assert.deepEqual(writes(),['PATCH /char/hero/data','POST /sessions/table/events'])
 }

@@ -34,48 +34,52 @@ fun rollSheet(
     natural: List<Int>? = null,
     random: Random = Random.Default,
 ): SheetRollResult {
-    request.formula?.let { formula ->
-        val result =
-            if (request.damageTerms.isEmpty()) rollDice(formula, random)
-            else rollDamageTerms(request.damageTerms, random)
-        val minimum = request.minimumTotal
-        val adjusted = minimum != null && result.total < minimum
-        val total = if (adjusted) requireNotNull(minimum) else result.total
-        val adjustments =
-            if (adjusted)
-                listOf(
-                    buildJsonObject {
-                        put("label", "Минимальный урон")
-                        put("original", result.total)
-                        put("value", total)
-                    }
-                )
-            else emptyList()
-        return SheetRollResult(
-            request.title,
-            "normal",
-            result.dice,
-            null,
-            0,
-            total = total,
-            parts = result.parts,
-            byType =
-                if (adjusted)
-                    listOf(
-                        buildJsonObject {
-                            put("label", JsonNull)
-                            put("color", JsonNull)
-                            put("value", total)
-                        }
-                    )
-                else result.byType,
-            expression = formula,
-            adjustments = adjustments,
-        )
-    }
+    if (request.formula != null) return rollSheetFormula(request,random)
     val mode = automaticRollMode(selectedMode, rollEffects(derived, request).first)
     val rolls = natural ?: List(if (mode == "normal") 1 else 2) { random.nextInt(1, 21) }
     return resolvePreparedD20(prepareD20Roll(request, derived, selectedMode, random), rolls)
+}
+
+/** Formula dice use no d20 modes, character modifiers or system-specific state. */
+fun rollSheetFormula(request: SheetRollRequest, random: Random = Random.Default): SheetRollResult {
+    val formula = requireNotNull(request.formula)
+    val result =
+        if (request.damageTerms.isEmpty()) rollDice(formula, random)
+        else rollDamageTerms(request.damageTerms, random)
+    val minimum = request.minimumTotal
+    val adjusted = minimum != null && result.total < minimum
+    val total = if (adjusted) requireNotNull(minimum) else result.total
+    val adjustments =
+        if (adjusted)
+            listOf(
+                buildJsonObject {
+                    put("label", "Минимальный урон")
+                    put("original", result.total)
+                    put("value", total)
+                }
+            )
+        else emptyList()
+    return SheetRollResult(
+        request.title,
+        "normal",
+        result.dice,
+        null,
+        0,
+        total = total,
+        parts = result.parts,
+        byType =
+            if (adjusted)
+                listOf(
+                    buildJsonObject {
+                        put("label", JsonNull)
+                        put("color", JsonNull)
+                        put("value", total)
+                    }
+                )
+            else result.byType,
+        expression = formula,
+        adjustments = adjustments,
+    )
 }
 
 private fun rollDamageTerms(terms: List<SheetDamageTerm>, random: Random): DiceResult {

@@ -33,7 +33,7 @@ import {rerollSmoke} from './reroll-smoke.mjs'
 import {equipmentSmoke} from './equipment-smoke.mjs'
 import {effectsSmoke} from './effects-smoke.mjs'
 import {rollSmoke} from './roll-smoke.mjs'
-import {configureRichRolls} from './rich-roll-smoke.mjs'
+import {configureRichRolls,configureNoteRoll,noteRollEditorSmoke} from './rich-roll-smoke.mjs'
 import {diarySmoke} from './diary-smoke.mjs'
 import {specialWeaponSmoke} from './special-weapon-smoke.mjs'
 import {stockEditorSmoke} from './stock-editor-smoke.mjs'
@@ -244,7 +244,20 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
           override:{name:'Волк',hp:12},hpCurrent:12,tieBreak:2})
       }
     }
-  } : process.argv.includes('--rich-roll') ? configureRichRolls
+  } : process.argv.includes('--note-red') || process.argv.includes('--note-v20') ? data=>{
+    const red=process.argv.includes('--note-red')
+    configurePartySheet(data,red?data.runner:data.heroes.get('night'))
+    data.playerSheet=true
+    configureNoteRoll(data,red?'red':'v20')
+  } : ['--rich-roll','--effects','--reroll','--dnd-controls','--potions'].some(flag=>process.argv.includes(flag)) ? data=>{
+    // Keep /sessions, the live snapshot and the owner of the tested sheet consistent.
+    if(process.argv.includes('--rich-roll'))configureRichRolls(data)
+    const sheet=process.argv.includes('--reroll')?data.lucky:process.argv.includes('--dnd-controls')?data.challenge:
+      process.argv.includes('--potions')?data.elixir:data.veiled
+    const self={charId:sheet.id,charUuid:sheet.uuid,role:'Игрок',canOpenSheet:true,data:sheet.data}
+    if(sheet===data.elixir)data.party.participants.unshift(self)
+    else Object.assign(data.party,{myRole:'player',myCharUuid:sheet.uuid,participants:[self]})
+  }
     : process.argv.includes('--rich-insertions') ? data=>{
     data.hero.data.values.actions[0].description='<p>Взять <a href="/handbook/item/12">Посох</a>, '+
       'вернуть <strong><a href="/handbook/item/54">Посох</a></strong> в зал</p>'
@@ -976,6 +989,11 @@ async function check(){
         assert.deepEqual(errors,[])
         return
       }
+    }
+    if (process.argv.includes('--signed-in') && (process.argv.includes('--note-red') || process.argv.includes('--note-v20'))) {
+      await noteRollEditorSmoke(page,url,capture,api.requests,process.argv.includes('--note-red'))
+      assert.deepEqual(errors,[])
+      return
     }
     if (process.argv.includes('--signed-in') && process.argv.includes('--rich-roll')) {
       const {richRollSmoke}=await import('./rich-roll-smoke.mjs')

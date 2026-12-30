@@ -3,6 +3,8 @@ package ru.dndshare.preview
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.test.*
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -32,6 +34,43 @@ class DescriptionRollTest {
     }
 
     private fun events()=get("sessions/table/events").getValue("events").jsonArray
+
+    @Test fun personalFormulaSharesOnlyAfterConsent() {
+        val fixture=InstrumentationRegistry.getArguments().getString("fixture")
+        assumeTrue(fixture=="note-red" || fixture=="note-v20")
+        check(ui.activity.packageName=="ru.dndshare.preview.smoke")
+        val red=fixture=="note-red"
+        waitFor(if(red) "Астра" else "Агата")
+        val original=get("char/hero")
+        val tab=if(red) "personality" else "journal"
+        ui.runOnUiThread {
+            val current=ui.activity
+            current.startActivity(Intent(Intent.ACTION_VIEW,
+                Uri.parse("dndshare-preview://open/char/hero?tab=$tab&session=table"),current,MainActivity::class.java))
+        }
+        val formula=SemanticsMatcher("Inline roll") {
+            it.config.getOrNull(SemanticsActions.OnClick)?.label=="Бросить 2к6 + 1d4 − 2"
+        }
+        val nodes=ui.onAllNodes(formula,useUnmergedTree=true)
+        ui.waitUntil(20000) { nodes.fetchSemanticsNodes().isNotEmpty() }
+        nodes.onFirst().performScrollTo().performTouchInput { click() }
+        waitFor("Добыча")
+        shown("Добыча").performTouchInput { click() }
+        waitFor("Отправить в хронику")
+        assertTrue(events().isEmpty())
+        shown("Отправить в хронику").performTouchInput { click() }
+        ui.waitUntil(10000) { events().size==1 }
+        val event=events().single().jsonObject
+        assertEquals("hero",event.getValue("actorCharUuid").jsonPrimitive.content)
+        assertEquals("Добыча",event.getValue("action").jsonPrimitive.content)
+        val result=event.getValue("data").jsonObject.getValue("result").jsonObject
+        val total=result.getValue("parts").jsonArray.take(2).sumOf { part ->
+            part.jsonObject.getValue("rolls").jsonArray.sumOf { it.jsonPrimitive.int }
+        }-2
+        assertEquals(total,result.getValue("total").jsonPrimitive.int)
+        shown(total.toString()).assertIsDisplayed()
+        assertEquals(original,get("char/hero"))
+    }
 
     private fun openCast(session:String) {
         ui.runOnUiThread {

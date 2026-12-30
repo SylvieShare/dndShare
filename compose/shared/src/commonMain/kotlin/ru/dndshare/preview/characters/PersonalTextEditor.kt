@@ -15,6 +15,33 @@ import ru.dndshare.data.explanation
 import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
+/** The draft id stays compatible with existing flat fields. A missing RED
+ * lifepath can be initialized without replacing a populated biography. */
+internal data class PersonalField(val name:String,val parent:String?=null) {
+    val draftKey=if (parent==null) name else "$parent-$name"
+    fun value(values:JsonObject):JsonElement? {
+        if (parent==null) return values[name]
+        val container=values[parent]
+        return if (container is JsonObject) container[name] else container
+    }
+
+    fun editable(values:JsonObject):Boolean {
+        if (parent!=null && values[parent]!=null && values[parent]!=JsonNull && values[parent] !is JsonObject) return false
+        val current=value(values)
+        return current==null || current==JsonNull || current is JsonPrimitive && current.isString
+    }
+
+    fun patch(values:JsonObject,original:String,next:String):SheetPatch {
+        require(editable(values) && (value(values) as? JsonPrimitive)?.contentOrNull.orEmpty()==original) { "Поле уже изменилось." }
+        val text=JsonPrimitive(next)
+        return when {
+            parent==null -> SheetPatch(path=sheetPath("values",name),value=text)
+            values[parent] is JsonObject -> SheetPatch(path=sheetPath("values",parent,name),value=text)
+            else -> SheetPatch(path=sheetPath("values",parent),value=buildJsonObject { put(name,text) })
+        }
+    }
+}
+
 private fun content(value:String,panel:String?=null)=buildJsonObject {
     put("content",value)
     if (panel!=null) put("panel",panel)
@@ -38,10 +65,11 @@ internal fun PersonalDraftBadge(editor:SheetEditor,field:String,current:String) 
  * owner and field, so unrelated sheet updates do not invalidate the edit. */
 @Composable
 internal fun PersonalTextEditor(
-    editor:SheetEditor,field:String,title:String,before:String,current:String,editable:Boolean,
+    editor:SheetEditor,target:PersonalField,title:String,before:String,current:String,editable:Boolean,
     reading:@Composable ()->Unit,close:()->Unit,
 ) {
     val forms=LocalSpace.current.formDrafts
+    val field=target.draftKey
     var generation by remember(editor.id,field) { mutableIntStateOf(0) }
     val slot=remember(forms,editor.id,field,editor.owner,editor.sheet.userId,generation) {
         if (editor.owner) forms.personal(editor.id,editor.sheet.userId,field) else null
@@ -89,8 +117,7 @@ internal fun PersonalTextEditor(
         ShareTextButton(::finish) { Text("Отмена") }
         ShareButton({
             editor.checked(::finish) {
-                require(editor.sheet.values.text(field)==original) { "Поле уже изменилось." }
-                listOf(SheetPatch(path=sheetPath("values",field),value=JsonPrimitive(draft)))
+                listOf(target.patch(editor.sheet.values,original,draft))
             }
         },enabled=editable && draft!=original) { Text("Готово") }
     }

@@ -85,21 +85,23 @@ private fun ShortFields(editor:SheetEditor,fields:List<Pair<String,String>>) {
 }
 
 @Composable
-internal fun PersonalValue(editor:SheetEditor,field:String,title:String,rich:Boolean) {
-    val raw=editor.sheet.values[field]
-    val current=editor.sheet.values.text(field)
-    val editable=editor.enabled && (raw==null || raw is JsonPrimitive)
-    var before by rememberSaveable(editor.id, field, editor.owner) { mutableStateOf<String?>(null) }
+internal fun PersonalValue(editor:SheetEditor,field:String,title:String,rich:Boolean,parent:String?=null) {
+    val target=remember(field,parent) { PersonalField(field,parent) }
+    val raw=target.value(editor.sheet.values)
+    val current=(raw as? JsonPrimitive)?.contentOrNull.orEmpty()
+    val supported=if (rich) target.editable(editor.sheet.values) else raw==null || raw is JsonPrimitive
+    val editable=editor.enabled && supported
+    var before by rememberSaveable(editor.id, target.draftKey, editor.owner) { mutableStateOf<String?>(null) }
     val reading: @Composable ()->Unit = {
         Column(Modifier.fillMaxWidth().clickable(enabled=editable,onClickLabel="Изменить · $title") { before=current }
             .padding(vertical=4.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                 Text(title.uppercase(),Modifier.weight(1f),fontSize=11.sp,lineHeight=14.sp,
                     fontWeight=FontWeight.Bold,color=Share.colors.muted)
-                if (rich && editor.owner) PersonalDraftBadge(editor,field,current)
+                if (rich && editor.owner) PersonalDraftBadge(editor,target.draftKey,current)
                 if (editable) Icon(painterResource(Res.drawable.lucide_pencil),null,Modifier.size(14.dp),tint=Share.colors.muted)
             }
-            if (raw is JsonArray || raw is JsonObject) ShareHint("У этого поля другой формат.")
+            if (!supported) ShareHint("У этого поля другой формат.")
             else if (current.isBlank()) ShareHint(if(editable)"Указать" else "—")
             else if (rich) CompositionLocalProvider(LocalReadingStyle provides
                 MaterialTheme.typography.displayLarge.copy(fontSize=17.sp,lineHeight=22.sp,letterSpacing=0.sp)) {
@@ -110,7 +112,7 @@ internal fun PersonalValue(editor:SheetEditor,field:String,title:String,rich:Boo
         }
     }
     if (rich && before!=null && editor.canEdit) {
-        PersonalTextEditor(editor,field,title,requireNotNull(before),current,editable,reading) { before=null }
+        PersonalTextEditor(editor,target,title,requireNotNull(before),current,editable,reading) { before=null }
         return
     }
     reading()

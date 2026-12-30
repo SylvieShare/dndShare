@@ -14,7 +14,7 @@ import ru.dndshare.client.model.*
 import ru.sylvieshare.ui.*
 
 @Composable
-internal fun EditableText(editor: SheetEditor, label: String, keys: List<String>, multiline: Boolean = false) {
+internal fun EditableText(editor: SheetEditor, label: String, keys: List<String>) {
     val value = sheetValue(editor.sheet.values, sheetPath(*keys.toTypedArray()))
     val original = (value as? JsonPrimitive)?.contentOrNull.orEmpty()
     if (value is JsonObject || value is JsonArray) {
@@ -23,12 +23,12 @@ internal fun EditableText(editor: SheetEditor, label: String, keys: List<String>
     }
     var text by remember(original) { mutableStateOf(original) }
     if (editor.canEdit) {
-        if (multiline && editor.sheet.templateName=="DND5") DescriptionField(text,label,minLines=6) { text=it }
-        else ShareField(text, { text = it }, Modifier.fillMaxWidth(), singleLine = !multiline,
-            minLines = if (multiline) 6 else 1, label = { Text(label) })
+        ShareField(text, { text = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(label) })
         if (text != original) ShareButton({ editor.set(keys, JsonPrimitive(text)) },
-            enabled = editor.enabled && (multiline || text.isNotBlank())) { Text("Сохранить") }
-    } else if (multiline) RichDescription(original) else Text(plain(original))
+            enabled = editor.enabled && text.isNotBlank()) { Text("Сохранить") }
+    } else if (original.isNotBlank()) {
+        ShareValueRow(label,plain(original),filled=true)
+    }
 }
 
 @Composable

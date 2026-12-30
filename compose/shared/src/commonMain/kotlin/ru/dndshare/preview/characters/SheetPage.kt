@@ -187,7 +187,10 @@ internal fun SheetPage(
                     { room -> detached=detached+room },
                     editor.enabled && !saved.pending && !request.loading && !action.busy,sheet,{ request.retry() }))
             })
-            val sharing=if (dnd) rememberFormulaSharing(id,editor.owner) else null
+            val sharing=rememberFormulaSharing(id,editor.owner)
+            val descriptionRoll=remember(rolls,sharing,memberships) {
+                sharing?.let { SheetDescriptionRolls(rolls,it,memberships) }
+            }
             if (dnd) {
                 SheetRollPanel(id,editor,derived,memberships,sharing) { request.value = it }
                 if (editor.owner) PendingApplication(id,editor) { request.value = it }
@@ -231,19 +234,23 @@ internal fun SheetPage(
             val viewer=preview==null && !editor.canEdit
             if (viewer && (!dnd || wide)) ViewerNote()
             if (red || sheet.templateName == "VTM20") {
-                if (tab == SheetTab.History) {
-                    ShareTextButton({ selectTab(SheetTab.Stats) }) { Text("Вернуться к листу") }
-                    Page { ChangeList(editor, repo, request::retry) }
-                } else if (red) RedSheet(id, editor, preview != null, memberships, master?.takeIf { repo.masterSession != null }) { request.value = it }
-                else VampireSheet(editor,requireNotNull(display.vampire))
+                if (sharing!=null) {
+                    if (rolls.details?.formula==null) PendingFormulaNotice(sharing)
+                    val rooms=memberships.value.orEmpty()
+                    SheetRollResults(rolls,sharing,rooms,rooms.selectedSession(rolls.chosen))
+                }
+                CompositionLocalProvider(LocalSheetFormula provides descriptionRoll) {
+                    if (tab == SheetTab.History) {
+                        ShareTextButton({ selectTab(SheetTab.Stats) }) { Text("Вернуться к листу") }
+                        Page { ChangeList(editor, repo, request::retry) }
+                    } else if (red) RedSheet(id, editor, preview != null, memberships, master?.takeIf { repo.masterSession != null }) { request.value = it }
+                    else VampireSheet(editor,requireNotNull(display.vampire))
+                }
                 return@Loaded
             }
             val combat = remember(derived) { CombatActions(derived) }
             val transferRoom = memberships.value?.firstOrNull { it.uuid==eventSession && !it.isGm }
             val transfer = if (transferRoom!=null && editor.owner) rememberSheetTransfer(editor,transferRoom) { request.retry() } else null
-            val descriptionRoll=remember(rolls,derived,sharing,memberships) {
-                sharing?.let { SheetDescriptionRolls(rolls,derived,it,memberships) }
-            }
             CompositionLocalProvider(LocalSheetFormula provides descriptionRoll,
                 LocalCombat provides combat, LocalCombatSession provides !memberships.value.isNullOrEmpty(),
                 LocalSheetTransfer provides transfer) {

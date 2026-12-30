@@ -287,6 +287,37 @@ internal fun SheetRollPanel(
             dismissButton = { ShareTextButton(::close,enabled = !action.busy) { Text("Отмена") } })
     }
 
+    SheetRollResults(rolls,sharing,list,selected,action) { result ->
+        result.record?.takeIf { result === rolls.result }?.let { record ->
+            val original = list.firstOrNull { it.uuid==record.sessionUuid }
+            val unavailable = record.sessionUuid!=null && original==null
+            var confirm by remember(record.id) { mutableStateOf<String?>(null) }
+            for (item in record.actions()) {
+                val paid = item.useKey.isNotEmpty()
+                val checked = item.key==confirm
+                val disabled = unavailable || action.busy || rolls.pending || rolls.applying ||
+                    ((paid || original!=null) && (!editor.enabled || editor.saved.pending))
+                if (checked && paid) ShareHint("На переброс будет потрачен ресурс предмета.")
+                ShareSecondaryButton({
+                    if (paid && !checked) confirm=item.key
+                    else perform(record.request,requireNotNull(record.prepared).mode,original,record,item.key)
+                },enabled=!disabled) {
+                    Text(if (checked && paid) "Подтвердить переброс" else item.label)
+                }
+            }
+            if (unavailable) ShareHint("Исходная сессия недоступна.")
+            Feedback(action)
+        }
+    }
+}
+
+/** Shared result surface. Only the d20 panel can supply resource-consuming rerolls. */
+@Composable
+internal fun SheetRollResults(
+    rolls:RollPanelState,sharing:FormulaSharing?,list:List<CharacterSession>,selected:CharacterSession?,
+    action:Action?=null,repeatActions:@Composable (ResultCard)->Unit={},
+) {
+    val notices=LocalNotices.current
     val history = remember(rolls) { mutableListOf<AppNotice>() }
     DisposableEffect(rolls) { onDispose { notices.entries.removeAll(history.toSet()) } }
     rolls.result?.let { result ->
@@ -319,7 +350,7 @@ internal fun SheetRollPanel(
     }
     rolls.details?.let { result ->
         val roll = result.roll
-        fun close() { if (!action.busy && sharing?.action?.busy!=true) { rolls.details=null;action.error=null } }
+        fun close() { if (action?.busy!=true && sharing?.action?.busy!=true) { rolls.details=null;action?.error=null } }
         ShareDialog(onDismissRequest = ::close,title = { ShareHeading(roll.title) },text = {
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 RollDetailsFields(result)
@@ -327,28 +358,9 @@ internal fun SheetRollPanel(
                     ShareFormula(sharing,result,list,selected) { rolls.chosen=it }
                 }
                 result.previousTotal?.let { ShareHint("До переброса · $it") }
-                result.record?.takeIf { result === rolls.result }?.let { record ->
-                    val original = list.firstOrNull { it.uuid==record.sessionUuid }
-                    val unavailable = record.sessionUuid!=null && original==null
-                    var confirm by remember(record.id) { mutableStateOf<String?>(null) }
-                    for (item in record.actions()) {
-                        val paid = item.useKey.isNotEmpty()
-                        val checked = item.key==confirm
-                        val disabled = unavailable || action.busy || rolls.pending || rolls.applying ||
-                            ((paid || original!=null) && (!editor.enabled || editor.saved.pending))
-                        if (checked && paid) ShareHint("На переброс будет потрачен ресурс предмета.")
-                        ShareSecondaryButton({
-                            if (paid && !checked) confirm=item.key
-                            else perform(record.request,requireNotNull(record.prepared).mode,original,record,item.key)
-                        },enabled=!disabled) {
-                            Text(if (checked && paid) "Подтвердить переброс" else item.label)
-                        }
-                    }
-                    if (unavailable) ShareHint("Исходная сессия недоступна.")
-                    Feedback(action)
-                }
+                repeatActions(result)
             }
-        },confirmButton = { ShareButton(::close,enabled=!action.busy && sharing?.action?.busy!=true) { Text("Готово") } })
+        },confirmButton = { ShareButton(::close,enabled=action?.busy!=true && sharing?.action?.busy!=true) { Text("Готово") } })
     }
 }
 
@@ -362,7 +374,7 @@ internal fun RollDetailsFields(result:ResultCard) {
         val passed=roll.total>=dc
         Text((if (passed) "Успех" else "Провал")+" · Сл $dc",color=if (passed) Share.colors.success else Share.colors.danger)
     }
-    if (roll.mode in rollModes) ShareHint(rollModes.getValue(roll.mode))
+    if (result.formula==null && roll.mode in rollModes) ShareHint(rollModes.getValue(roll.mode))
     if (roll.parts.isNotEmpty()) RolledDice(roll.parts, limit = 32)
     else if (roll.rolls.isNotEmpty()) FallbackRollDice(roll)
     if (roll.rolls.size > 32) Text("Кости · " + roll.rolls.joinToString("  /  "))

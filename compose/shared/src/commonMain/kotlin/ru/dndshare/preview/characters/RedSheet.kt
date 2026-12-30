@@ -174,7 +174,7 @@ internal fun RedSheet(id: String, editor: SheetEditor, preview: Boolean, members
                                 EditableText(editor, row[1].jsonPrimitive.content, listOf("lifepath",key,row.first().jsonPrimitive.content))
                             }
                         }
-                        EditableText(editor, "Заметки", listOf("lifepath","notes"), true)
+                        PersonalValue(editor,"notes","Заметки",rich=true,parent="lifepath")
                     }
                 }
             }
