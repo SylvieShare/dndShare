@@ -10,6 +10,9 @@ import kotlinx.serialization.json.*
 import ru.dndshare.client.character.DndDerivedValues
 import ru.dndshare.client.model.CatalogueItem
 import ru.dndshare.client.character.CharacterSheet
+import ru.dndshare.client.character.StatDraft
+import ru.dndshare.client.character.StatSection
+import ru.dndshare.client.character.advancementPolicy
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -26,6 +29,18 @@ class SheetCalculationTest {
             ui.onAllNodesWithText(label,substring=true,ignoreCase=true,useUnmergedTree=true)
                 .fetchSemanticsNodes().isNotEmpty()
         }
+    }
+
+    @Test fun legacyConstitutionSurvivesOpeningAndLevelUp() = runBlocking {
+        val sheet = CharacterSheet("DND5",1,Json.parseToJsonElement("""{"values":{
+            "stats":{"3":3},"CON":{"value":null}
+        }}""").jsonObject,1)
+        val totals = DndDerivedValues(sheet,emptyMap()).evaluate(SheetEngine)
+        val draft = requireNotNull(StatDraft.read(sheet,"CON",StatSection.Ability))
+        assertEquals(16,totals.score("CON"))
+        assertEquals("16",draft.score.base)
+        assertTrue(draft.changes(sheet).isEmpty())
+        assertEquals(8,advancementPolicy(sheet,emptyMap(),SheetEngine).gain(8,null))
     }
 
     @Test fun headerEffectsMatchTheNativeCalculation() = runBlocking {

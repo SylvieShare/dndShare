@@ -26,7 +26,7 @@ suspend fun advancementPolicy(sheet:CharacterSheet,items:Map<Long,CatalogueItem>
         put("values",buildJsonObject {
             put("lvl",buildJsonObject { put("level",sheet.values["lvl"].objectValue()["level"].number(1)) })
             for (id in creationStats) put(id,buildJsonObject {
-                sheet.values[id].objectValue()["value"]?.let { put("value",it) }
+                put("value",sheet.values.storedAbility(id))
             })
         })
         put("advance",buildJsonObject {

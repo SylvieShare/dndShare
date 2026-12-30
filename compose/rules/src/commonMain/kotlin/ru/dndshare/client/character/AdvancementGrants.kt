@@ -12,7 +12,7 @@ internal fun appendAdvancementBonus(
     featKey: String? = null,
 ) {
     val row = values[stat].objectValue()
-    val value = row["value"]
+    val value = values.storedAbility(stat)
     val score =
         if (value is JsonObject) value
         else

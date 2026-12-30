@@ -46,7 +46,7 @@ fun featStatBonusPatches(
     else emptyList()
     for (stat in creationStats) {
         val block = sheet.values[stat].objectValue()
-        val raw = block["value"]
+        val raw = sheet.values.storedAbility(stat)
         val value = if (raw is JsonObject) raw else buildJsonObject { put("base", raw.number(10)) }
         var next =
             value["bonuses"].arrayValue().filterNot {

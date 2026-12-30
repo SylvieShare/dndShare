@@ -9,7 +9,7 @@ enum class StatSection { Ability, Save, Skill }
 /** Preserve unknown fields, automatic grants and all unaffected skills.
  * The editor always refers to the same original stat, even during remote refreshes. */
 class StatDraft private constructor(
-    private val raw:JsonElement?,val id:String,val section:StatSection,val skill:String?,
+    private val raw:JsonElement?,private val initialValue:JsonElement?,val id:String,val section:StatSection,val skill:String?,
     val score:ScoreDraft,val rank:Int,val title:String,
 ) {
     private val original=raw.objectValue()
@@ -20,9 +20,10 @@ class StatDraft private constructor(
         StatSection.Save -> rank in 0..1
         StatSection.Skill -> rank in 0..2
     }
-    fun current(sheet:CharacterSheet)=sheet.templateName=="DND5" && sheet.values[id]==raw
+    fun current(sheet:CharacterSheet)=sheet.templateName=="DND5" && sheet.values[id]==raw &&
+        (section!=StatSection.Ability || sheet.values.storedAbility(id)==initialValue)
     fun edit(score:ScoreDraft=this.score,rank:Int=this.rank,title:String=this.title)=
-        StatDraft(raw,id,section,skill,score,rank,title)
+        StatDraft(raw,initialValue,id,section,skill,score,rank,title)
 
     fun changes(sheet:CharacterSheet,remove:Boolean=false):List<SheetPatch> {
         check(current(sheet)) { "Характеристика изменилась. Откройте её заново." }
@@ -35,7 +36,7 @@ class StatDraft private constructor(
         val updates=linkedMapOf<String,JsonElement>()
         when (section) {
             StatSection.Ability -> {
-                val previous=ScoreDraft.read(original["value"] ?: JsonPrimitive(10))
+                val previous=ScoreDraft.read(initialValue)
                 if (previous?.save()!=score.save()) updates["value"]=score.save()
             }
             StatSection.Save -> {
@@ -47,7 +48,8 @@ class StatDraft private constructor(
                 val before=skills[key].objectValue()
                 val after=before.toMutableMap()
                 if (before["up"].number()!=rank) after["up"]=JsonPrimitive(rank)
-                if (before.text("override_title")!=title.trim()) after["override_title"]=JsonPrimitive(title.trim())
+                val previousTitle=before.text("override_title")
+                if (title!=previousTitle && title.trim()!=previousTitle) after["override_title"]=JsonPrimitive(title.trim())
                 if (before["bonuses"].arrayValue()!=bonuses) after["bonuses"]=bonuses
                 if (after!=before) {
                     if (original["skills"] is JsonObject)
@@ -75,14 +77,14 @@ class StatDraft private constructor(
             if (entry!=null && entry!=JsonNull && entry !is JsonObject) return null
             val row=entry.objectValue()
             val value=when(section) {
-                StatSection.Ability -> stat["value"]?.takeUnless { it==JsonNull } ?: JsonPrimitive(10)
+                StatSection.Ability -> sheet.values.storedAbility(id)
                 StatSection.Save -> buildJsonObject { stat["save_bonuses"]?.let { put("bonuses",it) } }
                 StatSection.Skill -> buildJsonObject { row["bonuses"]?.let { put("bonuses",it) } }
             }
             val rank=if (section==StatSection.Save) {
                 if (stat["save_up"]==JsonPrimitive(true)) 1 else 0
             } else row["up"].number()
-            return StatDraft(raw,id,section,skill,ScoreDraft.read(value) ?: return null,rank,row.text("override_title"))
+            return StatDraft(raw,value,id,section,skill,ScoreDraft.read(value) ?: return null,rank,row.text("override_title"))
         }
     }
 }

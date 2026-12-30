@@ -2,6 +2,7 @@ package ru.dndshare.client.character
 
 import kotlinx.serialization.json.*
 import kotlin.math.floor
+import ru.dndshare.client.character.creation.creationStats
 import ru.dndshare.client.model.CatalogueItem
 import ru.dndshare.client.model.text
 
@@ -12,8 +13,20 @@ fun JsonElement.bonusRow(): JsonObject = if (this is JsonObject) this else build
 fun JsonElement?.bonusTotal(): Int = arrayValue().sumOf { if (it is JsonObject) it["value"].number() else it.number() }
 fun JsonObject.label(): String = text("name").ifBlank { text("title") }.ifBlank { text("value") }
 fun signed(value: Int): String = if (value >= 0) "+$value" else value.toString()
+/** Mirror Go Evaluate. Only an absent score uses the old 1-based modifier map.
+ * An explicit score block without a base starts at ten, even if a legacy modifier remains. */
+internal fun Map<String, JsonElement>.storedAbility(id: String): JsonElement {
+    val raw = this[id].objectValue()["value"]
+    if (raw is JsonObject && (raw["base"] == null || raw["base"] == JsonNull))
+        return JsonObject(raw + ("base" to JsonPrimitive(10)))
+    if (raw != null && raw != JsonNull) return raw
+    val index = creationStats.indexOf(id)
+    val modifier = if (index < 0) 0 else this["stats"].objectValue()[(index + 1).toString()].number()
+    return JsonPrimitive(10 + 2 * modifier)
+}
+
 fun CharacterSheet.statScore(id: String): Int {
-    val value = values[id].objectValue()["value"]
+    val value = values.storedAbility(id)
     return if (value is JsonObject) value["base"].number(10) + value["bonuses"].bonusTotal() else value.number(10)
 }
 fun abilityModifier(value: Int): Int = floor((value - 10) / 2.0).toInt()

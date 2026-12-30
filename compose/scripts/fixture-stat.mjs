@@ -1,5 +1,10 @@
 // Same oversized save and opposing effects for Android and browser checks.
 export function configureStatMenu(data){
+  // Earlier D&D sheets sometimes only stored a modifier. The visible DEX
+  // is still 16. Opening the form or changing a skill must not materialize it.
+  const training=data.training.data.values
+  training.DEX.value=null
+  training.stats={...training.stats,2:3}
   const values=data.hero.data.values
   values.STR.save_bonuses=Array.from({length:24},(_,i)=>({
     name:'Поправка '+(i+1),value:i%2?-1:1,

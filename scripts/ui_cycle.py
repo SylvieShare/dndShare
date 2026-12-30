@@ -75,7 +75,7 @@ def main():
     parser.add_argument("profile", choices=["quick", "device", "release", "catalog", "watch"])
     parser.add_argument("--cases", default="sheet,attacks")
     parser.add_argument("--sizes", default="phone")
-    parser.add_argument("--smoke", choices=["weapons", "metrics", "rolls", "reroll", "sheet-motion", "spells"], default="weapons")
+    parser.add_argument("--smoke", choices=["weapons", "metrics", "stats", "rolls", "reroll", "sheet-motion", "spells"], default="weapons")
     parser.add_argument("--vue-dist", type=Path, help="Use a previously built Vue reference instead of its source tree")
     options = parser.parse_args()
     if options.vue_dist is not None:

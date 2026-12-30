@@ -69,6 +69,7 @@ APK с пакетом `ru.sylvieshare.catalog` открывается без а�
 | --- | --- |
 | `python scripts/ui_cycle.py quick` | Development Wasm, сценарий оружия, две пары экранов телефона |
 | `python scripts/ui_cycle.py watch` | Gradle следит за входами и обновляет `compose/build/ui-dev`. Остановить Ctrl+C |
+| `python scripts/ui_cycle.py quick --cases sheet --smoke stats` | Характеристика из старого модификатора, отказ от записи без изменений, редактирование навыка, сохранение и повторное открытие |
 | `python scripts/ui_cycle.py device --cases states --smoke rolls` | Проверенный Preview APK, Android host tests, бросок, состояния списка и публичный лист |
 | `python scripts/ui_cycle.py release --sizes phone,fold,tablet,desktop,large` | Preview, lint, проверки правил, данных и библиотеки, компиляция iOS arm64, production Wasm и локальная визуальная проверка |
 | `python scripts/ui_cycle.py quick --cases sheet,attacks,swipe --smoke sheet-motion` | Отдельная проверка движения и три парных кадра свайпа на телефоне |
