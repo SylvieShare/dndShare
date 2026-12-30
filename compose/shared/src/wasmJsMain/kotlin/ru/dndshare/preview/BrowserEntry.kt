@@ -201,16 +201,29 @@ private object BrowserMedia : Media {
     override fun channel() = BrowserChannel()
 }
 
-@JsFun("() => location.hash.startsWith('#/') ? location.hash.slice(1) : location.pathname + location.search + location.hash")
+@JsFun("() => location.pathname + location.search + location.hash")
 private external fun route(): String
 
-@JsFun("(path) => { if(location.hash!=='#'+path) location.hash=path }")
+@JsFun("(path) => { if(location.pathname!=='/' || location.search || location.hash!=='#'+path) history.pushState(null,'','/#'+path) }")
 private external fun navigate(path: String)
 
-@JsFun("(path) => { if(location.hash!=='#'+path) history.replaceState(history.state,'','/#'+path) }")
+@JsFun("(path) => { if(location.pathname!=='/' || location.search || location.hash!=='#'+path) history.replaceState(history.state,'','/#'+path) }")
 private external fun replaceAddress(path:String)
 
-@JsFun("(f) => { window.onhashchange=()=>f(location.hash.startsWith('#/')?location.hash.slice(1):location.pathname+location.search+location.hash) }")
+// Crossing a pushState boundary can change both pathname and fragment.
+// Browsers then dispatch popstate without necessarily dispatching hashchange.
+@JsFun("""(f) => {
+    let traversed;
+    const restore = () => f(location.pathname + location.search + location.hash);
+    window.addEventListener('popstate', () => {
+        traversed = location.href;
+        restore();
+    });
+    window.addEventListener('hashchange', event => {
+        if (event.newURL === location.href && event.newURL !== traversed) restore();
+        traversed = undefined;
+    });
+}""")
 private external fun onChange(f: (String) -> Unit)
 
 @JsFun("""(path, message, fail) => {

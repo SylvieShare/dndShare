@@ -22,9 +22,18 @@ internal fun sitePath(input:String):String? {
 
 /** Translate Vue links to the same canonical paths as in-app navigation. Never turn a URL into an API path. */
 internal fun appPath(input: String): String? {
-    if (input.length > 1024) return null
+    if (input.length > 1024 || input.any { it.isISOControl() || it == '\\' }) return null
     val raw = if (input.startsWith("/") || input.startsWith("#/")) input else sitePath(input) ?: return null
-    val destination = if (raw.startsWith("/#/") || raw.startsWith("#/")) raw.substringAfter('#') else raw
+    // Older browser builds appended #/… to the current Vue permalink.
+    // Validate both routes, but never reinterpret a second fragment as navigation.
+    val fragment = raw.substringAfter('#', "")
+    val destination = if (fragment.startsWith('/')) {
+        val base = raw.substringBefore('#')
+        if (base.isNotEmpty() && appPath(base) == null) return null
+        if (fragment.substringAfter('#', "").startsWith('/')) return null
+        fragment
+    } else raw
+    if (destination.startsWith("//")) return null
     val link = destination.substringBefore('#')
     val anchor = destination.substringAfter('#', "").takeIf(id::matches)?.let { "#$it" }.orEmpty()
     val path = link.substringBefore('?').removeSuffix("/").ifEmpty { "/" }

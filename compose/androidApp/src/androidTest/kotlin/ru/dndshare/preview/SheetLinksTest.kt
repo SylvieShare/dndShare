@@ -58,7 +58,7 @@ class SheetLinksTest {
 
     @Test fun missingSheetAndWarmSectionLinks() {
         waitFor("Аделина")
-        open("https://dndshare.ru/char/missing")
+        open("https://new.dndshare.ru/handbook?type=6#/char/missing")
         waitFor("Персонаж не найден")
         ui.onNodeWithText("К персонажам").performClick()
         waitFor("Аделина")

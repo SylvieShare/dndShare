@@ -137,8 +137,9 @@ private val playerTabs=setOf("Партия","Кубики","Хроника","О�
  * view always takes priority over an old tab restored for that same screen. */
 internal fun sessionTab(view:SessionView,path:String,mark:WorldBookmark,last:List<String> = emptyList()):String {
     val recent=last.takeIf { it.size==3 && it[0]==view.myRole && it[1]==path && '?' !in path }?.last()
-    if (!view.master) return recent?.takeIf { it in playerTabs } ?: "Партия"
-    return sessionModes[path.substringAfter("?view=","").substringBefore('&')] ?:
+    val requested=sessionModes[path.substringAfter("?view=","").substringBefore('&')]
+    if (!view.master) return (requested ?: recent)?.takeIf { it in playerTabs } ?: "Партия"
+    return requested ?:
         recent?.takeUnless { it=="Инвентарь" } ?: worldTabs[mark.section] ?: sessionModes[mark.primary] ?: "Сюжет"
 }
 
@@ -249,12 +250,10 @@ internal fun SessionPage(id: String, requested: Long?, reader:@Composable (Sessi
                 battleOverWorld=next=="Бой" && tab in worldTabs.values && view.master
                 if (battleOverWorld) return
                 tab=next
-                if (view.master) {
-                    if (mark.section!=null) mark=mark.select(null)
-                    val target=sessionModes.entries.firstOrNull { it.value==next }?.key
-                    nav.sessionView(id,if (target==null || target=="story") "" else "?view=$target")
-                    applied=nav.current
-                }
+                if (view.master && mark.section!=null) mark=mark.select(null)
+                val target=sessionModes.entries.firstOrNull { it.value==next }?.key
+                nav.sessionView(id,if (target==null || target=="story") "" else "?view=$target")
+                applied=nav.current
             }
             fun select(next:String) {
                 if (next=="Бой" || next==tab || next=="Инвентарь") switch(next)
@@ -262,9 +261,9 @@ internal fun SessionPage(id: String, requested: Long?, reader:@Composable (Sessi
             }
             SessionNotices(id, live, tab == "Хроника") { select("Хроника") }
             LaunchedEffect(nav.current,view.myRole) {
-                if (view.master && nav.current!=applied) {
+                if (nav.current!=applied) {
                     applied=nav.current
-                    mark=if ('?' in applied) mark.atAddress(applied) else mark.select(null)
+                    if (view.master) mark=if ('?' in applied) mark.atAddress(applied) else mark.select(null)
                     tab=sessionTab(view,applied,mark)
                     battleOverWorld=false
                 }

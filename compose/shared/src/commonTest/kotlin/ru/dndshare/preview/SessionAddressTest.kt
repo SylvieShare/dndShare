@@ -12,6 +12,18 @@ class SessionAddressTest {
     private val story=listOf("gm",base,"Сюжет")
     private val mark=WorldBookmark()
 
+    @Test fun playerCanFollowChronicleLinksWithoutRestoringPrivateTabs() {
+        val nav=Navigation("/handbook#/sessions/table?view=events")
+        val party=listOf("player",base,"Партия")
+        assertEquals("Хроника",sessionTab(player,nav.current,mark,party))
+        nav.sessionView("table","")
+        assertEquals("Партия",sessionTab(player,nav.current,mark,party))
+        for (mode in listOf("settings","combat","maps","npcs","music","journal","story","globalMaps")) {
+            nav.restore("$base?view=$mode")
+            assertEquals("Партия",sessionTab(player,nav.current,mark,story))
+        }
+    }
+
     @Test fun timerClampsForSplitScreenAndNeverLeavesTheReachableArea() {
         assertEquals(BoardPoint(74f,105f),BoardPoint(640f,512f).inFrame(390f,280f,306f,165f))
         assertEquals(BoardPoint(10f,10f),BoardPoint(-64f,52f).inFrame(100f,98f,120f,100f))

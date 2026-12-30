@@ -6,6 +6,21 @@ import ru.dndshare.data.*
 import ru.dndshare.client.model.*
 
 class NavigationTest {
+    @Test fun oldBrowserPermalinksRespectBothTheOriginAndTheFirstFragment() {
+        val nav=Navigation("/chars")
+        assertTrue(nav.openLink("https://new.dndshare.ru/handbook?type=6#/char/hero?tab=weapons"))
+        assertEquals("/char/hero?tab=weapons",nav.current)
+        assertTrue(nav.openLink("dndshare-preview://open/char/old#/rules/basics#loop"))
+        assertEquals("/rules/dnd5e/2014/basics#loop",nav.current)
+        assertEquals(nav.current,Navigation("/rules/basics#loop").current)
+        for (link in listOf("https://evil.invalid/handbook#/chars","https://dndshare.ru/api/account#/chars",
+            "https://dndshare.ru//evil#/chars","https://dndshare.ru/handbook#//chars",
+            "https://dndshare.ru/handbook#/chars#/account","https://dndshare.ru/handbook#/char/preview")) {
+            assertFalse(nav.openLink(link),link)
+            assertEquals("/rules/dnd5e/2014/basics#loop",nav.current)
+        }
+    }
+
     @Test fun printRouteKeepsTheOriginalSectionAndSessionInBackHistory() {
         val nav=Navigation()
         val path="/char/runner?tab=combat&session=table"

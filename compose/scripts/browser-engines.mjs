@@ -125,7 +125,7 @@ try{for(const name of names){
     assert.equal(saved.profile.user.id,7)
     assert.ok(saved.keys.includes('account:7:sheet:hero'))
     await page.mouse.click(154,178)
-    await page.waitForURL(u=>u.hash==='#/char/hero?tab=spells',{timeout:8500})
+    await page.waitForURL(origin+'/#/char/hero?tab=spells',{timeout:8500})
     await page.waitForTimeout(1100)
     await page.screenshot({path:join(dir,'spells.png')})
     await waitForShell(page,'active',bundle)
