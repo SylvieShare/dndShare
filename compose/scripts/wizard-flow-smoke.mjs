@@ -363,12 +363,33 @@ export async function wizardFlow(page,url,capture,requests,review=null) {
     }
     await next()
     await stage('stats')
+    if(process.argv.includes('--wizard-scores')){
+      await tap(151,172)
+      await stage('points')
+      await tap(230,172)
+      await shot('dice')
+      await tap(123,231)
+      await page.waitForTimeout(800)
+      await stage('rolled-stats')
+      const rolls=(await draft()).rolls
+      assert.equal(rolls.length,6)
+      const totals=rolls.map(dice=>{
+        assert.ok(dice.length===4 && dice.every(n=>Number.isInteger(n)&&n>=1&&n<=6))
+        return dice.reduce((a,b)=>a+b,0)-Math.min(...dice)
+      })
+      assert.deepEqual(totals,totals.slice().sort((a,b)=>b-a))
+      await tap(48,172)
+      assert.deepEqual((await draft()).rolls,rolls)
+    }
     await tap(88,234)
     await tap(53,174)
     if(revised){
-      await tap(328,462)
-      await tap(328,462)
-      await tap(328,677)
+      await shot('assigned')
+      await tap(328,503)
+      await tap(328,503)
+      await tap(328,732)
+      assert.equal((await draft()).backgroundAsi.STR,2)
+      assert.equal((await draft()).backgroundAsi.DEX,1)
       await shot('bonuses')
     }
     await next()

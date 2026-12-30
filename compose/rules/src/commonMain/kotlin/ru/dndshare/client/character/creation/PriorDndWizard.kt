@@ -93,7 +93,7 @@ private fun priorScores(old:JsonObject,base:CreationDraft):CreationDraft {
     val rolls=old["rollSeries"].arrayValue().map { series ->
         val dice=series.jsonObject.getValue("dice").jsonArray.map { it.jsonObject.getValue("value").jsonPrimitive.int }
         require(dice.size==4 && dice.all { it in 1..6 })
-        require(dice.sortedDescending().take(3).sum()==series.jsonObject["total"].number())
+        require(dice.keptTotal()==series.jsonObject["total"].number())
         dice
     }
     val totals=old["rollPool"].arrayValue().map { it.jsonPrimitive.int }

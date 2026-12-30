@@ -31,7 +31,8 @@ const alternative=process.argv.includes('--wizard-subclass')
 const heritage=process.argv.includes('--wizard-heritage')
 const magic=process.argv.includes('--wizard-magic')
 const training=process.argv.includes('--wizard-training')
-if(alternative||heritage||magic||training)assert.ok(dnd)
+const scores=process.argv.includes('--wizard-scores')
+if(alternative||heritage||magic||training||scores)assert.ok(dnd)
 const flags=[...journeyFlags]
 if(revised)flags.push('--edition-2024')
 if(heritage)flags.push('--wizard-heritage')
@@ -84,7 +85,7 @@ try {
     current.gameContext={sourceId:1,sourceName:'DND5e',version:process.argv[4],sourceVersionId:id}
     const before=new Set(heroes.keys())
     const result=await shell('am','instrument','-w','-e','class','ru.dndshare.preview.WizardJourneyTest#createBardFromEmptySlot',
-      '-e','fixture','dnd-journey','-e','edition',String(id),'-e','alternative',String(alternative),'-e','heritage',String(heritage),'-e','magic',String(magic),'-e','training',String(training),runner)
+      '-e','fixture','dnd-journey','-e','edition',String(id),'-e','alternative',String(alternative),'-e','heritage',String(heritage),'-e','magic',String(magic),'-e','training',String(training),'-e','scores',String(scores),runner)
     assert.match(result,/OK \(1 test\)/,result)
     const added=[...heroes.keys()].filter(k=>!before.has(k))
     assert.equal(added.length,1)

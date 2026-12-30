@@ -2,6 +2,8 @@ package ru.dndshare.preview
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -223,6 +225,40 @@ class WizardJourneyTest {
             advance(3)
             press("Артист",true)
             advance(4)
+            if(args.getString("scores")=="true"){
+                press("Покупка",true)
+                find(hasText("27 / 27")).assertIsDisplayed()
+                val up=ui.onAllNodesWithContentDescription("База +1",useUnmergedTree=true).onFirst()
+                repeat(5){ up.performScrollTo().performTouchInput { click() } }
+                find(hasText("Следующий шаг · 2 очк.")).assertIsDisplayed()
+                up.performScrollTo().performTouchInput { click() }
+                find(hasText("20 / 27")).assertExists()
+                press("Кубики",true)
+                press("Бросить 4к6 × 6",true)
+                ui.waitUntil(5000){ saved()?.get("rolls")?.jsonArray?.size==6 }
+                val rolls=requireNotNull(saved()).getValue("rolls")
+                val totals=rolls.jsonArray.map { series ->
+                    val dice=series.jsonArray.map { it.jsonPrimitive.int }
+                    assertEquals(4,dice.size)
+                    assertTrue(dice.all { it in 1..6 })
+                    dice.sum()-dice.min()
+                }
+                assertEquals(totals.sortedDescending(),totals)
+                press("Перебросить",true)
+                press("Отмена")
+                assertEquals(rolls,saved()?.get("rolls"))
+                press("Покупка",true)
+                find(hasText("27 / 27")).assertExists()
+                press("Кубики",true)
+                find(hasText("Перебросить")).assertExists()
+                assertEquals(rolls,saved()?.get("rolls"))
+                press("Набор",true)
+                press("Быстрая сборка",true)
+                press("База",true)
+                press("Не назначено")
+                ui.waitUntil(5000){ saved()?.get("assignments")?.jsonObject?.size==5 }
+                ui.onNodeWithText("Далее").assertIsNotEnabled()
+            }
             press("Быстрая сборка",true)
             if(id==2L){
                 val buttons=ui.onAllNodesWithContentDescription("Предыстория +1",useUnmergedTree=true)
@@ -239,6 +275,22 @@ class WizardJourneyTest {
                 advance(6)
             }
             advance(5)
+            if(args.getString("scores")=="true"){
+                for(label in listOf("Назад","Предпросмотр","Создать")){
+                    val results=mutableListOf<TextLayoutResult>()
+                    find(hasText(label)).assertIsDisplayed().performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
+                        it(results)
+                    }
+                    val layout=results.single()
+                    // Compose may report the entire available paragraph width for a
+                    // wrap-content button. Check the actual rendered line bounds.
+                    assertEquals(label,1,layout.lineCount)
+                    assertFalse(label,layout.isLineEllipsized(0))
+                    assertEquals(label,label.length,layout.getLineEnd(0,visibleEnd=true))
+                    assertTrue(label,layout.getLineLeft(0)>=0 && layout.getLineRight(0)<=layout.size.width+1f)
+                    assertTrue(label,layout.getLineBottom(0)<=layout.size.height+1f)
+                }
+            }
             find(hasSetTextAction()).performTextReplacement("Руна")
             ui.waitUntil(5000){ saved()?.get("name")==JsonPrimitive("Руна") }
             androidx.test.espresso.Espresso.closeSoftKeyboard()

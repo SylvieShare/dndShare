@@ -110,6 +110,41 @@ class CreationProfilesTest {
         }
     }
 
+    @Test fun pointBudgetChargesTheLastStepAndChangingMethodKeepsOnlyTheDice() {
+        assertEquals(listOf(1,1,1,1,1,2,2,null),(8..15).map(::nextScoreCost))
+        val rolled=CreationDraft().rollScores(kotlin.random.Random(123))
+        assertEquals(6,rolled.rolls.size)
+        assertTrue(rolled.rolls.all { it.size==4 && it.all { value -> value in 1..6 } })
+        assertEquals(rolled.scorePool().sortedDescending(),rolled.scorePool())
+        assertEquals(9,listOf(1,1,3,5).keptTotal())
+        val point=rolled.assignScore("DEX",0).changeScoreMethod("point")
+        assertTrue(point.assignments.isEmpty())
+        assertEquals(27,pointBuyRemaining(point))
+        val last=point.buyScore("STR",15).buyScore("DEX",15).buyScore("CON",14)
+        assertEquals(2,pointBuyRemaining(last))
+        val spent=last.buyScore("CON",15)
+        assertEquals(0,pointBuyRemaining(spent))
+        assertSame(spent,spent.buyScore("INT",9))
+        assertEquals(2,pointBuyRemaining(spent.buyScore("DEX",14)))
+        assertSame(spent,spent.changeScoreMethod("point"))
+        val quick=spent.quickScores(listOf("CHA","CHA","unknown"))
+        assertEquals(15,creationScores(quick)["CHA"])
+        assertEquals(6,creationScores(quick).size)
+        assertEquals(27,pointBuyRemaining(quick.changeScoreMethod("point")))
+        assertEquals(rolled,quick.changeScoreMethod("roll"))
+    }
+
+    @Test fun unassignReturnsExactlyOneDieAndNeverStealsAUsedSlot() {
+        val totals=listOf(15,12,12,11,10,9)
+        val before=CreationDraft(method="roll",priorTotals=totals).assignScore("STR",1).assignScore("DEX",2)
+        assertSame(before,before.assignScore("CON",1))
+        val next=before.assignScore("STR",null).assignScore("CON",1)
+        assertEquals(mapOf("DEX" to 12,"CON" to 12),creationScores(next))
+        assertEquals(totals,next.changeScoreMethod("array").changeScoreMethod("roll").scorePool())
+        assertTrue(next.copy(rolls=List(6){ listOf(1,1,1,7) }).scorePool().isEmpty())
+        assertTrue(next.copy(priorTotals=totals.drop(1)).scorePool().isEmpty())
+    }
+
     @Test fun switchingAssignmentsKeepsEqualRollsDistinct() {
         val draft = CreationDraft(method = "roll", rolls = List(6) { listOf(1, 3, 4, 5) })
         val assigned = draft.assignScore("DEX", 1).assignScore("STR", 0).assignScore("STR", 1)
