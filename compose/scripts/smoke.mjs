@@ -370,8 +370,14 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
     : process.argv.includes('--level-training') ? trainingFixture
     : process.argv.includes('--level-magic') ? progressionFixture : process.argv.includes('--wizard-choices') ? choiceFixture : offlineHandbook ? configureOfflineHandbook : undefined,
 })
-const server = fixtureServer(api)
 const serve = process.argv.includes('--serve')
+const server = fixtureServer(serve && process.argv.includes('--slow-sheet') ? {
+  handle(req,res){
+    if(req.method!=='GET'||req.url!=='/api/char/runner')return api.handle(req,res)
+    const timer=setTimeout(()=>api.handle(req,res),3500)
+    res.once('close',()=>clearTimeout(timer))
+  }
+}:api)
 await new Promise(r=>server.listen(serve?18645:0,'127.0.0.1',r))
 if (serve) {
   console.log('Fixture API on http://127.0.0.1:18645')
@@ -428,15 +434,21 @@ async function check(){
       assert.deepEqual(errors,['503 '+url+'sheet.wasm'])
       return
     }
+    const capture=async (name,ms=850)=>{
+      await page.waitForTimeout(ms)
+      await page.screenshot({path:path.join(output,name+'.png')})
+    }
+    if (process.argv.includes('--signed-in') && process.argv.includes('--icon-cache')) {
+      const {iconCacheSmoke}=await import('./icon-cache-smoke.mjs')
+      await iconCacheSmoke(page,url,capture)
+      assert.deepEqual(errors,[])
+      return
+    }
     // Load the wizard permalink before the app resolves the default route.
     const initial=process.argv.includes('--wizard-choices')?'#/chars/new':
       process.argv.includes('--drawer-check')?'#/handbook':''
     await page.goto(url+initial)
     await page.waitForSelector('canvas',{timeout:20000})
-    const capture=async (name,ms=850)=>{
-      await page.waitForTimeout(ms)
-      await page.screenshot({path:path.join(output,name+'.png')})
-    }
     if (process.argv.includes('--chat-history')) {
       assert.ok(process.argv.includes('--signed-in'))
       const {chatHistorySmoke}=await import('./party-smoke.mjs')
@@ -1017,12 +1029,6 @@ async function check(){
     if (process.argv.includes('--signed-in') && process.argv.includes('--metrics')) {
       const {metricsSmoke}=await import('./metrics-smoke.mjs')
       await metricsSmoke(page,url,capture,api.requests)
-      assert.deepEqual(errors,[])
-      return
-    }
-    if (process.argv.includes('--signed-in') && process.argv.includes('--icon-cache')) {
-      const {iconCacheSmoke}=await import('./icon-cache-smoke.mjs')
-      await iconCacheSmoke(page,url,capture)
       assert.deepEqual(errors,[])
       return
     }

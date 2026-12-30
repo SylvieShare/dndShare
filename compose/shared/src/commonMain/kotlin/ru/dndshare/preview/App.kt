@@ -235,7 +235,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
                                                         }
                                                         when {
                                                             state.checking && state.user == null && path.startsWith("/char/") -> {
-                                                                if (showSheetLoading) SheetLinkLoading(sheetLinkTab(linkArgument(path, "tab")))
+                                                                if (showSheetLoading) SheetLinkLoading()
                                                             }
                                                             privateRoute(path) && state.user == null -> Page {
                                                                 if (state.checking) ShareSkeleton(Modifier.height(96.dp))

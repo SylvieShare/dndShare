@@ -176,7 +176,7 @@ private fun SheetHeaderFrame(
 }
 
 @Composable
-private fun SheetBack(dnd: Boolean, wide: Boolean, preview: Boolean) {
+internal fun SheetBack(dnd: Boolean, wide: Boolean, preview: Boolean) {
     val nav = LocalNav.current
     val window = LocalWindow.current
     val exit=nav.sheetExit(LocalSpace.current.user!=null)

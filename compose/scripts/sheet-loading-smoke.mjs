@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {waitForCanvasLabel} from './canvas-actions.mjs'
 
 // Sample the actual drawing because the Compose sheet is painted into a canvas.
 async function strengthInk(page) {
@@ -33,7 +34,8 @@ export async function sheetLoadingSmoke(page,url,capture) {
   await page.setViewportSize({width:390,height:915})
   await page.waitForURL(url+'#/chars')
   const endpoint=url+'api/char/hero'
-  async function holdSheet(check) {
+  await waitForCanvasLabel(page,{x:118,y:298,width:132,height:25})
+  async function holdSheet(check,fromList=false) {
     let release
     const gate=new Promise(resolve=>release=resolve)
     let sending
@@ -41,7 +43,8 @@ export async function sheetLoadingSmoke(page,url,capture) {
     await page.route(endpoint,delay)
     try {
       const request=page.waitForRequest(endpoint,{timeout:10_000})
-      await page.goto(url+'#/char/hero')
+      if(fromList)await page.mouse.click(152,315,{delay:50})
+      else await page.goto(url+'#/char/hero')
       await request
       await check()
     } finally {
@@ -57,7 +60,7 @@ export async function sheetLoadingSmoke(page,url,capture) {
     pending=await strengthInk(page)
     assert.notEqual(pending.accent,null)
     assert.equal(pending.valuePixels,0)
-  })
+  },true)
   await capture('sheet-loading-ready',1200)
   const ready=await strengthInk(page)
   assert.ok(ready.valuePixels>20)
@@ -65,6 +68,7 @@ export async function sheetLoadingSmoke(page,url,capture) {
   const list=page.waitForResponse(url+'api/chars',{timeout:10_000})
   await page.goto(url+'#/chars')
   assert.ok((await list).ok())
+  await page.waitForTimeout(750)
   await holdSheet(async ()=>{
     await capture('sheet-loading-repeat',460)
     const warm=await strengthInk(page)
@@ -72,22 +76,47 @@ export async function sheetLoadingSmoke(page,url,capture) {
     assert.equal(warm.accent,ready.accent)
   })
 
-  for(const [width,height] of [[390,915],[834,1100],[1440,980]]) {
+  for(const [width,height,id,section] of [[390,915,'hero','spells'],[834,1100,'hero','spells'],
+    [1440,980,'hero','spells'],[390,915,'runner','personality'],[390,915,'night','base']]) {
+    const target=url+'api/char/'+id
+    const route='#/char/'+id+'?tab='+section
     const cold=await page.context().browser().newPage({viewport:{width,height},locale:'ru-RU'})
     try {
       let release
       const gate=new Promise(resolve=>release=resolve)
       let sending
-      await cold.route(endpoint,route=>sending=gate.then(()=>route.continue()))
+      await cold.route(target,route=>sending=gate.then(()=>route.continue()))
       try {
-        const request=cold.waitForRequest(endpoint,{timeout:10_000})
-        await cold.goto(url+'#/char/hero?tab=spells')
+        const request=cold.waitForRequest(target,{timeout:10_000})
+        await cold.goto(url+route)
         await request
-        await cold.waitForTimeout(500)
-        await cold.screenshot({path:'build/smoke/sheet-loading-magic-'+width+'.png'})
-        assert.equal(new URL(cold.url()).hash,'#/char/hero?tab=spells')
+        await verifyUnknownSheet(cold)
+        const name=id==='hero'?'magic':id
+        await cold.screenshot({path:'build/smoke/sheet-loading-'+name+'-'+width+'.png'})
+        assert.equal(new URL(cold.url()).hash,route)
       } finally {release();await sending}
     } finally {await cold.close()}
   }
   console.log('Sheet loading geometry, warm reopening during a delayed refresh and a cold spell deep link passed')
+}
+
+export async function verifyUnknownSheet(page){
+  const {width,height}=page.viewportSize()
+  await waitForCanvasLabel(page,{x:width/2-85,y:Math.floor(height/2)-20,width:180,height:40},90)
+  // Exclude the persistent desktop navigation rail from the sheet region.
+  const left=width>=1280?80:12
+  const strip=await page.screenshot({clip:{x:left,y:84,width:width-left-12,height:112}})
+  const bright=await page.evaluate(async data=>{
+    const image=new Image()
+    image.src='data:image/png;base64,'+data
+    await image.decode()
+    const canvas=document.createElement('canvas')
+    canvas.width=image.width
+    canvas.height=image.height
+    const ctx=canvas.getContext('2d')
+    ctx.drawImage(image,0,0)
+    const pixels=ctx.getImageData(0,0,image.width,image.height).data
+    return pixels.some((channel,i)=>i%4!==3 && channel>100)
+  },strip.toString('base64'))
+  assert.equal(bright,false,'game controls rendered before the template was known')
 }

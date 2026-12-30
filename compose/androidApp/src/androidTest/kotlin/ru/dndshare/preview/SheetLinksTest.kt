@@ -27,6 +27,20 @@ class SheetLinksTest {
         }
     }
 
+    @Test fun slowDirectLinkShowsNoUnverifiedGameControls() {
+        org.junit.Assume.assumeTrue(androidx.test.platform.app.InstrumentationRegistry.getArguments()
+            .getString("fixture")=="slow-sheet")
+        check(ui.activity.packageName=="ru.dndshare.preview.smoke")
+        waitFor("Аделина")
+        open("dndshare-preview://open/char/runner?tab=cyberware")
+        waitFor("Открываем лист")
+        for (text in listOf("КД","Инициатива","Кубики","Статы","Магия")) {
+            ui.onAllNodesWithText(text,useUnmergedTree=true).assertCountEquals(0)
+        }
+        waitFor("Установить имплант")
+        ui.onAllNodesWithText("Открываем лист",substring=true,useUnmergedTree=true).assertCountEquals(0)
+    }
+
     @Test fun implicitCustomLinkReachesTheAppWithoutAnExplicitComponent() {
         waitFor("Аделина")
         val link=Intent(Intent.ACTION_VIEW,Uri.parse("dndshare-preview://open/char/runner?tab=cyberware"))

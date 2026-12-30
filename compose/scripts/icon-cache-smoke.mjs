@@ -23,11 +23,9 @@ export async function iconCacheSmoke(page, url, capture) {
   }
   async function visit(path) {
     await page.goto(url + '#/' + path)
+    await page.waitForSelector('canvas',{timeout:20000})
     await page.waitForTimeout(1400)
   }
-  await visit('chars')
-  await capture('shared-icon-list')
-  assert.deepEqual(hits, [icon()])
   const statIcons = Array.from({length: 6}, (_, i) => '/api/storage/images/' + (9501 + i))
   const artworkHits = []
   let releaseArtwork
@@ -37,18 +35,30 @@ export async function iconCacheSmoke(page, url, capture) {
     await heldArtwork
     return route.fulfill({path: image, contentType: 'image/webp', headers: {'cache-control': 'no-store'}})
   })
-  await page.route(url + 'api/suggest/batch?*', async route => {
-    const json = await (await route.fetch()).json()
-    json.items['16'] = statIcons.map((iconImageUrl, i) => ({
-      id: i + 1, typeId: 16, value: ['Сила', 'Ловкость', 'Выносливость', 'Интеллект', 'Мудрость', 'Харизма'][i], iconImageUrl,
-    }))
-    await route.fulfill({json})
-  })
+  // The offline catalogue may finish before the sheet asks for suggestions.
+  // Provide the same dictionary in both responses before starting the app.
+  const stats=statIcons.map((iconImageUrl, i) => ({
+    id: i + 1, typeId: 16, value: ['Сила', 'Ловкость', 'Выносливость', 'Интеллект', 'Мудрость', 'Харизма'][i], iconImageUrl,
+  }))
+  for (const endpoint of ['suggest/batch','handbook/sync']){
+    await page.route(url+'api/'+endpoint+'?*',async route=>{
+      const response=await route.fetch()
+      const json=await response.json()
+      if(endpoint==='suggest/batch')json.items['16']=stats
+      else if(new URL(route.request().url()).searchParams.get('sourceId')==='1')json.metadata.suggests['16']=stats
+      await route.fulfill({response,json})
+    })
+  }
   const starting = page.waitForRequest(request => statIcons.includes(new URL(request.url()).pathname))
-  await page.goto(url + '#/char/hero')
   try {
-    await starting
-    await capture('sheet-stat-art-loading', 0)
+    await visit('chars')
+    await capture('shared-icon-list')
+    assert.deepEqual(hits, [icon()])
+    const sheet=page.waitForResponse(r=>r.url()===url+'api/char/hero' && r.ok(),{timeout:10000})
+    await page.goto(url + '#/char/hero')
+    await Promise.all([starting,sheet])
+    await capture('sheet-stat-art-loading', 450)
+    assert.equal(new Set(artworkHits).size,artworkHits.length,'duplicate request while the dictionary was still loading')
   } finally { releaseArtwork() }
   await page.waitForTimeout(1200)
   assert.deepEqual([...artworkHits].sort(), statIcons, 'The six stat icons were not requested together')
@@ -64,5 +74,11 @@ export async function iconCacheSmoke(page, url, capture) {
   await visit('char/hero')
   assert.deepEqual(hits, [original, icon()], 'A replacement portrait must use its new URL')
   assert.deepEqual([...artworkHits].sort(), statIcons, 'Reopening the sheet fetched the stat icons again')
-  console.log('Verified shared character image and replacement', hits)
+  const ready=page.waitForResponse(r=>r.url()===url+'api/char/hero' && r.ok(),{timeout:15000})
+  await page.reload()
+  await ready
+  await page.waitForTimeout(1400)
+  await capture('shared-icon-reloaded')
+  assert.deepEqual([...artworkHits].sort(),statIcons,'the persisted dictionary should survive a fresh runtime')
+  console.log('Verified shared character image, replacement and six dictionary downloads',hits,artworkHits)
 }

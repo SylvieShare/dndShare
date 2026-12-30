@@ -1,6 +1,8 @@
 package ru.dndshare.data
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -29,22 +31,57 @@ class ArtworkCache internal constructor(private val local: LocalStore?) {
     private val gate = Mutex()
     private var generation = 0
 
+    // The disk sync and visible sheet have different decoders and size limits.
+    // Share only the encoded bytes while readers overlap in this workspace.
+    private class ImageRead {
+        val lock=Mutex()
+        var readers=0
+        var bytes:ByteArray?=null
+    }
+    private val pending=mutableMapOf<String,ImageRead>()
+
+    private suspend fun <T> sharedImage(
+        address:String, fetch:suspend ()->ByteArray, read:suspend (suspend ()->ByteArray)->T,
+    ):T {
+        val current=gate.withLock { pending.getOrPut(address) { ImageRead() }.also { it.readers++ } }
+        try {
+            return read {
+                current.lock.withLock {
+                    gate.withLock {
+                        if (pending[address]!==current) throw CancellationException("Artwork cache cleared")
+                    }
+                    current.bytes ?: fetch().also { current.bytes=it }
+                }
+            }
+        } finally {
+            withContext(NonCancellable) {
+                gate.withLock {
+                    current.readers--
+                    if (current.readers==0 && pending[address]===current) pending.remove(address)
+                }
+            }
+        }
+    }
+
     suspend fun clear() = gate.withLock {
         generation++
+        pending.clear()
         local?.clear(prefix)
         Unit
     }
 
     suspend fun <T> handbook(url: String, fetch: suspend () -> ByteArray, decode: (ByteArray) -> T): T {
         val address = handbookAddress(url) ?: return decode(fetch())
-        val icon = try {
-            local?.read(dictionaryKey(address))?.let { decode(Base64.decode(it)) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            null
+        return sharedImage(address,fetch) { download ->
+            val icon = try {
+                local?.read(dictionaryKey(address))?.let { decode(Base64.decode(it)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            icon ?: load(Kind.Image, address, download, decode)
         }
-        return icon ?: load(Kind.Image, address, fetch, decode)
     }
 
     /** Retain only icons referenced by the downloaded dictionaries. Ordinary item images use other rows. */
@@ -70,12 +107,14 @@ class ArtworkCache internal constructor(private val local: LocalStore?) {
             val results = coroutineScope {
                 batch.map { address -> async {
                     try {
-                        val key = dictionaryKey(address)
-                        if (store.read(key) == null) {
-                            val cached = store.read(slotKey(Kind.Image, address))
-                            val bytes = readSlot(cached, address, Kind.Image.limit) ?: fetch(address)
-                            if (bytes.size in 1..dictionaryIconLimit && validate(bytes)) gate.withLock {
-                                if (version == generation) store.replace(key, null, Base64.encode(bytes))
+                        sharedImage(address,{fetch(address)}) { download ->
+                            val key = dictionaryKey(address)
+                            if (store.read(key) == null) {
+                                val cached = store.read(slotKey(Kind.Image, address))
+                                val bytes = readSlot(cached, address, Kind.Image.limit) ?: download()
+                                if (bytes.size in 1..dictionaryIconLimit && validate(bytes)) gate.withLock {
+                                    if (version == generation) store.replace(key, null, Base64.encode(bytes))
+                                }
                             }
                         }
                         true

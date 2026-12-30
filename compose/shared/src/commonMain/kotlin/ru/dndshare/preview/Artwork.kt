@@ -13,6 +13,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.decodeToImageBitmap
 import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.resources.Res
@@ -71,10 +72,13 @@ private suspend fun decodeArtwork(media: Media, cache: ArtworkCache?, url: Strin
 
 @Composable
 internal fun DictionaryArtworkSync(space: Workspace, media: Media, sources: List<Long>, enabled: Boolean) {
-    val revision by space.catalogue.revision.collectAsState()
-    LaunchedEffect(space, media, sources, enabled, revision) {
+    LaunchedEffect(space, media, sources, enabled) {
         if (!enabled || sources.isEmpty()) return@LaunchedEffect
+        val revisions=space.catalogue.revision
+        // New editions arrive in quick succession. Finish the current batch
+        // before refreshing the list, without restarting downloads in flight.
         while (true) {
+            val current=revisions.value
             val complete = try {
                 withContext(Dispatchers.Default) {
                     val urls = space.catalogue.dictionaryIconUrls(sources)
@@ -87,8 +91,8 @@ internal fun DictionaryArtworkSync(space: Workspace, media: Media, sources: List
                 e.explanation()
                 false
             }
-            if (complete) return@LaunchedEffect
-            delay(60_000)
+            if (complete) revisions.first { it!=current }
+            else withTimeoutOrNull(60_000) { revisions.first { it!=current } }
         }
     }
 }

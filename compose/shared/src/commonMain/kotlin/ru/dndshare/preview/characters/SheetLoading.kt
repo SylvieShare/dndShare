@@ -7,7 +7,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -17,6 +16,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import ru.dndshare.client.character.CharacterSheet
+import ru.dndshare.preview.LocalReducedMotion
 import ru.sylvieshare.ui.*
 
 @Composable
@@ -28,8 +28,20 @@ internal fun rememberSheetLoadingDelay(route: String): State<Boolean> = key(rout
 }
 
 @Composable
-internal fun SheetLinkLoading(tab: SheetTab) {
-    SheetLoading(null, null, null, tab.name, false, remember { ShareTabMotion() }) {}
+internal fun SheetLinkLoading() {
+    // A direct link identifies the character, not the game. Never render
+    // interactive D&D tabs while identity or the sheet is still unknown.
+    Box(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().heightIn(min=73.dp).padding(horizontal=8.dp),
+            verticalAlignment=Alignment.CenterVertically) {
+            SheetBack(dnd=false,wide=false,preview=false)
+        }
+        Row(Modifier.align(Alignment.Center).padding(24.dp),
+            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+            if (!LocalReducedMotion.current) ShareSpinner(Modifier.size(22.dp))
+            ShareTitle("Открываем лист…")
+        }
+    }
 }
 
 @Composable
@@ -42,7 +54,11 @@ internal fun SheetLoading(
     sheet: CharacterSheet?, entry: SheetEntry?, template: String?, selected: String, preview: Boolean,
     tabMotion: ShareTabMotion, select: (SheetTab) -> Unit,
 ) {
-    val dnd = template == null || template == "DND5"
+    if (template.isNullOrBlank()) {
+        SheetLinkLoading()
+        return
+    }
+    val dnd = template == "DND5"
     val wide = dnd && LocalSheetSidePanels.current
     val tabs = availableSheetTabs(dnd, wide, preview, selected)
     val tab = tabs.find { it.name == selected } ?: tabs.first()

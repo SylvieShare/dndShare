@@ -90,6 +90,68 @@ class ArtworkCacheTest {
         assertEquals(1,storage.rows.size)
     }
 
+    @Test fun sheetAndBackgroundSyncShareOneReadInEitherOrder()=runTest {
+        for (backgroundFirst in listOf(false,true)) {
+            val storage=Memory()
+            val cache=ArtworkCache(storage)
+            val bytes=ByteArray(160*1024) { 7 }
+            val ready=CompletableDeferred<Unit>()
+            val finish=CompletableDeferred<Unit>()
+            var calls=0
+            suspend fun load():ByteArray {
+                calls++
+                ready.complete(Unit)
+                finish.await()
+                return bytes
+            }
+            fun show()=async(start=CoroutineStart.UNDISPATCHED) {
+                val result=cache.handbook("https://dndshare.ru/api/storage/images/9501",::load) { it.size }
+                assertEquals(bytes.size,result)
+            }
+            fun sync()=async(start=CoroutineStart.UNDISPATCHED) {
+                assertTrue(cache.syncDictionaryIcons(listOf("/api/storage/images/9501"),{load()}) { it.size==bytes.size })
+            }
+            val first=if(backgroundFirst) sync() else show()
+            ready.await()
+            val next=if(backgroundFirst) show() else sync()
+            yield()
+            finish.complete(Unit)
+            first.await()
+            next.await()
+            assertEquals(1,calls)
+            assertEquals(bytes.size,ArtworkCache(storage).handbook("/api/storage/images/9501",{error("offline")}) { it.size })
+        }
+    }
+
+    @Test fun cancelledReadersNeverBlockOthersOrReuseAResultAcrossClear()=runTest {
+        val storage=Memory()
+        val assets=ArtworkCache(storage)
+        val first=async(start=CoroutineStart.UNDISPATCHED) {
+            assets.handbook(url,{awaitCancellation()}) { it.size }
+        }
+        val remaining=async(start=CoroutineStart.UNDISPATCHED) {
+            assets.handbook(url,{png}) { it }
+        }
+        first.cancelAndJoin()
+        assertContentEquals(png,remaining.await())
+        assets.clear()
+
+        val finish=CompletableDeferred<Unit>()
+        val pending=async(start=CoroutineStart.UNDISPATCHED) {
+            assets.handbook(url,{finish.await();png}) { it }
+        }
+        val waiting=async(start=CoroutineStart.UNDISPATCHED) {
+            assets.handbook(url,{error("stale waiter must not refetch")}) { it }
+        }
+        assets.clear()
+        val newer=byteArrayOf(9)
+        assertContentEquals(newer,assets.handbook(url,{newer}) { it })
+        finish.complete(Unit)
+        pending.await()
+        assertFailsWith<CancellationException> { waiting.await() }
+        assertContentEquals(newer,assets.handbook(url,{error("cache overwritten")}) { it })
+    }
+
     @Test fun dictionaryIconsAreDurableIndependentAndPruned() = runTest {
         val storage = Memory()
         val assets = ArtworkCache(storage)

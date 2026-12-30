@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {sessionFixture,json} from './postgres-session.mjs'
 import {waitForCanvasLabel,waitForPrimaryAction} from './canvas-actions.mjs'
+import {verifyUnknownSheet} from './sheet-loading-smoke.mjs'
 import {waitForSavedSheet} from './profile-boundary-smoke.mjs'
 
 const [origin,hero,kind]=process.argv.slice(2)
@@ -37,7 +38,19 @@ try{
     await owner.waitForTimeout(850)
     await shot(owner,name)
   }
-  await visit('personality','before')
+  const gate=Promise.withResolvers()
+  await owner.route(actor,async route=>{
+    await gate.promise
+    await route.continue()
+  },{times:1})
+  const request=owner.waitForRequest(actor,{timeout:15000})
+  const opening=visit('personality','before')
+  try {
+    await request
+    await verifyUnknownSheet(owner)
+    await shot(owner,'unknown')
+  } finally { gate.resolve() }
+  await opening
   assert.deepEqual(await read(),initial)
   if(red)await tap(owner,103,220)
   else {
