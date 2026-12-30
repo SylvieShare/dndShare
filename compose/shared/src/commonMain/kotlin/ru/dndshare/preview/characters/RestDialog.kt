@@ -40,11 +40,20 @@ private fun RestDialog(kind:String,editor:SheetEditor,derived:DndDerivedValues,c
     val hp=sheet.values["hp"].objectValue()
     val pools=remember(sheet) { sheet.hitPools() }
     val resources=remember(derived) { resourceControls(sheet,items,includeInactive=true,limits=derived.metrics.rest.pools) }
+    val progress=if (kind=="short") sheet.shortRestProgress() else null
+    var batch by remember { mutableStateOf(false) }
     var selected by remember(sheet) { mutableStateOf(emptyMap<String,Int>()) }
     var outcome by remember { mutableStateOf<RestResult?>(null) }
     var issue by remember { mutableStateOf<String?>(null) }
     val result=outcome
     val missing=featureOwnerIds(sheet).any { it !in items }
+    fun roll(pool:HitPool) {
+        if (!editor.enabled) return
+        issue=null
+        val spend=try { derived.spendHitDie(pool.die) }
+        catch (e:IllegalArgumentException) { issue=e.message ?: "Проверьте кость хитов.";return }
+        editor.checked({},metadata=listOf(spend.event).eventMetadata(editor.eventSession)) { listOf(spend.patch) }
+    }
     fun apply() {
         issue=null
         val prepared=try { prepareRest(derived,kind,selected) }
@@ -76,19 +85,38 @@ private fun RestDialog(kind:String,editor:SheetEditor,derived:DndDerivedValues,c
                     ShareValueRow("Хиты",hp["current"].number().toString()+" / "+maximum)
                 }
                 if (kind=="short") {
+                    if (progress!=null) {
+                        ShareValueRow("Восстановлено за отдых",signed(progress.healed),filled=true)
+                        ShareHint("Последний бросок · ${progress.lastDie} · ${progress.face} ${signed(progress.modifier)} → ${signed(progress.applied)}")
+                    }
                     when {
                         hp["current"].number()>=derived.hpMaximum() -> ShareHint("Хиты полные. Кости тратить не нужно.")
                         pools.none { it.remaining>0 } -> ShareHint("Нет доступных костей хитов.")
                         else -> {
-                            ShareHint("При подтверждении бросим кости по порядку до полных хитов. Остальные сохранятся.")
+                            ScrollTabs(listOf("По одной","Несколько"),if (batch) 1 else 0) {
+                                batch=it==1
+                                selected=emptyMap()
+                            }
+                            ShareHint(if (batch) "При подтверждении бросим кости по порядку до полных хитов. Остальные сохранятся."
+                                else "Каждый бросок сразу тратит кость и восстанавливает хиты.")
                             ShareValueRow("Модификатор Телосложения",signed(derived.metrics.stats.getValue("CON").modifier))
                             for (pool in pools.filter { it.remaining>0 }) {
-                                Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
-                                    SystemDie(pool.sides, 30.dp, tint=Share.colors.success)
-                                    Spacer(Modifier.width(8.dp))
-                                    ShareCounter(pool.die+" · "+pool.remaining+" из "+pool.total,
-                                        selected[pool.die] ?: 0,0..pool.remaining,enabled=editor.enabled) { count ->
-                                        selected=selected+(pool.die to count)
+                                if (batch) {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
+                                        SystemDie(pool.sides, 30.dp, tint=Share.colors.success)
+                                        Spacer(Modifier.width(8.dp))
+                                        ShareCounter(pool.die+" · "+pool.remaining+" из "+pool.total,
+                                            selected[pool.die] ?: 0,0..pool.remaining,enabled=editor.enabled) { count ->
+                                            selected=selected+(pool.die to count)
+                                        }
+                                    }
+                                } else {
+                                    ShareSecondaryButton({ roll(pool) },Modifier.fillMaxWidth(),enabled=editor.enabled) {
+                                        SystemDie(pool.sides,28.dp,tint=Share.colors.success)
+                                        Spacer(Modifier.width(10.dp))
+                                        Text("Бросить "+pool.die)
+                                        Spacer(Modifier.weight(1f))
+                                        Text("${pool.remaining} / ${pool.total}",color=Share.colors.secondary)
                                     }
                                 }
                             }
@@ -130,8 +158,14 @@ private fun RestDialog(kind:String,editor:SheetEditor,derived:DndDerivedValues,c
         }
     },confirmButton={
         if (result!=null) ShareButton(close) { Text("Готово") }
-        else ShareButton(::apply,enabled=editor.enabled) { Text(if (kind=="dawn") "Применить" else "Отдохнуть") }
-    },dismissButton={ if (result==null) ShareTextButton(close) { Text("Отмена") } })
+        else ShareButton(::apply,enabled=editor.enabled) {
+            Text(when {
+                kind=="dawn" -> "Применить"
+                kind=="short" && !batch -> "Завершить отдых"
+                else -> "Отдохнуть"
+            })
+        }
+    },dismissButton={ if (result==null) ShareTextButton(close) { Text(if (progress==null) "Отмена" else "Закрыть") } })
 }
 
 @Composable

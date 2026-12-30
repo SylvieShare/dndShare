@@ -1,3 +1,4 @@
+import {profileRecords,waitForSavedSheet} from './profile-boundary-smoke.mjs'
 import {openResources} from './postgres-resources.mjs'
 import assert from 'node:assert/strict'
 import {sessionFixture,json} from './postgres-session.mjs'
@@ -35,6 +36,10 @@ try {
     assert.fail('state did not converge: '+JSON.stringify(packets))
   }
   await open('initial')
+  const ownerId=(await profileRecords(page)).profile.user.id
+  // Server visibility can precede the local receipt. Only the first edit
+  // intentionally loses its reply, so let later acknowledgements reach IDB.
+  const acknowledged=async()=>waitForSavedSheet(page,ownerId,hero,(await read()).version,0)
   await tap(page,119,308)
   await wait(async()=> (await read()).data.values.resources[0].value===3)
   await shot(page,'lost')
@@ -49,9 +54,11 @@ try {
   await shot(page,'menu')
   await tap(page,193,109)
   await shot(page,'confirm')
-  await tap(page,302,480)
-  await tap(page,279,661)
+  await tap(page,194,335)
+  await tap(page,302,503)
+  await tap(page,279,684)
   await wait(async()=> (await history(master)).length===4)
+  await acknowledged()
   await open('recovered')
   const rows=(await history(master)).sort((a,b)=>a.id-b.id)
   assert.deepEqual(rows.map(e=>e.type),['resource_used','resource_used','spell_slot_changed','rest_completed'])
@@ -83,6 +90,7 @@ try {
   assert.equal(packets.length,5,'no write before final confirmation')
   await tap(page,276,551)
   await wait(async()=> (await read()).data.values.resources[0].value===1)
+  await acknowledged()
   await open('resolved')
   assert.equal(packets.length,6)
   assert.notEqual(packets[4].mutationId,packets[5].mutationId)

@@ -149,10 +149,12 @@ fun RestResult.events(derived:DndDerivedValues,kind:String):List<SheetEvent> = b
         put("hpRecovered",result.recovered.coerceAtLeast(0))
         when(kind) {
             "short" -> putJsonArray("hitDiceSpent") {
+                val spent=before.shortRestProgress()?.spent.orEmpty().toMutableMap()
                 for (row in before.hitPools()) {
                     val count=(hitDice[row.die]?.used ?: row.used)-row.used
-                    if (count>0) add(buildJsonObject { put("die",row.die);put("count",count) })
+                    if (count>0) spent[row.die]=(spent[row.die] ?: 0)+count
                 }
+                for ((name,count) in spent) add(buildJsonObject { put("die",name);put("count",count) })
             }
             "long" -> put("hitDiceRecovered",before.hitPools().sumOf { row ->
                 (row.used-(hitDice[row.die]?.used ?: row.used)).coerceAtLeast(0)

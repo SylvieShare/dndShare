@@ -25,6 +25,23 @@ func TestComposeResourcesPostgres(t *testing.T) {
 	}
 }
 
+func TestComposeRestDicePostgres(t *testing.T) {
+	f := runComposeFixture(t, "rest-dice-postgres.mjs", composeResourceSheet(), "peer")
+	var ok bool
+	err := f.pool.QueryRow(t.Context(), `SELECT data#>>'{values,hp,hitDice,0,used}'='2'
+ AND data#>'{values,hp,short_rest_progress}' IS NULL
+ AND data#>>'{values,spells,slot_pools,short_rest,0,used}'='0'
+ AND data#>>'{values,spells,slot_pools,long_rest,0,used}'='1'
+ AND data#>>'{values,resources,0,value}'='4'
+ AND (SELECT count(*)=2 FROM dndshare.character_change WHERE char_id=c.id)
+ AND (SELECT count(*)=3 AND count(DISTINCT client_action_id)=3 FROM dndshare.session_event
+ WHERE actor_char_id=c.id AND event_type IN ('dice_roll','spell_slot_changed','rest_completed'))
+ FROM dndshare."char" c WHERE uuid=$1`, documentTestCharacter).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatalf("invalid hit die receipt, recovery or duplicate write: %v", err)
+	}
+}
+
 func TestComposeResourceRacePostgres(t *testing.T) {
 	f := runComposeFixture(t, "resource-race-postgres.mjs", composeResourceSheet(), "peer")
 	var ok bool

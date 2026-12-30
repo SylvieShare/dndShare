@@ -141,7 +141,7 @@ def stock_db(env, snapshot):
 
 
 def compose_db(env, site):
-    cases = "Release|Creation|Shared|ProfileSwap|Handoff|Party|Defenses|NpcImpact|Reserves|Chat|Round|Exchange|Stock|Formula|Cast|Resources|ResourceRace|Admin|RedWeapon|RedImpact|RedRole|RedChecks|RedRecords".split("|")
+    cases = "Release|Creation|Shared|ProfileSwap|Handoff|Party|Defenses|NpcImpact|Reserves|Chat|Round|Exchange|Stock|Formula|Cast|Resources|RestDice|ResourceRace|Admin|RedWeapon|RedImpact|RedRole|RedChecks|RedRecords".split("|")
     if site.name != "split":
         # The handoff test deliberately loads Vue before and after Compose.
         cases.remove("Handoff")

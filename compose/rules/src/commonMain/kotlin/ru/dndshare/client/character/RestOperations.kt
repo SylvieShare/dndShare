@@ -23,7 +23,9 @@ fun restPatches(
                     )
             )
     }
-    val hp = sheet.values["hp"].objectValue()
+    val originalHp = sheet.values["hp"].objectValue()
+    val hp = if (kind != "dawn" && sheet.shortRestProgress() != null)
+        JsonObject(originalHp - shortRestKey) else originalHp
     val maximum = derived.metrics.maximum
     val originals=hp["hitDice"].arrayValue().filterIsInstance<JsonObject>()
     val pools=sheet.hitPools().map { pool ->
@@ -69,6 +71,7 @@ fun restPatches(
             }
             JsonObject(row + ("used" to JsonPrimitive(row["used"].number() + count)))
         }
+        if (spent.isEmpty() && hp != originalHp) update("hp", hp)
         if (spent.isNotEmpty()) {
             val current = hp["current"].number().coerceAtLeast(0)
             val healing = spent.sumOf { it["healing"].number().coerceAtLeast(0).toLong() }

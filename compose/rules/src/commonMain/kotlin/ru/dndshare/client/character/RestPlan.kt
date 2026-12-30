@@ -129,6 +129,7 @@ fun prepareRest(
     val changes=restPatches(derived,input)
     val next=sheet.copy(data=applySheetPatches(sheet.data,changes))
     val delta=next.values["hp"].objectValue()["current"].number()-sheet.values["hp"].objectValue()["current"].number()
-    return RestResult(changes,lines,delta,if (kind=="dawn") dawnSummary(derived,next,lines) else null,
+    val earlier=if (kind=="short") sheet.shortRestProgress()?.healed ?: 0 else 0
+    return RestResult(changes,lines,(delta.toLong()+earlier).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),if (kind=="dawn") dawnSummary(derived,next,lines) else null,
         if (kind=="long") derived.longRestDice().filter { it.count>0 } else emptyList())
 }

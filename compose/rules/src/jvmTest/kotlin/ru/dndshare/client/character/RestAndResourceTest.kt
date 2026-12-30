@@ -47,6 +47,54 @@ class RestAndResourceTest {
         assertFailsWith<IllegalArgumentException> { prepareRest(DndDerivedValues(base,items).tested(),"short",mapOf("d12" to 1)) }
     }
 
+    @Test fun singleDicePersistWithoutRefreshingSlotsAndFinishOnceAcrossReloads() {
+        var hero=base
+        fun spend(name:String, face:Int) {
+            val step=DndDerivedValues(hero,items).tested().spendHitDie(name) { face }
+            assertEquals("dice_roll",step.event.type)
+            assertEquals(face,step.event.data["result"].objectValue()["parts"].arrayValue().first()
+                .objectValue()["rolls"].arrayValue().single().number())
+            val before=hero
+            hero=hero.applyList(listOf(step.patch))
+            assertEquals(before.values["spells"],hero.values["spells"])
+            assertEquals(before.values["resources"],hero.values["resources"])
+            assertEquals(base.values["hp"].objectValue()["temp"],hero.values["hp"].objectValue()["temp"])
+        }
+        spend("d10",1)
+        assertEquals(3,hero.shortRestProgress()?.healed)
+        assertFailsWith<IllegalArgumentException> { DndDerivedValues(hero,items).tested().spendHitDie("d10") { error("used") } }
+        spend("d8",8)
+        val derived=DndDerivedValues(hero,items).tested()
+        assertEquals(11,hero.shortRestProgress()?.healed)
+        assertEquals(8,hero.shortRestProgress()?.applied)
+        assertFailsWith<IllegalArgumentException> { derived.spendHitDie("d8") { error("full") } }
+        val finish=prepareRest(derived,"short") { error("must not reroll") }
+        val receipt=finish.events(derived,"short").last().data
+        assertEquals(11,receipt["hpRecovered"].number())
+        assertEquals(listOf("d10","d8"),receipt["hitDiceSpent"].arrayValue().map { it.objectValue().text("die") })
+        val done=hero.applyList(finish.changes)
+        assertNull(done.shortRestProgress())
+        assertEquals(18,done.values["hp"].objectValue()["current"].number())
+        assertEquals(4,done.values["resources"].arrayValue().first().objectValue()["value"].number())
+        assertTrue(prepareRest(DndDerivedValues(done,items).tested(),"short").changes.isEmpty())
+        assertNull(hero.applyList(prepareRest(derived,"long").changes).shortRestProgress())
+    }
+
+    @Test fun individualAndBatchShareOneReceiptEvenWhenFirstDieHealsZero() {
+        val hero=sheet("""{"CON":{"value":6},"hp":{"max":10,"current":0,"ds_failure":1,
+            "hitDice":[{"die":"d6","total":2,"used":0}]}}""")
+        val die=DndDerivedValues(hero,emptyMap()).tested().spendHitDie("d6") { 1 }
+        val first=hero.applyList(listOf(die.patch))
+        assertEquals(0,first.shortRestProgress()?.healed)
+        assertEquals(1,first.values["hp"].objectValue()["ds_failure"].number())
+        val derived=DndDerivedValues(first,emptyMap()).tested()
+        val finish=prepareRest(derived,"short",mapOf("d6" to 1)) { 5 }
+        val data=finish.events(derived,"short").single().data
+        assertEquals(3,data["hpRecovered"].number())
+        assertEquals(2,data["hitDiceSpent"].arrayValue().single().objectValue()["count"].number())
+        assertEquals(0,first.applyList(finish.changes).values["hp"].objectValue()["ds_failure"].number())
+    }
+
     @Test fun shortRestStopsBeforeRollingUnneededDiceAndOnlyLogsActualHealing() {
         val hero=sheet("""{"hp":{"current":9,"max":10,"temp":2,"hitDice":[
             {"die":"d8","total":3,"used":0},{"die":"d10","total":1,"used":0}]},"CON":{"value":14}}""")

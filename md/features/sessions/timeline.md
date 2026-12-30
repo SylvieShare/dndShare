@@ -87,6 +87,8 @@ weapons, potions, spells, feats and abilities. Direct picker/manual additions
 and level-up grants use the same event. Regular editing, drag ordering, music
 controls and manual configuration do not create timeline noise.
 
+Во время короткого отдыха каждый отдельный бросок кости хитов сохраняет событие `dice_roll` вместе с изменением здоровья. Завершение добавляет одно `rest_completed` с общим фактическим лечением и расходом по видам костей, включая выбранные при завершении. События ячеек отражают только действительно восстановленные ячейки. Закрытие окна между бросками не завершает отдых.
+
 Each event stores `actorName` and `action` independently. `actorName` is a
 snapshot, so renaming a character does not rewrite history; `actorCharUuid`
 keeps the optional structural link used for permissions and character context.

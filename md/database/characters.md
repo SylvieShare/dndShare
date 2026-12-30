@@ -32,7 +32,8 @@ template id, `source_version_id`, JSON документа, public/deleted flags,
 - `speed` — `{base,bonuses}`;
 - `initiative` — `{base,bonuses,use_dex}`;
 - `ava` — `{url,upload_id?}`;
-- `hp.hitDice` — `[{die,total,used}]`;
+- `hp.hitDice` — `[{die,total,used}]`
+- `hp.short_rest_progress` существует только во время незавершённого короткого отдыха с отдельными бросками. Поле `spent` содержит количество потраченных костей каждого вида, `healed` — сумму фактического лечения. Поля `die`, `face`, `modifier` и `applied` описывают последний бросок. Эти хиты и кости уже учтены в листе. При завершении отдыха повторно применять их нельзя. [Правила восстановления](../features/character-editor/progression.md#меню-отдыха-и-рассвета)
 - `spells` — `{schema_version:2,slot_pools,tabs,grants}`;
   `tabs` содержит независимые пользовательские вкладки
   `{key,name,class_item_id,casting_ability,mode,save_bonus,attack_bonus,spells}`.

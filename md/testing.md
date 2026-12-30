@@ -206,6 +206,8 @@ adb -s emulator-5580 shell am instrument -w -e fixture heavy-sheet -e class ru.d
 
 ## Веб-сборка Compose с настоящим API
 
+[Отдельная кость хитов](../compose/scripts/rest-dice-postgres.mjs) проверяет потерю первого ответа после записи, повторное открытие, отсутствие повторного броска и единственное завершение короткого отдыха. [Android](../compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/RestDiceTest.kt) запускайте с отдельным свежим локальным сервером `--serve --signed-in --rest-dice` на каждый метод. Параметр `fixture=rest-single` включает одиночный бросок с закрытием и повторным открытием. Для пакетного режима и длинного отдыха нужен `fixture=rest-dice`.
+
 Сценарий `--manual-npc --npc-red --group-vitals` в Compose проверяет смену зоны, хиты игрока, SP брони и импланта с износом. Для Android запустите тот же локальный сервер с `--serve --signed-in` и [ManualNpcTest.groupVitalsFollowZone](../compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/ManualNpcTest.kt) с параметром `fixture=group-vitals`.
 
 Для проверки главного меню запустите в `compose` команду `node scripts/smoke.mjs --dev --menus --drawer-check` с `--signed-in` и без него. Переменная `DND_TEST_ENGINE` выбирает chromium, firefox или webkit. Клавиатура, поиск и смена формата проверяются в каждом движке, сенсорные жесты дополнительно в Chromium и [на Android](../compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/DrawerTest.kt) с `fixture=drawer` и локальным сервером `--serve --signed-in`. У `uiDev` нет сервис-воркера, поэтому регистрация исключена только при сборке этого каталога. Офлайн-запуск проверяйте на релизной сборке.
