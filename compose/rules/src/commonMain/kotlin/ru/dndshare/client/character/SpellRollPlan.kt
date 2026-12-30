@@ -27,7 +27,7 @@ fun spellRollRequest(
     metadata: HandbookMetadata,
 ): SheetRollRequest {
     val key = readout.reference.text("key")
-    require(findSpellReference(sheet,key)==readout.reference)
+    require(findSpellReference(sheet,key) { sheet.availableGrants(items) }==readout.reference)
     require(!spellCastingBlocked(sheet, items, metadata)) {
         "Активный эффект или отсутствие владения доспехом запрещает сотворение заклинаний."
     }

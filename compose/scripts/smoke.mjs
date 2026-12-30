@@ -303,6 +303,15 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
   } : process.argv.includes('--inventory-events') ? data=>{
     data.hero.data.values.items={equipped:[],sections:[{id:'bag',name:'Сумка',slots:{torch:0,rope:1},
       items:[{uid:'torch',name:'Факел',count:3},{uid:'rope',name:'Верёвка',count:2}]}]}
+  } : process.argv.includes('--grant-visibility') ? ({hero,items})=>{
+    items.push({...items.find(item=>item.id===231),id:980,name:'Знак луны',data:{
+      attunement:'required',activation:'equipped',granted_spells:[{spell:96,ability:5},{spell:53,ability:5}],
+    }})
+    const values=hero.data.values
+    values.items.equipped=[{uid:'moon',item_id:980,count:1,params:{magic:{attuned:false}}}]
+    values.spells.tabs[0].spells=values.spells.tabs[0].spells.filter(row=>row.id===53)
+    values.spells.grants=[53,96].map(id=>({id,key:'magic_item:980:moon:spell:'+id,casting_ability:5,
+      source:{kind:'magic_item',item_id:980,entry_key:'moon',label:'Знак луны'}}))
   } : process.argv.includes('--equipment-source') ? ({hero,items})=>{
     const values=hero.data.values
     values.items.equipped=[{uid:'mail',item_id:230,magic_item_id:null,count:1}]
@@ -932,6 +941,12 @@ async function check(){
     if (process.argv.includes('--signed-in') && process.argv.includes('--weapons')) {
       const {weaponSmoke}=await import('./weapon-smoke.mjs')
       await weaponSmoke(page,url,capture,api.requests)
+      assert.deepEqual(errors,[])
+      return
+    }
+    if (process.argv.includes('--signed-in') && process.argv.includes('--grant-visibility')) {
+      const {grantVisibilitySmoke}=await import('./spell-smoke.mjs')
+      await grantVisibilitySmoke(page,url,capture,api.requests)
       assert.deepEqual(errors,[])
       return
     }

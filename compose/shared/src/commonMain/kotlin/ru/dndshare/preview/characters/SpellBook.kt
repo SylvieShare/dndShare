@@ -51,7 +51,7 @@ internal fun Spells(id: String,editor: SheetEditor,derived: DndDerivedValues,inS
     val page=SpellPage(id,editor,derived,api,action,inSession,scores)
     val book = editor.sheet.values["spells"].objectValue()
     val tabs = book["tabs"].arrayValue().map { it.objectValue() }
-    val grants = book["grants"].arrayValue().map { it.objectValue() }
+    val grants = derived.spellGrants
     // The pager may compose the spellbook during a swipe from stats to weapons.
     // Keep local cards available, but only the selected book owns a live request.
     val held = if (selected && editor.owner && !LocalOffline.current) {
@@ -277,7 +277,7 @@ internal fun SpellRow(
     val score=page.calculations[key]
     val readout = remember(page.derived,key,score) {
         if (score == null || item == null) null else runCatching {
-            spellReadout(page.sheet,key,page.derived.items,page.derived.metadata,score)
+            spellReadout(page.sheet,key,page.derived.items,page.derived.metadata,score,page.derived.spellGrants)
         }.getOrNull()
     }
     val prepared = prepare && ref["prepared"] == JsonPrimitive(true)

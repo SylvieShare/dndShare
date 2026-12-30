@@ -23,23 +23,30 @@ fun syncAbilitySpellGrants(
     grants: List<JsonElement>,
 ): JsonArray {
     val features = ownedFeatures(sheet, items)
-    val ids = featureOwnerIds(sheet)
-    // Incomplete local catalogue data must never delete an owner's spells.
-    if (ids.any { it !in items }) return JsonArray(grants)
     val canRebuildFeatGrants = sheet.values["lvl"].objectValue()["level"].number() > 0
     val retained =
         grants
             .filter { raw ->
                 val source = raw.objectValue()["source"].objectValue()
-                source.text("kind") !in setOf("ability", "magic_item") &&
-                    !(canRebuildFeatGrants && raw.objectValue().isWizardFeatGrant(items))
+                if (source.text("kind") in setOf("ability", "magic_item"))
+                    source["item_id"].referenceId() !in items
+                else !(canRebuildFeatGrants && raw.objectValue().isWizardFeatGrant(items))
             }
             .toMutableList()
+    val previous = grants.filterIsInstance<JsonObject>().associateBy { it.text("key") }
+    val desired = generatedGrants(sheet, features).map { row ->
+        val tab = previous[row.text("key")]?.get("tab_key")
+        if (tab == null) row else JsonObject(row + ("tab_key" to tab))
+    }
+    return JsonArray(retained + desired)
+}
+
+internal fun generatedGrants(sheet: CharacterSheet, features: List<OwnedFeature>): List<JsonObject> {
     val entries =
         listOf("abilities_race", "abilities_class", "abilities_story", "abilities_feats")
             .flatMap { sheet.values[it].arrayValue() }
             .map { it.objectValue() }
-    val desired = mutableListOf<JsonElement>()
+    val desired = mutableListOf<JsonObject>()
     val seenItemOwners = mutableSetOf<Long>()
     for (feature in features) {
         val item = feature.item
@@ -129,12 +136,7 @@ fun syncAbilitySpellGrants(
             )
         }
     }
-    return JsonArray(
-        retained +
-            desired
-                .distinctBy { it.objectValue().text("key") }
-                .sortedBy { it.objectValue().text("key") }
-    )
+    return desired.distinctBy { it.text("key") }.sortedBy { it.text("key") }
 }
 
 fun featureOwnerIds(sheet: CharacterSheet): Set<Long> = buildSet {
@@ -153,7 +155,10 @@ fun abilitySpellGrantPatches(
     if (sheet.templateName != "DND5") return emptyList()
     val book = sheet.values["spells"].objectValue()
     val grants = book["grants"].arrayValue()
-    val next = syncAbilitySpellGrants(sheet, items, grants)
+    return grantPatches(book, grants, syncAbilitySpellGrants(sheet, items, grants))
+}
+
+internal fun grantPatches(book: JsonObject, grants: List<JsonElement>, next: JsonArray): List<SheetPatch> {
     if (next == JsonArray(grants)) return emptyList()
     val source =
         if (book.isNotEmpty()) book

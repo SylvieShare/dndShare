@@ -65,7 +65,7 @@ fun spellBookEligibility(
     )
         add("Не входит в список заклинаний класса.")
     val grants =
-        sheet.values["spells"].objectValue()["grants"].arrayValue().filter {
+        sheet.availableGrants(items).filter {
             it.objectValue()["counts_as_known"] == JsonPrimitive(true) &&
                 it.objectValue().text("tab_key") == tab.text("key")
         }

@@ -182,6 +182,10 @@ avoids spending a slot, and `cast_level` fixes a rules-defined cast level.
 Removing an automatic source removes only its grant; an independently learned
 copy in a tab remains. Creation, level-up, live sheet and print use this model.
 
+В Compose [доступность даров](../../../compose/rules/src/commonMain/kotlin/ru/dndshare/client/character/LiveSpellGrants.kt) проверяется для текущей версии листа. «Магия», «Бой», печать, расчёт броска и команда сотворения учитывают конкретный экземпляр предмета. Устаревший дар не позволяет применить заклинание. Изученная копия на вкладке остаётся доступной. При отсутствии описания источника автоматическая запись остаётся в документе и возвращается в список после проверки справочника.
+
+Смена экипировки и изменение доступных даров сохраняются одной правкой. Это работает и у персонажа без черт. Открытие листа не меняет документ. Для ручного пересчёта источников предусмотрена кнопка «Обновить черты и дары».
+
 Spellbooks are stored in the current tabs-based contract. Components neither
 recognize nor write previous shared-list/source-setting fields. Preparation
 of older data is an explicit operation outside structural migrations.

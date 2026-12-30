@@ -244,7 +244,7 @@ fun prepareAdvancement(plan: LevelAdvancement): PreparedAdvancement {
         val parent =
             plan.references[feature.data["selection_parent_id"].referenceId()]
                 ?: error("Набор способностей недоступен.")
-        val failures = selectedAbilityEligibility(feature, parent, evaluation)
+        val failures = selectedAbilityEligibility(feature, parent, evaluation, evaluation.availableGrants(plan.references))
         require(failures.isEmpty()) { "${feature.name}: ${failures.joinToString(" · ")}" }
         validateEntryChoices(feature, plan.choices(feature))
     }

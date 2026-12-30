@@ -34,6 +34,7 @@ fun selectedAbilityEligibility(
     item: CatalogueItem,
     parent: CatalogueItem,
     sheet: CharacterSheet,
+    activeGrants: List<JsonElement>? = null,
 ): List<String> = buildList {
     if (item.data["selection_parent_id"].referenceId() != parent.id)
         add("Другой набор способностей.")
@@ -43,7 +44,7 @@ fun selectedAbilityEligibility(
     val spells = sheet.values["spells"].objectValue()
     val knownSpells =
         (spells["tabs"].arrayValue().flatMap { it.objectValue()["spells"].arrayValue() } +
-                spells["grants"].arrayValue())
+                (activeGrants ?: spells["grants"].arrayValue()))
             .mapNotNull { it.referenceId() }
             .toSet()
     val requirements = item.data["selection_requirements"].objectValue()
@@ -140,7 +141,7 @@ fun applyAbilitySelection(
     val projected = updated.copy(data = applySheetPatches(updated.data, spells))
     for (entry in chosen) {
         val item = items[entry.referenceId()] ?: error("Дождитесь загрузки выбранной способности.")
-        val errors = selectedAbilityEligibility(item, parent, projected)
+        val errors = selectedAbilityEligibility(item, parent, projected, projected.availableGrants(items))
         require(errors.isEmpty()) { "${item.name}: ${errors.joinToString(" · ")}" }
         validateCharacterChoices(
             item,

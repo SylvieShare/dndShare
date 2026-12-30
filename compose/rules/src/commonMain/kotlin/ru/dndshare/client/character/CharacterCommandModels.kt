@@ -42,12 +42,16 @@ fun spellSlotOptions(
         .sortedBy { it["level"].number() }
 }
 
-fun findSpellReference(sheet: CharacterSheet, key: String): JsonObject? {
+fun findSpellReference(sheet: CharacterSheet, key: String,
+    grants: () -> List<JsonElement> = { sheet.values["spells"].objectValue()["grants"].arrayValue() },
+): JsonObject? {
     val book = sheet.values["spells"].objectValue()
-    return (book["tabs"].arrayValue().flatMap { it.objectValue()["spells"].arrayValue() } +
-            book["grants"].arrayValue())
-        .map { it.objectValue() }
-        .firstOrNull { it.text("key") == key }
+    for (tab in book["tabs"].arrayValue()) {
+        for (row in tab.objectValue()["spells"].arrayValue()) {
+            if (row.objectValue().text("key") == key) return row.objectValue()
+        }
+    }
+    return grants().firstOrNull { it.objectValue().text("key") == key }?.objectValue()
 }
 
 fun spellCastingBlocked(
@@ -86,7 +90,7 @@ fun spellCastIntent(
     metadata: HandbookMetadata = HandbookMetadata(),
 ): JsonObject {
     val key = input.text("entryKey")
-    val reference = findSpellReference(sheet, key) ?: error("Заклинания больше нет в книге.")
+    val reference = findSpellReference(sheet, key) { sheet.availableGrants(items) } ?: error("Заклинания больше нет в книге.")
     val item =
         items[reference["id"].referenceId()]
             ?: error("Сначала загрузите заклинание из справочника.")

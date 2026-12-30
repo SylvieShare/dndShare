@@ -41,10 +41,15 @@ fun reconcileFeatures(
     syncGrants:Boolean=false,
 ):List<SheetPatch> {
     if (sheet.templateName!="DND5" || !syncGrants && edits.none { it.bucket() in watched }) return edits
-    if (!syncGrants && sheet.values["abilities_feats"].arrayValue().isEmpty() &&
+    val gearEdited=edits.any { it.bucket()=="items" || it.bucket()=="weapon" }
+    if (!syncGrants && !gearEdited && sheet.values["abilities_feats"].arrayValue().isEmpty() &&
         edits.none { it.bucket()=="abilities_feats" }) return edits
     var next=sheet.withChanges(edits)
-    if (featureOwnerIds(next).any { it !in items }) return edits
+    val gear=if (gearEdited) changedGearGrants(sheet,next,items) else emptyList()
+    if (featureOwnerIds(next).any { it !in items }) {
+        val safe=if (syncGrants && !gearEdited) abilitySpellGrantPatches(next,items) else gear
+        return combine(sheet,edits,safe)
+    }
     val updates=mutableListOf<SheetPatch>()
     fun merge(patches:List<SheetPatch>) {
         if (patches.isNotEmpty()) {
@@ -53,10 +58,10 @@ fun reconcileFeatures(
         }
     }
     val requirements=featRequirementPatches(next,items,metadata)
-    if (requirements.isEmpty() && !syncGrants) return edits
+    if (requirements.isEmpty() && !syncGrants && gear.isEmpty()) return edits
     merge(requirements)
     val hadBook=next.values["spells"] is JsonObject
-    merge(abilitySpellGrantPatches(next,items))
+    merge(if (requirements.isEmpty() && !syncGrants) gear else abilitySpellGrantPatches(next,items))
     if (!hadBook && next.values["spells"] is JsonObject) {
         // The first externally granted spell may unlock a spellcasting prerequisite.
         merge(featRequirementPatches(next,items,metadata))

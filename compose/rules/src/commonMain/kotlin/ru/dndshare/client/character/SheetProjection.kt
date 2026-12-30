@@ -30,7 +30,7 @@ class SheetProjection(private val derived:DndDerivedValues,private val partial:B
             })
         }
         for (tab in tabs) for (ref in tab["spells"].arrayValue()) enter(ref.objectValue(),tab)
-        for (ref in book["grants"].arrayValue().filterIsInstance<JsonObject>())
+        for (ref in derived.spellGrants)
             enter(ref,tabs.firstOrNull { it.text("key")==ref.text("tab_key") && it.text("key").isNotEmpty() })
     }
 

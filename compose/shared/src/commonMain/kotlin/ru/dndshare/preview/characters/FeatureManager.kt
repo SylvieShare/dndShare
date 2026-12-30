@@ -41,12 +41,11 @@ internal fun FeatureManager(editor:SheetEditor,derived:DndDerivedValues,chosenGr
     if (!editor.canEdit || sheet.sourceVersionId==null) return
     val space=LocalSpace.current
     val sync=remember(derived) {
-        if (sheet.values["abilities_feats"].arrayValue().isEmpty()) emptyList()
-        else reconcileFeatures(sheet,emptyList(),derived.items,derived.metadata,true)
+        reconcileFeatures(sheet,emptyList(),derived.items,derived.metadata,true)
     }
     if (sync.isNotEmpty()) {
         ShareHint("Изменились условия черт или дарованных заклинаний.")
-        ShareSecondaryButton({ editor.apply(sync) {} },enabled=editor.enabled) { Text("Пересчитать черты") }
+        ShareSecondaryButton({ editor.apply(sync) {} },enabled=editor.enabled) { Text("Обновить черты и дары") }
     }
     if (chosenGroup==null) return
     var section by remember(chosenGroup) { mutableStateOf<FeatureSection>(chosenGroup) }

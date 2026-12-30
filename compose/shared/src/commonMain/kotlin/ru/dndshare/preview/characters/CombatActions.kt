@@ -85,7 +85,7 @@ internal class CombatActions(private val derived: DndDerivedValues) {
                 val tab = raw.objectValue()
                 for (ref in tab["spells"].arrayValue()) spell(ref, tab)
             }
-            for (ref in book["grants"].arrayValue()) spell(ref, null)
+            for (ref in derived.spellGrants) spell(ref, null)
         }.distinctBy { it.ref.text("key").ifBlank { it.ref.toString() } }
     }
     fun sourceAction(spell: CombatSpell): FeatureAction? {

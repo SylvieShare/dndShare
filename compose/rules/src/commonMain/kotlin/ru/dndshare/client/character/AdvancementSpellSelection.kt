@@ -65,8 +65,7 @@ data class AdvancementSpellSelection(val plan: LevelAdvancement) {
         else original
     val first = plan.oldClass==null || rules?.start==plan.classLevel
     val tabKey=tab.text("key").ifBlank { "class:"+plan.classId }
-    private val grants=plan.sheet.values["spells"].objectValue()["grants"].arrayValue()
-        .filterIsInstance<JsonObject>().filter { it.text("tab_key")==tabKey }
+    private val grants=plan.sheet.availableGrants(plan.references).filter { it.text("tab_key")==tabKey }
     private val excluded=grants.mapNotNull { it.referenceId() }.toSet()
     val counted=grants.filter { it["counts_as_known"]==JsonPrimitive(true) }.mapNotNull { it.referenceId() }
     val replacementLimit=when {

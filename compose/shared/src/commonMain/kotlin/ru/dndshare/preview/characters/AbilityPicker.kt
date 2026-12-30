@@ -70,7 +70,7 @@ internal fun AbilityPicker(editor: SheetEditor, derived: DndDerivedValues, paren
                     }
                     if (results.isEmpty()) ShareHint("Нет подходящих записей в выбранных книгах.")
                     for (entry in results) {
-                        val errors = selectedAbilityEligibility(entry,parent,sheet)
+                        val errors = selectedAbilityEligibility(entry,parent,sheet,derived.spellGrants)
                         val lowLevel = ownerLevel(parent.data,sheet) < entry.data["level"].number(1)
                         ShareValueRow(entry.name,if (lowLevel) "Ур. " + entry.data["level"].number() else "Добавить",
                             filled=true,onClick=if (lowLevel) null else ({

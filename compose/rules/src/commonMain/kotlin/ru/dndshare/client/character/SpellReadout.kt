@@ -35,8 +35,9 @@ fun spellReadout(
     items: Map<Long, CatalogueItem>,
     metadata: HandbookMetadata,
     casting:CastingScore,
+    grants: List<JsonObject>? = null,
 ): SpellReadout {
-    val ref = findSpellReference(sheet, key) ?: error("Заклинания больше нет в книге.")
+    val ref = findSpellReference(sheet, key) { grants ?: sheet.availableGrants(items) } ?: error("Заклинания больше нет в книге.")
     val item = items[ref.referenceId()] ?: error("Дождитесь загрузки описания заклинания.")
     val tabs = sheet.values["spells"].objectValue()["tabs"].arrayValue().map { it.objectValue() }
     val tab =

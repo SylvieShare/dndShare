@@ -77,6 +77,7 @@ class DndDerivedValues(
     val npcArmorBase:Int?=null,
 ) {
     val effects = collectDerivedRules(sheet, items)
+    val spellGrants by lazy { sheet.availableGrants(items) }
     internal val gear by lazy { ArmorSources(this) }
     val metrics get()=checkNotNull(calculated).metrics
     val proficiency get()=calculated?.metrics?.proficiency ?: sheet.proficiency()

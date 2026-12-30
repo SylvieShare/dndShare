@@ -28,7 +28,7 @@ internal fun printMagic(derived:DndDerivedValues):List<PrintSection> = buildList
     }
     slots.section("Ячейки заклинаний",true)?.let { add(it) }
     val groups=tabs.map { it.label().ifBlank { "Заклинания" } to it["spells"].arrayValue() }+
-        listOf("Дарованные заклинания" to book["grants"].arrayValue())
+        listOf("Дарованные заклинания" to derived.spellGrants)
     for((heading,rows) in groups) {
         val section=PrintRows()
         for(raw in rows) {
@@ -55,7 +55,7 @@ internal fun printMagic(derived:DndDerivedValues):List<PrintSection> = buildList
                     if(info.material.isNotBlank())add(info.material)
                 }
                 if(item!=null && casting!=null) {
-                    val readout=spellReadout(derived.sheet,key,derived.items,derived.metadata,casting)
+                    val readout=spellReadout(derived.sheet,key,derived.items,derived.metadata,casting,derived.spellGrants)
                     addAll(printSpellRolls(readout,derived.metadata))
                 }
             }

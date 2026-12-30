@@ -272,3 +272,38 @@ export async function spellCreationSmoke(page,url,capture,requests){
   await tap(130,851)
   await capture('creation-spell-receipt')
 }
+
+export async function grantVisibilitySmoke(root,url,capture,requests){
+  assert.equal(new URL(url).hostname,'127.0.0.1')
+  const browser=root.context().browser()
+  async function snapshot(tab,mode){
+    const page=mode==='inactive'?root:await browser.newPage({locale:'ru-RU',serviceWorkers:'block'})
+    try{
+      await page.setViewportSize({width:390,height:915})
+      if(mode!=='inactive')await page.route(url+'api/char/hero',async route=>{
+        const response=await route.fetch()
+        const json=await response.json()
+        const values=json.data.values
+        if(mode==='removed')values.spells.grants=[]
+        else values.items.equipped[0].params.magic.attuned=true
+        await route.fulfill({response,json})
+      })
+      await page.goto('about:blank')
+      const loaded=page.waitForResponse(r=>r.url()===url+'api/char/hero/sessions'&&r.ok())
+      await page.goto(url+'#/char/hero?tab='+tab)
+      await loaded
+      await page.waitForSelector('canvas')
+      await page.waitForTimeout(2000)
+      if(mode==='inactive')await capture('inactive-'+tab)
+      // Compare only the list, excluding the moving liquid in the slot bar.
+      const y=tab==='spells'?414:220
+      return await page.screenshot({clip:{x:14,y,width:360,height:860-y}})
+    }finally{if(page!==root)await page.close()}
+  }
+  for(const tab of ['spells','combat']){
+    const inactive=await snapshot(tab,'inactive')
+    assert.ok(inactive.equals(await snapshot(tab,'removed')),tab+' displays an inactive grant')
+    assert.ok(!inactive.equals(await snapshot(tab,'active')),tab+' did not display the active grant')
+  }
+  assert.ok(!requests.some(r=>r.startsWith('PATCH /char/hero/data')))
+}
