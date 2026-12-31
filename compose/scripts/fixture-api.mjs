@@ -27,6 +27,7 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],historyStre
   const requests = []
   const timers=[]
   const sheetHistory=new Map()
+  const personalJournals=new Map()
   const wordIcons=new Map()
   const creations=new Map()
   let outgoing=[]
@@ -369,8 +370,21 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],historyStre
     }
     if(entry && p==='/char/'+key+'/item-transfers')return reply({transfers:outgoing.filter(t=>t.senderCharUuid===key)})
     if(entry && p==='/char/'+key+'/interactions')return reply({events:[],hasMore:false})
-    if(entry && p==='/char/'+key+'/journals'&&req.method==='POST')return reply({journal:{uuid:'diary',sections:[]},sources:[]})
-    if(entry && p==='/char/'+key+'/journal')return reply({sources:[],journal:null,canSelectSource:true,canEdit:false})
+    if(entry && (p==='/char/'+key+'/journal' || p==='/char/'+key+'/journals')){
+      if(!signedIn)return reply({},401)
+      const owner=entry.userId===user.id
+      const create=req.method==='POST' && p.endsWith('/journals')
+      if(create && !owner)return reply({},403)
+      if(!create && (req.method!=='GET'||!p.endsWith('/journal')))return reply({},405)
+      const identity=user.id+':'+key
+      if(create && !personalJournals.has(identity)){
+        personalJournals.set(identity,{uuid:'diary-'+key,name:body.name?.trim()||'Личный дневник',
+          kind:'personal',sections:[],graph:{revision:1}})
+      }
+      const book=owner?personalJournals.get(identity)??null:null
+      return reply({sources:book?[{uuid:book.uuid,kind:book.kind,name:book.name}]:[],journal:book,
+        canSelectSource:owner,canEdit:!!book},create?201:200)
+    }
     if(key==='veiled' && p==='/char/veiled/concentration' && req.method==='GET')
       return reply({concentration:{id:'b941ba17-b445-4fee-ad36-c815ea7832db',name:spark.name,spellId:96,effects:[]}})
     if(entry && p==='/char/'+key+'/concentration' && req.method==='GET')return reply({concentration})

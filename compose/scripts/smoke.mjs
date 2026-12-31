@@ -440,7 +440,7 @@ if (serve) {
 async function check(){
   const require=createRequire(import.meta.url)
   const {chromium,firefox,webkit} = require('playwright')
-  const engine=['--drawer-check','--edition-race','--rolls','--portrait-edit','--appearance-edit','--display-privacy','--display-reconnect','--world-image','--world-reference','--timer-create','--offline-handbook','--public-health','--interrupt-draft','--prior-preferences','--prior-session','--world-navigation'].some(flag=>process.argv.includes(flag))
+  const engine=['--drawer-check','--edition-race','--rolls','--portrait-edit','--appearance-edit','--display-privacy','--display-reconnect','--world-image','--world-reference','--timer-create','--offline-handbook','--public-health','--interrupt-draft','--prior-preferences','--prior-session','--world-navigation','--combat-routes'].some(flag=>process.argv.includes(flag))
     ? process.env.DND_TEST_ENGINE||'chromium' : 'chromium'
   assert.ok(['chromium','firefox','webkit'].includes(engine))
   if(process.argv.includes('--rolls'))console.log('Roll feedback engine',engine)
@@ -955,6 +955,12 @@ async function check(){
       if (process.argv.includes('--table')) {
         const {tableSmoke}=await import('./table-smoke.mjs')
         await tableSmoke(page,url,capture,api.requests)
+        assert.deepEqual(errors,[])
+        return
+      }
+      if (process.argv.includes('--combat-routes')) {
+        const {combatRoutesSmoke}=await import('./combat-routes-smoke.mjs')
+        await combatRoutesSmoke(page,url,capture,api.requests)
         assert.deepEqual(errors,[])
         return
       }

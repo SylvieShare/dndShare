@@ -90,6 +90,10 @@ internal fun SheetPage(
         selected=next.name
         if (preview==null) nav.sheetSection(id,next.sectionId())
     }
+    // A neighbouring page can be composed before it is selected. Derive the
+    // mode from the link on every change and keep the wizard preview local.
+    var previewGuide by rememberSaveable(id) { mutableStateOf(false) }
+    val showReference=if (preview==null) linked=="basic-actions" else previewGuide
     val tabMotion = remember { ShareTabMotion() }
     val showLoading = loadingAllowed ?: rememberSheetLoadingDelay(id).value
     val loading: @Composable (CharacterSheet?) -> Unit = {
@@ -291,7 +295,14 @@ internal fun SheetPage(
                                     SheetTab.Inventory -> Page { Inventory(editor, derived) }
                                     SheetTab.Personality -> Page { Personality(editor) }
                                     SheetTab.History -> Page { if (tab == page) ChangeList(editor, repo, request::retry) }
-                                    SheetTab.Reference -> Page { CombatTab(editor, derived) }
+                                    SheetTab.Reference -> key(showReference) {
+                                        Page {
+                                            CombatTab(editor,derived,showReference) {
+                                                if (preview!=null) previewGuide=!previewGuide
+                                                else nav.sheetSection(id,SheetTab.Reference.sectionId(!showReference))
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }

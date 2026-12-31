@@ -136,14 +136,23 @@ try {
             if(selected && client)await page.reload()
             if(client)await page.waitForSelector('canvas',{timeout:14000})
             await page.waitForTimeout(selected ? 2300 : key==='home'||key==='session'?1900:1300)
-            if(selected && ['sheet','attacks'].includes(key) && !api.requests.includes('GET /char/hero'))
-              throw Error('Missing hero on '+target+' in '+client)
             if(client && key==='ports' && !api.requests.includes('GET /sessions/table/world'))
               throw Error('Session did not open the requested location on return at '+width)
             if(!client && (key==='personality' || key==='resources')) {
               const name=key==='personality'?'Личность':'Способности'
               await page.getByRole('button',{name,exact:true}).filter({visible:true}).first().click({timeout:5000})
               await page.waitForTimeout(1000)
+            }
+            const actor=route.match(/^char\/(hero|portrait|rested)(?:\?|$)/)?.[1]
+            if(selected && actor){
+              if(!api.requests.includes('GET /char/'+actor))throw Error('Missing character on '+target+' in '+client)
+              const current=new URL(page.url())
+              const address=client?new URL(current.hash.slice(1),origin):current
+              const expected=key==='personality'?'personality':key==='resources'?'abilities':new URL(target,origin).searchParams.get('tab')
+              if(address.pathname!=='/char/'+actor || (expected && address.searchParams.get('tab')!==expected))
+                throw Error('Unexpected sheet route for '+key+' at '+width+': '+address.pathname+address.search)
+              if(key==='notes' && !api.requests.includes('GET /char/'+actor+'/journal'))
+                throw Error('Journal did not load at '+width+' in '+client)
             }
             if(key==='blocks') {
               if(client) {

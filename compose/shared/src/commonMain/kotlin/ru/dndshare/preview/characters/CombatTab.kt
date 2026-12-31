@@ -4,7 +4,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.Modifier
@@ -91,14 +90,12 @@ internal fun SourceActions(
 }
 
 @Composable
-internal fun CombatTab(editor: SheetEditor, derived: DndDerivedValues) {
+internal fun CombatTab(editor: SheetEditor, derived: DndDerivedValues, guide: Boolean, toggleGuide: () -> Unit) {
     val combat = LocalCombat.current
     val sheet = editor.sheet
-    val nav = LocalNav.current
-    var guide by rememberSaveable { mutableStateOf(linkArgument(nav.current, "tab") == "basic-actions") }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) { ShareHeading(if (guide) "Памятка" else "Бой") }
-        ShareTextButton({ guide = !guide }) {
+        ShareTextButton(toggleGuide) {
             Icon(painterResource(if (guide) Res.drawable.lucide_zap else Res.drawable.lucide_book_open),
                 null, Modifier.size(17.dp))
             Text(if (guide) " К действиям" else " Памятка")

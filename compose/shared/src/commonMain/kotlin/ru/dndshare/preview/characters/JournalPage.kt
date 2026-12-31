@@ -5,7 +5,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
+import org.jetbrains.compose.resources.painterResource
+import ru.dndshare.resources.*
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
 import kotlin.uuid.Uuid
@@ -18,6 +23,25 @@ import ru.sylvieshare.ui.*
 
 private fun sectionName(section: JsonObject, index: Int): String =
     section.text("title").ifBlank { "Раздел ${index + 1}" }
+
+@Composable
+private fun EmptyJournal(campaign: Boolean, manage: Boolean) {
+    val hint = when {
+        campaign -> "Разделы появятся вместе со встречами в расписании кампании."
+        manage -> "Нажмите «Новый раздел», чтобы начать летопись."
+        else -> "Разделов пока нет."
+    }
+    ShareTile(Modifier.fillMaxWidth(), padding = PaddingValues(horizontal = 20.dp, vertical = 42.dp)) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            GameIcon(painterResource(Res.drawable.tab_diary), null, size = 30.dp,
+                mode = GameIconMode.Tinted, tint = Share.colors.secondary)
+            Display("Первая глава ещё впереди",24f)
+            Text(hint, color = Share.colors.secondary, fontSize = 13.sp, lineHeight = 18.sp,
+                textAlign = TextAlign.Center)
+        }
+    }
+}
 
 @Composable
 internal fun JournalPage(
@@ -84,40 +108,37 @@ internal fun JournalPage(
             intro()
             Feedback(action)
             if (request.failure != null) Loaded(request) {}
-            ShareTile(Modifier.fillMaxWidth(), padding = PaddingValues(14.dp)) {
-                Kicker(if (campaign) "Дневник кампании" else "Разделов · ${sections.size}")
-                Display(journal.text("sessionName").ifBlank { journal.label().ifBlank { "Начало вашей истории" } }, 23f)
-                if (mayChoose && campaigns.isNotEmpty()) {
-                    ScrollTabs(listOf("Личный", "Сессии"), if (campaign) 1 else 0) { index ->
-                        select(if (index == 0) personal else campaigns.first())
+            if (journal.isNotEmpty() || mayChoose && campaigns.isNotEmpty())
+                ShareTile(Modifier.fillMaxWidth(), padding = PaddingValues(14.dp)) {
+                    Kicker(if (campaign) "Дневник кампании" else "Разделов · ${sections.size}")
+                    Display(journal.text("sessionName").ifBlank { journal.label().ifBlank { "Начало вашей истории" } }, 23f)
+                    if (mayChoose && campaigns.isNotEmpty()) {
+                        ScrollTabs(listOf("Личный", "Сессии"), if (campaign) 1 else 0) { index ->
+                            select(if (index == 0) personal else campaigns.first())
+                        }
+                        if (!locked && campaign && campaigns.size > 1) {
+                            ChooseRow("Кампания", campaigns.map { it.text("uuid") to it.text("sessionName").ifBlank { it.label() } },
+                                listOf(uuid)) { value -> campaigns.find { it.text("uuid") == value }?.let { select(it) } }
+                        }
                     }
-                    if (!locked && campaign && campaigns.size > 1) {
-                        ChooseRow("Кампания", campaigns.map { it.text("uuid") to it.text("sessionName").ifBlank { it.label() } },
-                            listOf(uuid)) { value -> campaigns.find { it.text("uuid") == value }?.let { select(it) } }
+                    if (manage) ShareTextButton({ target = buildJsonObject {} }, enabled = !locked) { Text("+ Новый раздел") }
+                    if (sections.size > 1) {
+                        ScrollTabs(sections.mapIndexed { i, row ->
+                            val n = row["number"].referenceId()?.let { "#$it" } ?: (i+1).toString().padStart(2,'0')
+                            "$n · " + sectionName(row, i)
+                        }, current) { i ->
+                            if (!locked) sections[i]["id"].referenceId()?.let { remembered[uuid] = it }
+                        }
                     }
+                    if (!write && journal.isNotEmpty()) ShareHint("Только чтение")
+                    if (editing) ShareHint("Сохраните или отмените правку, чтобы перейти к другому разделу.")
                 }
-                if (manage) ShareTextButton({ target = buildJsonObject {} }, enabled = !locked) { Text("+ Новый раздел") }
-                if (sections.size > 1) {
-                    ScrollTabs(sections.mapIndexed { i, row ->
-                        val n = row["number"].referenceId()?.let { "#$it" } ?: (i+1).toString().padStart(2,'0')
-                        "$n · " + sectionName(row, i)
-                    }, current) { i ->
-                        if (!locked) sections[i]["id"].referenceId()?.let { remembered[uuid] = it }
-                    }
-                }
-                if (!write && journal.isNotEmpty()) ShareHint("Только чтение")
-                if (editing) ShareHint("Сохраните или отмените правку, чтобы перейти к другому разделу.")
-            }
         }
         if (section == null) {
             Page {
                 prefix()
-                ShareHint(when {
-                    journal.isEmpty() -> "Нет доступного дневника."
-                    campaign -> "Разделы появятся вместе со встречами в расписании кампании."
-                    manage -> "Создайте первый раздел, чтобы добавить запись."
-                    else -> "Разделов пока нет."
-                })
+                if (journal.isEmpty()) ShareHint("Нет доступного дневника.")
+                else EmptyJournal(campaign,manage)
             }
         } else key(uuid, section.text("id")) {
             JournalEntries(journal,section,write,request::retry,context,prefix,heading = {

@@ -41,7 +41,7 @@ internal fun sheetLinkTab(name:String?):SheetTab = when(name) {
     else -> SheetTab.Stats
 }
 
-internal fun SheetTab.sectionId():String?=when(this) {
+internal fun SheetTab.sectionId(showReference:Boolean=false):String?=when(this) {
     SheetTab.Stats -> null
     SheetTab.Actions -> "weapons"
     SheetTab.Features -> "abilities"
@@ -50,7 +50,7 @@ internal fun SheetTab.sectionId():String?=when(this) {
     SheetTab.Personality -> "personality"
     SheetTab.Diary -> "journal"
     SheetTab.History -> "history"
-    SheetTab.Reference -> "basic-actions"
+    SheetTab.Reference -> if (showReference) "basic-actions" else "combat"
 }
 
 private val mutedSilver = Color(0xffdce4ef)

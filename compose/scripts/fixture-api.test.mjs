@@ -13,6 +13,26 @@ async function localApi(t,options,signedIn=true) {
   return (path,options={})=>fetch(origin+'/api/'+path,{signal:AbortSignal.timeout(6000),...options})
 }
 
+test('personal journals persist across reads and are scoped by sheet and owner',async t=>{
+  const api=await localApi(t)
+  const create={method:'POST',body:'{}'}
+  const read=async()=>await (await api('char/hero/journal')).json()
+  assert.equal((await read()).journal,null)
+  const created=await api('char/hero/journals',create)
+  assert.equal(created.status,201)
+  const first=await created.json()
+  assert.equal(first.canEdit,true)
+  assert.equal(first.journal.name,'Личный дневник')
+  assert.deepEqual((await read()).journal,first.journal)
+  assert.equal((await (await api('char/hero/journals',create)).json()).journal.uuid,first.journal.uuid)
+  assert.equal((await (await api('char/portrait/journal')).json()).journal,null)
+  const other=await localApi(t,{configure:data=>{data.hero.userId=8}})
+  assert.equal((await other('char/hero/journals',create)).status,403)
+  const viewer=await (await other('char/hero/journal')).json()
+  assert.equal(viewer.canSelectSource,false)
+  assert.equal(viewer.journal,null)
+})
+
 test('lost sheet receipt disconnects after commit and returns the original change on retry',async t=>{
   const accepted=[]
   const api=await localApi(t,{beforeSheetReceipt:(id,receipt)=>{

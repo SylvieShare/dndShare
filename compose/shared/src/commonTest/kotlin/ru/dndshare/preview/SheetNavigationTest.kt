@@ -73,6 +73,17 @@ class SheetNavigationTest {
         assertEquals(listOf("base","stats","abilities","advantages","personality","journal"),vampireSheetIds)
     }
 
+    @Test fun combatIsTheTabDestinationAndTheOldGuideKeepsItsOwnLink() {
+        val nav=Navigation("/char/hero?tab=journal&session=table")
+        val depth=nav.history().size
+        for ((reference,section) in listOf(false to "combat",true to "basic-actions",false to "combat")) {
+            nav.sheetSection("hero",SheetTab.Reference.sectionId(reference))
+            assertEquals("/char/hero?tab=$section&session=table",nav.current)
+            assertEquals(depth,nav.history().size)
+            assertEquals(SheetTab.Reference,sheetLinkTab(linkArgument(nav.current,"tab")))
+        }
+    }
+
     @Test fun allRoutesHaveAnAvailableDestination() {
         val expected=listOf("stats","health","states","weapons","spells","abilities","inventory","personality","journal","combat","basic-actions")
         assertEquals(linkedSheetTabs,expected.toSet()+"history"+redSheetIds+vampireSheetIds)
