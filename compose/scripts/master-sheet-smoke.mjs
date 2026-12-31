@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 
-export function configurePublicHealth(data,down){
+export function configurePublicHealth(data,down,long=false){
   data.hero.userId=8
   data.hero.publicVisible=true
   if(down)Object.assign(data.hero.data.values.hp,{
@@ -8,11 +8,18 @@ export function configurePublicHealth(data,down){
     max:{base:26,bonuses:[{name:'Амулет',value:3,source:{sourceId:'abilities:magic',category:'item'}}]},
     history:[{kind:'level',className:'Бард',classLevel:1,level:1,gain:10}]
   })
+  if(long){
+    const hp=data.hero.data.values.hp
+    hp.history=Array.from({length:20},(_,i)=>({kind:'level',level:i+1,classLevel:i+1,
+      className:i%2?'Бард':'Странствующий хранитель древних сказаний',gain:1}))
+    hp.max.bonuses[0].name='Амулет неугасающего пламени последнего рассвета'
+  }
 }
 
 export async function masterSheetSmoke(page,url,capture,requests) {
   assert.equal(new URL(url).hostname,'127.0.0.1')
-  await page.setViewportSize({width:390,height:915})
+  const long=process.argv.includes('--long-health')
+  await page.setViewportSize({width:long?320:390,height:915})
   const base=url+'api/char/hero'
   const room=url+'api/sessions/table'
   const tap=async(x,y)=>{await page.mouse.click(x,y);await page.waitForTimeout(540)}
@@ -34,14 +41,23 @@ export async function masterSheetSmoke(page,url,capture,requests) {
   await capture(down?'public-health-down':'master-public-health')
   assert.ok(!original.equals(await healthArea()),'The HP button must open a viewer panel')
   if(down){
-    const panel=()=>page.screenshot({clip:{x:84,y:612,width:273,height:245}})
-    const closed=await panel()
-    await tap(310,550)
+    const panel=()=>page.screenshot({clip:long?{x:16,y:218,width:287,height:232}:{x:84,y:612,width:273,height:245}})
+    const closed=await panel(),details=await healthArea()
+    await tap(long?246:310,550)
     await capture('public-health-history')
     assert.ok(!closed.equals(await panel()),'History must open in the read-only health panel')
+    if(long){
+      const footer=()=>page.screenshot({clip:{x:16,y:478,width:284,height:43}})
+      const first=await panel(),total=await footer()
+      await page.mouse.move(140,285)
+      await page.mouse.wheel(0,3200)
+      await capture('public-health-history-end',800)
+      assert.ok(!first.equals(await panel()),'History did not scroll')
+      assert.ok(total.equals(await footer()),'Total moved during scroll')
+    }
     await page.keyboard.press('Escape')
     await page.waitForTimeout(500)
-    assert.ok(closed.equals(await panel()),'Escape should dismiss only history')
+    assert.ok(closed.equals(await panel()) && details.equals(await healthArea()),'Escape should dismiss only history')
   }
   await page.keyboard.press('Escape')
   await page.waitForTimeout(500)

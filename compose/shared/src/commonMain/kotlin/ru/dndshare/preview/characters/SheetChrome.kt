@@ -10,10 +10,10 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -443,7 +443,8 @@ private fun SheetMetrics(derived: DndDerivedValues?, panel: String, open: ((Stri
     val wide = LocalWindow.current == ShareWindow.Desktop
     BoxWithConstraints(Modifier.widthIn(max = if (wide) 480.dp else 520.dp)) {
         val width = (maxWidth / HeaderMetric.entries.size).coerceAtLeast(48.dp)
-        val compact = width < 61.dp
+        val textWidth = width / LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val compact = textWidth < 61.dp
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
             for (metric in HeaderMetric.entries) {
@@ -453,9 +454,10 @@ private fun SheetMetrics(derived: DndDerivedValues?, panel: String, open: ((Stri
                 val accent = selected || metric == HeaderMetric.States && value.isNotEmpty()
                 val color = if (accent) Share.colors.highlight else Share.colors.muted
                 val label = when {
+                    metric == HeaderMetric.Speed && textWidth < 44.dp -> "Скор."
                     metric == HeaderMetric.States && compact -> "Сост."
                     metric == HeaderMetric.States && value.isEmpty() -> "+ состояние"
-                    width >= 76.dp && metric != HeaderMetric.Armor -> metric.title
+                    textWidth >= 76.dp && metric != HeaderMetric.Armor -> metric.title
                     else -> metric.label
                 }
                 Box(Modifier.width(width), contentAlignment = Alignment.Center) {
@@ -488,7 +490,7 @@ private fun SheetMetrics(derived: DndDerivedValues?, panel: String, open: ((Stri
                                 style = LocalTextStyle.current.copy(color = if (accent) color else Share.colors.text,
                                     fontWeight = FontWeight.Bold),
                                 autoSize = TextAutoSize.StepBased(10.sp, if (compact) 16.sp else 19.sp))
-                            if (metric == HeaderMetric.Speed && width >= 79.dp)
+                            if (metric == HeaderMetric.Speed && textWidth >= 79.dp)
                                 Text("фт", fontSize = 10.sp, color = Share.colors.secondary)
                         }
                         BasicText(label, maxLines = 1, softWrap = false,

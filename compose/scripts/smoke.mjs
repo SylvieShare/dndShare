@@ -307,7 +307,7 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
     data.hero.userId=8
     data.hero.publicVisible=true
     data.revokeViewer=true
-  } : process.argv.includes('--master-sheet') ? data=>configurePublicHealth(data,process.argv.includes('--public-health'))
+  } : process.argv.includes('--master-sheet') ? data=>configurePublicHealth(data,process.argv.includes('--public-health'),process.argv.includes('--long-health'))
     : process.argv.includes('--spell-creation') ? data=>{
     data.spark.name='Чудо-ягоды'
     data.items.push({...data.items[0],id:902,typeId:10,name:'Волшебная ягода',data:{}})
@@ -436,7 +436,7 @@ if (serve) {
 async function check(){
   const require=createRequire(import.meta.url)
   const {chromium,firefox,webkit} = require('playwright')
-  const engine=['--drawer-check','--edition-race','--rolls','--portrait-edit','--appearance-edit','--display-privacy','--display-reconnect','--world-image','--world-reference','--timer-create','--offline-handbook'].some(flag=>process.argv.includes(flag))
+  const engine=['--drawer-check','--edition-race','--rolls','--portrait-edit','--appearance-edit','--display-privacy','--display-reconnect','--world-image','--world-reference','--timer-create','--offline-handbook','--public-health'].some(flag=>process.argv.includes(flag))
     ? process.env.DND_TEST_ENGINE||'chromium' : 'chromium'
   assert.ok(['chromium','firefox','webkit'].includes(engine))
   if(process.argv.includes('--rolls'))console.log('Roll feedback engine',engine)

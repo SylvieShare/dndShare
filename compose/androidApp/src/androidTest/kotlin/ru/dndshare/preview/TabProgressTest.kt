@@ -2,6 +2,12 @@ package ru.dndshare.preview
 
 import androidx.activity.compose.setContent
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.DisposableEffect
@@ -65,6 +71,33 @@ class TabProgressTest {
         }
         ui.waitUntil(5000) { selected.intValue==1 && pages.get(1)==2 && pages.get(0)!=2 }
         assertTrue(pages.get(2)!=2)
+    }
+
+    @Test fun enlargedSelectedLabelFitsThroughoutSwipe() {
+        val position = mutableFloatStateOf(0f)
+        val scale = mutableFloatStateOf(1f)
+        var minimum = 0f
+        ui.runOnUiThread {
+            ui.activity.setContent {
+                val density = Density(LocalDensity.current.density, scale.floatValue)
+                CompositionLocalProvider(LocalDensity provides density) {
+                    ShareTheme {
+                        SideEffect { minimum = with(density) { 26.dp.toPx() + 14.sp.toPx() + 8.dp.toPx() } }
+                        ShareIconTabs(listOf("Статы", "Магия"), 0, {}, Modifier.testTag("tabs"),
+                            position = { position.floatValue }) { Box(Modifier.size(26.dp)) }
+                    }
+                }
+            }
+        }
+        fun height() = ui.onNodeWithTag("tabs").fetchSemanticsNode().boundsInWindow.height
+        val initial = height()
+        ui.runOnIdle { scale.floatValue = 1.65f }
+        val larger = height()
+        assertTrue("scaled height=$larger minimum=$minimum",larger > initial && larger >= minimum - 2f)
+        for(step in 1..4){
+            ui.runOnIdle { position.floatValue = step/4f }
+            assertEquals(larger,height(),1f)
+        }
     }
 
     @Test fun onlyMovingIconsRecompose() {
