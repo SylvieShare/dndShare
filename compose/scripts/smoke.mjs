@@ -436,7 +436,7 @@ if (serve) {
 async function check(){
   const require=createRequire(import.meta.url)
   const {chromium,firefox,webkit} = require('playwright')
-  const engine=['--drawer-check','--edition-race','--rolls','--portrait-edit','--appearance-edit','--display-privacy','--display-reconnect','--world-image','--world-reference','--timer-create','--offline-handbook','--public-health'].some(flag=>process.argv.includes(flag))
+  const engine=['--drawer-check','--edition-race','--rolls','--portrait-edit','--appearance-edit','--display-privacy','--display-reconnect','--world-image','--world-reference','--timer-create','--offline-handbook','--public-health','--interrupt-draft'].some(flag=>process.argv.includes(flag))
     ? process.env.DND_TEST_ENGINE||'chromium' : 'chromium'
   assert.ok(['chromium','firefox','webkit'].includes(engine))
   if(process.argv.includes('--rolls'))console.log('Roll feedback engine',engine)

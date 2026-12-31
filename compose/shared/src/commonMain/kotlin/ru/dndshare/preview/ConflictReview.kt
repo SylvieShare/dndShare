@@ -2,6 +2,7 @@ package ru.dndshare.preview
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -28,20 +29,29 @@ internal fun ConflictReview(conflict:EditConflict) {
     ShareTextButton({open=true}) { Text("Сравнить версии") }
     if (open) FormDialog(onDismissRequest={open=false},scrollable=true,
         title={ShareHeading("Запись изменилась")},
-        text={
-            SelectionContainer {
-                Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    ShareHint("Скопируйте нужный текст перед повторным открытием записи. Серверные данные не перезаписаны.")
-                    if (conflict.differences.isEmpty()) ShareHint("Изменились версия записи или связанные данные.")
-                    for (field in conflict.differences) {
-                        ShareTitle(field.path.joinToString(" · ") { fieldLabels[display(it)] ?: display(it) })
-                        ShareHint("В вашей форме")
-                        Text(display(field.local))
-                        ShareHint("На сервере")
-                        Text(display(field.server))
-                    }
+        text={ ConflictFields(conflict,"Скопируйте нужный текст перед повторным открытием записи. Серверные данные не перезаписаны.") },
+        confirmButton={ShareButton({open=false}){Text("Вернуться к форме")}})
+}
+
+/** The host supplies dismissal and confirmation. A comparison never opens another dialog. */
+@Composable
+internal fun ConflictFields(conflict: EditConflict, hint: String) {
+    SelectionContainer {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            ShareHint(hint)
+            if (conflict.differences.isEmpty()) ShareHint("Изменились версия записи или связанные данные.")
+            for (field in conflict.differences) {
+                HorizontalDivider(color=Share.colors.border)
+                ShareTitle(field.path.joinToString(" · ") { fieldLabels[display(it)] ?: display(it) })
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    ShareHint("В вашей форме")
+                    Text(display(field.local))
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    ShareHint("На сервере")
+                    Text(display(field.server))
                 }
             }
-        },
-        confirmButton={ShareButton({open=false}){Text("Вернуться к форме")}})
+        }
+    }
 }

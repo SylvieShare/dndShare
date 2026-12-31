@@ -1,6 +1,10 @@
 package ru.dndshare.data
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -130,6 +134,28 @@ class FormDraft internal constructor(private val store:LocalStore,private val ke
     suspend fun save(fields:JsonObject) = lock.withLock {
         if (finished || !allowed()) return@withLock
         persist(fields)
+    }
+
+    /** A storage interruption must not stop observation. A newer edit cancels the
+     * wait, while an in-flight conditional commit still runs to completion. */
+    suspend fun autosave(changes: Flow<JsonObject>, result: (JsonObject, Boolean) -> Unit) {
+        changes.collectLatest { fields ->
+            repeat(2) { attempt ->
+                try {
+                    save(fields)
+                } catch (failure: Exception) {
+                    if (failure is CancellationException || failure is Problem && failure.status != 0) throw failure
+                    if (attempt == 0) {
+                        delay(350)
+                        return@repeat
+                    }
+                    result(fields, false)
+                    return@collectLatest
+                }
+                result(fields, true)
+                return@collectLatest
+            }
+        }
     }
 
     /** Persist the request identity before sending. A retry in another tab must still

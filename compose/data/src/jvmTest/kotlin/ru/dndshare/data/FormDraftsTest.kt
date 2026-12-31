@@ -1,6 +1,8 @@
 package ru.dndshare.data
 
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.*
 import kotlin.test.*
@@ -9,6 +11,61 @@ class FormDraftsTest {
     private fun fields(name:String)=buildJsonObject { put("name",name) }
     private val base=fields("base")
     private val edit=fields("edit")
+
+    private class InterruptibleStore(private val db:Memory, var failures:Int):LocalStore by db {
+        var writes=0
+        override suspend fun replace(key:String,expected:String?,value:String?):Boolean {
+            writes++
+            if (writes<=failures) throw Problem(0,"Недоступно хранилище")
+            return db.replace(key,expected,value)
+        }
+    }
+
+    @Test fun interruptedLastEditIsRetriedWithoutAnotherKeystroke()=runTest {
+        val db=Memory()
+        val store=InterruptibleStore(db,1)
+        val slot=FormDrafts(store).item(1,8,null)
+        slot.open(base)
+        val outcomes=mutableListOf<Boolean>()
+        slot.autosave(flowOf(edit)) { _, saved -> outcomes+=saved }
+        assertEquals(listOf(true),outcomes)
+        assertEquals(2,store.writes)
+        assertEquals(edit,FormDrafts(db).item(1,8,null).open(base))
+    }
+
+    @Test fun interruptedWriteDoesNotStopObservationOrReplayObsoleteFields()=runTest {
+        val db=Memory()
+        val store=InterruptibleStore(db,3)
+        val slot=FormDrafts(store).word(1,5,7)
+        slot.open(base)
+        val outcomes=mutableListOf<Pair<JsonObject,Boolean>>()
+        slot.autosave(flow {
+            emit(fields("first"))
+            delay(500)
+            emit(fields("obsolete"))
+            delay(20)
+            emit(edit)
+        }) { value,saved -> outcomes+=value to saved }
+        assertEquals(listOf(fields("first") to false,edit to true),outcomes)
+        assertEquals(4,store.writes)
+        assertEquals(edit,FormDrafts(db).word(1,5,7).open(base))
+    }
+
+    @Test fun competingDraftIsNeverReplacedByAnAutomaticRetry()=runTest {
+        val db=Memory()
+        val store=InterruptibleStore(db,0)
+        val stale=FormDrafts(store).item(1,8,2)
+        stale.open(base)
+        val newer=FormDrafts(db).item(1,8,2)
+        newer.open(base)
+        newer.save(edit)
+        val error=assertFailsWith<Problem> {
+            stale.autosave(flowOf(fields("old"))) { _,_ -> fail("Conflict must stop autosave") }
+        }
+        assertEquals(409,error.status)
+        assertEquals(1,store.writes)
+        assertEquals(edit,FormDrafts(db).item(1,8,2).open(base))
+    }
 
     @Test fun personalDraftMigrationPreservesBothEditorsAndIsOwnerScoped()=runTest {
         val db=Memory()
