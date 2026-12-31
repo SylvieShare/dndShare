@@ -153,7 +153,7 @@ export const scenarios = [
   ['story.graph',1,'~~~~','Графы глав, сцен и блоков. Проверены групповое перемещение, повторное открытие и связи. Проверен откат конфликтующей группы. Проверены масштаб с клавиатуры, подтверждение удаления, медленный переход между уровнями и восстановление камеры. Осталась проверка на реальных устройствах.','story-blocks story-graph prior-session story-motion','blocks'],
   ['story.concurrent',1,'~+?~','Раздельная правка связей, обратные ссылки и отзыв доступа при записи. Проверить на двух физических устройствах.','world world-links'],
   ['story.places',2,'~~~?','Места, вложенность и прямые ссылки. Из порта открывается сцена с возвратом к карточке.','world world-scene','ports'],
-  ['story.people',2,'~~~~','Из блока открывается NPC с возвратом к месту. Проверены кадрирование, замена и очистка изображения, права на сервере и параллельная смена роли. Проверить на устройствах.','world world-scene','contact'],
+  ['story.people',2,'~~~~','Из блока открывается NPC с возвратом к месту. Раса и бестиарий открываются поверх карточки. Проверены кадрирование, замена и очистка изображения, права на сервере и параллельная смена роли. Проверить на устройствах.','world world-scene','contact'],
   ['story.goals',2,'~~~~','Проверены смена статуса, сохранение новой награды, заметок и связей. Проверить привязку к сценам на устройствах.','world','goal'],
   ['story.materials',1,'~~~~','Материалы, приватность вложений, предпросмотр и трансляция. Проверено скрытие материала при задержке боя, потере связи и отзыве доступа. Нужна проверка на реальных устройствах.','materials','letter broadcast'],
   ['encounter.table',1,'~~~~','Смена хода и раунда проверена в трёх профилях Chromium для RED и через HTTP для D&D. Нужна проверка на отдельных устройствах.','session'],
@@ -233,9 +233,9 @@ export const evidence = {
   'story.graph': {0:['compose/scripts/story-graph-smoke.mjs'],1:['compose/data/src/jvmTest/kotlin/ru/dndshare/data/CampaignEditTest.kt','compose/shared/src/commonTest/kotlin/ru/dndshare/preview/StoryWiresTest.kt','internal/web/story_graph_integration_test.go'],3:['compose/scripts/story-graph-smoke.mjs','compose/scripts/story-motion-smoke.mjs']},
   'story.places': {1:['compose/data/src/jvmTest/kotlin/ru/dndshare/data/SessionWorldTest.kt'],3:['compose/scripts/world-smoke.mjs','compose/scripts/world-scene-smoke.mjs']},
   'story.people': {
-    0:['compose/scripts/world-image.mjs','compose/scripts/world-links-smoke.mjs'],
+    0:['compose/scripts/world-image.mjs','compose/scripts/world-links-smoke.mjs','compose/scripts/world-reference.mjs'],
     1:['compose/data/src/jvmTest/kotlin/ru/dndshare/data/SessionWorldTest.kt','internal/web/session_world_images_integration_test.go'],
-    3:['compose/scripts/world-image.mjs','compose/scripts/world-smoke.mjs','compose/scripts/world-scene-smoke.mjs'],
+    3:['compose/scripts/world-image.mjs','compose/scripts/world-smoke.mjs','compose/scripts/world-scene-smoke.mjs','compose/scripts/world-reference.mjs','compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/WorldReferenceTest.kt'],
   },
   'story.goals': {
     0:['compose/scripts/world-image.mjs'],

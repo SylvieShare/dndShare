@@ -142,6 +142,28 @@ class SessionWorldTest {
         assertEquals(1,writes.size)
     }
 
+    @Test fun catalogueStartsBothRequestsAndNeverReturnsHalfOfAPrivateWorld()=runTest {
+        val started=mutableSetOf<String>()
+        val barrier=kotlinx.coroutines.CompletableDeferred<Unit>()
+        var deny=false
+        val story=Story(Transport { path,method,_ ->
+            assertEquals("GET",method)
+            started+=path
+            if(started.size==2)barrier.complete(Unit)
+            kotlinx.coroutines.withTimeout(1500){barrier.await()}
+            when(path){
+                "/api/sessions/table/world" -> Response(200,world.toString())
+                "/api/sessions/table/materials" -> if(deny)Response(403) else Response(200,"""{"materials":[{"id":7,"name":"Письмо","kind":"note"}]}""")
+                else -> error(path)
+            }
+        },dm)
+        val all=story.catalogue()
+        assertEquals("Мирра",all.index.getValue(person).name)
+        assertEquals("Письмо",all.index.getValue(WorldRef(StoryKind.Material,7)).name)
+        deny=true
+        assertEquals(403,assertFailsWith<Problem>{ story.catalogue() }.status)
+    }
+
     @Test fun portraitAndItsFocalPointMoveTogetherAcrossEditors()=runTest {
         val original=json("""{"id":7,"name":"Мирра","role":"Страж","imageId":9,"imageFocalX":0.2,"imageFocalY":0.8,
             "editVersion":"base","relations":[{"type":"location","id":7}]}""")

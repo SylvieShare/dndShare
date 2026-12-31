@@ -21,10 +21,26 @@ export async function worldImage(page,url,snapshot,requests){
     }
     return canvas.toDataURL('image/png').split(',')[1]
   })
-  await page.route(uploads+'*',route=>route.fulfill({contentType:'image/png',body:Buffer.from(image,'base64')}))
+  let portraitReads=0
+  let cold=null
+  async function overlap(kind){
+    if(!cold)return
+    cold.starts[kind]??=performance.now()
+    if(Object.keys(cold.starts).length===2)cold.ready.resolve()
+    await cold.ready.promise
+  }
+  await page.route(base+'materials',async route=>{
+    await overlap('materials')
+    await route.continue()
+  })
+  await page.route(uploads+'*',route=>{
+    if(route.request().url()===uploads+'9201')portraitReads++
+    return route.fulfill({contentType:'image/png',body:Buffer.from(image,'base64')})
+  })
   let focus=false
   const scopes=[]
   await page.route(world,async route=>{
+    await overlap('world')
     const response=await route.fetch()
     const json=await response.json()
     const npc=json.npcs.find(row=>row.id===53)
@@ -98,9 +114,20 @@ export async function worldImage(page,url,snapshot,requests){
   await checkFocalColor(false)
   await capture('world-portrait-changed',150)
   focus=true
+  const warm=portraitReads
+  const started=performance.now()
+  cold={starts:{},ready:Promise.withResolvers()}
+  const timeout=setTimeout(()=>cold?.ready.resolve(),4500)
   await page.reload()
   await page.waitForSelector('canvas')
   await checkFocalColor(true)
+  clearTimeout(timeout)
+  const {world:worldAt,materials:materialsAt}=cold.starts
+  cold=null
+  assert.ok(Math.abs(worldAt-materialsAt)<4000,'World and materials were loaded serially')
+  assert.equal(portraitReads-warm,1,'List and detail should share one image fetch')
+  console.log(engine,'Cold portrait visible in both views (ms)',Math.round(performance.now()-started),
+    'parallel requests started apart (ms)',Math.round(Math.abs(worldAt-materialsAt)))
   await capture('world-portrait-focus',150)
   await tap(138,566)
   await capture('world-portrait-clear-menu',200)

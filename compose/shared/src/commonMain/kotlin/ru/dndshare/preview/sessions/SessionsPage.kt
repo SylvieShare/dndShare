@@ -328,7 +328,7 @@ internal fun SessionPage(id: String, requested: Long?, reader:@Composable (Sessi
                     if (view.master && kind!=null) {
                         Box(Modifier.fillMaxSize()) {
                             StoryWorkspace(requireNotNull(desk),canvas,request::retry,::select,::show) {
-                                WorldPage(view,kind,mark,request.revision,guard,::show) { chapter,scene ->
+                                WorldPage(view,kind,mark,request.revision,guard,::show,reader) { chapter,scene ->
                                     canvas.enterFromWorld(chapter,scene,mark)
                                     select("Сюжет")
                                 }

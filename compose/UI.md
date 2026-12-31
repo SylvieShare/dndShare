@@ -90,6 +90,8 @@ Fold 690 × 820 моделирует раскрытое окно. Large испо
 
 ## Карточки мира
 
+Для ссылок на справочник внутри сессии используйте [SessionReferences и ReferenceReader](shared/src/commonMain/kotlin/ru/dndshare/preview/catalogue/ReferenceReader.kt) через передачу контента из App. LocalReferenceLink открывает запись или словарь. LocalReferenceRow отображает загруженную [строку справочника](shared/src/commonMain/kotlin/ru/dndshare/preview/catalogue/CatalogueRow.kt) с переходом к карточке. Данные выбранной строки используются повторно. Редактирование привязки остаётся отдельной командой.
+
 [WorldImage](shared/src/commonMain/kotlin/ru/dndshare/preview/sessions/WorldImage.kt) связывает изображение в шапке NPC и локации с общим меню действий. Для выбора из каталога используйте [ImageCatalogue](shared/src/commonMain/kotlin/ru/dndshare/preview/sessions/SessionAttachments.kt), для поля отложенной правки в форме — AttachmentField. Список и шапка выводят одну миниатюру RecordIcon с одинаковой точкой кадрирования. Подписи, подсказки и значки смысловых полей задаются в [RecordDialog](shared/src/commonMain/kotlin/ru/dndshare/preview/sessions/RecordDialog.kt).
 
 ## Холст сюжета

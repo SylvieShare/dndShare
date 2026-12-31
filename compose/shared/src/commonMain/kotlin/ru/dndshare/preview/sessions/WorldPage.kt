@@ -99,7 +99,8 @@ internal fun RecordIcon(row:WorldRow,modifier:Modifier,large:Boolean=false) {
 
 @Composable
 internal fun WorldPage(
-    view:SessionView,kind:StoryKind,mark:WorldBookmark,revision:Int,guard:WorldGuard,show:(WorldBookmark)->Unit,scene:(JsonObject,JsonObject)->Unit,
+    view:SessionView,kind:StoryKind,mark:WorldBookmark,revision:Int,guard:WorldGuard,show:(WorldBookmark)->Unit,
+    reader:@Composable (SessionView,@Composable ()->Unit)->Unit,scene:(JsonObject,JsonObject)->Unit,
 ) {
     val space=LocalSpace.current
     val repo=remember(space,view.session.uuid) { space.sessions.story(view) }
@@ -152,37 +153,46 @@ internal fun WorldPage(
                     scene(chapter,record)
                 }
             }
-            BoxWithConstraints(Modifier.fillMaxSize()) {
-                val columns=maxWidth>=670.dp
-                val listWidth=if (maxWidth>900.dp) 310.dp else 260.dp
-                val list:@Composable (Modifier)->Unit={ modifier ->
-                    key(kind) {
-                        WorldList(kind,rows,row?.ref,catalogue,mark,search,{ search=it },busy || guard.editing,modifier,
-                            add={ edit=Editing(kind) },select={ inspect(it) },toggle={ show(latest.toggle(it)) },
-                            move={ id,where -> move(id,where) })
-                    }
-                }
-                val detail:@Composable (Modifier)->Unit={ modifier ->
-                    if (row!=null) key(row.ref) {
-                        WorldDetail(view,row,catalogue,repo,modifier,mark,::change,::openScene,
-                            { edit=it },request::retry,busy,guard)
-                    } else if (chosen!=null && !request.loading) {
-                        Column(modifier.padding(12.dp)) {
-                            ShareHint("Запись удалена или недоступна.")
-                            ShareTextButton({ show(mark.select(kind)) }) { Text("К списку") }
+            @Composable fun layout() {
+                val phoneScroll=rememberScrollState()
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val columns=maxWidth>=670.dp
+                    val listWidth=if (maxWidth>900.dp) 310.dp else 260.dp
+                    val list:@Composable (Modifier)->Unit={ modifier ->
+                        key(kind) {
+                            WorldList(kind,rows,row?.ref,catalogue,mark,search,{ search=it },busy || guard.editing,modifier,
+                                add={ edit=Editing(kind) },select={ inspect(it) },toggle={ show(latest.toggle(it)) },
+                                move={ id,where -> move(id,where) })
                         }
                     }
-                }
-                if (columns) Row(Modifier.fillMaxSize().padding(horizontal=20.dp,vertical=22.dp),
-                    horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    list(Modifier.width(listWidth).fillMaxHeight())
-                    detail(Modifier.weight(1f).fillMaxHeight())
-                } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(12.dp),
-                    verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    list(Modifier.fillMaxWidth().height(270.dp))
-                    detail(Modifier.fillMaxWidth())
+                    val detail:@Composable (Modifier)->Unit={ modifier ->
+                        if (row!=null) key(row.ref) {
+                            WorldDetail(view,row,catalogue,repo,modifier,mark,::change,::openScene,
+                                { edit=it },request::retry,busy,guard)
+                        } else if (chosen!=null && !request.loading) {
+                            Column(modifier.padding(12.dp)) {
+                                ShareHint("Запись удалена или недоступна.")
+                                ShareTextButton({ show(mark.select(kind)) }) { Text("К списку") }
+                            }
+                        }
+                    }
+                    val currentList by rememberUpdatedState(list)
+                    val currentDetail by rememberUpdatedState(detail)
+                    val listPane=remember { movableContentOf { modifier:Modifier -> currentList(modifier) } }
+                    val detailPane=remember { movableContentOf { modifier:Modifier -> currentDetail(modifier) } }
+                    if (columns) Row(Modifier.fillMaxSize().padding(horizontal=20.dp,vertical=22.dp),
+                        horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        listPane(Modifier.width(listWidth).fillMaxHeight())
+                        detailPane(Modifier.weight(1f).fillMaxHeight())
+                    } else Column(Modifier.fillMaxSize().verticalScroll(phoneScroll).imePadding().padding(12.dp),
+                        verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                        listPane(Modifier.fillMaxWidth().height(270.dp))
+                        detailPane(Modifier.fillMaxWidth())
+                    }
                 }
             }
+            // Keep the reference stack above the single/two-column layout switch.
+            if (kind==StoryKind.Npc) reader(view) { layout() } else layout()
         }
     }
     edit?.let { editing ->

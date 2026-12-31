@@ -12,9 +12,27 @@ import ru.dndshare.data.*
 import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
+/** Session references follow the session edition even when the profile uses
+ * a different system. A failed cache read still allows a live lookup. */
+@Composable
+internal fun SessionReferences(repo:Catalogue,edition:GameContext?,content:@Composable ()->Unit) {
+    val source=edition?.sourceId
+    val version=edition?.sourceVersionId
+    val cache=rememberRequest(repo,source,version) {
+        version?.let { repo.cachedIndex(it) } to source?.let { repo.offline(it) }
+    }
+    CompositionLocalProvider(LocalEdition provides edition) {
+        ReferenceReader(repo,cache.value?.first,cache.value?.second,content,cache.loading)
+    }
+}
+
 /** A single secondary panel owns the whole chain of linked entries. Never change the pending pick. */
 @Composable
-internal fun ReferenceReader(repo:Catalogue,index:Index?,library:Library?,content:@Composable ()->Unit) {
+internal fun ReferenceReader(repo:Catalogue,index:Index?,library:Library?,content:@Composable ()->Unit) =
+    ReferenceReader(repo,index,library,content,false)
+
+@Composable
+private fun ReferenceReader(repo:Catalogue,index:Index?,library:Library?,content:@Composable ()->Unit,loading:Boolean) {
     var trail by remember { mutableStateOf(emptyList<String>()) }
     val route=trail.lastOrNull()
     val localOnly=LocalOffline.current
@@ -25,7 +43,31 @@ internal fun ReferenceReader(repo:Catalogue,index:Index?,library:Library?,conten
             trail=if (previous>=0) trail.take(previous+1) else trail.takeLast(15)+value
         }
     }
-    CompositionLocalProvider(LocalReferenceLink provides follow) {
+    var selected by remember(repo,source) { mutableStateOf<Pair<Long,Request<CatalogueItem?>>?>(null) }
+    val row:ReferenceRow={ id,fallback,enabled ->
+        if (loading) ShareHint(fallback)
+        else {
+            val request=rememberRequest(repo,source,id,library,localOnly) {
+                repo.handbookItem(id,source,library,localOnly).takeUnless { it.hidden }
+            }
+            val item=request.value
+            val show={
+                selected=id to request
+                follow("/handbook/item/"+id)
+            }
+            if (request.loading) ShareHint(fallback)
+            else if (item!=null) {
+                val category=index?.types?.find { it.id==item.typeId }
+                    ?: library?.metadata?.types?.find { it.id==item.typeId }
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    CatalogueRow(item,category,false,library?.metadata?.suggests.orEmpty(),enabled=enabled,
+                        compact=maxWidth<280.dp,open=show)
+                }
+            } else ShareTextButton(show,enabled=enabled) { Text(fallback) }
+        }
+    }
+    LaunchedEffect(route) { if(route==null) selected=null }
+    CompositionLocalProvider(LocalReferenceLink provides follow,LocalReferenceRow provides row) {
         content()
         if (route!=null) {
             fun back() { trail=trail.dropLast(1) }
@@ -42,12 +84,18 @@ internal fun ReferenceReader(repo:Catalogue,index:Index?,library:Library?,conten
                                 else if(path.startsWith("/handbook/item/")) id else null
                             when {
                                 entry!=null -> {
-                                    val request=rememberRequest(repo,source,entry,library) {
-                                        repo.handbookItem(entry,source,library,localOnly).takeUnless { it.hidden }
+                                    val origin=selected?.takeIf { it.first==entry }?.second
+                                    val request=rememberRequest(repo,source,entry,library,origin) {
+                                        origin?.value?.takeUnless { it.hidden }
+                                            ?: repo.handbookItem(entry,source,library,localOnly).takeUnless { it.hidden }
                                             ?: throw Problem(404,"Связанная запись недоступна.")
                                     }
                                     Loaded(request) { row ->
-                                        val category=index?.types?.find { it.id==row.typeId } ?: ItemType(row.typeId,"Запись")
+                                        // A successful retry also repairs the row underneath the panel.
+                                        LaunchedEffect(origin,row) {
+                                            if (origin!=null && origin.value==null) origin.value=row
+                                        }
+                                        val category=(index?.types ?: library?.metadata?.types)?.find { it.id==row.typeId } ?: ItemType(row.typeId,"Запись")
                                         EntryCard(repo,library,row,category,open={},preview=true)
                                     }
                                 }

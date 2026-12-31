@@ -30,7 +30,8 @@ internal fun WorldDetail(
     val item=record.value
     val kind=ref.kind
     val accent=record.accent()
-    val nav=LocalNav.current
+    val follow=LocalReferenceLink.current
+    val preview=LocalReferenceRow.current
     val back=position.back(all.index.keys)
     val returnTo=back.focus?.takeIf { it!=ref }?.let { all.index[it] }
     val children=if (kind==StoryKind.Location) all.children(ref.id) else emptyList()
@@ -123,8 +124,12 @@ internal fun WorldDetail(
         val id=item[key].referenceId()
         val name=item.text(if (race) "raceName" else "bestiaryItemName")
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            Text(name.ifBlank { if (race) "Раса не выбрана" else "Не привязан" },
-                Modifier.weight(1f).clickable(enabled=id!=null) { nav.go("/handbook/item/"+id) },
+            val enabled=!busy && active==null
+            val fallback=name.ifBlank { if(id!=null) "Запись №$id" else if(race)"Раса не выбрана" else "Не привязан" }
+            if (!race && id!=null && preview!=null) Box(Modifier.weight(1f)) {
+                preview(id,fallback,enabled)
+            } else Text(fallback,
+                Modifier.weight(1f).clickable(enabled=enabled && id!=null && follow!=null) { follow?.invoke("/handbook/item/"+id) },
                 color=if (id==null) Share.colors.secondary else Share.colors.highlight)
             ShareIconButton({ open(key) },Modifier.size(36.dp),enabled=!busy && active==null) {
                 Icon(painterResource(Res.drawable.lucide_pencil),label,Modifier.size(15.dp),Share.colors.muted)
@@ -162,7 +167,8 @@ internal fun WorldDetail(
     BoxWithConstraints(modifier.clip(MaterialTheme.shapes.medium).background(Share.colors.surface)) {
         val compact=maxWidth<480.dp
         val stackButtons=maxWidth<380.dp || active in setOf("name","status","kind","noteStyle") || kind==StoryKind.Material && maxWidth<570.dp
-        val scrolling=if (constraints.hasBoundedHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier
+        val detailScroll=rememberScrollState()
+        val scrolling=if (constraints.hasBoundedHeight) Modifier.verticalScroll(detailScroll) else Modifier
         val inset=if (compact) 16.dp else 24.dp
         Column(Modifier.fillMaxWidth().then(scrolling).imePadding()) {
             if (returnTo!=null) ShareTextButton({ show(back) },enabled=active==null && !busy) {

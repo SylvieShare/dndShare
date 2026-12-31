@@ -224,6 +224,8 @@ private fun RichQuote(body:String,context:CalculationContext) {
 }
 
 // Forms can keep reference navigation inside a reader without replacing the active editor.
+internal typealias ReferenceRow = @Composable (id:Long, fallback:String, enabled:Boolean) -> Unit
+internal val LocalReferenceRow = compositionLocalOf<ReferenceRow?> { null }
 internal val LocalReferenceLink=compositionLocalOf<((String)->Unit)?> { null }
 
 @Composable

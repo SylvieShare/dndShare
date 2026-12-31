@@ -7,6 +7,7 @@ const script=fileURLToPath(new URL('./smoke.mjs',import.meta.url))
 for(const [name,args,reason] of [
   ['split PowerShell flag',['--dev','--signed-in',...'--red-flow'],/Split smoke option/],
   ['double reload requires a lost receipt',['--portrait-double-reload'],/Expected --portrait-interrupted/],
+  ['missing reference scenario',['--reference-race'],/Expected --world-reference/],
   ['unselected portrait',['--portrait-interrupted'],/Expected --portrait-edit/],
   ['missing signed-in profile',['--dev','--appearance-edit'],/Expected --signed-in/],
   ['ambiguous personality case',['--dev','--signed-in','--portrait-edit','--appearance-edit'],/one personality scenario/],

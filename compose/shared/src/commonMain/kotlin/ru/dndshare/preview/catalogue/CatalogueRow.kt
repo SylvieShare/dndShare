@@ -50,17 +50,18 @@ internal fun CardData.caption():RowCaption {
 
 @Composable
 internal fun CatalogueRow(item:CatalogueItem,type:ItemType?,selected:Boolean,
-                          words:Map<String,List<Suggest>> = emptyMap(),open:()->Unit) {
+                          words:Map<String,List<Suggest>> = emptyMap(),enabled:Boolean=true,compact:Boolean=false,open:()->Unit) {
     val info=remember(item,type,words) { CardData(item,type ?: ItemType(item.typeId,""),words).caption() }
+    val stacked=compact && info.danger
     val photo=item.iconImageUrl?.takeIf(String::isNotBlank) ?: type?.iconImageUrl ?: item.coverImageUrl
-    ShareTile(Modifier.fillMaxWidth(),onClick=open,selected=selected,padding=PaddingValues(horizontal=10.dp,vertical=8.dp),
+    ShareTile(Modifier.fillMaxWidth(),onClick=open,enabled=enabled,selected=selected,padding=PaddingValues(horizontal=10.dp,vertical=8.dp),
         color=if(selected) Share.colors.selection else Share.colors.surface) {
         Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,
             horizontalArrangement=Arrangement.spacedBy(9.dp)) {
-            if (!photo.isNullOrBlank()) Artwork(photo, item.name, Modifier.size(46.dp), handbook = true, fit = photo != item.coverImageUrl)
+            if (!photo.isNullOrBlank()) Artwork(photo, item.name, Modifier.size(if (stacked) 32.dp else 46.dp), handbook = true, fit = photo != item.coverImageUrl)
             else Icon(painterResource(if (item.typeId == 5L) Res.drawable.lucide_wand_sparkles else Res.drawable.lucide_book_open),
-                null, Modifier.size(32.dp), tint = Share.colors.muted)
-            if(info.badge.isNotEmpty()) Text(info.badge,color=if(info.danger)Share.colors.danger else Share.colors.highlight,
+                null, Modifier.size(if (stacked) 24.dp else 32.dp), tint = Share.colors.muted)
+            if(!stacked && info.badge.isNotEmpty()) Text(info.badge,color=if(info.danger)Share.colors.danger else Share.colors.highlight,
                 fontSize=17.sp,fontWeight=FontWeight.Bold,maxLines=1)
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
                 ShareTitle(item.name,style=MaterialTheme.typography.displayLarge.copy(fontSize=18.sp,lineHeight=20.sp,
@@ -68,8 +69,19 @@ internal fun CatalogueRow(item:CatalogueItem,type:ItemType?,selected:Boolean,
                 val details=listOfNotNull(item.nameEn?.takeIf { it!=item.name },info.hint).filter(String::isNotBlank).joinToString(" · ")
                 if(details.isNotBlank()) Text(details,color=Share.colors.secondary,fontSize=12.sp,lineHeight=15.sp,
                     maxLines=2,overflow=TextOverflow.Ellipsis)
+                if (stacked && (info.badge.isNotEmpty() || info.tail.isNotBlank())) {
+                    FlowRow(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                        if (info.badge.isNotEmpty()) Text("УО "+info.badge,color=Share.colors.danger,
+                            fontSize=13.sp,lineHeight=16.sp,fontWeight=FontWeight.Bold)
+                        if (info.tail.isNotBlank()) Row(verticalAlignment=Alignment.CenterVertically,
+                            horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                            Icon(painterResource(Res.drawable.lucide_heart),"Хиты",Modifier.size(13.dp),tint=Share.colors.danger)
+                            Text(info.tail,fontWeight=FontWeight.SemiBold,fontSize=13.sp,lineHeight=16.sp)
+                        }
+                    }
+                }
             }
-            if(info.tail.isNotBlank()) {
+            if(!stacked && info.tail.isNotBlank()) {
                 if (info.danger) Icon(painterResource(Res.drawable.lucide_heart),"Хиты",Modifier.size(13.dp),tint=Share.colors.danger)
                 Text(info.tail,Modifier.widthIn(max=73.dp),fontWeight=FontWeight.SemiBold,fontSize=13.sp,lineHeight=16.sp,
                     maxLines=2,overflow=TextOverflow.Ellipsis,color=if (info.danger) Share.colors.text else Share.colors.warning)

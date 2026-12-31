@@ -94,6 +94,7 @@ import {defenseFixture,participantDefensesSmoke} from './participant-defenses-sm
 import {potionsSmoke} from './potions-smoke.mjs'
 import {materialsSmoke} from './materials-smoke.mjs'
 import {worldSmoke} from './world-smoke.mjs'
+import {configureWorldReference,worldReference} from './world-reference.mjs'
 import {worldSceneSmoke} from './world-scene-smoke.mjs'
 import {sessionSmoke} from './session-smoke.mjs'
 
@@ -104,6 +105,9 @@ if(process.argv.includes('--portrait-edit')||process.argv.includes('--appearance
   assert.ok(process.argv.includes('--signed-in') && (process.argv.includes('--dev')||process.argv.includes('--focused')) &&
     !(process.argv.includes('--portrait-edit') && process.argv.includes('--appearance-edit')),
     'Expected --signed-in with --dev or --focused and one personality scenario')
+if(process.argv.includes('--reference-retry')||process.argv.includes('--reference-race'))
+  assert.ok(process.argv.includes('--world-reference') && !(process.argv.includes('--reference-retry')&&process.argv.includes('--reference-race')),
+    'Expected --world-reference with one reference case')
 if(process.argv.includes('--world-image'))
   assert.ok(process.argv.includes('--signed-in') && (process.argv.includes('--dev')||process.argv.includes('--focused')),
     'Expected --signed-in and --dev or --focused for world images')
@@ -157,7 +161,7 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
     ]})
   } : process.argv.includes('--handbook-groups') ? groupFixture : process.argv.includes('--world-links') ? data=>{
     Object.assign(data.world.locations.find(row=>row.id===41),{imageId:4101,imageUrl:'/api/storage/images/4101'})
-  } : process.argv.includes('--world-scene') ? data=>{
+  } : process.argv.includes('--world-reference') ? configureWorldReference : process.argv.includes('--world-scene') ? data=>{
     Object.assign(data.blocks.items[0],{title:'Смотрительница',type:'npc',data:{referenceId:53}})
   } : process.argv.includes('--story-graph') ? data=>{
     data.graph.chapters[1].positionX=410
@@ -433,7 +437,7 @@ if (serve) {
 async function check(){
   const require=createRequire(import.meta.url)
   const {chromium,firefox,webkit} = require('playwright')
-  const engine=['--drawer-check','--edition-race','--rolls','--portrait-edit','--appearance-edit','--display-privacy','--display-reconnect','--world-image'].some(flag=>process.argv.includes(flag))
+  const engine=['--drawer-check','--edition-race','--rolls','--portrait-edit','--appearance-edit','--display-privacy','--display-reconnect','--world-image','--world-reference'].some(flag=>process.argv.includes(flag))
     ? process.env.DND_TEST_ENGINE||'chromium' : 'chromium'
   assert.ok(['chromium','firefox','webkit'].includes(engine))
   if(process.argv.includes('--rolls'))console.log('Roll feedback engine',engine)
@@ -457,6 +461,12 @@ async function check(){
       assert.ok(process.argv.includes('--signed-in'))
       const {sheetArtSmoke}=await import('./sheet-art-smoke.mjs')
       await sheetArtSmoke(browser,url,output)
+      return
+    }
+    if (process.argv.includes('--world-reference')) {
+      assert.ok(process.argv.includes('--signed-in'))
+      await worldReference(page,url,output,api.requests)
+      assert.deepEqual(errors,[])
       return
     }
     if (process.argv.includes('--display-privacy')) {

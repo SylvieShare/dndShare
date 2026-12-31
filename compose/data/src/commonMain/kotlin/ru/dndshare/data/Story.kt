@@ -1,5 +1,7 @@
 package ru.dndshare.data
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.*
 import ru.dndshare.client.model.*
 import ru.dndshare.client.session.sceneBlockWidths
@@ -116,7 +118,13 @@ class Story internal constructor(private val http: Transport, view: SessionView,
         return "$base/$path" + if (id == null) "" else "/${valid(id)}"
     }
 
-    suspend fun catalogue() = WorldCatalogue(world(),materials())
+    // Independent owner-only projections. Publish a catalogue only after both
+    // have passed their access checks, including during a role change.
+    suspend fun catalogue() = coroutineScope {
+        val records = async { world() }
+        val assets = materials()
+        WorldCatalogue(records.await(), assets)
+    }
 
     private suspend fun current(kind:StoryKind,id:Long):JsonObject {
         require(kind in worldKinds)
