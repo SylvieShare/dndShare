@@ -46,20 +46,42 @@ export function reviewCharacter(data) {
 // during a running animation otherwise depend on the speed of the workstation.
 export async function swipeFrames(page, save, warnings) {
   const {width,height} = page.viewportSize()
-  assert.ok(width < 600, 'Use a phone viewport for the swipe')
+  const desktop=width===1440
+  const route=()=>new URL(page.url())
+  const compose=route().hash.startsWith('#/')
+  const tab=()=>new URLSearchParams(compose?route().hash.split('?')[1]:route().search).get('tab')
+  const initial=tab()
+  const label=desktop?'Десктоп · вкладки':'Свайп'
+  // Exclude the animated health gem, dice shortcut and live notification badge.
+  const body=()=>page.screenshot({clip:{x:12,y:265,width:width-24,height:Math.min(height-300,265)}})
+  const before=desktop?null:await body()
+  let held
+  const start=desktop ? .62 : .87
+  const step=desktop ? .021 : .065
   const session = await page.context().newCDPSession(page)
   const touch = (type,x) => session.send('Input.dispatchTouchEvent',{
     type,touchPoints:type==='touchEnd'?[]:[{x:Math.round(width*x),y:Math.round(height*.53)}],
   })
-  await save(page,'swipe-start','Свайп · начало',warnings)
-  await touch('touchStart',.87)
+  await save(page,'swipe-start',label+' · начало',warnings)
+  await touch('touchStart',start)
   try {
     for(let n=1;n<=12;n++){
-      await touch('touchMove',.87-n*.065)
+      await touch('touchMove',start-n*step)
       await page.waitForTimeout(22)
-      if(n===7)await save(page,'swipe-mid','Свайп · середина',warnings)
+      if(n===7){
+        await save(page,'swipe-mid',desktop?'Десктоп · горизонтальный жест':'Свайп · середина',warnings)
+        if(!desktop)held=await body()
+      }
     }
   } finally {await touch('touchEnd',0);await session.detach()}
   await page.waitForTimeout(780)
-  await save(page,'swipe-end','Свайп · конец',warnings)
+  if(desktop){
+    assert.equal(tab(),initial,'A desktop drag must not switch the active tab')
+    await page.mouse.click(compose?590:675,compose?103:132)
+    await page.waitForTimeout(780)
+  }else{
+    assert.ok(!held.equals(before) && !held.equals(await body()),'Missing intermediate page at '+width)
+  }
+  assert.equal(tab(),desktop?'spells':'weapons','Unexpected tab at '+width+' in '+page.url())
+  await save(page,'swipe-end',desktop?'Десктоп · клик по магии':'Свайп · конец',warnings)
 }

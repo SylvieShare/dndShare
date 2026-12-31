@@ -25,20 +25,21 @@ a{color:#c7b5ff;margin-right:12px}
 <header><h1>Реестр переноса</h1><b id="rev"></b></header>
 <p>Для листа персонажа приоритет у согласованного нового дизайна. Vue служит ориентиром для правил и поведения. В карточках показано число проверенных сценариев по каждому критерию. Нажмите на карточку, чтобы увидеть оставшиеся. Снимки не подтверждают приёмку.</p>
 <details><summary>План выпуска 1.0 · выбрать этап</summary>
-<p>Этап показывает открытые сценарии. Для приёмки нужны доказательства по четырём критериям. Полный набор кадров означает пары на 390, 834 и 1440 пикселях без предупреждений стенда.</p><section id="plan"></section></details>
+<p>Этап показывает открытые сценарии. Для приёмки нужны доказательства по четырём критериям. Полный набор кадров означает пары на 390, 834 и 1440 пикселях без предупреждений стенда и с проверенными отпечатками обоих клиентов. На телефоне и планшете проверяется свайп, на десктопе жест сохраняет активную вкладку, затем клик открывает магию.</p><section id="plan"></section></details>
 <nav><input id="q" placeholder="Поиск по задаче, экрану, тесту" aria-label="Поиск"><select id="group" aria-label="Раздел"><option value="">Все разделы</option></select>
 <select id="status" aria-label="Статус"><option value="">Все статусы</option><option value="open">Не закрыто</option><option value="~">Частично</option><option value="?">Не проверено</option><option value="-">Отсутствует</option><option value="done">Закрыто</option></select>
 <select id="priority" aria-label="Приоритет"><option value="">Все приоритеты</option><option value="1">P1</option><option value="2">P2</option><option value="3">P3</option></select><select id="axis" aria-label="Критерий"><option value="">Все критерии</option></select><button id="reset">Сбросить</button></nav>
 <output id="count"></output><section id="totals" aria-label="Проверено по критериям"></section><main></main>
 <script>
-const {revision,areas,scenarios,evidence,shots,plan,gallery}=/*DATA*/
+const {revision,bundles,areas,scenarios,evidence,shots,plan,gallery}=/*DATA*/
 const labels=['Функции','Правила','Визуал','Жесты и ввод']
 const states={'?':'Нет сверки','~':'Частично','-':'Нет','+':'Проверено'}
 const [q,group,statusFilter,priority,axis]=document.querySelectorAll('input,select')
 const main=document.querySelector('main')
 const add=(parent,tag,text)=>{const el=document.createElement(tag);if(text)el.textContent=text;parent.append(el);return el}
 labels.forEach((name,i)=>add(axis,'option',name).value=i)
-document.querySelector('#rev').textContent='DnD Share · '+revision
+const versions=bundles.map((hash,i)=>hash?['Vue','Compose'][i]+' '+hash.slice(0,12):'').filter(Boolean)
+document.querySelector('#rev').textContent=['Реестр '+revision,...versions].join(' · ')
 for(const [id,[name]] of Object.entries(areas))add(group,'option',name).value=id
 let selectedStage=null
 const buttons=plan.map((stage,i)=>{

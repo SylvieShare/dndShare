@@ -81,7 +81,11 @@ function render(){
   for(const option of size.options)option.disabled=!available.some(r=>r.width===Number(option.value))
   if(size.selectedOptions[0]?.disabled)size.value=String(available[0].width)
   const [a,b]=available.filter(r=>r.width===Number(size.value)).sort((x,y)=>x.client-y.client)
-  for(const el of byId('views').children)el.setAttribute('aria-pressed',el.dataset.key===screen)
+  for(const el of byId('views').children){
+    const sample=data.find(row=>row.key===el.dataset.key && row.width===a.width)
+    if(sample)el.textContent=sample.title
+    el.setAttribute('aria-pressed',el.dataset.key===screen)
+  }
   pair.classList.toggle('over',over)
   pair.style.setProperty('--width',a.width+'px')
   byId('slider').hidden=!over||compare

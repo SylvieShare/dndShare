@@ -3,6 +3,7 @@
 import {wizardFixture} from './wizard-flow-smoke.mjs'
 import {wizardReview,wizardScenes} from './wizard-review.mjs'
 import {cases} from './visual-cases.mjs'
+import {bundleId,sha256} from '../parity/captures.mjs'
 import {filterEvents} from './chronicle-smoke.mjs'
 import {referenceFor} from '../parity/registry.mjs'
 import fs from 'node:fs'
@@ -29,7 +30,6 @@ const sizes = (option('sizes') || 'phone,tablet,desktop').split(',').map(name =>
 })
 const valid = [...cases.map(row=>row[0]),'states','swipe','wizard-flow']
 for(const key of selected || [])if(!valid.includes(key))throw Error('Unknown scene '+key)
-if(selected?.includes('swipe') && sizes.some(([width])=>width>=600))throw Error('Swipe requires phone or large')
 if((!selected || selected.includes('states')) && sizes.some(([width])=>![390,834,1440].includes(width)))
   throw Error('List recovery needs phone, tablet or desktop')
 if(new Set(sizes).size!==sizes.length)throw Error('Repeated viewport')
@@ -41,6 +41,7 @@ const contentTypes={'.js':'application/javascript','.css':'text/css','.html':'te
 const {chromium}=createRequire(import.meta.url)('playwright')
 for(const dir of source)if(!fs.existsSync(path.join(dir,'index.html')))throw Error('Missing local bundle: '+dir)
 fs.mkdirSync(output,{recursive:true})
+const bundles=source.map(bundleId)
 const samples=[]
 const browser=await chromium.launch({executablePath:process.env.DND_TEST_CHROMIUM || undefined,
   args:['--enable-unsafe-swiftshader']})
@@ -89,7 +90,7 @@ try {
           const {width,height}=page.viewportSize()
           const file=['vue','compose'][client]+'-'+key+'-'+width+'.png'
           const buffer=await page.screenshot({path:path.join(output,file),scale:"css"})
-          samples.push({key,reference:referenceFor(key),title,width,height,scale,client,file,warnings:[...new Set(warnings)],image:buffer.toString('base64')})
+          samples.push({key,reference:referenceFor(key),title,width,height,scale,client,file,bundle:bundles[client],imageHash:sha256(buffer),warnings:[...new Set(warnings)],image:buffer.toString('base64')})
         }
         let warnings=[]
         async function openPage() {
@@ -190,6 +191,7 @@ try {
 }finally{await browser.close()}
 
 async function writeReport(){
+  if(source.some((dir,index)=>bundleId(dir)!==bundles[index]))throw Error('Bundle changed during capture')
   if(selected?.includes('wizard-flow')){
     for(const key of Object.keys(wizardScenes)) for(const width of [390,834,1440]){
       if(!samples.some(r=>r.key===key&&r.width===width))throw Error('Missing wizard stage '+key+' '+width)

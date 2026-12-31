@@ -8,7 +8,7 @@ import {createRequire} from 'node:module'
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..')
 const {chromium}=createRequire(import.meta.url)('playwright')
-const dir=path.join(root,'build/review')
+const dir=path.resolve(process.argv[2]||path.join(root,'build/review'))
 const source=JSON.parse(fs.readFileSync(path.join(dir,'results.json'),'utf8'))
 const keys=[...new Set(source.map(row=>row.key))]
 const sizes=[390,834,1440]
@@ -23,6 +23,11 @@ try {
   await page.route(/^https?:/,route=>{issues.push('external request');return route.abort()})
   await page.goto(pathToFileURL(path.resolve(dir,'review.html')).href)
   assert.equal(await page.locator('nav button').count(),keys.length)
+  for(const width of sizes){
+    await page.locator('#size').selectOption(String(width))
+    const labels=await page.locator('nav button').evaluateAll(nodes=>Object.fromEntries(nodes.map(el=>[el.dataset.key,el.textContent])))
+    for(const entry of source.filter(s=>s.width===width))assert.equal(labels[entry.key],entry.title)
+  }
   await page.locator('#compare').click()
   const measured=await page.evaluate(async({keys,sizes})=>{
     const out=[]
