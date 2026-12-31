@@ -12,7 +12,7 @@ data class BoardPoint(val x:Float,val y:Float) {
 }
 
 @Serializable
-data class BoardCamera(val scale:Float,val center:BoardPoint) {
+data class BoardCamera(val scale:Float,val center:BoardPoint,val fitted:Boolean=false) {
     init { require(scale in .15f..3.2f) }
 }
 

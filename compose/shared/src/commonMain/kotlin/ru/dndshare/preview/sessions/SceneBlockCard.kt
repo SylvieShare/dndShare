@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.*
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.serialization.json.*
@@ -78,7 +79,7 @@ internal fun blockHalfSize(row:JsonObject,preview:Int?=null):Offset {
 }
 
 @Composable
-internal fun BlockCard(row:JsonObject,refs:BlockReferences,active:Boolean,modifier:Modifier) {
+internal fun BlockCard(row:JsonObject,refs:BlockReferences,active:Boolean,modifier:Modifier,headerInset:Dp) {
     val type=row.text("type")
     val tint=when(type) {
         "combat" -> Share.colors.danger
@@ -101,7 +102,7 @@ internal fun BlockCard(row:JsonObject,refs:BlockReferences,active:Boolean,modifi
     }
     ShareTile(modifier.border(1.dp,tint.copy(alpha=if(active) .94f else .43f),MaterialTheme.shapes.medium),
         selected=active,padding=PaddingValues(12.dp),gap=7.dp) {
-        Row(horizontalArrangement=Arrangement.spacedBy(9.dp),verticalAlignment=Alignment.CenterVertically) {
+        Row(Modifier.padding(end=headerInset),horizontalArrangement=Arrangement.spacedBy(9.dp),verticalAlignment=Alignment.CenterVertically) {
             Icon(painterResource(icon),null,Modifier.size(20.dp),tint=tint)
             Column(Modifier.weight(1f)) {
                 Text(blockLabels[type].orEmpty().uppercase(),color=tint,fontSize=10.sp,lineHeight=12.sp,fontWeight=FontWeight.Bold)

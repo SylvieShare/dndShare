@@ -110,12 +110,25 @@ internal fun Modifier.storyEdges(curves:Map<StoryLink,StoryCurve>,epoch:Int,enab
         }
     }
 
+internal data class StoryPort(val origin:Offset, val size:Dp, val headerInset:Dp)
+
+internal fun storyPort(card:Rect, density:Float, blockScale:Float?):StoryPort {
+    val size=if (card.width<160f*density) 22.dp else 28.dp
+    val diameter=size.value*density
+    if(blockScale==null) return StoryPort(
+        Offset(card.right-diameter-3f*density,card.center.y-diameter/2f),size,0.dp)
+    // Keep the handle in the title strip, clear of dialogue and reward text.
+    // The card scales in world units, but the touch handle stays in screen dp.
+    val y=card.top+max(density,30f*blockScale*density-diameter/2f)
+    val x=card.right-diameter-12f*density
+    val inset=((size.value+16f)/blockScale-12f).coerceAtLeast(0f)
+    return StoryPort(Offset(x,y),size,inset.dp)
+}
+
 @Composable
-internal fun LinkPort(id:Long,name:String,card:Rect,block:Boolean,epoch:Int,
+internal fun LinkPort(id:Long,name:String,port:StoryPort,epoch:Int,
                       preview:(StoryWire?)->Unit,commit:(StoryWire)->Unit,inspect:()->Unit) {
-    val d=androidx.compose.ui.platform.LocalDensity.current.density
-    val size=if (card.width<160f*d) 22.dp else 28.dp
-    val origin=Offset(card.right-size.value*d-(if (block) 12f else 3f)*d,card.center.y-size.value*d/2)
+    val (origin,size)=port
     val currentCommit by rememberUpdatedState(commit)
     Box(Modifier.offset { IntOffset(origin.x.roundToInt(),origin.y.roundToInt()) }.size(size)
         .background(Share.colors.popup,CircleShape).border(1.dp,Share.colors.highlight.copy(alpha=.65f),CircleShape)

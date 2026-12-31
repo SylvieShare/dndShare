@@ -213,17 +213,17 @@ internal fun StoryGraph(
         }.focusRequester(focus).focusable()) {
         val width = maxWidth.value
         val height = maxHeight.value
-        fun fit(points: Map<Long, Offset>, opening:Boolean=false): Pair<Float,Offset> {
-            val x = points.values.minOf { it.x }
-            val y = points.values.minOf { it.y }
-            val content = Offset(points.entries.maxOf { (id,p) -> p.x + 2*sizes.getValue(id).x }-x,
-                points.entries.maxOf { (id,p) -> p.y + 2*sizes.getValue(id).y }-y)
-            val minScale=if (opening && width<560 && kind==StoryKind.Block) .86f else .18f
-            val ratio = minOf((width-28f)/content.x,(height-136f)/content.y).coerceIn(minScale,1f)
-            val left = minOf(88f,maxOf(14f,(width-content.x*ratio)/2f))
-            return ratio to (Offset(left,if (kind!=StoryKind.Chapter) 10f else if (width < 560f) 70f else 62f) - Offset(x,y)*ratio)
+        val bounds = remember(nodes,sizes) { storyBounds(nodes,sizes) }
+        val fit = remember(bounds,width,height,kind) {
+            fittedStoryCamera(bounds,androidx.compose.ui.geometry.Size(width,height),kind==StoryKind.Chapter)
         }
-        val initial = remember(nodes,sizes,width,height) { fit(nodes,opening=true) }
+        // Keep the readable opening scale for new boards. Only an explicit fit follows resizing.
+        val initial = remember(bounds,width,height,kind) {
+            val minScale=if (width<560 && kind==StoryKind.Block) .86f else .18f
+            val ratio = minOf((width-28f)/bounds.width,(height-136f)/bounds.height).coerceIn(minScale,1f)
+            val left = minOf(88f,maxOf(14f,(width-bounds.width*ratio)/2f))
+            ratio to (Offset(left,if (kind!=StoryKind.Chapter) 10f else if (width < 560f) 70f else 62f) - bounds.topLeft*ratio)
+        }
         val screenCenter = Offset(width/2f,height/2f)
         val limits=remember(nodes,sizes,initial,screenCenter) {
             // The fitted opening is also a valid camera on very tall or narrow screens.
@@ -237,7 +237,7 @@ internal fun StoryGraph(
             return screenCenter-Offset(point.x.coerceIn(limits.left,limits.right),
                 point.y.coerceIn(limits.top,limits.bottom))*factor
         }
-        val camera=layout.camera
+        val camera=if (layout.camera?.fitted==true) fit else layout.camera
         val zoom=camera?.scale ?: initial.first
         fun translation(view:BoardCamera) = clamp(screenCenter-view.center.offset()*view.scale,view.scale)
         fun setCamera(factor:Float,offset:Offset) {
@@ -256,8 +256,9 @@ internal fun StoryGraph(
         fun project(point: Offset) = (point * zoom + pan) * density
         fun transform(center: Offset, change: Offset, factor: Float) {
             if (drag!=null || moving!=null || wire!=null || ctrl) return
-            val old = layout.camera?.scale ?: activeZoom
-            val offset = layout.camera?.let(::translation) ?: activePan
+            val manual = layout.camera?.takeUnless { it.fitted }
+            val old = manual?.scale ?: activeZoom
+            val offset = manual?.let(::translation) ?: activePan
             val next = (old*factor).coerceIn(.15f,3.2f)
             setCamera(next,center / density + (offset - center / density)*(next/old) + change/density)
         }
@@ -411,8 +412,11 @@ internal fun StoryGraph(
                                 onDoubleTap = { enter(row) },
                             )
                         }
+                    val card=cards.getValue(id)
+                    val port=if (rows.size>1 && card.width>76f*density)
+                        storyPort(card,density,zoom.takeIf { kind==StoryKind.Block }) else null
                     if (kind==StoryKind.Block) {
-                        BlockCard(row,refs,id in selection || hit==id,control)
+                        BlockCard(row,refs,id in selection || hit==id,control,port?.headerInset ?: 0.dp)
                         if (!busy && !layout.multiple && !ctrl) {
                             val edge=center+Offset(middle.x*density*zoom,0f)
                             BlockWidthHandle(id,row.recordTitle(),edge,middle.y*2*density*zoom,zoom,
@@ -430,9 +434,8 @@ internal fun StoryGraph(
                                 },save={ resize(id,it) })
                         }
                     } else StoryNode(row,kind,id in selection || hit==id,control,zoom)
-                    if (!busy && !ctrl && !layout.multiple && rows.size>1 && moving==null && drag==null &&
-                        cards.getValue(id).width>76f*density) {
-                        LinkPort(id,row.recordTitle(),cards.getValue(id),kind==StoryKind.Block,epoch,{ wire=it },::connect) { inspect(row) }
+                    if (port!=null && !busy && !ctrl && !layout.multiple && moving==null && drag==null) {
+                        LinkPort(id,row.recordTitle(),port,epoch,{ wire=it },::connect) { inspect(row) }
                     }
                 }
             }
@@ -454,10 +457,9 @@ internal fun StoryGraph(
                 ShareButton({ selecting = true }, enabled = !busy) { Text("Действия · " + chosen.size) }
             }
             ShareTextButton({ zoomBy(.8f) }) { Text("−") }
-            ShareTextButton({
-                val (factor,start) = fit(nodes+positions)
-                setCamera(factor,start)
-            }) { Text("Вписать") }
+            ShareChip(camera?.fitted==true, { layout.camera=fit },enabled=moving==null && drag==null) {
+                Text("Вписать")
+            }
             ShareTextButton({ zoomBy(1.25f) }) { Text("+") }
             ShareChip(layout.multiple,{
                 layout.multiple = !layout.multiple

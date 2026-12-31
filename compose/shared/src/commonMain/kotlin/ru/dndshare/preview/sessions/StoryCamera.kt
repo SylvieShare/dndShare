@@ -5,7 +5,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import ru.dndshare.data.BoardCamera
 import ru.dndshare.data.PriorCamera
+
+internal fun storyBounds(nodes: Map<Long,Offset>, halfSizes: Map<Long,Offset>) = Rect(
+    nodes.values.minOf { it.x }, nodes.values.minOf { it.y },
+    nodes.entries.maxOf { (id,p) -> p.x + halfSizes.getValue(id).x * 2f },
+    nodes.entries.maxOf { (id,p) -> p.y + halfSizes.getValue(id).y * 2f },
+)
+
+/** Fit within the visible graph, leaving space for the arc picker and zoom controls. */
+internal fun fittedStoryCamera(bounds: Rect, viewport: Size, chapters: Boolean): BoardCamera {
+    val top = if (chapters) 70f else 14f
+    val bottom = 68f
+    val scale = minOf(
+        (viewport.width - 28f) / bounds.width.coerceAtLeast(1f),
+        (viewport.height - top - bottom) / bounds.height.coerceAtLeast(1f),
+    ).coerceIn(.15f,1f)
+    val center = bounds.center + Offset(0f,(bottom - top) / (2f * scale))
+    return BoardCamera(scale,center.point(),fitted=true)
+}
 
 /** Vue draws behind the surrounding panels. Compose puts the graph inside those panels.
  * The saved translation is in CSS pixels. Convert once, after layout, into local dp. */
@@ -31,11 +50,9 @@ internal fun Modifier.restoreStoryCamera(
         if (layout.camera!=null || !coordinates.isAttached) return@onGloballyPositioned
         val viewport=Size(coordinates.size.width/density,coordinates.size.height/density)
         if (viewport.minDimension<=0f) return@onGloballyPositioned
-        val bounds=Rect(nodes.values.minOf { it.x },nodes.values.minOf { it.y },
-            nodes.entries.maxOf { (id,p)->p.x+sizes.getValue(id).x*2f },
-            nodes.entries.maxOf { (id,p)->p.y+sizes.getValue(id).y*2f })
+        val bounds=storyBounds(nodes,sizes)
         val offset=inherited.localPan(coordinates.positionInRoot()/density,viewport,bounds)
-        layout.camera=ru.dndshare.data.BoardCamera(inherited.scale,((viewport.center-offset)/inherited.scale).point())
+        layout.camera=BoardCamera(inherited.scale,((viewport.center-offset)/inherited.scale).point())
         layout.inherited=null
     }
 }

@@ -18,6 +18,33 @@ class StoryWiresTest {
         assertEquals(Offset(-176f,120f),panned.localPan(Offset(76f,230f),phone,content))
     }
 
+    @Test fun explicitFitCentersTheContentBetweenToolbarsAndAdaptsToTheViewport() {
+        val content=Rect(-120f,20f,520f,452f)
+        for(width in listOf(313f, 1040f)) for(chapters in listOf(false,true)) {
+            val viewport=androidx.compose.ui.geometry.Size(width,690f)
+            val camera=fittedStoryCamera(content,viewport,chapters)
+            assertTrue(camera.fitted)
+            assertEquals(if(width==313f) .4453125f else 1f,camera.scale,.0001f)
+            val pan=viewport.center-camera.center.offset()*camera.scale
+            val projected=content.center*camera.scale+pan
+            assertEquals(width/2f,projected.x,.01f)
+            assertEquals(if(chapters) 346f else 318f,projected.y,.01f)
+            assertTrue(content.left*camera.scale+pan.x >= 13.99f)
+            assertTrue(content.bottom*camera.scale+pan.y <= viewport.height-68f)
+        }
+    }
+
+    @Test fun connectionHandleLeavesRoomForTitleAndClearsDialogue() {
+        for(scale in listOf(.4453125f,1f,2f)) for(density in listOf(1f,2.625f)){
+            val card=Rect(16f,52f,16f+300*scale*density,52f+165*scale*density)
+            val port=storyPort(card,density,scale)
+            val titleEnd=card.right-(12f+port.headerInset.value)*scale*density
+            assertTrue(titleEnd < port.origin.x)
+            assertTrue(port.origin.y>=card.top)
+            assertTrue(port.origin.y+port.size.value*density<=card.top+55f*scale*density)
+        }
+    }
+
     private val a=Rect(0f,0f,200f,100f)
     private val b=Rect(300f,20f,420f,160f)
     private val c=Rect(0f,400f,120f,500f)

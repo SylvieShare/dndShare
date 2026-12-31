@@ -127,6 +127,37 @@ export async function priorSessionSmoke(page,url,capture,requests) {
   await page.setViewportSize({width:390,height:915})
   await enter(session,'prior-story-phone',blocksReady)
   assert.deepEqual(await position(board),camera)
+  if(process.argv.includes('--prior-fit')){
+    const updated=async predicate=>{
+      const until=Date.now()+6500
+      let value
+      do {
+        value=await position(board)
+        if(value && predicate(value))return value
+        await page.waitForTimeout(100)
+      }while(Date.now()<until)
+      assert.fail('Unexpected graph camera '+JSON.stringify(value))
+    }
+    await page.mouse.click(185,882)
+    await capture('story-fit-phone',800)
+    const phone=await updated(c=>c.fitted && c.scale<camera.scale)
+    assert.ok(phone.scale<camera.scale,JSON.stringify(phone))
+    await page.setViewportSize({width:1440,height:980})
+    await capture('story-fit-wide',900)
+    const wide=await updated(c=>c.fitted && c.scale>phone.scale)
+    assert.ok(Math.abs(wide.scale-1)<.01,JSON.stringify(wide))
+    assert.ok(Math.abs(wide.center.x-320)<1 && Math.abs(wide.center.y-243)<1,JSON.stringify(wide))
+    await page.setViewportSize({width:390,height:915})
+    await enter(session,'story-fit-reopened',blocksReady)
+    assert.deepEqual(await updated(c=>c.fitted && c.scale===phone.scale),phone)
+    await page.keyboard.press('Equal')
+    const manual=await updated(c=>!c.fitted && c.scale>phone.scale)
+    assert.ok(Math.abs(manual.scale/phone.scale-1.15)<.001)
+    await page.setViewportSize({width:1440,height:980})
+    await page.waitForTimeout(850)
+    assert.deepEqual(await position(board),manual,'Manual zoom must exit auto-fit')
+    console.log('Verified story fit and manual zoom',phone.scale,wide.scale,manual.scale)
+  }
   assert.ok(requests.slice(before).includes('GET /sessions/table/scenes/11/block-graph'))
   assert.ok(!requests.some(r=>r.startsWith('PATCH /sessions/table')))
 }

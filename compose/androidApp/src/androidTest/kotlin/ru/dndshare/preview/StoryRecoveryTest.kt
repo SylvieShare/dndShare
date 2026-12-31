@@ -17,6 +17,40 @@ import org.junit.runner.RunWith
 class StoryRecoveryTest {
     @get:Rule val ui=createAndroidComposeRule<MainActivity>()
 
+    @Test fun explicitFitPersistsAndManualZoomTakesOver() {
+        val args=InstrumentationRegistry.getArguments()
+        assumeTrue(args.getString("fixture")=="story-fit")
+        check(ui.activity.packageName=="ru.dndshare.preview.smoke")
+        ui.waitUntil(20000) { ui.onAllNodesWithText("Аделина").onFirst().isDisplayed() }
+        AndroidStorage(ui.activity.applicationContext).use { store ->
+            val key="account:7:story-board:table:blocks:11:camera"
+            fun camera()=runBlocking { store.read(key) }?.let { Json.parseToJsonElement(it).jsonObject }
+            if(args.getString("phase")=="fit"){
+                check(runBlocking { store.replace("account:7:story-position:table",null,
+                    """{"arc":5,"chapter":1,"scene":11}""") })
+            }
+            ui.runOnUiThread {
+                val current=ui.activity
+                current.startActivity(Intent(Intent.ACTION_VIEW,
+                    Uri.parse("dndshare-preview://open/sessions/table?view=story"),current,MainActivity::class.java))
+            }
+            val fit=ui.onNodeWithText("Вписать")
+            ui.waitUntil(20000) { fit.isDisplayed() }
+            if(args.getString("phase")=="fit")fit.performClick()
+            ui.waitUntil(10000) { camera()?.get("fitted")==JsonPrimitive(true) && ui.onAllNodes(isSelected() and hasText("Вписать")).fetchSemanticsNodes().isNotEmpty() }
+            val previous=checkNotNull(camera())["scale"]!!.jsonPrimitive.float
+            check(previous in .15f..1f)
+            if(args.getString("phase")=="zoom") {
+                ui.onNode(hasText("+") and hasAnySibling(hasText("Вписать"))).performClick()
+                ui.waitUntil(10000) {
+                    val current=camera()
+                    current!=null && current["fitted"]!=JsonPrimitive(true) && current["scale"]!!.jsonPrimitive.float>previous
+                }
+                fit.assertIsNotSelected()
+            }
+        }
+    }
+
     @Test fun missingSceneReturnsToChapterAcrossRestarts() {
         val args=InstrumentationRegistry.getArguments()
         assumeTrue(args.getString("fixture")=="story-recovery")
