@@ -15,6 +15,17 @@ import ru.dndshare.data.*
 import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
+internal fun ChronicleSaves.impactHint(key:String,decision:String,damage:Boolean,effect:Boolean):String =
+    when (outcome(key,decision)) {
+        "success" -> when {
+            !damage -> "Успех · без эффекта"
+            halfOnSuccess -> "Успех · половина урона"+if (effect) ", без эффекта" else ""
+            else -> "Успех · без урона"+if (effect) " и эффекта" else ""
+        }
+        "failure" -> if (!damage) "Провал" else "Провал · полный урон"+if (effect) " и эффект" else ""
+        else -> ""
+    }
+
 private data class Picker(val step:ChronicleStep,val single:String?=null,val decision:String="")
 private data class Options(val targets:List<JsonObject>,val profiles:Map<String,SaveProfile>,val effects:List<JsonObject>)
 private fun JsonObject.targets(field:String)=get(field).arrayValue().filterIsInstance<JsonObject>()
@@ -82,6 +93,7 @@ private fun EventTargetDialog(view:SessionView,event:JsonObject,picker:Picker,en
     val data=event["data"].objectValue()
     val save=data["savingThrow"].objectValue()
     val step=picker.step
+    val saves=remember(save) { ChronicleSaves(save) }
     val request=rememberRequest(view.session.uuid,event,picker) {
         val used=when(step) {
             ChronicleStep.Save -> save.targets("results")
@@ -127,11 +139,19 @@ private fun EventTargetDialog(view:SessionView,event:JsonObject,picker:Picker,en
                 for (target in available.targets) {
                     val key=requireNotNull(sequenceTargetKey(target))
                     val profile=available.profiles[key]
-                    val summary=if (profile==null) "" else signed(profile.request.bonus)+" · "+
-                        modes.first { it.first==profile.mode(mode) }.second
+                    val summary=when {
+                        step==ChronicleStep.Impact -> saves.impactHint(key,picker.decision,damage,effect.isNotBlank())
+                        profile!=null -> signed(profile.request.bonus)+" · "+modes.first { it.first==profile.mode(mode) }.second
+                        else -> ""
+                    }
                     ImpactTarget(target, key in selected, summary, armor, redTargets, if (picker.single != null) null else ({
                         selected = if (key in selected) selected-key else selected+key
                     }))
+                }
+                if (step==ChronicleStep.Impact && available.targets.isNotEmpty()) {
+                    if (damage && redOptions.isEmpty()) ShareHint("Урон учитывает защиту и сначала расходует временные хиты.")
+                    if (!damage && available.effects.isEmpty() && picker.decision!="success")
+                        ShareHint("Для этого источника не настроен эффект.")
                 }
                 if (available.effects.isNotEmpty()) {
                     val entries=available.effects.map { link ->
@@ -153,6 +173,7 @@ private fun EventTargetDialog(view:SessionView,event:JsonObject,picker:Picker,en
                 repo.submit(view,event,step,chosen,plans,key,picker.decision)
             }
         },enabled=enabled && options!=null && !request.loading && request.failure==null &&
+            (step!=ChronicleStep.Impact || damage || effect.isNotBlank() || picker.decision=="success") &&
             (chosen.isNotEmpty() || step==ChronicleStep.Targets) && chosen.size<=50 && (condition.isBlank() || confirm)) {
             Text(title+" · "+chosen.size)
         }

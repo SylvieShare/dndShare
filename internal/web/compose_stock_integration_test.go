@@ -24,7 +24,14 @@ func TestComposeStockPostgres(t *testing.T) {
 		sheet := dndReleaseSheet
 		sheet.name = "catalogue"
 		sheet.document = `{"values":{"name":"Аделина","hp":{"current":21,"max":29},"lvl":{"level":4}}}`
-		runSeededComposeFixture(t, "stock-postgres.mjs", sheet, seedStockCatalogue)
+		runSeededComposeFixture(t, "stock-postgres.mjs", sheet, func(t *testing.T, f authHTTPFixture) {
+			seedStockCatalogue(t, f)
+			_, err := f.pool.Exec(t.Context(), `UPDATE dndshare."char" SET data='{"values":{"name":"Мирра","hp":{"current":25,"max":25},"lvl":{"level":4}}}'
+                WHERE user_id=(SELECT id FROM dndshare.users WHERE login='release-peer')`)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}, "peer")
 	})
 	t.Run("exchange", func(t *testing.T) {
 		f := runSeededComposeFixture(t, "stock-postgres.mjs", dndReleaseSheet, seedStockCatalogue)

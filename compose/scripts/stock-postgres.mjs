@@ -294,5 +294,7 @@ async function catalogueWeapon({master,owner,uuid,room,contents,open}){
   assert.deepEqual(damage.savingThrow,{ability:2,dc:13,onSuccess:'half',results:[]})
   assert.deepEqual(damage.result,line.result)
   assert.ok(rolls.some(e=>e.data.attackRoll))
+  const {applyWave}=await import('./weapon-area-postgres.mjs')
+  await applyWave({origin,master,owner,hero,room,open,login,tap,shot,event:rolls.find(e=>e.data.damageRoll)})
   console.log('Catalogue weapon retained its base, charges and both rolls across reload')
 }

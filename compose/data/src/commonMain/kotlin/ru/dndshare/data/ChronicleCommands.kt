@@ -18,6 +18,17 @@ data class ChroniclePending(
     val body:JsonObject,val rolls:List<TableRoll>,
 )
 
+/** One result per target. An explicit GM decision can override only an existing roll. */
+class ChronicleSaves(save:JsonObject) {
+    private val rows=save["results"].arrayValue().filterIsInstance<JsonObject>().associateBy { it.text("key") }
+    val halfOnSuccess=save.text("onSuccess")=="half"
+    operator fun contains(key:String)=key in rows
+    fun outcome(key:String,decision:String=""):String? {
+        val row=rows[key] ?: return null
+        return decision.ifBlank { if (row["success"]==JsonPrimitive(true)) "success" else "failure" }
+    }
+}
+
 /** Persist the prepared dice and identities only. Retry reuses server d20 receipts. */
 class ChronicleCommands internal constructor(
     private val http:Transport,private val local:LocalStore,private val user:User?,
@@ -57,7 +68,7 @@ class ChronicleCommands internal constructor(
         val data=event["data"].objectValue()
         require(data["sequence"] !is JsonObject)
         val save=data["savingThrow"].objectValue()
-        val rows=save["results"].arrayValue().associate { it.jsonObject.text("key") to it.jsonObject }
+        val rows=ChronicleSaves(save)
         val id=requireNotNull(event["id"].referenceId())
         val actionId=Uuid.random().toString()
         val targets=chosen.associateBy { requireNotNull(sequenceTargetKey(it)) }
@@ -87,10 +98,7 @@ class ChronicleCommands internal constructor(
                         for ((key,row) in targets) add(buildJsonObject {
                             require(key !in applied)
                             put("target",requireNotNull(applicationTarget(row)))
-                            val result=rows[key]
-                            if (result!=null) put("outcome",outcome.ifBlank {
-                                if (result["success"]==JsonPrimitive(true)) "success" else "failure"
-                            })
+                            rows.outcome(key,outcome)?.let { put("outcome",it) }
                         })
                     })
                 }
