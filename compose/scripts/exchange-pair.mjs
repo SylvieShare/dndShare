@@ -56,7 +56,7 @@ export async function exchangePair(page,url,capture,requests,output){
   }finally{await other.close()}
 }
 
-export async function playExchange({page,receiver,url,capture,shot,tap,reject,senderId,recipientId}){
+export async function playExchange({page,receiver,url,capture,shot,tap,reject,senderId,recipientId,whileReserved}){
   const send=(x,y)=>tap(page,x,y)
   const receive=(x,y)=>tap(receiver,x,y)
   const noticeRegion=()=>receiver.screenshot({clip:{x:24,y:827,width:326,height:63}})
@@ -158,6 +158,7 @@ export async function playExchange({page,receiver,url,capture,shot,tap,reject,se
     .filter(entry=>entry.override?.name==='Мел').map(entry=>[entry.uid,entry.count])
   assert.deepEqual(stacks(await sent(2)),[])
   assert.deepEqual(stacks(await receivedSheet(1)),[])
+  await whileReserved?.(transfer)
   const resolve=to+'/item-transfers/'+transfer.id+'/resolve'
   const [answer]=await Promise.all([
     receiver.waitForResponse(r=>r.url()===resolve && r.request().method()==='POST',{timeout:8500}),
