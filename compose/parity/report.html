@@ -28,16 +28,19 @@ a{color:#c7b5ff;margin-right:12px}
 <p>Этап показывает открытые сценарии. Для приёмки нужны доказательства по четырём критериям. Полный набор кадров означает пары на 390, 834 и 1440 пикселях без предупреждений стенда и с проверенными отпечатками обоих клиентов. На телефоне и планшете проверяется свайп, на десктопе жест сохраняет активную вкладку, затем клик открывает магию.</p><section id="plan"></section></details>
 <nav><input id="q" placeholder="Поиск по задаче, экрану, тесту" aria-label="Поиск"><select id="group" aria-label="Раздел"><option value="">Все разделы</option></select>
 <select id="status" aria-label="Статус"><option value="">Все статусы</option><option value="open">Не закрыто</option><option value="~">Частично</option><option value="?">Не проверено</option><option value="-">Отсутствует</option><option value="done">Закрыто</option></select>
-<select id="priority" aria-label="Приоритет"><option value="">Все приоритеты</option><option value="1">P1</option><option value="2">P2</option><option value="3">P3</option></select><select id="axis" aria-label="Критерий"><option value="">Все критерии</option></select><button id="reset">Сбросить</button></nav>
+<select id="priority" aria-label="Приоритет"><option value="">Все приоритеты</option><option value="1">P1</option><option value="2">P2</option><option value="3">P3</option></select><select id="axis" aria-label="Критерий"><option value="">Все критерии</option></select><select id="images" aria-label="Снимки"><option value="">Все наборы снимков</option></select><button id="reset">Сбросить</button></nav>
 <output id="count"></output><section id="totals" aria-label="Проверено по критериям"></section><main></main>
 <script>
 const {revision,bundles,areas,scenarios,evidence,shots,plan,gallery}=/*DATA*/
 const labels=['Функции','Правила','Визуал','Жесты и ввод']
 const states={'?':'Нет сверки','~':'Частично','-':'Нет','+':'Проверено'}
-const [q,group,statusFilter,priority,axis]=document.querySelectorAll('input,select')
+const [q,group,statusFilter,priority,axis,imageFilter]=document.querySelectorAll('input,select')
 const main=document.querySelector('main')
 const add=(parent,tag,text)=>{const el=document.createElement(tag);if(text)el.textContent=text;parent.append(el);return el}
 labels.forEach((name,i)=>add(axis,'option',name).value=i)
+const visual=Object.assign({},...plan.map(stage=>stage.visual))
+const coverageLabels={unassigned:'Сцена не назначена',absent:'Нет снимков в отчёте',partial:'Неполный набор',flagged:'С замечаниями',complete:'Все пары без замечаний'}
+for(const [state,name] of Object.entries(coverageLabels))add(imageFilter,'option',name).value=state
 const versions=bundles.map((hash,i)=>hash?['Vue','Compose'][i]+' '+hash.slice(0,12):'').filter(Boolean)
 document.querySelector('#rev').textContent=['Реестр '+revision,...versions].join(' · ')
 for(const [id,[name]] of Object.entries(areas))add(group,'option',name).value=id
@@ -46,10 +49,12 @@ const buttons=plan.map((stage,i)=>{
  const b=add(document.querySelector('#plan'),'button')
  add(b,'b',(i+1)+' · '+stage.title)
  add(b,'small','Открыто '+stage.open+' из '+stage.total+' · P1 '+stage.p1+' · без полного набора кадров '+stage.gaps.length)
+ const coverage=Object.values(stage.visual)
+ add(b,'small','Без сцены '+coverage.filter(c=>c.state==='unassigned').length+' · Полных наборов '+coverage.filter(c=>c.state==='complete').length)
  add(b,'small',stage.exit)
  b.onclick=()=>{
    selectedStage=selectedStage===stage?null:stage
-   for(const el of [q,group,priority,axis])el.value=''
+   for(const el of [q,group,priority,axis,imageFilter])el.value=''
    statusFilter.value=selectedStage?'open':''
    render()
  }
@@ -67,6 +72,8 @@ function render(){
    const [id,p,marks,goal,tests,scenes='',tabs='']=row
    if(!id.startsWith(area+'.') || (priority.value && p!=priority.value))continue
    if(![...row,name,vue,ui,owner,routes].join(' ').toLowerCase().includes(q.value.trim().toLowerCase()))continue
+   const review=visual[id]
+   if(imageFilter.value&&review.state!==imageFilter.value)continue
    const filter=statusFilter.value
    const grade=axis.value===''?marks:marks[Number(axis.value)]
    const verified=[...grade].every(c=>c==='+')
@@ -74,7 +81,7 @@ function render(){
    if(!heading){add(main,'h2',name+' · '+ref);heading=true}
    visible.push(row)
    const entry=add(main,'article'), text=add(entry,'div')
-   add(text,'small','P'+p+'   /   '+id);add(text,'div',goal)
+   add(text,'small','P'+p+'   /   '+id+' · '+coverageLabels[review.state]);add(text,'div',goal)
    const axes=add(entry,'aside')
    labels.forEach((name,i)=>{const slot=add(axes,'span',name);slot.dataset.state=marks[i];add(slot,'div',states[marks[i]])})
    const detail=add(entry,'details')
@@ -84,6 +91,8 @@ function render(){
      link.href='comparison.html#'+encodeURIComponent(key)
    }
    add(detail,'summary','Код и проверки'+(seen.length?' · снимков '+seen.length+' · с замечаниями '+seen.filter(s=>s.warnings.length).length:''))
+   if(review.missing.length)add(detail,'small','Не хватает пар · '+review.missing.join(', '))
+   if(review.warnings.length)add(detail,'small','Проверить пары · '+review.warnings.join(', '))
    for(const line of ['Vue · '+vue,'Compose · '+ui,'Правила или данные · '+owner,routes&&'Маршруты · '+routes,tabs&&'Вкладки и показатели · '+tabs,'Связанные тесты · '+tests,scenes&&'Сцены · '+scenes])if(line)add(detail,'small',line)
    for(const [index,files] of Object.entries(evidence[id]||{}))add(detail,'small',labels[index]+' · '+files.join(', '))
    for(const s of seen)if(s.warnings.length)add(detail,'small',s.key+' '+s.width+' '+(s.client?'Compose':'Vue')+' · '+s.warnings.join(', '))
@@ -104,6 +113,6 @@ function render(){
  })
 }
 document.querySelector('nav').oninput=e=>{if(e.target===group)selectedStage=null;render()}
-document.querySelector('#reset').onclick=()=>{selectedStage=null;for(const el of [q,group,statusFilter,priority,axis])el.value='';render()}
+document.querySelector('#reset').onclick=()=>{selectedStage=null;for(const el of [q,group,statusFilter,priority,axis,imageFilter])el.value='';render()}
 render()
 </script></html>

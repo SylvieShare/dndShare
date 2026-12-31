@@ -76,6 +76,13 @@ export async function wizardReview(page,origin,client,red,save,requests) {
   }
   await next()
   await shot('shop')
+  if(!red)await page.getByRole('button',{name:'Добавить Учебный клинок',exact:true}).click({timeout:5000})
   await next()
+  // Match the final stage of wizardFlow instead of comparing an empty Vue form.
+  const name=red?'Nova':'Elara'
+  const field=red?page.getByRole('textbox').first():page.getByPlaceholder('Как зовут героя?')
+  await field.fill(name,{timeout:5000})
+  await page.waitForTimeout(500)
+  if(await field.inputValue()!==name)throw Error('Wizard name was not retained')
   await shot('final')
 }

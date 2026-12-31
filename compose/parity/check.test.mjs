@@ -66,3 +66,17 @@ test('replacing a legacy route owner requires an explicit baseline update',()=>{
   changed.sheet[2]='features/unknown'
   assert.ok(validate(changed).includes('Unknown Vue source features/unknown'))
 })
+
+test('visual audit distinguishes missing scenarios, missing evidence and warnings',()=>{
+  const rows=[['sheet.none',1,'~~~~'],['sheet.unseen',1,'~~~~','','','other'],
+    ['sheet.one',1,'~~~~','','','sheet'],['sheet.two',1,'~~~~','','','sheet other']]
+  const shots=[390,834,1440].flatMap(width=>[0,1].map(client=>({key:'sheet',width,client,warnings:[]})))
+  const audit=()=>readiness(areas,rows,shots).find(r=>r.total)
+  assert.deepEqual(Object.values(audit().visual).map(c=>c.state),['unassigned','absent','complete','partial'])
+  assert.deepEqual(audit().visual['sheet.two'].missing,['other · 390','other · 834','other · 1440'])
+  assert.equal(audit().open,4)
+  shots[0].warnings.push('worker')
+  assert.equal(audit().visual['sheet.one'].state,'flagged')
+  assert.deepEqual(audit().visual['sheet.two'].warnings,['sheet · 390'])
+  assert.equal(audit().gaps.length,4)
+})
