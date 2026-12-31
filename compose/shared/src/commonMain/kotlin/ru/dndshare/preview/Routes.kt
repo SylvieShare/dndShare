@@ -51,7 +51,8 @@ internal fun appPath(input: String): String? {
             val name=section.relationKey
             return path+"?view="+section.endpoint+(positive(name)?.let { "&$name=$it" } ?: "")
         }
-        if (view in setOf("story","maps","globalMaps","events","settings","music","combat")) return "$path?view=$view"
+        if (view=="events") return "$path?view=events"+(positive("event")?.let { "&event=$it" } ?: "")
+        if (view in setOf("story","maps","globalMaps","settings","music","combat")) return "$path?view=$view"
         if (requested != null || view in setOf("journal","schedule"))
             return path + "?view=journal" + (requested?.let { "&occurrence=$it" } ?: "")
     }

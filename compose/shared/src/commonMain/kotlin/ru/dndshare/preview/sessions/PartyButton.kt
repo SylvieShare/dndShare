@@ -52,12 +52,22 @@ internal fun PartyButton(access:PartyAccess) {
         if (session==null || offline) PartyInbox()
         else space.exchange.inbox(id,session)
     }
-    val waiting=inbox.value?.count ?: 0
+    val choices=remember(live.events,id,space.user?.id,live.connected) {
+        if (!live.connected) emptyList() else live.events.mapNotNull { it.pendingSpellChoice(space.user?.id,id) }
+    }
+    val waiting=(inbox.value?.count ?: 0)+choices.size
+    val nav=LocalNav.current
+    val showChoice:(Long)->Unit = { event ->
+        if (!offline && session!=null && choices.any { it.id==event }) {
+            open=false
+            nav.go("/sessions/"+session+"?view=events&event="+event)
+        }
+    }
     var startTab by remember(id,session) { mutableIntStateOf(0) }
     val drafts=remember(space,id,session) { ChatDrafts() }
     var startPeer by remember(id,session) { mutableStateOf("") }
     var startRound by remember(id,session) { mutableStateOf(false) }
-    SessionNotices(session,live,open,inbox.value,id,onRound={ peer ->
+    SessionNotices(session,live,open,inbox.value,id,onChoice=showChoice,onRound={ peer ->
         startPeer=peer
         startRound=true
         open=true
@@ -76,7 +86,6 @@ internal fun PartyButton(access:PartyAccess) {
     }
     if (!open) return
     var busy by remember { mutableStateOf(false) }
-    val nav=LocalNav.current
     fun finish() {
         if (busy) return
         open=false
@@ -156,21 +165,28 @@ internal fun PartyButton(access:PartyAccess) {
                                 }
                                 if (canGiveItems) ShareSecondaryButton({ openExchange("dm",1) }) { Text("Передать мастеру") }
                             }
-                            1 -> Loaded(inbox) { received ->
-                                if (received.partial) ShareTextButton(inbox::retry) { Text("Повторить загрузку части событий") }
-                                if (received.count==0) ShareHint("Нет новых предложений или сообщений.")
-                                if (received.offers.isNotEmpty()) ShareValueRow(offerHeading(received.offers),
-                                    received.offers.size.toString(),filled=true,onClick={ openExchange("",2) })
-                                for (events in inboxThreads(received.events,id)) {
-                                    val event=events.first()
-                                    val data=event["data"].objectValue()
-                                    val other=interactionPeer(data,id) ?: continue
-                                    val title=others.firstOrNull { it.text("charUuid")==other }?.participantName()
-                                        ?: event.text("actorName").ifBlank { "Игрок" }
-                                    ShareTile(Modifier.fillMaxWidth(),onClick={ startRound=event.text("type")=="rps_challenge";openExchange(other,0) }) {
-                                        Text(if (events.size>1) "$title · ${events.size}" else title)
-                                        ShareHint(if (event.text("type")=="chat_message") data.text("message")
-                                            else "Камень, ножницы, бумага")
+                            1 -> Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                                for (cast in choices) ShareTile(Modifier.fillMaxWidth(),
+                                    onClick=if (busy || offline) null else ({ showChoice(cast.id) })) {
+                                    ShareTitle(cast.choiceTitle())
+                                    ShareHint("Выбрать тип урона в хронике")
+                                }
+                                Loaded(inbox) { received ->
+                                    if (received.partial) ShareTextButton(inbox::retry) { Text("Повторить загрузку части событий") }
+                                    if (waiting==0) ShareHint("Нет новых предложений или сообщений.")
+                                    if (received.offers.isNotEmpty()) ShareValueRow(offerHeading(received.offers),
+                                        received.offers.size.toString(),filled=true,onClick={ openExchange("",2) })
+                                    for (events in inboxThreads(received.events,id)) {
+                                        val event=events.first()
+                                        val data=event["data"].objectValue()
+                                        val other=interactionPeer(data,id) ?: continue
+                                        val title=others.firstOrNull { it.text("charUuid")==other }?.participantName()
+                                            ?: event.text("actorName").ifBlank { "Игрок" }
+                                        ShareTile(Modifier.fillMaxWidth(),onClick={ startRound=event.text("type")=="rps_challenge";openExchange(other,0) }) {
+                                            Text(if (events.size>1) "$title · ${events.size}" else title)
+                                            ShareHint(if (event.text("type")=="chat_message") data.text("message")
+                                                else "Камень, ножницы, бумага")
+                                        }
                                     }
                                 }
                             }

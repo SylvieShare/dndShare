@@ -77,6 +77,17 @@ internal fun ChronicleEvents(view:SessionView,rows:List<JsonObject>) {
     var expired by remember(filter) { mutableStateOf(false) }
     val atTop by remember(state) { derivedStateOf { !state.canScrollBackward } }
     KeepFeedPosition(state,keys,filter) { expired=true }
+    val requested=linkArgument(LocalNav.current.current,"event")?.toLongOrNull()
+    var located by remember(id,requested) { mutableStateOf(false) }
+    LaunchedEffect(requested,keys) {
+        if (requested!=null && !located) {
+            val position=keys.indexOf(requested)
+            if (position>=0) {
+                state.requestScrollToItem(position)
+                located=true
+            }
+        }
+    }
     LaunchedEffect(atTop) { if (atTop) expired=false }
     val scope=rememberCoroutineScope()
     val transfers=remember(id) { mutableStateMapOf<Long,JsonObject>() }

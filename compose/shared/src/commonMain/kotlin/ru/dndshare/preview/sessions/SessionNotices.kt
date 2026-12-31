@@ -11,15 +11,17 @@ import ru.dndshare.preview.*
 @Composable
 internal fun SessionNotices(
     session: String?,live: LiveSession,reading: Boolean,inbox: PartyInbox? = null,
-    character: String? = null,onRound: ((String)->Unit)? = null,open: (String?) -> Unit,
+    character: String? = null,onRound: ((String)->Unit)? = null,onChoice: ((Long)->Unit)? = null,open: (String?) -> Unit,
 ) {
     val user = LocalSpace.current.user?.id ?: return
     if (session == null) return
     val notices = LocalNotices.current
     val latest by rememberUpdatedState(open)
     val game by rememberUpdatedState(onRound)
+    val choice by rememberUpdatedState(onChoice)
     val feed = remember(session,user,notices,character) {
-        SessionNoticeFeed(session,user,notices,character,{ peer -> game?.invoke(peer) ?: latest(peer) }) { latest(it) }
+        SessionNoticeFeed(session,user,notices,character,{ peer -> game?.invoke(peer) ?: latest(peer) },
+            onChoice={ id -> choice?.invoke(id) ?: latest(null) }) { latest(it) }
     }
     DisposableEffect(feed) { onDispose { feed.clear() } }
     LaunchedEffect(feed,live.events,live.connected,live.revoked,reading,inbox) {
@@ -28,10 +30,20 @@ internal fun SessionNotices(
     }
 }
 
+internal fun JsonObject.pendingSpellChoice(user:Long?,character:String?):SpellSequence? {
+    if (user==null || text("type")!="dice_roll" || get("authorUserId").referenceId()!=user ||
+        (character!=null && text("actorCharUuid")!=character)) return null
+    return SpellSequence.read(this)?.takeIf { it.can(SequenceStep.Choose) && it.choices.isNotEmpty() }
+}
+
+internal fun SpellSequence.choiceTitle():String =
+    event["data"].objectValue()["source"].objectValue().text("name").ifBlank { event.text("action") }
+        .ifBlank { "Заклинание" } + if (count>1) " · Снаряд $projectile из $count" else ""
+
 /** Merge the live chronicle and the sheet inbox. Only the live source owns event revisions. */
 internal class SessionNoticeFeed(
     session: String,private val user: Long,private val notices: NoticeCenter,
-    private val character: String?,private val onRound: ((String)->Unit)? = null,private val open: (String?) -> Unit,
+    private val character: String?,private val onRound: ((String)->Unit)? = null,private val onChoice: ((Long)->Unit)? = null,private val open: (String?) -> Unit,
 ) {
     private val scope="session:$session:"
     private val seen=mutableMapOf<String,JsonObject>()
@@ -98,6 +110,14 @@ internal class SessionNoticeFeed(
         val phase=if(type=="rps_challenge") listOf(status,data.text("senderReady"),data.text("recipientReady")).joinToString(":") else ""
         val delivery="$user:$key:$phase"
         if (!offer) notices.entries.removeAll { it.key==key }
+        val cast=event.pendingSpellChoice(user,character)
+        if (cast!=null) {
+            if (notices.firstDelivery("$user:$key:choice:"+cast.revision) && !reading) {
+                notices.post(AppNotice("Выберите тип урона",cast.choiceTitle(),key=key,duration=12000,
+                    action="Открыть хронику",open={ onChoice?.invoke(cast.id) ?: open(null) }))
+            }
+            return
+        }
         if (actor==user || author==null || author<=0) return
         if (initial && !(recipient && !owner && pending && type in setOf("item_transfer","rps_challenge"))) return
         val peer=if (character!=null && interaction) interactionPeer(data,character) else null

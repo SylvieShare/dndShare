@@ -15,6 +15,37 @@ class SessionNoticeFeedTest {
             "actorName":"Мирра","action":"Событие","data":$data}""")
     private val pending=event("""{"status":"pending","itemName":"Мел","count":3}""")
 
+    @Test fun ownDamageChoiceIsActionableOncePerRevisionAndOnlyOnTheRightSheet() {
+        val center=NoticeCenter()
+        var opened=0L
+        fun feed(id:String)=SessionNoticeFeed("room",7,center,id,onChoice={opened=it}) {}
+        fun cast(revision:Int,status:String)=row("""{"id":91,"type":"dice_roll","actorCharUuid":"hero","authorUserId":7,
+            "action":"Лучи","data":{"sequence":{"instances":3,"projectile":2,"revision":$revision,
+            "hits":[{"status":"$status","choices":[{"id":501},{"id":502}]}]}}}""")
+        val item=cast(3,"choice")
+        feed("other").accept(listOf(item),null,false)
+        assertTrue(center.entries.isEmpty())
+        val active=feed("hero")
+        active.accept(listOf(item),null,false)
+        val notice=center.entries.single()
+        assertEquals("Лучи · Снаряд 2 из 3",notice.message)
+        notice.open?.invoke()
+        assertEquals(91L,opened)
+        active.accept(null,null,false)
+        active.accept(listOf(item),null,false)
+        assertSame(notice,center.entries.single())
+        active.accept(listOf(cast(4,"ready")),null,false)
+        assertTrue(center.entries.isEmpty())
+        feed("hero").accept(listOf(item),null,false)
+        assertTrue(center.entries.isEmpty())
+        active.accept(listOf(cast(6,"choice")),null,false)
+        assertEquals(1,center.entries.size)
+        active.accept(listOf(cast(6,"choice")),null,true)
+        assertTrue(center.entries.isEmpty())
+        assertEquals("/sessions/room?view=events&event=91",appPath("/sessions/room?view=events&event=91"))
+        assertEquals("/sessions/room?view=events",appPath("/sessions/room?view=events&event=-1"))
+    }
+
     @Test fun inboxHeadingMatchesAllPendingKinds() {
         val spell=row("""{"purpose":"use","source":"spells"}""")
         val plan=row("""{"purpose":"use","application":{"sourceKind":"spell"}}""")

@@ -14,10 +14,12 @@ try{
     await page.waitForTimeout(1700)
     await shot(page,label)
   }
+  const badge=()=>page.screenshot({clip:{x:299,y:21,width:24,height:22}})
   const events=room+'/events'
   const history=async()=>json(await gm.request.get(events))
   async function roll(){
     await visit('/char/'+hero+'?tab=spells&session='+uuid,'spells')
+    const emptyBadge=await badge()
     await tap(page,114,830)
     await shot(page,'attack')
     await tap(page,128,814)
@@ -42,7 +44,7 @@ try{
     }
     const selected=await advance('target',sequence.revision,{target:{kind:'character',charUuid:peer.id},mode:'normal'})
     const chain=await advance('hit',selected.revision)
-    return {chain,event,step}
+    return {chain,event,step,emptyBadge}
   }
   // Ten identical table results legitimately auto-select one type. In that case
   // start a fresh cast so the manual choice is still tested on the first hit.
@@ -63,7 +65,13 @@ try{
   const guide=await page.request.put(origin+'/api/account/tutorials',{data:{
     flowId:'session-player',sourceKey:'source:1',device:'mobile',revision:57,status:'dismissed'}})
   assert.equal(guide.status(),204)
-  await visit('/sessions/'+uuid+'?view=events','choose')
+  await page.waitForTimeout(2400)
+  await shot(page,'prompt')
+  assert.ok(!attempt.emptyBadge.equals(await badge()),'No pending choice badge')
+  await tap(page,162,846)
+  await page.waitForTimeout(1500)
+  await shot(page,'choose')
+  assert.ok(page.url().endsWith('/sessions/'+uuid+'?view=events&event='+event.id),page.url())
   const publicHit=visible.data.sequence.hits.at(-1)
   assert.deepEqual(publicHit.choices,last.choices)
   assert.deepEqual(publicHit.target,{name:'Цель мастера'})
@@ -100,6 +108,8 @@ try{
   assert.equal(changed.requests,undefined)
   assert.deepEqual(changed.hits[0].target,publicHit.target)
   await hidden()
+  await visit('/char/'+hero+'?tab=spells&session='+uuid,'after-choice')
+  assert.ok(attempt.emptyBadge.equals(await badge()),'Choice badge survived resolution')
   assert.deepEqual(errors,[])
   console.log('Sheet cast, author choice, replay and private targets verified')
 }finally{
