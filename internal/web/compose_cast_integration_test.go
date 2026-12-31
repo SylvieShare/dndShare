@@ -3,6 +3,26 @@ package web
 import "testing"
 
 func TestComposeCastPostgres(t *testing.T) {
+	t.Run("sequence", func(t *testing.T) {
+		f := runComposeFixture(t, "sequence-postgres.mjs", dndReleaseSheet, "peer")
+		var valid bool
+		err := f.pool.QueryRow(t.Context(), `SELECT
+          (data#>>'{sequence,finished}')::boolean
+          AND data#>>'{sequence,revision}'='6'
+          AND jsonb_array_length(data#>'{sequence,hits}')=2
+          AND jsonb_array_length(data#>'{sequence,hits,0,impacts}')=1
+          AND data#>>'{sequence,hits,1,status}'='miss'
+          AND (SELECT count(*) FROM dndshare.character_change WHERE char_id=actor_char_id)=1
+          FROM dndshare.session_event WHERE event_type='dice_roll' AND actor_char_id=(SELECT id FROM dndshare."char" WHERE uuid=$1)`,
+			documentTestCharacter).Scan(&valid)
+		if err != nil || !valid {
+			t.Fatalf("expected a closed two-projectile sequence with one damage application: %v", err)
+		}
+	})
+	t.Run("application", testComposeSpellApplication)
+}
+
+func testComposeSpellApplication(t *testing.T) {
 	sheet := dndReleaseSheet
 	document := `{"values":{"name":"Аделина","hp":{"current":21,"max":29},
     "spells":{"tabs":[{"key":"bard","name":"Бард","casting_ability":6,"spells":[{"id":802,"key":"spark"}]}],
