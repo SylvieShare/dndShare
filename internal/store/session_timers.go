@@ -12,6 +12,9 @@ import (
 // absolute deadline; paused timers keep a frozen remaining duration instead.
 // This makes the countdown independent from browser refreshes and sleep.
 type SessionTimer struct {
+	// ObservedAt comes from the same clock that produces ends_at. It is
+	// transient read metadata, not a persisted field or part of the wire model.
+	ObservedAt  time.Time `json:"-"`
 	ID          int64
 	SessionID   int64
 	Description string
@@ -24,17 +27,20 @@ type SessionTimer struct {
 	ChangedAt   time.Time
 }
 
-const sessionTimerSelect = `
-	SELECT id, session_id, description, duration_ms, ends_at, remaining_ms,
-	       paused, broadcast, created_at, changed_at
-	FROM dndshare.session_timer`
+const sessionTimerColumns = `id, session_id, description, duration_ms, ends_at, remaining_ms,
+       paused, broadcast, created_at, changed_at`
+
+// A list has one clock for every row. A write may have waited for a lock,
+// so sample its clock only after PostgreSQL has applied the change.
+const sessionTimerSelect = `SELECT ` + sessionTimerColumns + `, statement_timestamp() FROM dndshare.session_timer`
+const sessionTimerReturning = ` RETURNING ` + sessionTimerColumns + `, clock_timestamp()`
 
 func scanSessionTimer(row pgx.Row) (SessionTimer, error) {
 	var timer SessionTimer
 	err := row.Scan(
 		&timer.ID, &timer.SessionID, &timer.Description, &timer.DurationMS,
 		&timer.EndsAt, &timer.RemainingMS, &timer.Paused, &timer.Broadcast,
-		&timer.CreatedAt, &timer.ChangedAt,
+		&timer.CreatedAt, &timer.ChangedAt, &timer.ObservedAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return SessionTimer{}, ErrNotFound
@@ -89,9 +95,7 @@ func (s *Store) CreateSessionTimer(ctx context.Context, sessionID int64, descrip
 	return scanSessionTimer(s.pool.QueryRow(ctx, `
 		INSERT INTO dndshare.session_timer
 		    (session_id, description, duration_ms, ends_at, broadcast)
-		VALUES ($1, $2, $3, clock_timestamp() + ($3::double precision * interval '1 millisecond'), $4)
-		RETURNING id, session_id, description, duration_ms, ends_at, remaining_ms,
-		          paused, broadcast, created_at, changed_at`, sessionID, description, durationMS, broadcast))
+		VALUES ($1, $2, $3, clock_timestamp() + ($3::double precision * interval '1 millisecond'), $4)`+sessionTimerReturning, sessionID, description, durationMS, broadcast))
 }
 
 func (s *Store) PauseSessionTimer(ctx context.Context, sessionID, timerID int64) (SessionTimer, error) {
@@ -101,9 +105,7 @@ func (s *Store) PauseSessionTimer(ctx context.Context, sessionID, timerID int64)
 		    remaining_ms = (GREATEST(0, EXTRACT(EPOCH FROM (ends_at - clock_timestamp())) * 1000))::bigint,
 		    ends_at = NULL,
 		    changed_at = clock_timestamp()
-		WHERE session_id = $1 AND id = $2 AND paused = false
-		RETURNING id, session_id, description, duration_ms, ends_at, remaining_ms,
-		          paused, broadcast, created_at, changed_at`, sessionID, timerID))
+		WHERE session_id = $1 AND id = $2 AND paused = false`+sessionTimerReturning, sessionID, timerID))
 }
 
 func (s *Store) ResumeSessionTimer(ctx context.Context, sessionID, timerID int64) (SessionTimer, error) {
@@ -113,9 +115,7 @@ func (s *Store) ResumeSessionTimer(ctx context.Context, sessionID, timerID int64
 		    ends_at = clock_timestamp() + (remaining_ms::double precision * interval '1 millisecond'),
 		    remaining_ms = NULL,
 		    changed_at = clock_timestamp()
-		WHERE session_id = $1 AND id = $2 AND paused = true AND remaining_ms > 0
-		RETURNING id, session_id, description, duration_ms, ends_at, remaining_ms,
-		          paused, broadcast, created_at, changed_at`, sessionID, timerID))
+		WHERE session_id = $1 AND id = $2 AND paused = true AND remaining_ms > 0`+sessionTimerReturning, sessionID, timerID))
 }
 
 func (s *Store) AddSessionTimerTime(ctx context.Context, sessionID, timerID, amountMS int64) (SessionTimer, error) {
@@ -128,9 +128,7 @@ func (s *Store) AddSessionTimerTime(ctx context.Context, sessionID, timerID, amo
 		    END,
 		    remaining_ms = CASE WHEN paused THEN remaining_ms + $3 ELSE NULL END,
 		    changed_at = clock_timestamp()
-		WHERE session_id = $1 AND id = $2
-		RETURNING id, session_id, description, duration_ms, ends_at, remaining_ms,
-		          paused, broadcast, created_at, changed_at`, sessionID, timerID, amountMS))
+		WHERE session_id = $1 AND id = $2`+sessionTimerReturning, sessionID, timerID, amountMS))
 }
 
 func (s *Store) DeleteSessionTimer(ctx context.Context, sessionID, timerID int64) error {

@@ -1,6 +1,8 @@
 package web
 
 import (
+	"encoding/json"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -38,5 +40,27 @@ func TestProjectSessionTimerKeepsPausedAndCompletedStates(t *testing.T) {
 	}, now)
 	if completed.RemainingMS != 0 || !completed.Completed {
 		t.Fatalf("unexpected completed timer projection: %#v", completed)
+	}
+}
+
+func TestTimerReceiptsAndListsUseTheDatabaseClock(t *testing.T) {
+	observed := time.Date(2026, 12, 31, 3, 0, 0, 999999, time.UTC)
+	end := observed.Add(60*time.Second - 500*time.Microsecond)
+	timer := store.SessionTimer{ID: 1, ObservedAt: observed, EndsAt: &end, DurationMS: 60000}
+	for _, skew := range []time.Duration{-time.Hour, 0, time.Hour} {
+		result := projectSessionTimers([]store.SessionTimer{timer}, observed.Add(skew))
+		if result.ServerTime != observed.UnixMilli() || result.Timers[0].RemainingMS != 60000 {
+			t.Fatal(skew, result)
+		}
+	}
+	reply := httptest.NewRecorder()
+	writeSessionTimer(reply, timer)
+	var result sessionTimerMutationResponse
+	if err := json.Unmarshal(reply.Body.Bytes(), &result); err != nil || result.ServerTime != observed.UnixMilli() || result.Timer.RemainingMS != 60000 {
+		t.Fatal(err, result)
+	}
+	empty := projectSessionTimers(nil, observed)
+	if empty.ServerTime != observed.UnixMilli() || empty.Timers == nil || len(empty.Timers) != 0 {
+		t.Fatal(empty)
 	}
 }

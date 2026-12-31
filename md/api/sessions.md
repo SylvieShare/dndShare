@@ -149,6 +149,10 @@ World records returned by `GET /api/sessions/{uuid}/world` (locations, NPCs and 
   remainingMs,endsAt?,paused,broadcast,completed}`. `PATCH
   /api/sessions/{uuid}/timers/{timerId}` accepts `{action:"pause"|"resume"}`
   or `{action:"add",amountMs}`; `DELETE` on the same route removes a timer.
+  For a nonempty list and for mutation receipts, `serverTime` comes from
+  PostgreSQL, the same clock that sets `endsAt`. Running timers use
+  `max(0, endsAt - serverTime)` in integer milliseconds. Paused timers keep
+  their stored remaining duration. An empty list uses the API host clock.
   Only timers created with `broadcast:true` are included in the anonymous
   player-screen projection;
 - `GET|PUT /api/sessions/{uuid}/presentation` reads or replaces the owner-only

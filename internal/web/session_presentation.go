@@ -424,17 +424,16 @@ func (s *Server) handleGetPublicPresentation(w http.ResponseWriter, r *http.Requ
 		BroadcastMusic: state.BroadcastMusic, ShowHealth: state.ShowHealth,
 		HealthDisplay: state.HealthDisplay, ShowGraveyard: state.ShowGraveyard,
 		DisplayScale: state.DisplayScale,
-		Timers:       []sessionTimerResponse{}, ServerTime: time.Now().UnixMilli(),
-		Effect: state.Effect, Transition: state.Transition, Revision: state.Revision,
+		Effect:       state.Effect, Transition: state.Transition, Revision: state.Revision,
 	}
 	timers, err := s.store.ListBroadcastSessionTimers(r.Context(), session.ID)
 	if err != nil {
 		serverError(w, err)
 		return
 	}
-	now := time.Now()
-	response.Timers = projectSessionTimers(timers, now).Timers
-	response.ServerTime = now.UnixMilli()
+	projection := projectSessionTimers(timers, time.Now())
+	response.Timers = projection.Timers
+	response.ServerTime = projection.ServerTime
 	if state.Material != nil {
 		response.Material = &publicPresentationMaterial{
 			ID: state.Material.ID, Kind: state.Material.Kind, Name: state.Material.Name,

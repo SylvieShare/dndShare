@@ -56,7 +56,7 @@ func projectSessionTimer(timer store.SessionTimer, now time.Time) sessionTimerRe
 			remainingMS = max(0, *timer.RemainingMS)
 		}
 	} else if timer.EndsAt != nil {
-		remainingMS = max(0, timer.EndsAt.Sub(now).Milliseconds())
+		remainingMS = max(0, timer.EndsAt.UnixMilli()-now.UnixMilli())
 		value := timer.EndsAt.UnixMilli()
 		endsAt = &value
 	}
@@ -68,7 +68,12 @@ func projectSessionTimer(timer store.SessionTimer, now time.Time) sessionTimerRe
 	}
 }
 
+// Every row in a list carries the same statement_timestamp(). Mutation
+// receipts use clock_timestamp() after the row lock and the actual write.
 func projectSessionTimers(timers []store.SessionTimer, now time.Time) sessionTimersResponse {
+	if len(timers) > 0 {
+		now = timers[0].ObservedAt
+	}
 	items := make([]sessionTimerResponse, 0, len(timers))
 	for _, timer := range timers {
 		items = append(items, projectSessionTimer(timer, now))
@@ -77,7 +82,7 @@ func projectSessionTimers(timers []store.SessionTimer, now time.Time) sessionTim
 }
 
 func writeSessionTimer(w http.ResponseWriter, timer store.SessionTimer) {
-	now := time.Now()
+	now := timer.ObservedAt
 	writeJSON(w, http.StatusOK, sessionTimerMutationResponse{
 		Timer: projectSessionTimer(timer, now), ServerTime: now.UnixMilli(),
 	})

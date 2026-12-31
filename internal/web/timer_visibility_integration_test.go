@@ -34,6 +34,11 @@ func checkTimerVisibility(t *testing.T, request func(int64, string, string, stri
 		if err := json.Unmarshal(call(user, "GET", url, "", 200), &result); err != nil || result.ServerTime <= 0 {
 			t.Fatal(err, result)
 		}
+		for _, timer := range result.Timers {
+			if timer.EndsAt != nil && timer.RemainingMS != max(0, *timer.EndsAt-result.ServerTime) {
+				t.Fatal("deadline differs from countdown", timer, result.ServerTime)
+			}
+		}
 		return result.Timers
 	}
 	write := func(method, url, body string) sessionTimerResponse {
@@ -41,6 +46,9 @@ func checkTimerVisibility(t *testing.T, request func(int64, string, string, stri
 		var result sessionTimerMutationResponse
 		if err := json.Unmarshal(call(2, method, url, body, 200), &result); err != nil || result.Timer.ID <= 0 {
 			t.Fatal(err, result)
+		}
+		if result.Timer.EndsAt != nil && result.Timer.RemainingMS != max(0, *result.Timer.EndsAt-result.ServerTime) {
+			t.Fatal("write clock differs", result)
 		}
 		return result.Timer
 	}
@@ -51,8 +59,11 @@ func checkTimerVisibility(t *testing.T, request func(int64, string, string, stri
 	call(2, "POST", path, `{"description":"Short","durationMs":4999}`, 400)
 	call(2, "POST", path, `{"description":"Long","durationMs":86400001}`, 400)
 	first := write("POST", path, broadcast)
+	if first.RemainingMS <= 0 || first.RemainingMS > first.DurationMS {
+		t.Fatal("invalid initial countdown", first)
+	}
 	second := write("POST", path, `{"description":"Secret","durationMs":86400000,"broadcast":false}`)
-	if len(read(false)) != 2 || second.Broadcast {
+	if len(read(false)) != 2 || second.Broadcast || second.RemainingMS > second.DurationMS {
 		t.Fatal("master timers missing")
 	}
 	shared := read(true)
@@ -86,7 +97,7 @@ func checkTimerVisibility(t *testing.T, request func(int64, string, string, stri
 	restarted := write("PATCH", link, `{"action":"add","amountMs":60000}`)
 	// EndsAt and ChangedAt are both produced by PostgreSQL. The API clock
 	// can differ from the database clock, notably on a sleeping WSL host.
-	if restarted.Paused || restarted.Completed || restarted.EndsAt == nil || restarted.RemainingMS <= 0 {
+	if restarted.Paused || restarted.Completed || restarted.EndsAt == nil || restarted.RemainingMS <= 0 || restarted.RemainingMS > 60000 {
 		t.Fatal(restarted)
 	}
 	t.Logf("restart deadline minus DB update = %d ms, API remaining = %d ms", *restarted.EndsAt-restarted.ChangedAt, restarted.RemainingMS)

@@ -145,7 +145,7 @@ export const scenarios = [
   ['party.chat',1,'~~~~','Общее меню D&D, RED и V20. Чат из листа и сессии, изоляция черновиков, повторы, отметка чтения, чтение истории из 326 сообщений, возврат после сбоя, отзыв прав и игровые вызовы. Проверены доставка, повтор и аудитория хроники с PostgreSQL. При потере ответа история подтверждает точную операцию, до записи доступен ручной повтор. Проверить реальные устройства и доступность.','party'],
   ['party.exchange',1,'~~~~','Деньги и стопки предметов между двумя игроками на PostgreSQL. Принятие, отказ, потеря ответа, сбой обновления и повтор без дублирования. Обмен с мастером проверяется отдельно. Нужна проверка на устройствах.','party sheet-transfer'],
   ['party.stock',1,'~~~~','Инвентарь мастера, справочник, свой предмет с описанием, настройка экземпляра, сетка, обмен местами и предложения. Передачи в обе стороны, отказ, отзыв и устаревшие координаты проверены с PostgreSQL. Панель над графом и картой, проверка камеры и вложенного меню. Проверены 1021 вариант снаряжения, включая 42 вида магического оружия, на снимке каталога в Kotlin и PostgreSQL. Проверить выбор в интерфейсе на устройствах.','stock'],
-  ['party.timers',2,'~~~~','Меню, пресеты, сброс показа, перенос окна, пауза, изменение времени, удаление и права. Проверить на двух устройствах, после сна и при расхождении серверных часов.','timer-windows display'],
+  ['party.timers',2,'~~~~','Меню, пресеты, сброс показа, перенос окна, пауза, изменение времени, удаление и права. Сдвиг часов API проверен в обе стороны. Проверить на двух устройствах и после сна.','timer-windows display'],
   ['party.schedule',2,'~~~~','Встречи по локальным календарным датам, выбор, ссылка, права мастера, смена даты и связанный раздел. В контракте Vue и API нет повторяющихся встреч.','diary schedule'],
   ['party.master-sheet',1,'~~~~','Двусторонняя правка и отзыв доступа на D&D, RED и V20 в двух профилях Chromium, Firefox и WebKit с Go и PostgreSQL. Нужна проверка на двух устройствах.','master-sheet party-peers'],
   ['party.events',1,'~~~~','Хроника, группировка, фильтры, броски, подтверждения и повторное подключение без дублей. КД и хиты в выборе цели D&D, включая смену цели снаряда.','chronicle reconnect','session-events'],
@@ -249,7 +249,7 @@ export const evidence = {
     3:['compose/scripts/snapshots-postgres.mjs','internal/web/compose_snapshots_integration_test.go','compose/scripts/snapshot-smoke.mjs','scripts/release/switch-snapshots.mjs','compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/SnapshotRestartTest.kt'],0:['compose/parity/legacy-local.json','compose/parity/compare-vue-inputs.mjs']},
   'party.timers': {
     0:['compose/scripts/timer-create.mjs','compose/scripts/android-timer-create.mjs'],
-    1:['compose/data/src/jvmTest/kotlin/ru/dndshare/data/StoryResumeTest.kt','compose/shared/src/commonTest/kotlin/ru/dndshare/preview/TimerInputTest.kt','internal/web/timer_visibility_integration_test.go'],
+    1:['compose/data/src/jvmTest/kotlin/ru/dndshare/data/StoryResumeTest.kt','compose/shared/src/commonTest/kotlin/ru/dndshare/preview/TimerInputTest.kt','internal/web/timer_visibility_integration_test.go','internal/web/session_timers_test.go'],
     2:['compose/parity/README.md'],
     3:['compose/scripts/timer-windows-smoke.mjs','compose/scripts/timer-create.mjs','compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/TimerCreationTest.kt'],
   },
