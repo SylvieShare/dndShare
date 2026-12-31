@@ -197,8 +197,13 @@ private fun InventoryPopover(target:IntRect,close:()->Unit,content:@Composable (
             }
             ShareMenuDivider()
         }) {
-        Column(Modifier.fillMaxWidth().padding(10.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-            content { writing=it }
+        CompositionLocalProvider(LocalBagHints provides remember { BagHintState() }) {
+            Box(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(10.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                    content { writing=it }
+                }
+                InventoryHintLayer()
+            }
         }
     }
 }

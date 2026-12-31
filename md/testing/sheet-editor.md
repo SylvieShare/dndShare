@@ -31,3 +31,19 @@
 18645 выполните из корня проекта `node compose/scripts/android-combat-routes.mjs emulator-5580 build/combat`.
 Пересоздание экрана проверяется отдельно в каждом режиме. Простое открытие
 боя не должно создавать дневник.
+
+## Перенос между секциями инвентаря
+
+Из compose запустите `node scripts/smoke.mjs --dev --signed-in --inventory-grid`.
+На 834 перенесите мел в девятую ячейку футляра. На 390 поменяйте мел с верёвкой.
+Во время следующего переноса смените ширину на 500. После возврата на 834
+должны сохраниться идентификаторы, количества и номера ячеек. На чистом
+эмуляторе API 37 со smoke APK, тестовым APK и перенаправлением порта 18645
+выполните из корня `node compose/scripts/android-inventory-grid.mjs emulator-5580 build/bags`.
+
+Перед переносом эталона запустите из корня `node frontend/scripts/character-rules-fixtures.mjs --check`.
+При изменении правил проверьте различия сгенерированного файла в
+`native/fixtures`, затем синхронизируйте `compose/fixtures/reference/character-rules.json`.
+Сверка `node compose/parity/check.mjs --compare-vue` проверяет обе копии и
+вычисление исходных примеров Vue. Для автономной сборки Compose исходники Vue
+по-прежнему не нужны.

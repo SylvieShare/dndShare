@@ -26,14 +26,27 @@ import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 import ru.sylvieshare.ui.*
 
+private const val INVENTORY_HOLD_MS = 350L
+
 internal data class CellAddress(val section: String, val slot: Int)
 internal data class Moving(val uid: String, val from: CellAddress)
 internal class BagGridState {
     val positions = mutableMapOf<CellAddress, LayoutCoordinates>()
     var dragging by mutableStateOf<Moving?>(null)
+        private set
+    private var heldColumns by mutableStateOf<Int?>(null)
+
+    // All sections share the same grid during a drag, even across a window resize.
+    fun columns(width:Float, fixed:Int?) = fixed ?: heldColumns ?: inventoryColumns(width).coerceIn(1,16)
+
+    fun begin(item:Moving,columns:Int) {
+        heldColumns=columns
+        dragging=item
+        destination=item.from
+    }
     var destination by mutableStateOf<CellAddress?>(null)
     var selected by mutableStateOf<Moving?>(null)
-    fun clear() { dragging = null; destination = null; selected = null }
+    fun clear() { heldColumns = null; dragging = null; destination = null; selected = null }
 }
 
 /** Both inventories use the same hit areas, drag handling, selection and artwork. */
@@ -47,14 +60,15 @@ internal fun BagCells(
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val currentDrop by rememberUpdatedState(drop)
-        val columns = fixedColumns ?: inventoryColumns(maxWidth.value).coerceIn(1, 16)
-        val cellWidth=(maxWidth-8.dp*(columns-1))/columns
+        val columns = move.columns(maxWidth.value,fixedColumns)
+        val gap=INVENTORY_CELL_GAP.dp
+        val cellWidth=(maxWidth-gap*(columns-1))/columns
         val labelSize=if (cellWidth<84.dp) 10.5.sp else 11.sp
         val cells = remember(entries, positions, columns) {
             inventoryCells(entries,positions,columns)
         }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (line in cells.indices step columns) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            for (line in cells.indices step columns) Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                 repeat(columns) { col ->
                     val index = line + col
                     val address = CellAddress(id, index)
@@ -65,8 +79,10 @@ internal fun BagCells(
                     val title = if (row == null) "Добавить предмет" else label(row)
                     val target = active==address || move.destination == address || move.selected?.from == address || move.dragging?.from == address
                     val interaction=remember(address,uid) { MutableInteractionSource() }
-                    val hover by interaction.collectIsHoveredAsState()
-                    val focus by interaction.collectIsFocusedAsState()
+                    val hovered = interaction.collectIsHoveredAsState()
+                    val focused = interaction.collectIsFocusedAsState()
+                    val hover by hovered
+                    val focus by focused
                     val choosing=move.selected!=null || move.dragging!=null
                     val colors = Share.colors
                     val outline = when {
@@ -76,10 +92,10 @@ internal fun BagCells(
                     }
                     val shape = MaterialTheme.shapes.medium
                     DisposableEffect(move, address) { onDispose { move.positions.remove(address) } }
-                    val drags = if (enabled && movable) Modifier.pointerInput(move, address, uid) {
+                    val drags = if (enabled && movable) Modifier.pointerInput(move, address, uid, columns) {
                         awaitEachGesture {
                             val down=awaitFirstDown(requireUnconsumed=false,pass=PointerEventPass.Initial)
-                            val cancelled=withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                            val cancelled=withTimeoutOrNull(INVENTORY_HOLD_MS) {
                                 while (true) {
                                     val change=awaitPointerEvent(PointerEventPass.Initial).changes.singleOrNull() ?: break
                                     if (change.id!=down.id || !change.pressed || change.isConsumed ||
@@ -89,8 +105,7 @@ internal fun BagCells(
                             }
                             if (cancelled==true) return@awaitEachGesture
                             val origin=move.positions[address]?.takeIf { it.isAttached } ?: return@awaitEachGesture
-                            move.dragging=position
-                            move.destination=address
+                            move.begin(position,columns)
                             try {
                                 while (true) {
                                     val event=awaitPointerEvent(PointerEventPass.Initial)
@@ -134,7 +149,8 @@ internal fun BagCells(
                                 Modifier.size(28.dp).graphicsLayer { alpha=reveal;scaleX=.8f+.2f*reveal;scaleY=scaleX },tint=colors.highlight)
                         } else {
                             val record = resolveInventoryItem(row, items)
-                            if (hintsEnabled && active==null && !choosing && (hover || focus)) InventoryHint(title,row,record)
+                            val showHint=key(address,uid) { allowBagHint(active==address,hovered,focused) }
+                            if (hintsEnabled && active==null && !choosing && showHint) InventoryHint(title,row,record)
                             val url=record?.iconImageUrl ?: if (row["item_id"].referenceId()==null)
                                 art[row["icon_preset_id"].referenceId()]?.text("imageUrl") else null
                             Column(Modifier.fillMaxSize().padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally,

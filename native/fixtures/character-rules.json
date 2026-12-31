@@ -9972,19 +9972,19 @@
       "name": "inventory-columns-152",
       "kind": "inventoryColumns",
       "width": 152,
-      "expected": 2
+      "expected": 1
     },
     {
       "name": "inventory-columns-320",
       "kind": "inventoryColumns",
       "width": 320,
-      "expected": 4
+      "expected": 3
     },
     {
       "name": "inventory-columns-834",
       "kind": "inventoryColumns",
       "width": 834,
-      "expected": 10
+      "expected": 9
     },
     {
       "name": "inventory-slot-reservations",

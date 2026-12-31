@@ -34,6 +34,17 @@ class InventoryParityTest {
     }
 
     @Test
+    fun minCellAndGapDetermineEveryColumnBoundary() {
+        for (columns in 2..16) {
+            val width = columns * 80f + (columns - 1) * 8f
+            assertEquals(columns - 1, inventoryColumns(width - .01f))
+            assertEquals(columns, inventoryColumns(width))
+        }
+        assertEquals(4, inventoryColumns(390f - 32f))
+        assertEquals(9, inventoryColumns(834f - 32f))
+    }
+
+    @Test
     fun explicitPositionsAndResponsiveColumnsMatchTheWeb() {
         val widths = cases("inventoryColumns")
         assertEquals(7, widths.size)

@@ -85,8 +85,12 @@ fun normalizeInventorySpaces(source: JsonObject): JsonObject {
     )
 }
 
+const val INVENTORY_CELL_MIN = 80
+const val INVENTORY_CELL_GAP = 8
+
 fun inventoryColumns(width: Float): Int =
-    ((width.coerceAtLeast(0f) + 8) / 80).toInt().coerceAtLeast(1)
+    ((width.coerceAtLeast(0f) + INVENTORY_CELL_GAP) / (INVENTORY_CELL_MIN + INVENTORY_CELL_GAP))
+        .toInt().coerceAtLeast(1)
 
 fun inventoryCells(
     entries: List<JsonObject>,

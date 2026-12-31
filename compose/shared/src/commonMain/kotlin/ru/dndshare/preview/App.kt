@@ -194,6 +194,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
     ShareTheme(DndColors, DndSizes, typography) {
         CompositionLocalProvider(
             LocalNotices provides remember(space) { NoticeCenter() },
+            LocalBagHints provides remember(space,path.pageKey) { BagHintState() },
             LocalDieClock provides rememberDieClock(),
             LocalAsyncSheetArtwork provides (platform == "web"),
             LocalArtworkMemory provides artworkMemory,
@@ -359,6 +360,7 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
                                 )
                             }
                         }
+                        InventoryHintLayer()
                         key(space) { NoticeStack() }
                     }
                 }

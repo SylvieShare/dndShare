@@ -78,6 +78,11 @@ try {
   const decoder=join(compose,'texture/web')
   for(const name of ['basis_transcoder.js','basis_transcoder.wasm'])same(join(three,'examples/jsm/libs/basis',name),join(decoder,name))
   same(join(three,'LICENSE'),join(decoder,'three.txt'))
+  // Both frozen copies can agree with each other while drifting from Vue.
+  execFileSync(process.execPath,[join(root,'frontend/scripts/character-rules-fixtures.mjs'),'--check'],
+    {cwd:join(root,'frontend'),stdio:'inherit'})
+  assert.equal(text(join(compose,'fixtures/reference/character-rules.json')),
+    text(join(root,'native/fixtures/character-rules.json')),'Update the Compose rule fixture from verified Vue output')
   const fixtures=join(root,'frontend/tests/maps/fixtures/data')
   const maps=join(compose,'fixtures/maps')
   assert.deepEqual(files(fixtures),files(maps))
