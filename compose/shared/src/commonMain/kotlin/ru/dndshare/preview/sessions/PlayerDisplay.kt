@@ -27,11 +27,10 @@ import ru.dndshare.preview.*
 import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
 import kotlin.math.*
-import kotlin.time.TimeSource
 
 // Equal JSON still represents a fresh authorization to refresh combat.
 // The encounter can advance without changing the presentation revision.
-private class DisplayPermit(val state: JsonObject)
+private class DisplayPermit(val timing:TimerSnapshot) { val state get()=timing.doc }
 
 /** Only consume the server's public projection. Blackout disposes all media immediately. */
 @Composable
@@ -40,7 +39,7 @@ internal fun PlayerDisplay(code: String, audio: @Composable (String, Int) -> Uni
     val nav = LocalNav.current
     // The presentation alone grants visibility. Never retain a material
     // through a failed policy read or wait for a combat request to hide it.
-    val policy = rememberRequest(repo,code,retainOnFailure=false) { DisplayPermit(repo.publicDisplay(code)) }
+    val policy = rememberRequest(repo,code,retainOnFailure=false) { DisplayPermit(readTimers { repo.publicDisplay(code) }) }
     var audioRevision by remember(repo,code) { mutableIntStateOf(0) }
     ScreenUpdates(code,ScreenChannel.Players,policy,3000L) { audioRevision++ }
     val permit = policy.value
@@ -65,7 +64,8 @@ internal fun PlayerDisplay(code: String, audio: @Composable (String, Int) -> Uni
     val material = state["material"].objectValue()
     val video = mode=="material" && material.text("kind")=="video"
     val scale = state["displayScale"].number(100).coerceIn(75,125)/100f
-    val timers = state["timers"].arrayValue().filterIsInstance<JsonObject>()
+    val timing=requireNotNull(permit).timing
+    val timers=timing.broadcast
     Box(Modifier.fillMaxSize().background(Color.Black).clipToBounds()) {
         key(state.text("revision"),mode,material.text("id")) {
             val fade = state.text("transition")=="fade"
@@ -99,7 +99,7 @@ internal fun PlayerDisplay(code: String, audio: @Composable (String, Int) -> Uni
         ShareIconButton(nav::back,Modifier.align(Alignment.TopEnd).background(Color.Black.copy(alpha=.34f),MaterialTheme.shapes.medium)) {
             Icon(painterResource(Res.drawable.lucide_arrow_left),"Закрыть экран",tint=Color.White)
         }
-        if (timers.isNotEmpty()) BroadcastTimers(state,timers,Modifier.align(Alignment.BottomCenter))
+        if (timers.isNotEmpty()) BroadcastTimers(timing,timers,Modifier.align(Alignment.BottomCenter))
     }
 }
 
@@ -198,7 +198,10 @@ internal fun timerLeft(row: JsonObject,server: Long?,elapsed: Long): Long {
     val remaining = row.text("remainingMs").toLongOrNull()?.coerceIn(0L,604800000L) ?: 0L
     if (row["paused"]==JsonPrimitive(true)) return remaining
     val end = row.text("endsAt").toLongOrNull()
-    val initial = if (end!=null && server!=null && end>0 && server>0) (end-server).coerceIn(0L,604800000L) else remaining
+    // A timer cannot start before the database accepted its last change.
+    val changed=row.text("changedAt").toLongOrNull() ?: 0L
+    val initial = if (end!=null && server!=null && end>0 && server>0)
+        (end-maxOf(server,changed)).coerceIn(0L,604800000L) else remaining
     return (initial-elapsed.coerceAtLeast(0)).coerceAtLeast(0)
 }
 
@@ -210,19 +213,9 @@ internal fun timerCaption(ms: Long): String {
 }
 
 @Composable
-internal fun elapsedTimerTime(doc: JsonObject): Long {
-    var elapsed by remember(doc) { mutableLongStateOf(0) }
-    LaunchedEffect(doc) {
-        val origin = TimeSource.Monotonic.markNow()
-        while (true) { delay(250);elapsed=origin.elapsedNow().inWholeMilliseconds }
-    }
-    return elapsed
-}
-
-@Composable
-private fun BroadcastTimers(doc: JsonObject,rows: List<JsonObject>,modifier: Modifier) {
-    val elapsed = elapsedTimerTime(doc)
-    val server = doc.text("serverTime").toLongOrNull()
+private fun BroadcastTimers(snapshot:TimerSnapshot,rows: List<JsonObject>,modifier: Modifier) {
+    val elapsed=timerElapsed(snapshot)
+    val server=snapshot.server
     Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(10.dp),
         horizontalArrangement=Arrangement.spacedBy(8.dp)) {
         for (row in rows) {

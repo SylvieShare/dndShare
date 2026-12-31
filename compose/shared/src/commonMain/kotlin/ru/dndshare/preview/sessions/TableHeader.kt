@@ -9,6 +9,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.roundToIntRect
 import androidx.compose.ui.unit.dp
@@ -29,7 +30,7 @@ internal data class SessionTab(val title: String, val icon: DrawableResource)
 @Composable
 internal fun TableHeader(
     view:SessionView,active:String,select:(String)->Unit,refresh:()->Unit,
-    guide:GuideSession,reserves:()->Unit,inventoryOpen:Boolean,closeInventory:()->Unit,
+    guide:GuideSession,timers:TimerDeck?,reserves:()->Unit,inventoryOpen:Boolean,closeInventory:()->Unit,
     stock:@Composable ((Boolean)->Unit)->Unit,exit:()->Unit,
 ) {
     val density=LocalDensity.current
@@ -100,7 +101,8 @@ internal fun TableHeader(
                 anchor!=null -> Modifier.guideControl(anchor,target)
                 else -> Modifier
             }
-            ShareIconButton({ select(action.title) },button) {
+            if (action.title=="Таймеры" && timers!=null) TimerTrigger(timers,button) { select(action.title) }
+            else ShareIconButton({ select(action.title) },button) {
                 Icon(painterResource(action.icon),action.title,Modifier.size(21.dp),
                     tint = if (active == action.title || inventory && bag) Share.colors.highlight else Share.colors.secondary)
             }
@@ -143,7 +145,7 @@ internal fun TableHeader(
             }
         }
     }
-    Column(Modifier.fillMaxWidth().background(Share.colors.header)) {
+    Column(Modifier.fillMaxWidth().onSizeChanged { timers?.headerHeight=it.height }.background(Share.colors.header)) {
         Row(Modifier.fillMaxWidth().shareGuideAnchor("session-heading").heightIn(min = if (wide) 72.dp else 64.dp)
             .padding(horizontal = 10.dp),verticalAlignment = Alignment.CenterVertically) {
             if (narrowHeader) ShareIconButton(exit) {

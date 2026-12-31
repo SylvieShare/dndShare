@@ -91,8 +91,9 @@ class Sessions internal constructor(private val http: Transport, private val str
         })
     }
     suspend fun createTimer(id: String, description: String, seconds: Int, broadcast: Boolean) {
+        require(description.isNotBlank() && description.trim().length<=160 && seconds in 5..86400)
         http.call(path(id) + "/timers", "POST", buildJsonObject {
-            put("description", description)
+            put("description", description.trim())
             put("durationMs", seconds * 1000L)
             put("broadcast", broadcast)
         })

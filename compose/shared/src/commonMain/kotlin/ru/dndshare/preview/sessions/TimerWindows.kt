@@ -38,8 +38,11 @@ internal fun timerElapsed(snapshot:TimerSnapshot):Long {
     return elapsed
 }
 
-internal fun BoardPoint.inFrame(width:Float,height:Float,w:Float,h:Float) =
-    BoardPoint(x.coerceIn(10f,(width-w-10f).coerceAtLeast(10f)),y.coerceIn(10f,(height-h-10f).coerceAtLeast(10f)))
+internal fun BoardPoint.inFrame(width:Float,height:Float,w:Float,h:Float,header:Float=0f):BoardPoint {
+    val top=header+10f
+    return BoardPoint(x.coerceIn(10f,(width-w-10f).coerceAtLeast(10f)),
+        y.coerceIn(top,(height-h-10f).coerceAtLeast(top)))
+}
 
 @Composable
 internal fun TimerWindows(deck:TimerDeck) {
@@ -73,6 +76,8 @@ internal fun TimerWindows(deck:TimerDeck) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val width=maxWidth.value
         val height=maxHeight.value
+        val header=deck.headerHeight/density
+        if(header<=0f || height-header<68f)return@BoxWithConstraints
         val compact=width<600f
         val cardWidth=(width-20f).coerceIn(1f,306f)
         snapshot.rows.forEachIndexed { index,row ->
@@ -81,10 +86,10 @@ internal fun TimerWindows(deck:TimerDeck) {
                 val small=minimized[id] ?: compact
                 val w=if (small) minOf(226f,cardWidth) else cardWidth
                 var h by remember(small) { mutableFloatStateOf(if (small) 58f else 188f) }
-                val start=BoardPoint(width-w-14f,70f+index*(if(compact) 64f else 198f))
-                val point=(moved[id] ?: positions.value?.get(id) ?: start).inFrame(width,height,w,h)
+                val start=BoardPoint(width-w-14f,header+10f+index*(if(compact) 64f else 198f))
+                val point=(moved[id] ?: positions.value?.get(id) ?: start).inFrame(width,height,w,h,header)
                 val latest by rememberUpdatedState(point)
-                val drag=Modifier.pointerInput(id,width,height,w,h,density) {
+                val drag=Modifier.pointerInput(id,width,height,w,h,density,header) {
                     var current=latest
                     detectDragGestures(onDragStart={ top=id;current=latest },
                         onDragEnd={
@@ -94,12 +99,12 @@ internal fun TimerWindows(deck:TimerDeck) {
                         onDragCancel={ moved[id]=current }
                     ) { change,delta ->
                         change.consume()
-                        current=BoardPoint(current.x+delta.x/density,current.y+delta.y/density).inFrame(width,height,w,h)
+                        current=BoardPoint(current.x+delta.x/density,current.y+delta.y/density).inFrame(width,height,w,h,header)
                         moved[id]=current
                     }
                 }
                 ShareTile(Modifier.offset { IntOffset((point.x*density).roundToInt(),(point.y*density).roundToInt()) }
-                    .width(w.dp).heightIn(max=(height-20f).coerceAtLeast(1f).dp)
+                    .width(w.dp).heightIn(max=(height-header-20f).coerceAtLeast(1f).dp)
                     .onSizeChanged { h=it.height/density }.zIndex(if(top==id) 20f else index.toFloat()),
                     framed=true,padding=PaddingValues(horizontal=10.dp,vertical=5.dp),gap=0.dp) {
                     Column(Modifier.verticalScroll(rememberScrollState())) {

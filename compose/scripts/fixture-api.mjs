@@ -25,6 +25,7 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],historyStre
     publishedAt:'2026-10-10',rating:4.5,ratingCount:2,myRating:0,subscribed:false}
   const copies=[],snapshots=[]
   const requests = []
+  const timers=[]
   const sheetHistory=new Map()
   const wordIcons=new Map()
   const creations=new Map()
@@ -778,7 +779,7 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],historyStre
     if(p==='/public/sessions/SHOW/encounter')return reply(tabletop)
     if(p==='/public/sessions/DEMO/presentation'){
       const {materialId,material:privateMaterial,displayCode,...state}=presentation
-      const screen={...state,sessionName:party.session.name,timers:[],serverTime:Date.now()}
+      const screen={...state,sessionName:party.session.name,timers:timers.filter(row=>row.broadcast),serverTime:Date.now()}
       if(state.visible&&state.mode==='material'){
         const source=materialId===44
           ? {id:44,kind:'video',name:'Проверка',assetUrl:'https://storage.yandexcloud.net/dndshare/fixtures/clip.webm'}
@@ -790,7 +791,19 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],historyStre
       }
       return reply(screen)
     }
-    if(p==='/sessions/table/timers')return reply({timers:[],serverTime:Date.now()})
+    if(p==='/sessions/table/timers'){
+      if(!signedIn||party.myRole!=='gm')return reply({},403)
+      const serverTime=Date.now()
+      if(req.method==='GET')return reply({timers,serverTime})
+      if(req.method!=='POST'||!body.description?.trim()||!Number.isInteger(body.durationMs)||
+        body.durationMs<5000||body.durationMs>86400000||typeof body.broadcast!=='boolean')return reply({},400)
+      if(timers.length>=12)return reply({},409)
+      const timer={...body,id:timers.length+1,remainingMs:body.durationMs,endsAt:serverTime+body.durationMs,
+        paused:false,completed:false,changedAt:serverTime}
+      timers.push(timer)
+      refresh('/public/sessions/DEMO/presentation/events')
+      return reply({timer,serverTime})
+    }
     if(p==='/sessions/table/map-images'&&req.method==='POST') {
       const png=uploads.get(body.imageId)
       if(!png||!body.name||body.width<2||body.width>160)return reply({},400)
@@ -1010,5 +1023,5 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],historyStre
     if(p.includes('/music/tracks/')&&p.endsWith('/url'))return reply({url:playUrl(p.split('/').at(-2)),ttlSec:3600})
     reply({},404)
   }
-  return {handle,requests,resolveCast}
+  return {handle,requests,resolveCast,timers}
 }

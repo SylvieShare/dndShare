@@ -306,7 +306,7 @@ internal fun SessionPage(id: String, requested: Long?, reader:@Composable (Sessi
                 battleOverWorld -> "Бой"
                 else -> label
             }
-            TableHeader(view,active,::select,request::retry,guide,
+            TableHeader(view,active,::select,request::retry,guide,timers,
                 { reserves = true },inventoryOpen && stockInPanel,{ inventoryOpen=false },stock={ processing ->
                     ExchangePage(view,participants,live,processing=processing,stockPanel=true)
                 }) { nav.go("/sessions") }
