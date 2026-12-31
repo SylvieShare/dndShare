@@ -66,6 +66,30 @@ class CatalogueGroupsTest {
         println("Offline handbook $phase pid="+android.os.Process.myPid())
     }
 
+    @Test fun directCollectionKeepsEditionBooksUntilExplicitReset() {
+        val args=androidx.test.platform.app.InstrumentationRegistry.getArguments()
+        org.junit.Assume.assumeTrue(args.getString("fixture")=="saved-books")
+        check(ui.activity.packageName=="ru.dndshare.preview.smoke")
+        waitFor("Аделина")
+        val key="account:7:handbook:books:1"
+        AndroidStorage(ui.activity.applicationContext).use { db ->
+            fun saved()=kotlinx.coroutines.runBlocking { db.read(key) }
+            check(kotlinx.coroutines.runBlocking { db.replace(key,null,"[1]") })
+            val route="dndshare-preview://open/handbook/objects/8?sourceVersionId=1"
+            open("$route&contentSourceIds=9")
+            waitFor("Книга №9")
+            check(saved()=="[1]")
+            open(route)
+            waitFor("PHB  ×")
+            ui.onNodeWithText("PHB  ×").performClick()
+            ui.waitUntil(10000) { saved()=="[]" }
+            ui.activityRule.scenario.recreate()
+            waitFor("Полуэльф")
+            ui.onNodeWithText("PHB  ×").assertDoesNotExist()
+            check(saved()=="[]")
+        }
+    }
+
     @Test fun groupedCollectionSurvivesRecreation() {
         waitFor("Аделина")
         open("dndshare-preview://open/handbook/objects/5?sourceVersionId=1&group=combat.cr")

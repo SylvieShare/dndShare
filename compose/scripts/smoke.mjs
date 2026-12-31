@@ -102,6 +102,9 @@ import {sessionSmoke} from './session-smoke.mjs'
 // A single PowerShell string splatted as @flags becomes one argument per
 // character. Never silently run an unrelated smoke profile in that case.
 assert.ok(!process.argv.slice(2).includes('-'),'Split smoke option: pass each flag as a complete argument')
+if(process.argv.includes('--search'))
+  assert.ok(process.argv.includes('--signed-in'),
+    'Expected --signed-in for --search. Use --search-controls for the guest fixture.')
 if(process.argv.includes('--portrait-edit')||process.argv.includes('--appearance-edit'))
   assert.ok(process.argv.includes('--signed-in') && (process.argv.includes('--dev')||process.argv.includes('--focused')) &&
     !(process.argv.includes('--portrait-edit') && process.argv.includes('--appearance-edit')),
@@ -436,7 +439,7 @@ if (serve) {
 async function check(){
   const require=createRequire(import.meta.url)
   const {chromium,firefox,webkit} = require('playwright')
-  const engine=['--drawer-check','--edition-race','--rolls','--portrait-edit','--appearance-edit','--display-privacy','--display-reconnect','--world-image','--world-reference','--timer-create','--offline-handbook','--public-health','--interrupt-draft'].some(flag=>process.argv.includes(flag))
+  const engine=['--drawer-check','--edition-race','--rolls','--portrait-edit','--appearance-edit','--display-privacy','--display-reconnect','--world-image','--world-reference','--timer-create','--offline-handbook','--public-health','--interrupt-draft','--prior-preferences'].some(flag=>process.argv.includes(flag))
     ? process.env.DND_TEST_ENGINE||'chromium' : 'chromium'
   assert.ok(['chromium','firefox','webkit'].includes(engine))
   if(process.argv.includes('--rolls'))console.log('Roll feedback engine',engine)
@@ -488,7 +491,7 @@ async function check(){
     if (process.argv.includes('--prior-preferences')) {
       assert(!process.argv.includes('--signed-in'))
       await page.addInitScript(()=>{
-        if(sessionStorage.seeded)return
+        if(location.hostname!=='127.0.0.1'||sessionStorage.seeded)return
         sessionStorage.seeded='yes'
         localStorage.setItem('dndshare.gameContext.sourceVersionId','2')
         localStorage.setItem('dndshare.handbook.contentSourceIds','[1,1,77]')

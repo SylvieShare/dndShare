@@ -72,7 +72,7 @@ internal fun HandbookPage(context: GameContext, path: String) {
                 ForeignCollection(context,id,repo)
             collection && localOnly && offline==null -> ShareHint("Справочник пока не сохранён на устройстве.",Modifier.padding(16.dp))
             path == "/search" || path.startsWith("/handbook/objects/") ->
-                CatalogueWorkspace(context,repo,index.value,id,offline,updated)
+                CatalogueWorkspace(context,repo,index.value,id,offline,updated,index.loading)
             else -> Loaded(index) { data -> Landing(data, context, repo, download) }
         }
     }
@@ -102,13 +102,19 @@ internal fun collectionGroups(types: List<ItemType>): List<Pair<String, List<Ite
 }
 
 @Composable
+private fun rememberBookSelection(context: GameContext, index: Index?, repo: Catalogue): Request<Set<Long>> {
+    val prior = LocalSpace.current.priorPreferences
+    val available = remember(index?.books) { index?.books?.mapTo(linkedSetOf()) { it.id } }
+    return rememberRequest(repo, context.sourceVersionId, available, prior) {
+        repo.selectedBooks(context.sourceVersionId, available, prior)
+    }
+}
+
+@Composable
 private fun Landing(index: Index, context: GameContext, repo: Catalogue, download: @Composable () -> Unit) {
     val nav = LocalNav.current
     val groups = remember(index) { collectionGroups(index.types) }
-    val prior = LocalSpace.current.priorPreferences
-    val books = rememberRequest(context, index.books) {
-        repo.selectedBooks(context.sourceVersionId,index.books.map { it.id }.toSet(),prior)
-    }
+    val books = rememberBookSelection(context, index, repo)
     BoxWithConstraints(Modifier.widthIn(max = 1360.dp).fillMaxHeight()) {
         val columns = when (Share.sizes.window(maxWidth)) {
             ShareWindow.Phone -> 1
@@ -181,7 +187,7 @@ private fun CollectionTile(type: ItemType, parent: String?, children: String, op
 
 @Composable
 internal fun Collection(context: GameContext, repo: Catalogue, index: Index?, type: Long?, local: Library?,
-                        selected:Long?,open:(Long,String)->Unit) {
+                        selected:Long?,loadingIndex:Boolean,open:(Long,String,ListSelection)->Unit) {
     val nav = LocalNav.current
     var term by rememberSaveable { mutableStateOf(linkArgument(nav.current,"q").orEmpty()) }
     if (type == null) {
@@ -193,19 +199,30 @@ internal fun Collection(context: GameContext, repo: Catalogue, index: Index?, ty
             }
         }
     }
-    val selection=remember(nav.current) { ListSelection.read(nav.current) }
+    val linked=remember(nav.current) { ListSelection.read(nav.current) }
+    // A cold collection link must use the right publications on its very first page.
+    // Search and links with an explicit selection stay independent of device preferences.
+    val saved=if (type!=null && linked.books.isEmpty()) {
+        if (index==null && loadingIndex) return
+        rememberBookSelection(context,index,repo)
+    } else null
+    if (saved!=null && saved.loading && saved.value==null) return
+    val selection=linked.withDefaultBooks(saved?.value.orEmpty())
     val current=index?.types?.find { it.id==type }
     var creating by remember { mutableStateOf(false) }
     if (current != null) {
         if (creating) ItemEditor(current,null,index,local,{ creating = false }) { id ->
             creating = false
-            if (id!=null) open(id,term)
+            if (id!=null) open(id,term,selection)
         }
     }
     val create:(()->Unit)?=if (current!=null && LocalSpace.current.catalogueEdits.signedIn) ({creating=true}) else null
     CollectionList(context,repo,index,type,local,selected,term,{term=it},selection,{ next ->
         val link=next.route(type,context.sourceVersionId,term)
-        if (type!=null && selection.books!=next.books) repo.saveBooks(context.sourceVersionId,next.books)
+        if (type!=null && selection.books!=next.books) {
+            repo.saveBooks(context.sourceVersionId,next.books)
+            saved?.value=next.books
+        }
         nav.replace(link)
-    },create) { open(it.id,term) }
+    },create) { open(it.id,term,selection) }
 }

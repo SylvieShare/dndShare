@@ -25,7 +25,7 @@ import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
 
 @Composable
-internal fun CatalogueWorkspace(context:GameContext,repo:Catalogue,index:Index?,type:Long?,local:Library?,revision:Int) {
+internal fun CatalogueWorkspace(context:GameContext,repo:Catalogue,index:Index?,type:Long?,local:Library?,revision:Int,loadingIndex:Boolean) {
     val nav=LocalNav.current
     val current=nav.current
     val selected=linkArgument(current,"item")?.toLongOrNull()
@@ -39,10 +39,10 @@ internal fun CatalogueWorkspace(context:GameContext,repo:Catalogue,index:Index?,
                 val slot=if(split) Modifier.width((this@BoxWithConstraints.maxWidth*.35f).coerceIn(300.dp,410.dp)) else Modifier.weight(1f)
                 Column(slot.fillMaxHeight().padding(horizontal=if(split) 10.dp else Share.sizes.page)
                     .padding(top=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Collection(context,repo,index,type,local,selected) { id,query->
+                    Collection(context,repo,index,type,local,selected,loadingIndex) { id,query,selection->
                         if (type==null) nav.go(itemAddress(id,context.sourceVersionId))
                         else {
-                            val link=ListSelection.read(current).route(type,context.sourceVersionId,query,id)
+                            val link=selection.route(type,context.sourceVersionId,query,id)
                             val next=appPath(link) ?: itemAddress(id,context.sourceVersionId)
                             if(selected==null) nav.go(next) else nav.replace(next)
                         }

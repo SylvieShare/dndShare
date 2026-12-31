@@ -17,6 +17,9 @@ import ru.sylvieshare.ui.*
 internal data class ListSelection(val books:Set<Long>,val fields:JsonObject,val group:String) {
     val size get()=books.size+fields.size+if(group.isBlank()) 0 else 1
 
+    fun withDefaultBooks(saved: Set<Long>): ListSelection =
+        if (books.isEmpty() && saved.isNotEmpty()) copy(books = saved) else this
+
     fun toggle(path: String, value: JsonPrimitive, logical: Boolean): ListSelection {
         val next = fields.toMutableMap()
         if (logical) {

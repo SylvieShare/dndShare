@@ -8,6 +8,20 @@ import ru.dndshare.client.model.ItemType
 import ru.dndshare.preview.catalogue.collectionGroups
 
 class HandbookTest {
+    @Test fun directCollectionInheritsBooksWithoutReplacingSharedSelections() {
+        val link="/handbook/objects/8?sourceVersionId=2&group=lvl"
+        val inherited=ListSelection.read(link).withDefaultBooks(setOf(7L,2L))
+        val detail=inherited.route(8,2,"Гном",42)
+        assertEquals("2,7",linkArgument(detail,"contentSourceIds"))
+        assertEquals("lvl",linkArgument(detail,"group"))
+        assertEquals("42",linkArgument(detail,"item"))
+        for (explicit in listOf("book=4","contentSourceIds=4")) {
+            assertEquals(setOf(4L),ListSelection.read("$link&$explicit").withDefaultBooks(setOf(2L)).books)
+        }
+        assertTrue(ListSelection.read(link).withDefaultBooks(emptySet()).books.isEmpty())
+    }
+
+
     @Test fun cataloguePreservesFamiliesAndSkipsEmptyStoryFeatures() {
         val groups = collectionGroups(listOf(
             ItemType(8, "Расы"), ItemType(16, "Подрасы", 8), ItemType(23, "Варианты", 16),
