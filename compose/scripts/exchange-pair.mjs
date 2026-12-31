@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import path from 'node:path'
 
-async function cached(page,user,hero,version){
-  const read=()=>page.evaluate(async key=>{
+async function record(page,key){
+  return page.evaluate(async key=>{
     const get=req=>new Promise((resolve,reject)=>{
       req.onsuccess=()=>resolve(req.result)
       req.onerror=()=>reject(req.error)
@@ -10,13 +10,16 @@ async function cached(page,user,hero,version){
     const db=await get(indexedDB.open('dndshare-compose'))
     try{
       const data=await get(db.transaction('records').objectStore('records').get(key))
-      return JSON.parse(data??'null')?.sheet
+      return JSON.parse(data??'null')
     }finally{db.close()}
-  },'account:'+user+':sheet:'+hero)
+  },key)
+}
+
+async function cached(page,user,hero,version){
   let sheet
   const deadline=Date.now()+14000
   do{
-    sheet=await read()
+    sheet=(await record(page,'account:'+user+':sheet:'+hero))?.sheet
     if(sheet?.version===version)break
     await page.waitForTimeout(140)
   }while(Date.now()<deadline)
@@ -47,7 +50,7 @@ export async function exchangePair(page,url,capture,requests,output){
     await Promise.all([open(page,'courier'),open(receiver,'peer')])
     assert.equal((await other.request.get(url+'api/char/courier')).status(),403)
     await playExchange({page,receiver,url,capture,shot,tap,reject,senderId:'courier',recipientId:'peer'})
-    assert.equal(requests.filter(r=>r==='POST /char/courier/item-transfers').length,1)
+    assert.equal(requests.filter(r=>r==='POST /char/courier/item-transfers').length,reject?2:1)
     assert.equal(requests.filter(r=>r==='POST /char/courier/money-transfers').length,2)
     assert.deepEqual(failures,[])
   }finally{await other.close()}
@@ -118,12 +121,30 @@ export async function playExchange({page,receiver,url,capture,shot,tap,reject,se
   await capture('exchange-stack',900)
   await send(280,438)
   await capture('exchange-stack-confirm')
-  const [offer]=await Promise.all([
-    page.waitForResponse(r=>r.url()===from+'/item-transfers' && r.request().method()==='POST',{timeout:8500}),
-    send(276,508),
-  ])
+  const endpoint=from+'/item-transfers'
+  const response=()=>page.waitForResponse(r=>r.url()===endpoint && r.request().method()==='POST',{timeout:8500})
+  let offer,original
+  if(reject){
+    const intercept=async route=>{
+      if(route.request().method()!=='POST')return route.fallback()
+      original=route.request().postData()
+      offer=await route.fetch()
+      await route.abort('failed')
+    }
+    await page.route(endpoint,intercept)
+    try{
+      await Promise.all([
+        page.waitForEvent('requestfailed',{predicate:r=>r.url()===endpoint && r.method()==='POST',timeout:8500}),
+        send(276,508),
+      ])
+    }finally{await page.unroute(endpoint,intercept)}
+  }else{
+    const [submitted]=await Promise.all([response(),send(276,508)])
+    offer=submitted
+    original=offer.request().postData()
+  }
   assert.ok(offer.ok())
-  assert.equal(offer.request().postDataJSON().entryUid,'chalk')
+  assert.equal(JSON.parse(original).entryUid,'chalk')
   await capture('exchange-sent',1000)
   await shot('incoming')
   assert.ok(!(await noticeRegion()).equals(baseline),'Missing item notice')
@@ -148,6 +169,27 @@ export async function playExchange({page,receiver,url,capture,shot,tap,reject,se
   assert.ok((await noticeRegion()).equals(baseline),'A pending item notice survived the decision')
   assert.deepEqual(stacks(await sent(reject?3:2)),reject?[['chalk',3]]:[])
   assert.deepEqual(stacks(await receivedSheet(reject?1:2)),reject?[]:[['transfer-'+transfer.id,3]])
+  if(reject){
+    // Restart after the recipient returned the stack. The sender still owns the original command.
+    const connected=page.waitForResponse(r=>r.url().includes('/live')&&r.ok(),{timeout:20000})
+    await page.reload({waitUntil:'domcontentloaded'})
+    await connected
+    await capture('exchange-reloaded',1500)
+    const body=JSON.parse(original)
+    const key='account:'+a.userId+':exchange:'+body.sessionUuid+':'+senderId
+    assert.deepEqual((await record(page,key))?.body,body)
+    await send(134,174)
+    await capture('exchange-recovery',1000)
+    const [retry]=await Promise.all([response(),send(302,873)])
+    assert.ok(retry.ok())
+    assert.equal(retry.request().postData(),original)
+    const receipt=(await retry.json()).transfer
+    assert.equal(receipt.id,transfer.id)
+    assert.equal(receipt.status,'rejected')
+    await capture('exchange-recovered',1000)
+    assert.equal(await record(page,key),null,'Resolved offer still blocks the next transfer')
+    assert.deepEqual(stacks(await sent(3)),[['chalk',3]])
+  }
   const again=await receiver.request.post(resolve,{data:answer.request().postDataJSON()})
   assert.ok(again.ok())
   assert.deepEqual(await again.json(),await answer.json())

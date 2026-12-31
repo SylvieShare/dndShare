@@ -195,7 +195,20 @@ class PartyInboxTest {
         }
         val repo=login(api,db).second.exchange
         assertEquals(502,assertFailsWith<Problem> { repo.give(view,"dm",1,"weapon","blade","Клинок") }.status)
-        repo.retry(view,assertNotNull(repo.pending(view)))
+        val saved=assertNotNull(repo.pending(view))
+        val restored=login(api,db).second.exchange
+        for (other in listOf(
+            view.copy(myRole="gm",myCharUuid=null),
+            view.copy(myCharUuid="peer"),
+            view.copy(session=Campaign("another","Другой стол","active")),
+        )) {
+            assertNull(restored.pending(other))
+            assertEquals(409,assertFailsWith<Problem> { restored.retry(other,saved) }.status)
+            assertEquals(saved,restored.pending(view))
+        }
+        assertEquals(1,item.size)
+        restored.retry(view,saved)
+        assertEquals(2,item.size)
         assertEquals(item.first(),item.last())
         assertNull(repo.pending(view))
         assertEquals(502,assertFailsWith<Problem> { repo.coins(view,"peer",1,72,4) }.status)

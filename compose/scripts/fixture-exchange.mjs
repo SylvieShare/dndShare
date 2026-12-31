@@ -124,7 +124,7 @@ export function exchangeServer({courier,mailRoom,user}){
       }
       bag.items.push(entry)
       owner.version++
-      offer={...offer,status:accepted?'accepted':'rejected'}
+      offer.status=accepted?'accepted':'rejected'
       const eventData=events.find(e=>e.id===offer.eventId).data
       eventData.status=offer.status
       return complete({transfer:offer})
