@@ -17,6 +17,10 @@ Pinch меняет только обзор, отменяя начатый пер
 
 ## Подготовленные локации и NPC
 
+В Compose нажмите на изображение NPC или локации в шапке. [Общее меню](../../../compose/shared/src/commonMain/kotlin/ru/dndshare/preview/sessions/WorldImage.kt) открывает каталог подходящего типа, позволяет убрать изображение или перейти ко всем полям. Выбор в каталоге сохраняется сразу. В форме создания файл прикрепляется после сохранения формы. Ошибка записи оставляет каталог открытым. Удаление подтверждается отдельно. Общая картинка остаётся в каталоге. Сервер удаляет личный файл, когда на него больше нет ссылок.
+
+В списке и карточке NPC положение изображения учитывает сохранённые координаты. [При сохранении](../../../compose/data/src/commonMain/kotlin/ru/dndshare/data/Story.kt) изображение NPC и его координаты проверяются вместе. Конкурирующие изменения этой группы требуют сверки. Изменения других полей, например роли, сохраняются при смене картинки. [Карточка](../../../compose/shared/src/commonMain/kotlin/ru/dndshare/preview/sessions/WorldDetail.kt) и [форма](../../../compose/shared/src/commonMain/kotlin/ru/dndshare/preview/sessions/RecordDialog.kt) используют одни и те же пять полей задания и четыре статуса.
+
 `Локации`, `NPC`, `Задания` and `Материалы` are DM-only primary central workspaces, not extra permanent
 side panels. They use the flat application canvas. The selected mode is stored
 per session in local storage; `view`,

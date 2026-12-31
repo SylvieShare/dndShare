@@ -8,6 +8,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
+import ru.dndshare.resources.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 import ru.dndshare.data.*
@@ -19,6 +22,25 @@ internal val chapterLabels = linkedMapOf(
     "available" to "Доступно", "in_progress" to "В работе", "paused" to "Пауза",
     "completed" to "Завершено", "failed" to "Провалено", "skipped" to "Пропущено", "cancelled" to "Отменено",
 )
+internal data class WorldText(val label:String,val hint:String,val icon:DrawableResource)
+
+internal val questFields=linkedMapOf(
+    "goal" to WorldText("Цель","Что нужно сделать героям",Res.drawable.lucide_target),
+    "condition" to WorldText("Условие","Условия и сроки выполнения",Res.drawable.lucide_key_round),
+    "reward" to WorldText("Награда","Что получат герои за выполнение",Res.drawable.lucide_gift),
+    "consequences" to WorldText("Последствия","Что изменится после успеха или провала",Res.drawable.lucide_git_fork),
+    "notes" to WorldText("Заметки","Заметки для мастера",Res.drawable.lucide_notebook_pen),
+)
+
+internal fun StoryKind.textField(key:String):WorldText? = when {
+    this==StoryKind.Quest -> questFields[key]
+    this==StoryKind.Npc && key=="description" ->
+        WorldText("Характер, мотивация и заметки","Что важно знать об этом NPC",Res.drawable.lucide_notebook_pen)
+    this==StoryKind.Location && key=="description" ->
+        WorldText("Описание и атмосфера","Опишите место, атмосферу и важные детали",Res.drawable.lucide_notebook_pen)
+    else -> null
+}
+
 internal val questLabels = linkedMapOf(
     "planned" to "Запланировано", "active" to "В процессе", "completed" to "Выполнено", "failed" to "Провалено",
 )
@@ -86,9 +108,12 @@ internal fun RecordDialog(
     val key = if (edit.kind == StoryKind.Block) "title" else "name"
     fun set(name: String, value: JsonElement) { values = JsonObject(values + (name to value)) }
     @Composable fun field(name: String, title: String, limit: Int = 160, long: Boolean = false) {
+        val spec=edit.kind.textField(name)
         ShareField(values.text(name), { set(name, JsonPrimitive(it.take(limit))) },
             Modifier.fillMaxWidth(), enabled = !action.busy, singleLine = !long,
-            minLines = if (long) 3 else 1, label = { Text(title) })
+            minLines = if (long) 3 else 1, label = { Text(spec?.label ?: title) },
+            placeholder = spec?.let { { Text(it.hint) } },
+            leadingIcon = spec?.let { { Icon(painterResource(it.icon),null,Modifier.size(18.dp)) } })
     }
     @Composable fun select(name: String, label: String, options: Map<String,String>) {
         ChooseRow(label, options.toList(), listOf(values.text(name))) { set(name, JsonPrimitive(it)) }
@@ -150,9 +175,8 @@ internal fun RecordDialog(
                         }
                         StoryKind.Quest -> {
                             select("status","Статус",questLabels)
-                            listOf("goal" to "Цель","condition" to "Условие","reward" to "Награда",
-                                "consequences" to "Последствия","notes" to "Заметки").forEach { (name,title) ->
-                                field(name,title,5000,true)
+                            questFields.forEach { (name,spec) ->
+                                field(name,spec.label,5000,true)
                             }
                         }
                         StoryKind.Material -> {

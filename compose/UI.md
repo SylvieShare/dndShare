@@ -88,6 +88,10 @@ Fold 690 × 820 моделирует раскрытое окно. Large испо
 Среди них магический меч с длинным именем, разным хватом и переносом бонуса,
 копьё с зарядами и уроном по линии.
 
+## Карточки мира
+
+[WorldImage](shared/src/commonMain/kotlin/ru/dndshare/preview/sessions/WorldImage.kt) связывает изображение в шапке NPC и локации с общим меню действий. Для выбора из каталога используйте [ImageCatalogue](shared/src/commonMain/kotlin/ru/dndshare/preview/sessions/SessionAttachments.kt), для поля отложенной правки в форме — AttachmentField. Список и шапка выводят одну миниатюру RecordIcon с одинаковой точкой кадрирования. Подписи, подсказки и значки смысловых полей задаются в [RecordDialog](shared/src/commonMain/kotlin/ru/dndshare/preview/sessions/RecordDialog.kt).
+
 ## Холст сюжета
 
 [StoryGraph](shared/src/commonMain/kotlin/ru/dndshare/preview/sessions/StoryGraph.kt) отвечает за камеру, выбор и предпросмотр группы. Координаты хранятся в единицах холста. На устройстве сохраняются масштаб и центр видимой области для каждой схемы. Изменение размеров окна и предупреждения об ошибках не должны перемещать сохранённый центр.

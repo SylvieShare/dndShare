@@ -62,6 +62,7 @@ func TestDocumentMutationsPostgres(t *testing.T) {
 	mux.HandleFunc("POST /api/sessions/{uuid}/chapter-edges", server.handleCreateChapterEdge)
 	mux.HandleFunc("PATCH /api/sessions/{uuid}/chapter-edges/{edgeId}", server.handleUpdateChapterEdge)
 	mux.HandleFunc("DELETE /api/sessions/{uuid}/chapter-edges/{edgeId}", server.handleDeleteChapterEdge)
+	server.routesSessionWorld(mux)
 	server.routesSessionPresentation(mux)
 	server.routesSessionOccurrences(mux)
 	server.routesJournals(mux)
@@ -279,6 +280,7 @@ func TestDocumentMutationsPostgres(t *testing.T) {
 		}
 	})
 
+	t.Run("world_images", func(t *testing.T) { checkWorldImages(t, server, request, exec) })
 	t.Run("presentation_privacy", func(t *testing.T) { checkPresentationPrivacy(t, request, exec) })
 	t.Run("encounter", func(t *testing.T) {
 		path := "/api/sessions/" + documentTestSession + "/encounter"

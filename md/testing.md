@@ -116,6 +116,10 @@ pagination, права, сохранность строки после soft dele
 
 [Редактирование на Android и пересоздание экрана во время отправки](testing/sheet-editor.md#редактор-описаний-и-экранная-клавиатура).
 
+### Изображения мира и задания
+
+В compose запустите `node scripts/smoke.mjs --dev --signed-in --world-image`. [Проверка](../compose/scripts/world-image.mjs) использует локальные данные и три цветные полосы для проверки кадрирования. Она сверяет отмену, повтор, сохранение чужих изменений и выбор задания на ширинах 390, 834 и 1440. Движок выбирается через `DND_TEST_ENGINE`. Для проверки прав, версий и удаления последней ссылки на файл используйте [TestDocumentMutationsPostgres/world_images](../internal/web/session_world_images_integration_test.go) с временной БД. Хранилище объектов заменено локальным тестовым сервером.
+
 ### Проверка офлайн-режима на трёх движках
 
 Из compose запустите `node scripts/smoke.mjs --dev --display-privacy` для [смены показа](../compose/scripts/display-privacy.mjs) с задержкой загрузки боя, затемнением, разрывом связи, повтором и отказом 404. `--display-reconnect` проверяет [доступность экрана и карты](../compose/scripts/display-reconnect-smoke.mjs) без успешной проверки аккаунта. Движок выбирается переменной `DND_TEST_ENGINE`. Права и состав ответа сервера проверяет `TestDocumentMutationsPostgres/presentation_privacy`.

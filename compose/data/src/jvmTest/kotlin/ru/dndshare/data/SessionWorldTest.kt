@@ -142,6 +142,59 @@ class SessionWorldTest {
         assertEquals(1,writes.size)
     }
 
+    @Test fun portraitAndItsFocalPointMoveTogetherAcrossEditors()=runTest {
+        val original=json("""{"id":7,"name":"Мирра","role":"Страж","imageId":9,"imageFocalX":0.2,"imageFocalY":0.8,
+            "editVersion":"base","relations":[{"type":"location","id":7}]}""")
+        var remote=JsonObject(original+json("""{"role":"Капитан","editVersion":"fresh"}"""))
+        val writes=mutableListOf<JsonObject>()
+        val story=Story(Transport { path,method,body ->
+            if(method=="GET") Response(200,buildJsonObject { put("npcs",JsonArray(listOf(remote))) }.toString())
+            else {
+                assertEquals("/api/sessions/table/npcs/7?expectedVersion=fresh",path)
+                writes+=json(requireNotNull(body))
+                Response(200)
+            }
+        },dm)
+        val change=worldImageChange(StoryKind.Npc,13)
+        story.save(StoryKind.Npc,null,original,change)
+        val sent=writes.single()
+        assertEquals(JsonPrimitive("Капитан"),sent["role"])
+        assertEquals(original["relations"],sent["relations"])
+        assertEquals(JsonPrimitive(13),sent["imageId"])
+        assertEquals(JsonPrimitive(.5),sent["imageFocalX"])
+        assertEquals(JsonPrimitive(.5),sent["imageFocalY"])
+        remote=JsonObject(remote+change)
+        story.save(StoryKind.Npc,null,original,change)
+        assertFailsWith<EditConflict>{story.save(StoryKind.Npc,null,original,json("""{"imageFocalY":0.6}"""))}
+        remote=JsonObject(original+json("""{"imageFocalX":0.3,"editVersion":"fresh"}"""))
+        assertFailsWith<EditConflict>{story.save(StoryKind.Npc,null,original,change)}
+        assertFailsWith<EditConflict>{story.save(StoryKind.Npc,null,original,worldImageChange(StoryKind.Npc,null))}
+        assertEquals(1,writes.size)
+        assertEquals(json("""{"imageId":null}"""),worldImageChange(StoryKind.Location,null))
+        assertFailsWith<IllegalArgumentException>{worldImageChange(StoryKind.Quest,1)}
+        assertFailsWith<IllegalArgumentException>{worldImageChange(StoryKind.Npc,0)}
+    }
+
+    @Test fun questStatusPreservesNewRewardsAndLinksButRejectsConflictingStatus()=runTest {
+        val original=json("""{"id":7,"name":"Огонь","goal":"Вернуть свет","status":"active","notes":"Секрет","reward":"Пять"}""")
+        var remote=JsonObject(original+json("""{"reward":"Десять","relations":[{"type":"npc","id":7,"note":"Заказчик"}],"editVersion":"v2"}"""))
+        val writes=mutableListOf<JsonObject>()
+        val story=Story(Transport { path,method,body ->
+            if(method=="GET") Response(200,buildJsonObject { put("quests",JsonArray(listOf(remote))) }.toString())
+            else {
+                assertEquals("/api/sessions/table/quests/7?expectedVersion=v2",path)
+                writes+=json(requireNotNull(body))
+                Response(200)
+            }
+        },dm)
+        val finish=json("""{"status":"completed"}""")
+        story.save(StoryKind.Quest,null,original,finish)
+        assertEquals(JsonObject(remote.minus("id").minus("editVersion")+finish),writes.single())
+        remote=JsonObject(remote+json("""{"status":"failed"}"""))
+        assertFailsWith<EditConflict>{story.save(StoryKind.Quest,null,original,finish)}
+        assertEquals(1,writes.size)
+    }
+
     @Test fun changingMaterialKindRejectsRemoteContentAndMissingVersionPreventsLinkWrites() = runTest {
         val note=json("""{"id":7,"kind":"note","content":"А","name":"Письмо","noteStyle":"letter","relations":[]}""")
         val response="""{"materials":[{"id":7,"kind":"note","content":"Б","name":"Письмо","noteStyle":"letter","relations":[{"type":"npc","id":7}]}]}"""

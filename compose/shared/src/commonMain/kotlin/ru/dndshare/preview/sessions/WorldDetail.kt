@@ -21,9 +21,6 @@ import ru.dndshare.preview.*
 import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
 
-private val questFields=linkedMapOf("goal" to "Цель","condition" to "Условие","reward" to "Награда",
-    "consequences" to "Последствия","notes" to "Заметки")
-
 @Composable
 internal fun WorldDetail(
     view:SessionView,record:WorldRow,all:WorldCatalogue,repo:Story,modifier:Modifier,position:WorldBookmark,
@@ -63,6 +60,7 @@ internal fun WorldDetail(
         }
     }
     @Composable fun field(key:String,title:String,max:Int=160,options:Map<String,String>?=null,card:Boolean=false) {
+        val spec=kind.textField(key)
         val raw=item.text(key)
         val primary=key=="name"
         val body:@Composable ()->Unit=body@{
@@ -79,7 +77,7 @@ internal fun WorldDetail(
                 if (options!=null) ChooseRow(title,options.toList(),listOf(text)) { text=it }
                 else if (primary && kind==StoryKind.Npc) DndNameField(text,item.text("raceName"),"Имя",!busy) { text=it.take(max) }
                 else ShareField(text,{ text=it.take(max) },Modifier.fillMaxWidth(),enabled=!busy,
-                    label={ Text(title) },singleLine=max<=160,minLines=if (max<=160) 1 else 3)
+                    label={ Text(title) },placeholder=spec?.let { { Text(it.hint) } },singleLine=max<=160,minLines=if (max<=160) 1 else 3)
                 if (key=="color") Tint(text) { text=it }
                 Feedback(action)
                 Row {
@@ -87,7 +85,7 @@ internal fun WorldDetail(
                         Icon(painterResource(Res.drawable.lucide_x),"Отменить")
                     }
                     ShareIconButton({ save(before,buildJsonObject { put(key,text.trim()) },recovery) },
-                        enabled=!busy && (!primary || text.isNotBlank()) && (key!="content" || text.isNotBlank()) &&
+                        enabled=!busy && text.trim()!=raw && (!primary || text.isNotBlank()) && (key!="content" || text.isNotBlank()) &&
                             (key!="color" || Regex("#[a-fA-F0-9]{6}").matches(text))) {
                         Icon(painterResource(Res.drawable.lucide_circle_check),"Сохранить",tint=Share.colors.success)
                     }
@@ -95,6 +93,10 @@ internal fun WorldDetail(
                 recovery.Notice()
             } else {
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                    if (card && spec!=null) {
+                        Icon(painterResource(spec.icon),null,Modifier.size(17.dp),tint=accent)
+                        Spacer(Modifier.width(7.dp))
+                    }
                     when {
                         card -> Text(title.uppercase(),Modifier.weight(1f),fontSize=11.sp,fontWeight=FontWeight.Bold,
                             color=accent,letterSpacing=.75.sp)
@@ -175,8 +177,13 @@ internal fun WorldDetail(
                     }
                 }
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
-                    RecordIcon(record,Modifier.size(if (compact) 68.dp else 96.dp)
-                        .clickable(enabled=active==null && !busy) { edit(Editing(kind,item)) },large=true)
+                    val icon=Modifier.size(if (compact) 68.dp else 96.dp)
+                    if (kind==StoryKind.Npc || kind==StoryKind.Location) {
+                        WorldImage(record,icon,repo,action,active==null && !busy,active=="imageId",
+                            { open("imageId") },{ active=null },{ edit(Editing(kind,item)) },refresh)
+                    } else RecordIcon(record,icon.clickable(enabled=active==null && !busy) {
+                        edit(Editing(kind,item))
+                    },large=true)
                     Column(Modifier.weight(1f)) {
                         if (kind==StoryKind.Location) field("kind","Тип",options=locationKinds)
                         if (kind==StoryKind.Quest) field("status","Статус",options=questLabels)
@@ -204,18 +211,18 @@ internal fun WorldDetail(
             Column(Modifier.fillMaxWidth().padding(inset),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 when (kind) {
                     StoryKind.Location -> {
-                        field("description","Описание и атмосфера",5000,card=true)
+                        field("description",requireNotNull(kind.textField("description")).label,5000,card=true)
                         if (children.isNotEmpty()) SectionHeading("Внутри",children.size)
                         for (child in children) LinkedRow(child,!busy && active==null) { link(child.ref) }
                     }
                     StoryKind.Npc -> {
-                        field("description","Характер, мотивация и заметки",5000,card=true)
+                        field("description",requireNotNull(kind.textField("description")).label,5000,card=true)
                         ShareTile(Modifier.fillMaxWidth(),color=Share.colors.raised) {
                             Kicker("Бестиарий")
                             handbook("bestiaryItemId","Выбрать существо")
                         }
                     }
-                    StoryKind.Quest -> questFields.forEach { (key,title) -> field(key,title,5000,card=true) }
+                    StoryKind.Quest -> questFields.forEach { (key,spec) -> field(key,spec.label,5000,card=true) }
                     StoryKind.Material -> {
                         if (item.text("kind")=="video") VideoPreview(item,!busy && active==null)
                         else Box(Modifier.fillMaxWidth().height(if (compact) 205.dp else 310.dp).clip(MaterialTheme.shapes.medium)) {

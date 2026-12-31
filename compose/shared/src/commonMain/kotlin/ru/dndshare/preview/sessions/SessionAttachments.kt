@@ -68,12 +68,16 @@ internal fun AttachmentField(
     val link=values.text(urlKey)
     var choosing by remember(npc,kind) { mutableStateOf(false) }
     fun select(id:Long?,url:String?) {
-        set(idKey,id?.let(::JsonPrimitive) ?: JsonNull)
-        set(urlKey,url?.let(::JsonPrimitive) ?: JsonNull)
-        if (!material) {
-            set("imageFocalX",JsonPrimitive(.5))
-            set("imageFocalY",JsonPrimitive(.5))
+        if (id==current) return
+        if (npc) worldImageChange(StoryKind.Npc,id).forEach { (key,value) -> set(key,value) }
+        else {
+            set(idKey,id?.let(::JsonPrimitive) ?: JsonNull)
+            if (!material) {
+                set("imageFocalX",JsonPrimitive(.5))
+                set("imageFocalY",JsonPrimitive(.5))
+            }
         }
+        set(urlKey,url?.let(::JsonPrimitive) ?: JsonNull)
     }
 
     if (current!=null) {
@@ -101,12 +105,18 @@ internal fun AttachmentField(
 }
 
 @Composable
-private fun ImageCatalogue(story:Story,npc:Boolean,current:Long?,close:()->Unit,pick:(Long,String)->Unit) {
+internal fun ImageCatalogue(
+    story:Story,npc:Boolean,current:Long?,close:()->Unit,
+    action:Action?=null,upload:(()->Unit)?=null,pick:(Long,String)->Unit,
+) {
+    val busy=action?.busy==true
     val request=rememberRequest(story,npc) { story.images(npc) }
     var search by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("") }
-    ShareDialog(onDismissRequest=close,title={ ShareHeading(if (npc) "Портреты" else "Изображения") },text={
+    ShareDialog(onDismissRequest={ if(!busy)close() },title={ ShareHeading(if (npc) "Портреты" else "Изображения") },text={
         Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            if (action!=null) Feedback(action)
+            if (upload!=null) ShareSecondaryButton(upload,enabled=!busy) { Text("Загрузить изображение") }
             SearchField(search,"Найти изображение") { search=it }
             Loaded(request) { library ->
                 val categories=library.map { it.text("categoryLabel") }.filter { it.isNotBlank() }.distinct()
@@ -131,7 +141,7 @@ private fun ImageCatalogue(story:Story,npc:Boolean,current:Long?,close:()->Unit,
                         val id=requireNotNull(entry["id"].referenceId())
                         val label=entry.text("label")
                         val url=entry.text("url")
-                        ShareTile(Modifier.fillMaxWidth(),selected=id==current,onClick={ pick(id,url) },
+                        ShareTile(Modifier.fillMaxWidth(),selected=id==current,enabled=!busy,onClick={ pick(id,url) },
                             padding=PaddingValues(8.dp)) {
                             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                                 Artwork(url,label,Modifier.size(108.dp,78.dp),fit=true)
@@ -145,7 +155,7 @@ private fun ImageCatalogue(story:Story,npc:Boolean,current:Long?,close:()->Unit,
                 }
             }
         }
-    },confirmButton={ ShareTextButton(close) { Text("Закрыть") } })
+    },confirmButton={ ShareTextButton(close,enabled=!busy) { Text("Закрыть") } })
 }
 
 @Composable

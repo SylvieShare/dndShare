@@ -32,6 +32,24 @@ private val storyFields = mapOf(
     StoryKind.Material to setOf("name", "kind", "caption", "content", "noteStyle", "assetId", "relations"),
 )
 
+private val portraitKeys = setOf("imageId","imageFocalX","imageFocalY")
+
+/** A focal point belongs to one photo. Never merge its coordinates into
+ * a different image selected by a concurrent editor. */
+private fun JsonObject.portrait() = filterKeys { it in portraitKeys }
+
+fun worldImageChange(kind: StoryKind, id: Long?): JsonObject {
+    require(kind == StoryKind.Location || kind == StoryKind.Npc)
+    require(id == null || id > 0)
+    return buildJsonObject {
+        put("imageId",id?.let(::JsonPrimitive) ?: JsonNull)
+        if (kind == StoryKind.Npc) {
+            put("imageFocalX",.5)
+            put("imageFocalY",.5)
+        }
+    }
+}
+
 internal fun storyPayload(kind: StoryKind, previous: JsonObject?, fields: JsonObject): JsonObject {
     val source = previous.orEmpty() + fields
     val editing = previous != null
@@ -124,6 +142,8 @@ class Story internal constructor(private val http: Transport, view: SessionView,
                 val links=mergeWorldLinks(before,next,remote)
                 if (links!=remote["relations"]) changes["relations"]=links
             }
+            if (kind==StoryKind.Npc && changes.keys.any { it in portraitKeys } &&
+                before.portrait()!=remote.portrait()) throw EditConflict(next,remote)
             if (changes.isEmpty()) return id
             if (changes.keys.any { it!="relations" && remote[it]!=before[it] })
                 throw EditConflict(next,remote)

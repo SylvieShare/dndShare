@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
@@ -71,7 +72,13 @@ internal fun RecordIcon(row:WorldRow,modifier:Modifier,large:Boolean=false) {
         .border(1.dp,tint.copy(alpha=.4f),shape) else modifier
     Box(frame,
         contentAlignment=Alignment.Center) {
-        if (!asset.isNullOrBlank()) Artwork(asset,row.name,Modifier.fillMaxSize())
+        if (!asset.isNullOrBlank()) {
+            fun axis(key:String) = row.value.text(key).toFloatOrNull()?.takeIf { it.isFinite() }
+                ?.coerceIn(0f,1f)?.let { it * 2f - 1f } ?: 0f
+            val alignment=if (row.ref.kind==StoryKind.Npc)
+                BiasAbsoluteAlignment(axis("imageFocalX"),axis("imageFocalY")) else Alignment.Center
+            Artwork(asset,row.name,Modifier.fillMaxSize(),alignment=alignment)
+        }
         else Icon(painterResource(when (row.ref.kind) {
             StoryKind.Location -> if (large) Res.drawable.lucide_map_pin else when (row.value.text("kind")) {
                 "building" -> Res.drawable.lucide_house

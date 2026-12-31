@@ -104,6 +104,9 @@ if(process.argv.includes('--portrait-edit')||process.argv.includes('--appearance
   assert.ok(process.argv.includes('--signed-in') && (process.argv.includes('--dev')||process.argv.includes('--focused')) &&
     !(process.argv.includes('--portrait-edit') && process.argv.includes('--appearance-edit')),
     'Expected --signed-in with --dev or --focused and one personality scenario')
+if(process.argv.includes('--world-image'))
+  assert.ok(process.argv.includes('--signed-in') && (process.argv.includes('--dev')||process.argv.includes('--focused')),
+    'Expected --signed-in and --dev or --focused for world images')
 if(process.argv.includes('--portrait-double-reload'))
   assert.ok(process.argv.includes('--portrait-interrupted'),'Expected --portrait-interrupted')
 if(process.argv.includes('--portrait-interrupted'))
@@ -430,7 +433,7 @@ if (serve) {
 async function check(){
   const require=createRequire(import.meta.url)
   const {chromium,firefox,webkit} = require('playwright')
-  const engine=['--drawer-check','--edition-race','--rolls','--portrait-edit','--appearance-edit','--display-privacy','--display-reconnect'].some(flag=>process.argv.includes(flag))
+  const engine=['--drawer-check','--edition-race','--rolls','--portrait-edit','--appearance-edit','--display-privacy','--display-reconnect','--world-image'].some(flag=>process.argv.includes(flag))
     ? process.env.DND_TEST_ENGINE||'chromium' : 'chromium'
   assert.ok(['chromium','firefox','webkit'].includes(engine))
   if(process.argv.includes('--rolls'))console.log('Roll feedback engine',engine)
@@ -950,6 +953,12 @@ async function check(){
       if (process.argv.includes('--invitation')) {
         const {invitationSmoke}=await import('./invitation-smoke.mjs')
         await invitationSmoke(page,url,capture,api.requests)
+        assert.deepEqual(errors,[])
+        return
+      }
+      if (process.argv.includes('--world-image')) {
+        const {worldImage}=await import('./world-image.mjs')
+        await worldImage(page,url,capture,api.requests)
         assert.deepEqual(errors,[])
         return
       }

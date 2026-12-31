@@ -49,6 +49,8 @@ export async function worldLinksSmoke(page,url,capture,requests) {
   await page.keyboard.press('Escape')
   await page.waitForTimeout(600)
   await tap(814,175)
+  await capture('links-image-actions',150)
+  await tap(846,349) // Все поля
   await capture('links-form')
   await page.mouse.move(731,696)
   await page.mouse.wheel(0,1700)
