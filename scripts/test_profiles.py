@@ -16,7 +16,7 @@ class ComposeReleaseProfile(unittest.TestCase):
             return runner.main()
 
     def test_backend_does_not_inherit_browser_or_matrix_inputs(self):
-        env = {"DND_COMPOSE_RELEASE": "standalone", "DND_VUE_MATRIX": "matrix.json",
+        env = {"DND_COMPOSE_RELEASE": "standalone", "DND_COMPOSE_UI_DEV": "1", "DND_VUE_MATRIX": "matrix.json",
                "DNDSHARE_STOCK_MATRIX": "stock.json", "GOCACHE": "cache"}
         for database in [True, False]:
             with patch.object(runner, "postgres", side_effect=lambda values: contextlib.nullcontext(
@@ -144,6 +144,29 @@ class ComposeReleaseProfile(unittest.TestCase):
                         self.dispatch(*args, "--wizard-baseline")
                 restore.assert_called_once_with()
                 run.assert_called_once()
+
+    def test_development_is_explicit_and_never_uses_release_groups(self):
+        for args in (["compose-db"], ["db"], ["compose-db", "--case", "Release"],
+                     ["compose-db","--case","Handoff"], ["compose-db","--case","Stock","--site","split"]):
+            with patch.object(runner,"postgres") as database, self.assertRaises(SystemExit):
+                self.dispatch(*args, "--dev")
+            database.assert_not_called()
+        with tempfile.TemporaryDirectory() as root:
+            dev = Path(root) / "compose" / "build" / "ui-dev"
+            dev.mkdir(parents=True)
+            for name in ("index.html", "dndshare.js"):
+                (dev / name).touch()
+            with patch.object(runner,"ROOT",Path(root)), patch.object(runner,"postgres",return_value=contextlib.nullcontext({})), patch.object(runner,"run_browser_db") as run:
+                self.assertEqual(self.dispatch("compose-db","--dev","--case","NpcImpact"),0)
+                self.assertEqual(run.call_args.kwargs["expected"], {"TestDevComposeNpcImpactPostgres"})
+                self.assertEqual(run.call_args.kwargs["env"]["DND_COMPOSE_RELEASE"], "")
+                self.assertEqual(run.call_args.kwargs["env"]["DND_COMPOSE_UI_DEV"], "1")
+                self.assertIn("^TestDevCompose(NpcImpact)Postgres$",run.call_args.args[0])
+                (dev / "worker.js").touch()
+                with self.assertRaises(SystemExit):
+                    self.dispatch("compose-db","--dev","--case","Stock")
+        supplied = (runner.ROOT / "internal/web/compose_dev_test.go").read_text(encoding="utf-8")
+        self.assertCountEqual(runner.DEV_CASES,re.findall(r"^func TestDevCompose(\w+)Postgres\(",supplied,re.M))
 
     def test_selected_groups_are_exact_and_reported_as_focused(self):
         with tempfile.TemporaryDirectory() as root:

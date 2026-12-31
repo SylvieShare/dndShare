@@ -1,6 +1,9 @@
 package ru.dndshare.preview.sessions
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -27,7 +30,7 @@ internal fun ChronicleSaves.impactHint(key:String,decision:String,damage:Boolean
     }
 
 private data class Picker(val step:ChronicleStep,val single:String?=null,val decision:String="")
-private data class Options(val targets:List<JsonObject>,val profiles:Map<String,SaveProfile>,val effects:List<JsonObject>)
+private data class Options(val targets:List<JsonObject>,val profiles:Map<String,SaveProfile>,val effects:List<ImpactEffectChoice>)
 private fun JsonObject.targets(field:String)=get(field).arrayValue().filterIsInstance<JsonObject>()
 private fun JsonObject.targetName()=text("name").ifBlank { text("charUuid").ifBlank { text("npcUid") } }
 
@@ -123,9 +126,9 @@ private fun EventTargetDialog(view:SessionView,event:JsonObject,picker:Picker,en
     var mode by remember { mutableStateOf("auto") }
     val modes=listOf("auto" to "Автоматически","normal" to "Обычно","advantage" to "Преимущество","disadvantage" to "Помеха")
     val damage=data["damageRoll"]==JsonPrimitive(true)
-    var effect by remember(options) { mutableStateOf(if(damage) "" else options?.effects?.firstOrNull()?.text("key").orEmpty()) }
-    val condition=options?.effects?.find { it.text("key")==effect }?.text("condition").orEmpty()
-    var confirm by remember(condition,selected) { mutableStateOf(false) }
+    var effect by remember(options) { mutableStateOf(if(damage) "" else options?.effects?.firstOrNull()?.key.orEmpty()) }
+    val condition=options?.effects?.find { it.key==effect }?.condition.orEmpty()
+    var confirm by remember(effect,condition,selected) { mutableStateOf(false) }
     val title=when(step) {
         ChronicleStep.Save -> "Бросить"
         ChronicleStep.Targets -> "Сохранить цели"
@@ -158,12 +161,20 @@ private fun EventTargetDialog(view:SessionView,event:JsonObject,picker:Picker,en
                         ShareHint("Для этого источника не настроен эффект.")
                 }
                 if (available.effects.isNotEmpty()) {
-                    val entries=available.effects.map { link ->
-                        link.text("key") to link.text("title").ifBlank { link["effect"].objectValue().text("name").ifBlank { link.text("key") } }
-                    }
+                    val entries=available.effects.map { it.key to it.title }
                     ChooseRow("Эффект",if (damage) listOf("" to "Только урон")+entries else entries,listOf(effect)) { effect=it }
                 }
-                if (condition.isNotBlank()) ShareChip(confirm,{confirm=!confirm}) { Text("Условие выполнено · $condition") }
+                if (condition.isNotBlank()) {
+                    Row(Modifier.fillMaxWidth().toggleable(confirm,role=Role.Checkbox) { confirm=it }
+                        .heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,
+                        horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                        ShareCheckbox(confirm,null)
+                        Column(Modifier.weight(1f)) {
+                            Text("Условие выполнено")
+                            ShareHint(condition)
+                        }
+                    }
+                }
             }
         }
     },confirmButton={

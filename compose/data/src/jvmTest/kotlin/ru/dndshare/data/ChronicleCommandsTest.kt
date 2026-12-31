@@ -14,6 +14,18 @@ class ChronicleCommandsTest {
         "snapshot":{"private":true},"hp":{"current":2}}""").jsonObject
     private val plan=PreparedD20Roll(SheetRollRequest("Спасбросок","saving_throw",2L),"advantage",3,emptyList(),0,emptyList())
 
+    @Test fun impactChoicesUseCatalogueNamesAndKeepDistinctConditionsAndKeys() {
+        val source=CatalogueItem(813,19,"Печать",data=Json.parseToJsonElement("""{"status_effects":[
+            {"key":"light","effect":{"id":811},"apply_on":"cast"},
+            {"key":"burn","effect":{"id":811,"name":"Старое"},"condition":" Огонь ","apply_on":"impact"},
+            {"key":"brand","effect":{"id":812},"condition":"Огонь","apply_on":"any"},
+            {"key":"other","effect":{"id":8130},"title":"Снимок"},
+            {"key":"empty","effect":{"id":0}}]}""").jsonObject)
+        val options=impactEffectChoices(source,mapOf(811L to CatalogueItem(811,15,"Ожог")))
+        assertEquals(listOf(ImpactEffectChoice("burn","Ожог","Огонь"),
+            ImpactEffectChoice("brand","Эффект №812","Огонь"),ImpactEffectChoice("other","Снимок","")),options)
+    }
+
     @Test fun saveRetryKeepsServerD20AndNeverSendsSnapshot()=runTest {
         val db=Memory()
         val dice=mutableListOf<String>()

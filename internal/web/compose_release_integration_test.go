@@ -152,6 +152,7 @@ func TestComposeNpcImpactPostgres(t *testing.T) {
 		runComposeFixture(t, "npc-save-postgres.mjs", dndReleaseSheet)
 	})
 	t.Run("red", testComposeRedNpcImpact)
+	t.Run("effects", testComposeImpactEffects)
 }
 
 func testComposeRedNpcImpact(t *testing.T) {
@@ -244,32 +245,7 @@ func runSeededComposeFixture(t *testing.T, script string, sheet releaseSheet, se
 
 func runComposeWithStorage(t *testing.T, script string, sheet releaseSheet, seed func(*testing.T, authHTTPFixture), media *storage.Service, players ...string) authHTTPFixture {
 	t.Helper()
-	root := os.Getenv("DND_COMPOSE_RELEASE")
-	if root == "" {
-		t.Skip("requires a staged Compose release")
-	}
-	if !filepath.IsAbs(root) || filepath.Base(filepath.Dir(filepath.Dir(root))) != "web-switch" {
-		t.Fatal("expected absolute web-switch release path")
-	}
-	assets := os.DirFS(root)
-	mode := filepath.Base(root)
-	host := "dndshare.ru"
-	switch mode {
-	case "split":
-		host = "new.dndshare.ru"
-	case "primary", "standalone":
-		if script == "handoff-postgres.mjs" {
-			t.Fatal("handoff requires the mixed release rehearsal, use split")
-		}
-	default:
-		t.Fatal("unknown Compose release mode", mode)
-	}
-	if !fileExists(assets, "compose.html") || !fileExists(assets, "dnd-worker.js") ||
-		fileExists(assets, "index.html") != (mode == "split") ||
-		fileExists(assets, "legacy.html") != (mode == "primary") {
-		t.Fatal("unexpected site inventory for", mode)
-	}
-	t.Log("serving", mode, "as", host)
+	site := composeFixtureSite(t, script)
 	f := newAuthHTTPFixture(t)
 	if sheet.edition != 1 {
 		if _, err := f.pool.Exec(t.Context(), `INSERT INTO dndshare.source(id,name) VALUES($1,$2)`, sheet.edition, sheet.system); err != nil {
@@ -303,13 +279,11 @@ func runComposeWithStorage(t *testing.T, script string, sheet releaseSheet, seed
 		seed(t, f)
 	}
 	api := New(config.Config{SecureCookie: "false"}, f.store, media).Handler()
-	site := newSPAHandler(assets, nil)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if isAPIPath(r.URL.Path) {
 			api.ServeHTTP(w, r)
 			return
 		}
-		r.Host = host
 		site.ServeHTTP(w, r)
 	}))
 	defer server.Close()
@@ -330,4 +304,42 @@ func checkReleaseField(t *testing.T, f authHTTPFixture, sheet releaseSheet, expe
 	if err := f.pool.QueryRow(t.Context(), `SELECT data #>> $2::text[] FROM dndshare."char" WHERE uuid=$1`, documentTestCharacter, sheet.field).Scan(&persisted); err != nil || persisted != expected {
 		t.Fatalf("unexpected persisted field %v = %q: %v", sheet.field, persisted, err)
 	}
+}
+
+func composeFixtureSite(t *testing.T, script string) http.Handler {
+	t.Helper()
+	if isComposeDevelopmentTest(t) {
+		return composeDevelopmentSite(t)
+	}
+	root := os.Getenv("DND_COMPOSE_RELEASE")
+	if root == "" {
+		t.Skip("requires a staged Compose release")
+	}
+	if !filepath.IsAbs(root) || filepath.Base(filepath.Dir(filepath.Dir(root))) != "web-switch" {
+		t.Fatal("expected absolute web-switch release path")
+	}
+	assets := os.DirFS(root)
+	mode := filepath.Base(root)
+	host := "dndshare.ru"
+	switch mode {
+	case "split":
+		host = "new.dndshare.ru"
+	case "primary", "standalone":
+		if script == "handoff-postgres.mjs" {
+			t.Fatal("handoff requires the mixed release rehearsal, use split")
+		}
+	default:
+		t.Fatal("unknown Compose release mode", mode)
+	}
+	if !fileExists(assets, "compose.html") || !fileExists(assets, "dnd-worker.js") ||
+		fileExists(assets, "index.html") != (mode == "split") ||
+		fileExists(assets, "legacy.html") != (mode == "primary") {
+		t.Fatal("unexpected site inventory for", mode)
+	}
+	t.Log("serving", mode, "as", host)
+	site := newSPAHandler(assets, nil)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Host = host
+		site.ServeHTTP(w, r)
+	})
 }

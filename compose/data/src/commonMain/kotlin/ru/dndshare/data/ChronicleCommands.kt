@@ -7,6 +7,18 @@ import kotlin.uuid.Uuid
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 
+data class ImpactEffectChoice(val key:String,val title:String,val condition:String)
+
+internal fun impactEffectChoices(source:CatalogueItem,items:Map<Long,CatalogueItem>):List<ImpactEffectChoice> =
+    source.data["status_effects"].arrayValue().filterIsInstance<JsonObject>().mapNotNull { link ->
+        val key=link.text("key")
+        if (key.isBlank() || link.text("apply_on") !in setOf("","any","impact")) return@mapNotNull null
+        val id=link["effect"].referenceId()?.takeIf { it>0 } ?: return@mapNotNull null
+        val title=items[id]?.name.orEmpty().ifBlank { link.text("title") }
+            .ifBlank { link["effect"].objectValue().text("name") }.ifBlank { "Эффект №$id" }
+        ImpactEffectChoice(key,title,link.text("condition").trim())
+    }
+
 enum class ChronicleStep { Save, Targets, Impact }
 
 @Serializable
@@ -54,12 +66,10 @@ class ChronicleCommands internal constructor(
         return http.combatTargets(view)
     }
 
-    suspend fun effects(event:JsonObject):List<JsonObject> {
+    suspend fun effects(event:JsonObject):List<ImpactEffectChoice> {
         val id=event["data"].objectValue()["source"].objectValue()["itemId"].referenceId() ?: return emptyList()
-        val item=catalogue.sheetItems(setOf(id))[id] ?: return emptyList()
-        return item.data["status_effects"].arrayValue().filterIsInstance<JsonObject>().filter {
-            it.text("key").isNotBlank() && it["effect"].referenceId()!=null && it.text("apply_on") in setOf("","any","impact")
-        }
+        val items=catalogue.sheetItems(setOf(id))
+        return impactEffectChoices(items[id] ?: return emptyList(),items)
     }
 
     suspend fun submit(view:SessionView,event:JsonObject,step:ChronicleStep,chosen:List<JsonObject>,

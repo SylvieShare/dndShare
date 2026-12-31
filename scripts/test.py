@@ -55,7 +55,7 @@ def backend(env, database):
     # These inputs belong to the explicit compose-db, vue-db and stock-db profiles.
     # An inherited site must not start a browser under Go's ordinary test timeout.
     env = env.copy()
-    for name in ("DND_COMPOSE_RELEASE", "DND_VUE_MATRIX", "DNDSHARE_STOCK_MATRIX"):
+    for name in ("DND_COMPOSE_RELEASE", "DND_COMPOSE_UI_DEV", "DND_VUE_MATRIX", "DNDSHARE_STOCK_MATRIX"):
         env.pop(name, None)
     if database:
         with postgres(env) as pg_env:
@@ -198,23 +198,30 @@ def vue_db(env, site, matrix, *, baseline):
 
 
 SPLIT_ONLY = {"Handoff", "PriorCommand"}
+DEV_CASES = {"NpcImpact", "Exchange", "Stock", "Cast"}
 
 
-def compose_db(env, site, requested=None):
+def compose_db(env, site, requested=None, *, dev=False):
+    if dev and (site is not None or not requested or not set(requested) <= DEV_CASES):
+        raise ValueError("uiDev requires explicit supported groups without a release site")
+    prefix = "TestDevCompose" if dev else "TestCompose"
     cases = list(requested or COMPOSE_CASES)
-    if site.name != "split":
+    if not dev and site.name != "split":
         cases = [case for case in cases if case not in SPLIT_ONLY]
-    output = Path(env.get("DND_COMPOSE_OUTPUT") or ROOT / "build" / "compose-db").resolve()
+    folder = "compose-dev-db" if dev else "compose-db"
+    output = Path(env.get("DND_COMPOSE_OUTPUT") or ROOT / "build" / folder).resolve()
     with postgres(env) as pg_env:
-        run_browser_db(["go", "test", "-count=1", "-json", "-timeout", "20m", "-run", "^TestCompose(" + "|".join(cases) + ")Postgres$", "./internal/web"],
-            expected={"TestCompose" + case + "Postgres" for case in cases},
-            env=dict(pg_env, DND_COMPOSE_RELEASE=str(site), DND_COMPOSE_OUTPUT=str(output)))
+        run_browser_db(["go", "test", "-count=1", "-json", "-timeout", "20m", "-run", "^" + prefix + "(" + "|".join(cases) + ")Postgres$", "./internal/web"],
+            expected={prefix + case + "Postgres" for case in cases},
+            env=dict(pg_env, DND_COMPOSE_RELEASE="" if dev else str(site),
+                     DND_COMPOSE_UI_DEV="1" if dev else "", DND_COMPOSE_OUTPUT=str(output)))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("profile", nargs="?", default="fast", choices=["fast", "db", "compose-db", "vue-db", "stock-db", "browser", "models", "mechanics", "all"])
     parser.add_argument('--full', action='store_true', help='broad profile, only after a direct user request')
+    parser.add_argument("--dev", action="store_true", help="run selected compose-db cases on :shared:uiDev without release validation")
     parser.add_argument("--site", type=Path, help="staged split, primary or standalone directory for compose-db or vue-db")
     matrices = parser.add_mutually_exclusive_group()
     matrices.add_argument("--matrix", type=Path, help="local parity/wizard.mjs matrix for vue-db")
@@ -240,7 +247,13 @@ def main():
             args.matrix = args.matrix.resolve()
     elif args.matrix is not None or args.wizard_baseline:
         parser.error("--matrix and --wizard-baseline are only used by vue-db")
-    if args.profile in {"compose-db", "vue-db"}:
+    if args.dev:
+        if args.profile != "compose-db" or args.site or not args.case or not set(args.case) <= DEV_CASES:
+            parser.error("--dev requires compose-db, no --site and explicit --case from " + ", ".join(sorted(DEV_CASES)))
+        dev_root = ROOT / "compose" / "build" / "ui-dev"
+        if not all((dev_root / name).is_file() for name in ("index.html", "dndshare.js")) or (dev_root / "worker.js").exists():
+            parser.error("build :shared:uiDev before using --dev")
+    elif args.profile in {"compose-db", "vue-db"}:
         if args.site is None:
             parser.error(args.profile + " requires --site")
         args.site = args.site.resolve()
@@ -258,6 +271,7 @@ def main():
     if args.profile in {'fast', 'browser', 'all'} and not args.full:
         parser.error('Broad profiles require --full after a direct user request. Use scripts/ui.py focus with explicit files for normal work.')
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+    env.pop("DND_COMPOSE_UI_DEV", None)
     env.setdefault("GOCACHE", str(Path(tempfile.gettempdir()) / "dndshare-go-cache"))
     stages = {
         "backend": lambda: backend(env, args.profile in ["db", "all"]),
@@ -275,7 +289,7 @@ def main():
             args.matrix = restore()
         stages["vue-db"] = lambda: vue_db(env, args.site, args.matrix, baseline=args.wizard_baseline)
     if args.profile == "compose-db":
-        stages["compose-db"] = lambda: compose_db(env, args.site, args.case)
+        stages["compose-db"] = lambda: compose_db(env, args.site, args.case, dev=args.dev)
         if args.case:
             print("Focused compose-db checks only: " + ", ".join(args.case), flush=True)
     if args.profile == "stock-db":
@@ -292,6 +306,7 @@ def main():
     if args.case:
         results[0]["cases"] = args.case
         results[0]["focused"] = True
+        results[0]["site"] = "uiDev" if args.dev else args.site.name
     print("\nTest profile " + args.profile + ":\n" + json.dumps(results, indent=2), flush=True)
     return int(any(result["status"] != "passed" for result in results))
 

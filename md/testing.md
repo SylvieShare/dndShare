@@ -234,6 +234,20 @@ adb -s emulator-5580 shell am instrument -w -e fixture heavy-sheet -e class ru.d
 
 [Подробные сценарии Compose](testing-compose.md) сгруппированы по листу и развитию, правам доступа, сессиям и Cyberpunk RED.
 
+Для проверки интерфейса с Go и временной PostgreSQL между правками сначала
+обновите сборку `:shared:uiDev` в каталоге compose. Затем запустите из корня
+
+```sh
+python scripts/test.py compose-db --dev --case NpcImpact
+```
+
+Доступны группы `NpcImpact`, `Stock`, `Exchange` и `Cast`. Параметр `--case`
+можно повторять. Тесты `TestDevCompose*` используют локальный каталог ui-dev
+без service worker. Отчёт содержит `focused: true` и `site: uiDev`. Снимки по
+умолчанию сохраняются в `build/compose-dev-db`. Для приёмки выпуска отдельно
+проверяйте собранный сайт через `--site`. Результаты разработки не подтверждают
+развёртывание, обновление ресурсов или работу без сети.
+
 Для адресной проверки готового выпуска запустите из корня:
 
 ```sh
