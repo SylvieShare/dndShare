@@ -20,6 +20,7 @@ func TestComposeCastPostgres(t *testing.T) {
 		}
 	})
 	t.Run("application", testComposeSpellApplication)
+	t.Run("sheet", testComposeSequenceSheet)
 }
 
 func testComposeSpellApplication(t *testing.T) {

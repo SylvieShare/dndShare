@@ -37,13 +37,14 @@ func (s *Store) AdvanceSessionSequence(ctx context.Context, userID, sessionID, e
 	}
 	var raw json.RawMessage
 	var authorID int64
+	var canChoose bool
 	var actorUUID, actorName string
-	err = tx.QueryRow(ctx, `SELECT e.data,e.author_user_id,COALESCE(c.uuid::text,''),COALESCE(e.actor_name,'Мастер') FROM dndshare.session_event e LEFT JOIN dndshare."char" c ON c.id=e.actor_char_id
- WHERE e.id=$1 AND e.session_id=$2 AND NOT e.deleted FOR UPDATE OF e`, eventID, sessionID).Scan(&raw, &authorID, &actorUUID, &actorName)
+	err = tx.QueryRow(ctx, `SELECT e.data,e.author_user_id,COALESCE(c.uuid::text,''),COALESCE(e.actor_name,'Мастер'),COALESCE(`+authorSequence+`,false) FROM dndshare.session_event e LEFT JOIN dndshare."char" c ON c.id=e.actor_char_id
+ WHERE e.id=$1 AND e.session_id=$2 AND NOT e.deleted FOR UPDATE OF e`, eventID, sessionID).Scan(&raw, &authorID, &actorUUID, &actorName, &canChoose)
 	if err != nil {
 		return SessionEvent{}, err
 	}
-	if userID != ownerID && (userID != authorID || cmd.Action != "type") {
+	if userID != ownerID && (userID != authorID || cmd.Action != "type" || !canChoose) {
 		return SessionEvent{}, ErrNotFound
 	}
 	data := map[string]any{}
@@ -57,7 +58,7 @@ func (s *Store) AdvanceSessionSequence(ctx context.Context, userID, sessionID, e
 		if previous != string(signature) {
 			return SessionEvent{}, ErrApplication
 		}
-		return scanSessionEvent(tx.QueryRow(ctx, sessionEventSelect+` AND e.id=$1`, eventID))
+		return scanVisibleSessionEvent(tx.QueryRow(ctx, sessionEventSelect+` AND e.id=$1`, eventID), userID, cmd.ClientActionID)
 	}
 	if number(seq["revision"]) != cmd.Revision || len(receipts) >= 500 {
 		return SessionEvent{}, fmt.Errorf("%w: состояние изменилось, обновите хронику", ErrApplication)
@@ -113,7 +114,7 @@ func (s *Store) AdvanceSessionSequence(ctx context.Context, userID, sessionID, e
 	if err = tx.Commit(ctx); err != nil {
 		return SessionEvent{}, err
 	}
-	return scanSessionEvent(s.pool.QueryRow(ctx, sessionEventSelect+` AND e.id=$1`, eventID))
+	return scanVisibleSessionEvent(s.pool.QueryRow(ctx, sessionEventSelect+` AND e.id=$1`, eventID), userID, cmd.ClientActionID)
 }
 
 func resolveSequenceType(ctx context.Context, tx pgx.Tx, hit map[string]any, id int) error {

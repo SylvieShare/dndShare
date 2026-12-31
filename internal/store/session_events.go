@@ -189,8 +189,9 @@ func (s *Store) CreateSessionEvent(ctx context.Context, sessionID, userID int64,
 	return scanSessionEvent(s.pool.QueryRow(ctx, sessionEventSelect+` AND e.id = $1`, id))
 }
 
-// Players receive item offers, their money transfers and their conversations/challenges.
+// Players receive their own spell choices, offers, transfers and conversations.
 const sessionEventReadAccess = ` AND (event_session.owner_user_id = $2 OR
+ (e.author_user_id=$2 AND ` + authorSequence + `) OR
  (e.event_type = 'item_transfer' AND transfer_recipient.user_id = $2) OR
  (e.event_type = 'money_transfer' AND (c.user_id = $2 OR money_recipient.user_id = $2)) OR
  (interaction.event_id IS NOT NULL AND (c.user_id = $2 OR interaction_recipient.user_id = $2)))`
@@ -216,7 +217,7 @@ func (s *Store) GetSessionEvents(ctx context.Context, sessionID, userID, afterID
 	defer rows.Close()
 	events := []SessionEvent{}
 	for rows.Next() {
-		event, err := scanSessionEvent(rows)
+		event, err := scanVisibleSessionEvent(rows, userID, "")
 		if err != nil {
 			return nil, err
 		}

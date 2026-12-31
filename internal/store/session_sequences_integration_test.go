@@ -115,4 +115,44 @@ func testSessionSequences(t *testing.T, s *Store, pool *pgxpool.Pool) {
 	if err = pool.QueryRow(ctx, `SELECT balance FROM dndshare.session_karmic_scale WHERE session_id=994 AND actor_key=$1`, "char:"+casterUUID).Scan(&balance); err != nil || balance != expectedBalance {
 		t.Fatal("retry or damage changed the scale", balance, err)
 	}
+
+	// Ordinary rolls, private events and casts of another character stay hidden.
+	data = json.RawMessage(`{"attackRoll":true,"sequence":{"table":{},"hits":[{"status":"choice","target":{"name":"Скрытая цель"},"choices":[{"id":2}]}]}}`)
+	for _, v := range []struct {
+		author     int64
+		visibility string
+	}{{1, "gm"}, {2, "public"}, {1, "public"}} {
+		event, err = s.CreateSessionEvent(ctx, 994, v.author, &actorID, nil, nil, "dice_roll", "Выбор", data, v.visibility, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(expected int) {
+		t.Helper()
+		pages, err := s.GetSessionEvents(ctx, 994, 1, 0, 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		recent, err := s.RecentSessionEvents(ctx, 994, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		updates, err := s.SessionMutableEventUpdates(ctx, 994, 1, event.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, list := range [][]SessionEvent{pages, recent, updates} {
+			if len(list) != expected || (expected > 0 && list[0].ID != event.ID) {
+				t.Fatalf("expected %d author events, got %+v", expected, list)
+			}
+		}
+	}
+	check(1)
+	if _, err = pool.Exec(ctx, `DELETE FROM dndshare.session_participant WHERE session_id=994 AND char_id=9941`); err != nil {
+		t.Fatal(err)
+	}
+	check(0)
+	if _, err = s.AdvanceSessionSequence(ctx, 1, 994, event.ID, SequenceCommand{Action: "type", TypeID: 2, ClientActionID: "99400000-0000-4000-8000-000000000006"}); err != ErrNotFound {
+		t.Fatal("former participant could access choice", err)
+	}
 }

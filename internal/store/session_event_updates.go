@@ -15,7 +15,7 @@ func (s *Store) SessionMutableEventUpdates(ctx context.Context, sessionID, userI
 	}
 	defer rows.Close()
 	for rows.Next() {
-		event, err := scanSessionEvent(rows)
+		event, err := scanVisibleSessionEvent(rows, userID, "")
 		if err != nil {
 			return nil, err
 		}

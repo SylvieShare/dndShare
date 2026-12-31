@@ -12,7 +12,7 @@ func (s *Store) RecentSessionEvents(ctx context.Context, sessionID, userID int64
 	defer rows.Close()
 	result := []SessionEvent{}
 	for rows.Next() {
-		event, err := scanSessionEvent(rows)
+		event, err := scanVisibleSessionEvent(rows, userID, "")
 		if err != nil {
 			return nil, err
 		}
