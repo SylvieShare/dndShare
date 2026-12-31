@@ -3,6 +3,12 @@ package web
 import "testing"
 
 func TestComposeExchangePostgres(t *testing.T) {
+	t.Run("membership", func(t *testing.T) {
+		sheet := dndReleaseSheet
+		sheet.name = "membership"
+		sheet.document = `{"values":{"name":"Аврора","hp":{"current":21,"max":29},"items":{"equipped":[],"sections":[{"id":"bag","name":"Рюкзак","slots":{"chalk":0},"items":[{"uid":"chalk","item_id":null,"override":{"name":"Мел"},"count":3,"params":{}}]}]}}}`
+		runSeededComposeFixture(t, "membership-postgres.mjs", sheet, seedComposeWallet, "peer")
+	})
 	for _, decision := range []string{"accepted", "rejected"} {
 		t.Run(decision, func(t *testing.T) {
 			sheet := dndReleaseSheet

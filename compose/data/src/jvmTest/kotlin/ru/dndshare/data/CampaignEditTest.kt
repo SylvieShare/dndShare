@@ -12,6 +12,28 @@ class CampaignEditTest {
     private val guest = master.copy(myRole = "player")
     private val roster = listOf(buildJsonObject { put("charId", 18); put("charUuid","runner") })
 
+    @Test fun reservedStackExplainsWhyBothMembershipActionsAreBlocked()=runTest {
+        val calls=mutableListOf<String>()
+        val replies=ArrayDeque(listOf(409,409,403,204,204))
+        val repo=Sessions(Transport { path,method,_ ->
+            calls+="$method $path"
+            Response(replies.removeFirst())
+        },null)
+        val leave=assertFailsWith<Problem> { repo.leave(guest) }
+        val kick=assertFailsWith<Problem> { repo.kick(master,18) }
+        for (error in listOf(leave,kick)) {
+            assertEquals(409,error.status)
+            assertContains(error.explanation(),"передачу предметов")
+        }
+        val forbidden=assertFailsWith<Problem> { repo.kick(master,18) }
+        assertEquals(403,forbidden.status)
+        assertFalse(forbidden.explanation().contains("передачу"))
+        repo.kick(master,18)
+        repo.leave(guest)
+        assertEquals(listOf("leave","participants/18","participants/18","participants/18","leave")
+            .map { "DELETE /api/sessions/table/$it" },calls)
+    }
+
     @Test fun positionBatchSurvivesRestartRejectsDivergenceAndDoesNotReplayACommittedMove()=runTest {
         val db=Memory()
         val boards=StoryBoards(db)

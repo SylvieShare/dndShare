@@ -186,13 +186,22 @@ class Sessions internal constructor(private val http: Transport, private val str
         http.call(path(view.session.uuid) + "/participants-order","PATCH",
             buildJsonObject { put("ids", JsonArray(ids.map(::JsonPrimitive))) })
     }
+    // A membership DELETE conflicts when either side still has a reserved item.
+    private suspend fun removeParticipant(view: SessionView, suffix: String) {
+        http.call(path(view.session.uuid) + suffix, "DELETE") { response ->
+            if (response.status == 409) Problem(409,
+                "Сначала завершите передачу предметов. В событиях листа можно принять, отклонить или отозвать предложение.")
+            else null
+        }
+    }
+
     suspend fun kick(view: SessionView, charId: Long) {
         require(view.master && charId > 0)
-        http.call(path(view.session.uuid) + "/participants/$charId", "DELETE")
+        removeParticipant(view, "/participants/$charId")
     }
     suspend fun leave(view: SessionView) {
         require(!view.master)
-        http.call(path(view.session.uuid) + "/leave", "DELETE")
+        removeParticipant(view, "/leave")
     }
     suspend fun inventory(id: String) = http.json(path(id) + "/inventory")
     suspend fun timers(id: String) = http.json(path(id) + "/timers")

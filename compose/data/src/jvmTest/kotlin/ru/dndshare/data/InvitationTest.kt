@@ -68,6 +68,25 @@ class InvitationTest {
         assertEquals(2,desk.writes.size)
     }
 
+    @Test fun sameSourceAfterConflictDoesNotLoopTheApprovalDialog() = runTest {
+        val desk=Desk()
+        desk.current=old
+        desk.status=409
+        desk.contender=old
+        val repo=desk.client()
+        val first=assertNotNull(repo.join(invite,hero))
+        val conflict=assertFailsWith<Problem> { repo.join(invite,hero,first) }
+        assertEquals(409,conflict.status)
+        assertContains(conflict.explanation(),old.name)
+        assertContains(conflict.explanation(),"передачи предметов")
+        assertEquals(1,desk.writes.size)
+        desk.status=204
+        val retry=assertNotNull(repo.join(invite,hero))
+        assertEquals(1,desk.writes.size)
+        assertNull(repo.join(invite,hero,retry))
+        assertEquals(2,desk.writes.size)
+    }
+
     @Test fun createdSheetCannotReplaceAnotherSession() = runTest {
         val desk=Desk()
         val repo=desk.client()

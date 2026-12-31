@@ -59,8 +59,11 @@ class Invitations internal constructor(private val sessions: Sessions,private va
             if (problem.status !in setOf(0,409) && problem.status !in 500..599) throw problem
             val actual = membership(uuid) ?: throw problem
             if (actual.uuid != invite.uuid) {
-                if (problem.status == 409 || actual.uuid != current?.uuid)
-                    return actual
+                if (actual.uuid != current?.uuid) return actual
+                // The user already approved this exact source. Reopening the same
+                // confirmation cannot resolve a reservation that prevents leaving.
+                if (problem.status == 409) throw Problem(409,
+                    "Персонаж остался в сессии «"+actual.name+"». Проверьте незавершённые передачи предметов в событиях листа.")
                 throw problem
             }
             characters.rememberSession(uuid,actual)

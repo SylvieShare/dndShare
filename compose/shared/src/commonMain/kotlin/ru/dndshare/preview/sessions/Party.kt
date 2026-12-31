@@ -93,7 +93,7 @@ internal fun PartyMembers(view: SessionView, players: List<JsonObject>, refresh:
     val repo = LocalSpace.current.sessions
     val nav = LocalNav.current
     val action = rememberAction()
-    var confirming by remember { mutableStateOf<JsonObject?>(null) }
+    var confirming by remember(view.session.uuid,view.master,view.myCharUuid) { mutableStateOf<JsonObject?>(null) }
     Box(Modifier.fillMaxWidth().guideControl("session-members",guideTarget)) {
         ShareHeading("Участники · " + players.size)
     }
@@ -182,19 +182,26 @@ internal fun PartyMembers(view: SessionView, players: List<JsonObject>, refresh:
             LaunchedEffect(row) { confirming=null }
             return@let
         }
-        ShareDialog(onDismissRequest = { confirming = null },
+        val removal=rememberAction()
+        fun dismiss() { if (!removal.busy) confirming=null }
+        ShareDialog(onDismissRequest = ::dismiss,
             title = { ShareHeading(if (view.master) "Исключить участника?" else "Покинуть сессию?") },
-            text = { Text(if (view.master) row.participantName() + " потеряет доступ к этой сессии." else "Ваш лист останется в списке персонажей.") },
+            text = {
+                Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                    Text(if (view.master) row.participantName() + " потеряет доступ к этой сессии." else "Ваш лист останется в списке персонажей.")
+                    Feedback(removal)
+                }
+            },
             confirmButton = { ShareButton({
-                action.run {
+                removal.run {
                     if (view.master) {
                         repo.kick(view, requireNotNull(row["charId"].referenceId()))
                         refresh()
                     } else { repo.leave(view); nav.replace("/sessions") }
                     confirming = null
                 }
-            }, destructive = true, busy = action.busy) { Text(if (view.master) "Исключить" else "Выйти") } },
-            dismissButton = { ShareTextButton({ confirming = null }) { Text("Отмена") } })
+            }, destructive = true, busy = removal.busy) { Text(if (view.master) "Исключить" else "Выйти") } },
+            dismissButton = { ShareTextButton(::dismiss,enabled=!removal.busy) { Text("Отмена") } })
     }
 }
 
