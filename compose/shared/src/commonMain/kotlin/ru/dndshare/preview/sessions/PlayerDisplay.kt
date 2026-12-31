@@ -39,7 +39,8 @@ internal fun PlayerDisplay(code: String, audio: @Composable (String, Int) -> Uni
     val nav = LocalNav.current
     // The presentation alone grants visibility. Never retain a material
     // through a failed policy read or wait for a combat request to hide it.
-    val policy = rememberRequest(repo,code,retainOnFailure=false) { DisplayPermit(readTimers { repo.publicDisplay(code) }) }
+    // Never carry a grant across a return from background, even if the hidden frame was skipped.
+    val policy = rememberRequest(repo,code,LocalForegroundStart.current,retainOnFailure=false) { DisplayPermit(readTimers { repo.publicDisplay(code) }) }
     var audioRevision by remember(repo,code) { mutableIntStateOf(0) }
     ScreenUpdates(code,ScreenChannel.Players,policy,3000L) { audioRevision++ }
     val permit = policy.value

@@ -185,6 +185,12 @@ V20 и Cyberpunk RED. Открытый доступ по ссылке сам п�
 
 ## Экран участников
 
+При возвращении в Compose экран игроков запрашивает разрешённое содержимое заново.
+До ответа показан тёмный фон с индикатором. Прошлое письмо, бой и таймеры
+возвращаются только при действующем разрешении на показ. Окна таймеров ведущего
+сразу перечитывают состояние с сервера, даже если приложение не успело
+отрисовать промежуточный кадр в фоне. Возврат не создаёт команд таймера.
+
 `lib/participantView.js` is the only participant adapter. It resolves the
 setting from `templateId` and delegates name/avatar/subtitle/level/HP/AC to the
 same accessors used by character cards and the sheet. Its avatar projection

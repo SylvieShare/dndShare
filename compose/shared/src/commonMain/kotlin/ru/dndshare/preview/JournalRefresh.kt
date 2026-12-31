@@ -11,7 +11,9 @@ internal fun <T> rememberForegroundRequest(vararg keys: Any?, paused: Boolean=fa
     val foreground=LocalForeground.current
     val offline=LocalOffline.current
     val latest by rememberUpdatedState(load)
-    LaunchedEffect(request,request.revision,paused,foreground,offline) {
+    // A background/foreground pair can occur between frames with no change in the final flag.
+    val start=LocalForegroundStart.current
+    LaunchedEffect(request,request.revision,paused,foreground,start,offline) {
         if (paused || !foreground) return@LaunchedEffect
         if (offline) {
             request.failure="Нет связи с сервером."

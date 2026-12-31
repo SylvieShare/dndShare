@@ -1,3 +1,4 @@
+import {returnBeforeFrame} from './foreground-return.mjs'
 import assert from 'node:assert/strict'
 
 export async function timerWindowsSmoke(page,url,capture,requests) {
@@ -77,6 +78,36 @@ export async function timerWindowsSmoke(page,url,capture,requests) {
   assert.equal(removed,true)
   assert.deepEqual(actions.at(-1).slice(0,2),['DELETE','/81'])
   await capture('timer-window-empty')
+  // The server expires the timer while the tab has no rendering frame.
+  // Emit both visibility events in one JS task so Compose cannot render between them.
+  removed=false
+  Object.assign(timer,{paused:false,remainingMs:300000,endsAt:Date.now()+300000})
+  await open(390,915,'timer-before-return')
+  const expiredPixels=async()=>{
+    const shot=await page.screenshot({clip:{x:159,y:369,width:126,height:25}})
+    return page.evaluate(async data=>{
+      const image=new Image()
+      image.src='data:image/png;base64,'+data
+      await image.decode()
+      const canvas=document.createElement('canvas')
+      const ctx=canvas.getContext('2d')
+      ctx.drawImage(image,0,0)
+      const pixels=ctx.getImageData(0,0,image.width,image.height).data
+      let red=0
+      for(let i=0;i<pixels.length;i+=4)
+        if(pixels[i]>150 && pixels[i]>pixels[i+2]+50 && pixels[i]>pixels[i+1]+50)red++
+      return red
+    },shot.toString('base64'))
+  }
+  assert.equal(await expiredPixels(),0)
+  const before=actions.length
+  Object.assign(timer,{remainingMs:0,endsAt:Date.now()-1000,completed:true})
+  const refreshed=page.waitForResponse(r=>r.url()===endpoint && r.request().method()==='GET',{timeout:5000})
+  await returnBeforeFrame(page)
+  await refreshed
+  await capture('timer-after-return',650)
+  assert.ok(await expiredPixels()>30,'Expired timer must be visibly red after return')
+  assert.equal(actions.length,before)
   const start=requests.length
   await page.goto(url+'#/sessions/mail')
   await page.reload()

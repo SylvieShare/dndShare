@@ -3,6 +3,7 @@ package ru.dndshare.preview
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -61,6 +62,13 @@ class DisplayPrivacyTest {
         ActivityScenario.launch<MainActivity>(launch).use {
             advance("ready")
             awaitFrame("letter",paper=true) { it>.95 }
+            it.moveToState(Lifecycle.State.CREATED)
+            advance("hold")
+            it.moveToState(Lifecycle.State.RESUMED)
+            advance("pending")
+            awaitFrame("return without grant",paper=true) { coverage -> coverage<.08 }
+            advance("renew")
+            awaitFrame("renewed",paper=true) { coverage -> coverage>.95 }
             advance("combat")
             awaitFrame("no letter") { it<.08 }
             advance("blackout")
