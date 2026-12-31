@@ -185,10 +185,10 @@ class SessionExchange internal constructor(
     suspend fun resolveApplication(view:SessionView,event:Long,target:JsonObject?):JsonObject {
         require(view.master && event>0)
         val who=if (target==null) buildJsonObject {} else requireNotNull(applicationTarget(target))
-        return http.json(session(view)+"/events/$event/application","POST",buildJsonObject {
+        return masterTransferDecision(view,event,"application",buildJsonObject {
             put("decision",if (target==null) "reject" else "accept")
             put("target",who)
-        })["transfer"].objectValue()
+        })
     }
 
     private suspend fun verify(view: SessionView, version: Long): CharacterSheet {
@@ -249,8 +249,35 @@ class SessionExchange internal constructor(
 
     suspend fun approve(view: SessionView, event: Long):JsonObject {
         require(view.master && event > 0)
-        return http.json(session(view) + "/events/$event/approve","POST")["transfer"].objectValue()
+        return masterTransferDecision(view,event,"approve")
     }
+
+    // Both the stock panel and the chronicle need the final state, even when
+    // the recipient made the opposite decision while the request was in flight.
+    private suspend fun masterTransferDecision(
+        view:SessionView,event:Long,operation:String,body:JsonObject?=null,
+    ):JsonObject {
+        val events=session(view)+"/events"
+        val response=try {
+            http.call("$events/$event/$operation","POST",body)
+        } catch (failure:Problem) {
+            if (failure.status!=409 && failure.status!=0 && failure.status !in 500..599) throw failure
+            return transferUpdate(events,event) ?: throw failure
+        }
+        val receipt=runCatching { WireJson.parseToJsonElement(response).objectValue()["transfer"].objectValue() }.getOrNull()
+        if (receipt!=null && receipt["eventId"].referenceId()==event && receipt.finalTransfer()) return receipt
+        return transferUpdate(events,event) ?: throw Problem(502,"Не удалось подтвердить решение. Обновите хронику.")
+    }
+
+    private suspend fun transferUpdate(events:String,event:Long):JsonObject? {
+        val raw=http.call("$events?after=$event&limit=1")
+        val updates=runCatching { WireJson.parseToJsonElement(raw).objectValue()["updates"].arrayValue() }.getOrNull()
+        val row=updates?.filterIsInstance<JsonObject>()?.singleOrNull { it["id"].referenceId()==event }
+        if (row==null || row.text("type")!="item_transfer") return null
+        return row["data"].objectValue().takeIf { it.finalTransfer() }
+    }
+
+    private fun JsonObject.finalTransfer() = text("status") in setOf("accepted","rejected")
 }
 
 internal fun applicationTarget(row: JsonObject):JsonObject? {

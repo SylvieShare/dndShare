@@ -33,7 +33,7 @@ internal fun ChronicleRow(view:SessionView,entry:ChronicleEntry,transfers:Mutabl
     val master=view.master && event["sessionOwnerUserId"].referenceId()==space.user?.id && space.user!=null
     val completed=transfers[entry.id]
     var choose by remember(view.session.uuid,id) { mutableStateOf(false) }
-    val current=completed ?: data
+    val current=if (data.text("status")=="pending") completed ?: data else data
     val pending=current.text("status")=="pending"
 
     fun decide(accept:Boolean,target:JsonObject?=null) {
@@ -92,7 +92,7 @@ internal fun ChronicleRow(view:SessionView,entry:ChronicleEntry,transfers:Mutabl
                 ShareSecondaryButton({ decide(false) },enabled=!action.busy) { Text("Отклонить") }
             }
         }
-        if (!choose) Feedback(action)
+        if (!choose && (!transfer || pending)) Feedback(action)
     }
 
     if (choose && pending && master) {

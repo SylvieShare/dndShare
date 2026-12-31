@@ -121,7 +121,7 @@ Fold 690 × 820 моделирует раскрытое окно. Large испо
 
 [MagicInstanceForm](shared/src/commonMain/kotlin/ru/dndshare/preview/MagicInstanceForm.kt) и [FeatureChoices](shared/src/commonMain/kotlin/ru/dndshare/preview/FeatureChoices.kt) служат для выбора основы, параметров и зарядов. Контекст справочника обязателен. Для предмета без владельца лист отсутствует. Условия каталога проверяются всегда, ранги и занятые варианты персонажа — при наличии владельца. В инвентаре мастера открывайте [NewStock](shared/src/commonMain/kotlin/ru/dndshare/preview/sessions/NewStock.kt) из свободной ячейки.
 
-[TransferSummary](shared/src/commonMain/kotlin/ru/dndshare/preview/sessions/TransferSummary.kt) показывает вторую сторону, направление и состав передачи в предложениях, инвентаре мастера и хронике. Снимок имени имеет приоритет. Значок статуса сопровождается текстом и цветом.
+[TransferSummary](shared/src/commonMain/kotlin/ru/dndshare/preview/sessions/TransferSummary.kt) использует векторную стрелку с подписью для экранного диктора и показывает вторую сторону, направление и состав передачи в предложениях, инвентаре мастера и хронике. Снимок имени имеет приоритет. Значок статуса сопровождается текстом и цветом.
 
 ## Главное меню
 

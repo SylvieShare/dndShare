@@ -126,6 +126,40 @@ class ItemApplicationTest {
         assertFalse(service.pending("hero"))
     }
 
+    @Test fun masterReconcilesOnlyTheExactFinalTransferWithoutAnotherWrite()=runTest {
+        val master=room.copy(myRole="gm",myCharUuid=null)
+        val updates="/api/sessions/table/events?after=16&limit=1"
+        val calls=mutableListOf<String>()
+        var reply=Response(409)
+        var row="""{"id":16,"type":"item_transfer","data":{"status":"rejected"}}"""
+        val api=Transport { path,method,_ ->
+            if (path.endsWith("checkAuth")) alice else {
+                calls+="$method $path"
+                if (path==updates) Response(200,"""{"updates":[$row]}""") else reply
+            }
+        }
+        val repo=login(api,Memory()).second.exchange
+        assertFailsWith<IllegalArgumentException>{repo.approve(room,16)}
+        assertTrue(calls.isEmpty())
+        assertEquals("rejected",repo.approve(master,16).text("status"))
+        assertEquals(listOf("POST /api/sessions/table/events/16/approve","GET $updates"),calls)
+        reply=Response(0)
+        row=row.replace("rejected","accepted")
+        assertEquals("accepted",repo.resolveApplication(master,16,null).text("status"))
+        assertEquals(2,calls.count { it.startsWith("POST") })
+        reply=Response(200,"""{"transfer":{"eventId":17,"status":"accepted"}}""")
+        val accepted=row
+        for (invalid in listOf("",accepted.replace("16","17"),accepted.replace("accepted","pending"),
+                accepted.replace("item_transfer","money_transfer"),"$accepted,$accepted")) {
+            row=invalid
+            assertEquals(502,assertFailsWith<Problem>{repo.approve(master,16)}.status)
+        }
+        calls.clear()
+        reply=Response(403)
+        assertEquals(403,assertFailsWith<Problem>{repo.approve(master,16)}.status)
+        assertEquals(1,calls.size)
+    }
+
     @Test fun masterDecisionExcludesSnapshotsAndRequiresTheEncounterForNpc()=runTest {
         val npc=json("""{"kind":"npc","npcUid":"bird","encounterId":51,"name":"Ворон","hp":{"current":1},"snapshot":{"private":true}}""")
         assertNull(applicationTarget(json("""{"kind":"npc","npcUid":"bird"}""")))
@@ -135,7 +169,7 @@ class ItemApplicationTest {
             if (path.endsWith("checkAuth")) alice else {
                 assertEquals("/api/sessions/table/events/16/application",path)
                 calls+=json(requireNotNull(body))
-                Response(200,"""{"transfer":{"status":"accepted"}}""")
+                Response(200,"""{"transfer":{"eventId":16,"status":"accepted"}}""")
             }
         }
         val repo=login(network,Memory()).second.exchange

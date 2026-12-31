@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -15,6 +16,12 @@ import ru.dndshare.client.model.*
 import ru.dndshare.preview.*
 import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
+
+@Composable
+private fun TransferDirection(incoming:Boolean) {
+    Icon(painterResource(Res.drawable.lucide_arrow_left),if (incoming) "Отправитель" else "Получатель",
+        Modifier.size(16.dp).rotate(180f),tint=Share.colors.highlight)
+}
 
 /** Names come from the transfer snapshot. A current portrait can supplement a missing snapshot image. */
 @Composable
@@ -33,10 +40,10 @@ internal fun TransferSummary(row: JsonObject, character: String?, participants: 
     val title = row.text("itemName").ifBlank { source.text("name") }
     val count = (row["count"] ?: row["entry"].objectValue()["count"]).number(1)
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        if (!incoming) Text("→",color=Share.colors.highlight)
+        if (!incoming) TransferDirection(incoming)
         Artwork(url.takeIf(String::isNotBlank),name,Modifier.size(32.dp),fit=true,character=true)
         ShareTitle(name,Modifier.weight(1f,fill=false),fontSize=14.sp,fontWeight=FontWeight.Bold)
-        if (incoming) Text("→",color=Share.colors.highlight)
+        if (incoming) TransferDirection(incoming)
     }
     if (title.isNotBlank()) {
         val item=source["itemId"].referenceId() ?: row["entry"].objectValue().inventoryReference()

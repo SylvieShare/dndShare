@@ -3,12 +3,25 @@ package web
 import "testing"
 
 func TestComposeExchangePostgres(t *testing.T) {
-	t.Run("membership", func(t *testing.T) {
-		sheet := dndReleaseSheet
-		sheet.name = "membership"
-		sheet.document = `{"values":{"name":"Аврора","hp":{"current":21,"max":29},"items":{"equipped":[],"sections":[{"id":"bag","name":"Рюкзак","slots":{"chalk":0},"items":[{"uid":"chalk","item_id":null,"override":{"name":"Мел"},"count":3,"params":{}}]}]}}}`
-		runSeededComposeFixture(t, "membership-postgres.mjs", sheet, seedComposeWallet, "peer")
-	})
+	for _, scenario := range []string{"membership", "chronicle"} {
+		t.Run(scenario, func(t *testing.T) {
+			sheet := dndReleaseSheet
+			sheet.name = scenario
+			sheet.document = `{"values":{"name":"Аврора","hp":{"current":21,"max":29},"items":{"equipped":[],"sections":[{"id":"bag","name":"Рюкзак","slots":{"chalk":0},"items":[{"uid":"chalk","item_id":null,"override":{"name":"Мел"},"count":3,"params":{}}]}]}}}`
+			f := runSeededComposeFixture(t, scenario+"-postgres.mjs", sheet, seedComposeWallet, "peer")
+			want := "rejected"
+			if scenario == "chronicle" {
+				want = "rejected,accepted"
+			}
+			var decisions, events string
+			err := f.pool.QueryRow(t.Context(), `SELECT
+                (SELECT string_agg(status,',' ORDER BY id) FROM dndshare.item_transfer),
+                (SELECT string_agg(data->>'status',',' ORDER BY id) FROM dndshare.session_event WHERE event_type='item_transfer')`).Scan(&decisions, &events)
+			if err != nil || decisions != want || events != want {
+				t.Fatalf("transfers=%q events=%q want %q: %v", decisions, events, want, err)
+			}
+		})
+	}
 	for _, decision := range []string{"accepted", "rejected"} {
 		t.Run(decision, func(t *testing.T) {
 			sheet := dndReleaseSheet
