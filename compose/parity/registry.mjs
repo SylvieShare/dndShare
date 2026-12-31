@@ -151,8 +151,8 @@ export const scenarios = [
   ['party.events',1,'~~~~','Хроника, группировка, фильтры, броски, подтверждения и повторное подключение без дублей. КД и хиты в выборе цели D&D, включая смену цели снаряда.','chronicle reconnect','session-events'],
   ['party.diary',2,'~~~~','Дневник сессии, календарь и записи с разными уровнями доступа. Проверено сохранение позиции на 1000 записях у мастера. Проверить на устройствах.','diary schedule'],
   ['story.graph',1,'~~~~','Графы глав, сцен и блоков. Проверены возврат после боя, удаление сцены при входе и повторное открытие без перехода к ней. Проверены групповое перемещение, повторное открытие и связи. Проверен откат конфликтующей группы. Проверены масштаб с клавиатуры, подтверждение удаления, медленный переход между уровнями, восстановление камеры и подгонка при смене ширины. Осталась проверка на реальных устройствах.','story-blocks story-graph prior-session story-motion','blocks'],
-  ['story.concurrent',1,'~+?~','Раздельная правка связей, обратные ссылки и отзыв доступа при записи. Проверить на двух физических устройствах.','world world-links'],
-  ['story.places',2,'~~~?','Места, вложенность и прямые ссылки. Из порта открывается сцена с возвратом к карточке.','world world-scene','ports'],
+  ['story.concurrent',1,'~+~~','Два браузерных контекста проверяют раздельную правку связей, повторный конфликт заметки и явное подтверждение. Отдельно проверены обратные ссылки и отзыв доступа при записи. Проверить на двух физических устройствах.','world world-links world-peer'],
+  ['story.places',2,'~~~~','Места, вложенность, прямые ссылки и навигация стрелками после фильтрации. Из порта открывается сцена с возвратом к карточке.','world world-scene world-navigation','ports'],
   ['story.people',2,'~~~~','Из блока открывается NPC с возвратом к месту. Раса и бестиарий открываются поверх карточки. Проверены кадрирование, замена и очистка изображения, права на сервере и параллельная смена роли. Проверить на устройствах.','world world-scene','contact'],
   ['story.goals',2,'~~~~','Проверены смена статуса, сохранение новой награды, заметок и связей. Проверить привязку к сценам на устройствах.','world','goal'],
   ['story.materials',1,'~~~~','Материалы, приватность вложений, предпросмотр и трансляция. Проверено скрытие материала при задержке боя, потере связи и отзыве доступа. Нужна проверка на реальных устройствах.','materials','letter broadcast'],
@@ -234,7 +234,10 @@ export const evidence = {
     3:['compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/CoverDisplayTest.kt','compose/scripts/gallery-smoke.mjs']},
   'books.concurrent': {1: ['internal/store/item_editor_integration_test.go','internal/web/item_images_integration_test.go','internal/store/edit_version_integration_test.go','compose/data/src/jvmTest/kotlin/ru/dndshare/data/CatalogueEditsTest.kt'], 3: ['compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/CatalogueDraftTest.kt','compose/scripts/catalogue-record-smoke.mjs']},
   'story.graph': {2:['compose/parity/README.md','compose/scripts/prior-session-smoke.mjs'],0:['compose/scripts/story-graph-smoke.mjs','compose/scripts/android-story-fit.mjs'],1:['compose/data/src/jvmTest/kotlin/ru/dndshare/data/StoryResumeTest.kt','compose/data/src/jvmTest/kotlin/ru/dndshare/data/CampaignEditTest.kt','compose/shared/src/commonTest/kotlin/ru/dndshare/preview/StoryWiresTest.kt','internal/web/story_graph_integration_test.go'],3:['compose/scripts/story-graph-smoke.mjs','compose/scripts/story-motion-smoke.mjs','compose/scripts/prior-session-smoke.mjs','compose/scripts/android-story-fit.mjs','compose/scripts/android-story-recovery.mjs','compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/StoryRecoveryTest.kt']},
-  'story.places': {1:['compose/data/src/jvmTest/kotlin/ru/dndshare/data/SessionWorldTest.kt'],3:['compose/scripts/world-smoke.mjs','compose/scripts/world-scene-smoke.mjs']},
+  'story.places': {
+    0:['compose/scripts/world-navigation-smoke.mjs','compose/scripts/world-scene-smoke.mjs'],
+    2:['compose/parity/README.md','compose/scripts/world-navigation-smoke.mjs'],
+    1:['compose/shared/src/commonTest/kotlin/ru/dndshare/preview/WorldNavigationTest.kt','compose/data/src/jvmTest/kotlin/ru/dndshare/data/SessionWorldTest.kt'],3:['compose/scripts/world-smoke.mjs','compose/scripts/world-scene-smoke.mjs','compose/scripts/world-navigation-smoke.mjs','compose/scripts/android-world-navigation.mjs','compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/WorldNavigationTest.kt']},
   'story.people': {
     0:['compose/scripts/world-image.mjs','compose/scripts/world-links-smoke.mjs','compose/scripts/world-reference.mjs'],
     1:['compose/data/src/jvmTest/kotlin/ru/dndshare/data/SessionWorldTest.kt','internal/web/session_world_images_integration_test.go'],
@@ -245,7 +248,10 @@ export const evidence = {
     1:['compose/data/src/jvmTest/kotlin/ru/dndshare/data/SessionWorldTest.kt','internal/web/session_world_images_integration_test.go'],
     3:['compose/scripts/world-image.mjs','compose/scripts/world-links-smoke.mjs'],
   },
-  'story.concurrent': {3:['compose/scripts/world-links-smoke.mjs'],1: ['internal/store/edit_version_integration_test.go','compose/data/src/commonMain/kotlin/ru/dndshare/data/Story.kt','compose/data/src/jvmTest/kotlin/ru/dndshare/data/SessionWorldTest.kt']},
+  'story.concurrent': {
+    0:['compose/scripts/world-peer-smoke.mjs','compose/scripts/world-links-smoke.mjs'],
+    2:['compose/parity/README.md','compose/scripts/world-peer-smoke.mjs'],
+    3:['compose/scripts/world-links-smoke.mjs','compose/scripts/world-peer-smoke.mjs'],1: ['internal/store/edit_version_integration_test.go','compose/data/src/commonMain/kotlin/ru/dndshare/data/Story.kt','compose/data/src/jvmTest/kotlin/ru/dndshare/data/SessionWorldTest.kt']},
   'sync.forms': {
     0:['compose/scripts/catalogue-record-smoke.mjs','compose/scripts/android-catalogue-draft.mjs'],
     2:['compose/parity/README.md','compose/scripts/catalogue-record-smoke.mjs'],

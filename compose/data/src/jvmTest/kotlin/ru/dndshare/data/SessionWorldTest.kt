@@ -253,6 +253,25 @@ class SessionWorldTest {
         assertEquals(JsonArray(listOf(person.relation("Другая правка"),root.relation("Моя заметка"))),remote["relations"])
     }
 
+    @Test fun reviewingOneLinkKeepsOtherEdgesAndChecksTheNextRemoteEdit() {
+        val quest=WorldRef(StoryKind.Quest,61)
+        fun record(note:String,other:String)=buildJsonObject {
+            put("id",41)
+            put("relations",JsonArray(listOf(person.relation(note),quest.relation(other))))
+        }
+        val original=record("A","X")
+        val mine=record("Local","X")
+        val remote=record("Remote","Y")
+        val conflict=assertFailsWith<WorldNoteConflict> { mergeWorldLinks(original,mine,remote) }
+        val reviewed=conflict.reviewedBase(original)
+        assertEquals(record("Remote","X"),reviewed)
+        assertEquals(record("Local","Y")["relations"],mergeWorldLinks(reviewed,mine,remote))
+        assertFailsWith<WorldNoteConflict> { mergeWorldLinks(reviewed,mine,record("New","Y")) }
+        val deleted=buildJsonObject { put("relations",JsonArray(emptyList())) }
+        assertFalse(assertFailsWith<EditConflict> { mergeWorldLinks(reviewed,mine,deleted) } is WorldNoteConflict)
+        assertFailsWith<IllegalArgumentException> { conflict.reviewedBase(remote) }
+    }
+
     @Test fun sameTargetEditDeleteAndDuplicateCannotSilentlyOverwrite() {
         fun links(vararg notes:String)=buildJsonObject { put("relations",JsonArray(notes.map { person.relation(it) })) }
         for ((mine,theirs) in listOf(links() to links("Б"),links("Б") to links(),links("В") to links("Б"))) {

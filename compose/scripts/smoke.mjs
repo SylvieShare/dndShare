@@ -96,6 +96,7 @@ import {potionsSmoke} from './potions-smoke.mjs'
 import {materialsSmoke} from './materials-smoke.mjs'
 import {worldSmoke} from './world-smoke.mjs'
 import {configureWorldReference,worldReference} from './world-reference.mjs'
+import {configureWorldNavigation,worldNavigationSmoke} from './world-navigation-smoke.mjs'
 import {worldSceneSmoke} from './world-scene-smoke.mjs'
 import {sessionSmoke} from './session-smoke.mjs'
 
@@ -163,7 +164,7 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
       {key:'attunement',name:'Настройка',filter:true,filter_values:['required','none'],
         filter_labels:{required:'Требуется',none:'Не требуется'}},
     ]})
-  } : process.argv.includes('--handbook-groups') ? groupFixture : process.argv.includes('--world-links') ? data=>{
+  } : process.argv.includes('--handbook-groups') ? groupFixture : process.argv.includes('--world-navigation') ? configureWorldNavigation : process.argv.includes('--world-links') ? data=>{
     Object.assign(data.world.locations.find(row=>row.id===41),{imageId:4101,imageUrl:'/api/storage/images/4101'})
   } : process.argv.includes('--world-reference') ? configureWorldReference : process.argv.includes('--world-scene') ? data=>{
     Object.assign(data.blocks.items[0],{title:'Смотрительница',type:'npc',data:{referenceId:53}})
@@ -439,7 +440,7 @@ if (serve) {
 async function check(){
   const require=createRequire(import.meta.url)
   const {chromium,firefox,webkit} = require('playwright')
-  const engine=['--drawer-check','--edition-race','--rolls','--portrait-edit','--appearance-edit','--display-privacy','--display-reconnect','--world-image','--world-reference','--timer-create','--offline-handbook','--public-health','--interrupt-draft','--prior-preferences','--prior-session'].some(flag=>process.argv.includes(flag))
+  const engine=['--drawer-check','--edition-race','--rolls','--portrait-edit','--appearance-edit','--display-privacy','--display-reconnect','--world-image','--world-reference','--timer-create','--offline-handbook','--public-health','--interrupt-draft','--prior-preferences','--prior-session','--world-navigation'].some(flag=>process.argv.includes(flag))
     ? process.env.DND_TEST_ENGINE||'chromium' : 'chromium'
   assert.ok(['chromium','firefox','webkit'].includes(engine))
   if(process.argv.includes('--rolls'))console.log('Roll feedback engine',engine)
@@ -954,6 +955,17 @@ async function check(){
       if (process.argv.includes('--table')) {
         const {tableSmoke}=await import('./table-smoke.mjs')
         await tableSmoke(page,url,capture,api.requests)
+        assert.deepEqual(errors,[])
+        return
+      }
+      if (process.argv.includes('--world-peer')) {
+        const {worldPeerSmoke}=await import('./world-peer-smoke.mjs')
+        await worldPeerSmoke(page,url,capture,api.requests)
+        assert.deepEqual(errors,[])
+        return
+      }
+      if (process.argv.includes('--world-navigation')) {
+        await worldNavigationSmoke(page,url,capture,api.requests)
         assert.deepEqual(errors,[])
         return
       }

@@ -13,6 +13,20 @@ private fun JsonElement?.edges():Map<WorldRef,JsonObject> = buildMap {
     }
 }
 
+/** Only concurrent edits of an existing note may be rebased. Keep the identity
+ * and unrelated fields of the original record. The next save still reads the server. */
+class WorldNoteConflict internal constructor(
+    local: JsonObject, server: JsonObject, val target: WorldRef,
+    private val before: JsonObject, private val reviewed: JsonObject,
+) : EditConflict(local, server) {
+    fun reviewedBase(record: JsonObject): JsonObject {
+        val edges = record["relations"].edges()
+        require(edges[target] == before)
+        val links = edges.map { (ref, link) -> if (ref == target) reviewed else link }
+        return JsonObject(record + ("relations" to JsonArray(links)))
+    }
+}
+
 internal fun mergeWorldLinks(base:JsonObject,draft:JsonObject,server:JsonObject):JsonElement {
     val old=base["relations"].edges()
     val mine=draft["relations"].edges()
@@ -34,7 +48,11 @@ internal fun mergeWorldLinks(base:JsonObject,draft:JsonObject,server:JsonObject)
                     put(kind+" №"+ref.id,link?.text("note")?.ifBlank { "Без заметки" } ?: "Связь удалена")
                 })
             }
-            throw EditConflict(side(change),side(remote[ref]))
+            val previous=old[ref]
+            val latest=remote[ref]
+            if (previous!=null && change!=null && latest!=null)
+                throw WorldNoteConflict(side(change),side(latest),ref,previous,latest)
+            throw EditConflict(side(change),side(latest))
         }
         if (change==null) merged.remove(ref) else merged[ref]=change
     }

@@ -57,6 +57,7 @@ internal fun WorldDetail(
     fun open(field:String) {
         if (!busy && active==null) {
             action.error=null
+            action.conflict=null
             active=field
         }
     }
@@ -290,8 +291,10 @@ internal fun WorldDetail(
         }
     }
     if (active in setOf("relations","unlink")) {
-        val before=remember { record }
-        WorldRelationDialog(before.ref,before.value,all,relation,active=="unlink",action,close={ active=null }) { links ->
+        var before by remember { mutableStateOf(record) }
+        WorldRelationDialog(before.ref,before.value,all,relation,active=="unlink",action,
+            review={ conflict -> before=before.copy(value=conflict.reviewedBase(before.value)) },
+            close={ active=null }) { links ->
             save(before,buildJsonObject { put("relations",JsonArray(links)) })
         }
     }

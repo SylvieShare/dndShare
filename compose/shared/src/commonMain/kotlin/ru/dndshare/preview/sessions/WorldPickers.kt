@@ -19,7 +19,7 @@ import ru.sylvieshare.ui.*
 @Composable
 internal fun WorldRelationDialog(
     source:WorldRef?,fields:JsonObject,all:WorldCatalogue,original:WorldRef?,remove:Boolean,action:Action,
-    draft:Boolean=false,
+    draft:Boolean=false,review:((WorldNoteConflict)->Unit)?=null,
     close:()->Unit,save:(List<JsonObject>)->Unit,
 ) {
     val existing=fields["relations"].arrayValue().filterIsInstance<JsonObject>()
@@ -29,6 +29,22 @@ internal fun WorldRelationDialog(
     var note by remember { mutableStateOf(initialNote) }
     var search by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf<StoryKind?>(null) }
+    val conflict=(action.conflict as? WorldNoteConflict)?.takeIf {
+        !draft && !remove && it.target==original && review!=null
+    }
+    var comparing by remember(conflict) { mutableStateOf(conflict!=null) }
+    if (conflict!=null && comparing) {
+        FormDialog(onDismissRequest={ comparing=false },scrollable=true,
+            title={ ShareHeading("Заметка изменилась") },
+            text={ ConflictFields(conflict,"Продолжите правку, чтобы сохранить свой текст поверх показанной версии. Запись произойдёт только после нажатия «Сохранить».") },
+            dismissButton={ ShareTextButton({ comparing=false }) { Text("Вернуться") } },
+            confirmButton={ ShareButton({
+                review?.invoke(conflict)
+                action.error=null
+                action.conflict=null
+            }) { Text("Продолжить правку") } })
+        return
+    }
     FormDialog(onDismissRequest={ if (!action.busy) close() },title={
         ShareHeading(when { remove -> "Убрать связь?";original==null -> "Добавить связь";else -> "Заметка к связи" })
     },text={
@@ -53,10 +69,12 @@ internal fun WorldRelationDialog(
             choice?.let { target -> Text(fields.text("name").ifBlank { "Новая запись" }+"  ↔  "+(all.index[target]?.name ?: "Запись недоступна")) }
             if (!remove) ShareField(note,{ note=it.take(500) },Modifier.fillMaxWidth(),enabled=!action.busy,
                 minLines=2,label={ Text("Заметка") })
-            Feedback(action)
+            if (conflict==null) Feedback(action)
+            else ShareHint("Перед сохранением сравните заметку с версией на сервере.")
         }
     },confirmButton={
-        ShareButton({
+        if (conflict!=null) ShareButton({ comparing=true }) { Text("Сравнить версии") }
+        else ShareButton({
             val target=choice ?: return@ShareButton
             val links=when {
                 remove -> existing.filterNot { WorldRef.read(it)==target }

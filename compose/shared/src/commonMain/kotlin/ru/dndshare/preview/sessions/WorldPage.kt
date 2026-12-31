@@ -5,6 +5,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
@@ -207,6 +208,19 @@ internal fun WorldPage(
     }
 }
 
+// Mirrors sessionListNavigation.js, including the case where a search hid the current row.
+internal fun worldCursor(current:Int, count:Int, direction:Int):Int {
+    if (count<=0) return -1
+    if (current !in 0 until count) return if (direction<0) count-1 else 0
+    return (current+direction.coerceIn(-1,1)).coerceIn(0,count-1)
+}
+
+internal fun worldRevealOffset(start:Int,end:Int,top:Int,bottom:Int):Int = when {
+    top < start || bottom-top > end-start -> top-start
+    bottom > end -> bottom-end
+    else -> 0
+}
+
 private data class Drop(val id:Long,val target:Long?,val place:LocationDrop,val move:LocationMove)
 
 @Composable
@@ -220,9 +234,25 @@ private fun WorldList(
     val selected=rows.indexOfFirst { it.row.ref==current }
     // A held arrow can send another key before Compose presents the previous selection.
     var cursor by remember(rows,current) { mutableIntStateOf(selected) }
-    LaunchedEffect(selected,rows) {
-        if (selected>=0 && scroll.layoutInfo.visibleItemsInfo.none { it.index==selected })
-            scroll.scrollToItem(selected)
+    LaunchedEffect(selected,rows,scroll) {
+        if (selected<0) return@LaunchedEffect
+        // Track the viewport, not every scroll tick. A reader can still scroll
+        // away from the selection until the cursor or the layout changes.
+        snapshotFlow { scroll.layoutInfo.viewportSize.height }.collect { height ->
+            if (height<=0) return@collect
+            val info=scroll.layoutInfo
+            if (info.visibleItemsInfo.none { it.key==current?.id }) {
+                // Place a row reached from above at the bottom instead of jumping a full page.
+                val last=info.visibleItemsInfo.lastOrNull()
+                val offset=if (last!=null && selected>last.index) (last.size-height).coerceAtMost(0) else 0
+                scroll.scrollToItem(selected,offset)
+            }
+            val visible=scroll.layoutInfo
+            val item=visible.visibleItemsInfo.firstOrNull { it.key==current?.id } ?: return@collect
+            val delta=worldRevealOffset(visible.viewportStartOffset,visible.viewportEndOffset,
+                item.offset,item.offset+item.size)
+            if (delta!=0) scroll.scrollBy(delta.toFloat())
+        }
     }
     val place=kind==StoryKind.Location
     val latestMove by rememberUpdatedState(move)
@@ -230,8 +260,11 @@ private fun WorldList(
         .onPreviewKeyEvent { e ->
             val delta=when (e.key) { Key.DirectionUp -> -1; Key.DirectionDown -> 1; else -> return@onPreviewKeyEvent false }
             if (busy || e.type!=KeyEventType.KeyDown || rows.isEmpty()) return@onPreviewKeyEvent false
-            cursor=(cursor+delta).coerceIn(0,rows.lastIndex)
-            select(rows[cursor].row.ref)
+            val next=worldCursor(cursor,rows.size,delta)
+            if (next!=cursor) {
+                cursor=next
+                select(rows[next].row.ref)
+            }
             true
         }.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically) {
@@ -304,6 +337,7 @@ private fun WorldList(
             }
         }
         if (place) Text(when {
+            search.isNotBlank() -> "Для переноса очистите поиск"
             drop==null -> "Удерживайте строку для переноса"
             drop?.target==null -> "На верхний уровень"
             drop?.place==LocationDrop.Before -> "Перед выбранной локацией"
