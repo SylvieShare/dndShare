@@ -18,16 +18,19 @@ assert.match(await adb('reverse','--list'),/tcp:18645 tcp:18645/)
 mkdirSync(out,{recursive:true})
 
 export async function sheetFixture(api,label,fixture,test,extra=[]){
-  const server=fixtureServer(api)
-  await new Promise((ok,fail)=>server.once('error',fail).listen(18645,'127.0.0.1',ok))
+  // A null API starts a new instrumentation process with the fixture server stopped.
+  const server=api ? fixtureServer(api) : null
+  if(server)await new Promise((ok,fail)=>server.once('error',fail).listen(18645,'127.0.0.1',ok))
   try{
     const log=await shell('am','instrument','-w','-r','-e','fixture',fixture,...extra,
       '-e','class','ru.dndshare.preview.'+test,pkg+'.test/androidx.test.runner.AndroidJUnitRunner')
     writeFileSync(join(out,'sheet-'+label+'.log'),log)
     assert.match(log,/OK \(1 test\)/)
   }finally{
-    writeFileSync(join(out,'sheet-'+label+'.json'),JSON.stringify(api.requests,null,2))
-    server.closeAllConnections()
-    await new Promise(resolve=>server.close(resolve))
+    if(server){
+      writeFileSync(join(out,'sheet-'+label+'.json'),JSON.stringify(api.requests,null,2))
+      server.closeAllConnections()
+      await new Promise(resolve=>server.close(resolve))
+    }
   }
 }

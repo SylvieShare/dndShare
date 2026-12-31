@@ -23,6 +23,66 @@ function configureOfflineCover({types,items}){
   cover.data.desc='Защита действует до первой атаки.'
 }
 
+// Use a real IndexedDB restart. The server still accepts the old cursor,
+// so recovery cannot depend on an HTTP 409.
+async function exerciseRecovery(page,url) {
+  assert.equal(new URL(url).hostname,'127.0.0.1')
+  const snapshot=damage=>page.evaluate(async damage=>{
+    const db=await new Promise((resolve,reject)=>{
+      const request=indexedDB.open('dndshare-compose',1)
+      request.onsuccess=()=>resolve(request.result)
+      request.onerror=()=>reject(request.error)
+    })
+    try {
+      return await new Promise((resolve,reject)=>{
+        const store=db.transaction('records',damage?'readwrite':'readonly').objectStore('records')
+        const key='account:7:library:1'
+        const head=store.get(key)
+        let block
+        head.onsuccess=()=>{
+          const data=JSON.parse(head.result)
+          const blockKey='account:7:'+data.blocks[0]
+          block=store.get(blockKey)
+          if(damage){
+            store.delete(blockKey)
+            store.put(JSON.stringify({...data,checkedAt:1}),key)
+          }
+        }
+        store.transaction.oncomplete=()=>resolve({head:JSON.parse(head.result),block:block.result})
+        store.transaction.onabort=()=>reject(store.transaction.error)
+      })
+    } finally {db.close()}
+  },damage)
+  const before=await snapshot(true)
+  assert.ok(before.block)
+  const calls=[]
+  const endpoint=url+'api/handbook/sync?**'
+  const handle=async route=>{
+    const params=new URL(route.request().url()).searchParams
+    if(params.get('sourceId')!=='1')return route.fallback()
+    const cursor=params.get('cursor')
+    calls.push(cursor)
+    if(!cursor)return route.fallback()
+    return route.fulfill({json:{protocol:1,full:false,entries:[],hasMore:false,serverTime:'2026-01-02',
+      visibleIds:JSON.parse(before.block).map(item=>item.id),cursor}})
+  }
+  await page.route(endpoint,handle)
+  try {
+    await page.reload()
+    await page.waitForSelector('canvas')
+    let after
+    for(let i=0;i<60;i++){
+      after=await snapshot(false)
+      if(after.block)break
+      await page.waitForTimeout(200)
+    }
+    assert.deepEqual(calls,[before.head.cursor,null])
+    assert.notEqual(after.head.blocks[0],before.head.blocks[0])
+    assert.deepEqual(JSON.parse(after.block),JSON.parse(before.block))
+    assert.deepEqual(after.head.metadata,before.head.metadata)
+  } finally {await page.unroute(endpoint,handle)}
+}
+
 export async function handbookOfflineSmoke(page, url, capture, requests) {
   const sources = [1, 2, 3]
   const icons = Array.from({length:7},(_,i)=>'/api/storage/images/'+(9200+i))
@@ -52,6 +112,8 @@ export async function handbookOfflineSmoke(page, url, capture, requests) {
   assert.ok(!requests.includes('GET /suggest/1'))
   assert.ok(icons.every(icon=>requests.includes('GET '+icon.slice(4))))
   assert.ok(!requests.includes('GET /storage/images/9207'))
+
+  await exerciseRecovery(page,url)
 
   const lateIcons = []
   await page.route('**/api/storage/images/**', route => {
