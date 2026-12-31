@@ -38,6 +38,8 @@ internal fun EventActions(view:SessionView,event:JsonObject,enabled:Boolean,send
     if (data["sequence"] is JsonObject) return
     val owner=repo.master(view,event)
     val save=data["savingThrow"].objectValue()
+    val saves=remember(save) { ChronicleSaves(save) }
+    val impacts=data.targets("impacts")
     val ability=save["ability"].number()
     val dc=save["dc"].number()
     var picker by remember(event) { mutableStateOf<Picker?>(null) }
@@ -63,11 +65,13 @@ internal fun EventActions(view:SessionView,event:JsonObject,enabled:Boolean,send
         if (save.text("onSuccess")=="half") ShareHint("При успехе — половина урона")
         save.text("condition").takeIf(String::isNotBlank)?.let { ShareHint(it) }
         if (owner) ShareSecondaryButton({picker=Picker(ChronicleStep.Save)},enabled=enabled) { Text("Бросить") }
-        val applied=data.targets("impacts").map { it.text("key") }
+        val applied=impacts.associateBy { it.text("key") }
         for (entry in save.targets("results")) {
             val key=entry.text("key")
             val success=entry["success"]==JsonPrimitive(true)
-            Text(entry["target"].objectValue().targetName()+" · "+if(success) "Успех" else "Провал")
+            val label=if(success) "Успех" else "Провал"
+            val changed=applied[key]?.let { saves.changedByMaster(it) }==true
+            Text(entry["target"].objectValue().targetName()+" · "+label+if (changed) " по броску" else "")
             ShareHint(entry["result"].objectValue().totalLabel())
             if (owner && key !in applied) FlowRow {
                 for ((id,label) in listOf("success" to "успех","failure" to "провал"))
@@ -78,7 +82,7 @@ internal fun EventActions(view:SessionView,event:JsonObject,enabled:Boolean,send
     if (owner && damage) ShareSecondaryButton({picker=Picker(ChronicleStep.Impact)},enabled=enabled) {
         Text("Применить к целям")
     }
-    ImpactList(data.targets("impacts"))
+    ImpactList(impacts,saves)
     if (owner) picker?.let { choice ->
         EventTargetDialog(view,event,choice,enabled,send) { picker=null }
     }

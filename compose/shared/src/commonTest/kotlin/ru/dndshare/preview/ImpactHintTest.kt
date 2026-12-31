@@ -4,8 +4,23 @@ import kotlin.test.*
 import kotlinx.serialization.json.*
 import ru.dndshare.data.ChronicleSaves
 import ru.dndshare.preview.sessions.impactHint
+import ru.dndshare.preview.sessions.changedByMaster
 
 class ImpactHintTest {
+    @Test fun onlyAnOppositeDecisionOnTheSameTargetIsAnOverride() {
+        val saves=ChronicleSaves(Json.parseToJsonElement("""{"results":[
+            {"key":"npc:72:a","success":true},{"key":"char:a","success":false}]}""").jsonObject)
+        fun changed(key:String,outcome:String)=saves.changedByMaster(buildJsonObject {
+            put("key",key)
+            put("outcome",outcome)
+        })
+        assertTrue(changed("char:a","success"))
+        assertTrue(changed("npc:72:a","failure"))
+        assertFalse(changed("npc:72:a","success"))
+        assertFalse(changed("npc:71:a","failure"))
+        assertFalse(changed("char:a",""))
+    }
+
     @Test fun labelAndSubmissionShareTheDecisionForEachTarget() {
         val save=Json.parseToJsonElement("""{"onSuccess":"half","results":[
             {"key":"char:a","success":true},{"key":"char:b","success":false}]}""").jsonObject

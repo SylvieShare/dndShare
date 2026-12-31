@@ -12,6 +12,7 @@ import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.resources.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
@@ -57,17 +58,23 @@ internal fun ImpactTarget(target: JsonObject, selected: Boolean?, summary: Strin
     }
 }
 
+internal fun ChronicleSaves.changedByMaster(row:JsonObject):Boolean {
+    val rolled=outcome(row.text("key")) ?: return false
+    val applied=row.text("outcome")
+    return (applied=="success" || applied=="failure") && rolled!=applied
+}
+
 @Composable
-internal fun ImpactList(rows: List<JsonObject>) {
+internal fun ImpactList(rows: List<JsonObject>, saves:ChronicleSaves) {
     if (rows.isEmpty()) return
     val repo = LocalSpace.current.catalogue
     val ids = remember(rows) { rows.flatMap { it["effectsRemoved"].arrayValue().mapNotNull { id -> id.referenceId() } }.toSet() }
     val effects = rememberRequest(repo, ids) { if (ids.isEmpty()) emptyMap() else repo.itemsByIds(ids) }
-    for (row in rows) ImpactCard(row, effects.value.orEmpty())
+    for (row in rows) ImpactCard(row, effects.value.orEmpty(), changedByMaster=saves.changedByMaster(row))
 }
 
 @Composable
-internal fun ImpactCard(row: JsonObject, items: Map<Long, CatalogueItem> = emptyMap(), history: Boolean = false) {
+internal fun ImpactCard(row: JsonObject, items: Map<Long, CatalogueItem> = emptyMap(), history: Boolean = false, changedByMaster:Boolean = false) {
     val before = row["before"].objectValue()
     val after = row["after"].objectValue()
     val total = row["total"].number()
@@ -116,7 +123,9 @@ internal fun ImpactCard(row: JsonObject, items: Map<Long, CatalogueItem> = empty
             if (stamp.isNotBlank()) ShareHint(stamp.take(19).replace('T', ' ') + if (stamp.endsWith("Z")) " UTC" else "")
         } else if (target.isNotEmpty()) TargetTitle(target, false)
         val outcome = when (row.text("outcome")) { "success" -> "Успех"; "failure" -> "Провал"; else -> "" }
-        if (outcome.isNotEmpty()) ShareHint(outcome)
+        if (changedByMaster) Text("Решение мастера · $outcome",color=Share.colors.highlight,
+            fontWeight=FontWeight.SemiBold,fontSize=14.sp)
+        else if (outcome.isNotEmpty()) ShareHint(outcome)
         delta()
         after.pools()?.let { EncounterPools(it, false, null) }
         if (red!=null) {

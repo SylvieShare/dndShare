@@ -14,3 +14,13 @@ await sheetFixture(api,'area-targets','area-targets','AreaTargetsTest')
 assert.ok(api.requests.includes('GET /sessions/table/save-targets'))
 assert.ok(!api.requests.includes('POST /sessions/table/impacts'))
 console.log('Android showed full and half damage before selecting any targets')
+
+const manual=structuredClone(event)
+const [npc]=manual.data.savingThrow.results.splice(1,1)
+manual.data.savingThrow.results=[npc]
+manual.data.impacts=[{key:npc.key,target:npc.target,outcome:'failure',absorbed:3,total:7,hpLost:4,
+  before:{current:12,max:12,temp:3},after:{current:8,max:12,temp:0}}]
+const resolved=fixtureApi(true,{chronicle:[manual]})
+await sheetFixture(resolved,'manual-outcome','manual-outcome','ManualOutcomeTest')
+assert.ok(!resolved.requests.includes('POST /sessions/table/impacts'))
+console.log('Android distinguished the NPC roll from the manual outcome and showed absorbed damage')

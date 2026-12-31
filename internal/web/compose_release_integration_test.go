@@ -148,6 +148,13 @@ func TestComposeDefensesPostgres(t *testing.T) {
 }
 
 func TestComposeNpcImpactPostgres(t *testing.T) {
+	t.Run("dnd", func(t *testing.T) {
+		runComposeFixture(t, "npc-save-postgres.mjs", dndReleaseSheet)
+	})
+	t.Run("red", testComposeRedNpcImpact)
+}
+
+func testComposeRedNpcImpact(t *testing.T) {
 	var red releaseSheet
 	for _, candidate := range composeReleaseSystems() {
 		if candidate.name == "red" {
