@@ -384,14 +384,23 @@ class Catalogue internal constructor(
     }
 
     suspend fun offline(source: Long): Library? = snapshotLock.withLock {
-        val raw = local.read("library:$source") ?: return@withLock null
-        try {
-            val snapshot = snapshot(source, raw) ?: throw IncompleteLibrary()
-            load(snapshot).also { recent.value = snapshot to it }
-        } catch (failure: IncompleteLibrary) {
-            stale.update { it + source }
-            throw failure
+        val key = "library:$source"
+        var raw = local.read(key) ?: return@withLock null
+        // Another tab may have replaced the snapshot and retired its blocks during this read.
+        repeat(2) { attempt ->
+            try {
+                val snapshot = snapshot(source, raw) ?: throw IncompleteLibrary()
+                return@withLock load(snapshot).also { recent.value = snapshot to it }
+            } catch (failure: IncompleteLibrary) {
+                val fresh = local.read(key) ?: return@withLock null
+                if (attempt > 0 || raw == fresh) {
+                    stale.update { it + source }
+                    throw failure
+                }
+                raw = fresh
+            }
         }
+        error("Нет локальной версии")
     }
 
     private suspend fun load(snapshot: Snapshot): Library {
@@ -448,6 +457,29 @@ class Catalogue internal constructor(
         return base to Library(metadata ?: throw IncompleteLibrary(), rows)
     }
 
+    private suspend fun commitPair(first: LocalChange, second: LocalChange, checks: Map<String,String?> = emptyMap()) {
+        if (!local.replacePair(first,second,checks)) throw Problem(409,"Справочник изменился в другом окне.")
+    }
+
+    // Only UUIDs allocated by this attempt are eligible for cleanup. A cancelled
+    // write may already have committed, so consult the durable pointer first.
+    private suspend fun <T> writing(pointer: String, operation: suspend (MutableList<String>) -> T): T {
+        val created = mutableListOf<String>()
+        try {
+            return operation(created)
+        } catch (failure: Exception) {
+            if (created.isNotEmpty()) withContext(NonCancellable) {
+                try {
+                    val current = local.read(pointer)
+                    for (id in created) if (current?.contains(id) != true) local.clear(id)
+                } catch (cleanup: Exception) {
+                    failure.addSuppressed(cleanup)
+                }
+            }
+            throw failure
+        }
+    }
+
     /** Immutable pages are written first. A single conditional head swap makes the new snapshot visible. */
     private suspend fun syncLocked(
         source: Long,
@@ -471,7 +503,7 @@ class Catalogue internal constructor(
             reset = true
             cursor = null
             count = 0
-            local.commit(staging, checkpoint, null)
+            commitPair(LocalChange(staging, checkpoint, null), LocalChange(head, before, before))
             checkpoint = null
             pages.forEach { local.clear(it) }
             pages.clear()
@@ -496,17 +528,20 @@ class Catalogue internal constructor(
                 }
                 val rows = library.entries
                 val entriesChanged = previousLibrary?.entries != rows
-                val blocks = if (!entriesChanged) requireNotNull(previous).blocks else {
-                    rows.values.chunked(60).map { chunk ->
+                val next = writing(head) { created ->
+                    if (entriesChanged) for (chunk in rows.values.chunked(60)) {
                         val id = "$head:block:" + Uuid.random()
+                        created.add(id)
                         local.commit(id, null, WireJson.encodeToString(chunk))
-                        id
                     }
-                }
-                val next = Snapshot(requireNotNull(page.cursor), blocks, library.metadata, now())
-                snapshotLock.withLock {
-                    local.commit(head, before, WireJson.encodeToString(next))
-                    recent.value = next to library
+                    val blocks = if (entriesChanged) created else requireNotNull(previous).blocks
+                    val snapshot = Snapshot(requireNotNull(page.cursor), blocks, library.metadata, now())
+                    snapshotLock.withLock {
+                        commitPair(LocalChange(head, before, WireJson.encodeToString(snapshot)),
+                            LocalChange(staging, checkpoint, null))
+                        recent.value = snapshot to library
+                    }
+                    snapshot
                 }
                 val wasStale = needsRefresh(source)
                 stale.update { it - source }
@@ -514,7 +549,6 @@ class Catalogue internal constructor(
                     published.update { it + (source to ((it[source] ?: 0L) + 1L)) }
                     if (notify) updated.update { it + 1 }
                 }
-                local.replace(staging, checkpoint, null)
                 val retired = if (entriesChanged) previous?.blocks.orEmpty() else emptyList()
                 (retired + pages).forEach { local.clear(it) }
                 return library
@@ -522,10 +556,13 @@ class Catalogue internal constructor(
             val nextCursor = requireNotNull(page.nextCursor)
             require(nextCursor != cursor)
             val id = "$head:page:" + Uuid.random()
-            local.commit(id, null, WireJson.encodeToString(page))
             pages.add(id)
             val next = WireJson.encodeToString(Progress(previous?.cursor, nextCursor, pages))
-            local.commit(staging, checkpoint, next)
+            writing(staging) { created ->
+                created.add(id)
+                commitPair(LocalChange(id, null, WireJson.encodeToString(page)),
+                    LocalChange(staging, checkpoint, next), mapOf(head to before))
+            }
             checkpoint = next
             cursor = nextCursor
         }
