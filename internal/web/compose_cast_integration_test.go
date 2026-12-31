@@ -21,6 +21,7 @@ func TestComposeCastPostgres(t *testing.T) {
 	})
 	t.Run("application", testComposeSpellApplication)
 	t.Run("sheet", testComposeSequenceSheet)
+	t.Run("long", testComposeEarlierChoice)
 }
 
 func testComposeSpellApplication(t *testing.T) {

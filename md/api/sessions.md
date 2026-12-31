@@ -37,7 +37,12 @@ World records returned by `GET /api/sessions/{uuid}/world` (locations, NPCs and 
   `GET /api/sessions/{uuid}/live` is
   the authenticated shared SSE stream. `update` includes authorized
   `roster: {fromSequence,sequence,data?,patches}` and
-  `chronicle: {events,updates,baseline?}`; initial connection supplies the roster snapshot.
+  `chronicle: {events,updates,baseline?,pendingChoices?}`. The initial connection supplies the roster snapshot.
+  For histories with 200 visible events, `pendingChoices` carries up to 32 older
+  unresolved spell damage choices under the same visibility and projection rules.
+  It is a replacement list separate from the cursor. An empty array clears prior
+  choices. An omitted field keeps them on the same connection. Start with an empty
+  list on reconnect.
   `?after=<eventId>` restores the chronicle cursor. The client applies data
   directly and shares one connection per window/session. `session?` requests an
   overview refresh, `inventory?` refreshes the DM inventory, and

@@ -8,7 +8,7 @@ export function configurePartySheet(data,alt){
 }
 
 // Separate browser contexts use different identities, one shared local room and real SSE sockets.
-export function partyServer({party,hero,user,masterPair,playerSheet=false,partyChronicle=[]}){
+export function partyServer({party,hero,user,masterPair,playerSheet=false,partyChronicle=[],partyPendingChoices=[]}){
   const root='/sessions/table'
   const clients=new Set()
   const lead={...party.participants[0],version:hero.version,templateName:hero.templateName,data:hero.data,color:'#7c5cff'}
@@ -24,7 +24,7 @@ export function partyServer({party,hero,user,masterPair,playerSheet=false,partyC
     if(member&&!present()){res.end();clients.delete(client);return}
     const fromSequence=client.sequence++
     const frame={roster:{sequence:client.sequence,fromSequence,data:roster(member),patches:[]}}
-    if(!fromSequence&&partyChronicle.length)frame.chronicle={baseline:partyChronicle,events:[],updates:[]}
+    if(!fromSequence&&partyChronicle.length)frame.chronicle={baseline:partyChronicle,pendingChoices:partyPendingChoices,events:[],updates:[]}
     res.write('event: update\ndata: '+JSON.stringify(frame)+'\n\n')
   }
   function notify(){for(const client of clients)push(client)}

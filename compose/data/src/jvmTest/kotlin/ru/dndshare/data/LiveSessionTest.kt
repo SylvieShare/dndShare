@@ -123,6 +123,28 @@ class LiveSessionTest {
         assertEquals(2L,fresh.inventory)
     }
 
+    @Test fun earlierChoicesRemainOutsideTheWindowAndNeverAdvanceTheCursor() {
+        val projection=Projection()
+        val baseline=(21..220).joinToString(",") { """{"id":$it}""" }
+        fun choice(id:Int)= """{"id":$id,"type":"dice_roll","data":{"sequence":{"hits":[{"status":"choice"}]}}}"""
+        val first=projection.accept("""{"chronicle":{"baseline":[$baseline],"pendingChoices":[
+            ${choice(21)},${choice(8)},${choice(8)},${choice(400)},{"id":7,"type":"chat_message"}]}}""")
+        assertEquals(201,first.events.size)
+        assertEquals("8",first.events.first().text("id"))
+        assertEquals(220L,projection.cursor)
+        val next=projection.accept("""{"chronicle":{"events":[{"id":221}]}}""")
+        assertEquals(listOf("8","22"),next.events.take(2).map { it.text("id") })
+        val resolved=projection.accept("""{"chronicle":{"pendingChoices":[]}}""")
+        assertEquals(200,resolved.events.size)
+        assertEquals("22",resolved.events.first().text("id"))
+        assertEquals(221L,projection.cursor)
+        projection.accept("""{"chronicle":{"pendingChoices":[${choice(8)}]}}""")
+        projection.disconnect()
+        val restored=projection.accept("""{"chronicle":{"baseline":[$baseline]}}""")
+        assertEquals(200,restored.events.size)
+        assertEquals("22",restored.events.first().text("id"))
+    }
+
     @Test fun badFrameCannotMoveTheCursorOrInstallHalfARoster() {
         val projection=Projection()
         val accepted=projection.accept(first)

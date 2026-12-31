@@ -60,7 +60,10 @@ internal class SessionNoticeFeed(
                 if (previous!=null && sameNotice(previous,event)) continue
                 deliver(id,event,reading,initial=!initialized)
             }
-            seen.keys.retainAll(events.map { it.text("id") }.toSet())
+            val retained=events.mapTo(mutableSetOf()) { it.text("id") }
+            for ((id,prior) in seen) if (id !in retained && prior.pendingSpellChoice(user,character)!=null)
+                notices.entries.removeAll { it.key==scope+id }
+            seen.keys.retainAll(retained)
             initialized=true
         }
         if (inbox==null) return

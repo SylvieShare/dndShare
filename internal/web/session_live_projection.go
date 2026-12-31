@@ -21,6 +21,7 @@ type sessionLiveProjection struct {
 	sequence          uint64
 	journalCursor     int64
 	journalSignatures map[int64]string
+	choiceSnapshot    string
 }
 
 func (p *sessionLiveProjection) participants(ctx context.Context, s *Server, session store.GameSession, userID int64) (*sessionRosterUpdate, error) {
@@ -129,5 +130,28 @@ func (p *sessionLiveProjection) chronicle(ctx context.Context, s *Server, sessio
 			delete(p.journalSignatures, id)
 		}
 	}
-	return &sessionEventsResponse{Baseline: baseline, Events: events, Updates: updates}, nil
+	result := &sessionEventsResponse{Baseline: baseline, Events: events, Updates: updates}
+	// A missing field means no change. An empty array clears the previous window.
+	if len(recent) >= 200 || p.choiceSnapshot != "" {
+		choices := []store.SessionEvent{}
+		if len(recent) >= 200 {
+			choices, err = s.store.EarlierSpellChoices(ctx, sessionID, userID, recent[len(recent)-1].ID)
+			if err != nil {
+				return nil, err
+			}
+		}
+		next := ""
+		if len(choices) > 0 {
+			raw, err := json.Marshal(choices)
+			if err != nil {
+				return nil, err
+			}
+			next = string(raw)
+		}
+		if next != p.choiceSnapshot {
+			result.PendingChoices = &choices
+			p.choiceSnapshot = next
+		}
+	}
+	return result, nil
 }

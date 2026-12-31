@@ -28,6 +28,8 @@ internal class Projection {
     var value = LiveSession()
         private set
     private var sequence = 0L
+    private var recent = emptyList<JsonObject>()
+    private var earlierChoices = emptyList<JsonObject>()
     var cursor = 0L
         private set
 
@@ -63,7 +65,7 @@ internal class Projection {
         if (history != null) {
             // The server sends only a recent baseline after reconnecting.
             // Older visible rows and late events below the cursor must survive.
-            val rows = events.associateByTo(mutableMapOf()) { it.text("id").toLong() }
+            val rows = recent.associateByTo(mutableMapOf()) { it.text("id").toLong() }
             for (rawRow in history["updates"].arrayValue()) {
                 val row = rawRow.jsonObject
                 val id = row.text("id").toLong()
@@ -76,7 +78,21 @@ internal class Projection {
                 rows[id] = row
                 last = maxOf(last,id)
             }
-            events = rows.entries.sortedBy { it.key }.takeLast(200).map { it.value }
+            val window=rows.entries.sortedBy { it.key }.takeLast(200)
+            val choices=when {
+                "pendingChoices" in history -> history["pendingChoices"].arrayValue().take(32).map { it.jsonObject }
+                value.reconnecting || "baseline" in history -> emptyList()
+                else -> earlierChoices
+            }
+            val oldest=window.firstOrNull()?.key ?: Long.MAX_VALUE
+            val extra=choices.filter {
+                val id=it["id"].referenceId()
+                id!=null && id>0 && id<oldest && it.text("type")=="dice_roll" &&
+                    SpellSequence.read(it)?.can(SequenceStep.Choose)==true
+            }.distinctBy { it.text("id") }.sortedBy { it.text("id").toLong() }
+            recent=window.map { it.value }
+            earlierChoices=extra
+            events=extra+recent
             cursor = last
         }
         sequence = nextSequence
