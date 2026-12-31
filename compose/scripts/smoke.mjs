@@ -88,6 +88,7 @@ import {sceneSmoke} from './scene-smoke.mjs'
 import {reconnectSmoke} from './reconnect-smoke.mjs'
 import {storyMotionSmoke} from './story-motion-smoke.mjs'
 import {storyBlocksSmoke} from './story-blocks-smoke.mjs'
+import {configurePublicHealth} from './master-sheet-smoke.mjs'
 import {configureMultiBlockHandbook} from './handbook-offline-smoke.mjs'
 import {rosterArtFixture,rosterArtSmoke} from './roster-art-smoke.mjs'
 import {defenseFixture,participantDefensesSmoke} from './participant-defenses-smoke.mjs'
@@ -306,10 +307,8 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
     data.hero.userId=8
     data.hero.publicVisible=true
     data.revokeViewer=true
-  } : process.argv.includes('--master-sheet') ? data=>{
-    data.hero.userId=8
-    data.hero.publicVisible=true
-  } : process.argv.includes('--spell-creation') ? data=>{
+  } : process.argv.includes('--master-sheet') ? data=>configurePublicHealth(data,process.argv.includes('--public-health'))
+    : process.argv.includes('--spell-creation') ? data=>{
     data.spark.name='Чудо-ягоды'
     data.items.push({...data.items[0],id:902,typeId:10,name:'Волшебная ягода',data:{}})
     data.spark.data.concentration=false

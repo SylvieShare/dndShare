@@ -59,6 +59,22 @@ class HealthChangeTest {
         assertEquals(edit.metadata,rebaseSheetEdit(edit,sheet().data)?.metadata)
     }
 
+    @Test fun legacyHealthSourcesAreDistinguishedFromManualBonuses() {
+        val hero=sheet().copy(data=WireJson.parseToJsonElement("""{"values":{"hp":{
+          "history":[{"kind":"level","className":"Бард","gain":12}],
+          "max":{"base":12,"bonuses":[
+            {"name":"Стойкость","source":{"sourceId":"abilities:abilities_class"},"value":3},
+            {"name":"База без истории","value":-1},
+            {"title":"Защита","source":{"sourceId":"abilities:magic","category":"item"},"value":2},
+            {"title":"Дар","source_label":"Знак","value":1}
+          ]}}}}""").jsonObject)
+        val derived=DndDerivedValues(hero,emptyMap())
+        val history=derived.healthHistory()
+        assertFalse(history.any { it.untracked })
+        assertEquals(listOf("Способность","Ручной бонус","Предмет","Знак"),history.drop(1).map { it.source })
+        assertEquals(derived.hpMaximum(),history.sumOf { it.amount })
+    }
+
     @Test fun historyKeepsRecordedLevelsAndSeparatesUntrackedAndOwnedBonuses() {
         val source=CatalogueItem(7,3,"Стойкость",data=WireJson.parseToJsonElement(
             """{"hp_bonuses":[{"title":"За уровень","per_level":2}]}""").jsonObject)
@@ -70,6 +86,7 @@ class HealthChangeTest {
         assertEquals(listOf(8,1,3,3,4),history.map { it.amount })
         assertEquals("Бард · 1 ур.",history.first().label)
         assertEquals("База без истории",history[2].label)
+        assertEquals(listOf(history[2]),history.filter { it.untracked })
         assertEquals(source,history.last().item)
         assertEquals(derived.hpMaximum(),history.sumOf { it.amount })
         assertEquals(12,DndDerivedValues(sheet(),emptyMap()).healthHistory().single().amount)

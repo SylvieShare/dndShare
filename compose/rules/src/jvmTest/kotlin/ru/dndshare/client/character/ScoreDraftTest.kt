@@ -46,6 +46,20 @@ class ScoreDraftTest {
         assertEquals(41L,ScoreDraft.read(wire)!!.remove(1).total)
     }
 
+    @Test fun legacySourceKeysAreNotEditableEvenWithoutReadonlyFlag() {
+        val raw=Json.parseToJsonElement("""{"base":12,"bonuses":[
+          {"title":"От класса","source":{"sourceId":"abilities:abilities_class","itemId":7},"value":2},
+          {"name":"Вручную","value":-1},{"value":4,"source":{"sourceId":13}},
+          {"value":1,"source":{"sourceId":""}}
+        ]}""").jsonObject
+        val draft=assertNotNull(ScoreDraft.read(raw))
+        assertEquals(listOf(true,false,true,false),draft.rows.map { it.locked })
+        assertFailsWith<IllegalArgumentException> { draft.remove(0) }
+        assertFailsWith<IllegalArgumentException> { draft.adjust(0) { edit(amount="20") } }
+        val saved=draft.adjust(1) { edit(amount="3") }.save()
+        assertEquals(raw["bonuses"]!!.jsonArray.first(),saved["bonuses"]!!.jsonArray.first())
+    }
+
     @Test fun scalarCanBeEditedWithoutHundredsOfTaps() {
         assertEquals(0L,ScoreDraft.read(null)!!.total)
         val score=ScoreDraft.read(JsonPrimitive(345))!!

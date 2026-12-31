@@ -33,6 +33,14 @@ internal fun HitTools(editor:SheetEditor,derived:DndDerivedValues) {
         MaximumHistory(derived,maximum,base)
     }
     if (!editor.canEdit) {
+        if (current <= 0) {
+            ShareValueRow("Текущие хиты", "0 / $maximum")
+            ShareValueRow("Временные хиты", temporary.toString())
+            HorizontalDivider(color = Share.colors.border)
+            ShareHeading("Спасброски от смерти")
+            ShareValueRow("Успехи", hp["ds_success"].number().coerceIn(0, 3).toString() + " / 3")
+            ShareValueRow("Провалы", hp["ds_failure"].number().coerceIn(0, 3).toString() + " / 3")
+        }
         for (pool in pools) ShareValueRow("Кость к"+pool.sides,pool.remaining.toString()+" / "+pool.total)
         return
     }
@@ -107,6 +115,9 @@ private fun MaximumHistory(derived:DndDerivedValues,maximum:Int,base:Int) {
             header={ Box(Modifier.padding(10.dp)) { ShareHeading("Максимум хитов") } },
             footer={ ShareMenuDivider();ShareValueRow("Итого",maximum.toString(),Modifier.padding(horizontal=10.dp)) }) {
             val history=remember(derived) { derived.healthHistory() }
+            if (history.any { it.untracked }) Box(Modifier.padding(horizontal=10.dp,vertical=6.dp)) {
+                ShareHint("Для части базы прирост по уровням не сохранён.")
+            }
             for (row in history) Row(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=7.dp),
                 verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                 val item=row.item

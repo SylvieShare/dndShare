@@ -1,5 +1,15 @@
 import assert from 'node:assert/strict'
 
+export function configurePublicHealth(data,down){
+  data.hero.userId=8
+  data.hero.publicVisible=true
+  if(down)Object.assign(data.hero.data.values.hp,{
+    current:0,temp:2,ds_success:1,ds_failure:2,
+    max:{base:26,bonuses:[{name:'Амулет',value:3,source:{sourceId:'abilities:magic',category:'item'}}]},
+    history:[{kind:'level',className:'Бард',classLevel:1,level:1,gain:10}]
+  })
+}
+
 export async function masterSheetSmoke(page,url,capture,requests) {
   assert.equal(new URL(url).hostname,'127.0.0.1')
   await page.setViewportSize({width:390,height:915})
@@ -20,13 +30,25 @@ export async function masterSheetSmoke(page,url,capture,requests) {
   const healthArea=()=>page.screenshot({clip:{x:50,y:813,width:260,height:58}})
   const original=await healthArea()
   await tap(171,51)
-  await capture('master-public-health')
+  const down=process.argv.includes('--public-health')
+  await capture(down?'public-health-down':'master-public-health')
   assert.ok(!original.equals(await healthArea()),'The HP button must open a viewer panel')
+  if(down){
+    const panel=()=>page.screenshot({clip:{x:84,y:612,width:273,height:245}})
+    const closed=await panel()
+    await tap(310,550)
+    await capture('public-health-history')
+    assert.ok(!closed.equals(await panel()),'History must open in the read-only health panel')
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(500)
+    assert.ok(closed.equals(await panel()),'Escape should dismiss only history')
+  }
   await page.keyboard.press('Escape')
   await page.waitForTimeout(500)
   assert.ok(original.equals(await healthArea()),'Closing the viewer panel must restore the sheet')
   assert.ok(requests.slice(start).every(row=>row.startsWith('GET ')))
   assert.ok(!requests.includes('GET /sessions/table'))
+  if(down)return
   let revoked=false, checks=0
   await page.route(room,async route=>{
     checks++

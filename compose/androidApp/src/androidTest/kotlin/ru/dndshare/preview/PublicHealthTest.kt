@@ -29,7 +29,8 @@ class PublicHealthTest {
                 Uri.parse("dndshare-preview://open/char/hero"),activity,MainActivity::class.java))
         }
         waitFor("Режим просмотра")
-        ui.onAllNodesWithContentDescription("Хиты 21 из 29", substring=true, useUnmergedTree=true)
+        val down=InstrumentationRegistry.getArguments().getString("phase")=="down"
+        ui.onAllNodesWithContentDescription(if(down) "Хиты 0 из 29" else "Хиты 21 из 29", substring=true, useUnmergedTree=true)
             .onFirst().assertIsEnabled().performTouchInput { click() }
         waitFor("Максимум 29")
         // A precomposed weapons page contains damage labels outside this dialog.
@@ -39,8 +40,15 @@ class PublicHealthTest {
         for (control in listOf("Настройка хитов","Урон","Лечение","Временные","Сохранить бонусы")) {
             ui.onNode(hasText(control) and inPanel,useUnmergedTree=true).assertDoesNotExist()
         }
+        if (down) {
+            for (label in listOf("Текущие хиты","0 / 29","Временные хиты","Спасброски от смерти","Успехи","1 / 3","Провалы","2 / 3"))
+                ui.onNode(hasText(label) and inPanel,useUnmergedTree=true).assertIsDisplayed()
+            ui.onAllNodes(hasText("3") and inPanel and hasClickAction(),useUnmergedTree=true).assertCountEquals(0)
+        }
         ui.onNodeWithText("Максимум 29",useUnmergedTree=true).performTouchInput { click() }
         waitFor("Максимум хитов")
+        waitFor("Для части базы прирост по уровням не сохранён.")
+        if(down)waitFor("Предмет")
         // The popup is a separate focused window above the modal sheet.
         InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
         ui.waitUntil(5000) { !ui.onAllNodesWithText("Максимум хитов",useUnmergedTree=true).onFirst().isDisplayed() }

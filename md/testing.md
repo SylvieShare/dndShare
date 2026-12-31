@@ -195,7 +195,7 @@ adb -s emulator-5580 shell am instrument -w -e fixture wizard-live -e class ru.d
 adb -s emulator-5580 shell am instrument -w -e fixture wizard-books -e class ru.dndshare.preview.WizardBooksTest ru.dndshare.preview.smoke.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-Для проверки здоровья на Android используйте тот же эмулятор с чистыми данными smoke и локальный процесс `node scripts/smoke.mjs --dev --signed-in --serve`. Для чужого публичного листа добавьте серверу `--master-sheet`, а для проверки отмены поднимите свежий сервер без этого флага. Соответствующие команды тестов:
+Для проверки здоровья на Android используйте тот же эмулятор с чистыми данными smoke и локальный процесс `node scripts/smoke.mjs --dev --signed-in --serve`. Для проверки листа с нулевыми хитами без ручного запуска сервера используйте из корня `node compose/scripts/android-public-health.mjs emulator-5580 build/health --down` на выделенном эмуляторе с перенаправлением порта 18645. Браузерный сценарий из compose — `node scripts/smoke.mjs --dev --signed-in --master-sheet --public-health`. Для чужого публичного листа добавьте серверу `--master-sheet`, а для проверки отмены поднимите свежий сервер без этого флага. Соответствующие команды тестов:
 
 ```sh
 adb -s emulator-5580 shell am instrument -w -e fixture master-sheet -e class ru.dndshare.preview.PublicHealthTest ru.dndshare.preview.smoke.test/androidx.test.runner.AndroidJUnitRunner

@@ -3,6 +3,22 @@ package ru.dndshare.client.character
 import kotlinx.serialization.json.*
 import ru.dndshare.client.model.text
 
+// Vue uses both numeric IDs and namespaced keys such as abilities:abilities_class.
+internal fun JsonObject.hasBonusSource(): Boolean = when (val id = this["source"].objectValue()["sourceId"]) {
+    null, JsonNull -> false
+    is JsonPrimitive -> if (id.isString) id.content.isNotBlank() else id.longOrNull != null
+    is JsonObject -> id["id"] is JsonPrimitive && id["id"] != JsonNull
+    else -> false
+}
+
+internal fun JsonObject.bonusOrigin(): String = text("source_label").ifBlank {
+    when {
+        !hasBonusSource() -> ""
+        this["source"].objectValue().text("category") == "item" -> "Предмет"
+        else -> "Способность"
+    }
+}
+
 /** Vue's INPUT_INT_BLOCK accepts an initial scalar or a base with named adjustments. */
 class ScoreDraft private constructor(
     private val source:JsonObject,
@@ -16,8 +32,8 @@ class ScoreDraft private constructor(
         val rowKey: Any = Any(),
     ) {
         val locked = raw.bonusRow()["readonly"] == JsonPrimitive(true) ||
-            raw.bonusRow()["source"].objectValue()["sourceId"].referenceId() != null
-        val origin=raw.bonusRow().text("source_label")
+            raw.bonusRow().hasBonusSource()
+        val origin=raw.bonusRow().bonusOrigin()
         fun edit(name:String=this.name,amount:String=this.amount):Adjustment {
             require(!locked)
             return Adjustment(raw,name,amount,rowKey)
