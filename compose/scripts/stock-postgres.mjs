@@ -121,6 +121,72 @@ try{
   assert.equal(final.entries.length,2)
   assert.deepEqual(final.entries.map(e=>e.name),['Ключ','Карта маяка'])
   assert.deepEqual((await sheet()).data.values.items.sections[0].items,[])
+  // Leave a hole before the magic weapon, so returning it cannot rely on its original slot.
+  const versionBeforeWeapon=(await sheet()).version
+  const blade={count:1,item_id:701,magic_item_id:719,desc:'Подарок маяка',proficient:true,
+    stat_suggest_id:2,add_attacks:[{count:2}],params:{custom:7,magic:{
+      remaining:2,attuned:true,bonus_transfer:2,use_cooldowns:{wave:3},selected_target:{name:'Страж'},weapon_use:1}}}
+  await json(await master.request.post(inventory,{data:{
+    source:'weapon',name:'Клинок',entry:blade,clientActionId:randomUUID(),
+  }}))
+  const weapon=(await contents()).entries[2]
+  assert.equal(weapon.name,'Клинок прилива')
+  assert.equal(weapon.slot,2)
+  await master.waitForTimeout(1400)
+  await shot(master,'weapon')
+  await tap(master,239,264)
+  await shot(master,'weapon-menu')
+  await tap(master,151,372)
+  await shot(master,'weapon-target')
+  await tap(master,95,467)
+  const pending=await contents()
+  assert.equal(pending.transfers.length,1)
+  assert.equal(pending.transfers[0].recipientCharUuid,hero)
+  assert.equal(pending.transfers[0].entry.uid,weapon.id)
+  assert.deepEqual(pending.entries,final.entries)
+  await shot(master,'weapon-pending')
+  const shift=await master.request.post(inventory+'/'+key.id+'/move',{data:{fromSlot:0,slot:3,targetEntryId:null}})
+  assert.ok(shift.ok())
+  async function answerWeapon(offer,accept){
+    await open(owner,'/char/'+hero)
+    await tap(owner,302,41)
+    await tap(owner,125,190)
+    await shot(owner,accept?'weapon-accept':'weapon-reject')
+    const endpoint=actor+'/item-transfers/'+offer.id+'/resolve'
+    const [answer]=await Promise.all([
+      owner.waitForResponse(r=>r.request().method()==='POST'&&r.url()===endpoint,{timeout:8500}),
+      tap(owner,accept?118:222,350),
+    ])
+    assert.equal((await json(answer)).transfer.status,accept?'accepted':'rejected')
+    await master.waitForTimeout(1000)
+  }
+  await answerWeapon(pending.transfers[0],false)
+  const back=await contents()
+  assert.deepEqual(back.transfers,[])
+  assert.deepEqual(back.entries.map(e=>[e.slot,e.name]),[[0,'Клинок прилива'],[1,'Карта маяка'],[3,'Ключ']])
+  const {uid,...instance}=back.entries[0].entry
+  assert.equal(uid,weapon.id)
+  assert.deepEqual(instance,blade)
+  assert.equal((await sheet()).version,versionBeforeWeapon)
+  await shot(master,'weapon-back')
+  await tap(master,55,264)
+  await tap(master,151,372)
+  await shot(master,'weapon-again')
+  await tap(master,95,467)
+  const [next]=(await contents()).transfers
+  assert.ok(next.id>pending.transfers[0].id)
+  assert.equal(next.entry.uid,back.entries[0].id)
+  assert.equal(next.recipientCharUuid,hero)
+  await answerWeapon(next,true)
+  const delivered=await sheet()
+  assert.equal(delivered.version,versionBeforeWeapon+1)
+  const [actual]=delivered.data.values.weapon
+  assert.equal(delivered.data.values.weapon.length,1)
+  assert.deepEqual(actual,{...blade,uid:'transfer-'+next.id,proficient:false,stat_suggest_id:null,
+    params:{custom:7,magic:{remaining:2,use_cooldowns:{wave:3}}}})
+  assert.deepEqual((await contents()).entries,back.entries.slice(1))
+  assert.deepEqual((await contents()).transfers,[])
+  console.log('Magic weapon returned to first free slot and retained charges after acceptance')
   assert.deepEqual(errors,[])
 }finally{
   console.log(requests.join('\n'),errors)
