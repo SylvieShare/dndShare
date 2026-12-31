@@ -36,14 +36,23 @@ internal class PriorSession(private val storage:PriorSessionStorage,private val 
 
     private suspend fun workspace(view:SessionView) = obj(read(view,SessionPreference.Workspace))
 
-    suspend fun story(view:SessionView):StoryPosition {
-        val arc=read(view,SessionPreference.Arc)?.toLongOrNull()?.takeIf { it>0 }
-        val state=workspace(view) ?: return StoryPosition(arc)
-        if ((state["mode"] as? JsonPrimitive)?.content !in setOf("scenes","combat")) return StoryPosition(arc)
-        fun positive(key:String)=(state[key] as? JsonPrimitive)?.longOrNull?.takeIf { it>0 }
-        val chapter=positive("chapterId") ?: return StoryPosition(arc)
-        val scene=positive("sceneId")?.takeIf { (state["level"] as? JsonPrimitive)?.content=="blocks" }
-        return StoryPosition(arc,chapter,scene)
+    suspend fun openStory(view: SessionView, story: Story): StoryOpening {
+        val arc = read(view, SessionPreference.Arc)?.toLongOrNull()?.takeIf { it > 0 }
+        val state = workspace(view) ?: return StoryOpening(arc)
+        val mode = (state["mode"] as? JsonPrimitive)?.content
+        if (mode != "scenes" && mode != "combat") return StoryOpening(arc)
+        val level = (state["level"] as? JsonPrimitive)?.content
+        fun positive(key: String) = (state[key] as? JsonPrimitive)?.longOrNull?.takeIf { it > 0 }
+        val chapter = positive("chapterId")
+        val scene = if (level == "blocks" && chapter != null) positive("sceneId") else null
+        val fallback = if (mode == "combat")
+            (view.currentChapter?.get("id") as? JsonPrimitive)?.longOrNull?.takeIf { it > 0 }
+        else null
+        val opening = StoryPosition(arc, chapter, scene).open(story, fallback)
+        // Vue also saves a chapter as combat context when launched at the arc
+        // overview. Only the nested levels navigate into that chapter on return.
+        return if (mode == "combat" && level != "scenes" && level != "blocks")
+            StoryOpening(opening.arc) else opening
     }
 
     suspend fun camera(room:String,kind:StoryKind,parent:Long):PriorCamera? {

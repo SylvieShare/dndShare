@@ -1,6 +1,7 @@
 package ru.dndshare.data
 
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.*
 import kotlin.test.*
 
 class StoryResumeTest {
@@ -26,10 +27,12 @@ class StoryResumeTest {
     },7)
     private val boards=StoryBoards(db,prior)
     private var child=1
+    private var sceneStatus=200
     private val calls=mutableListOf<String>()
     private val story=Story(Transport { path,method,_ ->
         assertEquals("GET",method)
         calls+=path
+        if (path.endsWith("/scene-graph") && sceneStatus!=200) return@Transport Response(sceneStatus)
         Response(200,when(path) {
             "/api/sessions/table/chapter-graph" -> """{"chapters":[{"id":1,"arcId":5,"name":"private"}]}"""
             "/api/sessions/table/chapters/1/scene-graph" -> """{"scenes":[{"id":11,"chapterId":$child}]}"""
@@ -58,6 +61,44 @@ class StoryResumeTest {
         assertTrue(calls.isEmpty())
         workspace="""{"mode":"combat","level":"blocks","chapterId":1,"sceneId":11}"""
         assertEquals("combat",prior.position(dm).primary)
+        assertNotNull(boards.restore(dm,story).scene)
+    }
+
+    @Test fun combatAtChapterGraphUsesLiveArcButDoesNotOpenSceneList() = runTest {
+        for (level in listOf("chapters","unsupported","")) {
+            workspace="""{"mode":"combat","level":"$level","chapterId":1,"sceneId":11}"""
+            calls.clear()
+            assertEquals(StoryOpening(5),boards.restore(dm,story))
+            assertEquals(listOf("/api/sessions/table/chapter-graph"),calls)
+        }
+    }
+
+    @Test fun nestedCombatKeepsTheParentAndUsesCurrentChapterIfTheOldOneIsGone() = runTest {
+        val current=dm.copy(currentChapter=Json.parseToJsonElement(
+            """{"id":1,"arcId":9}""").jsonObject)
+        workspace="""{"mode":"combat","level":"scenes","chapterId":99,"sceneId":11}"""
+        val opening=boards.restore(current,story)
+        assertEquals(5L,opening.arc)
+        assertNotNull(opening.chapter)
+        assertNull(opening.scene)
+        assertEquals(listOf("/api/sessions/table/chapter-graph"),calls)
+        workspace="""{"mode":"combat","level":"blocks","chapterId":99,"sceneId":11}"""
+        calls.clear()
+        assertEquals(opening,boards.restore(current,story))
+        assertEquals(listOf("/api/sessions/table/chapter-graph"),calls)
+        workspace="""{"mode":"scenes","level":"chapters","chapterId":1}"""
+        assertNotNull(boards.restore(dm,story).chapter)
+    }
+
+    @Test fun disappearingParentOnlyFallsBackOnNotFound() = runTest {
+        boards.save(dm,StoryPosition(9,1,11))
+        sceneStatus=404
+        assertEquals(StoryOpening(5),boards.restore(dm,story))
+        for(status in listOf(0,401,403,500)){
+            sceneStatus=status
+            assertEquals(status,assertFailsWith<Problem> { boards.restore(dm,story) }.status)
+        }
+        sceneStatus=200
         assertNotNull(boards.restore(dm,story).scene)
     }
 

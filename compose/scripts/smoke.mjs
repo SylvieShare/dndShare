@@ -439,7 +439,7 @@ if (serve) {
 async function check(){
   const require=createRequire(import.meta.url)
   const {chromium,firefox,webkit} = require('playwright')
-  const engine=['--drawer-check','--edition-race','--rolls','--portrait-edit','--appearance-edit','--display-privacy','--display-reconnect','--world-image','--world-reference','--timer-create','--offline-handbook','--public-health','--interrupt-draft','--prior-preferences'].some(flag=>process.argv.includes(flag))
+  const engine=['--drawer-check','--edition-race','--rolls','--portrait-edit','--appearance-edit','--display-privacy','--display-reconnect','--world-image','--world-reference','--timer-create','--offline-handbook','--public-health','--interrupt-draft','--prior-preferences','--prior-session'].some(flag=>process.argv.includes(flag))
     ? process.env.DND_TEST_ENGINE||'chromium' : 'chromium'
   assert.ok(['chromium','firefox','webkit'].includes(engine))
   if(process.argv.includes('--rolls'))console.log('Roll feedback engine',engine)
@@ -1025,7 +1025,9 @@ async function check(){
         await auditProbes[0][1](page,url,capture,api.requests)
         const rejected=process.argv.includes('--wizard-media') && process.argv.includes('--wizard-rejected-icon')
         const denied=rejected?api.requests.filter(row=>row.startsWith('PUT /chars/creation/')).slice(0,2):[]
-        assert.deepEqual(errors,denied.map(row=>'400 '+url+'api'+row.slice(4)))
+        const missing=process.argv.includes('--prior-session') && process.argv.includes('--prior-deleted')
+        assert.deepEqual(errors,missing?['404 '+url+'api/sessions/table/scenes/11/block-graph']:
+          denied.map(row=>'400 '+url+'api'+row.slice(4)))
         return
       }
       const handbookProbes = [

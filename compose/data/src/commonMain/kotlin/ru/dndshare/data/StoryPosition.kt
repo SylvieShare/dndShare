@@ -16,15 +16,23 @@ data class StoryPosition(val arc:Long?=null,val chapter:Long?=null,val scene:Lon
         require(scene==null || chapter!=null)
     }
 
-    internal suspend fun open(story:Story):StoryOpening {
-        if (chapter==null) return StoryOpening(arc)
-        val graph=story.chapters()
-        val row=graph["chapters"].arrayValue().filterIsInstance<JsonObject>()
-            .find { it["id"].referenceId()==chapter } ?: return StoryOpening(arc)
+    internal suspend fun open(story:Story, fallbackChapter:Long?=null):StoryOpening {
+        if (chapter==null && fallbackChapter==null) return StoryOpening(arc)
+        val chapters=story.chapters()["chapters"].arrayValue().filterIsInstance<JsonObject>()
+        fun resolve(id:Long?)=id?.let { target -> chapters.find { it["id"].referenceId()==target } }
+        val row=resolve(chapter) ?: resolve(fallbackChapter) ?: return StoryOpening(arc)
         val parent=row["arcId"].referenceId()
         val opened=StoryOpening(parent,row)
-        if (scene==null) return opened
-        val child=story.scenes(chapter)["scenes"].arrayValue().filterIsInstance<JsonObject>()
+        // A fallback chapter must never inherit the old chapter’s scene.
+        if (scene==null || chapter==null || row["id"].referenceId()!=chapter) return opened
+        val scenes=try {
+            story.scenes(chapter)
+        } catch (failure:Problem) {
+            // The chapter may have been deleted after loading the arc graph.
+            if (failure.status==404) return StoryOpening(parent)
+            throw failure
+        }
+        val child=scenes["scenes"].arrayValue().filterIsInstance<JsonObject>()
             .find { it["id"].referenceId()==scene && it["chapterId"].referenceId()==chapter }
         return opened.copy(scene=child)
     }

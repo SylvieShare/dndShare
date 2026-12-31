@@ -51,6 +51,14 @@ internal fun StoryPage(view: SessionView, state: StoryCanvasState, refresh: () -
             else -> repo.chapters()
         }
     }
+    // A selected chapter or scene can disappear between the parent read and
+    // opening the nested graph. Keep the bookmark on transient or access errors.
+    LaunchedEffect(request,request.failureStatus) {
+        if (request.failureStatus==404 && state.chapter?.recordId()==chapter && state.scene?.recordId()==scene) {
+            if (scene!=null) state.scene=null
+            else if (chapter!=null) state.chapter=null
+        }
+    }
     var edit by remember(kind) { mutableStateOf<Editing?>(null) }
     var actions by remember(kind) { mutableStateOf(false) }
     var append by remember(kind) { mutableStateOf<JsonObject?>(null) }

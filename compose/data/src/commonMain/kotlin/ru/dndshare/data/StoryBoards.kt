@@ -42,7 +42,7 @@ class StoryBoards internal constructor(private val local: LocalStore, private va
         require(story.session.uuid==view.session.uuid)
         val saved=try { local.record<StoryPosition>(key) }
         catch (_:IllegalArgumentException) { StoryPosition() }
-        return (saved ?: prior?.story(view) ?: StoryPosition()).open(story)
+        return saved?.open(story) ?: prior?.openStory(view,story) ?: StoryOpening(null)
     }
 
     suspend fun save(view:SessionView,position:StoryPosition) = local.cache(positionKey(view),position)

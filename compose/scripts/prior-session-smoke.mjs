@@ -6,10 +6,12 @@ export async function priorSessionSmoke(page,url,capture,requests) {
   const key='account:7:world-position:table'
   const view='dnd-share:session-primary-view:v1:table'
   const session='#/sessions/table'
-  await page.evaluate(({view,session})=>new Promise((resolve,reject)=>{
-    localStorage.setItem(view,'npcs')
-    localStorage.setItem('chapter-graph:last-arc:table','5')
-    localStorage.setItem('session-workspace:v1:table',JSON.stringify({mode:'scenes',chapterId:1,sceneId:11,level:'blocks'}))
+  const combat=process.argv.includes('--prior-combat')
+  await page.evaluate(({view,session,combat})=>new Promise((resolve,reject)=>{
+    localStorage.setItem(view,combat?'story':'npcs')
+    localStorage.setItem('chapter-graph:last-arc:table',combat?'9':'5')
+    localStorage.setItem('session-workspace:v1:table',JSON.stringify(combat?
+      {mode:'combat',chapterId:1,sceneId:null,level:'chapters'}:{mode:'scenes',chapterId:1,sceneId:11,level:'blocks'}))
     localStorage.setItem('nested-graph:view:blocks:table:11',JSON.stringify({x:62,y:49,zoom:1.125}))
     localStorage.setItem('dnd-share:session-location-tree:v1:table','[41,42,-3]')
     localStorage.setItem('dnd-share:session-entity-history:v1:table',
@@ -25,7 +27,7 @@ export async function priorSessionSmoke(page,url,capture,requests) {
       tx.oncomplete=()=>{db.close();resolve()}
       tx.onabort=()=>reject(tx.error)
     }
-  }),{view,session})
+  }),{view,session,combat})
   async function position(storageKey=key) {
     return page.evaluate(key=>new Promise((resolve,reject)=>{
       const open=indexedDB.open('dndshare-compose',1)
@@ -39,26 +41,79 @@ export async function priorSessionSmoke(page,url,capture,requests) {
       }
     }),storageKey)
   }
-  async function enter(route,name) {
+  async function enter(route,name,ready=()=>true) {
     await page.evaluate(route=>history.replaceState(null,'',route),route)
+    const start=requests.length
     await page.reload()
     await page.waitForSelector('canvas')
-    await capture(name,2100)
-    return position()
+    const until=Date.now()+15000
+    while(Date.now()<until){
+      const calls=requests.slice(start)
+      if(calls.includes('GET /sessions/table') && await ready(calls)){
+        await capture(name,750)
+        return position()
+      }
+      await page.waitForTimeout(100)
+    }
+    throw Error(name+' did not finish restoring: '+JSON.stringify(requests.slice(start)))
   }
-  const saved=await enter(session,'prior-session-world')
+  if(process.argv.includes('--prior-deleted')){
+    const target=url+'api/sessions/table/scenes/11/block-graph'
+    let reads=0
+    await page.route(url+'api/sessions/table/chapters/1/scene-graph',async route=>{
+      if(!reads)return route.continue()
+      const response=await route.fetch()
+      const graph=await response.json()
+      await route.fulfill({response,json:{...graph,scenes:graph.scenes.filter(s=>s.id!==11)}})
+    })
+    await page.route(target,async route=>{
+      reads++
+      return route.fulfill({status:404,json:{desc:'Сцена удалена'}})
+    })
+    const storyKey='account:7:story-position:table'
+    const parentReady=async calls=>reads>0 && calls.includes('GET /sessions/table/chapters/1/scene-graph') &&
+      (await position(storyKey))?.scene===null
+    await enter(session+'?view=story','prior-missing-scene',parentReady)
+    const chapter={arc:5,chapter:1,scene:null}
+    assert.deepEqual(await position(storyKey),chapter)
+    const start=requests.length
+    await enter(session,'prior-missing-reopen',parentReady)
+    assert.deepEqual(await position(storyKey),chapter)
+    assert.equal(reads,1)
+    assert.ok(requests.slice(start).includes('GET /sessions/table/chapters/1/scene-graph'))
+    assert.ok(!requests.some(r=>r.startsWith('PATCH /sessions/table')))
+    return
+  }
+  if(combat){
+    const fromVue=await enter(session,'prior-combat',async()=>(await position())?.primary==='combat')
+    assert.equal(fromVue.primary,'combat')
+    const start=requests.length
+    const rootReady=calls=>calls.includes('GET /sessions/table/chapter-graph')
+    await enter(session+'?view=story','prior-combat-return',rootReady)
+    const key='account:7:story-position:table'
+    const chapters={arc:5,chapter:null,scene:null}
+    assert.deepEqual(await position(key),chapters)
+    await enter(session,'prior-combat-reopen',rootReady)
+    assert.deepEqual(await position(key),chapters)
+    assert.ok(requests.slice(start).includes('GET /sessions/table/chapter-graph'))
+    assert.ok(!requests.slice(start).some(r=>r.endsWith('/scene-graph')||r.endsWith('/block-graph')))
+    assert.ok(!requests.some(r=>r.startsWith('PATCH /sessions/table')))
+    return
+  }
+  const saved=await enter(session,'prior-session-world',async()=>(await position())?.focus?.kind==='Npc')
   assert.equal(saved?.section,'Npc',JSON.stringify(saved))
   assert.equal(saved.focus?.kind,'Npc')
   assert.deepEqual(saved.trail,[{kind:'Location',id:41}])
   assert.deepEqual(saved.expanded,[41,42])
   assert.ok(!JSON.stringify(saved).includes('do-not-copy'))
-  const next=await enter(session+'?view=events','prior-session-link')
+  const next=await enter(session+'?view=events','prior-session-link',async()=>(await position())?.primary==='events')
   assert.equal(next.primary,'events')
   const reopened=await enter(session,'prior-session-reopen')
   assert.equal(reopened.primary,'events')
   assert.equal(await page.evaluate(view=>localStorage.getItem(view),view),'npcs')
-  await enter(session+'?view=story','prior-story-blocks')
   const board='account:7:story-board:table:blocks:11:camera'
+  const blocksReady=async calls=>calls.includes('GET /sessions/table/scenes/11/block-graph') && !!await position(board)
+  await enter(session+'?view=story','prior-story-blocks',blocksReady)
   const savedPosition='account:7:story-position:table'
   assert.deepEqual(await position(savedPosition),{arc:5,chapter:1,scene:11})
   const camera=await position(board)
@@ -70,7 +125,7 @@ export async function priorSessionSmoke(page,url,capture,requests) {
   })
   const before=requests.length
   await page.setViewportSize({width:390,height:915})
-  await enter(session,'prior-story-phone')
+  await enter(session,'prior-story-phone',blocksReady)
   assert.deepEqual(await position(board),camera)
   assert.ok(requests.slice(before).includes('GET /sessions/table/scenes/11/block-graph'))
   assert.ok(!requests.some(r=>r.startsWith('PATCH /sessions/table')))
