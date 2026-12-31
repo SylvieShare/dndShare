@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import {sessionFixture,json} from './postgres-session.mjs'
 
-const [origin,hero]=process.argv.slice(2)
-const {browser,requests,errors,sessions,login,actor,shot,tap}=await sessionFixture(origin,hero,'stock')
+const [origin,hero,scenario]=process.argv.slice(2)
+const {browser,requests,errors,sessions,login,actor,shot,tap}=await sessionFixture(origin,hero,scenario==='catalogue'?'stock-catalogue':'stock')
 try{
   const master=await login('guest'),owner=await login('owner')
   const guide=await master.request.put(origin+'/api/account/tutorials',{data:{
@@ -30,6 +30,15 @@ try{
   await tap(master,175,88)
   await shot(master,'empty')
   await tap(master,80,275)
+  const run=scenario==='catalogue'?catalogueWeapon:exchange
+  await run({master,owner,uuid,room,inventory,contents,add,open})
+  assert.deepEqual(errors,[])
+}finally{
+  console.log(requests.join('\n'),errors)
+  await browser.close()
+}
+
+async function exchange({master,owner,uuid,room,inventory,contents,add,open}){
   await tap(master,161,350)
   await shot(master,'create')
   await tap(master,94,525)
@@ -187,8 +196,103 @@ try{
   assert.deepEqual((await contents()).entries,back.entries.slice(1))
   assert.deepEqual((await contents()).transfers,[])
   console.log('Magic weapon returned to first free slot and retained charges after acceptance')
-  assert.deepEqual(errors,[])
-}finally{
-  console.log(requests.join('\n'),errors)
-  await browser.close()
+}
+
+async function catalogueWeapon({master,owner,uuid,room,contents,open}){
+  await tap(master,214,309)
+  await master.waitForTimeout(1000)
+  await shot(master,'catalogue')
+  await tap(master,330,95)
+  await shot(master,'types')
+  await tap(master,140,342)
+  await shot(master,'weapons')
+  await tap(master,124,212)
+  await tap(master,333,884)
+  await shot(master,'picked')
+  await tap(master,333,884)
+  await shot(master,'configure')
+  await tap(master,330,657)
+  await shot(master,'bases')
+  await tap(master,78,805)
+  await tap(master,326,882)
+  assert.deepEqual((await contents()).entries,[])
+  await tap(master,78,787)
+  await shot(master,'rolled')
+  await tap(master,329,884)
+  await shot(master,'created')
+  const {entries}=await contents()
+  assert.equal(requests.filter(r=>r.endsWith(' POST /api/sessions/'+uuid+'/inventory')).length,1)
+  assert.equal(entries.length,1)
+  const [{entry,source}]=entries
+  assert.equal(source,'weapon')
+  const maximum=entry.params.magic.max_use
+  assert.ok(Number.isInteger(maximum)&&maximum>=1&&maximum<=6)
+  assert.deepEqual(entry,{uid:entry.uid,count:1,params:{magic:{max_use:maximum,remaining:maximum}},item_id:702,magic_item_id:719})
+  await tap(master,50,268)
+  await tap(master,151,372)
+  await shot(master,'target')
+  await tap(master,95,467)
+  const {transfers:[offer]}=await contents()
+  assert.equal(offer.recipientCharUuid,hero)
+  await tap(owner,302,41)
+  await tap(owner,125,190)
+  await shot(owner,'decision')
+  await tap(owner,118,350)
+  await owner.waitForTimeout(1000)
+  const saved=await json(await owner.request.get(actor))
+  assert.deepEqual(saved.data.values.weapon,[{...entry,uid:'transfer-'+offer.id,proficient:false,stat_suggest_id:null}])
+  assert.deepEqual((await contents()).entries,[])
+  assert.deepEqual((await contents()).transfers,[])
+  await open(owner,'/char/'+hero+'?tab=weapons')
+  await shot(owner,'weapon')
+  await tap(owner,143,555)
+  await shot(owner,'action')
+  // WeaponMechanic keeps up to three charges in its title row.
+  await tap(owner,97,maximum<=3?654:694)
+  await owner.waitForTimeout(1400)
+  await shot(owner,'attack')
+  const [write]=await Promise.all([
+    owner.waitForResponse(r=>r.url()===actor+'/dice-roll'&&r.request().method()==='POST',{timeout:11000}),
+    tap(owner,330,884),
+  ])
+  assert.ok(write.ok())
+  await owner.waitForTimeout(1400)
+  await shot(owner,'spent')
+  const used=await json(await owner.request.get(actor))
+  const state=used.data.values.weapon[0].params.magic
+  assert.equal(used.version,saved.version+1)
+  assert.equal(state.max_use,maximum)
+  assert.equal(state.remaining,maximum-1)
+  assert.equal(state.weapon_use.key,'wave')
+  assert.equal(state.weapon_use.steps[0].status,'pending')
+  await open(owner,'/char/'+hero+'?tab=weapons')
+  await shot(owner,'restored')
+  await tap(owner,156,482)
+  await shot(owner,'damage')
+  const [damageWrite]=await Promise.all([
+    owner.waitForResponse(r=>r.url()===actor+'/data'&&r.request().method()==='PATCH',{timeout:11000}),
+    tap(owner,330,884),
+  ])
+  assert.ok(damageWrite.ok())
+  await shot(owner,'finished')
+  const result=await json(await owner.request.get(actor))
+  const current=result.data.values.weapon[0].params.magic
+  assert.equal(result.version,used.version+1)
+  assert.equal(current.max_use,maximum)
+  assert.equal(current.remaining,maximum-1)
+  assert.equal(current.weapon_use.id,state.weapon_use.id)
+  const [line]=current.weapon_use.steps
+  assert.equal(line.status,'rolled')
+  const history=await json(await master.request.get(room+'/events'))
+  const rolls=history.events.filter(e=>e.type==='dice_roll'&&e.data.weaponUseId===state.weapon_use.id)
+  assert.equal(rolls.length,2,'Expected both attack and area damage in the chronicle')
+  const damage=rolls.find(e=>e.data.damageRoll)?.data
+  assert.equal(damage.stepKey,'line')
+  assert.equal(damage.source.itemId,719)
+  assert.equal(damage.source.instanceUid,'transfer-'+offer.id)
+  assert.equal(damage.source.name,'Клинок прилива')
+  assert.deepEqual(damage.savingThrow,{ability:2,dc:13,onSuccess:'half',results:[]})
+  assert.deepEqual(damage.result,line.result)
+  assert.ok(rolls.some(e=>e.data.attackRoll))
+  console.log('Catalogue weapon retained its base, charges and both rolls across reload')
 }

@@ -187,7 +187,9 @@ internal fun WeaponUseBlock(
                         editor.checked({
                             selected = null
                             editor.rolls.result = formulaCard(prepared.request, result)
-                        }) { prepared.resolve(editor.sheet, result) }
+                        }, metadata = listOf(prepared.damageEvent(result)).eventMetadata(editor.eventSession)) {
+                            prepared.resolve(editor.sheet, result)
+                        }
                     }
                 }, enabled = allowed && prepared != null) { Text("Бросить") } },
                 dismissButton = { ShareTextButton({ selected = null }) { Text("Отмена") } })

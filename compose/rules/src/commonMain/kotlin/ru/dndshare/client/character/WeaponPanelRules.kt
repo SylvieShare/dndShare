@@ -42,6 +42,9 @@ data class WeaponStepPlan(
     val uid: String, val before: JsonObject, val event: JsonObject, val step: JsonObject,
     val cost: Int, val patches: List<SheetPatch>, val request: SheetRollRequest,
 ) {
+    fun damageEvent(result: SheetRollResult) =
+        SheetEvent("dice_roll", request.title, diceEventData(request, result))
+
     fun resolve(sheet: CharacterSheet, result: SheetRollResult?): List<SheetPatch> {
         val current = weaponUseState(sheet, uid)
         require(current == before) {
@@ -62,7 +65,9 @@ fun DndDerivedValues.weaponStepPlan(uid: String, key: String, stepKey: String, e
     val step = event["steps"].arrayValue().map { it.objectValue() }.singleOrNull {
         it.text("key") == stepKey && it.text("status") == "pending"
     } ?: error("Шаг уже обработан.")
+    val entry = inventoryInstances(sheet).first { it.first.text("uid") == uid }.first
     val request = SheetRollRequest(event.text("title") + " · " + step.text("title"), "damage",
+        sourceItemId = entry.inventoryReference(), sourceName = inventoryName(entry, items),
         targetUid = uid, formula = step.text("expression"), minimumTotal = 0, repeatable = false,
         eventData = buildJsonObject {
             put("weaponUseId", event.text("id"))
