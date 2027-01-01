@@ -1,5 +1,8 @@
 # Embedded migration bytes participate in immutable database checksums.
 internal/store/schema/*.sql text eol=lf
+
+# The release script recreates this tracked marker before embedding the site.
+internal/assets/dist/.gitkeep text eol=lf
 # Reproducible font provenance and generated assets are hashed byte-for-byte.
 scripts/design/* text eol=lf
 native/designSystem/font-sources.json text eol=lf
