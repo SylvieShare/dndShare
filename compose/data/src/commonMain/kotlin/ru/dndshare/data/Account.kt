@@ -62,9 +62,17 @@ class Account internal constructor(
         }
         val expected=store.read("profile")
         val beforeCheck=expected?.let { WireJson.decodeFromString<Profile>(it) }
+        suspend fun useConcurrentStartup(raw: String?, confirmed: User?): Boolean {
+            if (expected != null || raw == null || confirmed == null) return false
+            val saved = WireJson.decodeFromString<Profile>(raw)
+            return saved.user.id == confirmed.id && saved.expires > now() &&
+                saved.user.roles.toSet() == confirmed.roles.toSet() && publishProfile(saved, raw)
+        }
         // Another window can sign in or out while the network request is in flight.
         suspend fun superseded(confirmed:User?=null):Boolean {
-            val latest=store.record<Profile>("profile")
+            val raw = store.read("profile")
+            if (useConcurrentStartup(raw, confirmed)) return true
+            val latest = raw?.let { WireJson.decodeFromString<Profile>(it) }
             if (latest?.user?.id==beforeCheck?.user?.id) {
                 if (latest == null || latest == beforeCheck) return false
                 // Another tab changed permissions, edition or session while startup was pending.
@@ -111,7 +119,11 @@ class Account internal constructor(
             if (beforeCheck?.user?.id==user.id) clearLostForms(beforeCheck.user,user.roles)
             val until=beforeCheck?.takeIf { it.user.id==user.id && it.expires>now() }?.expires
             try {
-                accept(user,until,expected)
+                try {
+                    accept(user,until,expected)
+                } catch (conflict: ProfileChanged) {
+                    if (expected != null || !useConcurrentStartup(store.read("profile"), user)) throw conflict
+                }
             } catch (failure:Exception) {
                 mutable.value=AccountState(checking=false,edition=visitor,revision=current.revision+1)
                 throw failure
@@ -223,15 +235,20 @@ class Account internal constructor(
     }
 
     private suspend fun accept(user:User,expires:Long?,expected:String?) {
-        val until = expires ?: (now() + 30L * 86400000L)
-        val profile = WireJson.encodeToString(Profile(user,until))
-        store.acceptProfile(user.id,expected,profile)
-        val failed = archive?.capture(user.id,profile) == false
-        if (archive != null && store.read("profile") != profile)
-            throw Problem(409,"Аккаунт изменился в другом окне. Откройте приложение заново.")
+        val profile = Profile(user, expires ?: (now() + 30L * 86400000L))
+        val raw = WireJson.encodeToString(profile)
+        store.acceptProfile(user.id,expected,raw)
+        if (!publishProfile(profile, raw)) throw ProfileChanged()
+    }
+
+    private suspend fun publishProfile(profile: Profile, raw: String): Boolean {
+        val user = profile.user
+        val failed = archive?.capture(user.id,raw) == false
+        if (store.read("profile") != raw || profile.expires <= now()) return false
         val same = current.user == user
         mutable.value = AccountState(user, checking = false, revision = if (same) current.revision else current.revision + 1,
             priorBackupFailed = failed)
+        return true
     }
 
     suspend fun receiveWizard(guest: GuestWizard, owner: Long, conflict: WizardConflict? = null): WizardConflict? =

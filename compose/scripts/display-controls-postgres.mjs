@@ -28,12 +28,53 @@ try {
     await page.waitForTimeout(1400)
   }
   const connected=screen.waitForResponse(response=>response.url()===publicApi+'/events'&&response.ok(),{timeout:18000})
-  // Let the first tab initialize the account cache before a second tab uses it.
-  await visit(gm,'/sessions/'+uuid+'?view=materials&material='+note.id)
-  await Promise.all([visit(panel,'/sessions/'+uuid+'?view=combat'),visit(screen,'/screen/'+installed.displayCode)])
+  async function holdAuth(page) {
+    const fetched=Promise.withResolvers(),release=Promise.withResolvers()
+    await page.route(origin+'/api/user/checkAuth',async route=>{
+      try {
+        const response=await route.fetch()
+        fetched.resolve(await json(response))
+        await release.promise
+        await route.fulfill({response})
+      } catch(error) {
+        fetched.reject(error)
+      }
+    },{times:1})
+    return {fetched:fetched.promise,release:release.resolve}
+  }
+  const [libraryAuth,panelAuth]=await Promise.all([holdAuth(gm),holdAuth(panel)])
+  const privateReads=[]
+  for(const page of [gm,panel])page.on('request',req=>{
+    if(req.url()===room)privateReads.push(page)
+  })
+  const reached=page=>page.waitForResponse(r=>r.url()===room && r.ok(),{timeout:10000})
+  const visiting=Promise.all([
+    visit(gm,'/sessions/'+uuid+'?view=materials&material='+note.id),
+    visit(panel,'/sessions/'+uuid+'?view=combat'),
+    visit(screen,'/screen/'+installed.displayCode),
+  ])
+  const identities=await Promise.all([libraryAuth.fetched,panelAuth.fetched])
+  assert.ok(identities.every(identity=>identity.auth && identity.user.id===identities[0].user.id))
+  assert.deepEqual(privateReads,[],'A cold tab used private data before its identity was confirmed')
+  const libraryReady=reached(gm)
+  libraryAuth.release()
+  await libraryReady
+  const panelReady=reached(panel)
+  const encounterReady=panel.waitForResponse(r=>r.url()===room+'/encounter' && r.ok(),{timeout:10000})
+  panelAuth.release()
+  try {
+    await Promise.all([panelReady, encounterReady])
+  } catch(error) {
+    await shot(panel,'panel-cold-start-failed')
+    throw error
+  }
+  await visiting
   await connected
   await panel.bringToFront()
+  await panel.evaluate(()=>new Promise(ready=>requestAnimationFrame(()=>requestAnimationFrame(ready))))
+  const displayReady=panel.waitForResponse(r=>r.url()===settings && r.request().method()==='GET' && r.ok(),{timeout:10000})
   await tap(panel,29,89)
+  await displayReady
   await panel.waitForTimeout(950)
   await shot(gm,'library-showing')
   await shot(panel,'panel-showing')
@@ -163,17 +204,24 @@ try {
   await gm.bringToFront()
   await returnBeforeFrame(gm)
   await gm.waitForTimeout(1400)
+  const cleared=getPublic(state=>state.visible && state.mode==='idle' && state.material==null).catch(error=>error)
   const removed=write(gm)
-  const cleared=getPublic(state=>state.visible && state.mode==='idle' && state.material==null)
   await tap(gm,171,719)
+  await shot(gm,'library-remove-requested')
   const clear=form(await removed)
-  await screen.bringToFront()
-  await returnBeforeFrame(screen)
+  await focus(screen)
   assert.equal(clear.expectedRevision,latest.revision)
   assert.equal(clear.mode,'idle')
   assert.equal(clear.materialId,null)
   assert.equal(clear.displayScale,102)
-  await cleared
+  const clearedResult=await cleared
+  if(clearedResult instanceof Error) {
+    await shot(screen,'public-clear-missed')
+    const {mode,visible,materialId,revision}=await readScreen()
+    console.log(JSON.stringify({observed,screen:{mode,visible,materialId,revision},
+      visibility:await screen.evaluate(()=>document.visibilityState)}))
+    throw clearedResult
+  }
   await screen.waitForTimeout(650)
   assert.ok((await json(await gm.request.get(library))).materials.some(row=>row.id===note.id))
   await shot(gm,'library-material-kept')

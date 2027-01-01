@@ -84,13 +84,15 @@ internal suspend fun LocalStore.expireAccount(owner: Long, receiptsOnly: Boolean
     clear(root, DraftRetention(profile))
 }
 
+internal class ProfileChanged : Problem(409, "Аккаунт изменился в другом окне. Откройте приложение заново.")
+
 /** Authentication already succeeded. Publish the new profile only after restoring
  * the complete owner partition. Retrying an interrupted import is safe. */
 internal suspend fun LocalStore.acceptProfile(owner: Long, expected: String?, next: String) {
     val label = archive(owner)
     val raw = read(label)
     if (raw == null) {
-        commit("profile",expected,next)
+        if (!replace("profile",expected,next)) throw ProfileChanged()
         return
     }
     val vault = requireNotNull(draftVault)
@@ -100,9 +102,11 @@ internal suspend fun LocalStore.acceptProfile(owner: Long, expected: String?, ne
         require(key.startsWith("account:$owner:"))
         val before = read(key)
         if (before == value) continue
-        if (before != null || !replacePair(LocalChange(key,null,value),guard,mapOf(label to raw)))
+        if (before != null || !replacePair(LocalChange(key,null,value),guard,mapOf(label to raw))) {
+            if (read("profile") != expected) throw ProfileChanged()
             throw Problem(409,"Черновик изменился в другом окне. Откройте приложение заново.")
+        }
     }
     if (!replacePair(LocalChange("profile",expected,next),LocalChange(label,raw,null)))
-        throw Problem(409,"Аккаунт изменился в другом окне.")
+        throw ProfileChanged()
 }

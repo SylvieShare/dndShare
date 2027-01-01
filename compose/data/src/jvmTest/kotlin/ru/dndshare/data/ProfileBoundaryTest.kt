@@ -60,6 +60,60 @@ class ProfileBoundaryTest {
         assertEquals(bob,db.rows["profile"])
     }
 
+    @Test fun twoColdWindowsCanUseTheSameConfirmedProfile()=runTest {
+        val db=Memory()
+        val entered=CompletableDeferred<Unit>()
+        val proceed=CompletableDeferred<Unit>()
+        val first=Account(api,db,now={100})
+        val second=Account(Transport { _,_,_ ->
+            entered.complete(Unit)
+            proceed.await()
+            alice
+        },db,now={200})
+        val restoring=async { second.restore() }
+        entered.await()
+        assertTrue(second.state.value.checking)
+        assertNull(second.state.value.user)
+        first.restore()
+        val saved=db.read("profile")
+        proceed.complete(Unit)
+        restoring.await()
+        assertEquals(first.state.value,second.state.value)
+        assertEquals(7L,second.state.value.user?.id)
+        assertEquals(saved,db.read("profile"))
+    }
+
+    @Test fun aColdWindowCanAdoptTheProfileThatWonItsWrite()=runTest {
+        val db=Memory()
+        val winner=Account(api,db,now={100})
+        val store=object:LocalStore by db {
+            override suspend fun replace(key:String,expected:String?,value:String?):Boolean {
+                if (key=="profile") winner.restore()
+                return db.replace(key,expected,value)
+            }
+        }
+        val window=Account(api,store,now={200})
+        window.restore()
+        assertEquals(winner.state.value,window.state.value)
+        assertEquals(30L*86400000L+100,db.record<Profile>("profile")?.expires)
+    }
+
+    @Test fun aColdResponseCannotAdoptAnotherOwnerOrDifferentPermissions()=runTest {
+        for (replacement in listOf(bob,
+            WireJson.encodeToString(Profile(User(7,"alice",roles=listOf("HANDBOOK_ADMIN")),Long.MAX_VALUE)),
+            WireJson.encodeToString(Profile(User(7,"alice",roles=listOf("ADMIN")),0L)))) {
+            val db=Memory()
+            val account=Account(Transport { _,_,_ ->
+                db.rows["profile"]=replacement
+                alice
+            },db)
+            account.restore()
+            assertFalse(account.state.value.checking)
+            assertNull(account.state.value.user)
+            assertEquals(replacement,db.read("profile"))
+        }
+    }
+
     @Test fun expiredOrSwitchedProfileNeverYieldsPrivateCachedRows()=runTest {
         for (replacement in listOf(bob,null,"broken",WireJson.encodeToString(Profile(User(7,"alice"),0)))) {
             for (list in listOf(true,false)) {
