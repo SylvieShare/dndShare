@@ -163,7 +163,7 @@ export const scenarios = [
   ['story.places',2,'~~~~','Места, вложенность, прямые ссылки и навигация стрелками после фильтрации. Из порта открывается сцена с возвратом к карточке.','world world-scene world-navigation','ports'],
   ['story.people',2,'~~~~','Из блока открывается NPC с возвратом к месту. Раса и бестиарий открываются поверх карточки. Проверены кадрирование, замена и очистка изображения, права на сервере и параллельная смена роли. Проверить на устройствах.','world world-scene','contact'],
   ['story.goals',2,'~~~~','Проверены смена статуса, сохранение новой награды, заметок и связей. Проверить привязку к сценам на устройствах.','world','goal'],
-  ['story.materials',1,'~~~~','Материалы, приватность вложений, предпросмотр и трансляция. Проверено скрытие материала при задержке боя, потере связи и отзыве доступа. Нужна проверка на реальных устройствах.','materials','letter broadcast'],
+  ['story.materials',1,'~~~~','На PostgreSQL проверены границы мастера, игрока и публичного экрана, смена письма, изображения и видео, позиция видео при правке оформления, восстановление и затемнение. Остаются команды управления показом мастера и проверка физического экрана.','materials','letter broadcast'],
   ['encounter.table',1,'~~~~','Смена хода и раунда проверена в трёх профилях Chromium для RED и через HTTP для D&D. Нужна проверка на отдельных устройствах.','session'],
   ['encounter.vitals',1,'~~~~','Хиты NPC, временные хиты, выбывание, возврат, очередность и повторное открытие. Два профиля Chromium проверяют лечение с нуля в D&D и воскрешение RED. Проверены возврат, потеря ответа и повтор в релизном Wasm для D&D и RED. Для RED также проверены эмулятор Android и владелец в браузере, перезапуск процесса и повтор. Для D&D проверена правка мастера на открытом листе, у другого игрока и на публичном экране. Остались физические устройства.','session encounter-health'],
   ['encounter.roster',1,'~~~~','Выбор, отметки, перемещение и копии существ. Ручной ввод NPC в D&D и RED, КД, SP, характеристики и описание. Группировка по виду и портреты для каждой команды, частичный выбор. Проверить на физическом устройстве.','session reserves manual-npc roster-art'],
@@ -312,7 +312,7 @@ export const evidence = {
   'music.player': {0:['compose/scripts/music-smoke.mjs','compose/scripts/music-recovery-smoke.mjs'],1:['compose/data/src/jvmTest/kotlin/ru/dndshare/data/MusicTest.kt','internal/web/music_authorization_test.go'],3:['compose/scripts/music-smoke.mjs']},
   'maps.screen': {0:['compose/scripts/camera-smoke.mjs','compose/scripts/table-smoke.mjs','compose/scripts/map-screen-postgres.mjs'],1:['compose/rules/src/jvmTest/kotlin/ru/dndshare/client/TableCameraTest.kt','compose/scripts/image-map-smoke.mjs'],3:['compose/scripts/table-smoke.mjs','compose/scripts/ground-smoke.mjs']},
   'story.materials': {
-    0:['compose/scripts/materials-smoke.mjs','compose/scripts/display-privacy.mjs'],
+    0:['compose/scripts/materials-smoke.mjs','compose/scripts/display-privacy.mjs','compose/scripts/display-materials-postgres.mjs'],
     1:['internal/web/presentation_privacy_integration_test.go','compose/data/src/jvmTest/kotlin/ru/dndshare/data/PublicScreensTest.kt'],
     3:['compose/scripts/display-privacy.mjs','compose/scripts/display-reconnect-smoke.mjs','compose/scripts/android-display-privacy.mjs','compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/DisplayPrivacyTest.kt'],
   },

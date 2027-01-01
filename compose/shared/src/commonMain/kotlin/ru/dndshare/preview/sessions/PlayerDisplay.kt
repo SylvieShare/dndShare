@@ -68,7 +68,8 @@ internal fun PlayerDisplay(code: String, audio: @Composable (String, Int) -> Uni
     val timing=requireNotNull(permit).timing
     val timers=timing.broadcast
     Box(Modifier.fillMaxSize().background(Color.Black).clipToBounds()) {
-        key(state.text("revision"),mode,material.text("id")) {
+        // Appearance settings change the session revision without replacing the displayed material.
+        key(mode,material["id"],material["kind"],material["assetUrl"],material["content"],material["noteStyle"]) {
             val fade = state.text("transition")=="fade"
             val opacity = remember { Animatable(if (fade) 0f else 1f) }
             LaunchedEffect(Unit) { if (fade) opacity.animateTo(1f,tween(480)) }

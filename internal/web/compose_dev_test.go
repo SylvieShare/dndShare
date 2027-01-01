@@ -29,6 +29,10 @@ func TestDevComposeDndConditionsPostgres(t *testing.T) {
 	TestComposeDndConditionsPostgres(t)
 }
 
+func TestDevComposeDisplayMaterialsPostgres(t *testing.T) {
+	TestComposeDisplayMaterialsPostgres(t)
+}
+
 func isComposeDevelopmentTest(t *testing.T) bool {
 	return strings.HasPrefix(t.Name(), "TestDevCompose")
 }

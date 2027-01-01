@@ -243,6 +243,19 @@ INSERT INTO dndshare.item_version_compatibility(item_id,source_version_id,status
 	}, "peer")
 }
 
+func TestComposeDisplayMaterialsPostgres(t *testing.T) {
+	runSeededComposeFixture(t, "display-materials-postgres.mjs", dndReleaseSheet, func(t *testing.T, f authHTTPFixture) {
+		_, err := f.pool.Exec(t.Context(), `INSERT INTO dndshare.storage_image(id,user_id,key,url,type)
+SELECT fixture.id,u.id,fixture.key,'https://storage.yandexcloud.net/dndshare/fixtures/'||fixture.key,fixture.type
+FROM dndshare.users u CROSS JOIN (VALUES
+    (701,'display-real-image.png','image'),(702,'display-real-video.webm','video')
+) fixture(id,key,type) WHERE u.login='release-guest'`)
+		if err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
 func TestComposeDisplayPostgres(t *testing.T) {
 	runComposeFixture(t, "display-postgres.mjs", dndReleaseSheet, "peer")
 }
