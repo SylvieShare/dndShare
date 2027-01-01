@@ -101,6 +101,26 @@ class AdvancementHealthTest {
         assertEquals(2,values["abilities_feats"].arrayValue().size)
     }
 
+    @Test fun repeatableFeatAwardsAnIndependentBonusAtTheNextLevel() {
+        val hero=sheet.copy(data=obj("""{"values":{"lvl":{"level":7},"classes":[{"id":11,"level":7}],
+            "hp":{"current":50,"max":{"base":50},"hitDice":[{"die":"d8","total":7,"used":3}]},
+            "STR":{"value":{"base":12,"bonuses":[{"value":1,"sourceFeatKey":"feat:first"}]}},
+            "abilities_feats":[{"id":7,"uid":"first"}]}}"""))
+        val feat=CatalogueItem(7,7,"Сила",data=obj("""{"repeatable":true,"asi":[{"ability":1,"bonus":1}]}"""))
+        val records=items+(7L to feat)
+        val choice=plan("""{"classId":11,"asiMode":"feat","featId":7}""",hero,records)
+        val next=hero.copy(data=applySheetPatches(hero.data,levelAdvancementPatches(choice)))
+        val rows=next.values["abilities_feats"].arrayValue().map { it.jsonObject }
+        assertEquals(2,rows.size)
+        val added=rows.single { it.text("uid")!="first" }.text("uid")
+        assertTrue(added.isNotBlank())
+        val sources=next.values["STR"].objectValue()["value"].objectValue()["bonuses"].arrayValue()
+        assertEquals(setOf("feat:first","feat:$added"),sources.map { it.objectValue().text("sourceFeatKey") }.toSet())
+        assertEquals(14,next.statScore("STR"))
+        val removed=removeOwnedFeature(next,FeatureSection.Feat,rows.single { it.text("uid")=="first" },records,HandbookMetadata())
+        assertEquals(13,next.copy(data=applySheetPatches(next.data,removed)).statScore("STR"))
+    }
+
     @Test fun plainChangesOnlyLevelAndExperienceAndStopsAtTwenty() {
         val values=applySheetPatches(sheet.data,levelOnlyPatches(sheet,2700))["values"].objectValue()
         assertEquals(sheet.values-"lvl",values-"lvl")

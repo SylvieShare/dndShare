@@ -52,6 +52,69 @@ class ActionResourceBindingTest {
         assertEquals(sheetPath("values","states"),changes.single().path)
     }
 
+    @Test fun manualTimedActionKeepsRichDescriptionAndImportedConditions() {
+        val hero=sheet(""""actions":[{"uid":"manual","title":"Ритуал","action_type":"timed",
+            "time":{"value":10,"unit":"minute"},"requirements":[{"label":"Огонь"}],"description":"<b>Огонь</b>"}]""")
+        val original=featureActions(hero,emptyMap()).single()
+        val patch=hero.manualActionPatch(original,obj("""{"title":"Новый ритуал","description":"<i>Искра</i>"}"""))
+        val next=hero.copy(data=applySheetPatches(hero.data,listOf(patch)))
+        val saved=featureActions(next,emptyMap()).single()
+        assertEquals(original.key,saved.key)
+        assertEquals("<i>Искра</i>",saved.description)
+        assertEquals(original.definition["requirements"],saved.definition["requirements"])
+        assertEquals(original.definition["time"],saved.definition["time"])
+        assertFailsWith<IllegalArgumentException> { next.manualActionPatch(original,obj("""{"title":"Старая правка"}""")) }
+
+        val converted=next.manualActionPatch(saved,obj("""{"action_type":"action"}"""))
+        val action=featureActions(next.copy(data=applySheetPatches(next.data,listOf(converted))),emptyMap()).single()
+        assertEquals("action",action.type)
+        assertNull(action.definition["time"])
+    }
+
+    @Test fun toggleSpendsOnActivationAndAddsTheEndEffectOnlyOnce() {
+        val hero=sheet(""""abilities_class":[{"id":10,"uid":"rage","count":2}],
+            "states":[{"uid":"focus","effect_id":200,"concentration":true}]""")
+        val ability=CatalogueItem(10,4,"Ярость",data=obj("""{"max_use":3,"scaling":[{"level":1,"value":"+2"}],
+            "status_effects":[{"key":"rage","effect":100,"parameter_bindings":[{"key":"bonus","source":"scaling_value"}]}],
+            "sheet_widgets":[{"key":"rage","kind":"toggle","status_effect_key":"rage"}]}"""))
+        val state=CatalogueItem(100,15,"Ярость",data=obj("""{"on_end_effect":101,
+            "derived_effects":[{"kind":"activity_block","scopes":["concentration"]}]}"""))
+        val items=listOf(ability,state,CatalogueItem(101,15,"Усталость"),CatalogueItem(200,15,"Концентрация"))
+            .associateBy { it.id }
+        val key=featureWidgets(hero,items).single().key
+        val active=hero.copy(data=applySheetPatches(hero.data,featureWidgetPatches(hero,key,items)))
+        assertEquals(1,resourceControls(active,items).single().value)
+        val activeEffect=active.values["states"].arrayValue().single().objectValue()
+        assertEquals(100L,activeEffect["effect_id"].referenceId())
+        assertEquals(2,activeEffect["params"].objectValue()["bonus"].number())
+        val inactive=active.copy(data=applySheetPatches(active.data,featureWidgetPatches(active,key,items)))
+        assertEquals(1,resourceControls(inactive,items).single().value)
+        assertEquals(101L,inactive.values["states"].arrayValue().single().objectValue()["effect_id"].referenceId())
+    }
+
+    @Test fun targetActionAndCounterKeepTheSpentChargeAndEnforceTheirBounds() {
+        val hero=sheet(""""abilities_class":[{"id":20,"count":2}],"weapon":[{"uid":"blade","item_id":1}],
+            "exhaustion":{"level":5},"states":[]""")
+        val ability=CatalogueItem(20,4,"Огонь",data=obj("""{"max_use":3,"feature_actions":[{"key":"fire",
+            "title":"Пламя","action_type":"bonus_action","uses_resource":true,"resource_cost":1,"target_kind":"weapon",
+            "status_effect_code":"flame","menu_effects":[{"key":"tired","kind":"adjust_counter",
+                "value_id":"exhaustion","counter_key":"level","delta":1,"max":6}]}]}"""))
+        val effect=CatalogueItem(100,15,"Пылающий клинок",data=obj("""{"code":"flame"}"""))
+        val items=listOf(ability,effect,CatalogueItem(1,1,"Клинок")).associateBy { it.id }
+        val key=featureActions(hero,items).single().key
+        val input=obj("""{"operation":"target","targetUid":"blade"}""")
+        val active=hero.copy(data=applySheetPatches(hero.data,featureActionPatches(hero,key,input,items)))
+        assertEquals(1,resourceControls(active,items).single().value)
+        assertEquals("blade",active.values["states"].arrayValue().single().objectValue()["params"].objectValue().text("weapon_uid"))
+        assertFailsWith<IllegalArgumentException> { featureActionPatches(active,key,input,items) }
+
+        val counter=obj("""{"operation":"effect","effectKey":"tired"}""")
+        val exhausted=active.copy(data=applySheetPatches(active.data,featureActionPatches(active,key,counter,items)))
+        assertEquals(6,exhausted.values["exhaustion"].objectValue()["level"].number())
+        assertEquals(1,resourceControls(exhausted,items).single().value)
+        assertFailsWith<IllegalArgumentException> { featureActionPatches(exhausted,key,counter,items) }
+    }
+
     @Test fun noGuessingWhenAnotherItemHasMultipleMatchingCounters() {
         val source=OwnedFeature(CatalogueItem(2,4,"Дар"),obj("""{"id":2}"""),"abilities_class")
         val link=ActionResourceBinding(obj("""{"resource_item_id":12,"resource_key":"moon","resource_cost":1}"""))

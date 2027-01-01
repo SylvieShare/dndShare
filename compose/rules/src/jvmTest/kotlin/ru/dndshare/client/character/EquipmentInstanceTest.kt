@@ -110,6 +110,55 @@ class EquipmentInstanceTest {
         assertEquals(2,returned.get(uid)["params"].objectValue()["magic"].objectValue()["bonus_transfer"].number())
     }
 
+    @Test fun takingWeaponsOutOfAStackKeepsTheBagSlotAndCopiesInstanceFields() {
+        var current=source.copy(data=obj("""{"values":{"items":{"equipped":[],"sections":[
+            {"id":"bag","name":"Сумка","slots":{"blade:one":3},"items":[
+                {"uid":"blade:one","item_id":28,"count":3,"params":{"custom":2},"override":{"name":"Мой меч"}}]}]}}}"""))
+        val original=inventorySpaceEntries(current.values["items"].objectValue(),"bag").last()
+        val uid=original.text("uid")
+        repeat(3) { taken ->
+            current=current.apply(current.equipAttack(uid,items))
+            val stock=inventoryEntry(current.values["items"].objectValue(),uid)
+            if(taken<2) {
+                assertEquals(2-taken,stock?.get("count").number())
+                val bag=current.values["items"].objectValue()["sections"].arrayValue().single().objectValue()
+                assertEquals(3,bag["slots"].objectValue()[uid].number())
+            } else assertNull(stock)
+        }
+        val equipped=current.values["weapon"].arrayValue().map { it.jsonObject }
+        assertEquals(3,equipped.map { it.text("uid") }.distinct().size)
+        assertEquals(uid,equipped.last().text("uid"))
+        assertTrue(equipped.all { "count" !in it && it["params"]==original["params"] && it["override"]==original["override"] })
+    }
+
+    @Test fun unconfiguredMagicWeaponKeepsTheOriginalInventoryAndWeaponRows() {
+        val template=CatalogueItem(71,19,"Знак клинка",data=obj("""{"weapon":{"allowed_base_item_ids":[28]}}"""))
+        val current=source.copy(data=obj("""{"values":{"weapon":[],"items":{"equipped":[],"sections":[
+            {"id":"bag","name":"Сумка","slots":{"relic":3},"items":[{"uid":"relic","item_id":71,"count":1}]}]}}}"""))
+        assertFailsWith<IllegalArgumentException> { current.equipAttack("relic",items+(71L to template)) }
+        assertNotNull(inventoryEntry(current.values["items"].objectValue(),"relic"))
+        assertTrue(current.values["weapon"].arrayValue().isEmpty())
+    }
+
+    @Test fun removingManualWeightKeepsTheOtherFieldsAndRejectsAnInvalidValue() {
+        val manual=ManualItem("Мел","Белый","1,5",true,8L)
+        val current=source.apply(listOf(inventoryInsertPatch(source,"bag",3,null,manual.name,2,manual=manual)))
+        val row=inventorySpaceEntries(current.values["items"].objectValue(),"bag").last()
+        val initial=ManualItem.read(row)
+        assertEquals(8L,initial.icon)
+        val adjusted=current.apply(current.editManualItem(row,initial.copy(weight="2,75")))
+        val heavier=adjusted.get(row.text("uid"))
+        assertEquals(5.5,inventoryItemEconomy(null,heavier).weight)
+        val cleared=adjusted.apply(adjusted.editManualItem(heavier,ManualItem.read(heavier).copy(weight="")))
+            .get(row.text("uid"))
+        assertFalse("weight" in cleared["override"].objectValue())
+        assertEquals(JsonPrimitive(true),cleared["override"].objectValue()["consumable"])
+        assertEquals(row["params"],cleared["params"])
+        assertEquals(row["icon_preset_id"],cleared["icon_preset_id"])
+        for (invalid in listOf("-1","NaN","Infinity","oops"))
+            assertFailsWith<IllegalArgumentException> { current.editManualItem(row,initial.copy(weight=invalid)) }
+    }
+
     @Test fun writeInputsForBrowserRuleComparison() {
         val configured=form(cloak,mapOf(armor to 21L))
         val added=source.add(cloak,3,configured)

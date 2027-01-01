@@ -1,6 +1,7 @@
 package ru.dndshare.client.character
 
 import kotlinx.serialization.json.*
+import kotlin.uuid.Uuid
 import ru.dndshare.client.model.*
 
 val effectDurations = linkedMapOf(
@@ -27,7 +28,7 @@ data class EffectDurationDraft(val kind: String, val value: String, val text: St
 fun JsonObject.effectLevel(item: CatalogueItem?) = get("params").objectValue()["level"].number(item?.data?.get("level").number())
 
 fun JsonObject.adjustedEffect(item: CatalogueItem?, level: Int?, duration: EffectDurationDraft?): JsonObject {
-    require(text("uid").isNotBlank() && get("effect_id").referenceId() != null)
+    require(get("effect_id").referenceId() != null)
     val fields = toMutableMap()
     if (level != null) {
         require(item != null && item.id == get("effect_id").referenceId() && item.typeId == 15L && item.data["level"].number() > 0)
@@ -39,21 +40,32 @@ fun JsonObject.adjustedEffect(item: CatalogueItem?, level: Int?, duration: Effec
     return JsonObject(fields)
 }
 
-fun CharacterSheet.editEffect(original: JsonObject, replacement: JsonObject?, items: Map<Long, CatalogueItem>): List<SheetPatch> {
+fun CharacterSheet.editEffect(
+    original: JsonObject,
+    replacement: JsonObject?,
+    items: Map<Long, CatalogueItem>,
+    legacyIndex: Int? = null,
+): List<SheetPatch> {
     val uid = original.text("uid")
     val states = values["states"].arrayValue()
-    require(uid.isNotBlank() && states.singleOrNull { it.objectValue().text("uid") == uid } == original) {
+    val legacy = uid.isBlank()
+    val index = if (legacy) legacyIndex ?: -1 else states.indexOfFirst { it.objectValue().text("uid") == uid }
+    require(states.getOrNull(index) == original && (legacy || states.count { it.objectValue().text("uid") == uid } == 1)) {
         "Эффект изменился. Откройте настройки заново."
     }
-    val path = sheetPath("values","states") + sheetSelector("uid",JsonPrimitive(uid))
+    val path = sheetPath("values", "states")
+    val instance = path + sheetSelector("uid", JsonPrimitive(uid))
+    val updated = states.toMutableList()
     if (replacement != null) {
         require(replacement.text("uid") == uid && replacement["effect_id"] == original["effect_id"])
-        return listOf(SheetPatch(path = path, value = replacement))
+        if (!legacy) return listOf(SheetPatch(path = instance, value = replacement))
+        updated[index] = JsonObject(replacement + ("uid" to JsonPrimitive(Uuid.random().toString())))
+        return listOf(SheetPatch(path = path, value = JsonArray(updated)))
     }
     val follow = items[original["effect_id"].referenceId()]?.data?.get("on_end_effect").referenceId()
     require(follow == null || items[follow]?.typeId == 15L) { "Дождитесь загрузки следующего эффекта." }
-    val kept = states.filterNot { it == original }
-    val next = withStatusEndEffects(states, kept, items)
-    return if (kept == next) listOf(SheetPatch("remove", path))
-        else listOf(SheetPatch(path = sheetPath("values","states"), value = JsonArray(next)))
+    updated.removeAt(index)
+    val next = withStatusEndEffects(states, updated, items)
+    return if (!legacy && updated == next) listOf(SheetPatch("remove", instance))
+        else listOf(SheetPatch(path = path, value = JsonArray(next)))
 }

@@ -7,6 +7,7 @@ import ru.dndshare.client.model.*
 import ru.dndshare.client.session.*
 
 class EncounterStatusesTest {
+    private fun obj(raw: String) = Json.parseToJsonElement(raw).jsonObject
     private val source = EncounterBoard(Json.parseToJsonElement("""
         {"active":true,"round":2,"turnIndex":0,"combatants":[
             {"type":"npc","uid":"wolf","position":"combat","hpCurrent":8,"override":{"hp":10},"initiative":15,"states":[4,{"id":7,"note":"source"}],
@@ -114,6 +115,39 @@ class EncounterStatusesTest {
         assertEquals(wolf["effectInstances"], next.rows.first()["effectInstances"])
         val noOne = next.move(setOf("hero"),"reserve") { error("unexpected initiative") }
         assertFalse(noOne.canFinishSurprise)
+    }
+
+    @Test fun importedEffectIsEditableWithoutChangingAnotherCopy() {
+        val first = obj("""{"effect_id":4,"unknown":"legacy","params":{"level":2}}""")
+        val second = obj("""{"effect_id":4,"unknown":"keep"}""")
+        val sheet = CharacterSheet("DND5",1,buildJsonObject {
+            put("values",buildJsonObject { put("states",JsonArray(listOf(first,second))) })
+        },1)
+        val edited = first.adjustedEffect(item,null,EffectDurationDraft("minutes","3",""))
+        val applied = applySheetPatches(sheet.data,sheet.editEffect(first,edited,mapOf(4L to item),legacyIndex=0))
+        val row = applied["values"].objectValue()["states"].arrayValue().first().jsonObject
+        assertTrue(row.text("uid").isNotBlank())
+        assertEquals(edited,JsonObject(row-"uid"))
+        assertEquals(second,applied["values"].objectValue()["states"].arrayValue().last())
+
+        assertFailsWith<IllegalArgumentException> { sheet.editEffect(first,null,emptyMap(),legacyIndex=1) }
+        val follow = CatalogueItem(5,15,"Отзвук")
+        val source = item.copy(data=obj("""{"on_end_effect":5}"""))
+        val removed = applySheetPatches(sheet.data,sheet.editEffect(first,null,mapOf(4L to source,5L to follow),legacyIndex=0))
+        val states = removed["values"].objectValue()["states"].arrayValue()
+        assertEquals(second,states.first())
+        assertEquals(5L,states.last().objectValue()["effect_id"].referenceId())
+        assertEquals(4L,states.last().objectValue()["source"].objectValue()["item_id"].referenceId())
+    }
+
+    @Test fun newConcentrationReplacesAnImportedInstance() {
+        val sheet = CharacterSheet("DND5",1,obj("""{"values":{"states":[{"effect_id":4,"concentration":true}]}}"""),1)
+        val next = CatalogueItem(5,15,"Свет",data=obj("""{"concentration":true}"""))
+        val changes = selectedStatusPatches(sheet,listOf(4L,5L),mapOf(4L to item,5L to next))
+        val row = applySheetPatches(sheet.data,changes)["values"].objectValue()["states"].arrayValue().single().jsonObject
+        assertEquals(5L,row["effect_id"].referenceId())
+        assertTrue(row.text("uid").isNotBlank())
+        assertEquals(JsonPrimitive(true),row["concentration"])
     }
 
     @Test fun durationValidationAndSheetIdentity() {

@@ -58,8 +58,6 @@ internal fun CurrencyRows(editor: SheetEditor, order: List<String>, names: Map<S
 
 @Composable
 private fun WalletCalculator(editor: SheetEditor, coins: List<Coin>, close: () -> Unit) {
-    val money = editor.sheet.values["money"].objectValue()
-    val amounts = money["amounts"].objectValue()
     var selected by remember { mutableStateOf(coins.first().id) }
     val coin = coins.find { it.id == selected } ?: coins.first()
     val balance = coin.amount
@@ -73,16 +71,7 @@ private fun WalletCalculator(editor: SheetEditor, coins: List<Coin>, close: () -
                 else SheetCalculator(editor.enabled, MAX_WALLET_AMOUNT) { amount, clear ->
                     fun set(next: Long?) {
                         if (next == null || next !in 0..MAX_WALLET_AMOUNT) return
-                        editor.checked(clear) {
-                            val value = JsonPrimitive(next)
-                            val patch = if (money["amounts"] is JsonObject) {
-                                SheetPatch(path = sheetPath("values", "money", "amounts", coin.id), value = value)
-                            } else {
-                                val updated = JsonObject(money + ("amounts" to JsonObject(amounts + (coin.id to value))))
-                                SheetPatch(path = sheetPath("values", "money"), value = updated)
-                            }
-                            listOf(patch)
-                        }
+                        editor.checked(clear) { listOf(editor.sheet.walletBalancePatch(coin.id, next)) }
                     }
                     val spent = amount?.let { runCatching { adjustedBalance(balance, it, -1) }.getOrNull() }
                     val added = amount?.let { runCatching { adjustedBalance(balance, it, 1) }.getOrNull() }

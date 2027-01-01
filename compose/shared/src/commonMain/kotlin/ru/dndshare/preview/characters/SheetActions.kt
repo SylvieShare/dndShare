@@ -22,7 +22,6 @@ import ru.dndshare.client.model.*
 import ru.dndshare.data.*
 import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
-import kotlin.uuid.Uuid
 
 @Composable
 internal fun StatusList(editor: SheetEditor, derived: DndDerivedValues,embedded: Boolean=false,close: () -> Unit = {}) {
@@ -51,15 +50,15 @@ internal fun StatusList(editor: SheetEditor, derived: DndDerivedValues,embedded:
             .joinToString(" · ")
         val item = derived.items[id]
         val level = row.effectLevel(item)
-        var editing by remember(row.text("uid")) { mutableStateOf<JsonObject?>(null) }
-        val click = if (editor.canEdit && row.text("uid").isNotBlank()) ({ editing = row }) else null
+        val uid = row.text("uid").ifBlank { "status-$id-$index" }
+        var editing by remember(uid) { mutableStateOf<JsonObject?>(null) }
+        val click = if (editor.canEdit && id != null) ({ editing = row }) else null
         StateLine(if (level > 1) "$name ×$level" else name, item?.iconImageUrl, detail, onClick = click)
         editing?.let { original ->
             EffectEditor(name, original, item, sheet.sourceVersionId, editor.enabled && row == original, { editing = null }) { replacement ->
-                editor.checked({ editing = null }) { sheet.editEffect(original, replacement, derived.items) }
+                editor.checked({ editing = null }) { sheet.editEffect(original, replacement, derived.items, legacyIndex = index) }
             }
         }
-        val uid = row.text("uid").ifBlank { "status-$id-$index" }
         key(uid) {
             statusMechanic(sheet,derived.items,uid)?.let { EffectPanel(editor,derived,it,close) }
         }
@@ -180,11 +179,8 @@ internal fun ActionCard(
                 ShareTextButton({ inlineEdit = false }) { Text("Отмена") }
                 ShareButton({
                     editor.checked({ inlineEdit = false }) {
-                        val rows = sheet.values["actions"].arrayValue().toMutableList()
-                        val index = requireNotNull(action.manualIndex)
-                        require(rows.getOrNull(index) == original) { "Действие изменилось. Откройте его заново." }
-                        rows[index] = JsonObject(original + ("description" to JsonPrimitive(draft)))
-                        listOf(SheetPatch(path = sheetPath("values", "actions"), value = JsonArray(rows)))
+                        val changes = buildJsonObject { put("description", draft) }
+                        listOf(editor.sheet.manualActionPatch(action.copy(definition = original), changes))
                     }
                 }, enabled = editor.enabled && draft != original.text("description")) { Text("Готово") }
             }
@@ -256,20 +252,12 @@ internal fun ManualAction(editor: SheetEditor, previous: FeatureAction? = null, 
     val original = remember { previous?.definition }
     fun commit(remove: Boolean) {
         editor.checked(close) {
-            val rows = editor.sheet.values["actions"].arrayValue().toMutableList()
-            val index = previous?.manualIndex
-            if (index != null) require(rows.getOrNull(index) == original) { "Действие изменилось. Откройте его заново." }
-            if (remove) rows.removeAt(requireNotNull(index)) else {
-                val next = buildJsonObject {
-                    previous?.definition?.forEach { (key, value) -> put(key, value) }
-                    put("uid", previous?.definition?.text("uid")?.takeIf { it.isNotBlank() } ?: Uuid.random().toString())
-                    put("title", name.trim())
-                    put("action_type", kind)
-                    put("description", description)
-                }
-                if (index != null) rows[index] = next else rows.add(next)
+            val changes = if (remove) null else buildJsonObject {
+                put("title", name.trim())
+                put("action_type", kind)
+                put("description", description)
             }
-            listOf(SheetPatch(path = sheetPath("values", "actions"), value = JsonArray(rows)))
+            listOf(editor.sheet.manualActionPatch(previous?.copy(definition = requireNotNull(original)), changes))
         }
     }
     FormDialog(onDismissRequest = close, scrollable = true,

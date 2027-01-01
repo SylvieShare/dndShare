@@ -13,8 +13,7 @@ fun selectedStatusPatches(sheet: CharacterSheet, selected: List<Long>, items: Ma
         val created = createStatusInstance(effect, buildJsonObject { put("kind", "manual") })
         active = addStatusInstance(active, effect, created)
     }
-    for (row in previous) {
-        if (active.any { it.objectValue()["uid"] == row["uid"] }) continue
+    for (row in removedStatusInstances(previous, active)) {
         val source = items[row["effect_id"].referenceId()] ?: continue
         val end = source.data["on_end_effect"].referenceId() ?: continue
         require(items[end]?.typeId == 15L) { "Дождитесь загрузки следующего эффекта из справочника." }

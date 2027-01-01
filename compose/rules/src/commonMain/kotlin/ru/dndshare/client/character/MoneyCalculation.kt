@@ -25,6 +25,17 @@ fun moneyCalculation(input: JsonObject, currency: String, expression: String, si
     return adjustedBalance(walletAmount(input, currency), arithmeticLongAmount(expression), sign)
 }
 
+fun CharacterSheet.walletBalancePatch(currency: String, balance: Long): SheetPatch {
+    require(currency.toLongOrNull()?.let { it > 0 } == true && balance in 0..MAX_WALLET_AMOUNT)
+    val money = values["money"].objectValue()
+    val value = JsonPrimitive(balance)
+    val amounts = money["amounts"]
+    return if (amounts is JsonObject) SheetPatch(
+        path = sheetPath("values", "money", "amounts", currency), value = value,
+    ) else SheetPatch(path = sheetPath("values", "money"), value = JsonObject(money +
+        ("amounts" to buildJsonObject { put(currency, value) })))
+}
+
 fun adjustedBalance(balance: Long, amount: Long, sign: Int): Long {
     require(balance in 0..MAX_WALLET_AMOUNT && amount in 0..MAX_WALLET_AMOUNT && (sign == -1 || sign == 1))
     val next = balance + sign * amount

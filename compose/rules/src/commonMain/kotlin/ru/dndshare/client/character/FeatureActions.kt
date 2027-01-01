@@ -1,6 +1,7 @@
 package ru.dndshare.client.character
 
 import kotlinx.serialization.json.*
+import kotlin.uuid.Uuid
 import ru.dndshare.client.model.*
 
 val featureActionTypes =
@@ -25,6 +26,23 @@ data class FeatureAction(
 ) {
     // Schemas populate resource_cost even on actions with no resource.
     val resourceCost: Int get() = ActionResourceBinding(definition).cost
+}
+
+fun CharacterSheet.manualActionPatch(previous: FeatureAction?, changes: JsonObject?): SheetPatch {
+    val rows = values["actions"].arrayValue().toMutableList()
+    val index = previous?.let { requireNotNull(it.manualIndex) }
+    if (index != null) require(rows.getOrNull(index) == previous?.definition) {
+        "Действие изменилось. Откройте его заново."
+    }
+    if (changes == null) rows.removeAt(requireNotNull(index)) else {
+        val fields = (previous?.definition.objectValue() + changes).toMutableMap()
+        val type = changes.text("action_type")
+        if (type.isNotBlank() && type != "timed" && type != previous?.type) fields.remove("time")
+        val uid = previous?.definition?.text("uid")?.takeIf { it.isNotBlank() } ?: Uuid.random().toString()
+        val next = JsonObject(fields + ("uid" to JsonPrimitive(uid)))
+        if (index == null) rows.add(next) else rows[index] = next
+    }
+    return SheetPatch(path = sheetPath("values", "actions"), value = JsonArray(rows))
 }
 
 fun featureActions(sheet: CharacterSheet, items: Map<Long, CatalogueItem>,

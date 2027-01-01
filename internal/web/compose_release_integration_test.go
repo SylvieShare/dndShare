@@ -207,6 +207,24 @@ func TestComposeMapScreenPostgres(t *testing.T) {
 }
 
 func TestComposeDndConditionsPostgres(t *testing.T) {
+	t.Run("legacy-effect", func(t *testing.T) {
+		sheet := dndReleaseSheet
+		sheet.document = `{"values":{"name":"Аделина","hp":{"current":21,"max":29}}}`
+		runSeededComposeFixture(t, "legacy-effect-postgres.mjs", sheet, func(t *testing.T, f authHTTPFixture) {
+			_, err := f.pool.Exec(t.Context(), `INSERT INTO dndshare.item_type(id,name,source_id,fields) VALUES(15,'Эффекты',1,'[]');
+INSERT INTO dndshare.item(id,type_id,name,data) VALUES(801,15,'След печати','{"stacking":"multiple"}');
+INSERT INTO dndshare.item_version_compatibility(item_id,source_version_id,status) VALUES(801,1,'native');`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = f.pool.Exec(t.Context(), `UPDATE dndshare."char" SET data = jsonb_set(data, '{values,states}',
+  '[{"effect_id":801,"source":{"label":"Из первого источника"}},{"effect_id":801,"source":{"label":"Из второго источника"}}]'::jsonb)
+WHERE uuid = $1`, documentTestCharacter)
+			if err != nil {
+				t.Fatal(err)
+			}
+		})
+	})
 	for _, edition := range []string{"2014", "2024"} {
 		t.Run(edition, func(t *testing.T) {
 			sheet := dndReleaseSheet

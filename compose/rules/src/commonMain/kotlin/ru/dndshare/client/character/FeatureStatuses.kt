@@ -106,6 +106,21 @@ fun addStatusInstance(
     return result + created
 }
 
+internal fun removedStatusInstances(previous: List<JsonElement>, next: List<JsonElement>): List<JsonObject> {
+    val active = next.map { it.objectValue() }
+    val keys = active.map { it.text("uid") }.filter { it.isNotBlank() }.toSet()
+    // Imported copies have no UID. Count identical rows so removing one copy still ends it.
+    val imported = active.filter { it.text("uid").isBlank() }.groupingBy { it }.eachCount().toMutableMap()
+    return previous.map { it.objectValue() }.filter { row ->
+        val uid = row.text("uid")
+        if (uid.isNotBlank()) uid !in keys else {
+            val remaining = imported[row] ?: 0
+            if (remaining > 0) imported[row] = remaining - 1
+            remaining == 0
+        }
+    }
+}
+
 fun withStatusEndEffects(
     previous: List<JsonElement>,
     next: List<JsonElement>,
@@ -120,9 +135,7 @@ fun withStatusEndEffects(
         if (row["external_only"]==JsonPrimitive(true) && row["effect_id"].referenceId() !in active)
             JsonObject(row-"external_only") else raw
     }
-    for (raw in previous) {
-        val row = raw.objectValue()
-        if (next.any { it.objectValue().text("uid") == row.text("uid") }) continue
+    for (row in removedStatusInstances(previous, next)) {
         val source = items[row["effect_id"].referenceId()] ?: continue
         val effect = items[source.data["on_end_effect"].referenceId()] ?: continue
         result =

@@ -27,6 +27,14 @@ class GameplayControlsTest {
             JsonObject(mapOf("glow" to JsonPrimitive(5)))))))
         assertEquals(0,initialChargeValue(initializeMagicCharges(item,fresh,forged).getValue("magic").jsonObject,"glow"))
     }
+    @Test fun formulaRollsRejectInvalidAndUnboundedInput() {
+        for (invalid in listOf("", "2001d20", "1d1", "1d100000", "2d6;alert(1)", "20000"))
+            assertFails { rollDice(invalid) { sides -> sides } }
+        val rolled=rollDice("2d6+3") { sides -> sides }
+        assertEquals(2,rolled.dice.size)
+        assertEquals(15,rolled.total)
+    }
+
     @Test fun walletDoesNotLoseLargeAmounts() {
         val totals = buildJsonObject { put("3",3000000000L) }
         assertEquals(3000000045L,moneyCalculation(totals,"3","3 × (30 ÷ 2)",1))

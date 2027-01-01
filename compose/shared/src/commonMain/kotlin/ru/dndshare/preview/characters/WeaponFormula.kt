@@ -32,8 +32,8 @@ import ru.dndshare.preview.colorFromHex
 import ru.dndshare.preview.formulaDamageTag
 import ru.sylvieshare.ui.*
 
-private data class DamageType(val label: String, val color: String)
-private data class FormulaColumn(
+internal data class DamageType(val label: String, val color: String)
+internal data class FormulaColumn(
     val source: String,
     val expression: String,
     val alternative: String? = null,
@@ -63,6 +63,10 @@ fun WeaponFormula(
 
 @Composable
 internal fun WeaponDamageFormula(view: WeaponReadout) {
+    FormulaBreakdown(weaponDamageColumns(view), Share.colors.warning)
+}
+
+internal fun weaponDamageColumns(view: WeaponReadout): List<FormulaColumn> {
     val primary = view.parts.take(view.basePartCount)
     val alternate = view.twoHanded.take(view.twoHandedPartCount)
     fun WeaponDamagePart.typed() = SheetDamageTerm(formula, type, color).typedExpression()
@@ -71,7 +75,7 @@ internal fun WeaponDamageFormula(view: WeaponReadout) {
         listOfNotNull(part, other).filter { it.type.isNotBlank() }.distinctBy { it.type }
             .map { DamageType(it.type, it.color) },
     )
-    val columns = buildList {
+    return buildList {
         val count = if (alternate.isEmpty()) primary.size else maxOf(primary.size, alternate.size)
         repeat(count) { index ->
             val part = primary.getOrNull(index)
@@ -83,7 +87,6 @@ internal fun WeaponDamageFormula(view: WeaponReadout) {
         view.damageSources.forEach { add(FormulaColumn(it.source, it.expression)) }
         if (isEmpty()) add(FormulaColumn("Оружие", "0"))
     }
-    FormulaBreakdown(columns, Share.colors.warning)
 }
 
 @Composable

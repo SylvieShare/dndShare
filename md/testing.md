@@ -19,7 +19,10 @@ build также выполняют `check:bindings`: необъявленные
 используйте `python scripts/mechanics/run.py --client web` или `--client android`.
 Профиль входит в `test.py all --full`. Для веба нужны установленные зависимости
 из `frontend` и Chromium Playwright либо путь в `DNDSHARE_BROWSER_EXECUTABLE`.
-Для Android нужны JDK и Android SDK. Эмулятор для этих расчётов не требуется.
+Android-профиль использует `:rules:jvmTest`, `:data:jvmTest` и
+`:shared:testAndroidHostTest` из `compose/`. Для запуска нужны Go, JDK и Android SDK.
+Профиль работает из копии без прежних исходников. Android-эмулятор используется
+отдельно для проверок интерфейса.
 
 Общие входные данные для веб-тестов и серверных проверок лежат в `testdata/game-mechanics/`.
 В каждом заданы каталог, документ персонажа, действие и ожидаемый результат.

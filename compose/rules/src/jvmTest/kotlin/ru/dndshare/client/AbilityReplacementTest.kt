@@ -59,6 +59,19 @@ class AbilityReplacementTest {
         }
     }
 
+    @Test fun replacingAnImportedChildDeletesOnlyItsOwnOldEffects() {
+        val imported=hero.copy(data=obj("""{"values":{"lvl":{"level":2},"classes":[{"id":1,"level":2}],
+            "abilities_class":[{"id":10},{"id":11,"uid":"old"}],
+            "states":[{"uid":"legacy","source":{"kind":"ability","item_id":11}},
+              {"uid":"other","source":{"kind":"spell","item_id":11}}]}}"""))
+        val p=plan("""{"advance":true,"selections":{"10":[12]}}""").copy(sheet=imported)
+        for(next in listOf(p.preview,commit(p))) {
+            assertEquals(listOf(10L,12L),next.values["abilities_class"].arrayValue().map { it.referenceId() })
+            assertEquals("other",next.values["states"].arrayValue().single().objectValue().text("uid"))
+        }
+        assertEquals(2,imported.values["states"].arrayValue().size)
+    }
+
     @Test fun excludedOriginalRemainsAvailableForCancellingAChangeButNoOtherExcludedOptionDoes() {
         val p = plan("""{"advance":true,"selections":{"10":[12]}}""").copy(items=items-11L,sheetItems=items)
         val menu = p.selectionMenu(parent,p.preview)

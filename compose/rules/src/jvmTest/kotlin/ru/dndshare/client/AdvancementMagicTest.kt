@@ -86,6 +86,30 @@ class AdvancementMagicTest {
         assertFailsWith<IllegalArgumentException> { levelAdvancementPatches(blocked) }
     }
 
+    @Test fun spellLearnedInTheDraftUnlocksTheDependentAbilityAtTheSameLevel() {
+        val parent=item(21,4,"""{"class_ids":[1],"level":2,"ability_selection":{"counts":[{"level":2,"count":1}]}}""")
+        val child=item(22,4,"""{"selection_parent_id":21,"level":2,"selection_requirements":{"spells":[13]}}""")
+        val p=plan("""{"advance":true,"spells":[10,11,13],"selections":{"21":[22]}}""",listOf(parent,child))
+        assertTrue(selectedAbilityEligibility(child,parent,p.sheet).isNotEmpty())
+        assertTrue(selectedAbilityEligibility(child,parent,p.preview).isEmpty())
+        val values=applySheetPatches(p.sheet.data,levelAdvancementPatches(p))["values"].objectValue()
+        assertEquals(listOf(21L,22L),values["abilities_class"].arrayValue().map { it.referenceId() })
+        val retained=values["spells"].objectValue()["tabs"].arrayValue().single().objectValue()["spells"].arrayValue()
+        assertEquals("first",retained.single { it.referenceId()==11L }.objectValue().text("key"))
+        assertTrue(p.sheet.values["abilities_class"].arrayValue().isEmpty())
+    }
+
+    @Test fun onlyTheOwningClassRaisesTheSelectionLimit() {
+        val other=item(2,9,"""{"hit_die":"d10"}""")
+        val parent=item(21,4,"""{"class_ids":[1],"ability_selection":{"counts":[{"level":1,"count":1},{"level":2,"count":2}]}}""")
+        val multi=hero.copy(data=obj("""{"values":{"lvl":{"level":4},"classes":[{"id":1,"level":1},{"id":2,"level":3}]}}"""))
+        val options=listOf(other,parent)
+        val choice=plan("""{"advance":true,"classId":2}""",options,multi)
+        assertEquals(1,abilitySelectionCount(parent,choice.preview))
+        assertEquals(2,abilitySelectionCount(parent,choice.copy(input=obj("""{"advance":true,"classId":1}""")).preview))
+        assertEquals(4,multi.values["lvl"].objectValue()["level"].number())
+    }
+
     @Test fun retainedSpellsCountEvenWhenTheirBookIsNotSelectable() {
         val p=plan("""{"advance":true}""")
         val filtered=p.copy(items=p.items-11L-14L,sheetItems=p.items)

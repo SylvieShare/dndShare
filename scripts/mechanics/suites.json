@@ -13,11 +13,13 @@
       "src/features/character-editor/lib/statusValueProjection.test.js",
       "src/features/character-editor/blocks/dnd/composables/useWeaponCalc.test.js"
     ],
-    "android": [
-      "CharacterRuleParityTest",
-      "CustomWeaponAttackTest",
-      "ToolChecksParityTest"
-    ]
+    "compose": {
+      ":rules:jvmTest": [
+        "ru.dndshare.client.CharacterRuleParityTest",
+        "ru.dndshare.client.CustomWeaponAttackTest",
+        "ru.dndshare.client.ToolChecksParityTest"
+      ]
+    }
   },
   {
     "rules": [
@@ -33,10 +35,18 @@
       "src/features/character-editor/blocks/dnd/DndFeatureWidgets.test.js",
       "src/features/character-editor/lib/storyAbilities.test.js"
     ],
-    "android": [
-      "CharacterFeatureParityTest",
-      "CharacterFeatureChangesTest"
-    ]
+    "compose": {
+      ":rules:jvmTest": [
+        "ru.dndshare.client.AdvancementHealthTest",
+        "ru.dndshare.client.CharacterFeatureParityTest",
+        "ru.dndshare.client.character.ActionResourceBindingTest",
+        "ru.dndshare.client.character.OwnedFeatureEditsTest",
+        "ru.dndshare.client.character.SheetEventsTest"
+      ],
+      ":shared:testAndroidHostTest": [
+        "ru.dndshare.preview.PersonalFieldTest"
+      ]
+    }
   },
   {
     "rules": [
@@ -49,9 +59,11 @@
       "src/features/character-editor/lib/characterHitPoints.test.js",
       "src/features/character-editor/blocks/dnd/lib/hp.test.js"
     ],
-    "android": [
-      "CharacterFeatureParityTest"
-    ]
+    "compose": {
+      ":rules:jvmTest": [
+        "ru.dndshare.client.CharacterFeatureParityTest"
+      ]
+    }
   },
   {
     "rules": [
@@ -76,14 +88,21 @@
       "src/features/character-editor/blocks/dnd/components/buildLevelUpAbilitySelections.test.js",
       "src/features/items/lib/itemChoices.test.js"
     ],
-    "android": [
-      "CharacterChoiceParityTest",
-      "CharacterChoiceRulesTest",
-      "CharacterFeatureParityTest",
-      "AdvancementPreviewTest",
-      "FeatRequirementSyncTest",
-      "CreationFeatureParityTest"
-    ]
+    "compose": {
+      ":rules:jvmTest": [
+        "ru.dndshare.client.AbilityReplacementTest",
+        "ru.dndshare.client.AdvancementMagicTest",
+        "ru.dndshare.client.CharacterChoiceParityTest",
+        "ru.dndshare.client.CharacterChoiceRulesTest",
+        "ru.dndshare.client.CharacterFeatureParityTest",
+        "ru.dndshare.client.CreationFeatureParityTest",
+        "ru.dndshare.client.FeatRequirementSyncTest"
+      ],
+      ":shared:testAndroidHostTest": [
+        "ru.dndshare.preview.AdvancementEditorTest",
+        "ru.dndshare.preview.FeatChoiceDraftTest"
+      ]
+    }
   },
   {
     "rules": [
@@ -103,11 +122,13 @@
       "src/features/character-editor/lib/resourceVisibility.test.js",
       "src/features/items/lib/classProgression.test.js"
     ],
-    "android": [
-      "CharacterRuleParityTest",
-      "CreationFeatureParityTest",
-      "ConfirmedItemUseParityTest"
-    ]
+    "compose": {
+      ":rules:jvmTest": [
+        "ru.dndshare.client.CharacterRuleParityTest",
+        "ru.dndshare.client.ConfirmedItemUseParityTest",
+        "ru.dndshare.client.CreationFeatureParityTest"
+      ]
+    }
   },
   {
     "rules": [
@@ -128,12 +149,17 @@
       "src/features/character-editor/blocks/dnd/lib/multiclassSpellcasting.test.js",
       "src/features/character-editor/blocks/dnd/lib/spellSlotChanges.test.js"
     ],
-    "android": [
-      "SpellBookRulesTest",
-      "SpellMathParityTest",
-      "SpellSequenceParityTest",
-      "CreationFeatureParityTest"
-    ]
+    "compose": {
+      ":data:jvmTest": [
+        "ru.dndshare.data.SpellCommandTest"
+      ],
+      ":rules:jvmTest": [
+        "ru.dndshare.client.CreationFeatureParityTest",
+        "ru.dndshare.client.SpellBookRulesTest",
+        "ru.dndshare.client.SpellMathParityTest",
+        "ru.dndshare.client.SpellSequenceParityTest"
+      ]
+    }
   },
   {
     "rules": [
@@ -149,12 +175,14 @@
       "src/features/character-editor/lib/weaponDamageResources.test.js",
       "src/features/character-editor/blocks/dnd/composables/useWeaponDamageRolls.test.js"
     ],
-    "android": [
-      "RollTriggersTest",
-      "PreparedD20RollTest",
-      "CharacterRuleParityTest",
-      "WeaponUseAndFormulaTest"
-    ]
+    "compose": {
+      ":rules:jvmTest": [
+        "ru.dndshare.client.CharacterRuleParityTest",
+        "ru.dndshare.client.PreparedD20RollTest",
+        "ru.dndshare.client.RollTriggersTest",
+        "ru.dndshare.client.WeaponUseAndFormulaTest"
+      ]
+    }
   },
   {
     "rules": [
@@ -178,11 +206,21 @@
       "src/features/character-editor/blocks/dnd/lib/exhaustion.test.js",
       "src/features/character-editor/lib/infernalLegacyReaction.test.js"
     ],
-    "android": [
-      "StatusFormChangesTest",
-      "CharacterFeatureChangesTest",
-      "SpellSequenceParityTest"
-    ]
+    "compose": {
+      ":rules:jvmTest": [
+        "ru.dndshare.client.AdvancementHealthTest",
+        "ru.dndshare.client.CharacterSheetContractTest",
+        "ru.dndshare.client.EncounterStatusesTest",
+        "ru.dndshare.client.SpellSequenceParityTest",
+        "ru.dndshare.client.character.ActionResourceBindingTest",
+        "ru.dndshare.client.character.DndConditionsTest",
+        "ru.dndshare.client.character.OwnedFeatureEditsTest",
+        "ru.dndshare.client.character.SheetEventsTest"
+      ],
+      ":shared:testAndroidHostTest": [
+        "ru.dndshare.preview.PersonalFieldTest"
+      ]
+    }
   },
   {
     "rules": [
@@ -202,12 +240,17 @@
       "src/features/character-editor/lib/weaponUses.test.js",
       "src/features/character-editor/blocks/dnd/lib/weaponThrow.test.js"
     ],
-    "android": [
-      "WeaponTargetSelectionsTest",
-      "WeaponUseAndFormulaTest",
-      "WeaponVisualModelTest",
-      "CharacterRuleParityTest"
-    ]
+    "compose": {
+      ":rules:jvmTest": [
+        "ru.dndshare.client.CharacterRuleParityTest",
+        "ru.dndshare.client.WeaponTargetSelectionsTest",
+        "ru.dndshare.client.WeaponUseAndFormulaTest",
+        "ru.dndshare.client.character.RestAndResourceTest"
+      ],
+      ":shared:testAndroidHostTest": [
+        "ru.dndshare.preview.WeaponVisualModelTest"
+      ]
+    }
   },
   {
     "rules": [
@@ -226,11 +269,16 @@
       "src/features/character-editor/components/ItemInlineFormModal.test.js",
       "src/features/character-editor/pages/ViewCharacterPrint.ui.test.js"
     ],
-    "android": [
-      "ConfirmedItemUseParityTest",
-      "RollTriggersTest",
-      "InventoryCustomFieldsTest"
-    ]
+    "compose": {
+      ":rules:jvmTest": [
+        "ru.dndshare.client.ConfirmedItemUseParityTest",
+        "ru.dndshare.client.RollTriggersTest",
+        "ru.dndshare.client.character.EquipmentInstanceTest"
+      ],
+      ":shared:testAndroidHostTest": [
+        "ru.dndshare.preview.ItemResourceEditorTest"
+      ]
+    }
   },
   {
     "rules": [
@@ -251,12 +299,14 @@
       "src/features/character-editor/settings/dnd/creation/startingEquipment.test.js",
       "src/features/character-editor/settings/dnd/creation/backgroundEquipment.test.js"
     ],
-    "android": [
-      "CreatedItemExpiryParityTest",
-      "InventoryParityTest",
-      "InventoryWeaponPlacementTest",
-      "CreationFeatureParityTest"
-    ]
+    "compose": {
+      ":rules:jvmTest": [
+        "ru.dndshare.client.CreatedItemExpiryParityTest",
+        "ru.dndshare.client.CreationFeatureParityTest",
+        "ru.dndshare.client.InventoryParityTest",
+        "ru.dndshare.client.character.EquipmentInstanceTest"
+      ]
+    }
   },
   {
     "rules": [
@@ -267,8 +317,22 @@
       "src/features/items/editor/catalogue/CatalogueEditor.test.js",
       "src/features/items/editor/abilityMechanics.test.js"
     ],
-    "android": [
-      "FeatureFormsTest"
-    ]
+    "compose": {
+      ":rules:jvmTest": [
+        "ru.dndshare.client.GameplayControlsTest",
+        "ru.dndshare.client.InventoryParityTest",
+        "ru.dndshare.client.MoneyCalculationTest",
+        "ru.dndshare.client.SpellBookRulesTest",
+        "ru.dndshare.client.SystemContractsTest",
+        "ru.dndshare.client.character.EquipmentInstanceTest",
+        "ru.dndshare.client.character.RestAndResourceTest"
+      ],
+      ":shared:testAndroidHostTest": [
+        "ru.dndshare.preview.AbilityChoicesTest",
+        "ru.dndshare.preview.CombatEditorTest",
+        "ru.dndshare.preview.ItemResourceEditorTest",
+        "ru.dndshare.preview.ProgressionEditorTest"
+      ]
+    }
   }
 ]
