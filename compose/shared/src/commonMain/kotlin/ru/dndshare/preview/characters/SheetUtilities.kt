@@ -27,7 +27,7 @@ internal fun SheetUtilities(editor: SheetEditor, derived: DndDerivedValues) {
     val training = remember(derived) { derived.proficiencyGroups() }
     var editing by remember { mutableStateOf<UtilityEditor?>(null) }
     var menu by remember { mutableStateOf(false) }
-    if (!LocalSheetSidePanels.current && !editor.canEdit && sheet.values["states"].arrayValue().isNotEmpty())
+    if (!LocalSheetSidePanels.current && !editor.canEdit && sheet.values.dndConditionCount() > 0)
         StatusList(editor, derived)
     FeatureControls(editor, derived)
     ResourceRows(editor, derived, resources) { editing = UtilityEditor.Resources }

@@ -72,7 +72,7 @@ export async function encounterStatusesSmoke(page,url,capture,requests){
   await page.goto(url+'#/char/hero?tab=states')
   await page.waitForSelector('canvas')
   await capture('status-sheet',1900)
-  await tap(105,875)
+  await tap(105,837)
   await capture('status-sheet-editor')
   await tap(345,626)
   const save=page.waitForResponse(r=>r.url()===url+'api/char/hero/data'&&r.request().method()==='PATCH',{timeout:6500})

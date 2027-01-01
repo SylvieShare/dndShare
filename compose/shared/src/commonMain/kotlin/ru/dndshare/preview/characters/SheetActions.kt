@@ -29,6 +29,7 @@ internal fun StatusList(editor: SheetEditor, derived: DndDerivedValues,embedded:
     val sheet = editor.sheet
     val rows = sheet.values["states"].arrayValue().filterIsInstance<JsonObject>()
     var menu by remember { mutableStateOf(false) }
+    var condition by remember { mutableStateOf<DndCondition?>(null) }
     if (!embedded || editor.canEdit) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             if (!embedded) ShareHeading("Состояния", Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
@@ -39,7 +40,7 @@ internal fun StatusList(editor: SheetEditor, derived: DndDerivedValues,embedded:
             }
         }
     }
-    if (rows.isEmpty()) ShareHint("Нет активных состояний")
+    if (sheet.values.dndConditionCount() == 0) ShareHint("Нет активных состояний")
     for ((index,row) in rows.withIndex()) {
         val id = row["effect_id"].referenceId()
         val name = derived.items[id]?.name ?: row.label().ifBlank { "Состояние №$id" }
@@ -63,17 +64,24 @@ internal fun StatusList(editor: SheetEditor, derived: DndDerivedValues,embedded:
             statusMechanic(sheet,derived.items,uid)?.let { EffectPanel(editor,derived,it,close) }
         }
     }
+    DndConditionChips(sheet.values, sheet.sourceVersion, showInactive = editor.canEdit,
+        open = if (editor.canEdit) ({ condition = it }) else null)
+    condition?.let { kind -> key(kind) {
+        val current = sheet.values[kind.field]
+        val before = remember { current }
+        DndConditionEditor(kind,sheet.sourceVersion,before,editor.enabled && before == current,
+            close = { condition = null }, feedback = {
+                if (before != current) ShareHint("Значение изменилось. Откройте настройки заново.")
+            }) { value ->
+            editor.checked({ condition = null }) { listOf(kind.patch(value)) }
+        }
+    } }
     if (menu) StatePicker(editor, derived) { menu = false }
 }
 
 @Composable
 internal fun HeaderStates(editor: SheetEditor, derived: DndDerivedValues, close: () -> Unit) {
-    val count = editor.sheet.values["states"].arrayValue().size
-    val startWithPicker = remember { editor.canEdit && count == 0 }
-    if (startWithPicker && editor.canEdit) {
-        StatePicker(editor, derived, close)
-        return
-    }
+    val count = editor.sheet.values.dndConditionCount()
     ShareEditorPanel(compact = LocalWindow.current == ShareWindow.Phone, close = close,
         title = { MetricTitle(HeaderMetric.States, close, count.toString(), "Активно") }) {
         StatusList(editor, derived, embedded = true, close = close)

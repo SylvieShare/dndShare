@@ -91,7 +91,7 @@ internal class RosterActions(
     val action: Action,
     val refresh: () -> Unit,
     val remove: (JsonObject) -> Unit,
-    val editEffect: (RosterEffectFocus) -> Unit,
+    val editStatus: (RosterStatusFocus) -> Unit,
 )
 
 @Composable
@@ -127,11 +127,11 @@ internal fun rosterActions(view: SessionView, players: List<JsonObject>, refresh
             }, destructive = true, busy = removal.busy) { Text(if (view.master) "Исключить" else "Выйти") } },
             dismissButton = { ShareTextButton(::dismiss,enabled=!removal.busy) { Text("Отмена") } })
     }
-    var effect by remember(view.session.uuid, view.myRole) { mutableStateOf<RosterEffectFocus?>(null) }
-    effect?.let { focus -> key(focus) {
-        RosterEffectEditor(view, players, focus, refresh) { effect = null }
+    var status by remember(view.session.uuid, view.myRole) { mutableStateOf<RosterStatusFocus?>(null) }
+    status?.let { focus -> key(focus) {
+        RosterStatusEditor(view, players, focus, refresh) { status = null }
     } }
-    return RosterActions(action, refresh, { confirming = it }, { effect = it })
+    return RosterActions(action, refresh, { confirming = it }, { status = it })
 }
 
 @Composable
@@ -176,7 +176,7 @@ internal fun PartyMembers(view: SessionView, players: List<JsonObject>, commands
             }.padding(horizontal=14.dp,vertical=18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 MemberIdentity(player,menu)
                 MemberVitals(view,player,redRules,defenses)
-                ParticipantStatuses(view,player,defenses?.value?.entries.orEmpty(),commands.editEffect)
+                ParticipantStatuses(view,player,defenses?.value?.entries.orEmpty(),commands.editStatus)
             }
         },content = {})
         if (expanded) ActionMenu({ expanded=false },title={ MemberIdentity(player,false) }) {

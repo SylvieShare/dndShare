@@ -438,7 +438,7 @@ internal enum class HeaderMetric(val label: String, val title: String, val icon:
         Speed -> derived.speed().toString()
         Initiative -> signed(derived.initiativeScore())
         Proficiency -> signed(derived.proficiency)
-        States -> derived.sheet.values["states"].arrayValue().size.takeIf { it > 0 }?.toString().orEmpty()
+        States -> derived.sheet.values.dndConditionCount().takeIf { it > 0 }?.toString().orEmpty()
         Dice -> ""
     }
 }

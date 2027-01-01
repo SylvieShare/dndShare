@@ -149,7 +149,7 @@ internal fun ColumnScope.ReserveRoster(desk: EncounterSession, commands: RosterA
                                     if (row.text("note").isNotBlank()) ShareHint(row.text("note"))
                                     if (member != null) ParticipantHealth(desk, member)
                                     if (!player) NpcVitals(view,row,models) { state.healthFocus = NpcHealthFocus(uid,model) }
-                                    EncounterStatuses(desk, row, member, models.value.orEmpty(), commands.editEffect)
+                                    EncounterStatuses(desk, row, member, models.value.orEmpty(), commands.editStatus)
                                 }
                             }
                         }

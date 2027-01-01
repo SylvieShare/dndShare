@@ -320,7 +320,7 @@ internal fun SheetPage(
                                     ShareHint(sheet.subtitle())
                                     if (canAdvance) ShareTextButton({ levelForm.open() }) { Text("Повысить уровень") }
                                 }
-                                if (sheet.values["states"].arrayValue().isNotEmpty()) StatusList(editor,derived)
+                                if (sheet.values.dndConditionCount() > 0) StatusList(editor,derived)
                                 SheetUtilities(editor,derived)
                             }
                         }

@@ -206,6 +206,29 @@ func TestComposeMapScreenPostgres(t *testing.T) {
 	runComposeFixture(t, "map-screen-postgres.mjs", dndReleaseSheet)
 }
 
+func TestComposeDndConditionsPostgres(t *testing.T) {
+	for _, edition := range []string{"2014", "2024"} {
+		t.Run(edition, func(t *testing.T) {
+			sheet := dndReleaseSheet
+			sheet.name = edition
+			sheet.document = `{"values":{"name":"Аделина","hp":{"current":21,"max":29},
+"speed":{"base":30},"exhaustion":{"level":2,"max":8,"effects":["Личное описание"],"note":"Из черновика"},"inspiration":"1"}}`
+			runSeededComposeFixture(t, "dnd-conditions-postgres.mjs", sheet, func(t *testing.T, f authHTTPFixture) {
+				if edition == "2014" {
+					return
+				}
+				if _, err := f.pool.Exec(t.Context(), `INSERT INTO dndshare.source_version(id,source_id,version) VALUES(4,1,'2024')`); err != nil {
+					t.Fatal(err)
+				}
+				_, err := f.pool.Exec(t.Context(), `UPDATE dndshare."char" SET source_version_id=4 WHERE uuid=$1`, documentTestCharacter)
+				if err != nil {
+					t.Fatal(err)
+				}
+			})
+		})
+	}
+}
+
 func TestComposeRosterVitalsPostgres(t *testing.T) {
 	sheet := dndReleaseSheet
 	sheet.document = `{"values":{"name":"Аделина","hp":{"current":21,"temp":2,"max":{"base":24,"bonuses":[{"name":"Личный амулет","value":5}]}},

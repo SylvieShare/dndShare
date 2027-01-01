@@ -14,17 +14,27 @@ import ru.dndshare.data.*
 import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
-internal data class RosterEffectFocus(val character: String, val original: JsonObject) {
-    val uid = original.text("uid")
-    val effect = requireNotNull(original["effect_id"].referenceId())
+internal sealed interface RosterStatusFocus {
+    val character: String
 
-    fun matches(values: JsonObject): Boolean =
-        values["states"].arrayValue().singleOrNull { it.objectValue().text("uid") == uid } == original
+    fun matches(values: JsonObject): Boolean
+
+    data class Effect(override val character: String, val original: JsonObject) : RosterStatusFocus {
+        private val uid = original.text("uid")
+        val effect = requireNotNull(original["effect_id"].referenceId())
+
+        override fun matches(values: JsonObject) =
+            values["states"].arrayValue().singleOrNull { it.objectValue().text("uid") == uid } == original
+    }
+
+    data class Condition(override val character: String, val kind: DndCondition, val original: JsonElement?) : RosterStatusFocus {
+        override fun matches(values: JsonObject) = values[kind.field] == original
+    }
 }
 
 @Composable
-internal fun RosterEffectEditor(
-    view: SessionView, players: List<JsonObject>, focus: RosterEffectFocus, refresh: () -> Unit, close: () -> Unit,
+internal fun RosterStatusEditor(
+    view: SessionView, players: List<JsonObject>, focus: RosterStatusFocus, refresh: () -> Unit, close: () -> Unit,
 ) {
     val player = players.singleOrNull { it.text("charUuid") == focus.character }
     val space = LocalSpace.current
@@ -45,7 +55,8 @@ internal fun RosterEffectEditor(
         val saved = grant.open()
         if (saved.sheet.templateName != "DND5") throw Problem(409, "Шаблон персонажа изменился.")
         if (saved.pending) throw Problem(409, "Сначала завершите сохранение в листе персонажа.")
-        saved to space.sheetLibraries.load(focus.character, saved.sheet)
+        val library = if (focus is RosterStatusFocus.Effect) space.sheetLibraries.load(focus.character, saved.sheet) else null
+        saved to library
     }
     val loaded = request.value
     if (loaded == null) {
@@ -61,8 +72,10 @@ internal fun RosterEffectEditor(
         return
     }
     val (saved, library) = loaded
-    val item = library.entries[focus.effect]
-    val title = item?.name ?: "Состояние №${focus.effect}"
+    val title = when (focus) {
+        is RosterStatusFocus.Effect -> library?.entries?.get(focus.effect)?.name ?: "Состояние №${focus.effect}"
+        is RosterStatusFocus.Condition -> focus.kind.title(saved.sheet.sourceVersion)
+    }
     val repo = grant.repository(saved.sheet)
     val action = rememberAction()
     var staged by remember(grant) { mutableStateOf<SavedSheet?>(null) }
@@ -91,7 +104,7 @@ internal fun RosterEffectEditor(
                     when {
                         action.busy -> ShareHint("Сохраняем изменения.")
                         pending.rejected -> ShareHint(pending.draft.blocked.orEmpty())
-                        pending.draft.blocked != null -> ShareHint("Эффект изменился. Откройте его заново, чтобы увидеть актуальные значения.")
+                        pending.draft.blocked != null -> ShareHint("Состояние изменилось. Откройте его заново, чтобы увидеть актуальные значения.")
                         else -> {
                             Feedback(action)
                             ShareHint("Ответ сервера ещё не получен. Повтор проверит ту же правку.")
@@ -104,17 +117,14 @@ internal fun RosterEffectEditor(
 
     val fresh = focus.matches(player["data"].objectValue()["values"].objectValue()) &&
         focus.matches(saved.sheet.values)
-    EffectEditor(title, focus.original, item, saved.sheet.sourceVersionId,
-        fresh && !offline && !action.busy, ::dismiss, actions = {
-            if (!fresh) ShareHint("Эффект изменился. Откройте настройки заново.")
-            Feedback(action)
-        }) { replacement ->
+    val enabled = fresh && !offline && !action.busy
+    val feedback: @Composable () -> Unit = {
+        if (!fresh) ShareHint("Состояние изменилось. Откройте настройки заново.")
+        Feedback(action)
+    }
+    fun apply(patches: suspend () -> List<SheetPatch>) {
         action.run {
-            val patches = withContext(Dispatchers.Default) {
-                val change = saved.sheet.editEffect(focus.original, replacement, library.entries)
-                reconcileFeatures(saved.sheet, change, library.entries, library.metadata)
-            }
-            val queued = repo.edit(focus.character, saved, patches)
+            val queued = repo.edit(focus.character, saved, patches())
             try {
                 deliver()
             } catch (failure: Exception) {
@@ -123,5 +133,21 @@ internal fun RosterEffectEditor(
                 throw failure
             }
         }
+    }
+    when (focus) {
+        is RosterStatusFocus.Effect -> {
+            val definitions = requireNotNull(library)
+            EffectEditor(title, focus.original, definitions.entries[focus.effect], saved.sheet.sourceVersionId,
+                enabled, ::dismiss, actions = { feedback() }) { replacement ->
+                apply { withContext(Dispatchers.Default) {
+                    val change = saved.sheet.editEffect(focus.original, replacement, definitions.entries)
+                    reconcileFeatures(saved.sheet, change, definitions.entries, definitions.metadata)
+                } }
+            }
+        }
+        is RosterStatusFocus.Condition ->
+            DndConditionEditor(focus.kind,saved.sheet.sourceVersion,focus.original,enabled,::dismiss,feedback) { value ->
+                apply { listOf(focus.kind.patch(value)) }
+            }
     }
 }

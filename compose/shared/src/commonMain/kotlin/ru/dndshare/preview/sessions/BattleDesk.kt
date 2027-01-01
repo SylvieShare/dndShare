@@ -132,7 +132,7 @@ internal fun BattleDesk(desk: EncounterSession, commands: RosterActions, source:
                                     if (mode == 1 && position == "combat") ShareHint("На сцене")
                                     if (row.text("note").isNotBlank()) ShareHint(row.text("note"))
                                     if (!inline) health()
-                                    EncounterStatuses(desk, row, player, items, commands.editEffect)
+                                    EncounterStatuses(desk, row, player, items, commands.editStatus)
                                 }
                             }
                         }

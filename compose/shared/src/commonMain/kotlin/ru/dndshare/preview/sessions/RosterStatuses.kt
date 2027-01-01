@@ -39,7 +39,7 @@ internal fun NpcConditionPicker(desk: EncounterSession, original: JsonObject) {
 
 @Composable
 internal fun ParticipantStatuses(
-    view: SessionView, player: JsonObject, items: Map<Long, CatalogueItem>, edit: (RosterEffectFocus) -> Unit,
+    view: SessionView, player: JsonObject, items: Map<Long, CatalogueItem>, edit: (RosterStatusFocus) -> Unit,
 ) {
     if (!view.master || player["canOpenSheet"] != JsonPrimitive(true) || player.text("charUuid").isBlank()) return
     val values = player["data"].objectValue()["values"].objectValue()
@@ -60,23 +60,27 @@ internal fun ParticipantStatuses(
         return
     }
     val instances = values["states"].arrayValue().filterIsInstance<JsonObject>()
-    if (instances.isEmpty()) return
+    if (values.dndConditionCount() == 0) return
     val uidCounts = remember(instances) { instances.groupingBy { it.text("uid") }.eachCount() }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for (instance in instances) {
             val effect = instance["effect_id"].referenceId() ?: continue
             StatusBadge(items[effect], effect, instance) {
                 val uid = instance.text("uid")
-                if (uid.isNotBlank() && uidCounts[uid] == 1) edit(RosterEffectFocus(player.text("charUuid"), instance))
+                if (uid.isNotBlank() && uidCounts[uid] == 1) edit(RosterStatusFocus.Effect(player.text("charUuid"), instance))
                 else nav.go(sheet + "&tab=states")
             }
         }
+    }
+    val edition = player.text("sourceVersion").ifBlank { view.session.rulesVersion.orEmpty() }
+    DndConditionChips(values,edition,showInactive = false) { kind ->
+        edit(RosterStatusFocus.Condition(player.text("charUuid"),kind,values[kind.field]))
     }
 }
 
 @Composable
 internal fun EncounterStatuses(desk: EncounterSession, row: JsonObject, participant: JsonObject?,
-                              items: Map<Long, CatalogueItem>, edit: (RosterEffectFocus) -> Unit) {
+                              items: Map<Long, CatalogueItem>, edit: (RosterStatusFocus) -> Unit) {
     if (row.text("type") != "npc") {
         if (participant != null) ParticipantStatuses(desk.view, participant, items, edit)
         return

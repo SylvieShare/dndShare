@@ -70,6 +70,7 @@ export async function metricsSmoke(page, url, capture, requests) {
   await page.keyboard.press('Escape')
   await page.waitForTimeout(600)
   await tap(356, 109)
+  await tap(321, 816)
   await capture('metrics-condition-picker')
   await tap(316, 672)
   await capture('metrics-condition-books')
@@ -82,7 +83,6 @@ export async function metricsSmoke(page, url, capture, requests) {
   assert.equal(writes(), initial + 4)
   const states = await save('states')
   assert.deepEqual(states.map(row => row.effect_id).sort(), [190, 191])
-  await tap(356, 109)
   await capture('metrics-active')
   for(const [x,name] of [[99,'speed'],[159,'initiative']]){
     await page.keyboard.press('Escape')
