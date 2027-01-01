@@ -3,6 +3,8 @@ package ru.dndshare.preview.sessions
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.animation.core.*
 import androidx.compose.animation.*
 import androidx.compose.ui.zIndex
@@ -18,6 +20,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import kotlinx.serialization.json.*
@@ -41,7 +44,7 @@ internal fun publicTurns(snapshot: JsonObject,settings: JsonObject): PublicTurns
 
 internal enum class PublicHealthKind { Healthy, Wounded, Critical, Down, Unknown }
 
-internal data class PublicHealth(val label: String, val kind: PublicHealthKind) {
+internal data class PublicHealth(val label: String, val kind: PublicHealthKind, val queueLabel: String = label) {
     val portraitAlpha: Float get() = if (kind == PublicHealthKind.Down) .55f else 1f
 }
 
@@ -59,9 +62,19 @@ internal fun publicHealth(row: JsonObject,settings: JsonObject): PublicHealth? {
     val current = health.text("current")
     val maximum = health.text("maximum")
     val numeric = settings.text("healthDisplay") == "numbers" &&
-        current.toDoubleOrNull()?.isFinite() == true && maximum.toDoubleOrNull()?.isFinite() == true
-    val label = if (numeric) "$current / $maximum HP" else health.text("label").ifBlank { "Неизвестно" }
-    return PublicHealth(label, kind)
+        current.toDoubleOrNull()?.isFinite() == true && maximum.toDoubleOrNull()?.let { it.isFinite() && it > 0 } == true
+    val label = when {
+        numeric -> "$current / $maximum HP"
+        kind == PublicHealthKind.Critical -> "Тяжело ранен"
+        else -> health.text("label").ifBlank { "Неизвестно" }
+    }
+    val queueLabel = when {
+        numeric -> label
+        kind == PublicHealthKind.Critical -> "Тяж. ранен"
+        kind == PublicHealthKind.Down -> "Нет хитов"
+        else -> label
+    }
+    return PublicHealth(label, kind, queueLabel)
 }
 
 private fun JsonObject.accent(fallback: Color): Color {
@@ -298,20 +311,26 @@ private fun HealthBadge(health: PublicHealth, compact: Boolean = false) {
     val tint = when (health.kind) {
         PublicHealthKind.Healthy -> colors.success
         PublicHealthKind.Wounded -> colors.warning
-        PublicHealthKind.Critical, PublicHealthKind.Down -> colors.danger
+        PublicHealthKind.Critical -> colors.danger
+        PublicHealthKind.Down -> lerp(colors.danger,colors.secondary,.35f)
         PublicHealthKind.Unknown -> colors.secondary
     }
     Row(Modifier.background(colors.surface,Circle).background(tint.copy(alpha=.12f),Circle)
         .border(1.dp,tint.copy(alpha=.48f),Circle)
-        .padding(horizontal=if(compact) 6.dp else 10.dp, vertical=if(compact) 2.dp else 5.dp),
-        horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
+        .padding(horizontal=if(compact) 4.dp else 10.dp, vertical=if(compact) 2.dp else 5.dp),
+        horizontalArrangement=Arrangement.spacedBy(if(compact) 2.dp else 4.dp),verticalAlignment=Alignment.CenterVertically) {
         if (!compact || health.kind == PublicHealthKind.Down) {
             val icon = if (health.kind == PublicHealthKind.Down) Res.drawable.lucide_skull else Res.drawable.lucide_heart
-            Icon(painterResource(icon), null, Modifier.size(if (compact) 11.dp else 14.dp), tint=tint)
+            Icon(painterResource(icon), null, Modifier.size(if (compact) 10.dp else 14.dp), tint=tint)
         }
-        Text(health.label,color=tint,fontWeight=FontWeight.Bold,
-            fontSize=if(compact) 10.sp else 11.sp,lineHeight=if(compact) 12.sp else 14.sp,
-            maxLines=1,overflow=TextOverflow.Ellipsis)
+        val label = if (compact) health.queueLabel else health.label
+        val description = if (label == health.label) Modifier else
+            Modifier.clearAndSetSemantics { contentDescription = health.label }
+        BasicText(label,modifier=description,
+            style=MaterialTheme.typography.labelSmall.copy(color=tint,fontWeight=FontWeight.Bold,
+                fontSize=if(compact) 10.sp else 11.sp,lineHeight=if(compact) 12.sp else 14.sp),
+            autoSize=if(compact) TextAutoSize.StepBased(8.sp,10.sp) else null,
+            maxLines=1,softWrap=false,overflow=TextOverflow.Ellipsis)
     }
 }
 

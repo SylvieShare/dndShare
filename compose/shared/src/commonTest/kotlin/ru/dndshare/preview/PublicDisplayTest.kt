@@ -80,13 +80,32 @@ class PublicDisplayTest {
         assertEquals("0 / 15 HP",publicHealth(player,JsonObject(words+("healthDisplay" to JsonPrimitive("numbers"))))?.label)
         val down = Json.parseToJsonElement("""{"health":{"kind":"down","label":"Без сознания","current":0,"maximum":15}}""").jsonObject
         assertNull(publicHealth(down,blank))
-        assertEquals(PublicHealth("Без сознания",PublicHealthKind.Down),publicHealth(down,words))
+        assertEquals(PublicHealth("Без сознания",PublicHealthKind.Down,"Нет хитов"),publicHealth(down,words))
         assertEquals(.55f,publicHealth(down,words)?.portraitAlpha)
         val wounded = Json.parseToJsonElement("""{"health":{"kind":"wounded","label":"Ранен"}}""").jsonObject
         assertEquals(PublicHealth("Ранен",PublicHealthKind.Wounded),publicHealth(wounded,words))
         assertEquals(1f,publicHealth(wounded,words)?.portraitAlpha)
         assertNull(publicTurns(blank,words).current)
     }
+    @Test fun publicHealthKeepsASevereWoundDistinctFromZeroHitPoints() {
+        val critical = buildJsonObject { put("health",buildJsonObject {
+            put("kind","critical"); put("label","При смерти"); put("current",7); put("maximum",28)
+        }) }
+        val down = buildJsonObject { put("health",buildJsonObject {
+            put("kind","down"); put("label","При смерти"); put("current",0); put("maximum",28)
+        }) }
+        val words = buildJsonObject { put("showHealth",true); put("healthDisplay","words") }
+        val numbers = JsonObject(words+("healthDisplay" to JsonPrimitive("numbers")))
+        assertEquals(PublicHealth("Тяжело ранен",PublicHealthKind.Critical,"Тяж. ранен"),publicHealth(critical,words))
+        assertEquals(PublicHealth("7 / 28 HP",PublicHealthKind.Critical),publicHealth(critical,numbers))
+        assertEquals(1f,publicHealth(critical,numbers)?.portraitAlpha)
+        assertEquals(PublicHealth("При смерти",PublicHealthKind.Down,"Нет хитов"),publicHealth(down,words))
+        assertEquals(PublicHealth("0 / 28 HP",PublicHealthKind.Down),publicHealth(down,numbers))
+        assertEquals(.55f,publicHealth(down,numbers)?.portraitAlpha)
+        assertNull(publicHealth(critical,blank))
+        assertNull(publicHealth(down,blank))
+    }
+
     @Test fun clockUsesServerOffsetAndDoesNotAdvanceWhilePaused() {
         val timer = buildJsonObject { put("endsAt",10000L);put("remainingMs",8000L) }
         assertEquals(5000L,timerLeft(timer,4000L,1000L))

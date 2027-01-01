@@ -61,6 +61,87 @@ try {
   assert.equal(first.combatants[2].health.current,0)
   assert.ok(first.combatants.every(row=>!('initiative' in row) && !('note' in row)))
   await shot(screen,'current-turn')
+  // Keep the same combatant in focus across the health transitions.
+  const ownerId='p-'+owner.id
+  const portraitClip={x:248,y:399,width:122,height:122}
+  const badgeClip={x:44,y:692,width:157,height:35}
+  const paint=async clip=>screen.evaluate(async encoded=>{
+    const image=new Image()
+    image.src='data:image/png;base64,'+encoded
+    await image.decode()
+    const canvas=document.createElement('canvas'),context=canvas.getContext('2d')
+    canvas.width=image.width
+    canvas.height=image.height
+    context.drawImage(image,0,0)
+    const rgba=context.getImageData(0,0,image.width,image.height).data
+    let brightness=0,redRight=-1
+    for(let i=0;i<rgba.length;i+=4){
+      const r=rgba[i],g=rgba[i+1],b=rgba[i+2]
+      brightness+=(r+g+b)/3
+      if(r>115 && r-g>36 && r-b>26)redRight=Math.max(redRight,i/4%image.width)
+    }
+    return {brightness:brightness/(rgba.length/4),redRight}
+  },(await screen.screenshot({clip})).toString('base64'))
+  async function policy(mode,showHealth=true){
+    const ready=render('/presentation',data=>data.healthDisplay===mode&&data.showHealth===showHealth)
+    await json(await gm.request.put(presentation,{data:{...setup,healthDisplay:mode,showHealth}}))
+    await ready
+  }
+  async function health(current,kind,mode,name) {
+    const actor=origin+'/api/char/'+hero
+    const base=await json(await player.request.get(actor))
+    const showing=render('/encounter',data=>{
+      const row=data.combatants.find(row=>row.uid===ownerId)
+      return data.currentUid===ownerId && row?.health.kind===kind &&
+        (mode==='numbers'?row.health.current===current && row.health.maximum===28:row.health.current==null)
+    })
+    await json(await player.request.patch(actor+'/data',{data:{
+      baseVersion:base.version,mutationId:randomUUID(),patches:[
+        {op:'set',path:['values','hp','current'],value:current},
+        {op:'set',path:['values','hp','max'],value:28},
+      ],metadata:[{}],
+    }}))
+    await showing
+    if(name)await shot(screen,name)
+  }
+
+  await policy('words')
+  await health(7,'critical','words','critical-words')
+  const criticalPortrait=(await paint(portraitClip)).brightness
+  const criticalText=(await paint(badgeClip)).redRight
+  await health(0,'down','words','down-words')
+  const downPortrait=(await paint(portraitClip)).brightness
+  const downText=(await paint(badgeClip)).redRight
+  assert.ok(downPortrait<criticalPortrait*.85,JSON.stringify({criticalPortrait,downPortrait}))
+  assert.ok(downText>25 && criticalText>downText+5,JSON.stringify({criticalText,downText}))
+  await health(6,'critical','words','critical-restored-words')
+  assert.ok(Math.abs((await paint(portraitClip)).brightness-criticalPortrait)<1)
+  await screen.setViewportSize({width:320,height:640})
+  const compact=render('/encounter',data=>data.currentUid==='p-'+second.id &&
+    data.combatants.some(row=>row.uid===ownerId && row.health.kind==='critical'))
+  await change(['turnIndex',1])
+  await compact
+  await shot(screen,'critical-queue-phone')
+  await screen.setViewportSize({width:1280,height:800})
+  const activeAgain=render('/encounter',data=>data.currentUid===ownerId)
+  await change(['turnIndex',0])
+  await activeAgain
+
+  await policy('numbers')
+  await health(7,'critical','numbers','critical-numbers')
+  assert.ok(Math.abs((await paint(portraitClip)).brightness-criticalPortrait)<1)
+  await health(0,'down','numbers','down-numbers')
+  assert.ok(Math.abs((await paint(portraitClip)).brightness-downPortrait)<1)
+  await policy('numbers',false)
+  assert.ok(Math.abs((await paint(portraitClip)).brightness-criticalPortrait)<1,
+    'Hiding health must also remove the dimmed portrait')
+  assert.equal((await paint(badgeClip)).redRight,-1)
+  await shot(screen,'down-hidden')
+  await policy('numbers')
+  await health(7,'critical','numbers','critical-restored-numbers')
+  await health(8,'wounded','numbers')
+  await health(14,'wounded','numbers')
+  await health(15,'healthy','numbers','healthy-numbers')
   const showingNext=render('/encounter',data=>data.currentUid==='p-'+second.id)
   await change(['turnIndex',1])
   await showingNext
@@ -112,7 +193,7 @@ try {
   await shot(screen,'retired-code')
   assert.equal((await screen.request.get(api+'/encounter')).status(),404)
   assert.deepEqual(errors,[])
-  console.log('Verified joins, turn advance, hidden hit points, reload, blackout and retired display code')
+  console.log('Verified joins, health boundaries and display modes, recovery, turn advance, hidden hit points, reload, blackout and retired display code')
 } finally {
   console.log(requests.join('\n'),errors)
   await browser.close()
