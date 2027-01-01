@@ -74,6 +74,7 @@ internal fun ShopWorkspace(
     included: (@Composable ColumnScope.()->Unit)?=null,
     cartTotals: (@Composable () -> Unit)? = null,
     compactCart: (@Composable () -> Unit)? = null,
+    cartDialogFeedback: (@Composable () -> Unit)? = null,
     categoryOrder: List<Long> = emptyList(),
 ) {
     var inspected by remember { mutableStateOf<CatalogueItem?>(null) }
@@ -112,6 +113,7 @@ internal fun ShopWorkspace(
         confirmButton = { ShareTextButton(closeCart) { Text("К покупкам") } },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                cartDialogFeedback?.invoke()
                 if (count == 0) ShareHint("Корзина пуста.")
                 else cart(inspect)
             }
@@ -177,6 +179,26 @@ private fun ProductCatalogue(
     }
 }
 
+internal data class CartPreviewRow(val name: String, val count: Int, val price: String?)
+
+@Composable
+internal fun <T> CartPreview(lines: List<T>, count: Int, open: () -> Unit, describe: (T) -> CartPreviewRow) {
+    ShareTile(Modifier.fillMaxWidth(), onClick = open, padding = PaddingValues(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Корзина · $count", Modifier.weight(1f), fontWeight = FontWeight.Bold)
+            Text("Изменить", color = Share.colors.highlight, fontSize = 13.sp)
+        }
+        for (entry in lines.take(2)) Row(verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val line = describe(entry)
+            Text(line.name + if (line.count > 1) " × " + line.count else "",
+                Modifier.weight(1f), maxLines = 2, fontSize = 14.sp)
+            Text(line.price ?: "—", color = Share.colors.warning, fontSize = 14.sp)
+        }
+        if (lines.size > 2) ShareHint("Ещё позиций · " + (lines.size - 2))
+    }
+}
+
 @Composable
 internal fun Shop(context: CreationContext, showCart: Boolean, openCart: () -> Unit, closeCart: () -> Unit, change: (CreationDraft) -> Unit) {
     val draft = context.draft
@@ -193,18 +215,8 @@ internal fun Shop(context: CreationContext, showCart: Boolean, openCart: () -> U
         cartTotals = { ShopTotals(balance, compact = true) },
         categoryOrder = listOf(2L,14L,1L,12L,10L,13L,19L),
         compactCart = {
-            ShareTile(Modifier.fillMaxWidth(), onClick = openCart, padding = PaddingValues(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Корзина · " + balance.lines.sumOf { it.count }, Modifier.weight(1f), fontWeight = FontWeight.Bold)
-                    Text("Изменить", color = Share.colors.highlight, fontSize = 13.sp)
-                }
-                for (line in balance.lines.take(2)) Row(verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text((line.item?.name ?: "Недоступно") + if (line.count > 1) " × " + line.count else "",
-                        Modifier.weight(1f), maxLines = 2, fontSize = 14.sp)
-                    Text(line.cost?.let(::shopCoins) ?: "—", color = Share.colors.warning, fontSize = 14.sp)
-                }
-                if (balance.lines.size > 2) ShareHint("Ещё позиций · " + (balance.lines.size - 2))
+            CartPreview(balance.lines, balance.lines.sumOf { it.count }, openCart) { line ->
+                CartPreviewRow(line.item?.name ?: "Недоступно", line.count, line.cost?.let(::shopCoins))
             }
         },
         cart = { inspect ->

@@ -187,13 +187,13 @@ class RedCore(val data: JsonObject) {
         return null
     }
 
-    fun loadoutIssue(draft:RedDraft,items:List<CatalogueItem>):String? = try {
-        redLoadout(draft,template(draft),attributes(draft),items,"validation",false)
-        null
-    } catch (e:IllegalArgumentException) {
-        e.message ?: "Проверьте снаряжение."
-    } catch (e:IllegalStateException) {
-        e.message ?: "Проверьте снаряжение."
+    fun reviewLoadout(draft: RedDraft, items: List<CatalogueItem>): RedLoadoutReview = try {
+        val result = redLoadout(draft, template(draft), attributes(draft), items, "validation", false)
+        RedLoadoutReview(result.humanity, result.slots)
+    } catch (e: IllegalArgumentException) {
+        RedLoadoutReview(issue = e.message ?: "Проверьте снаряжение.")
+    } catch (e: IllegalStateException) {
+        RedLoadoutReview(issue = e.message ?: "Проверьте снаряжение.")
     }
 
     fun assemble(draft: RedDraft, items: List<CatalogueItem>, incomplete: Boolean): JsonObject {

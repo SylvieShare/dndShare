@@ -28,18 +28,21 @@ internal fun WizardNumber(label:String,value:Int,range:IntRange,change:(Int)->Un
         blank=false
         if(next in range && next!=value) change(next)
     }
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-        Text(label,Modifier.weight(1f))
-        ShareTextButton({set(value-1)},Modifier.semantics { contentDescription="$label −1" },
-            enabled=value>range.first) { Text("−") }
-        ShareField(if(blank) "" else value.toString(),{ input ->
-            if(input.isEmpty())blank=true else input.toIntOrNull()?.let(::set)
-        },Modifier.width(if(range.last>99) 94.dp else 62.dp)
-            .onFocusChanged { if(!it.hasFocus)blank=false }
-            .semantics { contentDescription=label },singleLine=true,
-            keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
-        ShareTextButton({set(value+1)},Modifier.semantics { contentDescription="$label +1" },
-            enabled=value<range.last) { Text("+") }
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically) {
+        Text(label)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ShareTextButton({set(value-1)},Modifier.semantics { contentDescription="$label −1" },
+                enabled=value>range.first) { Text("−") }
+            ShareField(if(blank) "" else value.toString(),{ input ->
+                if(input.isEmpty())blank=true else input.toIntOrNull()?.let(::set)
+            },Modifier.width(if(range.last>99) 94.dp else 62.dp)
+                .onFocusChanged { if(!it.hasFocus)blank=false }
+                .semantics { contentDescription=label },singleLine=true,
+                keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
+            ShareTextButton({set(value+1)},Modifier.semantics { contentDescription="$label +1" },
+                enabled=value<range.last) { Text("+") }
+        }
     }
 }
 

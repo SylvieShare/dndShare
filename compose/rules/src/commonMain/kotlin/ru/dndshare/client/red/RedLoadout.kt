@@ -42,27 +42,59 @@ fun RedLine.redCost(item: CatalogueItem): Double? {
 fun redStartingBudget(method: String): RedBudget =
     if (method == "complete") RedBudget(2550.0, 800.0) else RedBudget(500.0, 0.0)
 
-fun redBudget(draft: RedDraft, items: Map<String, CatalogueItem>): RedBudget {
+data class RedBudgetReview(val remaining: RedBudget, val issues: List<String>) {
+    fun offer(item: CatalogueItem): RedLine? = if (issues.isEmpty()) remaining.offer(item) else null
+}
+
+/** Preserve known subtotals while the player repairs a restored or overdrawn basket. */
+fun redBudgetReview(draft: RedDraft, items: Map<String, CatalogueItem>): RedBudgetReview {
     val start = redStartingBudget(draft.method)
     var general = start.general
     var clothing = start.fashion
+    val issues = linkedSetOf<String>()
     for (line in draft.cart) {
-        val item = items[line.key] ?: error("Предмет больше не доступен в справочнике.")
-        val cost = requireNotNull(line.redCost(item)) { "Проверьте цену и количество." }
-        if (line.pool == "fashion") {
-            require(item.fashion && draft.method == "complete") { "Этот предмет нельзя оплатить бюджетом одежды." }
-            clothing -= cost
-        } else {
-            require(line.pool == "general")
-            general -= cost
+        val item = items[line.key]?.takeUnless { it.hidden }
+        if (item == null) {
+            issues.add("Предмет больше не доступен · " + line.key)
+            continue
+        }
+        val cost = line.redCost(item)
+        if (cost == null || !cost.isFinite()) {
+            issues.add(item.name + " · проверьте цену и количество.")
+            continue
+        }
+        when (line.pool) {
+            "fashion" -> {
+                if (!item.fashion || draft.method != "complete")
+                    issues.add(item.name + " · выберите основной бюджет.")
+                clothing -= cost
+            }
+            "general" -> general -= cost
+            else -> issues.add(item.name + " · выберите бюджет оплаты.")
         }
     }
-    require(general >= 0 && clothing >= 0) { "Превышен бюджет покупок." }
-    return RedBudget(general, clothing)
+    if (general < 0) issues.add("Превышен основной бюджет.")
+    if (clothing < 0) issues.add("Превышен бюджет одежды.")
+    return RedBudgetReview(RedBudget(general, clothing), issues.toList())
 }
+
+fun redBudget(draft: RedDraft, items: Map<String, CatalogueItem>): RedBudget {
+    val review = redBudgetReview(draft, items)
+    require(review.issues.isEmpty()) { review.issues.first() }
+    return review.remaining
+}
+
+data class RedSlotUse(val name: String, val used: Int, val capacity: Int)
+
+data class RedLoadoutReview(
+    val humanity: Int? = null,
+    val slots: List<RedSlotUse> = emptyList(),
+    val issue: String? = null,
+)
 
 internal data class RedLoadout(
     val inventory: JsonArray, val implants: JsonArray, val net: JsonObject, val cash: Double, val body: Int, val humanity: Int,
+    val slots: List<RedSlotUse>,
 )
 
 fun redKit(draft: RedDraft, role: JsonObject): List<RedLine> {
@@ -85,6 +117,8 @@ internal data class Installed(
     val key get() = item.redKey
     val slots get() = item.facts["slots"].number()
     val size get() = item.facts["size"].number(1)
+    fun capacity(sensor: Boolean): Int =
+        slots + if (key == "cyberware-cyberaudio-suite" && sensor) 5 else 0
 }
 
 fun redFoundation(item: CatalogueItem): String? {
@@ -114,8 +148,7 @@ internal fun linkImplants(implants: List<Installed>, base: Int, assign: Boolean=
     require(count("kerenzikov") + count("sandevistan") <= 1) { "Можно выбрать только один вариант Speedware." }
     val used = mutableSetOf<String>()
     val categories = mutableMapOf<String, Int>()
-    fun capacity(parent: Installed) = parent.slots +
-        if (parent.key == "cyberware-cyberaudio-suite" && count("sensor-array") > 0) 5 else 0
+    val sensor = count("sensor-array") > 0
     for (entry in implants) {
         val category = entry.item.facts.text("cyberCategory")
         if (category in setOf("fashionware","cyberwareInternal","cyberwareExternal")) {
@@ -130,7 +163,7 @@ internal fun linkImplants(implants: List<Installed>, base: Int, assign: Boolean=
             "flesh-leg" -> "cyberware-cyberleg"
             else -> req
         }
-        val parent = implants.find { it !== entry && it.key == key && it.used + entry.size <= capacity(it) &&
+        val parent = implants.find { it !== entry && it.key == key && it.used + entry.size <= it.capacity(sensor) &&
             (assign || entry.parent==it.uid) }
         if (flesh && parent == null && (assign || entry.parent==null)) {
             require(assign || entry.location.startsWith(req)) { "Выберите свободное место." }
@@ -197,10 +230,17 @@ internal fun redLoadout(
         }
         require(humanity >= 0) { "Потеря человечности превышает начальный запас." }
         val body = linkImplants(implants, stats.getValue("BODY"))
+        val sensor = implants.any { it.key == "cyberware-sensor-array" }
+        val usage = mutableListOf<RedSlotUse>()
+        for (entry in implants) {
+            val capacity = entry.capacity(sensor)
+            if (capacity > 0) usage += RedSlotUse(entry.item.name, entry.used, capacity)
+        }
         val deck = equipment.firstOrNull { byKey[it.text("key")]?.redKind == "cyberdeck" }
         val programs = buildJsonArray {
             if (deck != null) {
-                val limit = byKey.getValue(deck.text("key")).facts["slots"].number()
+                val device = byKey.getValue(deck.text("key"))
+                val limit = device.facts["slots"].number()
                 var slots = 0
                 for (line in equipment) {
                     val item = byKey.getValue(line.text("key"))
@@ -214,6 +254,7 @@ internal fun redLoadout(
                         })
                     }
                 }
+                usage += RedSlotUse(device.name, slots, limit)
             }
         }
         val installed = JsonArray(implants.map { e ->
@@ -228,7 +269,7 @@ internal fun redLoadout(
         val net = buildJsonObject {
             put("deckUid", deck?.get("uid") ?: JsonNull); put("loadedPrograms", programs); put("encounter", JsonNull)
         }
-        return RedLoadout(JsonArray(equipment), installed, net, money.general, body, humanity)
+        return RedLoadout(JsonArray(equipment), installed, net, money.general, body, humanity, usage)
     }
     if (!incomplete) return build(true, draft.cart, false)
     // The Vue incomplete wizard tries the entire loadout before falling back to compatible subsets.

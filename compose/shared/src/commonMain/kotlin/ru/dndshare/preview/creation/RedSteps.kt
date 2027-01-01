@@ -16,6 +16,7 @@ import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 import ru.dndshare.client.red.*
+import ru.dndshare.data.searchKey
 import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 import kotlin.random.Random
@@ -230,19 +231,24 @@ internal fun RedSkills(core: RedCore, draft: RedDraft, metadata:HandbookMetadata
     ShareHint("База навыка складывается из характеристики и ранга. При проверке добавляется к10.")
     ChooseRow("Группа",listOf("" to "Все группы")+groupRows,listOf(filter)) { filter=it }
     SearchField(query,"Название навыка") { query=it }
-    val shown=visible.filter { row ->
-        (filter.isBlank() || row.text("groupKey")==filter) && row.text("name").contains(query.trim(),true)
+    val term = query.searchKey()
+    val shown = visible.filter { row ->
+        val skill = row.text("key")
+        (filter.isBlank() || row.text("groupKey") == filter) && (term.isEmpty() ||
+            term in row.text("name").searchKey() || term in row.text("statKey").searchKey() ||
+            term in core.specialization(draft,skill).orEmpty().searchKey() ||
+            term in words[skill]?.value.orEmpty().searchKey())
     }.groupBy { it.text("groupKey") }
     if (shown.isEmpty()) ShareHint("Навыки не найдены.")
     for ((id,label) in groupRows) {
         val rows=shown[id] ?: continue
         key(id) {
             ShareSection(label) {
-                ShareAdaptiveGrid(rows,285.dp,3,{it.text("key")}) { row ->
+                ShareAdaptiveGrid(rows,285.dp,2,{it.text("key")}) { row ->
                     val skill=row.text("key")
                     val rank=ranks.getValue(skill)
                     val cost=core.skillPrice(skill)
-                    val name=row.text("name")+if (cost>1) " · ×$cost" else ""
+                    val name=words[skill]?.value?.takeIf { it.isNotBlank() } ?: row.text("name")
                     val stat=row.text("statKey")
                     val score=scores[stat] ?: 0
                     val word=words[skill]
@@ -251,13 +257,17 @@ internal fun RedSkills(core: RedCore, draft: RedDraft, metadata:HandbookMetadata
                     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                             if (word?.iconImageUrl!=null) Artwork(word.iconImageUrl,name,Modifier.size(28.dp),handbook=true,fit=true)
-                            Text(name,Modifier.weight(1f))
+                            Text(name,Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
+                            if (cost > 1) Text("×$cost", color=Share.colors.warning, fontWeight=FontWeight.Bold)
                             if (hint.isNotBlank()) ShareIconButton({ open=!open },Modifier.size(36.dp)) {
                                 Icon(painterResource(Res.drawable.lucide_info),"Описание · $name",
                                     Modifier.size(17.dp),if (open) Share.colors.highlight else Share.colors.muted)
                             }
                         }
-                        if (open) ShareHint(hint)
+                        if (open) {
+                            if (cost > 1) ShareHint("Каждый ранг стоит $cost очк. навыков.")
+                            ShareHint(hint)
+                        }
                         RedStartingRank(core,skill,score,rank,minimums[skill] ?: 0,spent,draft.method=="streetrat") {
                             change(draft.copy(skills=draft.skills+(skill to it)))
                         }
@@ -276,8 +286,9 @@ internal fun RedSkills(core: RedCore, draft: RedDraft, metadata:HandbookMetadata
 
 @Composable
 internal fun RedShop(draft: RedDraft, role: JsonObject, items: List<CatalogueItem>, metadata: HandbookMetadata,
-    showCart: Boolean, closeCart: () -> Unit, change: (RedDraft) -> Unit) {
-    val byKey = remember(items) { items.associateBy { it.redKey } }
+    review: RedLoadoutReview, startingHumanity: Int, showCart: Boolean, openCart: () -> Unit,
+    closeCart: () -> Unit, change: (RedDraft) -> Unit) {
+    val byKey = remember(items) { items.filterNot { it.hidden }.associateBy { it.redKey } }
     var budgetError by remember { mutableStateOf("") }
     fun buy(next: RedDraft) {
         if (next.cart.size < draft.cart.size) {
@@ -288,7 +299,7 @@ internal fun RedShop(draft: RedDraft, role: JsonObject, items: List<CatalogueIte
         runCatching { redBudget(next, byKey) }.onSuccess { change(next); budgetError = "" }
             .onFailure { budgetError = it.message.orEmpty() }
     }
-    val balance = runCatching { redBudget(draft, byKey) }
+    val balance = remember(draft.cart, draft.method, byKey) { redBudgetReview(draft, byKey) }
     val start = redStartingBudget(draft.method)
     val goods = remember(items) { items.filter { it.redShopProduct() } }
     val locations = listOf("" to "Автоматически", "body" to "Тело", "left-eye" to "Левый глаз",
@@ -297,7 +308,7 @@ internal fun RedShop(draft: RedDraft, role: JsonObject, items: List<CatalogueIte
     ShopWorkspace(showCart, closeCart, ru.dndshare.data.Library(metadata, items.associateBy { it.id }), goods, draft.cart.sumOf { it.count },
         included=if (draft.method=="complete") null else ({
             ShareSection("Комплект роли") {
-                val kit=remember(draft.kit,role) { redKit(draft,role) }
+                val kit = remember(draft.kit,role) { runCatching { redKit(draft,role) }.getOrNull() }
                 var expanded by rememberSaveable { mutableStateOf(false) }
                 val choices = role["kit"].arrayValue().map { it.jsonObject }.filter { "choice" in it }
                 for (row in choices) {
@@ -312,27 +323,27 @@ internal fun RedShop(draft: RedDraft, role: JsonObject, items: List<CatalogueIte
                         change(draft.copy(kit = draft.kit + (key to it.toInt())))
                     }
                 }
-                ShareValueRow("Позиций · "+kit.size,if (expanded) "Свернуть" else "Показать",
+                if (kit == null) ShareHint("Выберите вариант комплекта заново.")
+                else ShareValueRow("Позиций · "+kit.size,if (expanded) "Свернуть" else "Показать",
                     filled=true,onClick={expanded=!expanded})
-                if (expanded) for (line in kit) ShareValueRow(byKey[line.key]?.name ?: line.key,line.count.toString())
+                if (expanded) for (line in kit.orEmpty()) ShareValueRow(byKey[line.key]?.name ?: line.key,line.count.toString())
             }
         }),
         price = { it.facts.text("price") + " €$" }, quantity = { it.facts["quantity"].number(1) },
-        canBuy = { balance.getOrNull()?.offer(it) != null },
-        buy = { product -> balance.getOrNull()?.offer(product)?.let { buy(draft.copy(cart = draft.cart + it)) } },
+        canBuy = { balance.offer(it) != null },
+        buy = { product -> balance.offer(product)?.let { buy(draft.copy(cart = draft.cart + it)) } },
         budget = {
-            balance.getOrNull()?.let { left ->
-                ShareValueRow("Начальная сумма", euros(start.general))
-                ShareValueRow("Потрачено", euros(start.general - left.general))
-                ShareValueRow("Останется", euros(left.general), filled = true)
-                if (start.fashion > 0) {
-                    ShareValueRow("Бюджет одежды", euros(start.fashion))
-                    ShareValueRow("Осталось на одежду", euros(left.fashion), filled = true)
-                }
-            }
-            balance.exceptionOrNull()?.let { ShareHint(it.message.orEmpty()) }
-            if (budgetError.isNotBlank()) Text(budgetError, color = Share.colors.danger)
+            RedBudgetTotals(start, balance.remaining, compact = false)
+            RedLoadoutFeedback(review, startingHumanity, balance.issues, budgetError)
         },
+        cartTotals = { RedBudgetTotals(start, balance.remaining, compact = true) },
+        compactCart = {
+            CartPreview(draft.cart, draft.cart.sumOf { it.count }, openCart) { line ->
+                val item = byKey[line.key]
+                CartPreviewRow(item?.name ?: line.key, line.count, item?.let { line.redCost(it) }?.let(::euros))
+            }
+        },
+        cartDialogFeedback = { RedLoadoutFeedback(review, startingHumanity, balance.issues, budgetError) },
         cart = { inspect ->
             for ((index, line) in draft.cart.withIndex()) key(line.key, line.pool, index) {
                 val item = byKey[line.key]
@@ -341,7 +352,7 @@ internal fun RedShop(draft: RedDraft, role: JsonObject, items: List<CatalogueIte
                         if (next.count == 0) removeAt(index) else set(index, next)
                     })
                     // After a method change several lines may need correction before the budget fits.
-                    if (next.count<line.count || (balance.isFailure && next.pool!=line.pool)) {
+                    if (next.count<line.count || (balance.issues.isNotEmpty() && next.pool!=line.pool)) {
                         change(updated)
                         budgetError=""
                     } else buy(updated)

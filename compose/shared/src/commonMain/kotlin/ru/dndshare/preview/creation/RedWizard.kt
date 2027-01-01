@@ -51,15 +51,15 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
             write(next)
         }
         val loadout=remember(core,versions,draft.role,draft.method,draft.kit,draft.cart,draft.rolls,draft.stats) {
-            if (versions.isEmpty()) "Дождитесь загрузки каталога RED."
-            else if (core.validate(draft,3)!=null) null
-            else core.loadoutIssue(draft,versions)
+            if (versions.isEmpty()) RedLoadoutReview(issue = "Дождитесь загрузки каталога RED.")
+            else if (core.validate(draft,3)!=null) RedLoadoutReview()
+            else core.reviewLoadout(draft,versions)
         }
         val recipes = remember(core, draft.role, draft.roleChoices, versions) { core.recipeSelection(draft, versions) }
         val issues=remember(core,draft,loadout,recipes) { steps.indices.map { index ->
             when (index) {
                 0 -> recipes.issue ?: core.validate(draft, 0)
-                5 -> loadout
+                5 -> loadout.issue
                 else -> core.validate(draft, index)
             }
         } }
@@ -198,7 +198,9 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
                     }
                     3 -> RedAttributes(core,draft,artwork.value,::update)
                     4 -> RedSkills(core,draft,artwork.value,::update)
-                    5 -> if (ready) RedShop(draft, role, versions, artwork.value ?: HandbookMetadata(), showCart, { showCart = false }, ::update)
+                    5 -> if (ready) RedShop(draft, role, versions, artwork.value ?: HandbookMetadata(),
+                        loadout, core.attributes(draft).getValue("EMP") * 10, showCart,
+                        { showCart = true }, { showCart = false }, ::update)
                     6 -> {
                         ShareLabeledField(draft.name, { update(draft.copy(name = it)) }, "Псевдоним")
                         PortraitField(draft.portrait, false, !action.busy) { update(draft.copy(portrait = it)) }

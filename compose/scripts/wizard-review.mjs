@@ -2,6 +2,9 @@ import {redFixture} from './red-fixture.mjs'
 import {wizardFlow} from './wizard-flow-smoke.mjs'
 
 export const wizardScenes={
+  'red-ranks-streetrat':'Навыки · Уличная крыса','red-ranks-edgerunner':'Навыки · Эджраннер',
+  'red-ranks-complete':'Навыки · Полный пакет','red-kit':'RED · комплект роли',
+  'red-budgets':'RED · покупки из двух бюджетов','red-missing-base':'RED · нет основы для импланта',
   'red-roles':'RED · список ролей','red-role-detail':'RED · Соло','red-life-filled':'RED · заполненный жизненный путь',
   'red-modes':'RED · выбор метода','red-attributes-streetrat':'RED · Уличная крыса',
   'red-attributes-edgerunner':'RED · Эджраннер','red-attributes-complete':'RED · Полный пакет',

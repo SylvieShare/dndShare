@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
 import {redFixture} from './red-fixture.mjs'
 import {captureWizardStage} from './wizard-picks-review.mjs'
 import {wizardRecord} from './wizard-choices-smoke.mjs'
@@ -48,6 +49,58 @@ export async function reviewRedBuild(page,origin,client,save,sizes){
     await restore(3,method)
     await shot('red-attributes-'+method,'RED · '+label)
   }
+}
+
+export function redShopTypes(data){
+  const rules=JSON.parse(readFileSync(new URL('../../internal/cyberpunkred/core.json',import.meta.url)))
+  data.types.push(...Object.keys(rules.groups).sort().map((key,i)=>({id:20000+i,name:rules.groups[key],fields:[],sourceId:3})))
+}
+
+export const redBasket=['cyberware-neural-link','cyberware-interface-plugs','clothing-asia-pop-bottoms']
+    .map((key,i)=>({key,count:1,pool:i===2?'fashion':'general',location:''}))
+
+export async function reviewRedShop(page,origin,client,save,sizes){
+  const matrix=JSON.parse(readFileSync(new URL('../rules/build/test-red/finish-matrix.json',import.meta.url)))
+  const items=redFixture()
+  await page.route(origin+'/api/cyberpunk-red/catalogue',route=>route.fulfill({json:{items}}))
+  const url=origin+(client?'/#/':'/')+'chars/new?system=cyberpunk-red'
+  await page.goto(url)
+  if(client)await page.waitForSelector('canvas')
+  await page.waitForTimeout(1500)
+  async function restore(step,method,customCart=null){
+    const row=matrix.find(r=>r.draft.role==='solo'&&r.draft.method===method)
+    const draft={...row.draft,step,cart:customCart??row.draft.cart}
+    if(client)await wizardRecord(page,key,draft)
+    else await page.evaluate(({d,v,stepKey})=>{
+      localStorage.setItem('dndshare.red-create.v1',JSON.stringify({stepKey,draft:{
+        schemaVersion:2,role:d.role,method:d.method,name:d.name,homeArea:d.home,nativeLanguage:d.language,
+        lifepath:d.life,roleLifepath:d.roleLife,stats:v.stats,statRolls:d.rolls,skills:v.skills,
+        roleChoices:d.roleChoices??{},kitChoices:d.kit,specializations:d.specializations,
+        cart:d.cart.map((line,i)=>({...line,uid:'item-'+i})),
+      }}))
+    },{d:draft,v:row.full.values,stepKey:step===4?'skills':'equipment'})
+    await page.reload()
+    if(client)await page.waitForSelector('canvas')
+    await page.waitForTimeout(2100)
+    if(client){
+      const restored=await wizardRecord(page,key)
+      assert.equal(restored.step,step)
+      assert.deepEqual(restored.cart,draft.cart)
+    }else{
+      await page.getByText(step===4?/Очки навыков/:/Начальное богатство/).filter({visible:true}).first().waitFor({timeout:5000})
+    }
+  }
+  const shot=(...args)=>captureWizardStage(page,save,sizes,...args)
+  for(const [method,title] of [['streetrat','Уличная крыса'],['edgerunner','Эджраннер'],['complete','Полный пакет']]){
+    await restore(4,method)
+    await shot('red-ranks-'+method,'Навыки · '+title)
+  }
+  await restore(5,'streetrat')
+  await shot('red-kit','RED · комплект роли')
+  await restore(5,'complete',redBasket)
+  await shot('red-budgets','RED · покупки из двух бюджетов')
+  await restore(5,'complete',redBasket.slice(1))
+  await shot('red-missing-base','RED · нет основы для импланта')
 }
 
 export async function redRoleSwitch(page,tap,shot){
