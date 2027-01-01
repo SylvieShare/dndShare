@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {wizardDraft} from './wizard-choices-smoke.mjs'
 
 // Two distinct opaque test swatches let us detect a fallback or swapped image in the Wasm canvas.
-const portrait=[14,232,177],icon=[245,56,203]
+export const portrait=[14,232,177],icon=[245,56,203]
 
 async function upload(page,url,color,kind){
   const encoded=await page.evaluate(({color,kind})=>{
@@ -29,25 +29,31 @@ export async function wizardArtwork(page,url){
   }
 }
 
-async function visible(page,name,colors){
-  const pixels=await page.evaluate(async ({data,colors})=>{
-    const image=new Image()
-    image.src='data:image/png;base64,'+data
-    await image.decode()
-    const canvas=document.createElement('canvas')
-    canvas.width=image.width
-    canvas.height=image.height
-    const ctx=canvas.getContext('2d')
-    ctx.drawImage(image,0,0)
-    const rgba=ctx.getImageData(0,0,image.width,image.height).data
-    return colors.map(([r,g,b])=>{
-      let n=0
-      for(let i=0;i<rgba.length;i+=4){
-        if(Math.abs(rgba[i]-r)<4 && Math.abs(rgba[i+1]-g)<4 && Math.abs(rgba[i+2]-b)<4)n++
-      }
-      return n
-    })
-  },{data:(await page.screenshot()).toString('base64'),colors})
+export async function visible(page,name,colors,clip){
+  const deadline=Date.now()+8000
+  let pixels
+  do{
+    pixels=await page.evaluate(async ({data,colors})=>{
+      const image=new Image()
+      image.src='data:image/png;base64,'+data
+      await image.decode()
+      const canvas=document.createElement('canvas')
+      canvas.width=image.width
+      canvas.height=image.height
+      const ctx=canvas.getContext('2d')
+      ctx.drawImage(image,0,0)
+      const rgba=ctx.getImageData(0,0,image.width,image.height).data
+      return colors.map(([r,g,b])=>{
+        let n=0
+        for(let i=0;i<rgba.length;i+=4){
+          if(Math.abs(rgba[i]-r)<4 && Math.abs(rgba[i+1]-g)<4 && Math.abs(rgba[i+2]-b)<4)n++
+        }
+        return n
+      })
+    },{data:(await page.screenshot({clip})).toString('base64'),colors})
+    if(pixels.every(n=>n>300))break
+    await page.waitForTimeout(150)
+  }while(Date.now()<deadline)
   console.log(name,pixels)
   for(const count of pixels)assert.ok(count>300,name+' expected image, got '+count+' pixels')
 }
@@ -68,6 +74,18 @@ async function dropImage(page,y,color){
       return !document.elementFromPoint(70,y).dispatchEvent(event)
     })
   },{y,color})
+}
+
+export async function dropWizardImage(page,url,y,confirm,color){
+  assert.deepEqual(await dropImage(page,y,color),[true,true])
+  await page.waitForTimeout(700)
+  const posted=page.waitForResponse(r=>r.request().method()==='POST'&&r.url()===url+'api/storage/images',{timeout:8000})
+  await page.mouse.click(286,confirm)
+  const response=await posted
+  assert.ok(response.ok())
+  const updated=await response.json()
+  await page.waitForTimeout(650)
+  return updated
 }
 
 export async function wizardMediaSmoke(page,url,capture,requests){
@@ -105,17 +123,7 @@ export async function wizardMediaSmoke(page,url,capture,requests){
     await page.waitForTimeout(650)
     assert.equal(posts(),initial)
     assert.deepEqual(await read(),before)
-    const replace=async(y,confirm,color)=>{
-      assert.deepEqual(await dropImage(page,y,color),[true,true])
-      await page.waitForTimeout(700)
-      const posted=page.waitForResponse(r=>r.request().method()==='POST'&&r.url()===url+'api/storage/images',{timeout:8000})
-      await tap(286,confirm)
-      const response=await posted
-      assert.ok(response.ok())
-      const updated=await response.json()
-      await page.waitForTimeout(650)
-      return updated
-    }
+    const replace=(...args)=>dropWizardImage(page,url,...args)
     const previousIcon=badge.upload_id
     const previousFace=face.upload_id
     face=await replace(455,709,portrait)

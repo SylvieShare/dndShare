@@ -132,8 +132,8 @@ internal fun Persona(context: CreationContext, busy: Boolean, change: (CreationD
     var alignment by remember { mutableStateOf(false) }
     val media: @Composable () -> Unit = {
         val dnd = draft.template == "DND5"
-        val allowDrop = dnd && !cropping && !alignment
-        val onCrop: ((Boolean) -> Unit)? = if (dnd) ({ cropping = it }) else null
+        val allowDrop = !busy && !cropping && !alignment
+        val onCrop: (Boolean) -> Unit = { cropping = it }
         PortraitField(draft.portraitUpload, false, !busy, allowDrop = allowDrop, cropOpen = onCrop) {
             change(draft.copy(portraitUpload = it))
         }
@@ -157,6 +157,7 @@ internal fun Persona(context: CreationContext, busy: Boolean, change: (CreationD
             ShareField(draft.persona[key].orEmpty(), { update(key, it) }, Modifier.fillMaxWidth(),
                 minLines = 3, label = { Text(title) }, enabled = !busy)
         }
+        if (LocalPhotos.current?.supportsDrop == true) ShareHint("Можно перетащить файл на портрет или иконку.")
         return
     }
     val hints = remember(context.rules, context.item("race"), context.item("subrace")) { context.appearanceHints() }

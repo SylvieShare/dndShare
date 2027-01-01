@@ -246,7 +246,8 @@ private fun ColumnScope.Wizard(
     WizardFrame(stages,position,action.busy,if (ready) issue else "Загрузка справочника…",::move,
         back={ if (position==0) nav.back() else move(position-1) },
         finish={ finish(false) },signedIn=space.user!=null,
-        preview=if (!small && ready) ({ finish(true,preview=true) }) else null,
+        preview=if (ready) ({ finish(partial = !small, preview = true) }) else null,
+        previewEnabled = !small || issue == null,
         cartCount=if (step==6) draft.cart.sumOf { it["count"].number() } else null,
         showCart={ showCart=true },recover=if (stale) reopen else null) {
         if (!stale) Feedback(action)

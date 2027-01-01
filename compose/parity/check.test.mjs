@@ -152,3 +152,10 @@ test('working summary points to the same entry points as the registry',()=>{
   assert.match(brief(),/Разделы:/)
   assert.throws(()=>brief('unregistered'),/Unknown area/)
 })
+
+test('V20 creation covers the legacy modal, the extended form and image recovery',()=>{
+  const row=scenarios.find(([key])=>key==='heroes.v20')
+  for(const key of ['v20-empty','v20-named'])assert.ok(row[5].split(' ').includes(key))
+  assert.ok(row[4].split(' ').includes('v20-creation'))
+  assert.ok(evidence['heroes.v20'][1].includes('compose/scripts/android-v20-creation.mjs'))
+})

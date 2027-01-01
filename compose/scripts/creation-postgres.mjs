@@ -1,3 +1,4 @@
+import {identity,fillV20} from './v20-review.mjs'
 import assert from 'node:assert/strict'
 import {json,sessionFixture} from './postgres-session.mjs'
 import {creationResponse} from './wizard-requests.mjs'
@@ -10,8 +11,6 @@ assert.ok(edition)
 const {browser,requests,errors,login,tap,shot}=await sessionFixture(origin,hero,'creation-'+kind)
 try{
   const page=await login('owner')
-  const identity={char_name:'Мира',clan:'Тореадор',nature:'Художник',mask:'Мечтатель',
-    persona:'Архивариус',sire:'Роза',clan_weakness:'Красота',notes:'Ключ в архиве'}
   if(kind==='v20')await page.setViewportSize({width:390,height:1280})
   const endpoint=origin+'/api/chars/creation/'
   const profile=await json(await page.request.put(origin+'/api/account/game-context',{data:{sourceVersionId:edition}}))
@@ -34,12 +33,7 @@ try{
     await route.abort('connectionreset')
   },{times:1})
   if(kind==='v20'){
-    const rows=[154,425,496,568,640,713,795,928]
-    for(const [i,value] of Object.values(identity).entries()){
-      await tap(page,112,rows[i])
-      await page.keyboard.insertText(value)
-      await page.waitForTimeout(180)
-    }
+    await fillV20(page,tap)
     await shot(page,'name')
     await page.setViewportSize({width:390,height:915})
     await page.waitForTimeout(700)

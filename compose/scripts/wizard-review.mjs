@@ -2,6 +2,7 @@ import {redFixture} from './red-fixture.mjs'
 import {wizardFlow} from './wizard-flow-smoke.mjs'
 
 export const wizardScenes={
+  'v20-empty':'V20 · создание','v20-named':'V20 · перед созданием',
   'red-ready-sheet':'RED · готовность персонажа','red-preview-sheet':'RED · предпросмотр листа',
   'red-ranks-streetrat':'Навыки · Уличная крыса','red-ranks-edgerunner':'Навыки · Эджраннер',
   'red-ranks-complete':'Навыки · Полный пакет','red-kit':'RED · комплект роли',
