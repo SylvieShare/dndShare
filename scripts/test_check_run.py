@@ -71,6 +71,22 @@ class ChecksTest(unittest.TestCase):
         self.assertEqual(meta["smoke"], ["stats", "weapons"])
 
 
+    def test_quick_smoke_only_does_not_build_vue_or_release(self):
+        with patch.object(ui_cycle, "HISTORY", self.directory), redirect_stdout(StringIO()), \
+                patch.object(ui_cycle, "revision", return_value="ab"), \
+                patch("ui_cycle.subprocess.check_output", return_value=b""), \
+                patch.object(Checks, "run") as run:
+            self.assertEqual(ui_cycle.main(["quick", "--smoke-only", "--smoke", "icon-cache",
+                                            "--smoke", "offline-handbook", "--smoke", "icon-cache"]), 0)
+        self.assertEqual([call.args[0] for call in run.call_args_list], ["gradle", "icon-cache", "offline-handbook"])
+        self.assertIn(":shared:uiDev", run.call_args_list[0].args)
+        for call in run.call_args_list[1:]:
+            self.assertIn("--dev", call.args)
+        meta = json.loads(next(self.directory.glob("*/run.json")).read_text(encoding="utf8"))
+        self.assertTrue(meta["smoke_only"])
+        self.assertEqual(meta["status"], "passed")
+
+
 class UsageTest(unittest.TestCase):
     def test_only_deltas_in_the_interval_are_counted(self):
         def record(hour):

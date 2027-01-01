@@ -6,6 +6,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -33,6 +38,23 @@ internal class ArtworkMemory<T : Any>(
     private val pending = mutableMapOf<String, Deferred<T?>>()
     private val slots = Semaphore(4)
     private var generation = 0
+    private val writes = mutableSetOf<Job>()
+
+    // Keep at most eight optional image slots (128 KiB each) waiting for disk.
+    // The full dictionary download is independent of this best-effort queue.
+    fun deferWrite(save: suspend () -> Unit) {
+        if (writes.size >= 8) return
+        val task = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                yield()
+                withContext(Dispatchers.Default) { save() }
+            } finally {
+                writes.remove(requireNotNull(coroutineContext[Job]))
+            }
+        }
+        writes.add(task)
+        if (!task.start()) writes.remove(task)
+    }
 
     fun peek(url: String): T? = faces[url] ?: icons[url] ?: images[url]
 
@@ -70,6 +92,9 @@ internal class ArtworkMemory<T : Any>(
         val jobs = pending.values.toList()
         pending.clear()
         jobs.forEach { it.cancel() }
+        val saves = writes.toList()
+        writes.clear()
+        saves.forEach { it.cancel() }
         faces.clear()
         icons.clear()
         images.clear()

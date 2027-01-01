@@ -69,15 +69,19 @@ li{padding:14px 0;border-bottom:1px solid #444}a{color:#c6b8ff}</style>
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("profile", choices=["quick", "device", "release", "catalog", "watch"])
+    parser.add_argument("--smoke-only", action="store_true", help="quick: run just the requested smoke checks on one development build")
     parser.add_argument("--cases", default="sheet,attacks")
     parser.add_argument("--sizes", default="phone")
     parser.add_argument("--smoke", action="append", help="repeat to check related scenarios in one build",
                         choices=["weapons", "metrics", "stats", "rolls", "reroll", "sheet-motion", "spells",
                                  "chronicle", "impacts", "party-peers", "sequence", "inventory-grid", "stock",
-                                 "dnd-controls", "effects", "potions", "rich-roll", "special-weapon"])
+                                 "dnd-controls", "effects", "potions", "rich-roll", "special-weapon",
+                                 "icon-cache", "offline-handbook", "profile-boundary", "recovery-lock"])
     parser.add_argument("--workers", type=int, default=2, help="Gradle worker limit")
     parser.add_argument("--vue-dist", type=Path, help="Use a previously built Vue reference instead of its source tree")
     options = parser.parse_args(argv)
+    if options.smoke_only and (options.profile != "quick" or not options.smoke or options.vue_dist):
+        parser.error("--smoke-only needs quick and explicit --smoke checks without --vue-dist")
     if options.workers < 1:
         parser.error("--workers must be positive")
     if options.smoke and options.profile in ("catalog", "watch"):
@@ -126,6 +130,9 @@ def main(argv=None):
             for scenario in scenarios:
                 run(scenario, NODE, "scripts/smoke.mjs", "--signed-in", "--" + scenario,
                     *([] if production else ["--dev"]))
+            if options.smoke_only:
+                meta["status"] = "passed"
+                return 0
             if not options.vue_dist:
                 run("parity", NODE, "parity/check.mjs", "--compare-vue")
                 vue_bundle(checks)

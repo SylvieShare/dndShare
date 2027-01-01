@@ -82,8 +82,13 @@ try{
       const [list,sheet,menu,size]=match.slice(2).map(Number)
       assert.equal(size,records.length)
       assert.equal(calls.filter(r=>r.path==='/api/user/checkAuth').length,1)
-      assert.equal(calls.filter(r=>r.path==='/api/sources').length,1)
-      assert.ok(calls.some(r=>r.path==='/api/char/hero'))
+      if(phase==='offline'){
+        // Client.workspace routes every subsequent read to local storage.
+        assert.deepEqual(calls.map(r=>r.path),['/api/user/checkAuth'])
+      }else{
+        assert.equal(calls.filter(r=>r.path==='/api/sources').length,1)
+        assert.ok(calls.some(r=>r.path==='/api/char/hero'))
+      }
       assert.deepEqual(calls.filter(r=>r.method!=='GET'),[])
       const timing=log.match(/menuMetrics=(\d+),(-?\d+),(\d+)/)
       const metrics={}

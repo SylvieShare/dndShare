@@ -10,6 +10,67 @@ class ArtworkCacheTest {
     private val url = "https://storage.yandexcloud.net/dndshare/system-item-media/v1/items/3/icon/image.webp"
     private val png = byteArrayOf(1,2,3)
 
+    @Test fun visibleHandbookArtDoesNotWaitForPersistenceOrReviveClearedSlots() = runTest {
+        val storage = Memory()
+        val cache = ArtworkCache(storage)
+        val pending = mutableListOf<suspend () -> Unit>()
+        suspend fun load(bytes: ByteArray) =
+            cache.handbook(url, { bytes }, { pending.add(it) }) { it }
+        assertContentEquals(png, load(png))
+        assertEquals(1, pending.size)
+        val newer = byteArrayOf(8,9)
+        assertContentEquals(newer, load(newer))
+        pending.removeLast().invoke()
+        pending.removeLast().invoke()
+        assertContentEquals(newer, ArtworkCache(storage).handbook(url, { error("offline") }) { it })
+        cache.clear()
+        assertContentEquals(png, load(png))
+        cache.clear()
+        pending.single().invoke()
+        assertContentEquals(newer, cache.handbook(url, { newer }) { it })
+    }
+
+    @Test fun dictionaryAdoptsVisibleBytesWhileSlotWriteIsQueued() = runTest {
+        val storage = Memory()
+        val cache = ArtworkCache(storage)
+        val pending = mutableListOf<suspend () -> Unit>()
+        var downloads = 0
+        val icons = (1..6).map { "/api/storage/images/950$it" }
+        for (address in icons) {
+            cache.handbook(address, { downloads++; png }, { pending.add(it) }) { it }
+        }
+        assertTrue(cache.syncDictionaryIcons(icons, { downloads++; png }) { it.contentEquals(png) })
+        assertEquals(6, downloads)
+        for (address in icons) {
+            assertContentEquals(png, ArtworkCache(storage).handbook(address, { error("offline") }) { it })
+        }
+        for (write in pending) write()
+    }
+
+    @Test fun delayedSlotWriteDoesNotBlockAnotherVisibleIcon() = runTest {
+        val storage = Memory()
+        val writing = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+        val cache = ArtworkCache(object : LocalStore by storage {
+            override suspend fun replace(key: String, expected: String?, value: String?): Boolean {
+                writing.complete(Unit)
+                resume.await()
+                return storage.replace(key, expected, value)
+            }
+        })
+        val first = async { cache.handbook(url, { png }) { it } }
+        writing.await()
+        try {
+            val next = withTimeout(1000) {
+                cache.handbook("/api/storage/images/9201", { png }, deferWrite = {}) { it }
+            }
+            assertContentEquals(png, next)
+        } finally {
+            resume.complete(Unit)
+        }
+        assertContentEquals(png, first.await())
+    }
+
     @Test fun modelThumbnailsAreVersionedAndPrivate()=runTest {
         val storage=Memory()
         val address=path.replace("/lod?","/preview?")

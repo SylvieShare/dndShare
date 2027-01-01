@@ -125,8 +125,10 @@ try{for(const name of names){
         const offline=label.endsWith('-offline')
         const frame=await firstSheetFrame(page,dir,offline?'offline':'sheet',offline?48:0)
         report[label]=frame
-        if(offline)assert.ok(frame.dictionaryIcons.every(n=>n>20),
-          'The first offline frame must include all visible stat icons: '+frame.dictionaryIcons)
+        // The loopback catalogue provides all six icons without network delay.
+        // Capture the first body before retrying any other artwork.
+        assert.ok(frame.dictionaryIcons.every(n=>n>20),
+          label+' first frame must include all visible stat icons: '+frame.dictionaryIcons)
         copyFileSync(join(dir,'sheet-art-'+(offline?'offline':'sheet')+'.png'),join(dir,label+'-first.png'))
         let settled=frame
         const appeared=Date.now()

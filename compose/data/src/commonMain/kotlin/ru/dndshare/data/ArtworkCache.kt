@@ -38,16 +38,22 @@ class ArtworkCache internal constructor(private val local: LocalStore?) {
         var readers=0
         var bytes:ByteArray?=null
     }
+    // A disk write may take hundreds of milliseconds. Acquiring a download
+    // or releasing its bytes must never queue behind an unrelated slot write.
+    private val readersGate = Mutex()
     private val pending=mutableMapOf<String,ImageRead>()
+    // A dictionary sync can arrive after the visible reader returned but
+    // before its slot write commits. Keep only the last eight small images.
+    private val stagedIcons = linkedMapOf<String,ByteArray>()
 
     private suspend fun <T> sharedImage(
         address:String, fetch:suspend ()->ByteArray, read:suspend (suspend ()->ByteArray)->T,
     ):T {
-        val current=gate.withLock { pending.getOrPut(address) { ImageRead() }.also { it.readers++ } }
+        val current=readersGate.withLock { pending.getOrPut(address) { ImageRead() }.also { it.readers++ } }
         try {
             return read {
                 current.lock.withLock {
-                    gate.withLock {
+                    readersGate.withLock {
                         if (pending[address]!==current) throw CancellationException("Artwork cache cleared")
                     }
                     current.bytes ?: fetch().also { current.bytes=it }
@@ -55,7 +61,7 @@ class ArtworkCache internal constructor(private val local: LocalStore?) {
             }
         } finally {
             withContext(NonCancellable) {
-                gate.withLock {
+                readersGate.withLock {
                     current.readers--
                     if (current.readers==0 && pending[address]===current) pending.remove(address)
                 }
@@ -64,13 +70,24 @@ class ArtworkCache internal constructor(private val local: LocalStore?) {
     }
 
     suspend fun clear() = gate.withLock {
-        generation++
-        pending.clear()
-        local?.clear(prefix)
-        Unit
+        readersGate.withLock {
+            generation++
+            pending.clear()
+            stagedIcons.clear()
+            local?.clear(prefix)
+            Unit
+        }
     }
 
-    suspend fun <T> handbook(url: String, fetch: suspend () -> ByteArray, decode: (ByteArray) -> T): T {
+    suspend fun <T> handbook(url: String, fetch: suspend () -> ByteArray, decode: (ByteArray) -> T): T =
+        handbook(url, fetch, null, decode)
+
+    /** Visible artwork may hand off the optional slot write after decoding.
+     * Dictionary synchronisation still waits for durable storage. */
+    suspend fun <T> handbook(
+        url: String, fetch: suspend () -> ByteArray,
+        deferWrite: ((suspend () -> Unit) -> Unit)?, decode: (ByteArray) -> T,
+    ): T {
         val address = handbookAddress(url) ?: return decode(fetch())
         return sharedImage(address,fetch) { download ->
             val icon = try {
@@ -80,7 +97,7 @@ class ArtworkCache internal constructor(private val local: LocalStore?) {
             } catch (_: Exception) {
                 null
             }
-            icon ?: load(Kind.Image, address, download, decode)
+            icon ?: load(Kind.Image, address, download, decode, deferWrite)
         }
     }
 
@@ -110,8 +127,11 @@ class ArtworkCache internal constructor(private val local: LocalStore?) {
                         sharedImage(address,{fetch(address)}) { download ->
                             val key = dictionaryKey(address)
                             if (store.read(key) == null) {
-                                val cached = store.read(slotKey(Kind.Image, address))
-                                val bytes = readSlot(cached, address, Kind.Image.limit) ?: download()
+                                // Check staging first. If the writer has already retired
+                                // its bytes, the subsequent store read sees its commit.
+                                val staged = readersGate.withLock { stagedIcons[address] }
+                                val bytes = staged ?: readSlot(store.read(slotKey(Kind.Image, address)),
+                                    address, Kind.Image.limit) ?: download()
                                 if (bytes.size in 1..dictionaryIconLimit && validate(bytes)) gate.withLock {
                                     if (version == generation) store.replace(key, null, Base64.encode(bytes))
                                 }
@@ -157,10 +177,11 @@ class ArtworkCache internal constructor(private val local: LocalStore?) {
 
     private suspend fun <T> load(
         kind: Kind, url: String, fetch: suspend () -> ByteArray, decode: (ByteArray) -> T,
+        deferWrite: ((suspend () -> Unit) -> Unit)? = null,
     ): T {
         val store = local ?: return decode(fetch())
         val key = slotKey(kind, url)
-        val version = gate.withLock { generation }
+        val version = readersGate.withLock { generation }
         val previous = try { store.read(key) }
             catch (e: CancellationException) { throw e }
             catch (_: Exception) { return decode(fetch()) }
@@ -175,11 +196,32 @@ class ArtworkCache internal constructor(private val local: LocalStore?) {
         val bytes = fetch()
         val decoded = decode(bytes)
         if (decoded != null && bytes.size in 1..kind.limit) {
-            try {
-                val next = url + "\n" + Base64.encode(bytes)
-                gate.withLock { if (version == generation) store.replace(key,previous,next) }
-            } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { /* Disk quota is independent of the live viewer. */ }
+            val save: suspend () -> Unit = {
+                try {
+                    val next = url + "\n" + Base64.encode(bytes)
+                    gate.withLock { if (version == generation) store.replace(key,previous,next) }
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { /* Disk quota is independent of the live viewer. */ }
+            }
+            if (deferWrite == null) save() else {
+                readersGate.withLock {
+                    if (generation == version) {
+                        stagedIcons.remove(url)
+                        if (stagedIcons.size >= 8) stagedIcons.remove(stagedIcons.keys.first())
+                        stagedIcons[url] = bytes
+                    }
+                }
+                deferWrite {
+                    try { save() }
+                    finally {
+                        withContext(NonCancellable) {
+                            readersGate.withLock {
+                                if (generation == version && stagedIcons[url] === bytes) stagedIcons.remove(url)
+                            }
+                        }
+                    }
+                }
+            }
         }
         return decoded
     }

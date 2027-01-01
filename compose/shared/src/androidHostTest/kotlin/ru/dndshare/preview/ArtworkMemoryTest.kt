@@ -4,6 +4,25 @@ import kotlinx.coroutines.*
 import kotlin.test.*
 
 class ArtworkMemoryTest {
+    @Test fun deferredWritesAreBoundedAndCancelledWithTheirWorkspace() = runBlocking {
+        val memory = ArtworkMemory<String>(this) { 1L }
+        val started = kotlinx.coroutines.channels.Channel<Int>(16)
+        val cancelled = kotlinx.coroutines.channels.Channel<Int>(16)
+        repeat(12) { index ->
+            memory.deferWrite {
+                started.send(index)
+                try { awaitCancellation() } finally { cancelled.trySend(index) }
+            }
+        }
+        withTimeout(5000) {
+            assertEquals((0..7).toSet(), List(8) { started.receive() }.toSet())
+            memory.clear()
+            assertEquals((0..7).toSet(), List(8) { cancelled.receive() }.toSet())
+            memory.deferWrite { started.send(12) }
+            assertEquals(12, started.receive())
+        }
+    }
+
     @Test fun oneDecodeSurvivesNavigationAndServesTheNextScreen() = runBlocking {
         val cache = ArtworkMemory<String>(this) { 1L }
         val started = CompletableDeferred<Unit>()

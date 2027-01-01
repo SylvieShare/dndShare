@@ -43,7 +43,7 @@ internal fun Artwork(url: String?, name: String, modifier: Modifier = Modifier.s
     val picture by key(memory, url, cache) {
         produceState(address?.let(memory::peek)) {
             if (value != null || url == null) return@produceState
-            suspend fun load() = decodeArtwork(media, cache, url)
+            suspend fun load() = decodeArtwork(media, cache, url, memory)
             if (address != null) {
                 value = memory.load(address, character, ::load)
             } else if (url.startsWith("/api/") || url.startsWith("https://dndshare.ru/") ||
@@ -63,12 +63,18 @@ internal fun Artwork(url: String?, name: String, modifier: Modifier = Modifier.s
     }
 }
 
-private suspend fun decodeArtwork(media: Media, cache: ArtworkCache?, url: String): ImageBitmap =
-    withContext(Dispatchers.Default) {
+private suspend fun decodeArtwork(
+    media: Media, cache: ArtworkCache?, url: String, memory: ArtworkMemory<ImageBitmap>,
+): ImageBitmap {
+    var write: (suspend () -> Unit)? = null
+    val image = withContext(Dispatchers.Default) {
         if (cache == null) media.image(url).decodeToImageBitmap()
         else if (url.startsWith("/api/maps/models/")) cache.preview(url,{ media.image(url) }) { it.decodeToImageBitmap() }
-        else cache.handbook(url, { media.image(url) }) { it.decodeToImageBitmap() }
+        else cache.handbook(url, { media.image(url) }, deferWrite = { write = it }) { it.decodeToImageBitmap() }
     }
+    write?.let(memory::deferWrite)
+    return image
+}
 
 @Composable
 internal fun DictionaryArtworkSync(space: Workspace, media: Media, sources: List<Long>, enabled: Boolean) {
@@ -109,7 +115,7 @@ internal fun handbookArtworkReady(urls: List<String>): Boolean {
             if (value) return@produceState
             withTimeoutOrNull(900) {
                 coroutineScope {
-                    images.map { (address, url) -> async { memory.load(address) { decodeArtwork(media, cache, url) } } }
+                    images.map { (address, url) -> async { memory.load(address) { decodeArtwork(media, cache, url, memory) } } }
                         .awaitAll()
                 }
             }
