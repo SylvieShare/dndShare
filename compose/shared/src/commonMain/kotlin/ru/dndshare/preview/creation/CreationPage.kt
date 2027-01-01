@@ -329,7 +329,7 @@ private fun ColumnScope.Wizard(
                     DraftChoices(ctx, step, change)
                     if (draft.buyEquipment && draft.version == "2014")
                         ShareHint("Снаряжение и деньги предыстории заменены закупкой за стартовое золото класса.")
-                    BackgroundSummary(ctx)
+                    BackgroundSummary(ctx, change)
                 }
                 4 -> Attributes(ctx, change)
                 5 -> Persona(ctx, action.busy, change)

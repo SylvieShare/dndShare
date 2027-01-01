@@ -26,6 +26,12 @@ adb -s emulator-5580 shell am instrument -w -e fixture wizard-live -e class ru.d
 
 Для сравнения профилей из снимка справочника используйте visual-review с `--cases=wizard-origins --sizes=phone,tablet,desktop`. На эмуляторе проверьте каждую редакцию отдельно в чистом профиле с портом 18645 и тестовым APK через `node scripts/android-wizard-profile.mjs emulator-5580 build/profiles 2014`, затем с последним аргументом `2024`. Во время замера Chromium журнал содержит время от перезагрузки до появления заголовка, размер занятой JS-кучи и буферов по CDP. У Vue готовность подтверждает видимый заголовок DOM, у Compose — пиксели текста в области заголовка выбранной карточки. Эти величины зависят от стенда и не измеряют полную память процесса.
 
+## Предыстории и снаряжение
+
+Для сопоставления комплектов и предысторий на локальном снимке запустите visual-review с `--cases=wizard-loadout --sizes=phone,tablet,desktop`. Для проверки собранного листа выполните из compose `./gradlew -PwizardMatrix=baseline :rules:jvmTest --tests '*InventoryWizardMatrixTest' --tests '*WizardMatrixTest.compareEveryStarterBranchWithVue' --tests '*BackgroundGrantsTest'`. Проверяются комплекты, инструменты, кошелёк, оружие, экипированные предметы и рюкзак.
+
+Для профиля артиста на чистом эмуляторе используйте `node scripts/android-wizard-profile.mjs emulator-5580 build/profiles 2014 --background` и второй запуск с `2024`. Проверяйте смену музыкального инструмента. При замене комплекта золотом в редакции 2024 должно сохраниться владение.
+
 ## Черты, заклинания и книги
 
 Для сравнения выбора черт и заклинаний запускайте visual-review с `--cases=wizard-picks --sizes=phone,tablet,desktop`. На обеих сторонах используется синтетический черновик барда. Проверяйте соответствие названия заклинания, компонентов и длительности в карточке. На чистом эмуляторе со smoke и androidTest и пробросом порта 18645 запустите из compose `node scripts/android-wizard-picks.mjs emulator-5580 build/wizard-picks`. Прочитайте карточку второго заговора при занятом лимите и проверьте, что черновик сохранён без изменений.

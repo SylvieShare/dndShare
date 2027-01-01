@@ -2,6 +2,8 @@ import {redFixture} from './red-fixture.mjs'
 import {wizardFlow} from './wizard-flow-smoke.mjs'
 
 export const wizardScenes={
+  'profile-equipment-2014':'Начальный комплект · 2014','profile-equipment-2024':'Начальный комплект · 2024',
+  'profile-background-2014':'Предыстория · 2014','profile-background-2024':'Предыстория · 2024',
   'profile-origin-2014':'Происхождение · 2014','profile-class-2014':'Класс · 2014',
   'profile-origin-2024':'Происхождение · 2024','profile-class-2024':'Класс · 2024',
   'dnd-spells':'Мастер · выбор заклинаний','dnd-spell-preview':'Мастер · описание заклинания',

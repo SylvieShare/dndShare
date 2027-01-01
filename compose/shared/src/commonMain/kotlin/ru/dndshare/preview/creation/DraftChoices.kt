@@ -81,7 +81,10 @@ internal fun GrantedSpells(
 
 @Composable
 internal fun DraftChoices(ctx: CreationContext, step: Int, change: (CreationDraft) -> Unit) {
-    val choices = remember(ctx, step) { creationChoices(ctx, step) }
+    val choices = remember(ctx, step) {
+        val fields = creationChoices(ctx, step)
+        if (step == 3) fields.filterNot { it in ctx.backgroundGrants.choices } else fields
+    }
     val children = choices.filter { it.sourceItem != null }.groupBy { it.key.substringBefore('|') }
     val skills = remember(ctx, choices) {
         if (choices.any { it.dictionary == "15" || "15" in it.dictionaries.values }) ctx.skillPreviews() else emptyMap()

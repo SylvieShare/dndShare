@@ -4,16 +4,31 @@ import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 
-/** A proficiency reference illustrates a skill. Only equipment rows create owned instances. */
+data class BackgroundPick(
+    val field: CreationChoice,
+    val options: List<CatalogueItem>,
+    val selected: CatalogueItem?,
+    val proficiency: Boolean,
+    val equipment: Boolean,
+)
+
+/** Only equipment rows create owned instances. The summary omits a row
+ * shown by its selector, never other grants of the same item. */
 data class BackgroundGrants(
-    val choices: List<CreationChoice>,
+    val picks: List<BackgroundPick>,
     val tools: List<JsonObject>,
     val proficiencies: List<Pair<Long?, String>>,
     val equipment: List<JsonObject>,
     val coins: Map<String, Int>,
     val goldOption: Int,
     val missingEquipment: Boolean,
-)
+    val fixedTools: List<JsonObject>,
+    val fixedEquipment: List<JsonObject>,
+) {
+    val choices = picks.map { it.field }
+}
+
+private data class GrantRow(val entry: JsonObject, val fromChoice: Boolean = false)
 
 internal fun resolveBackgroundGrants(context: CreationContext): BackgroundGrants {
     val data = context.item("background")?.data.objectValue()
@@ -30,12 +45,12 @@ internal fun resolveBackgroundGrants(context: CreationContext): BackgroundGrants
     }
     fun rows(key: String) = data[key].arrayValue().mapNotNull { raw ->
         val row = raw.objectValue()
-        context.availableItem(row["item_id"].referenceId())?.let { entry(it, row) }
+        context.availableItem(row["item_id"].referenceId())?.let { GrantRow(entry(it, row)) }
     }.toMutableList()
     val tools = rows("tool_items")
     val equipment = if (includeEquipment) rows("equipment_items") else mutableListOf()
     val missing = revised && includeEquipment && equipment.size != data["equipment_items"].arrayValue().size
-    val choices = mutableListOf<CreationChoice>()
+    val picks = mutableListOf<BackgroundPick>()
     val proficiencies = mutableListOf<Pair<Long?, String>>()
     for (raw in data["item_choices"].arrayValue()) {
         val def = raw.objectValue()
@@ -49,16 +64,17 @@ internal fun resolveBackgroundGrants(context: CreationContext): BackgroundGrants
         val proficiency = def["grants_tool_proficiency"] == JsonPrimitive(true)
         val grant = includeEquipment && def["grants_equipment_item"] == JsonPrimitive(true)
         if (proficiency || grant) {
-            choices.add(CreationChoice(field, def.text("label").ifBlank { "Предмет предыстории" },
-                1, options.map { it.id.toString() to it.name }, itemOptions = true))
+            val choice = CreationChoice(field, def.text("label").ifBlank { "Предмет предыстории" },
+                1, options.map { it.id.toString() to it.name }, itemOptions = true)
+            picks.add(BackgroundPick(choice, options, selected, proficiency, grant))
         }
         if (proficiency && selected != null)
             proficiencies.add(def["replace_tool_prof_id"].referenceId() to selected.name)
-        fun replace(list: MutableList<JsonObject>, replacement: String) {
+        fun replace(list: MutableList<GrantRow>, replacement: String) {
             val id = def[replacement].referenceId()
-            val index = if (id == null) -1 else list.indexOfFirst { it["item_id"].referenceId() == id }
+            val index = if (id == null) -1 else list.indexOfFirst { it.entry["item_id"].referenceId() == id }
             if (index >= 0) list.removeAt(index)
-            if (selected != null) list.add(if (index < 0) list.size else index, entry(selected))
+            if (selected != null) list.add(if (index < 0) list.size else index, GrantRow(entry(selected), proficiency || grant))
         }
         if (def["grants_tool_item"] == JsonPrimitive(true)) replace(tools, "replace_tool_item_id")
         if (grant) replace(equipment, "replace_equipment_item_id")
@@ -71,5 +87,9 @@ internal fun resolveBackgroundGrants(context: CreationContext): BackgroundGrants
         val amount = row["amount"].number()
         if (amount > 0) coins[id] = (coins[id] ?: 0) + amount
     }
-    return BackgroundGrants(choices, tools, proficiencies, equipment, coins, gold, missing)
+    return BackgroundGrants(
+        picks, tools.map { it.entry }, proficiencies, equipment.map { it.entry }, coins, gold, missing,
+        tools.filterNot { it.fromChoice }.map { it.entry },
+        equipment.filterNot { it.fromChoice }.map { it.entry },
+    )
 }

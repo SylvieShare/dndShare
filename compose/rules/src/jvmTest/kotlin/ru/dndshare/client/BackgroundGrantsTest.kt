@@ -34,6 +34,35 @@ class BackgroundGrantsTest {
         assertEquals(mapOf("2" to 7), grants.coins)
     }
 
+    @Test fun summaryKeepsIndependentCopiesEvenWhenTheChoiceHasTheSameId() {
+        val extra = origin.copy(data = json("""
+            {"equipment_items":[{"item_id":4,"count":3,"params":{"quality":1}}],
+             "item_choices":[{"key":"gear","grants_equipment_item":true,
+                "grants_tool_proficiency":true,"option_item_ids":[4]}]}
+        """))
+        val source = ctx.copy(allItems = listOf(extra) + ctx.allItems.drop(1))
+        val kit = source.backgroundGrants
+        assertEquals(2,kit.equipment.size)
+        assertEquals(3,kit.fixedEquipment.single()["count"].number())
+        assertEquals(json("""{"quality":1}"""),kit.fixedEquipment.single()["params"])
+        assertTrue(kit.picks.single().proficiency && kit.picks.single().equipment)
+        assertEquals(4L,kit.picks.single().selected?.id)
+        val gold = source.copy(draft = draft.copy(choices = draft.choices + ("backgroundGold" to listOf("yes")))).backgroundGrants
+        assertTrue(gold.picks.single().proficiency)
+        assertFalse(gold.picks.single().equipment)
+        assertTrue(gold.fixedEquipment.isEmpty() && gold.equipment.isEmpty())
+        assertEquals(4L,gold.picks.single().selected?.id)
+    }
+
+    @Test fun summaryHidesOnlyTheReplacedOccurrence() {
+        val grants = ctx.backgroundGrants
+        assertTrue(grants.fixedTools.isEmpty())
+        assertEquals(listOf(2L),grants.fixedEquipment.map { it["item_id"].referenceId() })
+        assertEquals(3,grants.fixedEquipment.single()["count"].number())
+        assertEquals(listOf(3L,4L),grants.picks.map { it.selected?.id })
+        assertTrue(grants.picks.first().proficiency && !grants.picks.first().equipment)
+    }
+
     @Test fun missingBookBlocksTheKitButNotGoldOrProficiency() {
         val locked = draft.copy(contentSources = json("""{"mode":"selected","ids":[5]}"""))
         val blocked = ctx.copy(draft = locked)

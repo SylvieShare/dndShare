@@ -108,15 +108,3 @@ internal fun CatalogueRow(item:CatalogueItem,type:ItemType?,selected:Boolean,
         }
     }
 }
-
-@Composable
-private fun WeaponMetric(damage: WeaponDamage) {
-    Column(Modifier.widthIn(min = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            if (damage.sides == null || damage.count > 1)
-                Text(damage.count.toString(), fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            if (damage.sides != null) SystemDie(damage.sides, 34.dp, animated = false)
-        }
-        SmallLabel("Урон")
-    }
-}
