@@ -72,7 +72,9 @@ export function validate(groups=areas, entries=scenarios, proofs=evidence, expec
       const proof = proofs[id]?.[i]
       if (c==='+' && !proof?.length) errors.push('Missing evidence '+id+' / '+i)
       if (proof) for (const file of proof) {
-        if (!file || path.isAbsolute(file) || file.split(/[\\/]/).includes('..') || !fs.statSync(path.join(root,file),{throwIfNoEntry:false})?.isFile())
+        if (/^(frontend|native)[\\/]/i.test(file ?? ''))
+          errors.push('Evidence requires a legacy checkout '+id+' '+file)
+        else if (!file || path.isAbsolute(file) || file.split(/[\\/]/).includes('..') || !fs.statSync(path.join(root,file),{throwIfNoEntry:false})?.isFile())
           errors.push('Invalid evidence '+id+' '+file)
       }
     }

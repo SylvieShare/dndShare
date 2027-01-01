@@ -94,6 +94,13 @@ test('reject duplicate scenarios and broken references',()=>{
   assert.ok(validate(undefined,changed).includes('Stale smoke gone'))
   assert.ok(validate(undefined,changed).some(x=>x.includes('duplicate ID')))
 })
+test('evidence can be checked without either legacy source tree',()=>{
+  const changed=structuredClone(evidence)
+  changed['sheet.stats'][1]=['frontend/package-lock.json','native/androidApp/build.gradle.kts']
+  const errors=validate(areas,scenarios,changed)
+  assert.equal(errors.filter(error=>error.startsWith('Evidence requires a legacy checkout sheet.stats ')).length,2)
+})
+
 test('an evidence reference must identify a file inside the project',()=>{
   const changed=structuredClone(scenarios)
   changed[0][2]='+???'

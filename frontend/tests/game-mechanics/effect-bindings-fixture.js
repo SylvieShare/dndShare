@@ -5,7 +5,7 @@ import { createPinia } from 'pinia'
 import ItemEditModal from '@/features/character-editor/components/ItemEditModal.vue'
 import { useItemTypesStore } from '@/stores/itemTypes'
 import schema from '../../../resources/items/item_5_shema.json'
-import fixtures from '../../../native/fixtures/game-mechanics/effect-bindings.json'
+import fixtures from '../../../testdata/game-mechanics/effect-bindings.json'
 
 const fixture = fixtures[Number(new URLSearchParams(location.search).get('case') || 0)]
 const pinia = createPinia()

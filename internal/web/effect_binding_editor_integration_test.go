@@ -10,7 +10,7 @@ import (
 )
 
 func TestAuthoredEffectBindingsPostgres(t *testing.T) {
-	raw, err := os.ReadFile("../../native/fixtures/game-mechanics/effect-bindings.json")
+	raw, err := os.ReadFile("../../testdata/game-mechanics/effect-bindings.json")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -3,7 +3,7 @@ import suites from '../../../scripts/mechanics/suites.json'
 import { abilityEditorProfile } from '@/features/items/editor/abilityEditorProfile'
 import { dependencyManifest, dependencyFields, changeDerivedKind } from '@/features/items/editor/abilityDependencyManifest'
 import effects from '../../../resources/items/item_15_shema.json'
-import scenarios from '../../../native/fixtures/game-mechanics/derived-rules.json'
+import scenarios from '../../../testdata/game-mechanics/derived-rules.json'
 import { normalizeDataForSave } from '@/features/handbook/objects/lib/schemaFields'
 
 const schemas = import.meta.glob('../../../resources/items/item_*_shema.json', { eager: true, import: 'default' })

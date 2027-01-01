@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import cases from '../../../native/fixtures/game-mechanics/status-steps.json'
+import cases from '../../../testdata/game-mechanics/status-steps.json'
 import { ongoingDamageTransition, statusDamageHp } from '@/features/character-editor/lib/statusMechanics'
 import { statusRepeatSaveResult } from '@/features/character-editor/lib/statusRepeatSave'
 

@@ -5,7 +5,7 @@ import path from 'node:path'
 
 // Execute the actual pure web rules. Fixtures are also consumed by Kotlin tests.
 const root = fileURLToPath(new URL('..', import.meta.url))
-const output = fileURLToPath(new URL('../../native/fixtures/character-rules.json', import.meta.url))
+const output = fileURLToPath(new URL('../../compose/fixtures/reference/character-rules.json', import.meta.url))
 const server = await createServer({ root, configFile: false, logLevel: 'error',
   resolve: { alias: { '@': path.join(root, 'src') } }, server: { middlewareMode: true } })
 try {
@@ -359,7 +359,7 @@ try {
 
   const serialized = `${JSON.stringify({ protocol: 1, cases }, null, 2)}\n`
   if (process.argv.includes('--check')) {
-    if (await readFile(output, 'utf8') !== serialized) throw new Error('Regenerate native/fixtures/character-rules.json')
+    if (await readFile(output, 'utf8') !== serialized) throw new Error('Regenerate compose/fixtures/reference/character-rules.json')
   } else await writeFile(output, serialized)
   console.log(`${cases.length} shared character rule fixtures ${process.argv.includes('--check') ? 'match' : 'generated'}`)
 } finally { await server.close() }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import fixtures from '../../../native/fixtures/game-mechanics/effect-bindings.json'
+import fixtures from '../../../testdata/game-mechanics/effect-bindings.json'
 import schema from '../../../resources/items/item_5_shema.json'
 import abilitySchema from '../../../resources/items/item_4_shema.json'
 import { effectParameterOptions, setEffectParameter } from '@/features/items/editor/effectParameterOptions'

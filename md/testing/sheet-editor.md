@@ -54,11 +54,9 @@
 выполните из корня `node compose/scripts/android-inventory-grid.mjs emulator-5580 build/bags`.
 
 Перед переносом эталона запустите из корня `node frontend/scripts/character-rules-fixtures.mjs --check`.
-При изменении правил проверьте различия сгенерированного файла в
-`native/fixtures`, затем синхронизируйте `compose/fixtures/reference/character-rules.json`.
-Сверка `node compose/parity/check.mjs --compare-vue` проверяет обе копии и
-вычисление исходных примеров Vue. Для автономной сборки Compose исходники Vue
-по-прежнему не нужны.
+При изменении правил проверьте различия в `compose/fixtures/reference/character-rules.json`.
+Сверка `node compose/parity/check.mjs --compare-vue` сопоставляет этот эталон
+с вычислениями Vue. Автономная сборка Compose читает сохранённый эталон.
 
 ## Первый кадр характеристик
 

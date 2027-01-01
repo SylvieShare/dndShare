@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 
-const fixtures = JSON.parse(readFileSync(new URL('../../../native/fixtures/game-mechanics/effect-bindings.json', import.meta.url), 'utf8'))
+const fixtures = JSON.parse(readFileSync(new URL('../../../testdata/game-mechanics/effect-bindings.json', import.meta.url), 'utf8'))
 const fieldNames = { value: 'Начальное значение', step: 'Размер шага', multiplier: 'Прибавка за шаг', minimum: 'Минимум результата', maximum: 'Максимум результата' }
 
 for (const width of [390, 820, 1440]) for (const caseIndex of [0, 1]) {
@@ -57,13 +57,16 @@ for (const width of [390, 820, 1440]) for (const caseIndex of [0, 1]) {
     await submit.click()
     expect(saved.data.status_effects[0].parameter_bindings).toEqual([fixture.binding])
     expect(saved.data.status_effects[0].effect).toEqual({ id: fixture.effect.id })
+    const edit = page.getByRole('button', { name: 'Редактировать заклинание', exact: true })
+    await expect(edit).toBeVisible()
     await page.reload()
-    await page.getByRole('button', { name: 'Редактировать заклинание', exact: true }).click()
+    await edit.click()
     await expect(source).toHaveValue('slot_increase')
     for (const [key, label] of Object.entries(fieldNames)) {
       if (fixture.binding[key] != null) await expect(page.getByRole('spinbutton', { name: label, exact: true })).toHaveValue(String(fixture.binding[key]))
     }
     await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
+    await expect(edit).toBeVisible()
     expect(saved.data.status_effects[0].parameter_bindings).toEqual([fixture.binding])
   })
 }

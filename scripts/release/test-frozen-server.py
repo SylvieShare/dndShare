@@ -1,4 +1,5 @@
 """Rehearse two trusted release archives on loopback with an ephemeral PostgreSQL."""
+import base64
 import hashlib
 import http.client
 import json
@@ -188,17 +189,47 @@ def verify_catalogue_rollback(previous, binary, sha, dsn, cookie, records):
     print("Verified catalogue retry through a rollback to a server without keyed creates")
 
 
-def rehearse(previous, candidate, snapshots=False, catalogue=False):
+def check_release_pair(previous, candidate, frontend_update=False):
+    old, new = previous["frontend"], candidate["frontend"]
+    if not frontend_update:
+        check(old == new, "Expected the same signed frontend")
+        return
+    check(new["build"] > old["build"] and new["sourceHash"] != old["sourceHash"],
+          "Expected a newer, different frontend")
+    for field in ("nativeRuntime", "apiContract", "dataContract"):
+        check(old[field] == new[field], "Incompatible frontend " + field)
+    check(previous["android"] == candidate["android"], "Android version changed")
+    check(previous["publicKey"].strip() == candidate["publicKey"].strip(), "Frontend signing key changed")
+
+
+def check_update_package(site, info, envelope):
+    payload = json.loads(base64.b64decode(json.loads(envelope)["payload"], validate=True))
+    check(payload["format"] == 1 and payload["applicationId"] == "ru.dndshare.client",
+          "Unexpected frontend package")
+    check(all(payload.get(field) == value for field, value in info["frontend"].items()),
+          "Update metadata disagrees with the archive")
+    digest = payload["bundleSha256"]
+    check(isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest), "Invalid update archive name")
+    bundle = digest + ".zip"
+    check(info.get("frozenBundle", bundle) == bundle, "Wrong update archive")
+    data = site.request("/api/frontend-updates/" + bundle)[0]
+    check(len(data) == payload["bundleBytes"] and hashlib.sha256(data).hexdigest() == digest,
+          "Update archive changed")
+
+
+def rehearse(previous, candidate, snapshots=False, catalogue=False, frontend_update=False):
     env = dict(os.environ)
     env.pop("DNDSHARE_TEST_DSN", None)
     with tempfile.TemporaryDirectory(prefix="dnd-web-") as directory, postgres(env) as database:
         base = Path(directory)
         old = unpack(previous, base / "old")
         new = unpack(candidate, base / "next")
-        check(old["frontend"] == new["frontend"], "Expected the same signed frontend")
+        check(bool(new.get("frozenBundle")), "Expected the signed bundle in candidate metadata")
+        check_release_pair(old, new, frontend_update)
         dsn = database["DNDSHARE_TEST_DSN"]
         with serve(base / "old", old["backend"]["commitSha"], dsn) as first:
             envelope = check_hosts(first, old)
+            check_update_package(first, old, envelope)
             # Match the minimum catalogue in internal/web/auth_integration_test.go.
             subprocess.run(["psql", "-X", "-v", "ON_ERROR_STOP=1", dsn, "-c",
                             "INSERT INTO dndshare.source(id,name) VALUES(1,'DND5e');"
@@ -211,10 +242,9 @@ def rehearse(previous, candidate, snapshots=False, catalogue=False):
             cookie = session(headers)
             first.authenticated(cookie, login)
             with serve(base / "next", new["backend"]["commitSha"], dsn) as second:
-                check(check_hosts(second, new) == envelope, "Signed update changed")
-                bundle = new["frozenBundle"]
-                data = second.request("/api/frontend-updates/" + bundle)[0]
-                check(hashlib.sha256(data).hexdigest()+".zip" == bundle, "Update archive changed")
+                next_envelope = check_hosts(second, new)
+                check((next_envelope != envelope) == frontend_update, "Unexpected change to signed update")
+                check_update_package(second, new, next_envelope)
                 second.authenticated(cookie, login)
                 if snapshots:
                     copied = exercise_snapshot(second, cookie, dsn)
@@ -242,7 +272,9 @@ def rehearse(previous, candidate, snapshots=False, catalogue=False):
 
 if __name__ == "__main__":
     flags = set(sys.argv[3:])
-    if len(sys.argv) < 3 or flags - {"--snapshot-copy", "--catalogue-receipts"}:
-        raise SystemExit("Pass previous and candidate web directories, optionally --snapshot-copy --catalogue-receipts")
+    if len(sys.argv) < 3 or flags - {"--snapshot-copy", "--catalogue-receipts", "--frontend-update"}:
+        raise SystemExit("Pass previous and candidate web directories, optionally "
+                         "--snapshot-copy --catalogue-receipts --frontend-update")
     rehearse(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(),
-             snapshots="--snapshot-copy" in flags, catalogue="--catalogue-receipts" in flags)
+             snapshots="--snapshot-copy" in flags, catalogue="--catalogue-receipts" in flags,
+             frontend_update="--frontend-update" in flags)

@@ -8,7 +8,7 @@ import re
 from catalogue_snapshot import download, referenced_items
 
 ROOT = Path(__file__).resolve().parents[2]
-DERIVED_FIXTURE = ROOT / "native/fixtures/game-mechanics/derived-rules.json"
+DERIVED_FIXTURE = ROOT / "testdata/game-mechanics/derived-rules.json"
 IMPORT_METADATA = {"edition_key", "import_fingerprint", "rules_source"}
 ROLL_SCOPES = {"attack", "ability_check", "skill_check", "saving_throw", "initiative", "tool"}
 # Values are names of collections on the declared source item. Omitting a reference is valid.

@@ -1,7 +1,6 @@
 // Only local, synthetic session data. Never use an existing browser profile.
 import assert from 'node:assert/strict'
 import {existsSync,copyFileSync,mkdirSync,mkdtempDisposableSync,readFileSync,writeFileSync} from 'node:fs'
-import {tmpdir} from 'node:os'
 import {dirname,join,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import http from 'node:http'
@@ -96,7 +95,8 @@ try{for(const name of names){
     }
     const options={locale:'ru-RU',viewport:{width:390,height:915},serviceWorkers:'allow'}
     if(restart){
-      profile=mkdtempDisposableSync(join(tmpdir(),'dndshare-browser-'))
+      // Measure storage on the same volume as the requested report.
+      profile=mkdtempDisposableSync(join(dir,'profile-'))
       ctx=await engines[name].launchPersistentContext(profile.path,{...options,headless:true})
     }else{
       browser=await engines[name].launch({headless:true})
