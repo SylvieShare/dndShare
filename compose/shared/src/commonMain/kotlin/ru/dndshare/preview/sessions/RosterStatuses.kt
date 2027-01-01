@@ -38,7 +38,9 @@ internal fun NpcConditionPicker(desk: EncounterSession, original: JsonObject) {
 }
 
 @Composable
-internal fun ParticipantStatuses(view: SessionView, player: JsonObject, items: Map<Long, CatalogueItem>) {
+internal fun ParticipantStatuses(
+    view: SessionView, player: JsonObject, items: Map<Long, CatalogueItem>, edit: (RosterEffectFocus) -> Unit,
+) {
     if (!view.master || player["canOpenSheet"] != JsonPrimitive(true) || player.text("charUuid").isBlank()) return
     val values = player["data"].objectValue()["values"].objectValue()
     val nav = LocalNav.current
@@ -59,19 +61,24 @@ internal fun ParticipantStatuses(view: SessionView, player: JsonObject, items: M
     }
     val instances = values["states"].arrayValue().filterIsInstance<JsonObject>()
     if (instances.isEmpty()) return
+    val uidCounts = remember(instances) { instances.groupingBy { it.text("uid") }.eachCount() }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for (instance in instances) {
             val effect = instance["effect_id"].referenceId() ?: continue
-            StatusBadge(items[effect], effect, instance) { nav.go(sheet + "&tab=states") }
+            StatusBadge(items[effect], effect, instance) {
+                val uid = instance.text("uid")
+                if (uid.isNotBlank() && uidCounts[uid] == 1) edit(RosterEffectFocus(player.text("charUuid"), instance))
+                else nav.go(sheet + "&tab=states")
+            }
         }
     }
 }
 
 @Composable
 internal fun EncounterStatuses(desk: EncounterSession, row: JsonObject, participant: JsonObject?,
-                              items: Map<Long, CatalogueItem>) {
+                              items: Map<Long, CatalogueItem>, edit: (RosterEffectFocus) -> Unit) {
     if (row.text("type") != "npc") {
-        if (participant != null) ParticipantStatuses(desk.view, participant, items)
+        if (participant != null) ParticipantStatuses(desk.view, participant, items, edit)
         return
     }
     if (desk.view.session.systemName == "Cyberpunk") return

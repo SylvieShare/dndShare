@@ -170,17 +170,87 @@ try {
   }
   await gm.setViewportSize({width:390,height:915})
   await gm.waitForTimeout(550)
-  const sheetPath='/char/'+hero
-  await tap(gm,100,877)
-  await gm.waitForURL(url=>{
-    const route=new URL(url.hash.slice(1),origin)
-    return route.pathname===sheetPath && route.searchParams.get('session')===uuid &&
-      route.searchParams.get('tab')==='states'
-  },{timeout:14000})
-  await gm.waitForTimeout(850)
+  const workspace=gm.url(),endpoint=actor+'/data'
+  async function openEffect() {
+    const opened=gm.waitForResponse(r=>r.url()===actor && r.ok(),{timeout:14000})
+    await tap(gm,100,877)
+    await opened
+    await gm.waitForTimeout(850)
+    assert.equal(gm.url(),workspace,'Effect editor replaced the master workspace')
+  }
+  async function closeEffect() {
+    await gm.keyboard.press('Escape')
+    await gm.waitForTimeout(550)
+  }
+  await openEffect()
   await shot(gm,'effect-editor')
-  const hidden=publicRead(row=>row?.states.length===0 && row.health.current==null)
-  await patchSheet(owner,patch(['values','states'],[]))
+  await tap(gm,342,625)
+  await tap(gm,100,753)
+  await gm.keyboard.press('Control+KeyA')
+  await gm.keyboard.insertText('7')
+  await gm.waitForTimeout(300)
+  const packets=[]
+  const loseReceipt=async route=>{
+    packets.push(route.request().postData())
+    if(packets.length!==1)return route.continue()
+    const committed=await route.fetch()
+    assert.ok(committed.ok(),await committed.text())
+    await route.abort()
+  }
+  await gm.route(endpoint,loseReceipt)
+  const lost=gm.waitForEvent('requestfailed',{predicate:r=>r.url()===endpoint && r.method()==='PATCH',timeout:12000})
+  const ownerUpdate=owner.waitForResponse(async r=>r.url()===actor && r.ok() &&
+    (await r.json().catch(()=>({}))).data?.values?.states?.[0]?.duration?.value===7,{timeout:16000})
+  await tap(gm,323,882)
+  await Promise.all([lost,ownerUpdate])
+  await shot(gm,'effect-receipt-lost')
+  const retry=gm.waitForResponse(r=>r.url()===endpoint && r.request().method()==='PATCH' && r.ok(),{timeout:12000})
+  await tap(gm,285,884)
+  await retry
+  await gm.unroute(endpoint,loseReceipt)
+  assert.equal(packets.length,2)
+  assert.equal(packets[0],packets[1],'Retry changed the command after the reply was lost')
+  const sent=JSON.parse(packets[0])
+  assert.deepEqual(sent.patches[0].path,['values','states',{id:'trap-cold',idField:'uid'}])
+  const edited=(await member(gm)).data.values.states[0]
+  assert.equal(edited.params.level,3)
+  assert.equal(edited.duration.value,7)
+  assert.equal(edited.concentration,true)
+  assert.deepEqual(edited.source,sources[1].source)
+  assert.equal((await member(gm)).version,sent.baseVersion+1)
+  await gm.waitForTimeout(1100)
+  await shot(gm,'effect-saved')
+
+  const sibling=state('other-cold','Второй источник','rounds',5)
+  await patchSheet(owner,patch(['values','states'],[edited,sibling]))
+  await gm.waitForTimeout(1000)
+  await openEffect()
+  await tap(gm,342,625)
+  const otherEdit={...edited,params:{level:6}}
+  const changeBeforeDelivery=async route=>{
+    await patchSheet(owner,patch(['values','states'],[otherEdit,sibling]))
+    await route.continue()
+  }
+  await gm.route(endpoint,changeBeforeDelivery,{times:1})
+  const clash=gm.waitForResponse(r=>r.url()===endpoint && r.status()===409,{timeout:14000})
+  await tap(gm,324,883)
+  await clash
+  await gm.waitForTimeout(950)
+  assert.deepEqual((await member(gm)).data.values.states,[otherEdit,sibling])
+  await shot(gm,'effect-conflict')
+  await closeEffect()
+
+  await openEffect()
+  await tap(gm,75,815)
+  const removed=gm.waitForResponse(r=>r.url()===endpoint && r.request().method()==='PATCH' && r.ok(),{timeout:12000})
+  await tap(gm,312,884)
+  const removal=await removed
+  assert.equal(removal.request().postDataJSON().patches[0].op,'remove')
+  assert.deepEqual((await member(gm)).data.values.states,[sibling])
+  await gm.waitForTimeout(950)
+  await shot(gm,'effect-removed')
+
+  const hidden=publicRead(row=>row?.states.length===1 && row.health.current==null)
   await json(await gm.request.put(present,{data:{...setup,showHealth:false}}))
   await hidden
   await setting(false)
@@ -191,8 +261,23 @@ try {
   await shot(peer,'peer-redacted')
   await shot(screen,'screen-redacted')
   assert.equal(await dangerInk(peer,{x:305,y:438,width:60,height:32}),0,'Peer retained health after being denied')
-  assert.deepEqual(errors,[])
-  console.log('Verified master-to-sheet HP, party effects, public de-duplication, independent effects, reconnect and player visibility')
+
+  await openEffect()
+  await tap(gm,342,625)
+  const writes=()=>requests.filter(line=>line.startsWith('guest ') && line.includes(' PATCH /api/char/')).length
+  const beforeRevoke=writes()
+  assert.equal((await owner.request.delete(room+'/leave')).status(),204)
+  await gm.waitForTimeout(1100)
+  assert.ok(!(await json(await gm.request.get(room))).participants.some(row=>row.charUuid===hero))
+  await shot(gm,'effect-revoked')
+  await tap(gm,323,883)
+  assert.equal(writes(),beforeRevoke,'A revoked editor still submitted its draft')
+  const remaining=await json(await owner.request.get(actor))
+  assert.deepEqual(remaining.data.values.states,[sibling])
+  assert.equal(errors.filter(line=>line==='guest 409 /api/char/'+hero+'/data').length,1)
+  assert.deepEqual(errors.filter(line=>line!=='guest 409 /api/char/'+hero+'/data' &&
+    line!=='owner 403 /api/sessions/'+uuid),[])
+  console.log('Verified master-to-sheet HP, party effects, public de-duplication, independent effects, editing and duplicate receipt, conflict, revocation and player visibility')
 } finally {
   await browser.close()
 }
