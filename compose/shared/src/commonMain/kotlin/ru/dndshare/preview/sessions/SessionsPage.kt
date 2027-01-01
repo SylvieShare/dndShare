@@ -295,6 +295,7 @@ internal fun SessionPage(id: String, requested: Long?, reader:@Composable (Sessi
             val label = (temporaryTab ?: tab).takeIf { view.master || it in playerTabs } ?: "Партия"
             LaunchedEffect(label) { if (label!="Бой") canvas.combatSource=null }
             val kind=worldTabs.entries.find { it.value==label }?.key
+            val display=if (view.master && (label=="Экран" || kind==StoryKind.Material)) sessionDisplay(view) else null
             var reserves by remember(id, view.myRole) { mutableStateOf(false) }
             val visible = kind != null || label in setOf("Сюжет", "Бой") || reserves
             if (view.master && visible) SideEffect { canvas.encounter.mounted = true }
@@ -329,9 +330,11 @@ internal fun SessionPage(id: String, requested: Long?, reader:@Composable (Sessi
                     if (view.master && kind!=null) {
                         Box(Modifier.fillMaxSize()) {
                             StoryWorkspace(requireNotNull(desk),canvas,roster,request::retry,::select,::show) {
-                                WorldPage(view,kind,mark,request.revision,guard,::show,reader) { chapter,scene ->
-                                    canvas.enterFromWorld(chapter,scene,mark)
-                                    select("Сюжет")
+                                CompositionLocalProvider(LocalSessionDisplay provides display) {
+                                    WorldPage(view,kind,mark,request.revision,guard,::show,reader) { chapter,scene ->
+                                        canvas.enterFromWorld(chapter,scene,mark)
+                                        select("Сюжет")
+                                    }
                                 }
                             }
                             if (battleOverWorld) Column(Modifier.fillMaxSize().background(Share.colors.background)) {
@@ -362,7 +365,7 @@ internal fun SessionPage(id: String, requested: Long?, reader:@Composable (Sessi
                         }
                     } else Page {
                         when (label) {
-                            "Экран" -> DisplaySettings(view)
+                            "Экран" -> DisplaySettings(view,requireNotNull(display))
                             "Настройки" -> SessionPreferences(view, request::retry, guide::start)
                             "Партия" -> {
                                 if (view.master) {

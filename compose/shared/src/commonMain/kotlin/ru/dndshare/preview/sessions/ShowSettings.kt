@@ -63,13 +63,13 @@ internal fun SessionPreferences(view: SessionView, refresh: () -> Unit, teach: (
 }
 
 @Composable
-internal fun DisplaySettings(view: SessionView) {
+internal fun DisplaySettings(view: SessionView,display:SessionDisplay) {
     val sessions = LocalSpace.current.sessions
     val screen = publicScreenLink(view.session.displayCode)
     val map = publicScreenLink(view.session.displayCode,map=true)
-    val action = rememberAction()
-    val state = rememberRequest(view.session.uuid) { sessions.presentation(view) }
-    val materials = rememberRequest(view.session.uuid) { sessions.story(view).materials() }
+    val action = display.action
+    val materials = rememberRequest(sessions,view.session.uuid) { sessions.story(view).materials() }
+    var draft by remember(view.session.uuid) { mutableStateOf(PresentationDraft()) }
     ShareHeading("Экран игроков")
     ShareValueRow("Код экрана", view.session.displayCode, filled = true)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -77,22 +77,33 @@ internal fun DisplaySettings(view: SessionView) {
         ShareSecondaryButton(map.open) { Text("Открыть карту") }
     }
     Feedback(action)
-    Loaded(state) { original ->
-        var form by remember(original) { mutableStateOf(original) }
-        fun set(key: String, value: JsonElement) { form = JsonObject(form + (key to value)) }
+    Loaded(display.state) { original ->
+        val active = original["material"].objectValue().text("name")
+        val status = when {
+            !original.isShowing() -> "Экран затемнён"
+            active.isNotBlank() -> "На экране"
+            original.text("mode") == "combat" -> "Бой"
+            else -> "Пустой экран"
+        }
+        ShareValueRow(status,active,filled=true)
+        DisplayCommands(display,original)
+        val form=draft.form(original)
+        fun set(key: String, value: JsonElement) { draft=draft.set(original,key,value) }
+        val conflict=draft.conflicts(original)
         val mode = form.text("mode")
         val modes = listOf("idle","material","combat")
         ScrollTabs(listOf("Пустой экран","Материал","Бой"), modes.indexOf(mode).coerceAtLeast(0)) {
-            set("mode",JsonPrimitive(modes[it]))
-            if (it != 1) set("materialId", JsonNull)
+            val next=modes[it]
+            draft=draft.chooseOutput(original,next,if (next=="material") form["materialId"] ?: JsonNull else JsonNull)
         }
-        val selected=materials.value?.get("materials").arrayValue().filterIsInstance<JsonObject>()
-            .firstOrNull { it["id"]==form["materialId"] }
+        val selected=(original["material"] as? JsonObject)?.takeIf { it["id"]==form["materialId"] }
+            ?: materials.value?.get("materials").arrayValue().filterIsInstance<JsonObject>()
+                .firstOrNull { it["id"]==form["materialId"] }
         if (mode == "material") Loaded(materials) { doc ->
-            EntityPicker("Материал", doc["materials"].arrayValue(), form["materialId"]) { set("materialId", it) }
+            EntityPicker("Материал", doc["materials"].arrayValue(), form["materialId"]) { draft=draft.chooseOutput(original,"material",it) }
         }
         ShareTile(Modifier.fillMaxWidth()) {
-            for ((key, title) in listOf("visible" to "Показывать игрокам", "broadcastMusic" to "Передавать музыку",
+            for ((key, title) in listOf("broadcastMusic" to "Передавать музыку",
                 "showHealth" to "Показывать здоровье", "showGraveyard" to "Показывать выбывших")) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(title, Modifier.weight(1f))
@@ -114,19 +125,20 @@ internal fun DisplaySettings(view: SessionView) {
             ChooseRow("Переход", listOf("cut" to "Мгновенный","fade" to "Плавный"),
                 listOf(form.text("transition"))) { set("transition",JsonPrimitive(it)) }
         }
+        if (conflict) ShareHint("Оформление изменилось в другом окне. Проверьте черновик перед применением.")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             ShareButton({
-                action.run { state.value = sessions.present(view, form, selected) }
-            }, enabled = form != original && (mode != "material" || selected!=null && !materials.loading),
+                display.apply(form,selected) { draft=PresentationDraft() }
+            }, enabled = display.ready && draft.changed(original) && !conflict &&
+                (mode != "material" || selected!=null && !materials.loading),
                 busy = action.busy) { Text("Применить") }
-            ShareSecondaryButton({
-                action.run {
-                    val updated = sessions.present(view, JsonObject(original + ("visible" to JsonPrimitive(false))))
-                    form = updated
-                    state.value = updated
-                }
-            }, enabled = !action.busy) { Text("Затемнить экран") }
-            ShareTextButton({ form = original; state.retry(); materials.retry() }, enabled = !action.busy) { Text("Обновить") }
+            if (conflict) ShareTextButton({ draft=draft.rebase(original) },enabled=display.ready) {
+                Text("Оставить мой черновик")
+            }
+            if (draft.changed(original)) ShareTextButton({ draft=PresentationDraft() },enabled=!action.busy) {
+                Text("Сбросить черновик")
+            }
+            ShareTextButton({ display.refresh();materials.retry() },enabled=!action.busy) { Text("Обновить") }
         }
     }
 }

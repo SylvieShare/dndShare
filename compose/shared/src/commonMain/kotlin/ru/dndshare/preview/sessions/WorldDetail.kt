@@ -145,7 +145,7 @@ internal fun WorldDetail(
     }
 
     @Composable fun actions() {
-        Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
             @Composable fun command(icon:org.jetbrains.compose.resources.DrawableResource,label:String,
                                     destructive:Boolean=false,run:()->Unit) {
                 ShareIconButton(run,Modifier.size(38.dp).background(Share.colors.raised,MaterialTheme.shapes.small),
@@ -154,7 +154,7 @@ internal fun WorldDetail(
                         if (destructive) Share.colors.danger else Share.colors.text)
                 }
             }
-            if (kind==StoryKind.Material) BroadcastMaterial(view,item,!busy && active==null)
+            if (kind==StoryKind.Material) BroadcastMaterial(item,!busy && active==null)
             if (kind==StoryKind.Location) {
                 command(Res.drawable.lucide_folder_plus,"Вложить место") { edit(Editing(kind,parent=ref.id)) }
                 command(Res.drawable.lucide_user_round_plus,"Добавить NPC") { edit(Editing(StoryKind.Npc,relation=ref)) }

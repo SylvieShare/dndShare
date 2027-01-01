@@ -20,6 +20,8 @@ data class SessionView(
     val master get() = myRole == "gm"
 }
 
+enum class PresentationCommand { Blackout, Resume, RemoveMaterial }
+
 class Sessions internal constructor(private val http: Transport, private val stream: EventStream?, private val drafts:FormDrafts?=null,
     private val screens:PublicScreens=PublicScreens(http,stream)) {
     fun screenEvents(id: String,channel: ScreenChannel) = when(channel) {
@@ -136,17 +138,32 @@ class Sessions internal constructor(private val http: Transport, private val str
             throw e
         }
     }
+    /** Change the screen that the master reviewed, using the same conditional write as the form. */
+    suspend fun presentationCommand(view:SessionView,state:JsonObject,command:PresentationCommand):JsonObject {
+        val changes = when (command) {
+            PresentationCommand.Blackout -> mapOf("visible" to JsonPrimitive(false))
+            PresentationCommand.Resume -> mapOf("visible" to JsonPrimitive(true))
+            PresentationCommand.RemoveMaterial -> {
+                require(state.text("mode") == "material")
+                mapOf("mode" to JsonPrimitive("idle"),"visible" to JsonPrimitive(true),"materialId" to JsonNull,
+                    "effect" to JsonPrimitive("none"),"transition" to JsonPrimitive("fade"))
+            }
+        }
+        val selection = if (command == PresentationCommand.Resume) state["material"] as? JsonObject else null
+        return present(view,JsonObject(state+changes),selection)
+    }
+
     /** Recheck the disclosed content and preserve every other display setting. */
-    suspend fun showMaterial(view:SessionView,selected:JsonObject) {
+    suspend fun showMaterial(view:SessionView,selected:JsonObject,screen:JsonObject?=null):JsonObject {
         require(view.master)
         val id=selected.text("id").toLongOrNull()?.takeIf { it>0 } ?: throw Problem(400,"Не выбран материал.")
-        val state=presentation(view)
+        val state=screen ?: presentation(view)
         val available=story(view).materials()["materials"] as? JsonArray
         val current=available?.filterIsInstance<JsonObject>()?.singleOrNull { it.text("id")==id.toString() }
             ?: throw Problem(404,"Материал больше недоступен.")
         if (listOf("name","kind","assetId","assetUrl","content","caption","noteStyle").any { selected[it]!=current[it] })
             throw Problem(409,"Содержимое изменилось. Обновите карточку и проверьте её перед показом.")
-        present(view,JsonObject(state+mapOf("visible" to JsonPrimitive(true),"mode" to JsonPrimitive("material"),
+        return present(view,JsonObject(state+mapOf("visible" to JsonPrimitive(true),"mode" to JsonPrimitive("material"),
             "materialId" to JsonPrimitive(id))),current)
     }
     suspend fun addMap(view:SessionView,map:MapSummary):String {

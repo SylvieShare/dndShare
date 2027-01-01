@@ -92,6 +92,43 @@ class SessionMediaTest {
         assertEquals(1,writes.size)
     }
 
+    @Test fun quickDisplayCommandsHoldSeparateVersionsForTheScreenAndMaterial()=runTest {
+        val sent=mutableListOf<JsonObject>()
+        val service=Sessions(Transport { path,method,body ->
+            assertEquals("/api/sessions/table/presentation",path)
+            assertEquals("PUT",method)
+            sent+=json(requireNotNull(body))
+            Response(200,"{}")
+        },null)
+        val before=json("""{"revision":7,"mode":"material","visible":true,"materialId":41,
+            "material":{"id":41,"editVersion":"letter-41"},"effect":"snow","displayScale":110,
+            "transition":"cut","broadcastMusic":true,"showHealth":false}""")
+        service.presentationCommand(dm,before,PresentationCommand.Blackout)
+        val hidden=JsonObject(before+mapOf("visible" to JsonPrimitive(false),"revision" to JsonPrimitive(8)))
+        service.presentationCommand(dm,hidden,PresentationCommand.Resume)
+        service.presentationCommand(dm,hidden,PresentationCommand.RemoveMaterial)
+        assertEquals(JsonPrimitive(7),sent[0]["expectedRevision"])
+        assertEquals(JsonPrimitive(false),sent[0]["visible"])
+        assertEquals(JsonPrimitive(41),sent[0]["materialId"])
+        assertNull(sent[0]["expectedMaterialVersion"])
+        assertEquals(JsonPrimitive(8),sent[1]["expectedRevision"])
+        assertEquals(JsonPrimitive("letter-41"),sent[1]["expectedMaterialVersion"])
+        assertEquals(JsonPrimitive(true),sent[1]["visible"])
+        assertEquals(JsonPrimitive("idle"),sent[2]["mode"])
+        assertEquals(JsonNull,sent[2]["materialId"])
+        assertEquals(JsonPrimitive("none"),sent[2]["effect"])
+        assertEquals(JsonPrimitive("fade"),sent[2]["transition"])
+        for (command in sent) {
+            assertEquals(JsonPrimitive(110),command["displayScale"])
+            assertEquals(JsonPrimitive(true),command["broadcastMusic"])
+            assertEquals(JsonPrimitive(false),command["showHealth"])
+        }
+        assertEquals(409,assertFailsWith<Problem> {
+            service.presentationCommand(dm,JsonObject(hidden-"material"),PresentationCommand.Resume)
+        }.status)
+        assertEquals(3,sent.size)
+    }
+
     @Test fun imageAndVideoUseExistingServerIdsAndNoPrivateUrls()=runTest {
         val sent=mutableListOf<JsonObject>()
         val story=Story(Transport { path,method,body ->

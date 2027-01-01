@@ -159,27 +159,42 @@ internal fun ImageCatalogue(
 }
 
 @Composable
-internal fun BroadcastMaterial(view:SessionView,row:JsonObject,enabled:Boolean) {
-    val sessions=LocalSpace.current.sessions
-    val action=rememberAction()
-    var confirm by remember { mutableStateOf(false) }
-    var shown by remember(row) { mutableStateOf(false) }
-    ShareTextButton({ confirm=true;action.error=null },enabled=enabled && !action.busy) {
-        Text(if (shown) "Показать ещё раз" else "Показать игрокам")
+internal fun BroadcastMaterial(row:JsonObject,enabled:Boolean) {
+    val display=LocalSessionDisplay.current ?: return
+    val current=display.state.value
+    val active=current?.takeIf { it.text("mode")=="material" && it["materialId"]==row["id"] }
+    var confirmation by remember(row["id"]) { mutableStateOf<Pair<JsonObject,JsonObject>?>(null) }
+    Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+        if (active!=null) {
+            ShareHint(if (active.isShowing()) "Материал на экране" else "Экран затемнён")
+            DisplayCommands(display,active,enabled)
+        } else ShareTextButton({
+            if (current!=null) {
+                confirmation=current to row
+                display.action.error=null
+            }
+        },enabled=enabled && display.ready) { Text("Показать игрокам") }
+        if (display.state.failure!=null) {
+            ShareHint(display.state.failure.orEmpty())
+            ShareTextButton(display::refresh,enabled=!display.action.busy) { Text("Обновить экран") }
+        }
+        if (confirmation==null) Feedback(display.action)
     }
-    if (confirm) ShareDialog(onDismissRequest={ if (!action.busy) confirm=false },
-        title={ ShareHeading("Показать материал игрокам?") },
-        text={ Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            Text(row.text("name"))
-            ShareHint("Материал появится на подключённых экранах игроков.")
-            Feedback(action)
-        } },
-        confirmButton={ ShareButton({ action.run {
-            sessions.showMaterial(view,row)
-            shown=true
-            confirm=false
-        } },busy=action.busy) { Text("Показать") } },
-        dismissButton={ ShareTextButton({ confirm=false },enabled=!action.busy) { Text("Отмена") } })
+    confirmation?.let { (before,item) ->
+        val fresh=before["revision"]==current?.get("revision") && item==row
+        ShareDialog(onDismissRequest={ if (!display.action.busy) confirmation=null },
+            title={ ShareHeading("Показать материал игрокам?") },
+            text={ Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Text(item.text("name"))
+                ShareHint(if (fresh) "Материал появится на подключённых экранах игроков."
+                    else "Экран или материал изменился. Откройте показ заново.")
+                Feedback(display.action)
+            } },
+            confirmButton={ ShareButton({
+                display.show(before,item) { confirmation=null }
+            },enabled=enabled && display.ready && fresh,busy=display.action.busy) { Text("Показать") } },
+            dismissButton={ ShareTextButton({ confirmation=null },enabled=!display.action.busy) { Text("Отмена") } })
+    }
 }
 
 // Keep the platform video surface out of the scrolling card. An explicit

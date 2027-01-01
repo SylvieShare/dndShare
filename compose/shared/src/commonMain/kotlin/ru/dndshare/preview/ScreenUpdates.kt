@@ -7,13 +7,14 @@ import ru.dndshare.data.ScreenChannel
 
 @Composable
 internal fun ScreenUpdates(
-    id: String,channel: ScreenChannel,request: Request<*>,interval: Long,action: Action? = null, onEvent: () -> Unit = {},
+    id: String,channel: ScreenChannel?,request: Request<*>,interval: Long,action: Action? = null, onEvent: () -> Unit = {},
 ) {
     val sessions = LocalSpace.current.sessions
     val offline = LocalOffline.current
+    val active = channel != null || LocalForeground.current
     val notify by rememberUpdatedState(onEvent)
-    LaunchedEffect(sessions,id,channel,request,offline) {
-        if (!channel.canRefresh(offline)) return@LaunchedEffect
+    LaunchedEffect(sessions,id,channel,request,offline,active) {
+        if (!active || !(channel?.canRefresh(offline) ?: !offline)) return@LaunchedEffect
         // Both notifications and the fallback clock feed a single conflated reader.
         val heartbeats = flow {
             while (currentCoroutineContext().isActive) {
@@ -21,7 +22,8 @@ internal fun ScreenUpdates(
                 emit(Unit)
             }
         }
-        merge(heartbeats,sessions.screenEvents(id,channel).onEach { notify() }).conflate().collect {
+        val events = if (channel==null) emptyFlow() else sessions.screenEvents(id,channel).onEach { notify() }
+        merge(heartbeats,events).conflate().collect {
             delay(100)
             snapshotFlow { !request.loading && action?.busy != true }.first { it }
             request.retry()

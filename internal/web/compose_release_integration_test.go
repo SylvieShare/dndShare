@@ -243,6 +243,10 @@ INSERT INTO dndshare.item_version_compatibility(item_id,source_version_id,status
 	}, "peer")
 }
 
+func TestComposeDisplayControlsPostgres(t *testing.T) {
+	runComposeFixture(t, "display-controls-postgres.mjs", dndReleaseSheet)
+}
+
 func TestComposeDisplayMaterialsPostgres(t *testing.T) {
 	runSeededComposeFixture(t, "display-materials-postgres.mjs", dndReleaseSheet, func(t *testing.T, f authHTTPFixture) {
 		_, err := f.pool.Exec(t.Context(), `INSERT INTO dndshare.storage_image(id,user_id,key,url,type)
