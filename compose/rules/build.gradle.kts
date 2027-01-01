@@ -57,6 +57,11 @@ if (wizardMatrix != null) {
     }
     tasks.named<Test>("jvmTest") {
         if (baseline) dependsOn("restoreWizardBaseline")
+        if (baseline) {
+            val origins = rootProject.file("parity/wizard-origins.json")
+            inputs.file(origins)
+            systemProperty("creation.origins", origins.absolutePath)
+        }
         inputs.file(matrix)
         systemProperty("creation.matrix", matrix.absolutePath)
     }

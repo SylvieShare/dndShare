@@ -4,6 +4,8 @@ import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 
+private val shortAbilities = listOf("СИЛ","ЛОВ","ВЫН","ИНТ","МДР","ХАР")
+
 data class CreationSummary(
     val badges: List<String>,
     val facts: List<Pair<String, String>>,
@@ -80,17 +82,27 @@ fun CreationContext.summaryFor(candidate: CatalogueItem, selected: Boolean = fal
     val badges = buildList {
         val speed = last("speed")
         if (speed.isNotBlank()) add("$speed фт.")
-        if (last("size").isNotBlank() && ((selected && variant != null) || data["variants"].arrayValue().isEmpty()))
-            add(last("size"))
+        val sizes = sources.flatMap { it["variants"].arrayValue() }
+            .mapNotNull { it.objectValue().text("size").takeIf(String::isNotBlank) }.distinct()
+        val chosenSize = if (selected && race) variant?.text("size").orEmpty() else ""
+        val size = chosenSize.ifBlank {
+            if (sizes.size > 1) sizes.joinToString(" / ") else last("size").ifBlank { sizes.singleOrNull().orEmpty() }
+        }
+        if (size.isNotBlank()) add(size)
         if (data.text("creature_type").isNotBlank()) add(data.text("creature_type"))
         if (job && data.text("hit_die").isNotBlank()) add("Кость хитов · к" + data.text("hit_die").filter(Char::isDigit))
         if (race && draft.version != "2024") {
             val bonuses = sources.flatMap { it["asi"].arrayValue() }.map { it.objectValue() }
             for ((id, entries) in bonuses.groupBy { it["ability"].number() }) {
-                val stat = creationStats.getOrNull(id - 1) ?: continue
+                val stat = shortAbilities.getOrNull(id - 1) ?: continue
                 add(stat + " " + signed(entries.sumOf { it["bonus"].number() }))
             }
             val asi = sources.lastOrNull { it["asi_choice"] is JsonObject }?.get("asi_choice").objectValue()
+            if (bonuses.isEmpty() && asi["count"].number() == 0 && (!selected || variant == null) &&
+                sources.any { source -> source["variants"].arrayValue().any {
+                    val option = it.objectValue()
+                    option["asi"].arrayValue().isNotEmpty() || option["asi_choice"] is JsonObject
+                } }) add("Характеристики зависят от варианта")
             if (asi["count"].number() > 0) add("+" + asi["bonus"].number(1) + " на выбор × " + asi["count"].number())
         }
         if (candidate.typeId == 11L) addAll(names("skills", "15"))
@@ -121,8 +133,9 @@ fun CreationContext.summaryFor(candidate: CatalogueItem, selected: Boolean = fal
         val spellNames = spells.mapNotNull { items[it]?.name }
         if (spells.size == spellNames.size) fact("Дарованные заклинания", spellNames)
         else add("Дарованные заклинания" to spells.size.toString())
-        if (!selected && options.isNotEmpty()) {
-            val level = data["subclass_level"].number(3)
+        val level = data["subclass_level"].number(3)
+        // Later archetypes have no selector on the first-level sheet.
+        if (options.isNotEmpty() && (!selected || (job && level > 1))) {
             fact(if (race) "Разновидности" else "Архетипы · ур. $level", options.map { it.name })
         }
     }
@@ -133,7 +146,10 @@ fun CreationContext.summaryFor(candidate: CatalogueItem, selected: Boolean = fal
             if (count > 0) add("$title × $count")
         }
         if (data["variants"].arrayValue().isNotEmpty()) add("Вариант")
+        if (race && draft.version != "2024" && sources.any { it["asi_choice"].objectValue()["count"].number() > 0 })
+            add("Характеристики")
         if (job && !child && (data["starting_kit"] is JsonObject ||
+                data["starting_equipment"] is JsonObject || data["startingEquipment"] is JsonObject ||
                 rules["equipment"].objectValue().containsKey(classRuleKey(candidate)))) add("Снаряжение")
         if (options.isNotEmpty() && job && data["subclass_level"].number(3) == 1) add("Архетип")
         val casting = data["spellcasting"].objectValue()

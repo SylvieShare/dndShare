@@ -66,6 +66,9 @@ private class CreationIndex(rows: List<CatalogueItem>, draft: CreationDraft) {
     }
     val equipmentPool by lazy { EquipmentPool(catalogue) }
     val byType by lazy { catalogue.groupBy { it.typeId } }
+    val ancestry by lazy { OriginIndex(byType[3L].orEmpty(), byType[16L].orEmpty(), true) }
+    val classes by lazy { OriginIndex(byType[4L].orEmpty(), byType[17L].orEmpty(), false) }
+    fun origins(race: Boolean) = if (race) ancestry else classes
 }
 
 class CreationContext private constructor(
@@ -141,38 +144,11 @@ class CreationContext private constructor(
 
     /** Preview another origin without mutating selections or inheriting a previous branch. */
     fun boundFeatures(race: Boolean, parent: Long?, branch: Long?, level: Int = 1): List<CatalogueItem> =
-        index.byType[if (race) 3L else 4L].orEmpty().filter { item ->
-            val data = item.data
-            if (
-                    data["selection_parent_id"] != null &&
-                        data["selection_parent_id"] != JsonNull ||
-                    data["level"].number(1) > level
-            )
-                false
-            else {
-                val ids =
-                    data[if (race) "race_ids" else "class_ids"].arrayValue().mapNotNull {
-                        it.referenceId()
-                    }
-                val children =
-                    data[if (race) "subrace_ids" else "subclass_ids"].arrayValue().mapNotNull {
-                        it.referenceId()
-                    }
-                parent in ids && (children.isEmpty() || branch in children)
-            }
-        }
+        index.origins(race).features(parent, branch, level)
 
     fun children(key: String): List<CatalogueItem> =
         item(if (key == "subrace") "race" else "charClass")?.let(::branches).orEmpty()
 
-    fun branches(parent: CatalogueItem): List<CatalogueItem> {
-        val race = parent.typeId == 8L
-        val ids =
-            parent.data[if (race) "subraces" else "subclasses"].arrayValue().mapNotNull {
-                it.referenceId()
-            }
-        return index.byType[if (race) 16L else 17L].orEmpty().filter {
-            it.id in ids || it.data[if (race) "race" else "class"].referenceId() == parent.id
-        }
-    }
+    fun branches(parent: CatalogueItem): List<CatalogueItem> =
+        index.origins(parent.typeId == 8L).branches(parent)
 }

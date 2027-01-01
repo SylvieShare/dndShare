@@ -75,19 +75,19 @@ function handbookScenario(data) {
   }
 }
 
-export async function wizardDraft(page,draft=null) {
-  return page.evaluate(draft=>new Promise((resolve,reject)=>{
+export async function wizardDraft(page,draft=null,edition=draft?.editionId??1) {
+  return page.evaluate(({draft,edition})=>new Promise((resolve,reject)=>{
     const db=indexedDB.open('dndshare-compose',1)
     db.onerror=()=>reject(db.error)
     db.onsuccess=()=>{
       const tx=db.result.transaction('records',draft?'readwrite':'readonly')
       const store=tx.objectStore('records')
-      const key='account:7:wizard:1'
+      const key='account:7:wizard:'+edition
       const op=draft?store.put(JSON.stringify(draft),key):store.get(key)
       tx.oncomplete=()=>{db.result.close();resolve(draft||JSON.parse(op.result||'null'))}
       tx.onerror=()=>reject(tx.error)
     }
-  }),draft)
+  }),{draft,edition})
 }
 
 export async function choiceSmoke(page,url,capture,requests) {

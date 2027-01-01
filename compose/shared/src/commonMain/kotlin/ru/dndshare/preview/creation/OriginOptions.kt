@@ -43,8 +43,8 @@ internal fun OriginOptions(ctx: CreationContext, change: (CreationDraft) -> Unit
     } else if (sizeNote != null) ShareHint(sizeNote)
 
     val features = remember(ctx) { ctx.features(true, level = 20).filterNot { it.data["choice_only"] == JsonPrimitive(true) } }
-    FeatureSummary(features.filter { it.data["subrace_ids"].arrayValue().isEmpty() })
-    FeatureSummary(features.filter { it.data["subrace_ids"].arrayValue().isNotEmpty() }, "Способности разновидности")
+    FeatureSummary(ctx, features.filter { it.data["subrace_ids"].arrayValue().isEmpty() })
+    FeatureSummary(ctx, features.filter { it.data["subrace_ids"].arrayValue().isNotEmpty() }, "Способности разновидности")
     val levels = remember(ctx) { ctx.originSpellLevels() }
     GrantedSpells(ctx, levels.keys.mapNotNull(ctx.items::get), levels)
 }

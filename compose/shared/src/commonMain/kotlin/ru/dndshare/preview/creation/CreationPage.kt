@@ -287,7 +287,7 @@ private fun ColumnScope.Wizard(
                 2 -> IllustratedStage(ctx, "charClass", 9L, "Класс", "О классе", change) {
                     if (ctx.item("charClass")?.data?.get("subclass_level").number(3) == 1)
                         FamilyBranch(ctx, "subclass", "Подкласс", change)
-                    FeatureSummary(ctx.features(false))
+                    FeatureSummary(ctx, ctx.features(false))
                     val granted = remember(ctx) {
                         ctx.classSpellPreview()
                     }
@@ -316,7 +316,7 @@ private fun ColumnScope.Wizard(
                 3 -> IllustratedStage(ctx, "background", 11L, "Предыстория", "О предыстории", change) {
                     val bg = ctx.item("background")
                     val origin = ctx.originFeat?.takeIf { bg?.data?.get("origin_feat_id").referenceId() != null }
-                    if (origin != null) FeatureSummary(listOf(origin), "Черта происхождения")
+                    if (origin != null) FeatureSummary(ctx, listOf(origin), "Черта происхождения")
                     if (bg != null && bg.data.text("feature_desc").isNotBlank())
                         ShareSection(bg.data.text("feature").ifBlank { "Особенность" }) { RichDescription(bg.data.text("feature_desc")) }
                     if (bg != null && draft.version == "2024") {

@@ -11,6 +11,16 @@ class CreationSummaryTest {
     private fun entry(id: Long, type: Long, title: String, data: String = "{}") =
         CatalogueItem(id, type, title, data = json(data))
 
+    @Test fun unselectedOriginShowsAvailableSizesWithoutLeakingTheCurrentVariant() {
+        val race=entry(1,8,"Вид","""{"size":"Средний","variants":[{"value":"s","size":"Маленький"},{"value":"m","size":"Средний"}]}""")
+        val draft=CreationDraft(version="2024",selected=mapOf("race" to 1L),raceVariant="s")
+        val ctx=CreationContext(draft,listOf(race),HandbookMetadata(),json("{}"))
+        assertEquals(listOf("Маленький / Средний"),ctx.summaryFor(race).badges)
+        assertEquals(listOf("Маленький"),ctx.summaryFor(race,true).badges)
+        val same=entry(2,8,"Другой","""{"variants":[{"size":"Средний"},{"size":"Средний"}]}""")
+        assertEquals(listOf("Средний"),ctx.summaryFor(same).badges)
+    }
+
     @Test fun previewUsesOnlyTheCandidatesOwnFirstLevelFeatures() {
         val bard = entry(1,9,"Бард","""{"saves":[2,6],"armor_prof":[5],"subclass_level":1}""")
         val branch = entry(2,17,"Коллегия","""{"class":1,"granted_spells":[{"spell":10,"level":1},{"spell":11,"level":2}]}""")
@@ -32,16 +42,29 @@ class CreationSummaryTest {
         assertEquals("Свет",ctx.summaryFor(branch).facts.toMap()["Дарованные заклинания"])
     }
 
+    @Test fun showLaterBranchesWithoutOfferingAnEarlyChoice() {
+        val early = entry(1,9,"Жрец","""{"subclass_level":1,"subclasses":[{"id":2}]}""")
+        val later = early.copy(data=json("""{"subclass_level":3,"subclasses":[2]}"""))
+        val branch = entry(2,17,"Домен","""{"class":{"id":1}}""")
+        val draft = CreationDraft(version="2024",selected=mapOf("charClass" to 1L))
+        val ctx = CreationContext(draft,listOf(later,branch),HandbookMetadata(),json("{}"))
+        val summary = ctx.summaryFor(later,true)
+        assertEquals("Домен",summary.facts.toMap()["Архетипы · ур. 3"])
+        assertFalse("Архетип" in summary.choices)
+        assertTrue("Архетип" in ctx.summaryFor(early,true).choices)
+        assertFalse(ctx.summaryFor(early,true).facts.any { it.first.startsWith("Архетипы") })
+    }
+
     @Test fun variantBonusesAreAppliedOnlyToTheSelectedOrigin() {
         val race = entry(1,8,"Вид","""{"speed":25,"variants":[{"value":"a","speed":35,"asi":[{"ability":2,"bonus":2}]}]}""")
         val hidden = entry(2,3,"Техническая запись","""{"race_ids":[1],"choice_only":true}""")
         val draft = CreationDraft(selected = mapOf("race" to 1L),raceVariant = "a")
         val ctx = CreationContext(draft,listOf(race,hidden),HandbookMetadata(),json("{}"))
-        assertEquals(listOf("25 фт."),ctx.summaryFor(race).badges)
-        assertEquals(listOf("35 фт.","DEX +2"),ctx.summaryFor(race,true).badges)
+        assertEquals(listOf("25 фт.","Характеристики зависят от варианта"),ctx.summaryFor(race).badges)
+        assertEquals(listOf("35 фт.","ЛОВ +2"),ctx.summaryFor(race,true).badges)
         assertEquals(listOf(hidden),ctx.features(true))
         assertTrue(ctx.summaryFor(race).abilities.isEmpty())
-        assertFalse("DEX +2" in ctx.copy(draft = draft.copy(version = "2024")).summaryFor(race,true).badges)
+        assertFalse("ЛОВ +2" in ctx.copy(draft = draft.copy(version = "2024")).summaryFor(race,true).badges)
     }
 
     @Test fun changingVariantSourceCannotApplyTheOldDefenseEvenWithTheSameKey() {

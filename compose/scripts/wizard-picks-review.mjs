@@ -30,15 +30,7 @@ export async function reviewPicks(page,origin,client,save,items,sizes){
     if(client)await page.waitForSelector('canvas')
     await page.waitForTimeout(2500)
   }
-  async function shot(key,title){
-    for(const [width,height] of sizes){
-      await page.setViewportSize({width,height})
-      await page.waitForTimeout(700)
-      await save(page,key,title)
-    }
-    await page.setViewportSize({width:390,height:915})
-    await page.waitForTimeout(650)
-  }
+  const shot=(...args)=>captureWizardStage(page,save,sizes,...args)
   await restore(2)
   if(!client)await page.getByRole('button',{name:/Открыть «Свет»/}).first().scrollIntoViewIfNeeded({timeout:5000})
   await shot('dnd-spells','Мастер · выбор заклинаний')
@@ -54,4 +46,14 @@ export async function reviewPicks(page,origin,client,save,items,sizes){
   if(!client)await page.getByText('Выбрать черту',{exact:true}).first().click({timeout:5000})
   await page.waitForTimeout(900)
   await shot('dnd-feats','Мастер · выбор черты')
+}
+
+export async function captureWizardStage(page,save,sizes,key,title){
+  for(const [width,height] of sizes){
+    await page.setViewportSize({width,height})
+    await page.waitForTimeout(700)
+    await save(page,key,title)
+  }
+  await page.setViewportSize({width:390,height:915})
+  await page.waitForTimeout(650)
 }

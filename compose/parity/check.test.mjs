@@ -14,6 +14,12 @@ for(const domain of Object.keys(inventory)) test('new '+domain+' requires a scen
   const changed={...inventory,[domain]:[...inventory[domain],'added']}
   assert.ok(validate(undefined,undefined,undefined,changed).includes('Untracked '+domain+' added'))
 })
+test('origin and class scenes cover both rules editions',()=>{
+  for(const name of ['origin','class']){
+    const scenes=scenarios.find(row=>row[0]==='wizard.'+name)[5].split(' ')
+    for(const version of ['2014','2024'])assert.ok(scenes.includes('profile-'+name+'-'+version))
+  }
+})
 test('wizard choice comparisons remain linked to both stages',()=>{
   for(const [id,keys] of [['wizard.feat',['dnd-feats']],['wizard.spells',['dnd-spells','dnd-spell-preview']]]){
     const scenes=scenarios.find(row=>row[0]===id)[5].split(' ')
