@@ -130,7 +130,6 @@ internal fun creationChoices(context: CreationContext, step: Int, assessRequirem
             2 -> context.features(false)
             else -> emptyList()
         }
-    val availableItems by lazy { context.catalogue.associateBy { it.id } }
     val selectedFeatures =
         features.map { it to it.id.toString() } + feats.map { it.item to it.prefix }
     for ((item, prefix) in selectedFeatures.filter { it.first.typeId == 7L }) {
@@ -157,7 +156,7 @@ internal fun creationChoices(context: CreationContext, step: Int, assessRequirem
             characterChoiceOptions(
                 definition,
                 selections,
-                availableItems,
+                context.featureOptions,
                 context.metadata,
             )
         val unique =

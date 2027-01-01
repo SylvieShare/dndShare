@@ -50,13 +50,20 @@ internal fun CatalogueItem.originVariants(): List<JsonObject> =
 /** Shared only by copies with the same immutable catalogue and book selection. */
 private class CreationIndex(rows: List<CatalogueItem>, draft: CreationDraft) {
     private val scope = draft.contentSources.catalogueScope()
+    private val edition = draft.editionId
     val items = rows.associateBy { it.id }
-    // Older pre-scoped guest payloads omit compatibility metadata.
-    val catalogue = rows.filter { item ->
-        if (draft.editionId > 0 && item.compatibility.isNotEmpty()) scope.accepts(item, draft.editionId)
-        else !item.hidden && (scope.books == null || item.matchesBooks(scope.books))
-    }
+    // The Vue wizard restricts base choices to the current edition. Only
+    // item-backed feature options and the finished sheet use allowLegacy.
+    private fun eligible(item: CatalogueItem, source: CatalogueScope): Boolean =
+        if (edition > 0 && item.compatibility.isNotEmpty()) source.accepts(item, edition)
+        else !item.hidden && (source.books == null || item.matchesBooks(source.books))
+
+    private val current = scope.copy(allowLegacy = false)
+    val catalogue = rows.filter { eligible(it, current) }
     val available by lazy { catalogue.associateBy { it.id } }
+    val featureOptions by lazy {
+        if (scope.allowLegacy) rows.filter { eligible(it, scope) }.associateBy { it.id } else available
+    }
     val equipmentPool by lazy { EquipmentPool(catalogue) }
     val byType by lazy { catalogue.groupBy { it.typeId } }
 }
@@ -79,6 +86,7 @@ class CreationContext private constructor(
     }
 
     val catalogue get()=index.catalogue
+    internal val featureOptions get() = index.featureOptions
     val items get()=index.items
     internal val equipmentPool get() = index.equipmentPool
 

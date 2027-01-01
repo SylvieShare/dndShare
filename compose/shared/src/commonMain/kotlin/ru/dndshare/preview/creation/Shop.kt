@@ -106,7 +106,7 @@ internal fun ShopWorkspace(
                 else cart(inspect)
             }
         })
-    inspected?.let { InspectProduct(it, library) { inspected = null } }
+    inspected?.let { InspectWizardItem(it, library) { inspected = null } }
 }
 
 @Composable

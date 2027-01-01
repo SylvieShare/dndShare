@@ -7,7 +7,7 @@ import ru.sylvieshare.ui.*
 
 @Composable
 internal fun SourceControls(original: CatalogueScope, draft: CatalogueScope, books: List<Book>,
-    change: (CatalogueScope) -> Unit) {
+    wizard: Boolean = false, change: (CatalogueScope) -> Unit) {
     var previousBooks by remember(original) { mutableStateOf(original.books.orEmpty()) }
     SourceSwitch("Все источники", draft.books == null) {
         if (it) previousBooks = draft.books.orEmpty()
@@ -20,7 +20,8 @@ internal fun SourceControls(original: CatalogueScope, draft: CatalogueScope, boo
     }
     ShareMenuDivider()
     SourceSwitch("Показывать прежние версии", draft.allowLegacy) { change(draft.copy(allowLegacy = it)) }
-    ShareHint("В списках появятся записи прежних версий и варианты, требующие адаптации.")
+    ShareHint(if (wizard) "Для вариантов способностей и готового листа. Основные списки используют текущую редакцию."
+        else "В списках появятся записи прежних версий и варианты, требующие адаптации.")
 }
 
 @Composable

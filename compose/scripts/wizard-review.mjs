@@ -2,6 +2,8 @@ import {redFixture} from './red-fixture.mjs'
 import {wizardFlow} from './wizard-flow-smoke.mjs'
 
 export const wizardScenes={
+  'dnd-spells':'Мастер · выбор заклинаний','dnd-spell-preview':'Мастер · описание заклинания',
+  'dnd-feats':'Мастер · выбор черты',
   'dnd-start':'D&D · Версия','dnd-origin':'D&D · Происхождение','dnd-class':'D&D · Класс',
   'dnd-equipment':'D&D · Снаряжение','dnd-background':'D&D · Предыстория',
   'dnd-stats':'D&D · Характеристики','dnd-shop':'D&D · Магазин','dnd-final':'D&D · Личность',

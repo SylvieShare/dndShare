@@ -38,6 +38,7 @@ internal fun CardData.caption():RowCaption {
             identity.text("alignment")),combat.text("hp"),true)
         spell!=null->RowCaption(data.text("lvl"),join(word(7,data["schoolId"].referenceId()),
             spell.traits.joinToString(" · "),book))
+        kind == 7L -> item.featSummary().let { RowCaption("", it.requirements, it.markers) }
         kind == 1L -> RowCaption("", join(weaponDamage().firstOrNull()?.type.orEmpty(),
             weaponLabels("tags", 14).joinToString(" · "), book), price())
         kind in equipmentTypes -> RowCaption("",join(option("category"),option("type"),

@@ -75,25 +75,27 @@ function handbookScenario(data) {
   }
 }
 
+export async function wizardDraft(page,draft=null) {
+  return page.evaluate(draft=>new Promise((resolve,reject)=>{
+    const db=indexedDB.open('dndshare-compose',1)
+    db.onerror=()=>reject(db.error)
+    db.onsuccess=()=>{
+      const tx=db.result.transaction('records',draft?'readwrite':'readonly')
+      const store=tx.objectStore('records')
+      const key='account:7:wizard:1'
+      const op=draft?store.put(JSON.stringify(draft),key):store.get(key)
+      tx.oncomplete=()=>{db.result.close();resolve(draft||JSON.parse(op.result||'null'))}
+      tx.onerror=()=>reject(tx.error)
+    }
+  }),draft)
+}
+
 export async function choiceSmoke(page,url,capture,requests) {
   assert.equal(new URL(url).hostname,'127.0.0.1')
   await page.setViewportSize({width:390,height:915})
   await page.waitForTimeout(1400)
   assert.equal(page.url(),url+'#/chars/new')
-  async function localDraft(draft=null) {
-    return page.evaluate(draft=>new Promise((resolve,reject)=>{
-      const db=indexedDB.open('dndshare-compose',1)
-      db.onerror=()=>reject(db.error)
-      db.onsuccess=()=>{
-        const tx=db.result.transaction('records',draft?'readwrite':'readonly')
-        const store=tx.objectStore('records')
-        const key='account:7:wizard:1'
-        const op=draft?store.put(JSON.stringify(draft),key):store.get(key)
-        tx.oncomplete=()=>{db.result.close();resolve(draft||JSON.parse(op.result||'null'))}
-        tx.onerror=()=>reject(tx.error)
-      }
-    }),draft)
-  }
+  const localDraft=draft=>wizardDraft(page,draft)
   async function restore(step,extra={}) {
     await localDraft({version:'2014',editionId:1,step,name:'Тест',selected:{race:50,charClass:51},...extra})
     await page.reload()

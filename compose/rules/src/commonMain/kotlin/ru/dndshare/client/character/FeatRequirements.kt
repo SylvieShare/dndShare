@@ -5,17 +5,46 @@ import ru.dndshare.client.model.*
 
 /** Same structured prerequisite checks as the web; prose prerequisites remain descriptive. */
 internal fun featLevelRequirements(item: CatalogueItem, level: Int, category: String?): List<String> = buildList {
-    val prereq = item.data["prereq"].objectValue()
     if (category != null && item.data.text("category") != category)
         add("Требуется черта выбранной категории.")
+    val minimumLevel = item.featMinimumLevel()
+    if (level < minimumLevel) add("$minimumLevel уровень")
+}
+
+private fun CatalogueItem.featMinimumLevel(): Int {
+    val prereq = data["prereq"].objectValue()
     val categoryLevel =
-        when (item.data.text("category")) {
+        when (data.text("category")) {
             "general" -> 4
             "epic_boon" -> 19
             else -> 0
         }
-    val minimumLevel = maxOf(categoryLevel, prereq["min_level"].number())
-    if (level < minimumLevel) add("$minimumLevel уровень")
+    return maxOf(categoryLevel, prereq["min_level"].number())
+}
+
+private fun JsonObject.featMinimums() =
+        this["min_stats"]
+            .arrayValue()
+            .map { it.objectValue() }
+            .filter { it["ability"].referenceId() != null && it["value"] != null }
+
+private fun JsonObject.statCondition(rows: List<JsonObject>, suffix: String): String =
+    rows.joinToString(if (text("min_stats_mode") == "any") " или " else " и ") {
+        val label = ru.dndshare.client.character.creation.statTitles.getOrNull(it["ability"].number() - 1) ?: "Характеристика"
+        "$label ${it["value"].number()}$suffix"
+    }
+
+fun CatalogueItem.featPrerequisiteLabel(): String {
+    val prereq = data["prereq"].objectValue()
+    return prereq.text("text").ifBlank {
+        buildList {
+            val minimums = prereq.featMinimums()
+            if (minimums.isNotEmpty()) add(prereq.statCondition(minimums, "+"))
+            if (prereq["spellcasting"] == JsonPrimitive(true)) add("Заклинательство")
+            if (prereq["armor_prof"].arrayValue().isNotEmpty()) add("Владение доспехами")
+            featMinimumLevel().takeIf { it > 0 }?.let { add("$it уровень") }
+        }.joinToString(" · ").ifBlank { "Без требований" }
+    }
 }
 
 fun featRequirements(
@@ -28,23 +57,14 @@ fun featRequirements(
 ): List<String> = buildList {
     val prereq = item.data["prereq"].objectValue()
     val stats = listOf("STR", "DEX", "CON", "INT", "WIS", "CHA")
-    val names = listOf("Сила", "Ловкость", "Телосложение", "Интеллект", "Мудрость", "Харизма")
-    val minimums =
-        prereq["min_stats"]
-            .arrayValue()
-            .map { it.objectValue() }
-            .filter { it["ability"].referenceId() != null && it["value"] != null }
+    val minimums = prereq.featMinimums()
     if (minimums.isNotEmpty()) {
         val checks = minimums.map { row ->
             (scores[stats.getOrNull(row["ability"].number() - 1)] ?: 0) >= row["value"].number()
         }
         val any = prereq.text("min_stats_mode") == "any"
         if (!(if (any) checks.any { it } else checks.all { it }))
-            add(
-                minimums.joinToString(if (any) " или " else " и ") {
-                    "${names.getOrNull(it["ability"].number() - 1) ?: "Характеристика"} ${it["value"].number()}"
-                }
-            )
+            add(prereq.statCondition(minimums, ""))
     }
     if (prereq["spellcasting"] == JsonPrimitive(true) && !spellcasting)
         add("Способность накладывать заклинания")

@@ -26,6 +26,14 @@ class CardPresentationTest {
         assertEquals("Особое",card(1,"{}").summary().left.first().value)
     }
 
+    @Test fun featShowsRequirementsAndTotalChoicesBeforeSelection() {
+        val feat = card(7, """{"repeatable":true,"choices":[{"count":2},{"count":1}],
+            "prereq":{"min_stats_mode":"any","min_stats":[{"ability":1,"value":13},{"ability":2,"value":12}],"min_level":4}}""")
+        assertEquals("Сила 13+ или Ловкость 12+ · 4 уровень",feat.caption().hint)
+        assertEquals("3× ↻",feat.caption().tail)
+        assertEquals("Без требований",card(7,"{}").caption().hint)
+    }
+
     @Test fun creatureUsesAbilityOrderAndKeepsZeroAndFractions() {
         val summary=card(6,"""{
           "stats":{"con":16,"str":10,"cha":8,"wis":11,"int":9,"dex":12},

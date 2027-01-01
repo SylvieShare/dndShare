@@ -84,7 +84,7 @@ internal fun VersionAndBooks(
             title = { ShareHeading("Источники персонажа") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SourceControls(original, selection, books) { selection = it }
+                    SourceControls(original, selection, books, wizard = true) { selection = it }
                     Loaded(preview) { result ->
                         if (result.removed.isNotEmpty()) BookImpact(result.removed, preview = true)
                     }

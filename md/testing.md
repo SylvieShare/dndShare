@@ -191,6 +191,8 @@ adb -s emulator-5580 reverse --remove tcp:18645
 adb -s emulator-5580 shell am instrument -w -e fixture wizard-live -e class ru.dndshare.preview.WizardLiveTest ru.dndshare.preview.smoke.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
+Для сравнения выбора черт и заклинаний запускайте visual-review с `--cases=wizard-picks --sizes=phone,tablet,desktop`. На обеих сторонах используется синтетический черновик барда. Проверяйте соответствие названия заклинания, компонентов и длительности в карточке. На чистом эмуляторе со smoke и androidTest и пробросом порта 18645 запустите из compose `node scripts/android-wizard-picks.mjs emulator-5580 build/wizard-picks`. Прочитайте карточку второго заговора при занятом лимите и проверьте, что черновик сохранён без изменений.
+
 Для смены книг D&D выполните в compose `node scripts/smoke.mjs --dev --signed-in --wizard-choices --wizard-books`. Сценарий проверяет отмену и применение, данные IndexedDB после перезапуска, восстановление старого фильтра и загрузку без API. Отдельно проверяется сохранение пустого набора книг с прежними версиями. Для чистого эмулятора со smoke и androidTest после проброса порта 18645 запустите из compose:
 
 ```sh

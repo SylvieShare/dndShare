@@ -14,6 +14,7 @@ import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.client.character.*
 import ru.dndshare.client.character.creation.*
 import ru.dndshare.client.model.*
+import ru.dndshare.data.Library
 import ru.dndshare.preview.*
 import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
@@ -32,14 +33,15 @@ private data class ChoiceRow(
     val grantedAt: Int? = null,
     val sourceLabel: String = "",
 ) {
+    val feat = item?.takeIf { it.typeId == 7L }?.featSummary()
     val subtitle = spell?.let {
         val circle = item?.data?.get("lvl").number(-1)
         val label = if (grantedAt != null && circle > 0) "$circle-й круг" else it.level
         listOf(label, school).filter(String::isNotBlank).joinToString(" · ")
-    }.orEmpty()
+    } ?: feat?.requirements.orEmpty()
     val timing = spell?.let { listOf(it.time, it.range).filter(String::isNotBlank).joinToString(" · ") }.orEmpty()
     val searchable = listOf(name, item?.nameEn.orEmpty(), school, timing).joinToString(" ")
-    val canInspect = skill != null || spell != null || description.isNotBlank() || item?.coverImageUrl != null
+    val canInspect = skill != null || item != null || description.isNotBlank()
 }
 
 private fun option(ctx: CreationContext, choice: CreationChoice, value: String, name: String): ChoiceRow {
@@ -72,7 +74,7 @@ internal fun GrantedSpells(
             val row = option(ctx, grant, spell.id.toString(), spell.name).copy(grantedAt = levels[spell.id])
             val open = { inspected = spell.id }
             ChoiceTile(row, false, true, Modifier.fillMaxWidth(), open, open)
-            if (inspected == spell.id) ChoiceDetails(row) { inspected = null }
+            if (inspected == spell.id) ChoiceDetails(ctx, row) { inspected = null }
         }
     }
 }
@@ -210,13 +212,13 @@ private fun ChoiceSection(
                 if (names.isNotEmpty()) ShareHint("Основные школы · " + names.joinToString())
                 ShareHint("Вне основных школ · $outside / " + schools.unrestricted)
             }
-            ChoiceGrid(rows, selected, choice.count, choice.itemOptions, pick, schools != null)
+            ChoiceGrid(ctx, rows, selected, choice.count, choice.itemOptions, pick, schools != null)
         }
     }
 }
 
 @Composable
-private fun ChoiceGrid(rows: List<ChoiceRow>, selected: List<String>, count: Int, items: Boolean, pick: (String) -> Unit, schoolLimit: Boolean = false) {
+private fun ChoiceGrid(ctx: CreationContext, rows: List<ChoiceRow>, selected: List<String>, count: Int, items: Boolean, pick: (String) -> Unit, schoolLimit: Boolean = false) {
     var query by rememberSaveable { mutableStateOf("") }
     var school by rememberSaveable { mutableStateOf("") }
     var availableOnly by rememberSaveable { mutableStateOf(false) }
@@ -253,7 +255,7 @@ private fun ChoiceGrid(rows: List<ChoiceRow>, selected: List<String>, count: Int
     if (visible.size > limit) ShareTextButton({ all = !all }) {
         Text(if (all) "Свернуть" else "Показать все · " + visible.size)
     }
-    rows.find { it.value == inspected }?.let { ChoiceDetails(it) { inspected = null } }
+    rows.find { it.value == inspected }?.let { ChoiceDetails(ctx, it) { inspected = null } }
 }
 
 @Composable
@@ -266,6 +268,7 @@ private fun ChoiceTile(
             horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             if (row.image != null) Artwork(row.image, row.name, Modifier.size(if (row.spell == null) 34.dp else 42.dp),
                 handbook = true, fit = true)
+            else if (row.feat != null) Icon(painterResource(Res.drawable.lucide_sparkles), null, Modifier.size(21.dp), tint = Share.colors.warning)
             else if (row.spell != null) Icon(painterResource(Res.drawable.lucide_sparkles), null, Modifier.size(26.dp),
                 tint = Share.colors.highlight)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -288,6 +291,9 @@ private fun ChoiceTile(
                 Text(signed(skill.modifier), fontWeight = FontWeight.Bold,
                     color = if (skill.rank > 0) Share.colors.highlight else Share.colors.secondary)
             }
+            row.feat?.markers?.takeIf(String::isNotBlank)?.let {
+                Text(it, color = Share.colors.warning, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
             if (picked) Icon(painterResource(Res.drawable.lucide_circle_check), "Выбрано", Modifier.size(19.dp), Share.colors.highlight)
             if (row.canInspect) ShareIconButton(inspect, Modifier.size(36.dp)) {
                 Icon(painterResource(Res.drawable.lucide_book_open), "Описание · " + row.name, Modifier.size(18.dp))
@@ -300,7 +306,11 @@ private fun ChoiceTile(
 }
 
 @Composable
-private fun ChoiceDetails(row: ChoiceRow, close: () -> Unit) {
+private fun ChoiceDetails(ctx: CreationContext, row: ChoiceRow, close: () -> Unit) {
+    if (row.item != null && row.skill == null) {
+        InspectWizardItem(row.item, Library(ctx.metadata, ctx.items), close)
+        return
+    }
     FormDialog(onDismissRequest = close, scrollable = true, title = { ShareHeading(row.name) },
         confirmButton = { ShareTextButton(close) { Text("Закрыть") } }, text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -313,12 +323,6 @@ private fun ChoiceDetails(row: ChoiceRow, close: () -> Unit) {
                         ShareHint("Повторное владение не увеличивает бонус.")
                 }
                 if (row.subtitle.isNotBlank()) Text(row.subtitle, color = Share.colors.highlight)
-                row.spell?.let { spell ->
-                    if (spell.traits.isNotEmpty()) ShareHint(spell.traits.joinToString(" · "))
-                    for ((name, value) in spell.parameters) ShareValueRow(name, value)
-                    if (spell.condition.isNotBlank()) ShareHint(spell.condition)
-                    if (spell.material.isNotBlank()) ShareHint(spell.material)
-                }
                 if (row.description.isNotBlank()) RichDescription(row.description)
                 row.item?.data?.get("prereq").objectValue().text("text").takeIf { it.isNotBlank() }?.let { ShareHint(it) }
             }

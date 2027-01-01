@@ -25,7 +25,7 @@ internal val LocalWizardReader = staticCompositionLocalOf<@Composable (Catalogue
 }
 
 @Composable
-internal fun InspectProduct(item: CatalogueItem, library: Library, close: () -> Unit) {
+internal fun InspectWizardItem(item: CatalogueItem, library: Library, close: () -> Unit) {
     val reader = LocalWizardReader.current
     FormDialog(onDismissRequest = close, scrollable = true, title = { ShareHeading(item.name) },
         confirmButton = { ShareTextButton(close) { Text("Закрыть") } },
@@ -175,7 +175,7 @@ internal fun Equipment(ctx: CreationContext, change: (CreationDraft) -> Unit) {
         KitContents(ctx, plan.fixed, plan.gold, inspect)
         KitPicks(ctx.draft, "__fixed", plan.fixedPicks, inspect, change)
     }
-    inspected?.let { InspectProduct(it, Library(ctx.metadata, ctx.items)) { inspected = null } }
+    inspected?.let { InspectWizardItem(it, Library(ctx.metadata, ctx.items)) { inspected = null } }
 }
 
 @Composable
@@ -197,5 +197,5 @@ internal fun BackgroundSummary(ctx: CreationContext) {
             for (id in grants.coins.keys.sorted()) CoinLabel(walletCoin(id, words[id], amounts))
         }
     }
-    inspected?.let { InspectProduct(it, Library(ctx.metadata, ctx.items)) { inspected = null } }
+    inspected?.let { InspectWizardItem(it, Library(ctx.metadata, ctx.items)) { inspected = null } }
 }
