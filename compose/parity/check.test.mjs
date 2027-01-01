@@ -14,6 +14,12 @@ for(const domain of Object.keys(inventory)) test('new '+domain+' requires a scen
   const changed={...inventory,[domain]:[...inventory[domain],'added']}
   assert.ok(validate(undefined,undefined,undefined,changed).includes('Untracked '+domain+' added'))
 })
+test('identity and read-only previews have separate comparisons in both editions',()=>{
+  for(const [scenario,part] of [['wizard.persona','identity'],['wizard.save','preview']]){
+    const scenes=scenarios.find(row=>row[0]===scenario)[5].split(' ')
+    for(const version of ['2014','2024'])assert.ok(scenes.includes('profile-'+part+'-'+version))
+  }
+})
 test('ability and shop comparisons include the two restored editions',()=>{
   for(const name of ['stats','shop']){
     const scenes=scenarios.find(row=>row[0]==='wizard.'+name)[5].split(' ')

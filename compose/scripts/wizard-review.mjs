@@ -2,6 +2,8 @@ import {redFixture} from './red-fixture.mjs'
 import {wizardFlow} from './wizard-flow-smoke.mjs'
 
 export const wizardScenes={
+  'profile-identity-2014':'Личность · 2014','profile-identity-2024':'Личность · 2024',
+  'profile-preview-2014':'Предпросмотр · 2014','profile-preview-2024':'Предпросмотр · 2024',
   'profile-bonuses-2024':'Прибавки предыстории · 2024',
   'profile-stats-2014':'Характеристики · 2014','profile-stats-2024':'Характеристики · 2024',
   'profile-shop-2014':'Магазин · 2014','profile-shop-2024':'Магазин · 2024',

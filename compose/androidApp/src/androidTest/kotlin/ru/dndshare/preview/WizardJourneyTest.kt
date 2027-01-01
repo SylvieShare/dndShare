@@ -310,6 +310,7 @@ class WizardJourneyTest {
                 find(hasText("35")).assertIsDisplayed()
             }
             checkSheet()
+            find(hasText("Предпросмотр черновика · только чтение")).assertIsDisplayed()
             // A system Back while the IME is still visible only dismisses the IME.
             ui.waitUntil(5000) {
                 val root=ui.activity.window.decorView

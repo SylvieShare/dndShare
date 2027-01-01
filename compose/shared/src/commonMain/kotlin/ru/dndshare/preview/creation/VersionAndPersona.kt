@@ -116,7 +116,11 @@ internal fun BookImpact(entries: List<String>, preview: Boolean) {
 internal fun Persona(context: CreationContext, busy: Boolean, change: (CreationDraft) -> Unit) {
     val draft = context.draft
     fun update(key: String, text: String) = change(draft.copy(persona = draft.persona + (key to text)))
-    ShareHeading("Личность")
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        ShareHeading("Личность")
+        if (draft.template == "DND5") ShareHint("Обязательно только имя")
+    }
     if (draft.template=="VTM20") ShareLabeledField(draft.name,{ change(draft.copy(name=it)) },"Имя персонажа",enabled=!busy)
     else {
         val race=context.item("race")
@@ -124,12 +128,24 @@ internal fun Persona(context: CreationContext, busy: Boolean, change: (CreationD
             change(draft.copy(name=it))
         }
     }
+    var cropping by remember { mutableStateOf(false) }
+    var alignment by remember { mutableStateOf(false) }
     val media: @Composable () -> Unit = {
-        PortraitField(draft.portraitUpload, false, !busy) { change(draft.copy(portraitUpload = it)) }
+        val dnd = draft.template == "DND5"
+        val allowDrop = dnd && !cropping && !alignment
+        val onCrop: ((Boolean) -> Unit)? = if (dnd) ({ cropping = it }) else null
+        PortraitField(draft.portraitUpload, false, !busy, allowDrop = allowDrop, cropOpen = onCrop) {
+            change(draft.copy(portraitUpload = it))
+        }
         val icon = draft.iconUploadId?.let { upload ->
             buildJsonObject { put("upload_id", upload); put("url", "/api/storage/images/$upload") }
         }
-        PortraitField(icon, true, !busy) { change(draft.copy(iconUploadId = it?.text("upload_id")?.toLongOrNull())) }
+        if (dnd) ShareMenuDivider()
+        PortraitField(icon, true, !busy, fallback = draft.portraitUpload?.text("url"), allowDrop = allowDrop, cropOpen = onCrop) {
+            change(draft.copy(iconUploadId = it?.text("upload_id")?.toLongOrNull()))
+        }
+        if (dnd && LocalPhotos.current?.supportsDrop == true)
+            ShareHint("Можно перетащить файл на портрет или иконку.")
     }
     if (draft.template == "VTM20") {
         media()
@@ -144,7 +160,6 @@ internal fun Persona(context: CreationContext, busy: Boolean, change: (CreationD
         return
     }
     val hints = remember(context.rules, context.item("race"), context.item("subrace")) { context.appearanceHints() }
-    var alignment by remember { mutableStateOf(false) }
     Box {
         ShareValueRow("Мировоззрение", draft.persona["alignment"].orEmpty().ifBlank { "Выбрать" },
             filled = true, onClick = if (busy) null else ({ alignment = true }))
@@ -153,11 +168,23 @@ internal fun Persona(context: CreationContext, busy: Boolean, change: (CreationD
             Box(Modifier.padding(6.dp)) { AlignmentGrid(draft.persona["alignment"].orEmpty(), select) }
         }
     }
+    val origin = listOfNotNull(context.item("race")?.name, context.item("subrace")?.name)
+    val profession = listOfNotNull(context.item("charClass")?.name, context.item("subclass")?.name)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        for ((icon, names) in listOf(Res.drawable.lucide_users to origin, Res.drawable.lucide_shield to profession)) {
+            if (names.isEmpty()) continue
+            Row(Modifier.background(Share.colors.raised, MaterialTheme.shapes.small)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(icon), null, Modifier.size(15.dp), tint = Share.colors.highlight)
+                Text(names.joinToString(" · "), fontSize = 13.sp, lineHeight = 17.sp)
+            }
+        }
+    }
     fun value(key: String) = draft.persona[key].orEmpty()
     val appearance: @Composable () -> Unit = {
         DescriptionField(value("appearance"), "Внешность", enabled = !busy) { update("appearance", it) }
-        for ((key, title) in listOf("age" to "Возраст", "height" to "Рост", "weight" to "Вес",
-            "eyes" to "Глаза", "hair" to "Волосы", "skin" to "Кожа")) {
+        ShareAdaptiveGrid(PersonaFields.appearance, 148.dp, 3, { it.first }, gap = 10.dp) { (key, title) ->
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 ShareLabeledField(value(key), { update(key, it) }, title, enabled = !busy)
                 hints.text(key).takeIf { it.isNotBlank() }?.let { ShareHint(it) }
@@ -175,9 +202,8 @@ internal fun Persona(context: CreationContext, busy: Boolean, change: (CreationD
         }
     }
     val sections = listOf(
-        "Характер" to listOf("traits" to "Черты характера", "ideals" to "Идеалы",
-            "bonds" to "Привязанности", "flaws" to "Слабости"),
-        "История" to listOf("backstory" to "Предыстория персонажа", "allies" to "Союзники и организации"),
+        "Характер" to PersonaFields.character,
+        "История" to PersonaFields.story,
         "Дополнительно" to listOf("notes" to "Заметки"),
     )
     for ((title, fields) in sections) ShareSection(title) {

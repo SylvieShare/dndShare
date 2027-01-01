@@ -19,11 +19,9 @@ import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
 
 private val origin=listOf("person_origin" to "Происхождение","person_alignment" to "Мировоззрение")
-private val appearance=listOf("person_height" to "Рост","person_weight" to "Вес","person_age" to "Возраст",
-    "person_eyes" to "Глаза","person_skin" to "Кожа","person_hair" to "Волосы")
-private val traits=listOf("person_traits" to "Черты характера","person_ideals" to "Идеалы",
-    "person_bonds" to "Привязанности","person_flaws" to "Слабости")
-private val story=listOf("person_backstory" to "Предыстория персонажа","person_allies" to "Союзники и организации")
+private val appearance = PersonaFields.sheet(PersonaFields.sheetAppearance)
+private val traits = PersonaFields.sheet(PersonaFields.character)
+private val story = PersonaFields.sheet(PersonaFields.story)
 
 internal val personalityLabels = (origin + appearance + traits + story).toMap()
 

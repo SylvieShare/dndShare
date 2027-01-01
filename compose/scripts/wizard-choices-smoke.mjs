@@ -368,13 +368,17 @@ export async function choiceSmoke(page,url,capture,requests) {
     assert.ok(!requests.some(createsCharacter))
   }
   // Walk a valid restored draft through every step, then verify the HTTP document and reopened sheet.
+  const identity={alignment:'Законно-добрый',appearance:'<p>Шрам</p>',age:'35',height:'160 см',weight:'59 кг',
+    hair:'Рыжие',eyes:'Карие',skin:'Светлая',traits:'<p>Тихо <strong>говорит</strong>.</p>',
+    ideals:'<p>Свобода</p>',bonds:'<p>Семья</p>',flaws:'<p>Спешит</p>',
+    backstory:'<p>Родилась в порту.</p>',allies:'<p>Команда</p>'}
   await restore(0,{
     name:'Астра',selected:{race:50,charClass:51,background:52},
     assignments:{STR:0,DEX:1,CON:2,INT:3,WIS:4,CHA:5},
     choices:{feats:['55'],'55|ability':['2'],...(grant?{'55|gift':['53']}:{}),cantrips:['53'],spells1:['1054']},
     buyEquipment:true,wealth:{classKey:'bard',gold:125,rolls:[],multiplier:10},
     cart:[{item_id:805,count:10,params:{}}],
-    persona:{alignment:'Законно-добрый',appearance:'<p>Шрам</p>',notes:'<p>Запись</p>'}
+    persona:{...identity,notes:'<p>Запись</p>'}
   })
   for(const step of [1,2,3,4,6,5]) {
     await tap(335,881)
@@ -402,6 +406,7 @@ export async function choiceSmoke(page,url,capture,requests) {
   assert.deepEqual(restored.data,response.request().postDataJSON().data)
   const {values}=restored.data
   assert.equal(values.name,'Астра')
+  for(const [key,text] of Object.entries(identity))assert.equal(values['person_'+key],text,key)
   assert.equal(values.person_alignment,'Законно-добрый')
   assert.equal(values.person_appearance,'<p>Шрам</p>')
   assert.equal(values.notes,'Умение предыстории — Попутчики: Вы знаете дорогу.\n\n<p>Запись</p>')

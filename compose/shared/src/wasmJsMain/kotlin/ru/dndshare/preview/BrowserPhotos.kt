@@ -2,6 +2,8 @@
 
 package ru.dndshare.preview
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asSkiaBitmap
 import kotlin.io.encoding.Base64
@@ -87,6 +89,11 @@ private external fun downloadImage(encoded:String,mime:String,name:String)
 private external fun postPhoto(encoded: String, path: String, icon: Boolean, decalName: String?,controller:JsAny?): Promise<JsString>
 
 internal object BrowserPhotos : PhotoPicker, PhotoUpload {
+    override val supportsDrop = true
+    @Composable
+    override fun dropTarget(limit: Int, enabled: Boolean, dropped: (suspend () -> ByteArray) -> Unit): Modifier =
+        browserPhotoDrop(enabled) { files -> dropped { load(files, 0, limit, 2048) } }
+
     override suspend fun pickSvg():String? {
         val files=selectPhotos(false,"image/svg+xml,.svg").await<JsAny>()
         if (fileCount(files)==0) return null

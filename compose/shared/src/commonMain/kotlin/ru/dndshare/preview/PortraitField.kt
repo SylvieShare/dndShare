@@ -1,6 +1,7 @@
 package ru.dndshare.preview
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.draw.clipToBounds
@@ -31,6 +32,12 @@ interface PhotoPicker {
     fun encode(image: ImageBitmap): ByteArray
     suspend fun selectGallery(consume:suspend (PhotoInput)->Unit)
     suspend fun saveImage(file:PhotoExport)
+
+    val supportsDrop: Boolean get() = false
+
+    /** Platforms with file drops pass a deferred, size-checked local read to the same crop editor. */
+    @Composable
+    fun dropTarget(limit: Int, enabled: Boolean, dropped: (suspend () -> ByteArray) -> Unit): Modifier = Modifier
 }
 
 internal val LocalPhotos = staticCompositionLocalOf<PhotoPicker?> { null }
@@ -65,18 +72,22 @@ internal fun renderPortrait(
 
 @Composable
 internal fun PortraitField(
-    value: JsonObject?, icon: Boolean, enabled: Boolean, change: (JsonObject?) -> Unit,
+    value: JsonObject?, icon: Boolean, enabled: Boolean, fallback: String? = null,
+    allowDrop: Boolean = false, cropOpen: ((Boolean) -> Unit)? = null, change: (JsonObject?) -> Unit,
 ) {
     val photos = LocalSpace.current.photos
-    EditablePhoto(value,icon,enabled,rememberAction(),false) { bytes ->
-        change(bytes?.let { photos.upload(it, icon) })
+    val latest by rememberUpdatedState(change)
+    EditablePhoto(value,icon,enabled,rememberAction(),false,fallback,allowDrop,cropOpen) { bytes ->
+        val uploaded = bytes?.let { photos.upload(it, icon) }
+        latest(uploaded)
     }
 }
 
 @Composable
 internal fun EditablePhoto(
     value: JsonObject?, icon: Boolean, enabled: Boolean, action: Action,
-    immediate: Boolean, save: suspend (ByteArray?) -> Unit,
+    immediate: Boolean, fallback: String? = null, allowDrop: Boolean = false,
+    cropOpen: ((Boolean) -> Unit)? = null, save: suspend (ByteArray?) -> Unit,
 ) {
     val picker = LocalPhotos.current ?: return
     val space = LocalSpace.current
@@ -87,24 +98,30 @@ internal fun EditablePhoto(
     val title = if (icon) "Иконка" else "Портрет"
     val busy = action.busy || !enabled
     val url = value?.text("url")?.takeIf { it.isNotBlank() }
-    fun choose(current: Boolean) {
+    val limit = (if (icon) 5 else 8) * 1024 * 1024
+    fun choose(current: Boolean, dropped: (suspend () -> ByteArray)? = null) {
         if (space.user == null) { nav.login(); return }
         action.run {
             val ownedId = value?.text("upload_id")?.toLongOrNull()
             val bytes = if (current) media.image(ownedId?.let { "/api/storage/images/$it" } ?: requireNotNull(url))
-                else picker.pick((if (icon) 5 else 8) * 1024 * 1024) ?: return@run
+                else dropped?.invoke() ?: picker.pick(limit) ?: return@run
             input = withContext(Dispatchers.Default) { bytes.decodeToImageBitmap() }
         }
     }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+    val target = if (cropOpen != null) picker.dropTarget(limit, allowDrop && !busy && input == null && !clearing) {
+        choose(false, it)
+    } else Modifier
+    Row(Modifier.fillMaxWidth().then(target), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        val frame = Modifier.width(70.dp).aspectRatio(if (icon) 1f else .8f)
+        val frame = Modifier.width(if (cropOpen != null) 86.dp else 70.dp).aspectRatio(if (icon) 1f else .8f)
+            .clickable(enabled = !busy, onClickLabel = "Выбрать изображение") { choose(false) }
         if (!icon && url.isNullOrBlank()) Box(frame, contentAlignment = Alignment.Center) {
             Icon(painterResource(Res.drawable.lucide_image), title, Modifier.size(32.dp), tint = Share.colors.muted)
-        } else Artwork(url, title, frame, character = true, fit = icon)
+        } else Artwork(url ?: fallback, title, frame, character = true, fit = icon)
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
-            ShareHint(if (icon) "Квадрат · до 5 МБ" else "Формат 4 × 5 · до 8 МБ")
+            ShareHint(if (icon && url == null && fallback != null) "Используется портрет"
+                else if (icon) "Квадрат · до 5 МБ" else "Формат 4 × 5 · до 8 МБ")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 ShareTextButton({ choose(false) }, enabled = !busy) {
                     Text(if (url == null) "Выбрать" else "Заменить")
@@ -126,6 +143,10 @@ internal fun EditablePhoto(
         dismissButton = { ShareTextButton({ clearing = false }) { Text("Отмена") } })
     if (input == null) Feedback(action)
     input?.let { bitmap ->
+        DisposableEffect(bitmap) {
+            cropOpen?.invoke(true)
+            onDispose { cropOpen?.invoke(false) }
+        }
         var crop by remember(bitmap) { mutableStateOf(Crop()) }
         val bounds = crop.bounds(bitmap.width, bitmap.height, icon)
         ShareDialog(

@@ -206,6 +206,12 @@ internal fun SheetPage(
                     { room -> detached=detached+room },
                     editor.enabled && !saved.pending && !request.loading && !action.busy,sheet,{ request.retry() }))
             })
+            if (preview != null) Surface(color = Share.colors.selection, modifier = Modifier.fillMaxWidth()) {
+                Box(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
+                    Text("Предпросмотр черновика · только чтение", color = Share.colors.highlight,
+                        fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
             val sharing=rememberFormulaSharing(id,editor.owner)
             val descriptionRoll=remember(rolls,sharing,memberships) {
                 sharing?.let { SheetDescriptionRolls(rolls,it,memberships) }
