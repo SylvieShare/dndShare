@@ -231,7 +231,7 @@ adb -s emulator-5580 shell am instrument -w -e fixture heavy-sheet -e class ru.d
 python scripts/test.py compose-db --dev --case NpcImpact
 ```
 
-Доступны группы `NpcImpact`, `Stock`, `Exchange`, `Cast`, `Creation` и `Shared`. Параметр `--case`
+Доступны группы `NpcImpact`, `Stock`, `Exchange`, `Cast`, `Creation`, `Shared` и `Display`. Параметр `--case`
 можно повторять. Тесты `TestDevCompose*` используют локальный каталог ui-dev
 без service worker. Отчёт содержит `focused: true` и `site: uiDev`. Снимки по
 умолчанию сохраняются в `build/compose-dev-db`. Для приёмки выпуска отдельно

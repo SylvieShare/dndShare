@@ -16,6 +16,7 @@ func TestDevComposeCreationPostgres(t *testing.T)  { TestComposeCreationPostgres
 func TestDevComposeSharedPostgres(t *testing.T)    { TestComposeSharedPostgres(t) }
 func TestDevComposeNpcImpactPostgres(t *testing.T) { TestComposeNpcImpactPostgres(t) }
 func TestDevComposeExchangePostgres(t *testing.T)  { TestComposeExchangePostgres(t) }
+func TestDevComposeDisplayPostgres(t *testing.T)   { TestComposeDisplayPostgres(t) }
 func TestDevComposeStockPostgres(t *testing.T)     { TestComposeStockPostgres(t) }
 func TestDevComposeCastPostgres(t *testing.T)      { TestComposeCastPostgres(t) }
 

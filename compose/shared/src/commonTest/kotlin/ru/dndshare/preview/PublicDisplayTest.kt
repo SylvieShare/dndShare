@@ -75,9 +75,16 @@ class PublicDisplayTest {
         assertTrue(turns.retired.isEmpty())
         assertNull(publicHealth(player,blank))
         val words = buildJsonObject { put("showHealth",true);put("showGraveyard",true) }
-        assertEquals("Без сознания",publicHealth(player,words))
+        assertEquals("Без сознания",publicHealth(player,words)?.label)
         assertEquals(1,publicTurns(combat,words).retired.size)
-        assertEquals("0 / 15 HP",publicHealth(player,JsonObject(words+("healthDisplay" to JsonPrimitive("numbers")))))
+        assertEquals("0 / 15 HP",publicHealth(player,JsonObject(words+("healthDisplay" to JsonPrimitive("numbers"))))?.label)
+        val down = Json.parseToJsonElement("""{"health":{"kind":"down","label":"Без сознания","current":0,"maximum":15}}""").jsonObject
+        assertNull(publicHealth(down,blank))
+        assertEquals(PublicHealth("Без сознания",PublicHealthKind.Down),publicHealth(down,words))
+        assertEquals(.55f,publicHealth(down,words)?.portraitAlpha)
+        val wounded = Json.parseToJsonElement("""{"health":{"kind":"wounded","label":"Ранен"}}""").jsonObject
+        assertEquals(PublicHealth("Ранен",PublicHealthKind.Wounded),publicHealth(wounded,words))
+        assertEquals(1f,publicHealth(wounded,words)?.portraitAlpha)
         assertNull(publicTurns(blank,words).current)
     }
     @Test fun clockUsesServerOffsetAndDoesNotAdvanceWhilePaused() {

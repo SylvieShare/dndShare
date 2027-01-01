@@ -16,7 +16,8 @@ export async function displayQueueSmoke(page,url,capture,requests){
     uid:'actor-'+i,type:'npc',name:['Ледяной страж','Алый рыцарь','Элементаль','Лучник'][i%4],
     avatarSvg:svg,color:i===0?'#00fffe':'#ff5656',markerLetter:String.fromCharCode(1040+i),
     states:[{name:'Ярость',color:'#f9ed00',svg:state},{name:'Защита',color:'#66ce83',svg:state}],
-    health:{current:14,maximum:32,label:'Ранен'},surprised:i%2===1
+    health:i===1?{kind:'down',current:0,maximum:32,label:'При смерти'}
+      :{kind:'wounded',current:14,maximum:32,label:'Ранен'},surprised:i%2===1
   }))
   const graveyard=Array.from({length:13},(_,i)=>({key:String(i),name:'Тень '+(i+1),count:i+1,avatarSvg:svg}))
   let interrupted=false,visible=true

@@ -202,6 +202,10 @@ func TestComposePartyPostgres(t *testing.T) {
 	}
 }
 
+func TestComposeDisplayPostgres(t *testing.T) {
+	runComposeFixture(t, "display-postgres.mjs", dndReleaseSheet, "peer")
+}
+
 func TestComposeRoundPostgres(t *testing.T) {
 	f := runComposeFixture(t, "round-postgres.mjs", dndReleaseSheet, "peer")
 	var statuses string

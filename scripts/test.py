@@ -145,7 +145,7 @@ def stock_db(env, snapshot):
             env=dict(pg_env, DNDSHARE_STOCK_MATRIX=str(matrix)))
 
 
-COMPOSE_CASES = "Release|Creation|Shared|ProfileSwap|Handoff|PriorCommand|MasterGuide|Party|Defenses|NpcImpact|Reserves|Chat|Round|Exchange|Stock|Formula|Cast|Resources|RestDice|ResourceRace|Admin|Catalogue|Snapshots|Progression|ClassPath|Replacement|RedWeapon|RedImpact|RedRole|RedChecks|RedRecords".split("|")
+COMPOSE_CASES = "Release|Creation|Shared|ProfileSwap|Handoff|PriorCommand|MasterGuide|Party|Defenses|Display|NpcImpact|Reserves|Chat|Round|Exchange|Stock|Formula|Cast|Resources|RestDice|ResourceRace|Admin|Catalogue|Snapshots|Progression|ClassPath|Replacement|RedWeapon|RedImpact|RedRole|RedChecks|RedRecords".split("|")
 
 
 def check_go_events(lines, expected):
@@ -198,7 +198,7 @@ def vue_db(env, site, matrix, *, baseline):
 
 
 SPLIT_ONLY = {"Handoff", "PriorCommand"}
-DEV_CASES = {"NpcImpact", "Exchange", "Stock", "Cast", "Creation", "Shared"}
+DEV_CASES = {"NpcImpact", "Exchange", "Stock", "Cast", "Creation", "Shared", "Display"}
 
 
 def compose_db(env, site, requested=None, *, dev=False):

@@ -39,17 +39,29 @@ internal fun publicTurns(snapshot: JsonObject,settings: JsonObject): PublicTurns
     return PublicTurns(rows.getOrNull(index),queue,graveyard)
 }
 
-internal fun publicHealth(row: JsonObject,settings: JsonObject): String? {
+internal enum class PublicHealthKind { Healthy, Wounded, Critical, Down, Unknown }
+
+internal data class PublicHealth(val label: String, val kind: PublicHealthKind) {
+    val portraitAlpha: Float get() = if (kind == PublicHealthKind.Down) .55f else 1f
+}
+
+internal fun publicHealth(row: JsonObject,settings: JsonObject): PublicHealth? {
     if (settings["showHealth"]!=JsonPrimitive(true)) return null
     val health = row["health"].objectValue()
     if (health.isEmpty()) return null
-    if (settings.text("healthDisplay")=="numbers") {
-        val current = health.text("current")
-        val maximum = health.text("maximum")
-        if (current.toDoubleOrNull()?.isFinite()==true && maximum.toDoubleOrNull()?.isFinite()==true)
-            return "$current / $maximum HP"
+    val kind = when (health.text("kind")) {
+        "healthy" -> PublicHealthKind.Healthy
+        "wounded" -> PublicHealthKind.Wounded
+        "critical" -> PublicHealthKind.Critical
+        "down" -> PublicHealthKind.Down
+        else -> PublicHealthKind.Unknown
     }
-    return health.text("label").ifBlank { null }
+    val current = health.text("current")
+    val maximum = health.text("maximum")
+    val numeric = settings.text("healthDisplay") == "numbers" &&
+        current.toDoubleOrNull()?.isFinite() == true && maximum.toDoubleOrNull()?.isFinite() == true
+    val label = if (numeric) "$current / $maximum HP" else health.text("label").ifBlank { "Неизвестно" }
+    return PublicHealth(label, kind)
 }
 
 private fun JsonObject.accent(fallback: Color): Color {
@@ -191,7 +203,8 @@ private fun NextTurn(row: JsonObject,settings: JsonObject,size: Dp,round: Int,sc
     Box(Modifier.size(size).clip(style).background(Share.colors.surface)
         .background(Brush.linearGradient(listOf(tint.copy(alpha=.18f),Color.Transparent)))
         .border(1.dp,tint.copy(alpha=.35f),style)) {
-        Portrait(row,avatar,tint,Modifier.fillMaxSize().padding(bottom=26.dp,top=4.dp),fit=true)
+        Portrait(row,avatar,tint,Modifier.fillMaxSize().padding(bottom=26.dp,top=4.dp)
+            .alpha(health?.portraitAlpha ?: 1f),fit=true)
         row.text("markerLetter").takeIf { it.isNotBlank() }?.let {
             Marker(it,tint,Modifier.align(Alignment.TopEnd).padding(4.dp),20)
         }
@@ -199,8 +212,7 @@ private fun NextTurn(row: JsonObject,settings: JsonObject,size: Dp,round: Int,sc
             .background(Brush.verticalGradient(listOf(Color.Transparent,Color.Black.copy(alpha=.9f))))
             .padding(6.dp),horizontalAlignment=Alignment.CenterHorizontally) {
             Text(name,fontSize=11.sp,lineHeight=14.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
-            if (health!=null) Text(health,Modifier.background(Share.colors.raised,Circle).padding(6.dp,2.dp),
-                fontSize=10.sp,lineHeight=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+            if (health != null) HealthBadge(health, compact = true)
         }
         val states = publicConditions(row,round)
         if (states.isNotEmpty()) {
@@ -252,7 +264,8 @@ private fun ActiveTurn(row: JsonObject,settings: JsonObject,round: Int,width: Dp
     Box(Modifier.width(width).height(width*.75f).shadow(22.dp,style,ambientColor=accent,spotColor=accent)
         .clip(style).background(Brush.radialGradient(listOf(lerp(colors.surface,accent,.19f),colors.surface)))
         .border(1.dp,accent.copy(alpha=.55f),style),contentAlignment=Alignment.BottomStart) {
-        Portrait(row,image,accent,Modifier.matchParentSize())
+        val health = publicHealth(row,settings)
+        Portrait(row,image,accent,Modifier.matchParentSize().alpha(health?.portraitAlpha ?: 1f))
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Transparent,.47f to Color.Transparent,
             .80f to Color.Black.copy(alpha=.60f),1f to Color.Black.copy(alpha=.80f))))
         Column(Modifier.fillMaxWidth().padding(width*.05f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -261,16 +274,44 @@ private fun ActiveTurn(row: JsonObject,settings: JsonObject,round: Int,width: Dp
                 row.text("markerLetter").takeIf { it.isNotBlank() }?.let {
                     Marker(it,accent,Modifier,if (width<400.dp) 28 else 38)
                 }
-                Display(row.text("name"),(width.value*.071f).coerceIn(26f,54f))
+                val size = (width.value * .071f).coerceIn(26f,54f)
+                Text(row.text("name"), Modifier.weight(1f, fill=false),
+                    style=MaterialTheme.typography.displayLarge.copy(
+                        color=colors.text, fontSize=size.sp, lineHeight=(size * 1.02f).sp,
+                        letterSpacing=(-.018f * size).sp,
+                    ),maxLines=2,overflow=TextOverflow.Ellipsis)
             }
             FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                publicHealth(row,settings)?.let { Tag(it,colors.text) }
+                if (health != null) HealthBadge(health)
                 val states = publicConditions(row,round)
                 val limit = if (width<420.dp) 4 else 8
                 for (state in states.take(limit)) Tag(state.text("name"),state.accent(colors.highlight))
                 if (states.size>limit) Tag("+"+(states.size-limit),colors.secondary)
             }
         }
+    }
+}
+
+@Composable
+private fun HealthBadge(health: PublicHealth, compact: Boolean = false) {
+    val colors = Share.colors
+    val tint = when (health.kind) {
+        PublicHealthKind.Healthy -> colors.success
+        PublicHealthKind.Wounded -> colors.warning
+        PublicHealthKind.Critical, PublicHealthKind.Down -> colors.danger
+        PublicHealthKind.Unknown -> colors.secondary
+    }
+    Row(Modifier.background(colors.surface,Circle).background(tint.copy(alpha=.12f),Circle)
+        .border(1.dp,tint.copy(alpha=.48f),Circle)
+        .padding(horizontal=if(compact) 6.dp else 10.dp, vertical=if(compact) 2.dp else 5.dp),
+        horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
+        if (!compact || health.kind == PublicHealthKind.Down) {
+            val icon = if (health.kind == PublicHealthKind.Down) Res.drawable.lucide_skull else Res.drawable.lucide_heart
+            Icon(painterResource(icon), null, Modifier.size(if (compact) 11.dp else 14.dp), tint=tint)
+        }
+        Text(health.label,color=tint,fontWeight=FontWeight.Bold,
+            fontSize=if(compact) 10.sp else 11.sp,lineHeight=if(compact) 12.sp else 14.sp,
+            maxLines=1,overflow=TextOverflow.Ellipsis)
     }
 }
 
