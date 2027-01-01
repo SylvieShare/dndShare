@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {mkdirSync} from 'node:fs'
 import {join} from 'node:path'
+import {waitForShell} from '../../scripts/release/switch-engines.mjs'
 import {databaseBrowser} from './postgres-session.mjs'
 import {profileRecords,waitForSavedSheet} from './profile-boundary-smoke.mjs'
 
@@ -76,7 +77,9 @@ try{
     assert.equal((await (await context.request.get(origin+'/api/user/checkAuth')).json()).user.login,'release-'+name)
   }
   await login('owner')
-  await page.waitForFunction(()=>navigator.serviceWorker.controller?.state==='activated',null,{timeout:35000})
+  const bundle=await page.evaluate(()=>new URL(document.baseURI).pathname.slice(1,-1))
+  assert.match(bundle,/^static\/compose-[a-f0-9]{24}$/)
+  await waitForShell(page,'active',bundle)
   const owner=(await profileRecords(page)).profile.user.id
   const initial=await (await context.request.get(actor)).json()
   assert.equal(initial.userId,owner)

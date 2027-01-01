@@ -6,6 +6,25 @@ export const v20Key='account:7:wizard:3'
 export const identity={char_name:'Мира',clan:'Тореадор',nature:'Художник',mask:'Мечтатель',
   persona:'Архивариус',sire:'Роза',clan_weakness:'Красота',notes:'Ключ в архиве'}
 
+// The canvas is updated before IndexedDB has committed every field.
+// Do not repeat the input or submit the character while waiting for storage.
+export async function expectV20Draft(page,key,expected=identity){
+  const read=async()=>{
+    const draft=await wizardRecord(page,key)
+    return {char_name:draft?.name,...draft?.persona}
+  }
+  const deadline=Date.now()+5000
+  let value
+  do{
+    value=await read()
+    if(Object.entries(expected).every(([k,v])=>value[k]===v))break
+    await page.waitForTimeout(100)
+  }while(Date.now()<deadline)
+  assert.deepEqual(value,expected,'V20 draft did not settle')
+  await page.waitForTimeout(180)
+  assert.deepEqual(await read(),expected,'V20 draft changed after saving')
+}
+
 export async function fillV20(page,tap){
   await page.setViewportSize({width:390,height:1280})
   await page.waitForTimeout(700)
@@ -59,9 +78,7 @@ export async function reviewV20(page,origin,client,save,sizes){
   await captureWizardStage(page,save,sizes,'v20-empty','V20 · создание')
   if(client){
     await fillV20(page,(p,x,y)=>p.mouse.click(x,y,{delay:40}))
-    await page.waitForTimeout(600)
-    const draft=await wizardRecord(page,v20Key)
-    assert.deepEqual({char_name:draft.name,...draft.persona},identity)
+    await expectV20Draft(page,v20Key)
     await page.reload()
     await page.waitForSelector('canvas')
     await page.waitForTimeout(2000)

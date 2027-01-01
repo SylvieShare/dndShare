@@ -1,7 +1,6 @@
 import {randomUUID} from 'node:crypto'
 import {primaryActionY,waitForPrimaryAction,waitForCanvasLabel} from './canvas-actions.mjs'
-import {wizardRecord} from './wizard-choices-smoke.mjs'
-import {identity,fillV20} from './v20-review.mjs'
+import {identity,fillV20,expectV20Draft} from './v20-review.mjs'
 import assert from 'node:assert/strict'
 import {json,sessionFixture} from './postgres-session.mjs'
 import {creationResponse} from './wizard-requests.mjs'
@@ -39,8 +38,7 @@ try{
   if(kind==='v20'){
     await fillV20(page,tap)
     await shot(page,'name')
-    const draft=await wizardRecord(page,slot)
-    assert.deepEqual({char_name:draft.name,...draft.persona},identity,'V20 draft before submission')
+    await expectV20Draft(page,slot)
     await page.setViewportSize({width:390,height:915})
     await waitForPrimaryAction(page,322,880)
     await tap(page,322,880)

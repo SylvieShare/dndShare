@@ -78,6 +78,41 @@ function load(file) {
   })
 }
 
+// Firefox can finish an IME commit before Compose drains its first
+// beforeinput. In that case only compositionend should commit the text.
+// Longer compositions still need the initial preedit in the backing field.
+function coordinateFirefoxComposition(root) {
+  const starts=new WeakMap()
+  const fieldOf=event=>event.composedPath()[0]
+  root.addEventListener('compositionstart',event=>{
+    const field=fieldOf(event)
+    if(!field.classList?.contains('compose-backing-field') || field.selectionStart!==field.selectionEnd)return
+    const state={}
+    starts.set(field,state)
+    requestAnimationFrame(()=>{
+      if(starts.get(field)!==state)return
+      starts.delete(field)
+      if(!state.preedit || !field.isConnected || field.getRootNode().activeElement!==field)return
+      field.dispatchEvent(new InputEvent('beforeinput',state.preedit))
+    })
+  },true)
+  root.addEventListener('beforeinput',event=>{
+    const field=fieldOf(event)
+    const state=starts.get(field)
+    if(!state)return
+    // A second preedit already replaces the first. Let Compose handle it.
+    if(state.preedit || event.inputType!=='insertCompositionText' || !event.isComposing || event.data==null){
+      starts.delete(field)
+      return
+    }
+    state.preedit=event
+    event.stopPropagation()
+  },true)
+  const clear=event=>starts.delete(fieldOf(event))
+  root.addEventListener('compositionend',clear,true)
+  root.addEventListener('focusout',clear,true)
+}
+
 function preserveEditBeforeTab(root) {
   // The backing input and Compose's edit buffer can be one frame apart.
   // Allow one full render before moving focus. Never copy or reinsert field text.
@@ -134,6 +169,7 @@ async function start() {
   // Existing shared links keep their path and query until navigation changes the screen.
   await Promise.all([load('basis.js'),load('sheet-loader.js')])
   if(typeof window.dndDecodeBasis!=='function'||typeof window.dndSheet!=='function')throw Error('Missing runtime')
+  if(/Firefox\//.test(ua))coordinateFirefoxComposition(root)
   preserveEditBeforeTab(root)
   await load('dndshare.js')
   // Compose may render into a shadow tree. Wait for the first canvas before

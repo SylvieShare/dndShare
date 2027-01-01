@@ -24,8 +24,9 @@ import {routeSamples,composeSamples} from '../parity/route-samples.mjs'
 const engines={chromium,firefox,webkit}
 const restart=process.argv.includes('--restart')
 const wizard=process.argv.includes('--wizard-import')
-assert.ok(!(restart&&wizard),'Run wizard imports in their own fresh profile')
-const names=process.argv.slice(2).filter(value=>!['--restart','--wizard-import'].includes(value))
+const input=process.argv.includes('--v20-input')
+assert.ok([restart,wizard,input].filter(Boolean).length<=1,'Run each scenario in a fresh profile')
+const names=process.argv.slice(2).filter(value=>!['--restart','--wizard-import','--v20-input'].includes(value))
 assert.ok(names.length && names.every(name=>Object.hasOwn(engines,name)))
 const dist=resolve(process.env.DND_TEST_COMPOSE_DIST)
 const output=resolve(process.env.DND_COMPOSE_OUTPUT)
@@ -38,9 +39,9 @@ if(standalone){
   for(const name of ['index.html','legacy.html'])assert.ok(!existsSync(join(dist,name)),name)
   assert.match(readFileSync(join(dist,'compose.html'),'utf8'),/data-alternate=""/)
 }
-const host=await browserHost(fileURLToPath(new URL('../..',import.meta.url)),dirname(dist),600)
+const host=await browserHost(fileURLToPath(new URL('../..',import.meta.url)),dirname(dist),600,{standalone})
 try{for(const name of names){
-  const dir=join(output,standalone?'standalone':'',wizard?name+'-wizard':restart?name+'-restart':name)
+  const dir=join(output,standalone?'standalone':'',input?name+'-input':wizard?name+'-wizard':restart?name+'-restart':name)
   mkdirSync(dir,{recursive:true})
   const api=fixtureApi(true,{configure:configureOfflineHandbook})
   const downloads=[],assetFailures=[]
@@ -133,10 +134,22 @@ try{for(const name of names){
       }else await page.waitForTimeout(2100)
       const stats=await page.evaluate(()=>({
         url:location.pathname+location.hash,worker:'serviceWorker' in navigator,
+        controller:navigator.serviceWorker?.controller?.scriptURL,online:navigator.onLine,
         wasm:performance.getEntriesByType('resource').filter(r=>r.name.endsWith('.wasm')).map(r=>r.name.split('/').pop()),
       }))
+      if(phase==='offline'){
+        assert.equal(stats.controller,origin+'/dnd-worker.js',label+' has no active release controller')
+        assert.equal(stats.online,false,label+' did not start offline')
+      }
       report.pages.push({label,ms:Date.now()-start,...stats})
       await page.screenshot({path:join(dir,label+'.png')})
+    }
+    if(input){
+      const {checkV20Input}=await import('./v20-browser-input.mjs')
+      await checkV20Input(browser,origin,dir,report)
+      assert.ok(!api.requests.some(r=>/^(PUT|POST|DELETE|PATCH) \/chars?\b/.test(r)))
+      report.passed=true
+      continue
     }
     if(wizard){
       await open('/','signed-in')

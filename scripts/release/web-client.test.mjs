@@ -289,3 +289,48 @@ test('Compose defers only same-frame Tab in the edited backing field and respect
   fire('input',{isComposing:true})
   assert.equal(fire('keydown'),false)
 })
+
+test('Firefox commits a same-frame composition once and keeps real preedit updates',()=>{
+  const start=fs.readFileSync(new URL('./compose-bootstrap.mjs',import.meta.url),'utf8')
+  const listeners={},frames=[],sent=[]
+  const root={addEventListener:(type,fn)=>{listeners[type]=fn}}
+  const field={isConnected:true,selectionStart:0,selectionEnd:0,
+    classList:{contains:name=>name==='compose-backing-field'},
+    getRootNode:()=>({activeElement:field}),dispatchEvent:event=>sent.push(event.data)}
+  const document={head:{prepend(){},append(){}},getElementById:()=>root,createElement:()=>({})}
+  const env={document,URL,navigator:{userAgent:''},window:{},WebAssembly:{validate:()=>true},
+    requestAnimationFrame:fn=>frames.push(fn),
+    InputEvent:class {constructor(type,event){this.type=type;this.data=event.data}}}
+  runInNewContext(start.replace('import.meta.url',"'https://new.dndshare.ru/start.js'"),env)
+  env.coordinateFirefoxComposition(root)
+  const fire=(type,extra={})=>{
+    const event={type,composedPath:()=>[field],stopPropagation(){this.stopped=true},...extra}
+    listeners[type](event)
+    return Boolean(event.stopped)
+  }
+  const composing={inputType:'insertCompositionText',isComposing:true,data:'Мира'}
+  for(let n=0;n<2;n++){
+    fire('compositionstart')
+    assert.ok(fire('beforeinput',composing))
+    assert.ok(!fire('compositionend',{data:composing.data}))
+    frames.shift()()
+    assert.deepEqual(sent,[])
+  }
+  fire('compositionstart')
+  assert.ok(fire('beforeinput',composing))
+  frames.shift()()
+  assert.deepEqual(sent,['Мира'])
+  assert.ok(!fire('beforeinput',{...composing,data:'Миранда'}))
+  fire('compositionend',{data:'Миранда'})
+  fire('compositionstart')
+  assert.ok(fire('beforeinput',composing))
+  fire('focusout')
+  frames.shift()()
+  assert.equal(sent.length,1)
+  fire('compositionstart')
+  assert.ok(!fire('beforeinput',{inputType:'insertText',data:'А'}))
+  frames.shift()()
+  field.selectionEnd=3
+  fire('compositionstart')
+  assert.ok(!fire('beforeinput',composing))
+})
