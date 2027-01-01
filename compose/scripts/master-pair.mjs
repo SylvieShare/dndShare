@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import path from 'node:path'
+import {waitForCanvasLabel} from './canvas-actions.mjs'
 
 export async function masterPair(page,url,capture,output,requests){
   assert.equal(new URL(url).hostname,'127.0.0.1')
@@ -29,6 +30,22 @@ export async function masterPair(page,url,capture,output,requests){
   }
   try{
     await page.setViewportSize(viewport)
+    if (red && process.argv.includes('--master-red-health')) {
+      const expected=url+'#/char/hero?tab=health&session=table'
+      const loaded=page.waitForResponse(r=>r.url().startsWith(room+'/live')&&r.ok(),{timeout:15000})
+      await page.goto(expected)
+      await loaded
+      await page.waitForSelector('canvas')
+      await waitForCanvasLabel(page,{x:58,y:363,width:95,height:32})
+      await shot('health-shortcut')
+      assert.equal(page.url(),expected)
+      const title=()=>page.screenshot({clip:{x:58,y:363,width:95,height:32}})
+      const openTitle=await title()
+      await tap(page,184,531)
+      assert.ok(!openTitle.equals(await title()),'RED health editor did not dismiss')
+      assert.ok(!requests.some(request=>/^(PATCH|POST|DELETE) \/char\//.test(request)))
+      return
+    }
     await Promise.all([open(page,true),open(player,false)])
     const original=await (await player.request.get(base)).json()
     assert.equal(original.templateName,red?'CYBERPUNK_RED':vampire?'VTM20':'DND5')

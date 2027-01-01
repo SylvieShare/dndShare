@@ -83,5 +83,23 @@ class ParticipantDefensesTest {
         present(hasText("Руна")).performScrollTo()
         indicators(12,26).performScrollTo().performClick()
         present(hasText("10 +11 + 5 (преимущество)")).assertIsDisplayed()
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+        ui.waitUntil(5000) { ui.onAllNodesWithText("КД и пассивные показатели").fetchSemanticsNodes().isEmpty() }
+
+        present(hasText("Аделина")).performScrollTo().performTouchInput { click() }
+        present(hasText("Назначить цвет")).performClick()
+        present(hasContentDescription("Цвет #3b82f6")).assertIsDisplayed()
+        present(hasText("Без метки")).assertIsDisplayed()
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+        present(hasText("Калькулятор ХП")).performClick()
+        // Pager neighbours can have an identically named control off screen.
+        fun visible(label: String) {
+            val controls = ui.onAllNodesWithText(label, useUnmergedTree = true)
+            ui.waitUntil(16000) {
+                controls.fetchSemanticsNodes().indices.any { controls[it].isDisplayed() }
+            }
+        }
+        visible("Урон")
+        visible("Лечение")
     }
 }

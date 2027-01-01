@@ -1,14 +1,13 @@
 package ru.dndshare.preview.sessions
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.*
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.painterResource
@@ -88,94 +87,18 @@ internal fun NewCombatant(
     )
 }
 
+internal class RosterActions(
+    val action: Action,
+    val refresh: () -> Unit,
+    val remove: (JsonObject) -> Unit,
+)
+
 @Composable
-internal fun PartyMembers(view: SessionView, players: List<JsonObject>, refresh: () -> Unit, guideTarget:String?, shared:Request<Library>?) {
+internal fun rosterActions(view: SessionView, players: List<JsonObject>, refresh: () -> Unit): RosterActions {
     val repo = LocalSpace.current.sessions
     val nav = LocalNav.current
     val action = rememberAction()
     var confirming by remember(view.session.uuid,view.master,view.myCharUuid) { mutableStateOf<JsonObject?>(null) }
-    Box(Modifier.fillMaxWidth().guideControl("session-members",guideTarget)) {
-        ShareHeading("Участники · " + players.size)
-    }
-    val redRules = rememberRedRules(view, players)
-    val defenses=shared ?: rememberDefenseLibrary(view,players)
-    val ids = players.mapNotNull { it["charId"].referenceId() }
-    val palette = listOf("#7c5cff" to "Фиолетовый", "#5c95e8" to "Синий", "#4caf6e" to "Зелёный",
-        "#efb858" to "Янтарный", "#df586b" to "Красный", "" to "Без метки")
-    val bounds = remember(ids) { mutableMapOf<Long,Rect>() }
-    var dragging by remember(ids) { mutableStateOf<Long?>(null) }
-    var destination by remember(ids) { mutableStateOf<Long?>(null) }
-    val canMove = view.master && !action.busy && ids.size==players.size && ids.size>1
-    fun move(id: Long, index: Int) {
-        if (!canMove || index !in ids.indices || ids[index]==id) return
-        val next = ids.toMutableList()
-        next.remove(id)
-        next.add(index,id)
-        action.run { repo.reorder(view,next); refresh() }
-    }
-    players.forEachIndexed { index, player ->
-        val id = player["charId"].referenceId() ?: return@forEachIndexed
-        key(id) {
-            var expanded by remember { mutableStateOf(false) }
-            val canOpen = player["canOpenSheet"] == JsonPrimitive(true)
-            val color = player.text("color")
-            val drag = if (!canMove) Modifier else Modifier.onGloballyPositioned { bounds[id]=it.boundsInRoot() }
-                .pointerInput(ids,id) {
-                    var y = 0f
-                    fun clear() { dragging=null; destination=null }
-                    detectDragGesturesAfterLongPress(
-                        onDragStart = { y=(bounds[id]?.top ?: 0f)+it.y; dragging=id },
-                        onDragCancel = ::clear,
-                        onDragEnd = { destination?.let { move(id,ids.indexOf(it)) }; clear() },
-                    ) { change, delta ->
-                        change.consume()
-                        y+=delta.y
-                        destination = bounds.entries.firstOrNull { y in it.value.top..it.value.bottom }?.key
-                    }
-                }
-            val border = if (color.isBlank()) Modifier else Modifier.border(2.dp,
-                colorFromHex(color,Share.colors.border),MaterialTheme.shapes.medium)
-            ShareTile(Modifier.fillMaxWidth().then(drag).then(border),selected=destination==id || dragging==id,
-                onClick = if(view.master || canOpen) ({ expanded=true }) else null) {
-                MemberIdentity(player,view.master || canOpen)
-                MemberVitals(view,player,redRules,defenses)
-            }
-            if (expanded) ActionMenu({ expanded=false },title={ MemberIdentity(player,false) }) {
-                Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                    if (canOpen) ShareActionItem("Открыть лист",icon={ Icon(painterResource(Res.drawable.lucide_book_open),null) }) {
-                        expanded=false
-                        nav.go(participantSheetAddress(view, player))
-                    }
-                    if (view.master) {
-                        Kicker("Цвет участника")
-                        FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                            for ((hex,label) in palette) ShareChip(color.equals(hex,true),{
-                                expanded=false
-                                action.run { repo.participantColor(view,id,hex.ifBlank { null }); refresh() }
-                            },enabled=!action.busy) {
-                                if (hex.isNotBlank()) {
-                                    Box(Modifier.size(12.dp).background(colorFromHex(hex,Share.colors.muted),CircleShape))
-                                    Spacer(Modifier.width(5.dp))
-                                }
-                                Text(label)
-                            }
-                        }
-                        if (ids.size>1) Row {
-                            for ((delta,title) in listOf(-1 to "Выше", 1 to "Ниже")) Box(Modifier.weight(1f)) {
-                                ShareActionItem(title,enabled=canMove && index+delta in ids.indices,icon={
-                                    Icon(painterResource(if (delta<0) Res.drawable.lucide_arrow_up else Res.drawable.lucide_arrow_down),null)
-                                }) { expanded=false; move(id,index+delta) }
-                            }
-                        }
-                        ShareActionItem("Исключить",danger=true,enabled=!action.busy,icon={
-                            Icon(painterResource(Res.drawable.lucide_door_open),null)
-                        }) { expanded=false; confirming=player }
-                    }
-                }
-            }
-        }
-    }
-    if (!view.master) ShareSecondaryButton({ confirming = JsonObject(emptyMap()) }) { Text("Покинуть сессию") }
     Feedback(action)
     confirming?.let { row ->
         if (view.master && players.none { it["charId"]==row["charId"] && it["charUuid"]==row["charUuid"] }) {
@@ -203,6 +126,68 @@ internal fun PartyMembers(view: SessionView, players: List<JsonObject>, refresh:
             }, destructive = true, busy = removal.busy) { Text(if (view.master) "Исключить" else "Выйти") } },
             dismissButton = { ShareTextButton(::dismiss,enabled=!removal.busy) { Text("Отмена") } })
     }
+    return RosterActions(action, refresh) { confirming = it }
+}
+
+@Composable
+internal fun PartyMembers(view: SessionView, players: List<JsonObject>, commands: RosterActions, guideTarget:String?, shared:Request<Library>?) {
+    val repo = LocalSpace.current.sessions
+    val action = commands.action
+    Box(Modifier.fillMaxWidth().guideControl("session-members",guideTarget)) {
+        ShareHeading("Участники · " + players.size)
+    }
+    val redRules = rememberRedRules(view, players)
+    val defenses = shared ?: rememberDefenseLibrary(view,players)
+    val rows = players.filter { it["charId"].referenceId() != null }
+    val ids = rows.map { requireNotNull(it["charId"].referenceId()) }
+    val canMove = view.master && !action.busy && ids.size == players.size &&
+        ids.size > 1 && ids.distinct().size == ids.size
+    fun move(id: Long, index: Int) {
+        if (!canMove || index !in ids.indices || ids[index] == id) return
+        val next = ids.toMutableList()
+        if (!next.remove(id)) return
+        next.add(index,id)
+        action.run { repo.reorder(view,next); commands.refresh() }
+    }
+    ShareRoughList(rows, { it["charId"].referenceId().toString() },
+        columnThreshold = Dp.Infinity,
+        onMove = if (canMove) ({ id, index -> move(id.toLong(),index) }) else null,
+        preview = { MemberIdentity(it, menu = false) },
+    ) { player ->
+        val id = requireNotNull(player["charId"].referenceId())
+        val index = ids.indexOf(id)
+        val menu = view.master || player["canOpenSheet"] == JsonPrimitive(true)
+        var expanded by remember(view.master,player.text("charUuid"),menu) { mutableStateOf(false) }
+        val mark = colorFromHex(player.text("color"),Color.Transparent)
+        val press = if (menu) Modifier.clickable(interactionSource = interaction, indication = null,
+            onClickLabel = "Действия · "+player.participantName()) { expanded = true } else Modifier
+        Expandable(selected = expanded, padding = PaddingValues(0.dp), header = { _, _ ->
+            Column(Modifier.fillMaxWidth().then(dragHandle).then(press).drawBehind {
+                if (mark != Color.Transparent) {
+                    val stroke = 3.dp.toPx()
+                    drawLine(mark,Offset(stroke/2,10.dp.toPx()),Offset(stroke/2,size.height-10.dp.toPx()),
+                        stroke,cap=StrokeCap.Round)
+                }
+            }.padding(horizontal=14.dp,vertical=18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                MemberIdentity(player,menu)
+                MemberVitals(view,player,redRules,defenses)
+            }
+        },content = {})
+        if (expanded) ActionMenu({ expanded=false },title={ MemberIdentity(player,false) }) {
+            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                ParticipantActions(view, player, commands, { expanded = false }) {
+                    if (ids.size>1) Row {
+                        for ((delta,title) in listOf(-1 to "Выше", 1 to "Ниже")) Box(Modifier.weight(1f)) {
+                            ShareActionItem(title,enabled=canMove && index+delta in ids.indices,icon={
+                                Icon(painterResource(if (delta<0) Res.drawable.lucide_arrow_up else Res.drawable.lucide_arrow_down),null)
+                            }) { expanded=false; move(id,index+delta) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (!view.master) ShareSecondaryButton({ commands.remove(JsonObject(emptyMap())) }) { Text("Покинуть сессию") }
 }
 
 internal fun participantSheetAddress(view: SessionView, player: JsonObject): String {

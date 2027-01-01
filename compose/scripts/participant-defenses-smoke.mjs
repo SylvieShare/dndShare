@@ -32,6 +32,10 @@ export async function participantDefensesSmoke(page,url,capture,requests){
   await capture('defense-combat',1800)
   await page.mouse.click(147,272,{delay:60})
   await capture('defense-reserve',1100)
+  await page.mouse.click(180,558,{delay:60})
+  await capture('defense-reserve-actions',580)
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(300)
   await page.mouse.click(112,32,{delay:60})
   await capture('defense-party',1400)
   const panel=()=>page.screenshot({clip:{x:64,y:418,width:288,height:280}})
@@ -49,5 +53,10 @@ export async function participantDefensesSmoke(page,url,capture,requests){
     await page.setViewportSize({width,height:915})
     await capture('defense-party-'+width,850)
   }
+  await page.setViewportSize({width:390,height:915})
+  await page.goto(url+'#/sessions/table?view=combat')
+  await capture('defense-overlay-entry',850)
+  await page.mouse.click(271,88,{delay:60})
+  await capture('defense-overlay-reserve',700)
   assert.ok(!requests.slice(start).some(row=>row.startsWith('GET /char/')||row.startsWith('PATCH ')))
 }

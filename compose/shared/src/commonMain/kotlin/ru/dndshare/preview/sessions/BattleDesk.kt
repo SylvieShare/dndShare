@@ -25,7 +25,7 @@ import org.jetbrains.compose.resources.painterResource
 import ru.sylvieshare.ui.*
 
 @Composable
-internal fun BattleDesk(desk: EncounterSession, source: String? = null) {
+internal fun BattleDesk(desk: EncounterSession, commands: RosterActions, source: String? = null) {
     val space = LocalSpace.current
     val view = desk.view
     val participants = desk.participants
@@ -148,7 +148,6 @@ internal fun BattleDesk(desk: EncounterSession, source: String? = null) {
                             ReserveDestination(homes, setOf(uid), canChange, { expanded = false }) { desk.apply(it) }
                             NpcCommands(desk, row) { expanded = false }
                         } else if (player != null && player["canOpenSheet"] == JsonPrimitive(true)) {
-                            val nav = LocalNav.current
                             if (position == "dead" && player.text("templateName") in setOf("CYBERPUNK_RED","DND5")) {
                                 ShareActionItem("Вернуть в игру", enabled = canChange && player["version"].referenceId() != null,
                                     icon = { Icon(painterResource(Res.drawable.lucide_heart),null) }) {
@@ -156,7 +155,6 @@ internal fun BattleDesk(desk: EncounterSession, source: String? = null) {
                                     revivalId = uid
                                 }
                             }
-                            ShareTextButton({ expanded=false;nav.go(participantSheetAddress(view, player)) }) { Text("Открыть лист") }
                         }
                         if (position != "dead") {
                             Counter("Инициатива",row["initiative"].number(),-1000..1000) { n ->
@@ -183,11 +181,15 @@ internal fun BattleDesk(desk: EncounterSession, source: String? = null) {
                                     enabled = canChange) { Text(name) }
                             }
                         }
+                        if (!npc && player != null && player["canOpenSheet"] == JsonPrimitive(true)) {
+                            ShareMenuDivider()
+                            ParticipantActions(view, player, commands, { expanded = false })
+                        }
                     }
                 }
             }
         }
-        BattleLayout(drag, desk, controls, list, mode == 0)
+        BattleLayout(drag, desk, commands, controls, list, mode == 0)
         revivalId?.let { id ->
             val row = board.rows.singleOrNull { it.text("uid") == id && it.text("position") == "dead" }
             val member = row?.let { roster[it["charId"].referenceId()] }
@@ -207,7 +209,7 @@ internal fun BattleDesk(desk: EncounterSession, source: String? = null) {
 }
 
 @Composable
-private fun BattleLayout(drag: EncounterDrag, desk: EncounterSession,
+private fun BattleLayout(drag: EncounterDrag, desk: EncounterSession, commands: RosterActions,
                          controls: @Composable ColumnScope.() -> Unit, list: @Composable ColumnScope.() -> Unit, scene: Boolean) {
     val scroll = rememberScrollState()
     val secondary = rememberScrollState()
@@ -227,7 +229,7 @@ private fun BattleLayout(drag: EncounterDrag, desk: EncounterSession,
                     if (docked) Column(Modifier.width(sidebar).fillMaxHeight().padding(vertical = 16.dp), spacing) {
                         var player by rememberSaveable { mutableStateOf(false) }
                         ScrollTabs(listOf("Запасы", "Игроки"), if (player) 1 else 0) { player = it == 1 }
-                        ReserveRoster(desk, player, embedded = true) {}
+                        ReserveRoster(desk, commands, player, embedded = true) {}
                     }
                     DragViewport(drag, desk, scroll, Modifier.width(roster).fillMaxHeight().zIndex(if (drag.active) 1f else 0f)) {
                         Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(vertical = 16.dp), spacing, content = list)

@@ -310,7 +310,8 @@ internal fun SessionPage(id: String, requested: Long?, reader:@Composable (Sessi
                 { reserves = true },inventoryOpen && stockInPanel,{ inventoryOpen=false },stock={ processing ->
                     ExchangePage(view,participants,live,processing=processing,stockPanel=true)
                 }) { nav.go("/sessions") }
-            if (reserves && desk != null) ReserveOverlay(desk, { reserves = false }, ::select)
+            val roster = rosterActions(view, participants, request::retry)
+            if (reserves && desk != null) ReserveOverlay(desk, roster, { reserves = false }, ::select)
             if (desk != null) desk.state.experienceTargets?.let { ExperienceDialog(desk, it) }
             if (desk != null) ImpactDialogs(desk)
             if (desk != null) desk.state.healthFocus?.let { focus -> key(focus.uid) { NpcHealthEditor(desk,focus) } }
@@ -327,7 +328,7 @@ internal fun SessionPage(id: String, requested: Long?, reader:@Composable (Sessi
                 key(view.myRole, if (kind==null) label else "world") {
                     if (view.master && kind!=null) {
                         Box(Modifier.fillMaxSize()) {
-                            StoryWorkspace(requireNotNull(desk),canvas,request::retry,::select,::show) {
+                            StoryWorkspace(requireNotNull(desk),canvas,roster,request::retry,::select,::show) {
                                 WorldPage(view,kind,mark,request.revision,guard,::show,reader) { chapter,scene ->
                                     canvas.enterFromWorld(chapter,scene,mark)
                                     select("Сюжет")
@@ -335,11 +336,11 @@ internal fun SessionPage(id: String, requested: Long?, reader:@Composable (Sessi
                             }
                             if (battleOverWorld) Column(Modifier.fillMaxSize().background(Share.colors.background)) {
                                 ShareTextButton({ battleOverWorld=false }) { Text("Вернуться · "+label) }
-                                BattleDesk(requireNotNull(desk))
+                                BattleDesk(requireNotNull(desk), roster)
                             }
                         }
                     } else if (view.master && label == "Сюжет") {
-                        StoryWorkspace(requireNotNull(desk),canvas,request::retry,::select,::show)
+                        StoryWorkspace(requireNotNull(desk),canvas,roster,request::retry,::select,::show)
                     } else if (view.master && label == "Дневник") {
                         SessionDiary(view,requested)
                     } else if (view.master && label in setOf("Карты", "Мир")) {
@@ -351,7 +352,7 @@ internal fun SessionPage(id: String, requested: Long?, reader:@Composable (Sessi
                             select("Сюжет")
                         }
                     } else if (view.master && label == "Бой") {
-                        BattleDesk(requireNotNull(desk), canvas.combatSource)
+                        BattleDesk(requireNotNull(desk), roster, canvas.combatSource)
                     } else if (label=="Хроника") {
                         reader(view) {
                             Column(Modifier.fillMaxSize()) {
@@ -388,7 +389,7 @@ internal fun SessionPage(id: String, requested: Long?, reader:@Composable (Sessi
                                         ShareHint(plain(chapter.text("description")))
                                     }
                                 }
-                                PartyMembers(view, participants, request::retry,guide.page?.target,desk?.defenses)
+                                PartyMembers(view, participants, roster,guide.page?.target,desk?.defenses)
                                 if (!view.master) MeetingSchedule(view,guide.page?.target)
                             }
                             "Кубики" -> Dice()

@@ -49,7 +49,7 @@ internal fun MemberHealth(view: SessionView, player: JsonObject, rules: Request<
     val data = player["data"].objectValue()
     val values = data["values"].objectValue()
     val nav = LocalNav.current
-    val editable = view.master && player["canOpenSheet"] == JsonPrimitive(true)
+    val open: (() -> Unit)? = participantHealthAddress(view,player)?.let { path -> { nav.go(path) } }
     if (view.session.systemName == "Cyberpunk" || data.text("system") == "cyberpunk-red") {
         val health = values["health"] as? JsonObject ?: return
         if (health["current"] == null) return
@@ -58,7 +58,6 @@ internal fun MemberHealth(view: SessionView, player: JsonObject, rules: Request<
             if (cap > 0) EncounterPools(HealthPools(health["current"].number(),cap,0),false,null)
             return
         }
-        val open: (() -> Unit)? = if (editable) ({ nav.go(participantSheetAddress(view, player) + "&tab=base") }) else null
         RedParticipantBar(values,rules,rememberRedHealth(values,rules),confirmed,open)
         return
     }
@@ -68,7 +67,6 @@ internal fun MemberHealth(view: SessionView, player: JsonObject, rules: Request<
     if (maximum <= 0 || hp["current"] == null) return
     val pools = confirmed
         ?: HealthPools(hp["current"].number(), maximum, hp["temp"].number())
-    val open: (() -> Unit)? = if (editable) ({ nav.go(participantSheetAddress(view, player) + "&tab=health") }) else null
     EncounterPools(pools, false, open) {
         if (pools.current <= 0) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

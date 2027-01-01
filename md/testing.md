@@ -362,6 +362,9 @@ SQL-проверки отдельных store-методов могут испо
 
 ## Браузерные наборы
 
+В `compose` выполните `node scripts/smoke.mjs --dev --signed-in --party-peers` для двух ролей и `node scripts/smoke.mjs --dev --signed-in --participant-defenses` для боя, резерва и партии. На тестовом эмуляторе API 37 с пробросом 18645 запустите `node scripts/android-participant-actions.mjs emulator-5580 build/participant-actions`. Проверьте палитру и открытие калькулятора через меню мастера. Для RED отдельно запустите `node scripts/smoke.mjs --dev --signed-in --master-pair --master-red --master-red-health`.
+
+
 Общая конфигурация — `frontend/playwright.suite.config.js`; `playwright.config.js`
 и прежние feature-конфиги — короткие совместимые обёртки без собственных серверов и настроек:
 

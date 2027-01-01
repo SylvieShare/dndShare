@@ -23,7 +23,7 @@ import ru.sylvieshare.ui.*
 
 @Composable
 internal fun StoryWorkspace(
-    desk: EncounterSession, state: StoryCanvasState,
+    desk: EncounterSession, state: StoryCanvasState, commands: RosterActions,
     refresh: () -> Unit, select: (String) -> Unit, showWorld:(WorldBookmark)->Unit, content: (@Composable () -> Unit)?=null,
 ) {
     val wide = LocalWindow.current == ShareWindow.Desktop
@@ -64,7 +64,7 @@ internal fun StoryWorkspace(
                     }
                     ShareIconButton({ panel = 0 }) { Icon(painterResource(Res.drawable.lucide_panel_left_close),"Свернуть") }
                 }
-                ReserveRoster(desk, panel == 1, select = select)
+                ReserveRoster(desk, commands, panel == 1, select = select)
             }
         }
         if (wide && panel != 0) drawer()
@@ -101,7 +101,7 @@ internal fun AddToHome(desk: EncounterSession, close: () -> Unit, done: () -> Un
 }
 
 @Composable
-internal fun ColumnScope.ReserveRoster(desk: EncounterSession, player: Boolean, embedded: Boolean = false, overlay:Boolean=false, select: (String) -> Unit) {
+internal fun ColumnScope.ReserveRoster(desk: EncounterSession, commands: RosterActions, player: Boolean, embedded: Boolean = false, overlay:Boolean=false, select: (String) -> Unit) {
     val space = LocalSpace.current
     val view = desk.view
     val state = desk.state
@@ -118,7 +118,6 @@ internal fun ColumnScope.ReserveRoster(desk: EncounterSession, player: Boolean, 
         val art=remember(desk.participants,models.value) { RosterPortraits(desk.participants,models.value.orEmpty()) }
         EncounterActions(desk, board, homes, rows, art, desk.ready) { desk.apply(it) }
         if (rows.isEmpty()) ShareHint(if (player) "Пригласите игроков в партию." else "В запасе пока никого нет.")
-        val nav = LocalNav.current
         val home = homes.resolve(state.home)
         val drag = remember(board, player, home) {
             EncounterDrag(board, if (player) EncounterLane.Players else EncounterLane.Reserve, home)
@@ -155,12 +154,7 @@ internal fun ColumnScope.ReserveRoster(desk: EncounterSession, player: Boolean, 
                             }
                         }
                         if (menu) ShareActionMenu({ menu = false }, anchor = ShareMenuAnchor.Pointer, header = { ShareMenuLabel(title) }) {
-                            if (member != null && member["canOpenSheet"] == JsonPrimitive(true))
-                                ShareActionItem("Открыть лист", icon = { Icon(painterResource(Res.drawable.lucide_book_open), null) }) {
-                                    menu = false
-                                    nav.go(participantSheetAddress(view, member))
-                                }
-                            if (!player) {
+                            if (row.text("type") == "npc") {
                                 ShareActionItem("Изменить хиты", icon = { Icon(painterResource(Res.drawable.lucide_heart), null) }) {
                                     menu = false; state.healthFocus = NpcHealthFocus(uid,model)
                                 }
@@ -172,6 +166,10 @@ internal fun ColumnScope.ReserveRoster(desk: EncounterSession, player: Boolean, 
                                 icon = { Icon(painterResource(Res.drawable.lucide_swords), null) }) {
                                 desk.withInitiative { board.move(setOf(uid), if (stage) "reserve" else "combat", it) }
                                 menu = false
+                            }
+                            if (member != null) {
+                                ShareMenuDivider()
+                                ParticipantActions(view, member, commands, { menu = false })
                             }
                         }
                     }
@@ -185,13 +183,13 @@ internal fun ColumnScope.ReserveRoster(desk: EncounterSession, player: Boolean, 
 }
 
 @Composable
-internal fun ReserveOverlay(desk: EncounterSession, close: () -> Unit, select: (String) -> Unit) {
+internal fun ReserveOverlay(desk: EncounterSession, commands: RosterActions, close: () -> Unit, select: (String) -> Unit) {
     var adding by remember { mutableStateOf(false) }
     FormDialog(onDismissRequest = close, title = { ShareHeading("Запасы") },
         confirmButton = { ShareButton({ adding = true }, enabled = desk.ready) { Text("Добавить NPC") } },
         dismissButton = { ShareTextButton(close) { Text("Закрыть") } }, text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 540.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                ReserveRoster(desk,false,overlay=true) { close(); select(it) }
+                ReserveRoster(desk,commands,false,overlay=true) { close(); select(it) }
             }
         })
     if (adding) AddToHome(desk, { adding = false }) {}

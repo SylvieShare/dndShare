@@ -4,6 +4,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -23,8 +24,16 @@ import ru.sylvieshare.ui.*
 @Composable
 internal fun RedCondition(editor:SheetEditor,hp:RedHealth) {
     val resources=remember(hp) { hp.resources() }
-    var editing by remember { mutableStateOf<RedResource?>(null) }
     val health=resources.first()
+    val linked=linkArgument(LocalNav.current.current,"tab")
+    var requested by rememberSaveable(editor.id,linked) { mutableStateOf(linked=="health") }
+    var editing by remember(editor.id,linked) { mutableStateOf<RedResource?>(null) }
+    LaunchedEffect(requested,editor.enabled,health.limitKnown) {
+        if (requested && editor.enabled && health.limitKnown) {
+            requested=false
+            editing=health
+        }
+    }
     val compact=LocalWindow.current==ShareWindow.Phone
     val space=Arrangement.spacedBy(9.dp)
     val cards: @Composable RowScope.(Int)->Unit = { index ->
