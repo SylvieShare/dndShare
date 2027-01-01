@@ -15,7 +15,7 @@ build также выполняют `check:bindings`: необъявленные
 
 ### Игровые механики листа
 
-`python scripts/test.py mechanics` запускает профиль веба и Android. Для одного клиента
+`python scripts/test.py mechanics` запускает проверки Vue и Compose Android. Для одного клиента
 используйте `python scripts/mechanics/run.py --client web` или `--client android`.
 Профиль входит в `test.py all --full`. Для веба нужны установленные зависимости
 из `frontend` и Chromium Playwright либо путь в `DNDSHARE_BROWSER_EXECUTABLE`.

@@ -30,7 +30,8 @@ class LegacyEffectTest {
         tap("Снять эффект")
         visible(hasText("Снять этот экземпляр эффекта?"))
         tap("Снять эффект")
+        val removed = ui.onAllNodesWithText("След первой печати", useUnmergedTree = true)
+        ui.waitUntil(20000) { removed.fetchSemanticsNodes().isEmpty() }
         visible(hasText("След второй печати"))
-        ui.onAllNodesWithText("След первой печати", useUnmergedTree = true).assertCountEquals(0)
     }
 }

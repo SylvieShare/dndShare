@@ -14,5 +14,15 @@ const api=fixtureApi(true,{
   },
 })
 await sheetFixture(api,'legacy-effect','legacy-effect','LegacyEffectTest')
-assert.deepEqual(writes,[[{op:'set',path:['values','states'],value:[second]}]])
-console.log('Android verified one imported effect was removed and the other copy was preserved')
+assert.equal(writes.length,1)
+assert.equal(writes[0].length,1)
+const [{op,path,value}]=writes[0]
+assert.equal(value.length,2)
+const [kept,{uid,...ended}]=value
+assert.deepEqual({op,path,kept,ended},{
+  op:'set',path:['values','states'],kept:second,
+  ended:{effect_id:191,source:{kind:'effect',item_id:190,label:'Покров'},
+    params:{},duration:{kind:'rounds',rounds:2},concentration:false},
+})
+assert.match(uid,/^[0-9a-f-]{36}$/)
+console.log('Android verified one imported effect was removed, the other copy was preserved and the end effect applied once')
