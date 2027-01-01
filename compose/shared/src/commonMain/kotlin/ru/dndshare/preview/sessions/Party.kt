@@ -171,6 +171,7 @@ internal fun PartyMembers(view: SessionView, players: List<JsonObject>, commands
             }.padding(horizontal=14.dp,vertical=18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 MemberIdentity(player,menu)
                 MemberVitals(view,player,redRules,defenses)
+                ParticipantStatuses(view,player,defenses?.value?.entries.orEmpty())
             }
         },content = {})
         if (expanded) ActionMenu({ expanded=false },title={ MemberIdentity(player,false) }) {

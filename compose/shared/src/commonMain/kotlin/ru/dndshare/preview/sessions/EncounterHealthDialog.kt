@@ -68,7 +68,7 @@ internal fun MemberHealth(view: SessionView, player: JsonObject, rules: Request<
     val pools = confirmed
         ?: HealthPools(hp["current"].number(), maximum, hp["temp"].number())
     EncounterPools(pools, false, open) {
-        if (pools.current <= 0) {
+        if (pools.current <= 0 && (view.master || view.myCharUuid == player.text("charUuid"))) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Icon(painterResource(Res.drawable.lucide_circle_check), "Успехи", Modifier.size(16.dp), tint = Share.colors.success)
                 Text(hp["ds_success"].number().toString())

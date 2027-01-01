@@ -14,6 +14,7 @@ import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 import ru.dndshare.client.session.*
 import ru.dndshare.client.red.redConditions
+import ru.dndshare.data.SessionView
 import ru.dndshare.preview.*
 import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
@@ -37,29 +38,45 @@ internal fun NpcConditionPicker(desk: EncounterSession, original: JsonObject) {
 }
 
 @Composable
-internal fun EncounterStatuses(desk: EncounterSession, row: JsonObject, participant: JsonObject?,
-                              items: Map<Long, CatalogueItem>) {
-    if (desk.view.session.systemName == "Cyberpunk") {
-        if (participant == null || participant["canOpenSheet"] != JsonPrimitive(true)) return
-        val health = participant["data"].objectValue()["values"].objectValue()["health"].objectValue()
-        val labels = health["conditions"].arrayValue().map { it.objectValue().text("key") }.filter { it in redConditions }.distinct()
-        val nav = LocalNav.current
-        if (labels.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (id in labels) ShareChip(false, {
-                nav.go(participantSheetAddress(desk.view, participant) + "&tab=combat")
-            }) {
+internal fun ParticipantStatuses(view: SessionView, player: JsonObject, items: Map<Long, CatalogueItem>) {
+    if (!view.master || player["canOpenSheet"] != JsonPrimitive(true) || player.text("charUuid").isBlank()) return
+    val values = player["data"].objectValue()["values"].objectValue()
+    val nav = LocalNav.current
+    val sheet = participantSheetAddress(view, player)
+    if (view.session.systemName == "Cyberpunk") {
+        val conditions = values["health"].objectValue()["conditions"].arrayValue()
+            .map { it.objectValue().text("key") }.filter { it in redConditions }.distinct()
+        if (conditions.isEmpty()) return
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (id in conditions) ShareChip(false, { nav.go(sheet + "&tab=combat") }) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    redCombatIcon(id)?.let { Icon(painterResource(it),null,Modifier.size(16.dp)) }
+                    redCombatIcon(id)?.let { Icon(painterResource(it), null, Modifier.size(16.dp)) }
                     Text(redConditions.getValue(id))
                 }
             }
         }
         return
     }
-    val npc = row.text("type") == "npc"
-    val manual = if (npc) row.conditionIds() else emptyList()
-    val instances = if (npc) row["effectInstances"].arrayValue() else
-        participant?.get("data").objectValue()["values"].objectValue()["states"].arrayValue()
+    val instances = values["states"].arrayValue().filterIsInstance<JsonObject>()
+    if (instances.isEmpty()) return
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (instance in instances) {
+            val effect = instance["effect_id"].referenceId() ?: continue
+            StatusBadge(items[effect], effect, instance) { nav.go(sheet + "&tab=states") }
+        }
+    }
+}
+
+@Composable
+internal fun EncounterStatuses(desk: EncounterSession, row: JsonObject, participant: JsonObject?,
+                              items: Map<Long, CatalogueItem>) {
+    if (row.text("type") != "npc") {
+        if (participant != null) ParticipantStatuses(desk.view, participant, items)
+        return
+    }
+    if (desk.view.session.systemName == "Cyberpunk") return
+    val manual = row.conditionIds()
+    val instances = row["effectInstances"].arrayValue()
     if (manual.isEmpty() && instances.isEmpty()) return
     val id = row.text("uid")
     val nav = LocalNav.current
@@ -90,9 +107,7 @@ internal fun EncounterStatuses(desk: EncounterSession, row: JsonObject, particip
             key("instance", id, uid, index) {
                 var editing by remember { mutableStateOf<JsonObject?>(null) }
                 StatusBadge(item, effect, value) {
-                    if (npc && uid.isNotBlank() && uidCounts[uid] == 1) editing = value
-                    else if (!npc && participant != null && participant["canOpenSheet"] == JsonPrimitive(true))
-                        nav.go(participantSheetAddress(desk.view, participant) + "&tab=states")
+                    if (uid.isNotBlank() && uidCounts[uid] == 1) editing = value
                     else nav.go(itemAddress(effect, desk.view.session.sourceVersionId))
                 }
                 editing?.let { before ->

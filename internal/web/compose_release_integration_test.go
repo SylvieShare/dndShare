@@ -206,6 +206,20 @@ func TestComposeMapScreenPostgres(t *testing.T) {
 	runComposeFixture(t, "map-screen-postgres.mjs", dndReleaseSheet)
 }
 
+func TestComposeRosterVitalsPostgres(t *testing.T) {
+	sheet := dndReleaseSheet
+	sheet.document = `{"values":{"name":"Аделина","hp":{"current":21,"temp":2,"max":{"base":24,"bonuses":[{"name":"Личный амулет","value":5}]}},
+	"notes":"Личная записка","states":[]}}`
+	runSeededComposeFixture(t, "roster-vitals-postgres.mjs", sheet, func(t *testing.T, f authHTTPFixture) {
+		_, err := f.pool.Exec(t.Context(), `INSERT INTO dndshare.item_type(id,name,source_id,fields) VALUES(15,'Эффекты',1,'[]');
+INSERT INTO dndshare.item(id,type_id,name,data) VALUES(801,15,'Ледяная скованность','{"level":1,"stacking":"multiple","polarity":"negative"}');
+INSERT INTO dndshare.item_version_compatibility(item_id,source_version_id,status) VALUES(801,1,'native');`)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}, "peer")
+}
+
 func TestComposeDisplayPostgres(t *testing.T) {
 	runComposeFixture(t, "display-postgres.mjs", dndReleaseSheet, "peer")
 }

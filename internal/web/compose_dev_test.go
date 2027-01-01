@@ -21,6 +21,10 @@ func TestDevComposeDisplayPostgres(t *testing.T)   { TestComposeDisplayPostgres(
 func TestDevComposeStockPostgres(t *testing.T)     { TestComposeStockPostgres(t) }
 func TestDevComposeCastPostgres(t *testing.T)      { TestComposeCastPostgres(t) }
 
+func TestDevComposeRosterVitalsPostgres(t *testing.T) {
+	TestComposeRosterVitalsPostgres(t)
+}
+
 func isComposeDevelopmentTest(t *testing.T) bool {
 	return strings.HasPrefix(t.Name(), "TestDevCompose")
 }

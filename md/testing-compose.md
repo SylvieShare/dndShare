@@ -10,6 +10,8 @@
 
 Группа `MapScreen` проверяет [экран карты](../compose/scripts/map-screen-postgres.mjs) с Go и PostgreSQL. Проверяются права мастера и игрока, исключение скрытых и физических жетонов, пиксельные позиции на трёх размерах окна, перемещение после поворота, переключение карты, восстановление и затемнение. Запуск для разработки — `python scripts/test.py compose-db --dev --case MapScreen`. Открытие отдельной вкладки из панели мастера и запись настроек калибровки проверяет `node scripts/smoke.mjs --dev --signed-in --table` из compose.
 
+Группа `RosterVitals` держит открытыми партию мастера, лист владельца, партию другого игрока и публичный экран. [Сценарий](../compose/scripts/roster-vitals-postgres.mjs) проверяет синхронизацию хитов с сервером, два экземпляра одного эффекта у мастера и один знак на публичном экране, восстановление после обрыва потока мастера и отзыв показа хитов. Запуск для разработки — `python scripts/test.py compose-db --dev --case RosterVitals`.
+
 ## Лист и повышение уровня
 
 Группа `Replacement` проверяет [замены при повышении уровня](../compose/scripts/replacement-postgres.mjs) на двух [импортированных листах](../internal/web/compose_replacement_integration_test.go). Проверяются ручная книга, дополнительные поля, строки неизвестного формата, расход ячеек, состояния и источники дарованных заклинаний. На отдельном эмуляторе API 37 для проверки редактора ячеек используйте локальный сервер `node scripts/smoke.mjs --dev --signed-in --mixed-magic --serve` из каталога compose и метод `MixedRowsTest#changingOneCirclePreservesImportedRowsAndDuplicateCircles` с аргументом `fixture=mixed-magic`.
