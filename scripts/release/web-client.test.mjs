@@ -111,6 +111,11 @@ test('sheet engine is mandatory and immutable before the site is switched', t =>
   assert.equal(fs.readFileSync(path.join(input.assets,'index.html'),'utf8'),html)
   const worker=fs.readFileSync(path.join(input.assets,'dnd-worker.js'),'utf8')
   assert.ok(worker.includes('/'+prefix+'/sheet.wasm'))
+  const assets=JSON.parse(worker.split('\n')[1].slice('self.assets='.length))
+  const integrity=JSON.parse(worker.split('\n')[2].slice('self.integrity='.length))
+  const paths=assets.map(asset=>asset.slice(1)).concat('compose.html')
+  assert.deepEqual(integrity,paths.map(file=>'sha256-'+createHash('sha256')
+    .update(fs.readFileSync(path.join(input.assets,file))).digest('base64')))
   assert.ok(!worker.includes('compose.html'))
 })
 

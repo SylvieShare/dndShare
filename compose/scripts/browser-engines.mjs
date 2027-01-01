@@ -44,9 +44,16 @@ try{for(const name of names){
   const dir=join(output,standalone?'standalone':'',input?name+'-input':wizard?name+'-wizard':restart?name+'-restart':name)
   mkdirSync(dir,{recursive:true})
   const api=fixtureApi(true,{configure:configureOfflineHandbook})
-  const downloads=[],assetFailures=[]
+  const downloads=[],assetFailures=[],blocked=[]
   let phase='startup'
   const server=http.createServer((req,res)=>{
+    // Firefox can take the worker online even while the document is offline.
+    // The local server must not supply a fallback shell or any missing data.
+    if(phase==='offline'){
+      blocked.push(req.method+' '+req.url)
+      req.socket.destroy()
+      return
+    }
     if(req.url.startsWith('/api/'))return api.handle(req,res)
     res.once('finish',()=>{
       if(res.statusCode>=400)assetFailures.push({path:req.url,status:res.statusCode})
@@ -74,7 +81,7 @@ try{for(const name of names){
   server.listen(0,'127.0.0.1')
   await once(server,'listening')
   const origin='http://127.0.0.1:'+server.address().port
-  const report={name,client,bundle,restart,wizard,passed:false,errors:[],warnings:[],pages:[],downloads,assetFailures,failed:[]}
+  const report={name,client,bundle,restart,wizard,passed:false,errors:[],warnings:[],pages:[],downloads,assetFailures,blocked,failed:[]}
   let browser,page,ctx,profile
   try{
     if(standalone){
@@ -253,6 +260,9 @@ try{for(const name of names){
     assert.equal(report.before.draft.sending,null,'offline edits should not enter the in-flight state')
     assert.equal(report.restored.draft.sending,null)
     report.offlineRequests=offlineRequests
+    assert.deepEqual(blocked.filter(row=>row.includes(' /static/')),[],'Missing offline assets')
+    assert.deepEqual(blocked.filter(row=>row.includes(' /api/')&&row!=='GET /api/user/checkAuth'),[],
+      'Offline worker attempted private API traffic')
     assert.deepEqual(offlineRequests.filter(call=>call!=='GET /api/user/checkAuth'),[],
       'an offline session must not probe other endpoints or retry writes')
     phase='reconnect'

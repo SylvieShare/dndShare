@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {createHash,webcrypto} from 'node:crypto'
 import {readFileSync} from 'node:fs'
 import {test} from 'node:test'
 import {runInNewContext} from 'node:vm'
@@ -13,6 +14,8 @@ function harness({existing=false,changed=false,full=false,moduleError=''}={}){
   if(existing)stores.set(name,new Map([['/index.html','known-good']]))
   const assets=['/'+bundle+'/start.js','/'+bundle+'/sheet.wasm']
   const shell='<script src="/'+bundle+'/start.js"></script>'
+  const wasm=new Uint8Array([0,97,115,109,1,0,0,0])
+  const integrity=['static',wasm,shell].map(bytes=>'sha256-'+createHash('sha256').update(bytes).digest('base64'))
   let offline=false,claimed=false
   const caches={
     has:key=>stores.has(key),delete:key=>stores.delete(key),keys:()=>[...stores.keys()],
@@ -24,8 +27,12 @@ function harness({existing=false,changed=false,full=false,moduleError=''}={}){
       const rows=stores.get(key)
       return {
         addAll(paths){
-          assert.ok(!paths.some(path=>path.endsWith('.wasm')))
-          for(const path of paths)rows.set(path,'static')
+          for(const request of paths){
+            assert.equal(new URL(request.url).pathname,assets[0])
+            assert.equal(request.integrity,integrity[0])
+            assert.equal(request.redirect,'error')
+            rows.set(new URL(request.url).pathname,'static')
+          }
         },
         put:async(path,response)=>{
           if(full)throw Error('quota')
@@ -42,12 +49,13 @@ function harness({existing=false,changed=false,full=false,moduleError=''}={}){
     }
   }
   const location=new URL('https://new.dndshare.ru')
-  const self={assets,bundle,clients:{claim(){claimed=true}},addEventListener(key,fn){handlers[key]=fn}}
+  const self={assets,bundle,integrity,clients:{claim(){claimed=true}},addEventListener(key,fn){handlers[key]=fn}}
   const fetch=async(req,options)=>{
     if(offline)throw Error('offline')
     if(req===assets[1]){
       assert.equal(options.redirect,'error')
-      return new Response(moduleError==='body'?'html':new Uint8Array([0,97,115,109,1,0,0,0]),{
+      const module=moduleError==='short'?wasm.slice(0,4):moduleError==='corrupt'?new Uint8Array([0,97,115,109,2,0,0,0]):wasm
+      return new Response(moduleError==='body'?'html':module,{
         status:moduleError==='status'?404:200,
         headers:{'content-type':moduleError==='type'?'text/html':'application/wasm','content-encoding':'br',
           'content-length':'4','cache-control':'public, immutable'},
@@ -59,7 +67,7 @@ function harness({existing=false,changed=false,full=false,moduleError=''}={}){
     }
     return 'network'
   }
-  runInNewContext(script,{self,caches,fetch,location,URL,Response,Headers})
+  runInNewContext(script,{self,caches,fetch,location,URL,Response,Headers,Request,crypto:webcrypto,btoa})
   function lifecycle(key){
     let task
     handlers[key]({waitUntil(value){task=value}})
@@ -87,10 +95,20 @@ test('offline Wasm uses decoded bytes and rejects incomplete releases',async()=>
   }
 })
 
+test('valid Wasm header cannot mask truncated or altered release bytes',async()=>{
+  for(const moduleError of ['short','corrupt']){
+    const env=harness({moduleError})
+    await assert.rejects(env.lifecycle('install'),/Release content mismatch.*sheet.wasm/)
+    assert.equal(env.stores.has(env.name),false)
+    assert.ok(env.stores.has('dndshare-shell-previous'))
+    assert.equal(env.claimed(),false)
+  }
+})
+
 test('interrupted installation leaves the current release and unrelated storage intact',async()=>{
   for(const options of [{changed:true},{full:true},{existing:true,changed:true}]){
     const env=harness(options)
-    await assert.rejects(env.lifecycle('install'),options.full?/quota/:/Release changed/)
+    await assert.rejects(env.lifecycle('install'),options.full?/quota/:/Release content mismatch/)
     assert.equal(env.stores.has(env.name),!!options.existing)
     if(options.existing)assert.equal(env.stores.get(env.name).get('/index.html'),'known-good')
     assert.ok(env.stores.has('dndshare-shell-previous')&&env.stores.has('another-app'))

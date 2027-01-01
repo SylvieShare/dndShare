@@ -134,11 +134,15 @@ export function stageComposeBundle({assets,compose,alternate='none'}) {
   const loader = fs.readFileSync(new URL('./compose-bootstrap.mjs',import.meta.url),'utf8')
     .replace('/* application wasm */',wasm.map(file=>JSON.stringify(file)).join(','))
   const worker = fs.readFileSync(new URL('./compose-worker.js',import.meta.url),'utf8')
+  const integrity=[]
+  const sri=bytes=>'sha256-'+createHash('sha256').update(bytes).digest('base64')
   const digest = createHash('sha256').update(loader).update(worker).update(template)
   for (const file of names) {
     const bytes = fs.readFileSync(path.join(compose, file))
     if (!bytes.length) throw new Error('Empty Compose file: ' + file)
-    digest.update(file).update('\0').update(createHash('sha256').update(bytes).digest())
+    const hash=createHash('sha256').update(bytes).digest()
+    integrity.push('sha256-'+hash.toString('base64'))
+    digest.update(file).update('\0').update(hash)
   }
   const prefix = 'static/compose-' + digest.digest('hex').slice(0, 24)
   const target = path.join(assets, prefix)
@@ -153,9 +157,11 @@ export function stageComposeBundle({assets,compose,alternate='none'}) {
   fs.writeFileSync(path.join(target, 'start.js'), loader, {flag: 'wx'})
   compressAsset(path.join(target,'start.js'),Buffer.from(loader))
   const precache=[...names,'start.js'].map(name=>'/'+prefix+'/'+name)
-  fs.writeFileSync(path.join(assets,'dnd-worker.js'),
-    'self.bundle='+JSON.stringify(prefix)+'\nself.assets='+JSON.stringify(precache)+'\n'+worker,{flag:'wx'})
   const html = template.replaceAll('@BUNDLE@',prefix)
+  integrity.push(sri(loader),sri(html))
+  fs.writeFileSync(path.join(assets,'dnd-worker.js'),
+    'self.bundle='+JSON.stringify(prefix)+'\nself.assets='+JSON.stringify(precache)+'\n'+
+    'self.integrity='+JSON.stringify(integrity)+'\n'+worker,{flag:'wx'})
   fs.writeFileSync(path.join(assets, 'compose.html'), html, {flag:'wx'})
   return {prefix}
 }

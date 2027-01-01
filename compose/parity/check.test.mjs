@@ -169,3 +169,8 @@ test('creation and access link to real HTTP and database checks',()=>{
   assert.ok(evidence['heroes.access'][0].includes('compose/scripts/shared-sheet-postgres.mjs'))
   assert.ok(evidence['heroes.v20'][1].some(file=>file.endsWith('/CreationDocumentTest.kt')))
 })
+
+test('rollout and standalone checks cover two real release directories',()=>{
+  for(const id of ['shell.rollout','shell.standalone'])
+    assert.ok(evidence[id][0].includes('scripts/release/standalone-transition.mjs'),id)
+})

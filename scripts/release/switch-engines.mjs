@@ -5,9 +5,9 @@ import {join} from 'node:path'
 
 // A waiting worker cannot intercept requests yet. Both documents have to be
 // able to start a brand new Go worker before the old controller retires.
-export async function offlineEngines(context,output,tabs){
+export async function offlineEngines(context,output,tabs,{cutNetwork=offline=>context.setOffline(offline)}={}){
   const input=JSON.parse(readFileSync(new URL('../../internal/sheetrules/testdata/profile.json',import.meta.url)))
-  await context.setOffline(true)
+  await cutNetwork(true)
   try {
     for(const [page,mode,prefix] of tabs){
       const base=new URL('/'+prefix+'/',page.url()).href
@@ -34,7 +34,7 @@ export async function offlineEngines(context,output,tabs){
       assert.ok(response.fromServiceWorker(),mode+' used the network or HTTP cache')
       assert.deepEqual(result,{digest:expected,version:1,armor:18})
     }
-  } finally {await context.setOffline(false)}
+  } finally {await cutNetwork(false)}
   console.log('Offline engine bytes and fresh worker verified for',tabs.map(([,mode])=>mode).join(' → '))
 }
 
