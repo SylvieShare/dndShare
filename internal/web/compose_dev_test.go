@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"io/fs"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path"
 	"strings"
@@ -11,6 +12,8 @@ import (
 )
 
 // Separate top-level names prevent development runs satisfying release checks.
+func TestDevComposeCreationPostgres(t *testing.T)  { TestComposeCreationPostgres(t) }
+func TestDevComposeSharedPostgres(t *testing.T)    { TestComposeSharedPostgres(t) }
 func TestDevComposeNpcImpactPostgres(t *testing.T) { TestComposeNpcImpactPostgres(t) }
 func TestDevComposeExchangePostgres(t *testing.T)  { TestComposeExchangePostgres(t) }
 func TestDevComposeStockPostgres(t *testing.T)     { TestComposeStockPostgres(t) }
@@ -35,13 +38,17 @@ func composeDevelopmentSite(t *testing.T) http.Handler {
 	}
 	doc = bytes.Replace(doc, []byte("<head>"), []byte(`<head><base href="/">`), 1)
 	t.Log("development UI with isolated API, no release validation")
+	return developmentHandler(assets, doc)
+}
+
+func developmentHandler(assets fs.FS, doc []byte) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
 		if name != "" && name != "index.html" && fileExists(assets, name) {
 			serveAsset(w, r, assets, name)
 			return
 		}
-		if name != "index.html" && strings.Contains(path.Base(name), ".") {
+		if name != "" && name != "index.html" && strings.Contains(path.Base(name), ".") {
 			http.NotFound(w, r)
 			return
 		}
@@ -49,4 +56,21 @@ func composeDevelopmentSite(t *testing.T) http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		_, _ = w.Write(doc)
 	})
+}
+
+func TestDevelopmentWizardReload(t *testing.T) {
+	// After navigating to /#/char/:id the browser sends only "/" on reload.
+	handler := developmentHandler(os.DirFS(t.TempDir()), []byte("app"))
+	for _, route := range []string{"/", "/index.html", "/chars/new", "/char/test"} {
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, route, nil))
+		if response.Code != http.StatusOK || response.Body.String() != "app" {
+			t.Errorf("reload %s returned %d %q", route, response.Code, response.Body.String())
+		}
+	}
+	missing := httptest.NewRecorder()
+	handler.ServeHTTP(missing, httptest.NewRequest(http.MethodGet, "/missing.wasm", nil))
+	if missing.Code != http.StatusNotFound {
+		t.Errorf("missing asset returned %d", missing.Code)
+	}
 }

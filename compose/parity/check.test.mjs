@@ -159,3 +159,12 @@ test('V20 creation covers the legacy modal, the extended form and image recovery
   assert.ok(row[4].split(' ').includes('v20-creation'))
   assert.ok(evidence['heroes.v20'][1].includes('compose/scripts/android-v20-creation.mjs'))
 })
+
+test('creation and access link to real HTTP and database checks',()=>{
+  for (const id of ['heroes.access','heroes.v20','wizard.save']){
+    const sources=Object.values(evidence[id]).flat()
+    assert.ok(sources.includes('compose/scripts/creation-postgres.mjs'),id)
+  }
+  assert.ok(evidence['heroes.access'][0].includes('compose/scripts/shared-sheet-postgres.mjs'))
+  assert.ok(evidence['heroes.v20'][1].some(file=>file.endsWith('/CreationDocumentTest.kt')))
+})

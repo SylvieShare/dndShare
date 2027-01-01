@@ -132,6 +132,8 @@ pagination, права, сохранность строки после soft dele
 
 Из корня проекта запустите `node compose/scripts/android-display-privacy.mjs emulator-5580 build/display-check` на выделенном эмуляторе со smoke APK, тестовым APK и перенаправлением tcp:18645. [Стенд](../compose/scripts/android-display-privacy.mjs) задерживает ответ боя, пока [Android-тест](../compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/DisplayPrivacyTest.kt) не подтвердит затемнение в области приложения. Затем ответ доставляется, экран должен остаться чёрным до явного показа письма.
 
+В режиме без Vue сравнить два выпуска можно командой `node scripts/release/measure-startup.mjs build/web-switch/run-a build/web-switch/run-b local both 3 --standalone`. В каждом каталоге нужен только подкаталог `standalone` с результатом `node scripts/release/web-client.mjs --bundle compose/shared/build/dist/wasmJs/productionExecutable build/web-switch/run-a/standalone`. Тест использует Go-обработчик без архива старых ресурсов. Без флага сохраняется проверка всех четырёх вариантов и замер режима primary. Сравнивайте холодный и повторный запуск без параллельной нагрузки.
+
 В каталоге compose запустите `node scripts/resource-reload.mjs --dev` после `:shared:uiDev`. Для `:shared:wasmJsBrowserDistribution` уберите `--dev`. Выберите движок через `DND_TEST_ENGINE` (`webkit`, `chromium` или `firefox`). [Сценарий](../compose/scripts/resource-reload.mjs) задерживает выдачу иконок локальным сервером, перезагружает страницу 12 раз и открывает выбор портрета. Требуется минимум три перехода при незавершённых запросах и ни одной ошибки страницы. Отдельно выполните `node --test scripts/document-fetch.test.mjs` для проверки отмены, восстановления из кеша переходов и изоляции отправленных запросов.
 
 Для [проверки движков](../compose/scripts/browser-engines.mjs) укажите в DND_TEST_COMPOSE_DIST полный путь к каталогу `split` или `standalone` из репетиции выпуска, в DND_COMPOSE_OUTPUT — отдельный каталог результатов. Из корня запустите `node compose/scripts/browser-engines.mjs firefox webkit chromium`. Можно указать один движок. Добавьте `--restart` для полного перезапуска каждого браузера после офлайн-правки. Проверка создаёт отдельный временный дисковый профиль, повторно запускает браузер без сети, сверяет содержимое очереди и удаляет только свой профиль. Результаты записываются с суффиксом `-restart`. Нужны Go и соответствующие браузеры Playwright из compose/scripts.
@@ -223,7 +225,7 @@ adb -s emulator-5580 shell am instrument -w -e fixture heavy-sheet -e class ru.d
 python scripts/test.py compose-db --dev --case NpcImpact
 ```
 
-Доступны группы `NpcImpact`, `Stock`, `Exchange` и `Cast`. Параметр `--case`
+Доступны группы `NpcImpact`, `Stock`, `Exchange`, `Cast`, `Creation` и `Shared`. Параметр `--case`
 можно повторять. Тесты `TestDevCompose*` используют локальный каталог ui-dev
 без service worker. Отчёт содержит `focused: true` и `site: uiDev`. Снимки по
 умолчанию сохраняются в `build/compose-dev-db`. Для приёмки выпуска отдельно

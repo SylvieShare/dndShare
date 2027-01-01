@@ -11,15 +11,25 @@ const timer=process.env.DND_TEST_PROFILE_RECOVERY==='timer'
 const out=join(process.env.DND_COMPOSE_OUTPUT,timer?'profile-timer':'profile-swap')
 mkdirSync(out,{recursive:true})
 const actor=origin+'/api/char/'+hero
-const requests=[],writes=[],errors=[]
+const requests=[],writes=[],errors=[],diagnostics=[]
 try {
   const context=await newContext('allow')
+  let phase='open'
   const first=await context.newPage(),second=await context.newPage()
   if(timer)await first.addInitScript(()=>{
     window.addEventListener('online',event=>event.stopImmediatePropagation(),true)
   })
   for (const tab of [first,second]) {
-    tab.on('pageerror',err=>errors.push(err.message))
+    const location=()=>({tab:tab===first?'first':'second',phase,url:tab.url(),requests:requests.length})
+    const trace=message=>{
+      diagnostics.push({...location(),message:message.slice(0,320)})
+      if(diagnostics.length>24)diagnostics.shift()
+    }
+    tab.on('pageerror',err=>errors.push({...location(),message:err.message,stack:err.stack}))
+    tab.on('console',message=>{
+      if(message.type()==='error')trace(message.text())
+    })
+    tab.on('requestfailed',req=>trace(new URL(req.url()).pathname+' '+req.failure()?.errorText))
     tab.on('request',req=>{
       const path=new URL(req.url()).pathname
       if(path.startsWith('/api/'))requests.push(req.method()+' '+path)
@@ -53,10 +63,13 @@ try {
   await waitForVampireTabs(first,0,true)
   await waitForSavedSheet(first,owner,hero,original.version,0)
   await first.waitForFunction(()=>navigator.serviceWorker.controller!==null)
+  phase='disconnect'
   await context.setOffline(true)
+  phase='offline reload'
   await first.reload()
   await first.waitForSelector('canvas')
   await waitForVampireTabs(first,48,true)
+  phase='offline edit'
   await shot(first,'offline')
   await first.mouse.click(282,547,{delay:75})
   const oldCard=()=>first.screenshot({clip:{x:12,y:52,width:350,height:168}})
@@ -76,6 +89,7 @@ try {
   const vault='sealed-work:v1:'+owner
   const prefix='account:'+owner+':'
   const started=Date.now()
+  phase='reconnect'
   await context.setOffline(false)
   if(timer){
     // No second application is running. The stale tab must itself check the changed cookie before delivery.
@@ -86,6 +100,7 @@ try {
     console.log('Isolated previous owner after',Date.now()-started,'ms without an online event')
     await shot(first,'timer-verified')
   }
+  phase='second tab'
   await visit(second,'/chars')
   await expectProfile(second,s=>s.profile?.user.id===guest && s.keys.includes(vault) &&
     !s.keys.some(k=>k.startsWith(prefix)))
@@ -105,6 +120,7 @@ try {
   assert.ok(!first.url().includes(hero),'old private route remained in the address bar')
   // Reopen the same list in both tabs. Neither refresh may discard the other
   // account's protected draft or display a false conflict over equal cache rows.
+  phase='both tabs'
   await Promise.all([visit(first,'/chars'),second.reload()])
   await second.waitForSelector('canvas')
   await first.waitForTimeout(1700)
@@ -116,6 +132,7 @@ try {
     assert.ok(!guestState.keys.some(key=>key.startsWith(prefix)))
   }
   assert.deepEqual(writes,[])
+  phase='owner return'
   await first.close()
   assert.equal(await signIn(second,'owner'),owner)
   assert.deepEqual(await json(await second.request.get(actor)),original)
@@ -137,6 +154,6 @@ try {
   await shot(second,'owner-restored')
   assert.deepEqual(errors,[])
 } catch(e) {
-  console.error(requests.slice(-18),errors)
+  console.error(requests.slice(-18),errors,diagnostics)
   throw e
 } finally { await browser.close() }

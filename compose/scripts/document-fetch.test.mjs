@@ -7,7 +7,7 @@ const source=readFileSync(new URL('../shared/webpack/document-fetch.cjs',import.
 function documentFetch(request,signals=AbortSignal){
   const events=new EventTarget()
   let timer
-  const scope={module:{},fetch:request,AbortController,AbortSignal:signals,
+  const scope={module:{},fetch:request,Blob,AbortController,AbortSignal:signals,
     setTimeout:fn=>{timer=fn;return 1},clearTimeout:()=>{timer=undefined},
     addEventListener:events.addEventListener.bind(events)}
   runInNewContext(source,scope)
@@ -96,4 +96,36 @@ test('closing does not abort submitted writes or start late requests',async()=>{
   await assert.rejects(font,{name:'AbortError'})
   assert.deepEqual(calls,['started'])
   assert.equal(options.signal.aborted,false)
+})
+
+test('offline Compose artwork reads the response bytes without a temporary blob URL',async()=>{
+  const data=new TextEncoder().encode('<vector/>')
+  const response=new Response(data,{headers:{'content-type':'text/xml'}})
+  Object.defineProperty(response,'url',{value:'http://localhost/static/ui/composeResources/tabs/person.xml'})
+  response.blob=()=>assert.fail('native blob conversion can fail during WebKit reload')
+  const {read}=documentFetch(()=>response)
+  const resource=await read(response.url)
+  assert.equal(resource.bodyUsed,false)
+  const blob=await resource.blob()
+  assert.ok(blob instanceof Blob)
+  assert.equal(blob.type,'text/xml')
+  assert.equal(blob.size,data.length)
+  assert.equal(response.bodyUsed,true)
+  const bytes=new Uint8Array(await blob.arrayBuffer())
+  assert.deepEqual(bytes,data)
+  bytes.fill(0)
+  assert.deepEqual(new Uint8Array(await blob.arrayBuffer()),data)
+  await assert.rejects(resource.blob(),TypeError)
+})
+
+test('asset handling preserves HTTP errors and leaves API responses untouched',async()=>{
+  for(const [path,status] of [['/api/user/checkAuth',200],['/composeResources/missing.xml',404]]){
+    const response=new Response('body',{status})
+    Object.defineProperty(response,'url',{value:'http://localhost'+path})
+    const original=response.blob
+    const {network,read}=documentFetch(()=>response)
+    assert.equal((await read(path)).blob,original)
+    assert.equal((await network(path)).blob,original)
+    assert.equal(response.bodyUsed,false)
+  }
 })

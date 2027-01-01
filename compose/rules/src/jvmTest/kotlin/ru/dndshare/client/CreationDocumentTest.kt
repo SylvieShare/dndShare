@@ -22,6 +22,27 @@ class CreationDocumentTest {
     private fun context(items: List<CatalogueItem>, data: CreationDraft = draft) =
         CreationContext(data, items, HandbookMetadata(), JsonObject(emptyMap()))
 
+    @Test fun vampireCreationRequiresOnlyNameAndKeepsPortraitSeparateFromIcon() {
+        val blank = CreationDraft(template = "VTM20", version = "V20", editionId = 3, name = "  ")
+        fun build(draft: CreationDraft) = context(emptyList(), draft)
+        assertEquals(listOf("Введите имя персонажа."), creationErrors(build(blank), 5))
+        val named = blank.copy(name = " Мира ")
+        assertTrue(creationErrors(build(named), 5).isEmpty())
+        fun values(draft: CreationDraft) = assembleCharacter(build(draft)).getValue("values").jsonObject
+        assertEquals(buildJsonObject { put("char_name", "Мира") }, values(named))
+        val face = buildJsonObject { put("upload_id", 91); put("url", "/api/storage/images/91") }
+        val fields = listOf("clan", "mask", "sire", "nature", "persona", "clan_weakness", "notes")
+        val extended = named.copy(portraitUpload = face, iconUploadId = 92,
+            persona = fields.associateWith { " $it " } + mapOf("char_name" to "Замена", "ava" to "Замена", "hp" to "5"))
+        val expected = buildJsonObject {
+            put("char_name", "Мира")
+            put("ava", face)
+            for (field in fields) put(field, field)
+        }
+        assertEquals(expected, values(extended))
+        assertEquals(values(named), values(named.copy(persona = mapOf("notes" to "   "))))
+    }
+
     @Test fun newCharacterStartsAtProjectedMaximumWithoutPersistingTheSameBonusTwice() {
         val hero = draft.copy(selected=mapOf("race" to 10L,"charClass" to 11L),choices=emptyMap())
         val ctx=context(listOf(

@@ -3,6 +3,7 @@ package web
 import (
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -20,10 +21,22 @@ func TestBrowserReleaseHarness(t *testing.T) {
 	if !filepath.IsAbs(root) || filepath.Base(filepath.Dir(root)) != "web-switch" {
 		t.Fatal("expected an isolated web-switch directory")
 	}
-	retained := os.DirFS(filepath.Join(root, "retained"))
+	var retained fs.FS
+	modes := []string{"vue", "split", "primary", "standalone"}
+	switch os.Getenv("DND_TEST_RELEASE_SCOPE") {
+	case "":
+		retained = os.DirFS(filepath.Join(root, "retained"))
+	case "standalone":
+		modes = []string{"standalone"}
+	default:
+		t.Fatal("unknown browser fixture mode")
+	}
 	handlers := map[string]http.Handler{}
-	for _, name := range []string{"vue", "split", "primary", "standalone"} {
+	for _, name := range modes {
 		site := os.DirFS(filepath.Join(root, name))
+		if name == "standalone" && (fileExists(site, "index.html") || fileExists(site, "legacy.html") || !fileExists(site, "dnd-worker.js")) {
+			t.Fatal("expected standalone Compose assets without Vue")
+		}
 		entry := "index.html"
 		if name == "primary" || name == "standalone" {
 			entry = "compose.html"

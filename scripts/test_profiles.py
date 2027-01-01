@@ -162,6 +162,9 @@ class ComposeReleaseProfile(unittest.TestCase):
                 self.assertEqual(run.call_args.kwargs["env"]["DND_COMPOSE_RELEASE"], "")
                 self.assertEqual(run.call_args.kwargs["env"]["DND_COMPOSE_UI_DEV"], "1")
                 self.assertIn("^TestDevCompose(NpcImpact)Postgres$",run.call_args.args[0])
+                self.assertEqual(self.dispatch("compose-db","--dev","--case","Creation","--case","Shared"),0)
+                self.assertEqual(run.call_args.kwargs["expected"], {"TestDevComposeCreationPostgres", "TestDevComposeSharedPostgres"})
+                self.assertIn("^TestDevCompose(Creation|Shared)Postgres$",run.call_args.args[0])
                 (dev / "worker.js").touch()
                 with self.assertRaises(SystemExit):
                     self.dispatch("compose-db","--dev","--case","Stock")

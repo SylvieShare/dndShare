@@ -33,7 +33,23 @@ async function read(url, options) {
   if (closing.aborted) throw closing.reason
   const signal = !parent ? closing : typeof AbortSignal.any === 'function'
     ? AbortSignal.any([parent, closing]) : parent
-  return request(url, {...options, signal})
+  const response = await request(url, {...options, signal})
+  // Compose Resources reads response.blob() and then blob.arrayBuffer().
+  // On offline reload WebKit can lose access to that temporary blob URL.
+  // Read the original body once. Keep the native Blob and hand its first
+  // arrayBuffer consumer the already detached-from-network bytes.
+  if (response?.ok && response.url?.includes('/composeResources/')) {
+    response.blob = async () => {
+      const bytes = await response.arrayBuffer()
+      const blob = new Blob([bytes], {type: response.headers.get('content-type') || ''})
+      Object.defineProperty(blob, 'arrayBuffer', {configurable: true, value: async () => {
+        delete blob.arrayBuffer
+        return bytes
+      }})
+      return blob
+    }
+  }
+  return response
 }
 
 // Unqualified fetch calls include API writes. Preserve their original options,

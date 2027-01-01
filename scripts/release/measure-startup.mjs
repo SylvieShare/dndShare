@@ -11,12 +11,14 @@ import {fixtureApi} from '../../compose/scripts/fixture-api.mjs'
 // Two staged web-switch directories, identical loopback API and browser build.
 // Capture visual convergence separately from Resource Timing and server body sizes.
 const root=fileURLToPath(new URL('../../',import.meta.url))
-const [before,after,profile='local',target='both',repeats='3']=process.argv.slice(2)
+const standalone=process.argv.includes('--standalone')
+const mode=standalone?'standalone':'primary'
+const [before,after,profile='local',target='both',repeats='3']=process.argv.slice(2).filter(arg=>arg!=='--standalone')
 const destinations=target==='both'?['chars','handbook']:[target]
 const count=Number(repeats)
 assert.ok(before && after && ['local','network'].includes(profile) &&
   destinations.every(d=>['chars','handbook'].includes(d)) && Number.isSafeInteger(count) && count>0,
-  'measure-startup.mjs <before> <after> [local|network] [both|chars|handbook] [repeats]')
+  'measure-startup.mjs <before> <after> [local|network] [both|chars|handbook] [repeats] [--standalone]')
 fs.mkdirSync(join(root,'build'),{recursive:true})
 const qa=fs.mkdtempSync(join(root,'build','startup-'+profile+'-'))
 const {chromium}=createRequire(join(root,'compose/scripts/package.json'))('playwright')
@@ -33,13 +35,13 @@ const server=http.createServer((req,res)=>{
   return head.call(this,status,headers,...args)
  }
  res.write=function(data,...args){item.bytes+=data.length;return send.call(this,data,...args)}
- host.serve(req,res,'primary','dndshare.ru')
+ host.serve(req,res,mode,'dndshare.ru')
 })
 const results=[]
 try{
  const timeoutSeconds=Math.max(300,30*count*destinations.length)
- hosts.before=await browserHost(root,resolve(before),timeoutSeconds)
- hosts.after=await browserHost(root,resolve(after),timeoutSeconds)
+ hosts.before=await browserHost(root,resolve(before),timeoutSeconds,{standalone})
+ hosts.after=await browserHost(root,resolve(after),timeoutSeconds,{standalone})
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
  const url='http://localhost:'+server.address().port
  browser=await chromium.launch({executablePath:process.env.DND_TEST_CHROMIUM,args:['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1']})
@@ -125,7 +127,7 @@ try{
    },{samples,ref})
    const stable=scores.findLastIndex(d=>d>.012)+1
    const ms=stable>0&&stable<samples.length?Math.round(samples[stable].ts-info.start):null
-   const entry={name,ms,profile,ledger,staticBytes:ledger.reduce((n,r)=>n+r.bytes,0),api:!!replied,...info,errors:[...errors],frames:samples.map((f,k)=>[Math.round(f.ts-info.start),Number(scores[k].toFixed(4))])}
+   const entry={name,ms,profile,mode,ledger,staticBytes:ledger.reduce((n,r)=>n+r.bytes,0),api:!!replied,...info,errors:[...errors],frames:samples.map((f,k)=>[Math.round(f.ts-info.start),Number(scores[k].toFixed(4))])}
    results.push(entry)
    fs.writeFileSync(join(qa,'startup-'+count+'.json'),JSON.stringify(results,null,2))
    console.log(name,ms,info.bytes,entry.api,errors.length,samples.length)
