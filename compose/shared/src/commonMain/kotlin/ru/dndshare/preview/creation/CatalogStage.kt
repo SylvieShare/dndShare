@@ -31,6 +31,7 @@ internal data class WizardCard(
     val benefits: CreationSummary? = null,
     val background: Boolean = false,
     val showSummary: Boolean = false,
+    val reserveCover: Boolean = false,
 )
 
 private fun CreationContext.card(item: CatalogueItem, selected: Boolean = false): WizardCard {
@@ -93,14 +94,14 @@ private fun CardBenefits(info: CreationSummary, compact: Boolean, inspect: ((Cat
 @Composable
 internal fun WizardGallery(
     cards: List<WizardCard>, selected: String?, panoramic: Boolean = false,
-    context: CreationContext? = null, choose: (String) -> Unit,
+    context: CreationContext? = null, maxColumns: Int = if (panoramic) 3 else 4, choose: (String) -> Unit,
 ) {
     var inspected by rememberSaveable { mutableStateOf<Long?>(null) }
     val inspect: ((CatalogueItem) -> Unit)? = if (context == null) null else ({ inspected = it.id })
     if (context != null) context.items[inspected]?.let {
         InspectWizardItem(it, Library(context.metadata, context.items)) { inspected = null }
     }
-    ShareAdaptiveGrid(cards,if (panoramic) 326.dp else 262.dp,if (panoramic) 3 else 4,
+    ShareAdaptiveGrid(cards,if (panoramic) 326.dp else 262.dp,maxColumns,
         { it.key },gap=14.dp) { card ->
         WizardCover(card,selected==card.key,Modifier.fillMaxWidth(),if (panoramic) 2.45f else 1.85f, inspect) {
             choose(card.key)
@@ -112,7 +113,7 @@ internal fun WizardGallery(
 internal fun WizardCover(card: WizardCard, selected: Boolean, modifier: Modifier, ratio: Float,
     inspect: ((CatalogueItem) -> Unit)? = null, open: (() -> Unit)? = null) {
     ShareTile(modifier, selected = selected, onClick = open, padding = PaddingValues(0.dp), gap = 0.dp) {
-        val compact=card.cover.isNullOrBlank() && card.icon.isNullOrBlank() && open!=null
+        val compact=!card.reserveCover && card.cover.isNullOrBlank() && card.icon.isNullOrBlank() && open!=null
         val art=if (compact) Modifier.height(72.dp) else Modifier.aspectRatio(if (card.background) 1.5f else ratio)
         Box(Modifier.fillMaxWidth().then(art).background(Brush.linearGradient(
             listOf(Share.colors.highlight.copy(alpha = .19f), Share.colors.raised))), contentAlignment = Alignment.Center) {

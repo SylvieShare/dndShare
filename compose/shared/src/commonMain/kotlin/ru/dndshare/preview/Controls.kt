@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.painterResource
@@ -19,6 +20,22 @@ import ru.dndshare.client.character.rollDice
 import ru.dndshare.client.character.randomDndName
 import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
+
+/** A stepper for narrow cards where the visible label already sits above the value. */
+@Composable
+internal fun CompactCounter(label: String, value: Int, limits: IntRange, update: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween) {
+        ShareIconButton({ update(value - 1) }, Modifier.size(44.dp), enabled = value > limits.first) {
+            Icon(painterResource(Res.drawable.lucide_minus), "$label −1", Modifier.size(18.dp))
+        }
+        Text(value.toString(), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            fontWeight = FontWeight.Bold, color = Share.colors.highlight, fontSize = 21.sp)
+        ShareIconButton({ update(value + 1) }, Modifier.size(44.dp), enabled = value < limits.last) {
+            Icon(painterResource(Res.drawable.lucide_plus), "$label +1", Modifier.size(18.dp))
+        }
+    }
+}
 
 @Composable
 internal fun Counter(label: String, value: Int, limits: IntRange, update: (Int) -> Unit) =

@@ -29,7 +29,7 @@ const sizes = (option('sizes') || 'phone,tablet,desktop').split(',').map(name =>
   if(!Object.hasOwn(formats,name))throw Error('Unknown size '+name)
   return formats[name]
 })
-const valid = [...cases.map(row=>row[0]),'states','swipe','wizard-flow','wizard-picks','wizard-origins','wizard-loadout','wizard-scores-shop','wizard-persona']
+const valid = [...cases.map(row=>row[0]),'states','swipe','wizard-flow','wizard-picks','wizard-origins','wizard-loadout','wizard-scores-shop','wizard-persona','red-build']
 for(const key of selected || [])if(!valid.includes(key))throw Error('Unknown scene '+key)
 if((!selected || selected.includes('states')) && sizes.some(([width])=>![390,834,1440].includes(width)))
   throw Error('List recovery needs phone, tablet or desktop')
@@ -131,6 +131,17 @@ try {
               await page.setViewportSize({width:390,height:915})
               await reviewPicks(page,origin,client,(p,key,title)=>save(p,key,title,warnings),items,sizes)
               if(api.requests.some(r=>/^(PUT|POST|PATCH|DELETE) \/chars?\b/.test(r)))throw Error('Wizard review mutated character')
+            }finally{await page.close()}
+          }
+          if(selected?.includes('red-build') && width===sizes[0][0]){
+            const {reviewRedBuild}=await import('./red-build-review.mjs')
+            api=fixtureApi(true,{thumbnail})
+            warnings=[]
+            const page=await openPage()
+            try {
+              await page.setViewportSize({width:390,height:915})
+              await reviewRedBuild(page,origin,client,(p,key,title)=>save(p,key,title,warnings),sizes)
+              if(api.requests.some(r=>/^(PUT|POST|PATCH|DELETE) \/chars?\b/.test(r)))throw Error('RED review changed character')
             }finally{await page.close()}
           }
           if(selected?.includes('wizard-flow') && width===390){

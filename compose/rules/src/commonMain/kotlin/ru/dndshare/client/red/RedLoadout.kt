@@ -39,9 +39,13 @@ fun RedLine.redCost(item: CatalogueItem): Double? {
     return price * count / quantity
 }
 
+fun redStartingBudget(method: String): RedBudget =
+    if (method == "complete") RedBudget(2550.0, 800.0) else RedBudget(500.0, 0.0)
+
 fun redBudget(draft: RedDraft, items: Map<String, CatalogueItem>): RedBudget {
-    var general = if (draft.method == "complete") 2550.0 else 500.0
-    var clothing = if (draft.method == "complete") 800.0 else 0.0
+    val start = redStartingBudget(draft.method)
+    var general = start.general
+    var clothing = start.fashion
     for (line in draft.cart) {
         val item = items[line.key] ?: error("Предмет больше не доступен в справочнике.")
         val cost = requireNotNull(line.redCost(item)) { "Проверьте цену и количество." }

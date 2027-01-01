@@ -16,6 +16,7 @@ fun redRoleSummary(values:JsonObject,names:Map<String,String>):String =
 @Serializable
 data class RedLine(val key: String, val count: Int, val pool: String = "general", val location: String = "")
 
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable
 data class RedDraft(
     val step: Int = 0,
@@ -36,12 +37,28 @@ data class RedDraft(
     val portrait: JsonObject? = null,
     val nativeRank:Int = nativeLanguageGrant,
     val extraSkills:List<StartingSpecialization> = emptyList(),
+    // Draft-only. Two roles can use the same key for unrelated questions.
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val inactiveRoleLife: Map<String, Map<String, String>> = emptyMap(),
 ) {
     fun method(value:String)=if (value==method) this else resetBuild(value)
     private fun resetBuild(value:String) = copy(method = value, stats = emptyMap(), rolls = emptyList(),
         skills = emptyMap(), nativeRank = nativeLanguageGrant, extraSkills = emptyList())
 
-    fun role(value:String) = if (value==role) this else resetBuild(method).copy(role = value, roleLife = emptyMap(), roleChoices = null, kit = emptyMap(), cart = emptyList())
+    fun role(value: String): RedDraft {
+        if (value == role) return this
+        val previous = inactiveRoleLife - value - role
+        return resetBuild(method).copy(
+            role = value,
+            roleLife = inactiveRoleLife[value].orEmpty(),
+            inactiveRoleLife = if (roleLife.isEmpty()) previous else previous + (role to roleLife),
+            roleChoices = null,
+            kit = emptyMap(),
+            // Purchases are independent of the starting kit. Only the complete
+            // method has user-assigned scores, all other scores use role tables.
+            stats = if (method == "complete") stats else emptyMap(),
+        )
+    }
 }
 
 /** Quick actions and the skill list request the same server roll.

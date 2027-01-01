@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontWeight
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
@@ -22,16 +23,17 @@ import kotlin.random.Random
 internal fun euros(value:Double)=value.toString().removeSuffix(".0")+" €$"
 
 @Composable
-internal fun RedRole(core: RedCore, draft: RedDraft, items: List<CatalogueItem>, recipes: StartingRecipes, change: (RedDraft) -> Unit) {
+internal fun RedRole(core: RedCore, draft: RedDraft, items: List<CatalogueItem>, recipes: StartingRecipes, collectionCover: String?, change: (RedDraft) -> Unit) {
     var choosing by rememberSaveable { mutableStateOf(true) }
     var requested by remember { mutableStateOf<String?>(null) }
     val nav = LocalNav.current
-    val cards = remember(core, items) {
+    val cards = remember(core, items, collectionCover) {
         val art = items.filter { it.redKind == "role" }.associateBy { it.redKey }
         core.roles.map { role ->
             val key = role.text("key")
             val item = art["role-$key"]
-            WizardCard(key, role.text("name"), item?.coverImageUrl, role.text("description"), icon = item?.iconImageUrl)
+            WizardCard(key, role.text("name"), item?.coverImageUrl?.takeIf { it.isNotBlank() } ?: collectionCover, "",
+                icon = item?.iconImageUrl, reserveCover = true)
         }
     }
     val scroll = LocalWizardScroll.current
@@ -39,13 +41,13 @@ internal fun RedRole(core: RedCore, draft: RedDraft, items: List<CatalogueItem>,
     LaunchedEffect(choosing) { scroll.scrollTo(if (choosing) offset else 0) }
     if (choosing) {
         ShareTextButton({ nav.picker = true }) { Text("Другая система") }
-        WizardGallery(cards, draft.role, panoramic = true) {
+        WizardGallery(cards, draft.role, panoramic = true, maxColumns = 2) {
             offset = scroll.value
             if (it!=draft.role) requested=it else choosing=false
         }
         requested?.let { target ->
             WizardConfirmation("Изменить роль?",
-                "Характеристики, навыки, выборы роли и снаряжение будут сброшены. Общий жизненный путь сохранится.",
+                "Навыки, броски и комплект будут сброшены. Ответы роли сохранятся в черновике. Покупки останутся в корзине.",
                 "Изменить",{ requested=null }) {
                 change(draft.role(target))
                 choosing=false
@@ -57,7 +59,7 @@ internal fun RedRole(core: RedCore, draft: RedDraft, items: List<CatalogueItem>,
     val card = cards.first { it.key == draft.role }
     WizardCover(card, true, Modifier.widthIn(max = 620.dp).fillMaxWidth(), 2.8f)
     ShareSection("О роли") {
-        Text(core.template(draft).text("overview").ifBlank { card.summary }, color = Share.colors.secondary)
+        Text(core.template(draft).text("overview").ifBlank { core.template(draft).text("description") }, color = Share.colors.secondary)
     }
     val allocation=core.allocation(draft)
     if (allocation.costs.isNotEmpty()) ShareSection("Специальности роли") {
@@ -98,7 +100,7 @@ internal fun LifePath(core: RedCore, draft: RedDraft, change: (RedDraft) -> Unit
     for ((role, list) in listOf(false to core.data["lifepath"], true to core.template(draft)["life"])) {
         val fields = list.arrayValue().filterIsInstance<JsonArray>()
         if (fields.isEmpty()) continue
-        ShareSection(if (role) "Путь роли" else "Происхождение") {
+        ShareSection(if (role) "Путь роли · " + core.template(draft).text("name") else "Происхождение") {
             ShareAdaptiveGrid(fields,324.dp,2,{ it[0].jsonPrimitive.content }) { pair ->
                 val field=pair[0].jsonPrimitive.content
                 val label=pair[1].jsonPrimitive.content
@@ -116,8 +118,14 @@ internal fun LifePath(core: RedCore, draft: RedDraft, change: (RedDraft) -> Unit
 internal fun RedAttributes(core: RedCore, draft: RedDraft, metadata:HandbookMetadata?, change: (RedDraft) -> Unit) {
     val scores = core.attributes(draft)
     val spent = scores.values.sum()
-    if (draft.method == "complete") {
-        ShareValueRow("Очки характеристик", "$spent / ${core.statBudget}", filled = true)
+    val manual = draft.method == "complete"
+    val mode = redMethods.firstOrNull { it.first == draft.method }?.second.orEmpty()
+    if (manual) {
+        ShareSection(mode) {
+            ShareValueRow("Осталось очков", (core.statBudget - spent).toString(),
+                valueColor = if (spent > core.statBudget) Share.colors.danger else Share.colors.highlight)
+            ShareHint("Допустимые значения от ${core.minStat} до ${core.maxStat}. Уменьшите одну характеристику, чтобы освободить очки для другой.")
+        }
     } else {
         var table by rememberSaveable { mutableStateOf(false) }
         ShareTextButton({ table = !table }) { Text(if (table) "Скрыть таблицу" else "Таблица характеристик · " + core.template(draft).text("name")) }
@@ -142,9 +150,16 @@ internal fun RedAttributes(core: RedCore, draft: RedDraft, metadata:HandbookMeta
         fun roll() {
             change(draft.copy(stats=emptyMap(),rolls=List(if (draft.method=="streetrat") 1 else core.stats.size) { Random.nextInt(1,11) }))
         }
-        ShareButton({ if (draft.rolls.isEmpty()) roll() else confirm=true }) {
-            Text(if (draft.rolls.isEmpty()) "Бросить кубики" else "Перебросить")
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            ShareButton({ if (draft.rolls.isEmpty()) roll() else confirm=true }) {
+                Text(if (draft.rolls.isEmpty()) "Бросить кубики" else "Перебросить")
+            }
+            Text(if (draft.method == "streetrat") "1к10" else "${core.stats.size}к10",
+                color = Share.colors.highlight, fontWeight = FontWeight.Bold)
         }
+        ShareHint(if (draft.method == "streetrat") "$mode · Один бросок выбирает строку таблицы роли для всех характеристик."
+            else "$mode · Для каждой характеристики свой бросок. Он выбирает строку в её столбце таблицы роли.")
         if (confirm) WizardConfirmation("Перебросить характеристики?","Текущие результаты будут заменены.",
             "Перебросить",{ confirm=false }) { roll() }
         if (draft.rolls.isNotEmpty()) FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),
@@ -156,7 +171,7 @@ internal fun RedAttributes(core: RedCore, draft: RedDraft, metadata:HandbookMeta
         val dict=metadata?.suggestTypes?.firstOrNull { it.name=="Характеристики" }
         redWords(dict?.id,metadata?.suggests.orEmpty()).mapKeys { it.key.uppercase() }
     }
-    ShareAdaptiveGrid(core.stats,if (draft.method=="complete") 260.dp else 154.dp,5,{it.text("key")}) { row ->
+    ShareAdaptiveGrid(core.stats,154.dp,5,{it.text("key")}) { row ->
         val key=row.text("key")
         val n=scores.getValue(key)
         val word=words[key]
@@ -170,10 +185,11 @@ internal fun RedAttributes(core: RedCore, draft: RedDraft, metadata:HandbookMeta
                 if (draft.method!="complete") Text(if (draft.rolls.isEmpty()) "—" else n.toString(),
                     fontSize=23.sp,color=Share.colors.highlight)
             }
-            if (draft.method=="complete") {
-                val limit=(core.statBudget-spent+n).coerceIn(core.minStat,core.maxStat)
-                Counter(name,n,core.minStat..limit) { change(draft.copy(stats=draft.stats+(key to it))) }
-            } else Text(name)
+            Text(name, fontWeight = FontWeight.SemiBold)
+            if (manual) {
+                val limit = (core.statBudget - spent + n).coerceIn(core.minStat, core.maxStat)
+                CompactCounter(name, n, core.minStat..limit) { change(draft.copy(stats = draft.stats + (key to it))) }
+            }
             word?.desc?.takeIf { it.isNotBlank() }?.let { ShareHint(plain(it)) }
         }
     }
@@ -273,7 +289,7 @@ internal fun RedShop(draft: RedDraft, role: JsonObject, items: List<CatalogueIte
             .onFailure { budgetError = it.message.orEmpty() }
     }
     val balance = runCatching { redBudget(draft, byKey) }
-    val start = redBudget(draft.copy(cart = emptyList()), byKey)
+    val start = redStartingBudget(draft.method)
     val goods = remember(items) { items.filter { it.redShopProduct() } }
     val locations = listOf("" to "Автоматически", "body" to "Тело", "left-eye" to "Левый глаз",
         "right-eye" to "Правый глаз", "flesh-arm-left" to "Левая рука", "flesh-arm-right" to "Правая рука",

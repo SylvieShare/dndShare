@@ -53,3 +53,9 @@ adb -s emulator-5580 shell am instrument -w -e fixture wizard-live -e class ru.d
 ```sh
 node scripts/android-wizard-books.mjs emulator-5580 build/wizard-books --wizard-books
 ```
+
+## Смена роли и выбор характеристик RED
+
+В каталоге compose запустите `node scripts/smoke.mjs --dev --signed-in --wizard-flow --red-flow --red-role-switch`. Проверяются отмена, переход Соло → Рокер, перезагрузка и возврат к Соло с сохранением корзины, ручных характеристик и жизненного пути. Тест RedWizardTransitionsTest отдельно проверяет, что в лист не попадают ответы другой роли.
+
+В visual-review используйте `--cases=red-build --sizes=phone,tablet,desktop` для списка и описания роли, заполненного жизненного пути, методов и характеристик каждого метода. На чистом эмуляторе API 37 со smoke и androidTest выполните `node scripts/android-wizard-restart.mjs emulator-5580 --red-journey solo complete` с обратным пробросом порта 18645. Проверьте блокировку продолжения при недораспределённом бюджете, увеличение и уменьшение характеристики и сохранение персонажа.

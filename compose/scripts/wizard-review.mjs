@@ -2,6 +2,9 @@ import {redFixture} from './red-fixture.mjs'
 import {wizardFlow} from './wizard-flow-smoke.mjs'
 
 export const wizardScenes={
+  'red-roles':'RED · список ролей','red-role-detail':'RED · Соло','red-life-filled':'RED · заполненный жизненный путь',
+  'red-modes':'RED · выбор метода','red-attributes-streetrat':'RED · Уличная крыса',
+  'red-attributes-edgerunner':'RED · Эджраннер','red-attributes-complete':'RED · Полный пакет',
   'profile-identity-2014':'Личность · 2014','profile-identity-2024':'Личность · 2024',
   'profile-preview-2014':'Предпросмотр · 2014','profile-preview-2024':'Предпросмотр · 2024',
   'profile-bonuses-2024':'Прибавки предыстории · 2024',

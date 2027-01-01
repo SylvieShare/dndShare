@@ -153,9 +153,20 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
                     }) { draft=it;showCart=false }
                 Kicker("Cyberpunk RED · Core 1.25")
                 Display(steps[step], 28f)
+                val cover = when (step) {
+                    1 -> "Местности"
+                    3 -> "Характеристики"
+                    4 -> "Навыки"
+                    else -> null
+                }
+                if (cover != null) artwork.value?.suggestTypes?.find { it.name == cover }
+                    ?.coverImageUrl?.takeIf { it.isNotBlank() }?.let {
+                        Artwork(it, steps[step], Modifier.fillMaxWidth().heightIn(min = 112.dp, max = 240.dp).aspectRatio(4.5f),
+                            handbook = true)
+                    }
                 when (step) {
                     0 -> {
-                        RedRole(core, draft, versions, recipes, ::update)
+                        RedRole(core, draft, versions, recipes, artwork.value?.types?.find { it.name == "Роли" }?.coverImageUrl, ::update)
                     }
                     1 -> LifePath(core, draft, ::update)
                     2 -> {
@@ -164,11 +175,17 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
                         val rows = artwork.value?.suggests?.get(dictionary?.id.toString()).orEmpty()
                         val methods = redMethods.map { (key, title) ->
                             val cover = rows.find { it.code == key && it.userId == null }?.coverImageUrl ?: dictionary?.coverImageUrl
-                            WizardCard(key, title, cover, when (key) {
-                                "streetrat" -> "Один бросок для всех характеристик, навыки и комплект роли."
-                                "edgerunner" -> "Отдельные броски характеристик и навыки из списка роли."
-                                else -> "Распределение очков и самостоятельные покупки."
-                            })
+                            val budget = redStartingBudget(key)
+                            val description = when (key) {
+                                "streetrat" -> "Один бросок на все характеристики. Навыки и комплект определяет роль."
+                                "edgerunner" -> "Бросок на каждую характеристику. Распределите ${core.skillBudget} очков между навыками роли."
+                                else -> "Распределите очки характеристик (${core.statBudget}) и навыков (${core.skillBudget}). Снаряжение выбираете сами."
+                            }
+                            val funds = buildList {
+                                add(euros(budget.general))
+                                if (budget.fashion > 0) add("На одежду · " + euros(budget.fashion))
+                            }
+                            WizardCard(key, title, cover, description, facts = funds)
                         }
                         WizardGallery(methods, draft.method, panoramic = true) {
                             if (it!=draft.method) requested=it

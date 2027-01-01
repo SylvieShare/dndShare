@@ -14,6 +14,15 @@ for(const domain of Object.keys(inventory)) test('new '+domain+' requires a scen
   const changed={...inventory,[domain]:[...inventory[domain],'added']}
   assert.ok(validate(undefined,undefined,undefined,changed).includes('Untracked '+domain+' added'))
 })
+test('RED role, life and all three attribute methods have comparison coverage',()=>{
+  for (const [section,keys] of Object.entries({
+    role:['red-roles','red-role-detail'],life:['red-life-filled'],
+    stats:['red-modes',...['streetrat','edgerunner','complete'].map(method=>'red-attributes-'+method)],
+  })){
+    const scenes=scenarios.find(row=>row[0]==='redcreate.'+section)[5].split(' ')
+    for(const key of keys)assert.ok(scenes.includes(key),key)
+  }
+})
 test('identity and read-only previews have separate comparisons in both editions',()=>{
   for(const [scenario,part] of [['wizard.persona','identity'],['wizard.save','preview']]){
     const scenes=scenarios.find(row=>row[0]===scenario)[5].split(' ')

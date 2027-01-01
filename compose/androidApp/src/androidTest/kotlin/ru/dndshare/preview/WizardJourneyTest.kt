@@ -86,6 +86,16 @@ class WizardJourneyTest {
             }
             advance(3)
             if(value("method")!="complete") press("Бросить кубики",true)
+            else {
+                val lower = ui.onNodeWithContentDescription("Интеллект −1")
+                val raise = ui.onNodeWithContentDescription("Интеллект +1")
+                raise.assertIsNotEnabled()
+                lower.performScrollTo().performClick()
+                ui.waitUntil(5000) { saved()?.get("stats")?.jsonObject?.get("INT")==JsonPrimitive(5) }
+                ui.onNodeWithText("Далее").assertIsNotEnabled()
+                raise.assertIsEnabled().performClick()
+                ui.waitUntil(5000) { saved()?.get("stats")?.jsonObject?.get("INT")==JsonPrimitive(6) }
+            }
             advance(4)
             val edits=plan.getValue("edits").jsonArray
             if(edits.isNotEmpty()){

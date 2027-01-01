@@ -51,6 +51,13 @@ export async function wizardFlow(page,url,capture,requests,review=null) {
   }),key)
   const created=()=>requests.filter(createsCharacter).length
   assert.equal(created(),0)
+  if(process.argv.includes('--red-role-switch')){
+    assert(red)
+    const {redRoleSwitch}=await import('./red-build-review.mjs')
+    await redRoleSwitch(page,tap,shot)
+    assert.equal(created(),0)
+    return
+  }
   if(process.argv.includes('--red-recipes')){
     assert(red)
     const restore=async knownRecipes=>{
