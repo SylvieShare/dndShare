@@ -6,6 +6,15 @@ import kotlin.uuid.Uuid
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 
+internal fun humanityLimitCost(item: CatalogueItem) = when {
+    item.facts["humanity"].number() <= 0 -> 0
+    item.facts.text("cyberCategory") == "borgware" -> 4
+    else -> 2
+}
+
+internal fun humanityLimit(base: Int, implants: List<CatalogueItem>): Int =
+    (base - implants.sumOf(::humanityLimitCost)).coerceAtLeast(0)
+
 class RedImplants(val actor: RedPlay) {
     private val source = actor.values["cyberware"].objectValue()
     val installed = source.records("installations")
@@ -13,14 +22,8 @@ class RedImplants(val actor: RedPlay) {
     val current = humanity["current"].number()
     val base=actor.values["stats"].objectValue()["EMP"].number()*10
     val known=installed.all { it.text("key") in actor.catalogue }
-    fun limitCost(item:CatalogueItem)=when {
-        item.facts["humanity"].number()<=0 -> 0
-        item.facts.text("cyberCategory")=="borgware" -> 4
-        else -> 2
-    }
-    val cap=(base-installed.sumOf { entry ->
-        actor.catalogue[entry.text("key")]?.let(::limitCost) ?: 0
-    }).coerceAtLeast(0)
+    fun limitCost(item: CatalogueItem) = humanityLimitCost(item)
+    val cap = humanityLimit(base, installed.mapNotNull { actor.catalogue[it.text("key")] })
 
     fun therapy(points:Int):Int? = if (known && points in 1..24 && current<cap)
         minOf(current+points,cap) else null

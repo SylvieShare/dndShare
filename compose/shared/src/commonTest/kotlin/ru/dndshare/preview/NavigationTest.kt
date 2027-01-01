@@ -6,6 +6,25 @@ import ru.dndshare.data.*
 import ru.dndshare.client.model.*
 
 class NavigationTest {
+    @Test fun onlyRestorePreviewFromItsOwnWizard() {
+        val nav = Navigation()
+        val preview = "/chars/preview"
+        for (wizard in listOf("/chars/new/cyberpunk-red", "/chars/new/dnd5e", "/join/xyz?create=1", "/chars/new")) {
+            nav.restoreHistory(listOf("/chars", wizard, preview))
+            assertEquals(wizard, nav.current)
+            assertEquals(wizard, previewOrigin("/#/chars/preview", "/#$wizard"))
+            nav.back()
+            assertEquals("/chars", nav.current)
+        }
+        assertEquals("/chars/new/cyberpunk-red", previewOrigin(preview, "/chars/new?system=cyberpunk-red"))
+        for (other in listOf(null, "https://example.org/chars/new", "//chars/new", "/chars", "/join/abc", "/admin")) {
+            assertNull(previewOrigin(preview, other))
+        }
+        assertNull(previewOrigin("/chars", "/chars/new"))
+        nav.restoreHistory(listOf("/chars/new", "/admin", preview))
+        assertEquals(preview, nav.current)
+    }
+
     @Test fun oldBrowserPermalinksRespectBothTheOriginAndTheFirstFragment() {
         val nav=Navigation("/chars")
         assertTrue(nav.openLink("https://new.dndshare.ru/handbook?type=6#/char/hero?tab=weapons"))

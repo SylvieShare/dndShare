@@ -59,7 +59,7 @@ export function redShopTypes(data){
 export const redBasket=['cyberware-neural-link','cyberware-interface-plugs','clothing-asia-pop-bottoms']
     .map((key,i)=>({key,count:1,pool:i===2?'fashion':'general',location:''}))
 
-export async function reviewRedShop(page,origin,client,save,sizes){
+export async function reviewRedDraft(page,origin,client,save,sizes,selected){
   const matrix=JSON.parse(readFileSync(new URL('../rules/build/test-red/finish-matrix.json',import.meta.url)))
   const items=redFixture()
   await page.route(origin+'/api/cyberpunk-red/catalogue',route=>route.fulfill({json:{items}}))
@@ -78,7 +78,7 @@ export async function reviewRedShop(page,origin,client,save,sizes){
         roleChoices:d.roleChoices??{},kitChoices:d.kit,specializations:d.specializations,
         cart:d.cart.map((line,i)=>({...line,uid:'item-'+i})),
       }}))
-    },{d:draft,v:row.full.values,stepKey:step===4?'skills':'equipment'})
+    },{d:draft,v:row.full.values,stepKey:step===4?'skills':step===5?'equipment':'finish'})
     await page.reload()
     if(client)await page.waitForSelector('canvas')
     await page.waitForTimeout(2100)
@@ -87,10 +87,24 @@ export async function reviewRedShop(page,origin,client,save,sizes){
       assert.equal(restored.step,step)
       assert.deepEqual(restored.cart,draft.cart)
     }else{
-      await page.getByText(step===4?/Очки навыков/:/Начальное богатство/).filter({visible:true}).first().waitFor({timeout:5000})
+      await page.getByText(step===4?/Очки навыков/:step===5?/Начальное богатство/:/Готовность персонажа/).filter({visible:true}).first().waitFor({timeout:5000})
     }
   }
   const shot=(...args)=>captureWizardStage(page,save,sizes,...args)
+  if(selected.includes('red-ready')){
+    await restore(6,'complete',redBasket)
+    await shot('red-ready-sheet','RED · готовность персонажа')
+    if(client){
+      await page.mouse.click(203,881)
+      await page.waitForURL(origin+'/#/chars/preview',{timeout:7500})
+    }else{
+      await page.getByRole('button',{name:'Предпросмотр листа'}).click({timeout:5000})
+      await page.getByText('Инициатива',{exact:true}).first().waitFor({timeout:5000})
+    }
+    await page.waitForTimeout(800)
+    await shot('red-preview-sheet','RED · предпросмотр листа')
+  }
+  if(!selected.includes('red-spending'))return
   for(const [method,title] of [['streetrat','Уличная крыса'],['edgerunner','Эджраннер'],['complete','Полный пакет']]){
     await restore(4,method)
     await shot('red-ranks-'+method,'Навыки · '+title)

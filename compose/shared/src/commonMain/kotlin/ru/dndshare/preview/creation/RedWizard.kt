@@ -199,7 +199,7 @@ internal fun RedCreator(template: CharacterTemplate, context: GameContext) {
                     3 -> RedAttributes(core,draft,artwork.value,::update)
                     4 -> RedSkills(core,draft,artwork.value,::update)
                     5 -> if (ready) RedShop(draft, role, versions, artwork.value ?: HandbookMetadata(),
-                        loadout, core.attributes(draft).getValue("EMP") * 10, showCart,
+                        loadout, showCart,
                         { showCart = true }, { showCart = false }, ::update)
                     6 -> {
                         ShareLabeledField(draft.name, { update(draft.copy(name = it)) }, "Псевдоним")

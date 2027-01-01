@@ -6,6 +6,17 @@ import ru.dndshare.data.*
 
 internal data class SheetPreview(val saved: SavedSheet, val library: Library)
 
+/** A preview is an in-memory sheet. After process loss reopen the persisted
+ * wizard only when the immediately preceding entry is a valid creation route. */
+internal fun previewOrigin(destination: String, previous: String?): String? {
+    if (appPath(destination) != "/chars/preview" || previous == null) return null
+    val route = appPath(previous) ?: return null
+    return route.takeIf {
+        it == "/chars/new" || it.startsWith("/chars/new/") ||
+            (it.startsWith("/join/") && it.endsWith("?create=1"))
+    }
+}
+
 /** Only application routes enter history. Network paths and arbitrary URLs never do. */
 class Navigation(initial: String = "/", private val publish: (String) -> Unit = {}) {
     private var start = "/"
@@ -17,7 +28,11 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
     fun restoreHistory(routes: List<String>) {
         stack.clear()
         stack.add(start)
-        routes.takeLast(63).mapNotNull(::appPath).forEach(::restore)
+        preview = null
+        val entries = routes.takeLast(63)
+        entries.forEachIndexed { index, route ->
+            if (previewOrigin(route, entries.getOrNull(index - 1)) == null) appPath(route)?.let(::restore)
+        }
     }
     internal var legacyPage: ((String) -> String)? = null
     private var owner: Long? = null

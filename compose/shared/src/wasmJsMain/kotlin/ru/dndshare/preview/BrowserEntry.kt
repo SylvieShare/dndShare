@@ -204,8 +204,18 @@ private object BrowserMedia : Media {
 @JsFun("() => location.pathname + location.search + location.hash")
 private external fun route(): String
 
-@JsFun("(path) => { if(location.pathname!=='/' || location.search || location.hash!=='#'+path) history.pushState(null,'','/#'+path) }")
-private external fun navigate(path: String)
+@JsFun("(path, origin) => { if(location.pathname!=='/' || location.search || location.hash!=='#'+path) history.pushState(origin ? {wizard:origin} : null,'','/#'+path) }")
+private external fun pushAddress(path: String, origin: String?)
+
+@JsFun("() => typeof history.state?.wizard === 'string' ? history.state.wizard : null")
+private external fun savedWizard(): String?
+
+private fun restoredAddress(address: String): String {
+    if (appPath(address) != "/chars/preview") return address
+    val origin = previewOrigin(address, savedWizard()) ?: return address
+    replaceAddress(origin)
+    return origin
+}
 
 @JsFun("(path) => { if(location.pathname!=='/' || location.search || location.hash!=='#'+path) history.replaceState(history.state,'','/#'+path) }")
 private external fun replaceAddress(path:String)
@@ -356,10 +366,12 @@ fun main() {
     // Start the existing profile check while the viewport is being prepared.
     // The first composition awaits this same operation, including its offline/error handling.
     val initialSession=MainScope().async(start=CoroutineStart.UNDISPATCHED) { client.account.restore() }
-    val navigation = Navigation(route(), ::navigate)
+    val navigation = Navigation(restoredAddress(route())) { path ->
+        pushAddress(path, previewOrigin(path, route()))
+    }
     navigation.replaceAddress=::replaceAddress
     navigation.legacyPage=::legacyPage
-    onChange { navigation.restore(it) }
+    onChange { navigation.restore(restoredAddress(it)) }
     reportShortcut({
         if (!navigation.auth && !navigation.settings && !navigation.picker) navigation.report = true
     }, {

@@ -88,13 +88,14 @@ data class RedSlotUse(val name: String, val used: Int, val capacity: Int)
 
 data class RedLoadoutReview(
     val humanity: Int? = null,
+    val humanityLimit: Int = 0,
     val slots: List<RedSlotUse> = emptyList(),
     val issue: String? = null,
 )
 
 internal data class RedLoadout(
     val inventory: JsonArray, val implants: JsonArray, val net: JsonObject, val cash: Double, val body: Int, val humanity: Int,
-    val slots: List<RedSlotUse>,
+    val slots: List<RedSlotUse>, val humanityLimit: Int,
 )
 
 fun redKit(draft: RedDraft, role: JsonObject): List<RedLine> {
@@ -207,7 +208,8 @@ internal fun redLoadout(
         val money = redBudget(draft.copy(cart = bought), byKey)
         val equipment = mutableListOf<JsonObject>()
         val implants = mutableListOf<Installed>()
-        var humanity = stats.getValue("EMP") * 10
+        val baseHumanity = stats.getValue("EMP") * 10
+        var humanity = baseHumanity
         if (withKit && !omitImplants && draft.method != "complete") humanity -= role["humanity"].number()
         fun addItem(item: CatalogueItem, count: Int, gift: Boolean, implant: String? = null) {
             equipment += buildJsonObject {
@@ -269,7 +271,8 @@ internal fun redLoadout(
         val net = buildJsonObject {
             put("deckUid", deck?.get("uid") ?: JsonNull); put("loadedPrograms", programs); put("encounter", JsonNull)
         }
-        return RedLoadout(JsonArray(equipment), installed, net, money.general, body, humanity, usage)
+        return RedLoadout(JsonArray(equipment), installed, net, money.general, body, humanity, usage,
+            humanityLimit(baseHumanity, implants.map { it.item }))
     }
     if (!incomplete) return build(true, draft.cart, false)
     // The Vue incomplete wizard tries the entire loadout before falling back to compatible subsets.

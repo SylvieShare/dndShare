@@ -46,6 +46,13 @@ class RedFinishTest {
             val preview=visible("Предпросмотр")
             ui.waitUntil(20000) { ui.onAllNodes(hasText("Предпросмотр") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
             preview.performTouchInput { click() }
+            visible("К созданию")
+            ui.activityRule.scenario.recreate()
+            val recovered = visible("Предпросмотр")
+            assertEquals(Json.parseToJsonElement(raw), Json.parseToJsonElement(requireNotNull(saved())))
+            assertNull(runBlocking { storage.read(key+":creation") })
+            ui.waitUntil(20000) { ui.onAllNodes(hasText("Предпросмотр") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+            recovered.performTouchInput { click() }
             visible("К созданию").performTouchInput { click() }
             val create=visible("Создать")
             assertEquals(Json.parseToJsonElement(raw),Json.parseToJsonElement(requireNotNull(saved())))

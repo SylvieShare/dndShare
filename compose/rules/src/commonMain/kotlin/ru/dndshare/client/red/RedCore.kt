@@ -189,7 +189,7 @@ class RedCore(val data: JsonObject) {
 
     fun reviewLoadout(draft: RedDraft, items: List<CatalogueItem>): RedLoadoutReview = try {
         val result = redLoadout(draft, template(draft), attributes(draft), items, "validation", false)
-        RedLoadoutReview(result.humanity, result.slots)
+        RedLoadoutReview(result.humanity, result.humanityLimit, result.slots)
     } catch (e: IllegalArgumentException) {
         RedLoadoutReview(issue = e.message ?: "Проверьте снаряжение.")
     } catch (e: IllegalStateException) {

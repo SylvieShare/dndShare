@@ -31,10 +31,11 @@ internal fun RedBudgetTotals(start: RedBudget, left: RedBudget, compact: Boolean
 }
 
 @Composable
-internal fun RedLoadoutFeedback(review: RedLoadoutReview, maximum: Int, issues: List<String>, attempted: String) {
+internal fun RedLoadoutFeedback(review: RedLoadoutReview, issues: List<String>, attempted: String) {
     val errors = (issues + listOfNotNull(review.issue, attempted.takeIf { it.isNotBlank() })).distinct()
     for (message in errors) Text(message, color = Share.colors.danger, fontSize = 13.sp)
     review.humanity?.let { current ->
+        val maximum = review.humanityLimit
         ShareValueRow("Человечность", "$current / $maximum", filled = true)
         ShareSegmentMeter(Share.colors.highlight, current, maximum)
     }

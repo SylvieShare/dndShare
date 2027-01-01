@@ -45,7 +45,10 @@ class RedShopReviewTest {
         assertEquals(39,result.humanity)
         assertEquals(listOf(RedSlotUse(link.name,2,5)),result.slots)
         val saved = core.assemble(draft,stock,true).getValue("values").jsonObject
-        assertEquals(result.humanity,saved["humanity"].objectValue()["current"].number())
+        val implants = RedImplants(RedPlay(saved, core, stock.associateBy { it.redKey }))
+        assertEquals(result.humanity, implants.current)
+        assertEquals(54, result.humanityLimit)
+        assertEquals(implants.cap, result.humanityLimit)
         fun error(lines: List<RedLine>) = core.reviewLoadout(draft.copy(cart=lines),stock)
         assertNotNull(error(listOf(RedLine(plug.redKey,1))).issue)
         assertNotNull(error(listOf(RedLine(link.redKey,1),RedLine(plug.redKey,6))).issue)

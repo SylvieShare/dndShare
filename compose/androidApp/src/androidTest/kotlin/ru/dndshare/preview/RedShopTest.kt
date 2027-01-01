@@ -42,7 +42,7 @@ class RedShopTest {
             fun show(label: String) = text(label).apply {
                 if (!isDisplayed()) performScrollTo()
             }.assertIsDisplayed()
-            show("46 / 60")
+            show("46 / 56")
             show("1 / 5 сл.")
             show("Изменить").performTouchInput { click() }
             val remove = "Убрать из корзины"

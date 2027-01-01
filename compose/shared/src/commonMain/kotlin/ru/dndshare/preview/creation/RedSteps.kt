@@ -286,7 +286,7 @@ internal fun RedSkills(core: RedCore, draft: RedDraft, metadata:HandbookMetadata
 
 @Composable
 internal fun RedShop(draft: RedDraft, role: JsonObject, items: List<CatalogueItem>, metadata: HandbookMetadata,
-    review: RedLoadoutReview, startingHumanity: Int, showCart: Boolean, openCart: () -> Unit,
+    review: RedLoadoutReview, showCart: Boolean, openCart: () -> Unit,
     closeCart: () -> Unit, change: (RedDraft) -> Unit) {
     val byKey = remember(items) { items.filterNot { it.hidden }.associateBy { it.redKey } }
     var budgetError by remember { mutableStateOf("") }
@@ -334,7 +334,7 @@ internal fun RedShop(draft: RedDraft, role: JsonObject, items: List<CatalogueIte
         buy = { product -> balance.offer(product)?.let { buy(draft.copy(cart = draft.cart + it)) } },
         budget = {
             RedBudgetTotals(start, balance.remaining, compact = false)
-            RedLoadoutFeedback(review, startingHumanity, balance.issues, budgetError)
+            RedLoadoutFeedback(review, balance.issues, budgetError)
         },
         cartTotals = { RedBudgetTotals(start, balance.remaining, compact = true) },
         compactCart = {
@@ -343,7 +343,7 @@ internal fun RedShop(draft: RedDraft, role: JsonObject, items: List<CatalogueIte
                 CartPreviewRow(item?.name ?: line.key, line.count, item?.let { line.redCost(it) }?.let(::euros))
             }
         },
-        cartDialogFeedback = { RedLoadoutFeedback(review, startingHumanity, balance.issues, budgetError) },
+        cartDialogFeedback = { RedLoadoutFeedback(review, balance.issues, budgetError) },
         cart = { inspect ->
             for ((index, line) in draft.cart.withIndex()) key(line.key, line.pool, index) {
                 val item = byKey[line.key]

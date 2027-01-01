@@ -107,6 +107,20 @@ try{
         await page.waitForURL(url+'#/chars/preview',{timeout:5000})
         await page.waitForTimeout(650)
         await shot(label+'-preview')
+        if(row===matrix[0]){
+          // Only the canonical wizard route belongs in session history.
+          assert.deepEqual(await page.evaluate(()=>history.state),{wizard:'/chars/new/cyberpunk-red'})
+          await page.reload()
+          await page.waitForURL(wizard,{timeout:17000})
+          await page.waitForSelector('canvas')
+          await waitForPrimaryAction(page,331,880)
+          assert.deepEqual(await storage(page),[draft,null])
+          assert.equal(writes().length,before)
+          await shot(label+'-recovered')
+          await tap(203,881)
+          await page.waitForURL(url+'#/chars/preview',{timeout:5000})
+          await page.waitForTimeout(650)
+        }
         await tap(31,35)
         await page.waitForURL(wizard,{timeout:5000})
         await page.waitForTimeout(620)

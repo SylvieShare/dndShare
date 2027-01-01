@@ -14,10 +14,11 @@ for(const domain of Object.keys(inventory)) test('new '+domain+' requires a scen
   const changed={...inventory,[domain]:[...inventory[domain],'added']}
   assert.ok(validate(undefined,undefined,undefined,changed).includes('Untracked '+domain+' added'))
 })
-test('RED role, life, attributes, skills and shop have comparison coverage',()=>{
+test('RED role, life, attributes, skills, shop and preview have comparison coverage',()=>{
   for (const [section,keys] of Object.entries({
     role:['red-roles','red-role-detail'],life:['red-life-filled'],
     skills:['streetrat','edgerunner','complete'].map(method=>'red-ranks-'+method),
+    finish:['red-ready-sheet','red-preview-sheet'],
     shop:['red-shop','red-kit','red-budgets','red-missing-base'],
     stats:['red-modes',...['streetrat','edgerunner','complete'].map(method=>'red-attributes-'+method)],
   })){
