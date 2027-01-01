@@ -16,7 +16,17 @@ export function configureStatMenu(data){
 }
 
 // Added as a state at the end of the metrics scenario, after manual edits.
+export function configureConditionBooks(data){
+  const {items}=data
+  const first=items[0].contentSources[0]
+  const second={id:2,name:'Книга мастера',code:'DMG'}
+  data.contentSources=[first,second]
+  items.find(row=>row.id===190).contentSources=[first]
+  items.find(row=>row.id===191).contentSources=[second]
+}
+
 export function configureMetrics(data){
+  configureConditionBooks(data)
   data.items.find(item=>item.id===190).data.derived_effects=[
     {kind:'speed_bonus',value:5,group:'stride'},
     {kind:'speed_bonus',value:10,group:'stride'},

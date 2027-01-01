@@ -575,6 +575,8 @@ async function check(){
       return
     }
     if (process.argv.includes('--handbook-results')) {
+      assert(!process.argv.includes('--signed-in'),
+        'Run --handbook-results as a guest to exercise server pagination. For signed-in snapshots use --offline-handbook.')
       const {handbookResultsSmoke}=await import('./handbook-results-smoke.mjs')
       await handbookResultsSmoke(page,url,capture,api.requests)
       assert.deepEqual(errors,[])

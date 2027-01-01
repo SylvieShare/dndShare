@@ -43,7 +43,7 @@ internal fun CardData.caption():RowCaption {
         kind in setOf(8L,9L,16L,17L,11L)->RowCaption("",data.text("short_description").ifBlank {
             join(data.text("feature"),data.text("size"),data.text("speed").unit("фт."),book)
         })
-        kind==15L -> RowCaption("",join(option("polarity"),if(data.on("concentration")) "Концентрация" else "",book))
+        kind==15L -> RowCaption("",join(item.statusSummary(), book))
         else->RowCaption("",join(data.text("level").unit("ур."),book))
     }
 }

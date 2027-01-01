@@ -80,13 +80,7 @@ internal fun FilterDialog(context:GameContext,index:Index?,type:Long?,controls:C
             listOf("" to "Без группировки") + grouped.map { it.path to it.name },
             listOf(selected.group)) { selected = selected.copy(group = it) }
         val books = index?.books.orEmpty()
-        if (books.isNotEmpty()) {
-            FilterSection("Книги", books.map { JsonPrimitive(it.id) to it.name },
-                selected.books.map { it.toString() }.toSet()) { value ->
-                val id = value.long
-                selected = selected.copy(books = if (id in selected.books) selected.books - id else selected.books + id)
-            }
-        }
+        BookFilterSection(books, selected.books) { selected = selected.copy(books = it) }
         Loaded(options) { values ->
             for (field in facets) key(field.path) {
                 val current = selected.fields[field.path]
@@ -118,23 +112,6 @@ internal fun FilterDialog(context:GameContext,index:Index?,type:Long?,controls:C
                 }
             }) {
             Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
-        }
-    }
-}
-
-@Composable
-private fun FilterSection(title: String, options: List<Pair<JsonPrimitive, String>>,
-                          checked: Set<String>, toggle: (JsonPrimitive) -> Unit) {
-    if (options.isEmpty()) return
-    var query by remember { mutableStateOf("") }
-    val search = query.searchKey()
-    val visible = options.filter { (value, label) -> value.content in checked || label.searchKey().contains(search) }
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        ShareHint(if (checked.isEmpty()) title else "$title · " + checked.size)
-        if (options.size > 12) SearchField(query, "Поиск по вариантам") { query = it }
-        if (visible.isEmpty()) ShareHint("Нет совпадений")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for ((value, label) in visible) ShareChip(value.content in checked, { toggle(value) }) { Text(label) }
         }
     }
 }

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
+import {configureConditionBooks} from './fixture-stat.mjs'
 
 export function reviewCharacter(data) {
   const values = data.hero.data.values
+  configureConditionBooks(data)
   values.STR.value.base = 10
   data.types.push({id:15,name:"Эффекты",fields:[],countItems:data.items.filter(item=>item.typeId===15).length})
   values.prof_bonus = {v:2}

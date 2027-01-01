@@ -87,7 +87,7 @@ private fun StatePicker(editor: SheetEditor, derived: DndDerivedValues, close: (
     val context = GameContext(sheet.sourceId, sheet.sourceName, sheet.sourceVersionId ?: 0, sheet.sourceVersion)
     ConditionPicker(context, ids, editor.enabled, close, { count ->
         MetricTitle(HeaderMetric.States, close, count.toString(), "Выбрано")
-    }) { selected, effects ->
+    }, sources = sheet.data["settings"].objectValue()["contentSources"].objectValue()) { selected, effects ->
         editor.checked(close) { selectedStatusPatches(sheet, selected, derived.items + effects) }
     }
 }

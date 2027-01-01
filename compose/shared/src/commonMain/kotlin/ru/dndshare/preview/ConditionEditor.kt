@@ -1,6 +1,8 @@
 package ru.dndshare.preview
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -43,11 +45,16 @@ internal fun StateLine(name: String, image: String?, detail: String = "", select
 
 @Composable
 internal fun ConditionPicker(context: GameContext, ids: List<Long>, enabled: Boolean, close: () -> Unit,
-    heading: @Composable RowScope.(Int) -> Unit, commit: (List<Long>, Map<Long,CatalogueItem>) -> Unit) {
+    heading: @Composable RowScope.(Int) -> Unit, sources: JsonObject = JsonObject(emptyMap()),
+    commit: (List<Long>, Map<Long,CatalogueItem>) -> Unit) {
     val space = LocalSpace.current
     var selected by remember(ids) { mutableStateOf(ids) }
     var search by remember { mutableStateOf("") }
     val request = rememberRequest(context, space) { statusCatalogue(space, context) }
+    val allowed = remember(sources) { sources.allowedBookIds() }
+    val books = remember(request.value, allowed) { request.value?.values?.conditionBooks(allowed).orEmpty() }
+    var filter by remember(books) { mutableStateOf(emptySet<Long>()) }
+    var expanded by remember(context) { mutableStateOf(false) }
     ShareEditorPanel(compact = LocalWindow.current == ShareWindow.Phone, close = close, scrollable = false,
         title = { heading(selected.size) },
         actions = {
@@ -57,17 +64,34 @@ internal fun ConditionPicker(context: GameContext, ids: List<Long>, enabled: Boo
                 commit(selected, effects)
             }
         }) {
-        SearchField(search, "Найти состояние") { search = it }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.weight(1f)) { SearchField(search, "Найти состояние") { search = it } }
+            if (books.isNotEmpty()) ShareChip(expanded || filter.isNotEmpty(), { expanded = !expanded }) {
+                Text(if (filter.isEmpty()) "Источники" else "Источники · " + filter.size)
+            }
+        }
+        if (expanded && books.isNotEmpty()) {
+            Column(Modifier.fillMaxWidth().heightIn(max = 144.dp).verticalScroll(rememberScrollState())) {
+                BookFilterSection(books, filter) { filter = it }
+                if (filter.isNotEmpty()) ShareChip(false, { filter = emptySet() }) { Text("Сбросить источники") }
+            }
+        }
         Loaded(request) { effects ->
-            val filtered = effects.values.filter { it.name.contains(search.trim(), true) }
-                .sortedByDescending { it.id in ids }
-            if (filtered.isEmpty()) ShareHint(if (search.isBlank()) "В справочнике нет состояний" else "Ничего не найдено")
+            val filtered = remember(effects, search, allowed, filter, ids) {
+                val query = search.searchKey()
+                effects.values.filter { item ->
+                    // Keep existing effects removable even after the character changes books.
+                    (item.availableCondition(allowed, filter) || item.id in ids && filter.isEmpty()) &&
+                        (query.isBlank() || query in item.name.searchKey() || query in item.nameEn.orEmpty().searchKey())
+                }.sortedByDescending { it.id in ids }
+            }
+            if (filtered.isEmpty()) ShareHint(if (search.isBlank() && filter.isEmpty()) "В справочнике нет состояний" else "Ничего не найдено")
             androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 420.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(filtered.size, key = { filtered[it].id }) { index ->
                     val effect = filtered[index]
                     val active = effect.id in selected
-                    StateLine(effect.name, effect.iconImageUrl, selected = active) {
+                    StateLine(effect.name, effect.iconImageUrl, effect.statusSummary(), selected = active) {
                         selected = if (active) selected - effect.id else selected + effect.id
                     }
                 }

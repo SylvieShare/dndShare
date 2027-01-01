@@ -70,9 +70,18 @@ export async function metricsSmoke(page, url, capture, requests) {
   await page.keyboard.press('Escape')
   await page.waitForTimeout(600)
   await tap(356, 109)
-  await tap(170, 747)
+  await capture('metrics-condition-picker')
+  await tap(316, 672)
+  await capture('metrics-condition-books')
+  // Select the last row, then restrict to the other book. The same position
+  // must now select its only result and keep the hidden choice intact.
+  await tap(170, 804)
+  await tap(70, 688)
+  await capture('metrics-condition-filtered')
+  await tap(170, 804)
+  assert.equal(writes(), initial + 4)
   const states = await save('states')
-  assert.equal(states[0].effect_id, 190)
+  assert.deepEqual(states.map(row => row.effect_id).sort(), [190, 191])
   await tap(356, 109)
   await capture('metrics-active')
   for(const [x,name] of [[99,'speed'],[159,'initiative']]){
