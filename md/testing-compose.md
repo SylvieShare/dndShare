@@ -8,6 +8,8 @@
 
 Группа `Display` проверяет [экран игроков](../compose/scripts/display-postgres.mjs) с Go и PostgreSQL. В одной сессии подключаются мастер, два игрока и экран по коду без входа. Мастер меняет ход, отключает показ здоровья и скрывает трансляцию. Тест проверяет публичную очередь, обновление без ручного перехода, перезагрузку, затемнение и отзыв кода после удаления тестовой сессии. Запуск для разработки — `python scripts/test.py compose-db --dev --case Display`. Для проверки выпущенной сборки используйте `--site`.
 
+Группа `MapScreen` проверяет [экран карты](../compose/scripts/map-screen-postgres.mjs) с Go и PostgreSQL. Проверяются права мастера и игрока, исключение скрытых и физических жетонов, пиксельные позиции на трёх размерах окна, перемещение после поворота, переключение карты, восстановление и затемнение. Запуск для разработки — `python scripts/test.py compose-db --dev --case MapScreen`. Открытие отдельной вкладки из панели мастера и запись настроек калибровки проверяет `node scripts/smoke.mjs --dev --signed-in --table` из compose.
+
 ## Лист и повышение уровня
 
 Группа `Replacement` проверяет [замены при повышении уровня](../compose/scripts/replacement-postgres.mjs) на двух [импортированных листах](../internal/web/compose_replacement_integration_test.go). Проверяются ручная книга, дополнительные поля, строки неизвестного формата, расход ячеек, состояния и источники дарованных заклинаний. На отдельном эмуляторе API 37 для проверки редактора ячеек используйте локальный сервер `node scripts/smoke.mjs --dev --signed-in --mixed-magic --serve` из каталога compose и метод `MixedRowsTest#changingOneCirclePreservesImportedRowsAndDuplicateCircles` с аргументом `fixture=mixed-magic`.

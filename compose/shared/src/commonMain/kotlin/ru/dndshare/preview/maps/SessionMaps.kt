@@ -17,7 +17,7 @@ internal fun SessionMaps(book: CampaignBook, data: JsonObject, open: (String) ->
     val view = book.view
     val space = LocalSpace.current
     val repo = space.sessions
-    val nav = LocalNav.current
+    val screen = publicScreenLink(view.session.displayCode,map=true)
     val request = book.request
     val action = rememberAction()
     var background by remember { mutableStateOf(false) }
@@ -26,7 +26,7 @@ internal fun SessionMaps(book: CampaignBook, data: JsonObject, open: (String) ->
     ShareHeading("Карты приключения")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ShareButton({ adding = true }, enabled = !action.busy) { Text("Добавить карту") }
-        ShareSecondaryButton({ nav.go("/map-screen/" + view.session.displayCode) }) { Text("Экран карты") }
+        ShareSecondaryButton(screen.open) { Text("Экран карты") }
         ShareTextButton(request::retry) { Text("Обновить") }
     }
     Feedback(action)

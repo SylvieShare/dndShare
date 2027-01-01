@@ -179,7 +179,7 @@ export const scenarios = [
   ['maps.atlas',2,'~~~~','Проверены загрузка, маршрут, участники, повторные посещения, изгибы, масштаб и переходы в сюжет и локации. Проверены независимые правки и спор о видимости. Остались совместное редактирование геометрии и физический экран.','atlas image-map map-collision'],
   ['maps.render',2,'~~~~','Текстуры, наклейки, стекло, рельеф и освещение. Есть замер браузера на 4096 плитках. Проверить задержку ввода и нагрев на устройстве.','texture decals glass scene normal','texture3d relief'],
   ['maps.assets',2,'~~~~','Проверены резервная геометрия и кеш миниатюр. Открыты замена текстур и повторная загрузка всей библиотеки. Проверить лимиты и возврат из редактора.','texture decals'],
-  ['maps.screen',1,'~~~~','Экран стола, поворот, калибровка и возврат связи. Проверить размер линейкой и плавность на физических устройствах.','camera table image-map ground display-reconnect'],
+  ['maps.screen',1,'~~~~','Экран открывается отдельно от мастера на текущем домене. Калибровка, поворот, перенос жетона, переключение карты и восстановление подтверждены на PostgreSQL. Проверить размер линейкой и плавность на физических устройствах.','camera table image-map ground display-reconnect'],
   ['music.player',2,'~~~~','Библиотека, повтор отправки паузы, восстановление трансляции, часы и события экрана. Проверить звонок, запуск после выгрузки и длинные переходы на устройствах.','music music-recovery'],
   ['admin.settings',1,'~~~~','Чтение пользователей и назначение ролей закрыты для игрока на локальном Go API. Проверить каталог, загрузку и статистику на рабочем домене.','admin','admin'],
   ['admin.security',1,'~~~~','Отзыв ADMIN и проверки заявок, защита личных данных и повторный вход по ссылкам. Проверить возврат из фона на телефоне.','admin admin-access'],
@@ -310,7 +310,7 @@ export const evidence = {
   'admin.settings': {3:['compose/scripts/admin-postgres.mjs','internal/web/compose_admin_integration_test.go']},
   'admin.security': {3:['compose/scripts/admin-postgres.mjs','internal/web/compose_admin_integration_test.go'],0:['compose/scripts/admin-access-smoke.mjs'],1:['compose/data/src/jvmTest/kotlin/ru/dndshare/data/AdministrationTest.kt','compose/shared/src/commonTest/kotlin/ru/dndshare/preview/NavigationTest.kt','internal/web/auth_integration_test.go']},
   'music.player': {0:['compose/scripts/music-smoke.mjs','compose/scripts/music-recovery-smoke.mjs'],1:['compose/data/src/jvmTest/kotlin/ru/dndshare/data/MusicTest.kt','internal/web/music_authorization_test.go'],3:['compose/scripts/music-smoke.mjs']},
-  'maps.screen': {0:['compose/scripts/camera-smoke.mjs','compose/scripts/table-smoke.mjs'],1:['compose/rules/src/jvmTest/kotlin/ru/dndshare/client/TableCameraTest.kt','compose/scripts/image-map-smoke.mjs'],3:['compose/scripts/table-smoke.mjs','compose/scripts/ground-smoke.mjs']},
+  'maps.screen': {0:['compose/scripts/camera-smoke.mjs','compose/scripts/table-smoke.mjs','compose/scripts/map-screen-postgres.mjs'],1:['compose/rules/src/jvmTest/kotlin/ru/dndshare/client/TableCameraTest.kt','compose/scripts/image-map-smoke.mjs'],3:['compose/scripts/table-smoke.mjs','compose/scripts/ground-smoke.mjs']},
   'story.materials': {
     0:['compose/scripts/materials-smoke.mjs','compose/scripts/display-privacy.mjs'],
     1:['internal/web/presentation_privacy_integration_test.go','compose/data/src/jvmTest/kotlin/ru/dndshare/data/PublicScreensTest.kt'],

@@ -18,6 +18,21 @@ export async function tableSmoke(page,url,capture,requests) {
   await tap(380,479)
   await tap(764,362)
   await capture('table-calibration')
+  const workspace=page.url()
+  const opened=page.context().waitForEvent('page',{timeout:8000})
+  await tap(362,650)
+  const popup=await opened
+  try {
+    await popup.waitForURL(url+'map-screen/DEMO')
+    assert.ok(await popup.evaluate(()=>window.opener===null))
+    assert.equal(page.url(),workspace,'Master workspace changed when opening the table')
+  } finally {await popup.close()}
+  if(page.context().browser().browserType().name()==='chromium'){
+    await page.context().grantPermissions(['clipboard-read','clipboard-write'],{origin:new URL(url).origin})
+    await page.bringToFront()
+    await tap(503,650)
+    assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),url+'map-screen/DEMO')
+  }
   await tap(647,416)
   await page.keyboard.press('Control+a')
   await page.keyboard.type('20',{delay:40})

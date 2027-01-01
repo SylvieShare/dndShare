@@ -139,6 +139,12 @@ private object BrowserMedia : Media {
     override fun channel() = BrowserChannel()
 }
 
+@JsFun("() => location.origin")
+private external fun currentOrigin(): String
+
+@JsFun("(url) => { window.open(url, '_blank', 'noopener,noreferrer') }")
+private external fun openScreen(url: String)
+
 @JsFun("() => location.pathname + location.search + location.hash")
 private external fun route(): String
 
@@ -317,8 +323,10 @@ fun main() {
         if (active) navigation.report = false
         active
     })
+    val publicScreenHost = PublicScreenHost(currentOrigin(), ::openScreen)
     ComposeViewport(viewportContainerId = "dnd-root") {
-        CompositionLocalProvider(LocalTableFullscreen provides browserFullscreen,LocalReducedMotion provides reducedMotion.value,
+        CompositionLocalProvider(LocalTableFullscreen provides browserFullscreen,LocalPublicScreenHost provides publicScreenHost,
+            LocalReducedMotion provides reducedMotion.value,
             LocalProfileSignal provides profileSignal.intValue,LocalWorkspaceFocus provides { requestWorkspaceFocus() }) {
             DndApp(client, BrowserMedia, navigation, browserSheetEngine, photos = BrowserPhotos, uploads = BrowserUploads, platform = "web", initialSession=initialSession, foreground=foreground.value, foregroundStart=foregroundStart.intValue, networkRestored=networkRestored.intValue, issueSource=issueListener, printer = SheetPrinter(::printPage))
         }

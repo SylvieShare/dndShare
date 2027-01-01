@@ -27,9 +27,8 @@ internal class TableCenter {
 @Composable
 internal fun TableSettings(book:CampaignBook,map:JsonObject,center:TableCenter,close:()->Unit) {
     val sessions=LocalSpace.current.sessions
-    val nav=LocalNav.current
     val clipboard=LocalClipboardManager.current
-    val path="/map-screen/"+book.view.session.displayCode
+    val screen=publicScreenLink(book.view.session.displayCode,map=true)
     val id=map.text("id")
     val doc=map["document"].objectValue()
     val display=book.request.value?.data?.get("display").objectValue()
@@ -41,7 +40,7 @@ internal fun TableSettings(book:CampaignBook,map:JsonObject,center:TableCenter,c
     val currentCamera=TableCamera.read(current,width,height)
     val initial=if (currentCamera.fit) currentCamera.copy(x=width/2f,y=height/2f) else currentCamera
     var camera by remember(id,display) { mutableStateOf(initial) }
-    var pixels by remember(id,display) { mutableStateOf(initial.cellPixels.roundToInt().toString()) }
+    var pixels by remember(id,display) { mutableStateOf(initial.cellPixels.toString().removeSuffix(".0")) }
     var desired by remember { mutableStateOf("25") }
     var measured by remember { mutableStateOf("25") }
     var copied by remember { mutableStateOf(false) }
@@ -82,8 +81,8 @@ internal fun TableSettings(book:CampaignBook,map:JsonObject,center:TableCenter,c
                     Text("Повернуть стол · "+camera.rotation+"°")
                 }
                 FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    ShareTextButton({ nav.go(path) }) { Text("Экран карты") }
-                    ShareTextButton({ clipboard.setText(AnnotatedString("https://dndshare.ru"+path));copied=true }) {
+                    ShareTextButton(screen.open) { Text("Экран карты") }
+                    ShareTextButton({ clipboard.setText(AnnotatedString(screen.url));copied=true }) {
                         Text(if (copied) "Ссылка скопирована" else "Копировать ссылку")
                     }
                 }

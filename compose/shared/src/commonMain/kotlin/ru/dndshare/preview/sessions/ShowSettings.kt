@@ -65,15 +65,16 @@ internal fun SessionPreferences(view: SessionView, refresh: () -> Unit, teach: (
 @Composable
 internal fun DisplaySettings(view: SessionView) {
     val sessions = LocalSpace.current.sessions
-    val nav = LocalNav.current
+    val screen = publicScreenLink(view.session.displayCode)
+    val map = publicScreenLink(view.session.displayCode,map=true)
     val action = rememberAction()
     val state = rememberRequest(view.session.uuid) { sessions.presentation(view) }
     val materials = rememberRequest(view.session.uuid) { sessions.story(view).materials() }
     ShareHeading("Экран игроков")
     ShareValueRow("Код экрана", view.session.displayCode, filled = true)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        ShareSecondaryButton({ nav.go("/screen/" + view.session.displayCode) }) { Text("Открыть экран") }
-        ShareSecondaryButton({ nav.go("/map-screen/" + view.session.displayCode) }) { Text("Открыть карту") }
+        ShareSecondaryButton(screen.open) { Text("Открыть экран") }
+        ShareSecondaryButton(map.open) { Text("Открыть карту") }
     }
     Feedback(action)
     Loaded(state) { original ->

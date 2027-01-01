@@ -369,8 +369,8 @@ internal fun SessionPage(id: String, requested: Long?, reader:@Composable (Sessi
                                     InviteTools(session.inviteCode)
                                     live.screens?.let { ShareHint("Подключено экранов · $it") }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        ShareTextButton({ nav.go("/screen/" + session.displayCode) }) { Text("Экран игроков") }
-                                        ShareTextButton({ nav.go("/map-screen/" + session.displayCode) }) { Text("Карта") }
+                                        ShareTextButton(publicScreenLink(session.displayCode).open) { Text("Экран игроков") }
+                                        ShareTextButton(publicScreenLink(session.displayCode,map=true).open) { Text("Карта") }
                                     }
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         statuses.forEach { (value, title) ->

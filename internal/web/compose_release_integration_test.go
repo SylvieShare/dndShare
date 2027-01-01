@@ -202,6 +202,10 @@ func TestComposePartyPostgres(t *testing.T) {
 	}
 }
 
+func TestComposeMapScreenPostgres(t *testing.T) {
+	runComposeFixture(t, "map-screen-postgres.mjs", dndReleaseSheet)
+}
+
 func TestComposeDisplayPostgres(t *testing.T) {
 	runComposeFixture(t, "display-postgres.mjs", dndReleaseSheet, "peer")
 }
