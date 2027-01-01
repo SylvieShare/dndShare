@@ -35,21 +35,11 @@ fun creationErrors(context: CreationContext, step: Int): List<String> = buildLis
     if (step == 4) {
         if (draft.method != "point" && draft.assignments.values.distinct().size != draft.assignments.size)
             add("Одно значение нельзя назначить дважды.")
-        if (draft.version == "2024") {
-            val allowed = context.backgroundAbilityOptions()
-            if (draft.backgroundAsi.any { (key, bonus) -> bonus !in 0..2 || (bonus > 0 && key !in allowed) })
-                add("Бонус можно назначить только характеристикам предыстории.")
-        }
         if (creationScores(draft).size != 6) add("Распределите все шесть характеристик.")
         if (draft.method == "point" && pointBuyRemaining(draft) < 0)
             add("Превышен бюджет 27 очков.")
-        if (
-            draft.version == "2024" &&
-                draft.backgroundAsi.values.filter { it > 0 }.sorted() !in
-                    listOf(listOf(1, 2), listOf(1, 1, 1))
-        )
-            add("Распределите прибавки предыстории: +2/+1 или +1/+1/+1.")
     }
+    if (step == 4 || (step == 3 && context.item("background") != null)) context.backgroundBonusError()?.let { add(it) }
     if (step == 5 && draft.name.isBlank()) add("Введите имя персонажа.")
     if (step == 4) {
         if (context.draft.version == "2024") {

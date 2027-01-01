@@ -29,7 +29,7 @@ const sizes = (option('sizes') || 'phone,tablet,desktop').split(',').map(name =>
   if(!Object.hasOwn(formats,name))throw Error('Unknown size '+name)
   return formats[name]
 })
-const valid = [...cases.map(row=>row[0]),'states','swipe','wizard-flow','wizard-picks','wizard-origins','wizard-loadout']
+const valid = [...cases.map(row=>row[0]),'states','swipe','wizard-flow','wizard-picks','wizard-origins','wizard-loadout','wizard-scores-shop']
 for(const key of selected || [])if(!valid.includes(key))throw Error('Unknown scene '+key)
 if((!selected || selected.includes('states')) && sizes.some(([width])=>![390,834,1440].includes(width)))
   throw Error('List recovery needs phone, tablet or desktop')
@@ -109,7 +109,7 @@ try {
         try {
           // A single catalogue per browser context. Vue can reuse the first
           // model list when navigating from one editor sample to another.
-          if(selected?.some(key=>key==='wizard-origins'||key==='wizard-loadout') && width===sizes[0][0]){
+          if(selected?.some(key=>key==='wizard-origins'||key==='wizard-loadout'||key==='wizard-scores-shop') && width===sizes[0][0]){
             const {originFixtures,reviewOrigins}=await import('./wizard-origins-review.mjs')
             for(const profile of originFixtures()){
               api=fixtureApi(true,{thumbnail,configure:profile.configure})

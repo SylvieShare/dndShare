@@ -356,6 +356,30 @@ export async function wizardFlow(page,url,capture,requests,review=null) {
     await next()
     await stage('background')
     await tap(119,240)
+    if(revised){
+      await next()
+      assert.equal((await draft()).step,3)
+      await page.mouse.move(160,610)
+      await page.mouse.wheel(0,480)
+      await page.waitForTimeout(700)
+      await shot('bonus-pick')
+      if(process.argv.includes('--wizard-scores')){
+        await tap(157,260)
+        // The shorter one-group form fits nearer the bottom of the viewport.
+        await tap(78,524)
+        await tap(178,524)
+        await tap(97,572)
+        await shot('bonus-even')
+        assert.deepEqual((await draft()).backgroundAsi,{STR:1,DEX:1,CON:1})
+        await tap(64,392)
+        assert.deepEqual((await draft()).backgroundAsi??{},{})
+        await page.mouse.wheel(0,132)
+        await page.waitForTimeout(600)
+      }
+      await tap(78,391)
+      await tap(182,570)
+      assert.deepEqual((await draft()).backgroundAsi,{STR:2,DEX:1})
+    }
     if(process.argv.includes('--wizard-background')){
       await page.mouse.move(165,613)
       await page.mouse.wheel(0,1250)
@@ -385,9 +409,9 @@ export async function wizardFlow(page,url,capture,requests,review=null) {
     await tap(53,174)
     if(revised){
       await shot('assigned')
+      await tap(260,503)
+      assert.equal((await draft()).backgroundAsi.STR,1)
       await tap(328,503)
-      await tap(328,503)
-      await tap(328,732)
       assert.equal((await draft()).backgroundAsi.STR,2)
       assert.equal((await draft()).backgroundAsi.DEX,1)
       await shot('bonuses')

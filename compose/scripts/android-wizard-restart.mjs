@@ -17,7 +17,7 @@ assert.match(serial,/^emulator-[0-9]+$/)
 const pkg='ru.dndshare.preview.smoke'
 const runner=pkg+'.test/androidx.test.runner.AndroidJUnitRunner'
 const adb=async (...args)=>(await promisify(execFile)(join(process.env.ANDROID_HOME,'platform-tools','adb'),
-  ['-s',serial,...args],{timeout:args.includes('red-journey')?150000:60000,windowsHide:true})).stdout.trim()
+  ['-s',serial,...args],{timeout:args.includes('red-journey')||args.includes('dnd-journey')?150000:60000,windowsHide:true})).stdout.trim()
 const shell=(...args)=>adb('shell',...args)
 assert.equal(await shell('getprop','ro.kernel.qemu'),'1')
 assert.ok((await shell('pm','list','instrumentation')).includes(runner+' (target='+pkg+')'))

@@ -21,6 +21,13 @@ class StartingShopTest {
         WireJson.parseToJsonElement("""{"wealth":{"bard":{"dice":5,"multiplier":10}}}""").jsonObject
     )
 
+    @Test fun restoredOverdraftIsNeverShownAsZero() {
+        assertEquals("−1 зм 2 см 3 мм",shopCoins(-123))
+        assertEquals("−1 мм",shopCoins(-1))
+        assertEquals("0 зм",shopCoins(0))
+        assertEquals("5 зм 3 мм",shopCoins(503))
+    }
+
     @Test fun purchasesUsePackPriceAndRespectTheRemainingBudget() {
         val ctx = start.copy(draft = start.draft.copy(wealth = start.startingFunds()))
         assertEquals(125, ctx.draft.wealth?.get("gold").number())
@@ -38,7 +45,19 @@ class StartingShopTest {
             choices = mapOf("backgroundGold" to listOf("yes")), wealth = start.startingFunds(),
             persona = mapOf("notes" to "Исходная заметка"))
         val ctx = start.copy(draft = draft, allItems = start.allItems + background)
-        assertEquals(setOf("STR", "CON", "CHA"), ctx.backgroundAbilityOptions())
+        val allowed = ctx.backgroundAbilityOptions()
+        assertEquals(setOf("STR", "CON", "CHA"), allowed)
+        val split = BackgroundPattern.Split
+        val one = split.toggle(emptyMap(), "STR", 2, allowed)
+        assertEquals(one, split.toggle(one, "CHA", 2, allowed))
+        assertEquals(one, split.toggle(one, "STR", 1, allowed))
+        assertEquals(one, split.toggle(one, "DEX", 1, allowed))
+        assertTrue(split.toggle(one,"STR",2,allowed).isEmpty())
+        val full = split.toggle(one,"CHA",1,allowed)
+        assertNotNull(ctx.backgroundBonusError())
+        assertNull(ctx.copy(draft = draft.copy(backgroundAsi=full)).backgroundBonusError())
+        assertNull(ctx.copy(draft = draft.copy(backgroundAsi=allowed.associateWith { 1 })).backgroundBonusError())
+        assertTrue(creationErrors(ctx,3).any { "прибавки" in it })
         val withItems = ctx.copy(draft = ctx.buy(candles, 2))
         val values = assembleCharacter(withItems).getValue("values").jsonObject
         assertEquals(169, values.getValue("money").jsonObject.getValue("amounts").jsonObject["3"].number())

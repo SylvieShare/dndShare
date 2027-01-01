@@ -78,3 +78,30 @@ fun CreationDraft.buyScore(stat: String, value: Int): CreationDraft {
     val next = copy(scores = scores + (stat to value))
     return if (value == 8 || value <= (scores[stat] ?: 8) || pointBuyRemaining(next) >= 0) next else this
 }
+
+enum class BackgroundPattern(val bonuses: List<Int>) {
+    Split(listOf(2, 1)), Even(listOf(1, 1, 1));
+
+    fun accepts(values: Map<String, Int>, allowed: Set<String>): Boolean {
+        if (values.any { (key, bonus) -> bonus != 0 && (key !in allowed || bonus !in bonuses) }) return false
+        return bonuses.all { bonus -> values.values.count { it == bonus } <= bonuses.count { it == bonus } }
+    }
+
+    fun toggle(values: Map<String, Int>, stat: String, bonus: Int, allowed: Set<String>): Map<String, Int> {
+        if (values[stat] == bonus) return values - stat
+        if ((values[stat] ?: 0) != 0 || bonus !in bonuses) return values
+        val next = values + (stat to bonus)
+        return if (accepts(next, allowed)) next else values
+    }
+}
+
+fun CreationContext.backgroundBonusError(): String? {
+    if (draft.version != "2024") return null
+    val allowed = backgroundAbilityOptions()
+    val values = draft.backgroundAsi
+    if (values.any { (key, bonus) -> bonus !in 0..2 || (bonus > 0 && key !in allowed) })
+        return "Бонус можно назначить только характеристикам предыстории."
+    if (BackgroundPattern.entries.none { it.accepts(values, allowed) && values.values.sum() == it.bonuses.sum() })
+        return "Распределите прибавки предыстории: +2/+1 или +1/+1/+1."
+    return null
+}

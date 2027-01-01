@@ -2,7 +2,12 @@ package ru.dndshare.preview.creation
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -15,6 +20,8 @@ import ru.dndshare.client.character.*
 import ru.dndshare.client.character.creation.*
 import ru.dndshare.client.model.*
 import ru.dndshare.preview.*
+import org.jetbrains.compose.resources.painterResource
+import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
 
 @Composable
@@ -91,6 +98,40 @@ private fun ScorePicker(stat: String, draft: CreationDraft, pool: List<Int>, cha
 }
 
 @Composable
+internal fun BackgroundBonuses(context: CreationContext, change: (CreationDraft) -> Unit) {
+    val draft = context.draft
+    val allowed = context.backgroundAbilityOptions()
+    val values = draft.backgroundAsi
+    var pattern by rememberSaveable(draft.selected["background"]) {
+        mutableStateOf(BackgroundPattern.entries.firstOrNull { it.accepts(values, allowed) } ?: BackgroundPattern.Split)
+    }
+    val complete = pattern.accepts(values, allowed) && values.values.sum() == pattern.bonuses.sum()
+    ShareSection("Прибавки к характеристикам") {
+        ScrollTabs(BackgroundPattern.entries.map { it.bonuses.joinToString(" / ") { value -> signed(value) } },
+            pattern.ordinal) { index ->
+            pattern = BackgroundPattern.entries[index]
+            change(draft.copy(backgroundAsi = emptyMap()))
+        }
+        ShareHint("Выберите разные характеристики. Смена схемы сбросит прибавки.")
+        for (bonus in pattern.bonuses.distinct()) {
+            val count = pattern.bonuses.count { it == bonus }
+            Text(signed(bonus) + " · " + values.values.count { it == bonus } + " / " + count,
+                color = if (complete) Share.colors.highlight else Share.colors.secondary, fontSize = 13.sp)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for ((i, stat) in creationStats.withIndex()) if (stat in allowed) {
+                    val next = pattern.toggle(values, stat, bonus, allowed)
+                    ShareChip(values[stat] == bonus, { change(draft.copy(backgroundAsi = next)) },
+                        enabled = next != values) { Text(statTitles[i] + " " + signed(bonus)) }
+                }
+            }
+        }
+        if (!pattern.accepts(values, allowed)) ShareTextButton({ change(draft.copy(backgroundAsi = emptyMap())) }) {
+            Text("Сбросить недоступные прибавки")
+        }
+    }
+}
+
+@Composable
 internal fun Attributes(context: CreationContext, change: (CreationDraft) -> Unit) {
     val draft = context.draft
     val primary = context.item("charClass")?.data?.get("primary_abilities").arrayValue()
@@ -103,7 +144,11 @@ internal fun Attributes(context: CreationContext, change: (CreationDraft) -> Uni
     val pool = draft.scorePool()
     val remaining = pointBuyRemaining(draft)
     when (draft.method) {
-        "array" -> ShareSecondaryButton({ change(draft.quickScores(primary)) }) { Text("Быстрая сборка") }
+        "array" -> ShareSecondaryButton({ change(draft.quickScores(primary)) }, Modifier.fillMaxWidth()) {
+            Icon(painterResource(Res.drawable.lucide_zap), null, Modifier.size(18.dp), tint = Share.colors.highlight)
+            Spacer(Modifier.width(6.dp))
+            Text("Быстрая сборка")
+        }
         "roll" -> ScoreRolls(draft, change)
         "point" -> {
             ShareValueRow("Осталось очков", "$remaining / $pointBuyBudget", filled = true)
@@ -124,23 +169,38 @@ internal fun Attributes(context: CreationContext, change: (CreationDraft) -> Uni
         val meta = context.metadata.suggests["16"]?.find { it.id == index + 1L }
         val tint = colorFromHex(meta?.color.orEmpty(), Share.colors.highlight)
         val score = base[stat]?.let { preview.statScore(stat) }
-        ShareTile(Modifier.fillMaxWidth(), padding = PaddingValues(13.dp)) {
+        val keyAbility = stat in primary
+        val outline = if (keyAbility) Modifier.border(1.dp, Share.colors.highlight.copy(alpha = .55f), MaterialTheme.shapes.large)
+            else Modifier
+        ShareTile(Modifier.fillMaxWidth().then(outline), padding = PaddingValues(13.dp),
+            color = if (keyAbility) Share.colors.selection else Share.colors.surface) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 if (meta?.iconImageUrl != null) Artwork(meta.iconImageUrl, statTitles[index], Modifier.size(32.dp), handbook = true, fit = true)
                 else DisplayGlyph(meta?.svg.orEmpty(), statTitles[index], tint, Modifier.size(27.dp)) {
                     Text(stat, color = tint, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
                 Text(statTitles[index], Modifier.weight(1f), fontWeight = FontWeight.Bold)
-                if (stat in primary) Text("★ Ключевая", color = Share.colors.warning, fontSize = 12.sp)
+                if (keyAbility) {
+                    Icon(painterResource(Res.drawable.lucide_sparkles), null, Modifier.size(15.dp), tint = Share.colors.highlight)
+                    Text("Ключевая", color = Share.colors.highlight, fontSize = 12.sp)
+                }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     ShareHint("Итог")
                     Text(score?.toString() ?: "?", fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, color = tint)
                 }
-                Column(Modifier.weight(1f)) {
+                Column(horizontalAlignment = Alignment.End) {
                     ShareHint("Модификатор")
-                    Text(score?.let { signed(abilityModifier(it)) } ?: "—", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    val modifier = score?.let(::abilityModifier)
+                    val ink = when {
+                        modifier == null || modifier == 0 -> Share.colors.secondary
+                        modifier > 0 -> Share.colors.success
+                        else -> Share.colors.danger
+                    }
+                    Text(modifier?.let(::signed) ?: "—", color = ink, fontSize = 20.sp, lineHeight = 24.sp,
+                        fontWeight = FontWeight.Bold, modifier = Modifier.background(ink.copy(alpha = .12f), MaterialTheme.shapes.small)
+                            .padding(horizontal = 10.dp, vertical = 2.dp))
                 }
             }
             if (draft.method == "point") {

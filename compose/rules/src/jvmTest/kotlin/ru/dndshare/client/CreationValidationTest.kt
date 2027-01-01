@@ -285,6 +285,7 @@ class CreationValidationTest {
             "options":[{"value":1,"label":"Сила"},{"value":2,"label":"Ловкость"}]}]}"""))
         val bg = CatalogueItem(82, 11, "Происхождение", data = obj("""{"origin_feat_id":77}"""))
         val draft = CreationDraft(version = "2024", selected = mapOf("race" to 81L,"background" to 82L),
+            backgroundAsi = mapOf("STR" to 2, "DEX" to 1),
             choices = mapOf("feats" to listOf("77"), "77|focus" to listOf("1"), "origin:77|focus" to listOf("1")))
         val ctx = context(draft, listOf(race, repeated, bg))
         assertTrue(creationErrors(ctx,1).any { it.contains("другим экземпляром") })

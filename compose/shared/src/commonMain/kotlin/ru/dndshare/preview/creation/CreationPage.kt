@@ -315,6 +315,7 @@ private fun ColumnScope.Wizard(
                 }
                 3 -> IllustratedStage(ctx, "background", 11L, "Предыстория", "О предыстории", change) {
                     val bg = ctx.item("background")
+                    if (bg != null && draft.version == "2024") BackgroundBonuses(ctx, change)
                     val origin = ctx.originFeat?.takeIf { bg?.data?.get("origin_feat_id").referenceId() != null }
                     if (origin != null) FeatureSummary(ctx, listOf(origin), "Черта происхождения")
                     if (bg != null && bg.data.text("feature_desc").isNotBlank())
@@ -333,7 +334,7 @@ private fun ColumnScope.Wizard(
                 }
                 4 -> Attributes(ctx, change)
                 5 -> Persona(ctx, action.busy, change)
-                6 -> Shop(ctx, showCart, { showCart = false }, change)
+                6 -> Shop(ctx, showCart, { showCart = true }, { showCart = false }, change)
             }
         }
     }

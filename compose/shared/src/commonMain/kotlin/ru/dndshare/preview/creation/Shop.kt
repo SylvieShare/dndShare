@@ -17,6 +17,7 @@ import ru.dndshare.client.character.*
 import ru.dndshare.client.character.creation.*
 import ru.dndshare.client.model.*
 import ru.dndshare.data.Library
+import ru.dndshare.data.searchKey
 import ru.dndshare.preview.*
 import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
@@ -71,6 +72,9 @@ internal fun ShopWorkspace(
     budget: @Composable ColumnScope.() -> Unit,
     cart: @Composable ColumnScope.((CatalogueItem) -> Unit) -> Unit,
     included: (@Composable ColumnScope.()->Unit)?=null,
+    cartTotals: (@Composable () -> Unit)? = null,
+    compactCart: (@Composable () -> Unit)? = null,
+    categoryOrder: List<Long> = emptyList(),
 ) {
     var inspected by remember { mutableStateOf<CatalogueItem?>(null) }
     val inspect: (CatalogueItem) -> Unit = { inspected = it }
@@ -85,7 +89,7 @@ internal fun ShopWorkspace(
         }
     }
     val catalogue: @Composable () -> Unit = {
-        ProductCatalogue(goods, library.metadata.types, price, quantity, canBuy, buy, inspect)
+        ProductCatalogue(goods, library.metadata.types, price, quantity, canBuy, buy, inspect, categoryOrder)
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (maxWidth >= 740.dp) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -94,11 +98,17 @@ internal fun ShopWorkspace(
         } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ShareSection("Бюджет", budget)
             included?.invoke(this)
+            if (count > 0) compactCart?.invoke()
             catalogue()
         }
     }
     if (showCart) FormDialog(onDismissRequest = closeCart, scrollable = true,
-        title = { ShareHeading("Корзина · $count") },
+        title = {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                ShareHeading("Корзина · $count")
+                cartTotals?.invoke()
+            }
+        },
         confirmButton = { ShareTextButton(closeCart) { Text("К покупкам") } },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -113,17 +123,20 @@ internal fun ShopWorkspace(
 private fun ProductCatalogue(
     goods: List<CatalogueItem>, types: List<ItemType>, price: (CatalogueItem) -> String,
     quantity: (CatalogueItem) -> Int, canBuy: (CatalogueItem) -> Boolean, buy: (CatalogueItem) -> Unit,
-    inspect: (CatalogueItem) -> Unit,
+    inspect: (CatalogueItem) -> Unit, categoryOrder: List<Long>,
 ) {
     var search by rememberSaveable { mutableStateOf("") }
     var selected by rememberSaveable { mutableStateOf<Long?>(null) }
-    val sorted = remember(goods) {
-        goods.sortedBy { it.name.lowercase() }.groupBy { it.typeId }.entries.sortedBy { it.key }.associate { it.key to it.value }
+    val sorted = remember(goods, categoryOrder) {
+        val groups = goods.sortedBy { it.name.searchKey() }.groupBy { it.typeId }
+        (categoryOrder + groups.keys.sorted()).distinct().mapNotNull { id ->
+            groups[id]?.let { id to it }
+        }.toMap()
     }
     val groups = remember(sorted, search) {
-        val query = search.trim()
+        val query = search.searchKey()
         if (query.isEmpty()) sorted else sorted.mapValues { (_,items) ->
-            items.filter { it.name.contains(query,true) || it.nameEn.orEmpty().contains(query,true) }
+            items.filter { query in it.name.searchKey() || query in it.nameEn.orEmpty().searchKey() }
         }.filterValues { it.isNotEmpty() }
     }
     val current = selected?.takeIf { it in groups } ?: groups.keys.firstOrNull()
@@ -165,25 +178,42 @@ private fun ProductCatalogue(
 }
 
 @Composable
-internal fun Shop(context: CreationContext, showCart: Boolean, closeCart: () -> Unit, change: (CreationDraft) -> Unit) {
+internal fun Shop(context: CreationContext, showCart: Boolean, openCart: () -> Unit, closeCart: () -> Unit, change: (CreationDraft) -> Unit) {
     val draft = context.draft
     val balance = remember(context) { context.shopBalance() }
     val goods = remember(context.allItems, draft.contentSources) { context.catalogue.filter(::startingGoods) }
     var pending by remember { mutableStateOf<CatalogueItem?>(null) }
     ShopWorkspace(showCart, closeCart, Library(context.metadata, context.items), goods, balance.lines.sumOf { it.count },
-        price = { coins(itemCopper(it)?.toLong() ?: 0L) }, quantity = { it.bundleSize },
+        price = { shopCoins(itemCopper(it)?.toLong() ?: 0L) }, quantity = { it.bundleSize },
         canBuy = { balance.canAdd(it) }, buy = {
             if (magicBaseKinds(it).isNotEmpty() || initialChargeStocks(it.data).isNotEmpty()) pending = it
             else change(context.addPurchase(it))
         },
         budget = { Wealth(context, balance, change) },
+        cartTotals = { ShopTotals(balance, compact = true) },
+        categoryOrder = listOf(2L,14L,1L,12L,10L,13L,19L),
+        compactCart = {
+            ShareTile(Modifier.fillMaxWidth(), onClick = openCart, padding = PaddingValues(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Корзина · " + balance.lines.sumOf { it.count }, Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                    Text("Изменить", color = Share.colors.highlight, fontSize = 13.sp)
+                }
+                for (line in balance.lines.take(2)) Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text((line.item?.name ?: "Недоступно") + if (line.count > 1) " × " + line.count else "",
+                        Modifier.weight(1f), maxLines = 2, fontSize = 14.sp)
+                    Text(line.cost?.let(::shopCoins) ?: "—", color = Share.colors.warning, fontSize = 14.sp)
+                }
+                if (balance.lines.size > 2) ShareHint("Ещё позиций · " + (balance.lines.size - 2))
+            }
+        },
         cart = { inspect ->
             for (line in balance.lines) {
                 val item = line.item
                 val size = item?.bundleSize ?: 1
                 val count = line.count / size
                 val details = listOfNotNull(
-                    line.cost?.let { coins(it) } ?: "Недоступно",
+                    line.cost?.let { shopCoins(it) } ?: "Недоступно",
                     line.count.toString() + " шт.",
                     line.params["length_ft"]?.let { it.number().toString() + " фт." },
                 ) + MagicEquipmentKind.entries.mapNotNull { context.items[line.params[it.parameter].referenceId()]?.name }
@@ -231,23 +261,33 @@ private fun Wealth(context: CreationContext, balance: ShopBalance, change: (Crea
             ShareTextButton({ request(true) }) { Text("Перебросить") }
         }
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for ((index, field) in listOf("Начало" to balance.budget, "Потрачено" to balance.spent, "Останется" to balance.remaining).withIndex()) {
-            val (label, amount) = field
-            Column(Modifier.weight(1f)) {
-                Text(label, color = Share.colors.secondary, fontSize = 12.sp)
-                Text(coins(amount), color = if (index == 2) Share.colors.highlight else Share.colors.text,
-                    fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 19.sp)
-            }
-        }
-    }
+    ShopTotals(balance)
     balance.problem?.let { Text(it, color = Share.colors.danger) }
     confirmation?.let { roll -> ConfirmCartReset("Изменить начальное богатство?", { confirmation = null }) { reset(roll) } }
 }
 
-private fun coins(value: Long): String {
-    val parts = listOf(value / 100 to "зм", value % 100 / 10 to "см", value % 10 to "мм")
-    return parts.filter { it.first > 0 }.joinToString(" ") { it.first.toString() + " " + it.second }.ifBlank { "0 зм" }
+@Composable
+private fun ShopTotals(balance: ShopBalance, compact: Boolean = false) {
+    val amounts = buildList {
+        if (!compact) add("Начало" to balance.budget)
+        add("Потрачено" to balance.spent)
+        add("Останется" to balance.remaining)
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for ((index, field) in amounts.withIndex()) {
+            val (label, amount) = field
+            val color = when {
+                amount < 0 -> Share.colors.danger
+                index == amounts.lastIndex -> Share.colors.highlight
+                else -> Share.colors.text
+            }
+            Column(Modifier.weight(1f)) {
+                Text(label, color = Share.colors.secondary, fontSize = 12.sp)
+                Text(shopCoins(amount), color = color, fontWeight = FontWeight.Bold,
+                    fontSize = if (compact) 14.sp else 16.sp, lineHeight = 19.sp)
+            }
+        }
+    }
 }
 
 @Composable

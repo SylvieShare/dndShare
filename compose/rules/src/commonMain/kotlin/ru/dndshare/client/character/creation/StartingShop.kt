@@ -54,6 +54,13 @@ fun startingGoods(item: CatalogueItem): Boolean = item.userId == null && !item.h
 
 data class ShopLine(val index: Int, val item: CatalogueItem?, val count: Int, val cost: Long?, val params: JsonObject)
 
+fun shopCoins(value: Long): String {
+    val parts = listOf(kotlin.math.abs(value / 100) to "зм", kotlin.math.abs(value % 100 / 10) to "см",
+        kotlin.math.abs(value % 10) to "мм")
+    val amount = parts.filter { it.first > 0 }.joinToString(" ") { it.first.toString() + " " + it.second }
+    return (if (value < 0) "−" else "") + amount.ifBlank { "0 зм" }
+}
+
 data class ShopBalance(val budget: Long, val lines: List<ShopLine>) {
     val spent = lines.sumOf { it.cost ?: 0L }
     val remaining = budget - spent

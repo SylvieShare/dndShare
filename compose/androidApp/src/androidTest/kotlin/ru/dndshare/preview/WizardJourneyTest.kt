@@ -224,6 +224,12 @@ class WizardJourneyTest {
             }
             advance(3)
             press("Артист",true)
+            if (id == 2L) {
+                ui.onNodeWithText("Далее").assertIsNotEnabled()
+                press("Сила +2",true)
+                press("Ловкость +1",true)
+                ui.waitUntil(5000) { saved()?.get("backgroundAsi")?.jsonObject?.get("DEX") == JsonPrimitive(1) }
+            }
             advance(4)
             if(args.getString("scores")=="true"){
                 press("Покупка",true)
@@ -261,10 +267,12 @@ class WizardJourneyTest {
             }
             press("Быстрая сборка",true)
             if(id==2L){
-                val buttons=ui.onAllNodesWithContentDescription("Предыстория +1",useUnmergedTree=true)
-                for(index in listOf(0,0,1)){
-                    buttons[index].performScrollTo().assertIsEnabled().performTouchInput { click() }
-                }
+                val down=ui.onAllNodesWithContentDescription("Предыстория −1",useUnmergedTree=true)
+                down[0].performScrollTo().assertIsEnabled().performTouchInput { click() }
+                ui.waitUntil(5000) { saved()?.get("backgroundAsi")?.jsonObject?.get("STR")==JsonPrimitive(1) }
+                ui.onAllNodesWithContentDescription("Предыстория +1",useUnmergedTree=true)[0]
+                    .performScrollTo().assertIsEnabled().performTouchInput { click() }
+                ui.waitUntil(5000) { saved()?.get("backgroundAsi")?.jsonObject?.get("STR")==JsonPrimitive(2) }
             }
             if(!pair){
                 advance(6)
