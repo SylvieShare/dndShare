@@ -365,7 +365,7 @@ internal fun SessionPage(id: String, requested: Long?, reader:@Composable (Sessi
                         }
                     } else Page {
                         when (label) {
-                            "Экран" -> DisplaySettings(view,requireNotNull(display))
+                            "Экран" -> DisplaySettings(view, requireNotNull(display), live.screens.takeIf { live.connected })
                             "Настройки" -> SessionPreferences(view, request::retry, guide::start)
                             "Партия" -> {
                                 if (view.master) {

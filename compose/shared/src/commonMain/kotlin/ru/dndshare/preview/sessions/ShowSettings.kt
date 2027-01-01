@@ -63,7 +63,7 @@ internal fun SessionPreferences(view: SessionView, refresh: () -> Unit, teach: (
 }
 
 @Composable
-internal fun DisplaySettings(view: SessionView,display:SessionDisplay) {
+internal fun DisplaySettings(view: SessionView, display: SessionDisplay, connectedScreens: Int?) {
     val sessions = LocalSpace.current.sessions
     val screen = publicScreenLink(view.session.displayCode)
     val map = publicScreenLink(view.session.displayCode,map=true)
@@ -71,10 +71,17 @@ internal fun DisplaySettings(view: SessionView,display:SessionDisplay) {
     val materials = rememberRequest(sessions,view.session.uuid) { sessions.story(view).materials() }
     var draft by remember(view.session.uuid) { mutableStateOf(PresentationDraft()) }
     ShareHeading("Экран игроков")
-    ShareValueRow("Код экрана", view.session.displayCode, filled = true)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        ShareSecondaryButton(screen.open) { Text("Открыть экран") }
-        ShareSecondaryButton(map.open) { Text("Открыть карту") }
+    ShareValueRow("Код экрана", view.session.displayCode, filled = true, trailing = {
+        Spacer(Modifier.width(10.dp))
+        Text(
+            "Экранов показа · ${connectedScreens ?: "—"}",
+            color = Share.colors.muted,
+            style = MaterialTheme.typography.labelSmall,
+        )
+    })
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        PublicScreenActions(screen, "Экран показа", "Копировать ссылку на экран показа")
+        PublicScreenActions(map, "Карта", "Копировать ссылку на экран карты")
     }
     Feedback(action)
     Loaded(display.state) { original ->

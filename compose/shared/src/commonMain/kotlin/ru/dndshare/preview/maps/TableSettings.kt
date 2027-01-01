@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
@@ -27,7 +25,6 @@ internal class TableCenter {
 @Composable
 internal fun TableSettings(book:CampaignBook,map:JsonObject,center:TableCenter,close:()->Unit) {
     val sessions=LocalSpace.current.sessions
-    val clipboard=LocalClipboardManager.current
     val screen=publicScreenLink(book.view.session.displayCode,map=true)
     val id=map.text("id")
     val doc=map["document"].objectValue()
@@ -43,7 +40,6 @@ internal fun TableSettings(book:CampaignBook,map:JsonObject,center:TableCenter,c
     var pixels by remember(id,display) { mutableStateOf(initial.cellPixels.toString().removeSuffix(".0")) }
     var desired by remember { mutableStateOf("25") }
     var measured by remember { mutableStateOf("25") }
-    var copied by remember { mutableStateOf(false) }
     fun value(s:String)=s.replace(',','.').toFloatOrNull() ?: Float.NaN
     fun send(visible:Boolean) {
         book.action.run {
@@ -82,9 +78,7 @@ internal fun TableSettings(book:CampaignBook,map:JsonObject,center:TableCenter,c
                 }
                 FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                     ShareTextButton(screen.open) { Text("Экран карты") }
-                    ShareTextButton({ clipboard.setText(AnnotatedString(screen.url));copied=true }) {
-                        Text(if (copied) "Ссылка скопирована" else "Копировать ссылку")
-                    }
+                    CopyPublicScreenLink(screen,"Копировать ссылку")
                 }
                 Feedback(book.action)
             }

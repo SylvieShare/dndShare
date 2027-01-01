@@ -145,6 +145,13 @@ private external fun currentOrigin(): String
 @JsFun("(url) => { window.open(url, '_blank', 'noopener,noreferrer') }")
 private external fun openScreen(url: String)
 
+@JsFun("""(url,complete) => {
+    try {
+        navigator.clipboard.writeText(url).then(() => complete(true), () => complete(false))
+    } catch (error) { complete(false) }
+}""")
+private external fun copyScreenLink(url: String, complete: (Boolean) -> Unit)
+
 @JsFun("() => location.pathname + location.search + location.hash")
 private external fun route(): String
 
@@ -323,7 +330,7 @@ fun main() {
         if (active) navigation.report = false
         active
     })
-    val publicScreenHost = PublicScreenHost(currentOrigin(), ::openScreen)
+    val publicScreenHost = PublicScreenHost(currentOrigin(), ::openScreen, ::copyScreenLink)
     ComposeViewport(viewportContainerId = "dnd-root") {
         CompositionLocalProvider(LocalTableFullscreen provides browserFullscreen,LocalPublicScreenHost provides publicScreenHost,
             LocalReducedMotion provides reducedMotion.value,

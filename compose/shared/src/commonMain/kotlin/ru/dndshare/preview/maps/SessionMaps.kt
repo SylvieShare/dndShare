@@ -26,7 +26,7 @@ internal fun SessionMaps(book: CampaignBook, data: JsonObject, open: (String) ->
     ShareHeading("Карты приключения")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ShareButton({ adding = true }, enabled = !action.busy) { Text("Добавить карту") }
-        ShareSecondaryButton(screen.open) { Text("Экран карты") }
+        PublicScreenActions(screen, "Экран карты", "Копировать ссылку на экран карты")
         ShareTextButton(request::retry) { Text("Обновить") }
     }
     Feedback(action)

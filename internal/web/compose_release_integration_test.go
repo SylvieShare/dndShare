@@ -247,6 +247,10 @@ func TestComposeDisplayControlsPostgres(t *testing.T) {
 	runComposeFixture(t, "display-controls-postgres.mjs", dndReleaseSheet)
 }
 
+func TestComposeDisplayLinksPostgres(t *testing.T) {
+	runComposeFixture(t, "display-links-postgres.mjs", dndReleaseSheet)
+}
+
 func TestComposeDisplayMaterialsPostgres(t *testing.T) {
 	runSeededComposeFixture(t, "display-materials-postgres.mjs", dndReleaseSheet, func(t *testing.T, f authHTTPFixture) {
 		_, err := f.pool.Exec(t.Context(), `INSERT INTO dndshare.storage_image(id,user_id,key,url,type)
