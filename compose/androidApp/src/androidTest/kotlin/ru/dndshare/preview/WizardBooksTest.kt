@@ -44,6 +44,8 @@ class WizardBooksTest {
             val before=saved()
             fun restrict() {
                 text("Все источники").performTouchInput { click() }
+                waitFor("Показывать прежние версии")
+                ui.onNode(hasText("Все источники") and hasAnyAncestor(isDialog())).performClick()
                 waitFor("Книга игрока")
                 text("Книга игрока").performTouchInput { click() }
                 waitFor("После применения будут сняты")

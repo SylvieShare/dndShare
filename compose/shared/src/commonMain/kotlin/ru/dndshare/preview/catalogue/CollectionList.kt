@@ -33,6 +33,7 @@ internal fun CollectionList(
     val current = index?.types?.find { it.id == type }
     val words=rememberRequest(repo,type,local) {
         val wanted=when(type) {
+            1L->setOf(12L,14L,17L)
             6L->setOf(18L,19L)
             5L->setOf(7L)
             else->emptySet()

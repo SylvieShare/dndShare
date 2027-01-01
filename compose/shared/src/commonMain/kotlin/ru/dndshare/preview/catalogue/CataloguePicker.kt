@@ -77,7 +77,10 @@ internal fun CataloguePickerPanel(request:CataloguePick) = with(request) {
                     }
                     if (available.size>1) {
                         val names=remember(full) { full.types.associate { it.id to it.name } }
-                        ChooseRow("Раздел",available.map { it.toString() to (names[it] ?: "Раздел №$it") },
+                        if (available.size == 2) ShareTabs(available.map { names[it] ?: "Раздел №$it" },
+                            available.indexOf(type), Modifier.heightIn(min = 48.dp)) { index ->
+                            if (available[index] != type) { active = available[index]; selected = null }
+                        } else ChooseRow("Раздел",available.map { it.toString() to (names[it] ?: "Раздел №$it") },
                             listOfNotNull(type?.toString())) { next ->
                             if (next!=type?.toString()) { active=next.toLong();selected=null }
                         }

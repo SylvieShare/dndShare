@@ -16,13 +16,13 @@ fun CreationContext.priorDndDraft(source:String,compact:Boolean):CreationDraft? 
     val sources=buildJsonObject {
         put("mode",if (settings.text("mode")=="selected") "selected" else "all")
         put("ids",JsonArray(settings["ids"].arrayValue().map { JsonPrimitive(it.jsonPrimitive.long) }.distinct()))
-        put("allowLegacy",false)
+        put("allowLegacy",settings["allowLegacy"] == JsonPrimitive(true))
     }
     val start=CreationDraft(editionId=draft.editionId,version=version,name=old.text("name"),contentSources=sources)
     val context=copy(draft=start)
     fun item(value:JsonElement?):CatalogueItem {
         val id=requireNotNull(value.referenceId())
-        return requireNotNull(context.items[id]?.takeIf { !it.hidden && contentSourceEligible(it,sources) }) { "В справочнике нет записи №$id." }
+        return requireNotNull(context.availableItem(id)) { "В справочнике нет записи №$id." }
     }
     val selected=buildMap {
         for (key in listOf("race","subrace","charClass","subclass","background"))

@@ -113,9 +113,9 @@ fun DiceSurface(content: @Composable ((String, DiceResult) -> Unit) -> Unit) {
 @Composable
 fun SystemDie(
     sides: Int, size: Dp, face: Int? = sides, tint: Color = dieColor(sides),
-    modifier: Modifier = Modifier, mode: String? = null,
+    modifier: Modifier = Modifier, mode: String? = null, animated: Boolean = true,
 ) {
-    val clock = animationClock()
+    val clock = if (animated) animationClock() else null
     val text = face?.toString().orEmpty()
     val spoken = when (mode) {
         "advantage" -> "Преимущество"

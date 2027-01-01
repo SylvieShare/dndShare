@@ -62,22 +62,20 @@ internal fun VersionAndBooks(
     Spacer(Modifier.height(2.dp))
     Text("Источники персонажа", style = MaterialTheme.typography.titleMedium)
     ShareHint("Ограничьте книги, из которых можно выбирать происхождение, классы, черты, заклинания и снаряжение.")
-    val selected = draft.contentSources["ids"].arrayValue().mapNotNull { it.referenceId() }.toSet()
-    val restricted = draft.contentSources.text("mode") == "selected"
-    val label = if (!restricted) "Все источники"
-        else books.filter { it.id in selected }.joinToString { it.code.ifBlank { it.name } }
-    ShareValueRow("Источник", label.ifBlank { "Выбрать книги" }, onClick = { chooseBooks = true }) {
+    val original = draft.contentSources.catalogueScope()
+    val label = original.books?.let { selected ->
+        books.filter { it.id in selected }.joinToString { it.code.ifBlank { it.name } }
+            .ifBlank { if (selected.isEmpty()) "Без книг" else "Выбрано книг · " + selected.size }
+    } ?: "Все источники"
+    ShareValueRow("Источник", label + if (original.allowLegacy) " · прежние версии" else "", onClick = { chooseBooks = true }) {
         Icon(painterResource(Res.drawable.lucide_pencil), "Изменить книги", Modifier.padding(start = 8.dp).size(16.dp))
     }
     ShareTextButton({ nav.picker = true }) { Text("Другая система") }
     if (chooseBooks) {
-        var ids by remember { mutableStateOf(if (restricted) selected else emptySet()) }
-        val selection = ids
+        var selection by remember(original) { mutableStateOf(original) }
         val preview = rememberRequest(context, selection) {
             withContext(Dispatchers.Default) {
-                val next = JsonObject(draft.contentSources + mapOf(
-                    "mode" to JsonPrimitive(if (selection.isEmpty()) "all" else "selected"),
-                    "ids" to JsonArray(selection.sorted().map(::JsonPrimitive))))
+                val next = selection.writeTo(draft.contentSources)
                 context.copy(draft = draft.copy(contentSources = next)).refreshSelections()
             }
         }
@@ -86,16 +84,7 @@ internal fun VersionAndBooks(
             title = { ShareHeading("Источники персонажа") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ShareHint("Без отметок доступны все книги. Личные материалы останутся доступны.")
-                    books.forEach { book ->
-                        Row(Modifier.fillMaxWidth().clickable { ids = if (book.id in ids) ids - book.id else ids + book.id },
-                            verticalAlignment = Alignment.CenterVertically) {
-                            ShareCheckbox(book.id in ids, onCheckedChange = null)
-                            Text(book.name)
-                        }
-                    }
-                    if (books.isEmpty()) ShareHint("Для данной редакции пока нет книг.")
-                    ShareTextButton({ ids = emptySet() }) { Text("Все источники") }
+                    SourceControls(original, selection, books) { selection = it }
                     Loaded(preview) { result ->
                         if (result.removed.isNotEmpty()) BookImpact(result.removed, preview = true)
                     }

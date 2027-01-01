@@ -123,7 +123,7 @@ try {
             // The wizard can show a bootstrap error after a session scene in a shared context.
             if(key==='wizard') wizardPage=await openPage()
             const page=key==='wizard'?wizardPage:sharedPage
-            api=fixtureApi(true,{thumbnail,configure:selected ? reviewCharacter : undefined,
+            api=fixtureApi(true,{thumbnail,configure:selected || key.startsWith("pick-") ? reviewCharacter : undefined,
               chronicle:key==='session-events'?filterEvents():[]})
             warnings=[]
             const scene=key==='relief'?maps:null

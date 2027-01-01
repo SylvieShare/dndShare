@@ -21,8 +21,13 @@ internal fun CardData.equipmentSummary():CardSummary {
     val left=mutableFacts {
         when(kind) {
             1L->{
-                fact("Категория",if (data.on("is_military")) "Воинское" else "Простое",Mark.Action)
-                fact("Тип",if (data.on("is_long_range")) "Дальнобойное" else "Рукопашное",Mark.Range)
+                val main = weaponDamage().firstOrNull()
+                fact("Урон", main?.formula ?: "Особое", Mark.Action, main?.type.orEmpty(), strong = true)
+                weaponDamage("universe_attacks").firstOrNull()?.let {
+                    fact("Двумя руками", it.formula, Mark.Power, it.type.takeUnless { type -> type == main?.type }.orEmpty(), strong = true)
+                }
+                fact("Категория",if (data.on("is_military")) "Воинское" else "Простое",Mark.Range,
+                    if (data.on("is_long_range")) "Дальнобойное" else "Ближний бой")
                 val range=listOf(data.text("range_min"),data.text("range_max")).filter(String::isNotEmpty)
                 fact("Дистанция",range.joinToString(" / ").unit("фт."),Mark.Range)
             }
@@ -52,6 +57,11 @@ internal fun CardData.equipmentSummary():CardSummary {
     }
     val bottom=mutableFacts {
         when(kind) {
+            1L -> {
+                val proficiency = weaponLabels("required_weapon_proficiencies", 4)
+                fact("Подходящее владение · любое", proficiency.joinToString(" или ").ifBlank { "Владеют все" }, Mark.Star)
+                fact("Свойства", weaponLabels("tags", 14).joinToString(" · ").ifBlank { "Нет особых свойств" }, Mark.Info)
+            }
             12L->{
                 fact("Владение",names("required_armor_proficiency",3),Mark.Star)
                 fact("Сила",data.text("strength_required").takeUnless { it.isBlank() || it=="0" } ?: "Без требования",Mark.Power)
@@ -79,7 +89,8 @@ internal fun CardData.equipmentSummary():CardSummary {
     }
     val skip=buildSet {
         addAll(setOf("cost","weight","rarity"))
-        if (kind==1L) addAll(setOf("is_military","is_long_range","range_min","range_max"))
+        if (kind==1L) addAll(setOf("is_military","is_long_range","range_min","range_max",
+            "attacks","universe_attacks","tags","required_weapon_proficiencies"))
         if (kind in setOf(12L,13L,14L)) add("category")
         if (kind==12L) addAll(setOf("strength_required","stealth_disadvantage"))
         if (kind==19L) addAll(setOf("type","activation","attunement"))

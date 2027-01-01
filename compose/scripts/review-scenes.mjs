@@ -7,7 +7,13 @@ export function reviewCharacter(data) {
   values.STR.value.base = 10
   data.types.push({id:15,name:"Эффекты",fields:[],countItems:data.items.filter(item=>item.typeId===15).length})
   values.prof_bonus = {v:2}
-  data.types.push({id:1,name:'Оружие',fields:[{key:'tags',type:'suggest_array',suggest_id:14}]})
+  data.relic.data.values.weapon=[]
+  data.types.push({id:1,name:'Оружие',fields:[
+    {key:'attacks',type:'object_array',fields:[{key:'type',name:'Тип урона',type:'suggest',suggestTypeId:12}]},
+    {key:'tags',name:'Свойства',type:'suggest_array',suggest_id:14,suggestTypeId:14,filter:true},
+    {key:'combat',name:'Бой',type:'object',fields:[{key:'reach',name:'Дистанция',type:'int',filter:true,filter_values:[5,10]}]},
+  ]})
+  data.types.push({id:19,name:'Магические предметы',fields:[]})
   values.weapon = [
     {uid:'blade',item_id:232,magic_item_id:233,proficient:true,params:{magic:{bonus_transfer:0}}},
     {uid:'spear',item_id:1448,magic_item_id:284,proficient:true,params:{magic:{remaining:2}}},
@@ -35,10 +41,11 @@ export function reviewCharacter(data) {
   book.spells.push({key:'healing',id:9101})
   const blade = data.items.find(item => item.id === 232)
   blade.name = 'Длинный меч'
-  blade.data = {attacks:[{count:1,dice_id:'d8',type:1}],universe_attacks:[{count:1,dice_id:'d10',type:1}],tags:[6]}
+  blade.nameEn = 'Longsword'
+  blade.data = {combat:{reach:5},attacks:[{count:1,dice_id:'d8',type:1}],universe_attacks:[{count:1,dice_id:'d10',type:1}],tags:[6]}
   data.items.find(item => item.id === 233).name = 'Светоч последнего хранителя серебряных врат'
   data.items.push(
-    {...blade,id:1448,name:'Копьё',data:{attacks:[{count:1,dice_id:'d6',type:1}],range_min:30,range_max:120}},
+    {...blade,id:1448,name:'Копьё',nameEn:'Spear',data:{combat:{reach:10},attacks:[{count:1,dice_id:'d6',type:1}],range_min:30,range_max:120}},
     {...blade,id:284,name:'Копьё молнии',typeId:19,data:{weapon:{base_item_id:1448},attunement:'none',
       max_use:2,weapon_uses:[{key:'lightning',title:'Метнуть молнией',attack_mode:'thrown',resource_cost:1,
         steps:[{key:'line',title:'Урон по линии',kind:'damage',dice_count:4,dice:'d6',damage_type:9,
@@ -94,6 +101,25 @@ export async function swipeFrames(page, save, warnings) {
 export async function openSheetControl(page,key,client){
   const {width,height}=page.viewportSize()
   const desktop=width>=1200
+  if (key.startsWith('pick-')) {
+    const before=await page.screenshot({clip:{x:width/2-145,y:160,width:290,height:180}})
+    if (client) await page.mouse.click(width/2, desktop?172:245)
+    else await page.getByText('Добавить оружие',{exact:true}).filter({visible:true}).first().click({timeout:5000})
+    await page.waitForTimeout(1050)
+    const list=()=>page.screenshot({clip:{x:width/2-145,y:160,width:290,height:180}})
+    const opened=await list()
+    assert(!opened.equals(before),'Weapon picker did not open at '+width)
+    if(client)assert.equal(new URLSearchParams(page.url().split('?')[1]).get('tab'),'weapons')
+    if (key !== 'pick-weapon') {
+      const filter=key==='pick-filter'
+      if(client) await page.mouse.click(filter ? Math.min(width-106,width/2+420) : width/2,filter ? 155 : 217)
+      else await (filter ? page.locator('.col-filter-btn') : page.getByText('Длинный меч',{exact:true}))
+        .filter({visible:true}).first().click({timeout:4000})
+      await page.waitForTimeout(950)
+      if(client)assert(!(await list()).equals(opened),'Unchanged picker at '+width+' '+key)
+    }
+    return
+  }
   const metric=index=>desktop?[518+index*80,31]:[Math.round((index+0.5)*Math.min(87,width/6)),105]
   const controls={
     'sheet-health':[desktop?[377,48]:[width>=600?240:180,48],'button[aria-label^="Здоровье"]'],

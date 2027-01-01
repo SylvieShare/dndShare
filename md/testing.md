@@ -191,10 +191,10 @@ adb -s emulator-5580 reverse --remove tcp:18645
 adb -s emulator-5580 shell am instrument -w -e fixture wizard-live -e class ru.dndshare.preview.WizardLiveTest ru.dndshare.preview.smoke.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-Для смены книг D&D выполните в compose `node scripts/smoke.mjs --dev --signed-in --wizard-choices --wizard-books`. Сценарий проверяет отмену и применение, данные IndexedDB после перезапуска, восстановление старого фильтра и загрузку без API. Для эмулятора запустите тот же процесс с дополнительным флагом `--serve`. На чистом тестовом профиле после проброса порта 18645 выполните:
+Для смены книг D&D выполните в compose `node scripts/smoke.mjs --dev --signed-in --wizard-choices --wizard-books`. Сценарий проверяет отмену и применение, данные IndexedDB после перезапуска, восстановление старого фильтра и загрузку без API. Отдельно проверяется сохранение пустого набора книг с прежними версиями. Для чистого эмулятора со smoke и androidTest после проброса порта 18645 запустите из compose:
 
 ```sh
-adb -s emulator-5580 shell am instrument -w -e fixture wizard-books -e class ru.dndshare.preview.WizardBooksTest ru.dndshare.preview.smoke.test/androidx.test.runner.AndroidJUnitRunner
+node scripts/android-wizard-books.mjs emulator-5580 build/wizard-books --wizard-books
 ```
 
 Для проверки здоровья на Android используйте тот же эмулятор с чистыми данными smoke и локальный процесс `node scripts/smoke.mjs --dev --signed-in --serve`. Для проверки листа с нулевыми хитами без ручного запуска сервера используйте из корня `node compose/scripts/android-public-health.mjs emulator-5580 build/health --down` на выделенном эмуляторе с перенаправлением порта 18645. Браузерный сценарий из compose — `node scripts/smoke.mjs --dev --signed-in --master-sheet --public-health`. Для длинной истории добавьте в браузере `--long-health`. Сценарий проверяет прокрутку и закреплённый итог на ширине 320. В Android вместо `--down` используйте `--large` на выделенном эмуляторе с масштабом системного текста от 150%. Тест проверит видимость последних строк и неизменное положение итога. Для чужого публичного листа добавьте серверу `--master-sheet`, а для проверки отмены поднимите свежий сервер без этого флага. Соответствующие команды тестов:

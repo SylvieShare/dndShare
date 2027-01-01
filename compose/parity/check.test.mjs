@@ -14,6 +14,10 @@ for(const domain of Object.keys(inventory)) test('new '+domain+' requires a scen
   const changed={...inventory,[domain]:[...inventory[domain],'added']}
   assert.ok(validate(undefined,undefined,undefined,changed).includes('Untracked '+domain+' added'))
 })
+test('weapon picker comparisons cover list, filters and detail',()=>{
+  const keys=scenarios.find(row=>row[0]==='books.picker')[5].split(' ')
+  for(const key of ['pick-weapon','pick-filter','pick-detail'])assert.ok(keys.includes(key),key)
+})
 test('sheet control comparisons stay assigned to their own scenarios',()=>{
   for (const [key, controls] of Object.entries({
     'sheet.hp':['health'],

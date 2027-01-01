@@ -109,7 +109,7 @@ fun CreationContext.refreshSelections(): DraftRefresh {
             return
         }
         // Include owners hidden by the new book filter when clearing their dependent choices.
-        val before = current.copy(draft = old.copy(contentSources = JsonObject(emptyMap())))
+        val before = current.copy(draft = old.copy(contentSources = buildJsonObject { put("allowLegacy", true) }))
         current = next.copy(draft = resetCreationSource(before, next, key))
     }
     if (current.item("race")?.typeId != 8L) drop("race", "Происхождение")

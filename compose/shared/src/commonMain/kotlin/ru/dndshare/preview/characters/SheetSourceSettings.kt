@@ -21,7 +21,6 @@ internal fun SheetSourceSettings(editor: SheetEditor, close: () -> Unit) {
     }
     val original = sheet.catalogueSources().catalogueScope()
     var draft by remember(context, original) { mutableStateOf(original) }
-    var previousBooks by remember(context, original) { mutableStateOf(original.books.orEmpty()) }
     ShareEditorPanel(compact = LocalWindow.current == ShareWindow.Phone, close = close,
         title = {
             Icon(painterResource(Res.drawable.lucide_book_open), null, Modifier.size(21.dp), tint = Share.colors.highlight)
@@ -34,24 +33,6 @@ internal fun SheetSourceSettings(editor: SheetEditor, close: () -> Unit) {
             }
         }) {
         ShareHint("Изменения влияют на доступные варианты. Уже добавленные записи останутся на листе.")
-        SourceSwitch("Все источники", draft.books == null) {
-            if (it) previousBooks = draft.books.orEmpty()
-            draft = draft.copy(books = if (it) null else previousBooks)
-        }
-        draft.books?.let { selected ->
-            Loaded(request) { books ->
-                if (books.isEmpty()) ShareHint("Для этой редакции пока нет книг.")
-                BookFilterSection(books, selected) { draft = draft.copy(books = it) }
-            }
-            if (selected.isEmpty()) ShareHint("Доступны только личные записи и записи без книги.")
-        }
-        ShareMenuDivider()
-        SourceSwitch("Показывать прежние версии", draft.allowLegacy) { draft = draft.copy(allowLegacy = it) }
-        ShareHint("В списках появятся записи прежних версий и варианты, требующие адаптации.")
+        Loaded(request) { books -> SourceControls(original, draft, books) { draft = it } }
     }
-}
-
-@Composable
-private fun SourceSwitch(label: String, checked: Boolean, change: (Boolean) -> Unit) {
-    ShareValueRow(label, "", onClick = { change(!checked) }) { ShareSwitch(checked, change) }
 }

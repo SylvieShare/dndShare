@@ -55,19 +55,11 @@ internal fun CardReader.Body(summary:CardSummary,repo:Catalogue,local:Library?,p
         used+=setOf("senses","languages","damage_immunities","damage_resistances","condition_immunities","skills","saving_throws")
     }
     if (card.kind==1L) {
-        val attacks=listOf("attacks","universe_attacks")
-        for (k in attacks) {
-            val text=data[k].parts().mapNotNull { row->
-                val attack=row.objectValue()
-                val die=attack.text("dice_id").replace('d','к')
-                if (die.isBlank()) return@mapNotNull null
-                val damage=card.word(12,attack["type"].referenceId())
-                listOf(attack["count"].number(1).toString()+die,damage).filter(String::isNotBlank).joinToString(" · ")
-            }
-            if (text.isNotEmpty()) {
-                DetailHeading(if (k=="attacks") "Урон" else "Универсальное",Mark.Action)
-                for (line in text) Text(line,fontWeight=FontWeight.Bold)
-            }
+        for ((key, title) in listOf("attacks" to "Дополнительный урон", "universe_attacks" to "Дополнительный урон двумя руками")) {
+            val extra = card.weaponDamage(key).drop(1)
+            if (extra.isNotEmpty()) DetailHeading(title, Mark.Action)
+            for (hit in extra) Text(listOf(hit.formula, hit.type).filter(String::isNotBlank).joinToString(" · "),
+                fontWeight = FontWeight.Bold)
         }
     }
     val shown=mutableSetOf<String>()

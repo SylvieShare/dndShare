@@ -9,6 +9,23 @@ class CardPresentationTest {
     private fun card(type:Long,json:String)=CardData(
         CatalogueItem(11,type,"Название",data=Json.parseToJsonElement(json).jsonObject),ItemType(type,"Раздел"))
 
+    @Test fun weaponListAndDetailShareDiceAndDictionaryLabels() {
+        val blade = card(1, """{"attacks":[{"count":2,"dice_id":"d6","type":1},{"count":3}],
+            "universe_attacks":[{"dice_id":"d10","type":1}],"tags":[6,{"value":"Особое"}],
+            "required_weapon_proficiencies":[2,3]}""")
+        fun word(id: Long, dictionary: Long, value: String) = Suggest(id,dictionary,value)
+        val card = CardData(blade.item,blade.type,mapOf(
+            "12" to listOf(word(1,12,"Рубящий")), "14" to listOf(word(6,14,"Универсальное")),
+            "4" to listOf(word(2,4,"Мечи"),word(3,4,"Воинское"))))
+        assertEquals(listOf("2к6","3"),card.weaponDamage().map { it.formula })
+        assertEquals("Рубящий · Универсальное · Особое",card.caption().hint)
+        val summary = card.summary()
+        assertEquals(listOf("2к6","1к10"),summary.left.take(2).map { it.value })
+        assertEquals("Рубящий",summary.left.first().note)
+        assertEquals("Мечи или Воинское",summary.bottom.first().value)
+        assertEquals("Особое",card(1,"{}").summary().left.first().value)
+    }
+
     @Test fun creatureUsesAbilityOrderAndKeepsZeroAndFractions() {
         val summary=card(6,"""{
           "stats":{"con":16,"str":10,"cha":8,"wis":11,"int":9,"dex":12},

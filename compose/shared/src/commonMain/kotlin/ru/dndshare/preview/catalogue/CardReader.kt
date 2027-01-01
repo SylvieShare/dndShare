@@ -52,7 +52,7 @@ internal fun EntryCard(repo:Catalogue,local:Library?,item:CatalogueItem,type:Ite
             when (item.typeId) {
                 5L -> if (item.data["schoolId"].referenceId()!=null) add(7L)
                 6L -> addAll(listOf(18L,19L,21L))
-                1L -> addAll(listOf(12L,14L))
+                1L -> addAll(listOf(4L,12L,14L,17L))
             }
         }
     }

@@ -75,7 +75,7 @@ fun CreationContext.shopBalance(): ShopBalance {
         val item = items[row["item_id"].referenceId()]
         val count = row["count"].number()
         val params = row["params"].objectValue()
-        val valid = item != null && startingGoods(item) && contentSourceEligible(item, draft.contentSources) &&
+        val valid = item != null && startingGoods(item) && availableItem(item.id) != null &&
             count in 1..(999 * item.bundleSize) && count % item.bundleSize == 0
         val cost = if (valid) itemCopper(item, params)?.toLong()?.times(count / item.bundleSize) else null
         ShopLine(index, item, count, cost, params)

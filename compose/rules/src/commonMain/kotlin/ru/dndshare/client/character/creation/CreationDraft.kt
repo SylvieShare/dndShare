@@ -48,9 +48,15 @@ internal fun CatalogueItem.originVariants(): List<JsonObject> =
         .filter { it.text("value").isNotBlank() }.distinctBy { it.text("value") }
 
 /** Shared only by copies with the same immutable catalogue and book selection. */
-private class CreationIndex(rows:List<CatalogueItem>,sources:JsonObject) {
-    val items=rows.associateBy { it.id }
-    val catalogue=rows.filter { !it.hidden && contentSourceEligible(it,sources) }
+private class CreationIndex(rows: List<CatalogueItem>, draft: CreationDraft) {
+    private val scope = draft.contentSources.catalogueScope()
+    val items = rows.associateBy { it.id }
+    // Older pre-scoped guest payloads omit compatibility metadata.
+    val catalogue = rows.filter { item ->
+        if (draft.editionId > 0 && item.compatibility.isNotEmpty()) scope.accepts(item, draft.editionId)
+        else !item.hidden && (scope.books == null || item.matchesBooks(scope.books))
+    }
+    val available by lazy { catalogue.associateBy { it.id } }
     val equipmentPool by lazy { EquipmentPool(catalogue) }
     val byType by lazy { catalogue.groupBy { it.typeId } }
 }
@@ -63,20 +69,20 @@ class CreationContext private constructor(
     private val index:CreationIndex,
 ) {
     constructor(draft:CreationDraft,allItems:List<CatalogueItem>,metadata:HandbookMetadata,rules:JsonObject):
-        this(draft,allItems,metadata,rules,CreationIndex(allItems,draft.contentSources))
+        this(draft,allItems,metadata,rules,CreationIndex(allItems,draft))
 
     fun copy(draft:CreationDraft=this.draft,allItems:List<CatalogueItem> = this.allItems,
         metadata:HandbookMetadata=this.metadata,rules:JsonObject=this.rules):CreationContext {
-        val reuse=allItems===this.allItems && draft.contentSources==this.draft.contentSources
+        val reuse=allItems===this.allItems && draft.editionId==this.draft.editionId && draft.contentSources==this.draft.contentSources
         return CreationContext(draft,allItems,metadata,rules,
-            if (reuse) index else CreationIndex(allItems,draft.contentSources))
+            if (reuse) index else CreationIndex(allItems,draft))
     }
 
     val catalogue get()=index.catalogue
     val items get()=index.items
     internal val equipmentPool get() = index.equipmentPool
 
-    internal fun availableItem(id: Long?) = items[id]?.takeIf { !it.hidden && contentSourceEligible(it, draft.contentSources) }
+    internal fun availableItem(id: Long?) = index.available[id]
     fun item(key: String) = availableItem(draft.selected[key])
     val backgroundGrants by lazy { resolveBackgroundGrants(this) }
 
@@ -85,8 +91,7 @@ class CreationContext private constructor(
             (draft.choices["cantrips"].orEmpty() + draft.choices["spells1"].orEmpty()).distinct()
         else draft.choices[key].orEmpty()
 
-    fun selectedItems(key: String) = picked(key).mapNotNull { it.toLongOrNull()?.let(items::get) }
-        .filter { !it.hidden && contentSourceEligible(it, draft.contentSources) }
+    fun selectedItems(key: String) = picked(key).mapNotNull { availableItem(it.toLongOrNull()) }
 
     fun label(type: String, id: Long) =
         metadata.suggests[type]?.firstOrNull { it.id == id }?.value.orEmpty()

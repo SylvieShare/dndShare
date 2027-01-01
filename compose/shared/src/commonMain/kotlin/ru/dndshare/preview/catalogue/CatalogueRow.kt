@@ -38,6 +38,8 @@ internal fun CardData.caption():RowCaption {
             identity.text("alignment")),combat.text("hp"),true)
         spell!=null->RowCaption(data.text("lvl"),join(word(7,data["schoolId"].referenceId()),
             spell.traits.joinToString(" · "),book))
+        kind == 1L -> RowCaption("", join(weaponDamage().firstOrNull()?.type.orEmpty(),
+            weaponLabels("tags", 14).joinToString(" · "), book), price())
         kind in equipmentTypes -> RowCaption("",join(option("category"),option("type"),
             data.text("weight").unit("фн."),book),price())
         kind in setOf(8L,9L,16L,17L,11L)->RowCaption("",data.text("short_description").ifBlank {
@@ -51,7 +53,9 @@ internal fun CardData.caption():RowCaption {
 @Composable
 internal fun CatalogueRow(item:CatalogueItem,type:ItemType?,selected:Boolean,
                           words:Map<String,List<Suggest>> = emptyMap(),enabled:Boolean=true,compact:Boolean=false,open:()->Unit) {
-    val info=remember(item,type,words) { CardData(item,type ?: ItemType(item.typeId,""),words).caption() }
+    val card = remember(item,type,words) { CardData(item,type ?: ItemType(item.typeId,""),words) }
+    val info = remember(card) { card.caption() }
+    val damage = remember(card) { if (card.kind == 1L && !card.red) card.weaponDamage().firstOrNull() else null }
     val edition = LocalEdition.current?.sourceVersionId
     val notice = when (item.compatibility.firstOrNull { it.sourceVersionId == edition }?.status) {
         "legacy" -> "Прежняя версия"
@@ -65,15 +69,21 @@ internal fun CatalogueRow(item:CatalogueItem,type:ItemType?,selected:Boolean,
         Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,
             horizontalArrangement=Arrangement.spacedBy(9.dp)) {
             if (!photo.isNullOrBlank()) Artwork(photo, item.name, Modifier.size(if (stacked) 32.dp else 46.dp), handbook = true, fit = photo != item.coverImageUrl)
-            else Icon(painterResource(if (item.typeId == 5L) Res.drawable.lucide_wand_sparkles else Res.drawable.lucide_book_open),
+            else if (damage == null) Icon(painterResource(if (item.typeId == 5L) Res.drawable.lucide_wand_sparkles else Res.drawable.lucide_book_open),
                 null, Modifier.size(if (stacked) 24.dp else 32.dp), tint = Share.colors.muted)
+            if (damage != null) WeaponMetric(damage)
             if(!stacked && info.badge.isNotEmpty()) Text(info.badge,color=if(info.danger)Share.colors.danger else Share.colors.highlight,
                 fontSize=17.sp,fontWeight=FontWeight.Bold,maxLines=1)
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
-                ShareTitle(item.name,style=MaterialTheme.typography.displayLarge.copy(fontSize=18.sp,lineHeight=20.sp,
-                    letterSpacing=0.sp))
+                val alias = item.nameEn?.takeUnless { it.isBlank() || it == item.name }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ShareTitle(item.name,style=MaterialTheme.typography.displayLarge.copy(fontSize=18.sp,lineHeight=20.sp,
+                        letterSpacing=0.sp))
+                    if (damage != null && alias != null) Text(alias, Modifier.align(Alignment.CenterVertically),
+                        color=Share.colors.muted,fontSize=12.sp,lineHeight=15.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                }
                 if (notice != null) Text(notice, color = Share.colors.warning, fontSize = 12.sp)
-                val details=listOfNotNull(item.nameEn?.takeIf { it!=item.name },info.hint).filter(String::isNotBlank).joinToString(" · ")
+                val details=listOfNotNull(alias?.takeIf { damage == null },info.hint).filter(String::isNotBlank).joinToString(" · ")
                 if(details.isNotBlank()) Text(details,color=Share.colors.secondary,fontSize=12.sp,lineHeight=15.sp,
                     maxLines=2,overflow=TextOverflow.Ellipsis)
                 if (stacked && (info.badge.isNotEmpty() || info.tail.isNotBlank())) {
@@ -95,5 +105,17 @@ internal fun CatalogueRow(item:CatalogueItem,type:ItemType?,selected:Boolean,
             }
             Icon(painterResource(Res.drawable.lucide_chevron_right),null,Modifier.size(15.dp),tint=Share.colors.muted)
         }
+    }
+}
+
+@Composable
+private fun WeaponMetric(damage: WeaponDamage) {
+    Column(Modifier.widthIn(min = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            if (damage.sides == null || damage.count > 1)
+                Text(damage.count.toString(), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            if (damage.sides != null) SystemDie(damage.sides, 34.dp, animated = false)
+        }
+        SmallLabel("Урон")
     }
 }

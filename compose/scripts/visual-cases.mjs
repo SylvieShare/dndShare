@@ -1,4 +1,7 @@
 export const cases=[
+  ['pick-weapon','Выбор оружия · список','char/relic?tab=weapons'],
+  ['pick-filter','Выбор оружия · фильтры','char/relic?tab=weapons'],
+  ['pick-detail','Выбор оружия · описание','char/relic?tab=weapons'],
   ['sheet-health','Хиты · калькулятор','char/hero'],
   ['sheet-armor','Показатели · класс доспеха','char/hero'],
   ['sheet-roll','Проверка · Атлетика','char/hero'],
