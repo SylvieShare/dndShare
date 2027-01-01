@@ -55,13 +55,14 @@ internal suspend fun prepareChallenge(
     val sheets = rows.map { row ->
         val uid = row.text("uid")
         val member = roster[row["charId"].referenceId()]
-        val snapshot = if (member != null) member["data"].objectValue() else buildJsonObject {
+        if (member != null) return@map participantTargetSheet(uid,member,ability)
+        val snapshot = buildJsonObject {
             put("combatant", row)
             row["itemId"].referenceId()?.let { id ->
                 put("item", models[id]?.data ?: throw Problem(409, "Не найдены характеристики существа. Обновите бестиарий."))
             }
         }
-        targetSheet(uid, snapshot, member != null, ability)
+        targetSheet(uid, snapshot, false, ability)
     }
     return profiles(sheets, ability, save, repo, engine).map { (uid, profile) ->
         val request = profile.request.copy(title = label)

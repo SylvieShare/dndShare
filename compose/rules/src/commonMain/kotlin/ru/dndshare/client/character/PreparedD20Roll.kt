@@ -56,10 +56,7 @@ fun prepareD20Roll(
             .maxByOrNull { it["value"].number() }
     val bonuses = derived.diceBonuses(request).filter { it.rule.text("key") !in request.excludedBonuses }
     val rolls = bonuses.map { rollDice(it.rule.text("formula"), random) }
-    val exhaustion =
-        if (derived.sheet.sourceVersion == "2024")
-            2 * derived.sheet.values["exhaustion"].objectValue()["level"].number()
-        else 0
+    val exhaustion = derived.d20Exhaustion(request)
     return PreparedD20Roll(
         request,
         automaticRollMode(selectedMode, effects),

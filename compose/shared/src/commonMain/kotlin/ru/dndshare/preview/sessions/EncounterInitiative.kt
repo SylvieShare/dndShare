@@ -41,14 +41,15 @@ internal suspend fun prepareInitiatives(
     }
     val profiles = rows.map { row ->
         val actor = actors.getValue(row.text("uid"))
-        val snapshot = if (actor.charUuid != null) roster.getValue(row["charId"].referenceId())["data"].objectValue()
-        else buildJsonObject {
+        if (actor.charUuid != null)
+            return@map participantTargetSheet(actor.uid,roster.getValue(row["charId"].referenceId()),"DEX")
+        val snapshot = buildJsonObject {
             put("combatant", row)
             actor.itemId?.let { id ->
                 put("item", models[id]?.data ?: throw Problem(409,"Обновите бестиарий перед броском инициативы."))
             }
         }
-        targetSheet(actor.uid, snapshot, actor.charUuid != null, "DEX")
+        targetSheet(actor.uid, snapshot, false, "DEX")
     }
     val ids = profiles.flatMap { repo.referenceIds(it.sheet.data) }.toSet()
     val items = repo.sheetItems(ids)

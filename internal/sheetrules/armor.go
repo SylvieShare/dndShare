@@ -55,7 +55,7 @@ type Defense struct {
 	Total       int      `json:"total"`
 }
 
-func (c Caster) defense(values map[string]any, p Profile) (Defense, int) {
+func (c Caster) defense(values map[string]any, p Profile, exhaustion int) (Defense, int) {
 	g := p.Gear
 	dex := c.Scores[1].Modifier
 	d := Defense{Movement: Movement{Bonuses: []int{}, Multiplier: -1}, Body: -1, Shield: -1, Formula: -1, Base: 10 + dex, Bonuses: []int{}}
@@ -110,10 +110,8 @@ func (c Caster) defense(values map[string]any, p Profile) (Defense, int) {
 	d.Total = d.Base + d.ShieldBonus + g.Manual
 	speed := object(values["speed"])
 	movement := number(speed["base"]) + bonuses(speed["bonuses"]) - d.Penalty
-	if p.Edition == "2024" {
-		d.Movement.Exhaustion = 5 * number(object(values["exhaustion"])["level"])
-		movement -= d.Movement.Exhaustion
-	}
+	d.Movement.Exhaustion = exhaustion * 5
+	movement -= d.Movement.Exhaustion
 	groups := map[string]int{}
 	multiplier := 1.0
 	for i, rule := range g.Features {

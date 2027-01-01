@@ -32,6 +32,12 @@ export async function challengeSmoke(page,url,capture,requests) {
   await capture('challenge-result',1900)
   assert.equal(events.length,2)
   assert.ok(dice.every(d=>d.kind==='saving_throw'))
+  if(process.argv.includes('--modern-exhaustion')){
+    const player=events.find(e=>e.actorCharUuid==='hero')
+    assert.ok(player,'The player did not complete the challenge')
+    assert.deepEqual(player.data.result.parts[0].rolls,[13])
+    assert.equal(player.data.result.total,3,'13 + 2 − 12 for a 2024 player at exhaustion level 9')
+  }
   const wolf=events.find(e=>e.data.npcActor)
   assert.equal(wolf.data.result.total,12)
   await tap(321,454)

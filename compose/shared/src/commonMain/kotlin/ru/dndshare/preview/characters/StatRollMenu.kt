@@ -137,8 +137,7 @@ internal fun StatRollMenu(
     }
     var excluded by remember(offer) { mutableStateOf(request.excludedBonuses) }
     val chosen = request.copy(excludedBonuses = excluded)
-    val penalty = if (derived.sheet.sourceVersion == "2024")
-        2 * derived.sheet.values["exhaustion"].objectValue()["level"].number() else 0
+    val penalty = derived.d20Exhaustion(chosen)
     val flat = request.bonus - penalty
     ShareActionMenu(close, anchor = ShareMenuAnchor.Pointer, target = target.bounds, width = 342.dp,
         footer = {

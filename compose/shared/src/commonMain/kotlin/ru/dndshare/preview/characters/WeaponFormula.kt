@@ -222,7 +222,7 @@ internal fun DndDerivedValues.attackDice(request: SheetRollRequest): List<OwnedD
 
 internal fun attackLines(
     attack: SheetRollRequest, sources: List<FormulaSource>, bonuses: List<OwnedDerivedRule>,
-    mode: String? = null,
+    mode: String? = null, exhaustion: Int = 0,
 ) = buildList {
     if (mode != null) add(FormulaSource(when (mode) {
         "advantage" -> "Преимущество"
@@ -235,6 +235,7 @@ internal fun attackLines(
     }
     val rest = attack.bonus - sources.sumOf { it.expression.toIntOrNull() ?: 0 }
     if (rest != 0 || sources.isEmpty()) add(FormulaSource("Бонус", signed(rest)))
+    if (exhaustion > 0) add(FormulaSource("Истощение", signed(-exhaustion)))
     for (bonus in bonuses) {
         if (bonus.rule.text("key") !in attack.excludedBonuses)
             add(FormulaSource(bonus.sourceLabel, bonus.rule.text("formula")))
@@ -250,7 +251,7 @@ internal fun AttackPreview(
     val (effects, labels) = rollEffects(derived, request)
     val effective = automaticRollMode(mode, effects)
     val bonuses = derived.attackDice(request)
-    WeaponFormula(attackLines(request, sources, bonuses, effective), Share.colors.highlight)
+    WeaponFormula(attackLines(request, sources, bonuses, effective, derived.d20Exhaustion(request)), Share.colors.highlight)
     ShareMenuDivider()
     RollOptionRow {
         for ((key, label) in listOf("disadvantage" to "Помеха", "advantage" to "Преимущество")) {

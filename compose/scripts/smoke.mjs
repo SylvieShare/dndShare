@@ -222,6 +222,11 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
   } : process.argv.includes('--challenge') ? data=>{
     data.battle.data.combatants[0].override.dex=14
     data.battle.data.combatants[0].override.saving_throws={dex:5}
+    if(process.argv.includes('--modern-exhaustion')){
+      Object.assign(data.party.participants[0],{sourceVersion:'2024',sourceVersionId:2})
+      data.hero.data.values.exhaustion={level:9,max:10}
+      data.hero.data.values.DEX={value:14}
+    }
   } : process.argv.includes('--roster-art') ? rosterArtFixture : process.argv.includes('--reserves') ? data=>{
     data.battle.data.reserveTabs=[{id:'wolves',name:'Стая'}]
     data.battle.data.combatants.push({uid:'wolf',type:'npc',position:'reserve',reserveTabId:'wolves',initiative:17,

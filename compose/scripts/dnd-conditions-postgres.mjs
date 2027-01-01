@@ -24,6 +24,10 @@ try {
   }
   await Promise.all([visit(owner,'/char/'+hero),visit(master,'/sessions/'+uuid+'?view=combat')])
   const saved=async()=>json(await owner.request.get(actor))
+  const {participants}=await json(await master.request.get(room))
+  assert.equal(participants.find(row=>row.charUuid===hero)?.sourceVersion,edition)
+  const {targets}=await json(await master.request.get(room+'/save-targets'))
+  assert.equal(targets.find(row=>row.charUuid===hero)?.snapshot?.rulesVersion,edition)
   const seed=await saved()
   assert.equal(seed.sourceVersion,edition)
   assert.equal(seed.data.values.inspiration,'1')

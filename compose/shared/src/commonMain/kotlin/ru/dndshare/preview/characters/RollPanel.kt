@@ -81,7 +81,7 @@ internal fun SheetRollPanel(
                     val modeNow = automaticRollMode(mode, rollEffects(derived, request).first)
                     val faces = List(if (modeNow == "normal") 1 else 2) { 1 }
                     waiting = AppNotice(request.title, "", "…", pendingRoll = true,
-                        parts = d20Parts(faces, null, request.bonus))
+                        parts = d20Parts(faces, null, request.bonus - derived.d20Exhaustion(request)))
                     notices.post(requireNotNull(waiting))
                 }
                 val session = if (request != null && request.formula == null && repeat == null && editor.owner) {
@@ -255,7 +255,7 @@ internal fun SheetRollPanel(
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val dice = if (effective == "normal") "1d20" else "2d20"
-                    DiceExpression(dice + signed(request.bonus), Share.colors.highlight)
+                    DiceExpression(dice + signed(request.bonus - derived.d20Exhaustion(request)), Share.colors.highlight)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         for ((key,title) in rollModes) ShareChip(key == mode,{
                             mode = if (mode == key) "auto" else key

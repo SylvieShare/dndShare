@@ -34,6 +34,7 @@ data class SheetMetrics(
     val stats:Map<String,StatValue>,val initiative:Int,val proficiency:Int,
     val maximum:Int,val speed:Int,val defense:DefenseValue,val rest:RestPolicy,
     val initiativeEffects:List<Int> = emptyList(),
+    val exhaustionRollPenalty:Int = 0,
 )
 
 @Serializable

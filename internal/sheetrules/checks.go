@@ -56,14 +56,15 @@ type Stat struct {
 }
 
 type Metrics struct {
-	InitiativeEffects []int           `json:"initiativeEffects"`
-	Rest              Recovery        `json:"rest"`
-	Stats             map[string]Stat `json:"stats"`
-	Initiative        int             `json:"initiative"`
-	Proficiency       int             `json:"proficiency"`
-	Maximum           int             `json:"maximum"`
-	Speed             int             `json:"speed"`
-	Defense           Defense         `json:"defense"`
+	ExhaustionRollPenalty int             `json:"exhaustionRollPenalty"`
+	InitiativeEffects     []int           `json:"initiativeEffects"`
+	Rest                  Recovery        `json:"rest"`
+	Stats                 map[string]Stat `json:"stats"`
+	Initiative            int             `json:"initiative"`
+	Proficiency           int             `json:"proficiency"`
+	Maximum               int             `json:"maximum"`
+	Speed                 int             `json:"speed"`
+	Defense               Defense         `json:"defense"`
 }
 
 func (c Caster) adjustments(rules []Adjustment, proficient bool) int {
@@ -120,6 +121,15 @@ func MaximumHP(raw any, features []HitPointBonus) int {
 	return max(0, base)
 }
 
+// Modern exhaustion caps penalties at the sixth rules level. Custom sheet
+// levels are kept separately so a rest can still remove one stored level.
+func modernExhaustion(values map[string]any, edition string) int {
+	if edition != "2024" {
+		return 0
+	}
+	return min(6, max(0, number(object(values["exhaustion"])["level"])))
+}
+
 func (c Caster) Metrics(values map[string]any, profile Profile) Metrics {
 	out := Metrics{Rest: recovery(values, profile), Stats: make(map[string]Stat, 6), Proficiency: c.Proficiency}
 	for i, key := range statKeys {
@@ -150,6 +160,8 @@ func (c Caster) Metrics(values map[string]any, profile Profile) Metrics {
 		out.Initiative += c.Scores[1].Modifier
 	}
 	out.Maximum = MaximumHP(object(values["hp"])["max"], profile.HP)
-	out.Defense, out.Speed = c.defense(values, profile)
+	exhaustion := modernExhaustion(values, profile.Edition)
+	out.ExhaustionRollPenalty = exhaustion * 2
+	out.Defense, out.Speed = c.defense(values, profile, exhaustion)
 	return out
 }

@@ -48,6 +48,15 @@ fun targetSheet(key:String, snapshot:JsonObject, character:Boolean, stat:String)
     return TargetSheet(key,CharacterSheet("DND5",0,buildJsonObject { put("values",values) },0),adjustment,snapshot.npcArmorBase())
 }
 
+/** The roster carries the edition alongside the character document. */
+fun participantTargetSheet(key:String, participant:JsonObject, stat:String):TargetSheet {
+    val profile=targetSheet(key,participant["data"].objectValue(),true,stat)
+    return profile.copy(sheet=profile.sheet.copy(
+        sourceVersion=participant.text("sourceVersion").ifBlank { profile.sheet.sourceVersion },
+        sourceVersionId=participant["sourceVersionId"].referenceId(),
+    ))
+}
+
 /** Bind a single NPC instance to the same status rules used by character sheets. */
 class NpcEffectTarget(val row: JsonObject, original: JsonObject, val items: Map<Long,CatalogueItem>) {
     val uid = row.text("uid")

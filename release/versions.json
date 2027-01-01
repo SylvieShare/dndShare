@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "backend": {
-    "version": "0.3.44",
-    "build": 45
+    "version": "0.3.45",
+    "build": 46
   },
   "frontend": {
     "version": "0.3.267",
@@ -17,7 +17,7 @@
     "data": 1
   },
   "fingerprints": {
-    "backend": "703235a5f8c50a2ba6f4614911fd39a4afa1b52293a329fea8f16a9e0477c597",
+    "backend": "9075a5f13f5c75183720d77a771e9b866d315a31ed63fa4482920bd241790a8b",
     "frontend": "9aa62dddda9b1e792167fa41280a256e0faab027e4287037d07ec5c1d73a8969",
     "android": "5b1f6135ccccba076cc16844d21b2774fdb93030936e8529d4fd3f946b95131e"
   }

@@ -81,6 +81,9 @@ class DndDerivedValues(
     internal val gear by lazy { ArmorSources(this) }
     val metrics get()=checkNotNull(calculated).metrics
     val proficiency get()=calculated?.metrics?.proficiency ?: sheet.proficiency()
+    fun d20Exhaustion(request:SheetRollRequest):Int =
+        if (request.formula == null && !request.isProficiencyRoll && sheet.sourceVersion == "2024" &&
+            sheet.values["exhaustion"].objectValue()["level"].number() > 0) metrics.exhaustionRollPenalty else 0
     val missingEffects by lazy {
         sheet.values["states"].arrayValue().any { row ->
             val state=row.objectValue()

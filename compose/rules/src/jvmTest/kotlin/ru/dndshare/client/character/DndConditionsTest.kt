@@ -2,6 +2,8 @@ package ru.dndshare.client.character
 
 import kotlinx.serialization.json.*
 import kotlin.test.*
+import ru.dndshare.client.session.participantTargetSheet
+import ru.dndshare.client.session.targetSheet
 
 class DndConditionsTest {
     @Test fun customLevelsAndUnrelatedFieldsSurviveChangingExhaustion() {
@@ -47,5 +49,24 @@ class DndConditionsTest {
         assertEquals(2,previous.level)
         assertEquals(edited.withLevel(2).document,previous.document)
         assertTrue(DndCondition.Inspiration.active(rested))
+    }
+
+    @Test fun masterRollAndSheetUseTheSamePenaltyAboveSix() {
+        val raw = Json.parseToJsonElement("""{"data":{"values":{"speed":{"base":60},"exhaustion":{"level":9,"max":10}}},"sourceVersion":"2024","sourceVersionId":4}""").jsonObject
+        val roster = participantTargetSheet("player",raw,"DEX").sheet
+        val target = targetSheet("target",JsonObject(raw["data"].objectValue() + ("rulesVersion" to JsonPrimitive("2024"))),true,"DEX").sheet
+        assertEquals("2024", roster.sourceVersion)
+        assertEquals(4L, roster.sourceVersionId)
+        for (sheet in listOf(roster,target)) {
+            val derived = DndDerivedValues(sheet,emptyMap()).tested()
+            assertEquals(30,derived.speed())
+            assertEquals(0,derived.d20Exhaustion(derived.proficiencyRoll()))
+            assertEquals(8,derived.metrics.rest.nextExhaustion)
+            for (kind in listOf("ability_check","saving_throw","attack","initiative")) {
+                val roll = prepareD20Roll(SheetRollRequest("Испытание",kind,bonus = 4),derived)
+                assertEquals(-8,roll.flat,kind)
+                assertTrue("Истощение −12" in roll.sources)
+            }
+        }
     }
 }

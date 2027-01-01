@@ -52,6 +52,30 @@ func TestProfileSharesAbilitiesWithBook(t *testing.T) {
 	}
 }
 
+func TestExhaustionUsesOneLimitForModernRollsAndSpeed(t *testing.T) {
+	for _, tt := range []struct {
+		name, edition                               string
+		level, rollPenalty, speedPenalty, afterRest int
+	}{
+		{"modern excess", "2024", 9, 12, 30, 8},
+		{"modern standard", "2024", 3, 6, 15, 2},
+		{"modern negative", "2024", -5, 0, 0, 0},
+		{"legacy", "2014", 9, 0, 0, 8},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			values := map[string]any{
+				"speed":      map[string]any{"base": 60},
+				"exhaustion": map[string]any{"level": tt.level, "max": 12},
+			}
+			got := (Caster{}).Metrics(values, Profile{Edition: tt.edition})
+			if got.ExhaustionRollPenalty != tt.rollPenalty || got.Defense.Movement.Exhaustion != tt.speedPenalty ||
+				got.Speed != 60-tt.speedPenalty || got.Rest.NextExhaustion != tt.afterRest {
+				t.Fatalf("unexpected exhaustion modifiers: d20=%d speed=%d rest=%d", got.ExhaustionRollPenalty, got.Speed, got.Rest.NextExhaustion)
+			}
+		})
+	}
+}
+
 func TestProfileRemovalAndEdition(t *testing.T) {
 	input := profileInput(t)
 	delete(input.Values, "states")
@@ -90,7 +114,7 @@ func TestMovementSourcesSurviveTiesAndFilters(t *testing.T) {
 		{Kind: "speed_multiplier", Value: 2},
 		{Kind: "speed_multiplier", Value: 3, Armor: true},
 	}}}
-	d, speed := (Caster{}).defense(nil, profile)
+	d, speed := (Caster{}).defense(nil, profile, 0)
 	if speed != 60 || !slices.Equal(d.Movement.Bonuses, []int{1, 3, 4}) || d.Movement.Multiplier != 7 || d.Movement.Exhaustion != 0 {
 		t.Fatalf("wrong speed or sources %d %+v", speed, d.Movement)
 	}
