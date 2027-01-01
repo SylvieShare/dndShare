@@ -573,7 +573,7 @@ export function fixtureApi(signedIn = false, {thumbnail,chronicle=[],historyStre
       const rows=dnd?items:[]
       return reply({protocol:1,full:true,hasMore:false,serverTime:'2026-01-01',cursor:'head',
         entries:rows.map(item=>({item,id:item.id,changedAt:item.changedAt ?? "2026-01-01",revision:1,deleted:false})),
-        metadata:dnd?{types,books:items[0].contentSources,suggestTypes:data.dictionaryTypes??[{id:1,name:'Языки'}],suggests:{
+        metadata:dnd?{types,books:data.contentSources??items[0].contentSources,suggestTypes:data.dictionaryTypes??[{id:1,name:'Языки'}],suggests:{
           1:glossary,3:[{id:3,typeId:3,value:'Лёгкие доспехи'}],12:[{id:5,typeId:12,value:'Холод'}],
           24:[{id:24,typeId:24,value:'Помощь',code:'help',desc:'Описание действия.'}],...data.reviewSuggests,
         }}:{},visibleIds:rows.map(item=>item.id)})

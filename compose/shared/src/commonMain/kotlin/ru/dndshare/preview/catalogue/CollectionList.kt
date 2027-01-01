@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import ru.dndshare.client.model.*
+import ru.dndshare.client.character.CatalogueScope
 import ru.dndshare.data.*
 import ru.dndshare.resources.*
 import org.jetbrains.compose.resources.painterResource
@@ -24,7 +25,8 @@ import ru.sylvieshare.ui.*
 internal fun CollectionList(
     context:GameContext, repo:Catalogue, index:Index?, type:Long?, local:Library?, selected:Long?,
     term:String, changeTerm:(String)->Unit, selection:ListSelection, changeSelection:suspend (ListSelection)->Unit,
-    create:(()->Unit)?, accept:(CatalogueItem)->Boolean={ !it.hidden }, quickPath:String?=null, open:(CatalogueItem)->Unit,
+    create:(()->Unit)?, accept:(CatalogueItem)->Boolean={ !it.hidden }, quickPath:String?=null,
+    sources:CatalogueScope=CatalogueScope(), open:(CatalogueItem)->Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     val filterAction = rememberAction()
@@ -70,7 +72,7 @@ internal fun CollectionList(
     }
     val updated by repo.revision.collectAsState()
     val localOnly=LocalOffline.current
-    key(term.trim(), selection) {
+    key(term.trim(), selection, sources, type) {
         var expanded by rememberSaveable { mutableStateOf(listOf<String>()) }
         val scroll = rememberLazyListState()
         var requested by rememberSaveable { mutableIntStateOf(40) }
@@ -93,8 +95,8 @@ internal fun CollectionList(
                     val library = local?.takeUnless { !localOnly && repo.needsRefresh(context.sourceId) }
                     if (library != null || type == null) {
                         val all = complete ?: withContext(Dispatchers.Default) {
-                            val entries=library?.filter(context.sourceVersionId,type,query,books=books,filters=selection.fields)
-                                ?: repo.allMatches(context,query,books)
+                            val entries=library?.filter(context.sourceVersionId,type,query,books=books,filters=selection.fields,sources=sources)
+                                ?: repo.allMatches(context,query,books,sources)
                             entries.filter(accept)
                         }.also { complete=it }
                         val end = if (grouping != null) all.size else maxOf(requested, rows.size + 40).coerceAtMost(all.size)
@@ -105,7 +107,7 @@ internal fun CollectionList(
                         do {
                             val limit = if (grouping==null) (target-rows.size).coerceIn(40,500) else 500
                             val batch=withContext(Dispatchers.Default) {
-                                repo.page(context,type,query,null,cursor.offset,limit,books,selection.fields)
+                                repo.page(context,type,query,null,cursor.offset,limit,books,selection.fields,sources)
                             }
                             rows.addAll(cursor.consume(batch,limit,accept))
                             more=cursor.more

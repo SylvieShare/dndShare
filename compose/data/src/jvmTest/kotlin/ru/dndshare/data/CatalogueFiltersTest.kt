@@ -3,6 +3,7 @@ package ru.dndshare.data
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.*
 import kotlin.test.*
+import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 
 class CatalogueFiltersTest {
@@ -58,6 +59,47 @@ class CatalogueFiltersTest {
     private fun entry(id: Long, type: Long, raw: String = "{}") = CatalogueItem(
         id, type, "Запись $id", data = Json.parseToJsonElement(raw).jsonObject, compatibility = edition
     )
+
+    @Test fun pickerCombinesEditionAndAllowedBooksWithNestedFilters() = runTest {
+        val scope = CatalogueScope(setOf(7, 9), allowLegacy = true)
+        val fields = catalogueFilters("""{"combat.range":[20]}""")
+        fun row(id: Long, status: String, book: Long, range: Int = 20) =
+            entry(id, 5, """{"combat":{"range":$range}}""").copy(
+                compatibility = listOf(Compatibility(1, status)), contentSources = listOf(Book(book, "Том $book")))
+        val entries = listOf(row(1,"native",7), row(2,"legacy",7), row(3,"requires_adaptation",7),
+            row(4,"unknown",7), row(5,"compatible",9), row(6,"legacy",8), row(7,"native",7,40),
+            row(8,"compatible",8).copy(userId=60), row(9,"legacy",8).copy(contentSources=emptyList()))
+        val library = Library(HandbookMetadata(), entries.associateBy { it.id })
+        fun find(s: CatalogueScope, vararg books: Long) =
+            library.filter(1,5,"",books=books.toSet(),filters=fields,sources=s).map { it.id }.toSet()
+        assertEquals(setOf(1L,2L,3L,8L,9L), find(scope,7,8))
+        assertEquals(setOf(1L,5L,8L), find(scope.copy(allowLegacy=false)))
+        assertEquals(setOf(8L,9L), find(scope,8))
+        val calls = mutableListOf<String>()
+        val repo = Catalogue(Transport { path,_,_-> calls.add(path); Response(200,"""{"items":[]}""") },Memory())
+        repo.page(context,5,"",null,0,books=setOf(7,8),filters=fields,sources=scope)
+        repo.page(context,5,"test",null,0,books=setOf(8),sources=scope)
+        repo.page(context,5,"",null,0)
+        assertTrue(calls[0].contains("&contentSourceIds=7&allowLegacy=true&filters="))
+        assertTrue(calls[1].contains("&contentSourceIds=&allowLegacy=true"))
+        assertFalse(calls.last().contains("contentSourceIds") || calls.last().contains("allowLegacy"))
+    }
+
+    @Test fun settingsPatchPreservesExistingSheetAndUnknownOptions() {
+        val scope = CatalogueScope(emptySet(),true)
+        for (raw in listOf("""{"values":{"level":2}}""",
+            """{"settings":{"other":3,"contentSources":{"future":1}},"values":{"level":2}}""")) {
+            val before = Json.parseToJsonElement(raw).jsonObject
+            val after = applySheetPatches(before, catalogueScopePatch(before,scope))
+            assertEquals(before["values"], after["values"])
+            val settings = after.getValue("settings").jsonObject
+            val selected = settings.getValue("contentSources").jsonObject
+            assertEquals(scope,selected.catalogueScope())
+            assertEquals(before["settings"].objectValue()["other"], settings["other"])
+            assertEquals(before["settings"].objectValue()["contentSources"].objectValue()["future"], selected["future"])
+            assertTrue(catalogueScopePatch(after,scope).isEmpty())
+        }
+    }
 
     @Test fun offlinePublicationsIncludeUnpublishedAndPersonalItemsButRespectEdition() {
         val other = listOf(Book(7,"Другая книга"))

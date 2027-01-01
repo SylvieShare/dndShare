@@ -93,7 +93,8 @@ private fun StatePicker(editor: SheetEditor, derived: DndDerivedValues, close: (
 }
 
 private suspend fun statusCatalogue(space: Workspace, sheet: CharacterSheet) = statusCatalogue(space,
-    GameContext(sheet.sourceId, sheet.sourceName, sheet.sourceVersionId ?: 0, sheet.sourceVersion))
+    GameContext(sheet.sourceId, sheet.sourceName, sheet.sourceVersionId ?: 0, sheet.sourceVersion),
+    sheet.catalogueSources().catalogueScope().allowLegacy)
 
 @Composable
 internal fun ActionGroups(

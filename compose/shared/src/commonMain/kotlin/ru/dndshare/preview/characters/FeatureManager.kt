@@ -26,7 +26,8 @@ private suspend fun featureCatalogue(
     val existing=repo.offline(sheet.sourceId)
     val settings=sheet.data["settings"].objectValue()["contentSources"].objectValue()
     val metadata=async { existing?.metadata ?: repo.metadata(context) }
-    val entries=existing?.filter(context.sourceVersionId,section.type,"") ?: repo.families(context,setOf(section.type))
+    val entries=existing?.filter(context.sourceVersionId,section.type,"",sources=settings.catalogueScope())
+        ?: repo.families(context,setOf(section.type),settings.catalogueScope())
     Library(metadata.await(),entries.filter { it.typeId==section.type && !it.hidden && contentSourceEligible(it,settings) }
         .associateBy { it.id })
 }

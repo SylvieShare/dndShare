@@ -18,11 +18,12 @@ import ru.dndshare.data.*
 import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
 
-internal suspend fun statusCatalogue(space: Workspace, context: GameContext): Map<Long,CatalogueItem> {
+internal suspend fun statusCatalogue(space: Workspace, context: GameContext, allowLegacy: Boolean = false): Map<Long,CatalogueItem> {
     val version = context.sourceVersionId
     if (version <= 0) throw Problem(400, "Не определена редакция правил.")
-    return (space.catalogue.offline(context.sourceId)?.filter(version, 15, "")
-        ?: space.catalogue.families(context, setOf(15L))).associateBy { it.id }
+    val scope = CatalogueScope(allowLegacy = allowLegacy)
+    return (space.catalogue.offline(context.sourceId)?.filter(version, 15, "", sources = scope)
+        ?: space.catalogue.families(context, setOf(15L), scope)).associateBy { it.id }
 }
 
 @Composable
@@ -50,8 +51,9 @@ internal fun ConditionPicker(context: GameContext, ids: List<Long>, enabled: Boo
     val space = LocalSpace.current
     var selected by remember(ids) { mutableStateOf(ids) }
     var search by remember { mutableStateOf("") }
-    val request = rememberRequest(context, space) { statusCatalogue(space, context) }
-    val allowed = remember(sources) { sources.allowedBookIds() }
+    val scope = remember(sources) { sources.catalogueScope() }
+    val request = rememberRequest(context, space, scope.allowLegacy) { statusCatalogue(space, context, scope.allowLegacy) }
+    val allowed = scope.books
     val books = remember(request.value, allowed) { request.value?.values?.conditionBooks(allowed).orEmpty() }
     var filter by remember(books) { mutableStateOf(emptySet<Long>()) }
     var expanded by remember(context) { mutableStateOf(false) }

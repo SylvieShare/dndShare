@@ -22,6 +22,8 @@
 
 Запускайте сетевой поиск через `node scripts/smoke.mjs --dev --handbook-results` из compose в гостевом режиме. Синтетическая выдача на 86 записей существует только на маршруте поиска. Для проверки локальной копии используйте `node scripts/smoke.mjs --dev --signed-in --offline-handbook`. У авторизованного пользователя поиск может обслуживаться из локального снимка.
 
+Настройки книг листа проверяются через `--metrics` и `node compose/scripts/android-source-settings.mjs SERIAL OUT`. В браузере проверяйте содержимое единственной правки источников и сохранность ранее добавленных состояний. На Android закройте и повторно откройте настройки. Тест должен увидеть одну выбранную книгу. В CatalogueFiltersTest сравните набор разрешённых записей и параметры запроса для пересекающихся и непересекающихся наборов книг.
+
 ## Редактор описаний и экранная клавиатура
 
 Проверка пересоздания экрана во время отправки выполняется из корня проекта через `node compose/scripts/android-sheet-delivery.mjs emulator-5580 build/ack`. Нужны чистая установка smoke с тестовым APK и перенаправление tcp:18645 на выделенном эмуляторе. [Стенд](../../compose/scripts/android-sheet-delivery.mjs) сам обслуживает локальный API. Он задерживает ответ на PATCH до нового checkAuth и проверяет одну отправку. [Тест Android](../../compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/RichKeyboardTest.kt) сверяет HTML и одну запись в истории. [Проверки очереди](../../compose/data/src/jvmTest/kotlin/ru/dndshare/data/QueueRaceTest.kt) моделируют обрыв связи, отмену ожидающей задачи и независимость ключей.

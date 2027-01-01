@@ -52,6 +52,12 @@ internal fun CardData.caption():RowCaption {
 internal fun CatalogueRow(item:CatalogueItem,type:ItemType?,selected:Boolean,
                           words:Map<String,List<Suggest>> = emptyMap(),enabled:Boolean=true,compact:Boolean=false,open:()->Unit) {
     val info=remember(item,type,words) { CardData(item,type ?: ItemType(item.typeId,""),words).caption() }
+    val edition = LocalEdition.current?.sourceVersionId
+    val notice = when (item.compatibility.firstOrNull { it.sourceVersionId == edition }?.status) {
+        "legacy" -> "Прежняя версия"
+        "requires_adaptation" -> "Нужна адаптация"
+        else -> null
+    }
     val stacked=compact && info.danger
     val photo=item.iconImageUrl?.takeIf(String::isNotBlank) ?: type?.iconImageUrl ?: item.coverImageUrl
     ShareTile(Modifier.fillMaxWidth(),onClick=open,enabled=enabled,selected=selected,padding=PaddingValues(horizontal=10.dp,vertical=8.dp),
@@ -66,6 +72,7 @@ internal fun CatalogueRow(item:CatalogueItem,type:ItemType?,selected:Boolean,
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
                 ShareTitle(item.name,style=MaterialTheme.typography.displayLarge.copy(fontSize=18.sp,lineHeight=20.sp,
                     letterSpacing=0.sp))
+                if (notice != null) Text(notice, color = Share.colors.warning, fontSize = 12.sp)
                 val details=listOfNotNull(item.nameEn?.takeIf { it!=item.name },info.hint).filter(String::isNotBlank).joinToString(" · ")
                 if(details.isNotBlank()) Text(details,color=Share.colors.secondary,fontSize=12.sp,lineHeight=15.sp,
                     maxLines=2,overflow=TextOverflow.Ellipsis)

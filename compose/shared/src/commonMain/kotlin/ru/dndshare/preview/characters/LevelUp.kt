@@ -49,12 +49,13 @@ internal suspend fun availableLevels(space: Workspace, sheet: CharacterSheet): L
     val context = GameContext(sheet.sourceId, sheet.sourceName, requireNotNull(sheet.sourceVersionId), sheet.sourceVersion)
     val existing = space.catalogue.offline(context.sourceId)
     val settings = sheet.data["settings"].objectValue()["contentSources"].objectValue()
+    val scope = CatalogueScope(allowLegacy = settings.catalogueScope().allowLegacy)
     val content = if (existing != null) {
-        val allowed = existing.filter(context.sourceVersionId, null, "")
+        val allowed = existing.filter(context.sourceVersionId, null, "", sources = scope)
         Library(existing.metadata, allowed.associateBy { it.id })
     } else coroutineScope {
         val meta = async { space.catalogue.metadata(context) }
-        val rows = space.catalogue.families(context, setOf(9L, 17L, 4L, 5L, 7L, 3L, 8L, 16L, 11L, 18L))
+        val rows = space.catalogue.families(context, setOf(9L, 17L, 4L, 5L, 7L, 3L, 8L, 16L, 11L, 18L), scope)
         Library(meta.await(), rows.associateBy { it.id })
     }
     val owned = sheet.values["classes"].arrayValue().flatMap {

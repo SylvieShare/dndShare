@@ -10,10 +10,13 @@ export async function equipmentSmoke(page,url,capture,requests) {
   const read=async()=> (await (await page.request.get(actor)).json()).data.values
   const tap=async(x,y)=>{await page.mouse.click(x,y,{delay:65});await page.waitForTimeout(540)}
   const reload=async()=>{
-    await page.reload()
+    await page.goto('about:blank')
+    const ready=page.waitForResponse(r=>r.url()===actor+'/sessions' && r.ok())
+    await page.goto(url+'#/char/relic?tab=inventory')
+    await ready
     await page.waitForSelector('canvas')
     await page.waitForTimeout(1750)
-    await tap(238,176)
+    assert.equal(new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get('tab'),'inventory')
   }
   async function save(x,y) {
     const next=page.waitForResponse(r=>r.request().method()==='PATCH'&&r.url()===actor+'/data',{timeout:8500})
@@ -23,7 +26,6 @@ export async function equipmentSmoke(page,url,capture,requests) {
     await page.waitForTimeout(1350)
     return (await read()).items
   }
-  await page.goto(url+'#/char/relic')
   await reload()
   await capture('gear-empty')
   await tap(58,389)

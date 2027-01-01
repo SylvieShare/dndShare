@@ -37,8 +37,7 @@ internal fun CataloguePickerPanel(request:CataloguePick) = with(request) {
     var selected by remember(context) { mutableStateOf<CatalogueItem?>(null) }
     var active by rememberSaveable(context.sourceVersionId) { mutableStateOf(initialType) }
     val task=rememberAction()
-    val sourceIds=remember(sources) { sources["ids"].arrayValue().mapNotNull { it.referenceId() }.toSet() }
-    val limited=sources.text("mode")=="selected"
+    val scope = remember(sources) { sources.catalogueScope() }
     val chosen=selected
     val reasons=chosen?.let(restrictions).orEmpty()
     val index=data.value?.index
@@ -55,7 +54,7 @@ internal fun CataloguePickerPanel(request:CataloguePick) = with(request) {
     var creating by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     fun accepts(row:CatalogueItem)=!row.hidden && (type==null || row.typeId==type) &&
-        contentSourceEligible(row,sources) && accept(row)
+        scope.accepts(row,context.sourceVersionId) && accept(row)
     val listState=rememberSaveableStateHolder()
     CompositionLocalProvider(LocalEdition provides context) {
         FormDialog(close,width=1020.dp,title={
@@ -74,7 +73,7 @@ internal fun CataloguePickerPanel(request:CataloguePick) = with(request) {
                 Loaded(data) { loaded ->
                     val full=loaded.index
                     val filtered=remember(full,sources) {
-                        if (limited) full.copy(books=full.books.filter { it.id in sourceIds }) else full
+                        scope.books?.let { ids -> full.copy(books=full.books.filter { it.id in ids }) } ?: full
                     }
                     if (available.size>1) {
                         val names=remember(full) { full.types.associate { it.id to it.name } }
@@ -108,7 +107,7 @@ internal fun CataloguePickerPanel(request:CataloguePick) = with(request) {
                                         {query=it;selected=null},filters,{ next ->
                                             link=next.route(type,context.sourceVersionId,"")
                                             selected=null
-                                        },create,::accepts,quick?.path) { selected=it }
+                                        },create,::accepts,quick?.path,scope) { selected=it }
                                 }
                             }
                             if (chosen!=null) {

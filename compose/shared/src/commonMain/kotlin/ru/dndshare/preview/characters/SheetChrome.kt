@@ -326,8 +326,9 @@ internal fun SheetHeader(
             } else {
                 if (editor.canEdit) {
                     if (dnd) SheetAction("Отдых", Res.drawable.lucide_moon) { panel = "Отдых" }
-                    if (editor.owner && dnd && sheet.sourceVersionId != null) {
-                        SheetAction("Сменить редакцию", Res.drawable.lucide_book_open, ready) { panel = "Редакция" }
+                    if (dnd && sheet.sourceVersionId != null) {
+                        SheetAction("Источники персонажа", Res.drawable.lucide_book_open, editor.enabled) { panel = "Источники" }
+                        if (editor.owner) SheetAction("Сменить редакцию", Res.drawable.lucide_book_open, ready) { panel = "Редакция" }
                     }
                     ShareMenuDivider()
                     ShareSubmenu("История и правки", close, icon = {
@@ -364,6 +365,10 @@ internal fun SheetHeader(
 
             }
         }
+        return
+    }
+    if (panel == "Источники" && dnd && editor.canEdit && sheet.sourceVersionId != null) {
+        SheetSourceSettings(editor) { panel = "" }
         return
     }
     val metric = HeaderMetric.entries.find { it.label == panel }

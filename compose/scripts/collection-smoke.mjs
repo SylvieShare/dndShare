@@ -31,7 +31,7 @@ export async function collectionSmoke(page,url,capture,requests) {
   assert.equal(new URL(page.url()).hash,'#/char/copy-hero')
   await tap(352,37)
   await capture('characters-sheet-menu',200)
-  await tap(158,279)
+  await tap(158,315)
   await capture('characters-edition-picker',310)
   await tap(285,169)
   await capture('edition-confirm')

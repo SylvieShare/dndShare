@@ -236,7 +236,7 @@ export async function levelSmoke(page,url,capture,requests) {
   }
   assert.equal(requests.filter(r=>r==='PATCH /char/hero/data').length,1)
   await tap(359,32)
-  await tap(173,317)
+  await tap(173,361)
   await capture('level-history')
   const history=async y=>{
     const saved=page.waitForResponse(r=>r.url()===endpoint && r.request().method()==='PATCH',{timeout:8500})
@@ -244,12 +244,12 @@ export async function levelSmoke(page,url,capture,requests) {
     assert.ok((await saved).ok())
     await page.waitForTimeout(900)
   }
-  await history(409)
+  await history(450)
   const restored=await current()
   for(const key of ['lvl','classes','hp','spells','abilities_class'])assert.deepEqual(restored[key],original[key])
   await tap(359,32)
-  await tap(173,317)
-  await history(450)
+  await tap(173,361)
+  await history(491)
   const repeated=await current()
   assert.equal(repeated.lvl.level,5)
   assert.deepEqual(repeated.hp,plain?original.hp:values['values.hp'])

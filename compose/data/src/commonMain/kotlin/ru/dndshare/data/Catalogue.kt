@@ -18,30 +18,38 @@ import kotlin.uuid.Uuid
 @Serializable
 data class Index(val types: List<ItemType>, val dictionaries: List<SuggestType>, val books: List<Book>)
 
+private fun CatalogueScope.parameters(): String = buildString {
+    books?.let {
+        require(it.all { id -> id > 0 })
+        append("&contentSourceIds=" + it.sorted().joinToString(","))
+    }
+    if (allowLegacy) append("&allowLegacy=true")
+}
+
 @Serializable
 data class Library(val metadata: HandbookMetadata, val entries: Map<Long, CatalogueItem>) {
     fun filter(edition: Long, type: Long?, term: String, book: Long? = null,
-               books:Set<Long> = emptySet(),filters:JsonObject=JsonObject(emptyMap())): List<CatalogueItem> =
-        matching(edition,type,term,if (book == null) books else setOf(book),filters).sortedWith(catalogueOrder).toList()
+               books:Set<Long> = emptySet(),filters:JsonObject=JsonObject(emptyMap()),
+                     sources:CatalogueScope = CatalogueScope()): List<CatalogueItem> =
+        matching(edition,type,term,sources.narrow(if (book == null) books else setOf(book)),filters).sortedWith(catalogueOrder).toList()
 
     /** The header shows the first eight search-multi results, personal items first. */
     fun quickItems(edition: Long, term: String): List<CatalogueItem> {
         if (term.trim().length < 2) return emptyList()
         val types = metadata.types.mapTo(mutableSetOf()) { it.id }
-        return matching(edition,null,term,emptySet(),JsonObject(emptyMap()))
+        return matching(edition,null,term,CatalogueScope(),JsonObject(emptyMap()))
             .filter { it.typeId in types }
             .sortedWith(compareBy<CatalogueItem>({ it.userId == null }, { it.id }))
             .take(8).toList()
     }
 
-    private fun matching(edition: Long, type: Long?, term: String, publications: Set<Long>,
+    private fun matching(edition: Long, type: Long?, term: String, sources: CatalogueScope,
                          filters: JsonObject): Sequence<CatalogueItem> {
         val query = term.searchKey()
         val fields = filters.fieldFilters()
         return entries.values.asSequence().filter { item ->
-            !item.hidden && (type == null || item.typeId == type) &&
-                (publications.isEmpty() || item.matchesBooks(publications)) && fields.all { it.matches(item, entries) } &&
-                item.compatibility.any { it.sourceVersionId == edition && it.status in setOf("native", "compatible") } &&
+            (type == null || item.typeId == type) && sources.accepts(item, edition) &&
+                fields.all { it.matches(item, entries) } &&
                 (query.isBlank() || item.name.searchKey().contains(query) || item.nameEn.orEmpty().searchKey().contains(query))
         }
     }
@@ -256,12 +264,13 @@ class Catalogue internal constructor(
     }
 
     suspend fun page(context: GameContext, type: Long?, term: String, book: Long?, offset: Int, limit: Int = 40,
-                     books:Set<Long> = emptySet(),filters:JsonObject=JsonObject(emptyMap())): List<CatalogueItem> {
+                     books:Set<Long> = emptySet(),filters:JsonObject=JsonObject(emptyMap()),
+                     sources:CatalogueScope = CatalogueScope()): List<CatalogueItem> {
         val q = encode(term.trim())
         val selected=if (book==null) books else setOf(book)
         require(selected.all { it>0 })
         val filter=buildString {
-            if(selected.isNotEmpty()) append("&contentSourceIds="+selected.sorted().joinToString(","))
+            append(sources.narrow(selected).parameters())
             if(filters.isNotEmpty()) append("&filters="+encode(filters.toString()))
         }
         val scope = context.scope() + filter
@@ -360,14 +369,14 @@ class Catalogue internal constructor(
         http.json("/items/by-ids?ids=$id").items<CatalogueItem>().singleOrNull { it.id == id }
             ?: throw Problem(404, "Запись не найдена.")
 
-    suspend fun families(context: GameContext, types: Set<Long>): List<CatalogueItem> = coroutineScope {
+    suspend fun families(context: GameContext, types: Set<Long>, sources: CatalogueScope = CatalogueScope()): List<CatalogueItem> = coroutineScope {
         val permits = Semaphore(3)
         types.map { id ->
             async {
                 permits.withPermit {
                     buildList {
                         do {
-                            val page = page(context, id, "", null, size, 250)
+                            val page = page(context, id, "", null, size, 250, sources = sources)
                             addAll(page)
                         } while (page.size == 250)
                     }

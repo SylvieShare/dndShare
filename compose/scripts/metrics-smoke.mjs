@@ -90,7 +90,30 @@ export async function metricsSmoke(page, url, capture, requests) {
     await tap(x,109)
     await capture('metrics-'+name+'-sources')
   }
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(600)
+  await tap(355, 36)
+  await capture('metrics-source-menu')
+  await tap(169, 271)
+  await capture('metrics-sources')
+  await tap(343, 756)
+  await tap(344, 674)
+  await capture('metrics-source-selection')
+  await tap(193, 654)
   assert.equal(writes(), initial + 5)
+  const saved = page.waitForResponse(r => r.url() === endpoint && r.request().method() === 'PATCH', {timeout: 8500})
+  await tap(306, 882)
+  const result = await saved
+  assert.ok(result.ok())
+  const patches = result.request().postDataJSON().patches
+  assert.equal(patches.length, 1)
+  assert.deepEqual(patches[0].path, ['settings'])
+  assert.deepEqual(patches[0].value.contentSources, {mode:'selected', ids:[2], allowLegacy:true})
+  const hero = await (await page.request.get(url+'api/char/hero')).json()
+  const data = (hero.char ?? hero.character ?? hero).data
+  assert.deepEqual(data.settings.contentSources, patches[0].value.contentSources)
+  assert.deepEqual(data.values.states.map(row => row.effect_id).sort(), [190, 191])
+  assert.equal(writes(), initial + 6)
 }
 
 // A nullable magic reference must render exactly like a missing reference.

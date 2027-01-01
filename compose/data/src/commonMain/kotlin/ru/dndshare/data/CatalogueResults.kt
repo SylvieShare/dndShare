@@ -1,5 +1,6 @@
 package ru.dndshare.data
 
+import ru.dndshare.client.character.CatalogueScope
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -26,10 +27,10 @@ internal val catalogueOrder = compareBy<CatalogueItem>({ it.name.searchKey() }, 
 
 /** The multi-type endpoint returns at most 30 hits and ignores pagination.
  * Only expand a saturated result when the user explicitly opens the full list. */
-suspend fun Catalogue.allMatches(context: GameContext, term: String, books: Set<Long>): List<CatalogueItem> {
+suspend fun Catalogue.allMatches(context: GameContext, term: String, books: Set<Long>, sources: CatalogueScope = CatalogueScope()): List<CatalogueItem> {
     val query = term.trim()
     if (query.isEmpty()) return emptyList()
-    val preview = page(context, null, query, null, 0, 30, books)
+    val preview = page(context, null, query, null, 0, 30, books, sources = sources)
     if (preview.size < 30) return preview.filterNot { it.hidden }.distinctBy { it.id }.sortedWith(catalogueOrder)
     val types = (cachedIndex(context.sourceVersionId) ?: index(context)).types.map { it.id }.distinct()
     val permits = Semaphore(3)
@@ -40,7 +41,7 @@ suspend fun Catalogue.allMatches(context: GameContext, term: String, books: Set<
                     val rows = linkedMapOf<Long, CatalogueItem>()
                     var offset = 0
                     do {
-                        val batch = page(context, type, query, null, offset, 500, books)
+                        val batch = page(context, type, query, null, offset, 500, books, sources = sources)
                         val before = rows.size
                         for (row in batch) rows[row.id] = row
                         if (batch.size == 500 && rows.size == before)
