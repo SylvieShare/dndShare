@@ -80,3 +80,15 @@ test('visual audit distinguishes missing scenarios, missing evidence and warning
   assert.deepEqual(audit().visual['sheet.two'].warnings,['sheet · 390'])
   assert.equal(audit().gaps.length,4)
 })
+
+import {brief} from './brief.mjs'
+test('working summary points to the same entry points as the registry',()=>{
+  const text=brief('sheet.hp')
+  assert.match(text,/sheet\.hp P1/)
+  assert.match(text,/compose\/shared\/.*\/characters\/SheetPage\.kt/)
+  assert.match(text,/compose\/rules\/.*\/client\/character/)
+  assert.match(text,/dnd-controls/)
+  assert.match(brief('party'),/party\.events/)
+  assert.match(brief(),/Разделы:/)
+  assert.throws(()=>brief('unregistered'),/Unknown area/)
+})

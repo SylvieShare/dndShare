@@ -21,6 +21,14 @@ export const areas = {
   admin: ['Администрирование и диагностика','Vue','features/admin','tools/ToolsPages.kt','data/Administration','/admin'],
 }
 
+// Paths used by the validator and the compact working summary.
+export const uiRoot='compose/shared/src/commonMain/kotlin/ru/dndshare/preview/'
+export function ownerPath(owner){
+  const [module,...parts]=owner.split('/')
+  const base='compose/'+module+'/src/commonMain/kotlin/ru/dndshare/'
+  return base+(module==='rules'?'client/':'data/')+parts.join('/')+(module==='rules'?'':'.kt')
+}
+
 // Дополнительные каталоги Vue без собственного маршрута.
 export const features = {
   shell: 'home notifications', account: 'account auth tutorials', books: 'handbook items',

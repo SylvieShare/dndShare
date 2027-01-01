@@ -3,12 +3,11 @@ import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {wizardScenes} from '../scripts/wizard-review.mjs'
 import {cases} from '../scripts/visual-cases.mjs'
-import {areas, scenarios, evidence, features} from './registry.mjs'
+import {areas, scenarios, evidence, features, uiRoot as ui, ownerPath} from './registry.mjs'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const read = file => fs.readFileSync(path.join(root,file),'utf8')
 const words = s => s?.split(/\s+/).filter(Boolean) ?? []
-const ui = 'compose/shared/src/commonMain/kotlin/ru/dndshare/preview/'
 const sheet = read(ui+'characters/SheetChrome.kt')
 function members(name,prefix='') {
   const block = sheet.split('enum class '+name+'(')[1]?.split('{')[1]?.split(/[;}]/)[0]
@@ -59,8 +58,7 @@ export function validate(groups=areas, entries=scenarios, proofs=evidence, expec
     if (!baseline.roots.includes(vue)) errors.push('Unknown Vue source '+vue)
     exists(ui+view)
     if (view.includes("/")) coverage.ui.push(view.split("/")[0])
-    const [module,...parts]=owner.split('/')
-    exists('compose/'+module+'/src/commonMain/kotlin/ru/dndshare/'+(module==='rules'?'client/':'data/')+parts.join('/')+(module==='rules'?'':'.kt'))
+    exists(ownerPath(owner))
     coverage.routes.push(...words(routes))
   }
   for (const [id,p,status,goal,smoke,scenes,tabs] of entries) {
