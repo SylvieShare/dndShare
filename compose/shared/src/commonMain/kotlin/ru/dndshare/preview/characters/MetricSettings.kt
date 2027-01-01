@@ -116,7 +116,7 @@ internal fun MetricSettings(metric: HeaderMetric, editor: SheetEditor, derived: 
     ) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (metric) {
-                HeaderMetric.Armor -> ArmorBreakdown(derived.armor)
+                HeaderMetric.Armor -> ArmorBreakdown(derived)
                 HeaderMetric.Speed -> {
                     if (editable) StatBaseField(draft, enabled, limits, "Базовая скорость, фт") { score = it }
                     else ShareValueRow("Базовая скорость", "$initialBase фт")
@@ -150,16 +150,17 @@ internal fun MetricSettings(metric: HeaderMetric, editor: SheetEditor, derived: 
             else for (row in data["bonuses"].arrayValue().map { it.bonusRow() })
                 ShareValueRow(row.label().ifBlank { "Бонус" }, signed(row["value"].number()))
             if (editable && !valid) ShareHint("Проверьте поправки и базовое значение.")
-            if (initiative) {
+            if (initiative || proficiency) {
                 ShareMenuDivider()
                 ShareSecondaryButton({
                     close()
-                    editor.rolls.prompt(SheetRollRequest("Инициатива", kind = "initiative", ability = 2,
+                    editor.rolls.prompt(if (proficiency) derived.proficiencyRoll()
+                        else SheetRollRequest("Инициатива", kind = "initiative", ability = 2,
                         bonus = derived.initiativeScore(), eventData = buildJsonObject { put("sheetInitiative", true) }))
                 }, Modifier.fillMaxWidth(), enabled = !editor.rolls.pending && patches.isEmpty() && !changed && valid) {
                     SystemDie(20, 22.dp, face = null, tint = Share.colors.highlight)
                     Spacer(Modifier.width(8.dp))
-                    Text("Бросить инициативу")
+                    Text(if (proficiency) "Бросить с бонусом мастерства" else "Бросить инициативу")
                 }
                 if (patches.isNotEmpty()) ShareHint("Сохраните изменения перед броском.")
             }

@@ -26,5 +26,7 @@ class EquipmentSourceTest {
         visible(hasText("15"))
         visible(hasText("КД")).performTouchInput { click() }
         visible(hasText("Броня странника",substring=true))
+        visible(hasText("Ловкость не учитывается"))
+        visible(hasText("Щит не экипирован"))
     }
 }

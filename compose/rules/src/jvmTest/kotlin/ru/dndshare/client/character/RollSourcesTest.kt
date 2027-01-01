@@ -41,6 +41,19 @@ class RollSourcesTest {
         assertEquals(RollSource("Грация","+4",effect),view.initiativeSources.single())
     }
 
+    @Test fun proficiencyRollUsesOnlyTheProjectedBonusAndExplicitMode() {
+        val defense=DefenseValue(-1,-1,-1,13,0,0,emptyList(),0,13)
+        val metrics=SheetMetrics(emptyMap(),0,5,20,30,defense,RestPolicy(0,0,emptyMap()))
+        val view=DndDerivedValues(sheet,mapOf(42L to focus,51L to armor),calculated=SheetTotals(metrics,emptyMap()))
+        val request=view.proficiencyRoll()
+        assertTrue(request.isProficiencyRoll)
+        assertFalse(request.repeatable)
+        assertTrue(view.modeSources(request).isEmpty())
+        assertEquals(17,rollSheet(request,view,natural=listOf(12)).total)
+        assertEquals(23,rollSheet(request,view,"advantage",listOf(10,18)).total)
+        assertFailsWith<IllegalArgumentException>{prepareD20Roll(request.copy(bonus=4),view)}
+    }
+
     @Test fun stealthFollowsTheDictionaryEvenForRenamedSkills() {
         for (stealth in listOf(3L, 4L)) {
             val meta = if (stealth == 3L) HandbookMetadata() else HandbookMetadata(suggests = mapOf(

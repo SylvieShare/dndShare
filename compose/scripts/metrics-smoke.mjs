@@ -50,7 +50,18 @@ export async function metricsSmoke(page, url, capture, requests) {
   await tap(338, 665)
   assert.equal((await save('initiative')).use_dex, true)
   await tap(225, 109)
-  await tap(335, 680)
+  await capture('metrics-proficiency')
+  await tap(180, 805)
+  await capture('metrics-proficiency-roll')
+  const posted=page.waitForResponse(r=>r.url()===url+'api/char/hero/dice-roll'&&r.ok(),{timeout:8000})
+  await tap(290, 360)
+  const {prepared} = (await posted).request().postDataJSON()
+  assert.equal(prepared.request.kind, 'ability_check')
+  assert.equal(prepared.request.eventData.sheetProficiency, true)
+  assert.equal(prepared.flat, 2)
+  assert.equal(writes(), initial + 3)
+  await tap(225, 109)
+  await tap(335, 610)
   assert.equal((await save('prof_bonus')).auto, false)
 
   await tap(291, 109)
@@ -115,4 +126,17 @@ export async function equipmentSourceSmoke(page,url,capture,requests){
   await page.mouse.click(32,109)
   await capture('equipment-source-armor',650)
   assert.ok(!requests.some(r=>r.startsWith('PATCH /char/hero/data')))
+}
+
+export const configureEquipmentSource=({hero,items})=>{
+  const values=hero.data.values
+  values.items.equipped=[{uid:'mail',item_id:230,magic_item_id:null,count:1}]
+  const charm=items.find(item=>item.id===231)
+  Object.assign(charm.data,{activation:'carried',attunement:'none',
+    hp_bonuses:[{base:3},{base:5,activation:'equipped'}]})
+  for(const [index,params] of [{},{creation:{expired:true}},{magic:{lost:true}}].entries()){
+    const uid='charm-'+index
+    values.items.sections[0].slots[uid]=index+2
+    values.items.sections[0].items.push({uid,item_id:231,magic_item_id:null,count:1,params})
+  }
 }

@@ -14,7 +14,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url'
 import {normalScene} from './normal-smoke.mjs'
 import {characterStates} from './character-states.mjs'
 import {fixtureApi} from './fixture-api.mjs'
-import {reviewCharacter,swipeFrames} from './review-scenes.mjs'
+import {reviewCharacter,swipeFrames,openSheetControl} from './review-scenes.mjs'
 
 const root=path.join(path.dirname(fileURLToPath(import.meta.url)),'..')
 if(!process.argv[2])throw Error('Provide the existing local Vue dist directory')
@@ -175,6 +175,7 @@ try {
               const seen=scene?scene.seen.size:api.requests.filter(row=>row.startsWith('GET /maps/models/')&&row.endsWith('/lod')).length
               if(seen<2)throw Error('Missing 3D models at '+width+' in '+client+' '+key)
             }
+            await openSheetControl(page,key,client)
             await save(page,key,title,warnings)
           }
           await maps?.close()

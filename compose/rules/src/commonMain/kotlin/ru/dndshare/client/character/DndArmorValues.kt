@@ -110,6 +110,9 @@ internal class ArmorSources(private val derived:DndDerivedValues) {
         }
     }
 
+    fun describe(out:DefenseValue) =
+        armorDetails(derived,out,options,formulas.getOrNull(out.formula)?.rule)
+
     fun read(out:DefenseValue):ArmorReadout {
         val body=options.getOrNull(out.body)?.item
         val shield=options.getOrNull(out.shield)?.item

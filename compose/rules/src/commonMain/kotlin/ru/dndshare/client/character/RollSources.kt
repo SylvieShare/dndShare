@@ -24,6 +24,7 @@ private fun DndDerivedValues.stealthId(): Long {
 }
 
 internal fun DndDerivedValues.modeSources(request: SheetRollRequest): List<RollSource> = buildList {
+    if (request.isProficiencyRoll) return@buildList
     val tool = items[request.sourceItemId]?.typeId == 14L && request.kind == "ability_check"
     val context = if (tool) request.ruleContext().copy(kind = "tool", target = null) else request.ruleContext()
     for (source in rules("roll_mode", context)) {

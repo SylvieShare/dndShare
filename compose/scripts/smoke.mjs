@@ -1,3 +1,4 @@
+import {configureEquipmentSource} from './metrics-smoke.mjs'
 import {configurePartySheet} from './fixture-party.mjs'
 import {configureHeavySheet} from './fixture-heavy-sheet.mjs'
 import {configureMetrics,configureStatMenu} from './fixture-stat.mjs'
@@ -378,18 +379,7 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
     values.spells.tabs[0].spells=values.spells.tabs[0].spells.filter(row=>row.id===53)
     values.spells.grants=[53,96].map(id=>({id,key:'magic_item:980:moon:spell:'+id,casting_ability:5,
       source:{kind:'magic_item',item_id:980,entry_key:'moon',label:'Знак луны'}}))
-  } : process.argv.includes('--equipment-source') ? ({hero,items})=>{
-    const values=hero.data.values
-    values.items.equipped=[{uid:'mail',item_id:230,magic_item_id:null,count:1}]
-    const charm=items.find(item=>item.id===231)
-    Object.assign(charm.data,{activation:'carried',attunement:'none',
-      hp_bonuses:[{base:3},{base:5,activation:'equipped'}]})
-    for(const [index,params] of [{},{creation:{expired:true}},{magic:{lost:true}}].entries()){
-      const uid='charm-'+index
-      values.items.sections[0].slots[uid]=index+2
-      values.items.sections[0].items.push({uid,item_id:231,magic_item_id:null,count:1,params})
-    }
-  } : process.argv.includes('--rest-dice') ? ({hero})=>{
+  } : process.argv.includes('--equipment-source') ? configureEquipmentSource : process.argv.includes('--rest-dice') ? ({hero})=>{
     hero.data.values.hp={current:28,max:29,temp:2,hitDice:[{die:'d8',total:2,used:0},{die:'d10',total:2,used:2}]}
     hero.data.values.CON={value:14}
   } : process.argv.includes('--v20-mixed') ? ({heroes})=>{

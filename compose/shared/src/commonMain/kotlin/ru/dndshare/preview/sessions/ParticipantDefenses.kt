@@ -131,7 +131,7 @@ private fun DefenseIndicators(sheet:CharacterSheet,library:Request<Library>) {
     if (expanded) ActionMenu({expanded=false},title={ShareHeading("КД и пассивные показатели")}) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(5.dp)) {
             ShareValueRow("Класс доспеха",armor.total.toString())
-            ArmorBreakdown(armor)
+            ArmorBreakdown(derived)
             for ((name,bonus) in armorAdjustments(sheet.values["armor"].objectValue()["bonuses"]))
                 ShareValueRow(name,signed(bonus))
             for (check in passive) {

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 export function reviewCharacter(data) {
   const values = data.hero.data.values
   values.STR.value.base = 10
+  data.types.push({id:15,name:"Эффекты",fields:[],countItems:data.items.filter(item=>item.typeId===15).length})
   values.prof_bonus = {v:2}
   data.types.push({id:1,name:'Оружие',fields:[{key:'tags',type:'suggest_array',suggest_id:14}]})
   values.weapon = [
@@ -84,4 +85,31 @@ export async function swipeFrames(page, save, warnings) {
   }
   assert.equal(tab(),desktop?'spells':'weapons','Unexpected tab at '+width+' in '+page.url())
   await save(page,'swipe-end',desktop?'Десктоп · клик по магии':'Свайп · конец',warnings)
+}
+
+// The Compose client renders to a canvas. Probe the compact and wide layouts
+// separately, and fail if the click leaves the sheet unchanged.
+export async function openSheetControl(page,key,client){
+  const {width,height}=page.viewportSize()
+  const desktop=width>=1200
+  const metric=index=>desktop?[518+index*80,31]:[Math.round((index+0.5)*Math.min(87,width/6)),105]
+  const controls={
+    'sheet-health':[desktop?[377,48]:[width>=600?240:180,48],'button[aria-label^="Здоровье"]'],
+    'sheet-speed':[metric(1),'button[aria-label="Скорость"]'],
+    'sheet-initiative':[metric(2),'button[aria-label="Инициатива"]'],
+    'sheet-proficiency':[metric(3),'button[aria-label="Мастерство"]'],
+    'sheet-dice':[metric(4),'button[aria-label="Кубики персонажа"]'],
+    'sheet-states':[metric(5),'button[aria-label="Добавить состояние"]'],
+    'sheet-armor':[metric(0),'button[aria-label^="КД"]'],
+    'sheet-roll':[desktop?[370,175]:[width>=600?width/2-50:width-54,305],'.skill-chip[aria-label^="Атлетика"]'],
+  }
+  if(!Object.hasOwn(controls,key))return
+  const [[x,y],selector]=controls[key]
+  const clip={x:10,y:215,width:width-20,height:height-249}
+  const body=()=>page.screenshot({clip,scale:'css'})
+  const before=await body()
+  if(client)await page.mouse.click(x,y,{delay:50})
+  else await page.locator(selector).filter({visible:true}).first().click({timeout:3800})
+  await page.waitForTimeout(900)
+  if(before.equals(await body()))throw Error('Control did not open: '+key+' at '+width+' client '+client)
 }

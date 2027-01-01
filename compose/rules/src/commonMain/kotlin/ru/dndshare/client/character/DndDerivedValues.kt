@@ -153,6 +153,7 @@ class DndDerivedValues(
 
     fun hpMaximum():Int=calculated?.metrics?.maximum ?: sheet.hpMaximum(items)
     val armor by lazy { gear.read(metrics.defense) }
+    val armorDetails by lazy { gear.describe(metrics.defense) }
     internal val initiativeRules by lazy { rules("check_bonus",RuleContext(kind="initiative",ability=2)) }
     val initiativeSources by lazy {
         initiativeRules.zip(metrics.initiativeEffects).mapNotNull { (source, amount) ->

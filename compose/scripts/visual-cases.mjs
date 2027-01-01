@@ -1,4 +1,12 @@
 export const cases=[
+  ['sheet-health','Хиты · калькулятор','char/hero'],
+  ['sheet-armor','Показатели · класс доспеха','char/hero'],
+  ['sheet-roll','Проверка · Атлетика','char/hero'],
+  ['sheet-speed','Показатели · скорость','char/hero'],
+  ['sheet-initiative','Показатели · инициатива','char/hero'],
+  ['sheet-proficiency','Показатели · мастерство','char/hero'],
+  ['sheet-dice','Показатели · кубики','char/hero'],
+  ['sheet-states','Показатели · состояния','char/hero'],
   ['home','Стартовый экран',''],['heroes','Персонажи','chars'],['sheet','Лист D&D','char/hero'],
   ['index','Справочник','handbook'],['maps','Карты','maps'],['session','Мастер','sessions/table'],
   ['blocks','Блоки сцены','sessions/table'],['account','Аккаунт','account'],['admin','Администрирование','admin'],

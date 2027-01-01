@@ -14,6 +14,16 @@ for(const domain of Object.keys(inventory)) test('new '+domain+' requires a scen
   const changed={...inventory,[domain]:[...inventory[domain],'added']}
   assert.ok(validate(undefined,undefined,undefined,changed).includes('Untracked '+domain+' added'))
 })
+test('sheet control comparisons stay assigned to their own scenarios',()=>{
+  for (const [key, controls] of Object.entries({
+    'sheet.hp':['health'],
+    'sheet.metrics':['armor','speed','initiative','proficiency','dice','states'],
+    'dice.roll':['roll'],
+  })) {
+    const scenes=scenarios.find(row=>row[0]===key)[5].split(' ')
+    for(const control of controls) assert.ok(scenes.includes('sheet-'+control),key+' '+control)
+  }
+})
 test('new sheet design is authoritative',()=>{
   const altered=structuredClone(areas)
   altered.sheet[1]='Vue'

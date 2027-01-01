@@ -21,6 +21,16 @@ data class PreparedD20Roll(
     val bonusExpression: String = "",
 )
 
+/** The proficiency shortcut is a plain d20 plus the final proficiency bonus.
+ * It has no linked ability, skill, exhaustion adjustment or combat trigger. */
+fun DndDerivedValues.proficiencyRoll() = SheetRollRequest(
+    title = "Бонус мастерства", kind = "ability_check", bonus = proficiency,
+    eventData = buildJsonObject { put("sheetProficiency", true) }, repeatable = false,
+)
+
+internal val SheetRollRequest.isProficiencyRoll: Boolean
+    get() = kind=="ability_check" && ability==null && eventData["sheetProficiency"]==JsonPrimitive(true)
+
 fun prepareD20Roll(
     request: SheetRollRequest,
     derived: DndDerivedValues,
@@ -28,6 +38,10 @@ fun prepareD20Roll(
     random: Random = Random.Default,
 ): PreparedD20Roll {
     require(request.formula == null)
+    if (request.isProficiencyRoll) {
+        require(request.bonus == derived.proficiency) { "Бонус мастерства изменился. Откройте бросок заново." }
+        return PreparedD20Roll(request, automaticRollMode(selectedMode, emptyList()), request.bonus, emptyList(), 0, emptyList())
+    }
     val (effects, names) = rollEffects(derived, request)
     val scope = if (request.kind == "skill_check") "ability_check" else request.kind
     val minimum =
