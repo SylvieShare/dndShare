@@ -53,68 +53,6 @@ internal suspend fun previewRequest(enabled:Boolean,timeout:Int,request:(JsAny?)
 }""")
 private external fun fetchApi(path: String, method: String, body: String?, controller:JsAny?): Promise<JsString>
 
-@JsFun("""(op,key,expected,value,other,prior,next,guards) => new Promise((resolve,reject) => {
-    const open = indexedDB.open('dndshare-compose',1)
-    open.onerror = () => reject(open.error)
-    open.onupgradeneeded = () => open.result.createObjectStore('records')
-    open.onsuccess = () => {
-        const db = open.result
-        const tx = db.transaction('records',op==='read'?'readonly':'readwrite')
-        const store = tx.objectStore('records')
-        let output = null
-        const profile=op==='read' && other==='profile' ? store.get('profile') : null
-        if (op==='clear') store.delete(IDBKeyRange.bound(key,key+'\uffff'))
-        else if (op==='keys') {
-            const req=store.getAllKeys(IDBKeyRange.bound(key,key+'\uffff'))
-            req.onsuccess=()=>{output=JSON.stringify(req.result)}
-        } else if (op==='prune') {
-            const owner=store.get('profile')
-            owner.onsuccess=()=>{
-                if ((owner.result??null)===expected) store.delete(IDBKeyRange.bound(key,key+'\uffff'))
-            }
-        }
-        else {
-            const write = (k,old,v) => {
-                if (old===v) return
-                if (v===null) store.delete(k)
-                else store.put(v,k)
-            }
-            const req = store.get(key)
-            req.onsuccess = () => {
-                const before = req.result ?? null
-                if (op==='read') { output=profile ? [before,profile.result??null] : before; return }
-                if (before!==expected) return
-                if (other===null) {
-                    write(key,expected,value)
-                    output='ok'
-                    return
-                }
-                const check = store.get(other)
-                check.onsuccess = () => {
-                    if ((check.result ?? null)!==prior) return
-                    const rows=guards===null?[]:Object.entries(JSON.parse(guards))
-                    const checkNext=i=>{
-                        if(i===rows.length){
-                            write(key,expected,value)
-                            write(other,prior,next)
-                            output='ok'
-                            return
-                        }
-                        const [name,old]=rows[i]
-                        const guard=store.get(name)
-                        guard.onsuccess=()=>{if((guard.result??null)===old)checkNext(i+1)}
-                    }
-                    checkNext(0)
-                }
-            }
-        }
-        tx.oncomplete=()=>{db.close();resolve(JSON.stringify(output))}
-        tx.onabort=()=>{db.close();reject(tx.error)}
-    }
-}).catch(()=>'error')""")
-private external fun transact(op: String, key: String, expected: String?, value: String?,
-    other: String?, prior: String?, next: String?, guards:String?): Promise<JsString>
-
 @JsFun("""notify => {
     try {
         const channel=new BroadcastChannel('dndshare-compose-profile')

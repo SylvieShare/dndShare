@@ -174,3 +174,8 @@ test('rollout and standalone checks cover two real release directories',()=>{
   for(const id of ['shell.rollout','shell.standalone'])
     assert.ok(evidence[id][0].includes('scripts/release/standalone-transition.mjs'),id)
 })
+
+test('profile and outbox checks cover the browser connection lifecycle',()=>{
+  for(const id of ['account.login','sync.queue'])
+    assert.ok(evidence[id][1].includes('compose/scripts/record-connection.test.mjs'),id)
+})
