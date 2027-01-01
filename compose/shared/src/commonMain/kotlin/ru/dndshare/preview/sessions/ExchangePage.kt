@@ -89,9 +89,9 @@ internal fun ExchangePage(
         Loaded(offers) { doc ->
             val rows = doc["transfers"].arrayValue().filterIsInstance<JsonObject>()
             if (rows.isEmpty()) ShareHint("Нет ожидающих предложений.")
-            for (row in rows) {
+            for (row in rows) key(row.text("id")) {
                 ShareTile(Modifier.fillMaxWidth()) {
-                    TransferSummary(row,character,participants)
+                    TransferSummary(row,character,participants,view.session.sourceVersionId)
                     val use=row.text("purpose")=="use"
                     if (use) ApplicationDecision(row)
                     fun decide(accept:Boolean) = send {
@@ -99,10 +99,7 @@ internal fun ExchangePage(
                         if (use) applied=response
                     }
                     if (row.text("recipientCharUuid") == character && row.text("status")=="pending") {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ShareButton({ decide(true) }, enabled = canSend) { Text("Принять") }
-                            ShareSecondaryButton({ decide(false) }, enabled = canSend) { Text("Отклонить") }
-                        }
+                        TransferDecisionButtons({ decide(true) }, { decide(false) }, canSend)
                     } else if (row.text("senderCharUuid")==character && row.text("status")=="pending") {
                         ShareSecondaryButton({ decide(false) },enabled=canSend) {
                             Text(if (use) "Отменить применение" else "Отозвать передачу")

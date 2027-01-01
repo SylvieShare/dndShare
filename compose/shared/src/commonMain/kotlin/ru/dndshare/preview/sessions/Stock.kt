@@ -129,14 +129,13 @@ internal fun Stock(
         val event=row["eventId"].referenceId()
         val incoming=row["addressedToDm"]==JsonPrimitive(true)
         ShareTile(Modifier.fillMaxWidth()) {
-            TransferSummary(row,null,participants)
-            ShareTextButton({ detail=row }) { Text("Описание") }
+            TransferSummary(row,null,participants,view.session.sourceVersionId,records)
             if (event!=null && row.text("status")=="pending") {
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    if (incoming) ShareButton({ send { repo.approve(view,event) } },enabled=enabled) { Text("Принять") }
-                    ShareSecondaryButton({ send { repo.resolveApplication(view,event,null) } },enabled=enabled) {
-                        Text(if (incoming) "Отклонить" else "Отозвать")
-                    }
+                val reject: () -> Unit = { send { repo.resolveApplication(view,event,null) } }
+                if (incoming) TransferDecisionButtons({ send { repo.approve(view,event) } },reject,enabled)
+                else FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp), verticalArrangement=Arrangement.Center) {
+                    ShareHint("Ожидает принятия",Modifier.align(Alignment.CenterVertically))
+                    ShareTextButton(reject,enabled=enabled) { Text("Отозвать") }
                 }
             }
         }
@@ -144,13 +143,6 @@ internal fun Stock(
     detail?.let { row ->
         val entry=row["entry"].objectValue()
         val id=entry.inventoryReference()
-        val description=entry["override"].objectValue().text("desc").ifBlank { records[id]?.data?.text("desc").orEmpty() }
-        val nav=LocalNav.current
-        FormDialog({ detail=null },scrollable=true,
-            title={ ShareHeading(row.text("name").ifBlank { row.text("itemName") }) },
-            text={ if (description.isBlank()) ShareHint("Нет описания.") else RichDescription(description) },
-            confirmButton={ if (id!=null) ShareTextButton({ detail=null;nav.go(itemAddress(id,view.session.sourceVersionId)) }) {
-                Text("В справочник")
-            } },dismissButton={ ShareTextButton({ detail=null }) { Text("Закрыть") } })
+        TransferItemDetails(row.text("name"),entry,id,view.session.sourceVersionId,records[id]) { detail = null }
     }
 }

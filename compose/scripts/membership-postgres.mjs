@@ -36,8 +36,31 @@ try{
     if(status===409)assert.match((await result.json()).desc,/передачи предметов/)
   }
   async function exclude(){
-    await tap(master,349,865)
-    await tap(master,88,831)
+    await tap(master,349,856)
+    await shot(master,'participant-menu')
+    const area=await master.screenshot({clip:{x:24,y:670,width:114,height:490}})
+    const danger=await master.evaluate(async base64=>{
+      const image=new Image()
+      image.src='data:image/png;base64,'+base64
+      await image.decode()
+      const canvas=document.createElement('canvas')
+      canvas.width=image.width;canvas.height=image.height
+      const context=canvas.getContext('2d')
+      context.drawImage(image,0,0)
+      const pixels=context.getImageData(0,0,image.width,image.height).data
+      const rows=[]
+      for(let y=0;y<image.height;y++){
+        let count=0
+        for(let x=0;x<image.width;x++){
+          const i=(y*image.width+x)*4
+          if(pixels[i]>175 && pixels[i]>pixels[i+1]+65 && pixels[i]>pixels[i+2]+50) count++
+        }
+        if(count>=4)rows.push(y)
+      }
+      return rows.length>=5 ? rows[Math.floor(rows.length/2)] : null
+    },area.toString('base64'))
+    assert.notEqual(danger,null,'Missing exclusion action in the roster menu')
+    await tap(master,88,670+danger)
   }
   const hidden=[]
   const panel=p=>p.screenshot({clip:{x:52,y:505,width:286,height:97}})

@@ -1,10 +1,13 @@
 package ru.dndshare.preview.sessions
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -26,6 +29,7 @@ private fun TransferDirection(incoming:Boolean) {
 /** Names come from the transfer snapshot. A current portrait can supplement a missing snapshot image. */
 @Composable
 internal fun TransferSummary(row: JsonObject, character: String?, participants: List<JsonObject>,
+                             edition: Long?, records: Map<Long,CatalogueItem> = emptyMap(),
                              recipientImage: String = "", chronicle: Boolean = false) {
     val incoming = if (character!=null) row.text("recipientCharUuid")==character
         else !chronicle && row["addressedToDm"]==JsonPrimitive(true)
@@ -46,11 +50,27 @@ internal fun TransferSummary(row: JsonObject, character: String?, participants: 
         if (incoming) TransferDirection(incoming)
     }
     if (title.isNotBlank()) {
-        val item=source["itemId"].referenceId() ?: row["entry"].objectValue().inventoryReference()
-        val detail=title+if (count>1) " × $count" else ""
-        val nav=LocalNav.current
-        if (item!=null && item>0) ShareTextButton({ nav.go(itemAddress(item,null)) }) { Text(detail) }
-        else Text(detail,fontWeight=FontWeight.SemiBold)
+        val entry = row["entry"].objectValue()
+        val id = (entry.inventoryReference() ?: source["itemId"].referenceId())?.takeIf { it > 0 }
+        val record = records[id]
+        val detail = title + if (count > 1) " × $count" else ""
+        val description = entry["override"].objectValue().text("desc")
+        val canView = id != null || description.isNotBlank()
+        var open by remember(row.text("id"), row.text("eventId"), title, id, edition, canView) {
+            mutableStateOf(false)
+        }
+        val click = if (canView) Modifier.clip(MaterialTheme.shapes.small)
+            .clickable(role=Role.Button, onClickLabel="Описание предмета") { open = true } else Modifier
+        Row(Modifier.fillMaxWidth().then(click).heightIn(min = 40.dp).padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (record?.iconImageUrl != null) {
+                Artwork(record.iconImageUrl, title, Modifier.size(28.dp), handbook=true, fit=true)
+            } else Icon(painterResource(Res.drawable.lucide_box), null, Modifier.size(22.dp), tint=Share.colors.secondary)
+            ShareTitle(detail, Modifier.weight(1f), fontSize=14.sp, fontWeight=FontWeight.SemiBold)
+            if (canView) Icon(painterResource(Res.drawable.lucide_chevron_right), null, Modifier.size(16.dp),
+                tint=Share.colors.secondary)
+        }
+        if (open && canView) TransferItemDetails(title, entry, id, edition, record) { open = false }
     }
     if (chronicle) {
         val (label,tint,icon) = when (row.text("status")) {
@@ -62,5 +82,40 @@ internal fun TransferSummary(row: JsonObject, character: String?, participants: 
             Icon(painterResource(icon),null,Modifier.size(16.dp),tint=tint)
             Text(label,color=tint,fontSize=13.sp,fontWeight=FontWeight.SemiBold)
         }
+    }
+}
+
+@Composable
+internal fun TransferItemDetails(
+    title: String, entry: JsonObject, id: Long?, edition: Long?, known: CatalogueItem?, close: () -> Unit,
+) {
+    val space = LocalSpace.current
+    val nav = LocalNav.current
+    val request = if (id != null && known == null) rememberRequest(space, id) { space.catalogue.itemsByIds(setOf(id)) }
+        else null
+    val item = known ?: request?.value?.get(id)
+    val description = entry["override"].objectValue().text("desc").ifBlank { item?.data?.text("desc").orEmpty() }
+    FormDialog(close,scrollable=true,title={ ShareHeading(title) },text={
+        when {
+            description.isNotBlank() -> RichDescription(description)
+            request?.loading == true -> ShareHint("Загружаем описание…")
+            request?.failure != null -> Column {
+                ShareHint(request.failure.orEmpty())
+                ShareTextButton(request::retry) { Text("Повторить") }
+            }
+            else -> ShareHint("Нет описания.")
+        }
+    },confirmButton={
+        if (id != null) ShareTextButton({ close(); nav.go(itemAddress(id,edition)) }) { Text("В справочник") }
+    },dismissButton={ ShareTextButton(close) { Text("Закрыть") } })
+}
+
+@Composable
+internal fun TransferDecisionButtons(
+    accept: () -> Unit, reject: () -> Unit, enabled: Boolean, acceptLabel: String = "Принять",
+) {
+    FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp), verticalArrangement=Arrangement.spacedBy(4.dp)) {
+        ShareButton(accept, enabled=enabled) { Text(acceptLabel) }
+        ShareTextButton(reject, enabled=enabled) { Text("Отклонить") }
     }
 }

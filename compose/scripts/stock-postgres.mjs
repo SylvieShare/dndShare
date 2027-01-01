@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import {sessionFixture,json} from './postgres-session.mjs'
+import {waitForCanvasLabel} from './canvas-actions.mjs'
 
 const [origin,hero,scenario]=process.argv.slice(2)
 const {browser,requests,errors,sessions,login,actor,shot,tap}=await sessionFixture(origin,hero,scenario==='catalogue'?'stock-catalogue':'stock')
@@ -81,7 +82,21 @@ async function exchange({master,owner,uuid,room,inventory,contents,add,open}){
   await tap(owner,302,41)
   await tap(owner,125,190)
   await shot(owner,'decision')
-  await tap(owner,118,323)
+  async function inspectTransfer(page, y, label) {
+    const address = page.url()
+    const before = await contents()
+    const writes = requests.filter(row => / (POST|PATCH|DELETE) /.test(row)).length
+    await tap(page,137,y)
+    await waitForCanvasLabel(page,{x:18,y:788,width:130,height:29})
+    await shot(page,label)
+    assert.equal(page.url(),address,'Opening a description keeps the current route')
+    await tap(page,334,884)
+    assert.equal(page.url(),address)
+    assert.deepEqual(await contents(),before,'Inspecting an offer must preserve the transfer')
+    assert.equal(requests.filter(row => / (POST|PATCH|DELETE) /.test(row)).length,writes)
+  }
+  await inspectTransfer(owner,291,'player-transfer-description')
+  await tap(owner,118,343)
   await owner.waitForTimeout(650)
   await shot(master,'accepted')
   const sheet=()=>owner.request.get(actor).then(r=>json(r))
@@ -102,7 +117,7 @@ async function exchange({master,owner,uuid,room,inventory,contents,add,open}){
   async function decide(transfer,x,result){
     const endpoint=room+'/events/'+transfer.eventId+'/'+(result==='accepted'?'approve':'application')
     const done=master.waitForResponse(r=>r.request().method()==='POST'&&r.url()===endpoint,{timeout:8000})
-    await tap(master,x,642)
+    await tap(master,x,601)
     const receipt=await json(await done)
     assert.equal(receipt.transfer.status,result)
     assert.deepEqual((await contents()).transfers,[])
@@ -110,7 +125,8 @@ async function exchange({master,owner,uuid,room,inventory,contents,add,open}){
   }
   const rejected=await giveBack()
   await shot(master,'incoming')
-  await decide(rejected,181,'rejected')
+  await inspectTransfer(master,550,'master-transfer-description')
+  await decide(rejected,175,'rejected')
   assert.deepEqual((await sheet()).data.values.items.sections[0].items,[stack])
   const accepted=await giveBack()
   await decide(accepted,74,'accepted')
@@ -124,7 +140,7 @@ async function exchange({master,owner,uuid,room,inventory,contents,add,open}){
   await tap(master,151,372)
   await tap(master,95,467)
   const [recall]=(await contents()).transfers
-  await decide(recall,73,'rejected')
+  await decide(recall,207,'rejected')
   await shot(master,'recalled')
   const final=await contents()
   assert.equal(final.entries.length,2)

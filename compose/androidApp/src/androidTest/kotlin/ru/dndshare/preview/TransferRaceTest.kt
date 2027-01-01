@@ -28,6 +28,11 @@ class TransferRaceTest {
             current.startActivity(Intent(Intent.ACTION_VIEW,
                 Uri.parse("dndshare-preview://open/sessions/table?view=events"),current,MainActivity::class.java))
         }
+        waitFor("Мел × 3")
+        ui.onNodeWithText("Мел × 3").performScrollTo().performTouchInput { click() }
+        waitFor("Оставляет заметную метку на камне.")
+        ui.onNodeWithText("В справочник").assertIsDisplayed()
+        ui.onNodeWithText("Закрыть").performClick()
         waitFor("Принять")
         ui.onNodeWithText("Принять").performScrollTo().performClick()
         waitFor("Отказали")

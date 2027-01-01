@@ -78,19 +78,15 @@ internal fun ChronicleRow(view:SessionView,entry:ChronicleEntry,transfers:Mutabl
         }
         when {
             transfer && use -> ApplicationDecision(current)
-            transfer -> TransferSummary(JsonObject(data+current),null,view.participants,
-                event.text("recipientImageUrl"),chronicle=true)
+            transfer -> TransferSummary(JsonObject(data+current),null,view.participants,view.session.sourceVersionId,
+                recipientImage=event.text("recipientImageUrl"),chronicle=true)
             data["applicationResult"] is JsonObject -> ApplicationSummary(data["applicationResult"].objectValue())
         }
         ChronicleChanges(event.text("type"),data)
         sequence()
         if (transfer && pending && master && id!=null && id>0) {
-            FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                ShareButton({ if (use && addressed) choose=true else decide(true) },enabled=!action.busy) {
-                    Text(if (use && addressed) "Выбрать цель" else "Принять")
-                }
-                ShareSecondaryButton({ decide(false) },enabled=!action.busy) { Text("Отклонить") }
-            }
+            TransferDecisionButtons({ if (use && addressed) choose=true else decide(true) },
+                { decide(false) },!action.busy,if (use && addressed) "Выбрать цель" else "Принять")
         }
         if (!choose && (!transfer || pending)) Feedback(action)
     }
