@@ -404,18 +404,20 @@ Android использует SQLite с записью блоками и хран
 
 ## Сборка
 
-Нужны Go из `go.mod`, Python 3, JDK 25, Android SDK 37 и Node из корневого файла версий в PATH. Для Android установите NDK 28.2.13676358 и CMake 3.22.1 из SDK. Сборки Android, Wasm и Kotlin для iOS берут [правила и графику](shared/content/README.md) из Compose. Веб использует [автономный декодер Basis Universal](texture/web/README.md). Для сборки клиента и тестов правил каталоги frontend и native не требуются. Сохраните общие каталоги design, internal и подмодуль UI. Сам рендер работает в Kotlin. Для линковки большого Wasm-модуля процесс Kotlin может использовать до 4 ГБ. Из корня репозитория выполните `git submodule update --init --recursive -- compose/vendor/android-share-ui`, затем перейдите в каталог `compose`. Для доступа к подмодулю нужны права чтения на GitHub. Команды для Windows:
+Нужны Go из `go.mod`, Python 3, JDK 25 и Node из корневого файла версий в PATH. Для Android установите SDK 37, NDK 28.2.13676358 и CMake 3.22.1. Сборки Android, Wasm и Kotlin для iOS берут [правила и графику](shared/content/README.md) из Compose. Веб использует [автономный декодер Basis Universal](texture/web/README.md). Для сборки клиента и тестов правил каталоги frontend и native не требуются. Сохраните общие каталоги design, internal и подмодуль UI. Сам рендер работает в Kotlin. Для линковки большого Wasm-модуля процесс Kotlin может использовать до 4 ГБ. Из корня репозитория выполните `git submodule update --init --recursive -- compose/vendor/android-share-ui`, затем перейдите в каталог `compose`. Для доступа к подмодулю нужны права чтения на GitHub. Команды для Windows:
 
 ~~~powershell
 .\gradlew.bat :checkArchitecture :rules:jvmTest :data:jvmTest :share-ui:testAndroidHostTest
 .\gradlew.bat :androidApp:assemblePreview :androidApp:lintPreview
 .\gradlew.bat :shared:testAndroidHostTest :shared:wasmJsBrowserDistribution
-.\gradlew.bat :shared:compileKotlinIosArm64 :shared:compileKotlinIosSimulatorArm64
+.\gradlew.bat "-PiosOnly=true" :shared:compileKotlinIosArm64 :shared:compileKotlinIosSimulatorArm64
 ~~~
 
 Для сверки собранных Android Preview и production Wasm запустите `python -B scripts/verify_content.py` из compose. Скрипт проверяет одинаковый состав и содержимое ресурсов в обеих сборках, сверяет справочные данные с JSON, декодер с исходными файлами, версию и полный список кэша с фактическим содержимым сайта. Профиль `ui_cycle.py release` вызывает его автоматически. Для ручной проверки в чистой копии исключите frontend до запуска Gradle, используйте `--no-build-cache` и отдельный каталог сборки. Сравнение со старым вебом запускается отдельно через [цикл проверки](UI.md).
 
-APK для тестового телефона находится в `androidApp/build/outputs/apk/preview/`. Отладка в нём выключена. Используется тот же локальный ключ, что у прежних Preview. Для публикации в магазине требуется отдельная схема подписи. Каталог `shared/build/dist/wasmJs/productionExecutable/` отдавайте по HTTP с MIME `application/wasm`. На Mac откройте `ios/DndShare.xcodeproj`, выберите симулятор Apple Silicon или настройте подпись для iPhone. Скрипт Xcode собирает и подключает DndKit. Компиляция Kotlin на Windows проверяет исходники, для линковки, проверки Swift и запуска потребуется Xcode.
+APK для тестового телефона находится в `androidApp/build/outputs/apk/preview/`. Отладка в нём выключена. Используется тот же локальный ключ, что у прежних Preview. Для публикации в магазине требуется отдельная схема подписи. Каталог `shared/build/dist/wasmJs/productionExecutable/` отдавайте по HTTP с MIME `application/wasm`.
+
+На Mac откройте `ios/DndShare.xcodeproj`, выберите симулятор Apple Silicon или настройте подпись для iPhone. Фаза Xcode собирает движок Go и подключает DndKit с `-PiosOnly=true`. Этот режим оставляет общие модули и исключает приложения Android и каталог компонентов из конфигурации Gradle. Сборка iOS работает без установленного Android SDK и NDK. Компиляция Kotlin на Windows проверяет исходники, для линковки, проверки Swift и запуска потребуется Xcode.
 
 ## История листа
 
