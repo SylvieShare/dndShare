@@ -5,6 +5,13 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import ru.dndshare.data.ScreenChannel
 
+// Every return needs a fresh grant even if the hidden state never got a frame.
+@Composable
+internal fun <T> rememberPublicScreenRequest(
+    source: Any, code: String, networkRestored: Int, load: suspend () -> T,
+): Request<T> = rememberRequest(source,code,LocalForegroundStart.current,networkRestored,
+    retainOnFailure=false,load=load)
+
 @Composable
 internal fun ScreenUpdates(
     id: String,channel: ScreenChannel?,request: Request<*>,interval: Long,action: Action? = null,

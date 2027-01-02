@@ -34,13 +34,14 @@ private class DisplayPermit(val timing:TimerSnapshot) { val state get()=timing.d
 
 /** Only consume the server's public projection. Blackout disposes all media immediately. */
 @Composable
-internal fun PlayerDisplay(code: String, audio: @Composable (String, Int) -> Unit) {
+internal fun PlayerDisplay(code: String, networkRestored: Int, audio: @Composable (String, Int) -> Unit) {
     val repo = LocalSpace.current.sessions
     val nav = LocalNav.current
     // The presentation alone grants visibility. Never retain a material
     // through a failed policy read or wait for a combat request to hide it.
-    // Never carry a grant across a return from background, even if the hidden frame was skipped.
-    val policy = rememberRequest(repo,code,LocalForegroundStart.current,retainOnFailure=false) { DisplayPermit(readTimers { repo.publicDisplay(code) }) }
+    val policy = rememberPublicScreenRequest(repo,code,networkRestored) {
+        DisplayPermit(readTimers { repo.publicDisplay(code) })
+    }
     var audioRevision by remember(repo,code) { mutableIntStateOf(0) }
     ScreenUpdates(code,ScreenChannel.Players,policy,3000L) { audioRevision++ }
     val permit = policy.value

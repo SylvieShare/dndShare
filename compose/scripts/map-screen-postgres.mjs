@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
+import {returnBeforeFrame} from './foreground-return.mjs'
 import {json,sessionFixture} from './postgres-session.mjs'
 
 const [origin,hero]=process.argv.slice(2)
@@ -121,6 +122,50 @@ try {
   await switched
   await frame('switched',p=>p.blue.n>350 && !p.green.n)
 
+  // Hold a visible snapshot and a new authorization separately while the master blacks out the map.
+  for(const [name,wake] of [
+    ['foreground',()=>returnBeforeFrame(screen)],
+    ['online',()=>screen.evaluate(()=>window.dispatchEvent(new Event('online')))],
+  ]) {
+    const previousRead=Promise.withResolvers(),previousReply=Promise.withResolvers()
+    const resumedRead=Promise.withResolvers(),resumedReply=Promise.withResolvers()
+    let intercepted=0
+    const hold=async route=>{
+      const previous=intercepted++===0
+      const reply=await route.fetch()
+      const observed=previous?previousRead:resumedRead
+      observed.resolve(await reply.json())
+      await (previous?previousReply:resumedReply).promise
+      await route.fulfill({response:reply}).catch(()=>{}) // A cancelled read can no longer be delivered.
+    }
+    const read=(observed,reason)=>Promise.race([
+      observed.promise,screen.waitForTimeout(9000).then(()=>assert.fail(reason)),
+    ])
+    await screen.route(snapshot,hold)
+    try {
+      assert.equal((await read(previousRead,'No visible refresh')).display.visible,true)
+      await publish(second.id,false)
+      await wake()
+      await frame(name+'-awaiting-authorization',p=>!p.green.n && !p.blue.n)
+      assert.equal((await read(resumedRead,'No renewed map request')).display.visible,false)
+      previousReply.resolve()
+      await screen.waitForTimeout(450)
+      await frame(name+'-ignore-previous-map-response',p=>!p.green.n && !p.blue.n)
+      const confirmed=response(data=>data.display.visible===false && data.map===null)
+      resumedReply.resolve()
+      await confirmed
+      await frame(name+'-blackout-confirmed',p=>p.lit===0)
+    } finally {
+      previousReply.resolve()
+      resumedReply.resolve()
+      await screen.unroute(snapshot,hold)
+    }
+    const visibleAgain=response(data=>data.map?.id===second.id)
+    await publish(second.id)
+    await visibleAgain
+    await frame(name+'-display-restored',p=>p.blue.n>350 && !p.green.n)
+  }
+
   // Keep the API real. Only the screen loses transport; edits continue in the master context.
   const failed=screen.waitForEvent('requestfailed',{predicate:r=>r.url()===snapshot,timeout:14000})
   const interrupt=route=>route.abort('failed')
@@ -148,7 +193,7 @@ try {
   assert.ok(calls.every(call=>call.startsWith('GET /api/public/sessions/'+displayCode+'/') ||
     ['GET /api/user/checkAuth','GET /api/sources'].includes(call)),JSON.stringify(calls))
   assert.deepEqual(errors,[])
-  console.log('Verified master and player permissions, calibrated projection, token movement, map switching, resume, blackout and revoked code')
+  console.log('Verified master and player permissions, calibrated projection, foreground and online renewal, repair after blackout and revoked code')
 } finally {
   await browser.close()
 }

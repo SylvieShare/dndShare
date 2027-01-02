@@ -309,7 +309,8 @@ fun main() {
     }
     val transport = Transport { path, method, body ->
         require(path.startsWith("/api/"))
-        Json.decodeFromString<Response>(previewRequest(path.endsWith("/preview-context"),30000) {
+        val cancellable = path.endsWith("/preview-context") || path.startsWith("/api/public/sessions/")
+        Json.decodeFromString<Response>(previewRequest(cancellable,30000) {
             fetchApi(path,method,body,it)
         })
     }

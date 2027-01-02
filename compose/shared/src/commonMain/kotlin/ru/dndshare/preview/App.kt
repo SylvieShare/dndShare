@@ -227,7 +227,11 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
                                     CompositionLocalProvider(LocalWindow provides DndSizes.window(maxWidth)) {
                                         val pageMotion = Modifier.sharePageTransition(path.pageKey, history.size)
                                         if (path.startsWith("/screen/")) {
-                                            key(space, path) { PlayerDisplay(path.substringAfterLast('/')) { code,revision -> BroadcastPlayer(code,revision) } }
+                                            key(space, path) {
+                                                PlayerDisplay(path.substringAfterLast('/'),networkRestored) { code,revision ->
+                                                    BroadcastPlayer(code,revision)
+                                                }
+                                            }
                                         } else PageFrame(state,path,creation,platform=="web") {
                                             key(path.pageKey) {
                                                 pages.SaveableStateProvider(path.pageKey) {

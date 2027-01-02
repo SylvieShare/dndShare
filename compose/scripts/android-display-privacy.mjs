@@ -8,7 +8,11 @@ let mode='material',visible=true,revision=1
 const opened=Promise.withResolvers(),pending=Promise.withResolvers(),hidden=Promise.withResolvers()
 const release=Promise.withResolvers()
 const returning=Promise.withResolvers(),renewed=Promise.withResolvers()
+const pendingMap=Promise.withResolvers(),renewedMap=Promise.withResolvers()
 let hold=false
+let mapVisible=true,holdMap=false
+const publicMap={id:'table-map',document:{version:2,kind:'tiles',width:12,height:8,grid:{visible:true},tiles:[],objects:[]},
+  state:{tokens:[{id:'runner',kind:'marker',name:'Дозорный',x:6,y:4,color:'#48dd87',size:2}]}}
 const steps=[]
 const fixture={requests:api.requests,async handle(req,res){
   if(req.url.startsWith('/api/test-display/')){
@@ -22,6 +26,10 @@ const fixture={requests:api.requests,async handle(req,res){
     if(step==='blackout'){visible=false;revision++;await hidden.promise}
     if(step==='release')release.resolve()
     if(step==='reveal'){mode='material';visible=true;revision++}
+    if(step==='hold-map'){holdMap=true;mapVisible=false}
+    if(step==='map-pending')await pendingMap.promise
+    if(step==='confirm-map-blackout'){holdMap=false;renewedMap.resolve()}
+    if(step==='reveal-map')mapVisible=true
     return res.writeHead(204).end()
   }
   if(req.url===root+'presentation'){
@@ -43,13 +51,27 @@ const fixture={requests:api.requests,async handle(req,res){
     if(!res.destroyed)res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({active:true,round:1,combatants:[],graveyard:[]}))
     return
   }
+  if(req.url===root+'map'){
+    if(holdMap){
+      pendingMap.resolve()
+      await renewedMap.promise
+      if(res.destroyed)return
+    }
+    return res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({
+      display:{visible:mapVisible,mapId:publicMap.id,camera:{fit:false,x:6,y:4,cellPixels:40}},
+      map:mapVisible?publicMap:null,
+    }))
+  }
+  if(req.url===root+'map-models')return res.writeHead(200,{'Content-Type':'application/json'}).end('[]')
   return api.handle(req,res)
 }}
 try{
   await sheetFixture(fixture,'privacy','display-privacy','DisplayPrivacyTest#blackoutOvertakesPendingCombat')
-  assert.deepEqual(steps,['ready','hold','pending','renew','combat','blackout','release','reveal'])
+  await sheetFixture(fixture,'map-privacy','display-privacy','DisplayPrivacyTest#mapNeedsFreshProjectionAfterReturn')
+  assert.deepEqual(steps,['ready','hold','pending','renew','combat','blackout','release','reveal',
+    'hold-map','map-pending','confirm-map-blackout','reveal-map'])
   assert.ok(!api.requests.some(r=>r.includes('/sessions/table')||r.includes('/char/')))
-  console.log('Android letter hidden during combat load, blackout retained after late reply, explicit reveal verified')
+  console.log('Android map and letter need fresh permission on return. Verified blackout and explicitly restored presentation.')
 }finally{
-  for(const signal of [opened,pending,hidden,release,returning,renewed])signal.resolve()
+  for(const signal of [opened,pending,hidden,release,returning,renewed,pendingMap,renewedMap])signal.resolve()
 }

@@ -15,8 +15,7 @@ export async function displayPrivacy(browser,url,output){
   })
   let mode='material',visible=true,revision=1
   let policyStatus=200,holdPolicy=false
-  const resume=Promise.withResolvers()
-  let returning=false
+  let renewalGate=null
   const combat=Promise.withResolvers(),retry=Promise.withResolvers()
   const name=browser.browserType().name()
   const sample=async(label,expected)=>{
@@ -46,7 +45,7 @@ export async function displayPrivacy(browser,url,output){
   const policy=()=>page.waitForResponse(r=>r.url()===root+'presentation',{timeout:9000})
   try{
     await page.route(root+'presentation',async route=>{
-      if(returning)await resume.promise
+      if(renewalGate)await renewalGate.promise
       if(holdPolicy)await retry.promise
       if(policyStatus===0)return route.abort('failed')
       const json={mode,visible,revision,timers:[],transition:'cut',displayScale:100}
@@ -63,16 +62,21 @@ export async function displayPrivacy(browser,url,output){
     await page.waitForSelector('canvas')
     await page.waitForTimeout(1000)
     await sample('letter',true)
-    returning=true
-    const renewal=page.waitForRequest(root+'presentation',{timeout:6000})
-    await returnBeforeFrame(page)
-    await renewal
-    await sample('return-pending',false)
-    returning=false
-    const renewed=policy()
-    resume.resolve()
-    await renewed
-    await sample('return-renewed',true)
+    for (const [label,wake] of [
+      ['foreground',()=>returnBeforeFrame(page)],
+      ['online',()=>page.evaluate(()=>window.dispatchEvent(new Event('online')))],
+    ]) {
+      renewalGate=Promise.withResolvers()
+      const renewal=page.waitForRequest(root+'presentation',{timeout:6000})
+      await wake()
+      await renewal
+      await sample(label+'-pending',false)
+      const renewed=policy()
+      renewalGate.resolve()
+      renewalGate=null
+      await renewed
+      await sample(label+'-renewed',true)
+    }
     mode='combat'
     revision++
     await page.waitForRequest(root+'encounter',{timeout:9000})
@@ -106,7 +110,7 @@ export async function displayPrivacy(browser,url,output){
     await sample('restored',true)
     assert.deepEqual(errors,[])
   }finally{
-    resume.resolve()
+    renewalGate?.resolve()
     combat.resolve()
     retry.resolve()
     await context.close()

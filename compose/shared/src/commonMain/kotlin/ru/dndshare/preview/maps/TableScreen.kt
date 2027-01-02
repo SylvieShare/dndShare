@@ -22,7 +22,7 @@ internal val LocalTableFullscreen=staticCompositionLocalOf<(suspend ()->Boolean)
 
 @Composable
 internal fun TableScreen(code:String,screens:PublicScreens,quality:MapQuality,networkRestored:Int) {
-    val request=rememberRequest(screens,code,retainOnFailure=false) {
+    val request=rememberPublicScreenRequest(screens,code,networkRestored) {
         val result=screens.map(code)
         val shown=result["display"].objectValue()
         val active=result["map"].objectValue()
@@ -38,13 +38,6 @@ internal fun TableScreen(code:String,screens:PublicScreens,quality:MapQuality,ne
     var movement by remember { mutableIntStateOf(0) }
     var controls by remember { mutableStateOf(false) }
     var modelRefresh by remember(code) { mutableIntStateOf(0) }
-    val initialNetwork=remember(request) { networkRestored }
-    LaunchedEffect(request,networkRestored) {
-        if (networkRestored!=initialNetwork) {
-            request.retry()
-            modelRefresh++
-        }
-    }
     LaunchedEffect(movement) {
         if (movement!=0) { controls=true;delay(2500);controls=false }
     }
