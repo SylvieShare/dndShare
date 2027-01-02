@@ -63,7 +63,8 @@ def simulator(root_certificate):
             break
     else:
         raise RuntimeError("An installed iPhone simulator runtime is required")
-    device = str(UUID(command(*simctl, "create", "DnD Share isolated API", template["deviceTypeIdentifier"], runtime)))
+    device = command(*simctl, "create", "DnD Share isolated API", template["deviceTypeIdentifier"], runtime)
+    UUID(device)
     try:
         run(*simctl, "boot", device)
         run(*simctl, "bootstatus", device, "-b")
