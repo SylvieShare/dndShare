@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {once} from 'node:events'
 import http from 'node:http'
 import {mkdirSync} from 'node:fs'
-import {join} from 'node:path'
+import {join,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {browserHost} from '../../scripts/release/browser-host.mjs'
 import {fixtureServer} from './fixture-server.mjs'
@@ -32,7 +32,7 @@ const server = site ? http.createServer((req,res)=>{
   host.serve(req,res,'standalone','dndshare.ru')
 }) : fixtureServer(handler,{spaEntries:['/map-screen/DEMO','/handbook']})
 try {
-  if(site)host=await browserHost(fileURLToPath(new URL('../..',import.meta.url)),site,120,{standalone:true})
+  if(site)host=await browserHost(fileURLToPath(new URL('../..',import.meta.url)),resolve(site),120,{standalone:true})
   server.listen(0,'127.0.0.1')
   await once(server,'listening')
   const origin='http://127.0.0.1:'+server.address().port
@@ -44,12 +44,15 @@ try {
   const errors=[]
   screen.on('pageerror',error=>errors.push(error.message))
   const get=(page,path)=>page.waitForResponse(r=>r.url()===origin+path&&r.ok(),{timeout:14000})
+  let firstFrame
   const checkFrame=async name=>{
     await waitForBlue(screen)
     assert.deepEqual(fixture.assetHits,[fixture.publicNewer],'Visible GLB must be loaded once')
     assert.deepEqual(fixture.decalHits,[fixture.shownDecal],'Visible decal must be loaded once')
     assert.equal(fixture.api.requests.filter(row=>row==='GET '+fixture.publicPath.slice(4)).length,1)
-    await screen.screenshot({path:join(output,name+'.png')})
+    const frame=await screen.screenshot({path:join(output,name+'.png')})
+    if(firstFrame)assert.ok(frame.equals(firstFrame),name+' changed the visible frame')
+    else firstFrame=frame
   }
 
   await Promise.all([

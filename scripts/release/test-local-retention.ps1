@@ -35,14 +35,20 @@ try {
         New-Item -ItemType Directory -Path "$releases\$id"|Out-Null
         Write-ReleaseJson "$releases\$id\artifact.json" @{commitSha=$id}
     }
+    $finished = [DateTime]::new(2026,12,31,9,0,0,[DateTimeKind]::Utc)
     for($i=0;$i -lt 8;$i++) {
         $id=$ids[$i]
         Write-ReleaseJson "$releases\$id\publication-test.json" @{action='publish';commit=$id;actualCommit=$id;
-            status='published';finishedUtc=[DateTime]::UtcNow.AddDays($i-10).ToString('O')}
+            status='published';finishedUtc=$finished.AddMinutes($i).ToString('O')}
     }
     $slots=@{activeCommit=$ids[1];previousCommit=$ids[2]}
-    $plan=@(Get-LocalReleaseCandidates $releases $slots)
+    $culture=[Globalization.CultureInfo]::CurrentCulture
+    try {
+        [Globalization.CultureInfo]::CurrentCulture=[Globalization.CultureInfo]::GetCultureInfo('ru-RU')
+        $plan=@(Get-LocalReleaseCandidates $releases $slots)
+    } finally { [Globalization.CultureInfo]::CurrentCulture=$culture }
     if($plan.Count -ne 1 -or $plan[0].Commit -ne $sha){throw 'Slot, latest five or pending build lost'}
+    if($plan[0].Published -ne $finished){throw 'Receipt timestamp changed'}
     Assert-Refused {Get-LocalReleaseCandidates $releases @{}} 'Both server slots'
     Assert-Refused {Remove-LocalReleaseCopy $repo '..\outside' -Apply} 'Invalid release ID'
     'extra' | Set-Content "$source\extra.txt"

@@ -42,7 +42,11 @@ function Get-LocalReleaseCandidates($Directory, $State) {
             if ($receipt.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Linked publication receipt' }
             $row = Read-ReleaseJson $receipt.FullName
             if ($row.status -eq 'published' -and $row.action -eq 'publish' -and $row.actualCommit -eq $dir.Name -and $row.commit -eq $dir.Name) {
-                [DateTimeOffset]::Parse($row.finishedUtc).UtcDateTime
+                if ($row.finishedUtc -is [DateTime]) {
+                    $row.finishedUtc.ToUniversalTime()
+                } else {
+                    [DateTimeOffset]::Parse($row.finishedUtc,[Globalization.CultureInfo]::InvariantCulture).UtcDateTime
+                }
             }
         }
         if ($times) { [pscustomobject]@{Commit=$dir.Name; Published=($times | Sort-Object -Descending | Select-Object -First 1)} }
