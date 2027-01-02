@@ -13,6 +13,7 @@ private final class Stream: NSObject, IosStream {
 }
 
 private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
+    private static let sessionCookieNames: Set<String> = ["sylvieshare-session-id", "sylvieshare-session-uuid"]
     weak var root: UIViewController?
     private var photoReply: IosReply?
     private var photoLimit = 0
@@ -102,8 +103,15 @@ private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate, 
             request.httpBody = Data(body.utf8)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
-        URLSession.shared.dataTask(with: request) { data, response, _ in
-            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let session = URLSession.shared
+        let cookieStorage = method == "POST" && path == "/api/user/logout" ? session.configuration.httpCookieStorage : nil
+        let logoutCookies = cookieStorage?.cookies(for: url)?.filter { Self.sessionCookieNames.contains($0.name) } ?? []
+        session.dataTask(with: request) { data, reply, _ in
+            let response = reply as? HTTPURLResponse
+            let code = response?.statusCode ?? 0
+            if code == 200, response?.url == url, let cookieStorage {
+                for cookie in logoutCookies { cookieStorage.deleteCookie(cookie) }
+            }
             let bytes = data ?? Data()
             if image && bytes.count > 8 * 1024 * 1024 {
                 result.finish(status: 413, body: "")

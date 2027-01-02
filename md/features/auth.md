@@ -18,9 +18,10 @@ Successful login and registration set two persistent `HttpOnly`, `SameSite=Lax`
 session cookies with a 30-day `Max-Age`, so authentication survives a browser
 restart. The server rejects sessions older than the same 30-day lifetime and
 cleans expired rows at startup. Password changes revoke previous sessions.
-Logout is a state-changing `POST`, not `GET`, and deletes the current server
-session and both cookies. Login is limited per client/login pair; registration is
-limited per client IP.
+Logout uses `POST` to revoke the current server session and expire both cookies.
+After confirmation, the iOS client also deletes the corresponding cookies from
+the app's system cookie store. Login is limited per client/login pair; registration
+is limited per client IP.
 
 The public character wizard dispatches `dndshare:request-auth` from its create
 actions; `AppAuthDialogs` opens the regular login modal and explains that login
