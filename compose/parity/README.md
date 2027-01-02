@@ -16,6 +16,25 @@
 пересоздания окна на телефоне. Парные кадры открытого меню без диагностики
 сохранены в `C:/Projects/dndshare/build/catalogue-menus-visual-checked`.
 
+Оптимизированный кандидат `347bacbfd` повторил выбор класса
+в Chromium 158, Firefox 159 и WebKit 27.2. Получены три пары кадров
+без диагностики в `C:/Projects/dndshare/build/catalogue-menus-347bacbfd-visual`.
+Архив с SHA-256 `40ffcfe1027bd79b58455962fe0d7d28b53742c3d80f29cb9e14b1c519038d40`
+собран в чистой копии
+`C:/Projects/dndshare/build/releases/347bacbfdc24e93735018b7c2b546e14720611e9/source`
+без исходников Vue и Capacitor. Репетиция перехода сохранила черновики
+и рабочую область. Проверка двух Go-архивов подтвердила совместимость
+сессий и запись после отката на `ee3c184c3`.
+
+Контроллер подтвердил активный слот green и предыдущий blue с `ee3c184c3`.
+Публичная проверка четырёх хостов подтвердила режим split и совпадение
+HTML и worker с архивом. На new проверены гостевые маршруты и перезагрузка
+правил RED из кэша без сети. Отчёт находится в
+`C:/Projects/dndshare/build/catalogue-menus-347bacbfd-public`.
+
+AdminShare подтвердил HTTPS-загрузку Android Preview 0.2.373
+и хеш `00643750f33b506044ff7e7f085481dc66c49338ed57ac7e27c39abb19fd64bb`.
+
 ## Клавиатурный маршрут листа D&D
 
 На релизной сборке `ee3c184c330b08f2dedd0af870d56ddabac8da0a`
