@@ -23,15 +23,11 @@ try {
     await owner.waitForTimeout(1400)
     await shot(owner,name)
   }
-  let schemaLoaded=false
   async function edit(){
     await tap(owner,64,369)
     await shot(owner,'instance-menu')
-    const schema = !schemaLoaded && owner.waitForResponse(r=>r.url().startsWith(origin+'/api/item-types?') && r.ok(),{timeout:12000})
     await tap(owner,92,479)
-    if(schema)await schema
-    schemaLoaded=true
-    // Settle the drawer after the lazy schema has changed the content height.
+    // The local catalogue may supply the form schema without an HTTP request.
     await owner.waitForTimeout(1000)
     await owner.evaluate(()=>new Promise(ready=>requestAnimationFrame(()=>requestAnimationFrame(ready))))
     await shot(owner,'instance-editor')

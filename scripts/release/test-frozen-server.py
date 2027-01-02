@@ -1,4 +1,5 @@
 """Rehearse two trusted release archives on loopback with an ephemeral PostgreSQL."""
+import argparse
 import base64
 import hashlib
 import http.client
@@ -140,10 +141,7 @@ def check_private_copy(site, cookie, path):
           "Snapshot was not private or changed after rollback")
 
 
-def exercise_snapshot(site, cookie, dsn):
-    subprocess.run(["psql", "-X", "-v", "ON_ERROR_STOP=1", dsn, "-c",
-                    "INSERT INTO dndshare.char_template(id,name) OVERRIDING SYSTEM VALUE VALUES (1,'DND5')"],
-                   check=True)
+def exercise_snapshot(site, cookie):
     created = site.request("/api/chars", method="POST", cookie=cookie,
                            body={"templateId": 1, "sourceVersionId": 1,
                                  "data": {"values": {"name": "Original", "notes": "current"}}})[0]
@@ -202,6 +200,35 @@ def check_release_pair(previous, candidate, frontend_update=False):
     check(previous["publicKey"].strip() == candidate["publicKey"].strip(), "Frontend signing key changed")
 
 
+def browser_rehearsal(first, second, dsn, cookie, output):
+    data = {"var": {"stats": {str(key): 0 for key in range(1, 7)}},
+            "values": {"name": "Аделина", "hp": {"current": 21, "max": 29},
+                       "notes": "Проверить карту библиотеки"}}
+    created = first.request("/api/chars", method="POST", cookie=cookie,
+                            body={"templateId": 1, "sourceVersionId": 1, "data": data})[0]
+    hero = json.loads(created)["uuid"]
+    check(re.fullmatch(r"[a-f0-9-]{36}", hero), "Invalid fixture UUID")
+    path = "/api/char/" + hero
+    before = json.loads(first.request(path, cookie=cookie)[0])
+    subprocess.run(["node", str(Path(__file__).with_name("frozen-browser-handoff.mjs"))],
+                   input=json.dumps({"previous": first.port, "candidate": second.port,
+                                     "hero": hero, "output": str(output),
+                                     "session": {key: value.value for key, value in SimpleCookie(cookie).items()}}),
+                   text=True, timeout=240, check=True)
+    after = json.loads(first.request(path, cookie=cookie)[0])
+    check(after["version"] == before["version"] + 2 and
+          after["data"]["values"]["notes"] == "offline note from Vue" and
+          after["data"]["values"]["person_origin"] == "Северный следопыт",
+          "Expected both offline edits after binary rollback")
+    count = subprocess.check_output(
+        ["psql", "-X", "-At", "-v", "ON_ERROR_STOP=1", dsn, "-c",
+         f"""SELECT count(*) FROM dndshare.character_change h JOIN dndshare."char" c ON c.id=h.char_id
+         WHERE c.uuid='{hero}' AND h.author_user_id=c.user_id"""],
+        text=True,
+    ).strip()
+    check(count == "2", "Expected two changes authored by the owner")
+
+
 def check_update_package(site, info, envelope):
     payload = json.loads(base64.b64decode(json.loads(envelope)["payload"], validate=True))
     check(payload["format"] == 1 and payload["applicationId"] == "ru.dndshare.client",
@@ -217,7 +244,7 @@ def check_update_package(site, info, envelope):
           "Update archive changed")
 
 
-def rehearse(previous, candidate, snapshots=False, catalogue=False, frontend_update=False):
+def rehearse(previous, candidate, snapshots=False, catalogue=False, frontend_update=False, browser_output=None):
     env = dict(os.environ)
     env.pop("DNDSHARE_TEST_DSN", None)
     with tempfile.TemporaryDirectory(prefix="dnd-web-") as directory, postgres(env) as database:
@@ -235,6 +262,10 @@ def rehearse(previous, candidate, snapshots=False, catalogue=False, frontend_upd
                             "INSERT INTO dndshare.source(id,name) VALUES(1,'DND5e');"
                             "INSERT INTO dndshare.source_version(id,source_id,version) VALUES(1,1,'2014')"],
                            check=True)
+            if snapshots or browser_output is not None:
+                subprocess.run(["psql", "-X", "-v", "ON_ERROR_STOP=1", dsn, "-c",
+                                "INSERT INTO dndshare.char_template(id,name) OVERRIDING SYSTEM VALUE VALUES (1,'DND5')"],
+                               check=True)
             login = "rehearsal"
             password = secrets.token_hex(12)
             _, headers = first.request("/api/user/registration", method="POST",
@@ -246,8 +277,10 @@ def rehearse(previous, candidate, snapshots=False, catalogue=False, frontend_upd
                 check((next_envelope != envelope) == frontend_update, "Unexpected change to signed update")
                 check_update_package(second, new, next_envelope)
                 second.authenticated(cookie, login)
+                if browser_output is not None:
+                    browser_rehearsal(first, second, dsn, cookie, browser_output)
                 if snapshots:
-                    copied = exercise_snapshot(second, cookie, dsn)
+                    copied = exercise_snapshot(second, cookie)
                 if catalogue:
                     records = create_catalogue(second, cookie, dsn)
                 changed = secrets.token_hex(12)
@@ -271,10 +304,15 @@ def rehearse(previous, candidate, snapshots=False, catalogue=False, frontend_upd
 
 
 if __name__ == "__main__":
-    flags = set(sys.argv[3:])
-    if len(sys.argv) < 3 or flags - {"--snapshot-copy", "--catalogue-receipts", "--frontend-update"}:
-        raise SystemExit("Pass previous and candidate web directories, optionally "
-                         "--snapshot-copy --catalogue-receipts --frontend-update")
-    rehearse(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(),
-             snapshots="--snapshot-copy" in flags, catalogue="--catalogue-receipts" in flags,
-             frontend_update="--frontend-update" in flags)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("previous", type=Path)
+    parser.add_argument("candidate", type=Path)
+    parser.add_argument("--snapshot-copy", action="store_true")
+    parser.add_argument("--catalogue-receipts", action="store_true")
+    parser.add_argument("--frontend-update", action="store_true")
+    parser.add_argument("--browser-output", type=Path,
+                        help="also move a real offline Vue edit through both binaries and save browser screenshots")
+    args = parser.parse_args()
+    rehearse(args.previous.resolve(), args.candidate.resolve(), snapshots=args.snapshot_copy,
+             catalogue=args.catalogue_receipts, frontend_update=args.frontend_update,
+             browser_output=args.browser_output.resolve() if args.browser_output else None)

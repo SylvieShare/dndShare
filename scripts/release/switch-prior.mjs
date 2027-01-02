@@ -6,7 +6,7 @@ import {waitForShell} from './switch-engines.mjs'
 import {recoverySmoke} from '../../compose/scripts/recovery-smoke.mjs'
 
 // A real release of Vue writes this row. The harness must never synthesize or fix it.
-export async function recoverVueEdit(browser,origin,output,requests,selectClient,lostReply=false,{hero='hero',authenticate,afterCommit,beforeImport}={}) {
+export async function recoverVueEdit(browser,origin,output,requests,selectClient,lostReply=false,{hero='hero',authenticate,afterCommit,beforeImport,afterRestore}={}) {
   assert.ok(['localhost','127.0.0.1'].includes(new URL(origin).hostname))
   const context=await browser.newContext({locale:'ru-RU',viewport:{width:1280,height:800}})
   const errors=[]
@@ -145,6 +145,10 @@ export async function recoverVueEdit(browser,origin,output,requests,selectClient
     assert.deepEqual(await (await context.request.get(actor)).json(),after)
     assert.deepEqual(errors,[])
     console.log('Recovered the Vue note, confirmed its original receipt after rollback and cleared the old queue without a second write')
+    if(afterRestore){
+      await afterRestore(next,owner,after)
+      assert.deepEqual(errors,[])
+    }
   } catch(error) {
     for(const [index,tab] of context.pages().entries()) {
       if(!tab.isClosed())await tab.screenshot({path:path.join(output,'handoff-failure-'+index+'.png'),timeout:4500}).catch(()=>{})

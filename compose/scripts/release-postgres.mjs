@@ -4,6 +4,7 @@ import {join} from 'node:path'
 import {waitForShell} from '../../scripts/release/switch-engines.mjs'
 import {databaseBrowser} from './postgres-session.mjs'
 import {profileRecords,waitForSavedSheet} from './profile-boundary-smoke.mjs'
+import {offlineOriginEdit,waitForOrigin} from './offline-origin-edit.mjs'
 
 const [origin,hero]=process.argv.slice(2)
 assert.match(origin,/^http:\/\/127\.0\.0\.1:\d+$/)
@@ -28,28 +29,6 @@ try{
     await page.waitForSelector('canvas',{timeout:20000})
     await page.waitForSelector('#dnd-loading',{state:'detached'})
     await page.waitForTimeout(1700)
-  }
-  // Wait for the editable origin field, including its pencil. The rendered
-  // loading placeholders also have a canvas and the correct selected tab.
-  async function waitForOrigin(offset=0){
-    for(let i=0;i<60;i++){
-      const clip={x:170,y:256+offset,width:21,height:20}
-      const png=await page.screenshot({clip})
-      const ready=await page.evaluate(async data=>{
-        const icon=new Image()
-        icon.src='data:image/png;base64,'+data
-        await icon.decode()
-        const ctx=document.createElement('canvas').getContext('2d')
-        ctx.drawImage(icon,0,0)
-        const pixels=ctx.getImageData(0,0,icon.width,icon.height).data
-        let ink=0
-        for(let j=0;j<pixels.length;j+=4)if(pixels[j+2]>95)ink++
-        return ink>12
-      },png.toString('base64'))
-      if(ready)return
-      await page.waitForTimeout(140)
-    }
-    throw Error('Character origin editor did not appear')
   }
   const shot=async name=>page.screenshot({path:join(output,name+'.png')})
   const tap=async(x,y)=>{await page.mouse.click(x,y,{delay:60});await page.waitForTimeout(620)}
@@ -90,7 +69,7 @@ try{
   if(browser.browserType().name()!=='webkit')assert.ok(cookies.every(cookie=>cookie.sameSite==='Lax'))
   assert.equal(initial.publicVisible,false)
   await visit('/char/'+hero+'?tab=personality')
-  await waitForOrigin()
+  await waitForOrigin(page)
   await shot('personality')
   await tap(94,276)
   await shot('editor')
@@ -112,42 +91,14 @@ try{
   await page.reload()
   await page.waitForSelector('canvas')
   await page.waitForTimeout(1500)
-  await waitForOrigin()
+  await waitForOrigin(page)
   await shot('saved')
   const fresh=await (await context.request.get(actor)).json()
   assert.equal(fresh.data.values.person_origin,'Моряк')
   assert.equal(fresh.version,initial.version+1)
   assert.equal(requests.filter(r=>r.includes('PATCH ')).length,1)
   assert.ok((await profileRecords(page)).keys.some(key=>key==='account:'+owner+':sheet:'+hero))
-  await context.setOffline(true)
-  await tap(96,275)
-  await tap(96,810)
-  await page.keyboard.press('Control+KeyA')
-  await page.keyboard.insertText('Навигатор')
-  await shot('offline-editor')
-  await tap(318,886)
-  await page.waitForTimeout(1400)
-  await waitForSavedSheet(page,owner,hero,fresh.version,1)
-  await shot('offline-change')
-  const field=y=>page.screenshot({clip:{x:28,y,width:149,height:24}})
-  const edited=await field(280)
-  await page.reload()
-  await page.waitForSelector('canvas',{timeout:15000})
-  await page.waitForTimeout(2100)
-  await waitForOrigin(48)
-  await shot('offline-reload')
-  assert.ok(edited.equals(await field(328)),'Offline reload changed the displayed character field')
-  const sync=page.waitForResponse(r=>r.request().method()==='PATCH'&&r.url()===actor+'/data'&&r.ok(),{timeout:18000})
-  await context.setOffline(false)
-  await page.reload()
-  const sent=(await sync).request().postDataJSON()
-  assert.equal(sent.baseVersion,fresh.version)
-  assert.deepEqual(sent.patches.map(p=>[p.path,p.value]),[[['values','person_origin'],'Навигатор']])
-  await page.waitForTimeout(1700)
-  await shot('synchronized')
-  const final=await (await context.request.get(actor)).json()
-  assert.equal(final.data.values.person_origin,'Навигатор')
-  assert.equal(final.version,initial.version+2)
+  await offlineOriginEdit(page,{actor,hero,owner,version:fresh.version,value:'Навигатор',shot})
   await visit('/account')
   await shot('account')
   await tap(351,110)
