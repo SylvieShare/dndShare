@@ -28,6 +28,12 @@
 
 ## Лист и повышение уровня
 
+[Личное действие](../compose/scripts/manual-action-postgres.mjs) открывается в
+«Способностях» и сохраняет время выполнения и условия одним изменением
+`values/actions`. Сценарий сверяет сохранённый документ в Go и PostgreSQL,
+повторное открытие, отмену и очистку времени при смене типа. Аналогичный маршрут
+на Android проверяет [ManualActionTest](../compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/ManualActionTest.kt).
+
 Группа `Replacement` проверяет [замены при повышении уровня](../compose/scripts/replacement-postgres.mjs) на двух [импортированных листах](../internal/web/compose_replacement_integration_test.go). Проверяются ручная книга, дополнительные поля, строки неизвестного формата, расход ячеек, состояния и источники дарованных заклинаний. На отдельном эмуляторе API 37 для проверки редактора ячеек используйте локальный сервер `node scripts/smoke.mjs --dev --signed-in --mixed-magic --serve` из каталога compose и метод `MixedRowsTest#changingOneCirclePreservesImportedRowsAndDuplicateCircles` с аргументом `fixture=mixed-magic`.
 
 Группа `ClassPath` проверяет [выбор подкласса и мультикласс](../compose/scripts/class-path-postgres.mjs) на [локальном справочнике](../internal/web/compose_class_path_integration_test.go). На ширинах 390, 834 и 1440 пикселей незавершённое повышение должно сохранять выбор, исключать запись до подтверждения и оставаться доступным без перекрывающих подсказок. При новом входе на планшете доступно обучение для широкого экрана.

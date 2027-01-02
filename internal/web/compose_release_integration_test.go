@@ -202,6 +202,17 @@ func TestComposePartyPostgres(t *testing.T) {
 	}
 }
 
+func TestComposeManualActionPostgres(t *testing.T) {
+	runSeededComposeFixture(t, "manual-action-postgres.mjs", dndReleaseSheet, func(t *testing.T, f authHTTPFixture) {
+		_, err := f.pool.Exec(t.Context(), `UPDATE dndshare."char" SET data = jsonb_set(data,'{values,actions}',
+'[{"uid":"previous","title":"Сохранённое действие","action_type":"action","description":"<b>Прежнее описание</b>",
+"requirements":["Прежнее условие"],"extra":{"legacy":true}}]'::jsonb) WHERE uuid = $1`, documentTestCharacter)
+		if err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
 func TestComposeWeaponInventoryPostgres(t *testing.T) {
 	runSeededComposeFixture(t, "weapon-inventory-postgres.mjs", dndReleaseSheet, func(t *testing.T, f authHTTPFixture) {
 		_, err := f.pool.Exec(t.Context(), `INSERT INTO dndshare.item_type(id,name,source_id,fields)

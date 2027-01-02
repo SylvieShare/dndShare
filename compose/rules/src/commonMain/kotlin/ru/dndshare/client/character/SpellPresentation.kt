@@ -14,9 +14,6 @@ data class SpellPresentation(
     val traits get() = listOfNotNull("Концентрация".takeIf { concentration },"Ритуал".takeIf { ritual })
 }
 
-private val actionLabels=mapOf("action" to "Действие","bonus_action" to "Бонусное действие","reaction" to "Реакция",
-    "free" to "Свободное действие","special" to "Особое действие","timed" to "Требует времени")
-private val units=mapOf("rounds" to "раунд.","minutes" to "мин.","hours" to "ч.","days" to "дн.")
 private val areas=mapOf("sphere" to "Сфера","radius" to "Радиус","cone" to "Конус","line" to "Линия",
     "cube" to "Куб","cylinder" to "Цилиндр","hemisphere" to "Полусфера")
 private val distances=mapOf("touch" to "Касание","sight" to "Видимость","unlimited" to "Без ограничений")
@@ -44,11 +41,7 @@ fun spellPresentation(data:JsonObject):SpellPresentation {
         components[it] !in listOf(null,JsonNull,JsonPrimitive(false),JsonPrimitive(""))
     }.values.joinToString(" · ")
     val material=(components["m"] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
-    val timing=when(val kind=time.text("kind")) {
-        "custom" -> time.text("text")
-        in units -> time.text("value").ifBlank { "…" }+" "+units.getValue(kind)
-        else -> actionLabels[kind] ?: data.text("time")
-    }
+    val timing=actionTimeLabel(data["time"],withCondition=false)
     val shape=areas[range.text("shape")]
     val distance=when(val kind=range.text("kind")) {
         "custom" -> range.text("text")

@@ -16,13 +16,14 @@ import ru.dndshare.preview.*
 import ru.dndshare.resources.*
 import ru.sylvieshare.ui.*
 
-private enum class UtilityEditor { Resources, Action, Defenses, Training }
+private enum class UtilityEditor { Resources, Defenses, Training }
 
 @Composable
 internal fun SheetUtilities(editor: SheetEditor, derived: DndDerivedValues) {
     val sheet = editor.sheet
     val resources = LocalCombat.current.resources
     val actions = LocalCombat.current.manual
+    val actionEditor = LocalManualActionEditor.current
     val defenses = remember(derived) { sheetDefenses(sheet, derived.items) }
     val training = remember(derived) { derived.proficiencyGroups() }
     var editing by remember { mutableStateOf<UtilityEditor?>(null) }
@@ -31,7 +32,7 @@ internal fun SheetUtilities(editor: SheetEditor, derived: DndDerivedValues) {
         StatusList(editor, derived)
     FeatureControls(editor, derived)
     ResourceRows(editor, derived, resources) { editing = UtilityEditor.Resources }
-    if (actions.isNotEmpty()) ActionGroups(editor, derived, actions) { editing = UtilityEditor.Action }
+    if (actions.isNotEmpty()) ActionGroups(editor, derived, actions) { actionEditor?.open() }
     if (defenses.isNotEmpty()) UtilityCard("Защиты", editor, { editing = UtilityEditor.Defenses }) {
         val types = derived.metadata.suggests["12"].orEmpty().associate { it.id to it.value }
         for ((key, name) in defenseNames) {
@@ -62,7 +63,10 @@ internal fun SheetUtilities(editor: SheetEditor, derived: DndDerivedValues) {
                 editing = target
             }
             SheetCommand("Ресурсы", Res.drawable.lucide_gem) { open(UtilityEditor.Resources) }
-            SheetCommand("Добавить действие", Res.drawable.lucide_plus) { open(UtilityEditor.Action) }
+            if (actionEditor != null) SheetCommand("Добавить действие", Res.drawable.lucide_plus) {
+                menu = false
+                actionEditor.open()
+            }
             SheetCommand("Защиты", Res.drawable.lucide_shield) { open(UtilityEditor.Defenses) }
             SheetCommand("Владения", Res.drawable.lucide_award) { open(UtilityEditor.Training) }
         }
@@ -70,7 +74,6 @@ internal fun SheetUtilities(editor: SheetEditor, derived: DndDerivedValues) {
     val close = { editing = null }
     when (editing) {
         UtilityEditor.Resources -> ResourceSettings(editor, resources, close)
-        UtilityEditor.Action -> ManualAction(editor, close = close)
         UtilityEditor.Defenses -> Defenses(editor, derived, close)
         UtilityEditor.Training -> Training(editor, derived, close)
         null -> Unit

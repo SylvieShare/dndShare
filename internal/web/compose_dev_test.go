@@ -21,6 +21,10 @@ func TestDevComposeDisplayPostgres(t *testing.T)   { TestComposeDisplayPostgres(
 func TestDevComposeStockPostgres(t *testing.T)     { TestComposeStockPostgres(t) }
 func TestDevComposeCastPostgres(t *testing.T)      { TestComposeCastPostgres(t) }
 
+func TestDevComposeManualActionPostgres(t *testing.T) {
+	TestComposeManualActionPostgres(t)
+}
+
 func TestDevComposeWeaponInventoryPostgres(t *testing.T) {
 	TestComposeWeaponInventoryPostgres(t)
 }

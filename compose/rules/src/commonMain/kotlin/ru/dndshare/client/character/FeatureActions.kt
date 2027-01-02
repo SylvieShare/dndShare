@@ -37,7 +37,8 @@ fun CharacterSheet.manualActionPatch(previous: FeatureAction?, changes: JsonObje
     if (changes == null) rows.removeAt(requireNotNull(index)) else {
         val fields = (previous?.definition.objectValue() + changes).toMutableMap()
         val type = changes.text("action_type")
-        if (type.isNotBlank() && type != "timed" && type != previous?.type) fields.remove("time")
+        if (changes["time"] == JsonNull || (type.isNotBlank() && type != "timed" && type != previous?.type))
+            fields.remove("time")
         val uid = previous?.definition?.text("uid")?.takeIf { it.isNotBlank() } ?: Uuid.random().toString()
         val next = JsonObject(fields + ("uid" to JsonPrimitive(uid)))
         if (index == null) rows.add(next) else rows[index] = next

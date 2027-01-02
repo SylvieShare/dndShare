@@ -274,11 +274,13 @@ internal fun SheetPage(
                 return@Loaded
             }
             val combat = remember(derived) { CombatActions(derived) }
+            val manualActions = remember(id,repo) { ManualActionEditor() }
             val transferRoom = memberships.value?.firstOrNull { it.uuid==eventSession && !it.isGm }
             val transfer = if (transferRoom!=null && editor.owner) rememberSheetTransfer(editor,transferRoom) { request.retry() } else null
             CompositionLocalProvider(LocalSheetFormula provides descriptionRoll,
                 LocalCombat provides combat, LocalCombatSession provides !memberships.value.isNullOrEmpty(),
-                LocalSheetTransfer provides transfer) {
+                LocalSheetTransfer provides transfer, LocalManualActionEditor provides manualActions) {
+                manualActions.Form(editor,combat)
                 Box(Modifier.fillMaxSize()) {
                     Row(Modifier.fillMaxSize()) {
                         if (wide) {

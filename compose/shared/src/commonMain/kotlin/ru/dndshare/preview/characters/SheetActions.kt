@@ -135,7 +135,7 @@ internal fun ActionCard(
     menuAction:FeatureAction=action,
 ) {
     val sheet = editor.sheet
-    var editing by remember { mutableStateOf(false) }
+    val actionEditor = LocalManualActionEditor.current
     var inlineEdit by remember { mutableStateOf(false) }
     val space = LocalSpace.current
     Column(Modifier.fillMaxWidth().drawBehind {
@@ -155,7 +155,7 @@ internal fun ActionCard(
             }
             if (editor.owner && !inlineEdit) ActionRollMenu(menuAction)
             action.resource?.let { RecoveryIcons(derived, listOf(it)) }
-            if (action.manualIndex!=null && editor.canEdit && !inlineEdit) ShareIconButton({ editing=true },
+            if (action.manualIndex!=null && editor.canEdit && !inlineEdit && actionEditor != null) ShareIconButton({ actionEditor.open(action) },
                 Modifier.size(34.dp),enabled=editor.enabled) {
                 Icon(painterResource(Res.drawable.lucide_pencil),"Изменить "+action.title,Modifier.size(15.dp))
             }
@@ -165,11 +165,14 @@ internal fun ActionCard(
         if (!showHeader && !embedded && (manual || action.resource != null)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 action.resource?.let { RecoveryIcons(derived, listOf(it)) }
-                if (manual && !inlineEdit) ShareTextButton({ editing = true }, enabled = editor.enabled) {
+                if (manual && !inlineEdit && actionEditor != null) ShareTextButton({ actionEditor.open(action) }, enabled = editor.enabled) {
                     Icon(painterResource(Res.drawable.lucide_pencil), null, Modifier.size(15.dp))
                     Text(" Изменить")
                 }
             }
+        }
+        if (action.type == "timed") actionTimeLabel(action.definition["time"]).takeIf(String::isNotBlank)?.let {
+            ShareHint(it)
         }
         if (inlineEdit && manual) {
             var draft by remember { mutableStateOf(action.description) }
@@ -240,37 +243,4 @@ internal fun ActionCard(
             }
         }
     }
-    if (editing) ManualAction(editor, action) { editing = false }
-}
-
-@Composable
-internal fun ManualAction(editor: SheetEditor, previous: FeatureAction? = null, close: () -> Unit) {
-    var name by remember { mutableStateOf(previous?.title.orEmpty()) }
-    var description by remember { mutableStateOf(previous?.description.orEmpty()) }
-    var kind by remember { mutableStateOf(previous?.type ?: "action") }
-    var removing by remember { mutableStateOf(false) }
-    val original = remember { previous?.definition }
-    fun commit(remove: Boolean) {
-        editor.checked(close) {
-            val changes = if (remove) null else buildJsonObject {
-                put("title", name.trim())
-                put("action_type", kind)
-                put("description", description)
-            }
-            listOf(editor.sheet.manualActionPatch(previous?.copy(definition = requireNotNull(original)), changes))
-        }
-    }
-    FormDialog(onDismissRequest = close, scrollable = true,
-        title = { ShareHeading(if (removing) "Удалить действие?" else "Своё действие") },
-        text = {
-            if (removing) Text(name) else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                ShareLabeledField(name, { name = it.take(160) }, "Название")
-                ChooseRow("Тип", featureActionTypes.toList(), listOf(kind)) { kind = it }
-                DescriptionField(description,"Описание") { description=it }
-                if (previous != null) ShareTextButton({ removing = true }) { Text("Удалить") }
-            }
-        },
-        confirmButton = { ShareButton({ commit(removing) }, enabled = editor.enabled && (removing || name.isNotBlank()),
-            destructive = removing) { Text(if (removing) "Удалить" else "Сохранить") } },
-        dismissButton = { ShareTextButton(close) { Text("Отмена") } })
 }

@@ -8,14 +8,7 @@ import ru.dndshare.client.model.*
 internal val LocalCombat = staticCompositionLocalOf<CombatActions> { error("Нет листа персонажа") }
 internal val LocalCombatSession = compositionLocalOf { false }
 
-internal fun String.actionLabel() = when (this) {
-    "action" -> "Действие"
-    "bonus_action" -> "Бонусное действие"
-    "reaction" -> "Реакция"
-    "free" -> "Свободное действие"
-    "timed" -> "Требует времени"
-    else -> "Особое действие"
-}
+internal fun String.actionLabel() = featureActionLabel(this).ifBlank { featureActionLabel("special") }
 
 internal data class CombatSpell(val ref: JsonObject, val tab: JsonObject?, val item: CatalogueItem) {
     val type = when (val kind = item.data["time"].objectValue().text("kind")) {
