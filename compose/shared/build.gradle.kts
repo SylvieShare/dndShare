@@ -179,7 +179,7 @@ kotlin {
         commonMain.dependencies {
             api(project(":share-ui"))
             api(project(":data"))
-            implementation("org.jetbrains.compose.components:components-resources:1.12.2")
+            implementation("org.jetbrains.compose.components:components-resources:1.13.0")
         }
         commonTest.dependencies { implementation(kotlin("test")) }
     }

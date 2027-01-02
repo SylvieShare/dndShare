@@ -17,6 +17,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -190,9 +192,9 @@ internal fun SheetBack(dnd: Boolean, wide: Boolean, preview: Boolean) {
 }
 
 @Composable
-private fun SheetName(name: String, dnd: Boolean) {
+private fun SheetName(name: String, dnd: Boolean, modifier: Modifier = Modifier) {
     ShareTitle(
-        name,
+        name, modifier,
         style = if (dnd) MaterialTheme.typography.displayLarge.copy(fontSize = 21.sp, lineHeight = 25.sp)
             else MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
     )
@@ -256,12 +258,15 @@ internal fun SheetHeader(
     val current = hp["current"].number()
     SheetHeaderFrame(dnd, wide, compact, metrics = { SheetMetrics(derived, panel) { panel = it } }, identity = {
             SheetBack(dnd, wide, preview)
-            val identity=Modifier.clickable(enabled=dnd || canChangeIcon,onClickLabel="Меню персонажа") {
-                panel=if(dnd) "Персонаж" else "Иконка персонажа"
-            }
-            CharacterFace(sheet.iconImageUrl ?: sheet.portrait, name, Modifier.size(if(compact) 38.dp else 52.dp).then(identity))
-            Column((if (wide) Modifier.widthIn(max = 200.dp) else Modifier.weight(1f)).then(identity)) {
-                SheetName(name, dnd)
+            val label = if (dnd) "Меню персонажа" else "Иконка персонажа"
+            val identity = if (dnd || canChangeIcon) Modifier.clickable(onClickLabel = label) {
+                panel = if (dnd) "Персонаж" else "Иконка персонажа"
+            } else Modifier
+            val portrait = Modifier.size(if (compact) 38.dp else 52.dp).then(identity)
+                .then(if (dnd || canChangeIcon) Modifier.semantics { contentDescription = "$label · $name" } else Modifier)
+            CharacterFace(sheet.iconImageUrl ?: sheet.portrait, name, portrait)
+            Column(if (wide) Modifier.widthIn(max = 200.dp) else Modifier.weight(1f)) {
+                SheetName(name, dnd, identity)
                 if (dnd && hp.isNotEmpty()) {
                     SheetHealth(hp, max, readOnly = !editor.canEdit,
                         open = if (!editor.canEdit || editor.enabled) ({ panel = "Хиты" }) else null)

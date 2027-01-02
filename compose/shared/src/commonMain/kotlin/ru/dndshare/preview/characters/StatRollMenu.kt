@@ -140,6 +140,7 @@ internal fun StatRollMenu(
     val penalty = derived.d20Exhaustion(chosen)
     val flat = request.bonus - penalty
     ShareActionMenu(close, anchor = ShareMenuAnchor.Pointer, target = target.bounds, width = 342.dp,
+        restoreFocus = target.restoreFocus,
         footer = {
             ShareMenuDivider()
             ShareActionItem("Бросить", enabled = canRoll && !busy,

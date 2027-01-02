@@ -424,7 +424,7 @@ const server = fixtureServer(serve && process.argv.includes('--slow-sheet') ? {
     const timer=setTimeout(()=>api.handle(req,res),3500)
     res.once('close',()=>clearTimeout(timer))
   }
-}:api)
+}:api,{spaEntries:process.argv.includes('--sheet-keyboard')?['/char/hero']:[]})
 await new Promise(r=>server.listen(serve?18645:0,'127.0.0.1',r))
 if (serve) {
   console.log('Fixture API on http://127.0.0.1:18645')
@@ -435,7 +435,7 @@ if (serve) {
 async function check(){
   const require=createRequire(import.meta.url)
   const {chromium,firefox,webkit} = require('playwright')
-  const engine=['--drawer-check','--edition-race','--rolls','--portrait-edit','--appearance-edit','--display-privacy','--display-reconnect','--world-image','--world-reference','--timer-create','--offline-handbook','--public-health','--interrupt-draft','--prior-preferences','--prior-session','--world-navigation','--combat-routes','--inventory-grid'].some(flag=>process.argv.includes(flag))
+  const engine=['--drawer-check','--sheet-keyboard','--edition-race','--rolls','--portrait-edit','--appearance-edit','--display-privacy','--display-reconnect','--world-image','--world-reference','--timer-create','--offline-handbook','--public-health','--interrupt-draft','--prior-preferences','--prior-session','--world-navigation','--combat-routes','--inventory-grid'].some(flag=>process.argv.includes(flag))
     ? process.env.DND_TEST_ENGINE||'chromium' : 'chromium'
   assert.ok(['chromium','firefox','webkit'].includes(engine))
   if(process.argv.includes('--rolls'))console.log('Roll feedback engine',engine)
@@ -455,6 +455,17 @@ async function check(){
     page.on('filechooser',()=>{})
     page.on('response', r=>{if(r.status()>=400 && !r.url().endsWith('favicon.ico')) errors.push(r.status()+' '+r.url())})
     const url='http://127.0.0.1:'+server.address().port+'/'
+    if (process.argv.includes('--sheet-keyboard')) {
+      assert.ok(process.argv.includes('--signed-in') && process.argv.includes('--dev'))
+      const {sheetKeyboardSmoke}=await import('./sheet-keyboard-smoke.mjs')
+      await page.setViewportSize({width:390,height:915})
+      await page.goto(url+'char/hero')
+      await sheetKeyboardSmoke(page,label=>page.screenshot({path:path.join(output,engine+'-sheet-keyboard-'+label+'.png')}))
+      assert.deepEqual(errors,[])
+      assert.ok(!api.requests.some(r=>/^(PUT|POST|DELETE|PATCH) \/char\//.test(r)))
+      console.log('Sheet keyboard and control labels verified',engine)
+      return
+    }
     if (process.argv.includes('--sheet-art')) {
       assert.ok(process.argv.includes('--signed-in'))
       const {sheetArtSmoke}=await import('./sheet-art-smoke.mjs')

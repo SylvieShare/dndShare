@@ -208,6 +208,15 @@ node compose/scripts/role-acceptance.mjs https://new.dndshare.ru <каталог
 
 ## Лист и повышение уровня
 
+Для проверки клавиатуры выполните `node compose/scripts/smoke.mjs --dev --signed-in --sheet-keyboard`.
+Укажите `DND_TEST_ENGINE` для Chromium, Firefox или WebKit. Сценарий открывает
+лист по прямой ссылке, проверяет доступные названия проверок, навыков и хитов,
+переключает вкладки стрелками и открывает спасбросок через Tab и Enter. После
+Escape проверяются закрытый кадр, отсутствие меню в дереве доступности и
+повторное открытие с прежней ячейки. Записи в лист при этом запрещены.
+Для релизной сборки используйте `node compose/scripts/browser-engines.mjs chromium firefox webkit --sheet-keyboard`
+с `DND_TEST_COMPOSE_DIST`, указывающим на подготовленный `split` или `standalone`.
+
 [Замена способности](../compose/scripts/replacement-postgres.mjs) использует
 импортированный лист с одноимёнными экземплярами в разных разделах. Проверяются
 удаление эффекта заменяемого источника, сохранение эффекта и зарядов второго

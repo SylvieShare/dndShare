@@ -10,6 +10,7 @@ import {configureOfflineHandbook} from './handbook-offline-smoke.mjs'
 import {priorWizardSmoke} from './prior-wizard-smoke.mjs'
 import {offlineMap} from './offline-map.mjs'
 import {verifyDrawerKeyboard} from './menu-smoke.mjs'
+import {sheetKeyboardSmoke} from './sheet-keyboard-smoke.mjs'
 import {fixtureApi} from './fixture-api.mjs'
 import {browserHost} from '../../scripts/release/browser-host.mjs'
 import {firstSheetFrame} from './sheet-art-smoke.mjs'
@@ -24,8 +25,9 @@ const engines={chromium,firefox,webkit}
 const restart=process.argv.includes('--restart')
 const wizard=process.argv.includes('--wizard-import')
 const input=process.argv.includes('--v20-input')
-assert.ok([restart,wizard,input].filter(Boolean).length<=1,'Run each scenario in a fresh profile')
-const names=process.argv.slice(2).filter(value=>!['--restart','--wizard-import','--v20-input'].includes(value))
+const sheetKeys=process.argv.includes('--sheet-keyboard')
+assert.ok([restart,wizard,input,sheetKeys].filter(Boolean).length<=1,'Run each scenario in a fresh profile')
+const names=process.argv.slice(2).filter(value=>!['--restart','--wizard-import','--v20-input','--sheet-keyboard'].includes(value))
 assert.ok(names.length && names.every(name=>Object.hasOwn(engines,name)))
 const dist=resolve(process.env.DND_TEST_COMPOSE_DIST)
 const output=resolve(process.env.DND_COMPOSE_OUTPUT)
@@ -40,7 +42,8 @@ if(standalone){
 }
 const host=await browserHost(fileURLToPath(new URL('../..',import.meta.url)),dirname(dist),600,{standalone})
 try{for(const name of names){
-  const dir=join(output,standalone?'standalone':'',input?name+'-input':wizard?name+'-wizard':restart?name+'-restart':name)
+  const dir=join(output,standalone?'standalone':'',input?name+'-input':wizard?name+'-wizard':
+    restart?name+'-restart':sheetKeys?name+'-sheet-keyboard':name)
   mkdirSync(dir,{recursive:true})
   const api=fixtureApi(true,{configure:configureOfflineHandbook})
   const downloads=[],assetFailures=[],blocked=[]
@@ -168,6 +171,14 @@ try{for(const name of names){
       }
       await priorWizardSmoke(page,origin+'/',capture,api.requests)
       assert.deepEqual(report.errors,[])
+      report.passed=true
+      continue
+    }
+    if(sheetKeys){
+      await open('/char/hero','sheet-keyboard')
+      await sheetKeyboardSmoke(page,label=>page.screenshot({path:join(dir,label+'.png')}))
+      assert.deepEqual(report.errors,[])
+      assert.ok(!api.requests.some(r=>/^(PUT|POST|DELETE|PATCH) \/char\//.test(r)))
       report.passed=true
       continue
     }

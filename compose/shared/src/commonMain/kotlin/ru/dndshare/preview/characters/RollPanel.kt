@@ -6,6 +6,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
@@ -14,7 +15,13 @@ import ru.dndshare.data.*
 import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
-internal data class StatTarget(val id: String, val skill: String? = null, val save: Boolean = false, val bounds: androidx.compose.ui.unit.IntRect? = null)
+internal data class StatTarget(
+    val id: String,
+    val skill: String? = null,
+    val save: Boolean = false,
+    val bounds: androidx.compose.ui.unit.IntRect? = null,
+    val restoreFocus: FocusRequester? = null,
+)
 internal data class Offer(val request: SheetRollRequest, val mode: String, val stat: StatTarget? = null)
 internal data class SpellAttackOffer(val readout: SpellReadout, val unprepared: Boolean, val circle: Int? = null)
 internal class ResultCard(

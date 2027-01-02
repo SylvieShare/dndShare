@@ -13,6 +13,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Color
@@ -20,11 +22,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.roundToIntRect
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import org.jetbrains.compose.resources.painterResource
 import ru.dndshare.client.character.*
 import ru.dndshare.client.character.creation.creationStats
@@ -54,27 +59,40 @@ internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
                         handbook = true, fit = true)
                 }
                 Column(Modifier.weight(1f)) {
-                    BasicText(title.uppercase(), Modifier.fillMaxWidth().clickable(
-                        enabled = editor.enabled && editor.canEdit, onClickLabel = "Изменить · $title"
-                    ) { editing = "" },
+                    val editable = editor.enabled && editor.canEdit
+                    val editLabel = "Изменить характеристику · $title"
+                    val name = Modifier.fillMaxWidth().then(if (editable) Modifier
+                        .clickable(onClickLabel = editLabel) { editing = "" }
+                        .semantics { contentDescription = editLabel } else Modifier)
+                    BasicText(title.uppercase(), name,
                         style = LocalTextStyle.current.copy(color = Share.colors.muted,
                             lineHeight = 16.sp, fontWeight = FontWeight.Bold),
                         autoSize = TextAutoSize.StepBased(8.sp, if (compact) 14.sp else 12.sp),
                         maxLines = 1, softWrap = false)
                     var anchor by remember { mutableStateOf<IntRect?>(null) }
+                    val focus = remember { FocusRequester() }
+                    val inputMode = LocalInputModeManager.current
+                    val mode = remember(derived, checks.ability) { derived.resolvedRollMode(checks.ability) }
+                    val score = derived.score(id)
+                    val checkLabel = checks.ability.rollControlLabel(mode, score)
                     Row(Modifier.onGloballyPositioned { anchor = it.boundsInWindow().roundToIntRect() }
+                        .focusRequester(focus)
                         .clickable(onClickLabel = "Проверка · $title") {
-                        editor.rolls.prompt(checks.ability, stat = StatTarget(id, bounds = anchor))
-                    }, verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        val mode = remember(derived, checks.ability) { derived.resolvedRollMode(checks.ability) }
-                        Text(signed(values.modifier), fontSize = if (compact) 36.sp else 30.sp,
+                            editor.rolls.prompt(checks.ability, stat = StatTarget(id, bounds = anchor,
+                                restoreFocus = focus.takeIf { inputMode.inputMode == InputMode.Keyboard }))
+                        }.semantics { contentDescription = checkLabel },
+                        verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(signed(values.modifier), Modifier.clearAndSetSemantics {},
+                            fontSize = if (compact) 36.sp else 30.sp,
                             lineHeight = 36.sp, fontWeight = FontWeight.Bold, color = tint)
-                        Text("(${derived.score(id)})", Modifier.padding(bottom = 3.dp), fontSize = 14.sp,
+                        Text("($score)", Modifier.padding(bottom = 3.dp).clearAndSetSemantics {}, fontSize = 14.sp,
                             lineHeight = 17.sp, color = Share.colors.secondary, fontWeight = FontWeight.SemiBold)
-                        ModeIcon(mode, compact, Modifier.align(Alignment.CenterVertically))
+                        ModeIcon(mode, compact, Modifier.align(Alignment.CenterVertically).clearAndSetSemantics {})
                     }
                 }
-                CheckButton(derived, checks.save, save = true) { editor.rolls.prompt(checks.save, stat = StatTarget(id, save = true, bounds = it)) }
+                CheckButton(derived, checks.save, save = true) { bounds, focus ->
+                    editor.rolls.prompt(checks.save, stat = StatTarget(id, save = true, bounds = bounds, restoreFocus = focus))
+                }
             }
             if (checks.skills.isNotEmpty()) Spacer(Modifier.height(2.dp))
             for ((i,skill) in checks.skills.withIndex()) key(checks.skillKeys[i]) {
@@ -84,9 +102,10 @@ internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
                 var showing by remember { mutableStateOf(false) }
                 StatSkillRow {
                     Box(Modifier.weight(1f)) {
-                        Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Описание · ${skill.title}") {
+                        val detailsLabel = "Описание · ${skill.title}"
+                        Row(Modifier.fillMaxWidth().clickable(onClickLabel = detailsLabel) {
                             showing = true
-                        }.padding(vertical = 8.dp, horizontal = 1.dp),
+                        }.semantics { contentDescription = detailsLabel }.padding(vertical = 8.dp, horizontal = 1.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(skill.title, Modifier.weight(1f, fill = false), fontSize = 15.sp, lineHeight = 20.sp)
@@ -107,7 +126,9 @@ internal fun StatCards(editor: SheetEditor, derived: DndDerivedValues) {
                             }
                         }
                     }
-                    CheckButton(derived, skill, save = false) { editor.rolls.prompt(skill, stat = StatTarget(id, code, bounds = it)) }
+                    CheckButton(derived, skill, save = false) { bounds, focus ->
+                        editor.rolls.prompt(skill, stat = StatTarget(id, code, bounds = bounds, restoreFocus = focus))
+                    }
                 }
             }
         }
@@ -206,11 +227,32 @@ private fun ModeIcon(resolved: ResolvedRollMode, compact: Boolean, modifier: Mod
         modifier = modifier, mode = mode)
 }
 
+private fun SheetRollRequest.rollControlLabel(mode: ResolvedRollMode, score: Int? = null): String = buildString {
+    if (kind != "saving_throw") append("Проверка · ")
+    append(title)
+    append(" · ")
+    append(signed(bonus))
+    if (score != null) append(" · значение $score")
+    when {
+        proficiencyRank >= 2 -> append(" · экспертиза")
+        proficiencyRank == 1 -> append(" · владение")
+    }
+    when {
+        mode.cancelled -> append(" · преимущество и помеха взаимно отменяются")
+        mode.mode == "advantage" -> append(" · преимущество")
+        mode.mode == "disadvantage" -> append(" · помеха")
+    }
+}
+
 @Composable
-private fun CheckButton(derived: DndDerivedValues, request: SheetRollRequest, save: Boolean, roll: (IntRect?) -> Unit) {
+private fun CheckButton(
+    derived: DndDerivedValues, request: SheetRollRequest, save: Boolean, roll: (IntRect?, FocusRequester?) -> Unit,
+) {
     val compact = LocalWindow.current != ShareWindow.Desktop
     val width = if (compact) 64.dp else 52.dp
     var bounds by remember { mutableStateOf<IntRect?>(null) }
+    val focus = remember { FocusRequester() }
+    val inputMode = LocalInputModeManager.current
     val mode = remember(derived, request) { derived.resolvedRollMode(request) }
     val background = when (mode.mode) {
         "advantage" -> Share.colors.success.copy(alpha = .12f)
@@ -218,16 +260,19 @@ private fun CheckButton(derived: DndDerivedValues, request: SheetRollRequest, sa
         else -> Share.colors.raised
     }
     if (mode.mode != "normal" || mode.cancelled) {
-        ModeIcon(mode, compact)
+        ModeIcon(mode, compact, Modifier.clearAndSetSemantics {})
         Spacer(Modifier.width(6.dp))
     }
     val interactions = remember { MutableInteractionSource() }
     // Keep the larger hit target while drawing all feedback inside the visible value.
     Box(Modifier.onGloballyPositioned { bounds = it.boundsInWindow().roundToIntRect() }
         .heightIn(min = if (save) 48.dp else 38.dp)
+        .focusRequester(focus)
         .clickable(interactionSource = interactions, indication = null,
-            onClickLabel = request.title, onClick = { roll(bounds) }), contentAlignment = Alignment.Center) {
+            onClickLabel = request.title, onClick = { roll(bounds, focus.takeIf { inputMode.inputMode == InputMode.Keyboard }) })
+        .semantics { contentDescription = request.rollControlLabel(mode) }, contentAlignment = Alignment.Center) {
         Row(Modifier.widthIn(min = if (save) width + 12.dp else width)
+            .clearAndSetSemantics {}
             .heightIn(min = if (compact) 32.dp else 28.dp)
             .clip(MaterialTheme.shapes.small)
             .background(background)
