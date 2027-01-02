@@ -25,6 +25,8 @@ func TestDevComposeRedAmmoPostgres(t *testing.T)   { TestComposeRedAmmoPostgres(
 func TestDevComposeRedWeaponPostgres(t *testing.T) { TestComposeRedWeaponPostgres(t) }
 func TestDevComposeRedImpactPostgres(t *testing.T) { TestComposeRedImpactPostgres(t) }
 
+func TestDevComposeAtlasPostgres(t *testing.T) { TestComposeAtlasPostgres(t) }
+
 func TestDevComposeReplacementPostgres(t *testing.T) {
 	TestComposeReplacementPostgres(t)
 }

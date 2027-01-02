@@ -7,6 +7,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
+import kotlin.math.roundToInt
 import ru.dndshare.client.character.sheetValue
 import ru.dndshare.client.model.text
 import ru.dndshare.data.*
@@ -34,12 +35,19 @@ private fun JsonElement?.description(field: String): String = when (this) {
 }
 
 @Composable
-private fun ComparisonValue(label: String, value: JsonElement?, field: String) {
+private fun ComparisonValue(label: String, value: JsonElement?, field: String, coordinates:Boolean=false) {
     var details by remember(value) { mutableStateOf(false) }
     ShareHint(label)
-    Text(value.description(field))
+    if (coordinates && value is JsonObject) {
+        fun percent(key:String)=value.text(key).toDoubleOrNull()?.takeIf(Double::isFinite)?.let {
+            ((it*10000).roundToInt()/100.0).toString().replace('.',',')+"%"
+        } ?: "—"
+        Text("X ${percent("x")} · Y ${percent("y")}")
+    } else Text(value.description(field))
     if (value is JsonObject || value is JsonArray) {
-        ShareTextButton({ details=!details }) { Text(if (details) "Свернуть" else "Все данные") }
+        ShareTextButton({ details=!details }) {
+            Text(if (details) "Свернуть" else if (coordinates) "Точные координаты" else "Все данные")
+        }
         if (details) Text(value.toString())
     }
 }
@@ -55,20 +63,28 @@ internal fun MapConflictPanel(book: CampaignBook, conflict: MapConflict) {
         for (change in conflict.changes) {
             ShareTile(Modifier.fillMaxWidth()) {
                 val field = (change.path.last() as? JsonPrimitive)?.content.orEmpty()
-                Text(when (field) {
-                    "name" -> "Название карты"
-                    "fog" -> "Туман войны"
-                    "defaultVisibility" -> "Видимость по умолчанию"
-                    "hidden" -> "Скрыто"
-                    "zones" -> "Зоны"
-                    "objects" -> "Объекты"
-                    else -> if (book.kind == MapBook.World) "Маршрут" else "Элемент карты"
+                val server=sheetValue(remote,change.path)
+                val movesPoint=conflict.movesPoint(change)
+                fun position(value:JsonElement?):JsonElement? = if (movesPoint && value is JsonObject)
+                    JsonObject(value.filterKeys { it=="x" || it=="y" }) else value
+                Text(when {
+                    movesPoint && (server as? JsonObject)?.get("control")==JsonPrimitive(true) -> "Положение изгиба"
+                    movesPoint -> (server as? JsonObject)?.text("name")?.takeIf(String::isNotBlank)?.let { "Положение · $it" } ?: "Положение остановки"
+                    else -> when (field) {
+                        "name" -> "Название карты"
+                        "fog" -> "Туман войны"
+                        "defaultVisibility" -> "Видимость по умолчанию"
+                        "hidden" -> "Скрыто"
+                        "zones" -> "Зоны"
+                        "objects" -> "Объекты"
+                        else -> if (book.kind == MapBook.World) "Маршрут" else "Элемент карты"
+                    }
                 })
                 SelectionContainer {
                     Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                        ComparisonValue("На сервере",sheetValue(remote,change.path),field)
+                        ComparisonValue("На сервере",position(server),field,movesPoint)
                         if (change.op=="remove") Text("На устройстве удалено")
-                        else ComparisonValue("На устройстве",change.value,field)
+                        else ComparisonValue("На устройстве",position(change.value),field,movesPoint)
                     }
                 }
             }

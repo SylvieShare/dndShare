@@ -15,7 +15,12 @@ import ru.dndshare.client.model.*
 import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
-internal data class StopEditor(val route: String, val draft: StopDraft, val id: String? = null)
+internal data class StopEditor(val base: Atlas, val route: String, val id: String, val draft: StopDraft)
+
+internal fun Atlas.editStop(route:String,id:String):StopEditor? {
+    val point=points.firstOrNull { it.text("id")==id } ?: return null
+    return StopEditor(this,route,id,StopDraft.from(resolve(point)))
+}
 
 @Composable
 internal fun AtlasWorkspace(book: CampaignBook, map: JsonObject?, rows: List<JsonObject>, select: (String) -> Unit) {
@@ -131,13 +136,14 @@ private fun AtlasDetail(book: CampaignBook, map: JsonObject, library: () -> Unit
                     val patch=changes.single()
                     val point=if (patch.op=="insert") patch.value.jsonObject else patch.value.jsonObject.rows("points").last()
                     reset()
-                    editing=StopEditor(route,draft,point.text("id"))
+                    val saved=book.request.value?.data?.rows("maps")?.find { it.text("id")==map.text("id") }
+                    editing=saved?.let { Atlas(it).editStop(route,point.text("id")) }
                 }
             }
             hit!=null -> {
                 val owner=hit.route.text("id")
                 chosen=owner
-                editing=StopEditor(owner,StopDraft.from(hit.point),hit.visit.text("id"))
+                editing=atlas.editStop(owner,hit.visit.text("id"))
             }
         }
     }

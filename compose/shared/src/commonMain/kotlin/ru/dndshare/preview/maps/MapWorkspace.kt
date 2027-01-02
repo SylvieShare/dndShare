@@ -33,7 +33,17 @@ internal class CampaignBook(
     fun saveTogether(map: JsonObject, change: () -> List<SheetPatch>) = saveAfter(map,change) {}
 
     fun saveAfter(map:JsonObject,change:()->List<SheetPatch>,committed:(List<SheetPatch>)->Unit) {
-        if (!ready) return
+        if (ready) submit(map,change,committed)
+    }
+
+    val canFinishGeometry get() = !action.busy && request.failure==null &&
+        request.value?.let { it.conflict==null }==true
+
+    fun saveGeometry(map:JsonObject,change:()->SheetPatch,committed:(SheetPatch)->Unit={}) {
+        if (canFinishGeometry) submit(map,{ listOf(change()) }) { committed(it.single()) }
+    }
+
+    private fun submit(map:JsonObject,change:()->List<SheetPatch>,committed:(List<SheetPatch>)->Unit) {
         val patch = try { change() } catch (e: IllegalArgumentException) {
             action.error = e.message ?: "Проверьте параметры."
             return

@@ -230,9 +230,39 @@ class CampaignMapsTest {
         assertEquals(.7f,point.decimal("x"))
         val collision=peer.open().apply(master,MapBook.World,start,world.move(id,.2f,.8f))
         val review=assertNotNull(collision.conflict)
-        assertFalse(review.canReplace)
-        assertNull(peer.open().resolve(master,MapBook.World,review,false).conflict)
-        assertEquals(point,Atlas(peer.row).points.single())
+        assertTrue(review.canReplace)
+        assertTrue(review.movesPoint(review.changes.single()))
+        assertNull(peer.open().resolve(master,MapBook.World,review,true).conflict)
+        val chosen=Atlas(peer.row).points.single()
+        assertEquals(.2f,chosen.decimal("x"))
+        assertEquals(.8f,chosen.decimal("y"))
+        assertEquals("Туман",chosen.text("note"))
+    }
+
+    @Test fun aNoteEditKeepsExactCoordinatesAndCannotRestoreADeletedStop() = runTest {
+        val route=Atlas(map)
+        val start=map.next(route.stop("a",StopDraft(.2f,.4f,"Гавань")))
+        val world=Atlas(start)
+        val id=world.points.single().text("id")
+        val coords=JsonPrimitive(.234567891234)
+        val move=world.move(id,.2f,.4f)
+        val precise=move.copy(value=JsonObject(move.value.jsonObject+("x" to coords)))
+        val preciseMap=start.next(precise)
+        val old=Atlas(preciseMap)
+        val draft=StopDraft.from(old.points.single()).copy(note="После дождя")
+        val edited=old.stop("a",draft,id)
+        assertEquals(coords,edited.value.jsonObject["x"])
+
+        val newer=Peer(JsonObject(preciseMap.next(old.move(id,.7f,.8f))+("revision" to JsonPrimitive(5))))
+        assertNull(newer.open().apply(master,MapBook.World,preciseMap,edited).conflict)
+        val saved=Atlas(newer.row).points.single()
+        assertEquals(.7f,saved.decimal("x"))
+        assertEquals("После дождя",saved.text("note"))
+        val deleted=Peer(JsonObject(preciseMap.next(old.remove("a",id))+("revision" to JsonPrimitive(5))))
+        val collision=assertNotNull(deleted.open().apply(master,MapBook.World,preciseMap,old.move(id,.2f,.8f)).conflict)
+        assertFalse(collision.canReplace)
+        assertFailsWith<IllegalArgumentException>{deleted.open().resolve(master,MapBook.World,collision,true)}
+        assertTrue(Atlas(deleted.row).points.isEmpty())
     }
 
     @Test fun rebaseSurvivesLostReplyWithoutLosingOtherRoute() = runTest {

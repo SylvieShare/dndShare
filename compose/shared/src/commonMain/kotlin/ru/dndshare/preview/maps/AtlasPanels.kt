@@ -25,6 +25,7 @@ internal fun RoutePanel(
     var creating by remember { mutableStateOf(active == null) }
     val route = if (creating) null else active
     val id = route?.text("id")
+    val metadataBase = remember(id) { atlas }
     var name by remember(id) { mutableStateOf(route?.text("name").orEmpty()) }
     var color by remember(id) { mutableStateOf(route?.text("color") ?: "#a38bfc") }
     var deleting by remember(id) { mutableStateOf<String?>(null) }
@@ -49,7 +50,7 @@ internal fun RoutePanel(
                 players=if (player in players) players-player else players+player
             }
             ShareSecondaryButton({
-                book.saveAfter(atlas.source,{ listOf(atlas.updateRoute(id,name,color,players)) }) {
+                book.saveAfter(metadataBase.source,{ listOf(metadataBase.updateRoute(id,name,color,players)) }) {
                     select(it.single().value.jsonObject.text("id"))
                     close()
                 }
@@ -75,7 +76,7 @@ internal fun RoutePanel(
                         },enabled = ready) { Text("↓") }
                     }
                     FlowRow {
-                        ShareTextButton({ stop(StopEditor(id,StopDraft.from(target),pid)) }) { Text("Изменить") }
+                        ShareTextButton({ atlas.editStop(id,pid)?.let(stop) }) { Text("Изменить") }
                         if (i > 0) ShareTextButton({ bend(pid) }) { Text("+ Изгиб") }
                         ShareTextButton({
                             if (deleting == pid) { book.save(atlas.source) { atlas.remove(id,pid) }; deleting = null }
@@ -108,7 +109,7 @@ internal fun StopPanel(book: CampaignBook, atlas: Atlas, editor: StopEditor, clo
     val story = remember(book.view) { sessions.story(book.view) }
     val chapters = rememberRequest(story) { story.chapters().rows("chapters") }
     val locations = rememberRequest(story) { story.world().rows("locations") }
-    FormDialog(onDismissRequest = close, title = { ShareHeading(if (editor.id == null) "Новая остановка" else "Остановка") },
+    FormDialog(onDismissRequest = close, title = { ShareHeading("Остановка") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 preview()
@@ -129,24 +130,21 @@ internal fun StopPanel(book: CampaignBook, atlas: Atlas, editor: StopEditor, clo
                 }
                 if (draft!=editor.draft && (draft.locations.isNotEmpty() || draft.chapters.isNotEmpty()))
                     ShareHint("Сохраните изменения, чтобы открыть связанную запись.")
-                val id = editor.id
-                if (id != null) {
-                    val target = atlas.points.firstOrNull { it.text("id") == id }?.let(atlas::resolve)
-                    if (target != null && atlas.points.count { atlas.resolve(it) == target } > 1)
-                        ShareHint("Изменения затронут все посещения этой точки.")
-                    ShareTextButton({ deleting=true },enabled=book.ready) { Text("Удалить посещение",color=Share.colors.danger) }
-                }
+                val target = atlas.points.firstOrNull { it.text("id") == editor.id }?.let(atlas::resolve)
+                if (target != null && atlas.points.count { atlas.resolve(it) == target } > 1)
+                    ShareHint("Изменения затронут все посещения этой точки.")
+                ShareTextButton({ deleting=true },enabled=book.ready) { Text("Удалить посещение",color=Share.colors.danger) }
             }
         },
         confirmButton = { ShareButton({
-            book.saveAfter(atlas.source,{ listOf(atlas.stop(editor.route,draft,editor.id)) }) { close() }
-        },enabled = book.ready) { Text("Сохранить") } },
+            book.saveAfter(editor.base.source,{ listOf(editor.base.stop(editor.route,draft,editor.id)) }) { close() }
+        },enabled = book.ready && draft!=editor.draft) { Text("Сохранить") } },
         dismissButton = { ShareTextButton(close) { Text("Отмена") } })
-    if (deleting && editor.id!=null) ShareDialog(onDismissRequest={ deleting=false },
+    if (deleting) ShareDialog(onDismissRequest={ deleting=false },
         title={ ShareHeading("Удалить посещение?") },
         text={ Text("Соседние остановки соединятся. Остальные посещения этого места сохранятся.") },
         confirmButton={ ShareButton({
-            book.saveAfter(atlas.source,{ listOf(atlas.remove(editor.route,editor.id)) }) { close() }
+            book.saveAfter(editor.base.source,{ listOf(editor.base.remove(editor.route,editor.id)) }) { close() }
         },enabled=book.ready,destructive=true) { Text("Удалить") } },
         dismissButton={ ShareTextButton({ deleting=false }) { Text("Отмена") } })
 }

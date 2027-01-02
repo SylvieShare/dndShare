@@ -67,10 +67,15 @@ class Atlas(val source: JsonObject) {
         if (id == null) return insert(routeId, draft.json(newId()))
         val row = requireNotNull(byId[id])
         require(!row.flag("control"))
-        val target = resolve(row).text("id")
+        val existing = resolve(row)
+        val target = existing.text("id")
         val owner = routes.single { r -> r.rows("points").any { it.text("id") == target } }
+        val original = StopDraft.from(existing).json(target)
+        val next = draft.json(target)
+        val changed = (original.keys+next.keys).filter { original[it]!=next[it] }
+        val merged = JsonObject(existing - changed.toSet() + next.filterKeys { it in changed })
         return SheetPatch(path = path(owner.text("id")) + JsonPrimitive("points") +
-            sheetSelector("id", JsonPrimitive(target)), value = draft.json(target))
+            sheetSelector("id", JsonPrimitive(target)), value = merged)
     }
 
     private fun insert(routeId: String, point: JsonObject, before: String? = null): SheetPatch {

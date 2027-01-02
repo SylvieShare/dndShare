@@ -8,6 +8,7 @@ import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 import ru.dndshare.client.maps.rows
 import ru.dndshare.client.maps.reconcileMapEdit
+import ru.dndshare.client.maps.reviewedAtlasMove
 
 enum class MapBook(val endpoint: String, val roots: Set<String>) {
     World("global-maps", setOf("routes","name")),
@@ -25,9 +26,11 @@ data class MapSnapshot(val data: JsonObject, val conflict: MapConflict? = null)
 
 class MapConflict internal constructor(
     internal val raw: String, val remote: JsonObject, val changes: List<SheetPatch>,
+    internal val replacements: List<SheetPatch>?,
 ) {
-    val canReplace = changes.all { it.op == "set" && it.value is JsonPrimitive &&
-        sheetValue(remote,it.path) is JsonPrimitive }
+    val canReplace get() = replacements!=null
+
+    fun movesPoint(change: SheetPatch) = replacements.orEmpty().any { it.path==change.path && it.value is JsonObject }
 }
 
 /** Serialize edits within a session. A lost response is replayed with the original mutation id. */
@@ -68,9 +71,8 @@ class CampaignMaps internal constructor(private val http: Transport, private val
             index.clearCommand(key,conflict.raw)
             return@withLock MapSnapshot(http.json(path(view,book)))
         }
-        // Only overwrite fields explicitly reviewed at this revision. Never force a stale array.
-        require(conflict.canReplace)
-        val raw = command(book,conflict.remote,conflict.changes)
+        // Preserve the rest of each reviewed row and keep this revision as the base.
+        val raw = command(book,conflict.remote,requireNotNull(conflict.replacements))
         index.commit(key,LocalChange(key,conflict.raw,raw),true)
         deliver(view,book,raw)
     }
@@ -120,7 +122,7 @@ class CampaignMaps internal constructor(private val http: Transport, private val
                     index.commit(key,LocalChange(key,raw,marked),true)
                     raw = marked
                 }
-                return MapSnapshot(data,MapConflict(raw,remote,packet.patches))
+                return MapSnapshot(data,MapConflict(raw,remote,packet.patches,request.reviewedChanges(book,remote)))
             }
             val next = command(book,remote,remaining)
             index.commit(key,LocalChange(key,raw,next),true)
@@ -128,6 +130,15 @@ class CampaignMaps internal constructor(private val http: Transport, private val
             attempted = true
         }
     }
+
+    private fun MapRequest.reviewedChanges(book: MapBook, remote: JsonObject): List<SheetPatch>? =
+        packet.patches.mapIndexed { index, change ->
+            when {
+                change.op=="set" && change.value is JsonPrimitive && sheetValue(remote,change.path) is JsonPrimitive -> change
+                book==MapBook.World -> reviewedAtlasMove(change,before.getOrNull(index),remote) ?: return null
+                else -> return null
+            }
+        }
 
     private fun MapRequest.reconcile(remote: JsonObject): List<SheetPatch>? {
         if (before.size != packet.patches.size) return null // Earlier client, unknown original values.

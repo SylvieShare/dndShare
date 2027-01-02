@@ -59,6 +59,8 @@ internal fun AtlasCanvas(
     var epoch by remember { mutableIntStateOf(0) }
     val focus=remember { FocusRequester() }
     val click by rememberUpdatedState(tap)
+    val currentAtlas by rememberUpdatedState(atlas)
+    val currentBook by rememberUpdatedState(book)
     val editable by rememberUpdatedState(book.ready)
     val labels=rememberTextMeasurer()
     val style=MaterialTheme.typography.labelSmall.copy(color=Color.White)
@@ -74,6 +76,8 @@ internal fun AtlasCanvas(
             val layout by rememberUpdatedState(frame)
             val markers=remember(atlas,active) { atlas.markers(active) }
             val paths=remember(atlas,active,bitmap) { atlas.lines(active,bitmap,null,null,null,null) }
+            val currentPaths by rememberUpdatedState(paths)
+            val currentMarkers by rememberUpdatedState(markers)
             val leg=paths.firstOrNull { it.leg.key==selected && it.leg.route==active }?.leg
             val hovered=if (placing || continuing || drag!=null || bend!=null) null else hover?.let {
                 frame.segmentAt(paths,it,LocalDensity.current.density*12f)?.leg
@@ -83,7 +87,7 @@ internal fun AtlasCanvas(
             val currentHandles by rememberUpdatedState(handles)
             val unit=frame.unit(LocalDensity.current.density)
             val radius by rememberUpdatedState(max(16*LocalDensity.current.density,19*unit))
-            fun hit(p:Offset)=markers.minByOrNull { (layout.position(it.point)-p).getDistance() }
+            fun hit(p:Offset)=currentMarkers.minByOrNull { (layout.position(it.point)-p).getDistance() }
                 ?.takeIf { (layout.position(it.point)-p).getDistance()<=radius }
             val extension=hover?.takeIf { continuing && !suppressed && !placing && drag==null && bend==null }?.let {
                 val point=hit(it)?.point
@@ -165,10 +169,12 @@ internal fun AtlasCanvas(
                         }
                     }
                 }
-                .pointerInput(atlas,active,placing,epoch) {
+                .pointerInput(atlas.source.text("id"),placing,epoch) {
                     try {
                         awaitEachGesture {
                             val down=awaitFirstDown(requireUnconsumed=false)
+                            val originalAtlas=currentAtlas
+                            val originalPaths=currentPaths
                             focus.requestFocus()
                             val keys=currentEvent.keyboardModifiers
                             val panOnly=keys.isAltPressed || currentEvent.buttons.isTertiaryPressed
@@ -179,12 +185,12 @@ internal fun AtlasCanvas(
                                 currentHandles.minByOrNull { (layout.position(it)-down.position).getDistance() }
                                     ?.takeIf { (layout.position(it)-down.position).getDistance()<=14.dp.toPx() } else null
                             if (handle!=null) {
-                                val owner=paths.firstOrNull { handle in it.leg.entries }?.leg
+                                val owner=originalPaths.firstOrNull { handle in it.leg.entries }?.leg
                                 if (owner!=null) { select(owner.route);selected=owner.key;control=handle.text("id") }
                             }
                             val node=target?.point ?: handle
                             val line=if (canEdit && node==null && !placing && !quick)
-                                layout.segmentAt(paths,down.position,12.dp.toPx()) else null
+                                layout.segmentAt(originalPaths,down.position,12.dp.toPx()) else null
                             var transformed=false
                             var multi=false
                             try {
@@ -194,18 +200,22 @@ internal fun AtlasCanvas(
                                     val pointer=event.changes.firstOrNull { it.id==down.id }
                                     if (event.changes.count { it.pressed }>1) { multi=true;clear() }
                                     if (event.changes.none { it.pressed }) {
-                                        if (!multi && canEdit && editable && pointer?.changedToUp()==true) {
+                                        if (!multi && canEdit && pointer?.changedToUp()==true) {
                                             val pos=cursor
                                             when {
                                                 transformed && pos!=null && node!=null && drag!=null ->
-                                                    book.save(atlas.source) { atlas.move(node.text("id"),pos.x,pos.y) }
+                                                    currentBook.saveGeometry(originalAtlas.source,{
+                                                        originalAtlas.move(node.text("id"),pos.x,pos.y)
+                                                    })
                                                 transformed && pos!=null && line!=null && bend!=null -> {
-                                                    book.saveAfter(atlas.source,{listOf(atlas.bend(line.leg.route,line.before,pos.x,pos.y))}) {
+                                                    currentBook.saveGeometry(originalAtlas.source,{
+                                                        originalAtlas.bend(line.leg.route,line.before,pos.x,pos.y)
+                                                    }) {
                                                         select(line.leg.route);selected=line.leg.key
-                                                        control=it.single().value.jsonObject.text("id")
+                                                        control=it.value.jsonObject.text("id")
                                                     }
                                                 }
-                                                transformed -> Unit
+                                                transformed || !editable || originalAtlas!==currentAtlas -> Unit
                                                 handle!=null -> control=handle.text("id")
                                                 line!=null -> {
                                                     select(line.leg.route);selected=line.leg.key;control=null
@@ -224,11 +234,11 @@ internal fun AtlasCanvas(
                                     if(multi || (pos-down.position).getDistance()>viewConfiguration.touchSlop) transformed=true
                                     if(transformed) {
                                         when {
-                                            !multi && node!=null && !placing && !quick && editable -> {
+                                            !multi && node!=null && !placing && !quick && currentBook.canFinishGeometry -> {
                                                 drag=node.text("id")
                                                 cursor=layout.normalized(layout.position(node)+pos-down.position)
                                             }
-                                            !multi && line!=null && editable -> {
+                                            !multi && line!=null && currentBook.canFinishGeometry -> {
                                                 bend=line;cursor=layout.normalized(pos)
                                             }
                                             else -> {
