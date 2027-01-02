@@ -14,6 +14,14 @@
 
 Группа `DisplayLinks` проверяет [подключение по скопированным адресам](../compose/scripts/display-links-postgres.mjs) в Chromium с изолированным PostgreSQL. Сценарий проверяет переключение гостя на карту, завершение подключений, состояние счётчика мастера и отказ буфера обмена. Запуск для разработки — `python scripts/test.py compose-db --dev --case DisplayLinks`.
 
+[Проверка ссылочного фильтра](../compose/scripts/catalogue-reference-filters.mjs)
+открывает поиск заклинания на листе D&D 2024. В двух отдельных профилях
+проверяются состав классов при выключенном и включённом разрешении прежних
+записей, выбор класса и сохранение ограничения книг в запросе заклинаний.
+Запуск `node compose/scripts/catalogue-reference-filters.mjs --dev --output=build/catalogue-references`.
+Для готовой сборки вместо `--dev` передайте `--site=<каталог web-switch/run-*>`.
+Тест JVM сверяет те же варианты при чтении по сети и из снимка справочника.
+
 Группа `InventoryInstance` проверяет [редактор экземпляра справочника](../compose/scripts/inventory-instance-postgres.mjs) с Go и PostgreSQL. Изменение условной длины и названия сверяется после повторного открытия листа. Сброс полей оставляет длину, положение и остальные параметры. Для локального запуска используйте `python scripts/test.py compose-db --dev --case InventoryInstance`.
 
 Группа `WeaponInventory` проверяет [перенос из сумки в оружие](../compose/scripts/weapon-inventory-postgres.mjs) с Go и PostgreSQL. Частичный перенос сохраняет UID и ячейку остатка. Выбор недостающей основы и перенос старого магического экземпляра подтверждаются одной правкой. Запуск для разработки — `python scripts/test.py compose-db --dev --case WeaponInventory`.

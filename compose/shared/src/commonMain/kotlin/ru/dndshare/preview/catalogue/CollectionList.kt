@@ -42,8 +42,10 @@ internal fun CollectionList(
     }
     val controls=remember(current) { catalogueControls(current) }
     val grouping=controls.groups.find { it.path==selection.group }
-    val labels=rememberRequest(context,grouping,local) {
-        if (grouping==null) emptyList() else catalogueOptions(repo,context,listOf(grouping),local)[grouping.path].orEmpty()
+    val allowLegacy=sources.allowLegacy
+    val labels=rememberRequest(repo,context,grouping,local,allowLegacy) {
+        if (grouping==null) emptyList()
+        else catalogueOptions(repo,context,listOf(grouping),local,allowLegacy)[grouping.path].orEmpty()
     }
     fun apply(next: ListSelection) {
         if (filterAction.busy) return
@@ -59,14 +61,14 @@ internal fun CollectionList(
                 Icon(painterResource(Res.drawable.lucide_list_filter), "Фильтры и книги",
                     tint = if (selection.size > 0) Share.colors.highlight else Share.colors.text)
             }
-            if (menu) FilterDialog(context, index, type, controls, local, selection, term, filterAction, ::apply) { menu = false }
+            if (menu) FilterDialog(context, index, type, controls, local, allowLegacy, selection, term, filterAction, ::apply) { menu = false }
         }
         if (create!=null) ShareIconButton(create) {
             Icon(painterResource(Res.drawable.lucide_plus), "Добавить запись", tint = Share.colors.highlight)
         }
     }
     if (!menu) Feedback(filterAction)
-    if (selection.size > 0) ActiveFilters(context, selection, controls, index, local, quickPath, ::apply)
+    if (selection.size > 0) ActiveFilters(context, selection, controls, index, local, allowLegacy, quickPath, ::apply)
     if (type == null && term.trim().isEmpty()) {
         ShareHint("Ищите по всем разделам выбранной системы.")
         return

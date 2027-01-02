@@ -144,12 +144,15 @@ internal fun JsonObject.fieldFilters() = map { (path, value) -> CatalogueFieldFi
 internal fun CatalogueItem.matchesFields(filters: JsonObject, entries: Map<Long, CatalogueItem> = emptyMap()) =
     filters.fieldFilters().all { it.matches(this, entries) }
 
-suspend fun catalogueOptions(repo:Catalogue,ctx:GameContext,fields:List<CatalogueFacet>,local:Library?):
-    Map<String,List<Pair<JsonPrimitive,String>>> {
+suspend fun catalogueOptions(repo:Catalogue,ctx:GameContext,fields:List<CatalogueFacet>,local:Library?,
+                             allowLegacy:Boolean):Map<String,List<Pair<JsonPrimitive,String>>> {
     val ids=fields.mapNotNull { it.dictionary }.toSet()
     val words=local?.metadata?.suggests ?: repo.suggestions(ids)
     val types=fields.mapNotNull { it.references }.toSet()
-    val entries=if (types.isEmpty()) emptyList() else local?.filter(ctx.sourceVersionId,null,"")?.filter { it.typeId in types }
-        ?: repo.families(ctx,types)
+    // The publication selection restricts results. References can come from other books.
+    val referenceScope=CatalogueScope(allowLegacy=allowLegacy)
+    val entries=if (types.isEmpty()) emptyList()
+        else local?.filter(ctx.sourceVersionId,null,"",sources=referenceScope)?.filter { it.typeId in types }
+            ?: repo.families(ctx,types,referenceScope)
     return fields.associate { it.path to it.options(words[it.dictionary?.toString()].orEmpty(),entries) }
 }

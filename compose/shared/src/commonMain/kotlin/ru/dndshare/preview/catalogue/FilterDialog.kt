@@ -57,11 +57,13 @@ internal data class ListSelection(val books:Set<Long>,val fields:JsonObject,val 
 
 @Composable
 internal fun FilterDialog(context:GameContext,index:Index?,type:Long?,controls:CatalogueControls,
-                          local:Library?,original:ListSelection,term:String,action:Action,
+                          local:Library?,allowLegacy:Boolean,original:ListSelection,term:String,action:Action,
                           apply:(ListSelection)->Unit,close:()->Unit) {
     val repo=LocalSpace.current.catalogue
     val facets=controls.filters
-    val options=rememberRequest(context,facets,local) { catalogueOptions(repo,context,facets,local) }
+    val options=rememberRequest(repo,context,facets,local,allowLegacy) {
+        catalogueOptions(repo,context,facets,local,allowLegacy)
+    }
     var selected by remember { mutableStateOf(original) }
     val link=selected.route(type,context.sourceVersionId,term)
     val grouped=controls.groups
@@ -118,13 +120,15 @@ internal fun FilterDialog(context:GameContext,index:Index?,type:Long?,controls:C
 
 @Composable
 internal fun ActiveFilters(context: GameContext, selection: ListSelection, controls: CatalogueControls,
-                           index: Index?, local: Library?, quickPath:String?, apply: (ListSelection) -> Unit) {
+                           index: Index?, local: Library?, allowLegacy:Boolean, quickPath:String?, apply: (ListSelection) -> Unit) {
     val repo = LocalSpace.current.catalogue
     val facets=controls.filters
     val visible=selection.fields.filterKeys { it!=quickPath }
     if (visible.isEmpty() && selection.books.isEmpty() && selection.group.isBlank()) return
     val active = facets.filter { it.path in visible }
-    val options = rememberRequest(context, active, local) { catalogueOptions(repo, context, active, local) }
+    val options = rememberRequest(repo,context,active,local,allowLegacy) {
+        catalogueOptions(repo,context,active,local,allowLegacy)
+    }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (selection.size > 1) ShareTextButton({ apply(ListSelection.read("")) }) { Text("Сбросить все") }

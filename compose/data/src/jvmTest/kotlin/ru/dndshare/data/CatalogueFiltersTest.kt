@@ -19,6 +19,38 @@ class CatalogueFiltersTest {
         assertEquals(JsonPrimitive(23L),facets[1].options(emptyList(),listOf(CatalogueItem(23,9,"Бард"))).single().first)
     }
 
+    @Test fun referenceOptionsKeepLegacyEditionPolicyInBothCatalogueModes() = runTest {
+        val edition = GameContext(1,"DND5e",1799,"2024")
+        val classes = CatalogueFacet("classes.id",buildJsonObject { put("filter_item_type",9) })
+        fun bard(id:Long,status:String,book:Long) = CatalogueItem(
+            id,9,"Бард",contentSources=listOf(Book(book,"Книга №$book")),
+            compatibility=listOf(Compatibility(edition.sourceVersionId,status))
+        )
+        val old = bard(4016,"legacy",1)
+        val current = bard(6629,"native",2)
+        val library = Library(HandbookMetadata(),listOf(old,current).associateBy { it.id })
+        val calls = mutableListOf<String>()
+        val repo = Catalogue(Transport { path,_,_ ->
+            calls+=path
+            val rows=if ("allowLegacy=true" in path) listOf(old,current) else listOf(current)
+            Response(200,WireJson.encodeToString(buildJsonObject {
+                put("items",WireJson.encodeToJsonElement(rows))
+            }))
+        },Memory())
+        for (allowLegacy in listOf(false,true)) {
+            val online = catalogueOptions(repo,edition,listOf(classes),null,allowLegacy).getValue(classes.path)
+            val offline = catalogueOptions(repo,edition,listOf(classes),library,allowLegacy).getValue(classes.path)
+            val expected = if (allowLegacy) setOf(old.id,current.id) else setOf(current.id)
+            assertEquals(expected,online.map { it.first.long }.toSet())
+            assertEquals(online,offline)
+            assertEquals(online.size,online.map { it.second }.distinct().size)
+        }
+        assertEquals(2,calls.size)
+        assertTrue(calls.all { "typeId=9" in it && "sourceVersionId=1799" in it && "contentSourceIds" !in it })
+        assertFalse("allowLegacy" in calls.first())
+        assertTrue("allowLegacy=true" in calls.last())
+    }
+
     @Test fun legacyScalarAndBooleanFiltersHaveOneEditableRepresentation() {
         val parsed = catalogueFilters("""{"race":123,"class":"456","lvl":0,"kind":"basic","ritual":[null,false],"classes.id":[1,null,2]}""")
         assertEquals(Json.parseToJsonElement("""{"race":[123],"class":["456"],"lvl":[0],"kind":["basic"],"ritual":false,"classes.id":[1,2]}"""),parsed)
