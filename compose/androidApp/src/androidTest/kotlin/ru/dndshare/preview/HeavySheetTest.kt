@@ -1,5 +1,6 @@
 package ru.dndshare.preview
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -10,6 +11,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlin.math.abs
 
 /** Requires the isolated --heavy-sheet fixture. The test reorders two synthetic items. */
 @RunWith(AndroidJUnit4::class)
@@ -76,24 +78,28 @@ class HeavySheetTest {
         waitFor(text("Огонь 1"))
         val rows=ui.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex) and
             hasAnyDescendant(hasText("Огонь ",substring=true)),useUnmergedTree=true).onLast()
-        val spellDelta=text("Огонь 2").fetchSemanticsNode().boundsInWindow.center.y -
-            text("Огонь 1").fetchSemanticsNode().boundsInWindow.center.y
-        assertTrue(spellDelta>0f)
+        fun spellPosition(label:String) = text(label).fetchSemanticsNode().boundsInWindow.center
+        val spellDelta=spellPosition("Огонь 2") - spellPosition("Огонь 1")
+        val sameRow=abs(spellDelta.y)<1f
+        fun orderPosition(position:Offset) = if (sameRow) position.x else position.y
+        assertTrue("Second spell must follow the first: $spellDelta",orderPosition(spellDelta)>0f)
         text("Огонь 1").performTouchInput {
             down(center)
             advanceEventTime(750)
-            moveBy(center.copy(x=0f,y=spellDelta*.3f),delayMillis=50)
-            moveBy(center.copy(x=0f,y=spellDelta*.7f),delayMillis=60)
+            moveBy(spellDelta*.3f,delayMillis=50)
+            moveBy(spellDelta*.7f,delayMillis=60)
             up()
         }
         ui.waitUntil(8000) {
-            text("Огонь 2").fetchSemanticsNode().boundsInWindow.top < text("Огонь 1").fetchSemanticsNode().boundsInWindow.top
+            orderPosition(spellPosition("Огонь 2")) < orderPosition(spellPosition("Огонь 1"))
         }
-        rows.performScrollToIndex(42)
+        rows.performScrollToNode(hasText("Огонь 40"))
         waitFor(text("Огонь 40"))
         text("Огонь 1").assertDoesNotExist()
-        rows.performScrollToIndex(3)
+        rows.performScrollToIndex(0)
+        book.performScrollToIndex(3)
         waitFor(text("Огонь 2"))
-        assertTrue(text("Огонь 2").fetchSemanticsNode().boundsInWindow.top < text("Огонь 1").fetchSemanticsNode().boundsInWindow.top)
+        waitFor(text("Огонь 1"))
+        assertTrue(orderPosition(spellPosition("Огонь 2")) < orderPosition(spellPosition("Огонь 1")))
     }
 }
