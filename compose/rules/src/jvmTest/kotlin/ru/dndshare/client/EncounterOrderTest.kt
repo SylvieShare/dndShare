@@ -44,6 +44,22 @@ class EncounterOrderTest {
         assertEquals(noTies.current,next.current)
         assertEquals("combat",next.rows[1].text("position"))
     }
+
+    @Test fun changingInitiativeKeepsTheActorAndDistinguishesZeroFromAnEmptyValue() {
+        val moved = board.change("p") { JsonObject(it + ("initiative" to JsonPrimitive(-4))) }
+        assertEquals(listOf("a","b","p"), moved.order.map { it.text("uid") })
+        assertEquals("a", moved.current)
+        assertEquals(0, moved.turn)
+        assertEquals(2, moved.round)
+
+        val zero = moved.change("a") { JsonObject(it + ("initiative" to JsonPrimitive(0))) }
+        assertEquals("a", zero.current)
+        assertEquals(0, zero.rows.first { it.text("uid") == "a" }["initiative"].number())
+        val cleared = zero.change("a") { JsonObject(it + ("initiative" to JsonNull)) }
+        assertEquals("a", cleared.current)
+        assertEquals(JsonNull, cleared.rows.first { it.text("uid") == "a" }["initiative"])
+        assertEquals(2, cleared.turn)
+    }
     @Test fun movingAcrossLanesDoesNotDuplicateOrResurrect() {
         val home=board.changeLane("a",EncounterLane.Reserve,EncounterLane.Reserve,"wolves") { error("no roll") }
         assertEquals(board.stage(),home.stage())

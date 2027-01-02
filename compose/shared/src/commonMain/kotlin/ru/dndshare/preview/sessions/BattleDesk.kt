@@ -126,8 +126,7 @@ internal fun BattleDesk(desk: EncounterSession, commands: RosterActions, source:
                                         ShareTitle(label(row), Modifier.weight(1f).then(drag.handle(uid, label(row), position != "dead"))
                                             .heightIn(min = 24.dp), style = MaterialTheme.typography.titleMedium)
                                         if (inline) Box(Modifier.width(barWidth)) { health() }
-                                        ShareHint("Иниц. " + row.text("initiative").ifBlank { "—" } + "   …",
-                                            if (inline) Modifier.width(88.dp) else Modifier)
+                                        InitiativeMark(desk, board, row, label(row), if (inline) Modifier.width(88.dp) else Modifier)
                                     }
                                     if (mode == 1 && position == "combat") ShareHint("На сцене")
                                     if (row.text("note").isNotBlank()) ShareHint(row.text("note"))
@@ -156,25 +155,7 @@ internal fun BattleDesk(desk: EncounterSession, commands: RosterActions, source:
                                 }
                             }
                         }
-                        if (position != "dead") {
-                            Counter("Инициатива",row["initiative"].number(),-1000..1000) { n ->
-                                apply { board.change(uid) { JsonObject(it + ("initiative" to JsonPrimitive(n))) } }
-                            }
-                            if (!board.active) {
-                                ShareSecondaryButton({ desk.withInitiative { roll -> board.change(uid) { JsonObject(it + ("initiative" to JsonPrimitive(roll(it)))) } } },
-                                    enabled = canChange) { Text("Бросить инициативу") }
-                            }
-                            if (row["initiative"] != null && row["initiative"] !is JsonNull) {
-                                ShareTextButton({ apply { board.change(uid) { JsonObject(it + ("initiative" to JsonNull)) } } },
-                                    enabled = canChange) { Text("Сбросить инициативу") }
-                            }
-                            if (!board.active || board.round == 0) {
-                                val marked = row["surprised"] == JsonPrimitive(true)
-                                ShareValueRow("Внезапность", if (marked) "Да" else "Нет", onClick = {
-                                    apply { board.change(uid) { JsonObject(it + ("surprised" to JsonPrimitive(!marked))) } }
-                                })
-                            }
-                        }
+                        InitiativeActions(desk, row, label(row)) { expanded = false }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             for ((target,name) in listOf("combat" to "На сцену", "reserve" to "В запас", "dead" to "Выбыл")) {
                                 if (target != position && !(position == "dead" && (npc || player?.text("templateName") in setOf("CYBERPUNK_RED","DND5")))) ShareTextButton({ expanded=false;desk.withInitiative { board.move(setOf(uid), target, it) } },

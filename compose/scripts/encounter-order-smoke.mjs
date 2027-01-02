@@ -27,12 +27,21 @@ export async function encounterOrderSmoke(page,url,capture,requests){
     throw error
   }
   await capture('order-before',1600)
+  async function titlePoint(name) {
+    const row=page.getByRole('button',{name:new RegExp('^'+name+',')}).first()
+    await row.waitFor({timeout:8000})
+    const bounds=await row.boundingBox()
+    assert.ok(bounds,'No scene row for '+name)
+    return [bounds.x+148,bounds.y+25]
+  }
+  const [touchX,foxY]=await titlePoint('Лиса')
+  const [,wolfY]=await titlePoint('Волк')
   const client=await page.context().newCDPSession(page)
-  const touch=(type,y)=>client.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x:164,y}]})
-  await touch('touchStart',675)
+  const touch=(type,y)=>client.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x:touchX,y}]})
+  await touch('touchStart',foxY)
   await page.waitForTimeout(510)
   for(let i=1;i<=9;i++){
-    await touch('touchMove',675-13*i)
+    await touch('touchMove',foxY+(wolfY-foxY)*i/9)
     await page.waitForTimeout(20)
   }
   await capture('order-drag',170)
@@ -47,10 +56,11 @@ export async function encounterOrderSmoke(page,url,capture,requests){
   assert.equal(swapped.data.combatants.find(row=>row.uid==='actor-2').tieBreak,0)
   assert.equal(swapped.data.combatants.find(row=>row.uid==='actor-1').tieBreak,1)
   assert.equal(writes(),1)
-  await drag(164,563,163,449,'order-invalid')
-  await drag(164,563,163,717,'order-cancel',true)
+  const movedFox=await titlePoint('Лиса')
+  await drag(...movedFox,...await titlePoint('Грифон'),'order-invalid')
+  await drag(...movedFox,163,717,'order-cancel',true)
   assert.equal(writes(),1)
-  await drag(164,563,135,204,'order-to-pack')
+  await drag(...movedFox,135,204,'order-to-pack')
   await capture('order-packed')
   const packed=await scene()
   assert.equal(packed.data.turnIndex,1)

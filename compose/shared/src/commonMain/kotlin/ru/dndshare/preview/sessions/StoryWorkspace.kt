@@ -145,6 +145,8 @@ internal fun ColumnScope.ReserveRoster(desk: EncounterSession, commands: RosterA
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(title,Modifier.weight(1f).then(drag.handle(uid, title, row.text("position") != "dead")).heightIn(min = 24.dp))
                                         if (row.text("position") == "combat") ShareHint("Сцена")
+                                        if (row.text("initiative").isNotBlank() || row["surprised"] == JsonPrimitive(true))
+                                            InitiativeMark(desk, board, row, title)
                                     }
                                     if (row.text("note").isNotBlank()) ShareHint(row.text("note"))
                                     if (member != null) ParticipantHealth(desk, member)
@@ -161,6 +163,7 @@ internal fun ColumnScope.ReserveRoster(desk: EncounterSession, commands: RosterA
                                 ReserveDestination(homes, setOf(uid), desk.ready, { menu = false }) { desk.apply(it) }
                                 NpcCommands(desk, row) { menu = false }
                             }
+                            InitiativeActions(desk, row, title) { menu = false }
                             val stage = row.text("position") == "combat"
                             if (row.text("position") != "dead") ShareActionItem(if (stage) "Со сцены" else "На сцену", enabled = desk.ready,
                                 icon = { Icon(painterResource(Res.drawable.lucide_swords), null) }) {

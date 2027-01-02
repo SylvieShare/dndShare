@@ -50,6 +50,11 @@ func testPublicTurnOrder(t *testing.T, st *store.Store, request func(int64, stri
 	swapped := strings.NewReplacer("000000000001", "000000000002", `"baseVersion":`+strconv.FormatInt(version, 10), `"baseVersion":`+strconv.FormatInt(version+1, 10),
 		`"turnIndex"],"value":1`, `"turnIndex"],"value":2`, `"tieBreak":0`, `"tieBreak":1`, `"tieBreak":1`, `"tieBreak":0`).Replace(packet)
 	check(swapped, "b")
+	manual := strings.NewReplacer("000000000002", "000000000003",
+		`"baseVersion":`+strconv.FormatInt(version+1, 10), `"baseVersion":`+strconv.FormatInt(version+2, 10),
+		`"turnIndex"],"value":2`, `"turnIndex"],"value":1`,
+		`"hpCurrent":8,"initiative":12`, `"hpCurrent":8,"initiative":-4`).Replace(swapped)
+	check(manual, "a")
 }
 
 func testPublicDndTurns(t *testing.T, request func(int64, string, string, string) *httptest.ResponseRecorder, exec func(string)) {

@@ -184,7 +184,7 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
     data.hero.data.values.initiative={base:2,bonuses:[],use_dex:true}
     data.battle.data.combatants[0].initiative=null
     data.battle.data.combatants[0].override.dex=14
-  } : process.argv.includes('--encounter-order') ? data=>{
+  } : ['--encounter-order','--initiative-editor'].some(flag=>process.argv.includes(flag)) ? data=>{
     data.battle.data={active:true,round:3,turnIndex:1,reserveTabs:[{id:'pack',name:'Стая'}],combatants:[
       ...['Грифон','Волк','Лиса'].map((name,i)=>({uid:'actor-'+i,type:'npc',position:'combat',initiative:i?12:19,
         tieBreak:i,override:{name,hp:18},hpCurrent:15,hpTemp:0,side:'enemy'})),
@@ -756,6 +756,12 @@ async function check(){
       if (process.argv.includes('--encounter-order')) {
         const {encounterOrderSmoke}=await import('./encounter-order-smoke.mjs')
         await encounterOrderSmoke(page,url,capture,api.requests)
+        assert.deepEqual(errors,[])
+        return
+      }
+      if (process.argv.includes('--initiative-editor')) {
+        const {initiativeEditorSmoke}=await import('./initiative-editor-smoke.mjs')
+        await initiativeEditorSmoke(page,url,capture,api.requests)
         assert.deepEqual(errors,[])
         return
       }

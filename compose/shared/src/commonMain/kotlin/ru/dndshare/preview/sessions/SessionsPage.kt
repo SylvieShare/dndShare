@@ -316,6 +316,7 @@ internal fun SessionPage(id: String, requested: Long?, reader:@Composable (Sessi
             if (desk != null) desk.state.experienceTargets?.let { ExperienceDialog(desk, it) }
             if (desk != null) ImpactDialogs(desk)
             if (desk != null) desk.state.healthFocus?.let { focus -> key(focus.uid) { NpcHealthEditor(desk,focus) } }
+            if (desk != null) desk.state.initiativeFocus?.let { focus -> key(focus.uid) { InitiativeEditor(desk,focus) } }
             if (desk != null) desk.state.conditionTarget?.let { NpcConditionPicker(desk, it) }
             if (desk != null) desk.state.challengeSetup?.let { ChallengeSetup(desk, it) }
             if (desk != null) desk.state.edit?.let { command -> key(command) { NpcCommandDialog(desk, command) } }

@@ -30,6 +30,7 @@ internal class EncounterSelection {
     var experienceResult by mutableStateOf<String?>(null)
     var damageSetup by mutableStateOf<Set<String>?>(null)
     var healthFocus by mutableStateOf<NpcHealthFocus?>(null)
+    var initiativeFocus by mutableStateOf<InitiativeFocus?>(null)
     var historyUid by mutableStateOf<String?>(null)
     var impactSummary by mutableStateOf<ImpactSummary?>(null)
     var challengeSetup by mutableStateOf<Set<String>?>(null)
