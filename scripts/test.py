@@ -145,7 +145,7 @@ def stock_db(env, snapshot):
             env=dict(pg_env, DNDSHARE_STOCK_MATRIX=str(matrix)))
 
 
-COMPOSE_CASES = "Release|Creation|Shared|ProfileSwap|Handoff|PriorCommand|MasterGuide|Party|Defenses|RosterVitals|DndConditions|Display|DisplayMaterials|DisplayControls|DisplayLinks|MapScreen|Atlas|NpcImpact|Reserves|Chat|Round|Exchange|Stock|InventoryInstance|WeaponInventory|ManualAction|Formula|Cast|Resources|RestDice|ResourceRace|Admin|Catalogue|Snapshots|Progression|ClassPath|Replacement|RedWeapon|RedImpact|RedAmmo|RedRole|RedChecks|RedRecords".split("|")
+COMPOSE_CASES = "Release|Creation|Shared|ProfileSwap|Handoff|PriorCommand|MasterGuide|Party|MixedParty|Defenses|RosterVitals|DndConditions|Display|DisplayMaterials|DisplayControls|DisplayLinks|MapScreen|Atlas|NpcImpact|Reserves|Chat|Round|Exchange|Stock|InventoryInstance|WeaponInventory|ManualAction|Formula|Cast|Resources|RestDice|ResourceRace|Admin|Catalogue|Snapshots|Progression|ClassPath|Replacement|RedWeapon|RedImpact|RedAmmo|RedRole|RedChecks|RedRecords".split("|")
 
 
 def check_go_events(lines, expected):
@@ -197,7 +197,7 @@ def vue_db(env, site, matrix, *, baseline):
                      DND_WIZARD_BASELINE="1" if baseline else "0"))
 
 
-SPLIT_ONLY = {"Handoff", "PriorCommand"}
+SPLIT_ONLY = {"Handoff", "PriorCommand", "MixedParty"}
 DEV_CASES = {"NpcImpact", "Exchange", "Stock", "InventoryInstance", "WeaponInventory", "ManualAction", "Replacement", "RedAmmo", "RedWeapon", "RedImpact", "Cast", "Creation", "Shared", "Display", "DisplayMaterials", "DisplayControls", "DisplayLinks", "MapScreen", "Atlas", "RosterVitals", "DndConditions"}
 
 

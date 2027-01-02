@@ -193,6 +193,21 @@ func TestComposeReservesPostgres(t *testing.T) {
 	}
 }
 
+func TestComposeMixedPartyPostgres(t *testing.T) {
+	sheet := dndReleaseSheet
+	sheet.document = `{"var":{"stats":{"1":0,"2":0,"3":0,"4":0,"5":0,"6":0}},
+ "values":{"name":"Аделина","hp":{"current":21,"max":29},"person_origin":"Гавань"}}`
+	f := runComposeFixture(t, "mixed-party-postgres.mjs", sheet)
+	checkReleaseField(t, f, sheet, "Проводник")
+	var count, authors int
+	err := f.pool.QueryRow(t.Context(), `SELECT count(*), count(DISTINCT h.author_user_id)
+ FROM dndshare.character_change h JOIN dndshare."char" c ON c.id=h.char_id
+ WHERE c.uuid=$1`, documentTestCharacter).Scan(&count, &authors)
+	if err != nil || count != 2 || authors != 2 {
+		t.Fatalf("expected one persisted edit per role, got %d from %d authors: %v", count, authors, err)
+	}
+}
+
 func TestComposePartyPostgres(t *testing.T) {
 	for _, sheet := range composeReleaseSystems() {
 		t.Run(sheet.name, func(t *testing.T) {
@@ -465,8 +480,8 @@ func composeFixtureSite(t *testing.T, script string) http.Handler {
 	case "split":
 		host = "new.dndshare.ru"
 	case "primary", "standalone":
-		if script == "handoff-postgres.mjs" {
-			t.Fatal("handoff requires the mixed release rehearsal, use split")
+		if script == "handoff-postgres.mjs" || script == "mixed-party-postgres.mjs" {
+			t.Fatal("testing both web clients requires a staged split site")
 		}
 	default:
 		t.Fatal("unknown Compose release mode", mode)

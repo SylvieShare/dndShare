@@ -242,6 +242,34 @@ func (s *Store) UpdateCharacterDataWithEvents(ctx context.Context, userID int64,
 	}
 	defer tx.Rollback(ctx)
 
+	if userID != character.UserID {
+		// Transfer locks the character before its membership, in the same order.
+		var lockedID int64
+		err = tx.QueryRow(ctx, `SELECT id FROM dndshare."char" WHERE id=$1 AND NOT deleted FOR UPDATE`, character.ID).Scan(&lockedID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+
+		// A kick, transfer or session deletion removes this row. Hold the
+		// current grant until the character and its history commit together.
+		var sessionID int64
+		err = tx.QueryRow(ctx, `
+			SELECT p.session_id
+			FROM dndshare.session_participant p
+			JOIN dndshare."session" s ON s.id=p.session_id AND NOT s.deleted
+			WHERE p.char_id=$1 AND s.owner_user_id=$2
+			FOR KEY SHARE OF p`, lockedID, userID).Scan(&sessionID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+	}
+
 	_, err = persistCharacterDocument(ctx, tx, character.ID, data, &character.Version)
 	if err != nil {
 		return err
@@ -264,7 +292,8 @@ func (s *Store) UpdateCharacterDataWithEvents(ctx context.Context, userID int64,
 		err = tx.QueryRow(ctx, `
 			SELECT participant.user_id
 			FROM dndshare.session_participant participant
-			WHERE participant.session_id = $1 AND participant.char_id = $2`,
+			WHERE participant.session_id = $1 AND participant.char_id = $2
+			FOR KEY SHARE OF participant`,
 			sessionID, character.ID).Scan(&participantUserID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound

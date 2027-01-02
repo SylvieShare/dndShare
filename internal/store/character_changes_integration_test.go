@@ -132,3 +132,46 @@ func testCharacterDocumentHistory(t *testing.T, s *Store) {
 		}
 	}
 }
+
+func TestMasterCharacterWriteRechecksMembershipPostgres(t *testing.T) {
+	for _, scenario := range []struct {
+		name   string
+		revoke func(context.Context, *Store) error
+	}{
+		{"participant leaves", func(ctx context.Context, s *Store) error {
+			return s.RemoveSessionParticipantByCharID(ctx, 1, 2)
+		}},
+		{"session closes", func(ctx context.Context, s *Store) error {
+			return s.DeleteGameSession(ctx, 1)
+		}},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			f := newTransferFixture(t)
+			ctx := t.Context()
+			current := f.current(t, 2)
+			character := CharacterItem{ID: current.ID, UserID: current.UserID, Version: current.Version}
+			const masterID int64 = 3
+			saved := json.RawMessage(`{"values":{"name":"Торин","hp":{"current":9}}}`)
+			if err := f.store.UpdateCharacterDataWithEvents(WithDocumentActor(ctx, masterID), masterID, character, saved, nil); err != nil {
+				t.Fatalf("master with a current membership: %v", err)
+			}
+			current = f.current(t, 2)
+			character.Version = current.Version
+			if err := scenario.revoke(ctx, f.store); err != nil {
+				t.Fatal(err)
+			}
+			next := json.RawMessage(`{"values":{"name":"Торин","hp":{"current":8}}}`)
+			if err := f.store.UpdateCharacterDataWithEvents(WithDocumentActor(ctx, masterID), masterID, character, next, nil); !errors.Is(err, ErrNotFound) {
+				t.Fatalf("expected the transaction to reject a revoked grant, got %v", err)
+			}
+			after := f.current(t, 2)
+			history, err := f.store.CharacterHistory(ctx, 2, 0)
+			if err != nil || after.Version != current.Version || string(after.Data) != string(current.Data) || len(history) != 1 {
+				t.Fatalf("revoked operation changed the current document or history: %d, %d, %v", after.Version, len(history), err)
+			}
+			if err := f.store.UpdateCharacterDataWithEvents(WithDocumentActor(ctx, current.UserID), current.UserID, character, next, nil); err != nil {
+				t.Fatalf("owner cannot edit after leaving: %v", err)
+			}
+		})
+	}
+}
