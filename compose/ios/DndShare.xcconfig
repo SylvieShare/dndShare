@@ -20,4 +20,3 @@ OTHER_LDFLAGS = $(inherited) -framework DndKit -lc++ -ldndsheet
 LIBRARY_SEARCH_PATHS = $(inherited) "$(SRCROOT)/../build/ios-engine/$(PLATFORM_NAME)"
 CLANG_CXX_LANGUAGE_STANDARD = c++17
 SWIFT_OBJC_BRIDGING_HEADER = $(SRCROOT)/DndShare/DndHost.h
-INFOPLIST_KEY_CADisableMinimumFrameDurationOnPhone = YES
