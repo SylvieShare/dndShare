@@ -26,7 +26,9 @@ export async function spellComponentsSmoke(page,origin,shot,requests,{direct=fal
     ['sheet','/char/hero?tab=spells'],
   ]){
     await page.goto(origin+(direct?'':'/#')+route)
-    if(name==='sheet')await page.reload()
+    // The development server opens sheets through hash navigation. A release
+    // deep link already starts a fresh document at the real path.
+    if(!direct && name==='sheet')await page.reload()
     await trigger.waitFor({timeout:15000})
     // The sheet can expose controls while its tab entry animation is still running.
     await page.waitForTimeout(600)
