@@ -152,7 +152,7 @@ val generateTokens = tasks.register("generateDesignTokens") {
 kotlin {
     android {
         namespace = "ru.dndshare.shared"
-        compileSdk = 37
+        compileSdk { version = release(37) { minorApiLevel = 1 } }
         minSdk = 26
         androidResources.enable = true
         withHostTest {}

@@ -26,6 +26,7 @@ class DrawerTest {
             ui.waitForIdle()
         }
         val close=hasContentDescription("Закрыть меню")
+        val save=hasContentDescription("Спасбросок · Сила", substring = true) and hasClickAction()
         fun closed() {
             ui.waitUntil(6000) { ui.onAllNodes(close).fetchSemanticsNodes().isEmpty() }
         }
@@ -36,7 +37,7 @@ class DrawerTest {
         androidx.test.espresso.Espresso.pressBack()
         closed()
         visible(hasText("Аделина")).performTouchInput { click() }
-        visible(hasText("СПАС"))
+        visible(save)
         drag(345f,45f)
         visible(hasText("БАЗОВЫЕ АТАКИ")).assertIsDisplayed()
         closed()
@@ -47,7 +48,7 @@ class DrawerTest {
         closed()
         visible(hasText("БАЗОВЫЕ АТАКИ")).assertIsDisplayed()
         drag(42f,342f)
-        visible(hasText("СПАС")).assertIsDisplayed()
+        visible(save).assertIsDisplayed()
         closed()
     }
 }

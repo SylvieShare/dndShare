@@ -8,7 +8,7 @@ plugins {
 
 android {
     namespace = "ru.dndshare.preview"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
     ndkVersion = "28.2.13676358"
     externalNativeBuild {
         cmake {
@@ -63,10 +63,14 @@ val sharedModule = project(":shared")
 
 dependencies {
     implementation(sharedModule)
+    constraints {
+        // Instrumentation shares the app's dependency versions. AndroidX Test needs 1.2.
+        add("smokeImplementation", "androidx.concurrent:concurrent-futures:1.2.0")
+    }
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test:core:1.7.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
-    androidTestImplementation("androidx.compose.ui:ui-test-junit4-android:1.12.1")
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4-android:1.13.0")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
     implementation(platform("androidx.compose:compose-bom:2026.09.00"))
     implementation("androidx.activity:activity-compose:1.13.0")

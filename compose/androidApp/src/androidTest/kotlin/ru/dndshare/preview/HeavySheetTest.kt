@@ -27,7 +27,7 @@ class HeavySheetTest {
         check(ui.activity.packageName=="ru.dndshare.preview.smoke")
         waitFor(text("Аделина"))
         text("Аделина").performTouchInput { click() }
-        val save=text("СПАС")
+        val save=ui.onNode(hasContentDescription("Спасбросок · Сила", substring = true) and hasClickAction())
         waitFor(save)
         val distance=save.fetchSemanticsNode().boundsInWindow.center.x*.8f
         save.performTouchInput { swipe(center,center.copy(x=center.x-distance),durationMillis=220) }

@@ -61,8 +61,11 @@ private class SwipeFrames : Choreographer.FrameCallback {
 class StartupTimingTest {
     @get:Rule val ui=createEmptyComposeRule()
 
-    private fun displayed(text:String):SemanticsNodeInteraction {
-        val node=ui.onAllNodesWithText(text,useUnmergedTree=true).onFirst()
+    private val strengthSave=hasContentDescription("Спасбросок · Сила", substring = true) and hasClickAction()
+    private fun displayed(text:String) = displayed(hasText(text))
+
+    private fun displayed(matcher:SemanticsMatcher):SemanticsNodeInteraction {
+        val node=ui.onAllNodes(matcher,useUnmergedTree=true).onFirst()
         ui.waitUntil(30000) { node.isDisplayed() }
         return node
     }
@@ -80,12 +83,13 @@ class StartupTimingTest {
             val hero=displayed("Аделина")
             val list=SystemClock.elapsedRealtime()
             hero.performTouchInput { click() }
-            val save=displayed("СПАС")
-            val sheet=SystemClock.elapsedRealtime()
             val cancelled="Преимущество и помеха взаимно отменяются"
-            if (args.getString("longMenu")=="true") {
-                ui.onAllNodesWithContentDescription(cancelled,useUnmergedTree=true).onFirst().assertIsDisplayed()
-            }
+            val longMenu=args.getString("longMenu")=="true"
+            val saveMatcher=if (longMenu) {
+                strengthSave and hasContentDescription(cancelled,substring = true,ignoreCase = true)
+            } else strengthSave
+            val save=displayed(saveMatcher)
+            val sheet=SystemClock.elapsedRealtime()
             val probe=if (Build.VERSION.SDK_INT>=29) ui.runOnUiThread { PopupProbe().apply { start() } } else null
             var tap=0L
             val menu=try {
@@ -106,7 +110,7 @@ class StartupTimingTest {
                     putString("menuMetrics",listOf(tap-sheet,if (focus>=tap) focus-tap else -1,menu-tap).joinToString(","))
                 })
             }
-            if (args.getString("longMenu")=="true") {
+            if (longMenu) {
                 val roll=ui.onNode(hasText("Бросить") and hasClickAction())
                 val first=ui.onNodeWithText("Поправка 1",useUnmergedTree=true)
                 val last=ui.onNodeWithText("Поправка 24",useUnmergedTree=true)
@@ -125,7 +129,7 @@ class StartupTimingTest {
             if (args.getString("weapons")=="true") {
                 androidx.test.espresso.Espresso.pressBack()
                 ui.waitUntil(5000) { !ui.onAllNodesWithText("Бросить").onFirst().isDisplayed() }
-                val stat=displayed("СПАС")
+                val stat=displayed(strengthSave)
                 val distance=stat.fetchSemanticsNode().boundsInWindow.center.x*.8f
                 val frames=ui.runOnUiThread { SwipeFrames().apply { start() } }
                 val swipeStart=SystemClock.elapsedRealtime()
@@ -134,7 +138,7 @@ class StartupTimingTest {
                         swipe(center,center.copy(x=center.x-distance),durationMillis=220)
                     }
                     displayed("БАЗОВЫЕ АТАКИ")
-                    ui.onAllNodesWithText("СПАС",useUnmergedTree=true).onFirst().assertIsNotDisplayed()
+                    ui.onAllNodes(strengthSave,useUnmergedTree=true).onFirst().assertIsNotDisplayed()
                     SystemClock.elapsedRealtime()
                 } finally { ui.runOnUiThread { frames.stop() } }
                 inst.sendStatus(2,Bundle().apply {
