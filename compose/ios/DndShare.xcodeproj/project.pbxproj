@@ -99,9 +99,9 @@
         110000000000000000000053 = { isa = XCBuildConfiguration; baseConfigurationReference = 110000000000000000000027; buildSettings = {}; name = Release; };
         110000000000000000000080 = { isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = DndShareUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
         110000000000000000000081 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationSmokeTests.swift; sourceTree = "<group>"; };
-        110000000000000000000082 = { isa = PBXGroup; children = (110000000000000000000081); path = DndShareUITests; sourceTree = "<group>"; };
+        110000000000000000000082 = { isa = PBXGroup; children = (110000000000000000000081, 110000000000000000000092); path = DndShareUITests; sourceTree = "<group>"; };
         110000000000000000000083 = { isa = PBXBuildFile; fileRef = 110000000000000000000081; };
-        110000000000000000000084 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (110000000000000000000083); runOnlyForDeploymentPostprocessing = 0; };
+        110000000000000000000084 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (110000000000000000000083, 110000000000000000000093); runOnlyForDeploymentPostprocessing = 0; };
         110000000000000000000085 = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
         110000000000000000000086 = {
             isa = PBXContainerItemProxy;
@@ -143,6 +143,8 @@
             };
             name = Debug;
         };
+        110000000000000000000092 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthenticatedSheetSmokeTests.swift; sourceTree = "<group>"; };
+        110000000000000000000093 = { isa = PBXBuildFile; fileRef = 110000000000000000000092; };
     };
     rootObject = 110000000000000000000001;
 }

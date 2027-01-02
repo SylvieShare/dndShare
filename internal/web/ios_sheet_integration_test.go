@@ -1,0 +1,96 @@
+package web
+
+import (
+	"crypto/tls"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+
+	"dndshare/internal/config"
+)
+
+func TestIOSSheetPostgres(t *testing.T) {
+	device := os.Getenv("DND_IOS_SIMULATOR")
+	if device == "" {
+		t.Skip("requires an isolated iOS simulator")
+	}
+	derived := os.Getenv("DND_IOS_DERIVED_DATA")
+	output := os.Getenv("DND_IOS_PROOF")
+	if !filepath.IsAbs(derived) || !filepath.IsAbs(output) {
+		t.Fatal("expected absolute Xcode build and proof directories")
+	}
+	cert, err := tls.LoadX509KeyPair(os.Getenv("DND_IOS_TLS_CERT"), os.Getenv("DND_IOS_TLS_KEY"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("tcp4", "127.0.0.1:18645")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+
+	sheet := dndReleaseSheet
+	sheet.document = `{"values":{"name":"Аделина","hp":{"current":21,"max":29},"person_origin":"Harbor"}}`
+	f := seedComposeSheetFixture(t, sheet)
+	var characterID, initialVersion int64
+	if err = f.pool.QueryRow(t.Context(), `SELECT id,version FROM dndshare."char" WHERE uuid=$1`,
+		documentTestCharacter).Scan(&characterID, &initialVersion); err != nil {
+		t.Fatal(err)
+	}
+	actor := "/api/char/" + documentTestCharacter
+	owner, master := authClient(t), authClient(t)
+	f.request(master, "POST", "/api/user/auth", `{"login":"release-guest","password":"local-guest-pass"}`, 200)
+	f.request(master, "GET", actor, "", 401)
+	room, _ := f.request(master, "POST", "/api/sessions", `{"name":"Контрольная партия iOS","systemId":1,"sourceVersionId":1}`, 200)
+	session, ok := room["uuid"].(string)
+	if !ok || session == "" {
+		t.Fatal("missing fixture session")
+	}
+	f.request(owner, "POST", "/api/user/auth", `{"login":"release-owner","password":"local-owner-pass"}`, 200)
+	f.request(owner, "POST", "/api/sessions/"+session+"/join", fmt.Sprintf(`{"charId":%d}`, characterID), 204)
+
+	api := New(config.Config{SecureCookie: "true"}, f.store, nil).Handler()
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /fixture/ready", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{"sheet": documentTestCharacter})
+	})
+	mux.Handle("/api/", api)
+	server := &http.Server{Handler: mux}
+	t.Cleanup(func() { _ = server.Close() })
+	go func() {
+		if err := server.Serve(tls.NewListener(listener, &tls.Config{
+			Certificates: []tls.Certificate{cert},
+			MinVersion:   tls.VersionTLS12,
+		})); err != nil && err != http.ErrServerClosed {
+			t.Errorf("iOS fixture server: %v", err)
+		}
+	}()
+
+	cmd := exec.CommandContext(t.Context(), "xcodebuild", "-project", "ios/DndShare.xcodeproj",
+		"-scheme", "DndShare-SimulatorSmoke", "-destination", "id="+device, "-derivedDataPath", derived,
+		"-parallel-testing-enabled", "NO", "-resultBundlePath", filepath.Join(output, "Sheet.xcresult"),
+		"-only-testing:DndShareUITests/AuthenticatedSheetSmokeTests", "CODE_SIGNING_ALLOWED=NO",
+		"ARCHS=arm64", "ONLY_ACTIVE_ARCH=NO", "test-without-building")
+	cmd.Dir = "../../compose"
+	cmd.Env = append(os.Environ(), "DNDSHARE_TEST_DSN=", "DATABASE_URL=", "DND_IOS_TLS_KEY=")
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	if err = cmd.Run(); err != nil {
+		t.Fatalf("native iOS UI test: %v", err)
+	}
+
+	var origin string
+	var version int64
+	var changes, authors int
+	err = f.pool.QueryRow(t.Context(), `SELECT c.data#>>'{values,person_origin}',c.version,
+ (SELECT count(*) FROM dndshare.character_change WHERE char_id=c.id),
+ (SELECT count(DISTINCT author_user_id) FROM dndshare.character_change WHERE char_id=c.id)
+ FROM dndshare."char" c WHERE c.uuid=$1`, documentTestCharacter).Scan(&origin, &version, &changes, &authors)
+	if err != nil || origin != "From the GM" || version != initialVersion+2 || changes != 2 || authors != 2 {
+		t.Fatalf("expected one owner edit and one master edit: origin=%q version=%d changes=%d authors=%d err=%v",
+			origin, version, changes, authors, err)
+	}
+}

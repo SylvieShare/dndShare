@@ -401,6 +401,32 @@ func runSeededComposeFixture(t *testing.T, script string, sheet releaseSheet, se
 func runComposeWithStorage(t *testing.T, script string, sheet releaseSheet, seed func(*testing.T, authHTTPFixture), media *storage.Service, players ...string) authHTTPFixture {
 	t.Helper()
 	site := composeFixtureSite(t, script)
+	f := seedComposeSheetFixture(t, sheet, players...)
+	if seed != nil {
+		seed(t, f)
+	}
+	api := New(config.Config{SecureCookie: "false"}, f.store, media).Handler()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if isAPIPath(r.URL.Path) {
+			api.ServeHTTP(w, r)
+			return
+		}
+		site.ServeHTTP(w, r)
+	}))
+	defer server.Close()
+	cmd := exec.CommandContext(t.Context(), "node", filepath.Join("../../compose/scripts", script), server.URL, documentTestCharacter, sheet.name)
+	// The browser needs the loopback origin, not the database connection.
+	cmd.Env = append(os.Environ(), "DNDSHARE_TEST_DSN=", "DATABASE_URL=")
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("Compose / PostgreSQL: %v\n%s", err, output)
+	} else {
+		t.Log(string(output))
+	}
+	return f
+}
+
+func seedComposeSheetFixture(t *testing.T, sheet releaseSheet, players ...string) authHTTPFixture {
+	t.Helper()
 	f := newAuthHTTPFixture(t)
 	if sheet.edition != 1 {
 		if _, err := f.pool.Exec(t.Context(), `INSERT INTO dndshare.source(id,name) VALUES($1,$2)`, sheet.edition, sheet.system); err != nil {
@@ -429,26 +455,6 @@ func runComposeWithStorage(t *testing.T, script string, sheet releaseSheet, seed
         SELECT id,1,$3,jsonb_build_object('values',jsonb_build_object('name',$1::text)),false FROM dndshare.users WHERE login=$2`, name, "release-"+name, sheet.edition); err != nil {
 			t.Fatal(err)
 		}
-	}
-	if seed != nil {
-		seed(t, f)
-	}
-	api := New(config.Config{SecureCookie: "false"}, f.store, media).Handler()
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if isAPIPath(r.URL.Path) {
-			api.ServeHTTP(w, r)
-			return
-		}
-		site.ServeHTTP(w, r)
-	}))
-	defer server.Close()
-	cmd := exec.CommandContext(t.Context(), "node", filepath.Join("../../compose/scripts", script), server.URL, documentTestCharacter, sheet.name)
-	// The browser needs the loopback origin, not the database connection.
-	cmd.Env = append(os.Environ(), "DNDSHARE_TEST_DSN=", "DATABASE_URL=")
-	if output, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("Compose / PostgreSQL: %v\n%s", err, output)
-	} else {
-		t.Log(string(output))
 	}
 	return f
 }

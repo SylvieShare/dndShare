@@ -18,7 +18,11 @@ private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate, 
     private var photoLimit = 0
     private var multiplePhotos = false
     private var galleryProviders: [NSItemProvider] = []
+    #if DND_IOS_FIXTURE && targetEnvironment(simulator)
+    private let origin = "https://127.0.0.1:18645"
+    #else
     private let origin = "https://dndshare.ru"
+    #endif
     private let database = DispatchQueue(label: "ru.dndshare.preview.storage")
     private enum FileKind: String {
         case audio, image, video, svg
@@ -86,6 +90,12 @@ private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate, 
             result.finish(status: 0, body: "")
             return
         }
+        #if DND_IOS_FIXTURE && targetEnvironment(simulator)
+        guard url.host == "127.0.0.1", url.port == 18645 else {
+            result.finish(status: 0, body: "")
+            return
+        }
+        #endif
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
         request.httpMethod = image ? "GET" : method
         if let body {
