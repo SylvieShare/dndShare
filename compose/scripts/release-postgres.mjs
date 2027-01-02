@@ -108,6 +108,9 @@ try{
   await tap(292,527)
   await logout
   await page.waitForTimeout(1400)
+  assert.ok(!(await context.cookies(origin)).some(cookie=>
+    cookie.name==='sylvieshare-session-id'||cookie.name==='sylvieshare-session-uuid'),
+    'Logout must delete both session cookies')
   assert.equal((await (await context.request.get(origin+'/api/user/checkAuth')).json()).auth,false)
   const signedOut=await profileRecords(page)
   assert.equal(signedOut.profile,null)
