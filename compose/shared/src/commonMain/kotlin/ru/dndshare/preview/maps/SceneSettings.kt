@@ -2,10 +2,12 @@ package ru.dndshare.preview.maps
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
 import kotlin.math.*
@@ -16,9 +18,11 @@ import ru.sylvieshare.ui.*
 
 @Composable
 internal fun Option(label: String, checked: Boolean, change: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = Share.sizes.touch)
+        .toggleable(value = checked, role = Role.Switch, onValueChange = change),
+        verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f))
-        ShareSwitch(checked, change)
+        ShareSwitch(checked, null)
     }
 }
 

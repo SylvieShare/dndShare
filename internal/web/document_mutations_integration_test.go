@@ -213,19 +213,23 @@ func TestDocumentMutationsPostgres(t *testing.T) {
 	})
 
 	t.Run("maps", func(t *testing.T) {
-		doc := battlemap.Document{Version: 2, Kind: "tiles", Width: 10, Height: 10, Sun: battlemap.DefaultSun()}
+		doc := battlemap.Document{Version: 2, Kind: "tiles", Width: 10, Height: 10, Grid: battlemap.Grid{Visible: true}, Sun: battlemap.DefaultSun()}
 		mapRecord, err := st.SaveBattleMap(ctx, 1, store.BattleMap{Name: "Map", Document: doc})
 		if err != nil {
 			t.Fatal(err)
 		}
-		packet := `{"baseVersion":1,"mutationId":"64000000-0000-4000-8000-000000000001","patches":[{"op":"set","path":["name"],"value":"Changed"}]}`
+		packet := `{"baseVersion":1,"mutationId":"64000000-0000-4000-8000-000000000001","patches":[{"op":"set","path":["document","grid"],"value":{"visible":false}},{"op":"set","path":["name"],"value":"Changed"}]}`
 		path := "/api/maps/" + mapRecord.ID
 		result := request(1, "PATCH", path, packet)
 		if result.Code != 200 {
 			t.Fatal(result.Code, result.Body.String())
 		}
-		if w := request(1, "PATCH", path, packet); w.Code != 200 {
+		if w := request(1, "PATCH", path, packet); w.Code != 200 || w.Body.String() != result.Body.String() {
 			t.Fatal("retry map", w.Code, w.Body.String())
+		}
+		saved, err := st.GetBattleMap(ctx, 1, mapRecord.ID)
+		if err != nil || saved.Name != "Changed" || saved.Revision != 2 || saved.Document.Grid.Visible {
+			t.Fatal("map state after retry", saved.Name, saved.Revision, saved.Document.Grid.Visible, err)
 		}
 		if w := request(3, "PATCH", path, packet); w.Code != 404 {
 			t.Fatal("private map", w.Code, w.Body.String())
