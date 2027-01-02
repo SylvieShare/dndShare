@@ -21,6 +21,11 @@
 Запуск `node compose/scripts/catalogue-reference-filters.mjs --dev --output=build/catalogue-references`.
 Для готовой сборки вместо `--dev` передайте `--site=<каталог web-switch/run-*>`.
 Тест JVM сверяет те же варианты при чтении по сети и из снимка справочника.
+Для [Android](../compose/androidApp/src/androidTest/kotlin/ru/dndshare/preview/CatalogueLegacyPickerTest.kt)
+запустите этот сценарий с `--dev --serve`, установите сборки Smoke и
+SmokeAndroidTest на одноразовый эмулятор и пробросьте порт 18645. Тест
+открывает список заклинаний, применяет класс прошлой редакции и проверяет
+подпись выбранного фильтра.
 
 Группа `InventoryInstance` проверяет [редактор экземпляра справочника](../compose/scripts/inventory-instance-postgres.mjs) с Go и PostgreSQL. Изменение условной длины и названия сверяется после повторного открытия листа. Сброс полей оставляет длину, положение и остальные параметры. Для локального запуска используйте `python scripts/test.py compose-db --dev --case InventoryInstance`.
 

@@ -12,8 +12,9 @@ import {browserHost} from '../../scripts/release/browser-host.mjs'
 const option = key => process.argv.find(arg=>arg.startsWith(key+'='))?.slice(key.length+1)
 const site = option('--site')
 const output = option('--output')
-assert.ok(output && (site || process.argv.includes('--dev')))
-mkdirSync(output,{recursive:true})
+const serve = process.argv.includes('--serve')
+assert.ok(serve || output && (site || process.argv.includes('--dev')))
+if(output)mkdirSync(output,{recursive:true})
 
 const edition=status=>[{sourceVersionId:2,status}]
 const classes=[
@@ -21,7 +22,7 @@ const classes=[
   {id:6629,typeId:9,name:'Бард 2024',compatibility:edition('native'),contentSources:[{id:2,name:'Книга 2024'}]},
 ]
 
-async function check(allowLegacy,host){
+function referenceFixture(allowLegacy){
   const fixture=fixtureApi(true,{configure({types,items,hero,user,context}){
     user.roles=[]
     Object.assign(context,{sourceVersionId:2,version:'2024'})
@@ -44,6 +45,11 @@ async function check(allowLegacy,host){
       res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({items}))
     }else return handle(req,res)
   }
+  return fixture
+}
+
+async function check(allowLegacy,host){
+  const fixture=referenceFixture(allowLegacy)
   const server=host?http.createServer((req,res)=>{
     if(req.url.startsWith('/api/'))return fixture.handle(req,res)
     host.serve(req,res,'standalone','dndshare.ru')
@@ -108,10 +114,17 @@ async function check(allowLegacy,host){
   }
 }
 
-const host=site?await browserHost(fileURLToPath(new URL('../..',import.meta.url)),resolve(site),120,{standalone:true}):null
-try{
-  await check(false,host)
-  await check(true,host)
-}finally{
-  await host?.close()
+if(serve){
+  const server=fixtureServer(referenceFixture(true))
+  server.listen(18645,'127.0.0.1')
+  await once(server,'listening')
+  console.log('Catalogue reference fixture at http://127.0.0.1:18645',process.pid)
+}else{
+  const host=site?await browserHost(fileURLToPath(new URL('../..',import.meta.url)),resolve(site),120,{standalone:true}):null
+  try{
+    await check(false,host)
+    await check(true,host)
+  }finally{
+    await host?.close()
+  }
 }
