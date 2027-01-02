@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	"dndshare/internal/config"
@@ -58,12 +59,31 @@ func TestIOSSheetPostgres(t *testing.T) {
 	mux.HandleFunc("GET /fixture/ready", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"sheet": documentTestCharacter})
 	})
+	type sessionCookies struct {
+		user, session bool
+	}
+	var observations sync.Mutex
+	postLogoutReads := make(map[string]sessionCookies)
+	var loggedOutSession string
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/user/auth", "/api/user/checkAuth", "/api/user/logout", "/api/chars", actor:
 			_, userErr := r.Cookie(cookieSessionID)
-			_, sessionErr := r.Cookie(cookieSessionUUID)
-			t.Logf("iOS fixture %s %s, user cookie: %t, session cookie: %t", r.Method, r.URL.Path, userErr == nil, sessionErr == nil)
+			sessionCookie, sessionErr := r.Cookie(cookieSessionUUID)
+			cookies := sessionCookies{user: userErr == nil, session: sessionErr == nil}
+			t.Logf("iOS fixture %s %s, user cookie: %t, session cookie: %t", r.Method, r.URL.Path, cookies.user, cookies.session)
+			observations.Lock()
+			switch r.URL.Path {
+			case "/api/user/logout":
+				if cookies.user && cookies.session {
+					loggedOutSession = sessionCookie.Value
+				}
+			case "/api/user/checkAuth", actor:
+				if loggedOutSession != "" {
+					postLogoutReads[r.URL.Path] = cookies
+				}
+			}
+			observations.Unlock()
 		}
 		api.ServeHTTP(w, r)
 	})
@@ -88,6 +108,26 @@ func TestIOSSheetPostgres(t *testing.T) {
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err = cmd.Run(); err != nil {
 		t.Fatalf("native iOS UI test: %v", err)
+	}
+
+	observations.Lock()
+	for _, path := range []string{"/api/user/checkAuth", actor} {
+		if cookies, ok := postLogoutReads[path]; !ok || cookies.user || cookies.session {
+			t.Errorf("expected a request without session cookies after logout at %s: seen=%t, user=%t, session=%t",
+				path, ok, cookies.user, cookies.session)
+		}
+	}
+	revoked := loggedOutSession
+	observations.Unlock()
+	if revoked == "" {
+		t.Fatal("expected logout from the authenticated iOS process")
+	}
+	ownerUser, err := f.store.FindUserByLogin(t.Context(), "release-owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if active, err := f.store.CheckSession(t.Context(), ownerUser.ID, revoked); err != nil || active {
+		t.Fatalf("the iOS session must be revoked: active=%t, err=%v", active, err)
 	}
 
 	var origin string

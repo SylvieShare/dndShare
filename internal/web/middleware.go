@@ -197,9 +197,14 @@ func (s *Server) setSessionCookies(w http.ResponseWriter, r *http.Request, userI
 }
 
 func (s *Server) clearSessionCookies(w http.ResponseWriter, r *http.Request) {
-	secure := s.secure(r)
-	http.SetCookie(w, &http.Cookie{Name: cookieSessionID, Value: "", Path: "/", Secure: secure, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: -1})
-	http.SetCookie(w, &http.Cookie{Name: cookieSessionUUID, Value: "", Path: "/", Secure: secure, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: -1})
+	expired := http.Cookie{
+		Path: "/", Secure: s.secure(r), HttpOnly: true, SameSite: http.SameSiteLaxMode,
+		MaxAge: -1, Expires: time.Unix(0, 0).UTC(),
+	}
+	for _, name := range []string{cookieSessionID, cookieSessionUUID} {
+		expired.Name = name
+		http.SetCookie(w, &expired)
+	}
 }
 
 // secure решает, ставить ли Secure на cookie (режим auto/true/false).

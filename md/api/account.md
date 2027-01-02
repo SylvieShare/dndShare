@@ -19,6 +19,10 @@ Login ограничен по паре client IP/login, registration — по cl
 лимита возвращает `429` и `Retry-After`. Смена пароля отзывает прежние server
 sessions и выдаёт текущему браузеру новый token.
 
+`POST /api/user/logout` отзывает текущую сессию. Ответ содержит два заголовка
+`Set-Cookie` с пустыми значениями, `Max-Age=0` и прошедшей датой `Expires` для
+удаления обеих cookies на клиенте.
+
 ## Аккаунт игрока
 
 - `PUT /api/account/password` принимает

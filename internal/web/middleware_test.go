@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"dndshare/internal/config"
 )
@@ -52,15 +53,23 @@ func TestRecovererDoesNotExposePanicDetails(t *testing.T) {
 }
 
 func TestClearedSessionCookiesExpireImmediately(t *testing.T) {
-	s := New(config.Config{SecureCookie: "false"}, nil, nil)
+	s := New(config.Config{SecureCookie: "true"}, nil, nil)
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest("POST", "/api/user/logout", nil)
 
 	s.clearSessionCookies(recorder, request)
 
-	for _, cookie := range recorder.Result().Cookies() {
-		if cookie.MaxAge != -1 {
-			t.Errorf("cookie %q MaxAge: want -1, got %d", cookie.Name, cookie.MaxAge)
+	cookies := recorder.Result().Cookies()
+	if len(cookies) != 2 {
+		t.Fatalf("want two deletion cookies, got %d", len(cookies))
+	}
+	for i, name := range []string{cookieSessionID, cookieSessionUUID} {
+		cookie := cookies[i]
+		if cookie.Name != name || cookie.Value != "" || cookie.MaxAge != -1 || !cookie.Expires.Equal(time.Unix(0, 0)) {
+			t.Errorf("cookie %q must have an empty value and immediate expiry", name)
+		}
+		if cookie.Path != "/" || !cookie.Secure || !cookie.HttpOnly || cookie.SameSite != http.SameSiteLaxMode {
+			t.Errorf("cookie %q must retain the session attributes on deletion", name)
 		}
 	}
 }
