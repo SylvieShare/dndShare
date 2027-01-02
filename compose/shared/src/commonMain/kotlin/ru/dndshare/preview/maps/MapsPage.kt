@@ -64,8 +64,10 @@ internal fun MapPage(id: String, public: Boolean = false) {
 internal fun ColumnScope.LibraryScene(map:JsonObject) {
     val repo=LocalSpace.current.maps
     val catalogue=rememberRequest(repo,map["id"],map["revision"],cache=repo::cachedModels) { repo.models() }
+    ShareTextButton(catalogue::retry,enabled=!catalogue.loading) { Text("Обновить модели") }
     Loaded(catalogue) { list ->
         val models=remember(list) { list.associateBy { it.id } }
-        MapPlan(map["document"].objectValue(),Modifier.weight(1f).fillMaxWidth(),models,initial3D=true)
+        MapPlan(map["document"].objectValue(),Modifier.weight(1f).fillMaxWidth(),models,
+            initial3D=true,modelRefresh=catalogue.revision)
     }
 }

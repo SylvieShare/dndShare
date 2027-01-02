@@ -23,6 +23,15 @@ class ModelSourceTest {
         assertEquals(listOf(render,lod),sceneSources(doc,mapOf(id to model),true)[lod])
     }
 
+    @Test fun reloadingTheCatalogueKeepsTheBrushUuidAndUsesTheCurrentModel() {
+        val selected=BrushTool.Tile(model)
+        val current=model.copy(name="Новый пол",width=2,lodUrl=lod.replace("a".repeat(64),"b".repeat(64)))
+        assertEquals(BrushTool.Tile(current),selected.currentModel(mapOf(id to current)))
+        assertNull(selected.currentModel(mapOf(id to current.copy(hidden=true))))
+        assertNull(selected.currentModel(mapOf(id to current.copy(tileType="object"))))
+        assertNull(selected.currentModel(emptyMap()))
+    }
+
     @Test fun missingOrCorruptLodCanUseRenderButCancellationStopsLoading()=runBlocking {
         val sources=model.geometrySources()
         assertEquals(listOf(lod,render),sources)

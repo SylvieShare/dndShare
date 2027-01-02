@@ -37,11 +37,12 @@ internal fun TableScreen(code:String) {
     val action=rememberAction()
     var movement by remember { mutableIntStateOf(0) }
     var controls by remember { mutableStateOf(false) }
+    var modelRefresh by remember(code) { mutableIntStateOf(0) }
     LaunchedEffect(movement) {
         if (movement!=0) { controls=true;delay(2500);controls=false }
     }
     Box(Modifier.fillMaxSize().background(Color.Black).pointerInput(toggle) {
-        if (toggle!=null) awaitPointerEventScope {
+        awaitPointerEventScope {
             var last=androidx.compose.ui.geometry.Offset.Unspecified
             while (true) {
                 val event=awaitPointerEvent(PointerEventPass.Initial)
@@ -60,11 +61,12 @@ internal fun TableScreen(code:String) {
                 ShareSecondaryButton(request::retry) { Text("Подключиться снова") }
             }
             map==null -> ShareSpinner(Modifier.size(24.dp))
-            map.isNotEmpty() -> key(map.text("id")) { ProjectedTable(code,map) }
+            map.isNotEmpty() -> key(map.text("id")) { ProjectedTable(code,map,modelRefresh) }
         }
-        if (toggle!=null && controls && !map.isNullOrEmpty() && request.failure==null) Column(Modifier.align(Alignment.BottomEnd).padding(20.dp)) {
+        if (controls && !map.isNullOrEmpty() && request.failure==null) Column(Modifier.align(Alignment.BottomEnd).padding(20.dp)) {
             Feedback(action)
-            ShareSecondaryButton({ action.run {
+            ShareSecondaryButton({ request.retry(); modelRefresh++ },enabled=!request.loading) { Text("Обновить карту") }
+            if (toggle!=null) ShareSecondaryButton({ action.run {
                 if (!toggle()) throw Problem(400,"Включите полный экран через меню браузера.")
             } },enabled=!action.busy) { Text("Полный экран") }
         }
@@ -72,7 +74,7 @@ internal fun TableScreen(code:String) {
 }
 
 @Composable
-private fun ProjectedTable(code:String,map:JsonObject) {
+private fun ProjectedTable(code:String,map:JsonObject,modelRefresh:Int) {
     val document=map["document"].objectValue()
     if (document.text("kind")=="image") {
         MapImage(map,code,true,Modifier.fillMaxSize())
@@ -82,12 +84,21 @@ private fun ProjectedTable(code:String,map:JsonObject) {
     val state=map["state"].objectValue()
     val scope=remember(document,state) { tableModelScope(document,state) }
     val catalogue=rememberRequest(repo,code,scope) { repo.publicModels(code) }
+    val initial=remember(catalogue) { modelRefresh }
+    val offline=LocalOffline.current
+    LaunchedEffect(catalogue,modelRefresh) { if (modelRefresh!=initial) catalogue.retry() }
+    // Refresh the displayed models at a separate, slower cadence than table state.
+    LaunchedEffect(catalogue,scope,offline) {
+        if (!offline && (scope.models.isNotEmpty() || scope.creatures.isNotEmpty())) while (true) {
+            delay(60000)
+            if (!catalogue.loading) catalogue.retry()
+        }
+    }
     val list=catalogue.value
-    if (catalogue.failure!=null) {
-        ShareSecondaryButton(catalogue::retry) { Text("Переподключиться") }
+    if (list==null) {
+        if (catalogue.failure!=null) ShareSecondaryButton(catalogue::retry) { Text("Переподключиться") }
         return
     }
-    if (list==null) return
     val models=remember(list) { list.associateBy { it.id } }
     val projection=remember(document,state,models) { playerMap(document,state,models) }
     if (projection.scene.isEmpty()) return
@@ -96,5 +107,5 @@ private fun ProjectedTable(code:String,map:JsonObject) {
     val table=TableCamera.read(camera,document["width"].number(1),document["height"].number(1))
     val frame=if (view==null) Modifier.fillMaxSize() else Modifier.aspectRatio(view.aspect)
     MapPlan(projection.scene,frame,models,broadcast=view,fog=projection.mask,
-        public=true,ground=projection.ground,table=table)
+        public=true,ground=projection.ground,table=table,modelRefresh=catalogue.revision)
 }

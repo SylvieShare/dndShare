@@ -24,6 +24,7 @@ internal fun TacticalWorkspace(book: CampaignBook, map: JsonObject, back: () -> 
     val state = tactical.state
     val document = tactical.document
     val image = document.text("kind") == "image"
+    var modelRefresh by remember { mutableIntStateOf(0) }
     var zone by remember { mutableStateOf<DrawZone?>(null) }
     var panel by remember { mutableStateOf("") }
     var placing by remember { mutableStateOf<Placing?>(null) }
@@ -61,7 +62,7 @@ internal fun TacticalWorkspace(book: CampaignBook, map: JsonObject, back: () -> 
             ShareTextButton(back) { Text("К картам") }
             ShareTitle(map.text("name"),Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
             ShareTextButton({ panel="Стол" },enabled=book.ready) { Text("Стол") }
-            ShareTextButton(book.request::retry, enabled = !book.action.busy) { Text("Обновить") }
+            ShareTextButton({ book.request.retry(); modelRefresh++ }, enabled = !book.action.busy) { Text("Обновить") }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             for (name in listOf("Жетоны", "Видимость", if (image) "Сетка" else "Объекты","Зоны")) {
@@ -80,6 +81,8 @@ internal fun TacticalWorkspace(book: CampaignBook, map: JsonObject, back: () -> 
         if (image) MapImage(map,book.view.session.uuid,false,Modifier.weight(1f).fillMaxWidth(),region?.origin,::tap,center)
         else {
             val models = rememberRequest(space, cache = space.maps::cachedModels) { space.maps.models() }
+            val initial=remember(models) { modelRefresh }
+            LaunchedEffect(models,modelRefresh) { if (modelRefresh!=initial) models.retry() }
             Loaded(models) { list ->
                 val catalogue = remember(list) { list.associateBy { it.id } }
                 val display = book.request.value?.data?.get("display").objectValue()
@@ -95,7 +98,7 @@ internal fun TacticalWorkspace(book: CampaignBook, map: JsonObject, back: () -> 
                 val fog = remember(document,state) {
                     BattleFog.from(document,state)?.grid?.takeUnless { it.cleared }
                 }
-                MapPlan(tactical.scene,Modifier.weight(1f).fillMaxWidth(),catalogue,cameras=cameras,fog=fog,center=center,place=::tap)
+                MapPlan(tactical.scene,Modifier.weight(1f).fillMaxWidth(),catalogue,cameras=cameras,fog=fog,center=center,modelRefresh=models.revision,place=::tap)
             }
         }
     }

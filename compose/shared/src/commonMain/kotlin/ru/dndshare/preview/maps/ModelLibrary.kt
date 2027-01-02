@@ -34,7 +34,8 @@ internal fun ModelLibrary(close:()->Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal=Share.sizes.page),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically) {
             ShareTextButton(close) { Text("‹ Карты") }
-            ShareHeading("Справочник моделей")
+            Box(Modifier.weight(1f)) { ShareHeading("Справочник моделей") }
+            ShareTextButton(request::retry,enabled=!request.loading) { Text("Обновить") }
         }
         SearchField(query,"Название, коллекция или код") { query=it }
         Loaded(request) { all ->

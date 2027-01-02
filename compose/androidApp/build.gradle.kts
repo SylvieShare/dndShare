@@ -21,8 +21,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 26
         targetSdk = 37
-        versionCode = 371
-        versionName = "0.2.369"
+        versionCode = 372
+        versionName = "0.2.370"
     }
     buildTypes {
         // Preserve the existing Preview signing identity for updates on test devices.

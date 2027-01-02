@@ -29,6 +29,14 @@ internal sealed interface BrushTool {
     data class Area(val id: String) : BrushTool { override val title = "Состав области" }
 }
 
+/** A version update keeps the chosen UUID and takes placement rules from its current definition. */
+internal fun BrushTool.currentModel(models:Map<String,TileModel>):BrushTool?=when(this) {
+    is BrushTool.Tile -> models[model.id]?.takeUnless { it.hidden || it.tileType=="object" }?.let { BrushTool.Tile(it) }
+    is BrushTool.Prop -> if (model==null) this else models[model.id]
+        ?.takeIf { !it.hidden && it.tileType=="object" }?.let { copy(model=it) }
+    else -> this
+}
+
 private data class Entry(val key: String, val id: String, val label: String, val interactive: Boolean = false)
 
 private fun MapDraft.cellItems(models: Map<String, TileModel>, cell: GridCell): List<Entry> {
@@ -49,7 +57,7 @@ private fun MapDraft.cellItems(models: Map<String, TileModel>, cell: GridCell): 
 internal fun ColumnScope.EditorTools(
     draft: MapDraft, models: Map<String, TileModel>, unlocked: Boolean, action: Action,
     studio:EditorCanvasState,automatic:SaveChoice,reference:Boolean,closeReference:()->Unit,
-    edit: ((MapDraft) -> MapDraft) -> Unit,
+    catalogue:Request<List<TileModel>>,edit: ((MapDraft) -> MapDraft) -> Unit,
 ) {
     var dialog by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<BrushTool?>(null) }
@@ -68,7 +76,10 @@ internal fun ColumnScope.EditorTools(
             group.chosen=retained
         }
     }
-    val tool = selected
+    val tool=selected?.currentModel(models)
+    LaunchedEffect(selected,tool) {
+        if (selected!=null && tool==null) selected=null
+    }
     val area = (tool as? BrushTool.Area)?.id
     val region = draft.document.rows("areas").firstOrNull { it.text("id") == area }
     LaunchedEffect(area, region) { if (area != null && region == null) selected = null }
@@ -99,7 +110,7 @@ internal fun ColumnScope.EditorTools(
         decoration.cancel()
         activate(if (model.tileType=="object") BrushTool.Prop("crate",model) else BrushTool.Tile(model))
     }
-    if (reference) TilePicker(options,null,unlocked,id) { model ->
+    if (reference) TilePicker(options,null,unlocked,id,catalogue) { model ->
         if (model!=null) chooseModel(model)
         closeReference()
     }
@@ -130,7 +141,7 @@ internal fun ColumnScope.EditorTools(
             else -> null
         },unlocked,{ target -> apply { group.place(it,models,target) } }) { move,delta -> apply { move.apply(it,delta) } }
     when (dialog) {
-        "tiles", "models" -> TilePicker(options,dialog=="models",unlocked,id) { model ->
+        "tiles", "models" -> TilePicker(options,dialog=="models",unlocked,id,catalogue) { model ->
             if (model!=null) chooseModel(model)
             dialog = ""
         }
@@ -203,7 +214,7 @@ internal fun ColumnScope.EditorTools(
                     }
                 }) { shelf="" }
             Box(Modifier.weight(1f).fillMaxHeight()) {
-                MapPlan(draft.document,Modifier.fillMaxSize(),models,area,cameras,editingTool=decoration,editor=commands) { x,y ->
+                MapPlan(draft.document,Modifier.fillMaxSize(),models,area,cameras,editingTool=decoration,editor=commands,modelRefresh=catalogue.revision) { x,y ->
                     if (unlocked && !group.active) when (tool) {
                         is BrushTool.Tile -> apply { it.place(tool.model, models, x, y, rotation, level, mirrored) }
                         is BrushTool.Prop -> apply { it.placeObject(tool.kind, x, y, rotation, scale / 4f, false, models, tool.model, level) }

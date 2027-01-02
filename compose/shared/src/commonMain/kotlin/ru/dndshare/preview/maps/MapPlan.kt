@@ -35,7 +35,8 @@ internal fun MapPlan(
     document: JsonObject, modifier: Modifier, models: Map<String, TileModel>,
     area: String? = null, cameras: CameraControls? = null, broadcast: SceneView? = null,
     fog: FogGrid? = null, public: Boolean = false, ground:List<GroundRun> = emptyList(),
-    editingTool:DecalTool?=null,editor:EditorActions?=null,table:TableCamera?=null,center:TableCenter?=null,initial3D:Boolean=false,place: ((Int, Int) -> Unit)? = null,
+    editingTool:DecalTool?=null,editor:EditorActions?=null,table:TableCamera?=null,center:TableCenter?=null,initial3D:Boolean=false,
+    modelRefresh:Int=0,place: ((Int, Int) -> Unit)? = null,
 ) {
     if (document.text("kind") != "tiles") {
         ShareHint("Здесь доступен просмотр клеточных карт. Для карты на изображении откройте сайт.")
@@ -102,7 +103,7 @@ internal fun MapPlan(
     val forced by quality.forced.collectAsState()
     LaunchedEffect(quality) { quality.restore() }
     var detailed by remember(quality,threeD) { mutableStateOf<Boolean?>(null) }
-    val meshes = sceneModels(geometry, models, threeD,detailed)
+    val meshes = sceneModels(geometry, models, threeD,detailed,modelRefresh)
     val scene = remember(geometry, models, meshes, threeD, area) {
         makeScene(geometry, models, meshes, threeD, area)
     }

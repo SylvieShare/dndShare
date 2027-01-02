@@ -50,11 +50,17 @@ internal fun CreateMap(repo: Maps, close: () -> Unit) {
 }
 
 @Composable
-internal fun TilePicker(models:List<TileModel>,objects:Boolean?,unlocked:Boolean,chosen:String?,select:(TileModel?)->Unit) {
+internal fun TilePicker(models:List<TileModel>,objects:Boolean?,unlocked:Boolean,chosen:String?,
+                        catalogue:Request<List<TileModel>>,select:(TileModel?)->Unit) {
     val title=when (objects) { true -> "Модели предметов";false -> "Плитки";null -> "Справочник моделей" }
     ShareDialog(onDismissRequest={ select(null) },title={ ShareHeading(title) },text={
         Column(Modifier.fillMaxWidth().heightIn(max=530.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            catalogue.failure?.let { ShareHint(it) }
             ModelList(models,objects,chosen,unlocked,select)
+        }
+    },dismissButton={
+        ShareTextButton(catalogue::retry,enabled=!catalogue.loading) {
+            Text(if (catalogue.loading) "Загрузка моделей…" else "Обновить модели")
         }
     },confirmButton={ ShareTextButton({ select(null) }) { Text("Закрыть") } })
 }
@@ -232,7 +238,7 @@ internal fun ColumnScope.MapEditor(initial: SavedMap, request: Request<SavedMap>
         dismissButton = { ShareTextButton({ confirm = false }) { Text("Отмена") } },
     )
     if (models.failure != null && models.value == null) ShareTextButton(models::retry) { Text("Повторить загрузку моделей") }
-    EditorTools(draft,byId,unlocked,action,studio,choice,reference,{ reference=false }) { change ->
+    EditorTools(draft,byId,unlocked,action,studio,choice,reference,{ reference=false },models) { change ->
         action.error = try {
             val current = buffer.value
             buffer.stage(current.copy(draft = change(current.draft)))
