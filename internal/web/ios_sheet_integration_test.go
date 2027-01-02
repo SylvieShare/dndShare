@@ -58,7 +58,15 @@ func TestIOSSheetPostgres(t *testing.T) {
 	mux.HandleFunc("GET /fixture/ready", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"sheet": documentTestCharacter})
 	})
-	mux.Handle("/api/", api)
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/user/auth", "/api/user/checkAuth", "/api/chars", actor:
+			_, userErr := r.Cookie(cookieSessionID)
+			_, sessionErr := r.Cookie(cookieSessionUUID)
+			t.Logf("iOS fixture %s %s, user cookie: %t, session cookie: %t", r.Method, r.URL.Path, userErr == nil, sessionErr == nil)
+		}
+		api.ServeHTTP(w, r)
+	})
 	server := &http.Server{Handler: mux}
 	t.Cleanup(func() { _ = server.Close() })
 	go func() {

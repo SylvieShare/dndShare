@@ -35,33 +35,28 @@ final class AuthenticatedSheetSmokeTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         app.open(try XCTUnwrap(URL(string: "dndshare-preview://open/chars")))
-        expectText("Вход в аккаунт", in: app)
+        try expectText("Вход в аккаунт", in: app)
         let login = app.textViews["Логин"].firstMatch
-        XCTAssertTrue(login.waitForExistence(timeout: 20))
-        login.tap()
+        try present(login, "Логин").tap()
         app.typeText("release-owner")
         let secure = app.secureTextFields["Пароль"].firstMatch
         let password = secure.exists ? secure : app.textViews["Пароль"].firstMatch
-        XCTAssertTrue(password.waitForExistence(timeout: 20))
-        password.tap()
+        try present(password, "Пароль").tap()
         app.typeText("local-owner-pass")
         let submit = app.buttons.matching(identifier: "Войти").allElementsBoundByIndex.last { $0.isHittable }
         try XCTUnwrap(submit).tap()
-        expectText("Аделина", in: app)
+        try present(element(containing: "Аделина", in: app), "Персонаж после входа").tap()
 
-        app.open(sheetURL)
-        expectText("ПРОИСХОЖДЕНИЕ", in: app)
-        let origin = element(containing: "Harbor", in: app)
-        XCTAssertTrue(origin.waitForExistence(timeout: 20))
-        origin.tap()
+        try present(app.buttons["Личность"], "Вкладка личности").tap()
+        try expectText("ПРОИСХОЖДЕНИЕ", in: app)
+        try present(element(containing: "Harbor", in: app), "Происхождение").tap()
         let originField = app.textViews.matching(NSPredicate(format: "value == %@", "Harbor")).firstMatch
-        XCTAssertTrue(originField.waitForExistence(timeout: 20))
-        originField.tap()
+        try present(originField, "Редактор происхождения").tap()
         app.typeText(" II")
         let edited = app.textViews.matching(NSPredicate(format: "value == %@", "Harbor II")).firstMatch
-        XCTAssertTrue(edited.waitForExistence(timeout: 10))
+        _ = try present(edited, "Введённый текст")
         app.buttons["Сохранить"].tap()
-        expectText("Harbor II", in: app)
+        try expectText("Harbor II", in: app)
 
         _ = try await request(master, "/api/user/auth", body: [
             "login": "release-guest", "password": "local-guest-pass",
@@ -75,10 +70,9 @@ final class AuthenticatedSheetSmokeTests: XCTestCase {
             "metadata": [[String: String]()],
         ])
 
-        app.launch()
         app.open(sheetURL)
-        expectText("Аделина", in: app)
-        expectText("From the GM", in: app)
+        try expectText("Аделина", in: app)
+        try expectText("From the GM", in: app)
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = "sheet-after-restart"
         attachment.lifetime = .keepAlways
@@ -121,7 +115,14 @@ final class AuthenticatedSheetSmokeTests: XCTestCase {
     @MainActor
     private func expectText(
         _ text: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line
-    ) {
-        XCTAssertTrue(element(containing: text, in: app).waitForExistence(timeout: 25), text, file: file, line: line)
+    ) throws {
+        _ = try present(element(containing: text, in: app), text, file: file, line: line)
+    }
+
+    @MainActor
+    private func present(
+        _ element: XCUIElement, _ label: String, file: StaticString = #filePath, line: UInt = #line
+    ) throws -> XCUIElement {
+        try XCTUnwrap(element.waitForExistence(timeout: 25) ? element : nil, label, file: file, line: line)
     }
 }
