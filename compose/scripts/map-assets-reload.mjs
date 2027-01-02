@@ -1,57 +1,40 @@
 import assert from 'node:assert/strict'
 import {once} from 'node:events'
+import http from 'node:http'
+import {fileURLToPath} from 'node:url'
 import {mkdirSync} from 'node:fs'
 import {join} from 'node:path'
 import {fixtureServer} from './fixture-server.mjs'
 import {mapAssetFixture} from './map-asset-fixture.mjs'
 import {databaseBrowser} from './postgres-session.mjs'
+import {bluePixels,waitForBlue} from './map-frame-check.mjs'
+import {browserHost} from '../../scripts/release/browser-host.mjs'
 
 const output=process.argv.find(arg=>arg.startsWith('--output='))?.slice(9)
 assert.ok(output)
 mkdirSync(output,{recursive:true})
+const site=process.argv.find(arg=>arg.startsWith('--site='))?.slice(7)
 const fixture=mapAssetFixture()
-const server=fixtureServer(fixture.api)
-let browser
+let browser,host
+const server=site?http.createServer((req,res)=>{
+  if(req.url.startsWith('/api/'))return fixture.api.handle(req,res)
+  host.serve(req,res,'standalone','dndshare.ru')
+}):fixtureServer(fixture.api)
 try{
+  if(site)host=await browserHost(fileURLToPath(new URL('../..',import.meta.url)),site,300,{standalone:true})
   server.listen(0,'127.0.0.1')
   await once(server,'listening')
   const origin='http://127.0.0.1:'+server.address().port
   const launch=await databaseBrowser(origin,'map-assets-reload')
   browser=launch.browser
-  const editor=await (await launch.newContext()).newPage()
-  const display=await (await launch.newContext()).newPage()
+  const workers=site?'allow':'block'
+  const editor=await (await launch.newContext(workers)).newPage()
+  const display=await (await launch.newContext(workers)).newPage()
+  const route=path=>origin+(site?'':'/#')+path
   const tap=async(page,x,y)=>{await page.mouse.click(x,y,{delay:70});await page.waitForTimeout(650)}
   const shot=(page,name)=>page.screenshot({path:join(output,name+'.png')})
   const ready=(page,path,timeout=20000)=>page.waitForResponse(r=>r.url()===origin+path&&r.ok(),{timeout})
   const privateMap='/api/maps/library'
-  async function bluePixels(page){
-    const png=(await page.screenshot()).toString('base64')
-    return page.evaluate(async png=>{
-      const image=new Image()
-      image.src='data:image/png;base64,'+png
-      await image.decode()
-      const canvas=document.createElement('canvas')
-      canvas.width=image.width
-      canvas.height=image.height
-      const ctx=canvas.getContext('2d')
-      ctx.drawImage(image,0,0)
-      const width=image.width-65
-      const pixels=ctx.getImageData(25,325,width,315).data
-      let blue=0
-      for(let i=0;i<pixels.length;i+=4){
-        const [r,g,b]=[pixels[i],pixels[i+1],pixels[i+2]]
-        if(b>105&&g>70&&b>r*1.4&&b>g*1.07)blue++
-      }
-      return blue
-    },png)
-  }
-  async function waitForBlue(page){
-    for(let i=0;i<60;i++){
-      if(await bluePixels(page)>175)return
-      await page.waitForTimeout(140)
-    }
-    throw Error('Published texture was not visible')
-  }
   async function draftTitle() {
     return editor.evaluate(()=>new Promise((resolve,reject)=>{
       const open=indexedDB.open('dndshare-compose')
@@ -65,13 +48,13 @@ try{
     }))
   }
   const firstModel=ready(editor,fixture.privatePath)
-  await editor.goto(origin+'/#/maps/editor/library',{waitUntil:'domcontentloaded'})
+  await editor.goto(route('/maps/editor/library'),{waitUntil:'domcontentloaded'})
   await firstModel
   await editor.waitForSelector('canvas')
   await editor.waitForTimeout(2500)
   await shot(editor,'editor-initial')
   const firstScreen=ready(display,fixture.publicPath)
-  await display.goto(origin+'/#/map-screen/DEMO',{waitUntil:'domcontentloaded'})
+  await display.goto(route('/map-screen/DEMO'),{waitUntil:'domcontentloaded'})
   await firstScreen
   await display.waitForSelector('canvas')
   await display.waitForTimeout(2300)
@@ -150,4 +133,5 @@ try{
   await browser?.close()
   server.closeAllConnections()
   server.close()
+  await host?.close()
 }

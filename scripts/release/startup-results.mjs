@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 
-function median(rows) {
+export function median(rows) {
   const values=rows.slice().sort((a,b)=>a-b)
   return (values[Math.floor((values.length-1)/2)]+values[Math.floor(values.length/2)])/2
 }
